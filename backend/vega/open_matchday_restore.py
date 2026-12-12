@@ -240,6 +240,9 @@ REFS = {
 # decision_dimensions, repertoire_profiles); ml_shadow.decision_reports carries match_id, is registered in
 # ADDED_DEPENDENCIES, and is guarded by archive_removed_match_id; none holds rows for the 35 restored Open Matchday
 # matches; no column of core.matches or agg.power_runs.
+# 237 (Phase 3 / PRs 19 & 22) adds Score Vega v12 pure-A0 challenger and scouting evidence tables in ml_shadow
+# (player_ability_candidates, scouting_profiles, player_market_context); none carries match_id, competition_season_id,
+# or (entity_type, entity_id); no column of core.matches or agg.power_runs.
 # 238 (Phase 1 / PR 7) adds isolated HMAC receipt-key & mirror tables (ml_shadow.receipt_keys,
 # ml_shadow.forecast_receipt_mirrors) and vega_ml_receipt_verifier for archive-receipt recovery; neither carries
 # match_id or competition_season_id; no column of core.matches or agg.power_runs.
@@ -282,7 +285,8 @@ REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_season
                     "226_club_elo_runs.sql", "231_match_forecast_terms.sql", "232_ml_shadow_registry.sql",
                     "233_ml_shadow_observations.sql", "234_ml_shadow_forecast_ledger.sql",
                     "235_ml_shadow_lem_v51.sql", "236_ml_shadow_tacticrl_v31.sql",
-                    "238_ml_shadow_receipt_recovery.sql")
+                    "235_ml_shadow_lem_v51.sql", "236_ml_shadow_tacticrl_v31.sql",
+                    "237_ml_shadow_scouting_and_score_v12.sql", "238_ml_shadow_receipt_recovery.sql")
 
 
 class Refusal(RuntimeError):
