@@ -51,8 +51,15 @@ ADDED_DEPENDENCIES = {"core.archive_match_attestations", "ops.archive_removals",
                       "ops.position_repair_212", "core.match_highlights", "core.match_ties",
                       "agg.match_forecast_terms",
                       "ml_shadow.fixture_schedule_revisions", "ml_shadow.lineup_observations",
+<<<<<<< HEAD
                       "ml_shadow.forecast_opportunities", "ml_shadow.forecast_issues", "ml_shadow.match_outcomes",
                       "ml_shadow.forecast_benchmark_odds", "ml_shadow.forecast_benchmark_predictions"}
+=======
+                      "ml_shadow.forecast_opportunities", "ml_shadow.match_outcomes",
+                      "ml_shadow.forecast_benchmark_odds", "ml_shadow.forecast_benchmark_predictions",
+                      "ml_shadow.shot_predictions", "ml_shadow.goalkeeper_match_evidence",
+                      "ml_shadow.representation_snapshots", "ml_shadow.live_probability_checkpoints"}
+>>>>>>> 39e8b8e0 (feat(ml-shadow): add Vega-LEM v5.1 sidecar schema & streamed Arrow shot admission (Phase 2 PR 11-12))
 # The Fjelstul World Cup Database's own match keys (137_worldcup_database.sql): text keys of core.worldcup_matches, never
 # an id of core.matches.
 FJELSTUL_MATCH_KEYS = frozenset({"core.worldcup_matches", "core.worldcup_appearances", "core.worldcup_goals",
@@ -227,6 +234,11 @@ REFS = {
 # (match_outcomes, forecast_benchmark_odds, forecast_benchmark_predictions, forecast_evaluations). The five tables
 # carrying match_id are registered in ADDED_DEPENDENCIES and guarded by archive_removed_match_id triggers; none holds
 # rows for the 35 restored Open Matchday matches; no column of core.matches or agg.power_runs.
+# 235 (Phase 2 / PRs 11-16) adds the Vega-LEM v5.1 isolated ml_shadow sidecar tables (shot_predictions,
+# ingestion_exclusions, goalkeeper_match_evidence, goalkeeper_profiles, player_contributions, representation_snapshots,
+# similarity_neighbors, live_probability_checkpoints); the four tables carrying match_id or (entity_type, entity_id)
+# are registered in ADDED_DEPENDENCIES and guarded by archive_removed_* triggers; none holds rows for the 35 restored
+# Open Matchday matches; no column of core.matches or agg.power_runs.
 # 238 (Phase 1 / PR 7) adds isolated HMAC receipt-key & mirror tables (ml_shadow.receipt_keys,
 # ml_shadow.forecast_receipt_mirrors) and vega_ml_receipt_verifier for archive-receipt recovery; neither carries
 # match_id or competition_season_id; no column of core.matches or agg.power_runs.
@@ -268,7 +280,7 @@ REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_season
                     "225_vega_models_v11_schema.sql",
                     "226_club_elo_runs.sql", "231_match_forecast_terms.sql", "232_ml_shadow_registry.sql",
                     "233_ml_shadow_observations.sql", "234_ml_shadow_forecast_ledger.sql",
-                    "238_ml_shadow_receipt_recovery.sql")
+                    "235_ml_shadow_lem_v51.sql", "238_ml_shadow_receipt_recovery.sql")
 
 
 class Refusal(RuntimeError):
