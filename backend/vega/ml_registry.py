@@ -7,13 +7,15 @@ artifacts, gate evaluations, input snapshots, and audit events stored in `ml_sha
 Every admitted release is verified independently by Vega-Sport before acceptance:
 - Clean 40-character lowercase hexadecimal Git commit SHA (no dirty/working-tree hashes).
 - Exact 32-byte SHA-256 digests for manifests, artifacts, schemas, and registries.
-- Explicit scientific status and non-empty permitted-use allowlist.
+- A separately pinned canonical manifest and streamed verification of every local file.
+- Registration with no rights, followed by use-specific gates and audited authorization.
 - Idempotent re-admission on byte-identical manifests (zero writes, `xmin` preserved) and
   hard failure on conflicting manifests or modified provenance.
 """
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 import hashlib
@@ -23,23 +25,30 @@ import re
 from typing import Any, Mapping, Sequence
 from uuid import UUID
 
-SCIENTIFIC_STATUSES = frozenset({
-    "registered",
-    "retrospective_only",
-    "shadow_admitted",
-    "prospective_active",
-    "promoted",
-    "deprecated",
-    "revoked",
-})
-
-PERMITTED_USES = frozenset({
-    "retrospective_research",
-    "historical_asof",
-    "completed_match_serving",
-    "prospective_shadow",
-    "live_inference",
-    "public_serving",
+_PROSPECTIVE_GATES = frozenset({"gate_a", "gate_b", "gate_c", "gate_d"})
+REQUIRED_GATES = {
+    "retrospective_research": frozenset({"gate_a"}),
+    "historical_asof": frozenset({"gate_a"}),
+    "completed_match_serving": frozenset({"gate_a"}),
+    "prospective_shadow": _PROSPECTIVE_GATES,
+    "live_inference": _PROSPECTIVE_GATES,
+    "public_serving": _PROSPECTIVE_GATES,
+}
+PERMITTED_USES = frozenset(REQUIRED_GATES)
+_INACTIVE = {"deprecated", "revoked"}
+_ALLOWED_USES = {
+    "registered": {"retrospective_research"},
+    "retrospective_only": {"retrospective_research", "historical_asof"},
+    "shadow_admitted": PERMITTED_USES - {"live_inference", "public_serving"},
+    "prospective_active": PERMITTED_USES - {"public_serving"},
+    "promoted": PERMITTED_USES,
+    "deprecated": {"retrospective_research"},
+    "revoked": {"retrospective_research"},
+}
+SCIENTIFIC_STATUSES = frozenset(_ALLOWED_USES)
+ARTIFACT_REGIMES = frozenset({
+    "historical_asof", "production_frozen", "research_oof", "legacy",
+    "completed_match_serving", "prospective_shadow", "research_replay",
 })
 
 GATE_RESULTS = frozenset({"pass", "fail", "warn", "skipped"})
@@ -118,7 +127,7 @@ def _require_tz_aware(dt: datetime, field_name: str) -> datetime:
 
 def canonical_manifest_bytes(payload: Mapping[str, Any]) -> bytes:
     """Serialize a JSON-compatible manifest deterministically for content-addressing."""
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
 
 
 def compute_manifest_sha256(payload: Mapping[str, Any]) -> bytes:
@@ -139,7 +148,12 @@ def compute_file_sha256(path: Path | str, *, chunk_size: int = 1024 * 1024) -> b
 def verify_artifact_sha256(path: Path | str, expected_sha256: bytes | str) -> bytes:
     """Verify an artifact file's SHA-256 matches the registered digest before loading."""
     expected = parse_sha256(expected_sha256, field_name="expected_sha256")
-    actual = compute_file_sha256(path)
+    if not isinstance(path, (str, Path)):
+        raise GateAValidationError("Artifact file path required")
+    try:
+        actual = compute_file_sha256(path)
+    except OSError as exc:
+        raise GateAValidationError(f"Cannot read artifact {path}") from exc
     if actual != expected:
         raise GateAValidationError(
             f"Artifact SHA-256 mismatch for {path}: expected {expected.hex()}, got {actual.hex()}"
@@ -178,9 +192,9 @@ class ReleaseManifest:
     runtime_digest: str
     scientific_status: str
     permitted_uses: Sequence[str]
-    parent_release_ids: Sequence[UUID | str] = ()
-    artifacts: Sequence[ArtifactSpec] = ()
-    manifest_payload: Mapping[str, Any] | None = None
+    parent_release_ids: Sequence[UUID | str]
+    artifacts: Sequence[ArtifactSpec]
+    manifest_payload: Mapping[str, Any]
 
 
 @dataclass(frozen=True)
@@ -206,267 +220,209 @@ class InputSnapshotSpec:
     sources: Sequence[SnapshotSourceSpec] = field(default_factory=tuple)
 
 
-def validate_release_manifest(manifest: ReleaseManifest) -> dict[str, Any]:
-    """Validate all Gate A invariants and return normalized database-ready values."""
-    release_id = parse_uuid(manifest.release_id, field_name="release_id")
-    program = _require_non_empty(manifest.program, "program")
-    model_version = _require_non_empty(manifest.model_version, "model_version")
-    git_sha = validate_clean_git_sha(manifest.git_sha)
-    schema_version = _require_non_empty(manifest.schema_version, "schema_version")
-    trained_through = _require_tz_aware(manifest.trained_through, "trained_through")
-    frozen_at = _require_tz_aware(manifest.frozen_at, "frozen_at")
-    manifest_sha256 = parse_sha256(manifest.manifest_sha256, field_name="manifest_sha256")
-    if manifest.manifest_payload is not None:
-        computed = compute_manifest_sha256(manifest.manifest_payload)
-        if computed != manifest_sha256:
-            raise GateAValidationError(
-                f"manifest_sha256 mismatch against manifest_payload: declared {manifest_sha256.hex()}, computed {computed.hex()}"
-            )
-    artifact_uri = _require_non_empty(manifest.artifact_uri, "artifact_uri")
-    artifact_sha256 = parse_sha256(manifest.artifact_sha256, field_name="artifact_sha256")
-    feature_schema_sha256 = parse_sha256(manifest.feature_schema_sha256, field_name="feature_schema_sha256")
-    registry_sha256 = parse_sha256(manifest.registry_sha256, field_name="registry_sha256")
-    runtime_digest = _require_non_empty(manifest.runtime_digest, "runtime_digest")
+def _validate_permissions(status: str, permitted_uses: Sequence[str]) -> list[str]:
+    if status not in _ALLOWED_USES:
+        raise GateAValidationError(f"Unknown scientific_status {status!r}")
+    if isinstance(permitted_uses, str) or not all(isinstance(use, str) for use in permitted_uses):
+        raise GateAValidationError("permitted_uses must be a sequence of use names")
+    uses = list(dict.fromkeys(permitted_uses))
+    if (not uses and status != "registered" and status not in _INACTIVE
+            or not set(uses) <= _ALLOWED_USES[status]
+            or status == "prospective_active" and "prospective_shadow" not in uses
+            or status == "promoted" and "public_serving" not in uses):
+        raise GateAValidationError(f"Incompatible scientific_status={status!r} and permitted_uses={uses!r}")
+    return uses
 
-    if manifest.scientific_status not in SCIENTIFIC_STATUSES:
-        raise GateAValidationError(
-            f"scientific_status {manifest.scientific_status!r} not in {sorted(SCIENTIFIC_STATUSES)}"
-        )
 
-    uses = tuple(dict.fromkeys(manifest.permitted_uses))
-    if not uses:
-        raise GateAValidationError("permitted_uses must contain at least one valid use")
-    bad_uses = [u for u in uses if u not in PERMITTED_USES]
-    if bad_uses:
-        raise GateAValidationError(f"Unknown permitted_uses entries: {bad_uses}")
+def _validate_gate_policy(policy: Any, uses: Sequence[str]) -> None:
+    if not isinstance(policy, dict) or not policy or not set(uses) <= policy.keys():
+        raise GateAValidationError("Manifest must declare required_gates for every authorized use")
+    for use, gates in policy.items():
+        if (use not in REQUIRED_GATES or not isinstance(gates, list)
+                or not all(isinstance(g, str) and g.strip() for g in gates)
+                or not REQUIRED_GATES[use] <= set(gates)):
+            raise GateAValidationError(f"Insufficient required_gates for {use!r}")
 
-    parents = tuple(parse_uuid(pid, field_name="parent_release_ids[]") for pid in manifest.parent_release_ids)
 
-    seen_names: set[str] = set()
-    artifacts: list[dict[str, Any]] = []
+def _manifest_value(value: Any) -> Any:
+    if isinstance(value, bytes):
+        return value.hex()
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
+def validate_release_manifest(
+    manifest: ReleaseManifest, *, expected_manifest_sha256: bytes | str,
+) -> dict[str, Any]:
+    """Bind the normalized release to the independently pinned canonical JSON.
+
+    The payload uses UTC isoformat() timestamps, lowercase hex hashes, explicit parent IDs,
+    required_gates by use and artifacts keyed by name (including nullable dates and counts).
+    The registry key and mutable authorizations are separate from the pinned provenance.
+    """
+    rid = parse_uuid(manifest.release_id, field_name="release_id")
+    uses = _validate_permissions(manifest.scientific_status, manifest.permitted_uses)
+    if manifest.scientific_status in _INACTIVE:
+        raise GateAValidationError("Cannot admit a deprecated or revoked release")
+    if not isinstance(manifest.manifest_payload, Mapping):
+        raise GateAValidationError("manifest_payload is required")
+    expected = parse_sha256(expected_manifest_sha256, field_name="expected_manifest_sha256")
+    try:
+        payload = canonical_manifest_bytes(manifest.manifest_payload)
+    except (TypeError, ValueError) as exc:
+        raise GateAValidationError("Manifest must be canonical JSON") from exc
+    if (expected != parse_sha256(manifest.manifest_sha256, field_name="manifest_sha256")
+            or hashlib.sha256(payload).digest() != expected):
+        raise GateAValidationError("Manifest does not match the independently expected SHA-256")
+    policy = json.loads(payload).get("required_gates")
+    _validate_gate_policy(policy, uses)
+
+    trained = _require_tz_aware(manifest.trained_through, "trained_through")
+    frozen = _require_tz_aware(manifest.frozen_at, "frozen_at")
+    now = datetime.now(timezone.utc)
+    if not trained <= frozen <= now:
+        raise GateAValidationError("Expected trained_through <= frozen_at <= now")
+    runtime = _require_non_empty(manifest.runtime_digest, "runtime_digest")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", runtime):
+        raise GateAValidationError("runtime_digest must identify a pinned SHA-256")
+    parents = [parse_uuid(pid, field_name="parent_release_ids[]") for pid in manifest.parent_release_ids]
+    if rid in parents or len(set(parents)) != len(parents):
+        raise GateAValidationError("Duplicate or self-referencing parent")
+    header = {
+        "program": _require_non_empty(manifest.program, "program"),
+        "model_version": _require_non_empty(manifest.model_version, "model_version"),
+        "git_sha": validate_clean_git_sha(manifest.git_sha),
+        "schema_version": _require_non_empty(manifest.schema_version, "schema_version"),
+        "trained_through": trained,
+        "frozen_at": frozen,
+        "artifact_uri": _require_non_empty(manifest.artifact_uri, "artifact_uri"),
+        "artifact_sha256": parse_sha256(manifest.artifact_sha256, field_name="artifact_sha256"),
+        "feature_schema_sha256": parse_sha256(manifest.feature_schema_sha256, field_name="feature_schema_sha256"),
+        "registry_sha256": parse_sha256(manifest.registry_sha256, field_name="registry_sha256"),
+        "runtime_digest": runtime,
+    }
+    inventory = {}
+    artifacts = []
     for art in manifest.artifacts:
-        aname = _require_non_empty(art.artifact_name, "artifact_name")
-        if aname in seen_names:
-            raise GateAValidationError(f"Duplicate artifact_name in release manifest: {aname!r}")
-        seen_names.add(aname)
-        if art.regime not in PERMITTED_USES:
-            raise GateAValidationError(f"Artifact {aname!r} has invalid regime {art.regime!r}")
-        if art.row_count is not None and art.row_count < 0:
-            raise GateAValidationError(f"Artifact {aname!r} row_count must be >= 0")
+        name = _require_non_empty(art.artifact_name, "artifact_name")
+        if name in inventory or art.regime not in ARTIFACT_REGIMES:
+            raise GateAValidationError(f"Duplicate artifact or invalid provenance regime for {name!r}")
+        if art.row_count is not None and (type(art.row_count) is not int or art.row_count < 0):
+            raise GateAValidationError(f"Invalid row_count for {name!r}")
         if art.minimum_date is not None and art.maximum_date is not None and art.minimum_date > art.maximum_date:
-            raise GateAValidationError(
-                f"Artifact {aname!r} minimum_date {art.minimum_date} > maximum_date {art.maximum_date}"
-            )
-        artifacts.append({
-            "release_id": release_id,
-            "artifact_name": aname,
-            "object_uri": _require_non_empty(art.object_uri, f"artifacts[{aname}].object_uri"),
-            "object_version": _require_non_empty(art.object_version, f"artifacts[{aname}].object_version"),
-            "sha256": parse_sha256(art.sha256, field_name=f"artifacts[{aname}].sha256"),
+            raise GateAValidationError(f"Reversed artifact dates for {name!r}")
+        available = _require_tz_aware(art.available_after, "available_after")
+        if available > now:
+            raise GateAValidationError(f"Artifact {name!r} is not available yet")
+        fields = {
+            "object_uri": _require_non_empty(art.object_uri, "object_uri"),
+            "object_version": _require_non_empty(art.object_version, "object_version"),
+            "sha256": parse_sha256(art.sha256, field_name=f"artifacts[{name}].sha256"),
             "row_count": art.row_count,
-            "schema_sha256": parse_sha256(art.schema_sha256, field_name=f"artifacts[{aname}].schema_sha256"),
+            "schema_sha256": parse_sha256(art.schema_sha256, field_name=f"artifacts[{name}].schema_sha256"),
             "regime": art.regime,
-            "available_after": _require_tz_aware(art.available_after, f"artifacts[{aname}].available_after"),
+            "available_after": available,
             "minimum_date": art.minimum_date,
             "maximum_date": art.maximum_date,
-        })
+        }
+        inventory[name] = {k: _manifest_value(v) for k, v in fields.items()}
+        artifacts.append({"release_id": rid, "artifact_name": name, **fields})
 
+    observed = {k: _manifest_value(v) for k, v in header.items()}
+    observed.update(parent_release_ids=list(map(str, parents)), required_gates=policy, artifacts=inventory)
+    if not inventory or canonical_manifest_bytes(observed) != payload:
+        raise GateAValidationError("Release metadata or complete artifact inventory differs from pinned manifest")
     return {
-        "release_id": release_id,
-        "program": program,
-        "model_version": model_version,
-        "git_sha": git_sha,
-        "schema_version": schema_version,
-        "trained_through": trained_through,
-        "frozen_at": frozen_at,
-        "manifest_sha256": manifest_sha256,
-        "artifact_uri": artifact_uri,
-        "artifact_sha256": artifact_sha256,
-        "feature_schema_sha256": feature_schema_sha256,
-        "registry_sha256": registry_sha256,
-        "runtime_digest": runtime_digest,
-        "parent_release_ids": list(parents),
-        "scientific_status": manifest.scientific_status,
-        "permitted_uses": list(uses),
-        "artifacts": artifacts,
+        **header, "release_id": rid, "manifest_sha256": expected, "parent_release_ids": parents,
+        "scientific_status": manifest.scientific_status, "permitted_uses": uses,
+        "artifacts": artifacts, "manifest_payload": payload, "observed": observed,
     }
 
 
-def _norm_db_row_bytes(val: Any) -> bytes:
-    return bytes(val)
+def _transaction(conn):
+    # psycopg3 opens a transaction on Store's autocommit connection and a savepoint
+    # inside a caller's transaction. Execute-only test doubles have neither.
+    transaction = getattr(conn, "transaction", None)
+    return transaction() if transaction is not None else nullcontext()
+
+
+def _lifecycle(conn, sql, params, *, invalid=ReleasePermissionError) -> bool:
+    """Map controlled SQL errors without importing psycopg in offline validators."""
+    try:
+        return conn.execute(sql, params).fetchone()[0]
+    except Exception as exc:
+        state = getattr(exc, "sqlstate", None)
+        if state == "23505":
+            raise ReleaseConflictError(str(exc)) from exc
+        if state == "23514":
+            raise invalid(str(exc)) from exc
+        if state == "P0002":
+            raise LookupError(f"Unknown release_id {params[0]}") from exc
+        raise
 
 
 def admit_release(
     conn,
     manifest: ReleaseManifest,
     *,
+    expected_manifest_sha256: bytes | str,
+    bundle_path: Path | str,
+    artifact_paths: Mapping[str, Path | str],
+    gate_results: Sequence[Mapping[str, Any]] = (),
     reason: str = "gate_a_admitted",
     evidence_sha256: bytes | str | None = None,
 ) -> dict[str, Any]:
-    """Admit a validated release and its artifacts idempotently into `ml_shadow`.
+    """Hash files before opening the transaction. Register, record gates and authorize atomically.
 
-    Returns `{"status": "admitted" | "already_admitted", "release_id": UUID}`.
-    On repeat admission of an exact matching release, performs zero writes (`xmin` preserved).
-    Raises `ReleaseConflictError` if `release_id` or `manifest_sha256` collides with different content.
+    Supply the pin from a trusted release receipt, independently of the files being admitted.
+    For staged admission, use registered with no permissions, then record gates and transition.
     """
-    norm = validate_release_manifest(manifest)
-    reason_clean = _require_non_empty(reason, "reason")
-    ev_sha = parse_sha256(
-        manifest.manifest_sha256 if evidence_sha256 is None else evidence_sha256,
-        field_name="evidence_sha256",
-    )
+    norm = validate_release_manifest(manifest, expected_manifest_sha256=expected_manifest_sha256)
+    rid = norm["release_id"]
+    digest = norm["manifest_sha256"]
+    reason = _require_non_empty(reason, "reason")
+    evidence = digest if evidence_sha256 is None else parse_sha256(evidence_sha256, field_name="evidence_sha256")
+    observed = norm["observed"]
+    if not isinstance(artifact_paths, Mapping) or artifact_paths.keys() != observed["artifacts"].keys():
+        raise GateAValidationError("Exactly one local path per pinned constituent is required")
+    observed["artifact_sha256"] = verify_artifact_sha256(bundle_path, norm["artifact_sha256"]).hex()
+    for name, item in observed["artifacts"].items():
+        item["sha256"] = verify_artifact_sha256(artifact_paths[name], item["sha256"]).hex()
 
-    existing = conn.execute(
-        """SELECT release_id, program, model_version, git_sha, schema_version,
-                  trained_through, frozen_at, manifest_sha256, artifact_uri,
-                  artifact_sha256, feature_schema_sha256, registry_sha256,
-                  runtime_digest, parent_release_ids
-           FROM ml_shadow.model_releases
-           WHERE release_id = %s OR manifest_sha256 = %s""",
-        (norm["release_id"], norm["manifest_sha256"]),
-    ).fetchall()
-
-    if existing:
-        if len(existing) != 1:
-            raise ReleaseConflictError(
-                f"Conflicting releases match release_id={norm['release_id']} or manifest_sha256={norm['manifest_sha256'].hex()}"
-            )
-        row = existing[0]
-        expected_tuple = (
-            norm["release_id"],
-            norm["program"],
-            norm["model_version"],
-            norm["git_sha"],
-            norm["schema_version"],
-            norm["trained_through"],
-            norm["frozen_at"],
-            norm["manifest_sha256"],
-            norm["artifact_uri"],
-            norm["artifact_sha256"],
-            norm["feature_schema_sha256"],
-            norm["registry_sha256"],
-            norm["runtime_digest"],
-            norm["parent_release_ids"],
-        )
-        stored_tuple = (
-            row[0],
-            row[1],
-            row[2],
-            row[3],
-            row[4],
-            row[5].astimezone(timezone.utc),
-            row[6].astimezone(timezone.utc),
-            _norm_db_row_bytes(row[7]),
-            row[8],
-            _norm_db_row_bytes(row[9]),
-            _norm_db_row_bytes(row[10]),
-            _norm_db_row_bytes(row[11]),
-            row[12],
-            list(row[13]),
-        )
-        if stored_tuple != expected_tuple:
-            raise ReleaseConflictError(
-                f"Immutable provenance mismatch for release_id={norm['release_id']} / manifest_sha256={norm['manifest_sha256'].hex()}"
-            )
-        stored_arts = {
-            r[0]: (
-                r[1],
-                r[2],
-                _norm_db_row_bytes(r[3]),
-                r[4],
-                _norm_db_row_bytes(r[5]),
-                r[6],
-                r[7].astimezone(timezone.utc),
-                r[8],
-                r[9],
-            )
-            for r in conn.execute(
-                """SELECT artifact_name, object_uri, object_version, sha256, row_count,
-                          schema_sha256, regime, available_after, minimum_date, maximum_date
-                   FROM ml_shadow.release_artifacts
-                   WHERE release_id = %s""",
-                (norm["release_id"],),
+    with _transaction(conn):
+        parents = norm["parent_release_ids"]
+        if parents:
+            rows = conn.execute(
+                """SELECT release_id FROM ml_shadow.model_releases
+                   WHERE release_id = ANY(%s::uuid[]) AND scientific_status NOT IN ('deprecated','revoked')""",
+                (parents,),
             ).fetchall()
-        }
-        expected_arts = {
-            a["artifact_name"]: (
-                a["object_uri"],
-                a["object_version"],
-                a["sha256"],
-                a["row_count"],
-                a["schema_sha256"],
-                a["regime"],
-                a["available_after"],
-                a["minimum_date"],
-                a["maximum_date"],
-            )
-            for a in norm["artifacts"]
-        }
-        if stored_arts != expected_arts:
-            raise ReleaseConflictError(
-                f"Immutable artifact set mismatch for already-admitted release_id={norm['release_id']}"
-            )
-        return {"status": "already_admitted", "release_id": norm["release_id"]}
-
-    conn.execute(
-        """INSERT INTO ml_shadow.model_releases (
-             release_id, program, model_version, git_sha, schema_version,
-             trained_through, frozen_at, manifest_sha256, artifact_uri,
-             artifact_sha256, feature_schema_sha256, registry_sha256,
-             runtime_digest, parent_release_ids, scientific_status, permitted_uses
-           ) VALUES (
-             %s, %s, %s, %s, %s,
-             %s, %s, %s, %s,
-             %s, %s, %s,
-             %s, %s, %s, %s
-           )""",
-        (
-            norm["release_id"],
-            norm["program"],
-            norm["model_version"],
-            norm["git_sha"],
-            norm["schema_version"],
-            norm["trained_through"],
-            norm["frozen_at"],
-            norm["manifest_sha256"],
-            norm["artifact_uri"],
-            norm["artifact_sha256"],
-            norm["feature_schema_sha256"],
-            norm["registry_sha256"],
-            norm["runtime_digest"],
-            norm["parent_release_ids"],
-            norm["scientific_status"],
-            norm["permitted_uses"],
-        ),
-    )
-
-    for art in norm["artifacts"]:
-        conn.execute(
-            """INSERT INTO ml_shadow.release_artifacts (
-                 release_id, artifact_name, object_uri, object_version, sha256,
-                 row_count, schema_sha256, regime, available_after, minimum_date, maximum_date
-               ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (
-                art["release_id"],
-                art["artifact_name"],
-                art["object_uri"],
-                art["object_version"],
-                art["sha256"],
-                art["row_count"],
-                art["schema_sha256"],
-                art["regime"],
-                art["available_after"],
-                art["minimum_date"],
-                art["maximum_date"],
-            ),
+            if len(rows) != len(parents):
+                raise GateAValidationError("Missing or inactive parent release")
+        created = _lifecycle(
+            conn, "SELECT ml_shadow.register_release(%s, %s, %s, %s::jsonb, %s, %s)",
+            (rid, norm["manifest_payload"], digest, json.dumps(observed), reason, evidence),
         )
-
-    conn.execute(
-        """INSERT INTO ml_shadow.release_events (release_id, event_type, reason, evidence_sha256)
-           VALUES (%s, 'admitted', %s, %s)""",
-        (norm["release_id"], reason_clean, ev_sha),
-    )
-    return {"status": "admitted", "release_id": norm["release_id"]}
+        for gate in gate_results:
+            result = record_gate_result(conn, release_id=rid, **gate)
+            if not created and result != "already_recorded":
+                # Roll back the entire retry, including this gate and its audit event.
+                raise ReleaseConflictError("Re-admission cannot add evidence. Use record_gate_result")
+        if not created:
+            current = conn.execute(
+                "SELECT scientific_status, permitted_uses FROM ml_shadow.model_releases WHERE release_id = %s",
+                (rid,),
+            ).fetchone()
+            if current != (norm["scientific_status"], norm["permitted_uses"]):
+                raise ReleaseConflictError("Re-admission cannot change permissions. Use transition_release")
+            for use in norm["permitted_uses"]:
+                verify_release_permitted(conn, rid, use)
+            return {"status": "already_admitted", "release_id": rid}
+        if norm["permitted_uses"]:
+            transition_release(conn, release_id=rid, scientific_status=norm["scientific_status"],
+                               permitted_uses=norm["permitted_uses"], reason=reason, evidence_sha256=evidence)
+        return {"status": "admitted", "release_id": rid}
 
 
 def record_gate_result(
@@ -499,35 +455,15 @@ def record_gate_result(
     if cohort_n is not None and cohort_n < 0:
         raise GateAValidationError("cohort_n must be >= 0")
 
-    row = conn.execute(
-        """SELECT result, metric, threshold, estimate, ci_low, ci_high,
-                  cohort_n, evidence_sha256, evaluated_at
-           FROM ml_shadow.release_gate_results
-           WHERE release_id = %s AND gate_name = %s AND scope = %s""",
-        (rid, gname, scp),
-    ).fetchone()
-    expected = (result, met, threshold, estimate, ci_low, ci_high, cohort_n, ev_sha, eval_ts)
-    if row is not None:
-        stored = (row[0], row[1], row[2], row[3], row[4], row[5], row[6], _norm_db_row_bytes(row[7]), row[8].astimezone(timezone.utc))
-        if stored != expected:
-            raise ReleaseConflictError(
-                f"Conflicting immutable gate result for ({rid}, {gname!r}, {scp!r})"
-            )
-        return "already_recorded"
-
-    conn.execute(
-        """INSERT INTO ml_shadow.release_gate_results (
-             release_id, gate_name, scope, result, metric, threshold, estimate,
-             ci_low, ci_high, cohort_n, evidence_sha256, evaluated_at
-           ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-        (rid, gname, scp, result, met, threshold, estimate, ci_low, ci_high, cohort_n, ev_sha, eval_ts),
-    )
-    conn.execute(
-        """INSERT INTO ml_shadow.release_events (release_id, event_type, reason, evidence_sha256)
-           VALUES (%s, 'gate_recorded', %s, %s)""",
-        (rid, f"{gname}:{scp}={result}", ev_sha),
-    )
-    return "recorded"
+    if eval_ts > datetime.now(timezone.utc):
+        raise GateAValidationError("evaluated_at cannot be in the future")
+    with _transaction(conn):
+        recorded = _lifecycle(
+            conn, "SELECT ml_shadow.record_gate_result(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (rid, gname, scp, result, met, ev_sha, eval_ts, threshold, estimate, ci_low, ci_high, cohort_n),
+            invalid=GateAValidationError,
+        )
+        return "recorded" if recorded else "already_recorded"
 
 
 def transition_release(
@@ -538,48 +474,37 @@ def transition_release(
     permitted_uses: Sequence[str],
     reason: str,
     evidence_sha256: bytes | str,
-    event_type: str = "status_changed",
+    event_type: str | None = None,
 ) -> bool:
     """Update a release's mutable status/permissions with an IS DISTINCT FROM guard and audit event."""
     rid = parse_uuid(release_id, field_name="release_id")
-    if scientific_status not in SCIENTIFIC_STATUSES:
-        raise GateAValidationError(f"Invalid scientific_status {scientific_status!r}")
-    uses = list(dict.fromkeys(permitted_uses))
-    if not uses or any(u not in PERMITTED_USES for u in uses):
-        raise GateAValidationError(f"Invalid permitted_uses {permitted_uses!r}")
-    if event_type not in RELEASE_EVENT_TYPES:
+    uses = _validate_permissions(scientific_status, permitted_uses)
+    if event_type is not None and event_type not in RELEASE_EVENT_TYPES - {"admitted", "gate_recorded"}:
         raise GateAValidationError(f"Invalid event_type {event_type!r}")
-    reason_clean = _require_non_empty(reason, "reason")
-    ev_sha = parse_sha256(evidence_sha256, field_name="evidence_sha256")
+    reason = _require_non_empty(reason, "reason")
+    evidence = parse_sha256(evidence_sha256, field_name="evidence_sha256")
+    with _transaction(conn):
+        changed = _lifecycle(
+            conn, "SELECT ml_shadow.transition_release(%s,%s,%s::text[],%s,%s,%s)",
+            (rid, scientific_status, uses, reason, evidence, event_type),
+        )
+        if scientific_status not in _INACTIVE:
+            for use in uses:
+                verify_release_permitted(conn, rid, use)
+        return changed
 
-    updated = conn.execute(
-        """UPDATE ml_shadow.model_releases
-           SET scientific_status = %s,
-               permitted_uses = %s
-           WHERE release_id = %s
-             AND (scientific_status IS DISTINCT FROM %s OR permitted_uses IS DISTINCT FROM %s)
-           RETURNING release_id""",
-        (scientific_status, uses, rid, scientific_status, uses),
-    ).fetchone()
-    if updated is None:
-        exists = conn.execute(
-            "SELECT 1 FROM ml_shadow.model_releases WHERE release_id = %s",
-            (rid,),
-        ).fetchone()
-        if exists is None:
-            raise LookupError(f"Unknown release_id {rid}")
-        return False
 
-    conn.execute(
-        """INSERT INTO ml_shadow.release_events (release_id, event_type, reason, evidence_sha256)
-           VALUES (%s, %s, %s, %s)""",
-        (rid, event_type, reason_clean, ev_sha),
-    )
-    return True
+def _norm_db_row_bytes(val: Any) -> bytes:
+    return bytes(val)
 
 
 def register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
     """Persist an immutable input snapshot and its source cutoffs (idempotent on exact match)."""
+    with _transaction(conn):
+        return _register_input_snapshot(conn, spec)
+
+
+def _register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
     sid = parse_uuid(spec.snapshot_id, field_name="snapshot_id")
     as_of = _require_tz_aware(spec.as_of, "as_of")
     cutoff = _require_tz_aware(spec.observation_cutoff, "observation_cutoff")
@@ -665,25 +590,36 @@ def register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
 
 
 def verify_release_permitted(conn, release_id: UUID | str, required_use: str) -> dict[str, Any]:
-    """Ensure a release exists, is not revoked/deprecated, and permits `required_use`."""
+    """Read status, pinned gate policy, evidence and parent eligibility in a single snapshot."""
     rid = parse_uuid(release_id, field_name="release_id")
     if required_use not in PERMITTED_USES:
         raise GateAValidationError(f"Unknown required_use {required_use!r}")
     row = conn.execute(
-        """SELECT release_id, program, model_version, git_sha, scientific_status, permitted_uses
-           FROM ml_shadow.model_releases
-           WHERE release_id = %s""",
-        (rid,),
+        """SELECT r.release_id, r.program, r.model_version, r.git_sha, r.scientific_status, r.permitted_uses,
+                  r.required_gates, e.passed, e.blocked, e.invalid_parents
+           FROM ml_shadow.model_releases r
+           CROSS JOIN LATERAL ml_shadow.release_evidence(r.release_id, %s) e
+           WHERE r.release_id = %s""",
+        (required_use, rid),
     ).fetchone()
     if row is None:
-        raise ReleasePermissionError(f"Release {rid} is not registered in ml_shadow.model_releases")
+        raise ReleasePermissionError(f"Release {rid} is not registered")
     status = row[4]
-    uses = tuple(row[5])
-    if status in ("deprecated", "revoked"):
-        raise ReleasePermissionError(f"Release {rid} has non-active scientific_status={status!r}")
-    if required_use not in uses:
+    if status in _INACTIVE or required_use not in row[5]:
+        raise ReleasePermissionError(f"Release {rid} ({status}) does not permit {required_use!r}")
+    try:
+        uses = _validate_permissions(status, row[5])
+        if len(row) != 10:
+            raise GateAValidationError("Missing release evidence")
+        policy, passed, blocked, invalid_parents = row[6:]
+        _validate_gate_policy(policy, uses)
+    except GateAValidationError as exc:
+        raise ReleasePermissionError(f"Release {rid} has incompatible permissions or gate policy") from exc
+    missing = set(policy[required_use]) - set(passed or ())
+    if missing or blocked is not False or invalid_parents is not False:
         raise ReleasePermissionError(
-            f"Release {rid} does not permit {required_use!r} (permitted_uses={uses})"
+            f"Release {rid} cannot authorize {required_use!r}: missing gates {sorted(missing)}, "
+            f"failed gate={blocked}, invalid parents={invalid_parents}"
         )
     return {
         "release_id": row[0],
@@ -691,7 +627,7 @@ def verify_release_permitted(conn, release_id: UUID | str, required_use: str) ->
         "model_version": row[2],
         "git_sha": row[3],
         "scientific_status": status,
-        "permitted_uses": uses,
+        "permitted_uses": tuple(uses),
     }
 
 
@@ -706,7 +642,7 @@ def verify_artifact_regime(
     """Ensure an artifact exists, matches `required_regime`, and respects `available_after`."""
     rid = parse_uuid(release_id, field_name="release_id")
     aname = _require_non_empty(artifact_name, "artifact_name")
-    if required_regime not in PERMITTED_USES:
+    if required_regime not in ARTIFACT_REGIMES:
         raise GateAValidationError(f"Unknown required_regime {required_regime!r}")
     row = conn.execute(
         """SELECT object_uri, object_version, sha256, schema_sha256, regime, available_after

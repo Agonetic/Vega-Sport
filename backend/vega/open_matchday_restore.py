@@ -210,8 +210,8 @@ REFS = {
 # 223 rewrites api.match_preview_bundle(integer) as PL/pgSQL with explicit season_id partition pruning (function-only,
 # no table or column changes).
 # 224 updates league detection inside api.match_preview_bundle(integer) when core.competitions.kind IS NULL (function-only).
-# 232 (Phase 0 / PR 3) adds the isolated ml_shadow schema, dedicated roles (vega_ml_writer, vega_ml_inference,
-# vega_ml_evaluator), and six shared release/provenance registry tables (model_releases, release_artifacts,
+# 232 (Phase 0 / PR 3) adds the isolated ml_shadow schema, five reference views, dedicated roles (vega_ml_writer,
+# vega_ml_inference, vega_ml_evaluator, vega_ml_release_admin), and six registry tables (model_releases, release_artifacts,
 # release_gate_results, input_snapshots, snapshot_sources, release_events — none carries a match_id or edition column),
 # and extends ops.archive_match_dependents/ops.archive_edition_dependents to scan ml_shadow; no column of core.matches
 # or agg.power_runs.
