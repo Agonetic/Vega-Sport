@@ -327,7 +327,7 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
         raise ml_ledger.LedgerValidationError("Closed MatchNet opportunity")
     if not retry and now < opp["window_open_at"]:
         raise ml_ledger.LedgerValidationError("Before the frozen issuance window")
-    expired = not retry and now >= deadline
+    expired = not retry and now > deadline
     cutoff = deadline if expired else available
     require(cutoff <= now, "Future availability cutoff")
     schedule = ml_observations.get_latest_schedule_as_of(
@@ -341,7 +341,7 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
         conn, horizon=horizon, season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=cutoff)
     xi = _opta_xi(lineup) if horizon == "T60" else {}
-    if expired:
+    if expired or (not retry and now == deadline and xi is None):
         reason = ml_ledger.MISSING_CONFIRMED_XI_FALLBACK if xi is None else "DEADLINE_EXCEEDED"
         return _miss(conn, opp, reason, evidence=lineup["lineup_snapshot_sha256"])
     if xi is None:
@@ -431,13 +431,19 @@ def issue_matchnet_v51_challenger(
         conn, archive=archive, inputs=data, identity=identity, opportunity=opp, release_id=rid,
         input_snapshot_id=sid, observed=observed, available=available, lineup_info=lineup)
     receipt = adapter.issue(data, ledger=ledger, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256)
+    return _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid, bound, lineup,
+                           provenance, observed, available)
+
+
+def _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid, bound, lineup,
+                    provenance, observed, available):
     stamp = timestamp(receipt.record["issued"])
     file_hash = ml_archive.put_verified(archive, ml_archive.native_receipt_key(receipt.receipt_sha256), receipt.wire())
     features = adapter.features_sha256(ledger, receipt.input_sha256)
     files = adapter.bundle.file_hashes
     # No further database dependency until after both receipts are durable.
     candidate = ml_ledger._candidate(
-        **scope, input_snapshot_id=sid, input_manifest_sha256=digest, grid=receipt.record["grid"],
+        **scope, input_snapshot_id=sid, input_manifest_sha256=receipt.input_sha256, grid=receipt.record["grid"],
         tail_policy="truncate_and_renormalize", computed_at=stamp, latest_observation_at=observed,
         latest_available_at=available, lineup_info=lineup, filter_state_sha256=files["filters.pkl"],
         filter_state_uri=f"{MATCHNET_V51_BUNDLE_URI}/filters.pkl", calibration_sha256=files["predictor.pkl"],
@@ -445,7 +451,62 @@ def issue_matchnet_v51_challenger(
     bound["candidate"] = {k: ml_ledger._json_field(v) for k, v in candidate.items()}
     bound["matchnet"] = dict(provenance, receipt_sha256=receipt.receipt_sha256, file_sha256=file_hash.hex())
     ml_ledger._publish(bound, archive, stamp)
-    return _mirror(verifier_conn, archive, key)
+    return _mirror(verifier_conn, archive, ml_archive.receipt_key(bound))
+
+
+def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive, opportunity):
+    """Finish an interrupted upload from the private runner ledger, never re-issue.
+
+    Only the original precommitted snapshot, original native bytes, archived
+    coverage, verified clock prefix and exact cold replay authorize this path.
+    """
+    mid, horizon = str(opportunity["match_id"]), opportunity["horizon"]
+    root = adapter._ledger(ledger)
+    try:
+        raw = _record_path(root, mid, horizon).read_bytes()
+    except FileNotFoundError:
+        return None
+    envelope = json.loads(raw)
+    record = envelope["record"]
+    stamp = timestamp(record["issued"])
+    ml_ledger._check_window(dict(window_open_at=opportunity["window_open_at"],
+                                 deadline=opportunity["target_issue_at"]), stamp)
+    digest = ml_registry.parse_sha256(record["archive"]).hex()
+    receipt = _read_receipt(root, mid, horizon, digest, adapter.bundle.manifest_sha256_hex, envelope["sha256"])
+    data = json.loads((root / "inputs" / (digest + ".json")).read_bytes())
+    coverage = json.loads((root / "coverage" / (digest + ".json")).read_bytes())["coverage"]
+    provenance = _provenance(data, coverage)
+    pin = provenance["coverage_sha256"]
+    if archive.read(f"inputs/{pin}.json") != _WIRE(coverage):
+        raise ArchiveIntegrityError("Changed pre-publication calendar")
+    cutoff = timestamp(data["latest"])
+    oid, rid = opportunity["opportunity_id"], opportunity["challenger_release_id"]
+    sid = ml_ledger.deterministic_snapshot_id(oid, MATCHNET_V51_SYSTEM_ID, data["latest"])
+    scope = dict(opportunity_id=oid, system_id=MATCHNET_V51_SYSTEM_ID, release_id=rid)
+    with conn.transaction():
+        opp = ml_ledger._opportunity(conn, scope)
+        _check_opportunity(conn, opp, rid, adapter)
+        original = conn.execute("""
+            SELECT s.identity_map_sha256,s.source_manifest_sha256,s.source_manifest_uri
+            FROM ml_shadow.input_snapshots s JOIN ml_shadow.snapshot_sources src USING(snapshot_id)
+            WHERE s.snapshot_id=%s AND s.created_at<=%s AND s.as_of=%s AND s.observation_cutoff=%s
+              AND src.source_kind='forecast_input' AND src.source_revision=%s AND src.content_sha256=%s
+        """, (sid, stamp, cutoff, cutoff, f"{oid}/{rid}", bytes.fromhex(digest))).fetchone()
+        if not original or opp["closed"]:
+            raise ArchiveIntegrityError("Missing or closed pre-publication snapshot")
+        prepared = _prepare_issue(conn, opp=opp, now=_database_now(conn), available=cutoff, observed=cutoff,
+                                  fixture=data["fixture"], completed=data["completed"],
+                                  public_snapshot=data.get("public_snapshot"), coverage=coverage,
+                                  expected_coverage_sha256=pin, retry=stamp)
+        if prepared["data"] != data:
+            raise ArchiveIntegrityError("Publication input differs from immutable observations")
+    adapter.replay(ledger=root, match_id=mid, horizon=horizon, expected_input_sha256=digest,
+                   expected_receipt_sha256=receipt.receipt_sha256)
+    bound = dict(**ml_ledger._scope(opp), window_open_at=opp["window_open_at"], deadline=opp["deadline"],
+                 identity_map_sha256=original[0].hex(), source_manifest_sha256=original[1].hex(),
+                 source_manifest_uri=original[2])
+    return _publish_native(verifier_conn, adapter, archive, root, receipt, scope, sid, bound, prepared["lineup"],
+                           provenance, cutoff, cutoff)
 
 
 def replay_and_verify_matchnet_issue(conn, *, adapter, archive, issue_id):

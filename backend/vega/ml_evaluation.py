@@ -22,9 +22,10 @@ COHORTS = ("all_successful_issues", "confirmed_xi_t60_cases", "operational_fallb
 class CohortScores:
     """Regulation results only. Ten fixed bins retain the top-label calibration residuals."""
 
-    def __init__(self):
+    def __init__(self, metrics=METRICS):
+        self.metrics = metrics
         self.n = 0
-        self.totals = [0.] * len(METRICS)
+        self.totals = [0.] * len(metrics)
         self.residuals = [0.] * 10
 
     def add(self, item, losses):
@@ -38,7 +39,7 @@ class CohortScores:
         self.residuals[min(int(confidence * 10), 9)] += confidence - (h > a, h == a, h < a)[pick]
 
     def summary(self):
-        means = {k: total / self.n if self.n else None for k, total in zip(METRICS, self.totals)}
+        means = {k: total / self.n if self.n else None for k, total in zip(self.metrics, self.totals)}
         ece = sum(map(abs, self.residuals)) / self.n if self.n else None
         return dict(n=self.n, top_label_ece_10=ece, **means)
 
@@ -119,6 +120,7 @@ EVALUATION_PAGE_SQL = """
            m.outcome_id,m.status,m.home_goals_90,m.away_goals_90,m.regulation_complete,
            ev.event_type,ev.reason_code,i.issue_id,i.fallback_code,i.fallback_model_id,
            i.home_xi_status,i.away_xi_status,i.grid_payload,i.grid_sha256,i.grid_rows,i.grid_cols,
+           i.tail_policy,i.latest_observation_at,i.latest_available_at,i.lineup_snapshot_sha256,
            i.p_home,i.p_draw,i.p_away,i.p_over_25,i.p_btts
     FROM page p
     LEFT JOIN LATERAL (
@@ -218,7 +220,7 @@ def _losses(row):
             ml_grid.brier_1x2(*result, h, a))
 
 
-def settle(conn, experiment, horizon, version, as_of, systems, batch_size):
+def settle(conn, experiment, horizon, version, as_of, systems, batch_size, *, visit_page=None):
     from psycopg.rows import dict_row
     from uuid import UUID
 
@@ -230,12 +232,15 @@ def settle(conn, experiment, horizon, version, as_of, systems, batch_size):
     pairs = 0
     while True:
         pending = []
+        page = []
         with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
             cur.execute(EVALUATION_PAGE_SQL, params)
             for left in cur:
                 right = next(cur)
                 if left["opportunity_id"] != right["opportunity_id"]:
                     raise RuntimeError("Incomplete paired evaluation page")
+                if visit_page is not None:
+                    page.append((left, right))
                 scores = []
                 for item in (left, right):
                     include, reason = _classify(item, counts[item["system_id"]], horizon)
@@ -265,6 +270,8 @@ def settle(conn, experiment, horizon, version, as_of, systems, batch_size):
                             summary.add(left["scheduled_kickoff_at"], diff)
                 params.update(after_target=left["target_issue_at"], after_id=left["opportunity_id"])
             end = cur.rowcount < 2 * batch_size
+            if page:
+                visit_page(page)
             if pending:
                 cur.executemany(_SAVE, pending)
         if end:

@@ -1,0 +1,213 @@
+"""Evaluator-only paired settlement for the frozen J2 and T60 experiment.
+
+--evidence accepts a JSON object with optional outcomes, odds and predictions
+arrays. Each row uses the corresponding ml_ledger.record_* keywords with UTC
+timestamps. Without it, settle the already ingested prefix. Use the independent
+V2_ML_EVALUATOR_DATABASE_URL, V2_ML_EVALUATOR_KEY_ID, V2_ML_EVALUATOR_KEY_HEX
+and V2_ML_ARCHIVE_BUCKET, or --archive-dir for a disposable archive.
+"""
+
+import argparse
+from collections import defaultdict
+from datetime import date, datetime, timezone
+import json
+import math
+from pathlib import Path
+from uuid import UUID
+
+from psycopg.rows import dict_row
+
+from . import ml_archive, ml_evaluation as evaluation, ml_grid, ml_ledger, ml_registry, ml_runtime
+from .ml_matchnet_v51 import MATCHNET_V51_SYSTEM_ID
+
+VERSION = "common_0_10_plus_v1"
+SYSTEMS = (MATCHNET_V51_SYSTEM_ID, ml_ledger.INCUMBENT_SYSTEM_ID)
+
+# Query only the current primary page. An event links the precise earlier J2
+# record. Neither a different schedule nor an unrelated missed arm is eligible.
+FALLBACK_SQL = """
+    SELECT DISTINCT ON (t.opportunity_id,i.system_id)
+           t.opportunity_id,i.system_id,i.grid_rows,i.grid_cols,i.grid_sha256,i.grid_payload,
+           i.p_home,i.p_draw,i.p_away,i.p_over_25,i.p_btts
+    FROM ml_shadow.forecast_opportunities t
+    JOIN ml_shadow.forecast_opportunity_events ev ON ev.opportunity_id=t.opportunity_id
+      AND ev.event_type='missed' AND ev.reason_code='MISSING_CONFIRMED_XI' AND ev.recorded_at<=%(asof)s
+    JOIN ml_shadow.forecast_issues i ON i.record_sha256=ev.evidence_sha256 AND i.system_id=ev.system_id
+      AND i.experiment_id=t.experiment_id AND i.season_id=t.season_id AND i.match_id=t.match_id
+      AND i.horizon='J2' AND i.is_canonical_primary AND i.fallback_code IS NULL AND i.fallback_model_id IS NULL
+    JOIN ml_shadow.forecast_opportunities j ON j.opportunity_id=i.opportunity_id
+      AND j.schedule_revision=t.schedule_revision AND j.schedule_snapshot_sha256=t.schedule_snapshot_sha256
+      AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
+    WHERE t.opportunity_id=ANY(%(ids)s) AND t.horizon='T60'
+      AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events e WHERE e.opportunity_id=j.opportunity_id
+                      AND e.recorded_at<=%(asof)s AND e.event_type IN
+                      ('postponed','cancelled','non_exact_kickoff_excluded','superseded_schedule','replaced_by'))
+    ORDER BY t.opportunity_id,i.system_id,ev.event_id
+"""
+
+# The last independent snapshot at the horizon, never a later closing price.
+BENCHMARK_SQL = """
+    SELECT o.opportunity_id,b.*
+    FROM ml_shadow.forecast_opportunities o
+    CROSS JOIN LATERAL (
+        (SELECT DISTINCT ON (bookmaker) 'odds' AS kind,bookmaker AS provider,
+                p_home_novig AS ph,p_draw_novig AS pd,p_away_novig AS pa,
+                NULL::float8 AS p_over_25,NULL::float8 AS p_btts
+         FROM ml_shadow.forecast_benchmark_odds
+         WHERE season_id=o.season_id AND match_id=o.match_id AND horizon=o.horizon
+           AND captured_at<=o.target_issue_at AND recorded_at<=%(asof)s
+         ORDER BY bookmaker,captured_at DESC)
+        UNION ALL
+        (SELECT DISTINCT ON (provider) 'predictions',provider,p_home,p_draw,p_away,p_over_25,p_btts
+         FROM ml_shadow.forecast_benchmark_predictions
+         WHERE season_id=o.season_id AND match_id=o.match_id AND horizon=o.horizon
+           AND captured_at<=o.target_issue_at AND recorded_at<=%(asof)s
+         ORDER BY provider,captured_at DESC)
+    ) b WHERE o.opportunity_id=ANY(%(ids)s)
+    ORDER BY o.target_issue_at,o.opportunity_id,b.kind,b.provider
+"""
+
+
+def _now(conn):
+    return conn.execute("SELECT clock_timestamp()").fetchone()[0].astimezone(timezone.utc)
+
+
+def _ingest(conn, evidence, now):
+    if not isinstance(evidence, dict) or evidence.keys() - {"outcomes", "odds", "predictions"}:
+        raise ValueError("Unexpected settlement evidence")
+    for key, stamp, record in (("outcomes", "observed_at", ml_ledger.record_match_outcome),
+                               ("odds", "captured_at", ml_ledger.record_benchmark_odds),
+                               ("predictions", "captured_at", ml_ledger.record_benchmark_prediction)):
+        for row in evidence.get(key, []):
+            at = datetime.fromisoformat(row[stamp])
+            if at.utcoffset() is None or at > now:
+                raise ValueError("Future or undated evaluator evidence")
+            if any(isinstance(v, float) and not math.isfinite(v) for v in row.values()):
+                raise ValueError("Non-finite settlement evidence")
+            record(conn, **dict(row, **{stamp: at}))
+
+
+class Benchmark:
+    """Independent 1X2 calibration and proper scores on the available markets."""
+    def __init__(self):
+        self.stats = evaluation.CohortScores(("ll_1x2", "brier_1x2"))
+        self.binary = defaultdict(lambda: [0., 0])
+
+    def add(self, row, outcome):
+        h, a = outcome["home_goals_90"], outcome["away_goals_90"]
+        raw = [max(evaluation.MARKET_EPS, row[k]) for k in ("ph", "pd", "pa")]
+        p = tuple(v / sum(raw) for v in raw)
+        losses = (ml_grid.outcome_1x2_log_loss(*p, h, a), ml_grid.brier_1x2(*p, h, a))
+        self.stats.add(dict(outcome, scoring_1x2=p), losses)
+        for key, field, actual in (("ll_ou25", "p_over_25", h+a >= 3), ("ll_btts", "p_btts", h*a > 0)):
+            if row[field] is not None:
+                p_yes = min(1. - evaluation.MARKET_EPS, max(evaluation.MARKET_EPS, row[field]))
+                self.binary[key][0] += ml_grid.binary_log_loss(p_yes, actual)
+                self.binary[key][1] += 1
+
+    def summary(self):
+        result = self.stats.summary()
+        for key, (total, count) in self.binary.items():
+            result[key] = total / count
+            result[key + "_n"] = count
+        return result
+
+
+def _validate_pair(pair):
+    for row, dimension, tail in zip(pair, (17, 11), ("truncate_and_renormalize", "tail_bin_lumped")):
+        if row["issue_id"] and (row["grid_rows"], row["grid_cols"], row["tail_policy"]) != (dimension, dimension, tail):
+            raise ValueError("Unexpected native support or tail policy")
+    left, right = pair
+    if all(r["issue_id"] for r in pair) and any(left[k] != right[k] for k in (
+            "latest_observation_at", "latest_available_at", "lineup_snapshot_sha256")):
+        raise ValueError("Unequal evidence cutoffs for paired primary issues")
+
+
+def _horizon(conn, experiment, horizon, asof, batch_size):
+    benchmarks = {"odds": defaultdict(Benchmark), "predictions": defaultdict(Benchmark)}
+    fallback = {system: evaluation.CohortScores() for system in SYSTEMS}
+
+    def visit(page):
+        outcomes = {}
+        missing = set()
+        for pair in page:
+            _validate_pair(pair)
+            for row in pair:
+                if (row["status"] != "finished" or not row["regulation_complete"]
+                        or row["event_type"] not in (None, "closed", "missed")):
+                    continue
+                oid = row["opportunity_id"]
+                outcomes[oid] = {k: row[k] for k in ("regulation_complete", "home_goals_90", "away_goals_90")}
+                if row["issue_id"] is None and row["reason_code"] == ml_ledger.MISSING_CONFIRMED_XI_FALLBACK:
+                    missing.add((oid, row["system_id"]))
+        if not outcomes:
+            return
+        params = dict(ids=list(outcomes), asof=asof)
+        with conn.cursor(row_factory=dict_row) as cur:
+            for row in cur.execute(BENCHMARK_SQL, params):
+                benchmarks[row["kind"]][row["provider"]].add(row, outcomes[row["opportunity_id"]])
+            if missing and horizon == "T60":
+                for row in cur.execute(FALLBACK_SQL, params):
+                    key = (row["opportunity_id"], row["system_id"])
+                    if key in missing:
+                        row.update(outcomes[key[0]])
+                        fallback[key[1]].add(row, evaluation._losses(row))
+
+    report = evaluation.settle(conn, experiment, horizon, VERSION, asof, SYSTEMS, batch_size, visit_page=visit)
+    cohorts = {}
+    for system in SYSTEMS:
+        scores, counts = report["scores"][system], report["denominators"][system]
+        cohorts[system] = dict(all_issued=scores["all_successful_issues"],
+                               confirmed_xi_t60=scores["confirmed_xi_t60_cases"],
+                               operational_fallback=fallback[system].summary(),
+                               paired_common=scores["paired_common_cases"], missed=counts["missed_cases"],
+                               postponed_superseded=counts["postponed_or_superseded_cases"])
+        counts["operational_fallback_cases"] = counts["fallback"] = fallback[system].n
+    return dict(cohorts=cohorts, paired=report["paired"], denominators=report["denominators"],
+                benchmarks={kind: {k: stat.summary() for k, stat in group.items()}
+                            for kind, group in benchmarks.items()})
+
+
+def run(conn, *, experiment_id, archive, evidence=None, batch_size=128, as_of=None, digest_date=None):
+    ml_runtime.require_service(conn, "evaluator")
+    exp = ml_registry.parse_uuid(experiment_id)
+    systems = conn.execute("""SELECT challenger_system_id,incumbent_system_id
+                              FROM ml_shadow.forecast_experiments WHERE experiment_id=%s""", (exp,)).fetchone()
+    if systems != SYSTEMS or not 1 <= batch_size <= 256:
+        raise ValueError("Invalid experiment or batch size")
+    if evidence is not None:
+        _ingest(conn, evidence, _now(conn))
+    now = _now(conn)
+    cutoff = ml_ledger._require_utc(as_of or now, "as_of")
+    if cutoff > now or (digest_date and digest_date >= cutoff.date()):
+        raise ValueError("Cannot settle a future prefix or seal a partial day")
+    horizons = {h: _horizon(conn, exp, h, cutoff, batch_size) for h in ("J2", "T60")}
+    report = dict(experiment_id=str(exp), as_of=cutoff.isoformat(), common_support_version=VERSION,
+                  native_support=dict(zip(SYSTEMS, (17, 11))), horizons=horizons)
+    sha = ml_registry.compute_manifest_sha256(report)
+    key = f"replay-results/{exp}/settlements/{sha.hex()}.json"
+    ml_archive.put_verified(archive, key, ml_registry.canonical_manifest_bytes(report))
+    result = dict(archive_key=key, sha256=sha.hex(), archive_uri=archive.uri(key))
+    if digest_date:
+        result["daily_digest"] = ml_ledger.seal_daily_digest(conn, archive, digest_date, now)
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--experiment-id", type=UUID, required=True)
+    parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--archive-dir", type=Path)
+    parser.add_argument("--digest-date", type=date.fromisoformat)
+    parser.add_argument("--as-of", type=datetime.fromisoformat)
+    parser.add_argument("--batch-size", type=int, default=128)
+    args = parser.parse_args(argv)
+    with ml_runtime.connect("evaluator") as conn:
+        result = run(conn, experiment_id=args.experiment_id, archive=ml_runtime.archive(args.archive_dir, evaluator=True),
+                     evidence=json.loads(args.evidence.read_bytes()) if args.evidence else None,
+                     digest_date=args.digest_date, batch_size=args.batch_size, as_of=args.as_of)
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

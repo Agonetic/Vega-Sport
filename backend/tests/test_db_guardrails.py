@@ -70,7 +70,7 @@ REFERENCES = {
 }
 READABLE = {
     INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
-    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | {"ml_shadow.forecast_receipt_mirrors"},
     COLLECTOR: OBSERVATIONS,
     VERIFIER: set(),
     ADMIN: REGISTRY | EXPERIMENTS,
@@ -564,6 +564,11 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
 
     def _assert_effective_privileges(self, role, group):
         self.assertEqual(self._readable(role), READABLE[group], role)
+        mirror_columns = self.db.execute(
+            """SELECT attname FROM pg_attribute WHERE attrelid='ml_shadow.forecast_receipt_mirrors'::regclass
+               AND attnum>0 AND has_column_privilege(%s,attrelid,attnum,'SELECT') ORDER BY attname""", (role,)
+        ).fetchall()
+        self.assertEqual(mirror_columns, [("issue_id",), ("mirrored_at",)] if group == WRITER else [])
         ml = group not in ("vega_read", "public")
         self.assertEqual(self.db.execute(
             """SELECT has_schema_privilege(%s, 'core', 'USAGE'),

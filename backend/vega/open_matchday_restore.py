@@ -230,6 +230,8 @@ REFS = {
 # 238 (Phase 1 / PR 7) adds isolated HMAC receipt-key & mirror tables (ml_shadow.receipt_keys,
 # ml_shadow.forecast_receipt_mirrors) and vega_ml_receipt_verifier for archive-receipt recovery; neither carries
 # match_id or competition_season_id; no column of core.matches or agg.power_runs.
+# 239 (Ops PR 2) grants vega_ml_writer SELECT(issue_id, mirrored_at) on ml_shadow.forecast_receipt_mirrors only
+# (privilege-only; no table, no column of core.matches or agg.power_runs).
 # A later migration needs its own review here.
 REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_seasons.sql", "164_league_history_reads.sql",
                     "165_league_history_spellings.sql", "166_match_strengths_extra_time.sql", "167_player_level.sql",
@@ -268,7 +270,7 @@ REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_season
                     "225_vega_models_v11_schema.sql",
                     "226_club_elo_runs.sql", "231_match_forecast_terms.sql", "232_ml_shadow_registry.sql",
                     "233_ml_shadow_observations.sql", "234_ml_shadow_forecast_ledger.sql",
-                    "238_ml_shadow_receipt_recovery.sql")
+                    "238_ml_shadow_receipt_recovery.sql", "239_ml_shadow_mirror_timing.sql")
 
 
 class Refusal(RuntimeError):
