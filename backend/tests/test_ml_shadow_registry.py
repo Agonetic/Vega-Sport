@@ -295,9 +295,12 @@ class MlShadowRegistryPgTest(ReleaseFixture):
         self.assertEqual(self.x("""
             SELECT proname FROM pg_proc WHERE pronamespace='ml_shadow'::regnamespace
             AND (has_function_privilege('vega_read',oid,'EXECUTE')
-                 OR (prosecdef AND (NOT has_function_privilege('vega_ml_release_admin',oid,'EXECUTE')
+                 OR (prosecdef AND (has_function_privilege('vega_ml_release_admin',oid,'EXECUTE')
+                                     IS DISTINCT FROM (proname IN ('register_release','record_gate_result',
+                                                                   'transition_release','register_forecast_experiment'))
                      OR proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
-                     OR has_function_privilege('vega_ml_writer',oid,'EXECUTE')
+                     OR has_function_privilege('vega_ml_writer',oid,'EXECUTE') IS DISTINCT FROM (proname='admit_forecast_issue')
+                     OR has_function_privilege('vega_ml_observation_collector',oid,'EXECUTE')
                      OR has_function_privilege('vega_ml_inference',oid,'EXECUTE')
                      OR has_function_privilege('vega_ml_evaluator',oid,'EXECUTE'))))""").fetchall(), [])
         self.denied("vega_read", "SELECT * FROM ml_shadow.model_releases")

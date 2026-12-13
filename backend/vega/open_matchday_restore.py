@@ -51,7 +51,7 @@ ADDED_DEPENDENCIES = {"core.archive_match_attestations", "ops.archive_removals",
                       "ops.position_repair_212", "core.match_highlights", "core.match_ties",
                       "agg.match_forecast_terms",
                       "ml_shadow.fixture_schedule_revisions", "ml_shadow.lineup_observations",
-                      "ml_shadow.forecast_opportunities", "ml_shadow.match_outcomes",
+                      "ml_shadow.forecast_opportunities", "ml_shadow.forecast_issues", "ml_shadow.match_outcomes",
                       "ml_shadow.forecast_benchmark_odds", "ml_shadow.forecast_benchmark_predictions"}
 # The Fjelstul World Cup Database's own match keys (137_worldcup_database.sql): text keys of core.worldcup_matches, never
 # an id of core.matches.
@@ -222,9 +222,9 @@ REFS = {
 # ml_shadow.lineup_observations (match_id), both registered in ADDED_DEPENDENCIES and guarded by archive_removed_*
 # triggers (zero FKs onto core.*); none holds rows for the 35 restored Open Matchday matches; no column of core.matches
 # or agg.power_runs.
-# 234 (Phase 1 / PR 6) adds the immutable prospective forecast ledger (forecast_opportunities, forecast_issues,
+# 234 (Phase 1 / PR 6) adds the frozen experiment and immutable forecast ledger (forecast_opportunities, forecast_issues,
 # forecast_attempts, forecast_opportunity_events) and separately permissioned evaluation/benchmark tables
-# (match_outcomes, forecast_benchmark_odds, forecast_benchmark_predictions, forecast_evaluations); the four tables
+# (match_outcomes, forecast_benchmark_odds, forecast_benchmark_predictions, forecast_evaluations). The five tables
 # carrying match_id are registered in ADDED_DEPENDENCIES and guarded by archive_removed_match_id triggers; none holds
 # rows for the 35 restored Open Matchday matches; no column of core.matches or agg.power_runs.
 # A later migration needs its own review here.
