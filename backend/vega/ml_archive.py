@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+from contextlib import closing
+from datetime import date, datetime, timezone
 import hashlib
 import hmac
 import json
@@ -9,12 +12,17 @@ import os
 from pathlib import Path
 import tempfile
 from typing import Protocol
+from urllib.parse import quote
 
-from .ml_registry import canonical_manifest_bytes
+from .ml_registry import canonical_manifest_bytes, parse_sha256
 
 
 class ArchiveIntegrityError(RuntimeError):
     """An object was modified, conflicts with its key, or lacks a trusted signature."""
+
+
+class ArchiveConflictError(ArchiveIntegrityError):
+    """A different object already won the exclusive write."""
 
 
 class ExternalReceiptArchive(Protocol):
@@ -41,7 +49,29 @@ def _sync_directory(path: Path) -> None:
         os.close(fd)
 
 
-class LocalReceiptArchive:
+def _key_parts(key: str) -> list[str]:
+    parts = key.split("/")
+    if any(p in ("", ".", "..") or "\\" in p or not p.isprintable() for p in parts):
+        raise ValueError("Invalid archive key")
+    return parts
+
+
+class _HmacSigner:
+    def __init__(self, *, key_id: str, secret: bytes):
+        if not key_id.strip() or not isinstance(secret, bytes) or len(secret) != 32:
+            raise ValueError("A key ID and a 32-byte receipt signing key are required")
+        self.key_id = key_id
+        self._secret = secret
+
+    def sign(self, record: bytes) -> tuple[str, bytes]:
+        return self.key_id, hmac.digest(self._secret, record, "sha256")
+
+    def verify(self, key_id: str, record: bytes, signature: bytes) -> None:
+        if key_id != self.key_id or not hmac.compare_digest(self.sign(record)[1], signature):
+            raise ArchiveIntegrityError("Invalid forecast receipt signature")
+
+
+class LocalReceiptArchive(_HmacSigner):
     """Single trusted local directory. Atomic links give readers complete files.
 
     Keep the signing key outside the archive. Filesystem durability by itself
@@ -49,19 +79,14 @@ class LocalReceiptArchive:
     """
 
     def __init__(self, root: Path | str, *, key_id: str, secret: bytes):
-        if not key_id.strip() or len(secret) != 32:
-            raise ValueError("A key ID and a 32-byte receipt signing key are required")
+        super().__init__(key_id=key_id, secret=secret)
         self.root = Path(root).resolve()
-        self.key_id = key_id
-        self._secret = secret
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         _sync_directory(self.root.parent)
 
     def _path(self, key: str, *, create=False) -> Path:
         path = self.root
-        parts = key.split("/")
-        if any(p in ("", ".", "..") or "\\" in p for p in parts):
-            raise ValueError("Invalid archive key")
+        parts = _key_parts(key)
         for part in parts[:-1]:
             path /= part
             if path.is_symlink():
@@ -98,17 +123,86 @@ class LocalReceiptArchive:
             except FileExistsError:
                 pass
             if hashlib.sha256(self.read(key)).digest() != expected:
-                raise ArchiveIntegrityError(f"Conflicting or damaged archive object {key}")
+                raise ArchiveConflictError(f"Conflicting or damaged archive object {key}")
         finally:
             os.unlink(name)
             _sync_directory(path.parent)
 
-    def sign(self, record: bytes) -> tuple[str, bytes]:
-        return self.key_id, hmac.digest(self._secret, record, "sha256")
 
-    def verify(self, key_id: str, record: bytes, signature: bytes) -> None:
-        if key_id != self.key_id or not hmac.compare_digest(self.sign(record)[1], signature):
-            raise ArchiveIntegrityError("Invalid forecast receipt signature")
+def _checksum(data: bytes) -> str:
+    return base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
+
+
+class S3ReceiptArchive(_HmacSigner):
+    """Single-part conditional writes to an Object Lock bucket. Never use ETags as digests.
+
+    Normally the bucket supplies retention. Explicit retention needs a separate
+    PutObjectRetention permission, which the runtime roles do not hold.
+    """
+
+    def __init__(self, bucket: str, *, key_id: str, secret: bytes, client=None,
+                 object_lock_mode: str | None = None, retain_until: datetime | None = None):
+        super().__init__(key_id=key_id, secret=secret)
+        if not bucket.strip() or "/" in bucket:
+            raise ValueError("Expected an S3 bucket name")
+        self.bucket = bucket
+        self._lock = {}
+        if object_lock_mode is not None or retain_until is not None:
+            if (object_lock_mode not in ("COMPLIANCE", "GOVERNANCE")
+                    or not isinstance(retain_until, datetime) or retain_until.utcoffset() is None
+                    or retain_until <= datetime.now(timezone.utc)):
+                raise ValueError("Expected an Object Lock mode and a future timezone-aware retention date")
+            self._lock = dict(ObjectLockMode=object_lock_mode, ObjectLockRetainUntilDate=retain_until)
+        if client is None:
+            import boto3
+            client = boto3.client("s3")
+        self.client = client
+
+    def uri(self, key: str) -> str:
+        _key_parts(key)
+        return f"s3://{self.bucket}/{quote(key)}"
+
+    def read(self, key: str) -> bytes:
+        from botocore.exceptions import ClientError, FlexibleChecksumError
+
+        _key_parts(key)
+        try:
+            result = self.client.get_object(Bucket=self.bucket, Key=key, ChecksumMode="ENABLED")
+            with closing(result["Body"]) as body:
+                data = body.read()
+        except ClientError as exc:
+            # Only definite absence authorizes a first publication.
+            code = exc.response["Error"]["Code"]
+            if code in ("NoSuchKey", "NotFound", "404"):
+                raise FileNotFoundError(self.uri(key)) from exc
+            # A prefix-restricted ListBucket grant may not apply to GetObject's
+            # missing-key check. Require an explicit, successful empty listing.
+            if code == "AccessDenied" and key.startswith("receipts/"):
+                page = self.client.list_objects_v2(Bucket=self.bucket, Prefix=key, MaxKeys=1)
+                if page.get("KeyCount") == 0 and page.get("IsTruncated") is False:
+                    raise FileNotFoundError(self.uri(key)) from exc
+            raise
+        except FlexibleChecksumError as exc:
+            raise ArchiveIntegrityError(f"S3 transport checksum mismatch for {key}") from exc
+        if result.get("ChecksumSHA256") != _checksum(data) or result.get("ContentLength", len(data)) != len(data):
+            raise ArchiveIntegrityError(f"Missing or invalid S3 checksum for {key}")
+        return data
+
+    def put(self, key: str, data: bytes) -> None:
+        from botocore.exceptions import ClientError
+
+        _key_parts(key)
+        checksum = _checksum(data)
+        try:
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=data, IfNoneMatch="*",
+                                   ChecksumAlgorithm="SHA256", ChecksumSHA256=checksum, **self._lock)
+        except ClientError as exc:
+            if (exc.response["Error"]["Code"] not in ("PreconditionFailed", "412")
+                    and exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 412):
+                raise
+        # A 412 after an uncertain write has the same proof obligation as success.
+        if self.read(key) != data:
+            raise ArchiveConflictError(f"Conflicting S3 object {key}")
 
 
 def put_verified(archive: ExternalReceiptArchive, key: str, data: bytes) -> bytes:
@@ -122,6 +216,16 @@ def put_verified(archive: ExternalReceiptArchive, key: str, data: bytes) -> byte
 def archive_input(archive: ExternalReceiptArchive, inputs: dict) -> tuple[bytes, str]:
     data = canonical_manifest_bytes(inputs)
     key = f"inputs/{hashlib.sha256(data).hexdigest()}.json"
+    return put_verified(archive, key, data), archive.uri(key)
+
+
+def archive_release_artifact(archive: ExternalReceiptArchive, manifest_sha256: str | bytes,
+                             artifact_name: str, data: bytes, *, expected_sha256: str | bytes) -> tuple[bytes, str]:
+    manifest = parse_sha256(manifest_sha256)
+    expected = parse_sha256(expected_sha256)
+    if hashlib.sha256(data).digest() != expected or (artifact_name == "release.json" and expected != manifest):
+        raise ArchiveIntegrityError(f"Release artifact checksum mismatch for {artifact_name}")
+    key = f"releases/{manifest.hex()}/{artifact_name}"
     return put_verified(archive, key, data), archive.uri(key)
 
 
@@ -144,14 +248,27 @@ def write_receipt(archive: ExternalReceiptArchive, record: dict) -> dict:
     return dict(receipt_key=key, receipt_sha256=digest, receipt_uri=archive.uri(key))
 
 
+def native_receipt_key(digest: str) -> str:
+    # #511 stores the research runner's exact file alongside the signed ledger receipt.
+    return f"matchnet/receipts/{parse_sha256(digest).hex()}.json"
+
+
+def _signature(value: str) -> bytes:
+    signature = parse_sha256(value)
+    if value != signature.hex():
+        raise ArchiveIntegrityError("Noncanonical HMAC signature")
+    return signature
+
+
 def read_receipt(archive: ExternalReceiptArchive, key: str) -> tuple[dict, bytes]:
     raw = archive.read(key)
     try:
         envelope = json.loads(raw)
         record = envelope["record"]
-        if canonical_manifest_bytes(envelope) != raw or receipt_key(record) != key:
+        if (set(envelope) != {"record", "key_id", "signature"}
+                or canonical_manifest_bytes(envelope) != raw or receipt_key(record) != key):
             raise ArchiveIntegrityError("Noncanonical or misplaced receipt")
-        archive.verify(envelope["key_id"], canonical_manifest_bytes(record), bytes.fromhex(envelope["signature"]))
+        archive.verify(envelope["key_id"], canonical_manifest_bytes(record), _signature(envelope["signature"]))
         candidate = record["candidate"]
         digest = candidate["input_manifest_sha256"].removeprefix("\\x")
         source_digest = record["source_manifest_sha256"]
@@ -166,6 +283,51 @@ def read_receipt(archive: ExternalReceiptArchive, key: str) -> tuple[dict, bytes
             raise ArchiveIntegrityError("Archived source inventory binding mismatch")
         if hashlib.sha256(archive.read(f"inputs/{digest}.json")).hexdigest() != digest:
             raise ArchiveIntegrityError("Archived model input checksum mismatch")
+        if "matchnet" in record:
+            meta = record["matchnet"]
+            native = archive.read(native_receipt_key(meta["receipt_sha256"]))
+            coverage = archive.read(f"inputs/{meta['coverage_sha256']}.json")
+            if (hashlib.sha256(native).hexdigest() != meta["file_sha256"]
+                    or hashlib.sha256(coverage).hexdigest() != meta["coverage_sha256"]):
+                raise ArchiveIntegrityError("Archived MatchNet receipt or calendar checksum mismatch")
     except (ValueError, KeyError, TypeError, AttributeError, FileNotFoundError) as exc:
         raise ArchiveIntegrityError(f"Invalid forecast receipt {key}") from exc
     return record, raw
+
+
+def _daily_wire(key: str, payload: dict) -> bytes:
+    if (set(payload) != {"date", "entries", "issue_count"} or not isinstance(payload["entries"], list)
+            or type(payload["issue_count"]) is not int or len(payload["entries"]) != payload["issue_count"]
+            or key != f"daily-digests/{payload['date']}.json"):
+        raise ArchiveIntegrityError(f"Misplaced or incomplete daily digest {key}")
+    # Domain separate daily attestations from the receipt MAC accepted by SQL 238.
+    return key.encode("ascii") + b"\n" + canonical_manifest_bytes(payload)
+
+
+def write_daily_digest(archive: ExternalReceiptArchive, payload: dict) -> dict:
+    day = date.fromisoformat(payload["date"])
+    key = f"daily-digests/{day.isoformat()}.json"
+    key_id, signature = archive.sign(_daily_wire(key, payload))
+    data = canonical_manifest_bytes(dict(payload, key_id=key_id, signature=signature.hex()))
+    archive.put(key, data)
+    return verify_daily_digest(archive, day, expected_sha256=hashlib.sha256(data).digest())
+
+
+def verify_daily_digest(archive: ExternalReceiptArchive, for_date: date, *,
+                        expected_sha256: bytes | str | None = None) -> dict:
+    """Authenticate canonical bytes, the UTC day and entry count, optionally against an external pin."""
+    key = f"daily-digests/{for_date.isoformat()}.json"
+    raw = archive.read(key)
+    digest = hashlib.sha256(raw).digest()
+    if expected_sha256 is not None and digest != parse_sha256(expected_sha256):
+        raise ArchiveIntegrityError(f"Daily digest SHA-256 mismatch for {key}")
+    try:
+        payload = json.loads(raw)
+        if canonical_manifest_bytes(payload) != raw:
+            raise ArchiveIntegrityError(f"Noncanonical daily digest {key}")
+        key_id = payload.pop("key_id")
+        signature = _signature(payload.pop("signature"))
+        archive.verify(key_id, _daily_wire(key, payload), signature)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ArchiveIntegrityError(f"Invalid daily digest {key}") from exc
+    return dict(payload, digest_sha256=digest.hex(), archive_uri=archive.uri(key))

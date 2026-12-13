@@ -21,7 +21,7 @@ from .ml_evaluation import (
 )
 from .ml_archive import (
     ArchiveIntegrityError, ExternalReceiptArchive, LocalReceiptArchive as LocalReceiptArchive, archive_input,
-    put_verified, read_receipt, receipt_key, write_receipt,
+    put_verified, read_receipt, receipt_key, write_daily_digest, write_receipt,
 )
 
 log = logging.getLogger(__name__)
@@ -1235,6 +1235,4 @@ def export_daily_ledger_digest(conn, *, for_date: date, archive: ExternalReceipt
         for r in rows
     ]
     payload = {"date": for_date.isoformat(), "issue_count": len(entries), "entries": entries}
-    key = f"daily-digests/{for_date.isoformat()}.json"
-    digest = put_verified(archive, key, ml_registry.canonical_manifest_bytes(payload))
-    return dict(payload, digest_sha256=digest.hex(), archive_uri=archive.uri(key))
+    return write_daily_digest(archive, payload)

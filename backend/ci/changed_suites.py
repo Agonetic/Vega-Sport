@@ -67,7 +67,7 @@ ZONES = {
     # templates/scripts: any backend file except Node test suites, pure PannaData/REEP E2E tests, plus infra/aws/.
     "python": (
         r"backend/(?!api/test/|account/test/|tests/(?:test_panna(?!_deploy\.py$|_infra\.py$|_fargate_infra\.py$)|test_reep))",
-        r"infra/aws/",
+        r"infra/aws/", r"infra/ml_matchnet/",
     ),
     # Dedicated PannaData/REEP suite (~67% of Python test time): runs only when Panna/REEP, SQL schema, core store/
     # worker/model modules imported by Panna, or Panna test/requirement files change.
@@ -102,7 +102,7 @@ ZONES = {
         r"backend/tests/(template_base|archive_fixtures|cup_samples|test_open_matchday)\.py$",
         r"backend/ci/durations\.json$",
     ),
-    "infra": (r"infra/aws/", r"backend/tests/test_deploy_state\.py$"),
+    "infra": (r"infra/aws/", r"infra/ml_matchnet/", r"backend/tests/test_deploy_state\.py$"),
     # Matches backend/Dockerfile.dockerignore: only inputs actually copied into the worker image rebuild it.
     "image": (
         r"backend/Dockerfile", r"backend/requirements\.txt$", r"backend/vega/", r"backend/sql/",
