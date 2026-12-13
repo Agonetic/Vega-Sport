@@ -1,4 +1,14 @@
-"""Anti-slop database guardrails tests (offline synthetic regressions + PG 18 live schema invariants)."""
+"""Offline guardrail regressions and PostgreSQL 18 schema invariants.
+
+PR 503 failure modes:
+* An earlier revoke, an unrelated privilege or a different grantee can mask a later SELECT.
+  Check partial and complete revocations across table lists, schema grants and migration files.
+* A table-only ACL check can miss a column grant, PUBLIC or a transitive service membership.
+  Check the migrated allowlists, inject leaks under rollback and connect as actual logins.
+* Quoted case and object type matter. A similarly named table or a list of functions must
+  have no effect on a protected table's grants.
+* A file-wide exemption can hide new, changed or duplicated SQL under the same worker rule.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +19,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -22,6 +33,72 @@ except ImportError:  # pragma: no cover - offline runs without psycopg
     psycopg = None
 
 DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN")
+
+INFERENCE = "vega_ml_inference"
+WRITER = "vega_ml_writer"
+ADMIN = "vega_ml_release_admin"
+EVALUATOR = "vega_ml_evaluator"
+ZERO_ODDS_ROLES = (INFERENCE, WRITER, ADMIN)
+ODDS = "core.match_odds"
+FOOTBALLDATA = "core.footballdata_matches"
+REGISTRY = {
+    "ml_shadow.model_releases", "ml_shadow.release_artifacts",
+    "ml_shadow.release_gate_results", "ml_shadow.release_events",
+}
+SNAPSHOTS = {"ml_shadow.input_snapshots", "ml_shadow.snapshot_sources"}
+REFERENCES = {
+    "ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
+    "ml_shadow.input_competition_seasons", "ml_shadow.input_seasons",
+}
+READABLE = {
+    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES,
+    ADMIN: REGISTRY,
+    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | {"core.matches", ODDS, FOOTBALLDATA},
+    "vega_read": set(),
+    "public": set(),
+}
+
+# Each script runs both offline and against the migrated PostgreSQL ACLs, starting with no odds grants.
+ODDS_CASES = (
+    ("REVOKE INSERT ON core.match_odds FROM vega_ml_inference; "
+     "GRANT SELECT ON core.match_odds TO vega_ml_inference;", {(INFERENCE, ODDS)}),
+    ("REVOKE ALL ON core.match_odds FROM vega_ml_inference; "
+     "GRANT SELECT ON core.match_odds TO vega_ml_inference;", {(INFERENCE, ODDS)}),
+    ("GRANT SELECT ON core.match_odds TO vega_ml_inference; "
+     "REVOKE INSERT ON core.match_odds FROM vega_ml_inference;", {(INFERENCE, ODDS)}),
+    ("GRANT ALL PRIVILEGES ON TABLE core.match_odds TO vega_ml_release_admin; "
+     "REVOKE UPDATE, DELETE, REFERENCES, TRUNCATE, TRIGGER ON core.match_odds FROM vega_ml_release_admin;",
+     {(ADMIN, ODDS)}),
+    ("GRANT INSERT, UPDATE, DELETE, REFERENCES, TRUNCATE, TRIGGER ON core.match_odds TO vega_ml_writer;", set()),
+    ("GRANT INSERT, SELECT ON core.match_odds TO vega_ml_writer; "
+     "REVOKE UPDATE, SELECT ON TABLE core.match_odds FROM vega_ml_writer;", set()),
+    ('GRANT ALL ON "core"."match_odds", core.footballdata_matches TO "vega_ml_writer", vega_ml_release_admin; '
+     "REVOKE ALL PRIVILEGES ON TABLE core.match_odds, core.footballdata_matches FROM vega_ml_writer; "
+     "REVOKE SELECT ON core.footballdata_matches FROM vega_ml_release_admin RESTRICT;", {(ADMIN, ODDS)}),
+    ("GRANT SELECT ON ALL TABLES IN SCHEMA core TO vega_ml_inference; "
+     "REVOKE SELECT ON core.match_odds FROM vega_ml_inference;", {(INFERENCE, FOOTBALLDATA)}),
+    ("GRANT SELECT ON core.match_odds TO vega_ml_inference, vega_ml_writer GRANTED BY CURRENT_USER; "
+     "REVOKE INSERT ON ALL TABLES IN SCHEMA core FROM vega_ml_inference; "
+     "REVOKE ALL ON ALL SEQUENCES IN SCHEMA core FROM vega_ml_writer;",
+     {(INFERENCE, ODDS), (WRITER, ODDS)}),
+    ("GRANT SELECT ON ALL TABLES IN SCHEMA core TO vega_ml_writer; "
+     "REVOKE SELECT ON core.match_odds FROM vega_ml_writer; "
+     "REVOKE ALL ON core.footballdata_matches FROM vega_ml_writer;", set()),
+    ("GRANT SELECT ON core.match_odds TO vega_ml_release_admin; "
+     "REVOKE SELECT ON ALL TABLES IN SCHEMA core FROM vega_ml_release_admin;", set()),
+    ("REVOKE ALL ON core.match_odds, core.footballdata_matches FROM vega_ml_release_admin; "
+     "GRANT SELECT ON ALL TABLES IN SCHEMA api, core TO vega_ml_release_admin;",
+     {(ADMIN, ODDS), (ADMIN, FOOTBALLDATA)}),
+    ("GRANT SELECT ON core.match_odds TO vega_ml_writer WITH GRANT OPTION; "
+     "REVOKE GRANT OPTION FOR SELECT ON core.match_odds FROM vega_ml_writer;", {(WRITER, ODDS)}),
+    ("GRANT SELECT ON core.match_odds TO vega_ml_inference; "
+     "REVOKE SELECT (home) ON core.match_odds FROM vega_ml_inference;", {(INFERENCE, ODDS)}),
+    ("GRANT SELECT (home, away) ON core.match_odds TO vega_ml_writer; "
+     "REVOKE SELECT (away) ON core.match_odds FROM vega_ml_writer;", {(WRITER, ODDS)}),
+    ("GRANT SELECT (home) ON core.match_odds TO vega_ml_writer; "
+     "REVOKE SELECT ON core.match_odds FROM vega_ml_writer;", set()),
+)
 
 
 class StaticDbGuardrailsTest(unittest.TestCase):
@@ -216,7 +293,7 @@ const sql = `
         self.assertIn("A3", {v.rule for v in db_guardrails.check_api_route_source("backend/api/src/routes/home.mjs", "async function homeVersion(r) { return 1; }")})
 
     def test_09_ml_shadow_guardrails_m5_w2_a2_and_worker_auto_discovery(self):
-        # M5 protects ml_shadow from vega_read and protects odds/evaluation tables from vega_ml_inference/writer.
+        # M5 protects ml_shadow from vega_read and reserves odds and evaluation data for the ML evaluator.
         for label, bad_sql in (
             ("vega_read_ml_table", "-- vega:online\nSET LOCAL lock_timeout='3s';\nGRANT SELECT ON ml_shadow.model_releases TO vega_read;\n"),
             ("vega_read_ml_schema", "-- vega:online\nSET LOCAL lock_timeout='3s';\nGRANT USAGE ON SCHEMA ml_shadow TO vega_read;\n"),
@@ -254,6 +331,70 @@ const sql = `
             self.assertFalse(Path(path).name.startswith("ml_"), f"ml_* modules must never be allowlisted ({path})")
             self.assertNotIn("shadow", path, f"shadow modules must never be allowlisted ({path})")
             self.assertNotIn(path, ("backend/vega/calculator.py", "backend/vega/preview_insights.py"))
+
+    def test_10_m5_tracks_select_in_statement_order_per_grantee_and_relation(self):
+        for sql, expected in ODDS_CASES:
+            with self.subTest(sql=sql):
+                violations = db_guardrails.check_migration_text("backend/sql/240_odds.sql", sql)
+                self.assertEqual([v.rule for v in violations], ["M5"] * len(expected), violations)
+                for role, table in expected:
+                    self.assertTrue(any(role in v.message and table in v.message for v in violations), violations)
+
+    def test_11_m5_tracks_migrations_in_number_order_and_reports_the_surviving_grant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sql = root / "backend/sql"
+            sql.mkdir(parents=True)
+            (sql / "241_close.sql").write_text(
+                "REVOKE ALL ON core.match_odds, core.footballdata_matches FROM vega_ml_inference;")
+            (sql / "240_bulk.sql").write_text("GRANT SELECT ON ALL TABLES IN SCHEMA core TO vega_ml_inference;")
+            self.assertEqual(db_guardrails.check_migrations(root), [])
+            (sql / "242_reopen.sql").write_text(
+                'GRANT /* reviewed */ SELECT ON TABLE "core"."match_odds" TO vega_ml_inference;')
+            (sql / "243_other.sql").write_text(
+                "REVOKE INSERT ON core.match_odds FROM vega_ml_inference; "
+                "REVOKE ALL ON ALL TABLES IN SCHEMA core FROM vega_ml_writer;")
+            violations = db_guardrails.check_migrations(root)
+            self.assertEqual([(v.rule, v.path) for v in violations], [("M5", "backend/sql/242_reopen.sql")])
+            self.assertIn(ODDS, violations[0].message)
+
+    def test_12_m5_tracks_shadow_bulk_and_individual_grants_without_exempting_public(self):
+        for role in ZERO_ODDS_ROLES:
+            with self.subTest(role=role):
+                sql = (f"GRANT SELECT ON ALL TABLES IN SCHEMA ml_shadow TO {role}; "
+                       "REVOKE ALL ON ml_shadow.match_outcomes, ml_shadow.forecast_benchmark_odds, "
+                       f"ml_shadow.forecast_benchmark_predictions FROM {role};")
+                violations = db_guardrails.check_migration_text("shadow.sql", sql)
+                self.assertEqual([v.rule for v in violations], ["M5"])
+                self.assertIn("ml_shadow.forecast_evaluations", violations[0].message)
+                sql += f"REVOKE SELECT ON ALL TABLES IN SCHEMA ml_shadow FROM {role};"
+                self.assertEqual(db_guardrails.check_migration_text("shadow.sql", sql), [])
+                sql += f"GRANT SELECT ON ml_shadow.match_outcomes TO {role};"
+                self.assertEqual([v.rule for v in db_guardrails.check_migration_text("shadow.sql", sql)], ["M5"])
+        self.assertEqual(db_guardrails.check_migration_text(
+            "eval.sql", "GRANT SELECT ON core.match_odds, ml_shadow.match_outcomes TO vega_ml_evaluator;"), [])
+        for table in (ODDS, "ml_shadow.model_releases"):
+            public = f"GRANT SELECT ON {table} TO PUBLIC; REVOKE ALL ON {table} FROM vega_ml_writer;"
+            self.assertEqual([v.rule for v in db_guardrails.check_migration_text("public.sql", public)], ["M5"])
+
+    def test_13_legacy_exemptions_only_cover_the_original_sql_occurrences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            worker = root / "backend/vega"
+            worker.mkdir(parents=True)
+            actions = worker / "actions.py"
+            original = (ROOT / actions.relative_to(root)).read_text()
+            actions.write_text("# Unrelated line above the original SQL\n" + original)
+            self.assertEqual(db_guardrails.check_worker_files(root), [])
+            # A different unguarded upsert on the original line and a second copy both fail.
+            for source in (original.replace("INSERT INTO agg.action_value_runs", "INSERT INTO ml_shadow.new_runs"),
+                           original + "\n" + original):
+                actions.write_text(source)
+                self.assertEqual([v.rule for v in db_guardrails.check_worker_files(root)], ["W2"])
+            actions.write_text(original)
+            (worker / "panna").mkdir()
+            (worker / "panna/ownership.py").write_text('SQL = "SELECT * FROM core.opta_lineup_details"')
+            self.assertCountEqual([v.rule for v in db_guardrails.check_worker_files(root)], ["W3", "W5"])
 
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")
@@ -391,38 +532,129 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         ).fetchall()
         self.assertEqual([r[0] for r in rows], [], f"Partitioned core.* tables missing leading (season_id, match_id) index: {rows}")
 
-    def test_4_ml_shadow_role_isolation_and_zero_odds(self):
-        # vega_read has zero access to ml_shadow schema or any relation inside it.
-        self.assertFalse(
-            self.db.execute("SELECT has_schema_privilege('vega_read', 'ml_shadow', 'USAGE')").fetchone()[0]
-        )
-        leaked_read = self.db.execute(
-            """SELECT c.relname
-               FROM pg_class c
-               JOIN pg_namespace n ON n.oid = c.relnamespace
-               WHERE n.nspname = 'ml_shadow'
-                 AND c.relkind IN ('r', 'p', 'v', 'm')
-                 AND has_table_privilege('vega_read', c.oid, 'SELECT')
-               ORDER BY 1"""
+    def _readable(self, role):
+        # Include column-only grants even when a missing schema USAGE currently prevents access.
+        rows = self.db.execute(
+            """SELECT n.nspname || '.' || c.relname
+               FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname IN ('core', 'ml_shadow') AND c.relkind IN ('r','p','v','m','f')
+                 AND has_any_column_privilege(%s, c.oid, 'SELECT')""", (role,)
         ).fetchall()
-        self.assertEqual(leaked_read, [], f"vega_read must not read ml_shadow relations: {leaked_read}")
+        return {name for (name,) in rows}
 
-        # vega_ml_inference and vega_ml_writer have zero access to bookmaker odds or evaluation tables.
-        forbidden = (
-            "core.match_odds",
-            "core.footballdata_matches",
-            "ml_shadow.match_outcomes",
-            "ml_shadow.forecast_benchmark_odds",
-            "ml_shadow.forecast_benchmark_predictions",
-            "ml_shadow.forecast_evaluations",
-        )
-        for role in ("vega_ml_inference", "vega_ml_writer"):
-            for tbl in forbidden:
-                if self.db.execute("SELECT to_regclass(%s) IS NOT NULL", (tbl,)).fetchone()[0]:
-                    self.assertFalse(
-                        self.db.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, tbl)).fetchone()[0],
-                        f"{role} must not have SELECT on {tbl}",
-                    )
+    def _assert_effective_privileges(self, role, group):
+        self.assertEqual(self._readable(role), READABLE[group], role)
+        ml = group not in ("vega_read", "public")
+        self.assertEqual(self.db.execute(
+            """SELECT has_schema_privilege(%s, 'core', 'USAGE'),
+                      has_schema_privilege(%s, 'ml_shadow', 'USAGE'),
+                      has_schema_privilege(%s, 'ml_shadow', 'CREATE')""", (role,) * 3
+        ).fetchone(), (group == EVALUATOR, ml, False), role)
+        expected = {"release_evidence", "release_permitted"} if ml else set()
+        if group == ADMIN:
+            expected |= {"register_release", "record_gate_result", "transition_release"}
+        functions = self.db.execute(
+            """SELECT proname FROM pg_proc WHERE pronamespace = 'ml_shadow'::regnamespace
+               AND has_function_privilege(%s, oid, 'EXECUTE')""", (role,)
+        ).fetchall()
+        self.assertCountEqual([name for (name,) in functions], expected, role)
+        writes = self.db.execute(
+            """SELECT 'ml_shadow.' || relname,
+                      has_any_column_privilege(%s, oid, 'INSERT'),
+                      has_any_column_privilege(%s, oid, 'UPDATE,REFERENCES')
+                        OR has_table_privilege(%s, oid, 'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+               FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
+            (role,) * 3,
+        ).fetchall()
+        self.assertEqual({name for name, insert, _ in writes if insert}, SNAPSHOTS if group == WRITER else set(), role)
+        self.assertEqual([name for name, _, other in writes if other], [], role)
+        # Use pg_sequence as the source of OIDs. A relkind predicate can run after the privilege function.
+        self.assertEqual(self.db.execute(
+            """SELECT c.relname FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid
+               WHERE c.relnamespace = 'ml_shadow'::regnamespace
+                 AND has_sequence_privilege(%s, s.seqrelid, 'USAGE,SELECT,UPDATE')""", (role,)
+        ).fetchall(), [], role)
+
+    def test_4_ml_shadow_role_isolation_and_zero_odds(self):
+        views = self.db.execute("SELECT viewname FROM pg_views WHERE schemaname = 'ml_shadow'").fetchall()
+        self.assertEqual({"ml_shadow." + name for (name,) in views}, REFERENCES)
+        for role in READABLE:
+            with self.subTest(role=role):
+                if role != "public":
+                    # A NOINHERIT membership can still permit SET ROLE.
+                    self.assertEqual(self.db.execute(
+                        """SELECT rolcanlogin, rolsuper, rolcreaterole, rolbypassrls,
+                                  EXISTS (SELECT FROM pg_auth_members m WHERE m.member = r.oid)
+                           FROM pg_roles r WHERE rolname = %s""", (role,)
+                    ).fetchone(), (False,) * 5)
+                self._assert_effective_privileges(role, role)
+
+    def test_5_odds_grant_sequences_match_postgresql(self):
+        for sql, expected in ODDS_CASES:
+            with self.subTest(sql=sql), self.db.transaction(force_rollback=True):
+                self.db.execute(sql)
+                actual = {(role, table) for role in ZERO_ODDS_ROLES
+                          for table in self._readable(role) & {ODDS, FOOTBALLDATA}}
+                self.assertEqual(actual, expected)
+
+    def test_6_public_and_transitive_grants_survive_a_direct_revoke(self):
+        # Positive controls for the same catalog probe that enforces the migrated allowlists.
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("GRANT SELECT (home) ON core.match_odds TO PUBLIC")
+            self.db.execute("GRANT SELECT ON ml_shadow.model_releases TO PUBLIC")
+            self.db.execute("REVOKE ALL ON core.match_odds, ml_shadow.model_releases FROM vega_read")
+            for role in ("public", "vega_read", *ZERO_ODDS_ROLES):
+                self.assertEqual(self._readable(role), READABLE[role] | {ODDS, "ml_shadow.model_releases"})
+
+        with self.db.transaction(force_rollback=True):
+            parent = "guard_parent_" + uuid4().hex
+            login = "guard_login_" + uuid4().hex
+            self.db.execute(f"CREATE ROLE {parent} NOLOGIN")
+            self.db.execute(f"GRANT SELECT ON core.footballdata_matches, ml_shadow.snapshot_sources TO {parent}")
+            self.db.execute(f"GRANT {parent} TO vega_ml_release_admin")
+            self.db.execute(f"CREATE ROLE {login} LOGIN IN ROLE vega_ml_release_admin")
+            self.db.execute(f"REVOKE ALL ON core.footballdata_matches, ml_shadow.snapshot_sources FROM {login}")
+            self.assertTrue(self.db.execute("SELECT pg_has_role(%s, %s, 'USAGE')", (login, parent)).fetchone()[0])
+            for role in (ADMIN, login):
+                self.assertEqual(self._readable(role), READABLE[ADMIN] | {FOOTBALLDATA, "ml_shadow.snapshot_sources"})
+        self._assert_effective_privileges(ADMIN, ADMIN)
+
+    def test_7_service_logins_inherit_only_their_groups_access(self):
+        # A separate connection exercises session_user and current_user without a privileged SET ROLE.
+        for group in (*ZERO_ODDS_ROLES, EVALUATOR, "vega_read"):
+            with self.subTest(group=group):
+                login = "guard_service_" + uuid4().hex
+                password = uuid4().hex
+                self.db.execute(psycopg.sql.SQL("CREATE ROLE {} LOGIN IN ROLE {} PASSWORD {}").format(
+                    psycopg.sql.Identifier(login), psycopg.sql.Identifier(group), psycopg.sql.Literal(password)))
+                try:
+                    with psycopg.connect(DSN, user=login, password=password, autocommit=True) as service:
+                        self.assertEqual(service.execute(
+                            "SELECT session_user, current_user, pg_has_role(current_user, %s, 'USAGE')", (group,)
+                        ).fetchone(), (login, login, True))
+                        self._assert_effective_privileges(login, group)
+                        for relation in sorted(READABLE[EVALUATOR]):
+                            query = f"SELECT * FROM {relation} LIMIT 0"
+                            if relation in READABLE[group]:
+                                service.execute(query)
+                            else:
+                                with self.assertRaises(psycopg.errors.InsufficientPrivilege, msg=query):
+                                    service.execute(query)
+                finally:
+                    self.db.execute(psycopg.sql.SQL("DROP ROLE {}").format(psycopg.sql.Identifier(login)))
+
+    def test_8_m5_distinguishes_quoted_relations_and_function_lists(self):
+        with self.db.transaction(force_rollback=True):
+            self.db.execute('CREATE TABLE core."MATCH_ODDS" (id integer)')
+            sql = ('GRANT SELECT ON core.match_odds TO vega_ml_inference; '
+                   'REVOKE ALL ON core."MATCH_ODDS" FROM vega_ml_inference; '
+                   'GRANT EXECUTE ON FUNCTION core.tactical_slot, core.opta_position_id TO vega_read;')
+            self.db.execute(sql)
+            self.assertEqual(self._readable(INFERENCE), READABLE[INFERENCE] | {ODDS})
+            violations = db_guardrails.check_migration_text("objects.sql", sql)
+            self.assertEqual([v.rule for v in violations], ["M5"])
+            self.assertIn(ODDS, violations[0].message)
+            self.assertIn(INFERENCE, violations[0].message)
 
 
 if __name__ == "__main__":

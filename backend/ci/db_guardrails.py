@@ -1,4 +1,4 @@
-"""Static PostgreSQL 18 / RDS anti-slop guardrails (ci.yml, <0.2s, zero DB required).
+"""Static PostgreSQL 18 / RDS anti-slop guardrails (ci.yml, zero DB required).
 
 Enforces the rules documented in `backend/AGENTS.md`:
   Migrations (M1..M5) — on new numbered SQL files above baseline:
@@ -7,7 +7,7 @@ Enforces the rules documented in `backend/AGENTS.md`:
     M3  `SECURITY DEFINER` functions must pin a safe `SET search_path` (`pg_catalog` / `pg_catalog, pg_temp` / `''`),
         revoke `PUBLIC`, and grant `EXECUTE` to an application role (triggers exempt; live PG 18 catalog also checked).
     M4  `CREATE [OR REPLACE] VIEW api.*` must not contain `AS MATERIALIZED` (blocks partition pruning).
-    M5  Migrations must never GRANT direct table/schema access on `core.*` to `vega_read`.
+    M5  Keep core and ml_shadow private from vega_read and PUBLIC. Among ML roles, only the evaluator may read odds or outcomes.
 
   Worker / Calculator / Models / Store SQL (W1..W6):
     W1  `calculator.py` / `preview_insights.py` must not join unscoped cross-season `agg.*` views
@@ -32,7 +32,10 @@ from __future__ import annotations
 import ast
 import re
 import sys
+from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,6 +54,16 @@ LOCK_TIMEOUT_STMT_RE = re.compile(
     re.I,
 )
 MAX_LOCK_TIMEOUT_MS = 10_000
+
+ZERO_ODDS_ROLES = frozenset({"vega_ml_inference", "vega_ml_writer", "vega_ml_release_admin"})
+EVALUATOR_ONLY = frozenset({
+    "core.match_odds",
+    "core.footballdata_matches",
+    "ml_shadow.match_outcomes",
+    "ml_shadow.forecast_benchmark_odds",
+    "ml_shadow.forecast_benchmark_predictions",
+    "ml_shadow.forecast_evaluations",
+})
 
 UNSCOPED_AGG_VIEWS = (
     "agg.team_match_stats_enriched",
@@ -399,11 +412,25 @@ def strip_js_and_sql_comments(source: str) -> str:
     return "".join(out)
 
 
-def _extract_python_sql_literals(node: ast.AST) -> list[str]:
-    """Collect string constants and f-string templates (JoinedStr) without losing interpolated fragments."""
-    found: list[str] = []
+@dataclass(frozen=True)
+class _SqlLiteral:
+    scope: str
+    line: int
+    text: str
 
-    def _visit(cur: ast.AST) -> None:
+    def fingerprint(self) -> str:
+        return sha256(f"{self.scope}\0{self.text}".encode()).hexdigest()[:16]
+
+
+def _extract_python_sql_literals(node: ast.AST) -> list[_SqlLiteral]:
+    """Collect string constants and f-string templates (JoinedStr) without losing interpolated fragments."""
+    found: list[_SqlLiteral] = []
+
+    def _visit(cur: ast.AST, scope: str = "") -> None:
+        if isinstance(cur, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope = f"{scope}.{cur.name}" if scope else cur.name
+        elif not scope and isinstance(cur, ast.Assign) and isinstance(cur.targets[0], ast.Name):
+            scope = cur.targets[0].id
         if isinstance(cur, ast.JoinedStr):
             parts: list[str] = []
             for v in cur.values:
@@ -411,16 +438,16 @@ def _extract_python_sql_literals(node: ast.AST) -> list[str]:
                     parts.append(v.value)
                 elif isinstance(v, ast.FormattedValue):
                     parts.append("{" + ast.unparse(v) + "}")
-                    _visit(v.value)
+                    _visit(v.value, scope)
                 else:
                     parts.append("{" + ast.unparse(v) + "}")
-            found.append("".join(parts))
+            found.append(_SqlLiteral(scope, cur.lineno, "".join(parts)))
             return
         if isinstance(cur, ast.Constant) and isinstance(cur.value, str):
-            found.append(cur.value)
+            found.append(_SqlLiteral(scope, cur.lineno, cur.value))
             return
         for child in ast.iter_child_nodes(cur):
-            _visit(child)
+            _visit(child, scope)
 
     _visit(node)
     return found
@@ -498,15 +525,109 @@ def _find_top_level_keyword(sql_text: str, keyword: str) -> int | None:
 # ---------------------------------------------------------------------------
 
 
-def check_migration_text(path_label: str, raw_sql: str) -> list[Violation]:
+def _parse_roles(raw: str) -> set[str]:
+    cleaned = re.sub(
+        rf"(?:\s+WITH\s+GRANT\s+OPTION)?(?:\s+GRANTED\s+BY\s+{PG_IDENT})?(?:\s+(?:CASCADE|RESTRICT))?\s*$",
+        "", raw, flags=re.I,
+    )
+    return {
+        _norm_ident(re.sub(r"^\s*GROUP\s+", "", g, flags=re.I))
+        for g in _split_top_level_commas(cleaned)
+        if g.strip()
+    }
+
+
+# (grantee, relation) -> column (None for the whole table) -> granting migration.
+_SelectGrants = dict[tuple[str, str], dict[str | None, str]]
+
+
+def _select_columns(privileges: str) -> set[str | None]:
+    columns: set[str | None] = set()
+    for privilege in _split_top_level_commas(privileges):
+        match = re.fullmatch(r"(?:SELECT|ALL(?:\s+PRIVILEGES)?)(?:\s*\((.*)\))?", privilege.strip(), re.I | re.S)
+        if match:
+            if match.group(1) is None:
+                return {None}
+            columns.update(_norm_ident(col) for col in _split_top_level_commas(match.group(1)))
+    return columns
+
+
+def _acl_targets(targets: str) -> tuple[set[str], set[str]]:
+    """Return schemas subject to the API boundary and relations subject to ZERO-ODDS."""
+    bulk = re.match(r"^(?:ALL\s+(TABLES|SEQUENCES)\s+IN\s+)?SCHEMA\s+(.+)$", targets, re.I | re.S)
+    if bulk:
+        schemas = {_norm_ident(s) for s in _split_top_level_commas(bulk.group(2))}
+        if (bulk.group(1) or "").upper() == "TABLES":
+            return schemas, {t for t in EVALUATOR_ONLY if t.partition(".")[0] in schemas}
+        return schemas, set()
+
+    # The object type applies to the entire list, including any subsequent bare function names.
+    if re.match(r"^(?:ALL|FUNCTION|PROCEDURE|ROUTINE|DOMAIN|TYPE)\s+", targets, re.I):
+        return set(), set()
+    sequence = re.match(r"^SEQUENCE\s+", targets, re.I)
+    objects = re.sub(r"^(?:TABLE|SEQUENCE)\s+", "", targets, flags=re.I)
+    schemas, tables = set(), set()
+    for obj in _split_top_level_commas(objects):
+        name = re.fullmatch(rf"({PG_IDENT})\s*\.\s*({PG_IDENT})", obj.strip(), re.I)
+        if name:
+            schema, relation = map(_norm_ident, name.groups())
+            schemas.add(schema)
+            if not sequence:
+                tables.add(f"{schema}.{relation}")
+    return schemas, tables & EVALUATOR_ONLY
+
+
+def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGrants) -> list[Violation]:
+    """Replay direct table ACLs. The live PG tests also check PUBLIC, inherited roles and actual service sessions."""
+    violations: list[Violation] = []
+    for stmt in stmts:
+        acl = re.match(r"^(GRANT|REVOKE)\s+(.+?)\s+ON\s+(.+?)\s+(?:TO|FROM)\s+(.+)$", stmt, re.I | re.S)
+        if not acl or re.match(r"^REVOKE\s+GRANT\s+OPTION\s+FOR\b", stmt, re.I):
+            continue
+        action, privileges, targets, grantees = acl.groups()
+        grant = action.upper() == "GRANT"
+        roles = _parse_roles(grantees)
+        schemas, tables = _acl_targets(targets)
+
+        # Direct grants to the API (including through PUBLIC) are forbidden even for non-SELECT privileges.
+        private = schemas & {"core", "ml_shadow"}
+        if grant and private:
+            for role in sorted(roles & {"vega_read", "public"}):
+                violations.append(Violation(
+                    "M5", path_label,
+                    f"Direct GRANT on `{'/'.join(sorted(private))}.*` to `{role}` violates split-role isolation.",
+                ))
+
+        columns = _select_columns(privileges)
+        if not columns:
+            continue
+        for role in roles & ZERO_ODDS_ROLES:
+            for table in tables:
+                key = role, table
+                if grant:
+                    grants.setdefault(key, {}).update(dict.fromkeys(columns, path_label))
+                elif None in columns:
+                    # PostgreSQL revokes the corresponding column privileges with a table-wide revoke.
+                    grants.pop(key, None)
+                elif key in grants:
+                    for column in columns:
+                        grants[key].pop(column, None)
+                    if not grants[key]:
+                        del grants[key]
+    return violations
+
+
+def _check_migration_text(path_label: str, raw_sql: str, grants: _SelectGrants) -> list[Violation]:
     violations: list[Violation] = []
     clean = strip_sql_comments(raw_sql)
     stmts = split_sql_statements(clean)
 
     # M1: Positive bounded lock_timeout (1ms..10s, non-zero) before the first DDL statement.
-    ddl_match = DDL_RE.search(clean)
+    # CREATE and TRUNCATE in a privilege list are not DDL.
+    ddl_sql = ";".join(stmt for stmt in stmts if not re.match(r"^(?:GRANT|REVOKE)\b", stmt, re.I))
+    ddl_match = DDL_RE.search(ddl_sql)
     if ddl_match:
-        prior = list(LOCK_TIMEOUT_STMT_RE.finditer(clean[: ddl_match.start()]))
+        prior = list(LOCK_TIMEOUT_STMT_RE.finditer(ddl_sql[: ddl_match.start()]))
         effective_ms = (
             _parse_pg_duration_ms(prior[-1].group(1) if prior[-1].group(1) is not None else prior[-1].group(2))
             if prior
@@ -638,14 +759,6 @@ def check_migration_text(path_label: str, raw_sql: str) -> list[Violation]:
     granted_bare: dict[str, set[str]] = {}
     granted_schemas: dict[str, set[str]] = {}
 
-    def _parse_roles(raw: str) -> set[str]:
-        cleaned = re.sub(r"\s+(?:WITH\s+GRANT\s+OPTION|CASCADE|RESTRICT)\s*$", "", raw, flags=re.I).strip()
-        return {
-            _norm_ident(re.sub(r"^\s*GROUP\s+", "", g, flags=re.I)).lower()
-            for g in _split_top_level_commas(cleaned)
-            if g.strip()
-        }
-
     for stmt in stmts:
         rev_m = re.match(
             r"^\s*REVOKE\s+(?:ALL(?:\s+PRIVILEGES)?|EXECUTE)\s+ON\s+FUNCTION\s+(.+?)\s+FROM\s+(.+)$",
@@ -768,107 +881,37 @@ def check_migration_text(path_label: str, raw_sql: str) -> list[Violation]:
                 )
             )
 
-    # M5: Never grant direct SELECT/table/schema access on core.* or ml_shadow.* to vega_read,
-    # and enforce ZERO-ODDS / evaluation-table isolation on vega_ml_inference and vega_ml_writer.
-    forbidden_ml_tables = frozenset({
-        "core.match_odds",
-        "core.footballdata_matches",
-        "ml_shadow.match_outcomes",
-        "ml_shadow.forecast_benchmark_odds",
-        "ml_shadow.forecast_benchmark_predictions",
-        "ml_shadow.forecast_evaluations",
-    })
-    revoked_tables_by_role: dict[str, set[str]] = {}
-    for stmt in stmts:
-        rev_tbl = re.match(r"^\s*REVOKE\s+.+?\s+ON\s+(?:TABLE\s+)?(.+?)\s+FROM\s+(.+)$", stmt, re.I | re.S)
-        if not rev_tbl:
-            continue
-        tgt = rev_tbl.group(1).strip()
-        if re.match(r"^(?:FUNCTION|FUNCTIONS|PROCEDURE|PROCEDURES|ROUTINE|ROUTINES|SCHEMA|ALL|TYPE|DOMAIN|SEQUENCE)\b", tgt, re.I):
-            continue
-        roles = _parse_roles(rev_tbl.group(2))
-        names = {_norm_name(t) for t in _split_top_level_commas(tgt) if t.strip()}
-        for r in roles:
-            revoked_tables_by_role.setdefault(r, set()).update(names)
-
-    for stmt in stmts:
-        grant_m = re.match(r"^\s*GRANT\s+(.+?)\s+ON\s+(.+?)\s+TO\s+(.+)$", stmt, re.I | re.S)
-        if not grant_m:
-            continue
-        roles = _parse_roles(grant_m.group(3))
-        targets = grant_m.group(2).strip()
-        if re.match(r"^(?:FUNCTION|FUNCTIONS|PROCEDURE|PROCEDURES|ROUTINE|ROUTINES|TYPE|DOMAIN)\b", targets, re.I):
-            continue
-        m_sch = re.match(r"^(?:ALL\s+(?:TABLES|SEQUENCES)\s+IN\s+)?SCHEMA\s+(.+)$", targets, re.I | re.S)
-        if "vega_read" in roles:
-            if m_sch:
-                schemas = {_norm_ident(s).lower() for s in _split_top_level_commas(m_sch.group(1)) if s.strip()}
-                bad_schemas = sorted(schemas & {"core", "ml_shadow"})
-            else:
-                tbls = re.sub(r"^(?:TABLE|SEQUENCE)\s+", "", targets, flags=re.I)
-                bad_schemas = sorted({
-                    _norm_name(t).split(".", 1)[0]
-                    for t in _split_top_level_commas(tbls)
-                    if _norm_name(t).startswith(("core.", "ml_shadow."))
-                })
-            if bad_schemas:
-                violations.append(
-                    Violation(
-                        "M5",
-                        path_label,
-                        f"Direct GRANT on `{'/'.join(bad_schemas)}.*` to `vega_read` violates split-role isolation; expose an `api.*` view or `SECURITY DEFINER` function instead.",
-                    )
-                )
-        for ml_role in sorted(roles & {"vega_ml_inference", "vega_ml_writer"}):
-            revoked = revoked_tables_by_role.get(ml_role, set())
-            if m_sch:
-                is_all_tables = bool(re.match(r"^ALL\s+TABLES\s+IN\s+SCHEMA\b", targets, re.I))
-                schemas = {_norm_ident(s).lower() for s in _split_top_level_commas(m_sch.group(1)) if s.strip()}
-                if is_all_tables and "core" in schemas and not {"core.match_odds", "core.footballdata_matches"} <= revoked:
-                    violations.append(
-                        Violation(
-                            "M5",
-                            path_label,
-                            f"Bulk GRANT on `core` tables to `{ml_role}` must revoke `core.match_odds` and `core.footballdata_matches` (ZERO-ODDS).",
-                        )
-                    )
-                if is_all_tables and "ml_shadow" in schemas:
-                    violations.append(
-                        Violation(
-                            "M5",
-                            path_label,
-                            f"Bulk GRANT on ALL TABLES IN SCHEMA `ml_shadow` to `{ml_role}` risks exposing evaluation/benchmark tables; grant explicitly per table.",
-                        )
-                    )
-            else:
-                tbls = re.sub(r"^(?:TABLE|SEQUENCE)\s+", "", targets, flags=re.I)
-                bad_tbls = sorted({
-                    _norm_name(t)
-                    for t in _split_top_level_commas(tbls)
-                    if _norm_name(t) in forbidden_ml_tables and _norm_name(t) not in revoked
-                })
-                if bad_tbls:
-                    violations.append(
-                        Violation(
-                            "M5",
-                            path_label,
-                            f"Direct GRANT on forbidden odds/evaluation table(s) `{', '.join(bad_tbls)}` to `{ml_role}` violates ZERO-ODDS / evaluator isolation.",
-                        )
-                    )
-
+    violations.extend(_check_table_privileges(path_label, stmts, grants))
     return violations
+
+
+def _check_migration_series(migrations: Iterable[tuple[str, str]]) -> list[Violation]:
+    grants: _SelectGrants = {}
+    violations: list[Violation] = []
+    for path_label, raw_sql in migrations:
+        violations.extend(_check_migration_text(path_label, raw_sql, grants))
+    for (role, table), sources in sorted(grants.items()):
+        violations.append(Violation(
+            "M5", sources.get(None) or min(sources.values()),
+            f"`{role}` retains SELECT on `{table}` in violation of ZERO-ODDS / evaluator isolation.",
+        ))
+    return violations
+
+
+def check_migration_text(path_label: str, raw_sql: str) -> list[Violation]:
+    return _check_migration_series([(path_label, raw_sql)])
 
 
 def check_migrations(root: Path = ROOT) -> list[Violation]:
     violations: list[Violation] = []
+    # Keep the football, account and Panna migration histories independent.
     for rel_dir, min_num in MIGRATION_BASELINES:
         folder = root / rel_dir
-        if not folder.is_dir():
-            continue
-        for path in sorted(folder.glob("*.sql")):
-            m = re.match(r"^(\d{3})_", path.name)
-            if m and int(m.group(1)) >= min_num:
-                violations.extend(check_migration_text(f"{rel_dir}/{path.name}", path.read_text()))
+        violations.extend(_check_migration_series(
+            (f"{rel_dir}/{path.name}", path.read_text())
+            for path in sorted(folder.glob("*.sql"))
+            if (m := re.match(r"^(\d{3})_", path.name)) and int(m.group(1)) >= min_num
+        ))
     return violations
 
 
@@ -918,11 +961,10 @@ def _has_col_predicate(tail: str, col: str, alias: str | None) -> bool:
     )
 
 
-def check_calc_sql_text(path_label: str, source: str) -> list[Violation]:
-    violations: list[Violation] = []
-    tree = ast.parse(source)
-    for lit in _extract_python_sql_literals(tree):
-        clean = strip_sql_comments(lit)
+def _worker_sql_issues(path_label: str, source: str) -> Iterator[tuple[_SqlLiteral, list[Violation]]]:
+    for literal in _extract_python_sql_literals(ast.parse(source)):
+        violations: list[Violation] = []
+        clean = strip_sql_comments(literal.text)
         # W1: No unscoped cross-season agg.* view joins inside calculator / preview_insights.
         for bad_view in UNSCOPED_AGG_VIEWS:
             if re.search(rf"\b(?:FROM|JOIN)\s+{re.escape(bad_view)}\b", clean, re.I):
@@ -991,7 +1033,12 @@ def check_calc_sql_text(path_label: str, source: str) -> list[Violation]:
                                     f"Query reads `agg.{vname}` without a constraining `{col}` predicate.",
                                 )
                             )
-    return violations
+        if violations:
+            yield literal, violations
+
+
+def check_calc_sql_text(path_label: str, source: str) -> list[Violation]:
+    return [v for _, issues in _worker_sql_issues(path_label, source) for v in issues]
 
 
 def check_probable_source(path_label: str, source: str) -> list[Violation]:
@@ -1000,7 +1047,7 @@ def check_probable_source(path_label: str, source: str) -> list[Violation]:
     if fn is None:
         return violations
     for lit in _extract_python_sql_literals(fn):
-        if re.search(r"\bGROUP\s+BY\b", strip_sql_comments(lit), re.I):
+        if re.search(r"\bGROUP\s+BY\b", strip_sql_comments(lit.text), re.I):
             violations.append(
                 Violation(
                     "W4",
@@ -1016,7 +1063,7 @@ def check_models_source(path_label: str, source: str) -> list[Violation]:
     tree = ast.parse(source)
     fn_idx = _find_function_node(tree, "refresh_player_index")
     if fn_idx is not None:
-        lits = [strip_sql_comments(lit) for lit in _extract_python_sql_literals(fn_idx)]
+        lits = [strip_sql_comments(lit.text) for lit in _extract_python_sql_literals(fn_idx)]
         if re.search(r"\bFROM\s+agg\.player_percentiles\b[^;]*\bGROUP\s+BY\b", "\n".join(lits), re.I | re.S):
             violations.append(
                 Violation(
@@ -1108,32 +1155,133 @@ def check_store_source(path_label: str, source: str) -> list[Violation]:
     return violations
 
 
-# Frozen pre-existing per-file/per-rule legacy debt on main (never add new modules or W1 here).
-LEGACY_WORKER_SQL_ALLOWLIST: dict[str, frozenset[str]] = {
-    "backend/vega/actions.py": frozenset({"W2"}),
-    "backend/vega/api_schema.py": frozenset({"W3"}),
-    "backend/vega/archive_attestations.py": frozenset({"W3"}),
-    "backend/vega/archives.py": frozenset({"W3"}),
-    "backend/vega/arrival_grades.py": frozenset({"W2", "W5"}),
-    "backend/vega/breakout.py": frozenset({"W2"}),
-    "backend/vega/forecast.py": frozenset({"W2"}),
-    "backend/vega/inplay.py": frozenset({"W3"}),
-    "backend/vega/lineup.py": frozenset({"W2"}),
-    "backend/vega/models.py": frozenset({"W2"}),
-    "backend/vega/panna/identity_cli.py": frozenset({"W3"}),
-    "backend/vega/panna/ingest.py": frozenset({"W3", "W5"}),
-    "backend/vega/panna/ownership.py": frozenset({"W3", "W5"}),
-    "backend/vega/panna/reconcile.py": frozenset({"W3", "W5"}),
-    "backend/vega/panna/reep.py": frozenset({"W3", "W5"}),
-    "backend/vega/panna/repair_outfield_and_uefa.py": frozenset({"W3", "W5"}),
-    "backend/vega/power.py": frozenset({"W2", "W5"}),
-    "backend/vega/probable.py": frozenset({"W5"}),
-    "backend/vega/scope.py": frozenset({"W3"}),
-    "backend/vega/sources/international_goals.py": frozenset({"W3"}),
-    "backend/vega/sources/wikidata.py": frozenset({"W3"}),
-    "backend/vega/transfermarkt.py": frozenset({"W3"}),
-    "backend/vega/worker.py": frozenset({"W3"}),
-    "backend/vega/xg.py": frozenset({"W3"}),
+# Frozen legacy debt by file and rule. Each entry covers one occurrence of the exact
+# SQL literal in the named function or module constant (see _SqlLiteral.fingerprint).
+# Remove entries when fixing the SQL. Never exempt W1, new modules or changed queries.
+LEGACY_WORKER_SQL_ALLOWLIST: dict[str, dict[str, tuple[str, ...]]] = {
+    "backend/vega/actions.py": {"W2": ("5b36770b8521d421",)},  # refresh
+    "backend/vega/api_schema.py": {"W3": ("67ece5053c13cba9",)},  # STATIC
+    "backend/vega/archive_attestations.py": {"W3": ("c3b773b1b969ac12",)},  # apply_existing
+    "backend/vega/archives.py": {"W3": ("b6fd3aa7c69440e0",)},  # Loader.bind
+    "backend/vega/arrival_grades.py": {
+        "W2": ("ae854c880f32776d",),  # refresh
+        "W5": ("85fd9a254e2963fe",),  # YEAR_SLOTS
+    },
+    "backend/vega/breakout.py": {"W2": ("5a0a4f475271ef99",)},  # refresh
+    "backend/vega/forecast.py": {
+        "W2": (
+            "618303835dcb282b",  # LOG
+            "f5cd98bf89bf92b9", "ffd310e29e5a0c91",  # refresh
+        ),
+    },
+    "backend/vega/inplay.py": {"W3": ("2187285482e10aa0",)},  # EVENTS
+    "backend/vega/lineup.py": {
+        "W2": (
+            "1301692eea3bffb9",  # refresh_usuals
+            "63f97072ffb65f3b",  # forecast_matches
+        ),
+    },
+    "backend/vega/models.py": {"W2": ("93bec45b0f1ab869",)},  # _upsert_cohort
+    "backend/vega/panna/identity_cli.py": {"W3": ("faee1561f25d671d",)},  # list_identity_reviews
+    "backend/vega/panna/ingest.py": {
+        "W3": (
+            "94881a97a7106fd5", "0eddafcdb259f1e7",  # repair_shot_coords
+            "04fb96e613cacc52",  # repair_shot_situations
+            "0295f840098f85b8",  # load_player_stats
+            "aee258e551173b90",  # load_xmetrics
+            "ca24fd3d93f2c545",  # _match_player_index
+            "18a00aee52f431a7",  # load_fbref_asset
+            "4a6580eec48d6a5d", "aa1ac39b1f4c8e56",  # load_understat_asset
+        ),
+        "W5": (
+            "76997329d5aa6f4f",  # _reconcile_players_two_pass
+            "d8f131c37bd3f757", "f68f804baa340763",  # load_lineups._write_lineups_batch
+            "d4646fef208aa5c8",  # load_events
+            "aee258e551173b90",  # load_xmetrics
+            "aa1ac39b1f4c8e56",  # load_understat_asset
+        ),
+    },
+    "backend/vega/panna/ownership.py": {
+        "W3": (
+            "60321194a9dc7f82",  # _collect_player_sid_mids
+            "500a18d0335b28ec",  # _adoption_reep_compatible
+            "353796b4696a2117",  # _sweep_residual_unindexed_refs
+            "2a34ef4b91ad59c9",  # _repair_player_ownership_impl._collect_local_scopes
+            # _repair_player_ownership_impl
+            "7968b5933132e69f", "965aa37bdf6e6c0b", "7968b5933132e69f", "b6ae4453d3cef537",
+            "6220720f2cc5a25b", "dfd5a1442b2c7a74", "9930d3491333cc8e", "26331e01f42d8f79",
+            "3d214219a14cc811", "915676dbf100e37e", "a2fc6b4771d27354",
+            "df987487e61ef1a1",  # merge_reep_zero_fact_stubs._stub_has_zero_facts
+            "e9b287370959d68a", "abd82954f398857b",  # repair_false_dob_merges
+        ),
+        "W5": (
+            "9162fd165a9bd3d3", "9162fd165a9bd3d3",  # _move_match_scoped_player_facts
+            "60321194a9dc7f82",  # _collect_player_sid_mids
+            "3dcf773c87e26c5c",  # _classify_joint_match_separation
+            # _repair_player_ownership_impl
+            "ba5d280cbcdd4b7a", "7968b5933132e69f", "7d7b3a3629a196b5", "7968b5933132e69f",
+            "115824c8c002bc41", "688824a79a488970", "f64826289d9cbdb0", "ed0a81fe732f463f",
+            "4c826674aa87249b", "b6ae4453d3cef537", "6220720f2cc5a25b", "9930d3491333cc8e",
+            "df987487e61ef1a1",  # merge_reep_zero_fact_stubs._stub_has_zero_facts
+            "56ecbdbed67ed944", "9768c72b443b25d3",  # purge_phantom_pms
+            "e9b287370959d68a", "60c863b9c2621d7e",  # repair_false_dob_merges
+            "b4f851c8dbff702f",  # repair_pitchapi_lineup_duplicates
+        ),
+    },
+    "backend/vega/panna/reconcile.py": {
+        "W3": (
+            "73d89e2220131eee",  # reconcile_players_for_appearances
+            "882ae3fc35cd229e",  # _find_opta_colisted_pairs
+            "1753dcf1074cb1bb",  # _find_shirt_conflict_pairs
+            # _repair_duplicate_players_impl
+            "428260855d0c92db", "3ca7e069eb316ec3", "803081a24176d6e0", "105f4829f3bd28de",
+            "be635a4b033c504b",
+            "47acd53275d1506c", "47acd53275d1506c",  # unmerge_incompatible_merges
+        ),
+        "W5": (
+            "7b7476a12a676684",  # _find_played_fact_mids
+            # reconcile_players_for_appearances
+            "73d89e2220131eee", "942086cad0af9ba0", "a8f0aa422a90b064", "a0acb4db77926b03",
+            "882ae3fc35cd229e",  # _find_opta_colisted_pairs
+            # _repair_duplicate_players_impl
+            "8953985bbae51f1e", "428260855d0c92db", "b8d479ea76f67b76", "803081a24176d6e0",
+            # unmerge_incompatible_merges
+            "47acd53275d1506c", "47acd53275d1506c", "690e4c5a61e90491",
+            # repair_opta_over11_starters
+            "82e6c378034349ef", "50c8f9c24afe5588", "d1c00450894a2387", "3bc768bc0fbce142",
+            "9a8c7ab55c568f26", "4e722a2845166d3d", "9a8c7ab55c568f26", "18961e9dfed5756c",
+            "7deade40cc1f67f2",
+        ),
+    },
+    "backend/vega/panna/reep.py": {
+        "W3": (
+            "ad25a90b61e2179d",  # load_unverified_reep_opta_players
+            "6424c0403f59be1c",  # _player_gender_signal_from_db
+        ),
+        "W5": ("ad25a90b61e2179d",),  # load_unverified_reep_opta_players
+    },
+    "backend/vega/panna/repair_outfield_and_uefa.py": {
+        "W3": ("45bfcdd7e976d4aa",),  # _OUTFIELD_POLLUTED_PREDICATE
+        "W5": (
+            "d9902c96727c5e25", "3ee7f9a855b34ea4",  # repair_outfield_keeper_pollution
+            "4ab2c3a20dc2fa9a",  # repair_outfield_keeper_pollution._apply_chunk
+        ),
+    },
+    "backend/vega/power.py": {
+        "W2": ("f718eae05e64e008",),  # write_grade_exclusions
+        "W5": ("993fece8fc69df68",),  # PLAYER_MATCHES
+    },
+    "backend/vega/probable.py": {"W5": ("9b4e35e8063de0f0",)},  # SHEETS_BY_SEASON
+    "backend/vega/scope.py": {"W3": ("8ee616f232a32713",)},  # purge
+    "backend/vega/sources/international_goals.py": {"W3": ("205ab8213b3aeb5e",)},  # link
+    "backend/vega/sources/wikidata.py": {"W3": ("022996e4e93ccc50",)},  # _prepare_portraits
+    "backend/vega/transfermarkt.py": {
+        "W3": (
+            "c912791840cdedf6", "efc99e67fd716ed3",  # Reader.enqueue
+        ),
+    },
+    "backend/vega/worker.py": {"W3": ("a78ce179d2b19f37",)},  # due_seasons
+    "backend/vega/xg.py": {"W3": ("3fee6fd05b88398d",)},  # _SHOTS
 }
 
 
@@ -1143,10 +1291,16 @@ def check_worker_files(root: Path = ROOT) -> list[Violation]:
     if vega_dir.is_dir():
         for p in sorted(vega_dir.rglob("*.py")):
             rel = p.relative_to(root).as_posix()
-            exempt = LEGACY_WORKER_SQL_ALLOWLIST.get(rel, frozenset())
-            for v in check_calc_sql_text(rel, p.read_text()):
-                if v.rule not in exempt:
-                    violations.append(v)
+            remaining = {rule: Counter(keys) for rule, keys in LEGACY_WORKER_SQL_ALLOWLIST.get(rel, {}).items()}
+            for literal, issues in _worker_sql_issues(rel, p.read_text()):
+                # One legacy query can have multiple findings for the same rule (e.g. UNION branches).
+                key = literal.fingerprint()
+                exempt = {rule for rule, counts in remaining.items() if counts[key]}
+                for rule in exempt:
+                    remaining[rule][key] -= 1
+                for v in issues:
+                    if v.rule not in exempt:
+                        violations.append(Violation(v.rule, rel, f"{v.message} (line {literal.line})"))
     for rel, checker in (
         ("backend/vega/probable.py", check_probable_source),
         ("backend/vega/models.py", check_models_source),
