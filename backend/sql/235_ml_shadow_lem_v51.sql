@@ -20,7 +20,12 @@ CREATE TABLE ml_shadow.lem_import_runs (
   writer_pid integer NOT NULL DEFAULT pg_backend_pid(),
   FOREIGN KEY (release_id,artifact_name) REFERENCES ml_shadow.release_artifacts(release_id,artifact_name),
   UNIQUE (release_id,artifact_name),
-  CHECK ((artifact_name = 'matchnet_bridge_shots_v5_1' AND regime = 'historical_asof')
+  CHECK ((artifact_name IN ('matchnet_bridge_shots_v5_1',
+                            'chronological_player_club_reps_v5_1',
+                            'chronological_player_club_reps_v5_1_contributions',
+                            'chronological_player_club_reps_v5_1_neural',
+                            'chronological_player_club_reps_v5_1_neural_contributions')
+          AND regime = 'historical_asof')
       OR (artifact_name = 'matchnet_bridge_shots_v5_1_production_frozen' AND regime = 'production_frozen')),
   CHECK (ingested_rows + excluded_rows <= expected_rows),
   CHECK ((status = 'completed') = (completed_at IS NOT NULL)),
@@ -82,14 +87,23 @@ DECLARE
   excluded bigint := 0;
   invalid boolean;
 BEGIN
-  IF TG_RELID NOT IN ('ml_shadow.shot_predictions'::regclass, 'ml_shadow.ingestion_exclusions'::regclass) THEN
+  IF TG_RELID NOT IN ('ml_shadow.shot_predictions'::regclass, 'ml_shadow.ingestion_exclusions'::regclass,
+                      'ml_shadow.representation_snapshots'::regclass, 'ml_shadow.representation_contributions'::regclass) THEN
     RAISE EXCEPTION 'Unexpected LEM target';
   END IF;
   SELECT * INTO run FROM ml_shadow.lem_import_runs
     WHERE import_run_id=(SELECT import_run_id FROM added WHERE import_run_id IS NOT NULL LIMIT 1)
     FOR UPDATE;
   IF NOT FOUND THEN RETURN NULL; END IF;
-  IF TG_TABLE_NAME='shot_predictions' THEN
+  IF TG_TABLE_NAME IN ('representation_snapshots','representation_contributions') THEN
+    SELECT count(*), bool_or((import_run_id,release_id,artifact_sha256,
+           'chronological_player_club_reps_v5_1' || CASE family WHEN 'B' THEN '_neural' ELSE '' END ||
+           CASE TG_TABLE_NAME WHEN 'representation_contributions' THEN '_contributions' ELSE '' END)
+           IS DISTINCT FROM (run.import_run_id,run.release_id,run.source_artifact_sha256,run.artifact_name))
+      INTO ingested,invalid FROM added;
+  ELSIF run.artifact_name NOT IN ('matchnet_bridge_shots_v5_1','matchnet_bridge_shots_v5_1_production_frozen') THEN
+    RAISE EXCEPTION 'Invalid LEM import target' USING ERRCODE='check_violation';
+  ELSIF TG_TABLE_NAME='shot_predictions' THEN
     SELECT count(*), bool_or((import_run_id,release_id,regime,identity_map_sha256,source_artifact_sha256)
            IS DISTINCT FROM (run.import_run_id,run.release_id,run.regime,run.identity_map_sha256,run.source_artifact_sha256))
       INTO ingested,invalid FROM added;
@@ -281,6 +295,8 @@ CREATE TABLE ml_shadow.goalkeeper_match_evidence (
 );
 
 CREATE INDEX goalkeeper_match_evidence_archive_idx ON ml_shadow.goalkeeper_match_evidence (match_id);
+COMMENT ON COLUMN ml_shadow.goalkeeper_match_evidence.score_sum IS
+  'Sum of realized goal minus PSxG. Negative scores mean fewer goals conceded than expected.';
 CREATE INDEX goalkeeper_match_evidence_gk_idx
   ON ml_shadow.goalkeeper_match_evidence (release_id, regime, universe, prior_version, goalkeeper_id, as_of DESC);
 
@@ -309,9 +325,15 @@ CREATE TABLE ml_shadow.goalkeeper_profiles (
   prior_version text NOT NULL CHECK (btrim(prior_version) <> ''),
   prior_id text NOT NULL CHECK (btrim(prior_id) <> ''),
   prior_precision double precision NOT NULL CHECK (prior_precision > 0.0),
+  penalty_policy text NOT NULL CHECK (penalty_policy IN ('exclude_penalties','include_penalties')),
   coverage_status text NOT NULL CHECK (coverage_status IN ('sufficient', 'low_information', 'unmeasured')),
   PRIMARY KEY (release_id, snapshot_id, player_id, universe, regime, prior_version)
 );
+
+CREATE INDEX goalkeeper_profiles_prior_idx
+  ON ml_shadow.goalkeeper_profiles (release_id, regime, universe, prior_version);
+COMMENT ON COLUMN ml_shadow.goalkeeper_profiles.theta_eb IS
+  'Shrunken log-odds shift for conceding a goal. Negative favors the goalkeeper.';
 
 CREATE TRIGGER reject_goalkeeper_profiles_mutation
   BEFORE UPDATE OR DELETE ON ml_shadow.goalkeeper_profiles
@@ -361,13 +383,28 @@ CREATE TABLE ml_shadow.player_contributions (
          (NOT is_strict_asof AND evidence_status='descriptive_research_only'
           AND research_arm IS NOT DISTINCT FROM 'opp_adj__atomic_a2_split50'
           AND research_regime IS NOT DISTINCT FROM 'research_replay'
-          AND coalesce(btrim(research_split),'') <> ''
+          AND research_split IS NOT NULL AND research_split IN ('dev','dev2','locked_test_v3')
+          AND research_available_at >= CASE research_split
+                WHEN 'dev' THEN timestamptz '2026-01-01 00:00Z'
+                WHEN 'dev2' THEN timestamptz '2026-07-01 00:00Z'
+                WHEN 'locked_test_v3' THEN timestamptz '2026-12-08 00:00Z' END
           AND research_available_at IS NOT NULL AND isfinite(research_available_at))),
   PRIMARY KEY (release_id, snapshot_id, player_id, club_spell_id, role_group, metric_id)
 );
 
 CREATE INDEX player_contributions_metric_idx
   ON ml_shadow.player_contributions (release_id, snapshot_id, metric_id, role_group);
+CREATE UNIQUE INDEX player_contributions_a2_idx
+  ON ml_shadow.player_contributions (release_id, snapshot_id, research_split, player_id)
+  WHERE metric_id='atomic_receiving_contribution';
+
+ALTER TABLE ml_shadow.player_contributions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY writer_metrics ON ml_shadow.player_contributions TO vega_ml_writer USING (true);
+CREATE POLICY inference_metrics ON ml_shadow.player_contributions FOR SELECT TO vega_ml_inference
+  USING (metric_id <> 'atomic_receiving_contribution');
+CREATE POLICY evaluator_metrics ON ml_shadow.player_contributions FOR SELECT TO vega_ml_evaluator
+  USING (metric_id <> 'atomic_receiving_contribution' OR
+         ml_shadow.release_permitted(release_id,'retrospective_research'));
 
 CREATE TRIGGER reject_player_contributions_mutation
   BEFORE UPDATE OR DELETE ON ml_shadow.player_contributions
@@ -379,6 +416,7 @@ CREATE TRIGGER reject_player_contributions_mutation
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE ml_shadow.representation_snapshots (
+  import_run_id uuid NOT NULL REFERENCES ml_shadow.lem_import_runs(import_run_id),
   release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   family text NOT NULL CHECK (family IN ('A', 'B')),
   as_of_utc timestamptz NOT NULL,
@@ -413,6 +451,9 @@ CREATE TABLE ml_shadow.representation_snapshots (
 
 CREATE INDEX representation_snapshots_lookup_idx
   ON ml_shadow.representation_snapshots (release_id, family, entity_type, entity_id, role_group, as_of_utc DESC);
+CREATE UNIQUE INDEX representation_snapshots_player_idx
+  ON ml_shadow.representation_snapshots (release_id, family, as_of_utc, entity_id)
+  WHERE entity_type='player';
 
 -- The generic archive probe also checks polymorphic entity IDs. Its predicate
 -- should hit an empty index even when constraint exclusion is disabled.
@@ -432,6 +473,7 @@ CREATE TRIGGER reject_representation_snapshots_mutation
 -- Unsmoothed (p,t,r,n) statistics. Choice and execution are signed residual
 -- sums. Only occupancy is a count. Keep the two incompatible bases separate.
 CREATE TABLE ml_shadow.representation_contributions (
+  import_run_id uuid NOT NULL REFERENCES ml_shadow.lem_import_runs(import_run_id),
   release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   family text NOT NULL CHECK (family IN ('A','B')),
   as_of_date date NOT NULL,
@@ -443,6 +485,8 @@ CREATE TABLE ml_shadow.representation_contributions (
   choice_sums double precision[] NOT NULL,
   execution_sums double precision[] NOT NULL,
   artifact_sha256 bytea NOT NULL CHECK (octet_length(artifact_sha256) = 32),
+  -- Preserve the release's floating-point summation order across identity maps and retries.
+  source_row integer NOT NULL CHECK (source_row > 0),
   PRIMARY KEY (release_id,family,as_of_date,team_id,role_group,player_id),
   CHECK (family <> 'B' OR as_of_date >= DATE '2026-03-31'),
   CHECK (array_dims(occupancy_counts) IS NOT DISTINCT FROM '[1:16]'
@@ -460,6 +504,27 @@ CREATE TABLE ml_shadow.representation_contributions (
 CREATE TRIGGER reject_representation_contributions_mutation
   BEFORE UPDATE OR DELETE ON ml_shadow.representation_contributions
   FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
+
+CREATE TRIGGER account_profile_batch AFTER INSERT ON ml_shadow.representation_snapshots
+  REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION ml_shadow.account_lem_batch();
+CREATE TRIGGER account_contribution_batch AFTER INSERT ON ml_shadow.representation_contributions
+  REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION ml_shadow.account_lem_batch();
+
+-- A family is published as a pair. A partial import is visible only to its recovery writer.
+ALTER TABLE ml_shadow.representation_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ml_shadow.representation_contributions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY writer_profiles ON ml_shadow.representation_snapshots TO vega_ml_writer USING (true);
+CREATE POLICY writer_parts ON ml_shadow.representation_contributions TO vega_ml_writer USING (true);
+CREATE POLICY published_profiles ON ml_shadow.representation_snapshots FOR SELECT TO vega_ml_inference, vega_ml_evaluator
+  USING (import_run_id IN (
+    SELECT s.import_run_id FROM ml_shadow.lem_import_runs s JOIN ml_shadow.lem_import_runs c
+      ON c.release_id=s.release_id AND c.artifact_name=s.artifact_name || '_contributions'
+    WHERE s.status='completed' AND c.status='completed' AND ml_shadow.release_permitted(s.release_id,'historical_asof')));
+CREATE POLICY published_parts ON ml_shadow.representation_contributions FOR SELECT TO vega_ml_inference, vega_ml_evaluator
+  USING (import_run_id IN (
+    SELECT c.import_run_id FROM ml_shadow.lem_import_runs s JOIN ml_shadow.lem_import_runs c
+      ON c.release_id=s.release_id AND c.artifact_name=s.artifact_name || '_contributions'
+    WHERE s.status='completed' AND c.status='completed' AND ml_shadow.release_permitted(s.release_id,'historical_asof')));
 
 -- ---------------------------------------------------------------------------
 -- 6. Offline Exact Similarity Neighbors for Tactical Atlas (PR 15)

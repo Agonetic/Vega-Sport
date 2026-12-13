@@ -1,316 +1,858 @@
-"""Tests for Vega-LEM v5.1 GK Fisher-EB frozen prior, Atomic A2, and Family A/B representations."""
+"""PR 508 failure modes and reproducible PG18 evidence (VEGA_V2_AGG_TEST_DSN).
 
-from __future__ import annotations
+A missing/non-boolean outcome must never become a save. Reject a wrong event
+source, unfinished match, early observation, pooling across overlapping regimes,
+universes or priors, and repeated unattributed totals. A2 must fail closed on
+wrong permissions, arm, date, label, regime, value, key or duplicate across batches.
+Reject orphan/duplicate contributions, invalid exposure, bad vintages and either
+half of an interrupted pair. M3 must never use March A, the same day, low support,
+a different role, an older club fallback or an unverified profile. Real-cache
+IDs are disposable stand-ins, not evidence for the production identity map.
+"""
 
-from datetime import date, datetime, timezone
-import hashlib
+import json
 import math
-import os
-from pathlib import Path
+import resource
+import sqlite3
+import subprocess
 import sys
-import tempfile
+import time
 import unittest
-from urllib.parse import urlparse
-from uuid import UUID
+from datetime import date, datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_ml_lem_v51_shots as shots  # noqa: E402
+from vega import ml_lem_ingest as ingest  # noqa: E402
+from vega import ml_lem_profiles as lem
+from vega import ml_registry as registry
 
-from prerequisites import required  # noqa: E402
-from vega import ml_lem_ingest, ml_lem_profiles, ml_registry  # noqa: E402
-
-try:
-    import psycopg
-except ImportError:
-    psycopg = None
-
-DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN")
-_REL_LEM = UUID("20261212-0000-4000-8000-000000000052")
-_SNAP_ID = UUID("20261212-0000-4000-8000-000000000152")
-
-
-def _sha(label: str) -> bytes:
-    return hashlib.sha256(label.encode("utf-8")).digest()
+STEM = "chronological_player_club_reps_v5_1"
+FILES = tuple(shots._CACHE / (STEM + suffix + ".parquet") for suffix in ("", "_contributions"))
+OCC = [f"occ_pc{i}" for i in range(16)]
+CHOICE = [f"choice_{i}" for i in range(8)]
+STATE = [f"state_prob_{i}" for i in range(16)]
+EXEC = [f"q_exec_state_{i}" for i in range(16)]
+STAMP = datetime(2026, 1, 16, tzinfo=timezone.utc)
+CUT = datetime(2026, 12, 9, tzinfo=timezone.utc)
+ERROR = ingest.LemAdmissionError
 
 
-def _build_rep_parquet(path: Path, *, family: str, as_of_date: date, entity_rows: list[tuple[str, str, str, int]]) -> dict:
-    cols: dict[str, list] = {c: [] for c in ml_lem_profiles.REP_REQUIRED_COLUMNS}
-    for et, eid, role, n_act in entity_rows:
-        counts = np.full(16, n_act / 16.0)
-        ch = np.linspace(-0.2, 0.2, 8) * n_act
-        ex = np.linspace(-0.1, 0.1, 16) * (n_act / 16.0)
-        sm = ml_lem_profiles.compute_smoothed_representation_from_sufficient_stats(
-            n_actions=n_act, occ_counts=counts, choice_sums=ch, exec_sums=ex
+def parquet(directory, name, rows, key, **meta):
+    table = pa.Table.from_pylist(rows)
+    path = directory / (name + ".parquet")
+    pq.write_table(table, path)
+    return dict(
+        artifact_name=name,
+        schema_version="5.1",
+        scientific_status="VALIDATED",
+        sha256=registry.compute_file_sha256(path).hex(),
+        columns=table.column_names,
+        primary_key=key,
+        n_rows=len(rows),
+        **meta,
+    ), path
+
+
+def raw(n, cell=0):
+    return dict(
+        n=float(n),
+        occ_counts=np.eye(16)[cell] * n,
+        choice_sums=np.arange(-4, 4) * n / 8,
+        exec_sums=np.eye(16)[cell] * -n / 4,
+    )
+
+
+def pair(directory, family="A", day="2026-03-31", remaining=50, mutate=None):
+    """The focal player also has history in another role/team. Group players by ID only."""
+    parts, profiles = [], []
+    for pid, team, role, n, cell in (
+        ("x", "c", "ATT", 20, 1),
+        ("y", "c", "ATT", remaining, 0),
+        ("x", "d", "MID", 30, 2),
+        ("z", "d", "UNK", 80, 2),
+    ):
+        a = raw(n, cell)
+        parts.append(
+            dict(
+                p=pid,
+                t=team,
+                r=role,
+                n=float(n),
+                **dict(zip(OCC, a["occ_counts"])),
+                **dict(zip(CHOICE, a["choice_sums"])),
+                **dict(zip(EXEC, a["exec_sums"])),
+                as_of_date=day,
+            )
         )
-        for k, v in enumerate(sm["occupancy_vec"]):
-            cols[f"occ_pc{k}"].append(v)
-        for k, v in enumerate(sm["choice_vec"]):
-            cols[f"choice_{k}"].append(v)
-        for k, v in enumerate(sm["state_prob_vec"]):
-            cols[f"state_prob_{k}"].append(v)
-        for k, v in enumerate(sm["exec_vec"]):
-            cols[f"q_exec_state_{k}"].append(v)
-        cols["exec_per_100"].append(0.15)
-        cols["n_actions_prior"].append(n_act)
-        cols["posterior_se_bound"].append(1.0 / math.sqrt(max(1, n_act)))
-        cols["entity_id"].append(eid)
-        cols["role_group"].append(role)
-        cols["entity_type"].append(et)
-        cols["as_of_date"].append(as_of_date.isoformat())
-        cols["as_of_utc"].append(f"{as_of_date.isoformat()}T23:59:59+00:00")
-        cols["latest_source_event_utc"].append(f"{as_of_date.isoformat()}T21:00:00+00:00")
-        cols["role_as_of"].append(as_of_date.isoformat())
-        cols["encoder_train_end"].append("2025-12-31" if family == "B" else None)
-        cols["basis_fit_end"].append("2025-12-31" if family == "B" else None)
-        cols["baseline_fit_end"].append("2025-12-31")
-        cols["encoder_version"].append("v4_frozen" if family == "B" else "fixed_4x4_grid")
-        cols["family"].append(family)
-        cols["schema_version"].append("5.1")
-        cols["coverage_status"].append("sufficient")
-        cols["is_strict_asof"].append(True)
+    for kind, key, role in (
+        ("player", "x", "ATT"),
+        ("player", "y", "ATT"),
+        ("player", "z", "UNK"),
+        ("club_role", "c", "ATT"),
+        ("club_role", "d", "MID"),
+        ("club_role", "d", "UNK"),
+    ):
+        subset = [p for p in parts if (p["p"] == key if kind == "player" else (p["t"], p["r"]) == (key, role))]
+        n = int(sum(p["n"] for p in subset))
 
-    pq.write_table(pa.table(cols), path)
-    return {
-        "artifact_name": f"chronological_player_club_reps_v5_1_{family.lower()}",
-        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-        "schema_version": "5.1",
-        "scientific_status": "VALIDATED",
-        "n_rows": len(entity_rows),
-        "primary_key": ["as_of_date", "entity_type", "entity_id", "role_group"],
-        "columns": list(ml_lem_profiles.REP_REQUIRED_COLUMNS),
-        "family": family,
-        "regime": "historical_asof",
-        "is_strict_asof": True,
-    }
+        def totals(names):
+            return np.array([sum(p[k] for p in subset) for k in names])
 
-
-def _build_atomic_a2_parquet(path: Path) -> dict:
-    data = {
-        "split": ["test_2026", "test_2026"],
-        "arm": ["A2", "A2"],
-        "player_id": ["opta_p_10", "opta_p_missing"],
-        "position_group": ["FW", "MF"],
-        "n_spadl_actions": [420, 180],
-        "atomic_lem_vaep_raw_per_100": [0.42, -0.05],
-        "atomic_lem_vaep_eb_per_100": [0.31, -0.02],
-        "A2": [0.31, -0.02],
-        "schema_version": ["5.1", "5.1"],
-        "regime": ["research_only", "research_only"],
-    }
-    pq.write_table(pa.table(data), path)
-    return {
-        "artifact_name": "atomic_a2_v5_1",
-        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-        "schema_version": "5.1",
-        "scientific_status": "VALIDATED",
-        "n_rows": 2,
-        "primary_key": ["split", "player_id"],
-        "columns": list(data.keys()),
-        "regime": "research_only",
-        "is_strict_asof": False,
-    }
-
-
-class LemProfilesOfflineMathTest(unittest.TestCase):
-    def test_gk_fisher_eb_frozen_prior_and_unattributed_shots(self):
-        shots = [
-            {"goalkeeper_id": 101, "psxg": 0.4, "is_goal": False, "is_on_target": True, "has_valid_gm102": True, "is_penalty": False},
-            {"goalkeeper_id": 101, "psxg": 0.2, "is_goal": False, "is_on_target": True, "has_valid_gm102": True, "is_penalty": False},
-            {"goalkeeper_id": 101, "psxg": 0.8, "is_goal": True, "is_on_target": True, "has_valid_gm102": True, "is_penalty": True},  # excluded!
-            {"goalkeeper_id": None, "psxg": 0.5, "is_goal": False, "is_on_target": True, "has_valid_gm102": True, "is_penalty": False},  # unattributed!
-            {"goalkeeper_id": 101, "psxg": None, "is_goal": False, "is_on_target": False, "has_valid_gm102": False, "is_penalty": False},
-        ]
-        ev = ml_lem_profiles.compute_goalkeeper_match_evidence(shots, penalty_policy="exclude_penalties")
-        self.assertEqual(ev[101]["eligible_shots"], 2)
-        self.assertEqual(ev[101]["unattributed_shots"], 1)
-        self.assertAlmostEqual(ev[101]["score_sum"], -0.6, places=12)
-        expected_info = 0.4 * 0.6 + 0.2 * 0.8
-        self.assertAlmostEqual(ev[101]["fisher_information"], expected_info, places=12)
-
-        eb = ml_lem_profiles.shrink_goalkeeper_fisher_eb(
-            score_sum=ev[101]["score_sum"],
-            fisher_information=ev[101]["fisher_information"],
-            prior_precision=10.0,
+        occ, ex = totals(OCC), totals(EXEC)
+        profiles.append(
+            dict(
+                **dict(zip(OCC, occ / (n + 50))),
+                **dict(zip(CHOICE, totals(CHOICE) / (n + 50))),
+                **dict(zip(STATE, (occ + 0.5) / (n + 8))),
+                **dict(zip(EXEC, ex / (occ + 30))),
+                exec_per_100=100 * ex.sum() / (n + 50),
+                n_actions_prior=n,
+                posterior_se_bound=0.5 / math.sqrt(n),
+                entity_id=key,
+                role_group=role,
+                entity_type=kind,
+                as_of_date=day,
+                as_of_utc=day + "T23:59:59Z",
+                latest_source_event_utc=day + "T22:00:00Z",
+                role_as_of=day,
+                encoder_train_end=None if family == "A" else "2025-06-30",
+                basis_fit_end=None if family == "A" else "2025-12-31",
+                baseline_fit_end="2025-12-31",
+                encoder_version="football_grid_4x4" if family == "A" else "v4_36m_2seed_H10_prev",
+                family=family,
+                schema_version="5.1",
+                coverage_status="unknown_role" if role == "UNK" else ("low_support" if n < 50 else "observed"),
+                is_strict_asof=True,
+            )
         )
-        self.assertAlmostEqual(eb["theta_eb"], -0.6 / (expected_info + 10.0), places=12)
-        self.assertAlmostEqual(eb["posterior_sd"], 1.0 / math.sqrt(expected_info + 10.0), places=12)
+    if mutate:
+        mutate(profiles, parts)
+    stem = STEM + ("_neural" if family == "B" else "")
+    return (
+        parquet(
+            directory,
+            stem,
+            profiles,
+            ["as_of_date", "entity_type", "entity_id", "role_group"],
+            as_of_snapshots=[day],
+            family=family,
+            is_strict_asof=True,
+            n_club_role_rows=3,
+            n_player_rows=3,
+        ),
+        parquet(
+            directory, stem + "_contributions", parts, ["as_of_date", "p", "t", "r"], family=family, is_strict_asof=True
+        ),
+    )
+
+
+def atomic(directory, **change):
+    row = dict(
+        split="dev",
+        arm="opp_adj__atomic_a2_split50",
+        player_id="x",
+        player_name="Test",
+        position_group="ATT",
+        n_spadl_actions=420,
+        atomic_lem_vaep_raw_per_100=0.42,
+        atomic_lem_vaep_eb_per_100=0.31,
+        atomic_lem_vaep_mveb_per_100=0.2,
+        off_pass_eb_per_100=0.1,
+        off_receive_eb_per_100=0.1,
+        off_carry_dribble_eb_per_100=0.1,
+        off_shot_eb_per_100=0.1,
+        def_eb_per_100=-0.09,
+        A2=0.31,
+        rating_label="receiving contribution",
+        schema_version="5.1",
+        regime="research_replay",
+    )
+    return parquet(
+        directory,
+        "atomic_a2_v5_1",
+        [row, row | {"split": "dev2"} | change, row | {"split": "locked_test_v3", "player_id": "unmapped"}],
+        ["split", "player_id"],
+        is_strict_asof=False,
+    )
+
+
+class LemMathTest(unittest.TestCase):
+    def test_realized_boolean_sign_and_single_null_bucket(self):
+        shot = dict(goalkeeper_id=101, psxg=0.4, is_on_target=True, has_valid_gm102=True, is_penalty=False)
+        for override in ({}, {"is_goal": None}, {"is_goal": 0}, {"is_goal": 1}, {"is_goal": "false"}):
+            with self.assertRaisesRegex(ValueError, "is_goal"):
+                lem.compute_goalkeeper_match_evidence([shot | override])
+        save = shot | {"is_goal": False}
+        ev = lem.compute_goalkeeper_match_evidence(
+            [
+                save,
+                save | {"psxg": 0.2},
+                save | {"is_penalty": True},
+                save | {"is_on_target": False},
+                save | {"goalkeeper_id": None},
+                save | {"goalkeeper_id": 102, "is_goal": True},
+            ]
+        )
+        self.assertEqual((ev[101]["eligible_shots"], ev[None]["unattributed_shots"]), (2, 1))
+        self.assertEqual(sum(r["unattributed_shots"] for r in ev.values()), 1)
+        self.assertAlmostEqual(ev[101]["score_sum"], -0.6)
+        self.assertAlmostEqual(ev[102]["score_sum"], 0.6)
+        self.assertAlmostEqual(ev[101]["fisher_information"], 0.4)
+        eb = lem.shrink_goalkeeper_fisher_eb(score_sum=-0.6, fisher_information=0.4, prior_precision=10)
+        self.assertAlmostEqual(eb["theta_eb"], -0.6 / 10.4)
+        self.assertAlmostEqual(eb["posterior_sd"], 1 / math.sqrt(10.4))
         self.assertEqual(eb["coverage_status"], "low_information")
 
-    def test_leave_player_out_club_subtraction_exact_v51_parity(self):
-        club_total = {
-            "n": 100.0,
-            "occ_counts": np.full(16, 6.25),
-            "choice_sums": np.full(8, 2.0),
-            "exec_sums": np.full(16, 0.5),
-        }
-        focal_player = {
-            "n": 40.0,
-            "occ_counts": np.full(16, 2.5),
-            "choice_sums": np.full(8, 0.8),
-            "exec_sums": np.full(16, 0.2),
-        }
-        lpo = ml_lem_profiles.compute_leave_player_out_club_profile(club_stats=club_total, player_contrib=focal_player)
-        self.assertIsNotNone(lpo)
-        self.assertEqual(lpo["n_actions_prior"], 60)
-        np.testing.assert_allclose(lpo["occupancy_vec"], np.full(16, 3.75 / (60.0 + 50.0)), atol=1e-12)
-        np.testing.assert_allclose(lpo["choice_vec"], np.full(8, 1.2 / (60.0 + 50.0)), atol=1e-12)
-        np.testing.assert_allclose(lpo["state_prob_vec"], np.full(16, (3.75 + 0.5) / (60.0 + 8.0)), atol=1e-12)
-        np.testing.assert_allclose(lpo["exec_vec"], np.full(16, 0.3 / (3.75 + 30.0)), atol=1e-12)
+    def test_signed_sums_and_invalid_counts_before_support(self):
+        compute = lem.compute_leave_player_out_club_profile
+        for n in (0, 49, 50):
+            rep = compute(club_stats=raw(n + 20), player_contrib=raw(20))
+            if n < 50:
+                self.assertIsNone(rep)
+                continue
+            self.assertEqual(rep["n_actions_prior"], 50)
+            self.assertEqual(rep["exec_per_100"], -12.5)
+            np.testing.assert_allclose(rep["state_prob_vec"], (raw(50)["occ_counts"] + 0.5) / 58)
+            np.testing.assert_allclose(rep["choice_vec"], raw(50)["choice_sums"] / 100)
+        for bad in (
+            raw(20, 1),
+            raw(101),
+            raw(20) | {"n": 21},
+            raw(20.5),
+            raw(20) | {"exec_sums": [math.nan] * 16},
+            raw(20) | {"occ_counts": [1]},
+        ):
+            with self.assertRaises(ValueError):
+                compute(club_stats=raw(100), player_contrib=bad)
 
-        # If focal player accounted for ALL actions at (club, role), leave-out returns None (never substitutes player!).
-        self.assertIsNone(
-            ml_lem_profiles.compute_leave_player_out_club_profile(club_stats=club_total, player_contrib=club_total)
+
+class MlLemProfilesRepsPgTest(shots.LemPgFixture):
+    def setUp(self):
+        super().setUp()
+        self.write_bindings(
+            [("player", "x", 1), ("player", "y", 2), ("player", "z", 3), ("team", "c", 11), ("team", "d", 12)]
         )
+        self.assertGreaterEqual(self.db.info.server_version, 180000)
 
+    def snapshot(self, at=CUT):
+        sid = uuid4()
+        registry.register_input_snapshot(
+            self.writer,
+            registry.InputSnapshotSpec(
+                sid, at, at, registry.compute_file_sha256(self.mapping), shots._sha("source"), "file:///test"
+            ),
+        )
+        return sid
 
-@required(DSN and psycopg, "requires disposable local agg DB (VEGA_V2_AGG_TEST_DSN) and psycopg")
-class MlLemProfilesRepsPgTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        target = urlparse(DSN)
-        if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_agg_test":
-            raise RuntimeError("dedicated local agg DB required")
-        from template_base import fresh
+    def plan(self, execute, sql, args):
+        plan = execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, args).fetchone()[0][0]["Plan"]
+        self.assertEqual(plan["Temp Written Blocks"], 0, plan)
+        return plan
 
-        cls.db = fresh(DSN)
+    def test_completed_shots_join_goalkeeper_profiles_and_frozen_prior(self):
+        base = shots._sample_shot_rows()[0]
+        self.write_bindings(
+            [
+                ("match", base["match_id"], 100, "2026-01-15", "2026-01-15T20:00:00Z", "2026-01-15T21:00:00Z"),
+                ("player", "x", 1),
+                ("player", "y", 2),
+            ]
+        )
+        rows = [
+            base | dict(event_id=str(i), gk_player_id=g, is_goal=(g == "y"), psxg_v5_1=0.25)
+            for i, g in enumerate(("x", "y", None))
+        ]
+        manifest = shots._write_shot_parquet(self.shots, rows)
+        self.admit_files([(manifest, self.shots)])
+        opts = dict(release_id=self.rid, identity_snapshot_path=self.mapping, parquet_path=self.shots)
+        ingest.ingest_shot_predictions_parquet(self.writer, manifest=manifest, **opts)
+        cohort = dict(release_id=self.rid, regime="production_frozen", universe="men", prior_version="v1", as_of=STAMP)
+        with lem.verified_goalkeeper_outcomes(self.writer, regime="production_frozen", **opts) as run:
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.db.execute("RESET ROLE")
-        cls.db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
-        cls.db.close()
+            def write(**kwargs):
+                return lem.persist_goalkeeper_match_evidence(
+                    self.writer, outcome_run_id=run, season_id=91, match_id=100, **(cohort | kwargs)
+                )
 
-    def test_gk_profiles_atomic_a2_and_family_ab_anti_backdate_pg18(self):
-        with self.db.transaction():
-            self.db.execute("INSERT INTO core.teams(id, name) VALUES (9611, 'Rep Club') ON CONFLICT DO NOTHING")
-            self.db.execute("INSERT INTO core.players(id, name) VALUES (9621, 'Rep GK'), (9622, 'Rep FW') ON CONFLICT DO NOTHING")
+            for bad in (dict(as_of=datetime(2026, 1, 15, 20, 45, tzinfo=timezone.utc)), dict(regime="historical_asof")):
+                with self.assertRaises(ERROR):
+                    write(**bad)
+            self.assertEqual(write(), 3)
+            self.assertEqual(write(), 0)
+        self.assertEqual(
             self.db.execute(
-                """INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES
-                     ('team', 'opta', 'opta_t_9611', 9611),
-                     ('player', 'opta', 'opta_p_10', 9622)
-                   ON CONFLICT DO NOTHING"""
-            )
-        payload = {"program": "m1_lem", "model_version": "vega-lem-v5.1-reps"}
-        rel = ml_registry.ReleaseManifest(
-            release_id=_REL_LEM,
-            program="m1_lem",
-            model_version="vega-lem-v5.1-reps",
-            git_sha="e510585000000000000000000000000000000000",
-            schema_version="5.1",
-            trained_through=datetime(2026, 9, 30, tzinfo=timezone.utc),
-            frozen_at=datetime(2026, 12, 12, tzinfo=timezone.utc),
-            manifest_sha256=ml_registry.compute_manifest_sha256(payload),
-            artifact_uri="modal://vega-runs/01_vega_lem/v5_1/",
-            artifact_sha256=_sha("bundle"),
-            feature_schema_sha256=_sha("fs"),
-            registry_sha256=_sha("reg"),
-            runtime_digest="sha256:" + _sha("rt").hex(),
-            scientific_status="shadow_admitted",
-            permitted_uses=("historical_asof", "completed_match_serving"),
-            manifest_payload=payload,
+                """SELECT goalkeeper_id,eligible_shots,unattributed_shots,score_sum
+            FROM ml_shadow.goalkeeper_match_evidence WHERE release_id=%s ORDER BY goalkeeper_id""",
+                (self.rid,),
+            ).fetchall(),
+            [(1, 1, 0, -0.25), (2, 1, 0, 0.75), (None, 0, 1, 0)],
         )
-        as_of_now = datetime(2026, 10, 1, 0, 0, tzinfo=timezone.utc)
-        with self.db.transaction():
-            self.db.execute("SET LOCAL ROLE vega_ml_writer")
-            ml_registry.admit_release(self.db, rel)
-            ml_registry.register_input_snapshot(
-                self.db,
-                ml_registry.InputSnapshotSpec(
-                    snapshot_id=_SNAP_ID,
-                    as_of=as_of_now,
-                    observation_cutoff=as_of_now,
-                    identity_map_sha256=_sha("idmap"),
-                    source_manifest_sha256=_sha("src"),
-                    source_manifest_uri="modal://vega-runs/01_vega_lem/v5_1/manifest.json",
+        # Same events also have overlapping historic scores and separate population priors.
+        self.writer.execute(
+            """INSERT INTO ml_shadow.goalkeeper_match_evidence
+            (release_id,season_id,match_id,regime,universe,prior_version,goalkeeper_id,eligible_shots,
+             penalty_policy,score_sum,fisher_information,score_variance,as_of,source_hash)
+            SELECT %s,91,100,r,u,v,1,99,p,10,5,5,%s,%s FROM (VALUES
+                ('historical_asof','men','v1','exclude_penalties'), ('production_frozen','women','v1','exclude_penalties'),
+                ('production_frozen','men','v2','exclude_penalties'), ('production_frozen','men','v1','include_penalties')
+            ) t(r,u,v,p)""",
+            (self.rid, STAMP, shots._sha("test")),
+        )
+        args = dict(**cohort, snapshot_id=self.snapshot(STAMP), prior_id="pop", prior_precision=10.0)
+        self.assertEqual(
+            lem.build_goalkeeper_profiles(self.writer, **args), {"goalkeepers_evaluated": 2, "profiles_inserted": 2}
+        )
+
+        def profiles():
+            return self.db.execute(
+                """SELECT player_id,eligible_shots,theta_eb,regime,universe,prior_version,xmin::text
+                FROM ml_shadow.goalkeeper_profiles WHERE release_id=%s ORDER BY player_id""",
+                (self.rid,),
+            ).fetchall()
+
+        before = profiles()
+        self.assertEqual(before[0][:-1], (1, 1, -0.25 / 10.1875, "production_frozen", "men", "v1"))
+        self.assertEqual(lem.build_goalkeeper_profiles(self.writer, **args)["profiles_inserted"], 0)
+        self.assertEqual(before, profiles())
+        with self.assertRaises(ERROR):
+            lem.build_goalkeeper_profiles(self.writer, **(args | {"prior_precision": 11.0}))
+        self.shots.write_bytes(b"changed")
+        with (
+            self.assertRaises(ERROR),
+            lem.verified_goalkeeper_outcomes(self.writer, regime="production_frozen", **opts),
+        ):
+            pass
+
+    def test_missing_realized_parquet_label(self):
+        self.write_bindings(
+            [("match", "opta_m_1001", 100, "2026-01-15", "2026-01-15T20:00:00Z", "2026-01-15T21:00:00Z")]
+        )
+        manifest = shots._write_shot_parquet(self.shots, [shots._sample_shot_rows()[0] | {"is_goal": None}])
+        self.admit_files([(manifest, self.shots)])
+        opts = dict(release_id=self.rid, identity_snapshot_path=self.mapping, parquet_path=self.shots)
+        ingest.ingest_shot_predictions_parquet(self.writer, manifest=manifest, **opts)
+        with self.assertRaisesRegex(ERROR, "is_goal"):
+            with lem.verified_goalkeeper_outcomes(self.writer, regime="production_frozen", **opts) as run:
+                lem.persist_goalkeeper_match_evidence(
+                    self.writer,
+                    outcome_run_id=run,
+                    release_id=self.rid,
+                    season_id=91,
+                    match_id=100,
+                    regime="production_frozen",
+                    universe="men",
+                    prior_version="v1",
+                    as_of=STAMP,
+                )
+
+    def test_large_gk_plan_and_bidirectional_parity(self):
+        self.admit_files([], stamp=STAMP)
+        for first in range(0, 120000, 5000):
+            self.writer.execute(
+                """INSERT INTO ml_shadow.goalkeeper_match_evidence
+                (release_id,season_id,match_id,regime,universe,prior_version,goalkeeper_id,eligible_shots,
+                 penalty_policy,score_sum,fisher_information,score_variance,as_of,source_hash)
+                SELECT %s,91,i+1,'historical_asof','women','v1',1+i%%2000,2,'exclude_penalties',-.5,.25,.25,%s,%s
+                FROM generate_series(%s::integer,%s::integer) i""",
+                (self.rid, STAMP, shots._sha("large"), first, first + 4999),
+            )
+        self.db.execute("ANALYZE ml_shadow.goalkeeper_match_evidence")
+        args = (self.rid, "historical_asof", "women", "v1", "exclude_penalties", STAMP)
+        plan = self.plan(self.writer.execute, lem.GK_AGGREGATE, args)
+        self.assertEqual(plan["Actual Rows"], 2000)
+        self.assertEqual(
+            self.writer.execute(
+                f"""
+            WITH actual AS ({lem.GK_AGGREGATE}), expected AS (
+                SELECT i,120,-30::float8,15::float8 FROM generate_series(1,2000) i)
+            (TABLE actual EXCEPT ALL TABLE expected) UNION ALL (TABLE expected EXCEPT ALL TABLE actual)
+            """,
+                args,
+            ).fetchall(),
+            [],
+        )
+        result = lem.build_goalkeeper_profiles(
+            self.writer,
+            release_id=self.rid,
+            regime="historical_asof",
+            universe="women",
+            prior_version="v1",
+            prior_id="frozen",
+            prior_precision=10.0,
+            snapshot_id=self.snapshot(STAMP),
+            as_of=STAMP,
+        )
+        self.assertEqual(result["profiles_inserted"], 2000)
+        print("GK 120000 evidence rows, 2000 keepers, temp blocks", plan["Temp Written Blocks"], flush=True)
+
+    def a2(self, file, sid, **override):
+        manifest, path = file
+        return lem.ingest_atomic_a2_parquet(
+            self.writer,
+            release_id=self.rid,
+            snapshot_id=sid,
+            manifest=manifest | override,
+            parquet_path=path,
+            identity_snapshot_path=self.mapping,
+            batch_size=1,
+        )
+
+    def admit_a2(self, file, uses=("retrospective_research",), regime="research_replay"):
+        self.admit_files([(file[0] | {"regime": regime}, file[1])], uses=uses, stamp=STAMP)
+
+    def test_atomic_research_only_exact_receipt_split_cutoffs_and_retry(self):
+        file = atomic(self.directory)
+        self.admit_a2(file)
+        for early in (STAMP, datetime(2026, 12, 7, 23, 59, tzinfo=timezone.utc)):
+            with self.assertRaises(ERROR):
+                self.a2(file, self.snapshot(early))
+        sid = self.snapshot()
+        for bad in (
+            dict(regime="production_frozen"),
+            dict(is_strict_asof=True),
+            dict(is_strict_asof=0),
+            dict(primary_key=["player_id"]),
+            dict(artifact_name="wrong"),
+        ):
+            with self.assertRaises(ERROR):
+                self.a2(file, sid, **bad)
+        self.assertEqual(self.a2(file, sid), {"rows_read": 3, "rows_inserted": 2, "exclusions_logged": 1})
+        query = """SELECT research_arm,research_regime,research_split,research_available_at,metric_id,
+                   shrunken_value,is_strict_asof,evidence_status,xmin::text
+                   FROM ml_shadow.player_contributions WHERE release_id=%s ORDER BY research_split"""
+        before = self.db.execute(query, (self.rid,)).fetchall()
+        for row, split, at in zip(
+            before, ["dev", "dev2"], [STAMP, datetime(2026, 7, 1, tzinfo=timezone.utc)], strict=True
+        ):
+            self.assertEqual(
+                row[:-1],
+                (
+                    "opp_adj__atomic_a2_split50",
+                    "research_replay",
+                    split,
+                    at,
+                    "atomic_receiving_contribution",
+                    0.31,
+                    False,
+                    "descriptive_research_only",
                 ),
             )
+        self.assertEqual(self.a2(file, sid)["rows_inserted"], 0)
+        self.assertEqual(before, self.db.execute(query, (self.rid,)).fetchall())
+        with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_ml_inference")
+            self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), [])
+            self.db.execute("SET LOCAL ROLE vega_ml_evaluator")
+            self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), before)
+        self.admit_a2(file, uses=("historical_asof",))
+        with self.assertRaises(registry.ReleasePermissionError):
+            self.a2(file, sid)
+        self.admit_a2(file, regime="historical_asof")
+        with self.assertRaises(ERROR):
+            self.a2(file, sid)
 
-            # 1. GK Fisher-EB evidence + frozen-prior profile.
-            shots = [
-                {"goalkeeper_id": 9621, "psxg": 0.5, "is_goal": False, "is_on_target": True, "has_valid_gm102": True, "is_penalty": False}
-                for _ in range(8)
-            ]
-            ins = ml_lem_profiles.persist_goalkeeper_match_evidence(
-                self.db, release_id=_REL_LEM, season_id=2026, match_id=96501, shots=shots, as_of=as_of_now
-            )
-            self.assertEqual(ins, 1)
-            prof = ml_lem_profiles.build_goalkeeper_profiles(
+    def test_atomic_bad_rows_and_cross_batch_duplicate_roll_back(self):
+        sid = self.snapshot()
+        for bad in (
+            dict(split="dev"),
+            dict(split="test_2026"),
+            dict(arm="A2"),
+            dict(regime="historical_asof"),
+            dict(rating_label="execution"),
+            dict(A2=0.31 + 1e-12),
+            dict(A2=math.nan),
+            dict(is_strict_asof=True),
+        ):
+            with self.subTest(bad=bad):
+                file = atomic(self.directory, **bad)
+                if "is_strict_asof" in bad:
+                    # Arrow infers column names from the first record.
+                    m, path = file
+                    t = pq.read_table(path).append_column("is_strict_asof", pa.array([False, True, False]))
+                    pq.write_table(t, path)
+                    m.update(columns=t.column_names, sha256=registry.compute_file_sha256(path).hex())
+                self.admit_a2(file)
+                with self.assertRaises(ERROR):
+                    self.a2(file, sid)
+                self.assertIsNone(
+                    self.db.execute(
+                        "SELECT FROM ml_shadow.player_contributions WHERE release_id=%s", (self.rid,)
+                    ).fetchone()
+                )
+
+    def load_pair(self, files, size=2, **changes):
+        (m, path), (sub, raw_path) = files
+        args = dict(
+            release_id=self.rid,
+            manifest=m,
+            parquet_path=path,
+            expected_family=m["family"],
+            contribution_manifest=sub,
+            contribution_path=raw_path,
+            identity_snapshot_path=self.mapping,
+            batch_size=size,
+        )
+        return lem.ingest_representation_snapshots_parquet(self.writer, **(args | changes))
+
+    def versions(self):
+        return [
+            self.db.execute(
+                f"""SELECT count(*),bit_xor(hashtextextended(t::text,xmin::text::bigint))
+                FROM ml_shadow.{table} t WHERE release_id=%s""",
+                (self.rid,),
+            ).fetchone()
+            for table in ("lem_import_runs", "representation_snapshots", "representation_contributions")
+        ]
+
+    def club(self, day, team=11, role="FWD", player=1):
+        with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_ml_inference")
+            return lem.get_m3_club_role(
                 self.db,
-                release_id=_REL_LEM,
-                snapshot_id=_SNAP_ID,
-                universe="men",
-                prior_id="lem_v5_1_frozen_tau2_0_1",
-                prior_precision=10.0,
-                as_of=as_of_now,
+                release_id=self.rid,
+                team_id=team,
+                role_group=role,
+                decision_date=date.fromisoformat(day),
+                exclude_player_id=player,
             )
-            self.assertEqual(prof, {"goalkeepers_evaluated": 1, "profiles_inserted": 1})
 
-            # 2. Atomic A2 distinct metric_id + descriptive_research_only.
-            with tempfile.TemporaryDirectory() as tmp:
-                a2_path = Path(tmp) / "atomic_a2.parquet"
-                a2_m = _build_atomic_a2_parquet(a2_path)
-                a2_res = ml_lem_profiles.ingest_atomic_a2_parquet(
-                    self.db, release_id=_REL_LEM, snapshot_id=_SNAP_ID, manifest=a2_m, parquet_path=a2_path
-                )
-                self.assertEqual(a2_res, {"rows_read": 2, "rows_inserted": 1, "exclusions_logged": 1})
+    def test_both_families_signed_sums_cutoffs_and_no_fallback(self):
+        a = pair(self.directory, day="2026-06-30")
+        b = pair(self.directory, "B")
+        self.admit_files([*a, *b])
+        for files in (b, a):
+            result, _ = self.measured_pair(files)
+            self.assertEqual(
+                (
+                    result["rows_inserted"],
+                    result["contributions_inserted"],
+                    result["players_reconciled"],
+                    result["club_roles_reconciled"],
+                ),
+                (6, 4, 3, 3),
+            )
+        self.assertEqual(
+            self.db.execute(
+                """WITH actual AS (
+            SELECT family,player_id,team_id,role_group,n_actions,occupancy_counts[2],choice_sums[1],execution_sums[2]
+            FROM ml_shadow.representation_contributions WHERE release_id=%s AND player_id=1 AND team_id=11),
+            expected AS (VALUES ('A',1,11,'ATT',20,20,-10::float8,-5::float8),('B',1,11,'ATT',20,20,-10,-5))
+            (TABLE actual EXCEPT ALL TABLE expected) UNION ALL (TABLE expected EXCEPT ALL TABLE actual)
+            """,
+                (self.rid,),
+            ).fetchall(),
+            [],
+        )
+        self.assertIsNone(self.club("2026-06-30"))  # no same-day evidence, no B fallback
+        for role, team in (("UNK", 12), ("other", 11), ("ATT", 12), ("MID", 12), ("ATT", 99)):
+            self.assertIsNone(self.club("2026-07-01", team, role))
+        rep = self.club("2026-07-01")
+        self.assertEqual(
+            (rep["as_of_date"], rep["n_actions_prior"], rep["exec_per_100"]), (date(2026, 6, 30), 50, -12.5)
+        )
+        np.testing.assert_allclose(rep["occupancy_vec"], raw(50)["occ_counts"] / 100)
+        self.assertEqual(self.club("2026-07-01", player=3)["n_actions_prior"], 70)
+        self.assertIsNone(self.club("2026-07-01", player=2))  # 20 remaining
+        versions = self.versions()
+        for files in (a, b):
+            self.assertEqual(self.load_pair(files)["contributions_inserted"], 0)
+        self.assertEqual(self.versions(), versions)
+        with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_ml_release_admin")
+            registry.transition_release(
+                self.db,
+                release_id=self.rid,
+                scientific_status="revoked",
+                permitted_uses=(),
+                reason="test",
+                evidence_sha256=shots._sha("withdraw"),
+            )
+        self.assertEqual(self.visible_counts(), (0, 0))
 
-                # 3. Family A & Family B representations + anti-backdating Family B!
-                fam_a_p = Path(tmp) / "reps_a.parquet"
-                fam_a_m = _build_rep_parquet(
-                    fam_a_p,
-                    family="A",
-                    as_of_date=date(2026, 6, 30),
-                    entity_rows=[("player", "opta_p_10", "FW", 120), ("club_role", "opta_t_9611", "FW", 300)],
-                )
-                res_a = ml_lem_profiles.ingest_representation_snapshots_parquet(
-                    self.db,
-                    release_id=_REL_LEM,
-                    manifest=fam_a_m,
-                    parquet_path=fam_a_p,
-                    contribution_sha256=_sha("contrib_a"),
-                    expected_family="A",
-                )
-                self.assertEqual(res_a, {"rows_read": 2, "rows_inserted": 2, "exclusions_logged": 0})
+    def visible_counts(self):
+        with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_ml_evaluator")
+            return tuple(
+                self.db.execute(f"SELECT count(*) FROM ml_shadow.{table} WHERE release_id=%s", (self.rid,)).fetchone()[
+                    0
+                ]
+                for table in ("representation_snapshots", "representation_contributions")
+            )
 
-                fam_b_bad = Path(tmp) / "reps_b_backdated.parquet"
-                fam_b_bad_m = _build_rep_parquet(
-                    fam_b_bad,
-                    family="B",
-                    as_of_date=date(2024, 12, 31),
-                    entity_rows=[("player", "opta_p_10", "FW", 120)],
-                )
-                with self.assertRaises(ml_lem_ingest.LemAdmissionError):
-                    ml_lem_profiles.ingest_representation_snapshots_parquet(
-                        self.db,
-                        release_id=_REL_LEM,
-                        manifest=fam_b_bad_m,
-                        parquet_path=fam_b_bad,
-                        contribution_sha256=_sha("contrib_b"),
-                        expected_family="B",
-                    )
+    def test_digest_family_coverage_and_real_exposure_errors(self):
+        files = pair(self.directory)
+        self.admit_files(files)
+        for kwargs in (
+            dict(expected_family="B"),
+            dict(contribution_manifest=files[1][0] | {"sha256": "0" * 64}),
+            dict(manifest=files[0][0] | {"regime": "legacy"}),
+            dict(contribution_manifest=files[1][0] | {"primary_key": ["p"]}),
+        ):
+            with self.assertRaises(ERROR):
+                self.load_pair(files, **kwargs)
+        for mutate in (
+            lambda x, y: y[-1].update(n=79),
+            lambda x, y: y[-1].update(occ_pc0=-1.0, occ_pc2=81.0),
+            lambda x, y: y[-1].update(choice_1=math.inf),
+            lambda x, y: y[-1].update(t="missing"),
+            lambda x, y: y[-1].update(y[0]),
+            lambda x, y: x[-1].update(x[0]),
+            lambda x, y: x[0].update(n_actions_prior=52),
+            lambda x, y: x[3].update(n_actions_prior=81),
+            lambda x, y: x[3].update(entity_id="d"),
+            lambda x, y: x[0].update(latest_source_event_utc="2026-07-01T00:00:00Z"),
+            lambda x, y: x[0].update(baseline_fit_end="2026-06-30"),
+            lambda x, y: x[0].update(family="B"),
+            lambda x, y: x[0].update(as_of_utc="2026-03-31T23:59:59Z"),
+            lambda x, y: x[0].update(is_strict_asof=False),
+        ):
+            with self.subTest(line=mutate.__code__.co_firstlineno):
+                files = pair(self.directory, day="2026-06-30", mutate=mutate)
+                self.admit_files(files)
+                with self.assertRaises(ERROR):
+                    self.load_pair(files)
+                self.assertEqual(self.visible_counts(), (0, 0))
+        files = pair(self.directory, "B", "2025-12-31")
+        self.admit_files(files)
+        with self.assertRaises(ERROR):
+            self.load_pair(files)
 
-        # Verify distinct metric_id and EXPLAIN 0 Temp Written Blocks.
-        a2_row = self.db.execute(
-            "SELECT metric_id, is_strict_asof, evidence_status, shrunken_value FROM ml_shadow.player_contributions WHERE release_id = %s",
-            (_REL_LEM,),
+    def test_interruption_after_committed_batches_retry_and_quarantine(self):
+        files = pair(self.directory)
+        self.admit_files(files)
+        original = ingest.iter_parquet_column_batches
+
+        def fail(path, *args, **kwargs):
+            for batch in original(path, *args, **kwargs):
+                yield batch
+                if Path(path) == files[1][1]:
+                    raise OSError("interrupted")
+
+        with patch.object(ingest, "iter_parquet_column_batches", fail), self.assertRaises(OSError):
+            self.load_pair(files)
+        self.assertEqual(self.visible_counts(), (0, 0))
+
+        def partial():
+            return self.db.execute(
+                """SELECT player_id,xmin::text FROM ml_shadow.representation_contributions
+                WHERE release_id=%s AND team_id=11 ORDER BY player_id""",
+                (self.rid,),
+            ).fetchall()
+
+        before = partial()
+        self.assertEqual(len(before), 2)
+        self.assertEqual(
+            self.db.execute(
+                """SELECT count(*) FROM ml_shadow.lem_import_runs
+            WHERE release_id=%s AND status='failed'""",
+                (self.rid,),
+            ).fetchone()[0],
+            2,
+        )
+        self.load_pair(files, 3)
+        self.assertEqual(before, partial())
+        self.assertEqual(self.visible_counts(), (6, 4))
+        self.assertIsNone(self.club("2026-04-01"))
+
+    def test_divergent_partial_retry_must_not_publish(self):
+        files = pair(self.directory)
+        self.admit_files(files)
+        original = ingest.iter_parquet_column_batches
+
+        def corrupt(path, *args, **kwargs):
+            for batch in original(path, *args, **kwargs):
+                if Path(path) == files[1][1]:
+                    batch["choice_1"][0] += 1
+                    yield batch
+                    raise OSError("interrupted")
+                yield batch
+
+        with patch.object(ingest, "iter_parquet_column_batches", corrupt), self.assertRaises(OSError):
+            self.load_pair(files)
+        with self.assertRaises(ERROR):
+            self.load_pair(files)
+        self.assertEqual(self.visible_counts(), (0, 0))
+
+    def cached_bindings(self):
+        db = sqlite3.connect(self.directory / "fixture.sqlite")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE ids (kind, key, PRIMARY KEY(kind,key))")
+        with pq.ParquetFile(FILES[0]) as pf:
+            for batch in pf.iter_batches(batch_size=4096, columns=["entity_type", "entity_id"]):
+                cols = batch.to_pydict()
+                db.executemany(
+                    "INSERT OR IGNORE INTO ids VALUES(?,?)",
+                    (
+                        ("player" if t == "player" else "team", k)
+                        for t, k in zip(cols["entity_type"], cols["entity_id"])
+                    ),
+                )
+        self.write_bindings(db.execute("SELECT kind,key,rowid FROM ids"))
+        return db
+
+    def measured_pair(self, files):
+        execute = self.writer.execute
+        plans = {}
+
+        def traced(sql, params=None, **kw):
+            if isinstance(sql, str) and sql.strip().startswith("INSERT INTO ml_shadow.representation_"):
+                name = sql.strip().split()[2]
+                if name not in plans:
+                    with self.writer.transaction(force_rollback=True):
+                        root = self.plan(execute, sql, params)
+                        plans[name] = root["Temp Written Blocks"]
+            return execute(sql, params, **kw)
+
+        with patch.object(self.writer, "execute", traced):
+            result = self.load_pair(files, 4096)
+        self.assertEqual(len(plans), 2)
+        return result, plans
+
+    @unittest.skipUnless(all(p.is_file() for p in FILES), "optional Vega-Prediction Family A cache absent")
+    def test_real_cache_bulk_pg18(self):
+        files = [(json.loads((shots._RELEASE / (p.stem + "_manifest.json")).read_text()), p) for p in FILES]
+        hashes = [registry.compute_file_sha256(p).hex() for p in FILES]
+        self.assertEqual(hashes, [m["sha256"] for m, _ in files])
+        self.assertEqual(
+            hashes,
+            [
+                "5c1e48596ca1dd040fc8c3e5ae69a4a007796ffaf18cc2ca9220682ac41116cc",
+                "032fd3cc5629921f363390f3acec64e81ceffe192dc29a3f3715c1bf89879dc3",
+            ],
+        )
+        ids = self.cached_bindings()
+        self.admit_files(files)
+        started = time.monotonic()
+        result, plans = self.measured_pair(files)
+        seconds = time.monotonic() - started
+        self.assertEqual(
+            (
+                result["rows_inserted"],
+                result["contributions_inserted"],
+                result["players_reconciled"],
+                result["club_roles_reconciled"],
+            ),
+            (527674, 545591, 444197, 83477),
+        )
+        self.assertEqual(self.visible_counts(), (527674, 545591))
+        for table in ("representation_snapshots", "representation_contributions"):
+            self.db.execute("ANALYZE ml_shadow." + table)
+        march = self.db.execute(
+            """SELECT count(*),count(*) FILTER(WHERE coverage_status='observed')
+            FROM ml_shadow.representation_snapshots WHERE release_id=%s AND family='A'
+              AND as_of_utc='2026-03-31 23:59:59Z'""",
+            (self.rid,),
         ).fetchone()
-        self.assertEqual(a2_row, ("atomic_receiving_contribution", False, "descriptive_research_only", 0.31))
+        self.assertEqual(march[1], 22893)
+        for kind in ("player", "club_role"):
+            sql, params = lem.reconciliation_query(self.rid, "A", date(2026, 3, 31), kind)
+            plan = self.plan(self.writer.execute, sql, params)
+            plans[kind] = plan["Temp Written Blocks"]
 
-        plan = self.db.execute(
-            """EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
-               SELECT entity_type, entity_id, role_group, exec_per_100
-               FROM ml_shadow.representation_snapshots
-               WHERE release_id = %s AND family = 'A' AND entity_type = 'player' AND entity_id = 9622
-               ORDER BY as_of_utc DESC LIMIT 1""",
-            (_REL_LEM,),
-        ).fetchone()[0]
-        self.assertEqual(plan[0]["Plan"].get("Temp Written Blocks", 0), 0)
+            def bounded(node):
+                if node.get("Relation Name", "").startswith("representation_"):
+                    scanned = node["Actual Rows"] + node.get("Rows Removed by Filter", 0)
+                    self.assertLess(scanned * node["Actual Loops"], 50000, node)
+                for child in node.get("Plans", []):
+                    bounded(child)
 
+            bounded(plan)
+        before = self.versions()
+        retry = self.load_pair(files)
+        self.assertEqual((retry["rows_inserted"], retry["contributions_inserted"]), (0, 0))
+        self.assertEqual(before, self.versions())
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024**2 if sys.platform == "darwin" else 1024)
+        self.assertLess(peak, 512)
+        # Compare with the real frozen pandas bridge in a separate process. Its full-frame allocations
+        # must not inflate either the streaming importer's RSS or the subsequent shot test's RSS.
+        out = subprocess.run(
+            [sys.executable, "-B", "-c", BRIDGE_REFERENCE, str(shots._VP.parent)],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=180,
+        )
+        cases = json.loads(out.stdout)
+
+        def resolve(kind, raw_id):
+            return ids.execute("SELECT rowid FROM ids WHERE kind=? AND key=?", (kind, raw_id)).fetchone()[0]
+
+        worst = 0.0
+        for day, pid, tid, role, vintage, n, ref in cases:
+            team, player = resolve("team", tid), resolve("player", pid)
+            actual = self.club(day, team, role, player)
+            self.assertEqual(actual["as_of_date"].isoformat(), vintage)
+            self.assertEqual(actual["n_actions_prior"], n)
+            self.assertNotEqual(vintage, "2026-03-31")
+            got = [
+                actual["exec_per_100"],
+                *actual["occupancy_vec"],
+                *actual["choice_vec"],
+                *actual["state_prob_vec"],
+                *actual["exec_vec"],
+            ]
+            np.testing.assert_allclose(got, ref, rtol=0, atol=1e-12)
+            worst = max(worst, float(np.max(np.abs(np.subtract(got, ref)))))
+        self.assertEqual(worst, 0.0, "preserve pandas accumulation order even with reassigned player IDs")
+        self.assertEqual([x[4] for x in cases], ["2025-12-31"] * 16 + ["2026-06-30"] * 8 + ["2026-09-30"] * 8)
+        with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_ml_inference")
+            for key, sql, args in (
+                ("vintage", lem.M3_VINTAGE, (self.rid, date(2026, 4, 1))),
+                ("subtraction", lem.M3_PARTS, (self.rid, actual["as_of_date"], team, role)),
+            ):
+                plan = self.plan(self.db.execute, sql, args)
+                self.assertIn("Index", json.dumps(plan))
+                if key == "vintage":
+                    self.assertLessEqual(plan["Plans"][0].get("Rows Removed by Filter", 0), 1)
+                plans[key] = plan["Temp Written Blocks"]
+        print(
+            json.dumps(
+                dict(
+                    pg=self.db.info.server_version,
+                    sha256=hashes,
+                    peak_rss_mib=peak,
+                    seconds=seconds,
+                    temp_blocks=plans,
+                    retry_xmin_stable=True,
+                    march=march,
+                    max_error=worst,
+                    bridge_cases=len(cases),
+                    decision_vintages={x[0]: x[4] for x in cases},
+                    **result,
+                ),
+                default=str,
+            ),
+            flush=True,
+        )
+
+
+BRIDGE_REFERENCE = """
+import sys, json
+sys.path.insert(0,sys.argv[1])
+from programs.p03_vega_tactic_rl.v3_worldmodel.v5_bridges import LEMv5RepBridge
+b = LEMv5RepBridge()
+results = []
+for day in ("2026-04-01","2026-06-30","2026-07-01","2026-10-01"):
+    snap = b.latest_valid_snapshot(day)
+    count = 0
+    for t, r, p in b._parts.loc[snap].index:
+        row = b.get_club_role(t,r,day,exclude_player_id=p)
+        if row is not None and row.n_actions_prior < b._clubs.loc[(snap,t,r)].n_actions_prior:
+            results.append([day,p,t,r,row.as_of_date,row.n_actions_prior,
+                [row.exec_per_100,*row.occ_pc,*row.choice,*row.state_prob,*row.q_exec_state]])
+            count += 1
+            if count == 8:
+                break
+print(json.dumps(results))
+"""
 
 if __name__ == "__main__":
     unittest.main()

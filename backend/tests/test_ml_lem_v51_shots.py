@@ -159,7 +159,7 @@ class LemGateAOfflineTest(unittest.TestCase):
 
 
 @required(DSN and psycopg, "requires disposable local agg DB (VEGA_V2_AGG_TEST_DSN) and psycopg")
-class MlLemV51ShotsPgTest(unittest.TestCase):
+class LemPgFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         target = urlparse(DSN)
@@ -180,17 +180,6 @@ class MlLemV51ShotsPgTest(unittest.TestCase):
         self.shots = self.directory / "shots.parquet"
         self.mapping = self.directory / "snapshot.csv"
         self.db.execute("RESET ROLE")
-        self.bindings = [
-            ("match", "opta_m_1001", 95501, "2026-01-15", "2026-01-15T21:59:00Z", "2026-01-15T22:09:00Z"),
-            ("match", "opta_m_1002", 95502, "2026-01-15", "2026-01-15T19:00:00Z", "2026-01-15T18:55:00Z"),
-            ("match", "no_final", 95503, "2026-01-15", None, "2026-01-15T22:09:00Z"),
-            ("match", "no_receipt", 95504, "2026-01-15", "2026-01-15T22:09:00Z", None),
-            ("team", "opta_t_1", 9511),
-            ("player", "opta_p_1", 9521),
-            ("player", "opta_p_10", 9522),
-        ]
-        self.manifest = _write_shot_parquet(self.shots, _sample_shot_rows())
-        self.write_bindings(self.bindings)
 
     def tearDown(self):
         self.db.execute("RESET ROLE")
@@ -213,13 +202,14 @@ class MlLemV51ShotsPgTest(unittest.TestCase):
                 count += 1
         self.map_rows = count
 
-    def admit(self, *, program="m1_lem", uses=("historical_asof", "completed_match_serving")):
-        m = self.manifest
+    def admit_files(self, files, *, program="m1_lem", uses=("historical_asof", "completed_match_serving"),
+                    stamp=None):
         self.rid = uuid4()
-        stamp = datetime.now(timezone.utc) - timedelta(minutes=5)
+        stamp = stamp or datetime.now(timezone.utc) - timedelta(minutes=5)
         spec = {}
         for name, digest, count, columns, pk, regime in (
-            (m["artifact_name"], m["sha256"], m["n_rows"], m["columns"], m["primary_key"], m["regime"]),
+            *((m["artifact_name"], m["sha256"], m["n_rows"], m["columns"], m["primary_key"],
+               m.get("regime", "historical_asof")) for m, _ in files),
             (_MAP, ml_registry.compute_file_sha256(self.mapping).hex(), self.map_rows, _MAP_HEADER,
              ["provider", "entity_type", "provider_key", "valid_from"], "historical_asof"),
         ):
@@ -245,9 +235,28 @@ class MlLemV51ShotsPgTest(unittest.TestCase):
             self.db.execute("SET LOCAL ROLE vega_ml_release_admin")
             ml_registry.admit_release(
                 self.db, release, expected_manifest_sha256=release.manifest_sha256, bundle_path=bundle,
-                artifact_paths={m["artifact_name"]: self.shots, _MAP: self.mapping},
+                artifact_paths={m["artifact_name"]: path for m, path in files} | {_MAP: self.mapping},
                 gate_results=[dict(gate_name="gate_a", scope="global", result="pass", metric="fixture",
                                    evaluated_at=stamp, evidence_sha256=_sha("test"))])
+
+
+class MlLemV51ShotsPgTest(LemPgFixture):
+    def setUp(self):
+        super().setUp()
+        self.bindings = [
+            ("match", "opta_m_1001", 95501, "2026-01-15", "2026-01-15T21:59:00Z", "2026-01-15T22:09:00Z"),
+            ("match", "opta_m_1002", 95502, "2026-01-15", "2026-01-15T19:00:00Z", "2026-01-15T18:55:00Z"),
+            ("match", "no_final", 95503, "2026-01-15", None, "2026-01-15T22:09:00Z"),
+            ("match", "no_receipt", 95504, "2026-01-15", "2026-01-15T22:09:00Z", None),
+            ("team", "opta_t_1", 9511),
+            ("player", "opta_p_1", 9521),
+            ("player", "opta_p_10", 9522),
+        ]
+        self.manifest = _write_shot_parquet(self.shots, _sample_shot_rows())
+        self.write_bindings(self.bindings)
+
+    def admit(self, *, extra=(), **kwargs):
+        self.admit_files([(self.manifest, self.shots), *extra], **kwargs)
 
     def ingest(self, size=2, **kwargs):
         return ml_lem_ingest.ingest_shot_predictions_parquet(
@@ -472,7 +481,15 @@ class MlLemV51ShotsPgTest(unittest.TestCase):
         self.manifest = _write_shot_parquet(self.shots, [dict(shot, match_id=f"game{i}") for i in range(10000)])
         self.write_bindings(self.bindings[4:] + [
             ("match", f"game{i}", 95501+i, *self.bindings[0][3:]) for i in range(10000)])
-        self.admit()
+        # Exercise the raw count constraints inside an open, registered run.
+        parts = {}
+        for family, suffix in (("A", ""), ("B", "_neural")):
+            name = "chronological_player_club_reps_v5_1" + suffix + "_contributions"
+            path = self.directory / name
+            path.write_text(family)
+            parts[family] = (dict(artifact_name=name, sha256=_sha(family).hex(), n_rows=2,
+                                  columns=["as_of_date", "p", "t", "r"], primary_key=["as_of_date", "p", "t", "r"]), path)
+        self.admit(extra=parts.values())
         self.ingest(4096)
         for table in ("shot_predictions", "goalkeeper_match_evidence", "live_probability_checkpoints"):
             self.assertTrue(self.db.execute("""
@@ -507,11 +524,15 @@ class MlLemV51ShotsPgTest(unittest.TestCase):
         for table in ("shot_predictions", "goalkeeper_match_evidence", "live_probability_checkpoints"):
             self.assertIn((f"ml_shadow.{table}.match_id",), deps)
         for family in ("A", "B"):
-            args = (self.rid, family, [1] * 16, [-1., 1.] * 4, [-0.5] * 16, _sha(family))
+            run = self.writer.execute("""
+                SELECT import_run_id FROM ml_shadow.begin_lem_import(%s,%s,'historical_asof',%s,%s,2)
+                """, (self.rid, parts[family][0]["artifact_name"], _sha(family),
+                      ml_registry.compute_file_sha256(self.mapping))).fetchone()[0]
+            args = (run, self.rid, family, [1] * 16, [-1., 1.] * 4, [-0.5] * 16, _sha(family))
             insert = """INSERT INTO ml_shadow.representation_contributions
-                (release_id,family,as_of_date,player_id,team_id,role_group,n_actions,occupancy_counts,
-                 choice_sums,execution_sums,artifact_sha256)
-                VALUES (%s,%s,'2026-03-31',1,2,'mid',16,%s,%s,%s,%s)"""
+                (import_run_id,release_id,family,as_of_date,player_id,team_id,role_group,n_actions,occupancy_counts,
+                 choice_sums,execution_sums,artifact_sha256,source_row)
+                VALUES (%s,%s,%s,'2026-03-31',1,2,'mid',16,%s,%s,%s,%s,1)"""
             self.writer.execute(insert, args)
             with self.assertRaises(psycopg.errors.CheckViolation):
                 self.writer.execute(insert.replace("1,2,'mid',16", "3,2,'mid',15"), args)
