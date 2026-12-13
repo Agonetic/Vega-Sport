@@ -1,88 +1,182 @@
-"""Score Vega v12 pure-A0 shadow challenger (§16, PR 22) & Scouting Evidence Profiles (§17, PR 19).
+"""Shadow-only Score Vega v12 and scouting evidence.
 
-Implements Phase 3 PRs 19 & 22 from GPT-6.3 Astra's production integration architecture:
-- Preserves exact production `Score Vega v11` as incumbent baseline (`own_11`) and builds
-  independent challenger arms (`v11_incumbent`, `v12_a_lem`, `v12_b_pure_a0`, `v12_c_joint`,
-  `v12_d_atomic_research`, `gk_v5_fisher`) inside `ml_shadow.player_ability_candidates`.
-- Exact temporally cross-fitted innovation equation (Astra §16.2):
-      e_{i,t} = Z_{i,t} - E_past[Z_{i,t} | own_11, exposure, role, coverage]
-      own_12  = own_11 + gamma_r * R_{i,t} * s_r * e_{i,t}
-  with smooth sufficient-statistic shrinkage `R_{i,t} = n_eff / (n_eff + k_role)` (eliminating
-  the legacy 150-action cliff) and exact `0.0` innovation when evidence is missing/unsupported.
-- Enforces pure-A0 provenance (no legacy A3 offsets or betting odds), zero M3 destination
-  bonus in universal Score Vega (§16.3), and GK replacement (never double-counting!) of v11
-  save evidence (§16.1).
-- Multi-dimensional Scouting Evidence Profiles (`ml_shadow.scouting_profiles`) + separately
-  dated observed market context (`ml_shadow.player_market_context`, strict `d-7` cutoff),
-  prohibiting AI-generated recommended transfer fees (§17.2).
+The unit is v11 own Elo (blocks + starts), before the club prior and /100 curve.
+Fitting happens offline. ScoreFold holds the exact registry-pinned bytes of a
+player's held-out estimate and, for B/C, its independently released A0 state.
+Only historical_asof evidence is consumed. No serving authorization is implied.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date, datetime, timedelta, timezone
+from hashlib import sha256
 import json
 import math
-import re
+import sys
 from typing import Any, Mapping, Sequence
 from uuid import UUID
 
-VALID_ABILITY_ARMS = frozenset({
-    "v11_incumbent",
-    "v12_a_lem",
-    "v12_b_pure_a0",
-    "v12_c_joint",
-    "v12_d_atomic_research",
-    "gk_v5_fisher",
-})
-VALUATION_CUTOFF_DAYS = 7
+from psycopg.types.json import Jsonb
+from . import level, ml_registry, ml_tacticrl, unified_engine
 
-_FORBIDDEN_AI_FEE_KEY_RE = re.compile(
-    r"(ai_fee|recommended_fee|fair_value_eur|predicted_value_eur|estimated_fee|transfer_price_pred)",
-    re.IGNORECASE,
-)
+GK = level.GOALKEEPER
+GK_WEIGHTS = unified_engine.ROLE_BLOCK_WEIGHTS[GK]
+COMPONENTS = {
+    "v11_incumbent": set(),
+    "v12_a_lem": {"lem"},
+    "v12_b_pure_a0": {"pure_a0"},
+    "v12_c_joint": {"lem", "pure_a0"},
+    "v12_d_atomic_research": {"atomic_receiving_contribution"},
+    "gk_v5_fisher": set(GK_WEIGHTS),
+}
+VALID_ABILITY_ARMS = frozenset(COMPONENTS)
+VALUATION_CUTOFF_DAYS = 7
+# Positive v1 feature contract. No public squad payload, injury, Transfermarkt,
+# odds, destination features, score or arbitrary metadata can enter the state.
+A0_FEATURES = ("appearances", "matches_14d", "minutes", "rest_days", "starts")
+A0_SCHEMA = sha256(ml_registry.canonical_manifest_bytes(A0_FEATURES)).digest()
 
 
 class ScoreV12ContractError(ValueError):
-    """Raised when a Score Vega v12 challenger or Scouting Profile violates Astra §16-§17 invariants."""
+    """The evidence cannot support this candidate or profile."""
+
+
+def _require(ok, message):
+    if not ok:
+        raise ScoreV12ContractError(message)
 
 
 def _require_utc(ts: datetime) -> datetime:
-    if ts.tzinfo is None:
-        raise ScoreV12ContractError("Timestamps must be timezone-aware UTC")
+    _require(isinstance(ts, datetime) and ts.utcoffset() is not None, "Timezone-aware timestamp required")
     return ts.astimezone(timezone.utc)
 
 
-def _require_finite(val: float, name: str) -> float:
-    fv = float(val)
-    if not math.isfinite(fv):
-        raise ScoreV12ContractError(f"{name} must be finite, got {val!r}")
-    return fv
+def _require_finite(val, name):
+    _require(
+        type(val) in (float, int) and abs(val) <= sys.float_info.max,
+        f"{name} must be a finite number",
+    )
+    return float(val)
 
 
-def _reject_ai_fee_keys(obj: Any, path: str = "$") -> None:
-    if isinstance(obj, Mapping):
-        for k, v in obj.items():
-            ks = str(k)
-            if _FORBIDDEN_AI_FEE_KEY_RE.search(ks):
-                raise ScoreV12ContractError(f"Prohibited AI transfer fee field {ks!r} at {path}.{ks}")
-            _reject_ai_fee_keys(v, f"{path}.{ks}")
-    elif isinstance(obj, (list, tuple)):
-        for i, item in enumerate(obj):
-            _reject_ai_fee_keys(item, f"{path}[{i}]")
+def _weights(arm, values):
+    _require(arm in COMPONENTS, "Unknown Score arm")
+    if values is None:
+        values = GK_WEIGHTS if arm == "gk_v5_fisher" else {}
+    _require(isinstance(values, Mapping) and values.keys() == COMPONENTS[arm], "Unknown or missing weight")
+    weights = {k: _require_finite(v, k) for k, v in values.items()}
+    _require(all(0 < v <= 1 for v in weights.values()), "Invalid component weight")
+    if arm == "gk_v5_fisher":
+        _require(weights == GK_WEIGHTS, "Fixed v11 keeper weights required")
+    return weights
 
 
 def compute_smooth_reliability(effective_exposure: float, prior_k: float = 120.0) -> float:
-    """Continuous sufficient-statistic shrinkage weight R = n_eff / (n_eff + k) (no 150-action cliff)."""
-    n_eff = _require_finite(effective_exposure, "effective_exposure")
-    k = _require_finite(prior_k, "prior_k")
-    if n_eff < 0.0:
-        raise ScoreV12ContractError(f"effective_exposure must be >= 0, got {n_eff}")
-    if k <= 0.0:
-        raise ScoreV12ContractError(f"prior_k must be > 0, got {k}")
-    if n_eff == 0.0:
-        return 0.0
-    return n_eff / (n_eff + k)
+    n, k = _require_finite(effective_exposure, "exposure"), _require_finite(prior_k, "prior_k")
+    _require(n >= 0 and k > 0 and math.isfinite(n + k), "Invalid exposure or shrinkage prior")
+    return n / (n + k)
+
+
+@dataclass(frozen=True)
+class GoalkeeperBaseline:
+    """Frozen v11 reference inputs, preserving current-year coverage separately from mixed cells."""
+
+    ledger_elo: float
+    secondary_elo: float
+    minutes: float
+    covered_minutes: float
+    centre: float
+    keeper_scale: float
+    tau: float
+    starts: float
+
+    @classmethod
+    def from_v11(cls, mine, comp_mine, *, covered_minutes, centre, keeper_scale, tau, starts):
+        _require(mine and level._acquired(mine)[0] == GK, "Keeper must be the main v11 position")
+        components = (comp_mine or {}).get(GK, {})
+        # Delegate all three incumbents (Fisher, shot exposure, minutes) to
+        # level._value with only the save block present. Never infer L from own.
+        exposure = {GK: {"keeper_exposure": components.get("keeper_exposure")}}
+        ledger = level._value(mine, {}, comp_mine=exposure)[1][GK][0]
+        secondary = components.get("gk_secondary")
+        sec_elo = 0.0
+        if isinstance(secondary, dict) and secondary:
+
+            def part(name):
+                return GK_WEIGHTS[name] * unified_engine.softcap(
+                    float(secondary.get(name) or 0), t=level.SOFTCAP_THRESHOLD, limit=level.SOFTCAP_LIMIT
+                )
+
+            sec_elo = level.E * (part("distribution") + part("aerial") + part("depth"))
+        return cls(ledger, sec_elo, mine[GK][0], covered_minutes, centre, keeper_scale, tau, starts)
+
+    def __post_init__(self):
+        for key, value in vars(self).items():
+            _require_finite(value, key)
+        _require(
+            0 <= self.covered_minutes <= self.minutes and self.keeper_scale > 0 and self.tau > 0,
+            "Invalid v11 goalkeeper context",
+        )
+
+    @property
+    def measured(self):
+        return level.keeper_measured(self.minutes, self.covered_minutes)
+
+    def own(self, ledger_elo):
+        if not self.measured:
+            return self.starts
+        v = (ledger_elo + self.secondary_elo - self.centre) * self.keeper_scale
+        return self.tau * max(v, 0.0) + min(v, 0.0) + self.starts
+
+
+@dataclass(frozen=True)
+class FisherProfile:
+    release_id: UUID
+    universe: str
+    regime: str
+    prior_version: str
+    theta_eb: float
+    effective_information: float
+    coverage_status: str
+
+
+def load_fisher_profile(conn, *, release_id, snapshot_id, player_id, universe, regime, prior_version):
+    row = conn.execute(
+        """
+        SELECT release_id, universe, regime, prior_version, theta_eb, effective_information, coverage_status
+        FROM ml_shadow.goalkeeper_profiles
+        WHERE release_id=%s AND snapshot_id=%s AND player_id=%s AND universe=%s AND regime=%s AND prior_version=%s
+        """,
+        (release_id, snapshot_id, player_id, universe, regime, prior_version),
+    ).fetchone()
+    if row is None:
+        return None
+    # #508 admits the historical geometry and frozen stack under different uses.
+    use = {"historical_asof": "historical_asof", "production_frozen": "completed_match_serving"}
+    info = _permitted(conn, release_id, use[regime])
+    _require(
+        info["program"] == "m1_lem"
+        and info["model_version"] == "vega-lem-v5.1"
+        and info["git_sha"] == ml_registry.LEM_V51_GIT_SHA,
+        "Wrong keeper evidence release",
+    )
+    return FisherProfile(*row)
+
+
+@dataclass(frozen=True)
+class ScoreFold:
+    """Two canonical JSON artifacts bound to a release and snapshot, never caller assertions."""
+
+    release_id: UUID
+    snapshot_id: UUID
+    fit: bytes
+    a0_release_id: UUID | None = None
+    a0_state: bytes | None = None
+
+    @property
+    def a0_state_sha256(self):
+        return sha256(self.a0_state).digest() if self.a0_state is not None else None
 
 
 @dataclass(frozen=True)
@@ -102,11 +196,186 @@ class AbilityCandidateRow:
     own_12: float
     uncertainty_sd: float
     effective_exposure: float
-    is_pure_a0: bool
-    gk_replaces_v11_save_evidence: bool
-    has_m3_destination_bonus: bool
     fallback_reason: str | None
     component_weights: dict[str, float]
+    prior_k: float
+    fold: ScoreFold | None
+    goalkeeper: GoalkeeperBaseline | None
+    fisher: FisherProfile | None
+
+
+def _artifact(raw):
+    _require(type(raw) is bytes and 0 < len(raw) <= 8192, "Missing or oversized score artifact")
+    try:
+        doc = json.loads(raw)
+        _require(
+            type(doc) is dict and ml_registry.canonical_manifest_bytes(doc) == raw, "Noncanonical score artifact"
+        )
+        return doc
+    except (ValueError, RecursionError) as exc:
+        raise ScoreV12ContractError("Malformed score artifact") from exc
+
+
+def _clock(doc, key):
+    try:
+        value = _require_utc(datetime.fromisoformat(doc[key]))
+        _require(value.isoformat() == doc[key], "Noncanonical UTC timestamp")
+        return value
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ScoreV12ContractError(f"Invalid {key}") from exc
+
+
+def _permitted(conn, rid, use="historical_asof"):
+    try:
+        return ml_registry.verify_release_permitted(conn, rid, use)
+    except (ml_registry.ReleasePermissionError, ml_registry.GateAValidationError) as exc:
+        raise ScoreV12ContractError("Ineligible score release") from exc
+
+
+def _source_digest(conn, snapshot_id, as_of):
+    snapshot = conn.execute(
+        """SELECT s.source_manifest_sha256 FROM ml_shadow.input_snapshots s
+           WHERE s.snapshot_id=%s AND s.as_of=%s AND s.observation_cutoff<=s.as_of
+           AND NOT EXISTS (
+             SELECT FROM ml_shadow.snapshot_sources x WHERE x.snapshot_id=s.snapshot_id
+               AND greatest(x.latest_event_at,x.latest_published_at,x.latest_received_at)>s.observation_cutoff
+           )""",
+        (snapshot_id, as_of),
+    ).fetchone()
+    _require(snapshot, "Snapshot is not available at prediction time")
+    return bytes(snapshot[0]).hex()
+
+
+def _verify_fold(conn, row):
+    fold = row.fold
+    _require(conn is not None and isinstance(fold, ScoreFold), "A registered held-out estimate is required")
+    doc = _artifact(fold.fit)
+    cutoff = _clock(doc, "training_cutoff")
+    embargo = _clock(doc, "embargo_end")
+    _require(
+        cutoff < embargo <= row.as_of and doc.get("prediction_as_of") == row.as_of.isoformat(),
+        "Prediction outside the held-out window",
+    )
+    count, held, train = (doc.get(k) for k in ("fold_count", "fold_id", "training_folds"))
+    # Split by stable player ID, never by club, season or transfer.
+    _require(
+        type(count) is int
+        and 2 <= count <= 128
+        and type(held) is int
+        and held == row.player_id % count
+        and type(train) is list
+        and train
+        and all(type(i) is int and 0 <= i < count and i != held for i in train)
+        and len(set(train)) == len(train),
+        "Invalid player-disjoint folds",
+    )
+    common = dict(
+        season_id=row.season_id,
+        player_id=row.player_id,
+        role_group=row.role_group,
+        player_exclusion_policy="player_disjoint",
+        fold_count=count,
+        fold_id=held,
+        training_folds=train,
+        training_cutoff=cutoff.isoformat(),
+        embargo_end=embargo.isoformat(),
+        prediction_as_of=row.as_of.isoformat(),
+        source_snapshot_sha256=_source_digest(conn, fold.snapshot_id, row.as_of),
+    )
+    expected = common | {
+        k: getattr(row, k)
+        for k in (
+            "arm",
+            "raw_signal_z",
+            "expected_past_z",
+            "gamma_r",
+            "scale_s",
+            "prior_k",
+            "effective_exposure",
+            "uncertainty_sd",
+            "component_weights",
+        )
+    }
+    suffix = f"{row.season_id}/{row.player_id}"
+    a0 = "pure_a0" in row.component_weights
+    if a0:
+        state = _artifact(fold.a0_state)
+        _require(
+            isinstance(fold.a0_release_id, UUID) and fold.a0_release_id != fold.release_id,
+            "Missing independent A0 release",
+        )
+        features = state.get("features")
+        _require(type(features) is dict and features.keys() == set(A0_FEATURES), "Unknown A0 feature")
+        for key, v in features.items():
+            _require(_require_finite(v, key) >= 0, "Invalid A0 feature")
+        z = state.get("raw_signal_z")
+        if z is not None:
+            _require_finite(z, "A0 signal")
+        expected_state = common | dict(
+            features=features,
+            feature_schema=list(A0_FEATURES),
+            feature_schema_sha256=A0_SCHEMA.hex(),
+            raw_signal_z=z,
+        )
+        _require(
+            ml_registry.canonical_manifest_bytes(expected_state) == fold.a0_state
+            and (z == row.raw_signal_z or row.arm == "v12_c_joint" and z is not None),
+            "State, feature schema or prediction mismatch",
+        )
+        expected.update(
+            a0_state_sha256=fold.a0_state_sha256.hex(),
+            a0_release_id=str(fold.a0_release_id),
+            feature_schema_sha256=A0_SCHEMA.hex(),
+        )
+    else:
+        _require(fold.a0_release_id is None and fold.a0_state is None, "Unexpected A0 evidence")
+    _require(
+        doc == expected and type(doc["season_id"]) is int and type(doc["player_id"]) is int,
+        "Candidate differs from the held-out fold",
+    )
+    for key in (
+        "raw_signal_z",
+        "expected_past_z",
+        "gamma_r",
+        "scale_s",
+        "prior_k",
+        "effective_exposure",
+        "uncertainty_sd",
+    ):
+        if doc[key] is not None:
+            _require_finite(doc[key], key)
+    _weights(row.arm, doc["component_weights"])
+
+    # The registry is the trust root. Check both pins, the actual bytes, the
+    # parent edge, the permission gates and the independent release clocks.
+    def verify(rid, program, name, digest):
+        info = _permitted(conn, rid)
+        art = ml_registry.verify_artifact_regime(conn, rid, name, "historical_asof", as_of=row.as_of)
+        release = conn.execute(
+            """SELECT trained_through, frozen_at, feature_schema_sha256, parent_release_ids
+            FROM ml_shadow.model_releases WHERE release_id=%s""",
+            (rid,),
+        ).fetchone()
+        _require(
+            info["program"] == program
+            and art["sha256"] == digest
+            and release
+            and release[0] == cutoff
+            and release[1] <= row.as_of
+            and (not a0 or release[2] == art["schema_sha256"] == A0_SCHEMA),
+            "Wrong program, timestamp or artifact digest",
+        )
+        return release[3]
+
+    try:
+        parents = verify(
+            fold.release_id, "score_v12_scouting", f"score_fold/{suffix}/{row.arm}", sha256(fold.fit).digest()
+        )
+        if a0:
+            _require(fold.a0_release_id in parents, "A0 release is not a score parent")
+            verify(fold.a0_release_id, "m2_pure_a0", f"pure_a0_state/{suffix}", fold.a0_state_sha256)
+    except (ml_registry.ReleasePermissionError, ml_registry.GateAValidationError) as exc:
+        raise ScoreV12ContractError("Ineligible score evidence") from exc
 
 
 def compute_cross_fitted_score_v12(
@@ -124,176 +393,97 @@ def compute_cross_fitted_score_v12(
     gamma_r: float,
     scale_s: float = 1.0,
     prior_k: float = 120.0,
-    is_pure_a0: bool = True,
-    gk_replaces_v11_save_evidence: bool = False,
-    has_m3_destination_bonus: bool = False,
     component_weights: Mapping[str, float] | None = None,
+    conn=None,
+    fold: ScoreFold | None = None,
+    goalkeeper: GoalkeeperBaseline | None = None,
+    fisher: FisherProfile | None = None,
 ) -> AbilityCandidateRow:
-    """Compute one Score Vega v12 shadow challenger row under Astra §16.1-§16.3 contracts."""
-    if arm not in VALID_ABILITY_ARMS:
-        raise ScoreV12ContractError(f"Invalid arm={arm!r}; expected one of {sorted(VALID_ABILITY_ARMS)}")
-    if not is_pure_a0:
-        raise ScoreV12ContractError("Score Vega v12 strictly requires pure A0 inputs (legacy A3/odds prohibited)")
-    if has_m3_destination_bonus:
-        raise ScoreV12ContractError("Astra §16.3 violation: Model 3 cannot add destination bonus to universal Score Vega")
-    if arm == "gk_v5_fisher":
-        if role_group != "GK":
-            raise ScoreV12ContractError("gk_v5_fisher arm is restricted strictly to role_group='GK'")
-        if not gk_replaces_v11_save_evidence:
-            raise ScoreV12ContractError(
-                "Astra §16.1 violation: gk_v5_fisher must replace v11 save evidence rather than double-counting saves"
-            )
-
+    """Consume already fitted estimates. A keeper is never sent through the additive model."""
+    weights = _weights(arm, component_weights)
     ts = _require_utc(as_of)
+    _require(type(role_group) is str and role_group.strip() == role_group and role_group, "Invalid role")
+    keeper = role_group.lower() in ("gk", GK)
+    if keeper:
+        role_group = "GK"
+    _require(type(player_id) is int and player_id > 0 and type(season_id) is int, "Invalid player or season")
     o11 = _require_finite(own_11, "own_11")
-    unc = _require_finite(uncertainty_sd, "uncertainty_sd")
-    if unc < 0.0:
-        raise ScoreV12ContractError("uncertainty_sd must be >= 0")
-    s_r = _require_finite(scale_s, "scale_s")
-    if s_r <= 0.0:
-        raise ScoreV12ContractError("scale_s must be > 0")
-    g_r = _require_finite(gamma_r, "gamma_r")
-    n_eff = _require_finite(effective_exposure, "effective_exposure")
-    if n_eff < 0.0:
-        raise ScoreV12ContractError("effective_exposure must be >= 0")
-
-    weights = {str(k): _require_finite(v, f"component_weights[{k}]") for k, v in (component_weights or {}).items()}
-
+    unc = _require_finite(uncertainty_sd, "uncertainty")
+    n = _require_finite(effective_exposure, "exposure")
+    g = _require_finite(gamma_r, "gamma")
+    s = _require_finite(scale_s, "scale")
+    k = _require_finite(prior_k, "prior_k")
+    _require(n >= 0 and unc >= 0 and s > 0 and k > 0, "Invalid exposure, uncertainty, scale or prior")
+    z = None if raw_signal_z is None else _require_finite(raw_signal_z, "raw_signal_z")
+    ez = None if expected_past_z is None else _require_finite(expected_past_z, "expected_past_z")
+    o12, innovation, rel, reason = o11, 0.0, 0.0, None
+    if arm != "gk_v5_fisher":
+        _require(goalkeeper is None and fisher is None, "Unexpected keeper evidence")
     if arm == "v11_incumbent":
-        return AbilityCandidateRow(
-            season_id=int(season_id),
-            player_id=int(player_id),
-            arm=arm,
-            role_group=role_group,
-            as_of=ts,
-            own_11=o11,
-            raw_signal_z=None,
-            expected_past_z=None,
-            innovation_e=0.0,
-            reliability_r=0.0,
-            scale_s=1.0,
-            gamma_r=0.0,
-            own_12=o11,
-            uncertainty_sd=unc,
-            effective_exposure=n_eff,
-            is_pure_a0=True,
-            gk_replaces_v11_save_evidence=False,
-            has_m3_destination_bonus=False,
-            fallback_reason=None,
-            component_weights=weights,
+        _require(fold is None, "Incumbent cannot consume a challenger fold")
+        z = ez = None
+        s, g = 1.0, 0.0
+    elif arm == "gk_v5_fisher":
+        _require(
+            keeper and fold is None and z is None and ez is None and g == 0 and s == 1 and n == 0,
+            "Keeper requires v11 components and a Fisher profile only",
         )
-
-    # Missing/unsupported challenger evidence -> exact 0.0 innovation & exact v11 fallback parity!
-    if raw_signal_z is None or expected_past_z is None or n_eff <= 0.0:
-        reason = "zero_exposure" if n_eff <= 0.0 else "missing_challenger_signal"
-        return AbilityCandidateRow(
-            season_id=int(season_id),
-            player_id=int(player_id),
-            arm=arm,
-            role_group=role_group,
-            as_of=ts,
-            own_11=o11,
-            raw_signal_z=None if raw_signal_z is None else _require_finite(raw_signal_z, "raw_signal_z"),
-            expected_past_z=None if expected_past_z is None else _require_finite(expected_past_z, "expected_past_z"),
-            innovation_e=0.0,
-            reliability_r=0.0,
-            scale_s=s_r,
-            gamma_r=g_r,
-            own_12=o11,
-            uncertainty_sd=unc,
-            effective_exposure=n_eff,
-            is_pure_a0=True,
-            gk_replaces_v11_save_evidence=bool(gk_replaces_v11_save_evidence),
-            has_m3_destination_bonus=False,
-            fallback_reason=reason,
-            component_weights=weights,
+        _require(
+            isinstance(goalkeeper, GoalkeeperBaseline) and goalkeeper.own(goalkeeper.ledger_elo) == o11,
+            "Keeper baseline must reproduce own_11",
         )
-
-    z = _require_finite(raw_signal_z, "raw_signal_z")
-    ez = _require_finite(expected_past_z, "expected_past_z")
-    innov = z - ez
-    rel = compute_smooth_reliability(n_eff, prior_k=prior_k)
-    o12 = o11 + g_r * rel * s_r * innov
-    return AbilityCandidateRow(
-        season_id=int(season_id),
-        player_id=int(player_id),
-        arm=arm,
-        role_group=role_group,
-        as_of=ts,
-        own_11=o11,
-        raw_signal_z=z,
-        expected_past_z=ez,
-        innovation_e=innov,
-        reliability_r=rel,
-        scale_s=s_r,
-        gamma_r=g_r,
-        own_12=o12,
-        uncertainty_sd=unc,
-        effective_exposure=n_eff,
-        is_pure_a0=True,
-        gk_replaces_v11_save_evidence=bool(gk_replaces_v11_save_evidence),
-        has_m3_destination_bonus=False,
-        fallback_reason=None,
-        component_weights=weights,
-    )
-
-
-def persist_ability_candidates(
-    conn: Any,
-    *,
-    release_id: UUID,
-    snapshot_id: UUID,
-    rows: Sequence[AbilityCandidateRow],
-) -> int:
-    """Append Score Vega v12 challenger rows into `ml_shadow.player_ability_candidates` (immutable no-op on conflict)."""
-    inserted = 0
-    with conn.cursor() as cur:
-        for r in rows:
-            cur.execute(
-                """
-                INSERT INTO ml_shadow.player_ability_candidates (
-                    release_id, snapshot_id, season_id, player_id, arm, role_group, as_of,
-                    own_11, raw_signal_z, expected_past_z, innovation_e, reliability_r,
-                    scale_s, gamma_r, own_12, uncertainty_sd, effective_exposure,
-                    is_pure_a0, gk_replaces_v11_save_evidence, has_m3_destination_bonus,
-                    fallback_reason, component_weights
-                )
-                VALUES (
-                    %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s,
-                    %s, %s, %s,
-                    %s, %s::jsonb
-                )
-                ON CONFLICT (release_id, snapshot_id, season_id, player_id, arm) DO NOTHING
-                """,
-                (
-                    release_id,
-                    snapshot_id,
-                    r.season_id,
-                    r.player_id,
-                    r.arm,
-                    r.role_group,
-                    r.as_of,
-                    r.own_11,
-                    r.raw_signal_z,
-                    r.expected_past_z,
-                    r.innovation_e,
-                    r.reliability_r,
-                    r.scale_s,
-                    r.gamma_r,
-                    r.own_12,
-                    r.uncertainty_sd,
-                    r.effective_exposure,
-                    r.is_pure_a0,
-                    r.gk_replaces_v11_save_evidence,
-                    r.has_m3_destination_bonus,
-                    r.fallback_reason,
-                    json.dumps(r.component_weights, sort_keys=True, allow_nan=False),
-                ),
+        reason = "missing_challenger_signal"
+        if fisher is not None:
+            z = _require_finite(fisher.theta_eb, "theta_eb")
+            n = _require_finite(fisher.effective_information, "effective_information")
+            _require(
+                n >= 0 and fisher.coverage_status in ("unmeasured", "low_information", "sufficient"),
+                "Invalid Fisher coverage",
             )
-            inserted += cur.rowcount
-    return inserted
+            if not goalkeeper.measured or n == 0 or fisher.coverage_status == "unmeasured":
+                reason = "unmeasured"
+            else:
+                # The actual _value uses ledger_val + E * sec_z. ledger_val
+                # already occupies the 0.60 L slot in Elo. Multiplying it by
+                # 0.60 again would shrink v11. #508 uses goal - PSxG.
+                ledger = level.GOAL * (level.KEEPER_V90_REF * -z)
+                o12 = goalkeeper.own(ledger)
+                innovation = ledger - goalkeeper.ledger_elo
+                rel, reason = 1.0, None
+    else:
+        _require(not keeper, "GK cannot receive additive ability evidence")
+        if n == 0 or z is None or ez is None:
+            reason = "zero_exposure" if not n else "missing_challenger_signal"
+        else:
+            rel = compute_smooth_reliability(n, k)
+            innovation = z - ez
+            o12 = o11 + g * rel * s * innovation
+    row = AbilityCandidateRow(
+        season_id,
+        player_id,
+        arm,
+        role_group,
+        ts,
+        o11,
+        z,
+        ez,
+        _require_finite(innovation, "innovation"),
+        rel,
+        s,
+        g,
+        _require_finite(o12, "own_12"),
+        unc,
+        n,
+        reason,
+        weights,
+        k,
+        fold,
+        goalkeeper,
+        fisher,
+    )
+    if arm not in ("v11_incumbent", "gk_v5_fisher"):
+        _verify_fold(conn, row)
+    return row
 
 
 @dataclass(frozen=True)
@@ -314,56 +504,49 @@ class ScoutingProfileRow:
     dimensions_json: dict[str, Any]
 
 
-def persist_scouting_profiles(
-    conn: Any,
-    *,
-    release_id: UUID,
-    snapshot_id: UUID,
-    profiles: Sequence[ScoutingProfileRow],
-) -> int:
-    """Append multi-dimensional scouting evidence profiles (prohibiting AI-generated transfer fees)."""
-    inserted = 0
-    with conn.cursor() as cur:
-        for p in profiles:
-            _reject_ai_fee_keys(p.dimensions_json, "dimensions_json")
-            ts = _require_utc(p.as_of)
-            cur.execute(
-                """
-                INSERT INTO ml_shadow.scouting_profiles (
-                    release_id, snapshot_id, season_id, player_id, role_group, as_of,
-                    ability_percentile, ability_uncertainty_sd, recent_minutes, historical_minutes,
-                    opp_adjusted_contribution, atomic_receiving_contribution, evidence_coverage,
-                    availability_ratio, age_years, dimensions_json, ai_recommended_fee_prohibited
-                )
-                VALUES (
-                    %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s,
-                    %s, %s, %s,
-                    %s, %s, %s::jsonb, true
-                )
-                ON CONFLICT (release_id, snapshot_id, season_id, player_id) DO NOTHING
-                """,
-                (
-                    release_id,
-                    snapshot_id,
-                    int(p.season_id),
-                    int(p.player_id),
-                    p.role_group,
-                    ts,
-                    p.ability_percentile,
-                    p.ability_uncertainty_sd,
-                    float(p.recent_minutes),
-                    float(p.historical_minutes),
-                    p.opp_adjusted_contribution,
-                    p.atomic_receiving_contribution,
-                    float(p.evidence_coverage),
-                    p.availability_ratio,
-                    p.age_years,
-                    json.dumps(p.dimensions_json, sort_keys=True, allow_nan=False),
-                ),
+def validate_scouting_dimensions(doc):
+    """Allow the two legacy labels and only the closed #510 signing dimensions."""
+    _require(type(doc) is dict, "Expected scouting object")
+    for key, value in doc.items():
+        if key == "style_cluster":
+            _require(value == "deep_progressor", "Unknown style")
+        elif key == "conditional_fit_status":
+            _require(value in ("EXPLORATORY", "INSUFFICIENT_EVIDENCE", "UNAVAILABLE"), "Invalid fit status")
+        else:
+            _require(
+                key in ml_tacticrl.REQUIRED_SIGNING_DIMENSIONS
+                and type(value) is dict
+                and value.keys()
+                == {
+                    "status",
+                    "metric_values",
+                    "support_counts",
+                    "uncertainty",
+                    "reason_codes",
+                    "evidence_release_id",
+                }
+                and type(value["reason_codes"]) is list
+                and type(value["evidence_release_id"]) is str,
+                "Unknown or malformed scouting dimension",
             )
-            inserted += cur.rowcount
-    return inserted
+            try:
+                rid = UUID(value["evidence_release_id"])
+                _require(str(rid) == value["evidence_release_id"], "Invalid evidence release ID")
+                ml_tacticrl.validate_dimension_payload(
+                    ml_tacticrl.DecisionDimensionPayload(
+                        key,
+                        value["status"],
+                        value["metric_values"],
+                        value["uncertainty"],
+                        value["support_counts"],
+                        tuple(value["reason_codes"]),
+                        rid,
+                    )
+                )
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ScoreV12ContractError(f"Invalid {key} evidence") from exc
+    if "conditional_fit_status" in doc and "immediate_fit" in doc:
+        _require(doc["conditional_fit_status"] == doc["immediate_fit"]["status"], "Conflicting fit statuses")
 
 
 @dataclass(frozen=True)
@@ -378,46 +561,200 @@ class PlayerMarketContextRow:
     source_sha256: bytes
 
 
-def persist_player_market_context(
-    conn: Any,
-    *,
-    snapshot_id: UUID,
-    records: Sequence[PlayerMarketContextRow],
+def _validate_market(rec):
+    amount = rec.observed_market_value_eur
+    _require(
+        type(rec.as_of_date) is date
+        and (
+            amount is None
+            or (type(amount) is int and 0 <= amount < 2**63 and rec.valuation_as_of_date is not None)
+        ),
+        "Observed amount requires a valuation date and nonnegative bigint",
+    )
+    if rec.valuation_as_of_date is not None:
+        _require(
+            type(rec.valuation_as_of_date) is date
+            and rec.as_of_date - rec.valuation_as_of_date >= timedelta(days=VALUATION_CUTOFF_DAYS),
+            "Observed valuation must be at least seven days old",
+        )
+    _require(0 <= _require_finite(rec.source_coverage, "source_coverage") <= 1, "Invalid source coverage")
+
+
+# All names are internal constants. Check the full payload after a conflict
+# in a second statement (new READ COMMITTED snapshot after a concurrent insert).
+@dataclass(frozen=True)
+class _Table:
+    name: str
+    keys: tuple[str, ...]
+    columns: tuple[str, ...]
+
+    @property
+    def insert(self):
+        names = tuple(dict.fromkeys(self.keys + self.columns))
+        values = ", ".join(f"%({k})s" for k in names)
+        return (
+            f"INSERT INTO ml_shadow.{self.name} ({', '.join(names)}) VALUES ({values}) "
+            f"ON CONFLICT ({', '.join(self.keys)}) DO NOTHING"
+        )
+
+    @property
+    def select(self):
+        where = " AND ".join(f"{k}=%({k})s" for k in self.keys)
+        return f"SELECT {', '.join(self.columns)} FROM ml_shadow.{self.name} WHERE {where}"
+
+    def append(self, conn, params):
+        if conn.execute(self.insert, params).rowcount:
+            return 1
+        check = " AND ".join(f"{k} IS NOT DISTINCT FROM %({k})s" for k in self.columns)
+        if conn.execute(self.select + " AND " + check, params).fetchone() is None:
+            raise ml_registry.ReleaseConflictError(f"Conflicting immutable {self.name} retry")
+        return 0
+
+
+_PLAYER = ("release_id", "snapshot_id", "season_id", "player_id")
+_AB_VALUES = tuple(f.name for f in fields(AbilityCandidateRow) if f.name not in ("fold", "goalkeeper", "fisher"))
+_ABILITY = _Table(
+    "player_ability_candidates",
+    _PLAYER + ("arm",),
+    _AB_VALUES
+    + (
+        "fit",
+        "a0_release_id",
+        "a0_state",
+        "gk_baseline",
+        "gk_release_id",
+        "gk_universe",
+        "gk_regime",
+        "gk_prior_version",
+        "gk_coverage",
+    ),
+)
+_PROFILE = _Table("scouting_profiles", _PLAYER, tuple(f.name for f in fields(ScoutingProfileRow)))
+_MARKET = _Table(
+    "player_market_context",
+    ("snapshot_id", "player_id", "as_of_date", "source_name"),
+    tuple(f.name for f in fields(PlayerMarketContextRow)),
+)
+INSERT_ABILITY = _ABILITY.insert
+
+
+def ability_params(*, release_id, snapshot_id, row):
+    fold, base, gk = row.fold, row.goalkeeper, row.fisher
+    if fold:
+        _require((release_id, snapshot_id) == (fold.release_id, fold.snapshot_id), "Different fold identity")
+    params = {k: getattr(row, k) for k in _AB_VALUES}
+    params.update(
+        release_id=release_id,
+        snapshot_id=snapshot_id,
+        component_weights=Jsonb(_weights(row.arm, row.component_weights)),
+        fit=fold.fit if fold else None,
+        a0_release_id=fold.a0_release_id if fold else None,
+        a0_state=fold.a0_state if fold else None,
+        gk_baseline=Jsonb(vars(base)) if base else None,
+        gk_release_id=gk.release_id if gk else None,
+        gk_universe=gk.universe if gk else None,
+        gk_regime=gk.regime if gk else None,
+        gk_prior_version=gk.prior_version if gk else None,
+        gk_coverage=gk.coverage_status if gk else None,
+    )
+    return params
+
+
+def persist_ability_candidates(
+    conn, *, release_id: UUID, snapshot_id: UUID, rows: Sequence[AbilityCandidateRow]
 ) -> int:
-    """Append separately dated observed market context rows enforcing the strict d-7 cutoff."""
-    inserted = 0
-    with conn.cursor() as cur:
-        for rec in records:
-            if rec.valuation_as_of_date is not None:
-                cutoff = rec.as_of_date - timedelta(days=VALUATION_CUTOFF_DAYS)
-                if rec.valuation_as_of_date > cutoff:
-                    raise ScoreV12ContractError(
-                        f"Gate B violation: valuation_as_of_date ({rec.valuation_as_of_date}) "
-                        f"exceeds d-{VALUATION_CUTOFF_DAYS} cutoff ({cutoff})"
-                    )
-            if rec.observed_market_value_eur is not None and rec.observed_market_value_eur < 0:
-                raise ScoreV12ContractError("observed_market_value_eur must be >= 0")
-            cur.execute(
-                """
-                INSERT INTO ml_shadow.player_market_context (
-                    snapshot_id, player_id, as_of_date, valuation_as_of_date,
-                    observed_market_value_eur, contract_expires_on, source_name,
-                    source_coverage, observed_only, source_sha256
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, true, %s)
-                ON CONFLICT (snapshot_id, player_id, as_of_date, source_name) DO NOTHING
-                """,
-                (
-                    snapshot_id,
-                    int(rec.player_id),
-                    rec.as_of_date,
-                    rec.valuation_as_of_date,
-                    rec.observed_market_value_eur,
-                    rec.contract_expires_on,
-                    rec.source_name,
-                    float(rec.source_coverage),
-                    rec.source_sha256,
-                ),
+    with conn.transaction():
+        return sum(
+            _ABILITY.append(conn, ability_params(release_id=release_id, snapshot_id=snapshot_id, row=r))
+            for r in rows
+        )
+
+
+def load_ability_candidate(conn, *, release_id, snapshot_id, season_id, player_id, arm):
+    key = dict(release_id=release_id, snapshot_id=snapshot_id, season_id=season_id, player_id=player_id, arm=arm)
+    result = conn.execute(_ABILITY.select, key).fetchone()
+    if result is None:
+        return None
+    d = dict(zip(_ABILITY.columns, result, strict=True))
+    d["as_of"] = _require_utc(d["as_of"])
+    fold = ScoreFold(release_id, snapshot_id, d["fit"], d["a0_release_id"], d["a0_state"]) if d["fit"] else None
+    base = GoalkeeperBaseline(**d["gk_baseline"]) if d["gk_baseline"] else None
+    profile = (
+        FisherProfile(
+            d["gk_release_id"],
+            d["gk_universe"],
+            d["gk_regime"],
+            d["gk_prior_version"],
+            d["raw_signal_z"],
+            d["effective_exposure"],
+            d["gk_coverage"],
+        )
+        if d["gk_release_id"]
+        else None
+    )
+    row = AbilityCandidateRow(**{k: d[k] for k in _AB_VALUES}, fold=fold, goalkeeper=base, fisher=profile)
+    _weights(row.arm, row.component_weights)
+    if row.arm not in ("v11_incumbent", "gk_v5_fisher"):
+        _verify_fold(conn, row)
+    else:
+        _source_digest(conn, snapshot_id, row.as_of)
+        _require(_permitted(conn, release_id)["program"] == "score_v12_scouting", "Wrong score release")
+        if profile:
+            verified = load_fisher_profile(
+                conn,
+                release_id=profile.release_id,
+                snapshot_id=snapshot_id,
+                player_id=player_id,
+                universe=profile.universe,
+                regime=profile.regime,
+                prior_version=profile.prior_version,
             )
-            inserted += cur.rowcount
+            _require(verified == profile, "Invalid cached keeper profile")
+    return row
+
+
+def persist_scouting_profiles(
+    conn, *, release_id: UUID, snapshot_id: UUID, profiles: Sequence[ScoutingProfileRow]
+) -> int:
+    inserted = 0
+    with conn.transaction():
+        for p in profiles:
+            validate_scouting_dimensions(p.dimensions_json)
+            params = dict(
+                vars(p),
+                release_id=release_id,
+                snapshot_id=snapshot_id,
+                as_of=_require_utc(p.as_of),
+                dimensions_json=Jsonb(p.dimensions_json),
+            )
+            inserted += _PROFILE.append(conn, params)
     return inserted
+
+
+def load_scouting_profile(conn, *, release_id, snapshot_id, season_id, player_id):
+    key = dict(release_id=release_id, snapshot_id=snapshot_id, season_id=season_id, player_id=player_id)
+    row = conn.execute(_PROFILE.select, key).fetchone()
+    if row is None:
+        return None
+    profile = ScoutingProfileRow(*row)
+    validate_scouting_dimensions(profile.dimensions_json)
+    return profile
+
+
+def persist_player_market_context(conn, *, snapshot_id: UUID, records: Sequence[PlayerMarketContextRow]) -> int:
+    inserted = 0
+    with conn.transaction():
+        for rec in records:
+            _validate_market(rec)
+            inserted += _MARKET.append(conn, dict(vars(rec), snapshot_id=snapshot_id))
+    return inserted
+
+
+def load_player_market_context(conn, *, snapshot_id, player_id, as_of_date, source_name):
+    key = dict(snapshot_id=snapshot_id, player_id=player_id, as_of_date=as_of_date, source_name=source_name)
+    row = conn.execute(_MARKET.select, key).fetchone()
+    if row is None:
+        return None
+    rec = PlayerMarketContextRow(*row)
+    _validate_market(rec)
+    return rec
