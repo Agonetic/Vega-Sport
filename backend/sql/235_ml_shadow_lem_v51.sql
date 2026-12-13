@@ -533,8 +533,8 @@ CREATE POLICY published_parts ON ml_shadow.representation_contributions FOR SELE
 CREATE TABLE ml_shadow.similarity_neighbors (
   release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   snapshot_id uuid NOT NULL REFERENCES ml_shadow.input_snapshots(snapshot_id) ON DELETE RESTRICT,
-  family text NOT NULL CHECK (family IN ('A', 'B', 'embedding_1024')),
-  anchor_entity_kind text NOT NULL CHECK (anchor_entity_kind IN ('player', 'club_role')),
+  family text NOT NULL CHECK (family IN ('A', 'B', 'embedding_1024', 'club_pca')),
+  anchor_entity_kind text NOT NULL CHECK (anchor_entity_kind IN ('player', 'club_role', 'club')),
   anchor_entity_id integer NOT NULL,
   role_group text NOT NULL CHECK (btrim(role_group) <> ''),
   neighbor_rank smallint NOT NULL CHECK (neighbor_rank >= 1),
@@ -544,7 +544,11 @@ CREATE TABLE ml_shadow.similarity_neighbors (
   coverage_tier text NOT NULL CHECK (btrim(coverage_tier) <> ''),
   source_embedding_sha256 bytea NOT NULL CHECK (octet_length(source_embedding_sha256) = 32),
   PRIMARY KEY (release_id, snapshot_id, family, anchor_entity_kind, anchor_entity_id, role_group, neighbor_rank),
-  CHECK (anchor_entity_id <> neighbor_entity_id)
+  CHECK (anchor_entity_id <> neighbor_entity_id),
+  CHECK ((family IN ('A','B') AND anchor_entity_kind IN ('player','club_role'))
+      OR (family='embedding_1024' AND anchor_entity_kind='player')
+      OR (family='club_pca' AND anchor_entity_kind='club' AND role_group IN ('attack','defense')
+          AND role_compatible))
 );
 
 CREATE INDEX similarity_neighbors_anchor_idx
@@ -559,6 +563,29 @@ CREATE TRIGGER reject_similarity_neighbors_mutation
 -- 7. LiveWP v2.1 Checkpoints (v5.1 REPLAY_ONLY for all arms)
 -- ---------------------------------------------------------------------------
 
+-- 232 registers empty permissions, then admits uses through transition_release.
+-- Do not allow the same frozen scorer to graduate via a new registry key,
+-- a renamed constituent, or fresh gate evidence. Other M1 history uses remain valid.
+CREATE FUNCTION ml_shadow.guard_lem_replay_only()
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+DECLARE
+  scorer constant bytea := decode('f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608','hex');
+BEGIN
+  IF (NEW.program='m1_lem' AND (NEW.model_version='vega-lem-v5.1'
+      OR NEW.model_version LIKE 'vega-lem-v5.1-%'
+      OR NEW.git_sha='e510585ea656d7a96c18cb42b9f7124a1f6bd1db'))
+     OR NEW.artifact_sha256=scorer OR EXISTS (
+       SELECT FROM ml_shadow.release_artifacts a WHERE a.release_id=NEW.release_id AND a.sha256=scorer
+     ) THEN
+    RAISE EXCEPTION 'Vega-LEM v5.1 LiveWP is REPLAY_ONLY' USING ERRCODE='check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION ml_shadow.guard_lem_replay_only FROM PUBLIC;
+CREATE TRIGGER guard_lem_replay_only BEFORE INSERT OR UPDATE OF permitted_uses ON ml_shadow.model_releases
+  FOR EACH ROW WHEN (NEW.permitted_uses && ARRAY['live_inference','public_serving'])
+  EXECUTE FUNCTION ml_shadow.guard_lem_replay_only();
+
 CREATE TABLE ml_shadow.live_probability_checkpoints (
   release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   season_id smallint NOT NULL,
@@ -568,10 +595,10 @@ CREATE TABLE ml_shadow.live_probability_checkpoints (
   event_revision integer NOT NULL CHECK (event_revision >= 0),
   serving_status text NOT NULL DEFAULT 'replay_only' CHECK (serving_status IN ('replay_only', 'shadow')),
   period_id smallint NOT NULL CHECK (period_id IN (1, 2)),
-  checkpoint_at timestamptz NOT NULL,
-  requested_match_minute double precision NOT NULL CHECK (requested_match_minute >= 0.0),
+  checkpoint_at timestamptz NOT NULL CHECK (isfinite(checkpoint_at)),
+  requested_match_minute double precision NOT NULL CHECK (requested_match_minute >= 0.0 AND requested_match_minute < 'Infinity'),
   last_event_seq integer NOT NULL CHECK (last_event_seq >= 0),
-  latest_event_received_at timestamptz NOT NULL,
+  latest_event_received_at timestamptz NOT NULL CHECK (isfinite(latest_event_received_at) AND latest_event_received_at <= checkpoint_at),
   input_state_sha256 bytea NOT NULL CHECK (octet_length(input_state_sha256) = 32),
   prematch_issue_id uuid REFERENCES ml_shadow.forecast_issues(issue_id) ON DELETE RESTRICT,
   home_score smallint NOT NULL CHECK (home_score >= 0),
@@ -582,8 +609,8 @@ CREATE TABLE ml_shadow.live_probability_checkpoints (
   p_home double precision NOT NULL CHECK (p_home >= 0.0 AND p_home <= 1.0),
   p_draw double precision NOT NULL CHECK (p_draw >= 0.0 AND p_draw <= 1.0),
   p_away double precision NOT NULL CHECK (p_away >= 0.0 AND p_away <= 1.0),
-  remaining_home_rate double precision NOT NULL CHECK (remaining_home_rate >= 0.0),
-  remaining_away_rate double precision NOT NULL CHECK (remaining_away_rate >= 0.0),
+  remaining_home_rate double precision NOT NULL CHECK (remaining_home_rate >= 0.0 AND remaining_home_rate < 'Infinity'),
+  remaining_away_rate double precision NOT NULL CHECK (remaining_away_rate >= 0.0 AND remaining_away_rate < 'Infinity'),
   coverage_status text NOT NULL CHECK (coverage_status IN ('ok', 'degraded', 'fallback_inplay')),
   fallback_reason text,
   PRIMARY KEY (release_id, season_id, match_id, arm, checkpoint_id, event_revision),

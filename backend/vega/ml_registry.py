@@ -65,6 +65,18 @@ RELEASE_EVENT_TYPES = frozenset({
 _CLEAN_GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _HEX_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
+# The v5.1 release receipt pins this LiveWP v2.1 scorer. Even a complete
+# gate history cannot supersede its REPLAY_ONLY scientific status.
+LEM_V51_GIT_SHA = "e510585ea656d7a96c18cb42b9f7124a1f6bd1db"
+LIVEWP_V21_SHA256 = bytes.fromhex("f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608")
+_SERVING_USES = frozenset({"live_inference", "public_serving"})
+
+
+def _lem_v51(program, version, git_sha):
+    return program == "m1_lem" and (
+        version == "vega-lem-v5.1" or version.startswith("vega-lem-v5.1-") or git_sha == LEM_V51_GIT_SHA
+    )
+
 
 class GateAValidationError(ValueError):
     """Raised when a model release, artifact, or snapshot fails Gate A validation."""
@@ -333,6 +345,12 @@ def validate_release_manifest(
     observed.update(parent_release_ids=list(map(str, parents)), required_gates=policy, artifacts=inventory)
     if not inventory or canonical_manifest_bytes(observed) != payload:
         raise GateAValidationError("Release metadata or complete artifact inventory differs from pinned manifest")
+    if _SERVING_USES.intersection(uses) and (
+        _lem_v51(header["program"], header["model_version"], header["git_sha"])
+        or header["artifact_sha256"] == LIVEWP_V21_SHA256
+        or any(art["sha256"] == LIVEWP_V21_SHA256 for art in artifacts)
+    ):
+        raise GateAValidationError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
     return {
         **header, "release_id": rid, "manifest_sha256": expected, "parent_release_ids": parents,
         "scientific_status": manifest.scientific_status, "permitted_uses": uses,
@@ -607,6 +625,8 @@ def verify_release_permitted(conn, release_id: UUID | str, required_use: str) ->
     status = row[4]
     if status in _INACTIVE or required_use not in row[5]:
         raise ReleasePermissionError(f"Release {rid} ({status}) does not permit {required_use!r}")
+    if required_use in _SERVING_USES and _lem_v51(row[1], row[2], row[3]):
+        raise ReleasePermissionError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
     try:
         uses = _validate_permissions(status, row[5])
         if len(row) != 10:
