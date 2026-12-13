@@ -57,6 +57,7 @@ MAX_LOCK_TIMEOUT_MS = 10_000
 
 ZERO_ODDS_ROLES = frozenset({
     "vega_ml_inference", "vega_ml_writer", "vega_ml_release_admin", "vega_ml_observation_collector",
+    "vega_ml_receipt_verifier",
 })
 EVALUATOR_ONLY = frozenset({
     "core.match_odds",

@@ -20,6 +20,8 @@ from typing import Any, Sequence
 SUPPORTED_GRID_SIZES = frozenset({11, 17})
 GRID_FORMAT = "float64_le"
 AXIS_ORDER = "row_major_home_away"
+COMMON_MAX_GOALS = 10
+COMMON_SUPPORT_VERSION = "0..10+-v1"
 TAIL_POLICIES = frozenset({"truncate_and_renormalize", "tail_bin_lumped"})
 MASS_TOLERANCE = 1e-9
 DEFAULT_ASIAN_HANDICAP_LINES = (-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5)
@@ -114,7 +116,7 @@ def decode_score_grid(
 def collapse_grid_to_support(
     grid: Sequence[Sequence[float]],
     *,
-    max_goals: int = 10,
+    max_goals: int = COMMON_MAX_GOALS,
     mass_tolerance: float = MASS_TOLERANCE,
 ) -> tuple[tuple[float, ...], ...]:
     """Collapse a validated grid onto common `0..max_goals+` support (never zero-pads smaller grids)."""
