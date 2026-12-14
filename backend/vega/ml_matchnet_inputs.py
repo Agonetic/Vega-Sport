@@ -22,6 +22,7 @@ LAG = {"J2": 3, "T60": 1}
 _FIXTURE = {"home_team_id", "away_team_id", "competition", "is_neutral"}
 _REQUIRED = {"match_id", "horizon", "kickoff", "latest", "fixture_asof", "fixture", "completed", "history_through"}
 _T60 = {"h_starters", "a_starters", "xi_published"}
+_TIMELINE_TOLERANCE = .002 + 1e-12  # minutes, including binary64 roundoff
 _ROLES = {"Goalkeeper", "Defender", "Wing Back", "Defensive Midfielder", "Midfielder",
           "Attacking Midfielder", "Striker", "Forward"}
 _SIDES = {"Left", "Centre", "Right", "Left/Centre", "Centre/Left", "Centre/Right", "Right/Centre"}
@@ -111,15 +112,15 @@ def _players(players, *, subs=False):
 
 def _stint(st, squads, previous):
     counts = {"n_h", "n_a", "hg", "ag", "h_shots", "a_shots", "h_pens", "a_pens", "h_big", "a_big"}
-    closed(st, {"dur", "h_players", "a_players"},
-           counts | {"t0", "t1", "h_shot_idxs", "a_shot_idxs", "h_gk", "a_gk"})
+    closed(st, {"t0", "t1", "dur", "h_players", "a_players"},
+           counts | {"h_shot_idxs", "a_shot_idxs", "h_gk", "a_gk"})
     require(_number(st["dur"]) and st["dur"] > 0, "Invalid stint duration")
     for field in counts & st.keys():
         require(type(st[field]) is int and st[field] >= 0, "Invalid stint count")
-    if "t0" in st or "t1" in st:
-        require(_number(st.get("t0")) and _number(st.get("t1"))
-                and abs(st["t0"] - previous) <= .002 and abs(st["t1"] - st["t0"] - st["dur"]) <= .002,
-                "Invalid stint timeline")
+    # build_match_stints_pure emits no interval shorter than 15 seconds.
+    require(_number(st["t0"]) and _number(st["t1"]) and st["t1"] - st["t0"] >= .25 - 1e-12
+            and abs(st["t0"] - previous) <= _TIMELINE_TOLERANCE
+            and abs(st["t1"] - st["t0"] - st["dur"]) <= _TIMELINE_TOLERANCE, "Invalid stint timeline")
     for side in ("h", "a"):
         players = _array(st[side + "_players"], range(7, 12))
         active = {_opta(pid) for pid in players}
@@ -129,7 +130,7 @@ def _stint(st, squads, previous):
             require(_opta(st[side + "_gk"]) in active, "Inactive goalkeeper")
         for idx in _array(st.get(side + "_shot_idxs", [])):
             require(type(idx) is int and idx >= 0, "Invalid shot index")
-    return st.get("t1", previous + st["dur"])
+    return st["t1"]
 
 
 def _completed(row, latest):
@@ -165,10 +166,19 @@ def _completed(row, latest):
     stints = _array(m["stints"])
     marks = _array(row["stint_xg_clean"])
     require(stints and len(stints) == len(marks), "Expected clean xG for every stint")
-    end = 0.
+    end = drift = 0.
     for st, xg in zip(stints, marks):
+        previous = end
         end = _stint(st, squads, end)
+        # Endpoints and durations are independently rounded to .001 minutes.
+        # Charge every gap/overlap and any excess over that rounding allowance
+        # to one match-wide budget, so opposing errors cannot hide each other.
+        drift += abs(st["t0"] - previous) + max(0., abs(end - st["t0"] - st["dur"]) - .001)
         require(all(_number(x) for x in _array(xg, {2})), "Invalid clean xG pair")
+    # features.enqueue credits the declared durations to players, not t1 - t0.
+    require(drift <= _TIMELINE_TOLERANCE
+            and abs(math.fsum(st["dur"] for st in stints) - end) <= _TIMELINE_TOLERANCE,
+            "Inconsistent aggregate stint duration")
     # build_match_stints_pure clamps regulation time to 90..115 minutes
     # and can discard a final interval shorter than 0.25 minutes.
     require(89.75 <= end <= 115.01, "Incomplete regulation timeline")

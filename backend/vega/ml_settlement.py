@@ -18,10 +18,9 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from . import ml_archive, ml_evaluation as evaluation, ml_grid, ml_ledger, ml_registry, ml_runtime
-from .ml_matchnet_v51 import MATCHNET_V51_SYSTEM_ID
 
 VERSION = "common_0_10_plus_v1"
-SYSTEMS = (MATCHNET_V51_SYSTEM_ID, ml_ledger.INCUMBENT_SYSTEM_ID)
+SYSTEMS = ml_ledger.FORECAST_SYSTEMS
 
 # Query only the current primary page. An event links the precise earlier J2
 # record. Neither a different schedule nor an unrelated missed arm is eligible.

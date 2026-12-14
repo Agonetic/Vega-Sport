@@ -497,6 +497,13 @@ class Runtime(CliFixture, ReleaseFixture):
                                   captured_at=(ko-3*DAY).isoformat(), odds_home=2., odds_draw=3., odds_away=4.)],
                     "predictions": [dict(season_id=2026, match_id=mid, provider="external", horizon="J2",
                                          captured_at=(ko-3*DAY).isoformat(), p_home=.35, p_draw=.25, p_away=.4)]}
+        # Settle the mature control with the real evaluator clock before advancing
+        # to the synthetic post-match prefix for the two live fixtures.
+        current = ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,
+                                    evidence={"outcomes": evidence["outcomes"][-1:]}, batch_size=1)
+        paired = json.loads(self.archive.read(current["archive_key"]))["horizons"]["J2"]["paired"]
+        self.assertEqual(paired["systems"], [CH, INC])
+        self.assertEqual(paired["jointly_evaluated"], 1)
         with patch.object(ml_settlement, "_now", return_value=later):
             def settle():
                 return ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,

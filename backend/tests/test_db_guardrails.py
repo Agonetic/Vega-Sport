@@ -7,6 +7,8 @@ PR 503 failure modes:
   Check the migrated allowlists, inject leaks under rollback and connect as actual logins.
 * Membership (including SET without INHERIT) and future default grants can bypass a
   table ACL replay. Test quoted role lists, both migration orders and safe revokes.
+* A service login can acquire odds independently of its group. Exercise the exact
+  provisioned names, including a direct ACL, a helper and the evaluator group.
 * Quoted case and object type matter. A similarly named table or a list of functions must
   have no effect on a protected table's grants.
 * A file-wide exemption can hide new, changed or duplicated SQL under the same worker rule.
@@ -450,6 +452,28 @@ const sql = `
                        "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC", "IN SCHEMA other GRANT SELECT ON TABLES TO helper"):
             self.assertEqual(db_guardrails.check_migration_text("safe.sql", prefix + clause), [])
 
+    def test_m5_service_logins_cannot_acquire_odds_outside_their_groups(self):
+        # Provisioning owns the single approved membership. Even the evaluator
+        # login must get its table access through the evaluator group alone.
+        for suffix in ("inference", "writer", "release_admin", "observation_collector",
+                       "collector", "receipt_verifier", "evaluator"):
+            login = "vega_v2_ml_" + suffix
+            for sql in (f"GRANT SELECT ON core.match_odds TO {login}",
+                        f'GRANT SELECT (home) ON core.match_odds TO helper, "{login}"',
+                        f"GRANT ALL ON ALL TABLES IN SCHEMA ml_shadow TO {login}",
+                        f"GRANT vega_ml_evaluator TO {login}",
+                        f'GRANT helper TO "{login}" WITH INHERIT FALSE, SET TRUE',
+                        f"GRANT SELECT ON core.match_odds TO helper; GRANT helper TO {login}",
+                        f"GRANT helper TO {login}; GRANT SELECT ON core.match_odds TO helper",
+                        f"SET LOCAL lock_timeout='3s'; ALTER DEFAULT PRIVILEGES IN SCHEMA api "
+                        f"GRANT SELECT ON TABLES TO {login}"):
+                with self.subTest(sql=sql):
+                    violations = db_guardrails.check_migration_text("services.sql", sql)
+                    self.assertTrue(violations)
+                    self.assertTrue(all(v.rule == "M5" and login in v.message for v in violations))
+            self.assertEqual(db_guardrails.check_migration_text("safe.sql",
+                f"GRANT SELECT ON core.match_odds TO {login}; REVOKE SELECT ON core.match_odds FROM {login}"), [])
+
     def test_13_legacy_exemptions_only_cover_the_original_sql_occurrences(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -765,6 +789,33 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
             self.assertEqual([v.rule for v in violations], ["M5"])
             self.assertIn(ODDS, violations[0].message)
             self.assertIn(INFERENCE, violations[0].message)
+
+    def test_inference_login_provisioning_refuses_direct_and_inherited_odds(self):
+        from vega import migrate
+
+        self.assertLessEqual({"vega_v2_" + name for name in migrate.ML_LOGINS}, db_guardrails.PROTECTED_ROLES)
+        login = "vega_v2_ml_inference"
+        env = {"V2_ML_INFERENCE_PASSWORD": uuid4().hex}
+        self.assertIsNone(self.db.execute("SELECT FROM pg_roles WHERE rolname=%s", (login,)).fetchone())
+        # Commit provisioning so its ON COMMIT DROP verifier table is gone
+        # before each independent rotation attempt.
+        self.assertEqual(migrate.ensure_logins(self.db, env), [login])
+        self.addCleanup(self.db.execute, "DROP ROLE vega_v2_ml_inference")
+        self.assertNotIn(ODDS, self._readable(login))
+        for grant in (f"GRANT SELECT ON core.match_odds TO {login}",
+                      f"GRANT vega_ml_evaluator TO {login}",
+                      f"ALTER DEFAULT PRIVILEGES IN SCHEMA core GRANT SELECT ON TABLES TO {login}"):
+            with self.subTest(grant=grant), self.db.transaction(force_rollback=True):
+                self.db.execute(grant)
+                if grant.startswith("ALTER"):
+                    self.db.execute("CREATE TABLE core.future_odds (price float8)")
+                    self.assertTrue(self.db.execute(
+                        "SELECT has_table_privilege(%s,'core.future_odds','SELECT')", (login,)).fetchone()[0])
+                else:
+                    self.assertIn(ODDS, self._readable(login))
+                with self.assertRaisesRegex(migrate.LoginsRefused, login):
+                    migrate.ensure_logins(self.db, env)
+        self.assertNotIn(ODDS, self._readable(login))
 
 
 if __name__ == "__main__":

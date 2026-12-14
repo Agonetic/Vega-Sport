@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import tempfile
 
@@ -35,7 +36,7 @@ from .ml_matchnet_inputs import (
 )
 
 MATCHNET_V51_GRID_DIM = 17
-MATCHNET_V51_SYSTEM_ID = "matchnet_v51"
+MATCHNET_V51_SYSTEM_ID = ml_ledger.CHALLENGER_SYSTEM_ID
 MATCHNET_V51_GLOBAL_J2_WEIGHTS: dict[str, float] = {
     "lineup_expert": 0.531,
     "club_only": 0.469,
@@ -67,6 +68,7 @@ _HASH = ml_registry.compute_manifest_sha256
 _UTC = timezone.utc
 _IDENTITY = ("match_id", "horizon", "kickoff", "latest", "xi_published", "incumbent")
 _RECORD = set(_IDENTITY) | {"grid", "markets", "status", "issued", "release", "archive"}
+_FIXED_AH_LINES = (-1.5, -1.0, -.75, -.5, -.25, 0.0, .25, .5, .75, 1.0, 1.5)
 
 
 def _record_path(ledger, mid, horizon):
@@ -93,6 +95,13 @@ class MatchNetReceipt:
         return _WIRE(dict(record=self.record, sha256=self.receipt_sha256)) + b"\n"
 
 
+def _fixed_handicap(margins, line):
+    """Frozen v5 fair probability. A quarter-goal margin settles half the stake."""
+    wins = math.fsum(p if d + line > .25 else .5*p for d, p in margins.items() if d + line > 0)
+    losses = math.fsum(p if d + line < -.25 else .5*p for d, p in margins.items() if d + line < 0)
+    return min(1. - 1e-6, max(1e-6, wins / max(wins + losses, 1e-12)))
+
+
 def _markets(record):
     grid = ml_grid.validate_score_grid(record["grid"], expected_size=MATCHNET_V51_GRID_DIM)
     derived = ml_grid.derive_grid_markets(grid, asian_handicap_lines=())
@@ -100,13 +109,14 @@ def _markets(record):
     closed(markets, {"result", "over", "btts", "fixed"})
     result = markets["result"]
     fixed = markets["fixed"]
-    if (not isinstance(result, list) or len(result) != 3 or not isinstance(fixed, dict)
-            or any(type(v) not in (int, float) or not 0 <= v <= 1
-                   for v in [*result, markets["over"], markets["btts"], *fixed.values()])):
+    closed(fixed, {str(line) for line in _FIXED_AH_LINES})
+    if not isinstance(result, list) or len(result) != 3:
         raise ArchiveIntegrityError("Invalid native receipt probabilities")
-    for value, name in zip([*result, markets["over"], markets["btts"]],
-                           ("p_home", "p_draw", "p_away", "p_over_25", "p_btts")):
-        if abs(value - derived[name]) > 1e-10:
+    expected = [derived[name] for name in ("p_home", "p_draw", "p_away", "p_over_25", "p_btts")]
+    expected.extend(_fixed_handicap(derived["margin_probs"], line) for line in _FIXED_AH_LINES)
+    actual = [*result, markets["over"], markets["btts"], *(fixed[str(line)] for line in _FIXED_AH_LINES)]
+    for value, target in zip(actual, expected, strict=True):
+        if type(value) not in (int, float) or not 0 <= value <= 1 or abs(value - target) > 1e-12:
             raise ArchiveIntegrityError("Native markets disagree with score grid")
 
 
@@ -256,14 +266,12 @@ def _database_now(conn):
     return utc(conn.execute("SELECT clock_timestamp()").fetchone()[0])
 
 
-def _opta_xi(lineup):
-    if not lineup["xi_complete"]:
+def _opta_xi(conn, lineup):
+    if not lineup["xi_complete"] or not ml_ledger.valid_matchnet_squads(conn, lineup):
         return None
     xi = {}
     for side in ("home", "away"):
         obs = lineup[side + "_observation"]
-        if obs["source"] not in ("opta", "opta_f9") or obs["side"] != side:
-            return None
         starters = []
         for pid in obs["starter_ids"]:
             position = _ROLES.get(obs["positions"][str(pid)]["position_id"])
@@ -313,7 +321,7 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     lineup = ml_ledger.resolve_horizon_lineups(
         conn, horizon=horizon, season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=cutoff)
-    xi = _opta_xi(lineup) if horizon == "T60" else {}
+    xi = _opta_xi(conn, lineup) if horizon == "T60" else {}
     if expired or (not retry and now == deadline and xi is None):
         reason = ml_ledger.MISSING_CONFIRMED_XI_FALLBACK if xi is None else "DEADLINE_EXCEEDED"
         return ml_ledger.forecast_miss(conn, opp, MATCHNET_V51_SYSTEM_ID, reason)

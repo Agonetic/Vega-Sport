@@ -10,19 +10,27 @@
   Exercise the group roles, immutable tables and the archive/digest plans at 4 MB work_mem.
 * Valid grid bytes can still have another system's support. Exercise the table and
   composite entry point independently. Identical XI timestamps can hide a new revision.
+* A signed receipt can be authentic yet contradict the other arm by a microsecond
+  or a single lineup digest. An uncommitted partner or a grandparent decision must
+  be visible after waiting. Check both admissions with real concurrent sessions.
+* Eleven entries can include unmapped players, shared bench slots or PitchAPI data.
+  Supply the correct observation IDs and digest even for these invalid squads.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import timedelta, timezone
 import hashlib
+import hmac
 from itertools import count
 import json
 import os
 from pathlib import Path
 import struct
 import sys
+import time
 import unittest
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -46,6 +54,7 @@ WRITER = "vega_ml_writer"
 COLLECTOR = "vega_ml_observation_collector"
 INFERENCE = "vega_ml_inference"
 EVALUATOR = "vega_ml_evaluator"
+VERIFIER = "vega_ml_receipt_verifier"
 CHALLENGER = "matchnet_v51"
 INCUMBENT = "incumbent_forecast_v4"
 OPERATIONS = ("forecast_opportunities", "forecast_attempts", "forecast_opportunity_events")
@@ -99,6 +108,9 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
         cls.db = fresh(DSN)
         cls.addClassCleanup(cls.db.close)
         cls.addClassCleanup(cls.db.execute, "DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+        cls.secret = os.urandom(32)
+        cls.db.execute("INSERT INTO ml_shadow.receipt_keys(key_id,secret) VALUES ('schema',%s)", (cls.secret,))
+        cls.db.execute("INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(100,212) p")
 
     def setUp(self):
         super().setUp()
@@ -119,8 +131,8 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
             self.x("RESET ROLE")
             return row
 
-    def release(self, active=True):
-        manifest = self.make_manifest()
+    def release(self, active=True, *, parents=()):
+        manifest = self.make_manifest(parents=parents)
         if active:
             manifest = replace(manifest, scientific_status="prospective_active", permitted_uses=("prospective_shadow",))
         with self.db.transaction():
@@ -132,11 +144,12 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
     def register(self, **overrides):
         args = dict(experiment=uuid4(), universe=EVIDENCE, protocol=EVIDENCE, challenger=self.challenger,
                     incumbent=self.incumbent, first=self.first, last=self.last,
-                    offsets='{"J2_hours":48,"T60_minutes":60}', tolerance=TOLERANCE, rule=RULE)
+                    offsets='{"J2_hours":48,"T60_minutes":60}', tolerance=TOLERANCE, rule=RULE,
+                    challenger_system=CHALLENGER, incumbent_system=INCUMBENT)
         args.update(overrides)
         return self.run_as(ADMIN, """SELECT ml_shadow.register_forecast_experiment(
             %(experiment)s,%(universe)s,%(protocol)s,%(challenger)s,%(incumbent)s,%(first)s,%(last)s,
-            %(offsets)s::jsonb,%(tolerance)s::interval,%(rule)s)""", args)[0]
+            %(offsets)s::jsonb,%(tolerance)s::interval,%(rule)s,%(challenger_system)s,%(incumbent_system)s)""", args)[0]
 
     def schedule(self, mid, rev, kickoff, status="not_started"):
         self.run_as(COLLECTOR, """INSERT INTO ml_shadow.fixture_schedule_revisions
@@ -193,8 +206,26 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
                     idempotency_key=str(issue_id), writer_version="test",
                     **grid(17 if system == CHALLENGER else 11)) | changes
 
-    def issue(self, data):
-        return self.run_as(WRITER, ADMIT, (encode(data),))
+    def admission(self, data, recovery=False):
+        if not recovery:
+            return WRITER, ADMIT, (encode(data),)
+        # Sign the exact candidate (including adversarial changes) after the
+        # input snapshot exists. The verifier must reach the insertion trigger.
+        exp, mid, horizon, kind, stamp = self.x("""SELECT experiment_id,match_id,horizon,opportunity_kind,
+            clock_timestamp() FROM ml_shadow.forecast_opportunities WHERE opportunity_id=%s""",
+            (data["opportunity_id"],)).fetchone()
+        candidate = dict(coverage_flags=0, missing_sources=[]) | data
+        doc = dict(candidate=json.loads(encode(candidate)), issued_at=stamp.isoformat(), experiment_id=str(exp),
+                   fixture=f"2026-{mid}", horizon=horizon, opportunity_kind=kind, record_sha256=None,
+                   identity_map_sha256=EVIDENCE.hex(), source_manifest_sha256=RULE.hex(),
+                   source_manifest_uri="s3://inputs/sources")
+        wire = ml_registry.canonical_manifest_bytes
+        signature = hmac.digest(self.secret, wire(doc), "sha256").hex()
+        raw = wire(dict(key_id="schema", signature=signature, record=doc))
+        return VERIFIER, "SELECT * FROM ml_shadow.admit_forecast_issue(%s::bytea)", (raw,)
+
+    def issue(self, data, recovery=False):
+        return self.run_as(*self.admission(data, recovery))
 
     def reject(self, data, pattern=None):
         with self.assertRaisesRegex(psycopg.errors.CheckViolation, pattern or ".*"):
@@ -205,17 +236,26 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
             (opportunity_id,event_type,system_id,reason_code,evidence_sha256) VALUES (%s,%s,%s,%s,%s)""",
             (opp, event, system, reason, EVIDENCE))
 
-    def lineup(self, mid, team, revision=1, status="confirmed"):
+    def lineup(self, mid, team, revision=1, status="confirmed", *, source="opta", starters=None,
+               bench=None, mappings=None):
+        side = "home" if team == 100 else "away"
+        starters = list(range(team, team+11)) if starters is None else starters
+        bench = [team+11] if bench is None else bench
+        players = [p for p in starters + bench if p is not None]
+        raw = {str(p): f"p{p:023d}" for p in players} if mappings is None else mappings
+        positions = {str(p): dict(team_id=team, side=side, position_id=11 if i == 0 else 34, is_goalkeeper=i == 0)
+                     for i, p in enumerate(players)}
+        digest = ml_registry.compute_manifest_sha256([source, starters, bench, raw, positions])
         self.run_as(COLLECTOR, """INSERT INTO ml_shadow.lineup_observations
             (season_id,match_id,team_id,side,source_revision,provider_published_at,collector_received_at,
-             confirmation_status,starter_ids,payload_sha256)
-            VALUES (2026,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (mid, team, "home" if team == 100 else "away", revision, self.now-ONE_SECOND, self.now,
-             status, list(range(1, 12)), EVIDENCE))
+             confirmation_status,source,starter_ids,bench_ids,source_player_ids,positions,payload_sha256)
+            VALUES (2026,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s)""",
+            (mid, team, side, revision, self.now-ONE_SECOND, self.now, status, source,
+             starters, bench, encode(raw), encode(positions), digest))
 
-    def confirmed(self, opp):
-        data = self.submission(opp)
-        cutoff = self.x("SELECT clock_timestamp()").fetchone()[0]
+    def confirmed(self, opp, system=CHALLENGER, cutoff=None):
+        data = self.submission(opp, system)
+        cutoff = cutoff or self.x("SELECT clock_timestamp()").fetchone()[0]
         data.update(latest_available_at=cutoff, computed_at=cutoff)
         observations = {}
         for side in ("home", "away"):
@@ -231,6 +271,146 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
         data["lineup_snapshot_sha256"] = ml_ledger.confirmed_lineup_digest(
             cutoff, observations["home"], observations["away"])
         return data
+
+    def test_paired_primary_evidence_exact_in_live_and_authenticated_admission(self):
+        for recovery in (False, True):
+            opp = self.opportunity("J2")
+            first, second = (CHALLENGER, INCUMBENT) if recovery else (INCUMBENT, CHALLENGER)
+            self.issue(self.submission(opp, first), not recovery)
+            partner = self.submission(opp, second)
+            for field, value in (("latest_observation_at", self.now - timedelta(microseconds=1)),
+                                 ("latest_available_at", self.now - timedelta(microseconds=1)),
+                                 ("lineup_snapshot_sha256", RULE)):
+                with (self.subTest(recovery=recovery, field=field), self.db.transaction(force_rollback=True),
+                      self.assertRaisesRegex(psycopg.errors.CheckViolation, "Unequal evidence")):
+                    self.issue(partner | {field: value}, recovery)
+            self.assertEqual(self.issue(partner, recovery)[0], partner["issue_id"])
+
+            # Reusing a real digest while suppressing both immutable XI references
+            # must not turn a confirmed pair into a one-sided fallback.
+            mid = next(MATCH_IDS)
+            opp = self.opportunity(mid=mid)
+            self.lineup(mid, 100)
+            self.lineup(mid, 200, source="opta_f9")
+            confirmed = self.confirmed(opp)
+            self.issue(confirmed, not recovery)
+            hidden = self.submission(opp, INCUMBENT, latest_available_at=confirmed["latest_available_at"],
+                                     lineup_snapshot_sha256=confirmed["lineup_snapshot_sha256"])
+            with (self.subTest(recovery=recovery, horizon="T60"), self.db.transaction(force_rollback=True),
+                  self.assertRaisesRegex(psycopg.errors.CheckViolation, "Unequal evidence")):
+                self.issue(hidden, recovery)
+            self.issue(self.confirmed(opp, INCUMBENT, confirmed["latest_available_at"]), recovery)
+
+    def test_experiment_and_admission_refuse_noncanonical_systems(self):
+        for change in (dict(incumbent_system="forecast_v4"), dict(challenger_system="m2_matchnet"),
+                       dict(challenger_system=INCUMBENT, incumbent_system=CHALLENGER)):
+            with self.subTest(change=change), self.assertRaises(psycopg.errors.CheckViolation):
+                self.register(**change)
+        data = self.submission(self.opportunity("J2"), INCUMBENT)
+        for recovery in (False, True):
+            with self.subTest(recovery=recovery), self.assertRaises(psycopg.errors.CheckViolation):
+                self.issue(dict(data, system_id="forecast_v4"), recovery)
+
+    def test_matchnet_xi_must_be_opta_mapped_and_disjoint_in_both_admissions(self):
+        ten = list(range(200, 210))
+        away = {str(p): f"p{p:023d}" for p in range(200, 212)}
+        cases = {
+            "pitchapi": dict(source="pitchapi"), "ten starters": dict(starters=ten),
+            "cross XI": dict(starters=ten + [100]), "cross bench": dict(bench=[111]),
+            "bench vs XI": dict(bench=[100]), "own bench": dict(bench=[202]),
+            "duplicate XI": dict(starters=ten + [200]), "duplicate bench": dict(bench=[211, 211]),
+            "null": dict(starters=ten + [None]), "zero": dict(starters=ten + [0]),
+            "negative": dict(bench=[-1]), "unmapped XI": dict(starters=ten + [999999]),
+            "unmapped bench": dict(bench=[999999]), "missing provider": dict(mappings={}),
+            "null provider": dict(mappings=away | {"200": None}),
+            "blank provider": dict(mappings=away | {"211": " "}),
+            "extra provider": dict(mappings=away | {"212": "extra"}),
+            "shared provider": dict(mappings=away | {"211": f"p{100:023d}"}),
+        }
+        for case, change in cases.items():
+            mid = next(MATCH_IDS)
+            opp = self.opportunity(mid=mid)
+            self.lineup(mid, 100)
+            self.lineup(mid, 200, **change)
+            # Both fixture manifests declare m2_matchnet. Binding one to the
+            # incumbent slot must not let that release bypass the source check.
+            for system in ((CHALLENGER, INCUMBENT) if case == "pitchapi" else (CHALLENGER,)):
+                data = self.confirmed(opp, system)
+                for recovery in (False, True):
+                    with (self.subTest(case=case, system=system, recovery=recovery), self.db.transaction(force_rollback=True),
+                          self.assertRaisesRegex(psycopg.errors.CheckViolation, "XI")):
+                        self.issue(data, recovery)
+            self.assertFalse(self.x("SELECT FROM ml_shadow.forecast_issues WHERE opportunity_id=%s", (opp,)).fetchall())
+
+        mid = next(MATCH_IDS)
+        opp = self.opportunity(mid=mid)
+        self.lineup(mid, 100)
+        self.lineup(mid, 200)
+        data = self.confirmed(opp)
+        home = dict(admissible=True, observation_id=data["home_xi_observation_id"],
+                    payload_sha256=self.x("SELECT payload_sha256 FROM ml_shadow.lineup_observations "
+                                          "WHERE observation_id=%s", (data["home_xi_observation_id"],)).fetchone()[0])
+        partial = dict(data, away_xi_status="unavailable", away_xi_observation_id=None, away_xi_received_at=None,
+                       away_xi_published_at=None, lineup_snapshot_sha256=ml_ledger.confirmed_lineup_digest(
+                           data["latest_available_at"], home, {"admissible": False}))
+        for recovery in (False, True):
+            with (self.subTest(case="one-sided XI", recovery=recovery), self.db.transaction(force_rollback=True),
+                  self.assertRaisesRegex(psycopg.errors.CheckViolation, "XI")):
+                self.issue(partial, recovery)
+
+    def assert_admission_waits_then_rejects(self, admission, mutate, reason):
+        role, sql, args = admission
+        with psycopg.connect(DSN, autocommit=True) as other, ThreadPoolExecutor(max_workers=1) as pool:
+            other.execute(f"SET ROLE {role}")
+            other.execute("SET statement_timeout='10s'")
+            with self.db.transaction():
+                mutate()
+                pending = pool.submit(other.execute, sql, args)
+                end = time.monotonic() + 5
+                while not self.x("SELECT pg_backend_pid()=ANY(pg_blocking_pids(%s))",
+                                 (other.info.backend_pid,)).fetchone()[0]:
+                    if pending.done():
+                        pending.result()
+                        self.fail("Forecast admission bypassed the uncommitted decision")
+                    self.assertLess(time.monotonic(), end, "Admission did not wait for this transaction")
+                    time.sleep(.01)
+            with self.assertRaisesRegex(psycopg.errors.CheckViolation, reason):
+                pending.result(timeout=10)
+
+    def test_uncommitted_partner_is_rechecked_after_wait(self):
+        for recovery in (False, True):
+            with self.subTest(recovery=recovery):
+                opp = self.opportunity("J2")
+                first = self.submission(opp)
+                second = self.submission(opp, INCUMBENT, latest_observation_at=self.now - timedelta(microseconds=1))
+                self.assert_admission_waits_then_rejects(self.admission(second, recovery),
+                                                         lambda: self.issue(first, not recovery), "Unequal evidence")
+                self.assertEqual(self.x("SELECT system_id FROM ml_shadow.forecast_issues WHERE opportunity_id=%s",
+                                        (opp,)).fetchall(), [(CHALLENGER,)])
+
+    def test_grandparent_decision_blocks_then_invalidates_forecast_admission(self):
+        for recovery in (False, True):
+            for decision in ("revoked", "failed gate"):
+                with self.subTest(recovery=recovery, decision=decision):
+                    root = self.release()
+                    parent = self.release(parents=(root,))
+                    leaf = self.release(parents=(parent,))
+                    opp = self.opportunity("J2", experiment=self.register(challenger=leaf))
+                    data = self.submission(opp, rid=leaf)
+
+                    def disqualify():
+                        self.x("SET LOCAL ROLE vega_ml_release_admin")
+                        if decision == "revoked":
+                            ml_registry.transition_release(self.db, release_id=root, scientific_status="revoked",
+                                permitted_uses=(), reason="revoked", evidence_sha256=EVIDENCE)
+                        else:
+                            ml_registry.record_gate_result(self.db, release_id=root,
+                                **_gate("gate_a", result="fail", scope="late_cohort"))
+
+                    self.assert_admission_waits_then_rejects(self.admission(data, recovery), disqualify,
+                                                             "Inadmissible prospective release")
+                    self.assertFalse(self.x("SELECT FROM ml_shadow.forecast_issues WHERE opportunity_id=%s",
+                                            (opp,)).fetchall())
 
     def test_native_support_enforced_on_composite_and_direct_insert(self):
         for system, native, other in ((CHALLENGER, 17, 11), (INCUMBENT, 11, 17)):

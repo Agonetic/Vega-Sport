@@ -55,10 +55,16 @@ LOCK_TIMEOUT_STMT_RE = re.compile(
 )
 MAX_LOCK_TIMEOUT_MS = 10_000
 
-ZERO_ODDS_ROLES = frozenset({
+_ZERO_ODDS_GROUPS = frozenset({
     "vega_ml_inference", "vega_ml_writer", "vega_ml_release_admin", "vega_ml_observation_collector",
     "vega_ml_receipt_verifier", "vega_ml_collector",
 })
+# migrate.ensure_logins grants each service exactly one group. Even the
+# evaluator login gets its odds privileges only through that group. Keep this
+# checker independent of psycopg and verify the names against migrate.ML_LOGINS.
+_ML_SERVICE_LOGINS = frozenset(group.replace("vega_", "vega_v2_", 1)
+                               for group in _ZERO_ODDS_GROUPS | {"vega_ml_evaluator"})
+ZERO_ODDS_ROLES = _ZERO_ODDS_GROUPS | _ML_SERVICE_LOGINS
 PROTECTED_ROLES = ZERO_ODDS_ROLES | {"vega_ml_evaluator", "vega_read", "public"}
 PRIVATE_SCHEMAS = frozenset({"core", "ml_shadow"})
 EVALUATOR_ONLY = frozenset({

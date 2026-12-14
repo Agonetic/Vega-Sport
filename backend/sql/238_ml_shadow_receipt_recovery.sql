@@ -72,9 +72,8 @@ BEGIN
                                       candidate.tail_policy) IS NOT TRUE THEN
     RAISE EXCEPTION 'Unexpected native support or tail policy' USING ERRCODE='check_violation';
   END IF;
-  SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities p WHERE p.opportunity_id=candidate.opportunity_id;
-  IF current_setting('transaction_isolation') IN ('repeatable read','serializable')
-     OR o.registered_at > stamp OR stamp < o.window_open_at
+  o := ml_shadow.lock_forecast_opportunity(candidate.opportunity_id);
+  IF o.registered_at > stamp OR stamp < o.window_open_at
      OR stamp > (CASE WHEN o.opportunity_kind='primary' THEN o.target_issue_at ELSE o.scheduled_kickoff_at END)
      OR (doc->>'experiment_id',doc->>'fixture',doc->>'horizon',doc->>'opportunity_kind')
         IS DISTINCT FROM (o.experiment_id::text,o.season_id::text||'-'||o.match_id::text,o.horizon,o.opportunity_kind)
@@ -85,7 +84,6 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'Invalid frozen receipt scope or issuance window' USING ERRCODE='check_violation';
   END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(o.opportunity_id::text,234));
   SELECT * INTO original FROM ml_shadow.forecast_issues i
     WHERE i.opportunity_id=o.opportunity_id AND i.system_id=candidate.system_id;
   inserted := NOT FOUND;
@@ -163,8 +161,10 @@ BEGIN
        ) THEN
       RAISE EXCEPTION 'Stale or unbound forecast input' USING ERRCODE='check_violation';
     END IF;
-    -- apply_forecast_scope checks the confirmed XI IDs and evidence digest at
-    -- the signed stamp and recomputes scope and record_sha256 as for live issues.
+    -- Keep this INSERT under the same opportunity lock as live admission.
+    -- 234's apply_forecast_scope checks Opta squads at the signed stamp and
+    -- compares both cutoffs, lineup digest and XI IDs with the other primary.
+    -- A rejection rolls back any restored snapshot before a mirror can exist.
     INSERT INTO ml_shadow.forecast_issues AS i SELECT candidate.* RETURNING i.* INTO candidate;
   END IF;
   IF doc->>'record_sha256' IS NOT NULL AND decode(doc->>'record_sha256','hex')<>candidate.record_sha256 THEN

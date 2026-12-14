@@ -8,6 +8,8 @@ Test native grid tails, scale clamping, calendar boundaries, and a one-block sam
 Same-key benchmark, opportunity or evaluation retries must preserve xmin or fail
 on divergence. Authenticate adversarial receipts before rejecting the wrong arm,
 stale observation identities or changed evidence, then settle the unmodified pairs.
+Bind both arms to one cutoff. An experiment registered with a system alias
+cannot be scheduled or settled by the production evaluator.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ import sys
 import threading
 import unittest
 from urllib.parse import urlparse
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required  # noqa: E402
 from ml_matchnet_release import BUNDLE_ROOT, FrozenRunner  # noqa: E402
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES  # noqa: E402
-from vega import forecast, ml_evaluation, ml_grid, ml_ledger, ml_observations, ml_registry, ml_settlement  # noqa: E402
+from vega import forecast, migrate, ml_evaluation, ml_grid, ml_ledger, ml_observations, ml_registry, ml_settlement  # noqa: E402
 
 try:
     import psycopg
@@ -309,31 +311,33 @@ class ProspectiveLedgerFixture(ReleaseFixture):
         self.assertEqual(result["window_open_at"], result["target_issue_at"] - TOLERANCE)
         return dict(result, match_id=mid, ko=ko, horizon=horizon)
 
-    def observe(self, opp, side, status="confirmed", received=None, provider_xi=None):
+    def observe(self, opp, side, status="confirmed", received=None, provider_xi=None, source="opta"):
         team = 101 if side == "home" else 102
         players = list(range(team * 100, team * 100 + 11)) if status == "confirmed" else []
+        self.db.execute("""INSERT INTO core.players(id,name) SELECT p,'player'||p FROM unnest(%s::int[]) p
+                           ON CONFLICT (id) DO NOTHING""", (players,))
         with self.role("observation_collector"):
             ml_observations.record_lineup_observation(
                 self.db, season_id=2026, match_id=opp["match_id"], team_id=team, side=side,
-                source="opta", confirmation_status=status, starter_ids=players, bench_ids=[],
+                source=source, confirmation_status=status, starter_ids=players, bench_ids=[],
                 provider_published_at=(received or self.start) - ONE_SECOND,
                 collector_received_at=received or self.start,
-                source_player_ids={p: provider_xi[i][0] if provider_xi else str(p) for i, p in enumerate(players)},
-                positions={p: dict(team_id=team, side=side, position_id=i, is_goalkeeper=i == 0)
+                source_player_ids={p: provider_xi[i][0] if provider_xi else f"p{p:023d}" for i, p in enumerate(players)},
+                positions={p: dict(team_id=team, side=side, position_id=11 if i == 0 else 34, is_goalkeeper=i == 0)
                            for i, p in enumerate(players)})
 
-    def inputs(self, opp, system=CHALLENGER):
+    def inputs(self, opp, system=CHALLENGER, *, cutoff=None):
         return dict(archive=self.archive, opportunity_id=opp["opportunity_id"], system_id=system,
                     release_id=self.releases[system], input_snapshot_id=uuid4(), identity_map_sha256=_sha("ids"),
-                    latest_observation_at=self.start, latest_available_at=self.now())
+                    latest_observation_at=self.start, latest_available_at=cutoff or self.now())
 
-    def incumbent(self, opp):
-        return self.inputs(opp, INCUMBENT) | dict(
+    def incumbent(self, opp, *, cutoff=None):
+        return self.inputs(opp, INCUMBENT, cutoff=cutoff) | dict(
             model=_FROZEN_MODEL, home_elo=1630., away_elo=1500., home_team_id=101, away_team_id=102,
             confirmed_xi_home_delta_elo=25., confirmed_xi_away_delta_elo=-15.)
 
-    def challenger(self, opp):
-        args = self.inputs(opp)
+    def challenger(self, opp, *, cutoff=None):
+        args = self.inputs(opp, cutoff=cutoff)
         with self.role("inference"):
             info = ml_ledger.resolve_horizon_lineups(
                 self.db, season_id=2026, match_id=opp["match_id"], home_team_id=101, away_team_id=102,
@@ -349,6 +353,10 @@ class ProspectiveLedgerFixture(ReleaseFixture):
             calibration_sha256=_sha("cal"), feature_vector_sha256=ml_registry.compute_manifest_sha256(inputs),
             input_manifest=inputs, input_manifest_sha256=ml_registry.compute_manifest_sha256(inputs),
             lineup_info=info, fallback_model_id="no-xi" if info["fallback_code"] else None)
+
+    def paired_inputs(self, opp):
+        cutoff = self.now()
+        return self.incumbent(opp, cutoff=cutoff), self.challenger(opp, cutoff=cutoff)
 
     def issue(self, args):
         fn = ml_ledger.issue_frozen_incumbent if "model" in args else ml_ledger.issue_forecast
@@ -423,34 +431,35 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
             self.evaluate("J2", evaluation_version="conflicting")
 
     def test_both_native_systems_and_xi_survive_admission_recovery_and_settlement(self):
-        self._native_pair_through_both_admissions(INCUMBENT)
+        self._native_pair_through_both_admissions()
         with self.role("evaluator"):
             report = ml_settlement._horizon(self.db, self.exp, "T60", self.start + timedelta(days=1), 1)
         self.assertEqual(report["paired"]["jointly_evaluated"], 2)
 
-    def test_explicit_forecast_v4_identifier_passes_the_same_settlement_check(self):
+    def test_forecast_v4_alias_rejected_before_freezing_or_preparing(self):
         self.exp = uuid4()
-        with self.role("release_admin"):
+        with self.assertRaises(ml_ledger.LedgerValidationError), self.role("release_admin"):
             self.freeze_pair("forecast_v4")
-        self._native_pair_through_both_admissions("forecast_v4")
+        with self.assertRaises(ml_ledger.LedgerValidationError):
+            ml_ledger._require_native_support(dict(system_id="forecast_v4", grid_rows=11, grid_cols=11,
+                                                   tail_policy="tail_bin_lumped"))
 
-        def verify_page(page):
-            for pair in page:
-                ml_settlement._validate_pair(pair)
+    def test_matchnet_cannot_prepare_non_opta_confirmations(self):
+        opp = self.opportunity()
+        self.observe(opp, "home", source="pitchapi")
+        self.observe(opp, "away")
+        args = self.challenger(opp)
+        with self.assertRaisesRegex(ml_ledger.LedgerValidationError, "MatchNet"), self.role("writer"):
+            ml_ledger.prepare_forecast(self.db, **args)
 
-        with self.role("evaluator"):
-            report = ml_evaluation.settle(self.db, self.exp, "T60", ml_settlement.VERSION,
-                self.start + timedelta(days=1), (CHALLENGER, "forecast_v4"), 1, visit_page=verify_page)
-        self.assertEqual(report["paired"]["jointly_evaluated"], 2)
-
-    def _native_pair_through_both_admissions(self, incumbent):
+    def _native_pair_through_both_admissions(self):
         for external in (False, True):
             opp = self.opportunity()
             for side in ("home", "away"):
                 self.observe(opp, side)
             ch = self.challenger(opp)
             info = ch["lineup_info"]
-            inc = dict(ch, system_id=incumbent, release_id=self.releases[INCUMBENT], input_snapshot_id=uuid4(),
+            inc = dict(ch, system_id=INCUMBENT, release_id=self.releases[INCUMBENT], input_snapshot_id=uuid4(),
                        grid=ml_ledger.compute_frozen_forecast_v4_grid(model=_FROZEN_MODEL, home_elo=1600, away_elo=1500),
                        tail_policy="tail_bin_lumped")
             for side in ("home", "away"):
@@ -518,7 +527,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         self.observe(j2, "away")
 
         # 2. No target lineup in J2, despite both observations. Bind a distinct input to each release.
-        inc_args, ch_args = self.incumbent(j2), self.challenger(j2)
+        inc_args, ch_args = self.paired_inputs(j2)
         self.assertEqual(ch_args["lineup_info"]["home_starters"], ())
         inc, ch = self.issue(inc_args), self.issue(ch_args)
         for result, args in [(inc, inc_args), (ch, ch_args)]:
@@ -536,10 +545,10 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         # 3-4. Two operational fallbacks for one missing away XI.
         t60 = self.opportunity(target=self.now() + timedelta(seconds=2))
         self.observe(t60, "home")
-        fallback = self.challenger(t60)
+        inc_fallback, fallback = self.paired_inputs(t60)
         self.assertEqual(fallback["lineup_info"]["home_xi_status"], "confirmed")
         self.assertEqual(fallback["lineup_info"]["away_xi_status"], "fallback_missing")
-        f_inc, f_ch = self.issue(self.incumbent(t60)), self.issue(fallback)
+        f_inc, f_ch = self.issue(inc_fallback), self.issue(fallback)
         for result in (f_inc, f_ch):
             self.assertEqual((result["status"], result["fallback_code"]), ("fallback_issued", "MISSING_CONFIRMED_XI"))
 
@@ -593,10 +602,10 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         complete = self.opportunity()
         for side in ("home", "away"):
             self.observe(complete, side)
-        confirmed = self.challenger(complete)
+        inc_complete, confirmed = self.paired_inputs(complete)
         self.assertTrue(confirmed["lineup_info"]["xi_complete"])
         self.issue(confirmed)
-        self.issue(self.incumbent(complete))
+        self.issue(inc_complete)
 
         # 11-12. Outcomes and independent benchmarks remain evaluator-only.
         for table in ("match_outcomes", "forecast_benchmark_odds", "forecast_benchmark_predictions", "forecast_evaluations"):
@@ -677,6 +686,29 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
             self.assertEqual(json.loads(data)["issue_count"], digest["issue_count"])
             self.assertGreaterEqual(digest["issue_count"], 8)
             self.assertEqual(digest, ml_ledger.export_daily_ledger_digest(self.db, for_date=day, archive=self.archive))
+
+        # Exercise the production callback on each actual stored pair, then run
+        # both horizons as the provisioned evaluator. Only advance its read clock
+        # to the same post-match prefix used by evaluate(), never the issue time.
+        with self.db.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            for opp in (j2, t60, complete):
+                pair = cur.execute("""SELECT * FROM ml_shadow.forecast_issues
+                    WHERE opportunity_id=%s ORDER BY system_id=%s DESC""", (opp["opportunity_id"], CHALLENGER)).fetchall()
+                self.assertEqual([r["system_id"] for r in pair], [CHALLENGER, INCUMBENT])
+                ml_settlement._validate_pair(pair)
+        self.assertIsNone(self.db.execute("SELECT FROM pg_roles WHERE rolname='vega_v2_ml_evaluator'").fetchone())
+        password = uuid4().hex
+        migrate.ensure_logins(self.db, {"V2_ML_EVALUATOR_PASSWORD": password})
+        self.addCleanup(self.db.execute, "DROP ROLE vega_v2_ml_evaluator")
+        with (psycopg.connect(DSN, user="vega_v2_ml_evaluator", password=password, autocommit=True) as evaluator,
+              patch.object(ml_settlement, "_now", return_value=self.start + timedelta(days=4))):
+            result = ml_settlement.run(evaluator, experiment_id=self.exp, archive=self.archive, batch_size=1)
+            report = json.loads(self.archive.read(result["archive_key"]))
+            self.assertEqual(ml_registry.compute_manifest_sha256(report).hex(), result["sha256"])
+            for horizon in OFFSETS:
+                paired = report["horizons"][horizon]["paired"]
+                self.assertEqual(paired["systems"], [CHALLENGER, INCUMBENT])
+                self.assertEqual(paired["jointly_evaluated"], 1)
 
     def test_published_incumbent_markets_roundtrip_exactly_through_postgres(self):
         # A second summation order can change the stored 1X2 values by a few
@@ -848,7 +880,6 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
 
     def test_archive_failure_rolls_back_issue_and_daily_digest_is_read_back(self):
         args = self.challenger(self.opportunity("J2"))
-        from unittest.mock import patch
         with patch.object(self.archive, "put", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
                 self.issue(args)
@@ -864,8 +895,9 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         # renormalizing 1X2 only for scoring. Preserve the actual zeroes on disk.
         j2 = self.opportunity("J2")
         grid = [[float(i == j == 0) for i in range(17)] for j in range(17)]
-        issue = self.issue(dict(self.challenger(j2), grid=grid))
-        self.issue(self.incumbent(j2))
+        inc, ch = self.paired_inputs(j2)
+        issue = self.issue(dict(ch, grid=grid))
+        self.issue(inc)
         self.settle(j2, (2, 1))
         scores = self.evaluate("J2")["scores"][CHALLENGER]["paired_common_cases"]
         self.assertAlmostEqual(scores["ll_1x2"], -math.log(1e-6 / 1.000002), places=12)
@@ -932,7 +964,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                                     tail_policy="truncate_and_renormalize", lineup_info=info, input_manifest=inputs,
                                     input_manifest_sha256=ml_registry.compute_manifest_sha256(inputs),
                                     **runner.provenance(prediction)))
-            self.issue(self.incumbent(opp))
+            self.issue(self.incumbent(opp, cutoff=cutoff))
             stored = json.loads((self.root / f"inputs/{result['input_manifest_sha256'].hex()}.json").read_bytes())
             restarted = runner.predict(stored)
             with self.role("evaluator"):
@@ -949,8 +981,8 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         import tempfile
 
         seed = self.opportunity("J2")
-        self.issue(self.incumbent(seed))
-        self.issue(self.challenger(seed))
+        for args in self.paired_inputs(seed):
+            self.issue(args)
         x = self.db.execute
         with self.db.transaction(force_rollback=True):
             x("SET LOCAL work_mem='4MB'")
@@ -1037,7 +1069,11 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
             self.assertEqual(before[0], 60000)
             # Compare a complete page of immutable retry payloads with the indexed
             # evaluations already stored, using the same 4 MB budget as settlement.
+            # evaluate() uses a savepoint in this outer fixture transaction,
+            # so its SET LOCAL ROLE is still active. Only the owner can ANALYZE.
+            x("RESET ROLE")
             x("ANALYZE ml_shadow.forecast_evaluations")
+            x("SET LOCAL ROLE vega_ml_evaluator")
             page = x(f"SELECT issue_id,outcome_id FROM ({sql}) p", params).fetchall()
             keys = dict(ids=[r[0] for r in page], outcomes=[r[1] for r in page], version=evidence["evaluation_version"])
             retry_sql = ml_evaluation._RETRY_PAGE

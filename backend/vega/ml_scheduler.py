@@ -26,9 +26,8 @@ from psycopg.rows import dict_row
 from . import forecast, ml_archive, ml_feature_prep as prep, ml_ledger, ml_matchnet_inputs as schema
 from . import ml_matchnet_v51 as matchnet, ml_observations, ml_registry, ml_runtime
 
-CHALLENGER = matchnet.MATCHNET_V51_SYSTEM_ID
-INCUMBENT = ml_ledger.INCUMBENT_SYSTEM_ID
-SYSTEMS = (CHALLENGER, INCUMBENT)
+SYSTEMS = ml_ledger.FORECAST_SYSTEMS
+CHALLENGER, INCUMBENT = SYSTEMS
 EXCLUSIONS = ml_ledger.SCHEDULE_EXCLUSIONS
 
 # Walk the indexed kickoff range. A later date-only, withdrawn or cancelled

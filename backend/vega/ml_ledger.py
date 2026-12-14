@@ -33,11 +33,12 @@ HORIZON_OFFSETS: dict[str, timedelta] = {
 }
 DEFAULT_EARLY_TOLERANCE = timedelta(seconds=60)
 WRITER_VERSION = "vega-ml-ledger-v2"
+CHALLENGER_SYSTEM_ID = "matchnet_v51"
 INCUMBENT_SYSTEM_ID = "incumbent_forecast_v4"
+FORECAST_SYSTEMS = (CHALLENGER_SYSTEM_ID, INCUMBENT_SYSTEM_ID)
 NATIVE_SUPPORT = {
-    "matchnet_v51": (17, "truncate_and_renormalize"),
+    CHALLENGER_SYSTEM_ID: (17, "truncate_and_renormalize"),
     INCUMBENT_SYSTEM_ID: (11, "tail_bin_lumped"),
-    "forecast_v4": (11, "tail_bin_lumped"),
 }
 MISSING_CONFIRMED_XI_FALLBACK = "MISSING_CONFIRMED_XI"
 EXCLUDED_J2_LINEUP_HASH = hashlib.sha256(b"vega:j2:target_xi_physically_excluded").digest()
@@ -105,9 +106,11 @@ def register_experiment(
     protocol_sha256: bytes | str, challenger_release_id: UUID | str, incumbent_release_id: UUID | str,
     first_eligible_kickoff: datetime, last_eligible_kickoff_exclusive: datetime,
     eligibility_rule_sha256: bytes | str, issuance_tolerance: timedelta = DEFAULT_EARLY_TOLERANCE,
-    challenger_system_id: str = "matchnet_v51", incumbent_system_id: str = INCUMBENT_SYSTEM_ID,
+    challenger_system_id: str = CHALLENGER_SYSTEM_ID, incumbent_system_id: str = INCUMBENT_SYSTEM_ID,
 ) -> UUID:
     """Freeze the protocol under vega_ml_release_admin. Both releases must pass all required gates."""
+    if (challenger_system_id, incumbent_system_id) != FORECAST_SYSTEMS:
+        raise LedgerValidationError("Expected the frozen MatchNet and Forecast-v4 system IDs")
     return conn.execute(
         """SELECT ml_shadow.register_forecast_experiment(
                %s,%s,%s,%s,%s,%s,%s,'{"J2_hours":48,"T60_minutes":60}'::jsonb,%s,%s,%s,%s)""",
@@ -497,6 +500,31 @@ def resolve_horizon_lineups(
     }
 
 
+def valid_matchnet_squads(conn, lineup):
+    """Check all confirmed sheets returned by resolve_horizon_lineups, including substitutes.
+
+    ml_observations checks each sheet's XI, integer IDs and maps. Here the
+    canonical and provider IDs must also be unique across both sides.
+    """
+    players = []
+    providers = set()
+    for side in ("home", "away"):
+        obs = lineup[side + "_observation"]
+        if obs is None:
+            continue
+        if obs["source"] not in ("opta", "opta_f9") or obs["side"] != side:
+            return False
+        players.extend(obs["starter_ids"] + obs["bench_ids"])
+        providers.update(obs["source_player_ids"].values())
+    if not players:
+        return True  # Explicit missing-XI fallback with no confirmed side.
+    if len(providers) != len(players) or len(set(players)) != len(players):
+        return False
+    mapped = conn.execute("""SELECT count(*) FROM ml_shadow.input_players
+                             WHERE id=ANY(%s::integer[]) AND id>0 AND merged_into IS NULL""", (players,)).fetchone()[0]
+    return mapped == len(players)
+
+
 def _json_field(value):
     if isinstance(value, bytes):
         return "\\x" + value.hex()
@@ -624,13 +652,13 @@ def _bind(conn, opp, data, inputs, identity, archive, lineup_info):
         opp["challenger_release_id"] if challenger else opp["incumbent_release_id"]
     ):
         raise LedgerValidationError("Release and system do not match frozen experiment")
-    if challenger != (system == "matchnet_v51"):
+    if challenger != (system == CHALLENGER_SYSTEM_ID):
         raise LedgerValidationError("System does not match frozen challenger or incumbent role")
     if opp["closed"]:
         raise LedgerValidationError("Opportunity closed for this system")
     if not data["filter_state_uri"].strip() or data["filter_state_uri"].lower().startswith("inline:"):
         raise LedgerValidationError("A durable filter state URI is required")
-    ml_registry.verify_release_permitted(conn, data["release_id"], "prospective_shadow")
+    release = ml_registry.verify_release_permitted(conn, data["release_id"], "prospective_shadow")
     observed = data["latest_observation_at"]
     available = data["latest_available_at"]
     if max(observed, available) > data["computed_at"] or data["computed_at"] > datetime.now(timezone.utc):
@@ -657,6 +685,12 @@ def _bind(conn, opp, data, inputs, identity, archive, lineup_info):
     lineup = resolve_horizon_lineups(
         conn, horizon=opp["horizon"], season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=available)
+    if opp["horizon"] == "T60" and (challenger or release["program"] == "m2_matchnet"):
+        if not valid_matchnet_squads(conn, lineup):
+            raise LedgerValidationError("MatchNet requires disjoint, fully mapped Opta squads")
+        if (not lineup["xi_complete"] and (lineup["home_observation"] or lineup["away_observation"])
+                and data["fallback_code"] != MISSING_CONFIRMED_XI_FALLBACK):
+            raise LedgerValidationError("Partial MatchNet XI requires the missing-XI fallback")
     for field in ("lineup_snapshot_sha256", "home_xi_observation_id", "away_xi_observation_id",
                   "home_xi_status", "away_xi_status", "home_xi_received_at",
                   "away_xi_received_at", "home_xi_published_at", "away_xi_published_at"):

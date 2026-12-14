@@ -6,6 +6,8 @@ public data and invalid XIs. A slow runner, duplicate delivery, missed deadline
 or lost mirror cannot create a new canonical forecast or change its timestamp.
 Run the PG lifecycle even without Modal. Only the native CLI test needs Modal.
 Hold calendar and source pin fixed while changing a numeric mark or a stint.
+Re-pin histories with individually plausible but cumulatively false minutes.
+Rehash receipts with missing or forged fixed markets and verify without a pin.
 On a T60 miss, settle the referenced J2 record and exclude superseded schedules.
 """
 
@@ -173,7 +175,11 @@ class CliFixture:
                     digest, _ = ml_archive.archive_input(obj, data)
                     grid = [[0.] * 17 for _ in range(17)]
                     grid[1][0] = 1.
-                    markets = dict(result=[1., 0., 0.], btts=0., over=0., fixed={})
+                    # A certain 1-0 result. At -1 the entire stake pushes,
+                    # so the frozen runner clips zero to the lower bound.
+                    fixed = {str(line): 1e-6 if line <= -1 else 1.-1e-6
+                             for line in (-1.5, -1., -.75, -.5, -.25, 0., .25, .5, .75, 1., 1.5)}
+                    markets = dict(result=[1., 0., 0.], btts=0., over=0., fixed=fixed)
                     stamp = datetime.now(UTC)
                     if self.late:
                         stamp = datetime.fromisoformat(data["kickoff"]) - ml_ledger.HORIZON_OFFSETS[data["horizon"]]
@@ -255,6 +261,30 @@ class Offline(CliFixture, unittest.TestCase):
             self.adapter.replay(**args)
         self.assertEqual(self.calls, ["verify", "issue", "replay", "replay"])
 
+    def test_unpinned_receipt_requires_complete_grid_derived_markets(self):
+        data = inputs()
+        issued = self.adapter.issue(data, ledger=self.ledger, **evidence(data))
+        path = mn._record_path(self.ledger, data["match_id"], "J2")
+        # Half-stake settlement matters for the four quarter-goal lines.
+        grid = [[0.] * 17 for _ in range(17)]
+        grid[1][0], grid[0][0], grid[0][1] = .5, .3, .2
+        fixed = {"-1.5": 1e-6, "-1.0": 1e-6, "-0.75": 1/3, "-0.5": .5, "-0.25": .5/.85,
+                 "0.0": .5/.7, "0.25": .65/.85, "0.5": .8, "0.75": .8/.9, "1.0": 1.-1e-6, "1.5": 1.-1e-6}
+        markets = dict(result=[.5, .3, .2], btts=0., over=0., fixed=fixed)
+
+        def verify(value):
+            record = dict(issued.record, grid=grid, markets=value)
+            path.write_bytes(WIRE(dict(record=record, sha256=HASH(record).hex())) + b"\n")
+            return mn._read_receipt(self.ledger, data["match_id"], "J2", issued.input_sha256, self.digest)
+
+        self.assertEqual(verify(markets).record["markets"], markets)
+        for bad in ({}, dict(markets, fixed={}), dict(markets, fixed={"0.0": .5/.7}),
+                    dict(markets, fixed=fixed | {"0": .5/.7}), dict(markets, fixed=fixed | {"0.25": .65}),
+                    dict(markets, fixed=fixed | {"0.75": True}), dict(markets, result=[]),
+                    dict(markets, btts=1e-11), dict(markets, over=.1)):
+            with self.subTest(markets=bad), self.assertRaises(ml_archive.ArchiveIntegrityError):
+                verify(bad)
+
     def test_runner_cannot_finish_a_second_late_or_borrow_another_deadline(self):
         self.late = True
         data = inputs("T60")
@@ -268,6 +298,53 @@ class Offline(CliFixture, unittest.TestCase):
 
 
 class Filtration(unittest.TestCase):
+    def test_stint_duration_and_timeline_have_one_match_wide_error_budget(self):
+        for n, elapsed, declared in ((16000, 90., 60.), (6, 89.75, 89.74), (6, 90., 90.01)):
+            data = inputs()
+            row = data["completed"][0]
+            st = row["match"]["stints"][0]
+            row["match"]["stints"] = [
+                dict(st, t0=i*elapsed/n, t1=(i+1)*elapsed/n, dur=declared/n) for i in range(n)]
+            row["stint_xg_clean"] = [[0., 0.]] * n
+            with self.subTest(n=n, elapsed=elapsed, declared=declared), self.assertRaisesRegex(
+                    mn.MatchNetFiltrationError, "stint"):
+                mn.validate_matchnet_issue_input(data, **evidence(data))
+
+    def test_cancelling_stint_errors_cannot_hide_cumulative_drift(self):
+        data = inputs()
+        row = data["completed"][0]
+        stints = [dict(row["match"]["stints"][0], t0=i*15., t1=(i+1)*15., dur=15.) for i in range(6)]
+        row["match"]["stints"] = stints
+        row["stint_xg_clean"] = [[0., 0.]] * len(stints)
+        stints[-1]["dur"] -= .001
+        mn.validate_matchnet_issue_input(data, **evidence(data))
+        for i, st in enumerate(stints):
+            st.update(dur=15. + (.0015 if i % 2 else -.0015))
+        with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
+            mn.validate_matchnet_issue_input(data, **evidence(data))
+        for st in stints:
+            st.update(dur=15.)
+        stints[1].update(t0=15.0015, dur=14.9985)
+        stints[2].update(t0=29.9985, dur=15.0015)
+        with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
+            mn.validate_matchnet_issue_input(data, **evidence(data))
+
+    def test_pure_opta_rounding_and_short_fragments(self):
+        data = inputs()
+        row = data["completed"][0]
+        # The builder rounds endpoints and differences independently to
+        # three decimals. Four discrepancies of 0.001 minutes cancel exactly.
+        times = [0, 601, 1202, 1801, 2400, 3001, 3602, 4201, 5400]
+        stints = [dict(row["match"]["stints"][0], t0=round(a/60, 3), t1=round(b/60, 3),
+                       dur=round((b-a)/60, 3)) for a, b in zip(times, times[1:])]
+        row["match"]["stints"] = stints
+        row["stint_xg_clean"] = [[0., 0.]] * len(stints)
+        mn.validate_matchnet_issue_input(data, **evidence(data))
+        stints[0].update(t1=.01, dur=.01)
+        stints[1].update(t0=.01, dur=stints[1]["t1"] - .01)
+        with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
+            mn.validate_matchnet_issue_input(data, **evidence(data))
+
     def test_calendar_pins_stints_and_numerical_clean_xg(self):
         for horizon in ("J2", "T60"):
             data = inputs(horizon)
@@ -336,6 +413,7 @@ class Filtration(unittest.TestCase):
             lambda r: r["match"].pop("home_goals_90"),
             lambda r: r["match"].update(match_id="990001"),
             lambda r: r["match"]["stints"][0].update(dur=0),
+            lambda r: (r["match"]["stints"][0].pop("t0"), r["match"]["stints"][0].pop("t1")),
             lambda r: r["match"]["stints"][0].update(h_players=["foo"]*11),
             lambda r: r["match"]["stints"][0].update(n_h=10),
             lambda r: r["match"]["stints"][0].update(a_players=[p[0] for p in xi("h")]),
@@ -376,6 +454,7 @@ class Postgres(CliFixture, ReleaseFixture):
         cls.addClassCleanup(cls.db.execute, "DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
         cls.secret = os.urandom(32)
         cls.db.execute("INSERT INTO ml_shadow.receipt_keys(key_id,secret) VALUES ('adapter',%s)", (cls.secret,))
+        cls.db.execute("INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p")
 
     @contextmanager
     def role(self, group):

@@ -106,14 +106,9 @@ def _lineup(conn, scope, schedule, cutoff):
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=cutoff)
     if scope["horizon"] == "J2":
         return info, {}
-    xi = matchnet._opta_xi(info)
+    xi = matchnet._opta_xi(conn, info)
     if not xi:
-        raise Unavailable(MISSING_XI, info["missing_sources"] or "Invalid Opta positions or source")
-    starters = list(info["home_starters"] + info["away_starters"])
-    count = conn.execute("""SELECT count(*) FROM ml_shadow.input_players
-                             WHERE id=ANY(%s::integer[]) AND merged_into IS NULL""", (starters,)).fetchone()[0]
-    if count != 22:
-        raise Unavailable(MISSING_XI, "Missing, merged or duplicate canonical starters")
+        raise Unavailable(MISSING_XI, info["missing_sources"] or "Invalid Opta source, squad mapping or positions")
     try:
         schema.require(schema._players(xi["h_starters"]).isdisjoint(schema._players(xi["a_starters"])),
                        "Overlapping XIs")
