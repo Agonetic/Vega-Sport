@@ -6,8 +6,7 @@ validated schedule (doc "Collecte et opérations"):
 - /date/{d}?status=all once a UTC day for each date from J-1 to J+7 (score lane);
 - /matches/{id} at kickoff +105 min, then the cadence of jobs.next_score_check,
   then once more at +24 h for provider corrections;
-- lineups 48 h before kickoff (forecast), 50 and 25 minutes before it (announced) and at
-  kickoff; h2h once before the match;
+- forecast, announced and kickoff lineups; h2h once before the match;
 - the league catalogue, each active competition and its calendar once a week;
 - team and player profiles at first sight, then monthly (profiles.enqueue_due).
 """
@@ -20,6 +19,10 @@ from .jobs import _aware, enqueue, enqueue_or_revive, next_score_check, target_c
 
 CALENDAR_DAYS = range(-1, 8)
 LINEUP_FORECAST = timedelta(hours=48)
+# The planner ticks once a minute. Leave one further minute for queueing and HTTP
+# before T-60, even if a tick lands just after T-62. Keep watching for withdrawals.
+LINEUP_MONITOR = tuple(timedelta(minutes=m) for m in (90, 75, 65, 62))
+LINEUP_DEADLINE = timedelta(minutes=60)
 # Line-ups are read again twice shortly before kick-off, for the eleven a club has confirmed
 # by then: the forecast is corrected with it (lineup.forecast_matches).
 LINEUP_ANNOUNCED = (timedelta(minutes=50), timedelta(minutes=25))
@@ -141,17 +144,19 @@ def _scores(conn, now):
 
 
 def _lineups(conn, now):
-    """Forecast lineups 48 h before kickoff, the announced ones 50 and 25 minutes before
-    it (and 10 minutes before while the two elevens are not both confirmed), the confirmed
-    ones at kickoff: one read for each of these moments."""
+    """Only the latest due slot can fire. Pre-deadline slots expire at T-60."""
     early, late = LINEUP_ANNOUNCED
     rows = conn.execute(
-        """SELECT w.match_id, CASE WHEN w.kickoff_at <= %(now)s THEN 'kickoff' WHEN w.kickoff_at - %(early)s <= %(now)s THEN 'announced' ELSE 'forecast' END
+        """SELECT w.match_id, CASE WHEN w.kickoff_at <= %(now)s THEN 'kickoff'
+                                  WHEN w.kickoff_at <= %(now)s + %(start)s THEN 'announced'
+                                  ELSE 'forecast' END
            FROM ops.match_watch w
            JOIN core.matches m ON m.id = w.match_id
            LEFT JOIN ops.family_state f ON f.match_id = w.match_id AND f.family = 'lineups'
            WHERE w.state IN ('scheduled','waiting_final') AND m.status IN ('not_started','in_play')
              AND w.kickoff_at > %(now)s - %(first)s AND w.kickoff_at <= %(now)s + %(forecast)s
+             AND NOT EXISTS (SELECT FROM ops.family_provenance p WHERE p.match_id=w.match_id
+                             AND p.family='lineups' AND p.provider='opta')
              AND (f.last_attempt_at IS NULL OR f.last_attempt_at <
                   CASE WHEN w.kickoff_at <= %(now)s THEN w.kickoff_at
                        WHEN w.kickoff_at - %(last)s <= %(now)s AND (
@@ -160,9 +165,15 @@ def _lineups(conn, now):
                          THEN w.kickoff_at - %(last)s
                        WHEN w.kickoff_at - %(late)s <= %(now)s THEN w.kickoff_at - %(late)s
                        WHEN w.kickoff_at - %(early)s <= %(now)s THEN w.kickoff_at - %(early)s
+                       WHEN w.kickoff_at > %(now)s + %(deadline)s
+                        AND w.kickoff_at <= %(now)s + %(start)s THEN
+                         w.kickoff_at - (SELECT min(slot) FROM unnest(%(monitor)s::interval[]) s(slot)
+                                         WHERE slot >= w.kickoff_at - %(now)s)
                        ELSE w.kickoff_at - %(forecast)s END)
            ORDER BY w.kickoff_at, w.match_id""",
-        {"now": now, "first": FIRST_SCORE_CHECK, "forecast": LINEUP_FORECAST, "early": early, "late": late, "last": LINEUP_LAST_CALL},
+        {"now": now, "first": FIRST_SCORE_CHECK, "forecast": LINEUP_FORECAST, "early": early,
+         "late": late, "last": LINEUP_LAST_CALL, "start": LINEUP_MONITOR[0],
+         "deadline": LINEUP_DEADLINE, "monitor": list(LINEUP_MONITOR)},
     ).fetchall()
     return sum(
         enqueue_or_revive(

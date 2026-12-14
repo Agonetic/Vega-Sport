@@ -1028,8 +1028,8 @@ class WorkerTest(unittest.TestCase):
         self.assertIn("## Watches", text)
 
     def test_line_ups_are_read_again_shortly_before_kick_off(self):
-        # 48 hours before (the forecast), 50 and 25 minutes before (the eleven a club has announced), 10 minutes
-        # before while the two elevens are not both confirmed, at kick-off.
+        # A first read at -50 misses T-60. Replanning every minute or restarting after
+        # missed slots must not turn four extra reads into a burst of catch-up jobs.
         start = self.now
         kick = start + timedelta(hours=30)
         self.calendar(match("m_bbbbbb", kick, "not_started"))
@@ -1047,12 +1047,31 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(self.at(start + timedelta(minutes=1))["lineups"], 1)
             fetch()
         self.assertEqual(read(), 1)
-        steps = [(-51, 0), (-49, 1), (-40, 0), (-24, 1), (-15, 0), (-9, 1), (-5, 0), (1, 1), (3, 0)]
+        steps = [(-91, 0), (-90, 1), (-89, 0), (-75, 1), (-74, 0), (-65, 1), (-64, 0),
+                 (-62, 1), (-61, 0), (-60, 0),
+                 (-51, 0), (-49, 1), (-40, 0), (-24, 1), (-15, 0), (-9, 1), (-5, 0), (1, 1), (3, 0)]
         for minutes, due in steps:
             self.assertEqual(self.at(kick + timedelta(minutes=minutes)).get("lineups", 0), due, minutes)
+            self.assertEqual(self.at(self.now).get("lineups", 0), 0)
             fetch()
-        self.assertEqual(read(), 5)
+        self.assertEqual(read(), 9)
         self.assertEqual(self.jobs("m_bbbbbb", "lineups")[0][1], "done")
+
+    def test_lineup_polling_coalesces_missed_slots_and_respects_opta_ownership(self):
+        kick = self.now + timedelta(hours=4)
+        self.calendar(match("m_bbbbbb", kick, "not_started"))
+        self.api.routes.update(details("m_bbbbbb", goals=1))
+        self.at(self.now)
+        self.drain()
+        self.assertEqual(self.at(kick - timedelta(minutes=66))["lineups"], 1)
+        self.drain()
+        self.assertEqual(self.api.calls.count("/matches/m_bbbbbb/lineups"), 1)
+        self.db.execute("""INSERT INTO ops.family_provenance(match_id, family, provider)
+                           SELECT match_id, 'lineups', 'opta' FROM ops.family_state WHERE family='lineups'
+                           ON CONFLICT (match_id,family) DO UPDATE SET provider='opta'""")
+        # Store never updates last_attempt_at for an Opta-owned family.
+        for minutes in (65, 64, 62, 61):
+            self.assertEqual(self.at(kick - timedelta(minutes=minutes))["lineups"], 0)
 
     def test_two_confirmed_elevens_are_not_read_again_ten_minutes_before(self):
         start = self.now

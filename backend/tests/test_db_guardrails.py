@@ -8,6 +8,8 @@ PR 503 failure modes:
 * Quoted case and object type matter. A similarly named table or a list of functions must
   have no effect on a protected table's grants.
 * A file-wide exemption can hide new, changed or duplicated SQL under the same worker rule.
+* The observation collector must never inherit the registry, core or odds. Identity
+  columns need no sequence privileges. Only the two observation tables may be appended.
 """
 
 from __future__ import annotations
@@ -38,7 +40,8 @@ INFERENCE = "vega_ml_inference"
 WRITER = "vega_ml_writer"
 ADMIN = "vega_ml_release_admin"
 EVALUATOR = "vega_ml_evaluator"
-ZERO_ODDS_ROLES = (INFERENCE, WRITER, ADMIN)
+COLLECTOR = "vega_ml_observation_collector"
+ZERO_ODDS_ROLES = (INFERENCE, WRITER, ADMIN, COLLECTOR)
 ODDS = "core.match_odds"
 FOOTBALLDATA = "core.footballdata_matches"
 REGISTRY = {
@@ -46,15 +49,17 @@ REGISTRY = {
     "ml_shadow.release_gate_results", "ml_shadow.release_events",
 }
 SNAPSHOTS = {"ml_shadow.input_snapshots", "ml_shadow.snapshot_sources"}
+OBSERVATIONS = {"ml_shadow.fixture_schedule_revisions", "ml_shadow.lineup_observations"}
 REFERENCES = {
     "ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
     "ml_shadow.input_competition_seasons", "ml_shadow.input_seasons",
 }
 READABLE = {
-    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES,
-    WRITER: REGISTRY | SNAPSHOTS | REFERENCES,
+    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS,
+    COLLECTOR: OBSERVATIONS,
     ADMIN: REGISTRY,
-    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | {"core.matches", ODDS, FOOTBALLDATA},
+    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | {"core.matches", ODDS, FOOTBALLDATA},
     "vega_read": set(),
     "public": set(),
 }
@@ -550,7 +555,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                       has_schema_privilege(%s, 'ml_shadow', 'USAGE'),
                       has_schema_privilege(%s, 'ml_shadow', 'CREATE')""", (role,) * 3
         ).fetchone(), (group == EVALUATOR, ml, False), role)
-        expected = {"release_evidence", "release_permitted"} if ml else set()
+        expected = {"release_evidence", "release_permitted"} if ml and group != COLLECTOR else set()
         if group == ADMIN:
             expected |= {"register_release", "record_gate_result", "transition_release"}
         functions = self.db.execute(
@@ -566,7 +571,8 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
             (role,) * 3,
         ).fetchall()
-        self.assertEqual({name for name, insert, _ in writes if insert}, SNAPSHOTS if group == WRITER else set(), role)
+        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS, COLLECTOR: OBSERVATIONS}
+        self.assertEqual({name for name, insert, _ in writes if insert}, inserts.get(group, set()), role)
         self.assertEqual([name for name, _, other in writes if other], [], role)
         # Use pg_sequence as the source of OIDs. A relkind predicate can run after the privilege function.
         self.assertEqual(self.db.execute(
@@ -576,6 +582,16 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         ).fetchall(), [], role)
 
     def test_4_ml_shadow_role_isolation_and_zero_odds(self):
+        # The existing ingestion account keeps its own core access, with no ML group membership.
+        self.assertEqual({t for t in self._readable("vega_collect") if t.startswith("ml_shadow.")}, OBSERVATIONS)
+        self.assertEqual(self.db.execute(
+            """SELECT relname FROM pg_class WHERE relnamespace='ml_shadow'::regnamespace
+               AND relkind IN ('r','v','p') AND
+               (has_any_column_privilege('vega_collect',oid,'UPDATE,REFERENCES')
+                OR has_table_privilege('vega_collect',oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                OR (has_any_column_privilege('vega_collect',oid,'INSERT')
+                    AND NOT relname = ANY(%s)))""", ([t.split('.')[1] for t in OBSERVATIONS],)
+        ).fetchall(), [])
         views = self.db.execute("SELECT viewname FROM pg_views WHERE schemaname = 'ml_shadow'").fetchall()
         self.assertEqual({"ml_shadow." + name for (name,) in views}, REFERENCES)
         for role in READABLE:

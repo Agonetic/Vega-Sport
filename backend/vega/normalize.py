@@ -30,11 +30,22 @@ class EntityRef:
 
 
 @dataclass
+class LineupEvidence:
+    provider_published_at: datetime | None = None
+    provider_status: str | None = None
+    invalid: bool = False
+
+
+@dataclass
 class NormalizedFamily:
     rows: dict = field(default_factory=dict)
     references: list = field(default_factory=list)
     unknown_paths: set = field(default_factory=set)
     coverage: str = "ok"
+    # Kept outside core rows and Store.digest: a new receipt must never
+    # invalidate the football data, even when it changes admissibility.
+    collector_received_at: datetime | None = None
+    lineup_evidence: dict[str, LineupEvidence] = field(default_factory=dict)
 
     def add(self, table, row):
         self.rows.setdefault("core." + table, []).append(row)
@@ -444,9 +455,54 @@ def _advanced(out, item, player):
     return row
 
 
-def normalize_family(family, data, *, match_id=None):
+def response_receipt(result):
+    """Prefer the complete body timestamp. Older transports have only one receipt field."""
+    return getattr(result, "collector_received_at", None) or getattr(result, "received_at", None)
+
+
+def normalize_result(family, result, *, match_id=None):
+    """Keep the original HTTP receipt through hydration, including explicit 404 gaps."""
+    received = response_receipt(result)
+    if getattr(result, "coverage", "ok") != "ok":
+        return NormalizedFamily(coverage="unavailable", collector_received_at=received)
+    return normalize_family(family, result.data, match_id=match_id, collector_received_at=received,
+                            lineup_published_at=getattr(result, "lineup_published_at", None))
+
+
+_PUBLICATION_KEYS = ("provider_published_at", "lineup_published_at", "published_at")
+
+
+def _lineup_publication(block, data, envelope):
+    # A missing/invalid side-specific value must not inherit another clock.
+    raw = next((obj[k] for obj in (block, data) for k in _PUBLICATION_KEYS if k in obj), envelope)
+    if not isinstance(raw, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        return dt.astimezone(timezone.utc) if dt.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _lineup_status(block, data):
+    """Negative evidence takes precedence over a stale flag or player list."""
+    for obj in (block, data):
+        if obj.get("withdrawn") is True:
+            return "withdrawn"
+    states = {v.strip().lower() for obj in (block, data)
+              for key in ("confirmation_status", "status", "lineup_type")
+              if isinstance(v := obj.get(key), str)}
+    for state in ("withdrawn", "unavailable", "unconfirmed", "predicted", "probable"):
+        if state in states:
+            return state
+    if block.get("confirmation_status") == "confirmed":
+        return "confirmed"
+    return None
+
+
+def normalize_family(family, data, *, match_id=None, collector_received_at=None, lineup_published_at=None):
     """Consume the unwrapped data object; failures raise a value-free error."""
-    out = NormalizedFamily()
+    out = NormalizedFamily(collector_received_at=collector_received_at)
     if match_id is not None:
         _key(match_id, "m")
     roots = {
@@ -455,7 +511,8 @@ def normalize_family(family, data, *, match_id=None):
         "date": {"date", "matches"},
         "shots": {"match_id", "periods"},
         "events": {"match_id", "events"},
-        "lineups": {"match_id", "home_team", "away_team", "home", "away"},
+        "lineups": {"match_id", "home_team", "away_team", "home", "away", "withdrawn",
+                    "confirmation_status", "status", "lineup_type", *_PUBLICATION_KEYS},
         "momentum": {"match_id", "points"},
         "h2h": {
             "match_id",
@@ -771,17 +828,27 @@ def normalize_family(family, data, *, match_id=None):
                 out.add("shots", row)
     elif family == "lineups":
         obj = _object(data)
+        sides = {side: _object(obj[side]) if obj.get(side) is not None else {} for side in ("home", "away")}
+        for side, block in sides.items():
+            out.lineup_evidence[side] = LineupEvidence(
+                provider_published_at=_lineup_publication(block, obj, lineup_published_at),
+                provider_status=_lineup_status(block, obj),
+                invalid=block.get("side", side) != side,
+            )
         # A line-up the source has not published yet names a formation and no player
         # ("starters": null, "subs": null): unavailable for now, not an error.
-        if all(
-            not (_object(obj.get(side)).get("starters") or _object(obj.get(side)).get("substitutes") or _object(obj.get(side)).get("subs"))
-            for side in ("home", "away")
-        ):
-            return NormalizedFamily(coverage="unavailable")
-        listed = set()
-        for side in ("home", "away"):
-            block = _object(obj.get(side))
+        populated = {side for side, b in sides.items() if b.get("starters") or b.get("substitutes") or b.get("subs")}
+        if not populated:
+            out.coverage = "unavailable"
+            return out
+        listed = {}
+        for side, block in sides.items():
+            if side not in populated and not obj.get(side + "_team"):
+                continue
             team = _ref(out, "team", obj.get(side + "_team"))
+            evidence = out.lineup_evidence[side]
+            if block.get("team_id", team) != team:
+                evidence.invalid = True
             out.add(
                 "lineups",
                 {
@@ -800,10 +867,14 @@ def normalize_family(family, data, *, match_id=None):
                 for order, item in enumerate(_list(players if players is not None else [])):
                     item = _object(item)
                     player = _ref(out, "player", item)
+                    if item.get("team_id", team) != team or item.get("side", side) != side:
+                        evidence.invalid = True
                     # A player the source lists twice keeps his first entry (starters come first).
+                    # Preserve the ambiguity for strict XI admission, including across sides.
                     if player in listed:
+                        evidence.invalid = out.lineup_evidence[listed[player]].invalid = True
                         continue
-                    listed.add(player)
+                    listed[player] = side
                     row = {
                         "team_id": team,
                         "player_id": player,
@@ -814,6 +885,8 @@ def normalize_family(family, data, *, match_id=None):
                     for k in ("shirt_number", "position_id"):
                         if k in item:
                             row[k] = _smallint_or_blank(item[k])
+                    if "is_goalkeeper" in item and item["is_goalkeeper"] is not (row.get("position_id") in (0, 11)):
+                        evidence.invalid = True
                     if "is_captain" in item:
                         row["is_captain"] = _bool(item["is_captain"])
                     if starter:

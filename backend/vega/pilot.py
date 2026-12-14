@@ -10,7 +10,7 @@ import sys
 import time
 
 import psycopg
-from .normalize import NormalizedFamily, NormalizationError, normalize_family
+from .normalize import NormalizationError, normalize_family, normalize_result
 from .pitchapi import API_KEY, PitchClient, PitchError
 from .store import FAMILY_TABLES, Store, StoreError, connect_local, migrate
 
@@ -133,7 +133,7 @@ class Pilot:
             or identity.get("season", season) != season
         ):
             raise StoreError("CALENDAR_IDENTITY_MISMATCH")
-        calendar = normalize_family("league_matches", result.data)
+        calendar = normalize_result("league_matches", result)
         self.hydrate(calendar)
         self.store.save_matches(calendar, self.edition, family="league_matches")
         matches = [
@@ -176,11 +176,7 @@ class Pilot:
                         kind="match",
                         ident=mid,
                     )
-                    batch = (
-                        normalize_family(parser, result.data, match_id=match["id"])
-                        if result.coverage == "ok"
-                        else NormalizedFamily(coverage="unavailable")
-                    )
+                    batch = normalize_result(parser, result, match_id=match["id"])
                     self.hydrate(batch)
                     start = time.perf_counter()
                     if family == "summary":
