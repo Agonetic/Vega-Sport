@@ -9,6 +9,8 @@ Every admitted release is verified independently by Vega-Sport before acceptance
 - Exact 32-byte SHA-256 digests for manifests, artifacts, schemas, and registries.
 - A separately pinned canonical manifest and streamed verification of every local file.
 - Registration with no rights, followed by use-specific gates and audited authorization.
+- Each pinned parent must independently declare and hold the exact requested use throughout
+  the graph. Neither historical_asof nor retrospective_research confers serving rights.
 - Idempotent re-admission on byte-identical manifests (zero writes, `xmin` preserved) and
   hard failure on conflicting manifests or modified provenance.
 """
@@ -374,6 +376,8 @@ def _lifecycle(conn, sql, params, *, invalid=ReleasePermissionError) -> bool:
         if state == "23505":
             raise ReleaseConflictError(str(exc)) from exc
         if state == "23514":
+            if getattr(getattr(exc, "diag", None), "constraint_name", None) == "release_parent_eligibility":
+                raise GateAValidationError(str(exc)) from exc
             raise invalid(str(exc)) from exc
         if state == "P0002":
             raise LookupError(f"Unknown release_id {params[0]}") from exc
@@ -409,15 +413,7 @@ def admit_release(
         item["sha256"] = verify_artifact_sha256(artifact_paths[name], item["sha256"]).hex()
 
     with _transaction(conn):
-        parents = norm["parent_release_ids"]
-        if parents:
-            rows = conn.execute(
-                """SELECT release_id FROM ml_shadow.model_releases
-                   WHERE release_id = ANY(%s::uuid[]) AND scientific_status NOT IN ('deprecated','revoked')""",
-                (parents,),
-            ).fetchall()
-            if len(rows) != len(parents):
-                raise GateAValidationError("Missing or inactive parent release")
+        # Registration locks and checks the full ancestry, including on an identical retry.
         created = _lifecycle(
             conn, "SELECT ml_shadow.register_release(%s, %s, %s, %s::jsonb, %s, %s)",
             (rid, norm["manifest_payload"], digest, json.dumps(observed), reason, evidence),
@@ -608,7 +604,11 @@ def _register_input_snapshot(conn, spec: InputSnapshotSpec) -> dict[str, Any]:
 
 
 def verify_release_permitted(conn, release_id: UUID | str, required_use: str) -> dict[str, Any]:
-    """Read status, pinned gate policy, evidence and parent eligibility in a single snapshot."""
+    """Check local evidence and SQL's recursive exact-use policy in one snapshot.
+
+    The registry keeps historical grants for audit. Always recheck the full lineage
+    because a later gate failure can invalidate a grant without changing its status.
+    """
     rid = parse_uuid(release_id, field_name="release_id")
     if required_use not in PERMITTED_USES:
         raise GateAValidationError(f"Unknown required_use {required_use!r}")
@@ -639,7 +639,7 @@ def verify_release_permitted(conn, release_id: UUID | str, required_use: str) ->
     if missing or blocked is not False or invalid_parents is not False:
         raise ReleasePermissionError(
             f"Release {rid} cannot authorize {required_use!r}: missing gates {sorted(missing)}, "
-            f"failed gate={blocked}, invalid parents={invalid_parents}"
+            f"failed gate={blocked}, ineligible ancestor={invalid_parents}"
         )
     return {
         "release_id": row[0],

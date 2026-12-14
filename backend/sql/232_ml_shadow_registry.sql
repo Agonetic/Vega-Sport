@@ -291,17 +291,40 @@ CREATE TRIGGER reject_release_events_mutation
   FOR EACH ROW
   EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
 
--- A pass is valid globally or for this use. A failure at any scope blocks the release,
--- even when an earlier pass exists. Evidence and parent status are checked again on use.
+-- Immutable edges. UNION visits each UUID once even for diamonds and terminates on
+-- cycles. Keep missing IDs in the result so the caller can reject broken edges.
+CREATE FUNCTION ml_shadow.release_ancestors(parents uuid[])
+RETURNS TABLE(id uuid) LANGUAGE sql STABLE ROWS 8 SET search_path = pg_catalog AS $$
+  WITH RECURSIVE ancestors(id) AS (
+    SELECT unnest(parents)
+    UNION
+    SELECT unnest(r.parent_release_ids)
+    FROM ancestors a JOIN ml_shadow.model_releases r ON r.release_id = a.id
+  )
+  SELECT id FROM ancestors
+$$;
+
+-- Exact-use compatibility on EVERY edge. The pinned required_gates keys declare
+-- the allowed uses. A grant proves the matching global/use-scoped passes (both
+-- policy and passes are immutable). historical_asof and retrospective_research
+-- each support their own lineage only. Neither implies the other or serving.
+-- NULL is staging only: check integrity without requiring a grant. A failure at
+-- ANY scope vetoes every use, including research, even after an earlier pass.
 CREATE FUNCTION ml_shadow.release_evidence(rid uuid, requested_use text)
 RETURNS TABLE(passed text[], blocked boolean, invalid_parents boolean)
 LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
   SELECT ARRAY(SELECT g.gate_name FROM ml_shadow.release_gate_results g
                WHERE g.release_id = rid AND g.result = 'pass' AND g.scope IN ('global', requested_use)),
          EXISTS (SELECT FROM ml_shadow.release_gate_results g WHERE g.release_id = rid AND g.result = 'fail'),
-         EXISTS (SELECT FROM unnest(r.parent_release_ids) p(id)
-                 LEFT JOIN ml_shadow.model_releases parent ON parent.release_id = p.id
-                 WHERE parent.release_id IS NULL OR parent.scientific_status IN ('deprecated','revoked'))
+         EXISTS (
+           SELECT FROM ml_shadow.release_ancestors(r.parent_release_ids) a
+           LEFT JOIN ml_shadow.model_releases p ON p.release_id = a.id
+           WHERE a.id = rid OR p.release_id IS NULL OR p.scientific_status IN ('deprecated','revoked')
+              OR (requested_use IS NOT NULL AND
+                  (p.required_gates ? requested_use AND requested_use = ANY(p.permitted_uses)) IS NOT TRUE)
+              OR EXISTS (SELECT FROM ml_shadow.release_gate_results g
+                         WHERE g.release_id = a.id AND g.result = 'fail')
+         )
   FROM ml_shadow.model_releases r WHERE r.release_id = rid
 $$;
 
@@ -316,19 +339,42 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
   )
 $$;
 
--- The only admission state without evidence is registration with no rights. Run after the
--- row checks so direct SQL cannot skip authorization by setting a plausible status.
+-- Gate writers and transitions take FOR UPDATE on their own release. Lock the
+-- full immutable ancestry in UUID order, then check in a separate statement so
+-- a concurrent decision committed while waiting is visible at READ COMMITTED.
+CREATE FUNCTION ml_shadow.assert_release_authorized(rid uuid, parents uuid[], uses text[])
+RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF cardinality(parents) > 0 THEN
+    PERFORM 1 FROM ml_shadow.model_releases r
+      WHERE r.release_id = ANY(ARRAY(SELECT id FROM ml_shadow.release_ancestors(parents)))
+      ORDER BY r.release_id FOR SHARE;
+    IF cardinality(uses) = 0 AND
+       (SELECT invalid_parents FROM ml_shadow.release_evidence(rid, NULL)) THEN
+      RAISE EXCEPTION 'Missing, cyclic, inactive or failed ancestor'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'release_parent_eligibility';
+    END IF;
+  END IF;
+  IF EXISTS (SELECT FROM unnest(uses) u(name) WHERE NOT ml_shadow.release_permitted(rid, u.name)) THEN
+    RAISE EXCEPTION 'Missing or failed scientific gates or ineligible ancestor' USING ERRCODE = 'check_violation';
+  END IF;
+END $$;
+
+-- Run after the row checks so direct SQL cannot skip authorization, even on
+-- initial registration without rights. Retirement must always remain possible.
 CREATE FUNCTION ml_shadow.check_authorization()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
-  IF TG_OP = 'INSERT' AND (NEW.scientific_status <> 'registered' OR cardinality(NEW.permitted_uses) <> 0) THEN
-    RAISE EXCEPTION 'Register without permissions before recording gates' USING ERRCODE = 'check_violation';
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.scientific_status <> 'registered' OR cardinality(NEW.permitted_uses) <> 0 THEN
+      RAISE EXCEPTION 'Register without permissions before recording gates' USING ERRCODE = 'check_violation';
+    END IF;
+    IF cardinality(NEW.parent_release_ids) <> (SELECT count(DISTINCT id) FROM unnest(NEW.parent_release_ids) p(id)) THEN
+      RAISE EXCEPTION 'Duplicate or null parent release' USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
-  IF NEW.scientific_status NOT IN ('deprecated','revoked') AND EXISTS (
-    SELECT FROM unnest(NEW.permitted_uses) u(name)
-    WHERE NOT ml_shadow.release_permitted(NEW.release_id, u.name)
-  ) THEN
-    RAISE EXCEPTION 'Missing or failed scientific gates or inactive parent' USING ERRCODE = 'check_violation';
+  IF NEW.scientific_status NOT IN ('deprecated','revoked') THEN
+    PERFORM ml_shadow.assert_release_authorized(NEW.release_id, NEW.parent_release_ids, NEW.permitted_uses);
   END IF;
   RETURN NULL;
 END $$;
@@ -346,7 +392,6 @@ DECLARE
   doc text := convert_from(payload, 'UTF8');
   manifest jsonb;
   parents uuid[];
-  parent_count integer;
   item record;
   existing ml_shadow.model_releases%ROWTYPE;
 BEGIN
@@ -365,13 +410,6 @@ BEGIN
   END IF;
 
   parents := ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(manifest->'parent_release_ids'));
-  PERFORM 1 FROM ml_shadow.model_releases r
-    WHERE r.release_id = ANY(parents) AND r.release_id <> rid AND r.scientific_status NOT IN ('deprecated','revoked')
-    ORDER BY r.release_id FOR SHARE;
-  GET DIAGNOSTICS parent_count = ROW_COUNT;
-  IF parent_count <> cardinality(parents) THEN
-    RAISE EXCEPTION 'Missing, duplicate or inactive parent release' USING ERRCODE = 'check_violation';
-  END IF;
 
   INSERT INTO ml_shadow.model_releases (
     release_id, program, model_version, git_sha, schema_version, trained_through, frozen_at,
@@ -392,6 +430,8 @@ BEGIN
     IF existing.scientific_status IN ('deprecated','revoked') THEN
       RAISE EXCEPTION 'Inactive release' USING ERRCODE = 'check_violation';
     END IF;
+    -- ON CONFLICT DO NOTHING does not run the AFTER INSERT trigger.
+    PERFORM ml_shadow.assert_release_authorized(rid, existing.parent_release_ids, existing.permitted_uses);
     RETURN false;
   END IF;
 
@@ -442,6 +482,11 @@ BEGIN
     END IF;
     RETURN false;
   END IF;
+  -- Never suppress a negative observation. Its immutable row and gate_recorded
+  -- event invalidate subsequent checks without rewriting any descendant.
+  IF outcome = 'pass' THEN
+    PERFORM ml_shadow.assert_release_authorized(rid, release.parent_release_ids, '{}');
+  END IF;
   INSERT INTO ml_shadow.release_gate_results (
     release_id,gate_name,scope,result,metric,evidence_sha256,evaluated_at,threshold,estimate,ci_low,ci_high,cohort_n
   ) VALUES (rid,gate,gate_scope,outcome,metric_name,evidence,evaluated,cutoff,measured,lo,hi,cohort);
@@ -463,10 +508,8 @@ DECLARE
 BEGIN
   SELECT * INTO STRICT prior FROM ml_shadow.model_releases WHERE release_id = rid FOR UPDATE;
   IF (prior.scientific_status, prior.permitted_uses) IS NOT DISTINCT FROM (status, uses) THEN
-    IF status NOT IN ('revoked','deprecated') AND EXISTS (
-      SELECT FROM unnest(uses) u(name) WHERE NOT ml_shadow.release_permitted(rid, u.name)
-    ) THEN
-      RAISE EXCEPTION 'Release no longer authorized' USING ERRCODE = 'check_violation';
+    IF status NOT IN ('revoked','deprecated') THEN
+      PERFORM ml_shadow.assert_release_authorized(rid, prior.parent_release_ids, uses);
     END IF;
     RETURN false;
   END IF;
@@ -476,10 +519,7 @@ BEGIN
   IF requested_event IS NOT NULL AND requested_event <> event THEN
     RAISE EXCEPTION 'Event does not describe transition' USING ERRCODE = 'check_violation';
   END IF;
-  IF status NOT IN ('revoked','deprecated') THEN
-    PERFORM 1 FROM ml_shadow.model_releases r
-      WHERE r.release_id = ANY(prior.parent_release_ids) ORDER BY r.release_id FOR SHARE;
-  END IF;
+  -- The AFTER UPDATE trigger locks and checks the new authorization.
   UPDATE ml_shadow.model_releases SET scientific_status = status, permitted_uses = uses
     WHERE release_id = rid AND (scientific_status, permitted_uses) IS DISTINCT FROM (status, uses);
   INSERT INTO ml_shadow.release_events(release_id,event_type,reason,evidence_sha256,scientific_status,permitted_uses)
@@ -510,7 +550,8 @@ REVOKE ALL ON ALL TABLES IN SCHEMA ml_shadow FROM PUBLIC, vega_read;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA ml_shadow FROM PUBLIC, vega_read;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ml_shadow FROM PUBLIC, vega_read;
 GRANT USAGE ON SCHEMA ml_shadow TO vega_ml_release_admin, vega_ml_writer, vega_ml_inference, vega_ml_evaluator;
-GRANT EXECUTE ON FUNCTION ml_shadow.release_permitted(uuid,text), ml_shadow.release_evidence(uuid,text)
+GRANT EXECUTE ON FUNCTION ml_shadow.release_permitted(uuid,text), ml_shadow.release_evidence(uuid,text),
+                          ml_shadow.release_ancestors(uuid[])
   TO vega_ml_release_admin, vega_ml_writer, vega_ml_inference, vega_ml_evaluator;
 GRANT SELECT ON
   ml_shadow.model_releases,
