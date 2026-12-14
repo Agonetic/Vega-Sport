@@ -74,6 +74,7 @@ ZONES = {
     "panna": (
         r"backend/panna/",
         r"backend/vega/panna/",
+        r"backend/vega/ml_(?:observations|registry|runtime)\.py$",
         r"backend/sql/",
         r"backend/requirements\.txt$",
         r"backend/vega/__init__\.py$",

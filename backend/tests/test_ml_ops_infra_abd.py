@@ -379,29 +379,24 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.entry.run(["replay", *self.paths])
 
-    def test_task_local_service_does_not_repeat_heavy_verification_or_accept_evaluator_commands(self):
-        # A private UNIX socket lets a later dispatcher submit one JSON input at a time.
+    def test_service_rejects_unsigned_and_wrong_key_requests_without_child(self):
+        from vega import ml_runtime
         sock = self.root.parent / "runner.sock"
-        with self.entry.server(self.root, self.ledger, sock) as server:
+        key = os.urandom(32)
+        with self.entry.server(self.root, self.ledger, sock, secret=key) as server:
             worker = threading.Thread(target=server.serve_forever)
             worker.start()
             try:
-                self.entry.run(["healthcheck", "--socket", str(sock)])
-                self.child.assert_not_called()
-                for command in ("settle", "issue"):
+                with self.assertRaises((ValueError, OSError, archive.ArchiveIntegrityError)):
+                    ml_runtime.SocketAdapter(sock, secret=os.urandom(32), timeout_seconds=2)
+                for command in ("settle", "issue", "replay"):
                     with socket.socket(socket.AF_UNIX) as client:
-                        client.settimeout(5)
+                        client.settimeout(3)
                         client.connect(str(sock))
                         client.sendall(wire(dict(command=command, input={"match_id": "42"})) + b"\n")
                         with client.makefile("rb") as stream:
-                            reply = json.loads(stream.readline())
-                        if command == "settle":
-                            self.assertIn("error", reply)
-                            self.child.assert_not_called()
-                        else:
-                            self.assertEqual(reply, self.replay)
-                            self.child.assert_called_once()
-                            self.assertIn("issue", self.child.call_args.args[0])
+                            self.assertIn("error", json.loads(stream.readline()))
+                self.child.assert_not_called()
             finally:
                 server.shutdown()
                 worker.join()
@@ -467,13 +462,28 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(template["Parameters"]["DesiredCount"]["Default"], 0)
         task = props(service["TaskDefinition"]["!Ref"])
         self.assertEqual((task["Cpu"], task["Memory"], task["NetworkMode"]), ("2048", "4096", "awsvpc"))
-        self.assertEqual(task["TaskRoleArn"], {"!GetAtt": "InferenceRole.Arn"})
-        container, = task["ContainerDefinitions"]
+        self.assertEqual(task["TaskRoleArn"], {"!GetAtt": "WriterRole.Arn"})
+        container, scheduler = task["ContainerDefinitions"]
+        self.assertIn("vega.ml_scheduler", scheduler["EntryPoint"])
+        self.assertIn("HEALTHY", str(scheduler["DependsOn"]))
+        self.assertNotIn("PortMappings", str(task))
+        self.assertEqual(container["MountPoints"], scheduler["MountPoints"])
+        self.assertIn("EFSVolumeConfiguration", str(task["Volumes"]))
+        self.assertIn("TransitEncryption", str(task["Volumes"]))
+        for part in (container, scheduler):
+            self.assertIn("/work/matchnet.sock", str(part["Command"]))
+            self.assertTrue(part["Essential"])
+        self.assertEqual({s["Name"] for s in scheduler["Secrets"]}, {
+            "V2_ML_INFERENCE_DATABASE_URL", "V2_ML_WRITER_DATABASE_URL", "V2_ML_RECEIPT_VERIFIER_DATABASE_URL",
+            "V2_ML_RECEIPT_KEY_HEX", "V2_ML_SOCKET_KEY_HEX"})
+        self.assertNotIn("--local", str(scheduler))
+        self.assertNotIn("evaluator", str(scheduler).lower())
+        self.assertEqual(props("ExportSchedule")["State"]["!If"][-1], "DISABLED")
         self.assertTrue(container["ReadonlyRootFilesystem"])
         self.assertIn("serve", container["Command"])
         self.assertIn("healthcheck", container["HealthCheck"]["Command"])
-        self.assertEqual([x["Name"] for x in container["Secrets"]], ["V2_ML_INFERENCE_DATABASE_URL"])
-        for role, prefixes in (("InferenceRole", set()), ("WriterRole", {"inputs", "receipts", "matchnet/receipts"}),
+        self.assertEqual([x["Name"] for x in container["Secrets"]], ["V2_ML_SOCKET_KEY_HEX"])
+        for role, prefixes in (("InferenceRole", set()), ("WriterRole", {"inputs", "receipts", "matchnet/receipts", "matchnet/staging"}),
                                ("EvaluatorRole", {"daily-digests", "replay-results"})):
             statements = [s for p in props(role)["Policies"] for s in p["PolicyDocument"]["Statement"]]
             self.assertNotIn("ssm:", str(statements))
@@ -481,7 +491,7 @@ class InfrastructureTests(unittest.TestCase):
             for statement in statements:
                 self.assertEqual(statement["Effect"], "Allow")
                 actions = statement["Action"]
-                self.assertLessEqual(set(actions), {"s3:ListBucket", "s3:GetObject", "s3:PutObject"})
+                self.assertLessEqual(set(actions), {"s3:ListBucket", "s3:GetObject", "s3:PutObject", "elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"})
                 if "s3:PutObject" in actions:
                     for resource in statement["Resource"]:
                         value = resource["!Sub"]

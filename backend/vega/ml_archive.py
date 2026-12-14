@@ -71,15 +71,14 @@ class _HmacSigner:
             raise ArchiveIntegrityError("Invalid forecast receipt signature")
 
 
-class LocalReceiptArchive(_HmacSigner):
+class LocalObjects:
     """Single trusted local directory. Atomic links give readers complete files.
 
     Keep the signing key outside the archive. Filesystem durability by itself
     cannot enforce retention against the host administrator.
     """
 
-    def __init__(self, root: Path | str, *, key_id: str, secret: bytes):
-        super().__init__(key_id=key_id, secret=secret)
+    def __init__(self, root: Path | str):
         self.root = Path(root).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         _sync_directory(self.root.parent)
@@ -129,20 +128,25 @@ class LocalReceiptArchive(_HmacSigner):
             _sync_directory(path.parent)
 
 
+class LocalReceiptArchive(LocalObjects, _HmacSigner):
+    def __init__(self, root, *, key_id, secret):
+        LocalObjects.__init__(self, root)
+        _HmacSigner.__init__(self, key_id=key_id, secret=secret)
+
+
 def _checksum(data: bytes) -> str:
     return base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
 
 
-class S3ReceiptArchive(_HmacSigner):
+class S3Objects:
     """Single-part conditional writes to an Object Lock bucket. Never use ETags as digests.
 
     Normally the bucket supplies retention. Explicit retention needs a separate
     PutObjectRetention permission, which the runtime roles do not hold.
     """
 
-    def __init__(self, bucket: str, *, key_id: str, secret: bytes, client=None,
+    def __init__(self, bucket: str, *, client=None,
                  object_lock_mode: str | None = None, retain_until: datetime | None = None):
-        super().__init__(key_id=key_id, secret=secret)
         if not bucket.strip() or "/" in bucket:
             raise ValueError("Expected an S3 bucket name")
         self.bucket = bucket
@@ -155,7 +159,9 @@ class S3ReceiptArchive(_HmacSigner):
             self._lock = dict(ObjectLockMode=object_lock_mode, ObjectLockRetainUntilDate=retain_until)
         if client is None:
             import boto3
-            client = boto3.client("s3")
+            from botocore.config import Config
+            client = boto3.client("s3", config=Config(connect_timeout=3, read_timeout=10,
+                                                      retries={"total_max_attempts": 2}))
         self.client = client
 
     def uri(self, key: str) -> str:
@@ -177,7 +183,7 @@ class S3ReceiptArchive(_HmacSigner):
                 raise FileNotFoundError(self.uri(key)) from exc
             # A prefix-restricted ListBucket grant may not apply to GetObject's
             # missing-key check. Require an explicit, successful empty listing.
-            if code == "AccessDenied" and key.startswith("receipts/"):
+            if code == "AccessDenied" and key.startswith(("receipts/", "matchnet/staging/", "exports/")):
                 page = self.client.list_objects_v2(Bucket=self.bucket, Prefix=key, MaxKeys=1)
                 if page.get("KeyCount") == 0 and page.get("IsTruncated") is False:
                     raise FileNotFoundError(self.uri(key)) from exc
@@ -203,6 +209,12 @@ class S3ReceiptArchive(_HmacSigner):
         # A 412 after an uncertain write has the same proof obligation as success.
         if self.read(key) != data:
             raise ArchiveConflictError(f"Conflicting S3 object {key}")
+
+
+class S3ReceiptArchive(S3Objects, _HmacSigner):
+    def __init__(self, bucket, *, key_id, secret, **options):
+        S3Objects.__init__(self, bucket, **options)
+        _HmacSigner.__init__(self, key_id=key_id, secret=secret)
 
 
 def put_verified(archive: ExternalReceiptArchive, key: str, data: bytes) -> bytes:

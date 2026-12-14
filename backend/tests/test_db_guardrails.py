@@ -77,6 +77,9 @@ REFERENCES = {
     "ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
     "ml_shadow.input_competition_seasons", "ml_shadow.input_seasons",
 }
+OPTA_KEYS = {"ml_shadow.input_opta_ids", "ml_shadow.input_fixtures"}
+EXPORT_VIEWS = OPTA_KEYS | {"ml_shadow.input_source_calendars", "ml_shadow.input_opta_actions", "ml_shadow.input_opta_squads",
+                           "ml_shadow.input_v4", "ml_shadow.input_rates", "ml_shadow.input_usuals"}
 LEM_FACTS = {
     "ml_shadow.shot_predictions", "ml_shadow.ingestion_exclusions", "ml_shadow.goalkeeper_match_evidence",
     "ml_shadow.goalkeeper_profiles", "ml_shadow.player_contributions", "ml_shadow.representation_snapshots",
@@ -87,11 +90,11 @@ M3 = {"ml_shadow.decision_reports", "ml_shadow.decision_dimensions", "ml_shadow.
 SCOUTING = {"ml_shadow.scouting_profiles", "ml_shadow.player_ability_candidates"}
 MARKET = "ml_shadow.player_market_context"
 READABLE = {
-    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING
+    INFERENCE: EXPORT_VIEWS | REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING
                | {"ml_shadow.current_opta_players"},
     WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING | OPTA
             | {MARKET, "ml_shadow.forecast_receipt_mirrors"},
-    COLLECTOR: OBSERVATIONS,
+    COLLECTOR: OBSERVATIONS | OPTA_KEYS,
     VERIFIER: set(),
     ADMIN: REGISTRY | EXPERIMENTS,
     EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | SETTLEMENT
@@ -795,7 +798,10 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                     AND NOT relname = ANY(%s)))""", ([t.split('.')[1] for t in OBSERVATIONS],)
         ).fetchall(), [])
         views = self.db.execute("SELECT viewname FROM pg_views WHERE schemaname = 'ml_shadow'").fetchall()
-        self.assertEqual({"ml_shadow." + name for (name,) in views}, REFERENCES | {"ml_shadow.current_opta_players"})
+        self.assertEqual(
+            {"ml_shadow." + name for (name,) in views},
+            REFERENCES | {"ml_shadow.current_opta_players"} | EXPORT_VIEWS,
+        )
         for role in READABLE:
             with self.subTest(role=role):
                 if role != "public":

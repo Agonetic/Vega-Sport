@@ -1,18 +1,14 @@
 """Register, publish and reconcile both frozen primary horizons.
 
-Run with --once for an ECS tick, or poll continuously with one verified adapter.
-Use V2_ML_{INFERENCE,WRITER,RECEIPT_VERIFIER}_DATABASE_URL, a private persistent
---ledger, V2_ML_RECEIPT_KEY_ID / V2_ML_RECEIPT_KEY_HEX and V2_ML_ARCHIVE_BUCKET.
-Model inputs are described in ml_feature_prep. forecast-v4.json is the admitted
-coefficient artifact. Each v4/<season>-<match>-<revision>-<horizon>.json holds
-dated pre-match ratings and scales. Only T60 supplies player rates and usual sums.
+The service uses the verified task-private UDS, shared EFS ledger, signed
+Object Lock archive, independently sealed daily exports and PG service logins.
+--local-subprocess explicitly selects isolated test mode. Never fall back.
 """
 
 import argparse
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
-import heapq
 import json
 import math
 import os
@@ -23,7 +19,7 @@ from uuid import UUID
 from psycopg import OperationalError
 from psycopg.rows import dict_row
 
-from . import forecast, ml_archive, ml_feature_prep as prep, ml_ledger, ml_matchnet_inputs as schema
+from . import forecast, ml_archive, ml_exporter, ml_feature_prep as prep, ml_ledger, ml_matchnet_inputs as schema
 from . import ml_matchnet_v51 as matchnet, ml_observations, ml_registry, ml_runtime
 
 SYSTEMS = ml_ledger.FORECAST_SYSTEMS
@@ -33,23 +29,29 @@ EXCLUSIONS = ml_ledger.SCHEDULE_EXCLUSIONS
 # Walk the indexed kickoff range. A later date-only, withdrawn or cancelled
 # revision must hide an earlier exact one, even when outside the frozen range.
 DISCOVER = """
+    WITH page AS MATERIALIZED (
+        SELECT season_id,match_id,schedule_revision,scheduled_kickoff_at,schedule_hash,
+               competition_season_id,kickoff_precision,status,observed_at,received_at,db_recorded_at
+        FROM ml_shadow.fixture_schedule_revisions
+        WHERE scheduled_kickoff_at >= %(first)s AND scheduled_kickoff_at < %(last)s
+          AND (scheduled_kickoff_at,season_id,match_id)>(%(ko)s,%(sid)s,%(mid)s)
+        ORDER BY scheduled_kickoff_at,season_id,match_id,schedule_revision DESC LIMIT %(limit)s
+    )
     SELECT s.season_id,s.match_id,s.schedule_revision,s.scheduled_kickoff_at,s.schedule_hash,
-           c.id AS competition_id,c.gender,c.is_international
-    FROM ml_shadow.fixture_schedule_revisions s
-    JOIN ml_shadow.input_competition_seasons cs ON cs.id=s.competition_season_id AND cs.season_id=s.season_id
-    JOIN ml_shadow.input_competitions c ON c.id=cs.competition_id
-    WHERE s.scheduled_kickoff_at >= %(first)s AND s.scheduled_kickoff_at < %(last)s
-      AND s.kickoff_precision='exact' AND s.status='not_started' AND c.id=ANY(%(competitions)s::integer[])
-      AND greatest(s.observed_at,s.received_at,s.db_recorded_at)<=%(now)s
-      AND (s.scheduled_kickoff_at,s.season_id,s.match_id)>(%(ko)s,%(sid)s,%(mid)s)
-      AND NOT EXISTS (SELECT FROM ml_shadow.fixture_schedule_revisions next
-                      WHERE next.season_id=s.season_id AND next.match_id=s.match_id
-                        AND next.schedule_revision>s.schedule_revision AND next.db_recorded_at<=%(now)s)
-      AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunities o WHERE o.experiment_id=%(exp)s
-                      AND o.season_id=s.season_id AND o.match_id=s.match_id
-                      AND o.schedule_revision=s.schedule_revision AND o.opportunity_kind='primary'
-                      OFFSET 1)
-    ORDER BY s.scheduled_kickoff_at,s.season_id,s.match_id LIMIT %(limit)s
+           c.id AS competition_id,c.gender,c.is_international,
+           s.kickoff_precision='exact' AND s.status='not_started' AND c.id=ANY(%(competitions)s::integer[])
+           AND greatest(s.observed_at,s.received_at,s.db_recorded_at)<=%(now)s
+           AND NOT EXISTS (SELECT FROM ml_shadow.fixture_schedule_revisions next
+                           WHERE next.season_id=s.season_id AND next.match_id=s.match_id
+                             AND next.schedule_revision>s.schedule_revision AND next.db_recorded_at<=%(now)s)
+           AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunities o WHERE o.experiment_id=%(exp)s
+                           AND o.season_id=s.season_id AND o.match_id=s.match_id
+                           AND o.schedule_revision=s.schedule_revision AND o.opportunity_kind='primary'
+                           OFFSET 1) AS pending
+    FROM page s
+    LEFT JOIN ml_shadow.input_competition_seasons cs ON cs.id=s.competition_season_id AND cs.season_id=s.season_id
+    LEFT JOIN ml_shadow.input_competitions c ON c.id=cs.competition_id
+    ORDER BY s.scheduled_kickoff_at,s.season_id,s.match_id
 """
 
 _PAGE = """
@@ -59,19 +61,30 @@ _PAGE = """
 """
 _ORDER = " ORDER BY o.target_issue_at,o.opportunity_id LIMIT %(limit)s"
 DUE = _PAGE + """
-    AND o.target_issue_at<=%(until)s
+    AND o.target_issue_at >= %(now)s AND o.target_issue_at<=%(until)s
     AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
                     WHERE ev.opportunity_id=o.opportunity_id AND ev.system_id IS NULL
                       AND ev.event_type NOT IN ('registered','late_confirmed_xi_received'))
+    AND (SELECT count(*) FROM ml_shadow.forecast_issues i
+         WHERE i.opportunity_id=o.opportunity_id) < 2
 """ + _ORDER
-CHANGED = _PAGE + """
-    AND EXISTS (SELECT FROM ml_shadow.fixture_schedule_revisions s
+# Limit the indexed base page *before* probing the append-only event tables.
+# A page containing only closed opportunities still advances the cursor.
+BACKLOG = "WITH page AS MATERIALIZED (" + _PAGE + " AND o.target_issue_at < %(now)s " + _ORDER + """)
+    SELECT o.*, NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
+                    WHERE ev.opportunity_id=o.opportunity_id AND ev.system_id IS NULL
+                      AND ev.event_type NOT IN ('registered','late_confirmed_xi_received')) AS pending
+    FROM page o ORDER BY o.target_issue_at,o.opportunity_id
+"""
+CHANGED = "WITH page AS MATERIALIZED (" + _PAGE + _ORDER + """)
+    SELECT o.*, EXISTS (SELECT FROM ml_shadow.fixture_schedule_revisions s
                 WHERE s.season_id=o.season_id AND s.match_id=o.match_id
                   AND s.schedule_revision>o.schedule_revision AND s.db_recorded_at<=%(now)s
                   AND s.status IN ('not_started','postponed','canceled','cancelled'))
     AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
-                    WHERE ev.opportunity_id=o.opportunity_id AND ev.event_type=ANY(%(exclude)s))
-""" + _ORDER
+                    WHERE ev.opportunity_id=o.opportunity_id AND ev.event_type=ANY(%(exclude)s)) AS pending
+    FROM page o ORDER BY o.target_issue_at,o.opportunity_id
+"""
 
 STATUS = """
     SELECT s.system_id, i.issue_id, i.latest_available_at, i.issued_at, m.mirrored_at,
@@ -87,8 +100,11 @@ STATUS = """
           AND event_type NOT IN ('registered','late_confirmed_xi_received')
         ORDER BY CASE event_type WHEN 'missed' THEN 1 WHEN 'closed' THEN 2 ELSE 0 END, event_id DESC LIMIT 1
     ) ev ON true
-    LEFT JOIN ml_shadow.forecast_issues j ON j.record_sha256=ev.evidence_sha256 AND j.system_id=s.system_id
-      AND ev.reason_code='MISSING_CONFIRMED_XI' AND j.horizon='J2' AND j.is_canonical_primary
+    LEFT JOIN LATERAL (
+        SELECT issue_id FROM ml_shadow.forecast_issues
+        WHERE ev.reason_code='MISSING_CONFIRMED_XI' AND record_sha256=ev.evidence_sha256
+          AND system_id=s.system_id AND horizon='J2' AND is_canonical_primary LIMIT 1
+    ) j ON true
 """
 
 def _now(conn):
@@ -100,28 +116,21 @@ def _rows(conn, query, params):
         return cur.execute(query, params).fetchall()
 
 
-def _pages(conn, sql, args, horizons=schema.LAG):
-    for h in horizons:
-        params = dict(args, h=h, target="-infinity", oid=UUID(int=0))
-        while True:
-            page = _rows(conn, sql, params)
-            if not page:
-                break
-            yield page
-            params.update(target=page[-1]["target_issue_at"], oid=page[-1]["opportunity_id"])
-            if len(page) < args["limit"]:
-                break
-
-
-def _due(writer, params):
-    # Keep one page per horizon in memory so J2 backlog cannot take priority
-    # over a T60 window with an earlier closing time.
-    def horizon_rows(horizon):
-        for page in _pages(writer, DUE, params, (horizon,)):
-            yield from page
-
-    return heapq.merge(*(horizon_rows(h) for h in schema.LAG),
-                       key=lambda o: (o["target_issue_at"], o["opportunity_id"]))
+def _batch(writer, query, params, cursors, budget):
+    # At most two indexed pages. Keep one connection per service, one native
+    # issue in flight. A saturated horizon must not starve the other one.
+    rows = []
+    for h in schema.LAG:
+        key = (params["exp"], query, h)
+        start = cursors.get(key, ("-infinity", UUID(int=0)))
+        page = _rows(writer, query, dict(params, h=h, limit=budget, target=start[0], oid=start[1]))
+        if len(page) < budget:
+            cursors.pop(key, None)
+        elif page:
+            cursors[key] = (page[-1]["target_issue_at"], page[-1]["opportunity_id"])
+        rows.extend(r for r in page if r.get("pending", True))
+    rows.sort(key=lambda r: (r["target_issue_at"],r["opportunity_id"]))
+    return rows
 
 
 @contextmanager
@@ -138,13 +147,22 @@ def _lease(conn, exp, row):
             conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s,239))", (key,))
 
 
-def _register(writer, exp, mapping, args):
+def _register(writer, exp, mapping, args, cursors, budget, *, lane="discover"):
     count = 0
     params = dict(args, first=exp["first_eligible_kickoff"], last=exp["last_eligible_kickoff_exclusive"],
                   competitions=list(map(int, mapping)), ko="-infinity", sid=0, mid=0)
-    while page := _rows(writer, DISCOVER, params):
+    key = args["exp"], lane
+    if key in cursors:
+        params.update(cursors[key])
+    remaining = budget
+    while remaining > 0:
+        params["limit"] = min(args["limit"], remaining)
+        page = _rows(writer, DISCOVER, params)
+        remaining -= len(page)
         for row in page:
             params.update(ko=row["scheduled_kickoff_at"], sid=row["season_id"], mid=row["match_id"])
+            if not row["pending"]:
+                continue
             universe = mapping[str(row["competition_id"])]["universe"]
             if universe != prep.universe_name(row):
                 raise ValueError("Frozen universe disagrees with competition references")
@@ -180,14 +198,19 @@ def _register(writer, exp, mapping, args):
                                     writer, opportunity_id=prior[0], event_type="replaced_by",
                                     replacement_opportunity_id=result["opportunity_id"], reason_code="NEW_REVISION",
                                     evidence_sha256=row["schedule_hash"])
-        if len(page) < args["limit"]:
+        if len(page) < params["limit"]:
+            cursors.pop(key, None)
             break
+        cursors[key] = {k:params[k] for k in ("ko","sid","mid")}
     return count
 
 
 def _v4(prepared, sources):
     """Use only the admitted coefficients and the matching pre-match state."""
     scope, data = prepared.scope, prepared.payload
+    if prepared.incumbent:
+        return prepared.incumbent["terms"], prepared.incumbent["state"]
+    sources = prepared.sources
     try:
         model = sources.read("forecast-v4")
         schema.closed(model, {"home", "away", "rho", "elo_per_unit"})
@@ -214,7 +237,9 @@ def _v4(prepared, sources):
                 terms[f"lineup_{side}_delta_elo"] = forecast.prematch_lineup_shift(
                     players, state[side + "_usual_sum"], {p: rates[str(p)] for p in players},
                     model["elo_per_unit"], confirmed=True)
-        return dict(model=model, neutral=data["fixture"]["is_neutral"], **terms), state
+        terms = dict(model=model, neutral=data["fixture"]["is_neutral"], **terms)
+        prepared.incumbent.update(terms=terms,state=state)
+        return terms, state
     except (ValueError, KeyError, TypeError, OSError) as exc:
         raise prep.Unavailable("INVALID_INCUMBENT_INPUT", str(exc)) from exc
 
@@ -262,6 +287,9 @@ def _attempt(writer, opp, system, started, issue=None, error=None):
 
 
 def _error(health, opp, system, reason):
+    health["error_count"] += 1
+    if len(health["errors"]) >= 16:
+        return
     health["errors"].append(dict(opportunity_id=str(opp["opportunity_id"]), system=system, reason=reason))
 
 
@@ -372,7 +400,8 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
         _close(writer, opp, reasons, health)
         return
     try:
-        prepared = prep.prepare(inference, opp["opportunity_id"], sources=sources, cutoff=cutoff)
+        prepared, hit = prep.ready(inference, opp["opportunity_id"], sources=sources, cutoff=cutoff)
+        health["cache_hits"] += int(hit)
         cutoff = schema.timestamp(prepared.payload["latest"])
     except prep.Unavailable as exc:
         for system in pending:
@@ -390,7 +419,7 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
                 if not early:
                     _attempt(writer, opp, INCUMBENT, now, error=exc.reason)
                     _error(health, opp, INCUMBENT, exc.reason)
-        health["prepared"] += 1
+        health["prepared"] += int(not hit)
         if early:
             return
         data = prepared.payload
@@ -448,18 +477,30 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
 
 # Limit narrow opportunity keys before joining the two arms. No binary grids
 # or feature blobs enter the monitoring path.
-HEALTH = "WITH page AS MATERIALIZED (" + _PAGE + " AND o.window_open_at<=%(now)s " + _ORDER + """)
-    SELECT p.opportunity_id,p.horizon,p.match_id,p.season_id,p.target_issue_at,r.*
-    FROM page p CROSS JOIN LATERAL (
+HEALTH_LIMIT = 128
+HEALTH = """
+    WITH page AS MATERIALIZED (
+        SELECT opportunity_id,horizon,match_id,season_id,target_issue_at
+        FROM ml_shadow.forecast_opportunities
+        WHERE experiment_id=%(exp)s AND horizon=%(h)s AND opportunity_kind='primary'
+          AND target_issue_at<=%(upper)s AND window_open_at<=%(now)s
+        ORDER BY target_issue_at DESC,opportunity_id DESC LIMIT %(limit)s
+    )
+    SELECT p.*,r.* FROM page p CROSS JOIN LATERAL (
 """ + STATUS.replace("%(oid)s", "p.opportunity_id") + """
-    ) r ORDER BY p.target_issue_at,p.opportunity_id
+    ) r ORDER BY p.target_issue_at DESC,p.opportunity_id DESC,r.system_id
 """
 
 
 def _monitor(writer, params, health):
     systems = {s: dict(due=0, issued=0, confirmed_xi_t60=0, operational_fallback=0,
                        missed_by_reason=Counter(), elapsed=0) for s in SYSTEMS}
-    for page in _pages(writer, HEALTH, dict(params, systems=list(SYSTEMS))):
+    health["monitor"] = dict(limit_per_horizon=HEALTH_LIMIT, truncated=False)
+    for h in schema.LAG:
+        page = _rows(writer, HEALTH, dict(params, systems=list(SYSTEMS), h=h, limit=HEALTH_LIMIT+1))
+        if len(page) > HEALTH_LIMIT * len(SYSTEMS):
+            health["monitor"]["truncated"] = True
+            page = page[:HEALTH_LIMIT * len(SYSTEMS)]
         for row in page:
             if row["event_type"] in EXCLUSIONS:
                 continue
@@ -476,6 +517,8 @@ def _monitor(writer, params, health):
                 stats["missed_by_reason"][row["reason_code"]] += 1
                 if row["fallback_id"]:
                     stats["operational_fallback"] += 1
+                    if len(health["fallbacks"]) >= 8:
+                        continue
                     health["fallbacks"].append(dict(system=row["system_id"], issue_id=str(row["fallback_id"]),
                                                     opportunity_id=str(row["opportunity_id"])))
             else:
@@ -488,19 +531,21 @@ def _monitor(writer, params, health):
 
 
 def run_once(inference, writer, verifier, *, experiment_id, sources, adapter, archive, ledger,
-             batch_size=64, prepare_ahead=timedelta(minutes=2)):
+             batch_size=64, prepare_ahead=timedelta(minutes=2), max_fixtures=32):
     for conn, role in ((inference, "inference"), (writer, "writer"), (verifier, "receipt_verifier")):
         ml_runtime.require_service(conn, role)
-    if not 1 <= batch_size <= 256:
-        raise ValueError("Expected batch_size in 1..256")
+    if not 1 <= max_fixtures <= 64 or not 1 <= batch_size <= 256:
+        raise ValueError("Expected batch_size in 1..256 and max_fixtures in 1..64")
     eid = ml_registry.parse_uuid(experiment_id)
     exp, = _rows(writer, "SELECT * FROM ml_shadow.forecast_experiments WHERE experiment_id=%s", (eid,))
     if (exp["challenger_system_id"], exp["incumbent_system_id"]) != SYSTEMS:
         raise ValueError("Unexpected frozen experiment systems")
+    if hasattr(sources, "bind"):
+        sources.bind(inference, exp["eligible_universe_sha256"])
     mapping = sources.universe(exp["eligible_universe_sha256"])
     now = _now(writer)
     params = dict(exp=eid, now=now, limit=batch_size, exclude=list(EXCLUSIONS))
-    health = dict(registered=0, prepared=0, published=0, reconciled=0, closed=0, errors=[],
+    health = dict(registered=0, prepared=0, cache_hits=0, error_count=0, published=0, reconciled=0, closed=0, errors=[],
                   mirror_pending=0, max_mirror_lag_seconds=0., fallbacks=[], experiment_id=str(eid))
 
     def visit(opportunities, *, changed):
@@ -515,11 +560,25 @@ def run_once(inference, writer, verifier, *, experiment_id, sources, adapter, ar
                 else:
                     _process(inference, writer, verifier, opp, sources, archive, adapter, ledger, health)
 
-    visit((opp for page in _pages(writer, CHANGED, params) for opp in page), changed=True)
-    health["registered"] = _register(writer, exp, mapping, params)
-    params["until"] = _now(writer) + exp["issuance_tolerance"] + prepare_ahead
-    visit(_due(writer, params), changed=False)
-    _monitor(writer, dict(params, now=_now(writer)), health)
+    cursors = sources.cache.cursors
+    visit(_batch(writer, CHANGED, params, cursors, max_fixtures), changed=True)
+    health["registered"] = _register(writer, exp, mapping, params, cursors, max_fixtures)
+    # While the historical cursor is saturated, independently visit the
+    # imminent kickoff ranges. A long backfill cannot delay a new deadline.
+    if (eid, "discover") in cursors:
+        for h, delta in (("T60", timedelta(hours=1)), ("J2", timedelta(hours=48))):
+            start = now + delta
+            end = start + exp["issuance_tolerance"] + prepare_ahead
+            urgent = dict(exp, first_eligible_kickoff=max(exp["first_eligible_kickoff"], start),
+                          last_eligible_kickoff_exclusive=min(exp["last_eligible_kickoff_exclusive"], end))
+            health["registered"] += _register(writer, urgent, mapping, params, cursors, max_fixtures, lane=h)
+    params["now"] = _now(writer)
+    params["until"] = params["now"] + exp["issuance_tolerance"] + prepare_ahead
+    live = _batch(writer, DUE, params, cursors, max_fixtures)
+    visit(live, changed=False)
+    visit(_batch(writer, BACKLOG, params, cursors, max_fixtures), changed=False)
+    now = _now(writer)
+    _monitor(writer, dict(params, now=now, upper=now+exp["issuance_tolerance"]), health)
     return health
 
 
@@ -534,10 +593,13 @@ def main(argv=None):
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--experiment-id", type=UUID)
     parser.add_argument("--sources", type=Path)
-    parser.add_argument("--ledger", type=Path)
+    parser.add_argument("--ledger", type=Path, default=Path("/ledger"))
+    parser.add_argument("--socket", type=Path, default=Path("/work/matchnet.sock"))
+    parser.add_argument("--local-subprocess", action="store_true")
+    parser.add_argument("--max-fixtures", type=int, default=32)
     parser.add_argument("--archive-dir", type=Path, help="Local archive for isolated runs")
-    parser.add_argument("--bundle", type=Path, default=os.getenv("VEGA_MATCHNET_BUNDLE_ROOT"))
-    parser.add_argument("--python", default=os.getenv("VEGA_MATCHNET_V51_PYTHON"))
+    parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--python")
     parser.add_argument("--poll-seconds", type=float, default=5)
     parser.add_argument("--digest-date", type=date.fromisoformat, help="Evaluator-only daily export and verification")
     args = parser.parse_args(argv)
@@ -546,10 +608,20 @@ def main(argv=None):
             proof = export_daily_digest(conn, ml_runtime.archive(args.archive_dir, evaluator=True), args.digest_date)
             print(json.dumps(proof))
         return
-    if not all((args.experiment_id, args.sources, args.ledger, args.bundle)) or not 1 <= args.poll_seconds <= 30:
-        parser.error("Supply --experiment-id, --sources, --ledger, --bundle and a 1..30 second polling interval")
-    adapter = matchnet.MatchNetSubprocessAdapter(matchnet.verify_matchnet_bundle(
-        args.bundle, python_executable=args.python))
+    if not args.experiment_id or not 1 <= args.poll_seconds <= 30:
+        parser.error("Supply --experiment-id and a 1..30 second polling interval")
+    if args.local_subprocess:
+        if not (args.bundle and args.sources and args.archive_dir):
+            parser.error("Local mode requires --bundle, --sources and --archive-dir")
+        adapter = matchnet.MatchNetSubprocessAdapter(matchnet.verify_matchnet_bundle(
+            args.bundle, python_executable=args.python))
+        sources = prep.Sources(args.sources)
+    else:
+        if args.python or args.bundle or args.sources or args.archive_dir:
+            parser.error("Local runtime and file options require --local-subprocess")
+        adapter = ml_runtime.SocketAdapter(args.socket, secret=bytes.fromhex(os.environ["V2_ML_SOCKET_KEY_HEX"]))
+        store = ml_archive.S3Objects(os.environ["V2_ML_ARCHIVE_BUCKET"])
+        sources = ml_exporter.LiveSources(store,args.experiment_id,ml_exporter.load_config(store))
     archive = ml_runtime.archive(args.archive_dir)
     delay = args.poll_seconds
     while True:
@@ -557,7 +629,7 @@ def main(argv=None):
             with (ml_runtime.connect("inference") as inference, ml_runtime.connect("writer") as writer,
                   ml_runtime.connect("receipt_verifier") as verifier):
                 summary = run_once(inference, writer, verifier, experiment_id=args.experiment_id,
-                                   sources=prep.Sources(args.sources), adapter=adapter, archive=archive,
+                                   sources=sources, adapter=adapter, archive=archive, max_fixtures=args.max_fixtures,
                                    ledger=args.ledger / str(args.experiment_id))
             delay = args.poll_seconds
         except OperationalError:

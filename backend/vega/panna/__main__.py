@@ -166,7 +166,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--mode",
         choices=(
-            "sync", "backfill", "identity", "dry-run", "status", "review", "resolve-reviews",
+            "opta-f9", "sync", "backfill", "identity", "dry-run", "status", "review", "resolve-reviews",
             "resolve-item", "entity-alias", "unhijack-team", "repair-match-pairs", "rotate-team-key",
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
@@ -233,6 +233,16 @@ def main(argv=None) -> int:
     parser.add_argument("--allow-loser-forecasts", action="store_true", help="Transfer/deduplicate retained loser forecast logs before merging in --mode repair-match-pairs or --mode rotate-team-key")
     parser.add_argument("--keep-canon-key", action="store_true", help="Keep --canon-id's current provider key instead of promoting --dup-id's key in --mode rotate-team-key")
     args = parser.parse_args(argv)
+
+    if args.mode == "opta-f9":
+        # Pipe the dedicated publisher's complete JSON response on stdin.
+        # Neither the ordinary collector URL nor its fallback is allowed here.
+        from .. import ml_runtime
+        from .ingest import collect_opta_f9
+        with ml_runtime.connect("observation_collector") as conn:
+            ml_runtime.require_service(conn, "observation_collector")
+            print(json.dumps(collect_opta_f9(conn, sys.stdin.buffer)))
+        return 0
 
     if args.latest and args.mode != "reep-audit":
         print("--latest is permitted ONLY with read-only --mode reep-audit (PN-60)", file=sys.stderr, flush=True)

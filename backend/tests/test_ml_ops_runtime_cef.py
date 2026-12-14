@@ -74,7 +74,7 @@ class MeasuredCursor(psycopg.Cursor):
 
 
 @required(DSN, "requires VEGA_V2_AGG_TEST_DSN")
-class Runtime(CliFixture, ReleaseFixture):
+class RuntimeFixture(CliFixture, ReleaseFixture):
     @classmethod
     def setUpClass(cls):
         if not is_disposable_local_dsn(DSN, exact=("vega_v2_agg_test",)):
@@ -229,6 +229,8 @@ class Runtime(CliFixture, ReleaseFixture):
             dest.mkdir(exist_ok=True, parents=True)
             (dest / "plans.json").write_text(json.dumps(plans, indent=2))
 
+
+class Runtime(RuntimeFixture):
     def test_feature_evidence_and_login_boundaries(self):
         mid = 8111
         ko = self.start + timedelta(hours=49)
