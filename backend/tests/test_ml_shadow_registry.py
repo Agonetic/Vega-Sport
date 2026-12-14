@@ -299,7 +299,10 @@ class MlShadowRegistryPgTest(ReleaseFixture):
                                      IS DISTINCT FROM (proname IN ('register_release','record_gate_result',
                                                                    'transition_release','register_forecast_experiment'))
                      OR proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
-                     OR has_function_privilege('vega_ml_writer',oid,'EXECUTE') IS DISTINCT FROM (proname='admit_forecast_issue')
+                     OR has_function_privilege('vega_ml_writer',oid,'EXECUTE') IS DISTINCT FROM
+                        (oid='ml_shadow.admit_forecast_issue(ml_shadow.forecast_issues)'::regprocedure)
+                     OR has_function_privilege('vega_ml_receipt_verifier',oid,'EXECUTE') IS DISTINCT FROM
+                        (oid='ml_shadow.admit_forecast_issue(bytea)'::regprocedure)
                      OR has_function_privilege('vega_ml_observation_collector',oid,'EXECUTE')
                      OR has_function_privilege('vega_ml_inference',oid,'EXECUTE')
                      OR has_function_privilege('vega_ml_evaluator',oid,'EXECUTE'))))""").fetchall(), [])

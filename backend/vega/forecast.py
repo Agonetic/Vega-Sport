@@ -347,18 +347,21 @@ def match_terms(elo_model, ad_model, league_id, home_id, away_id, elo_home, elo_
     return ad_model["rho"], lh / lh_e, la / la_e
 
 
+def forecast_grid_with(model, terms, elo_home, elo_away, neutral=False):
+    """Return the published rates and native grid at the adjusted strengths."""
+    rho, home, away = terms if terms is not None else (model["rho"], 1.0, 1.0)
+    lh, la = rates(model, elo_home, elo_away, neutral)
+    if home != 1.0 or away != 1.0:
+        lh, la = max(0.05, min(6.0, lh * home)), max(0.05, min(6.0, la * away))
+    return lh, la, score_grid(lh, la, rho)
+
+
 def forecast_with(model, terms, elo_home, elo_away, neutral=False):
     """forecast() with a match's terms (match_terms, or None for the Elo alone): the Elo's expected goals at the
     strengths given, a form's or a line-up's shift in them, times the scales, and the grid drawn with the terms' rho.
     Scales that are not 1 keep the hybrid's bounds on the expected goals; the Elo alone has none, as forecast().
     On neutral ground the two sides share one slope, so listing them the other way round changes nothing."""
-    if terms is None:
-        return forecast(model, elo_home, elo_away, neutral)
-    rho, home, away = terms
-    lh, la = rates(model, elo_home, elo_away, neutral)
-    if home != 1.0 or away != 1.0:
-        lh, la = max(0.05, min(6.0, lh * home)), max(0.05, min(6.0, la * away))
-    grid = score_grid(lh, la, rho)
+    lh, la, grid = forecast_grid_with(model, terms, elo_home, elo_away, neutral)
     win, draw, loss = outcome(grid)
     return {"home": win, "draw": draw, "away": loss, "home_goals": lh, "away_goals": la, "score": likely_score(grid)}
 

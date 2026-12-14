@@ -12,6 +12,8 @@ PR 503 failure modes:
   columns need no sequence privileges. Only the two observation tables may be appended.
 * A writer may append operational evidence but cannot insert issues or edit experiments.
   Keep the two controlled entry points distinct, including for inherited service logins.
+* The receipt verifier must only mirror authenticated archive bytes. Check that it
+  has neither the composite admission overload nor access to signing keys or odds.
 """
 
 from __future__ import annotations
@@ -43,7 +45,8 @@ WRITER = "vega_ml_writer"
 ADMIN = "vega_ml_release_admin"
 EVALUATOR = "vega_ml_evaluator"
 COLLECTOR = "vega_ml_observation_collector"
-ZERO_ODDS_ROLES = (INFERENCE, WRITER, ADMIN, COLLECTOR)
+VERIFIER = "vega_ml_receipt_verifier"
+ZERO_ODDS_ROLES = (INFERENCE, WRITER, ADMIN, COLLECTOR, VERIFIER)
 ODDS = "core.match_odds"
 FOOTBALLDATA = "core.footballdata_matches"
 REGISTRY = {
@@ -69,6 +72,7 @@ READABLE = {
     INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
     WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
     COLLECTOR: OBSERVATIONS,
+    VERIFIER: set(),
     ADMIN: REGISTRY | EXPERIMENTS,
     EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | SETTLEMENT | {"core.matches", ODDS, FOOTBALLDATA},
     "vega_read": set(),
@@ -566,11 +570,14 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                       has_schema_privilege(%s, 'ml_shadow', 'USAGE'),
                       has_schema_privilege(%s, 'ml_shadow', 'CREATE')""", (role,) * 3
         ).fetchone(), (group == EVALUATOR, ml, False), role)
-        expected = {"release_evidence", "release_permitted"} if ml and group != COLLECTOR else set()
+        expected = {"release_evidence", "release_permitted"} if ml and group not in (COLLECTOR, VERIFIER) else set()
         if group == ADMIN:
             expected |= {"register_release", "record_gate_result", "transition_release", "register_forecast_experiment"}
-        if group == WRITER:
+        if group in (WRITER, VERIFIER):
             expected.add("admit_forecast_issue")
+            for arg, authorized in (("bytea", VERIFIER), ("ml_shadow.forecast_issues", WRITER)):
+                self.assertEqual(self.db.execute("SELECT has_function_privilege(%s,%s,'EXECUTE')",
+                    (role, f"ml_shadow.admit_forecast_issue({arg})")).fetchone(), (group == authorized,))
         functions = self.db.execute(
             """SELECT proname FROM pg_proc WHERE pronamespace = 'ml_shadow'::regnamespace
                AND has_function_privilege(%s, oid, 'EXECUTE')""", (role,)
