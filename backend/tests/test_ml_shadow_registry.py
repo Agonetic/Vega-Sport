@@ -300,7 +300,10 @@ class MlShadowRegistryPgTest(ReleaseFixture):
                                                                    'transition_release','register_forecast_experiment'))
                      OR proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
                      OR has_function_privilege('vega_ml_writer',oid,'EXECUTE') IS DISTINCT FROM
-                        (oid='ml_shadow.admit_forecast_issue(ml_shadow.forecast_issues)'::regprocedure)
+                        (oid IN ('ml_shadow.admit_forecast_issue(ml_shadow.forecast_issues)'::regprocedure,
+                                 'ml_shadow.begin_lem_import(uuid,text,text,bytea,bytea,bigint)'::regprocedure,
+                                 'ml_shadow.account_lem_batch()'::regprocedure,
+                                 'ml_shadow.finish_lem_import(uuid,boolean,bytea,bytea,bigint,bigint,bigint,bigint)'::regprocedure))
                      OR has_function_privilege('vega_ml_receipt_verifier',oid,'EXECUTE') IS DISTINCT FROM
                         (oid='ml_shadow.admit_forecast_issue(bytea)'::regprocedure)
                      OR has_function_privilege('vega_ml_observation_collector',oid,'EXECUTE')

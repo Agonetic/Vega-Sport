@@ -68,13 +68,19 @@ REFERENCES = {
     "ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
     "ml_shadow.input_competition_seasons", "ml_shadow.input_seasons",
 }
+LEM_FACTS = {
+    "ml_shadow.shot_predictions", "ml_shadow.ingestion_exclusions", "ml_shadow.goalkeeper_match_evidence",
+    "ml_shadow.goalkeeper_profiles", "ml_shadow.player_contributions", "ml_shadow.representation_snapshots",
+    "ml_shadow.representation_contributions", "ml_shadow.similarity_neighbors", "ml_shadow.live_probability_checkpoints",
+}
+LEM = LEM_FACTS | {"ml_shadow.lem_import_runs"}
 READABLE = {
-    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
-    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
+    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM,
     COLLECTOR: OBSERVATIONS,
     VERIFIER: set(),
     ADMIN: REGISTRY | EXPERIMENTS,
-    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | SETTLEMENT | {"core.matches", ODDS, FOOTBALLDATA},
+    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | SETTLEMENT | {"core.matches", ODDS, FOOTBALLDATA},
     "vega_read": set(),
     "public": set(),
 }
@@ -573,6 +579,8 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         expected = {"release_evidence", "release_permitted"} if ml and group not in (COLLECTOR, VERIFIER) else set()
         if group == ADMIN:
             expected |= {"register_release", "record_gate_result", "transition_release", "register_forecast_experiment"}
+        if group == WRITER:
+            expected |= {"begin_lem_import", "finish_lem_import", "account_lem_batch"}
         if group in (WRITER, VERIFIER):
             expected.add("admit_forecast_issue")
             for arg, authorized in (("bytea", VERIFIER), ("ml_shadow.forecast_issues", WRITER)):
@@ -591,7 +599,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
             (role,) * 3,
         ).fetchall()
-        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS, COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
+        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS | LEM_FACTS, COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
         self.assertEqual({name for name, insert, _ in writes if insert}, inserts.get(group, set()), role)
         self.assertEqual([name for name, _, other in writes if other], [], role)
         # Use pg_sequence as the source of OIDs. A relkind predicate can run after the privilege function.
