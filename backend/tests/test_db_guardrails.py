@@ -14,6 +14,8 @@ PR 503 failure modes:
   Keep the two controlled entry points distinct, including for inherited service logins.
 * The receipt verifier must only mirror authenticated archive bytes. Check that it
   has neither the composite admission overload nor access to signing keys or odds.
+* Scouting evidence can be read by inference. Observed market context must never
+  reach inference, including through column grants or inherited service roles.
 """
 
 from __future__ import annotations
@@ -68,13 +70,23 @@ REFERENCES = {
     "ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
     "ml_shadow.input_competition_seasons", "ml_shadow.input_seasons",
 }
+LEM_FACTS = {
+    "ml_shadow.shot_predictions", "ml_shadow.ingestion_exclusions", "ml_shadow.goalkeeper_match_evidence",
+    "ml_shadow.goalkeeper_profiles", "ml_shadow.player_contributions", "ml_shadow.representation_snapshots",
+    "ml_shadow.representation_contributions", "ml_shadow.similarity_neighbors", "ml_shadow.live_probability_checkpoints",
+}
+LEM = LEM_FACTS | {"ml_shadow.lem_import_runs"}
+M3 = {"ml_shadow.decision_reports", "ml_shadow.decision_dimensions", "ml_shadow.repertoire_profiles"}
+SCOUTING = {"ml_shadow.scouting_profiles", "ml_shadow.player_ability_candidates"}
+MARKET = "ml_shadow.player_market_context"
 READABLE = {
-    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
-    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
+    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING | {MARKET},
     COLLECTOR: OBSERVATIONS,
     VERIFIER: set(),
     ADMIN: REGISTRY | EXPERIMENTS,
-    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | SETTLEMENT | {"core.matches", ODDS, FOOTBALLDATA},
+    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | SETTLEMENT
+               | SCOUTING | {MARKET, "core.matches", ODDS, FOOTBALLDATA},
     "vega_read": set(),
     "public": set(),
 }
@@ -563,6 +575,10 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         return {name for (name,) in rows}
 
     def _assert_effective_privileges(self, role, group):
+        if group == INFERENCE:
+            self.assertFalse(self.db.execute(
+                "SELECT has_any_column_privilege(%s, %s, 'SELECT')", (role, MARKET)
+            ).fetchone()[0], f"{role} can read market context")
         self.assertEqual(self._readable(role), READABLE[group], role)
         ml = group not in ("vega_read", "public")
         self.assertEqual(self.db.execute(
@@ -573,6 +589,10 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         expected = {"release_evidence", "release_permitted"} if ml and group not in (COLLECTOR, VERIFIER) else set()
         if group == ADMIN:
             expected |= {"register_release", "record_gate_result", "transition_release", "register_forecast_experiment"}
+        if group == WRITER:
+            expected |= {"begin_lem_import", "finish_lem_import", "account_lem_batch",
+                         "m3_numbers", "m3_dimension", "m3_document",
+                         "scouting_dimensions_valid", "score_weights_valid"}
         if group in (WRITER, VERIFIER):
             expected.add("admit_forecast_issue")
             for arg, authorized in (("bytea", VERIFIER), ("ml_shadow.forecast_issues", WRITER)):
@@ -591,7 +611,8 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
             (role,) * 3,
         ).fetchall()
-        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS, COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
+        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS | LEM_FACTS | M3 | SCOUTING | {MARKET},
+                   COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
         self.assertEqual({name for name, insert, _ in writes if insert}, inserts.get(group, set()), role)
         self.assertEqual([name for name, _, other in writes if other], [], role)
         # Use pg_sequence as the source of OIDs. A relkind predicate can run after the privilege function.
@@ -669,7 +690,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                             "SELECT session_user, current_user, pg_has_role(current_user, %s, 'USAGE')", (group,)
                         ).fetchone(), (login, login, True))
                         self._assert_effective_privileges(login, group)
-                        for relation in sorted(READABLE[EVALUATOR]):
+                        for relation in sorted(READABLE[EVALUATOR] | M3):
                             query = f"SELECT * FROM {relation} LIMIT 0"
                             if relation in READABLE[group]:
                                 service.execute(query)
