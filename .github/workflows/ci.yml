@@ -131,6 +131,9 @@ jobs:
             backend/api/package-lock.json
             backend/account/package-lock.json
       - run: pip install -r backend/requirements.txt
+      - name: Parse CloudFormation resources in Python tests
+        if: startsWith(matrix.part, 'python-')
+        run: pip install PyYAML==6.0.3
       # PannaData's loader (backend/panna) runs outside AWS with pyarrow; only install on panna-* shards.
       - name: PannaData dependencies
         if: startsWith(matrix.part, 'panna-')
@@ -327,7 +330,7 @@ jobs:
       - name: Python static lint (ruff)
         run: |
           pip install --quiet ruff==0.17.5
-          ruff check --select E9,F63,F7,F82 backend/ infra/aws/*.py
+          ruff check --select E9,F63,F7,F82 backend/ infra/aws/*.py infra/ml_matchnet/*.py
       - name: Database & SQL anti-slop guardrails
         run: python3 backend/ci/db_guardrails.py
       - name: Detect changed frontend files for Prettier

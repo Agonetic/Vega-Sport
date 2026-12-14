@@ -6,6 +6,8 @@ V2_DB_USER and V2_DB_PASSWORD (the RDS-managed master secret). For each of
 collect, calc, read and account, V2_<ROLE>_PASSWORD (SSM SecureString) sets the password
 of the login vega_v2_<role>, member of the group role vega_<role> (017_roles.sql;
 backend/account/sql/001_accounts.sql for vega_account).
+V2_ML_<SERVICE>_PASSWORD independently enables one isolated shadow login
+after migrations 232, 233, 234 and 238. Unspecified logins are left alone.
 
 The account's files (backend/account/sql, account/sql in the image) run only when
 V2_ACCOUNT_PASSWORD is set: after the football migrations, before the logins (the login
@@ -30,6 +32,12 @@ from .store import migrate
 from .worker import connect
 
 LOGINS = ("collect", "calc", "read", "account", "panna")
+# The optional shadow stack adds at most 12 connections to the ordinary
+# services' 106. One active session and one reconnect per service.
+ML_LOGINS = ("ml_release_admin", "ml_observation_collector", "ml_inference",
+             "ml_writer", "ml_evaluator", "ml_receipt_verifier")
+ML_CONNECTION_LIMIT = 2
+ML_WORK_MEM = "8MB"
 # A connection limit per login keeps the instance's connections for the others.
 # read: the read API's function keeps one connection per copy, and a deploy leaves the old
 # copies beside the new ones until the base closes their idle sessions: twice the copies
@@ -208,12 +216,36 @@ END
 $$"""
 
 
+def _grant_ml_login(conn, login, group):
+    """Refuse privilege drift atomically, including SET-only membership and column ACLs."""
+    ident = sql.Identifier(login)
+    conn.execute(sql.SQL("ALTER ROLE {} INHERIT").format(ident))
+    conn.execute(sql.SQL("GRANT {} TO {} WITH INHERIT TRUE, SET FALSE, ADMIN FALSE").format(
+        sql.Identifier(group), ident))
+    # Group grants are controlled by migrations. A login must own no objects
+    # and carry no direct ACLs (pg_shdepend includes column-only grants).
+    isolated = conn.execute("""
+        SELECT NOT (l.rolsuper OR l.rolcreaterole OR l.rolcreatedb OR l.rolreplication OR l.rolbypassrls
+                    OR g.rolcanlogin OR g.rolsuper OR g.rolcreaterole OR g.rolcreatedb OR g.rolreplication OR g.rolbypassrls)
+           AND pg_has_role(l.oid, g.oid, 'USAGE')
+           AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members m
+                           WHERE m.member=g.oid OR (m.member=l.oid AND (m.roleid<>g.oid OR m.admin_option)))
+           AND NOT EXISTS (SELECT FROM pg_catalog.pg_shdepend d
+                           WHERE d.refclassid='pg_catalog.pg_authid'::regclass
+                             AND d.refobjid=l.oid AND d.deptype IN ('a','o','i'))
+        FROM pg_catalog.pg_roles l, pg_catalog.pg_roles g
+        WHERE l.rolname=%s AND g.rolname=%s
+    """, (login, group)).fetchone()
+    if isolated != (True,):
+        raise LoginsRefused(f"LOGINS_REFUSED unexpected privileges on {login} or {group}")
+
+
 def ensure_logins(conn, env):
     """Sets each login's password from the environment, all in one transaction: a verifier computed by libpq for the
     server's password_encryption (the server stores the same one it would have computed), never the password."""
     algorithm = conn.execute("SHOW password_encryption").fetchone()[0].encode()
     rows = []
-    for role in LOGINS:
+    for role in (*LOGINS, *ML_LOGINS):
         password = env.get(f"V2_{role.upper()}_PASSWORD")
         if password:
             login = f"vega_v2_{role}"
@@ -231,9 +263,14 @@ def ensure_logins(conn, env):
                 copy.write_row((login, verifier))
         conn.execute(SET_LOGINS)
         for role, login, _ in rows:
-            conn.execute(sql.SQL("GRANT {} TO {}").format(sql.Identifier(f"vega_{role}"), sql.Identifier(login)))
-            conn.execute(sql.SQL("ALTER ROLE {} CONNECTION LIMIT {}").format(sql.Identifier(login), sql.Literal(CONNECTION_LIMITS[role])))
-            conn.execute(sql.SQL("ALTER ROLE {} SET work_mem = {}").format(sql.Identifier(login), sql.Literal(ROLE_WORK_MEM[role])))
+            if role in ML_LOGINS:
+                _grant_ml_login(conn, login, f"vega_{role}")
+                limit, work_mem = ML_CONNECTION_LIMIT, ML_WORK_MEM
+            else:
+                conn.execute(sql.SQL("GRANT {} TO {}").format(sql.Identifier(f"vega_{role}"), sql.Identifier(login)))
+                limit, work_mem = CONNECTION_LIMITS[role], ROLE_WORK_MEM[role]
+            conn.execute(sql.SQL("ALTER ROLE {} CONNECTION LIMIT {}").format(sql.Identifier(login), sql.Literal(limit)))
+            conn.execute(sql.SQL("ALTER ROLE {} SET work_mem = {}").format(sql.Identifier(login), sql.Literal(work_mem)))
             for param, value in ROLE_SESSION_DEFAULTS:
                 conn.execute(sql.SQL("ALTER ROLE {} SET {} = {}").format(sql.Identifier(login), sql.Identifier(param), sql.Literal(value)))
     return [login for _, login, _ in rows]

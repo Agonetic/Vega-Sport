@@ -279,6 +279,11 @@ class ZonesTest(unittest.TestCase):
                 self.assertIn("deploy", needed(path))
         self.assertEqual(needed("infra/aws/deploy.sh") & {"site", "api", "package", "image", "panna"}, set())
 
+    def test_matchnet_runtime_is_separate_from_the_worker_image(self):
+        for name in ("Dockerfile", "requirements.txt", "entrypoint.py"):
+            self.assertEqual(needed("infra/ml_matchnet/" + name), {"python", "infra"})
+        self.assertEqual(needed("infra/aws/ml_matchnet_shadow.yaml"), {"python", "deploy", "infra"})
+
     def test_f2_the_api_s_inputs_outside_backend_run_its_suites_and_package(self):
         # Codex's review of #247: infra/aws/transport.mjs is bundled by api-index.mjs and tested by edge.test.mjs.
         for path in ("infra/aws/transport.mjs", "infra/aws/api-index.mjs", "infra/aws/live-index.mjs"):

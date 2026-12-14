@@ -369,10 +369,6 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     return dict(data=data, lineup=lineup)
 
 
-def _native_key(digest):
-    return f"matchnet/receipts/{ml_registry.parse_sha256(digest).hex()}.json"
-
-
 def _mirror(verifier_conn, archive, key):
     result = ml_ledger.reconcile_archived_receipt_to_ledger(verifier_conn, archive=archive, receipt_key=key)
     if result["status"] == "reconciled":
@@ -436,7 +432,7 @@ def issue_matchnet_v51_challenger(
         input_snapshot_id=sid, observed=observed, available=available, lineup_info=lineup)
     receipt = adapter.issue(data, ledger=ledger, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256)
     stamp = timestamp(receipt.record["issued"])
-    file_hash = ml_archive.put_verified(archive, _native_key(receipt.receipt_sha256), receipt.wire())
+    file_hash = ml_archive.put_verified(archive, ml_archive.native_receipt_key(receipt.receipt_sha256), receipt.wire())
     features = adapter.features_sha256(ledger, receipt.input_sha256)
     files = adapter.bundle.file_hashes
     # No further database dependency until after both receipts are durable.
@@ -470,7 +466,7 @@ def replay_and_verify_matchnet_issue(conn, *, adapter, archive, issue_id):
     signed, _ = ml_archive.read_receipt(archive, key)
     meta = signed["matchnet"]
     digest = row["input_manifest_sha256"].hex()
-    raw = archive.read(_native_key(meta["receipt_sha256"]))
+    raw = archive.read(ml_archive.native_receipt_key(meta["receipt_sha256"]))
     if hashlib.sha256(raw).hexdigest() != meta["file_sha256"]:
         raise ArchiveIntegrityError("Archived MatchNet receipt file changed")
     source = archive.read(f"inputs/{digest}.json")

@@ -194,7 +194,7 @@ class GateCGridIntegrityTest(unittest.TestCase):
 
 
 @required(DSN and psycopg, "requires disposable local agg DB (VEGA_V2_AGG_TEST_DSN) and psycopg")
-class GateDProspectiveLedgerE2ETest(ReleaseFixture):
+class ProspectiveLedgerFixture(ReleaseFixture):
     @classmethod
     def setUpClass(cls):
         target = urlparse(DSN)
@@ -335,6 +335,8 @@ class GateDProspectiveLedgerE2ETest(ReleaseFixture):
         with self.role("evaluator"):
             return ml_ledger.evaluate_experiment(self.db, **(args | overrides))
 
+
+class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
     def test_gate_d_complete_15_step_prospective_lifecycle(self):
         # 1. Register exact fixtures. The two primary windows are 47 hours apart,
         # so use separate live fixtures for J2 and T60 without forging a clock.
