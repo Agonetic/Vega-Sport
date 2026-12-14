@@ -74,9 +74,10 @@ LEM_FACTS = {
     "ml_shadow.representation_contributions", "ml_shadow.similarity_neighbors", "ml_shadow.live_probability_checkpoints",
 }
 LEM = LEM_FACTS | {"ml_shadow.lem_import_runs"}
+M3 = {"ml_shadow.decision_reports", "ml_shadow.decision_dimensions", "ml_shadow.repertoire_profiles"}
 READABLE = {
-    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM,
-    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM,
+    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3,
     COLLECTOR: OBSERVATIONS,
     VERIFIER: set(),
     ADMIN: REGISTRY | EXPERIMENTS,
@@ -580,7 +581,8 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         if group == ADMIN:
             expected |= {"register_release", "record_gate_result", "transition_release", "register_forecast_experiment"}
         if group == WRITER:
-            expected |= {"begin_lem_import", "finish_lem_import", "account_lem_batch"}
+            expected |= {"begin_lem_import", "finish_lem_import", "account_lem_batch",
+                         "m3_numbers", "m3_dimension", "m3_document"}
         if group in (WRITER, VERIFIER):
             expected.add("admit_forecast_issue")
             for arg, authorized in (("bytea", VERIFIER), ("ml_shadow.forecast_issues", WRITER)):
@@ -599,7 +601,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
             (role,) * 3,
         ).fetchall()
-        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS | LEM_FACTS, COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
+        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS | LEM_FACTS | M3, COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
         self.assertEqual({name for name, insert, _ in writes if insert}, inserts.get(group, set()), role)
         self.assertEqual([name for name, _, other in writes if other], [], role)
         # Use pg_sequence as the source of OIDs. A relkind predicate can run after the privilege function.
