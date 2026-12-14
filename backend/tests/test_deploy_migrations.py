@@ -6,8 +6,14 @@ those of this tree up to 154 (the merged tree only adds 155, 156, 157, 159 and 1
 PostgreSQL (VEGA_V2_DEPLOY_TEST_DSN, database vega_v2_deploy_test): the real `python -m vega.migrate` of a copy of this
 backend holding the files up to 154 only, rows of what 159 and 160 read written then, then the real `python -m
 vega.migrate` of this tree, twice. The reads after it under vega_read.
+
+Pre-deploy checksum failures: pending 232–240 must not require a stop or apply SQL.
+Matching history must pass, an altered intermediate checksum must identify both
+digests, and an older image must reject unknown versions. Even with component
+passwords configured, verification must work in read-only mode and preserve xmin.
 """
 
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -212,14 +218,85 @@ POWER_RUN_COLUMNS = ["id", "kind", "season_id", "method_version", "elo_initial",
 FRIENDLY = 9621
 
 
+def run_cli(backend, *args, **settings):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("V2_")}
+    env.update(V2_MIGRATION_DATABASE_URL=DSN, PYTHONPATH=str(backend), PYTHONDONTWRITEBYTECODE="1", **settings)
+    return subprocess.run([sys.executable, "-m", "vega.migrate", *args], cwd=backend, env=env,
+                          capture_output=True, text=True, timeout=600)
+
+
 def migrate(backend):
     """The production migration task's command, on `backend` (a copy of backend/ with its sql/ and vega/)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("V2_")}
-    env.update(V2_MIGRATION_DATABASE_URL=DSN, PYTHONPATH=str(backend), PYTHONDONTWRITEBYTECODE="1")
-    done = subprocess.run([sys.executable, "-m", "vega.migrate"], cwd=backend, env=env, capture_output=True, text=True, timeout=600)
+    done = run_cli(backend)
     if done.returncode:
         raise AssertionError(done.stdout + done.stderr)
     return done.stdout.strip().splitlines()[-1]
+
+
+def deployment_db():
+    from vega.store import connect_local
+
+    target = urlparse(DSN)
+    if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_deploy_test":
+        raise RuntimeError("dedicated local deployment DB required")
+    db = connect_local(DSN)
+    db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+    return db
+
+
+@required(DSN and psycopg, "requires a disposable local deployment DB (VEGA_V2_DEPLOY_TEST_DSN) and psycopg")
+class ChecksumPreflightTest(unittest.TestCase):
+    def verify(self, backend, code, counts, **settings):
+        query = "SELECT version, checksum, applied_at, xmin FROM ops.schema_migrations ORDER BY version"
+        before = self.db.execute(query).fetchall()
+        done = run_cli(backend, "--verify-checksums", PGOPTIONS="-c default_transaction_read_only=on",
+                       V2_ACCOUNT_PASSWORD="unused", V2_PANNA_PASSWORD="unused", V2_ML_WRITER_PASSWORD="unused", **settings)
+        self.assertEqual(self.db.execute(query).fetchall(), before)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.strip(), f"migration checksums {counts}")
+        if not code:
+            self.assertEqual(done.stderr, "")
+        return done.stderr
+
+    def test_preflight_across_shadow_deployment(self):
+        self.db = self.enterContext(deployment_db())
+        self.addCleanup(self.db.execute, "DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+        previous = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(ROOT / "vega", previous / "vega", ignore=shutil.ignore_patterns("__pycache__"))
+        (previous / "sql").mkdir()
+        for path in (ROOT / "sql").glob("*.sql"):
+            if path.name < "232":
+                shutil.copyfile(path, previous / "sql" / path.name)
+        migrate(previous)
+        added = [name for name in ADDED if name >= "232"]
+        self.verify(ROOT, 0, f"unknown=0 changed=0 pending={len(added)}")
+        self.assertEqual(run_cli(ROOT, "--online").returncode, 3)
+        self.assertIn(f"migrations applied={len(added)} ", migrate(ROOT))
+        self.verify(ROOT, 0, "unknown=0 changed=0 pending=0")
+        self.verify(ROOT, 0, "unknown=0 changed=0 pending=2", V2_VECTOR="1")
+        unknown = self.verify(previous, 4, f"unknown={len(added)} changed=0 pending=0")
+        self.assertIn("MIGRATIONS_UNKNOWN", unknown)
+        for name in added:
+            self.assertIn(name, unknown)
+
+        name = "234_ml_shadow_forecast_ledger.sql"
+        expected = hashlib.sha256((ROOT / "sql" / name).read_bytes()).hexdigest()
+        self.db.execute("UPDATE ops.schema_migrations SET checksum=%s WHERE version=%s", (bytes(32), name))
+        changed = self.verify(ROOT, 1, "unknown=0 changed=1 pending=0")
+        self.assertEqual(changed.strip(), f"MIGRATION_CHECKSUM_CHANGED {name} sha256 expected={expected[:12]} applied=000000000000")
+
+        # A newer database can also have drift in a file this older image knows.
+        self.db.execute("UPDATE ops.schema_migrations SET checksum=%s WHERE version='231_match_forecast_terms.sql'", (bytes(32),))
+        mixed = self.verify(previous, 4, f"unknown={len(added)} changed=1 pending=0")
+        self.assertIn("MIGRATIONS_UNKNOWN", mixed)
+        self.assertIn("MIGRATION_CHECKSUM_CHANGED 231_match_forecast_terms.sql", mixed)
+
+    def test_verify_cannot_be_combined_with_apply(self):
+        for args in (("--online", "--verify-checksums"), ("--verify-checksums", "--online")):
+            with self.subTest(args=args):
+                done = run_cli(ROOT, *args, PGOPTIONS="-c default_transaction_read_only=on")
+                self.assertEqual(done.returncode, 2)
+                self.assertIn("--verify-checksums", done.stderr)
 
 
 @required(DSN and psycopg, "requires a disposable local deployment DB (VEGA_V2_DEPLOY_TEST_DSN) and psycopg")
@@ -228,11 +305,7 @@ class DeploymentMigrationsTest(unittest.TestCase):
     def setUpClass(cls):
         from vega.store import connect_local
 
-        target = urlparse(DSN)
-        if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_deploy_test":
-            raise RuntimeError("dedicated local deployment DB required")
-        db = cls.db = connect_local(DSN)
-        db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+        db = cls.db = deployment_db()
         tmp = Path(tempfile.mkdtemp(prefix="vega-deploy-migrations-"))
         cls.addClassCleanup(shutil.rmtree, tmp, True)
         production = tmp / "backend"
