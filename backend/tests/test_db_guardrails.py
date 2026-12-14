@@ -10,6 +10,8 @@ PR 503 failure modes:
 * A file-wide exemption can hide new, changed or duplicated SQL under the same worker rule.
 * The observation collector must never inherit the registry, core or odds. Identity
   columns need no sequence privileges. Only the two observation tables may be appended.
+* A writer may append operational evidence but cannot insert issues or edit experiments.
+  Keep the two controlled entry points distinct, including for inherited service logins.
 """
 
 from __future__ import annotations
@@ -50,16 +52,25 @@ REGISTRY = {
 }
 SNAPSHOTS = {"ml_shadow.input_snapshots", "ml_shadow.snapshot_sources"}
 OBSERVATIONS = {"ml_shadow.fixture_schedule_revisions", "ml_shadow.lineup_observations"}
+EXPERIMENTS = {"ml_shadow.forecast_experiments"}
+OPERATIONS = {
+    "ml_shadow.forecast_opportunities", "ml_shadow.forecast_attempts", "ml_shadow.forecast_opportunity_events",
+}
+LEDGER = EXPERIMENTS | OPERATIONS | {"ml_shadow.forecast_issues"}
+SETTLEMENT = {
+    "ml_shadow.match_outcomes", "ml_shadow.forecast_evaluations",
+    "ml_shadow.forecast_benchmark_odds", "ml_shadow.forecast_benchmark_predictions",
+}
 REFERENCES = {
     "ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
     "ml_shadow.input_competition_seasons", "ml_shadow.input_seasons",
 }
 READABLE = {
-    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS,
-    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS,
+    INFERENCE: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
+    WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER,
     COLLECTOR: OBSERVATIONS,
-    ADMIN: REGISTRY,
-    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | {"core.matches", ODDS, FOOTBALLDATA},
+    ADMIN: REGISTRY | EXPERIMENTS,
+    EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | SETTLEMENT | {"core.matches", ODDS, FOOTBALLDATA},
     "vega_read": set(),
     "public": set(),
 }
@@ -557,7 +568,9 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         ).fetchone(), (group == EVALUATOR, ml, False), role)
         expected = {"release_evidence", "release_permitted"} if ml and group != COLLECTOR else set()
         if group == ADMIN:
-            expected |= {"register_release", "record_gate_result", "transition_release"}
+            expected |= {"register_release", "record_gate_result", "transition_release", "register_forecast_experiment"}
+        if group == WRITER:
+            expected.add("admit_forecast_issue")
         functions = self.db.execute(
             """SELECT proname FROM pg_proc WHERE pronamespace = 'ml_shadow'::regnamespace
                AND has_function_privilege(%s, oid, 'EXECUTE')""", (role,)
@@ -571,7 +584,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
             (role,) * 3,
         ).fetchall()
-        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS, COLLECTOR: OBSERVATIONS}
+        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS, COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
         self.assertEqual({name for name, insert, _ in writes if insert}, inserts.get(group, set()), role)
         self.assertEqual([name for name, _, other in writes if other], [], role)
         # Use pg_sequence as the source of OIDs. A relkind predicate can run after the privilege function.
