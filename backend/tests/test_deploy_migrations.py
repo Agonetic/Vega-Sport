@@ -184,7 +184,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "235_ml_shadow_lem_v51.sql",
          # Phase 3 / PRs 20-21: Vega-TacticRL v3.1 isolated ml_shadow decision reports & repertoire tables (offline FKs).
          "236_ml_shadow_tacticrl_v31.sql",
-         # 237 belongs to the separate scouting/score sidecar. Receipt verification is offline.
+         # Phase 3 / PRs 19 & 22: Score Vega v12 pure-A0 shadow challenger & multi-dimensional scouting tables (offline FKs).
+         "237_ml_shadow_scouting_and_score_v12.sql",
+         # Receipt verification is offline.
          "238_ml_shadow_receipt_recovery.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
