@@ -138,12 +138,16 @@ class Launch(RuntimeFixture):
             mirrored = ml_ledger.reconcile_archived_receipt_to_ledger(
                 self.receipt_verifier, archive=self.archive, receipt_key=key
             )
-            db = self.db.execute(
-                """SELECT issued_at,grid_sha256,record_sha256,
-                sha256(convert_to((to_jsonb(i)-'record_sha256')::text,'UTF8'))
-                FROM ml_shadow.forecast_issues i WHERE issue_id=%s""",
-                (mirrored["issue_id"],),
-            ).fetchone()
+            # Recompute under apply_forecast_scope's serialization settings,
+            # independent of the test cluster's local time zone.
+            with self.db.transaction():
+                self.db.execute("SET LOCAL TimeZone='UTC'; SET LOCAL bytea_output='hex'; SET LOCAL extra_float_digits=3")
+                db = self.db.execute(
+                    """SELECT issued_at,grid_sha256,record_sha256,
+                    sha256(convert_to((to_jsonb(i)-'record_sha256')::text,'UTF8'))
+                    FROM ml_shadow.forecast_issues i WHERE issue_id=%s""",
+                    (mirrored["issue_id"],),
+                ).fetchone()
             self.assertEqual(db[:3], (datetime.fromisoformat(record["issued"]), grid_sha, db[3]))
             self.assertEqual(mirrored["record_sha256"], db[2])
             self.assertEqual(self.calls.count("issue"), i + 1)

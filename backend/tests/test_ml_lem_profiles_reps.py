@@ -183,7 +183,30 @@ def atomic(directory, **change):
     )
 
 
+# Frozen 09A/B sufficient statistics, before rounding to the displayed six places.
+BENCHMARKS = (
+    ("Donnarumma", 196, -1.414806492626667, 22.72657897811753, -0.031635922822924274),
+    ("Courtois", 160, 0.4508002484217286, 17.414734346801293, -0.003536432332080665),
+    ("Safonov", 161, 0.5873205168172717, 18.734108487811778, -0.0012493472093451196),
+)
+
+
 class LemMathTest(unittest.TestCase):
+    def test_v31_goal_minus_psxg_nonzero_mean_and_legacy_opt_in(self):
+        self.assertEqual(lem.CANONICAL_GK_PRIOR_VERSION, "gk_fisher_eb_v3_1_dev")
+        self.assertEqual(lem.CANONICAL_GK_PRIOR_ID, "v31_dev_919")
+        self.assertEqual(lem.CANONICAL_GK_PRIOR_PRECISION, 1 / 0.023257)
+        self.assertEqual(lem.CANONICAL_GK_PRIOR_MEAN, -0.015453)
+        for name, _, score, info, expected in BENCHMARKS:
+            result = lem.shrink_goalkeeper_fisher_eb(score_sum=score, fisher_information=info)
+            self.assertLess(abs(result["theta_eb"] - expected), 1e-12, name)
+        for invalid in (math.inf, -math.inf, math.nan, True):
+            with self.assertRaises(ValueError):
+                lem.shrink_goalkeeper_fisher_eb(score_sum=0, fisher_information=0, prior_mean=invalid)
+        zero = lem.shrink_goalkeeper_fisher_eb(score_sum=0, fisher_information=0)
+        self.assertAlmostEqual(zero["theta_eb"], -0.015453)
+        self.assertEqual(zero["coverage_status"], "unmeasured")
+
     def test_realized_boolean_sign_and_single_null_bucket(self):
         shot = dict(goalkeeper_id=101, psxg=0.4, is_on_target=True, has_valid_gm102=True, is_penalty=False)
         for override in ({}, {"is_goal": None}, {"is_goal": 0}, {"is_goal": 1}, {"is_goal": "false"}):
@@ -205,7 +228,8 @@ class LemMathTest(unittest.TestCase):
         self.assertAlmostEqual(ev[101]["score_sum"], -0.6)
         self.assertAlmostEqual(ev[102]["score_sum"], 0.6)
         self.assertAlmostEqual(ev[101]["fisher_information"], 0.4)
-        eb = lem.shrink_goalkeeper_fisher_eb(score_sum=-0.6, fisher_information=0.4, prior_precision=10)
+        # Legacy zero-centred prior.
+        eb = lem.shrink_goalkeeper_fisher_eb(score_sum=-0.6, fisher_information=0.4, prior_precision=10, prior_mean=0.0)
         self.assertAlmostEqual(eb["theta_eb"], -0.6 / 10.4)
         self.assertAlmostEqual(eb["posterior_sd"], 1 / math.sqrt(10.4))
         self.assertEqual(eb["coverage_status"], "low_information")
@@ -305,7 +329,7 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
             ) t(r,u,v,p)""",
             (self.rid, STAMP, shots._sha("test")),
         )
-        args = dict(**cohort, snapshot_id=self.snapshot(STAMP), prior_id="pop", prior_precision=10.0)
+        args = dict(**cohort, snapshot_id=self.snapshot(STAMP), prior_id="pop", prior_precision=10.0, prior_mean=0.0)
         self.assertEqual(
             lem.build_goalkeeper_profiles(self.writer, **args), {"goalkeepers_evaluated": 2, "profiles_inserted": 2}
         )
@@ -323,6 +347,8 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
         self.assertEqual(before, profiles())
         with self.assertRaises(ERROR):
             lem.build_goalkeeper_profiles(self.writer, **(args | {"prior_precision": 11.0}))
+        with self.assertRaises(ERROR):
+            lem.build_goalkeeper_profiles(self.writer, **(args | {"prior_mean": 0.01}))
         self.shots.write_bytes(b"changed")
         with (
             self.assertRaises(ERROR),
@@ -351,6 +377,36 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
                     prior_version="v1",
                     as_of=STAMP,
                 )
+
+    def test_canonical_gk_posteriors_survive_sql_and_score_v12_replay(self):
+        from vega import ml_score_v12_scouting as score
+
+        self.admit_files([], stamp=STAMP)
+        sid = self.snapshot(STAMP)
+        key = dict(release_id=self.rid, snapshot_id=sid, regime="production_frozen", universe="men")
+        for i, (name, shots_faced, total, info, _) in enumerate(BENCHMARKS, 1):
+            self.writer.execute("""
+                INSERT INTO ml_shadow.goalkeeper_match_evidence
+                (release_id,season_id,match_id,regime,universe,prior_version,goalkeeper_id,eligible_shots,
+                 penalty_policy,score_sum,fisher_information,score_variance,as_of,source_hash)
+                VALUES (%s,91,100,'production_frozen','men','gk_fisher_eb_v3_1_dev',%s,%s,
+                        'exclude_penalties',%s,%s,%s,%s,%s)""",
+                (self.rid, i, shots_faced, total, info, info, STAMP, shots._sha(name)))
+        for count in (3, 0):
+            self.assertEqual(lem.build_goalkeeper_profiles(self.writer, **key, as_of=STAMP)["profiles_inserted"], count)
+        for i, (name, _, _, _, expected) in enumerate(BENCHMARKS, 1):
+            profile = score.load_fisher_profile(self.writer, player_id=i, **key)
+            self.assertLess(abs(profile.theta_eb - expected), 1e-12, name)
+            self.assertEqual(profile.prior_version, "gk_fisher_eb_v3_1_dev")
+        for change in (dict(prior_mean=0), dict(prior_id="other"), dict(prior_precision=42),
+                       dict(penalty_policy="include_penalties")):
+            with self.assertRaises(ERROR):
+                lem.build_goalkeeper_profiles(self.writer, **key, **change, as_of=STAMP)
+        for mean in (0.0, math.nan, math.inf, -math.inf):
+            with self.assertRaises(shots.psycopg.errors.CheckViolation):
+                self.writer.execute("""INSERT INTO ml_shadow.goalkeeper_profiles
+                    SELECT (jsonb_populate_record(g,jsonb_build_object('player_id',123,'prior_mean',%s::float8))).*
+                    FROM ml_shadow.goalkeeper_profiles g WHERE release_id=%s LIMIT 1""", (mean, self.rid))
 
     def test_large_gk_plan_and_bidirectional_parity(self):
         self.admit_files([], stamp=STAMP)
@@ -386,6 +442,7 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
             prior_version="v1",
             prior_id="frozen",
             prior_precision=10.0,
+            prior_mean=0.0,
             snapshot_id=self.snapshot(STAMP),
             as_of=STAMP,
         )
@@ -457,6 +514,104 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
         self.admit_a2(file, regime="historical_asof")
         with self.assertRaises(ERROR):
             self.a2(file, sid)
+
+    def test_scouting_atomic_full_split_retry_uses_bounded_source_lookups(self):
+        # A LIMIT above a left join can rescan a spilled 50k-row source once
+        # per player on the all-matching retry, especially before autoanalyze.
+        from vega import ml_score_v12_scouting as score
+
+        n = 50411
+        sample = pq.read_table(atomic(self.directory)[1]).slice(0, 1).to_pylist()[0]
+        rows = [dict(sample, player_id=str(i), split=("dev", "dev2", "locked_test_v3")[i % 3])
+                for i in range(1, n + 1)]
+        file = parquet(self.directory, lem.A2, rows, ["split", "player_id"], is_strict_asof=False)
+        self.write_bindings([("player", str(i), i) for i in range(1, n + 1)])
+        self.admit_a2(file)
+        sid = self.snapshot()
+        files = dict(manifest=file[0], parquet_path=file[1], identity_snapshot_path=self.mapping)
+        result = lem.ingest_atomic_a2_parquet(self.writer, release_id=self.rid, snapshot_id=sid, **files)
+        self.assertEqual(result["rows_inserted"], n)
+        execute, plans = self.writer.execute, []
+
+        def measured(sql, params=None, **kw):
+            if "FROM pg_temp.lem_atomic a" in sql and "ml_shadow.player_contributions" in sql:
+                plans.append(self.plan(execute, sql, params))
+            return execute(sql, params, **kw)
+
+        with self.writer.transaction(), patch.object(self.writer, "execute", measured):
+            execute("SET LOCAL work_mem='4MB'")
+            execute("SET LOCAL statement_timeout='45s'")
+            count = score.persist_scouting_atomic_contributions(
+                self.writer, atomic_release_id=self.rid, atomic_snapshot_id=sid, **files
+            )
+            self.assertEqual(count, n)
+        self.assertEqual(len(plans), 1)
+        pending, lookups = plans[:], []
+        while pending:
+            node = pending.pop()
+            pending.extend(node.get("Plans", []))
+            if node.get("Relation Name") == "player_contributions":
+                lookups.append(node)
+                self.assertIn("Index", node["Node Type"])
+                self.assertLessEqual(node["Actual Rows"] + node.get("Rows Removed by Filter", 0), 1)
+                self.assertLessEqual(node["Actual Loops"], n)
+        self.assertTrue(lookups)
+        self.assertEqual(plans[0]["Actual Rows"], 0)
+
+    def test_scouting_atomic_bound_to_verified_parquet_and_research_gate(self):
+        from vega import ml_score_v12_scouting as score
+
+        file = atomic(self.directory)
+        self.admit_a2(file)
+        sid = self.snapshot()
+        args = dict(atomic_release_id=self.rid, atomic_snapshot_id=sid, manifest=file[0], parquet_path=file[1],
+                    identity_snapshot_path=self.mapping)
+        publish = score.persist_scouting_atomic_contributions
+        with self.assertRaises(TypeError):
+            publish(self.writer, **args, atomic_receiving_contribution=0.11)
+        with self.assertRaises(ERROR):
+            publish(self.writer, **(args | dict(manifest=dict(file[0], sha256="0" * 64))))
+        self.assertEqual(publish(self.writer, **args), 2)
+        query = """SELECT research_split,atomic_receiving_contribution,source_artifact_sha256,xmin::text
+                   FROM ml_shadow.scouting_atomic_contributions WHERE atomic_release_id=%s ORDER BY research_split"""
+        before = self.db.execute(query, (self.rid,)).fetchall()
+        self.assertEqual([r[:3] for r in before], [(s, 0.31, registry.compute_file_sha256(file[1])) for s in ("dev", "dev2")])
+        self.assertEqual(publish(self.writer, **args), 0)
+        self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), before)
+        self.plan(self.writer.execute, query, (self.rid,))
+        self.assertEqual(self.writer.execute("""
+            WITH original AS (SELECT research_split,shrunken_value,fixture_set_sha256 FROM ml_shadow.player_contributions
+                 WHERE release_id=%s AND snapshot_id=%s AND metric_id='atomic_receiving_contribution'),
+            projected AS (SELECT research_split,atomic_receiving_contribution,source_artifact_sha256
+                 FROM ml_shadow.scouting_atomic_contributions WHERE atomic_release_id=%s AND atomic_snapshot_id=%s)
+            (TABLE original EXCEPT ALL TABLE projected) UNION ALL (TABLE projected EXCEPT ALL TABLE original)""",
+            (self.rid, sid, self.rid, sid)).fetchall(), [])
+        for bad in (dict(atomic_receiving_contribution=0.11), dict(player_id=2),
+                    dict(source_artifact_sha256="\\x" + "0" * 64), dict(atomic_snapshot_id=str(self.snapshot()))):
+            with self.assertRaises(shots.psycopg.errors.CheckViolation):
+                self.writer.execute("""
+                    INSERT INTO ml_shadow.scouting_atomic_contributions
+                    SELECT (jsonb_populate_record(c,%s::jsonb)).* FROM ml_shadow.scouting_atomic_contributions c
+                    WHERE atomic_release_id=%s LIMIT 1 ON CONFLICT DO NOTHING""", (json.dumps(bad), self.rid))
+        for role in ("vega_read", "vega_ml_inference"):
+            with self.assertRaises(shots.psycopg.errors.InsufficientPrivilege), self.db.transaction():
+                self.db.execute(f"SET LOCAL ROLE {role}")
+                self.db.execute(query, (self.rid,))
+        with self.db.transaction(force_rollback=True):
+            # RLS must also quarantine the data if SELECT is accidentally granted.
+            self.db.execute("GRANT SELECT ON ml_shadow.scouting_atomic_contributions TO vega_ml_inference")
+            self.db.execute("SET LOCAL ROLE vega_ml_inference")
+            self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), [])
+            self.db.execute("SET LOCAL ROLE vega_ml_evaluator")
+            self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), before)
+            self.db.execute("SET LOCAL ROLE vega_ml_release_admin")
+            registry.transition_release(self.db, release_id=self.rid, scientific_status="revoked", permitted_uses=(),
+                                        reason="test withdrawal", evidence_sha256=shots._sha("withdraw"))
+            self.db.execute("SET LOCAL ROLE vega_ml_evaluator")
+            self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), [])
+        file[1].write_bytes(b"substituted artifact")
+        with self.assertRaises((ERROR, registry.GateAValidationError)):
+            publish(self.writer, **args)
 
     def test_atomic_bad_rows_and_cross_batch_duplicate_roll_back(self):
         sid = self.snapshot()

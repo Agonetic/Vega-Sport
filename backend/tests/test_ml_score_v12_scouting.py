@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from prerequisites import required  # noqa: E402
 import test_ml_shadow_registry as registry  # noqa: E402
-from vega import level, ml_registry, ml_score_v12_scouting as score, open_matchday_restore  # noqa: E402
+from vega import level, ml_lem_profiles as lem, ml_registry, ml_score_v12_scouting as score, open_matchday_restore  # noqa: E402
 
 try:
     import psycopg
@@ -95,7 +95,7 @@ DIMS = dict(
     ),
 )
 PROFILE = score.ScoutingProfileRow(
-    2025, 5001, "MF", NOW, 89.4, 1.6, 1420, 6400, 0.28, 0.11, 0.96, 0.91, 23.4, DIMS
+    2025, 5001, "MF", NOW, 89.4, 1.6, 1420, 6400, 0.28, 0.96, 0.91, 23.4, {"style_cluster": "deep_progressor"}
 )
 MARKET = score.PlayerMarketContextRow(
     5001,
@@ -190,7 +190,7 @@ def keeper_candidate(actual, baseline, profile, **changes):
 
 
 def fisher(rid, theta=-0.04, info=20.0, status="sufficient"):
-    return score.FisherProfile(rid, "men", "historical_asof", "prior-1", theta, info, status)
+    return score.FisherProfile(rid, "men", "historical_asof", lem.CANONICAL_GK_PRIOR_VERSION, theta, info, status)
 
 
 class ScoreOfflineTests(unittest.TestCase):
@@ -274,7 +274,25 @@ class ScoreOfflineTests(unittest.TestCase):
                 with self.assertRaises(ERROR):
                     score.load_scouting_profile(db, **key, **KEY)
         score.validate_scouting_dimensions({})
-        score.validate_scouting_dimensions(DIMS)
+        with self.assertRaises(ERROR):
+            score.validate_scouting_dimensions(DIMS)  # partial signing support
+
+    def test_no_mixed_exposure_or_unsupported_conditional_output(self):
+        import test_ml_tacticrl_v31 as tactic
+
+        one = tactic.signing(minutes=1).result_json["dimensions"]
+        full = tactic.signing(minutes=450).result_json["dimensions"]
+        valid = dict(full, conditional_fit_status="EXPLORATORY")
+        score.validate_scouting_dimensions(valid)
+        for doc in (dict(valid, portable_quality=one["portable_quality"]),
+                    dict(valid, conditional_output=one["immediate_fit"]),
+                    dict(one, conditional_fit_status="EXPLORATORY"),
+                    dict(valid, immediate_fit=one["immediate_fit"]),
+                    dict(valid, adaptation_burden=dict(one["adaptation_burden"], support_counts={"observed_minutes": 1}))):
+            with self.assertRaises(ERROR):
+                score.validate_scouting_dimensions(doc)
+        with self.assertRaises(TypeError):
+            replace(PROFILE, atomic_receiving_contribution=0.11)
 
     def test_undated_even_zero_invalid_and_nonfinite_observations(self):
         for changes in (
@@ -609,17 +627,19 @@ class ScorePgTests(registry.ReleaseFixture):
     def test_real_m1_profile_replacement_and_no_sql_additive_escape(self):
         from vega.ml_lem_profiles import shrink_goalkeeper_fisher_eb
 
-        stats = shrink_goalkeeper_fisher_eb(score_sum=-3, fisher_information=20, prior_precision=55)
-        self.assertEqual(stats["theta_eb"], -0.04)
+        # Select evidence yielding the same -0.04 posterior as the v11 parity fixture.
+        total = -0.04 * (20 + lem.CANONICAL_GK_PRIOR_PRECISION) - lem.CANONICAL_GK_PRIOR_PRECISION * lem.CANONICAL_GK_PRIOR_MEAN
+        stats = shrink_goalkeeper_fisher_eb(score_sum=total, fisher_information=20)
+        self.assertAlmostEqual(stats["theta_eb"], -0.04)
         with self.db.transaction(force_rollback=True):
             self.db.execute("SET LOCAL ROLE vega_ml_writer")
             self.db.execute(
                 """INSERT INTO ml_shadow.goalkeeper_profiles
                 (release_id,snapshot_id,player_id,universe,regime,prior_version,eligible_shots,
-                 effective_information,theta_raw,theta_eb,posterior_sd,prior_id,prior_precision,penalty_policy,coverage_status)
-                VALUES (%s,%s,5001,'men','historical_asof','prior-1',100,20,-0.15,%s,%s,
-                        'prior',55,'exclude_penalties','sufficient')""",
-                (self.lem, self.sid, stats["theta_eb"], stats["posterior_sd"]),
+                 effective_information,theta_raw,theta_eb,posterior_sd,prior_id,prior_precision,prior_mean,penalty_policy,coverage_status)
+                VALUES (%s,%s,5001,'men','historical_asof','gk_fisher_eb_v3_1_dev',100,20,%s,%s,%s,
+                        'v31_dev_919',%s,-0.015453,'exclude_penalties','sufficient')""",
+                (self.lem, self.sid, stats["theta_raw"], stats["theta_eb"], stats["posterior_sd"], lem.CANONICAL_GK_PRIOR_PRECISION),
             )
             profile = score.load_fisher_profile(
                 self.db,
@@ -628,9 +648,12 @@ class ScorePgTests(registry.ReleaseFixture):
                 player_id=5001,
                 universe="men",
                 regime="historical_asof",
-                prior_version="prior-1",
+                prior_version=lem.CANONICAL_GK_PRIOR_VERSION,
             )
-            self.assertEqual(profile, fisher(self.lem))
+            self.assertEqual(profile, fisher(self.lem, stats["theta_eb"]))
+            with self.assertRaises(ERROR):
+                score.load_fisher_profile(self.db, release_id=self.lem, snapshot_id=self.sid, player_id=5001,
+                                          universe="men", regime="historical_asof", prior_version="prior-1")
             actual, baseline = keeper((-4.5, 70, 65, 900, 20), {"distribution": 7.0, "depth": -2.0})
             row = keeper_candidate(actual, baseline, profile)
             self.assertEqual(row.own_12, keeper(secondary={"distribution": 7.0, "depth": -2.0})[0]["own"])
@@ -656,6 +679,7 @@ class ScorePgTests(registry.ReleaseFixture):
         with self.db.transaction(force_rollback=True):
             self.db.execute("""ALTER TABLE ml_shadow.scouting_profiles
                 DROP CONSTRAINT scouting_profiles_dimensions_json_check""")
+            self.db.execute("ALTER TABLE ml_shadow.scouting_profiles DISABLE TRIGGER USER")
             doc = deepcopy(DIMS)
             doc["portable_quality"]["metric_values"]["fairValueEur"] = 1
             self.db.execute(
@@ -774,7 +798,7 @@ class ScorePgTests(registry.ReleaseFixture):
                             now=NOW,
                             lo=low,
                             hi=low + 499,
-                            doc=json.dumps(DIMS),
+                            doc=json.dumps(PROFILE.dimensions_json),
                             sha=SOURCE,
                         ),
                     )
@@ -875,7 +899,7 @@ class ScorePgTests(registry.ReleaseFixture):
             (
                 tables[1],
                 "role_group,recent_minutes,dimensions_json",
-                ("MF", 1420.0, psycopg.types.json.Jsonb(DIMS)),
+                ("MF", 1420.0, psycopg.types.json.Jsonb(PROFILE.dimensions_json)),
             ),
             (
                 tables[2],

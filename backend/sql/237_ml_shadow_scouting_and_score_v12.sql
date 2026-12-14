@@ -24,24 +24,30 @@ BEGIN
   );
 END $$;
 
--- Legacy badges are enums. Each optional signing dimension is the exact
--- normalized #510 envelope, down to leaf keys, status gates and reason arrays.
+-- A signing projection must carry a single complete #510 observation.
+-- Non-signing profiles can still carry style and an unavailable fit badge.
 CREATE FUNCTION ml_shadow.scouting_dimensions_valid(doc jsonb)
 RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog AS $$
 DECLARE
   k text;
   d jsonb;
+  signing constant text[] := ARRAY['portable_quality','immediate_fit','teammate_redistribution',
+                                    'unlocked_plans','adaptation_burden'];
 BEGIN
   IF jsonb_typeof(doc) <> 'object' THEN RETURN false; END IF;
   FOR k,d IN SELECT * FROM jsonb_each(doc) LOOP
     IF k='style_cluster' THEN
       IF d <> '"deep_progressor"' THEN RETURN false; END IF;
+    ELSIF k='conditional_output' THEN
+      IF d IS DISTINCT FROM doc->'immediate_fit' THEN RETURN false; END IF;
     ELSIF k='conditional_fit_status' THEN
       IF d NOT IN ('"EXPLORATORY"', '"INSUFFICIENT_EVIDENCE"', '"UNAVAILABLE"')
          OR (doc ? 'immediate_fit' AND doc#>'{immediate_fit,status}' IS DISTINCT FROM d)
       THEN RETURN false; END IF;
-    ELSIF k IN ('portable_quality','immediate_fit','teammate_redistribution','unlocked_plans','adaptation_burden')
-          AND jsonb_typeof(d)='object' THEN
+    ELSIF k=ANY(signing) AND jsonb_typeof(d)='object' THEN
+      IF (k<>'adaptation_burden' OR NOT (d->'metric_values' ? 'lem_v5_snapshot_used'))
+         AND d->'evidence_release_id' IS DISTINCT FROM doc#>'{portable_quality,evidence_release_id}'
+      THEN RETURN false; END IF;
       IF (d - ARRAY['status','metric_values','uncertainty','support_counts','reason_codes','evidence_release_id']='{}'
           AND jsonb_typeof(d->'status')='string'
           AND d->>'evidence_release_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -51,7 +57,11 @@ BEGIN
     ELSE RETURN false;
     END IF;
   END LOOP;
-  RETURN true;
+  IF NOT doc ?| signing THEN
+    RETURN coalesce(doc->>'conditional_fit_status','UNAVAILABLE')='UNAVAILABLE';
+  END IF;
+  RETURN doc ?& signing AND doc#>'{portable_quality,support_counts,observed_minutes}' =
+                            doc#>'{immediate_fit,support_counts,observed_minutes}';
 END $$;
 
 REVOKE ALL ON FUNCTION ml_shadow.score_weights_valid, ml_shadow.scouting_dimensions_valid FROM PUBLIC;
@@ -181,6 +191,7 @@ BEGIN
         WHERE p.release_id=NEW.gk_release_id AND p.release_id=ANY(r.parent_release_ids)
           AND p.snapshot_id=NEW.snapshot_id AND p.player_id=NEW.player_id AND p.universe=NEW.gk_universe
           AND p.prior_version=NEW.gk_prior_version AND p.regime=NEW.gk_regime
+          AND p.prior_version='gk_fisher_eb_v3_1_dev' -- immutable calibration enforced in 235
           AND p.theta_eb=NEW.raw_signal_z AND p.effective_information=NEW.effective_exposure
           AND p.coverage_status=NEW.gk_coverage AND m.program='m1_lem' AND m.model_version='vega-lem-v5.1'
           AND m.git_sha='e510585ea656d7a96c18cb42b9f7124a1f6bd1db' AND m.frozen_at<=NEW.as_of
@@ -287,6 +298,71 @@ REVOKE ALL ON FUNCTION ml_shadow.check_score_sources FROM PUBLIC;
 CREATE TRIGGER check_score_sources BEFORE INSERT ON ml_shadow.player_ability_candidates
   FOR EACH ROW EXECUTE FUNCTION ml_shadow.check_score_sources();
 
+-- Keep the research-only ability arm out of the inference path as well.
+ALTER TABLE ml_shadow.player_ability_candidates ENABLE ROW LEVEL SECURITY;
+CREATE POLICY writer_ability ON ml_shadow.player_ability_candidates TO vega_ml_writer USING (true);
+CREATE POLICY inference_ability ON ml_shadow.player_ability_candidates FOR SELECT TO vega_ml_inference
+  USING (arm <> 'v12_d_atomic_research');
+CREATE POLICY evaluator_ability ON ml_shadow.player_ability_candidates FOR SELECT TO vega_ml_evaluator
+  USING (arm <> 'v12_d_atomic_research' OR ml_shadow.release_permitted(release_id,'retrospective_research'));
+
+-- Split-level evidence has no season, club spell or as-of scouting interpretation.
+CREATE TABLE ml_shadow.scouting_atomic_contributions (
+  atomic_release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
+  atomic_snapshot_id uuid NOT NULL REFERENCES ml_shadow.input_snapshots(snapshot_id) ON DELETE RESTRICT,
+  player_id integer NOT NULL CHECK (player_id > 0),
+  research_split text NOT NULL CHECK (research_split IN ('dev','dev2','locked_test_v3')),
+  role_group text NOT NULL,
+  atomic_receiving_contribution double precision NOT NULL CHECK (abs(atomic_receiving_contribution) < 'Infinity'),
+  source_artifact_sha256 bytea NOT NULL CHECK (octet_length(source_artifact_sha256)=32),
+  PRIMARY KEY (atomic_release_id,atomic_snapshot_id,research_split,player_id)
+);
+
+CREATE FUNCTION ml_shadow.check_scouting_atomic_source() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF NOT EXISTS (
+    -- Resolve the unique source first. Metadata predicates must never turn
+    -- this into a scan of all contributions for the same role and release.
+    SELECT FROM (
+      SELECT * FROM ml_shadow.player_contributions
+      WHERE release_id=NEW.atomic_release_id AND snapshot_id=NEW.atomic_snapshot_id
+        AND research_split=NEW.research_split AND player_id=NEW.player_id
+        AND metric_id='atomic_receiving_contribution'
+      LIMIT 1
+    ) p
+    JOIN ml_shadow.model_releases r USING (release_id)
+    JOIN ml_shadow.input_snapshots s USING (snapshot_id)
+    JOIN ml_shadow.release_artifacts a ON a.release_id=p.release_id AND a.artifact_name='atomic_a2_v5_1'
+    JOIN ml_shadow.release_artifacts m ON m.release_id=p.release_id AND m.artifact_name='lem_identity_snapshot_v5_1'
+    WHERE p.role_group=NEW.role_group AND p.club_spell_id='split:'||p.research_split
+      AND p.research_arm='opp_adj__atomic_a2_split50' AND p.research_regime='research_replay'
+      AND p.evidence_status='descriptive_research_only' AND NOT p.is_strict_asof
+      AND p.unit='per_100_actions' AND p.denominator_kind='spadl_actions'
+      AND p.shrunken_value=NEW.atomic_receiving_contribution AND p.fixture_set_sha256=NEW.source_artifact_sha256
+      AND a.sha256=p.fixture_set_sha256 AND a.regime='research_replay'
+      AND m.sha256=s.identity_map_sha256 AND m.regime='historical_asof' AND m.available_after<=s.observation_cutoff
+      AND a.available_after<=p.research_available_at AND p.research_available_at<=s.observation_cutoff
+      AND r.program='m1_lem' AND r.model_version='vega-lem-v5.1'
+      AND r.git_sha='e510585ea656d7a96c18cb42b9f7124a1f6bd1db'
+      AND ml_shadow.release_permitted(r.release_id,'retrospective_research')
+  ) THEN RAISE EXCEPTION 'Unverified Atomic A2 evidence' USING ERRCODE='check_violation'; END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION ml_shadow.check_scouting_atomic_source FROM PUBLIC;
+CREATE TRIGGER check_scouting_atomic_source BEFORE INSERT ON ml_shadow.scouting_atomic_contributions
+  FOR EACH ROW EXECUTE FUNCTION ml_shadow.check_scouting_atomic_source();
+CREATE TRIGGER reject_scouting_atomic_mutation BEFORE UPDATE OR DELETE ON ml_shadow.scouting_atomic_contributions
+  FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
+ALTER TABLE ml_shadow.scouting_atomic_contributions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY writer_atomic ON ml_shadow.scouting_atomic_contributions TO vega_ml_writer USING (true);
+CREATE POLICY evaluator_atomic ON ml_shadow.scouting_atomic_contributions FOR SELECT TO vega_ml_evaluator
+  USING (ml_shadow.release_permitted(atomic_release_id,'retrospective_research'));
+REVOKE ALL ON ml_shadow.scouting_atomic_contributions FROM PUBLIC, vega_read, vega_collect, vega_calc,
+  vega_ml_writer, vega_ml_inference, vega_ml_evaluator, vega_ml_release_admin, vega_ml_observation_collector;
+GRANT SELECT, INSERT ON ml_shadow.scouting_atomic_contributions TO vega_ml_writer;
+GRANT SELECT ON ml_shadow.scouting_atomic_contributions TO vega_ml_evaluator;
+
 CREATE TABLE ml_shadow.scouting_profiles (
   release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   snapshot_id uuid NOT NULL REFERENCES ml_shadow.input_snapshots(snapshot_id) ON DELETE RESTRICT,
@@ -303,14 +379,24 @@ CREATE TABLE ml_shadow.scouting_profiles (
   recent_minutes double precision NOT NULL CHECK (recent_minutes >= 0.0 AND recent_minutes < 'Infinity'),
   historical_minutes double precision NOT NULL CHECK (historical_minutes >= 0.0 AND historical_minutes < 'Infinity'),
   opp_adjusted_contribution double precision CHECK (abs(opp_adjusted_contribution) < 'Infinity'),
-  -- Strictly descriptive Atomic receiving contribution (receiving execution skill withdrawn in M1 v5.1).
-  atomic_receiving_contribution double precision CHECK (abs(atomic_receiving_contribution) < 'Infinity'),
   evidence_coverage double precision NOT NULL CHECK (evidence_coverage >= 0.0 AND evidence_coverage <= 1.0),
   availability_ratio double precision CHECK (
     availability_ratio IS NULL OR (availability_ratio >= 0.0 AND availability_ratio <= 1.0)
   ),
   age_years double precision CHECK (age_years IS NULL OR (age_years > 0.0 AND age_years < 'Infinity')),
-  dimensions_json jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (ml_shadow.scouting_dimensions_valid(dimensions_json) IS TRUE),
+  dimensions_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  signing_request_sha256 bytea REFERENCES ml_shadow.decision_reports(request_sha256) ON DELETE RESTRICT,
+  -- Non-overlapping recent and earlier windows sum to cumulative pre-move
+  -- exposure. Coverage saturates at the 450-minute portable support threshold.
+  CONSTRAINT scouting_profiles_dimensions_json_check CHECK ((
+    ml_shadow.scouting_dimensions_valid(dimensions_json)
+    AND (signing_request_sha256 IS NOT NULL) = (dimensions_json ? 'portable_quality')
+    AND (signing_request_sha256 IS NULL OR (
+      recent_minutes + historical_minutes =
+        (dimensions_json#>>'{portable_quality,support_counts,observed_minutes}')::float8
+      AND evidence_coverage = least(1::float8,(recent_minutes + historical_minutes)/450::float8)
+    ))
+  ) IS TRUE),
   -- Astra §17.2: AI-generated recommended transfer fee is unsupported and prohibited.
   ai_recommended_fee_prohibited boolean NOT NULL DEFAULT true CHECK (ai_recommended_fee_prohibited = true),
   PRIMARY KEY (release_id, snapshot_id, season_id, player_id)
@@ -318,6 +404,37 @@ CREATE TABLE ml_shadow.scouting_profiles (
 
 CREATE INDEX scouting_profiles_role_idx
   ON ml_shadow.scouting_profiles (release_id, season_id, role_group, ability_percentile DESC);
+
+-- CHECKs qualify the document. The immutable engine receipt authenticates
+-- the entire observation including every support count and the window split.
+CREATE FUNCTION ml_shadow.check_scouting_signing() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT FROM ml_shadow.decision_reports r
+    JOIN ml_shadow.decision_engine_receipts a USING(input_sha256)
+    JOIN ml_shadow.input_snapshots s ON s.snapshot_id=r.input_snapshot_id
+    JOIN ml_shadow.model_releases m ON m.release_id=NEW.release_id
+    WHERE r.request_sha256=NEW.signing_request_sha256 AND r.request_type='signing'
+      AND r.player_id=NEW.player_id AND r.input_snapshot_id=NEW.snapshot_id AND r.decision_at=NEW.as_of
+      AND s.as_of=NEW.as_of AND m.program='score_v12_scouting' AND m.frozen_at<=NEW.as_of
+      AND ml_shadow.release_permitted(m.release_id,'historical_asof')
+      AND ml_shadow.release_permitted(r.model_release_id,'retrospective_research')
+      AND a.engine_result_sha256=r.engine_result_sha256
+      AND convert_from(a.artifact,'UTF8')::jsonb->'result'=r.result_json
+      AND (convert_from(r.input_envelope,'UTF8')::jsonb->'evidence') @>
+           jsonb_build_object('recent_minutes',NEW.recent_minutes,'historical_minutes',NEW.historical_minutes)
+      AND r.result_json->'dimensions' = NEW.dimensions_json - ARRAY['style_cluster','conditional_fit_status','conditional_output']
+      AND (NOT (r.result_json#>'{dimensions,adaptation_burden,metric_values}' ? 'lem_v5_snapshot_used')
+           OR ml_shadow.release_permitted((r.result_json#>>'{dimensions,adaptation_burden,evidence_release_id}')::uuid,
+                                          'historical_asof'))
+  ) THEN RAISE EXCEPTION 'Scouting dimensions differ from signing evidence' USING ERRCODE='check_violation'; END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION ml_shadow.check_scouting_signing FROM PUBLIC;
+CREATE TRIGGER check_scouting_signing BEFORE INSERT ON ml_shadow.scouting_profiles
+  FOR EACH ROW WHEN (NEW.signing_request_sha256 IS NOT NULL)
+  EXECUTE FUNCTION ml_shadow.check_scouting_signing();
 
 CREATE TRIGGER reject_scouting_profiles_mutation
   BEFORE UPDATE OR DELETE ON ml_shadow.scouting_profiles

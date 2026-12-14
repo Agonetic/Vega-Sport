@@ -12,7 +12,7 @@ from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from time import monotonic
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, NamedTuple, Sequence
 from uuid import UUID
 
 import numpy as np
@@ -24,6 +24,29 @@ from .ml_lem_ingest import LemAdmissionError
 
 UTC = timezone.utc
 GK_MIN_SUFFICIENT_INFO = 1.5
+
+# v31_critic_scouting_report.json, gk_psxg_persistence_v31.prior_dev.
+# The producer scores PSxG - goals. Reflect the mean for Sport's goal - PSxG.
+CANONICAL_GK_PRIOR_VERSION = "gk_fisher_eb_v3_1_dev"
+CANONICAL_GK_PRIOR_ID = "v31_dev_919"
+CANONICAL_GK_TAU2 = 0.023257
+CANONICAL_GK_PRIOR_PRECISION = 1.0 / CANONICAL_GK_TAU2
+CANONICAL_GK_PRIOR_MEAN = -0.015453
+
+
+class GoalkeeperPrior(NamedTuple):
+    prior_version: str
+    prior_id: str
+    prior_precision: float
+    prior_mean: float
+    penalty_policy: str
+
+
+CANONICAL_GK_PRIOR = GoalkeeperPrior(
+    CANONICAL_GK_PRIOR_VERSION, CANONICAL_GK_PRIOR_ID, CANONICAL_GK_PRIOR_PRECISION,
+    CANONICAL_GK_PRIOR_MEAN, "exclude_penalties",
+)
+
 LEM_SHA = "e510585ea656d7a96c18cb42b9f7124a1f6bd1db"
 BATCH_SIZE = 4096  # transition rows for a wide profile must also fit in work_mem
 
@@ -174,7 +197,7 @@ def persist_goalkeeper_match_evidence(
     outcome_run_id: UUID,
     regime: str,
     universe: str,
-    prior_version: str,
+    prior_version: str = CANONICAL_GK_PRIOR_VERSION,
     as_of: datetime,
     penalty_policy: str = "exclude_penalties",
 ) -> int:
@@ -250,16 +273,18 @@ def shrink_goalkeeper_fisher_eb(
     *,
     score_sum: float,
     fisher_information: float,
-    prior_precision: float,
+    prior_precision: float = CANONICAL_GK_PRIOR_PRECISION,
+    prior_mean: float = CANONICAL_GK_PRIOR_MEAN,
     min_sufficient_info: float = GK_MIN_SUFFICIENT_INFO,
 ) -> dict[str, Any]:
     """Frozen-prior EB for the goal logit. Negative theta means goals prevented."""
     info = fisher_information
-    if not all(map(math.isfinite, (score_sum, info, prior_precision))) or info < 0 or prior_precision <= 0:
+    values = (score_sum, info, prior_precision, prior_mean, min_sufficient_info)
+    if not all(type(v) in (float, int) and math.isfinite(v) for v in values) or info < 0 or prior_precision <= 0:
         raise ValueError("Invalid goalkeeper evidence or prior")
     return dict(
         theta_raw=score_sum / info if info else None,
-        theta_eb=score_sum / (info + prior_precision),
+        theta_eb=(score_sum + prior_precision * prior_mean) / (info + prior_precision),
         posterior_sd=1 / math.sqrt(info + prior_precision),
         coverage_status="unmeasured" if not info else "low_information" if info < min_sufficient_info else "sufficient",
     )
@@ -280,9 +305,10 @@ def build_goalkeeper_profiles(
     snapshot_id: UUID | str,
     regime: str,
     universe: str,
-    prior_version: str,
-    prior_id: str,
-    prior_precision: float,
+    prior_version: str = CANONICAL_GK_PRIOR_VERSION,
+    prior_id: str = CANONICAL_GK_PRIOR_ID,
+    prior_precision: float = CANONICAL_GK_PRIOR_PRECISION,
+    prior_mean: float = CANONICAL_GK_PRIOR_MEAN,
     as_of: datetime,
     penalty_policy="exclude_penalties",
 ) -> dict[str, int]:
@@ -290,29 +316,32 @@ def build_goalkeeper_profiles(
     rid, sid = ml_registry.parse_uuid(release_id), ml_registry.parse_uuid(snapshot_id)
     cutoff = ml_registry._require_tz_aware(as_of, "as_of")
     cohort = (rid, regime, universe, prior_version)
-    precision = float(prior_precision)
-    if not math.isfinite(precision) or precision <= 0:
-        raise LemAdmissionError("Invalid prior precision")
+    if not all(type(v) in (float, int) and math.isfinite(v) for v in (prior_precision, prior_mean)) or prior_precision <= 0:
+        raise LemAdmissionError("Invalid prior precision or mean")
+    precision, mean = float(prior_precision), float(prior_mean)
+    calibration = GoalkeeperPrior(prior_version, prior_id, precision, mean, penalty_policy)
+    if (prior_version == CANONICAL_GK_PRIOR_VERSION or prior_id == CANONICAL_GK_PRIOR_ID) and calibration != CANONICAL_GK_PRIOR:
+        raise LemAdmissionError("Canonical goalkeeper prior cannot be redefined")
     with conn.transaction():
         _shot_permission(conn, rid, regime)
         if cutoff > _cutoff(conn, sid):
             raise LemAdmissionError("Evidence cutoff exceeds input cutoff")
-        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,235))", (str(cohort),))
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,235))", ("|".join(map(str, cohort)),))
         prior = conn.execute(
-            """SELECT prior_id,prior_precision,penalty_policy FROM ml_shadow.goalkeeper_profiles
+            """SELECT prior_id,prior_precision,prior_mean,penalty_policy FROM ml_shadow.goalkeeper_profiles
             WHERE release_id=%s AND regime=%s AND universe=%s AND prior_version=%s LIMIT 1""",
             cohort,
         ).fetchone()
-        if prior and prior != (prior_id, precision, penalty_policy):
+        if prior and prior != calibration[1:]:
             raise LemAdmissionError("Frozen population prior cannot change within a version")
         evaluated, inserted = conn.execute(
             f"""
             WITH stats AS ({GK_AGGREGATE}), written AS (
                 INSERT INTO ml_shadow.goalkeeper_profiles (
                     release_id,regime,universe,prior_version,snapshot_id,player_id,eligible_shots,
-                    effective_information,theta_raw,theta_eb,posterior_sd,prior_id,prior_precision,penalty_policy,coverage_status)
-                SELECT %s,%s,%s,%s,%s,goalkeeper_id,shots,info,score/nullif(info,0),score/(info+%s),
-                       1/sqrt(info+%s),%s,%s,%s,
+                    effective_information,theta_raw,theta_eb,posterior_sd,prior_id,prior_precision,prior_mean,penalty_policy,coverage_status)
+                SELECT %s,%s,%s,%s,%s,goalkeeper_id,shots,info,score/nullif(info,0),(score+%s::float8*%s::float8)/(info+%s),
+                       1/sqrt(info+%s),%s,%s,%s,%s,
                        CASE WHEN info=0 THEN 'unmeasured' WHEN info<%s THEN 'low_information' ELSE 'sufficient' END
                 FROM stats ON CONFLICT DO NOTHING RETURNING 1)
             SELECT (SELECT count(*) FROM stats),count(*) FROM written""",
@@ -323,10 +352,10 @@ def build_goalkeeper_profiles(
                 *cohort,
                 sid,
                 precision,
+                mean,
                 precision,
-                prior_id,
                 precision,
-                penalty_policy,
+                *calibration[1:],
                 GK_MIN_SUFFICIENT_INFO,
             ),
         ).fetchone()
@@ -387,6 +416,17 @@ def _atomic_rows(cols, available, cutoff):
 
 
 def ingest_atomic_a2_parquet(
+    conn, *, release_id, snapshot_id, manifest, parquet_path, identity_snapshot_path,
+    provider="opta", competition_scope="v5_1_eval", batch_size=BATCH_SIZE,
+) -> dict[str, int]:
+    with verified_atomic_a2(conn, release_id=release_id, snapshot_id=snapshot_id, manifest=manifest,
+                            parquet_path=parquet_path, identity_snapshot_path=identity_snapshot_path,
+                            provider=provider, competition_scope=competition_scope, batch_size=batch_size) as (_, stats):
+        return stats
+
+
+@contextmanager
+def verified_atomic_a2(
     conn,
     *,
     release_id,
@@ -397,8 +437,8 @@ def ingest_atomic_a2_parquet(
     provider="opta",
     competition_scope="v5_1_eval",
     batch_size=BATCH_SIZE,
-) -> dict[str, int]:
-    """Admit only the opponent-adjusted receiving contribution. No causal or club-spell use."""
+):
+    """Expose the authenticated split rows only within the ingest transaction."""
     rid, sid = ml_registry.parse_uuid(release_id), ml_registry.parse_uuid(snapshot_id)
     release = ml_registry.verify_release_permitted(conn, rid, "retrospective_research")
     if (
@@ -465,9 +505,16 @@ def ingest_atomic_a2_parquet(
             inserted + logged < expected
             and conn.execute(
                 """
-            SELECT 1 FROM pg_temp.lem_atomic a LEFT JOIN ml_shadow.player_contributions p
-              ON p.release_id=%s AND p.snapshot_id=%s AND p.metric_id='atomic_receiving_contribution'
-             AND p.player_id=a.player_id AND p.research_split=a.split
+            -- Probe the unique A2 key even before the first autoanalyze.
+            -- A plain join below the outer LIMIT can materialize and rescan the full split.
+            SELECT 1 FROM pg_temp.lem_atomic a LEFT JOIN LATERAL (
+              SELECT club_spell_id,role_group,raw_value,shrunken_value,eligible_actions,
+                     competition_scope,fixture_set_sha256,research_available_at
+              FROM ml_shadow.player_contributions
+              WHERE release_id=%s AND snapshot_id=%s AND metric_id='atomic_receiving_contribution'
+                AND player_id=a.player_id AND research_split=a.split
+              LIMIT 1
+            ) p ON true
             WHERE a.player_id IS NOT NULL AND
               (p.club_spell_id,p.role_group,p.raw_value,p.shrunken_value,p.eligible_actions,
                p.competition_scope,p.fixture_set_sha256,p.research_available_at)
@@ -478,7 +525,8 @@ def ingest_atomic_a2_parquet(
         ):
             raise LemAdmissionError("Conflicting A2 profile")
         conn.execute("DROP TABLE pg_temp.lem_bindings")
-    return dict(rows_read=expected, rows_inserted=inserted, exclusions_logged=logged)
+        yield digest, dict(rows_read=expected, rows_inserted=inserted, exclusions_logged=logged)
+        conn.execute("DROP TABLE pg_temp.lem_atomic")
 
 
 REP_STEM = "chronological_player_club_reps_v5_1"

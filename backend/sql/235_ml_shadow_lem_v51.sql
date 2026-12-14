@@ -324,9 +324,19 @@ CREATE TABLE ml_shadow.goalkeeper_profiles (
   regime text NOT NULL CHECK (regime IN ('historical_asof','production_frozen')),
   prior_version text NOT NULL CHECK (btrim(prior_version) <> ''),
   prior_id text NOT NULL CHECK (btrim(prior_id) <> ''),
-  prior_precision double precision NOT NULL CHECK (prior_precision > 0.0),
+  prior_precision double precision NOT NULL CHECK (prior_precision > 0.0 AND prior_precision < 'Infinity'),
+  -- PG18 has isfinite for temporal types. This also excludes float8 NaN and both infinities.
+  prior_mean double precision NOT NULL DEFAULT 0.0 CHECK (abs(prior_mean) < 'Infinity'),
+  CHECK ((prior_version <> 'gk_fisher_eb_v3_1_dev' AND prior_id <> 'v31_dev_919') OR
+         (prior_version='gk_fisher_eb_v3_1_dev' AND prior_id='v31_dev_919'
+          AND prior_precision=1::float8 / 0.023257::float8 AND prior_mean=-0.015453::float8
+          AND penalty_policy='exclude_penalties')),
   penalty_policy text NOT NULL CHECK (penalty_policy IN ('exclude_penalties','include_penalties')),
   coverage_status text NOT NULL CHECK (coverage_status IN ('sufficient', 'low_information', 'unmeasured')),
+  CHECK (effective_information < 'Infinity' AND abs(theta_eb) < 'Infinity' AND posterior_sd < 'Infinity'
+         AND (effective_information=0 OR (theta_raw IS NOT NULL AND abs(theta_raw) < 'Infinity'
+              AND abs(theta_eb - (theta_raw * effective_information + prior_precision * prior_mean)
+                                 / (effective_information + prior_precision)) < 1e-12))),
   PRIMARY KEY (release_id, snapshot_id, player_id, universe, regime, prior_version)
 );
 
@@ -334,6 +344,25 @@ CREATE INDEX goalkeeper_profiles_prior_idx
   ON ml_shadow.goalkeeper_profiles (release_id, regime, universe, prior_version);
 COMMENT ON COLUMN ml_shadow.goalkeeper_profiles.theta_eb IS
   'Shrunken log-odds shift for conceding a goal. Negative favors the goalkeeper.';
+
+-- A direct insert must respect the same population freeze as the batch builder.
+CREATE FUNCTION ml_shadow.guard_keeper_prior() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+DECLARE
+  prior record;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(concat_ws('|',NEW.release_id,NEW.regime,NEW.universe,NEW.prior_version),235));
+  SELECT prior_id,prior_precision,prior_mean,penalty_policy INTO prior
+  FROM ml_shadow.goalkeeper_profiles
+  WHERE release_id=NEW.release_id AND regime=NEW.regime AND universe=NEW.universe AND prior_version=NEW.prior_version LIMIT 1;
+  IF FOUND AND prior IS DISTINCT FROM ROW(NEW.prior_id,NEW.prior_precision,NEW.prior_mean,NEW.penalty_policy) THEN
+    RAISE EXCEPTION 'Frozen goalkeeper prior cannot change' USING ERRCODE='check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION ml_shadow.guard_keeper_prior FROM PUBLIC;
+CREATE TRIGGER guard_keeper_prior BEFORE INSERT ON ml_shadow.goalkeeper_profiles
+  FOR EACH ROW EXECUTE FUNCTION ml_shadow.guard_keeper_prior();
 
 CREATE TRIGGER reject_goalkeeper_profiles_mutation
   BEFORE UPDATE OR DELETE ON ml_shadow.goalkeeper_profiles
@@ -392,8 +421,11 @@ CREATE TABLE ml_shadow.player_contributions (
   PRIMARY KEY (release_id, snapshot_id, player_id, club_spell_id, role_group, metric_id)
 );
 
+-- A2 has its own unique split/player key. Overlapping the general metric
+-- index here can scan the entire split for each player before autoanalyze.
 CREATE INDEX player_contributions_metric_idx
-  ON ml_shadow.player_contributions (release_id, snapshot_id, metric_id, role_group);
+  ON ml_shadow.player_contributions (release_id, snapshot_id, metric_id, role_group)
+  WHERE metric_id <> 'atomic_receiving_contribution';
 CREATE UNIQUE INDEX player_contributions_a2_idx
   ON ml_shadow.player_contributions (release_id, snapshot_id, research_split, player_id)
   WHERE metric_id='atomic_receiving_contribution';
@@ -569,13 +601,16 @@ CREATE TRIGGER reject_similarity_neighbors_mutation
 CREATE FUNCTION ml_shadow.guard_lem_replay_only()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE
-  scorer constant bytea := decode('f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608','hex');
+  scorers constant bytea[] := ARRAY[
+    decode('f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608','hex'),
+    decode('be288d5afa0cebc83aa3d58d5a4381bd53c8a8842366f3bf3c032095c839bae2','hex')
+  ];
 BEGIN
   IF (NEW.program='m1_lem' AND (NEW.model_version='vega-lem-v5.1'
       OR NEW.model_version LIKE 'vega-lem-v5.1-%'
       OR NEW.git_sha='e510585ea656d7a96c18cb42b9f7124a1f6bd1db'))
-     OR NEW.artifact_sha256=scorer OR EXISTS (
-       SELECT FROM ml_shadow.release_artifacts a WHERE a.release_id=NEW.release_id AND a.sha256=scorer
+     OR NEW.artifact_sha256=ANY(scorers) OR EXISTS (
+       SELECT FROM ml_shadow.release_artifacts a WHERE a.release_id=NEW.release_id AND a.sha256=ANY(scorers)
      ) THEN
     RAISE EXCEPTION 'Vega-LEM v5.1 LiveWP is REPLAY_ONLY' USING ERRCODE='check_violation';
   END IF;
