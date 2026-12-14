@@ -385,6 +385,7 @@ def resolve_horizon_lineups(
         # Physically exclude target-fixture confirmed XI at J-2 — never query lineup_observations.
         return {
             "xi_complete": False,
+            "sheets_disjoint": False,
             "home_xi_status": "excluded_j2",
             "away_xi_status": "excluded_j2",
             "home_xi_published_at": None,
@@ -436,6 +437,10 @@ def resolve_horizon_lineups(
     })
     return {
         "xi_complete": both_ok,
+        # TacticRL requires uniquely assigned substitutes as well as starters.
+        # Reuse the two observations whose hashes are bound into this issue.
+        "sheets_disjoint": both_ok and set(home_obs["starter_ids"] + home_obs["bench_ids"]).isdisjoint(
+            away_obs["starter_ids"] + away_obs["bench_ids"]),
         "home_xi_status": "confirmed" if home_obs["admissible"] else "fallback_missing",
         "away_xi_status": "confirmed" if away_obs["admissible"] else "fallback_missing",
         "home_xi_published_at": home_obs["provider_published_at"] if home_obs["admissible"] else None,
