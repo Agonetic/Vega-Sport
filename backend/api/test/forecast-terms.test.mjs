@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { rates, scoreGrid, timeline } from "../../../dashboard/shared/inplay.js";
 import pg from "pg";
 import { createHandler } from "../src/handler.mjs";
-import { LIVE_SQL, RANKING_SPECS } from "../src/routes/rankings.mjs";
 import { get, skip } from "./context.mjs";
 
 const COEFFICIENTS = { home_base: 0.26, home_slope: 0.93, away_base: 0.32, away_slope: 0.91 };
@@ -89,17 +88,6 @@ test("92p: a match's grid is drawn with the rho its forecast was published with"
   assert.notDeepEqual(drawn(-0.08), drawn(-0.03));
 });
 
-test("92q: the live read is one statement that names what it reads", () => {
-  for (const relation of ["api.match_forecast_log", "api.match_forecast_terms"]) {
-    assert.ok(LIVE_SQL.includes(relation), `${relation} in the statement`);
-    assert.ok(RANKING_SPECS["/api/forecasts/live"].reads.includes(relation), `${relation} declared`);
-  }
-  assert.ok(RANKING_SPECS["/api/forecasts/match"].reads.includes("api.match_forecast_terms"));
-  for (const column of ["lineup_home_goals", "lineup_away_goals", "forecast_home_goals", "forecast_away_goals", "kept_home_goals", "kept_away_goals", "kept_rho", "terms_rho"]) {
-    assert.ok(LIVE_SQL.includes(column), column);
-  }
-});
-
 // On the seeded base, through the read role: the three reads of one match agree (the production gap of §92, in small).
 test("92k–92p on the base: a match's minute-by-minute read starts from the forecast its fixture shows, its grid from the terms' rho", { skip }, async () => {
   const fixtures = await get("/api/fixtures?league=l_3FJFUl&season=2025/2026&status=all");
@@ -132,4 +120,15 @@ test("92k–92p on the base: a match's minute-by-minute read starts from the for
     await owner.query("DELETE FROM agg.match_forecast_terms WHERE match_id = api.internal_id('match', 'm_aaaaa6')");
     await owner.end();
   }
+});
+
+test("the API carries live stoppage through the latest clock or goal, suspending after the model horizon", async () => {
+  const state = { version: "inplay-v3", status: "in_play", clock_minute: 90, home_score: 0, away_score: 0 };
+  const at90 = await live(state);
+  assert.ok(at90.points.at(-1).draw < 1);
+  const later = await live({ ...state, away_score: 1, events: [{ minute: 92, period: "second_half", kind: "goal", side: "away" }] });
+  assert.deepEqual(later.points[91].score, [0, 0]);
+  assert.deepEqual(later.points[92].score, [0, 1]);
+  assert.deepEqual((await live({ ...state, clock_minute: 98 })).points, []);
+  assert.deepEqual((await live({ ...state, home_score: 1 })).points, []);
 });

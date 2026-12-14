@@ -27,7 +27,7 @@ import psycopg
 
 from . import calculator, media, models, planner, profiles, schedule, scope, webhooks
 from .jobs import LeaseLost, ack, claim, fail, release
-from .normalize import NormalizedFamily, NormalizationError, normalize_family
+from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
 from .pitchapi import DbPacer, PitchClient, PitchError
 from .store import CONNECTION, Store, StoreError, connect, connect_local, migrate
@@ -449,6 +449,7 @@ class Worker:
         self.backfill = backfill if backfill is not None else ({} if self.lanes == ("backfill",) else None)
         self.results = Counter()
         self.done = 0  # jobs run since this worker started, across run() calls
+        self._schedule_before = 2**31  # descending core.matches.id cursor for existing fixtures
         self._analyzed = None  # UTC day of the last ops.analyze_partitioned()
         self._fetch_log_purged = None  # UTC day of the last ops.purge_old_fetch_log() (#178)
         self._archives = None  # UTC day of the last agg.refresh_archive_seasons()
@@ -1289,6 +1290,19 @@ class Worker:
                 except Exception as error:
                     emit_metric("planner", (time.monotonic() - plan_started) * 1000, outcome="error")
                     print(f"planner error={error_code(error)}", flush=True)
+                # One page per tick, outside the planner lock and any job transaction.
+                if self.backfill is None and self._schedule_before is not None and self.store._has_ml_observations:
+                    from . import ml_observations
+
+                    try:
+                        with self.conn.transaction():
+                            self.conn.execute("SET LOCAL lock_timeout='100ms'")
+                            self.conn.execute("SET LOCAL statement_timeout='1s'")
+                            page = ml_observations.seed_initial_schedule_observations(
+                                self.conn, before_match_id=self._schedule_before)
+                        self._schedule_before = page["next_before_match_id"]
+                    except Exception as error:
+                        print(f"schedule seed error={error_code(error)}", flush=True)
                 if self.backfill is None and self.calc_enabled:
                     if self._calc_conn is None and self._calc_dsn:
                         try:
@@ -1406,14 +1420,14 @@ class Worker:
             for _sort_ed, _sc, _ss, competition, season, rows in ordered_groups:
                 try:
                     with self.conn.transaction():
-                        self._save_group(competition, season, rows, family, now)
+                        self._save_group(competition, season, rows, family, now, batch.collector_received_at)
                 except StoreError:
                     # One moved or unreadable match must not cost the other matches of
                     # the day: the group is replayed match by match, failures logged.
                     for row in rows:
                         try:
                             with self.conn.transaction():
-                                self._save_group(competition, season, [row], family, now)
+                                self._save_group(competition, season, [row], family, now, batch.collector_received_at)
                         except StoreError as error:
                             self.conn.execute(
                                 "INSERT INTO ops.parse_failures(family,target_date,competition_season_id,error_code,message) VALUES(%s,%s,%s,%s,%s)",
@@ -1444,10 +1458,11 @@ class Worker:
             for row in rows
         ]
 
-    def _save_group(self, competition, season, rows, family, now):
+    def _save_group(self, competition, season, rows, family, now, received_at=None):
         edition = self._edition_for(competition, season, rows)
         ids = self.store.save_matches(
-            NormalizedFamily(rows={"core.matches": self._defer_to_summary(rows)}), edition, family=family
+            NormalizedFamily(rows={"core.matches": self._defer_to_summary(rows)}, collector_received_at=received_at),
+            edition, family=family
         )
         today = now.date()
         # PN-48: Always prefer the current PitchAPI key over a historical alias when multiple rows in a calendar
@@ -1549,7 +1564,7 @@ class Worker:
     def calendar(self, job):
         day = job["target_date"]
         result = self.fetch("calendar", "/date/" + day.isoformat(), {"status": "all"}, job=job)
-        batch = normalize_family("date", _held(result.data, "matches"))
+        batch = normalize_family("date", _held(result.data, "matches"), collector_received_at=response_receipt(result))
         self.hydrate(batch)
         self.ensure_editions(batch)
         self._save_calendar(batch, job, family="calendar")
@@ -1570,7 +1585,7 @@ class Worker:
         identity = result.data.get("league", {}) if isinstance(result.data, dict) else {}
         if identity.get("id") != key or identity.get("season", label) != label:
             raise StoreError("CALENDAR_IDENTITY_MISMATCH")
-        batch = normalize_family("league_matches", result.data)
+        batch = normalize_result("league_matches", result)
         self.hydrate(batch)
         for row in batch.rows.get("core.matches", []):
             row.setdefault("provider_competition_id", key)
@@ -1616,7 +1631,7 @@ class Worker:
         mid = job["entity_id"]
         key = self._provider_key("match", mid)
         result = self.fetch("summary", "/matches/" + key, job=job)
-        batch = normalize_family("summary", result.data, match_id=key)
+        batch = normalize_result("summary", result, match_id=key)
         self.hydrate(batch)
         now = self.clock()
         with self.conn.transaction():
@@ -1655,11 +1670,7 @@ class Worker:
         mid = job["entity_id"]
         key = self._provider_key("match", mid)
         result = self.fetch(family, "/matches/" + key + suffix, job=job)
-        batch = (
-            normalize_family(parser, result.data, match_id=key)
-            if result.coverage == "ok"
-            else NormalizedFamily(coverage="unavailable")
-        )
+        batch = normalize_result(parser, result, match_id=key)
         self.hydrate(batch)
         self.store.save_family(mid, family, batch, lease=(job["id"], job["lease_token"]), provider_key=key)
 

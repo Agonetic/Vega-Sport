@@ -124,7 +124,9 @@ class PitchResult:
     coverage: str = "ok"
     code: str | None = None
     quota: dict | None = None
-    received_at: datetime | None = None
+    received_at: datetime | None = None  # headers, for quota/reset accounting
+    collector_received_at: datetime | None = None  # complete response body
+    lineup_published_at: str | None = None
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -772,11 +774,14 @@ class PitchClient:
                         tr_res = self._request(req_obj, req_timeout)
                 else:
                     tr_res = self._transport(req_obj, req_timeout)
+                # The body can finish after a forecasting cutoff even when the
+                # quota headers arrived before it. Stamp before decoding/logging.
+                body_at = _wall()
                 if len(tr_res) == 4:
                     status, headers, raw, headers_received_at = tr_res
                 else:
                     status, headers, raw = tr_res
-                    headers_received_at = _wall()
+                    headers_received_at = body_at
             except (URLError, OSError, TimeoutError):
                 emit(None, "TRANSPORT_ERROR")
                 if attempt < self.retries:
@@ -992,12 +997,22 @@ class PitchClient:
                     retry_after_at=raw_retry_after_at,
                 )
             if 200 <= status < 300 and data_present:
-                return PitchResult(data=value["data"], quota=quota, received_at=headers_received_at)
+                published = None
+                if endpoint.endswith("/lineups"):
+                    # Only explicit lineup publication metadata. HTTP Date, cache
+                    # age, quota headers and generic response times are unrelated.
+                    meta = value.get("meta")
+                    published = value.get("lineup_published_at", value.get("provider_published_at"))
+                    if published is None and isinstance(meta, dict):
+                        published = meta.get("lineup_published_at")
+                return PitchResult(data=value["data"], quota=quota, received_at=headers_received_at,
+                                   collector_received_at=body_at, lineup_published_at=published)
             if status == 404 and code in (
                 "ANALYTICS_UNAVAILABLE",
                 "HALVES_UNAVAILABLE",
             ):
-                return PitchResult(coverage="unavailable", code=code, quota=quota, received_at=headers_received_at)
+                return PitchResult(coverage="unavailable", code=code, quota=quota,
+                                   received_at=headers_received_at, collector_received_at=body_at)
             raise PitchError(
                 (
                     code

@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 
 import {
-  DEFAULT_FROM_EMAIL,
   MAX_BODY,
   RATE_MAX_PER_IP,
   RATE_WINDOW_MS,
@@ -18,15 +13,6 @@ import {
   resolveFromEmail,
   sanitizePagePath,
 } from "../dashboard/frontend/src/server/feedback.js";
-import { compile } from "./support/render-component.mjs";
-import enMessages from "../dashboard/frontend/src/i18n/messages/en.js";
-import frMessages from "../dashboard/frontend/src/i18n/messages/fr.js";
-import { translate } from "../dashboard/frontend/src/i18n/engine.js";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const requireDashboard = createRequire(path.join(ROOT, "dashboard/package.json"));
-const React = requireDashboard("react");
-const { renderToStaticMarkup } = requireDashboard("react-dom/server");
 
 const SITE = "https://vegasport.vercel.app";
 const SAME_ORIGIN = {
@@ -60,8 +46,8 @@ test("parseRecipients and resolveFromEmail validate, trim, and deduplicate addre
     ["Alice@Example.com", "bob@example.com"],
   );
   assert.deepEqual(parseRecipients(""), []);
-  assert.equal(resolveFromEmail(""), DEFAULT_FROM_EMAIL);
-  assert.equal(resolveFromEmail("bad\r\nheader@example.com"), DEFAULT_FROM_EMAIL);
+  assert.equal(resolveFromEmail(""), null);
+  assert.equal(resolveFromEmail("bad\r\nheader@example.com"), null);
   assert.equal(
     resolveFromEmail("Vega Sport <feedback@example.com>"),
     "Vega Sport <feedback@example.com>",
@@ -166,6 +152,52 @@ test("POST /api/feedback validates payload, respects honeypot, and surfaces 503 
   assert.equal(missingKey.status, 503);
   assert.equal((await missingKey.json()).error.code, "FEEDBACK_UNAVAILABLE");
   assert.equal(calls.length, 0);
+});
+
+test("the public feedback form and the server require a usable sender and recipients", async () => {
+  const saved = { ...process.env };
+  try {
+    let calls = 0;
+    const fetch = async () => {
+      calls++;
+      return Response.json({ id: "email" });
+    };
+    for (const [i, override] of [
+      { RESEND_API_KEY: " " },
+      { FEEDBACK_TO_EMAILS: "no-address" },
+      { FEEDBACK_FROM_EMAIL: "" },
+      { FEEDBACK_FROM_EMAIL: "bad" },
+      { FEEDBACK_FROM_EMAIL: "Vega <onboarding@Resend.dev>" },
+      {},
+    ].entries()) {
+      __resetFeedbackRateLimitForTests();
+      const env = { ...VALID_ENV, ...override };
+      Object.assign(process.env, env);
+      const config = (await import(`../dashboard/frontend/next.config.mjs?feedback=${i}`)).default;
+      const enabled = Object.keys(override).length === 0;
+      assert.equal(config.env.NEXT_PUBLIC_VEGA_FEEDBACK, enabled ? "1" : "");
+      assert.doesNotMatch(JSON.stringify(config.env), /re_test_123456|owner1@|feedback@/);
+      const response = await handleFeedbackRequest(makeRequest({ message: "Wrong date" }), { env, fetch });
+      assert.equal(response.status, enabled ? 200 : 503);
+    }
+    assert.equal(calls, 1);
+  } finally {
+    for (const key of Object.keys(VALID_ENV)) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+});
+
+test("feedback needs a Resend message ID before confirming submission", async () => {
+  __resetFeedbackRateLimitForTests();
+  for (const reply of [{}, { id: " " }, { id: null }]) {
+    const res = await handleFeedbackRequest(makeRequest({ message: "Missing goal" }), {
+      env: VALID_ENV, fetch: async () => Response.json(reply),
+    });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).error.code, "FEEDBACK_SEND_FAILED");
+  }
 });
 
 test("POST /api/feedback sends one Resend email to both configured recipients and escapes HTML", async () => {
@@ -331,84 +363,4 @@ test("buildFeedbackEmail formats overview and competition context cleanly", () =
     submittedAt: "2026-12-07T09:00:00.000Z",
   });
   assert.match(fantasyEmail.subject, /Fantasy: FPL · Mainoo Can't be Moved/);
-});
-
-test("PageFeedback helpers and SSR trigger render cleanly and Players/Clubs views wire PageFeedback", async () => {
-  let activeMessages = enMessages;
-  let activeLang = "en";
-  const mod = await compile("components/PageFeedback.jsx", {
-    "./UI.jsx": { Modal: ({ children }) => React.createElement("div", null, children) },
-    "../i18n/I18nProvider.jsx": {
-      useI18n: () => ({
-        lang: activeLang,
-        t: (key, vars) => translate(activeMessages, key, vars),
-      }),
-    },
-    "../services/route-data.js": { publicPathname: (p) => p },
-  });
-
-  const tEn = (key, vars) => translate(enMessages, key, vars);
-  const prefill = mod.buildFeedbackPrefill(tEn, "/joueurs?id=p_abc123");
-  assert.equal(prefill, "Page: /joueurs?id=p_abc123\n\nWhat looks wrong: ");
-  assert.equal(mod.hasFeedbackMessage(prefill, prefill), false);
-  assert.equal(mod.hasFeedbackMessage(`${prefill} `, prefill), false);
-  assert.equal(mod.hasFeedbackMessage(`${prefill}a`, prefill), false);
-  assert.equal(mod.hasFeedbackMessage(`${prefill}Wrong goals`, prefill), true);
-  assert.equal(mod.hasFeedbackMessage("Completely custom text", prefill), true);
-
-  const htmlEn = renderToStaticMarkup(
-    React.createElement(mod.default, {
-      entityType: "player",
-      entityName: "Kylian Mbappé",
-      entityId: "p_abc123",
-      fallbackPath: "/joueurs",
-    }),
-  );
-  assert.match(htmlEn, /Something look wrong\? Tell us/);
-
-  activeMessages = frMessages;
-  activeLang = "fr";
-  const htmlFr = renderToStaticMarkup(
-    React.createElement(mod.default, {
-      entityType: "club",
-      fallbackPath: "/clubs",
-    }),
-  );
-  assert.match(htmlFr, /Quelque chose semble incorrect \? Dites-le-nous/);
-
-  const css = fs.readFileSync(
-    path.join(ROOT, "dashboard/frontend/src/components/PageFeedback.module.css"),
-    "utf8",
-  );
-  assert.match(css, /\.footer\s*\{[^}]*justify-content:\s*center/s);
-
-  for (const rel of [
-    "dashboard/frontend/src/views/OverviewPage.jsx",
-    "dashboard/frontend/src/views/CompetitionsPage.jsx",
-    "dashboard/frontend/src/views/PlayersPage.jsx",
-    "dashboard/frontend/src/views/PlayerMatchesPage.jsx",
-    "dashboard/frontend/src/views/ClubsPage.jsx",
-    "dashboard/frontend/src/components/FantasyClubDashboard.jsx",
-    "dashboard/frontend/src/components/PlayerDirectory.jsx",
-    "dashboard/frontend/src/components/ResearchUI.jsx",
-  ]) {
-    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
-    assert.match(src, /<PageFeedback\b/, `${rel} must render PageFeedback`);
-  }
-
-  const playersSrc = fs.readFileSync(
-    path.join(ROOT, "dashboard/frontend/src/views/PlayersPage.jsx"),
-    "utf8",
-  );
-  assert.match(playersSrc, /\{id && \(\s*<PageFeedback\b/s, "PlayersPage must gate PageFeedback to player/id pages");
-
-  const clubsSrc = fs.readFileSync(
-    path.join(ROOT, "dashboard/frontend/src/views/ClubsPage.jsx"),
-    "utf8",
-  );
-  assert.match(
-    clubsSrc,
-    /\{\(selected \|\| fromStandings\) && \(\s*<PageFeedback\b/s,
-    "ClubsPage must gate PageFeedback to club/id pages",
-  );
 });

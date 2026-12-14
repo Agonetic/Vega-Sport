@@ -4,6 +4,7 @@ import contextlib
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlparse
@@ -11,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 import psycopg
 from psycopg import sql
 
+from . import ml_observations
 from .normalize import NormalizedFamily, number
 from .seasons import FIRST_SEASON, LAST_ARCHIVE_SEASON, season_id, sporting_season
 
@@ -313,6 +315,34 @@ class Store:
         self._has_identity_review = bool(
             conn.execute("SELECT to_regclass('ops.identity_review')").fetchone()[0]
         )
+        # Catalog OIDs are safe during a rolling upgrade, including the interval
+        # between 232 and 233 when the collector lacks ml_shadow schema USAGE.
+        self._has_ml_observations = conn.execute(
+            """SELECT count(*)=2 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='ml_shadow' AND c.relname IN ('fixture_schedule_revisions','lineup_observations')
+                 AND has_schema_privilege(n.oid,'USAGE') AND has_table_privilege(c.oid,'INSERT')
+                 AND has_table_privilege(c.oid,'SELECT')"""
+        ).fetchone()[0]
+
+    @contextlib.contextmanager
+    def _observation_savepoint(self, family):
+        """Keep fixture ordering under the existing lock, but isolate shadow errors and contention."""
+        try:
+            with self.conn.transaction():
+                old_lock, old_statement = self.conn.execute(
+                    "SELECT current_setting('lock_timeout'), current_setting('statement_timeout')"
+                ).fetchone()
+                self.conn.execute("SET LOCAL lock_timeout='100ms'; SET LOCAL statement_timeout='500ms'")
+                yield
+                self.conn.execute(
+                    "SELECT set_config('lock_timeout',%s,true), set_config('statement_timeout',%s,true)",
+                    (old_lock, old_statement),
+                )
+        except (psycopg.Error, ValueError, RuntimeError) as error:
+            if self.conn.closed:
+                raise
+            logging.getLogger(__name__).warning("Observation capture failed family=%s error=%s", family,
+                                                getattr(error, "sqlstate", None) or type(error).__name__)
 
     @contextlib.contextmanager
     def _tx_cache(self):
@@ -1961,6 +1991,16 @@ class Store:
                 self._flag_same_provider_team_split(competition_season_id, sid, split_check_teams)
             self._flush_dirty_scopes()
             self._flush_versions()
+            if self._has_ml_observations and ids_out:
+                # Read effective rows (after ownership and alias arbitration) once
+                # per page. An unchanged replay can also fill a missing baseline.
+                mids = sorted({mid for mid in ids_out if mid is not None})
+                size = ml_observations.SCHEDULE_BATCH_LIMIT
+                received_at = getattr(batch, "collector_received_at", None)
+                with self._observation_savepoint(family):
+                    for start in range(0, len(mids), size):
+                        ml_observations.capture_schedule_batch(
+                            self.conn, match_ids=mids[start:start + size], received_at=received_at)
             return ids_out
 
     PRE_MATCH_FAMILIES = ("lineups", "h2h")
@@ -2001,6 +2041,10 @@ class Store:
     def save_family(self, mid, family, batch, *, lease=None, provider_key=None):
         if family not in FAMILY_TABLES or batch.coverage not in ("ok", "unavailable"):
             raise StoreError("INVALID_FAMILY")
+        # Direct Store callers can supply a normalized batch without transport
+        # metadata. In that case the first known receipt is this handoff.
+        if family == "lineups" and self._has_ml_observations:
+            receipt = getattr(batch, "collector_received_at", None) or datetime.now(timezone.utc)
         tables = FAMILY_TABLES[family]
         if set(batch.rows) - {"core." + t for t in tables}:
             raise StoreError("UNEXPECTED_FAMILY_TABLE")
@@ -2162,6 +2206,14 @@ class Store:
                 ack(self.conn, *lease)
             self._flush_dirty_scopes()
             self._flush_versions()
+            # HTTP metadata and a withdrawal may change without any core diff.
+            # Resolve raw provider keys with the same transaction cache as _row.
+            if self._has_ml_observations and family == "lineups":
+                with self._observation_savepoint(family):
+                    ml_observations.capture_match_lineup_snapshot(
+                        self.conn, season_id=sid, match_id=mid, home_team_id=home, away_team_id=away,
+                        batch=batch, resolve=self.resolve, received_at=receipt,
+                    )
             return changed
 
     def record_failure(self, mid, family, code, *, lease=None):

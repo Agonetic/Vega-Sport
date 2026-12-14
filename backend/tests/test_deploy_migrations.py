@@ -173,7 +173,23 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "226_club_elo_runs.sql",
          # §92: what a match's forecast was published with (agg.match_forecast_terms, its archive guard and its read;
          # no other table changes; -- vega:online).
-         "231_match_forecast_terms.sql"]
+         "231_match_forecast_terms.sql",
+         # Phase 0 / PR 3: isolated ml_shadow schema, reference views and controlled release registry (offline).
+         "232_ml_shadow_registry.sql",
+         # Phase 1 / PR 5: append-only schedule revision and lineup observation history (-- vega:online).
+         "233_ml_shadow_observations.sql",
+         # Phase 1 / PR 6: immutable prospective forecast ledger and separately permissioned outcome/benchmark tables (offline FKs).
+         "234_ml_shadow_forecast_ledger.sql",
+         # Phase 2 / PRs 11-16: Vega-LEM v5.1 isolated ml_shadow sidecar tables (offline FKs).
+         "235_ml_shadow_lem_v51.sql",
+         # Phase 3 / PRs 20-21: Vega-TacticRL v3.1 isolated ml_shadow decision reports & repertoire tables (offline FKs).
+         "236_ml_shadow_tacticrl_v31.sql",
+         # Phase 3 / PRs 19 & 22: Score Vega v12 pure-A0 shadow challenger & multi-dimensional scouting tables (offline FKs).
+         "237_ml_shadow_scouting_and_score_v12.sql",
+         # Receipt verification is offline.
+         "238_ml_shadow_receipt_recovery.sql",
+         # Operational PR 2 (Ops C+E+F): grant vega_ml_writer SELECT(issue_id, mirrored_at) on forecast_receipt_mirrors (-- vega:online).
+         "239_ml_shadow_mirror_timing.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
@@ -215,7 +231,7 @@ class DeploymentMigrationsTest(unittest.TestCase):
         if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_deploy_test":
             raise RuntimeError("dedicated local deployment DB required")
         db = cls.db = connect_local(DSN)
-        db.execute("DROP SCHEMA IF EXISTS api,ops,agg,core CASCADE")
+        db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
         tmp = Path(tempfile.mkdtemp(prefix="vega-deploy-migrations-"))
         cls.addClassCleanup(shutil.rmtree, tmp, True)
         production = tmp / "backend"
@@ -244,7 +260,7 @@ class DeploymentMigrationsTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.read.close()
-        cls.db.execute("DROP SCHEMA IF EXISTS api,ops,agg,core CASCADE")
+        cls.db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
         cls.db.close()
 
     @classmethod
