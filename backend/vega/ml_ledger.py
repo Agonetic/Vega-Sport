@@ -78,6 +78,11 @@ def deterministic_issue_id(*, opportunity_id: UUID, system_id: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"vega-ml-issue:{opportunity_id}:{system_id}")
 
 
+def deterministic_snapshot_id(opportunity_id: UUID, system_id: str, latest: str) -> UUID:
+    """Reconstruct the committed input binding after a publication crash."""
+    return uuid5(opportunity_id, system_id + "/" + latest)
+
+
 def register_experiment(
     conn, *, experiment_id: UUID | str, eligible_universe_sha256: bytes | str,
     protocol_sha256: bytes | str, challenger_release_id: UUID | str, incumbent_release_id: UUID | str,
@@ -1214,6 +1219,28 @@ def evaluate_experiment(
         raise LedgerValidationError("Only frozen experiment systems can enter the paired evaluation")
     cutoff = _require_utc(evaluation_as_of or row[2], "evaluation_as_of")
     return settle(conn, exp, horizon, evaluation_version, cutoff, systems, batch_size)
+
+
+def seal_daily_digest(conn, archive, day, now):
+    """An archive-first issue can reach the ledger on a different UTC day."""
+    if day >= now.date():
+        raise ValueError("Cannot seal a partial UTC day")
+    start = datetime.combine(day, datetime.min.time(), timezone.utc)
+    if conn.execute("""
+        SELECT FROM ml_shadow.forecast_opportunities o
+        JOIN ml_shadow.forecast_experiments e USING(experiment_id)
+        CROSS JOIN LATERAL (VALUES (e.challenger_system_id),(e.incumbent_system_id)) s(system_id)
+        WHERE o.window_open_at < %s AND (CASE WHEN o.opportunity_kind='primary' THEN o.target_issue_at
+                                             ELSE o.scheduled_kickoff_at END) >= %s
+          AND NOT EXISTS (SELECT FROM ml_shadow.forecast_issues i
+                          WHERE i.opportunity_id=o.opportunity_id AND i.system_id=s.system_id OFFSET 0)
+          AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
+                          WHERE ev.opportunity_id=o.opportunity_id AND (ev.system_id IS NULL OR ev.system_id=s.system_id)
+                            AND ev.event_type NOT IN ('registered','late_confirmed_xi_received') OFFSET 0)
+        LIMIT 1
+    """, (start + timedelta(days=1), start)).fetchone() is not None:
+        raise ValueError("Cannot seal a day with unresolved forecast opportunities")
+    return export_daily_ledger_digest(conn, for_date=day, archive=archive)
 
 
 def export_daily_ledger_digest(conn, *, for_date: date, archive: ExternalReceiptArchive) -> dict[str, Any]:

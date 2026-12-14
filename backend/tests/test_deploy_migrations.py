@@ -187,7 +187,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # Phase 3 / PRs 19 & 22: Score Vega v12 pure-A0 shadow challenger & multi-dimensional scouting tables (offline FKs).
          "237_ml_shadow_scouting_and_score_v12.sql",
          # Receipt verification is offline.
-         "238_ml_shadow_receipt_recovery.sql"]
+         "238_ml_shadow_receipt_recovery.sql",
+         # Operational PR 2 (Ops C+E+F): grant vega_ml_writer SELECT(issue_id, mirrored_at) on forecast_receipt_mirrors (-- vega:online).
+         "239_ml_shadow_mirror_timing.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
