@@ -19,6 +19,13 @@ SHADOW_END = date(2027, 7, 1)
 INJURY_FEED_THROUGH = "2026-09-15"
 DAY = timedelta(days=1)
 LAG = {"J2": 3, "T60": 1}
+
+
+def history_through(kickoff, horizon):
+    """Frozen feature lag, inclusive. The terminal date can still be in progress at issue."""
+    return utc(kickoff).date() - LAG[horizon] * DAY
+
+
 _FIXTURE = {"home_team_id", "away_team_id", "competition", "is_neutral"}
 _REQUIRED = {"match_id", "horizon", "kickoff", "latest", "fixture_asof", "fixture", "completed", "history_through"}
 _T60 = {"h_starters", "a_starters", "xi_published"}
@@ -280,7 +287,8 @@ def _check_calendar(data, coverage, expected, latest, through):
     closed(coverage, {"days", "available_at", "public_snapshot_sha256", "history_content_sha256"})
     require(ml_registry.compute_manifest_sha256(coverage) == ml_registry.parse_sha256(expected),
             "Source calendar digest mismatch")
-    require(timestamp(coverage["available_at"]) <= latest, "Future source calendar")
+    available = timestamp(coverage["available_at"])
+    require(available <= latest, "Future source calendar")
     days = coverage["days"]
     first = date.fromisoformat(MATCHNET_V51_TRAINED_THROUGH) + DAY
     dates = [(first + i*DAY).isoformat() for i in range((through-first).days + 1)]
@@ -295,7 +303,7 @@ def _check_calendar(data, coverage, expected, latest, through):
     rows = _array(data["completed"])
     require(len(rows) == len(ordered), "Missing or extra Opta matches")
     for row, identity in zip(rows, ordered):
-        require(_completed(row, latest) == identity, "Expected canonical same-day source order")
+        require(_completed(row, available) == identity, "Expected canonical same-day source order")
     # Pin every completed record, including the ordered stints, lineups, source
     # clocks and numerical clean-xG pairs. Never derive the expected hash here.
     require(ml_registry.compute_manifest_sha256(rows).hex() == coverage["history_content_sha256"],
@@ -321,7 +329,7 @@ def validate_matchnet_issue_input(payload, *, coverage=None, expected_coverage_s
     stamp = latest if issued_at is None else utc(issued_at)
     deadline = kickoff - timedelta(hours=48 if h == "J2" else 1)
     require(as_of <= latest <= stamp <= deadline, "Future observation or late issue")
-    through = day - LAG[h] * DAY
+    through = history_through(kickoff, h)
     require(through.isoformat() == payload["history_through"], "Wrong history cutoff")
     if h == "T60":
         require(timestamp(payload["xi_published"]) <= latest, "Future confirmed XI")

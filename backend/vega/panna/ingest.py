@@ -5583,22 +5583,29 @@ def pin_opta_calendar(conn, fixtures, *, asset_sha256, published, competitions=N
     from psycopg.types.json import Jsonb
     from ..ml_observations import _ensure_utc_dt
     from ..ml_registry import parse_sha256, compute_manifest_sha256
-    from .reconcile import _map_status
+    from .reconcile import _is_recognized_unplayed_raw, _map_status
 
     stamp = _ensure_utc_dt(published, field_name="asset_updated_at")
     codes = sorted(competitions if competitions is not None else {f["competition"] for f in fixtures})
     if stamp is None or not codes:
         return
     first = date(2026, 12, 8)
-    last = min(stamp.astimezone(timezone.utc).date()-timedelta(days=1), date(2027, 6, 30))
+    # Include the observed prefix of the publication day. Its full source
+    # list (including unfinished fixtures) is distinct from a closed-day pin.
+    # The exporter checks published_at before using an asset for either.
+    last = min(stamp.astimezone(timezone.utc).date(), date(2027, 6, 30))
     if first > last:
         return
     days = {(first+timedelta(days=i)).isoformat(): [] for i in range((last-first).days+1)}
     for f in fixtures:
         day = f["match_date"]
         if day is not None and first <= day <= last:
+            status = _map_status(f["match_status"])
+            # Reconciliation's default must not hide an unknown result on an open day.
+            if status == "not_started" and not _is_recognized_unplayed_raw(f["match_status"]):
+                status = "unknown"
             days[day.isoformat()].append([f["competition"], f["match_id"], f["home_team_id"],
-                                          f["away_team_id"], _map_status(f["match_status"])])
+                                          f["away_team_id"], status])
     for values in days.values():
         values.sort(key=lambda item: str(item[1]))
     conn.execute("""INSERT INTO ops.opta_source_calendars

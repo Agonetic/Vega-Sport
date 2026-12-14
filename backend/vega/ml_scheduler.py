@@ -7,12 +7,14 @@ Object Lock archive, independently sealed daily exports and PG service logins.
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 import json
 import math
 import os
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import time
 from uuid import UUID
 
@@ -117,8 +119,7 @@ def _rows(conn, query, params):
 
 
 def _batch(writer, query, params, cursors, budget):
-    # At most two indexed pages. Keep one connection per service, one native
-    # issue in flight. A saturated horizon must not starve the other one.
+    # At most two indexed pages. A saturated horizon must not starve the other one.
     rows = []
     for h in schema.LAG:
         key = (params["exp"], query, h)
@@ -400,7 +401,11 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
         _close(writer, opp, reasons, health)
         return
     try:
-        prepared, hit = prep.ready(inference, opp["opportunity_id"], sources=sources, cutoff=cutoff)
+        # Reserve the second inference login for the independent scheduled
+        # exporter. Serialize only preparation on the shared reader, never
+        # the CPU-intensive numerical child, archive uploads or SQL mirrors.
+        with sources.cache.lock:
+            prepared, hit = prep.ready(inference, opp["opportunity_id"], sources=sources, cutoff=cutoff)
         health["cache_hits"] += int(hit)
         cutoff = schema.timestamp(prepared.payload["latest"])
     except prep.Unavailable as exc:
@@ -530,10 +535,22 @@ def _monitor(writer, params, health):
     health["as_of"] = params["now"].isoformat()
 
 
-def run_once(inference, writer, verifier, *, experiment_id, sources, adapter, archive, ledger,
-             batch_size=64, prepare_ahead=timedelta(minutes=2), max_fixtures=32):
+def _services(inference, writer, verifier):
     for conn, role in ((inference, "inference"), (writer, "writer"), (verifier, "receipt_verifier")):
         ml_runtime.require_service(conn, role)
+
+
+def _counters():
+    return dict(prepared=0, cache_hits=0, error_count=0, published=0, reconciled=0, closed=0, errors=[],
+                mirror_pending=0)
+
+
+def run_once(inference, writer, verifier, *, experiment_id, sources, adapter, archive, ledger,
+             batch_size=64, prepare_ahead=timedelta(minutes=2), max_fixtures=32,
+             workers=2, connect=ml_runtime.connect):
+    _services(inference, writer, verifier)
+    if workers not in (1, 2):
+        raise ValueError("Expected one or two issuance workers")
     if not 1 <= max_fixtures <= 64 or not 1 <= batch_size <= 256:
         raise ValueError("Expected batch_size in 1..256 and max_fixtures in 1..64")
     eid = ml_registry.parse_uuid(experiment_id)
@@ -545,20 +562,20 @@ def run_once(inference, writer, verifier, *, experiment_id, sources, adapter, ar
     mapping = sources.universe(exp["eligible_universe_sha256"])
     now = _now(writer)
     params = dict(exp=eid, now=now, limit=batch_size, exclude=list(EXCLUSIONS))
-    health = dict(registered=0, prepared=0, cache_hits=0, error_count=0, published=0, reconciled=0, closed=0, errors=[],
-                  mirror_pending=0, max_mirror_lag_seconds=0., fallbacks=[], experiment_id=str(eid))
+    health = dict(_counters(), registered=0, max_mirror_lag_seconds=0., fallbacks=[], experiment_id=str(eid))
 
-    def visit(opportunities, *, changed):
+    def visit(opportunities, *, changed, sessions=(inference,writer,verifier), stats=health):
+        reader, owner, mirror = sessions
         for opp in opportunities:
-            with _lease(writer, eid, opp) as acquired:
+            with _lease(owner, eid, opp) as acquired:
                 if not acquired:
                     continue
                 opp.update(challenger_release_id=exp["challenger_release_id"],
                            incumbent_release_id=exp["incumbent_release_id"])
                 if changed:
-                    _change(writer, verifier, archive, opp, health, adapter, ledger)
+                    _change(owner, mirror, archive, opp, stats, adapter, ledger)
                 else:
-                    _process(inference, writer, verifier, opp, sources, archive, adapter, ledger, health)
+                    _process(reader, owner, mirror, opp, sources, archive, adapter, ledger, stats)
 
     cursors = sources.cache.cursors
     visit(_batch(writer, CHANGED, params, cursors, max_fixtures), changed=True)
@@ -575,7 +592,39 @@ def run_once(inference, writer, verifier, *, experiment_id, sources, adapter, ar
     params["now"] = _now(writer)
     params["until"] = params["now"] + exp["issuance_tolerance"] + prepare_ahead
     live = _batch(writer, DUE, params, cursors, max_fixtures)
-    visit(live, changed=False)
+    if workers == 1 or len(live) < 2:
+        visit(live, changed=False)
+    else:
+        # The caller consumes the same deadline-ordered queue as one helper.
+        # Never share writer sessions (session leases are reentrant) or let
+        # either worker move a paging cursor.
+        queue = SimpleQueue()
+        for opp in live:
+            queue.put(opp)
+
+        def due():
+            while True:
+                try:
+                    yield queue.get_nowait()
+                except Empty:
+                    return
+
+        def second():
+            stats = _counters()
+            with connect("writer") as owner, connect("receipt_verifier") as mirror:
+                ml_runtime.require_service(owner, "writer")
+                ml_runtime.require_service(mirror, "receipt_verifier")
+                visit(due(), changed=False, sessions=(inference, owner, mirror), stats=stats)
+            return stats
+
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ml-due") as pool:
+            other = pool.submit(second)
+            visit(due(), changed=False)
+            for name, value in other.result().items():
+                if name == "errors":
+                    health[name].extend(value[:16-len(health[name])])
+                else:
+                    health[name] += value
     visit(_batch(writer, BACKLOG, params, cursors, max_fixtures), changed=False)
     now = _now(writer)
     _monitor(writer, dict(params, now=now, upper=now+exp["issuance_tolerance"]), health)
@@ -616,13 +665,13 @@ def main(argv=None):
         adapter = matchnet.MatchNetSubprocessAdapter(matchnet.verify_matchnet_bundle(
             args.bundle, python_executable=args.python))
         sources = prep.Sources(args.sources)
+        archive = ml_runtime.archive(args.archive_dir)
     else:
         if args.python or args.bundle or args.sources or args.archive_dir:
             parser.error("Local runtime and file options require --local-subprocess")
         adapter = ml_runtime.SocketAdapter(args.socket, secret=bytes.fromhex(os.environ["V2_ML_SOCKET_KEY_HEX"]))
-        store = ml_archive.S3Objects(os.environ["V2_ML_ARCHIVE_BUCKET"])
-        sources = ml_exporter.LiveSources(store,args.experiment_id,ml_exporter.load_config(store))
-    archive = ml_runtime.archive(args.archive_dir)
+        archive = ml_runtime.archive(None)
+        sources = ml_exporter.LiveSources(archive, args.experiment_id, ml_exporter.load_config(archive))
     delay = args.poll_seconds
     while True:
         try:

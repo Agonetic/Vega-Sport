@@ -1,15 +1,18 @@
 """Versioned, stdlib-only control plane shared with the isolated runner image."""
 
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import hmac
 import json
 import os
+from pathlib import Path
 import socket
 import time
 
 # The frozen runner consumes the two-field optional incumbent. Sport always
 # publishes its 11x11 incumbent separately. Never swap in a different shadow.py.
-VERSION = "sport-v1/784d71ccb8d79773"
+VERSION = "sport-v2/784d71ccb8d79773"
 RUNNER_SHA256 = "784d71ccb8d797738f045bea766c6ed145ac8cd468eb97bb13f79bb33f03d4df"
 MAX_REQUEST = 64 * 1024 * 1024
 MAX_REPLY = 256 * 1024
@@ -17,6 +20,83 @@ MAX_REPLY = 256 * 1024
 
 def encode(value):
     return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def candidate_path(ledger, mid, horizon):
+    name = hashlib.sha256(encode([mid, horizon])).hexdigest()
+    return Path(ledger) / ".pending" / "records" / (name + ".json")
+
+
+@contextmanager
+def claim(ledger, mid, horizon):
+    """Serialize a single EFS key across task replacement, including quarantine."""
+    path = candidate_path(ledger, mid, horizon)
+    for folder in (path.parents[2], path.parents[1], path.parent):
+        if folder.is_symlink():
+            raise ValueError("Unsafe ledger directory")
+        if not folder.exists():
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            sync_directory(folder.parent)
+    fd = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield path
+    finally:
+        os.close(fd)
+
+
+def seal_candidate(path):
+    # Both names are private. A kill before this rename leaves the original
+    # exclusive child output discoverable by the next authenticated recovery.
+    os.replace(path, path.with_suffix(".ready"))
+    sync_directory(path.parent)
+
+
+def run_candidate(ledger, data, release, invoke):
+    """Only the scheduler can promote this candidate after signed S3 read-back."""
+    mid, horizon = data["match_id"], data["horizon"]
+    with claim(ledger, mid, horizon) as path:
+        if any(
+            p.exists() or p.is_symlink()
+            for p in (path, path.with_suffix(".ready"), ledger / "records" / path.name)
+        ):
+            raise FileExistsError("Recover the existing native publication first")
+        private = path.parents[1]
+        if (private / "inputs").is_symlink():
+            raise ValueError("Unsafe candidate inputs")
+        digest = hashlib.sha256(encode(data)).hexdigest()
+        source = ledger / "inputs" / (digest + ".json")
+        if source.exists():
+            # The scheduler already wrote the canonical input atomically.
+            # Let frozen archived() verify the same inode, even on a retry.
+            (private / "inputs").mkdir(exist_ok=True)
+            try:
+                os.link(source, private / "inputs" / source.name)
+            except FileExistsError:
+                pass
+        record = invoke(private)
+        expected = encode(dict(record=record, sha256=hashlib.sha256(encode(record)).hexdigest())) + b"\n"
+        with path.open("rb") as stream:
+            if (
+                stream.read() != expected
+                or record.get("archive") != digest
+                or record.get("release") != release
+                or record.get("status") != "issued"
+                or record.get("match_id") != mid
+                or record.get("horizon") != horizon
+            ):
+                raise ValueError("Incomplete or mismatched native candidate")
+            os.fsync(stream.fileno())
+        seal_candidate(path)
+        return record
 
 
 def mac(secret, purpose, payload):

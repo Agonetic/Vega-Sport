@@ -1,4 +1,4 @@
-"""Independent daily Opta export and online fixture/Forecast-v4 projections.
+"""Independent daily and quarter-hour Opta exports and live fixture projections.
 
 Run python -m vega.ml_exporter --experiment-id UUID [--through YYYY-MM-DD]
 as the scheduled export task. Its IAM role alone creates exports/. The serving
@@ -9,7 +9,7 @@ comes from the verified Panna fixtures asset. No publication from empty joins.
 """
 
 import argparse
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 from uuid import UUID
@@ -17,13 +17,14 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from . import lineup, ml_archive, ml_feature_prep as prep, ml_matchnet_inputs as schema
-from . import ml_observations, ml_opta_history, ml_runtime
+from . import ml_ledger, ml_observations, ml_opta_history, ml_runtime
 from .ml_registry import canonical_manifest_bytes as wire, compute_manifest_sha256 as digest, parse_sha256
 
 FIRST = date.fromisoformat(schema.MATCHNET_V51_TRAINED_THROUGH) + schema.DAY
 DAY = schema.DAY
 require = schema.require
 PUBLIC = schema.INJURY_FEED_THROUGH
+CADENCE = timedelta(minutes=15)
 
 CALENDAR = """
     SELECT asset_sha256,calendar_sha256,days,competitions
@@ -149,12 +150,37 @@ def load_config(store):
     return _read(store, f"releases/{pin}/export.json", pin)
 
 
+def _quarter(stamp):
+    return stamp.replace(minute=stamp.minute // 15 * 15, second=0, microsecond=0)
+
+
+def _pin_key(exp, through, slot=None):
+    prefix = _prefix(exp)
+    if slot is None:
+        return f"{prefix}pins/{through}.json"
+    require(_quarter(slot) == slot and slot.date() == through, "Invalid source calendar slot")
+    return f"{prefix}intraday/{through}/{slot:%H%M}.json"
+
+
+def _source_matches(items, codes, *, partial):
+    for item in items:
+        competition, _, _, _, status = item
+        if competition not in codes or status in ("postponed", "canceled", "awarded"):
+            continue
+        # Only the last, expressly timestamped source day is as-of. A
+        # missing day, or an unfinished match on a closed day, still blocks.
+        if partial and status in ("not_started", "in_play", "suspended"):
+            continue
+        require(status == "finished", "Unsettled source match")
+        yield item
+
+
 def _check_source(conn, pin, coverage, history, mapping, through):
     # Look up the exact Panna asset the export identifies. A newer release
     # must neither validate a missing historical day nor invalidate a replay.
     at = schema.timestamp(coverage["available_at"])
     row = conn.execute(
-        """SELECT calendar_sha256,competitions,days FROM ml_shadow.input_source_calendars
+        """SELECT calendar_sha256,competitions,days,published_at FROM ml_shadow.input_source_calendars
            WHERE asset_sha256=%s AND published_at<=%s AND recorded_at<=%s AND through_day>=%s""",
         (parse_sha256(pin["source_asset_sha256"]), at, at, through),
     ).fetchone()
@@ -164,13 +190,19 @@ def _check_source(conn, pin, coverage, history, mapping, through):
     )
     codes = {entry["competition"] for entry in mapping.values()}
     require(codes <= set(row[1]) and pin["universe_sha256"] == digest(mapping).hex(), "Wrong universe")
+    partial = "slot" in pin
+    published = schema.utc(row[3])
+    if partial:
+        slot = schema.timestamp(pin["slot"])
+        require(published.date() == slot.date() == through and slot <= at, "Wrong intraday calendar")
+    else:
+        require(published.date() > through, "Unclosed source day")
     expected = []
     for day in sorted(coverage["days"]):
         require(day in row[2], "Missing verified source date")
-        for competition, mid, home, away, status in row[2][day]:
-            if competition not in codes or status in ("postponed", "canceled", "awarded"):
-                continue
-            require(status == "finished", "Unsettled source match")
+        for competition, mid, home, away, _ in _source_matches(
+            row[2][day], codes, partial=partial and day == str(through)
+        ):
             expected.append((day, competition, mid, home, away))
     fields = ("match_date", "competition", "match_id", "home_team_id", "away_team_id")
     require(
@@ -179,13 +211,15 @@ def _check_source(conn, pin, coverage, history, mapping, through):
     )
 
 
-def _load(conn, store, exp, config, through, mapping):
+def _load(conn, store, exp, config, through, mapping, slot=None):
     prefix = _prefix(exp)
-    pin = _read(store, f"{prefix}pins/{through}.json")
+    pin = _read(store, _pin_key(exp, through, slot))
     require(
         pin["config_sha256"] == digest(config).hex()
         and pin["through"] == through.isoformat()
+        and pin.get("slot") == (slot.isoformat() if slot else None)
         and pin["experiment_id"] == str(exp)
+        and pin.get("design_version") in (None, ml_opta_history.DESIGN_VERSION)
         and pin["public_info_cutoff"] == PUBLIC,
         "Untrusted export namespace",
     )
@@ -205,7 +239,8 @@ def _load(conn, store, exp, config, through, mapping):
         match = row["match"]
         weights = ml_opta_history.coefficients(config, schema._day(match["match_date"]))
         require(
-            item["match_id"] == match["match_id"]
+            item.get("design_version") == pin.get("design_version")
+            and item["match_id"] == match["match_id"]
             and item["row_sha256"] == digest(row).hex()
             and item["fit_sha256"] == digest(weights).hex(),
             "Invalid clean-xG lineage",
@@ -237,7 +272,9 @@ def seal(conn, store, exp, config, *, through):
 def _seal(conn, store, exp, config, through):
     """Advance the trusted prefix once. Independent source days include explicit empty dates."""
     now = _now(conn)
-    require(FIRST <= through < min(now.date(), schema.SHADOW_END), "Unclosed source day")
+    require(FIRST <= through <= now.date() and through < schema.SHADOW_END, "Unclosed source day")
+    slot = _quarter(now) if through == now.date() else None
+    key = _pin_key(exp, through, slot)
     expected = conn.execute(
         """SELECT eligible_universe_sha256 FROM ml_shadow.forecast_experiments
                                WHERE experiment_id=%s""",
@@ -247,11 +284,11 @@ def _seal(conn, store, exp, config, through):
     mapping = _mapping(conn, config, now, expected[0])
     prefix = _prefix(exp)
     try:
-        store.read(f"{prefix}pins/{through}.json")
+        store.read(key)
     except FileNotFoundError:
         pass
     else:
-        return _load(conn, store, exp, config, through, mapping)[0]
+        return _load(conn, store, exp, config, through, mapping, slot)[0]
     raw = conn.execute(CALENDAR, (now, now, through)).fetchone()
     require(raw and digest([raw[3], raw[2]]) == raw[1], "Missing verified Panna source calendar")
     asset, calendar_hash, days, competitions = raw
@@ -266,15 +303,19 @@ def _seal(conn, store, exp, config, through):
             pass  # Bootstrap from the verified, complete asset only.
         else:
             _, old, lineage, history = _load(conn, store, exp, config, prior, mapping)
+            # Earlier immutable pins used this same q29/q154 design without
+            # naming it. Version the new lineage, leaving the old pin intact.
+            for item in lineage:
+                item.setdefault("design_version", ml_opta_history.DESIGN_VERSION)
             calendar = old["days"]
     seen = set()
     for pos in range((through - FIRST).days + 1):
         day = FIRST + DAY * pos
         ds = day.isoformat()
         require(ds in days, "Missing source date")
-        rows = [r for r in days[ds] if r[0] in codes and r[4] not in ("postponed", "canceled", "awarded")]
+        rows = list(_source_matches(days[ds], codes, partial=slot is not None and day == through))
         for row in rows:
-            require(row[1] not in seen and row[4] == "finished", "Duplicate or unsettled source match")
+            require(row[1] not in seen, "Duplicate source match")
             seen.add(row[1])
         keys = [r[1] for r in rows]
         if ds in calendar:
@@ -296,6 +337,7 @@ def _seal(conn, store, exp, config, through):
     )
     pin = dict(
         through=through.isoformat(),
+        design_version=ml_opta_history.DESIGN_VERSION,
         experiment_id=str(exp),
         universe_sha256=expected[0].hex(),
         public_info_cutoff=PUBLIC,
@@ -303,18 +345,30 @@ def _seal(conn, store, exp, config, through):
         source_asset_sha256=asset.hex(),
         source_calendar_sha256=calendar_hash.hex(),
     )
+    if slot:
+        pin["slot"] = slot.isoformat()
     _check_source(conn, pin, coverage, history, mapping, through)
     for name, obj in (("history", history), ("lineage", lineage), ("calendar", coverage)):
         sha = digest(obj).hex()
-        key = f"{prefix}{name}/{sha}.json"
-        ml_archive.put_verified(store, key, wire(obj))
+        content_key = f"{prefix}{name}/{sha}.json"
+        ml_archive.put_verified(store, content_key, wire(obj))
         pin[name + "_sha256"] = sha
         if name == "history":
-            pin["history_key"] = key
+            pin["history_key"] = content_key
     # The exclusive pin is the commit point. An incomplete multipart series
     # is unreachable, and the scheduler cannot write or replace this object.
-    ml_archive.put_verified(store, f"{prefix}pins/{through}.json", wire(pin))
-    return _load(conn, store, exp, config, through, mapping)[0]
+    ml_archive.put_verified(store, key, wire(pin))
+    return _load(conn, store, exp, config, through, mapping, slot)[0]
+
+
+def export_due(conn, store, exp, config):
+    """Keep the daily pin immutable. Never promote an intraday snapshot into it."""
+    today = _now(conn).date()
+    return {
+        str(day): seal(conn, store, exp, config, through=day)
+        for day in (today - DAY, today)
+        if FIRST <= day < schema.SHADOW_END
+    }
 
 
 def _v4(conn, scope, schedule, info, now):
@@ -323,6 +377,10 @@ def _v4(conn, scope, schedule, info, now):
         conn, """SELECT * FROM ml_shadow.input_v4 WHERE season_id=%s::smallint AND match_id=%s""", (sid, mid)
     )
     require(max(row["fitted_at"], row["lineup_fitted_at"]) <= now, "Future parameters")
+    # 240 selects the grid's effective rho (231 term on a matching hybrid,
+    # Elo rho otherwise). It is part of the global release identity along
+    # with both slopes, both bases and lineup calibration. Only the scales
+    # and pre-match strengths vary by fixture. Never override a rejected rho.
     model = dict(
         home=[row["home_base"], row["home_slope"]],
         away=[row["away_base"], row["away_slope"]],
@@ -382,26 +440,147 @@ class LiveSources:
         require(digest(self.mapping) == expected, "Wrong experiment universe")
         return self.mapping
 
-    def snapshot(self, conn, scope, schedule, info, through, cutoff):
+    def _export(self, conn, scope, through, cutoff, saved):
+        # The current or last completed EventBridge tick can supply today's
+        # prefix. Around midnight allow the previous tick while today's first
+        # daily export is running. Recovery uses only the exact archived slot.
+        slot = _quarter(cutoff)
+        if saved is not None:
+            slots = [schema.timestamp(saved["slot"]) if saved["slot"] else None]
+        else:
+            slots = [None] if through < cutoff.date() else []
+            slots += [at for at in (slot, slot - CADENCE) if at.date() == through]
+        with self.cache.lock:
+            for at in slots:
+                key = through, at
+                if key not in self.exports:
+                    try:
+                        self.store.read(_pin_key(self.exp, through, at))
+                    except FileNotFoundError:
+                        continue
+                    mapping = self.bind(conn, scope["eligible_universe_sha256"])
+                    pin, coverage, _, history = _load(
+                        conn, self.store, self.exp, self.config, through, mapping, at
+                    )
+                    if len(self.exports) >= 2:
+                        _, _, obsolete = self.exports.pop(next(iter(self.exports)))
+                        for oid, (_, prepared) in list(self.cache.items.items()):
+                            if prepared.payload["completed"] is obsolete:
+                                self.cache.items.pop(oid)
+                    self.exports[key] = pin, coverage, history
+                pin, coverage, history = self.exports[key]
+                if schema.timestamp(coverage["available_at"]) <= cutoff:
+                    return pin, coverage, history, at
+        raise prep.Unavailable("INCOMPLETE_HISTORY", "No authenticated export available at cutoff")
+
+    def _key(self, scope, lineup):
+        # A withdrawal/revision before either arm issues gets its own evidence.
+        # After publication the paired cutoff and current-XI checks in _inspect
+        # prevent selecting a different revision.
+        xi = "-".join(str(lineup[s + "_xi_observation_id"]) for s in ("home", "away"))
+        return f"matchnet/staging/{self.exp}/preparations/{scope['opportunity_id']}/{xi}.json"
+
+    def persist(self, prepared):
+        """A successful ready() must survive cache loss before either publisher starts."""
+        docs = prepared.sources
+        scope = prepared.scope
+        saved = dict(
+            opportunity_id=str(scope["opportunity_id"]),
+            latest=prepared.payload["latest"],
+            config_sha256=digest(self.config).hex(),
+            coverage_sha256=prepared.coverage_sha256.hex(),
+            lineup_sha256=prepared.lineup["lineup_snapshot_sha256"].hex(),
+            input_sha256=digest(prepared.payload).hex(),
+            slot=docs.slot.isoformat() if docs.slot else None,
+            documents={
+                k: v for k, v in docs.documents.items() if k.startswith(("fixtures/", "v4/", "forecast-v4"))
+            },
+        )
+        if docs.saved is not None:
+            if wire(saved) != wire(docs.saved):
+                raise prep.Unavailable("INVALID_FIXTURE", "Divergent preparation evidence")
+            return
+        try:
+            ml_archive.write_staging(self.store, self._key(scope, prepared.lineup), saved)
+        except Exception as exc:
+            # A lost acknowledgement can mean the first write won. Only a
+            # fresh authenticated read on the next poll can decide that.
+            raise prep.Unavailable("ARCHIVE_UNAVAILABLE", "Cannot seal common preparation") from exc
+
+    def _incumbent_documents(self, scope, lineup, cutoff, name):
+        """Upgrade an existing signed incumbent on the immutable daily export path."""
+        key = ml_archive.receipt_key(
+            dict(**ml_ledger._scope(scope), candidate=dict(system_id=ml_ledger.INCUMBENT_SYSTEM_ID))
+        )
+        try:
+            receipt, _ = ml_archive.read_receipt(self.store, key)
+        except FileNotFoundError as exc:
+            raise prep.Unavailable("INVALID_FIXTURE", "Missing original common preparation") from exc
+        issue = receipt["candidate"]
+        require(
+            issue["opportunity_id"] == str(scope["opportunity_id"])
+            and issue["release_id"] == str(scope["incumbent_release_id"])
+            and issue["latest_available_at"] == issue["latest_observation_at"] == cutoff.isoformat()
+            and issue["lineup_snapshot_sha256"] == ml_ledger._json_field(lineup["lineup_snapshot_sha256"]),
+            "Unbound partner issue",
+        )
+        identity = parse_sha256(receipt["identity_map_sha256"]).hex()
+        sha = parse_sha256(issue["input_manifest_sha256"].removeprefix("\\x")).hex()
+        inputs = _read(self.store, f"inputs/{sha}.json", sha)
+        require(
+            inputs["latest"] == cutoff.isoformat()
+            and digest(inputs["state"]["model"]) == scope["artifact_sha256"],
+            "Wrong partner input",
+        )
+        return {
+            f"fixtures/{name}": _read(self.store, f"inputs/{identity}.json", identity),
+            "forecast-v4": inputs["state"]["model"],
+            f"v4/{name}-{scope['horizon']}": inputs["source"],
+        }
+
+    def snapshot(self, conn, scope, schedule, info, through, cutoff, *, paired=False):
         require(scope["experiment_id"] == self.exp, "Wrong experiment")
-        if through not in self.exports:
-            try:
-                mapping = self.bind(conn, scope["eligible_universe_sha256"])
-                pin, coverage, _, history = _load(conn, self.store, self.exp, self.config, through, mapping)
-            except (OSError, ValueError, TypeError, KeyError) as exc:
-                raise prep.Unavailable("INCOMPLETE_HISTORY", str(exc)) from exc
-            if len(self.exports) >= 2:
-                _, _, obsolete = self.exports.pop(next(iter(self.exports)))
-                for oid, (_, prepared) in list(self.cache.items.items()):
-                    if prepared.payload["completed"] is obsolete:
-                        self.cache.items.pop(oid)
-            self.exports[through] = pin, coverage, history
-        pin, coverage, history = self.exports[through]
+        try:
+            saved = ml_archive.read_staging(self.store, self._key(scope, info))
+        except FileNotFoundError:
+            saved = None
+        except Exception as exc:
+            raise prep.Unavailable("ARCHIVE_UNAVAILABLE", "Cannot verify common preparation") from exc
+        if saved is not None:
+            captured = schema.timestamp(saved["latest"])
+            require(
+                saved["opportunity_id"] == str(scope["opportunity_id"])
+                and captured <= cutoff
+                and saved["config_sha256"] == digest(self.config).hex(),
+                "Invalid preparation binding",
+            )
+            cutoff = captured
+        if self.mapping is None:
+            self.bind(conn, scope["eligible_universe_sha256"])
+        try:
+            pin, coverage, history, slot = self._export(conn, scope, through, cutoff, saved)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise prep.Unavailable("INCOMPLETE_HISTORY", str(exc)) from exc
+        name = prep.fixture_key(scope)
+        documents = {
+            "universe": self.universe(scope["eligible_universe_sha256"]),
+            f"pins/{through}": pin["calendar_sha256"],
+            f"calendar/{through}": coverage,
+            f"history/{through}": history,
+        }
+        if saved is not None:
+            require(saved["coverage_sha256"] == pin["calendar_sha256"], "Changed preparation coverage")
+            values = saved["documents"]
+            schema.closed(values, {f"fixtures/{name}"}, {"forecast-v4", f"v4/{name}-{scope['horizon']}"})
+            return prep.Documents(documents | values, slot=slot, saved=saved), captured
+        if paired:
+            require(slot is None, "Missing original intraday preparation")
+            return prep.Documents(documents | self._incumbent_documents(scope, info, cutoff, name)), cutoff
         mid = scope["match_id"]
         with conn.transaction():
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             now = _now(conn)
-            mapping = self.bind(conn, scope["eligible_universe_sha256"])
+            self.bind(conn, scope["eligible_universe_sha256"])
             (row,) = _rows(conn, FIXTURES, ([mid],))
             require(
                 all(
@@ -430,21 +609,14 @@ class LiveSources:
                         require(all(current[int(k)] == v for k, v in keys.items()), "Reassigned starter")
                 except (KeyError, TypeError, ValueError) as exc:
                     raise prep.Unavailable(prep.MISSING_XI, str(exc)) from exc
-            name = prep.fixture_key(scope)
-            documents = {
-                "universe": mapping,
-                f"fixtures/{name}": identity,
-                f"pins/{through}": pin["calendar_sha256"],
-                f"calendar/{through}": coverage,
-                f"history/{through}": history,
-            }
+            documents[f"fixtures/{name}"] = identity
             try:
                 model, state = _v4(conn, scope, schedule, info, now)
             except (ValueError, KeyError, TypeError):
                 pass  # The independent challenger remains eligible.
             else:
                 documents.update({"forecast-v4": model, f"v4/{name}-{scope['horizon']}": state})
-        return prep.Documents(documents), now
+        return prep.Documents(documents, slot=slot), now
 
 
 def main(argv=None):
@@ -455,8 +627,12 @@ def main(argv=None):
     store = ml_archive.S3Objects(os.environ["V2_ML_ARCHIVE_BUCKET"])
     config = load_config(store)
     with ml_runtime.connect("inference") as conn:
-        until = args.through or _now(conn).date() - DAY
-        print(json.dumps(seal(conn, store, args.experiment_id, config, through=until), sort_keys=True))
+        result = (
+            seal(conn, store, args.experiment_id, config, through=args.through)
+            if args.through
+            else export_due(conn, store, args.experiment_id, config)
+        )
+        print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

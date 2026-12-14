@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
+from threading import RLock
 
 from psycopg.rows import dict_row
 
@@ -49,6 +50,7 @@ class Unavailable(ValueError):
 class PreparedCache:
     """One bounded scheduler cache. Keys never cross experiments or revisions."""
     def __init__(self):
+        self.lock = RLock()
         self.items = OrderedDict()
         self.cursors = {}
 
@@ -99,8 +101,10 @@ class Documents:
     """Read-only documents from one dated PG projection and a sealed export."""
     universe = Sources.universe
 
-    def __init__(self, documents):
+    def __init__(self, documents, *, slot=None, saved=None):
         self.documents = documents
+        self.slot = slot
+        self.saved = saved
 
     def read(self, key):
         return self.documents[key]
@@ -204,7 +208,8 @@ def _inspect(conn, opportunity_id, sources, cutoff):
         raise Unavailable("INVALID_SCHEDULE", "Unknown primary opportunity")
     now = schema.utc(scope["db_now"])
     deadline = schema.utc(scope["target_issue_at"])
-    cutoff = min(now, deadline) if cutoff is None else schema.utc(cutoff)
+    paired = cutoff is not None
+    cutoff = min(now, deadline) if not paired else schema.utc(cutoff)
     if cutoff > min(now, deadline):
         raise Unavailable("DEADLINE_EXCEEDED", "Future or late evidence cutoff")
     schedule = _schedule(conn, scope, cutoff)
@@ -212,7 +217,7 @@ def _inspect(conn, opportunity_id, sources, cutoff):
         _schedule(conn, scope, min(now, deadline))
     horizon = scope["horizon"]
     ko = schema.utc(scope["scheduled_kickoff_at"])
-    through = ko.date() - schema.LAG[horizon] * schema.DAY
+    through = schema.history_through(ko, horizon)
     lineup, xi = _lineup(conn, scope, schedule, cutoff)
     if horizon == "T60" and cutoff < min(now, deadline):
         current, _ = _lineup(conn, scope, schedule, min(now, deadline))
@@ -220,14 +225,16 @@ def _inspect(conn, opportunity_id, sources, cutoff):
             raise Unavailable(MISSING_XI, "XI changed after the paired cutoff")
     if hasattr(sources, "snapshot"):
         try:
-            sources, captured = sources.snapshot(conn, scope, schedule, lineup, through, cutoff)
+            sources, captured = sources.snapshot(conn, scope, schedule, lineup, through, cutoff, paired=paired)
         except Unavailable:
             raise
         except (ValueError, KeyError, TypeError, IndexError) as exc:
             raise Unavailable("INVALID_FIXTURE",str(exc)) from exc
-        if cutoff == now and captured <= deadline:
+        if paired and captured != cutoff:
+            raise Unavailable("INVALID_FIXTURE", "Preparation differs from the paired cutoff")
+        if captured < cutoff or (cutoff == now and captured <= deadline):
             cutoff = captured
-            # Recheck both the schedule and any newer XI at the captured clock.
+            # Recheck both the schedule and XI at the original or freshly captured clock.
             _schedule(conn, scope, cutoff)
             current, _ = _lineup(conn, scope, schedule, cutoff)
             # The player-rate projection belongs to the initial lineup. Never
@@ -247,17 +254,22 @@ def ready(conn, opportunity_id, *, sources, cutoff=None):
         token = (schedule["schedule_revision"], schedule["schedule_hash"], scope["artifact_sha256"],
                  scope["eligible_universe_sha256"], lineup["home_xi_observation_id"],
                  lineup["away_xi_observation_id"], documents.fingerprint(scope, through))
-        previous = cache.items.get(opportunity_id)
-        if previous and previous[0] == token:
-            original = schema.timestamp(previous[1].payload["latest"])
-            if original <= latest and (cutoff is None or cutoff == original):
-                cache.items.move_to_end(opportunity_id)
-                return previous[1], True
+        with cache.lock:
+            previous = cache.items.get(opportunity_id)
+            if previous and previous[0] == token:
+                original = schema.timestamp(previous[1].payload["latest"])
+                if original <= latest and (cutoff is None or cutoff == original):
+                    cache.items.move_to_end(opportunity_id)
+                    return previous[1], True
         prepared = prepare(conn, opportunity_id, sources=sources, cutoff=cutoff, _inspection=inspection)
-        cache.put(opportunity_id, token, prepared)
+        if hasattr(sources, "persist"):
+            sources.persist(prepared)
+        with cache.lock:
+            cache.put(opportunity_id, token, prepared)
         return prepared, False
     except Exception:
-        cache.items.pop(opportunity_id, None)
+        with cache.lock:
+            cache.items.pop(opportunity_id, None)
         raise
 
 

@@ -345,10 +345,28 @@ class RuntimeTests(unittest.TestCase):
         self.child.assert_not_called()
 
     def test_strict_verification_precedes_each_operation_and_filters_credentials(self):
+        data = {"match_id": "42", "horizon": "J2"}
+        self.source.write_bytes(wire(data))
+
+        def child(argv, **kwargs):
+            mode = argv[argv.index("-m") + 2]
+            result = {"match_id": "42", "max_abs": 0.}
+            if mode == "verify":
+                result = self.replay
+            elif mode == "issue":
+                # The CLI must never write under the published records path.
+                private = Path(argv[argv.index("--ledger") + 1])
+                self.assertNotEqual(private, self.ledger)
+                result = dict(data, status="issued", release=self.pin, archive=hashlib.sha256(wire(data)).hexdigest())
+                key = hashlib.sha256(wire(["42", "J2"])).hexdigest()
+                (private / "records").mkdir(exist_ok=True, parents=True)
+                (private / "records" / (key + ".json")).write_bytes(
+                    wire(dict(record=result, sha256=hashlib.sha256(wire(result)).hexdigest())) + b"\n")
+            return subprocess.CompletedProcess(argv, 0, json.dumps(result))
+
         for command in ("verify", "healthcheck", "issue", "replay", "settle"):
             self.child.reset_mock()
-            self.child.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(result)) for result in
-                                      (self.replay, {"match_id": "42", "max_abs": 0.})]
+            self.child.side_effect = child
             args = [] if command in ("verify", "healthcheck") else self.paths
             self.entry.run([command, *args])
             calls = self.child.call_args_list
@@ -468,6 +486,12 @@ class InfrastructureTests(unittest.TestCase):
         self.assertIn("HEALTHY", str(scheduler["DependsOn"]))
         self.assertNotIn("PortMappings", str(task))
         self.assertEqual(container["MountPoints"], scheduler["MountPoints"])
+        # Cold replay must have a writable, task-local directory even when
+        # the worker's root filesystem is read-only and EFS is authoritative.
+        self.assertTrue(scheduler["ReadonlyRootFilesystem"])
+        self.assertIn({"Name": "TMPDIR", "Value": "/work"}, scheduler["Environment"])
+        self.assertIn({"SourceVolume": "work", "ContainerPath": "/work", "ReadOnly": False},
+                      scheduler["MountPoints"])
         self.assertIn("EFSVolumeConfiguration", str(task["Volumes"]))
         self.assertIn("TransitEncryption", str(task["Volumes"]))
         for part in (container, scheduler):

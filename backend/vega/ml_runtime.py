@@ -72,7 +72,7 @@ class SocketAdapter:
             raise ValueError("Unsafe ledger")
         return root
 
-    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256):
+    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256, stage):
         from datetime import datetime, timezone
         from . import ml_matchnet_v51 as mn
         root = self._ledger(ledger)
@@ -82,13 +82,10 @@ class SocketAdapter:
         mn._save_proof(root, digest, data, coverage)
         started = datetime.now(timezone.utc)
         record = self._call("issue", data)
-        receipt = mn._read_receipt(root, data["match_id"], data["horizon"], digest,
-                                   self.bundle.manifest_sha256_hex, mn._HASH(record).hex())
-        mn.require(mn.timestamp(receipt.record["issued"]) >= started, "Stale native publication")
-        return receipt
+        return mn.finish_candidate(root, data, digest, self.bundle.manifest_sha256_hex, record, started, stage)
 
-    def require_idle(self):
-        if self._call("idle", None) != {"idle": True}:
+    def require_idle(self, mid, horizon):
+        if self._call("idle", dict(match_id=mid, horizon=horizon)) != {"idle": True}:
             raise ValueError("Native publication still pending")
 
     def features_sha256(self, ledger, input_sha256):

@@ -407,6 +407,7 @@ Resources:
             - {SourceVolume: work, ContainerPath: /work, ReadOnly: false}
             - {SourceVolume: ledger, ContainerPath: /ledger, ReadOnly: false}
           Environment:
+            - {Name: TMPDIR, Value: /work}
             - {Name: V2_ML_RECEIPT_KEY_ID, Value: !Ref ReceiptKeyId}
             - {Name: V2_ML_ARCHIVE_BUCKET, Value: !Ref ArchiveBucket}
             - {Name: V2_ML_EXPORT_CONFIG_SHA256, Value: !Ref ExportConfigSha256}

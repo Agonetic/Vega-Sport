@@ -231,6 +231,28 @@ def archive_input(archive: ExternalReceiptArchive, inputs: dict) -> tuple[bytes,
     return put_verified(archive, key, data), archive.uri(key)
 
 
+def write_staging(archive, key, payload):
+    """Bind the object path into the MAC, separate from SQL admission receipts."""
+    key_id, sig = archive.sign(key.encode("ascii") + b"\n" + canonical_manifest_bytes(payload))
+    data = canonical_manifest_bytes(dict(payload=payload, key_id=key_id, signature=sig.hex()))
+    return put_verified(archive, key, data)
+
+
+def read_staging(archive, key):
+    raw = archive.read(key)
+    try:
+        envelope = json.loads(raw)
+        if (set(envelope) != {"payload", "key_id", "signature"}
+                or canonical_manifest_bytes(envelope) != raw or not isinstance(envelope["payload"], dict)):
+            raise ArchiveIntegrityError("Invalid staging envelope")
+        payload = envelope["payload"]
+        archive.verify(envelope["key_id"], key.encode("ascii") + b"\n" + canonical_manifest_bytes(payload),
+                       _signature(envelope["signature"]))
+        return payload
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ArchiveIntegrityError("Invalid staging object") from exc
+
+
 def archive_release_artifact(archive: ExternalReceiptArchive, manifest_sha256: str | bytes,
                              artifact_name: str, data: bytes, *, expected_sha256: str | bytes) -> tuple[bytes, str]:
     manifest = parse_sha256(manifest_sha256)

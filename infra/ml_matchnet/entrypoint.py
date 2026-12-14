@@ -2,7 +2,7 @@
 
 The image contains the unmodified export. The operator supplies its independent
 digest at launch. Only the authenticated child ever imports the research tree.
-The service accepts one prepared issue input at a time on a task-private socket.
+The task-private socket admits two independent, single-threaded numerical children.
 """
 
 import argparse
@@ -115,6 +115,13 @@ def dispatch(root, mode, ledger, source):
     return shadow(root, mode, "--ledger", str(ledger), "--input", str(source))
 
 
+def candidate(root, ledger, source, argument):
+    # Keep frozen shadow.py's exclusive file and clock intact, but give
+    # the child only the private staging ledger. No receipt key in this image.
+    return wire.run_candidate(ledger, argument, MANIFEST_SHA256,
+                              lambda private: dispatch(root, "issue", private, source))
+
+
 def feature_digest(root, path, digest):
     check_files(root)
     result = subprocess.run(
@@ -131,6 +138,8 @@ def operation(root, ledger, command, argument):
             if not isinstance(argument, dict if command == "issue" else list):
                 raise ValueError("Invalid input")
             source.write_bytes(wire.encode(argument))
+            if command == "issue":
+                return candidate(root, ledger, source, argument)
             return dispatch(root, command, ledger, source)
         # Replays are isolated. The caller supplies bytes, never a path into
         # the release or a destination in the authoritative publication log.
@@ -151,12 +160,12 @@ def operation(root, ledger, command, argument):
 
 
 def server(root, ledger, address, *, secret, evaluator_secret=None):
-    """Serial model execution with independent, bounded health probes."""
+    """Two model slots, a separate probe slot and exclusive settlement."""
     files = json.loads((root / "release.json").read_bytes())["files"]
     health = dict(verified=MANIFEST_SHA256, files=files)
     recent = {}
     lock = threading.Lock()
-    busy = threading.Lock()
+    active = set()
 
     class Handler(socketserver.StreamRequestHandler):
         timeout = 20
@@ -183,16 +192,28 @@ def server(root, ledger, address, *, secret, evaluator_secret=None):
                     recent[tag] = now
                 if command == "healthcheck":
                     result = health
-                elif not busy.acquire(blocking=False):
-                    # An unknown issuance in flight must block recovery probes
-                    # too. A serial scheduler retries on the next tick.
-                    result = {"error": "busy"}
                 else:
-                    try:
-                        result = ({"idle": True} if command == "idle" else
-                                  operation(root, ledger, command, request["input"]))
-                    finally:
-                        busy.release()
+                    argument = request["input"]
+                    token = tag
+                    if command in ("issue", "idle"):
+                        token = (argument["match_id"], argument["horizon"])
+                    elif command == "settle":
+                        token = "settle"
+                    with lock:
+                        if token in active or "settle" in active:
+                            raise ValueError("Native key busy")
+                        if command != "idle":
+                            if len(active) >= 2 or (command == "settle" and active):
+                                raise ValueError("Native slots busy")
+                            active.add(token)
+                    if command == "idle":
+                        result = {"idle": True}
+                    else:
+                        try:
+                            result = operation(root, ledger, command, argument)
+                        finally:
+                            with lock:
+                                active.remove(token)
                 reply = dict(result=result, mac=wire.mac(key, "reply/"+tag, result))
             except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError):
                 reply = {"error": "MatchNet request rejected"}
@@ -264,7 +285,10 @@ def run(argv):
             while not stopping:
                 runner.handle_request()
         return verified
-    return dispatch(root, args.mode, ledger, args.input.resolve(strict=True))
+    source = args.input.resolve(strict=True)
+    if args.mode == "issue":
+        return candidate(root, ledger, source, json.loads(source.read_bytes()))
+    return dispatch(root, args.mode, ledger, source)
 
 
 if __name__ == "__main__":

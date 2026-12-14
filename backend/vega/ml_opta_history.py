@@ -2,7 +2,7 @@
 
 Coefficients are the independently pinned, prefix-only half-year logistic
 fits (intercept then the eleven v4 design terms). Never substitute provider
-xG, a live shot model, a made-up prior or a post-shot qualifier.
+xG, a live shot model or a made-up prior.
 """
 
 from datetime import date
@@ -11,6 +11,13 @@ import math
 
 from . import ml_matchnet_inputs as schema, xg
 from .ml_registry import compute_manifest_sha256 as digest
+
+# Frozen MatchNet v4/stage1_build_bundle_v4.py uses presence of q29 OR
+# q154 for is_assisted. q154 can be assigned retrospectively. This version
+# reproduces that design only on independently verified *completed* matches.
+# Never use it on the target or in live pre-shot xG (quarantined by #501).
+DESIGN_VERSION = "matchnet-v4-history-q29-q154-v1"
+_HISTORICAL_ASSIST = frozenset({"29", "154"})
 
 
 def coefficients(config, day):
@@ -48,7 +55,7 @@ def _shot(event, qualifiers, weights):
         "23" in q,
         bool(q & {"24", "25", "26"}),
         "108" in q,
-        bool(q & {"29", "154"}),
+        bool(q & _HISTORICAL_ASSIST),
         valid,
     ]
     logit = sum(a * b for a, b in zip(weights, design, strict=True))
@@ -117,7 +124,10 @@ def completed(match, available, squads, actions, config):
         nonlocal previous
         if at - previous < 0.25:
             return
-        st = dict(t0=round(previous, 3), t1=round(at, 3), dur=round(at - previous, 3))
+        # features.enqueue credits dur to each active player. Derive it from
+        # the serialized endpoints so independent rounding cannot accumulate.
+        t0, t1 = round(previous, 3), round(at, 3)
+        st = dict(t0=t0, t1=t1, dur=round(t1 - t0, 3))
         for side in ("h", "a"):
             st.update(
                 {
@@ -156,8 +166,9 @@ def completed(match, available, squads, actions, config):
             stints[i][side + "_pens"] += int(penalty)
             marks[i][int(side == "a")] += mark
     row = dict(match=dict(match, stints=stints), available_at=available.isoformat(), stint_xg_clean=marks)
-    schema._completed(row, available)
+    schema._completed(row, available)  # Includes the match-wide drift and sum(dur) checks from #515.
     lineage = dict(
+        design_version=DESIGN_VERSION,
         match_id=match["match_id"],
         actions_sha256=digest(actions).hex(),
         squads_sha256=digest(squads).hex(),
