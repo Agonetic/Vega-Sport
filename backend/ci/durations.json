@@ -208,6 +208,7 @@
 "test_ml_lem_atlas_livewp": 1.5,
 "test_ml_lem_profiles_reps": 1.5,
 "test_ml_lem_v51_shots": 1.5,
+"test_ml_matchnet_v51": 1.5,
 "test_ml_observations": 1.0,
 "test_ml_prospective_ledger": 2.0,
 "test_ml_score_v12_scouting": 1.5,

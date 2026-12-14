@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from prerequisites import required  # noqa: E402
+from ml_matchnet_release import BUNDLE_ROOT, FrozenRunner  # noqa: E402
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES  # noqa: E402
 from vega import forecast, ml_grid, ml_ledger, ml_observations, ml_registry  # noqa: E402
 
@@ -736,13 +737,11 @@ class GateDProspectiveLedgerE2ETest(ReleaseFixture):
             ml_ledger.verify_deterministic_replay(
                 self.db, archive=self.archive, issue_id=original["issue_id"], replayed_grid=args["grid"])
 
-    @unittest.skipUnless(os.environ.get("VEGA_MATCHNET_V51_ROOT"), "requires the external pinned MatchNet 5.1 bundle")
+    @unittest.skipUnless(BUNDLE_ROOT, "requires the external pinned MatchNet 5.1 bundle")
     def test_pinned_release_both_horizons_and_restart(self):
         # The observations and schedule are controlled. Use the real frozen feature
         # builder and predictor in a separate Python 3.12 process for every replay.
-        from ml_matchnet_release import FrozenRunner
-
-        runner = FrozenRunner(Path(os.environ["VEGA_MATCHNET_V51_ROOT"]), os.environ["VEGA_MATCHNET_V51_PYTHON"])
+        runner = FrozenRunner(Path(BUNDLE_ROOT), os.getenv("VEGA_MATCHNET_V51_PYTHON"))
         self.exp = uuid4()
         with self.role("release_admin"):
             self.releases[CHALLENGER] = runner.admit(self.db)

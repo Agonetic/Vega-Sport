@@ -452,6 +452,10 @@ def resolve_horizon_lineups(
         "missing_sources": missing,
         "home_starters": home_obs["starter_ids"] if home_obs["admissible"] else (),
         "away_starters": away_obs["starter_ids"] if away_obs["admissible"] else (),
+        # Carry the exact revisions used for the hash. Re-reading player mappings
+        # separately could combine evidence from two different provider updates.
+        "home_observation": home_obs if home_obs["admissible"] else None,
+        "away_observation": away_obs if away_obs["admissible"] else None,
     }
 
 
@@ -623,22 +627,36 @@ def _bind(conn, opp, data, inputs, identity, archive):
         raise LedgerValidationError("Target XI forbidden at J2")
     if _canonical_sha256(inputs) != data["input_manifest_sha256"]:
         raise LedgerValidationError("Input manifest checksum mismatch")
+    binding = register_forecast_input(
+        conn, archive=archive, inputs=inputs, identity=identity, opportunity=opp,
+        release_id=data["release_id"], input_snapshot_id=data["input_snapshot_id"],
+        observed=observed, available=available, lineup_info=lineup)
+    return dict(binding, candidate={k: _json_field(v) for k, v in data.items()})
+
+
+def register_forecast_input(conn, *, archive, inputs, identity, opportunity, release_id,
+                            input_snapshot_id, observed, available, lineup_info):
+    """Precommit the same immutable source binding for a runner that publishes during inference.
+
+    Receipt recovery (238) requires the snapshot to exist at publication time.
+    Return its immutable binding so the publisher can sign even if the mirror
+    connection is lost during inference. The verifier checks it on admission.
+    """
     digest, uri = archive_input(archive, inputs)
-    revision = f"{opp['opportunity_id']}/{data['release_id']}"
-    published = max((t for t in (data["home_xi_published_at"], data["away_xi_published_at"]) if t), default=None)
+    revision = f"{opportunity['opportunity_id']}/{release_id}"
+    published = max((t for t in (lineup_info["home_xi_published_at"], lineup_info["away_xi_published_at"]) if t),
+                    default=None)
     inventory = dict(forecast_input=dict(source_revision=revision, content_sha256=digest.hex(), uri=uri,
                                          latest_event_at=_json_field(observed), latest_received_at=_json_field(available),
                                          latest_published_at=_json_field(published)), identity_map_sha256=identity.hex())
     source_hash, source_uri = archive_input(archive, inventory)
     ml_registry.register_input_snapshot(conn, ml_registry.InputSnapshotSpec(
-        snapshot_id=data["input_snapshot_id"], as_of=max(observed, available), observation_cutoff=observed,
+        snapshot_id=input_snapshot_id, as_of=max(observed, available), observation_cutoff=observed,
         identity_map_sha256=identity, source_manifest_sha256=source_hash, source_manifest_uri=source_uri,
         sources=(ml_registry.SnapshotSourceSpec("forecast_input", revision, digest, latest_event_at=observed,
                                                latest_published_at=published, latest_received_at=available),)))
-    return dict(**_scope(opp), window_open_at=opp["window_open_at"], deadline=opp["deadline"],
-                identity_map_sha256=identity.hex(), source_manifest_sha256=source_hash.hex(),
-                source_manifest_uri=source_uri,
-                candidate={k: _json_field(v) for k, v in data.items()})
+    return dict(**_scope(opportunity), window_open_at=opportunity["window_open_at"], deadline=opportunity["deadline"],
+                identity_map_sha256=identity.hex(), source_manifest_sha256=source_hash.hex(), source_manifest_uri=source_uri)
 
 
 def prepare_forecast(conn, *, archive: ExternalReceiptArchive, input_manifest: Mapping[str, Any],
