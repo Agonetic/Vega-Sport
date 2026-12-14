@@ -8,6 +8,8 @@
   Reproduce the final record digest under a different session and reject forged clocks.
 * A settlement could cross fixtures, include a supplemental forecast or expose odds.
   Exercise the group roles, immutable tables and the archive/digest plans at 4 MB work_mem.
+* Valid grid bytes can still have another system's support. Exercise the table and
+  composite entry point independently. Identical XI timestamps can hide a new revision.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from prerequisites import required  # noqa: E402
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES  # noqa: E402
-from vega import ml_registry  # noqa: E402
+from vega import ml_ledger, ml_registry  # noqa: E402
 
 try:
     import psycopg
@@ -184,7 +186,8 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
                     filter_state_sha256=EVIDENCE, filter_state_uri="s3://inputs/filter",
                     calibration_sha256=EVIDENCE, feature_vector_sha256=EVIDENCE, input_manifest_sha256=EVIDENCE,
                     home_xi_status=xi, away_xi_status=xi, lineup_snapshot_sha256=EVIDENCE,
-                    grid_format="float64_le", tail_policy="tail_bin_lumped", axis_order="row_major_home_away",
+                    grid_format="float64_le", axis_order="row_major_home_away",
+                    tail_policy="truncate_and_renormalize" if system == CHALLENGER else "tail_bin_lumped",
                     p_home=0.5, p_draw=0.3, p_away=0.2, p_over_25=0.5, p_btts=0.5,
                     expected_home_goals=1., expected_away_goals=0.7,
                     idempotency_key=str(issue_id), writer_version="test",
@@ -212,11 +215,39 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
 
     def confirmed(self, opp):
         data = self.submission(opp)
+        cutoff = self.x("SELECT clock_timestamp()").fetchone()[0]
+        data.update(latest_available_at=cutoff, computed_at=cutoff)
+        observations = {}
         for side in ("home", "away"):
+            oid, digest = self.x("""SELECT l.observation_id,l.payload_sha256
+                FROM ml_shadow.lineup_observations l JOIN ml_shadow.forecast_opportunities o USING(season_id,match_id)
+                WHERE o.opportunity_id=%s AND l.side=%s ORDER BY l.source_revision DESC LIMIT 1""",
+                (opp, side)).fetchone()
+            observations[side] = dict(observation_id=oid, payload_sha256=digest, admissible=True)
+            data[side + "_xi_observation_id"] = oid
             data[side + "_xi_status"] = "confirmed"
             data[side + "_xi_published_at"] = self.now - ONE_SECOND
             data[side + "_xi_received_at"] = self.now
+        data["lineup_snapshot_sha256"] = ml_ledger.confirmed_lineup_digest(
+            cutoff, observations["home"], observations["away"])
         return data
+
+    def test_native_support_enforced_on_composite_and_direct_insert(self):
+        for system, native, other in ((CHALLENGER, 17, 11), (INCUMBENT, 11, 17)):
+            data = self.submission(self.opportunity(), system)
+            self.assertEqual(data["grid_rows"], native)
+            wrong_tail = "tail_bin_lumped" if system == CHALLENGER else "truncate_and_renormalize"
+            for change in (dict(tail_policy=wrong_tail), grid(other), dict(grid(other), tail_policy=wrong_tail)):
+                broken = data | change
+                with self.subTest(system=system, keys=list(change)), self.db.transaction(force_rollback=True):
+                    self.reject(broken, "native support")
+                owner = dict(broken, issued_at=self.now, recorded_at=self.now, coverage_flags=0, missing_sources=[])
+                with self.subTest(system=system, direct=True), self.assertRaises(psycopg.errors.CheckViolation) as err:
+                    self.x("""INSERT INTO ml_shadow.forecast_issues
+                              SELECT * FROM jsonb_populate_record(NULL::ml_shadow.forecast_issues,%s::jsonb)""",
+                           (encode(owner),))
+                self.assertEqual(err.exception.diag.constraint_name, "forecast_issues_native_support")
+            self.issue(data)
 
     def test_experiment_bounds_release_pair_and_immutability(self):
         self.assertEqual(self.x("""SELECT challenger_release_id, incumbent_release_id, horizon_offsets,
@@ -453,6 +484,12 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
         self.lineup(mid, 100, 2, "withdrawn")
         self.reject(data)
         self.lineup(mid, 100, 3)
+        # Same publication, receipt and payload, but a new immutable row.
+        self.reject(data)
+        data = self.confirmed(opp)
+        for changed in (dict(home_xi_observation_id=None), dict(away_xi_observation_id=data["home_xi_observation_id"]),
+                        dict(lineup_snapshot_sha256=RULE)):
+            self.reject(data | changed)
         self.assertFalse(self.issue(data)[3])
 
     def outcome(self, mid, season=2026, complete=True):

@@ -5,6 +5,8 @@ unknown fields, missing dates, reordered same-day matches, dirty stints, stale
 public data and invalid XIs. A slow runner, duplicate delivery, missed deadline
 or lost mirror cannot create a new canonical forecast or change its timestamp.
 Run the PG lifecycle even without Modal. Only the native CLI test needs Modal.
+Hold calendar and source pin fixed while changing a numeric mark or a stint.
+On a T60 miss, settle the referenced J2 record and exclude superseded schedules.
 """
 
 from contextlib import contextmanager
@@ -31,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required
 from ml_matchnet_release import BUNDLE_ROOT, UV_RUNNER
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES
-from vega import ml_archive, ml_grid, ml_ledger, ml_matchnet_v51 as mn, ml_observations, ml_registry
+from vega import ml_archive, ml_grid, ml_ledger, ml_matchnet_v51 as mn, ml_observations, ml_registry, ml_settlement
 
 try:
     import psycopg
@@ -61,7 +63,7 @@ def coverage(data):
     days = {(start + DAY * i).isoformat(): [] for i in range((end - start).days + 1)}
     for row in data["completed"]:
         days[row["match"]["match_date"]].append(row["match"]["match_id"])
-    return dict(days=days, available_at=data["latest"],
+    return dict(days=days, available_at=data["latest"], history_content_sha256=HASH(data["completed"]).hex(),
                 public_snapshot_sha256=HASH(data["public_snapshot"]).hex() if "public_snapshot" in data else None)
 
 
@@ -266,6 +268,27 @@ class Offline(CliFixture, unittest.TestCase):
 
 
 class Filtration(unittest.TestCase):
+    def test_calendar_pins_stints_and_numerical_clean_xg(self):
+        for horizon in ("J2", "T60"):
+            data = inputs(horizon)
+            proof = evidence(data)
+            mn.validate_matchnet_issue_input(data, **proof)
+            changed = deepcopy(data)
+            changed["completed"][0]["stint_xg_clean"][0][0] += 0.5
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "history content"):
+                mn.validate_matchnet_issue_input(changed, **proof)
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "calendar digest"):
+                mn.validate_matchnet_issue_input(changed, coverage=coverage(changed),
+                                                 expected_coverage_sha256=proof["expected_coverage_sha256"])
+            changed = deepcopy(data)
+            changed["completed"][0]["match"]["stints"][0]["h_shots"] = 4
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "history content"):
+                mn.validate_matchnet_issue_input(changed, **proof)
+            unsigned = coverage(data)
+            del unsigned["history_content_sha256"]
+            with self.assertRaises(mn.MatchNetFiltrationError):
+                mn.validate_matchnet_issue_input(data, coverage=unsigned, expected_coverage_sha256=HASH(unsigned))
+
     def test_closed_objects_at_every_depth(self):
         data = inputs()
         data.update(public_snapshot=refreshed(), latest="2027-01-01T12:00:00Z")
@@ -478,24 +501,54 @@ class Postgres(CliFixture, ReleaseFixture):
         with patch.object(mn, "_database_now", return_value=late):
             again = mn.issue_matchnet_v51_challenger(self.writer, **self.args(t60, ko, "T60", late))
         self.assertEqual(again, first)
-        events = self.db.execute("""SELECT event_type,system_id,reason_code FROM ml_shadow.forecast_opportunity_events
+        events = self.db.execute("""SELECT event_type,system_id,reason_code,evidence_sha256 FROM ml_shadow.forecast_opportunity_events
                                     WHERE opportunity_id=%s AND event_type='missed'""", (t60,)).fetchall()
-        self.assertEqual(events, [("missed", "matchnet_v51", "MISSING_CONFIRMED_XI")])
+        self.assertEqual(events, [("missed", "matchnet_v51", "MISSING_CONFIRMED_XI", result["record_sha256"])])
         self.assertEqual(self.db.execute("SELECT issue_id,xmin FROM ml_shadow.forecast_issues WHERE match_id=%s",
                                          (mid,)).fetchall(), [(issue, row[2])])
         self.assertEqual(self.calls.count("issue"), 1)
         self.assertEqual(len(list((self.ledger / "records").glob("*.json"))), 1)
         with self.role("evaluator"):
+            ml_ledger.record_match_outcome(self.db, season_id=2026, match_id=mid, source="opta", status="finished",
+                home_goals_90=2, away_goals_90=1, regulation_complete=True, observed_at=ko+timedelta(hours=2))
+            report = ml_settlement._horizon(self.db, self.exp, "T60", ko+DAY, 1)
+            cohort = report["cohorts"]["matchnet_v51"]
+            self.assertEqual((cohort["missed"], cohort["operational_fallback"]["n"], cohort["paired_common"]["n"]),
+                             (1, 1, 0))
             replay = mn.replay_and_verify_matchnet_issue(
                 self.db, archive=self.archive, issue_id=issue, adapter=mn.MatchNetSubprocessAdapter(self.verified))
             self.assertEqual((replay["verified"], replay["grid_size"], replay["max_abs_diff"]), (True, 17, 0.))
             self.assertEqual(replay["native_receipt_sha256"], json.loads(native)["sha256"])
-        plan = self.writer.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + mn.FALLBACK_SQL, (t60,)).fetchone()[0][0]
+        params = dict(oid=t60, system="matchnet_v51", exclude=list(ml_ledger.SCHEDULE_EXCLUSIONS))
+        plan = self.writer.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + ml_ledger.FALLBACK_SQL,
+                                   params).fetchone()[0][0]
         self.assertEqual(plan["Plan"]["Temp Written Blocks"], 0)
         self.assertEqual(plan["Plan"]["Actual Rows"], 1)
         self.assertLessEqual(plan["Plan"]["Actual Loops"], 1)
         if path := os.getenv("VEGA_MATCHNET_V51_EVIDENCE"):
             (Path(path) / "fallback-plan.json").write_text(json.dumps(plan, indent=2))
+            (Path(path) / "fallback-settlement.json").write_text(json.dumps(dict(
+                j2_issue_id=str(issue), j2_record_sha256=result["record_sha256"].hex(),
+                t60_opportunity_id=str(t60), miss_evidence_sha256=events[0][3].hex(), cohort=cohort), indent=2))
+        for event in ("postponed", "cancelled", "superseded_schedule", "replaced_by", "non_exact_kickoff_excluded"):
+            with self.subTest(event=event), self.writer.transaction(force_rollback=True):
+                ml_ledger.record_opportunity_event(self.writer, opportunity_id=j2, event_type=event,
+                    reason_code=event, evidence_sha256=HASH([event]))
+                self.assertIsNone(self.writer.execute(ml_ledger.FALLBACK_SQL, params).fetchone())
+
+    def test_excluded_j2_is_never_recorded_as_a_fallback(self):
+        mid, ko = 990107, self.now() + timedelta(hours=48, minutes=1)
+        j2 = self.schedule(mid, ko, "J2")
+        t60 = self.schedule(mid, ko, "T60")
+        issued = mn.issue_matchnet_v51_challenger(self.writer, **self.args(j2, ko, "J2"))
+        ml_ledger.record_opportunity_event(self.writer, opportunity_id=j2, event_type="superseded_schedule",
+            reason_code="changed", evidence_sha256=HASH(["changed"]))
+        deadline = ko - timedelta(hours=1)
+        with patch.object(mn, "_database_now", return_value=deadline):
+            miss = mn.issue_matchnet_v51_challenger(self.writer, **self.args(t60, ko, "T60", deadline))
+        self.assertIsNone(miss["operational_fallback_issue_id"])
+        self.assertNotEqual(self.writer.execute("""SELECT evidence_sha256 FROM ml_shadow.forecast_opportunity_events
+            WHERE opportunity_id=%s AND event_type='missed'""", (t60,)).fetchone()[0], issued["record_sha256"])
 
     def test_live_t60_observations_and_unresolved_misses(self):
         mid = 990102

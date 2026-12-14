@@ -59,7 +59,6 @@ DECLARE
   o ml_shadow.forecast_opportunities%ROWTYPE;
   schedule ml_shadow.fixture_schedule_revisions%ROWTYPE;
   restored_snapshot boolean := false;
-  xi record;
 BEGIN
   IF stamp IS NULL OR NOT isfinite(stamp) OR stamp > clock_timestamp() OR NOT EXISTS (
     SELECT FROM ml_shadow.receipt_keys k WHERE k.key_id=envelope->>'key_id'
@@ -69,6 +68,10 @@ BEGIN
     RAISE EXCEPTION 'Unauthenticated forecast receipt' USING ERRCODE='check_violation';
   END IF;
   candidate := jsonb_populate_record(NULL::ml_shadow.forecast_issues, doc->'candidate');
+  IF ml_shadow.valid_forecast_support(candidate.system_id, candidate.grid_rows, candidate.grid_cols,
+                                      candidate.tail_policy) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Unexpected native support or tail policy' USING ERRCODE='check_violation';
+  END IF;
   SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities p WHERE p.opportunity_id=candidate.opportunity_id;
   IF current_setting('transaction_isolation') IN ('repeatable read','serializable')
      OR o.registered_at > stamp OR stamp < o.window_open_at
@@ -160,32 +163,21 @@ BEGIN
        ) THEN
       RAISE EXCEPTION 'Stale or unbound forecast input' USING ERRCODE='check_violation';
     END IF;
-    FOR xi IN SELECT * FROM (VALUES
-      ('home',schedule.home_team_id,candidate.home_xi_status,candidate.home_xi_published_at,candidate.home_xi_received_at),
-      ('away',schedule.away_team_id,candidate.away_xi_status,candidate.away_xi_published_at,candidate.away_xi_received_at)
-    ) AS sides(side,team,status,published,received) LOOP
-      IF (o.opportunity_kind='supplemental_confirmed_xi' AND xi.status<>'confirmed')
-         OR (xi.status='confirmed' AND NOT EXISTS (
-           SELECT FROM (
-             SELECT * FROM ml_shadow.lineup_observations l
-             WHERE l.season_id=o.season_id AND l.match_id=o.match_id AND l.team_id=xi.team AND l.db_recorded_at<=stamp
-             ORDER BY l.source_revision DESC LIMIT 1
-           ) l WHERE l.confirmation_status='confirmed' AND l.side=xi.side AND cardinality(l.starter_ids)=11
-             AND l.provider_published_at=xi.published AND l.collector_received_at=xi.received
-             AND xi.received<=candidate.latest_available_at
-         )) THEN
-        RAISE EXCEPTION 'Missing, withdrawn or late confirmed XI' USING ERRCODE='check_violation';
-      END IF;
-    END LOOP;
-    -- apply_forecast_scope recomputes scope and record_sha256. All native grid,
-    -- source-clock, canonical-primary and archive constraints remain active.
+    -- apply_forecast_scope checks the confirmed XI IDs and evidence digest at
+    -- the signed stamp and recomputes scope and record_sha256 as for live issues.
     INSERT INTO ml_shadow.forecast_issues AS i SELECT candidate.* RETURNING i.* INTO candidate;
   END IF;
   IF doc->>'record_sha256' IS NOT NULL AND decode(doc->>'record_sha256','hex')<>candidate.record_sha256 THEN
     RAISE EXCEPTION 'Restored forecast digest mismatch' USING ERRCODE='check_violation';
   END IF;
   INSERT INTO ml_shadow.forecast_receipt_mirrors VALUES (candidate.issue_id,sha256(receipt),envelope->>'key_id',clock_timestamp())
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT ON CONSTRAINT forecast_receipt_mirrors_pkey DO NOTHING;
+  IF NOT FOUND AND NOT EXISTS (
+    SELECT FROM ml_shadow.forecast_receipt_mirrors m WHERE m.issue_id=candidate.issue_id
+      AND m.receipt_sha256=sha256(receipt) AND m.key_id=envelope->>'key_id'
+  ) THEN
+    RAISE EXCEPTION 'Divergent forecast mirror' USING ERRCODE='unique_violation';
+  END IF;
   RETURN QUERY SELECT candidate.issue_id,candidate.issued_at,candidate.grid_sha256,candidate.record_sha256,inserted;
 END $$;
 REVOKE ALL ON FUNCTION ml_shadow.admit_forecast_issue(bytea) FROM PUBLIC;

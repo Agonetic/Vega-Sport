@@ -17,6 +17,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from . import forecast, ml_grid, ml_observations, ml_registry
 from .ml_evaluation import (
     CalendarBlocks, EVALUATION_PAGE_SQL as EVALUATION_PAGE_SQL,
+    DuplicateConflictError as DuplicateConflictError,
     paired_block_bootstrap as paired_block_bootstrap, settle,
 )
 from .ml_archive import (
@@ -33,16 +34,32 @@ HORIZON_OFFSETS: dict[str, timedelta] = {
 DEFAULT_EARLY_TOLERANCE = timedelta(seconds=60)
 WRITER_VERSION = "vega-ml-ledger-v2"
 INCUMBENT_SYSTEM_ID = "incumbent_forecast_v4"
+NATIVE_SUPPORT = {
+    "matchnet_v51": (17, "truncate_and_renormalize"),
+    INCUMBENT_SYSTEM_ID: (11, "tail_bin_lumped"),
+    "forecast_v4": (11, "tail_bin_lumped"),
+}
 MISSING_CONFIRMED_XI_FALLBACK = "MISSING_CONFIRMED_XI"
 EXCLUDED_J2_LINEUP_HASH = hashlib.sha256(b"vega:j2:target_xi_physically_excluded").digest()
+SCHEDULE_EXCLUSIONS = ("postponed", "cancelled", "superseded_schedule", "replaced_by", "non_exact_kickoff_excluded")
+
+FALLBACK_SQL = """
+    SELECT i.issue_id, i.record_sha256
+    FROM ml_shadow.forecast_opportunities t
+    JOIN ml_shadow.forecast_issues i ON i.experiment_id=t.experiment_id AND i.season_id=t.season_id
+        AND i.match_id=t.match_id AND i.horizon='J2' AND i.is_canonical_primary
+        AND i.system_id=%(system)s AND i.fallback_code IS NULL AND i.fallback_model_id IS NULL
+    JOIN ml_shadow.forecast_opportunities j ON j.opportunity_id=i.opportunity_id
+        AND j.schedule_revision=t.schedule_revision AND j.schedule_snapshot_sha256=t.schedule_snapshot_sha256
+        AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
+    WHERE t.opportunity_id=%(oid)s AND t.horizon='T60' AND t.opportunity_kind='primary'
+      AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
+                      WHERE ev.opportunity_id=j.opportunity_id AND ev.event_type=ANY(%(exclude)s))
+"""
 
 
 class LedgerValidationError(ValueError):
     """Raised when an opportunity, issue, or evaluation violates prospective ledger invariants."""
-
-
-class DuplicateConflictError(RuntimeError):
-    """A different release, forecast or source tried to reuse a canonical key."""
 
 
 class ReplayMismatchError(RuntimeError):
@@ -55,7 +72,7 @@ def _require_utc(dt: datetime, field_name: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def _canonical_sha256(payload: Mapping[str, Any]) -> bytes:
+def _canonical_sha256(payload: Mapping[str, Any] | list[str]) -> bytes:
     return ml_registry.compute_manifest_sha256(payload)
 
 
@@ -165,38 +182,25 @@ def register_opportunity(
         opportunity_kind=opportunity_kind,
     )
 
+    payload = (opp_id, exp_id, int(season_id), int(match_id), int(competition_id), universe,
+               int(schedule_revision), ko, horizon, opportunity_kind, target_ts, open_ts, elig_sha, sched_sha, parent_id)
+    # Compare an existing key before the BEFORE INSERT trigger can reject a
+    # changed protocol field. ON CONFLICT still handles concurrent first writes.
     inserted = conn.execute(
-        """INSERT INTO ml_shadow.forecast_opportunities (
+        """WITH candidate AS (SELECT %s::uuid AS id)
+           INSERT INTO ml_shadow.forecast_opportunities (
              opportunity_id, experiment_id, season_id, match_id, competition_id,
              universe, schedule_revision, scheduled_kickoff_at, horizon, opportunity_kind,
              target_issue_at, window_open_at, eligibility_rule_sha256,
              schedule_snapshot_sha256, parent_opportunity_id
-           ) VALUES (
-             %s, %s, %s, %s, %s,
-             %s, %s, %s, %s, %s,
-             %s, %s, %s,
-             %s, %s
            )
+           SELECT c.id, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+           FROM candidate c
+           WHERE NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunities o WHERE o.opportunity_id=c.id)
            ON CONFLICT (experiment_id, season_id, match_id, schedule_revision, horizon, opportunity_kind)
            DO NOTHING
            RETURNING opportunity_id""",
-        (
-            opp_id,
-            exp_id,
-            int(season_id),
-            int(match_id),
-            int(competition_id),
-            universe,
-            int(schedule_revision),
-            ko,
-            horizon,
-            opportunity_kind,
-            target_ts,
-            open_ts,
-            elig_sha,
-            sched_sha,
-            parent_id,
-        ),
+        payload,
     ).fetchone()
 
     if inserted is not None:
@@ -206,21 +210,22 @@ def register_opportunity(
                ) VALUES (%s, 'registered', %s, %s)""",
             (opp_id, f"REGISTERED_{horizon}_{opportunity_kind.upper()}", sched_sha),
         )
-        return {"status": "registered", "opportunity_id": opp_id, "target_issue_at": target_ts, "window_open_at": open_ts}
-
-    existing = conn.execute(
-        """SELECT opportunity_id, target_issue_at, window_open_at
-           FROM ml_shadow.forecast_opportunities
-           WHERE experiment_id = %s AND season_id = %s AND match_id = %s
-             AND schedule_revision = %s AND horizon = %s AND opportunity_kind = %s""",
-        (exp_id, int(season_id), int(match_id), int(schedule_revision), horizon, opportunity_kind),
-    ).fetchone()
-    return {
-        "status": "already_registered",
-        "opportunity_id": existing[0],
-        "target_issue_at": existing[1].astimezone(timezone.utc),
-        "window_open_at": existing[2].astimezone(timezone.utc),
-    }
+    else:
+        # A separate statement sees a concurrent winner after ON CONFLICT waited.
+        existing = conn.execute(
+            """SELECT opportunity_id, experiment_id, season_id, match_id, competition_id,
+                      universe, schedule_revision, scheduled_kickoff_at, horizon, opportunity_kind,
+                      target_issue_at, window_open_at, eligibility_rule_sha256,
+                      schedule_snapshot_sha256, parent_opportunity_id
+               FROM ml_shadow.forecast_opportunities
+               WHERE experiment_id = %s AND season_id = %s AND match_id = %s
+                 AND schedule_revision = %s AND horizon = %s AND opportunity_kind = %s""",
+            (exp_id, int(season_id), int(match_id), int(schedule_revision), horizon, opportunity_kind),
+        ).fetchone()
+        if existing != payload:
+            raise DuplicateConflictError(f"Divergent forecast opportunity {opp_id}")
+    return dict(status="registered" if inserted else "already_registered", inserted=inserted is not None,
+                opportunity_id=opp_id, target_issue_at=target_ts, window_open_at=open_ts)
 
 
 def record_opportunity_event(
@@ -250,6 +255,28 @@ def record_opportunity_event(
         (opp_id, event_type, rep_id, reason_code.strip(), ev_sha, system_id),
     ).fetchone()
     return int(row[0])
+
+
+def forecast_miss(conn, opp, system, reason, *, recorded_evidence=None):
+    """Append once under the opportunity lock, or read back an already recorded miss.
+
+    Only the original J2 record checksum links a miss to settlement. On replay
+    never attach a J2 issue that was absent when the miss was recorded.
+    """
+    oid = opp["opportunity_id"]
+    previous = None
+    if reason == MISSING_CONFIRMED_XI_FALLBACK and opp["horizon"] == "T60":
+        previous = conn.execute(FALLBACK_SQL, dict(oid=oid, system=system, exclude=list(SCHEDULE_EXCLUSIONS))).fetchone()
+        if recorded_evidence is not None and previous and previous[1] != recorded_evidence:
+            previous = None
+    if recorded_evidence is None:
+        evidence = previous[1] if previous else _canonical_sha256(
+            [str(oid), system, reason, opp["schedule_snapshot_sha256"].hex()])
+        record_opportunity_event(conn, opportunity_id=oid, system_id=system, event_type="missed",
+                                 reason_code=reason, evidence_sha256=evidence)
+    return dict(status="missed", reason_code=reason, opportunity_id=oid,
+                operational_fallback_issue_id=previous[0] if previous else None,
+                operational_fallback_horizon="J2" if previous else None)
 
 
 def register_postponement_replacement(
@@ -374,6 +401,15 @@ def register_supplemental_confirmed_xi_opportunity(
     return supp
 
 
+def confirmed_lineup_digest(cutoff, home, away):
+    """Same ordered UTF-8 bytes as apply_forecast_scope. A missing side has no claim."""
+    stamp = _require_utc(cutoff, "deadline_at").strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    parts = ["vega:xi:v1", stamp]
+    for obs in (home, away):
+        parts.append(f"{obs['observation_id']}:{obs['payload_sha256'].hex()}" if obs["admissible"] else "-")
+    return hashlib.sha256("|".join(parts).encode("utf-8")).digest()
+
+
 def resolve_horizon_lineups(
     conn,
     *,
@@ -393,6 +429,8 @@ def resolve_horizon_lineups(
             "sheets_disjoint": False,
             "home_xi_status": "excluded_j2",
             "away_xi_status": "excluded_j2",
+            "home_xi_observation_id": None,
+            "away_xi_observation_id": None,
             "home_xi_published_at": None,
             "away_xi_published_at": None,
             "home_xi_received_at": None,
@@ -432,14 +470,7 @@ def resolve_horizon_lineups(
     if not away_obs["admissible"]:
         missing.append(f"away_xi:{away_obs['reason']}")
 
-    snap_sha = _canonical_sha256({
-        "horizon": "T60",
-        "deadline_at": _require_utc(deadline_at, "deadline_at").isoformat(),
-        "home_hash": home_obs["lineup_hash"].hex() if home_obs["lineup_hash"] else None,
-        "away_hash": away_obs["lineup_hash"].hex() if away_obs["lineup_hash"] else None,
-        "home_admissible": home_obs["admissible"],
-        "away_admissible": away_obs["admissible"],
-    })
+    snap_sha = confirmed_lineup_digest(deadline_at, home_obs, away_obs)
     return {
         "xi_complete": both_ok,
         # TacticRL requires uniquely assigned substitutes as well as starters.
@@ -448,6 +479,8 @@ def resolve_horizon_lineups(
             away_obs["starter_ids"] + away_obs["bench_ids"]),
         "home_xi_status": "confirmed" if home_obs["admissible"] else "fallback_missing",
         "away_xi_status": "confirmed" if away_obs["admissible"] else "fallback_missing",
+        "home_xi_observation_id": home_obs["observation_id"] if home_obs["admissible"] else None,
+        "away_xi_observation_id": away_obs["observation_id"] if away_obs["admissible"] else None,
         "home_xi_published_at": home_obs["provider_published_at"] if home_obs["admissible"] else None,
         "away_xi_published_at": away_obs["provider_published_at"] if away_obs["admissible"] else None,
         "home_xi_received_at": home_obs["collector_received_at"] if home_obs["admissible"] else None,
@@ -483,6 +516,12 @@ def _native_markets(grid):
     return markets
 
 
+def _require_native_support(candidate):
+    if (candidate["grid_rows"] != candidate["grid_cols"]
+            or NATIVE_SUPPORT.get(candidate["system_id"]) != (candidate["grid_rows"], candidate["tail_policy"])):
+        raise LedgerValidationError("Wrong native grid or tail policy for frozen system")
+
+
 def _candidate(
     *, opportunity_id: UUID | str, system_id: str, release_id: UUID | str, input_snapshot_id: UUID | str,
     grid: Sequence[Sequence[float]], tail_policy: str, computed_at: datetime,
@@ -495,8 +534,6 @@ def _candidate(
     """The candidate has no authority over issued_at, scope or the final record digest."""
     oid = ml_registry.parse_uuid(opportunity_id)
     system = system_id.strip()
-    if not system or tail_policy not in ml_grid.TAIL_POLICIES:
-        raise LedgerValidationError("Invalid system or native tail policy")
     payload, grid_hash, n = ml_grid.encode_score_grid(grid)
     markets = _native_markets(grid)
     data = dict(
@@ -518,10 +555,13 @@ def _candidate(
         grid_cols=n, tail_policy=tail_policy, axis_order=ml_grid.AXIS_ORDER,
         idempotency_key=f"{oid}:{system}", writer_version=writer_version,
     )
+    _require_native_support(data)
     for side in ("home", "away"):
         data[side + "_xi_status"] = lineup_info[side + "_xi_status"]
-        for field in ("_xi_published_at", "_xi_received_at"):
+        for field in ("_xi_published_at", "_xi_received_at", "_xi_observation_id"):
             data[side + field] = lineup_info.get(side + field)
+        if (data[side + "_xi_status"] == "confirmed") != (data[side + "_xi_observation_id"] is not None):
+            raise LedgerValidationError(f"Invalid confirmed lineup evidence: {side}_xi_observation_id")
     for field in ("p_home", "p_draw", "p_away", "p_over_25", "p_btts", "expected_home_goals", "expected_away_goals"):
         data[field] = markets[field]
     return data
@@ -577,17 +617,15 @@ def _scope(opp):
                 horizon=opp["horizon"], opportunity_kind=opp["opportunity_kind"])
 
 
-def _bind(conn, opp, data, inputs, identity, archive):
+def _bind(conn, opp, data, inputs, identity, archive, lineup_info):
     system = data["system_id"]
     challenger = system == opp["challenger_system_id"]
     if system not in (opp["challenger_system_id"], opp["incumbent_system_id"]) or data["release_id"] != (
         opp["challenger_release_id"] if challenger else opp["incumbent_release_id"]
     ):
         raise LedgerValidationError("Release and system do not match frozen experiment")
-    if (data["grid_rows"], data["tail_policy"]) != (
-        (17, "truncate_and_renormalize") if challenger else (11, "tail_bin_lumped")
-    ):
-        raise LedgerValidationError("Wrong native grid or tail policy for frozen system")
+    if challenger != (system == "matchnet_v51"):
+        raise LedgerValidationError("System does not match frozen challenger or incumbent role")
     if opp["closed"]:
         raise LedgerValidationError("Opportunity closed for this system")
     if not data["filter_state_uri"].strip() or data["filter_state_uri"].lower().startswith("inline:"):
@@ -619,10 +657,19 @@ def _bind(conn, opp, data, inputs, identity, archive):
     lineup = resolve_horizon_lineups(
         conn, horizon=opp["horizon"], season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=available)
-    for field in ("lineup_snapshot_sha256", "home_xi_status", "away_xi_status", "home_xi_received_at",
+    for field in ("lineup_snapshot_sha256", "home_xi_observation_id", "away_xi_observation_id",
+                  "home_xi_status", "away_xi_status", "home_xi_received_at",
                   "away_xi_received_at", "home_xi_published_at", "away_xi_published_at"):
         if lineup[field] != data[field]:
             raise LedgerValidationError(f"Invalid confirmed lineup evidence: {field}")
+    for side in ("home", "away"):
+        observation = side + "_observation"
+        if observation in lineup_info and lineup_info[observation] != lineup.get(observation):
+            raise LedgerValidationError(f"Invalid confirmed lineup evidence: {observation}")
+        starters = side + "_starters"
+        if starters in inputs and (not isinstance(inputs[starters], (list, tuple))
+                                   or tuple(inputs[starters]) != tuple(lineup[starters])):
+            raise LedgerValidationError(f"Invalid confirmed lineup evidence: {starters}")
     if opp["opportunity_kind"] != "primary" and not lineup["xi_complete"]:
         raise LedgerValidationError("Supplemental issuance requires both XIs")
     if lineup["fallback_code"] and not data["fallback_code"]:
@@ -681,10 +728,11 @@ def prepare_forecast(conn, *, archive: ExternalReceiptArchive, input_manifest: M
                         identity_map_sha256=identity.hex(), source_manifest_sha256=stored["source_manifest_sha256"].hex(),
                         source_manifest_uri=stored["source_manifest_uri"],
                         candidate={k: _json_field(v) for k, v in data.items()})
-        return _bind(conn, opp, data, input_manifest, identity, archive)
+        return _bind(conn, opp, data, input_manifest, identity, archive, prediction["lineup_info"])
 
 
 def _publish(prepared, archive, stamp, record_sha=None):
+    _require_native_support(prepared["candidate"])
     _check_window(prepared, stamp)
     record = {k: v for k, v in prepared.items() if k not in ("window_open_at", "deadline")}
     record.update(issued_at=_json_field(stamp), record_sha256=record_sha.hex() if record_sha else None)
@@ -813,7 +861,7 @@ def issue_forecast(
                     raise LedgerValidationError("Computation finished after the issuance deadline")
                 if issued_at is not None:
                     _check_window(opp, _require_utc(issued_at, "issued_at"))
-                prepared = _bind(conn, opp, data, input_manifest, identity, archive)
+                prepared = _bind(conn, opp, data, input_manifest, identity, archive, prediction["lineup_info"])
                 _check_window(opp, datetime.now(timezone.utc))
                 try:
                     with conn.transaction():
@@ -1134,6 +1182,8 @@ def record_benchmark_odds(
         "captured_at": cap.isoformat(),
         "odds": [float(odds_home), float(odds_draw), float(odds_away)],
     })
+    key = (int(season_id), int(match_id), horizon, bookmaker.strip(), cap)
+    payload = (float(odds_home), float(odds_draw), float(odds_away), p_h, p_d, p_a, overround, shash)
     row = conn.execute(
         """INSERT INTO ml_shadow.forecast_benchmark_odds (
              season_id, match_id, horizon, bookmaker, captured_at,
@@ -1142,8 +1192,15 @@ def record_benchmark_odds(
            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (season_id, match_id, horizon, bookmaker, captured_at) DO NOTHING
            RETURNING benchmark_id""",
-        (int(season_id), int(match_id), horizon, bookmaker.strip(), cap, odds_home, odds_draw, odds_away, p_h, p_d, p_a, overround, shash),
+        key + payload,
     ).fetchone()
+    if row is None:
+        existing = conn.execute("""
+            SELECT odds_home, odds_draw, odds_away, p_home_novig, p_draw_novig, p_away_novig, overround, source_hash
+            FROM ml_shadow.forecast_benchmark_odds
+            WHERE season_id=%s AND match_id=%s AND horizon=%s AND bookmaker=%s AND captured_at=%s""", key).fetchone()
+        if existing != payload:
+            raise DuplicateConflictError(f"Divergent benchmark odds for {key}")
     return {"inserted": row is not None, "benchmark_id": int(row[0]) if row else None, "overround": overround}
 
 
@@ -1165,6 +1222,8 @@ def record_benchmark_prediction(
     cap = _require_utc(captured_at, "captured_at")
     if abs((p_home + p_draw + p_away) - 1.0) > 1e-6:
         raise LedgerValidationError("Benchmark 1X2 probabilities must sum to 1.0 within 1e-6")
+    p_over_25 = None if p_over_25 is None else float(p_over_25)
+    p_btts = None if p_btts is None else float(p_btts)
     shash = _canonical_sha256({
         "season_id": int(season_id),
         "match_id": int(match_id),
@@ -1173,6 +1232,8 @@ def record_benchmark_prediction(
         "captured_at": cap.isoformat(),
         "probs": [float(p_home), float(p_draw), float(p_away), p_over_25, p_btts],
     })
+    key = (int(season_id), int(match_id), horizon, provider.strip(), cap)
+    payload = (float(p_home), float(p_draw), float(p_away), p_over_25, p_btts, shash)
     row = conn.execute(
         """INSERT INTO ml_shadow.forecast_benchmark_predictions (
              season_id, match_id, horizon, provider, captured_at,
@@ -1180,9 +1241,19 @@ def record_benchmark_prediction(
            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (season_id, match_id, horizon, provider, captured_at) DO NOTHING
            RETURNING prediction_id""",
-        (int(season_id), int(match_id), horizon, provider.strip(), cap, p_home, p_draw, p_away, p_over_25, p_btts, shash),
+        key + payload,
     ).fetchone()
+    if row is None:
+        existing = conn.execute("""
+            SELECT p_home, p_draw, p_away, p_over_25, p_btts, source_hash
+            FROM ml_shadow.forecast_benchmark_predictions
+            WHERE season_id=%s AND match_id=%s AND horizon=%s AND provider=%s AND captured_at=%s""", key).fetchone()
+        if existing != payload:
+            raise DuplicateConflictError(f"Divergent benchmark prediction for {key}")
     return {"inserted": row is not None, "prediction_id": int(row[0]) if row else None}
+
+
+record_external_prediction = record_benchmark_prediction
 
 
 def compute_time_block_se(

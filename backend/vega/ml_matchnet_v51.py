@@ -76,7 +76,8 @@ def _record_path(ledger, mid, horizon):
 def _provenance(data, coverage):
     snapshot = data.get("public_snapshot")
     feed = snapshot["bundle"]["injury_feed_through"] if snapshot else INJURY_FEED_THROUGH
-    return dict(coverage_sha256=_HASH(coverage).hex(), injury_feed_through=feed,
+    return dict(coverage_sha256=_HASH(coverage).hex(), history_content_sha256=coverage["history_content_sha256"],
+                injury_feed_through=feed,
                 public_snapshot="refreshed" if snapshot else "frozen",
                 injury_feed_active=data["kickoff"][:10] <= feed)
 
@@ -251,19 +252,6 @@ _ROLES = {
     102: "Striker", 105: "Striker", 108: "Striker",
 }
 
-FALLBACK_SQL = """
-    SELECT i.issue_id
-    FROM ml_shadow.forecast_opportunities t
-    JOIN ml_shadow.forecast_issues i ON i.experiment_id=t.experiment_id AND i.season_id=t.season_id
-        AND i.match_id=t.match_id AND i.horizon='J2' AND i.is_canonical_primary
-        AND i.system_id='matchnet_v51' AND i.fallback_code IS NULL
-    JOIN ml_shadow.forecast_opportunities j ON j.opportunity_id=i.opportunity_id
-        AND j.schedule_revision=t.schedule_revision AND j.schedule_snapshot_sha256=t.schedule_snapshot_sha256
-        AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
-    WHERE t.opportunity_id=%s AND t.horizon='T60' AND t.opportunity_kind='primary'
-"""
-
-
 def _database_now(conn):
     return utc(conn.execute("SELECT clock_timestamp()").fetchone()[0])
 
@@ -287,21 +275,6 @@ def _opta_xi(lineup):
     return xi
 
 
-def _miss(conn, opp, reason, *, evidence=None):
-    """The transaction holds 234's opportunity lock across the read and append."""
-    oid = opp["opportunity_id"]
-    if evidence is not None:
-        ml_ledger.record_opportunity_event(
-            conn, opportunity_id=oid, event_type="missed", system_id=MATCHNET_V51_SYSTEM_ID,
-            reason_code=reason, evidence_sha256=evidence)
-    previous = None
-    if reason == ml_ledger.MISSING_CONFIRMED_XI_FALLBACK:
-        previous = conn.execute(FALLBACK_SQL, (oid,)).fetchone()
-    return dict(status="missed", reason_code=reason, opportunity_id=oid,
-                operational_fallback_issue_id=previous[0] if previous else None,
-                operational_fallback_horizon="J2" if previous else None)
-
-
 def _check_opportunity(conn, opp, release_id, adapter):
     if (opp["opportunity_kind"] != "primary" or opp["challenger_system_id"] != MATCHNET_V51_SYSTEM_ID
             or opp["challenger_release_id"] != release_id):
@@ -319,11 +292,11 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     deadline = utc(opp["deadline"])
     oid = opp["opportunity_id"]
     if opp["closed"]:
-        missed = conn.execute("""SELECT reason_code FROM ml_shadow.forecast_opportunity_events
+        missed = conn.execute("""SELECT reason_code,evidence_sha256 FROM ml_shadow.forecast_opportunity_events
                                 WHERE opportunity_id=%s AND event_type='missed' AND system_id=%s
                                 ORDER BY event_id LIMIT 1""", (oid, MATCHNET_V51_SYSTEM_ID)).fetchone()
         if missed:
-            return _miss(conn, opp, missed[0])
+            return ml_ledger.forecast_miss(conn, opp, MATCHNET_V51_SYSTEM_ID, missed[0], recorded_evidence=missed[1])
         raise ml_ledger.LedgerValidationError("Closed MatchNet opportunity")
     if not retry and now < opp["window_open_at"]:
         raise ml_ledger.LedgerValidationError("Before the frozen issuance window")
@@ -343,7 +316,7 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     xi = _opta_xi(lineup) if horizon == "T60" else {}
     if expired or (not retry and now == deadline and xi is None):
         reason = ml_ledger.MISSING_CONFIRMED_XI_FALLBACK if xi is None else "DEADLINE_EXCEEDED"
-        return _miss(conn, opp, reason, evidence=lineup["lineup_snapshot_sha256"])
+        return ml_ledger.forecast_miss(conn, opp, MATCHNET_V51_SYSTEM_ID, reason)
     if xi is None:
         if retry:
             raise ml_ledger.DuplicateConflictError("Changed confirmed XI on redelivery")

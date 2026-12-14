@@ -223,6 +223,15 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION ml_shadow.valid_forecast_grid FROM PUBLIC;
 
+-- A well-formed distribution on the wrong native support cannot be settled.
+-- Use the same rule for owner loads, ordinary admission and signed recovery.
+CREATE FUNCTION ml_shadow.valid_forecast_support(system_id text, n smallint, m smallint, policy text)
+RETURNS boolean LANGUAGE sql IMMUTABLE STRICT SET search_path = pg_catalog AS $$
+  SELECT (system_id = 'matchnet_v51' AND n = 17 AND m = 17 AND policy = 'truncate_and_renormalize')
+      OR (system_id IN ('incumbent_forecast_v4','forecast_v4') AND n = 11 AND m = 11 AND policy = 'tail_bin_lumped')
+$$;
+REVOKE ALL ON FUNCTION ml_shadow.valid_forecast_support FROM PUBLIC;
+
 CREATE TABLE ml_shadow.forecast_issues (
   issue_id uuid PRIMARY KEY,
   opportunity_id uuid NOT NULL REFERENCES ml_shadow.forecast_opportunities(opportunity_id) ON DELETE RESTRICT,
@@ -265,6 +274,10 @@ CREATE TABLE ml_shadow.forecast_issues (
   away_xi_published_at timestamptz,
   home_xi_received_at timestamptz,
   away_xi_received_at timestamptz,
+  home_xi_observation_id bigint REFERENCES ml_shadow.lineup_observations(observation_id) ON DELETE RESTRICT,
+  away_xi_observation_id bigint REFERENCES ml_shadow.lineup_observations(observation_id) ON DELETE RESTRICT,
+  CHECK ((home_xi_status = 'confirmed') = (home_xi_observation_id IS NOT NULL)),
+  CHECK ((away_xi_status = 'confirmed') = (away_xi_observation_id IS NOT NULL)),
   lineup_snapshot_sha256 bytea NOT NULL CHECK (octet_length(lineup_snapshot_sha256) = 32),
   fallback_code text,
   fallback_model_id text,
@@ -288,6 +301,8 @@ CREATE TABLE ml_shadow.forecast_issues (
   idempotency_key text NOT NULL UNIQUE CHECK (btrim(idempotency_key) <> ''),
   writer_version text NOT NULL CHECK (btrim(writer_version) <> ''),
   UNIQUE (opportunity_id, system_id),
+  CONSTRAINT forecast_issues_native_support
+    CHECK (ml_shadow.valid_forecast_support(system_id, grid_rows, grid_cols, tail_policy)),
   CHECK (octet_length(grid_payload) = grid_rows * grid_cols * 8),
   CHECK (grid_sha256 = sha256(grid_payload)),
   CHECK (abs((p_home + p_draw + p_away) - 1.0) <= 1e-9),
@@ -430,6 +445,10 @@ RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog
 SET TimeZone = 'UTC' SET bytea_output = 'hex' SET extra_float_digits = 3 AS $$
 DECLARE
   o ml_shadow.forecast_opportunities%ROWTYPE;
+  schedule ml_shadow.fixture_schedule_revisions%ROWTYPE;
+  xi record;
+  observation ml_shadow.lineup_observations%ROWTYPE;
+  evidence text;
 BEGIN
   SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities WHERE opportunity_id = NEW.opportunity_id;
   NEW.experiment_id := o.experiment_id;
@@ -440,6 +459,47 @@ BEGIN
   IF NEW.issued_at < o.window_open_at OR NEW.issued_at >
      (CASE WHEN NEW.is_canonical_primary THEN o.target_issue_at ELSE o.scheduled_kickoff_at END) THEN
     RAISE EXCEPTION 'Outside forecast issuance window' USING ERRCODE = 'check_violation';
+  END IF;
+  -- Both admissions insert here with their own trusted publication stamp.
+  -- Resolve the latest revision at that stamp BEFORE comparing IDs, so a
+  -- withdrawal hides an earlier confirmation, even with identical clocks.
+  IF o.opportunity_kind = 'supplemental_confirmed_xi'
+     AND (NEW.home_xi_status,NEW.away_xi_status) IS DISTINCT FROM ('confirmed','confirmed') THEN
+    RAISE EXCEPTION 'Supplemental forecast requires both confirmed XIs' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.home_xi_status = 'confirmed' OR NEW.away_xi_status = 'confirmed' THEN
+    SELECT * INTO STRICT schedule FROM ml_shadow.fixture_schedule_revisions
+      WHERE season_id=o.season_id AND match_id=o.match_id AND schedule_revision=o.schedule_revision;
+    -- ml_ledger.confirmed_lineup_digest: UTC cutoff and ordered home/away
+    -- observation IDs plus their immutable provider payload hashes.
+    evidence := 'vega:xi:v1|' || to_char(NEW.latest_available_at, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
+    FOR xi IN SELECT * FROM (VALUES
+      (1,'home',schedule.home_team_id,NEW.home_xi_status,NEW.home_xi_observation_id,
+       NEW.home_xi_published_at,NEW.home_xi_received_at),
+      (2,'away',schedule.away_team_id,NEW.away_xi_status,NEW.away_xi_observation_id,
+       NEW.away_xi_published_at,NEW.away_xi_received_at)
+    ) AS sides(ord,side,team,status,id,published,received) ORDER BY ord LOOP
+      IF xi.status <> 'confirmed' THEN
+        evidence := evidence || '|-';
+        CONTINUE;
+      END IF;
+      SELECT * INTO observation FROM ml_shadow.lineup_observations l
+        WHERE l.season_id=o.season_id AND l.match_id=o.match_id AND l.team_id=xi.team
+          AND l.db_recorded_at <= NEW.issued_at
+        ORDER BY l.source_revision DESC LIMIT 1;
+      IF NOT FOUND OR observation.observation_id IS DISTINCT FROM xi.id
+         OR observation.confirmation_status <> 'confirmed' OR observation.side IS DISTINCT FROM xi.side
+         OR cardinality(observation.starter_ids) <> 11 OR xi.published IS NULL
+         OR observation.provider_published_at IS DISTINCT FROM xi.published
+         OR observation.collector_received_at IS DISTINCT FROM xi.received
+         OR greatest(observation.db_recorded_at,xi.received) > NEW.latest_available_at THEN
+        RAISE EXCEPTION 'Missing, changed, withdrawn or late confirmed XI' USING ERRCODE = 'check_violation';
+      END IF;
+      evidence := evidence || '|' || observation.observation_id || ':' || encode(observation.payload_sha256,'hex');
+    END LOOP;
+    IF NEW.lineup_snapshot_sha256 IS DISTINCT FROM sha256(convert_to(evidence,'UTF8')) THEN
+      RAISE EXCEPTION 'Confirmed XI evidence digest mismatch' USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   -- The runner cannot prehash a timestamp it does not yet know. The digest
   -- covers every stored field except itself, using the PostgreSQL 18 jsonb
@@ -460,7 +520,6 @@ DECLARE
   o ml_shadow.forecast_opportunities%ROWTYPE;
   e ml_shadow.forecast_experiments%ROWTYPE;
   schedule ml_shadow.fixture_schedule_revisions%ROWTYPE;
-  xi record;
 BEGIN
   IF num_nonnulls(candidate.issued_at, candidate.recorded_at, candidate.record_sha256, candidate.experiment_id,
                   candidate.season_id, candidate.match_id, candidate.horizon, candidate.is_canonical_primary) <> 0 THEN
@@ -471,6 +530,10 @@ BEGIN
   IF (candidate.system_id, candidate.release_id) IS DISTINCT FROM (e.challenger_system_id, e.challenger_release_id)
      AND (candidate.system_id, candidate.release_id) IS DISTINCT FROM (e.incumbent_system_id, e.incumbent_release_id) THEN
     RAISE EXCEPTION 'System and release do not match frozen experiment' USING ERRCODE = 'check_violation';
+  END IF;
+  IF ml_shadow.valid_forecast_support(candidate.system_id, candidate.grid_rows, candidate.grid_cols,
+                                      candidate.tail_policy) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Unexpected native support or tail policy' USING ERRCODE = 'check_violation';
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(o.opportunity_id::text, 234));
@@ -519,27 +582,7 @@ BEGIN
     RAISE EXCEPTION 'Missing, unbound or future input snapshot' USING ERRCODE = 'check_violation';
   END IF;
 
-  FOR xi IN SELECT * FROM (VALUES
-    ('home',schedule.home_team_id,candidate.home_xi_status,candidate.home_xi_published_at,candidate.home_xi_received_at),
-    ('away',schedule.away_team_id,candidate.away_xi_status,candidate.away_xi_published_at,candidate.away_xi_received_at)
-  ) AS sides(side,team,status,published,received) LOOP
-    IF o.opportunity_kind = 'supplemental_confirmed_xi' AND xi.status <> 'confirmed' THEN
-      RAISE EXCEPTION 'Supplemental forecast requires both confirmed XIs' USING ERRCODE = 'check_violation';
-    END IF;
-    IF xi.status = 'confirmed' AND NOT EXISTS (
-      SELECT FROM (
-        SELECT * FROM ml_shadow.lineup_observations
-        WHERE season_id = o.season_id AND match_id = o.match_id AND team_id = xi.team
-        ORDER BY source_revision DESC LIMIT 1
-      ) l
-      WHERE l.confirmation_status = 'confirmed' AND l.side = xi.side AND cardinality(l.starter_ids) = 11
-        AND l.provider_published_at = xi.published AND l.collector_received_at = xi.received
-        AND l.db_recorded_at <= candidate.issued_at AND xi.received <= candidate.latest_available_at
-    ) THEN
-      RAISE EXCEPTION 'Missing, withdrawn or late confirmed XI' USING ERRCODE = 'check_violation';
-    END IF;
-  END LOOP;
-
+  -- apply_forecast_scope validates the confirmed XI references before hashing.
   INSERT INTO ml_shadow.forecast_issues SELECT candidate.* RETURNING * INTO candidate;
   -- An insert can itself wait (e.g. on an uncommitted unique key). Fail
   -- closed if the deadline elapsed while waiting for the insert to finish.

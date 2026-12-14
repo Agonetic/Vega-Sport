@@ -162,7 +162,7 @@ class Runtime(CliFixture, ReleaseFixture):
             del days[omit]
         if snapshot is not None:
             self.put(f"public/{through}", snapshot)
-        manifest = dict(days=days, available_at=self.start.isoformat(),
+        manifest = dict(days=days, available_at=self.start.isoformat(), history_content_sha256=HASH(rows).hex(),
                         public_snapshot_sha256=HASH(snapshot).hex() if snapshot else None)
         self.put(f"calendar/{through}", manifest)
         self.put(f"pins/{through}", HASH(manifest).hex())
@@ -257,6 +257,12 @@ class Runtime(CliFixture, ReleaseFixture):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             self.writer.execute("SELECT key_id FROM ml_shadow.forecast_receipt_mirrors")
         through = ko.date() - 3*DAY
+        # Edit the export alone. The calendar and its independent pin stay unchanged.
+        self.assertEqual(got.provenance["history_content_sha256"], HASH(got.payload["completed"]).hex())
+        got.payload["completed"][0]["stint_xg_clean"][0][0] += 0.5
+        self.put(f"history/{through}", got.payload["completed"])
+        with self.assertRaisesRegex(prep.Unavailable, "INCOMPLETE_HISTORY.*history content"):
+            prepare()
         self.calendar(through, omit="2026-12-08")
         with self.assertRaisesRegex(prep.Unavailable, "INCOMPLETE_HISTORY"):
             prepare()

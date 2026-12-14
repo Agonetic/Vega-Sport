@@ -5,6 +5,9 @@ two schedulers can race. A lost mirror connection must not allow backdating or a
 different archive to replace the first receipt. A withdrawn or missing XI must not
 enter the paired sample. Future fixtures and zero-issue arms must not bias coverage.
 Test native grid tails, scale clamping, calendar boundaries, and a one-block sample.
+Same-key benchmark, opportunity or evaluation retries must preserve xmin or fail
+on divergence. Authenticate adversarial receipts before rejecting the wrong arm,
+stale observation identities or changed evidence, then settle the unmodified pairs.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import sys
 import threading
 import unittest
 from urllib.parse import urlparse
+from unittest.mock import Mock
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required  # noqa: E402
 from ml_matchnet_release import BUNDLE_ROOT, FrozenRunner  # noqa: E402
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES  # noqa: E402
-from vega import forecast, ml_grid, ml_ledger, ml_observations, ml_registry  # noqa: E402
+from vega import forecast, ml_evaluation, ml_grid, ml_ledger, ml_observations, ml_registry, ml_settlement  # noqa: E402
 
 try:
     import psycopg
@@ -193,6 +197,41 @@ class GateCGridIntegrityTest(unittest.TestCase):
                 self.assertIsNone(empty["ci_high"])
 
 
+class ImmutableRetryTest(unittest.TestCase):
+    def test_conflict_requires_matching_existing_source_hash(self):
+        terms = dict(season_id=2026, match_id=9, horizon="J2", captured_at=datetime.now(UTC))
+        for writer, values in ((ml_ledger.record_benchmark_odds,
+                                dict(bookmaker="book", odds_home=2., odds_draw=3., odds_away=4.)),
+                               (ml_ledger.record_benchmark_prediction,
+                                dict(provider="feed", p_home=.5, p_draw=.3, p_away=.2))):
+            db = Mock()
+            db.execute.return_value.fetchone.return_value = (1,)
+            self.assertTrue(writer(db, **terms, **values)["inserted"])
+            payload = db.execute.call_args.args[1][5:]
+            for existing in (payload, (*payload[:-1], _sha("divergent")), None):
+                db.execute.return_value.fetchone.side_effect = (None, existing)
+                if existing == payload:
+                    self.assertFalse(writer(db, **terms, **values)["inserted"])
+                else:
+                    with self.assertRaises(ml_ledger.DuplicateConflictError):
+                        writer(db, **terms, **values)
+
+    def test_opportunity_conflict_checks_more_than_the_natural_key(self):
+        args = dict(experiment_id=uuid4(), season_id=2026, match_id=10, competition_id=61, universe="men",
+                    schedule_revision=1, scheduled_kickoff_at=datetime.now(UTC), kickoff_precision="exact",
+                    horizon="J2", eligibility_rule_sha256=_sha("rule"), schedule_snapshot_sha256=_sha("fixture"))
+        db = Mock()
+        frozen = ({"J2_hours": 48, "T60_minutes": 60}, TOLERANCE)
+        db.execute.return_value.fetchone.side_effect = (frozen, (uuid4(),))
+        ml_ledger.register_opportunity(db, **args)
+        original = db.execute.call_args_list[1].args[1]
+        db.execute.return_value.fetchone.side_effect = (frozen, None, original)
+        self.assertFalse(ml_ledger.register_opportunity(db, **args)["inserted"])
+        db.execute.return_value.fetchone.side_effect = (frozen, None, original)
+        with self.assertRaises(ml_ledger.DuplicateConflictError):
+            ml_ledger.register_opportunity(db, **dict(args, competition_id=62))
+
+
 @required(DSN and psycopg, "requires disposable local agg DB (VEGA_V2_AGG_TEST_DSN) and psycopg")
 class ProspectiveLedgerFixture(ReleaseFixture):
     @classmethod
@@ -238,14 +277,14 @@ class ProspectiveLedgerFixture(ReleaseFixture):
                 self.releases[name] = m.release_id
             self.freeze_pair()
 
-    def freeze_pair(self):
+    def freeze_pair(self, incumbent_system_id=INCUMBENT):
         registered = ml_ledger.register_experiment(
             self.db, experiment_id=self.exp, eligible_universe_sha256=_sha("men"),
             protocol_sha256=_sha("protocol"), eligibility_rule_sha256=_sha("rule"),
             challenger_release_id=self.releases[CHALLENGER], incumbent_release_id=self.releases[INCUMBENT],
             first_eligible_kickoff=self.start - timedelta(days=200),
             last_eligible_kickoff_exclusive=self.start + timedelta(days=120),
-            issuance_tolerance=TOLERANCE,
+            issuance_tolerance=TOLERANCE, incumbent_system_id=incumbent_system_id,
         )
         self.assertEqual(registered, self.exp)
 
@@ -337,6 +376,134 @@ class ProspectiveLedgerFixture(ReleaseFixture):
 
 
 class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
+    def test_same_key_retries_compare_sources_and_preserve_xmin(self):
+        mid, ko = next(_MATCHES), self.now() + timedelta(hours=49)
+        sched = self.schedule(mid, ko)
+        opportunity = dict(experiment_id=self.exp, season_id=2026, match_id=mid, competition_id=61, universe="men",
+                           schedule_revision=1, scheduled_kickoff_at=ko, kickoff_precision="exact", horizon="J2",
+                           eligibility_rule_sha256=_sha("rule"), schedule_snapshot_sha256=sched["schedule_hash"])
+        terms = dict(season_id=2026, match_id=mid, horizon="J2", captured_at=self.start)
+        cases = (
+            ("writer", "forecast_opportunities", ml_ledger.register_opportunity, opportunity,
+             [dict(schedule_snapshot_sha256=_sha("different")), dict(eligibility_rule_sha256=_sha("other")),
+              dict(universe="women"),
+              dict(competition_id=88), dict(scheduled_kickoff_at=ko+ONE_SECOND)]),
+            ("evaluator", "forecast_benchmark_odds", ml_ledger.record_benchmark_odds,
+             dict(terms, bookmaker="book", odds_home=2., odds_draw=3., odds_away=4.), [dict(odds_draw=3.1)]),
+            ("evaluator", "forecast_benchmark_predictions", ml_ledger.record_benchmark_prediction,
+             dict(terms, provider="feed", p_home=.4, p_draw=.3, p_away=.3),
+             [dict(p_home=.3, p_draw=.4), dict(p_over_25=.6), dict(p_btts=.3)]),
+        )
+        for role, table, write, args, changes in cases:
+            with self.subTest(table=table):
+                probe = f"SELECT xmin::text, t.* FROM ml_shadow.{table} t WHERE season_id=2026 AND match_id=%s"
+                with self.role(role):
+                    self.assertTrue(write(self.db, **args)["inserted"])
+                before = self.db.execute(probe, (mid,)).fetchall()
+                self.assertEqual(len(before), 1)
+                with self.role(role):
+                    self.assertFalse(write(self.db, **args)["inserted"])
+                for change in changes:
+                    with self.assertRaises(ml_ledger.DuplicateConflictError), self.role(role):
+                        write(self.db, **(args | change))
+                self.assertEqual(before, self.db.execute(probe, (mid,)).fetchall())
+        self.assertEqual(self.db.execute("""SELECT count(*) FROM ml_shadow.forecast_opportunity_events
+            JOIN ml_shadow.forecast_opportunities USING(opportunity_id) WHERE match_id=%s""", (mid,)).fetchone(), (1,))
+
+    def test_evaluation_retry_rejects_divergent_score(self):
+        opp = self.opportunity("J2")
+        issue = self.issue(self.challenger(opp))
+        outcome = self.settle(opp)
+        with self.role("evaluator"):
+            self.db.execute("""INSERT INTO ml_shadow.forecast_evaluations
+                (issue_id,outcome_id,evaluation_version,included_in_primary,inclusion_reason,ll_1x2)
+                VALUES (%s,%s,'conflicting',true,'PRIMARY_COMPLETE',42)""",
+                (issue["issue_id"], outcome["outcome_id"]))
+        with self.assertRaises(ml_ledger.DuplicateConflictError):
+            self.evaluate("J2", evaluation_version="conflicting")
+
+    def test_both_native_systems_and_xi_survive_admission_recovery_and_settlement(self):
+        self._native_pair_through_both_admissions(INCUMBENT)
+        with self.role("evaluator"):
+            report = ml_settlement._horizon(self.db, self.exp, "T60", self.start + timedelta(days=1), 1)
+        self.assertEqual(report["paired"]["jointly_evaluated"], 2)
+
+    def test_explicit_forecast_v4_identifier_passes_the_same_settlement_check(self):
+        self.exp = uuid4()
+        with self.role("release_admin"):
+            self.freeze_pair("forecast_v4")
+        self._native_pair_through_both_admissions("forecast_v4")
+
+        def verify_page(page):
+            for pair in page:
+                ml_settlement._validate_pair(pair)
+
+        with self.role("evaluator"):
+            report = ml_evaluation.settle(self.db, self.exp, "T60", ml_settlement.VERSION,
+                self.start + timedelta(days=1), (CHALLENGER, "forecast_v4"), 1, visit_page=verify_page)
+        self.assertEqual(report["paired"]["jointly_evaluated"], 2)
+
+    def _native_pair_through_both_admissions(self, incumbent):
+        for external in (False, True):
+            opp = self.opportunity()
+            for side in ("home", "away"):
+                self.observe(opp, side)
+            ch = self.challenger(opp)
+            info = ch["lineup_info"]
+            inc = dict(ch, system_id=incumbent, release_id=self.releases[INCUMBENT], input_snapshot_id=uuid4(),
+                       grid=ml_ledger.compute_frozen_forecast_v4_grid(model=_FROZEN_MODEL, home_elo=1600, away_elo=1500),
+                       tail_policy="tail_bin_lumped")
+            for side in ("home", "away"):
+                self.assertEqual(info[side + "_xi_observation_id"], info[side + "_observation"]["observation_id"])
+            for args, other in ((ch, inc), (inc, ch)):
+                for change in (dict(tail_policy=other["tail_policy"]),
+                               dict(grid=other["grid"], tail_policy=other["tail_policy"]),
+                               dict(lineup_info=dict(info, home_xi_observation_id=info["away_xi_observation_id"])),
+                               dict(lineup_info=dict(info, home_observation=info["away_observation"])),
+                               dict(lineup_info=dict(info, away_observation=dict(info["away_observation"],
+                                                                                 payload_sha256=_sha("other")))),
+                               dict(lineup_info=dict(info, lineup_snapshot_sha256=_sha("forged")))):
+                    with self.assertRaises(ml_ledger.LedgerValidationError), self.role("writer"):
+                        ml_ledger.prepare_forecast(self.db, **(args | change))
+                if not external:
+                    self.issue(args)
+                    continue
+                with self.role("writer"):
+                    prepared = ml_ledger.prepare_forecast(self.db, **args)
+                candidate = prepared["candidate"]
+                # The publisher receives a mutable prepared document across a service boundary.
+                with self.assertRaises(ml_ledger.LedgerValidationError):
+                    ml_ledger.publish_external_forecast(
+                        dict(prepared, candidate=dict(candidate, tail_policy=other["tail_policy"])), archive=self.archive)
+                payload, digest, size = ml_grid.encode_score_grid(other["grid"])
+                changed_grid = dict(grid_payload="\\x"+payload.hex(), grid_sha256="\\x"+digest.hex(),
+                                    grid_rows=size, grid_cols=size, tail_policy=other["tail_policy"])
+                # Sign each altered receipt with the database's test key. A MAC or
+                # duplicate rejection would not demonstrate first-insert validation.
+                for change, message in ((dict(tail_policy=other["tail_policy"]), "native support"),
+                                        (changed_grid, "native support"),
+                                        (dict(home_xi_observation_id=info["away_xi_observation_id"]), "XI"),
+                                        (dict(lineup_snapshot_sha256="\\x"+_sha("fake").hex()), "XI")):
+                    doc = {k: v for k, v in prepared.items() if k not in ("window_open_at", "deadline")}
+                    doc.update(candidate=candidate | change, issued_at=self.now().isoformat(), record_sha256=None)
+                    key_id, sig = self.archive.sign(ml_registry.canonical_manifest_bytes(doc))
+                    raw = ml_registry.canonical_manifest_bytes(dict(key_id=key_id, signature=sig.hex(), record=doc))
+                    with self.assertRaisesRegex(psycopg.errors.CheckViolation, message), self.role("receipt_verifier"):
+                        self.db.execute("SELECT * FROM ml_shadow.admit_forecast_issue(%s::bytea)", (raw,))
+                published = ml_ledger.publish_external_forecast(prepared, archive=self.archive)
+                with self.role("receipt_verifier"):
+                    for expected in ("reconciled", "duplicate_noop"):
+                        result = ml_ledger.reconcile_archived_receipt_to_ledger(
+                            self.db, archive=self.archive, receipt_key=published["receipt_key"])
+                        self.assertEqual(result["status"], expected)
+            stored = self.db.execute("""SELECT system_id, grid_rows, grid_cols, tail_policy,
+                     home_xi_observation_id,away_xi_observation_id,lineup_snapshot_sha256
+                FROM ml_shadow.forecast_issues WHERE opportunity_id=%s""", (opp["opportunity_id"],)).fetchall()
+            self.assertCountEqual(stored, [(a["system_id"], n, n, a["tail_policy"], info["home_xi_observation_id"],
+                                             info["away_xi_observation_id"], info["lineup_snapshot_sha256"])
+                                            for a, n in ((ch, 17), (inc, 11))])
+            self.settle(opp)
+
     def test_gate_d_complete_15_step_prospective_lifecycle(self):
         # 1. Register exact fixtures. The two primary windows are 47 hours apart,
         # so use separate live fixtures for J2 and T60 without forging a clock.
@@ -868,10 +1035,26 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                        (SELECT issue_id FROM ml_shadow.forecast_issues WHERE experiment_id=%s)"""
             before = x(probe, (self.exp,)).fetchone()
             self.assertEqual(before[0], 60000)
+            # Compare a complete page of immutable retry payloads with the indexed
+            # evaluations already stored, using the same 4 MB budget as settlement.
+            x("ANALYZE ml_shadow.forecast_evaluations")
+            page = x(f"SELECT issue_id,outcome_id FROM ({sql}) p", params).fetchall()
+            keys = dict(ids=[r[0] for r in page], outcomes=[r[1] for r in page], version=evidence["evaluation_version"])
+            retry_sql = ml_evaluation._RETRY_PAGE
+            retry_plan = x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + retry_sql, keys).fetchone()[0][0]["Plan"]
+            self.assertEqual(retry_plan["Actual Rows"], 256)
+            check(retry_plan)
+            self.assertIsNone(x(f"""WITH actual AS ({retry_sql}), expected AS (
+                SELECT issue_id,outcome_id,evaluation_version,included_in_primary,inclusion_reason,
+                       ll_1x2,ll_score_common_11,ll_score_native,ll_ou25,ll_btts,brier_1x2
+                FROM ml_shadow.forecast_evaluations
+                WHERE issue_id=ANY(%(ids)s) AND evaluation_version=%(version)s)
+                (TABLE actual EXCEPT ALL TABLE expected) UNION ALL (TABLE expected EXCEPT ALL TABLE actual)""",
+                keys).fetchone())
             self.assertEqual(evidence, self.evaluate("J2", evaluation_as_of=as_of, batch_size=73))
             self.assertEqual(x(probe, (self.exp,)).fetchone(), before)
             if path := os.environ.get("VEGA_RUNTIME_PLAN_PATH"):
-                Path(path).write_text(json.dumps(dict(plan=plan, evaluation=evidence), indent=2))
+                Path(path).write_text(json.dumps(dict(plan=plan, retry_plan=retry_plan, evaluation=evidence), indent=2))
 
 
 if __name__ == "__main__":

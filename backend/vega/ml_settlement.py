@@ -40,8 +40,7 @@ FALLBACK_SQL = """
       AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
     WHERE t.opportunity_id=ANY(%(ids)s) AND t.horizon='T60'
       AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events e WHERE e.opportunity_id=j.opportunity_id
-                      AND e.recorded_at<=%(asof)s AND e.event_type IN
-                      ('postponed','cancelled','non_exact_kickoff_excluded','superseded_schedule','replaced_by'))
+                      AND e.recorded_at<=%(asof)s AND e.event_type=ANY(%(exclude)s))
     ORDER BY t.opportunity_id,i.system_id,ev.event_id
 """
 
@@ -147,7 +146,7 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
             for row in cur.execute(BENCHMARK_SQL, params):
                 benchmarks[row["kind"]][row["provider"]].add(row, outcomes[row["opportunity_id"]])
             if missing and horizon == "T60":
-                for row in cur.execute(FALLBACK_SQL, params):
+                for row in cur.execute(FALLBACK_SQL, dict(params, exclude=list(ml_ledger.SCHEDULE_EXCLUSIONS))):
                     key = (row["opportunity_id"], row["system_id"])
                     if key in missing:
                         row.update(outcomes[key[0]])

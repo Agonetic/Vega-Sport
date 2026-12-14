@@ -1,7 +1,7 @@
 """Positive JSON schema for the frozen MatchNet input and independent Opta calendar.
 
 The source preparation service supplies one ordered match-ID list per date,
-including empty dates, and pins the calendar separately from the issue input.
+including empty dates, and pins the calendar with the complete ordered history digest.
 The calendar and public-feed provenance stay outside the research CLI payload.
 """
 
@@ -254,7 +254,9 @@ def _public_snapshot(snapshot, latest, day, through):
 
 
 def _check_calendar(data, coverage, expected, latest, through):
-    closed(coverage, {"days", "available_at", "public_snapshot_sha256"})
+    closed(coverage, {"days", "available_at", "public_snapshot_sha256", "history_content_sha256"})
+    require(ml_registry.compute_manifest_sha256(coverage) == ml_registry.parse_sha256(expected),
+            "Source calendar digest mismatch")
     require(timestamp(coverage["available_at"]) <= latest, "Future source calendar")
     days = coverage["days"]
     first = date.fromisoformat(MATCHNET_V51_TRAINED_THROUGH) + DAY
@@ -271,12 +273,14 @@ def _check_calendar(data, coverage, expected, latest, through):
     require(len(rows) == len(ordered), "Missing or extra Opta matches")
     for row, identity in zip(rows, ordered):
         require(_completed(row, latest) == identity, "Expected canonical same-day source order")
+    # Pin every completed record, including the ordered stints, lineups, source
+    # clocks and numerical clean-xG pairs. Never derive the expected hash here.
+    require(ml_registry.compute_manifest_sha256(rows).hex() == coverage["history_content_sha256"],
+            "Opta history content digest mismatch")
     public_hash = None
     if "public_snapshot" in data:
         public_hash = ml_registry.compute_manifest_sha256(data["public_snapshot"]).hex()
     require(coverage["public_snapshot_sha256"] == public_hash, "Unbound public snapshot")
-    require(ml_registry.compute_manifest_sha256(coverage) == ml_registry.parse_sha256(expected),
-            "Source calendar digest mismatch")
 
 
 def validate_matchnet_issue_input(payload, *, coverage=None, expected_coverage_sha256=None, issued_at=None):

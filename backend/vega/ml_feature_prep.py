@@ -4,8 +4,10 @@ universe.json maps Sport competition IDs to {competition, universe}. The
 experiment pins this mapping. fixtures/<season>-<match>-<revision>.json binds
 the schedule hash to Opta team and fixture IDs. history/<through>.json is the
 ordered array of completed Opta records. An independent calendar export supplies
-calendar/<through>.json and a trusted pins/<through>.json SHA-256 string. Mount
-pins separately from the history producer. A non-null public_snapshot_sha256
+calendar/<through>.json with history_content_sha256 over the entire ordered
+history array (including []), and a trusted pins/<through>.json SHA-256 string
+over that calendar. Mount pins separately from the history producer.
+A non-null public_snapshot_sha256
 requires the complete public/<through>.json replacement. All hashes are over
 canonical JSON. No implicit empty dates, sorting or feed substitution.
 """

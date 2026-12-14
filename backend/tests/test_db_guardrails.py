@@ -5,6 +5,8 @@ PR 503 failure modes:
   Check partial and complete revocations across table lists, schema grants and migration files.
 * A table-only ACL check can miss a column grant, PUBLIC or a transitive service membership.
   Check the migrated allowlists, inject leaks under rollback and connect as actual logins.
+* Membership (including SET without INHERIT) and future default grants can bypass a
+  table ACL replay. Test quoted role lists, both migration orders and safe revokes.
 * Quoted case and object type matter. A similarly named table or a list of functions must
   have no effect on a protected table's grants.
 * A file-wide exemption can hide new, changed or duplicated SQL under the same worker rule.
@@ -410,6 +412,44 @@ const sql = `
             public = f"GRANT SELECT ON {table} TO PUBLIC; REVOKE ALL ON {table} FROM vega_ml_writer;"
             self.assertEqual([v.rule for v in db_guardrails.check_migration_text("public.sql", public)], ["M5"])
 
+    def test_m5_rejects_memberships_even_before_a_helper_gets_odds(self):
+        for role in (*ZERO_ODDS_ROLES, "vega_ml_collector", "vega_read", "public"):
+            for grant in (f'GRANT vega_ml_evaluator TO "{role}"',
+                          f'GRANT other, "helper ON x" TO runner, "{role}" WITH INHERIT FALSE, SET TRUE',
+                          f'GRANT "{role}" TO other'):
+                with self.subTest(grant=grant):
+                    violations = db_guardrails.check_migration_text("membership.sql", grant)
+                    self.assertEqual([v.rule for v in violations], ["M5"])
+                    self.assertIn(role, violations[0].message)
+        edge = ("240_edge.sql", 'GRANT "Odds Helper" TO middle; GRANT middle TO "vega_ml_inference";')
+        odds = ("241_odds.sql", 'GRANT SELECT ON "core".match_odds TO "Odds Helper";')
+        for first, last in ((edge, odds), (odds, edge)):
+            self.assertEqual([(v.rule, v.path) for v in db_guardrails._check_migration_series([first, last])],
+                             [("M5", edge[0])])
+        for sql in ("GRANT helper TO vega_ml_inference; GRANT SELECT ON core.match_odds TO helper;",
+                    "GRANT SELECT ON core.match_odds TO helper; GRANT helper TO vega_ml_inference;"):
+            self.assertEqual([v.rule for v in db_guardrails.check_migration_text("helper.sql", sql)], ["M5"])
+        self.assertEqual(db_guardrails.check_migration_text("safe.sql", """
+            REVOKE vega_ml_evaluator FROM vega_ml_writer CASCADE;
+            REVOKE ADMIN OPTION FOR helper FROM vega_read;
+            GRANT "vega_ML_inference" TO ordinary;
+        """), [])
+
+    def test_m5_default_privileges_cannot_pre_authorize_future_objects(self):
+        prefix = "SET LOCAL lock_timeout='3s'; ALTER DEFAULT PRIVILEGES "
+        for clause in ('FOR ROLE "future owner" IN SCHEMA "core" GRANT SELECT ON TABLES TO helper',
+                       'IN SCHEMA api, "ml_shadow" GRANT EXECUTE ON FUNCTIONS TO helper',
+                       'IN SCHEMA api GRANT SELECT ON TABLES TO x, "vega_ml_writer"',
+                       'FOR USER owner GRANT ALL ON ROUTINES TO PUBLIC',
+                       'GRANT SELECT ON TABLES TO vega_ml_inference',
+                       'GRANT SELECT ON TABLES TO helper'):
+            with self.subTest(clause=clause):
+                self.assertEqual([v.rule for v in db_guardrails.check_migration_text("defaults.sql", prefix + clause)],
+                                 ["M5"])
+        for clause in ("IN SCHEMA core REVOKE SELECT ON TABLES FROM vega_ml_inference",
+                       "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC", "IN SCHEMA other GRANT SELECT ON TABLES TO helper"):
+            self.assertEqual(db_guardrails.check_migration_text("safe.sql", prefix + clause), [])
+
     def test_13_legacy_exemptions_only_cover_the_original_sql_occurrences(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -592,7 +632,8 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                       has_schema_privilege(%s, 'ml_shadow', 'USAGE'),
                       has_schema_privilege(%s, 'ml_shadow', 'CREATE')""", (role,) * 3
         ).fetchone(), (group == EVALUATOR, ml, False), role)
-        expected = {"release_evidence", "release_permitted"} if ml and group not in (COLLECTOR, VERIFIER) else set()
+        lineage = {"release_ancestors", "release_evidence", "release_permitted"}
+        expected = lineage.copy() if ml and group not in (COLLECTOR, VERIFIER) else set()
         if group == ADMIN:
             expected |= {"register_release", "record_gate_result", "transition_release", "register_forecast_experiment"}
         if group == WRITER:
@@ -601,9 +642,15 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                          "scouting_dimensions_valid", "score_weights_valid"}
         if group in (WRITER, VERIFIER):
             expected.add("admit_forecast_issue")
-            for arg, authorized in (("bytea", VERIFIER), ("ml_shadow.forecast_issues", WRITER)):
-                self.assertEqual(self.db.execute("SELECT has_function_privilege(%s,%s,'EXECUTE')",
-                    (role, f"ml_shadow.admit_forecast_issue({arg})")).fetchone(), (group == authorized,))
+        for arg, authorized in (("bytea", VERIFIER), ("ml_shadow.forecast_issues", WRITER)):
+            self.assertEqual(self.db.execute("SELECT has_function_privilege(%s,%s,'EXECUTE')",
+                (role, f"ml_shadow.admit_forecast_issue({arg})")).fetchone(), (group == authorized,))
+        for helper in ("valid_forecast_grid", "valid_forecast_support", "require_forecast_releases",
+                       "apply_forecast_scope", "check_forecast_opportunity", "check_forecast_event",
+                       "check_forecast_evaluation"):
+            self.assertEqual(self.db.execute("""SELECT has_function_privilege(%s,oid,'EXECUTE')
+                FROM pg_proc WHERE pronamespace='ml_shadow'::regnamespace AND proname=%s""",
+                (role, helper)).fetchall(), [(False,)], (role, helper))
         functions = self.db.execute(
             """SELECT proname FROM pg_proc WHERE pronamespace = 'ml_shadow'::regnamespace
                AND has_function_privilege(%s, oid, 'EXECUTE')""", (role,)

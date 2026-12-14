@@ -57,8 +57,10 @@ MAX_LOCK_TIMEOUT_MS = 10_000
 
 ZERO_ODDS_ROLES = frozenset({
     "vega_ml_inference", "vega_ml_writer", "vega_ml_release_admin", "vega_ml_observation_collector",
-    "vega_ml_receipt_verifier",
+    "vega_ml_receipt_verifier", "vega_ml_collector",
 })
+PROTECTED_ROLES = ZERO_ODDS_ROLES | {"vega_ml_evaluator", "vega_read", "public"}
+PRIVATE_SCHEMAS = frozenset({"core", "ml_shadow"})
 EVALUATOR_ONLY = frozenset({
     "core.match_odds",
     "core.footballdata_matches",
@@ -93,7 +95,7 @@ SQL_CLAUSE_KEYWORDS = frozenset({
     "intersect", "except", "set", "returning", "fetch", "for", "window",
 })
 
-PG_IDENT = r'(?:"(?:[^"]|"")+"|[a-z_][a-z0-9_]*)'
+PG_IDENT = r'(?:"(?:[^"]|"")+"|[a-z_][a-z0-9_$]*)'
 PG_QUAL_NAME = rf"(?:{PG_IDENT}\s*\.\s*)?{PG_IDENT}"
 _PG_IDENT_RE = re.compile(PG_IDENT, re.I)
 
@@ -580,10 +582,50 @@ def _acl_targets(targets: str) -> tuple[set[str], set[str]]:
     return schemas, tables & EVALUATOR_ONLY
 
 
+def _check_indirect_privileges(path: str, stmt: str) -> list[Violation] | None:
+    """Keep protected groups isolated. Even a NOINHERIT edge can allow SET ROLE.
+
+    Reject the edge itself, regardless of earlier/later grants to intermediaries.
+    A membership/default REVOKE is safe and never cancels a direct table grant.
+    Keep quoted identifiers intact when recognizing SQL keywords. Return None
+    for ordinary object privileges so only those reach the table ACL replay.
+    """
+    tokens = _PG_IDENT_RE.findall(stmt)
+    words = [token.upper() for token in tokens]
+    if words[:3] == ["ALTER", "DEFAULT", "PRIVILEGES"]:
+        if "REVOKE" in words or "GRANT" not in words or "TO" not in words:
+            return []
+        action = words.index("GRANT")
+        # Without IN SCHEMA the default also applies in every private schema.
+        schemas = PRIVATE_SCHEMAS
+        if "IN" in words[:action]:
+            schemas = schemas.intersection(_norm_ident(t) for t in tokens[words.index("IN") + 2:action])
+        roles = PROTECTED_ROLES.intersection(_norm_ident(t) for t in tokens[words.index("TO") + 1:])
+        if schemas or roles:
+            return [Violation("M5", path, "Default privileges expose future objects through "
+                              + ", ".join(sorted(schemas | roles)) + ". Use explicit object grants.")]
+    elif "ON" in words:
+        return None
+    elif words[:1] == ["REVOKE"] and "FROM" in words:
+        return []
+    elif words[:1] == ["GRANT"] and "TO" in words:
+        roles = PROTECTED_ROLES.intersection(_norm_ident(t) for t in tokens[1:])
+        if roles:
+            return [Violation("M5", path, "Unapproved role membership involving "
+                              + ", ".join(sorted(roles)) + " violates ZERO-ODDS isolation.")]
+    return []
+
+
 def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGrants) -> list[Violation]:
-    """Replay direct table ACLs. The live PG tests also check PUBLIC, inherited roles and actual service sessions."""
+    """Replay direct ACLs and reject indirect privilege paths at their boundary."""
     violations: list[Violation] = []
     for stmt in stmts:
+        if not re.match(r"^(?:ALTER\s+DEFAULT\s+PRIVILEGES|GRANT|REVOKE)\b", stmt, re.I):
+            continue
+        indirect = _check_indirect_privileges(path_label, stmt)
+        if indirect is not None:
+            violations.extend(indirect)
+            continue
         acl = re.match(r"^(GRANT|REVOKE)\s+(.+?)\s+ON\s+(.+?)\s+(?:TO|FROM)\s+(.+)$", stmt, re.I | re.S)
         if not acl or re.match(r"^REVOKE\s+GRANT\s+OPTION\s+FOR\b", stmt, re.I):
             continue
@@ -593,7 +635,7 @@ def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGr
         schemas, tables = _acl_targets(targets)
 
         # Direct grants to the API (including through PUBLIC) are forbidden even for non-SELECT privileges.
-        private = schemas & {"core", "ml_shadow"}
+        private = schemas & PRIVATE_SCHEMAS
         if grant and private:
             for role in sorted(roles & {"vega_read", "public"}):
                 violations.append(Violation(
