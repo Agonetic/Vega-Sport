@@ -461,6 +461,21 @@
 .match-view-panel {
   min-width: 0;
 }
+/* Places held while the page loads, so that what arrives takes its place instead of pushing what is drawn
+   (layout shift, 15 Dec 2026; services/match-reserve.js, MatchReserved.jsx). Sizes are those measured on
+   the blocks they stand for. */
+/* While a section loads, the panel keeps the rest of the screen: the footer below is not pushed. */
+.match-view-panel:has([data-page-loading]) {
+  min-height: 100vh;
+}
+/* The finished match's leaders: their cards measure 139 to 158 px, on one, two or four columns. */
+.match-leaders-strip[data-reserved] > .card {
+  min-height: 144px;
+}
+/* The upcoming match's strip: one tile for the whole row. */
+.match-kpis[data-reserved] {
+  grid-template-columns: minmax(0, 1fr);
+}
 .match-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
@@ -1312,5 +1327,12 @@
   }
   .match-detail .xg-timeline .chart-axis {
     font-size: 16px;
+  }
+}
+/* The held strip on a wide screen: the form tile's two rows of pills (18 + 4 + 18) set the strip's height;
+   from 760px down they sit in one row (MatchPreview.module.css). */
+@media (min-width: 761px) {
+  .match-kpis[data-reserved] strong {
+    min-height: 40px;
   }
 }

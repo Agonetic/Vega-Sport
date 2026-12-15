@@ -1214,14 +1214,20 @@ def verify_deterministic_replay(
             cur.execute("SET LOCAL extra_float_digits=3")
             row = cur.execute(
                 """SELECT i.*,o.opportunity_kind,s.identity_map_sha256,s.source_manifest_sha256,s.source_manifest_uri,
-                          (to_jsonb(i)-'record_sha256')::text AS wire
+                          (to_jsonb(i)-'record_sha256')::text AS wire,
+                          CASE WHEN i.home_xi_observation_id IS NULL AND i.away_xi_observation_id IS NULL THEN
+                            (to_jsonb(i)-'record_sha256'-'home_xi_observation_id'-'away_xi_observation_id')::text
+                          END AS pre_241_wire
                    FROM ml_shadow.forecast_issues i
                    JOIN ml_shadow.forecast_opportunities o USING(opportunity_id)
                    JOIN ml_shadow.input_snapshots s ON s.snapshot_id=i.input_snapshot_id
                    WHERE i.issue_id=%s""", (iid,)).fetchone()
     if not row:
         raise LookupError(f"Unknown issue_id {iid}")
-    if hashlib.sha256(row["wire"].encode()).digest() != row["record_sha256"]:
+    # Migration 241 appended two nullable columns. An immutable older
+    # issue commits to the original composite, with neither field present.
+    if not any(w and hashlib.sha256(w.encode()).digest() == row["record_sha256"]
+               for w in (row["wire"], row["pre_241_wire"])):
         raise ReplayMismatchError(f"Record checksum mismatch for {iid}")
     key = receipt_key(dict(**_scope(row), candidate=row))
     record, raw = read_receipt(archive, key)

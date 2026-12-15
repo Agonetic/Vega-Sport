@@ -35,15 +35,19 @@ export function seedBootstrapResources(bootstrap) {
   const updatedAt = bootstrap.createdAt || Date.now();
   for (const [key, value] of Object.entries(bootstrap.resources)) {
     if (value === undefined) continue;
-    cache.seed(key, value, { updatedAt: bootstrap.resourceTimes?.[key] ?? updatedAt });
-    if (key === "manifest") acceptMediaPayload("/api/dashboard/manifest", value);
+    cache.seed(key, value, {
+      updatedAt: bootstrap.resourceTimes?.[key] ?? updatedAt,
+    });
+    if (key === "manifest")
+      acceptMediaPayload("/api/dashboard/manifest", value);
   }
   const catKey = compactCatalogueSeedKey(bootstrap.compactCatalogueSeed);
   if (catKey && !Object.hasOwn(bootstrap.resources, catKey)) {
     const derived = resolveBootstrapResource(bootstrap, catKey);
     if (derived !== undefined) cache.seed(catKey, derived, { updatedAt });
   }
-  if (bootstrap.media) acceptMediaPayload("/api/read/home", { media: bootstrap.media });
+  if (bootstrap.media)
+    acceptMediaPayload("/api/read/home", { media: bootstrap.media });
 }
 /** Returns an already-resolved resource without initiating a request. */
 export function cachedResource(key) {
@@ -70,12 +74,10 @@ export function primeHeldResource(key, loader, { signal, keepError = 0 } = {}) {
   const release = cache.subscribe(key, () => {});
   const onAbort = () => release();
   signal.addEventListener("abort", onAbort, { once: true });
-  return cache
-    .load(key, loader, { retain: false, keepError })
-    .finally(() => {
-      signal.removeEventListener("abort", onAbort);
-      release();
-    });
+  return cache.load(key, loader, { retain: false, keepError }).finally(() => {
+    signal.removeEventListener("abort", onAbort);
+    release();
+  });
 }
 /** Holds a resource for its caller (a page's navigation) until the returned release: a read nobody else holds is
  *  then cancelled (the cache's last leaver), one a component holds goes on. `keepError`: as primeResource. */
@@ -83,6 +85,27 @@ export function holdResource(key, loader, { keepError = 0 } = {}) {
   const release = cache.subscribe(key, () => {});
   cache.load(key, loader, { keepError }).catch(() => {});
   return release;
+}
+const answered = Object.freeze({ loading: false });
+/**
+ * The state of a shared read that another hook asks for: `loading` until it has a first value or an error.
+ * For a component that must know whether an answer is in when the read's own hook only gives its value
+ * (services/match-reserve.js). It never asks itself: a read nobody asks stays `loading`.
+ */
+export function useResourceState(key) {
+  const bootstrap = useResourceBootstrap();
+  // As useResource: the server and the hydration only see this request's bootstrap.
+  const seeded = resolveBootstrapResource(bootstrap, key) !== undefined;
+  const subscribe = useCallback(
+    (listener) => cache.subscribe(key, listener),
+    [key],
+  );
+  const fallback = seeded ? answered : unavailable;
+  const snapshot = useCallback(() => {
+    const state = cache.peek(key);
+    return state && !state.loading ? state : fallback;
+  }, [key, fallback]);
+  return useSyncExternalStore(subscribe, snapshot, () => fallback);
 }
 export function useResource(key, loader, enabled = true) {
   const bootstrap = useResourceBootstrap();
