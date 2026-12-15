@@ -78,6 +78,7 @@ try {
     assert.equal(await $(".ms-pitch [data-shot]").count(), 28);
     assert.equal(await $(".ms-curve [data-shot]").count(), 28);
     assert.equal(await $(".match-view-tabs [role=tab]").count(), 6);
+    assert.equal(await $(".ms-summary .ms-jumps").count(), 0);
     assert.match(
       (await $(".scoreboard-main").innerText()).replace(/\s/g, ""),
       /2–4/,
@@ -126,15 +127,6 @@ try {
       "true",
     );
     await $(".ms-log-toggle").click();
-    for (const [i, id] of [
-      "ms-flow",
-      "ms-goals",
-      "ms-map",
-      "ms-grades",
-    ].entries()) {
-      await $(".ms-jumps button").nth(i).click();
-      assert.equal(await p.evaluate(() => document.activeElement.id), id);
-    }
     const all = await $(".ms-grade-row").count();
     assert(all > 20);
     for (const team of ["home", "away"]) {
@@ -161,7 +153,7 @@ try {
       await $(".match-flow-card [data-chart=win-probability]").waitFor();
       await p.evaluate(() => window.scrollTo(0, 0));
       await snap("probability", true);
-      await $(".ms-jumps button").first().click();
+      await $(".ms-chart-select").selectOption("xg");
       await $(".ms-curve").waitFor();
       assert.equal(await $(".ms-chart-select").inputValue(), "xg");
       await $(".ms-chart-select").selectOption("momentum");

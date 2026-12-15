@@ -348,11 +348,7 @@ export function ShotList({ goals = false, rows, active, pick }) {
   }, [active?.id, rows, goals, expanded]);
   if (!rows.length) return null;
   return (
-    <section
-      className={goals ? "ms-goals" : "ms-log"}
-      id={goals ? "ms-goals" : "ms-shots"}
-      tabIndex={-1}
-    >
+    <section className={goals ? "ms-goals" : "ms-log"}>
       <header>
         <h2>{goals ? td("match.preview.goalsTab") : t("home.shotLog")}</h2>
         {goals ? (

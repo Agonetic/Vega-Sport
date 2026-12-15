@@ -238,7 +238,7 @@ function GradeTable({ match, rows, onPlayer }) {
     ["displayGrade", t("home.seasonSummaryGrade"), 1],
   ];
   return (
-    <section className="ms-grades" id="ms-grades" tabIndex={-1}>
+    <section className="ms-grades">
       <header>
         <h2>{t("report.gradesCaption")}</h2>
         <div className="ms-pills" role="group" aria-label={t("report.teamCol")}>
@@ -457,31 +457,7 @@ export default function MatchSummary({
   const hasShootout = match.shots?.some((s) => shotPeriod(s) === SHOOTOUT);
   return (
     <div className="ms-summary">
-      <nav className="ms-jumps" aria-label={td("match.tab.summary")}>
-        {[
-          hasCurve && ["ms-flow", td("match.flowXg")],
-          goals.length && ["ms-goals", t("home.goals")],
-          rows.length && [hasMap ? "ms-map" : "ms-shots", t("home.statShots")],
-          board.length && ["ms-grades", t("report.gradesCaption")],
-        ]
-          .filter(Boolean)
-          .map(([id, label]) => (
-            <button
-              type="button"
-              key={id}
-              aria-controls={id}
-              onClick={() => {
-                if (id === "ms-flow") setMode("xg");
-                const target = document.getElementById(id);
-                target?.focus({ preventScroll: true });
-                target?.scrollIntoView({ block: "start" });
-              }}
-            >
-              {label}
-            </button>
-          ))}
-      </nav>
-      <div className="ms-pair ms-top" id="ms-flow" tabIndex={-1}>
+      <div className="ms-pair ms-top">
         <SummaryFlow
           match={match}
           windowed={windowed}
@@ -503,7 +479,7 @@ export default function MatchSummary({
         <div className="ms-pair">
           <ShotList goals rows={goals} {...synced} />
           {hasMap && (
-            <section className="ms-map" id="ms-map" tabIndex={-1}>
+            <section className="ms-map">
               <header>
                 <h2>{t("home.shotMap")}</h2>
                 <small>

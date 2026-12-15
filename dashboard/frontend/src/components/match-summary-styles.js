@@ -59,12 +59,6 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-summary :is(.ms-flow,.ms-map,.ms-goals,.ms-log,.ms-grades,.ms-stats,.ms-details) { border-top: 1px solid var(--ms-line); }
 .ms-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 26px; }
 .ms-top { grid-template-columns: minmax(0,1.42fr) minmax(0,1fr); }
-.ms-summary [id^="ms-"] { scroll-margin-top: calc(var(--header-h,60px) + 70px); }
-.ms-summary [id^="ms-"]:focus-visible { outline: 1px solid var(--ms-blue); outline-offset: 3px; }
-.ms-summary .ms-jumps { display: flex; justify-content: center; gap: 4px; margin: -13px 0 -12px; }
-.ms-summary .ms-jumps button { padding: 5px 13px; font-size: 12px; color: var(--muted); border-radius: 20px; }
-.ms-summary .ms-jumps button:hover { background: var(--ms-fill); color: var(--ink-strong); }
-.ms-summary .ms-jumps:empty,.ms-summary .ms-jumps:has(> :only-child) { display:none; }
 .ms-pair > :only-child { grid-column: 1/-1; }
 .ms-pair:empty { display: none; }
 .ms-summary section > header, .ms-details > summary, .ms-best, .ms-legend, .ms-shot-readout {
@@ -195,8 +189,6 @@ html[data-theme="light"] .match-detail[data-summary] {
  .ms-round { font-size: 10px; }
  .ms-ht { display: block; margin-top: 2px; }
  .ms-ht::before { content: none; }
- .ms-summary .ms-jumps { margin: -7px 0 -9px; }
- .ms-summary .ms-jumps button { padding: 5px 10px; }
  .ms-period button > span:first-child { display: none; }
  .ms-period button > span + span { display: inline; }
  .ms-period button { min-width: 39px; }
