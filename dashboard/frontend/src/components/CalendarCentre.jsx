@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { useFootball } from "../hooks/FootballContext.jsx";
+import { nationalFlagCode } from "../services/national-flags.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import {
   formatLocalizedDate,
@@ -30,14 +31,31 @@ import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
 import { Media, Modal } from "./UI.jsx";
 
-function Badge({ team }) {
-  return (
+export function CalendarBadge({ team, season, defer, priority }) {
+  const f = useFootball();
+  const { t } = useI18n();
+  const name = team.name || t("calendar.team");
+  const crest = (
     <Media
-      name={team.name}
+      name={name}
       url={team.image_url || team.imageUrl}
       className="crest calendar-crest"
-      priority
+      defer={defer}
+      priority={priority}
     />
+  );
+  if (!team.id) return crest;
+  const route = nationalFlagCode(team.name, season) ? "/nations/" : "/clubs/";
+  return (
+    <Link
+      className="calendar-club-link"
+      aria-label={name}
+      title={name}
+      href={f.href(route, { id: team.id })}
+      prefetch={false}
+    >
+      {crest}
+    </Link>
   );
 }
 
@@ -410,7 +428,7 @@ export default function CalendarCentre({
   const round = fixture.round_name;
   const team = (info, side) => (
     <div className="calendar-side" title={info.name}>
-      <Badge team={info} />
+      <CalendarBadge team={info} season={fixture.season} priority />
       <span className="calendar-team-name" data-club-side={side}>
         {clubLabel(info.name) || t("calendar.teamTbd")}
       </span>

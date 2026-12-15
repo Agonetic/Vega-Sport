@@ -307,8 +307,9 @@ try {
     await previous.waitFor({ state: "hidden" });
     await closeButton.click();
     await closed();
-    assert(await rows.first().evaluate((e) => e === document.activeElement));
-    await rows.first().press("Enter");
+    const action = rows.first().getByRole("button");
+    assert(await action.evaluate((e) => e === document.activeElement));
+    await action.press("Enter");
     await ensureCentre();
     await p.keyboard.press("Escape");
     await closed();

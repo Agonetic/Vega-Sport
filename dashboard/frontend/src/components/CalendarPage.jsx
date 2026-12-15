@@ -58,7 +58,10 @@ import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 import { matchForecast } from "../services/cup-matches.js";
 import { clubLabel } from "./HomeCommon.jsx";
-import CalendarCentre, { ForecastTrack } from "./CalendarCentre.jsx";
+import CalendarCentre, {
+  CalendarBadge,
+  ForecastTrack,
+} from "./CalendarCentre.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import { CompetitionPicker, EUROPE_SCOPE } from "./CompetitionPicker.jsx";
 import { ResearchLists } from "./ResearchUI.jsx";
@@ -312,7 +315,7 @@ function fixtureView(entry, now, liveData, f, t, locale, timeZone) {
   };
 }
 
-function ProbabilityBar({ view }) {
+function ProbabilityBar({ view, id }) {
   const { t } = useI18n();
   const { home, away, forecast, shares } = view;
   const labels = [
@@ -326,6 +329,7 @@ function ProbabilityBar({ view }) {
     .join(" · ");
   return (
     <span
+      id={id}
       className="calendar-probability"
       title={description}
       role="img"
@@ -360,60 +364,66 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
     scores,
     shares,
   } = view;
+  const id = useId();
   const team = (info, side) => (
     <span className="calendar-team" title={info.name}>
-      <Media
-        defer={deferImages}
-        name={info.name || t("calendar.team")}
-        url={info.image_url || info.imageUrl}
-        className="crest calendar-crest"
-      />
-      <span className="calendar-team-name" data-club-side={side}>
+      <CalendarBadge team={info} season={fixture.season} defer={deferImages} />
+      <span
+        className="calendar-team-name"
+        id={`${id}-${side}`}
+        data-club-side={side}
+      >
         {clubLabel(info.name) || t("calendar.teamTbd")}
       </span>
     </span>
   );
   return (
-    <Link
+    <div
       className={`calendar-row${favourite ? " is-favourite" : ""}`}
       data-state={rowState}
       data-fixture-id={fixture.id}
       data-live-tone={rowState === "live" ? tick?.tone || undefined : undefined}
       aria-current={selected ? "true" : undefined}
-      aria-expanded={selected}
-      aria-controls={selected ? "calendar-centre" : undefined}
-      role="button"
-      onKeyDown={(event) => {
-        if (event.key === " ") {
-          event.preventDefault();
-          if (!event.repeat) onSelect(fixture.id);
-        }
-      }}
-      href={href}
-      prefetch={false}
-      onClick={(event) => {
-        if (
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey ||
-          event.button !== 0
-        )
-          return;
-        event.preventDefault();
-        onSelect(fixture.id);
-      }}
     >
-      <span className="calendar-time">
+      {/* The time link covers the row. Each crest sits above it as a separate link. */}
+      <Link
+        className="calendar-time calendar-match-action"
+        id={`${id}-time`}
+        aria-labelledby={`${id}-time ${id}-home ${id}-outcome ${id}-away`}
+        aria-describedby={shares ? `${id}-forecast` : undefined}
+        aria-expanded={selected}
+        aria-controls={selected ? "calendar-centre" : undefined}
+        role="button"
+        onKeyDown={(event) => {
+          if (event.key === " ") {
+            event.preventDefault();
+            if (!event.repeat) onSelect(fixture.id);
+          }
+        }}
+        href={href}
+        prefetch={false}
+        onClick={(event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.button !== 0
+          )
+            return;
+          event.preventDefault();
+          onSelect(fixture.id);
+        }}
+      >
         {kickoff === null ? (
           hour
         ) : (
           <time dateTime={new Date(kickoff).toISOString()}>{hour}</time>
         )}
-      </span>
+      </Link>
       <span className="calendar-pair">
         {team(home, "home")}
-        <span className="calendar-outcome">
+        <span className="calendar-outcome" id={`${id}-outcome`}>
           {rowState === "live" ? (
             <strong
               className="calendar-mid calendar-live"
@@ -447,7 +457,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
           {penText && <small>{penText}</small>}
         </span>
         {team(away, "away")}
-        {shares && <ProbabilityBar view={view} />}
+        {shares && <ProbabilityBar id={`${id}-forecast`} view={view} />}
       </span>
       <Icon className="calendar-open" name={selected ? "close" : "right"} />
       <FixtureFantasyBadges
@@ -455,7 +465,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
         liveData={liveData}
         playerIds={fantasy.playerIds}
       />
-    </Link>
+    </div>
   );
 }
 
@@ -540,7 +550,7 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
   const listRef = useRef(null);
   const close = () => {
     const row = listRef.current?.querySelector(
-      '.calendar-row[aria-current="true"]',
+      '.calendar-row[aria-current="true"] .calendar-match-action',
     );
     setPicked(null);
     row?.focus({ preventScroll: true });
