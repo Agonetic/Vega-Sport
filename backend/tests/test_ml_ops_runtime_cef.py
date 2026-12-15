@@ -8,6 +8,7 @@
   only, keep fallback references separate and exclude superseded fixtures.
 * Compare prices only on jointly scored fixtures. Later closing prices,
   unissued forecasts and a T60 fallback must never enter a matched comparison.
+* No exclusions or misses may vanish from the registered replay inventory.
 * Measure real client statements, including inserts, under the serving login's
   work_mem. VEGA_CEF_EVIDENCE retains plans and the archived report for inspection.
 """
@@ -535,6 +536,23 @@ class Runtime(RuntimeFixture):
         self.assertEqual(HASH(data).hex(), report["sha256"])
         self.assertEqual(data["common_support_version"], "common_0_10_plus_v1")
         j2, t60 = (data["horizons"][h] for h in ("J2", "T60"))
+        for horizon in (j2,t60):
+            entries=horizon["inventory"]
+            self.assertEqual(len(entries),len({e["opportunity_id"] for e in entries}))
+            for system in (CH,INC):
+                counts=horizon["denominators"][system]
+                self.assertEqual(len(entries),counts["eligible"]+counts["postponed"]+counts["cancelled"])
+                self.assertEqual(sum(row["arms"][system]["eligible"] for row in entries),counts["eligible"])
+                self.assertEqual(sum(row["paired"] for row in entries),counts["paired_common_cases"])
+                for row in entries:
+                    self.assertTrue(row["competition"])
+                    arm=row["arms"][system]
+                    if arm["issue_id"]:
+                        self.assertLessEqual(arm["available_at"],arm["issued_at"])
+                        self.assertLessEqual(arm["issued_at"],row["deadline"])
+                        self.assertEqual(len(arm["record_sha256"]),64)
+                    else:
+                        self.assertTrue(arm["reason"])
         for system in (CH, INC):
             self.assertEqual(t60["cohorts"][system]["confirmed_xi_t60"]["n"], 1)
             self.assertEqual(t60["cohorts"][system]["operational_fallback"]["n"], 1)

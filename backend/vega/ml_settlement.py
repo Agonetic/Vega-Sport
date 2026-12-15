@@ -136,10 +136,33 @@ def _validate_pair(pair):
         raise ValueError("Unequal evidence cutoffs for paired primary issues")
 
 
+def _inventory(pair):
+    """Keep schedule exclusions and both arms, including published issues later withdrawn."""
+    def stamp(t):
+        return t.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+    first = pair[0]
+    arms = {}
+    for row in pair:
+        reason = row["classification"]
+        arm = dict(eligible=reason not in ("EXCLUDED_POSTPONED_OR_REPLACED", "EXCLUDED_CANCELLED"),
+                   reason=reason, issue_id=None)
+        if row["issue_id"] is not None:
+            arm.update(issue_id=str(row["issue_id"]), release_id=str(row["release_id"]),
+                       issued_at=stamp(row["issued_at"]), available_at=stamp(row["latest_available_at"]),
+                       observed_at=stamp(row["latest_observation_at"]),
+                       record_sha256=bytes(row["record_sha256"]).hex(), grid_sha256=bytes(row["grid_sha256"]).hex())
+        arms[row["system_id"]] = arm
+    return dict(opportunity_id=str(first["opportunity_id"]), competition=str(first["competition_id"]),
+                opened=stamp(first["window_open_at"]), deadline=stamp(first["target_issue_at"]),
+                kickoff=stamp(first["scheduled_kickoff_at"]), paired=all("paired_1x2" in row for row in pair), arms=arms)
+
+
 def _horizon(conn, experiment, horizon, asof, batch_size):
     benchmarks = {"odds": defaultdict(Benchmark), "predictions": defaultdict(Benchmark)}
     fallback = {system: evaluation.CohortScores() for system in SYSTEMS}
     bounds = {"first": None, "last": None}
+    inventory = []
 
     def visit(page):
         outcomes = {}
@@ -147,6 +170,7 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
         missing = set()
         for pair in page:
             _validate_pair(pair)
+            inventory.append(_inventory(pair))
             day = pair[0]["scheduled_kickoff_at"].astimezone(timezone.utc).date().isoformat()
             bounds["first"] = min(bounds["first"] or day, day)
             bounds["last"] = max(bounds["last"] or day, day)
@@ -184,7 +208,7 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
                                paired_common=scores["paired_common_cases"], missed=counts["missed_cases"],
                                postponed_superseded=counts["postponed_or_superseded_cases"])
         counts["operational_fallback_cases"] = counts["fallback"] = fallback[system].n
-    return dict(cohorts=cohorts, paired=report["paired"], denominators=report["denominators"], kickoff_dates=bounds,
+    return dict(inventory=inventory, cohorts=cohorts, paired=report["paired"], denominators=report["denominators"], kickoff_dates=bounds,
                 benchmarks={kind: {k: stat.summary() for k, stat in group.items()}
                             for kind, group in benchmarks.items()})
 

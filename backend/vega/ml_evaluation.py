@@ -108,7 +108,7 @@ def paired_block_bootstrap(dated_diffs: Sequence[tuple[datetime, float]], *, blo
 # one statement snapshot and one page, even at a boundary of equal kickoff times.
 EVALUATION_PAGE_SQL = """
     WITH page AS MATERIALIZED (
-        SELECT opportunity_id,season_id,match_id,target_issue_at,scheduled_kickoff_at
+        SELECT opportunity_id,season_id,match_id,target_issue_at,scheduled_kickoff_at,competition_id,window_open_at
         FROM ml_shadow.forecast_opportunities
         WHERE experiment_id=%(experiment)s AND horizon=%(horizon)s AND opportunity_kind='primary'
           AND (target_issue_at,opportunity_id)>(%(after_target)s,%(after_id)s)
@@ -121,6 +121,7 @@ EVALUATION_PAGE_SQL = """
           AND e.recorded_at<=%(as_of)s AND e.event_type NOT IN ('registered','late_confirmed_xi_received')
     )
     SELECT p.opportunity_id,p.target_issue_at,p.scheduled_kickoff_at,s.system_id,
+           p.competition_id,p.window_open_at,i.record_sha256,i.issued_at,i.release_id,
            m.outcome_id,m.status,m.home_goals_90,m.away_goals_90,m.regulation_complete,
            ev.event_type,ev.reason_code,i.issue_id,i.fallback_code,i.fallback_model_id,
            i.home_xi_status,i.away_xi_status,i.grid_payload,i.grid_sha256,i.grid_rows,i.grid_cols,
@@ -261,6 +262,8 @@ def settle(conn, experiment, horizon, version, as_of, systems, batch_size, *, vi
                 scores = []
                 for item in (left, right):
                     include, reason = _classify(item, counts[item["system_id"]], horizon)
+                    if visit_page is not None:
+                        item["classification"] = reason
                     if item["issue_id"] is None or item["outcome_id"] is None:
                         continue
                     losses = _losses(item)
