@@ -90,13 +90,23 @@ class Benchmark:
     def __init__(self):
         self.stats = evaluation.CohortScores(("ll_1x2", "brier_1x2"))
         self.binary = defaultdict(lambda: [0., 0])
+        self.market = evaluation.CohortScores(("ll_1x2", "brier_1x2"))
+        self.models = {s: evaluation.CohortScores(("ll_1x2", "brier_1x2")) for s in SYSTEMS}
+        self.blocks = {s: [evaluation.CalendarBlocks(b) for b in (14, 7)] for s in SYSTEMS}
 
-    def add(self, row, outcome):
+    def add(self, row, outcome, pair=None):
         h, a = outcome["home_goals_90"], outcome["away_goals_90"]
         raw = [max(evaluation.MARKET_EPS, row[k]) for k in ("ph", "pd", "pa")]
         p = tuple(v / sum(raw) for v in raw)
         losses = (ml_grid.outcome_1x2_log_loss(*p, h, a), ml_grid.brier_1x2(*p, h, a))
         self.stats.add(dict(outcome, scoring_1x2=p), losses)
+        if pair is not None:
+            self.market.add(dict(outcome, scoring_1x2=p), losses)
+            for model in pair:
+                system = model["system_id"]
+                self.models[system].add(model, model["paired_1x2"])
+                for block in self.blocks[system]:
+                    block.add(model["scheduled_kickoff_at"], model["paired_1x2"][0] - losses[0])
         for key, field, actual in (("ll_ou25", "p_over_25", h+a >= 3), ("ll_btts", "p_btts", h*a > 0)):
             if row[field] is not None:
                 p_yes = min(1. - evaluation.MARKET_EPS, max(evaluation.MARKET_EPS, row[field]))
@@ -105,6 +115,11 @@ class Benchmark:
 
     def summary(self):
         result = self.stats.summary()
+        result["paired"] = {
+            s: dict(n=self.market.n, market=self.market.summary(), model=self.models[s].summary(),
+                    delta_ll_1x2={f"b{b.days}d": b.interval() for b in self.blocks[s]})
+            for s in SYSTEMS
+        }
         for key, (total, count) in self.binary.items():
             result[key] = total / count
             result[key + "_n"] = count
@@ -124,12 +139,19 @@ def _validate_pair(pair):
 def _horizon(conn, experiment, horizon, asof, batch_size):
     benchmarks = {"odds": defaultdict(Benchmark), "predictions": defaultdict(Benchmark)}
     fallback = {system: evaluation.CohortScores() for system in SYSTEMS}
+    bounds = {"first": None, "last": None}
 
     def visit(page):
         outcomes = {}
+        matched = {}
         missing = set()
         for pair in page:
             _validate_pair(pair)
+            day = pair[0]["scheduled_kickoff_at"].astimezone(timezone.utc).date().isoformat()
+            bounds["first"] = min(bounds["first"] or day, day)
+            bounds["last"] = max(bounds["last"] or day, day)
+            if all("paired_1x2" in row for row in pair):
+                matched[pair[0]["opportunity_id"]] = pair
             for row in pair:
                 if (row["status"] != "finished" or not row["regulation_complete"]
                         or row["event_type"] not in (None, "closed", "missed")):
@@ -143,7 +165,8 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
         params = dict(ids=list(outcomes), asof=asof)
         with conn.cursor(row_factory=dict_row) as cur:
             for row in cur.execute(BENCHMARK_SQL, params):
-                benchmarks[row["kind"]][row["provider"]].add(row, outcomes[row["opportunity_id"]])
+                oid = row["opportunity_id"]
+                benchmarks[row["kind"]][row["provider"]].add(row, outcomes[oid], matched.get(oid))
             if missing and horizon == "T60":
                 for row in cur.execute(FALLBACK_SQL, dict(params, exclude=list(ml_ledger.SCHEDULE_EXCLUSIONS))):
                     key = (row["opportunity_id"], row["system_id"])
@@ -161,7 +184,7 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
                                paired_common=scores["paired_common_cases"], missed=counts["missed_cases"],
                                postponed_superseded=counts["postponed_or_superseded_cases"])
         counts["operational_fallback_cases"] = counts["fallback"] = fallback[system].n
-    return dict(cohorts=cohorts, paired=report["paired"], denominators=report["denominators"],
+    return dict(cohorts=cohorts, paired=report["paired"], denominators=report["denominators"], kickoff_dates=bounds,
                 benchmarks={kind: {k: stat.summary() for k, stat in group.items()}
                             for kind, group in benchmarks.items()})
 

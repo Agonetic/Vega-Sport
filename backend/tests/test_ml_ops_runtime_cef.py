@@ -6,6 +6,8 @@
   before closing, never reissue, infer from late evidence or invent a T60 grid.
 * The two native tails have different meanings. Score the paired common support
   only, keep fallback references separate and exclude superseded fixtures.
+* Compare prices only on jointly scored fixtures. Later closing prices,
+  unissued forecasts and a T60 fallback must never enter a matched comparison.
 * Measure real client statements, including inserts, under the serving login's
   work_mem. VEGA_CEF_EVIDENCE retains plans and the archived report for inspection.
 """
@@ -505,6 +507,9 @@ class Runtime(RuntimeFixture):
                                   captured_at=(ko-3*DAY).isoformat(), odds_home=2., odds_draw=3., odds_away=4.)],
                     "predictions": [dict(season_id=2026, match_id=mid, provider="external", horizon="J2",
                                          captured_at=(ko-3*DAY).isoformat(), p_home=.35, p_draw=.25, p_away=.4)]}
+        for m, k, horizon, offset in ((mid, ko, "J2", 1), (mid, ko, "T60", 3), (mid+1, ko2, "T60", 3)):
+            evidence["odds"].append(dict(season_id=2026, match_id=m, bookmaker="independent", horizon=horizon,
+                                         captured_at=(k-offset*DAY).isoformat(), odds_home=4., odds_draw=3., odds_away=2.))
         # Settle the mature control with the real evaluator clock before advancing
         # to the synthetic post-match prefix for the two live fixtures.
         current = ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,
@@ -539,6 +544,15 @@ class Runtime(RuntimeFixture):
             self.assertEqual(j2["cohorts"][system]["all_issued"]["n"], 2)
         self.assertAlmostEqual(j2["benchmarks"]["odds"]["independent"]["ll_1x2"], -math.log(6/13))
         self.assertAlmostEqual(j2["benchmarks"]["predictions"]["external"]["ll_1x2"], -math.log(.35))
+        for system in (CH, INC):
+            matched = j2["benchmarks"]["odds"]["independent"]["paired"][system]
+            self.assertEqual(matched["n"], 1)
+            self.assertAlmostEqual(matched["market"]["ll_1x2"], -math.log(6/13))
+            self.assertAlmostEqual(matched["model"]["ll_1x2"] - matched["market"]["ll_1x2"],
+                                   matched["delta_ll_1x2"]["b14d"]["mean_delta"], places=5)
+            self.assertIsNone(matched["delta_ll_1x2"]["b7d"]["ci_high"])
+            self.assertEqual(t60["benchmarks"]["odds"]["independent"]["n"], 2)
+            self.assertEqual(t60["benchmarks"]["odds"]["independent"]["paired"][system]["n"], 1)
         for metric in ("ll_score_common_11", "ll_1x2", "ll_ou25", "ll_btts", "brier_1x2"):
             for name in ("b14d","b7d"):
                 interval = j2["paired"][metric][name]

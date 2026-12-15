@@ -280,6 +280,9 @@ def settle(conn, experiment, horizon, version, as_of, systems, batch_size, *, vi
                     pairs += 1
                     for item, losses in zip((left, right), scores):
                         cohorts[item["system_id"]]["paired_common_cases"].add(item, losses)
+                        if visit_page is not None:
+                            # Reuse the primary inclusion decision and the exact clipped losses.
+                            item["paired_1x2"] = (losses[0], losses[-1])
                     for metric in PAIRED_METRICS:
                         i = METRICS.index(metric)
                         diff = scores[0][i] - scores[1][i]
