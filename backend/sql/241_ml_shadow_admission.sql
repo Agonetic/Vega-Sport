@@ -244,16 +244,6 @@ GRANT EXECUTE ON FUNCTION ml_shadow.release_permitted(uuid,text), ml_shadow.rele
                           ml_shadow.release_ancestors(uuid[])
   TO vega_ml_release_admin, vega_ml_writer, vega_ml_inference, vega_ml_evaluator;
 
--- A team sheet makes a claim about a provider key. Only the independent
--- player registry can establish it. 008 permits retired aliases and enforces
--- uniqueness in both directions for current links.
-CREATE VIEW ml_shadow.current_opta_players AS
-SELECT p.entity_id AS canonical_id, p.provider_key, p.updated_at AS valid_from
-FROM core.provider_ids p JOIN core.players v ON v.id=p.entity_id
-WHERE p.entity_type='player' AND p.provider='opta' AND p.is_current
-  AND v.id>0 AND v.merged_into IS NULL AND isfinite(p.updated_at)
-  AND p.provider_key ~ '^[a-z0-9]{20,25}$';
-
 -- One version of each link per identity digest. A changed link needs a
 -- different digest. Keep the time we bound it separate from its effective
 -- date so a late registration cannot validate an earlier signed receipt.
@@ -271,10 +261,6 @@ CREATE TABLE ml_shadow.opta_identity_mappings (
 CREATE TRIGGER reject_opta_identity_mappings_mutation
   BEFORE UPDATE OR DELETE ON ml_shadow.opta_identity_mappings
   FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
-REVOKE ALL ON ml_shadow.opta_identity_mappings, ml_shadow.current_opta_players FROM PUBLIC, vega_read;
-GRANT SELECT ON ml_shadow.current_opta_players TO vega_ml_inference, vega_ml_writer;
-GRANT SELECT ON ml_shadow.opta_identity_mappings TO vega_ml_writer;
-
 -- Serialize BEFORE the collector stamps a revision. The provider lock (233)
 -- orders F9 fetches, the opportunity lock (234) orders submissions, and this
 -- fixture lock covers all collectors, including direct observation inserts.
@@ -358,15 +344,31 @@ LANGUAGE sql STABLE ROWS 1 SET search_path = pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION ml_shadow.opta_player_at(integer,timestamptz) FROM PUBLIC;
 
+-- A team sheet makes a claim about a provider key. Only the independent
+-- player registry can establish it. 008 permits retired aliases and enforces
+-- uniqueness in both directions for current links.
+CREATE VIEW ml_shadow.current_opta_players AS
+SELECT p.entity_id AS canonical_id, p.provider_key, h.effective_at AS valid_from
+FROM core.provider_ids p JOIN core.players v ON v.id=p.entity_id
+JOIN LATERAL (
+  SELECT assigned,provider_key,effective_at FROM ml_shadow.opta_player_history
+  WHERE canonical_id=p.entity_id ORDER BY recorded_at DESC,event_id DESC LIMIT 1
+) h ON h.assigned AND h.provider_key=p.provider_key
+WHERE p.entity_type='player' AND p.provider='opta' AND p.is_current
+  AND v.id>0 AND v.merged_into IS NULL AND isfinite(p.updated_at)
+  AND p.provider_key ~ '^[a-z0-9]{20,25}$';
+
+REVOKE ALL ON ml_shadow.opta_identity_mappings, ml_shadow.current_opta_players FROM PUBLIC, vega_read;
+GRANT SELECT ON ml_shadow.current_opta_players TO vega_ml_inference, vega_ml_writer;
+GRANT SELECT ON ml_shadow.opta_identity_mappings TO vega_ml_writer;
+
 -- The writer may request canonical IDs only. Neither provider keys nor
 -- effective dates come from the writer or the observation collector.
 CREATE OR REPLACE FUNCTION ml_shadow.bind_opta_players(map_sha bytea, players integer[])
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
   INSERT INTO ml_shadow.opta_identity_mappings (identity_map_sha256,canonical_id,provider_key,valid_from)
-    SELECT map_sha,p.canonical_id,p.provider_key,h.valid_from
-    FROM ml_shadow.current_opta_players p
-    CROSS JOIN LATERAL ml_shadow.opta_player_at(p.canonical_id,clock_timestamp()) h
-    WHERE p.canonical_id=ANY(players) AND p.provider_key=h.provider_key
+    SELECT map_sha,p.canonical_id,p.provider_key,p.valid_from
+    FROM ml_shadow.current_opta_players p WHERE p.canonical_id=ANY(players)
     ORDER BY p.canonical_id
     ON CONFLICT DO NOTHING
 $$;
