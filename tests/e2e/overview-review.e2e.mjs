@@ -1,5 +1,7 @@
 // Run against a Vega season with a featured match, shot data and season leaders.
 // PLAYWRIGHT_CORE=... node tests/e2e/overview-review.e2e.mjs URL OUTPUT
+// Set EXPECT_LOGIN=1 on an account-enabled build to check the signed-out
+// header, login page and return URL. No credentials are entered.
 // Regressions covered here: a pin lost after hovering the chart, wrong goal
 // counts in the shot list, cross-team filtering, unreachable controls on a
 // phone, and overview content hidden behind a section picker.
@@ -420,6 +422,22 @@ try {
             )
             .waitFor();
         }
+      }
+      if (process.env.EXPECT_LOGIN === "1") {
+        const login = actions.locator("a.account-entry-out");
+        await login.waitFor({ state: "visible" });
+        assert(await login.getAttribute("aria-label"));
+        const overview = new URL(p.url());
+        await login.click();
+        await p.locator('input[name="email"]').waitFor({ state: "visible" });
+        const target = new URL(p.url());
+        assert.equal(target.origin, overview.origin);
+        assert.equal(target.pathname.replace(/\/$/, ""), "/connexion");
+        assert.equal(
+          target.searchParams.get("next") || "/",
+          overview.pathname + overview.search,
+        );
+        await snap("login", false);
       }
       console.log(
         width,
