@@ -106,7 +106,7 @@ def _lineup(conn, scope, schedule, cutoff):
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=cutoff)
     if scope["horizon"] == "J2":
         return info, {}
-    xi = matchnet._opta_xi(conn, info)
+    xi = matchnet._opta_xi(conn, info, cutoff=cutoff)
     if not xi:
         raise Unavailable(MISSING_XI, info["missing_sources"] or "Invalid Opta source, squad mapping or positions")
     try:

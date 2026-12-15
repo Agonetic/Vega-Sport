@@ -10,6 +10,8 @@ on divergence. Authenticate adversarial receipts before rejecting the wrong arm,
 stale observation identities or changed evidence, then settle the unmodified pairs.
 Bind both arms to one cutoff. An experiment registered with a system alias
 cannot be scheduled or settled by the production evaluator.
+Changing only a provider pair or the native payload order must fail before
+archival, even when the caller recomputes every digest it controls.
 """
 
 from __future__ import annotations
@@ -311,24 +313,31 @@ class ProspectiveLedgerFixture(ReleaseFixture):
         self.assertEqual(result["window_open_at"], result["target_issue_at"] - TOLERANCE)
         return dict(result, match_id=mid, ko=ko, horizon=horizon)
 
-    def observe(self, opp, side, status="confirmed", received=None, provider_xi=None, source="opta"):
+    def observe(self, opp, side, status="confirmed", received=None, provider_xi=None, source="opta", overrides=None):
         team = 101 if side == "home" else 102
         players = list(range(team * 100, team * 100 + 11)) if status == "confirmed" else []
         self.db.execute("""INSERT INTO core.players(id,name) SELECT p,'player'||p FROM unnest(%s::int[]) p
                            ON CONFLICT (id) DO NOTHING""", (players,))
+        # Seed the authority independently of any mutations to the observed sheet.
+        keys = [provider_xi[i][0] if provider_xi else f"p{p:023d}" for i, p in enumerate(players)]
+        self.db.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at)
+            SELECT 'player','opta',k,p,'2020-01-01 UTC' FROM unnest(%s::integer[],%s::text[]) ids(p,k)
+            ON CONFLICT (entity_type,entity_id,provider) WHERE is_current DO UPDATE
+              SET provider_key=EXCLUDED.provider_key WHERE core.provider_ids.provider_key IS DISTINCT FROM EXCLUDED.provider_key""",
+            (players, keys))
         with self.role("observation_collector"):
             ml_observations.record_lineup_observation(
                 self.db, season_id=2026, match_id=opp["match_id"], team_id=team, side=side,
                 source=source, confirmation_status=status, starter_ids=players, bench_ids=[],
                 provider_published_at=(received or self.start) - ONE_SECOND,
                 collector_received_at=received or self.start,
-                source_player_ids={p: provider_xi[i][0] if provider_xi else f"p{p:023d}" for i, p in enumerate(players)},
+                source_player_ids=dict(zip(players, keys)) | (overrides or {}),
                 positions={p: dict(team_id=team, side=side, position_id=11 if i == 0 else 34, is_goalkeeper=i == 0)
                            for i, p in enumerate(players)})
 
     def inputs(self, opp, system=CHALLENGER, *, cutoff=None):
         return dict(archive=self.archive, opportunity_id=opp["opportunity_id"], system_id=system,
-                    release_id=self.releases[system], input_snapshot_id=uuid4(), identity_map_sha256=_sha("ids"),
+                    release_id=self.releases[system], input_snapshot_id=uuid4(), identity_map_sha256=_sha(str(self.exp)),
                     latest_observation_at=self.start, latest_available_at=cutoff or self.now())
 
     def incumbent(self, opp, *, cutoff=None):
@@ -451,6 +460,29 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         args = self.challenger(opp)
         with self.assertRaisesRegex(ml_ledger.LedgerValidationError, "MatchNet"), self.role("writer"):
             ml_ledger.prepare_forecast(self.db, **args)
+
+    def test_matchnet_cannot_prepare_incorrect_opta_pairs(self):
+        swapped = {10100: f"p{10101:023d}", 10101: f"p{10100:023d}"}
+        for case, overrides in (("swapped", swapped), ("unknown", {10100: "z"*24}), ("payload", {}), ("future", {})):
+            opp = self.opportunity()
+            self.observe(opp, "home", overrides=overrides)
+            self.observe(opp, "away")
+            args = self.challenger(opp)
+            if case == "payload":
+                manifest = args["input_manifest"]
+                for side in ("home", "away"):
+                    manifest[side[0] + "_starters"] = [
+                        [swapped.get(p, f"p{p:023d}"), "Goalkeeper" if i == 0 else "Defender"]
+                        for i, p in enumerate(manifest[side + "_starters"])]
+                args["input_manifest_sha256"] = ml_registry.compute_manifest_sha256(manifest)
+            for operation in (ml_ledger.prepare_forecast, ml_ledger.issue_forecast):
+                with self.subTest(case=case, operation=operation.__name__), self.db.transaction(force_rollback=True):
+                    if case == "future":
+                        self.db.execute("""UPDATE core.provider_ids SET updated_at=now()+interval '1 day'
+                                           WHERE provider='opta' AND entity_type='player' AND entity_id=10100""")
+                    with self.assertRaisesRegex(ml_ledger.LedgerValidationError, "MatchNet"), self.role("writer"):
+                        operation(self.db, **args)
+        self.assertFalse((self.root / "receipts").exists())
 
     def _native_pair_through_both_admissions(self):
         for external in (False, True):
@@ -937,6 +969,21 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         with self.role("evaluator"):
             ml_ledger.verify_deterministic_replay(
                 self.db, archive=self.archive, issue_id=original["issue_id"], replayed_grid=args["grid"])
+
+    def test_signed_t60_recovery_after_loss_of_snapshot_and_identity_binding(self):
+        opp = self.opportunity()
+        for side in ("home", "away"):
+            self.observe(opp, side)
+        args = self.challenger(opp)
+        query = "SELECT count(*) FROM ml_shadow.opta_identity_mappings WHERE identity_map_sha256=%s"
+        with self.db.transaction(force_rollback=True):
+            original = self.issue(args)
+        self.assertEqual(self.db.execute(query, (args["identity_map_sha256"],)).fetchone(), (0,))
+        with self.role("receipt_verifier"):
+            recovered = ml_ledger.reconcile_archived_receipt_to_ledger(
+                self.db, archive=self.archive, receipt_key=original["receipt_key"])
+        self.assertEqual(recovered["record_sha256"], original["record_sha256"])
+        self.assertEqual(self.db.execute(query, (args["identity_map_sha256"],)).fetchone(), (22,))
 
     @unittest.skipUnless(BUNDLE_ROOT, "requires the external pinned MatchNet 5.1 bundle")
     def test_pinned_release_both_horizons_and_restart(self):

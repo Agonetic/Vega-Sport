@@ -563,29 +563,105 @@ def _select_columns(privileges: str) -> set[str | None]:
     return columns
 
 
-def _acl_targets(targets: str) -> tuple[set[str], set[str]]:
-    """Return schemas subject to the API boundary and relations subject to ZERO-ODDS."""
+# None means the role/database default or a value we cannot prove statically.
+# A migration runs in a transaction even without an explicit BEGIN.
+_SearchPath = frozenset[str] | None
+_PROTECTED_NAMES = {table.partition(".")[2] for table in EVALUATOR_ONLY}
+
+
+def _path_names(raw: str) -> _SearchPath:
+    names = set()
+    for token in _split_top_level_commas(raw):
+        token = token.strip()
+        if re.fullmatch(r"'[a-z_][a-z0-9_$]*'", token, re.I):
+            # SET quotes a string as one schema name, preserving its case.
+            # set_config receives a list and folds its bare identifiers.
+            name = token[1:-1]
+        elif re.fullmatch(PG_IDENT, token, re.I) and token.upper() != "DEFAULT":
+            name = _norm_ident(token)
+        else:
+            return None
+        if name == "$user":
+            return None
+        names.add(name)
+    return frozenset(names) or None
+
+
+def _path_change(stmt: str, active: _SearchPath) -> tuple[bool, _SearchPath] | None:
+    """Return (transaction-local, schemas) for statements changing search_path."""
+    setting = re.fullmatch(
+        r'SET\s+(?:(LOCAL|SESSION)\s+)?(?:"?search_path"?\s*(?:=|TO\b|(FROM\s+CURRENT\b))|SCHEMA\b)\s*(.*)',
+        stmt, re.I | re.S)
+    if setting:
+        return (setting[1] or "").upper() == "LOCAL", active if setting[2] else _path_names(setting[3])
+    if re.fullmatch(r'RESET\s+(?:"?search_path"?|ALL)|DISCARD\s+ALL', stmt, re.I):
+        return False, None
+    if re.match(r"^(?:SELECT|WITH|DO|CALL)\b", stmt, re.I):
+        config = re.fullmatch(
+            r"""SELECT\s+(?:pg_catalog\s*\.\s*)?set_config\s*\(\s*'search_path'\s*,\s*'([^']*)'\s*,\s*(true|false)\s*\)""",
+            stmt, re.I | re.S)
+        if config:
+            return config[2].lower() == "true", _path_names(config[1])
+        # Conditional, computed or multiple settings cannot prove the path.
+        if re.search(r'\b(?:set_config|RESET\s+ALL|(?:SET|RESET)\s+(?:(?:SESSION|LOCAL)\s+)?"?search_path)\b',
+                     stmt, re.I):
+            return False, None
+    return None
+
+
+def _block_acls(stmt: str) -> Iterator[str]:
+    """Inspect direct ACLs and literal EXECUTE commands inside anonymous blocks."""
+    literal = r"(\$(?:\w+)?\$)(.*?)\1|'((?:[^']|'')*)'"
+
+    def unquote(match):
+        return match[2] if match[1] else match[3].replace("''", "'")
+
+    body = re.search(literal, stmt, re.S)
+    if body:
+        for part in split_sql_statements(strip_sql_comments(unquote(body))):
+            command = re.search(r"\bEXECUTE\s+(?:" + literal + ")", part, re.I | re.S)
+            sql = unquote(command) if command else part
+            for statement in split_sql_statements(sql):
+                if acl := re.search(r"\b(?:GRANT|REVOKE)\s+.*", statement, re.I | re.S):
+                    yield acl[0]
+
+
+def _acl_targets(targets: str, search_path: _SearchPath) -> tuple[set[str], set[str], set[str]]:
+    """Return private-schema candidates, protected tables and unresolved names.
+
+    A multi-schema path is not a precedence proof without the live catalog.
+    Never apply an uncertain REVOKE to a known ACL, even for a unique basename.
+    """
     bulk = re.match(r"^(?:ALL\s+(TABLES|SEQUENCES)\s+IN\s+)?SCHEMA\s+(.+)$", targets, re.I | re.S)
     if bulk:
         schemas = {_norm_ident(s) for s in _split_top_level_commas(bulk.group(2))}
         if (bulk.group(1) or "").upper() == "TABLES":
-            return schemas, {t for t in EVALUATOR_ONLY if t.partition(".")[0] in schemas}
-        return schemas, set()
+            return schemas, {t for t in EVALUATOR_ONLY if t.partition(".")[0] in schemas}, set()
+        return schemas, set(), set()
 
     # The object type applies to the entire list, including any subsequent bare function names.
     if re.match(r"^(?:ALL|FUNCTION|PROCEDURE|ROUTINE|DOMAIN|TYPE)\s+", targets, re.I):
-        return set(), set()
+        return set(), set(), set()
     sequence = re.match(r"^SEQUENCE\s+", targets, re.I)
     objects = re.sub(r"^(?:TABLE|SEQUENCE)\s+", "", targets, flags=re.I)
-    schemas, tables = set(), set()
+    schemas, tables, ambiguous = set(), set(), set()
     for obj in _split_top_level_commas(objects):
-        name = re.fullmatch(rf"({PG_IDENT})\s*\.\s*({PG_IDENT})", obj.strip(), re.I)
-        if name:
-            schema, relation = map(_norm_ident, name.groups())
-            schemas.add(schema)
-            if not sequence:
-                tables.add(f"{schema}.{relation}")
-    return schemas, tables & EVALUATOR_ONLY
+        name = re.fullmatch(rf"(?:({PG_IDENT})\s*\.\s*)?({PG_IDENT})", obj.strip(), re.I)
+        if not name:
+            continue
+        relation = _norm_ident(name[2])
+        if name[1]:
+            schema = _norm_ident(name[1])
+        elif search_path and len(search_path) == 1:
+            schema, = search_path
+        else:
+            if not search_path or search_path & PRIVATE_SCHEMAS or relation in _PROTECTED_NAMES:
+                ambiguous.add(relation)
+            continue
+        schemas.add(schema)
+        if not sequence:
+            tables.add(f"{schema}.{relation}")
+    return schemas, tables & EVALUATOR_ONLY, ambiguous
 
 
 def _check_indirect_privileges(path: str, stmt: str) -> list[Violation] | None:
@@ -625,7 +701,52 @@ def _check_indirect_privileges(path: str, stmt: str) -> list[Violation] | None:
 def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGrants) -> list[Violation]:
     """Replay direct ACLs and reject indirect privilege paths at their boundary."""
     violations: list[Violation] = []
+    session = active = None
+
+    def checkpoint():
+        return session, active, {k: v.copy() for k, v in grants.items()}, len(violations)
+
+    transaction = checkpoint()
+    savepoints = []
     for stmt in stmts:
+        if change := _path_change(stmt, active):
+            local, active = change
+            if not local:
+                session = active
+        if re.match(r"^(?:BEGIN|START\s+TRANSACTION)\b", stmt, re.I):
+            transaction = checkpoint()
+            savepoints.clear()
+        elif point := re.fullmatch(rf"SAVEPOINT\s+({PG_IDENT})", stmt, re.I):
+            savepoints.append((_norm_ident(point[1]), checkpoint()))
+        elif point := re.fullmatch(
+                rf"(RELEASE|ROLLBACK(?:\s+(?:WORK|TRANSACTION))?\s+TO)\s+(?:SAVEPOINT\s+)?({PG_IDENT})", stmt, re.I):
+            for i in reversed(range(len(savepoints))):
+                name, saved = savepoints[i]
+                if name == _norm_ident(point[2]):
+                    if point[1].upper() == "RELEASE":
+                        del savepoints[i:]
+                    else:
+                        session, active, prior, size = saved
+                        grants.clear()
+                        grants.update({k: v.copy() for k, v in prior.items()})
+                        del violations[size:]
+                        del savepoints[i+1:]
+                    break
+        elif re.match(r"^(?:COMMIT|END|ROLLBACK|ABORT)\b", stmt, re.I):
+            if re.match(r"^(?:ROLLBACK|ABORT)\b", stmt, re.I):
+                session, _, prior, size = transaction
+                grants.clear()
+                grants.update(prior)
+                del violations[size:]
+            active = session
+            transaction = checkpoint()
+            savepoints.clear()
+        elif re.match(r"^DO\b", stmt, re.I):
+            # A procedural block can branch. Inspect literal grants without
+            # letting a conditional revoke cancel any surrounding grant.
+            for acl in _block_acls(stmt):
+                target = grants if acl.upper().startswith("GRANT") else {}
+                violations.extend(_check_table_privileges(path_label, [acl], target))
         if not re.match(r"^(?:ALTER\s+DEFAULT\s+PRIVILEGES|GRANT|REVOKE)\b", stmt, re.I):
             continue
         indirect = _check_indirect_privileges(path_label, stmt)
@@ -633,12 +754,20 @@ def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGr
             violations.extend(indirect)
             continue
         acl = re.match(r"^(GRANT|REVOKE)\s+(.+?)\s+ON\s+(.+?)\s+(?:TO|FROM)\s+(.+)$", stmt, re.I | re.S)
-        if not acl or re.match(r"^REVOKE\s+GRANT\s+OPTION\s+FOR\b", stmt, re.I):
+        if not acl:
             continue
         action, privileges, targets, grantees = acl.groups()
         grant = action.upper() == "GRANT"
         roles = _parse_roles(grantees)
-        schemas, tables = _acl_targets(targets)
+        schemas, tables, ambiguous = _acl_targets(targets, active)
+        if ambiguous and (protected := roles & PROTECTED_ROLES):
+            violations.append(Violation(
+                "M5", path_label,
+                f"Ambiguous search_path for {action.upper()} on {', '.join(sorted(ambiguous))} "
+                f"involving {', '.join(sorted(protected))}. Schema-qualify the target.",
+            ))
+        if not grant and re.match(r"^GRANT\s+OPTION\s+FOR\b", privileges, re.I):
+            continue  # Removing delegation rights leaves the underlying privilege in place.
 
         # Direct grants to the API (including through PUBLIC) are forbidden even for non-SELECT privileges.
         private = schemas & PRIVATE_SCHEMAS

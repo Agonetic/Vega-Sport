@@ -227,7 +227,8 @@ REFS = {
 # or agg.power_runs.
 # 234 (Phase 1 / PR 6) adds the frozen experiment and immutable forecast ledger (forecast_opportunities, forecast_issues,
 # forecast_attempts, forecast_opportunity_events) and separately permissioned evaluation/benchmark tables
-# (match_outcomes, forecast_benchmark_odds, forecast_benchmark_predictions, forecast_evaluations). The five tables
+# (match_outcomes, forecast_benchmark_odds, forecast_benchmark_predictions, forecast_evaluations). Its current_opta_players
+# view and opta_identity_mappings table carry player IDs only, with no match or edition reference. The five tables
 # carrying match_id are registered in ADDED_DEPENDENCIES and guarded by archive_removed_match_id triggers; none holds
 # rows for the 35 restored Open Matchday matches; no column of core.matches or agg.power_runs.
 # 235 (Phase 2 / PRs 11-16) adds the Vega-LEM v5.1 isolated ml_shadow sidecar tables (shot_predictions,

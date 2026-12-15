@@ -14,6 +14,50 @@ SET LOCAL lock_timeout = '3s';
 -- 1. Prospective Forecast Ledger (append-only, immutable)
 -- ---------------------------------------------------------------------------
 
+-- A team sheet makes a claim about a provider key. Only the independent
+-- player registry can establish it. 008 permits retired aliases and enforces
+-- uniqueness in both directions for current links.
+CREATE VIEW ml_shadow.current_opta_players AS
+SELECT p.entity_id AS canonical_id, p.provider_key, p.updated_at AS valid_from
+FROM core.provider_ids p JOIN core.players v ON v.id=p.entity_id
+WHERE p.entity_type='player' AND p.provider='opta' AND p.is_current
+  AND v.id>0 AND v.merged_into IS NULL AND isfinite(p.updated_at)
+  AND p.provider_key ~ '^[a-z0-9]{20,25}$';
+
+-- One version of each link per identity digest. A changed link needs a
+-- different digest. Keep the time we bound it separate from its effective
+-- date so a late registration cannot validate an earlier signed receipt.
+CREATE TABLE ml_shadow.opta_identity_mappings (
+  identity_map_sha256 bytea NOT NULL CHECK (octet_length(identity_map_sha256)=32),
+  entity_type text NOT NULL DEFAULT 'player' CHECK (entity_type='player'),
+  canonical_id integer NOT NULL CHECK (canonical_id>0),
+  provider_key text NOT NULL CHECK (provider_key ~ '^[a-z0-9]{20,25}$'),
+  valid_from timestamptz NOT NULL CHECK (isfinite(valid_from)),
+  valid_until timestamptz CHECK (isfinite(valid_until) AND valid_until>valid_from),
+  bound_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(bound_at)),
+  PRIMARY KEY (identity_map_sha256,entity_type,canonical_id),
+  UNIQUE (identity_map_sha256,entity_type,provider_key)
+);
+CREATE TRIGGER reject_opta_identity_mappings_mutation
+  BEFORE UPDATE OR DELETE ON ml_shadow.opta_identity_mappings
+  FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
+REVOKE ALL ON ml_shadow.opta_identity_mappings, ml_shadow.current_opta_players FROM PUBLIC, vega_read;
+GRANT SELECT ON ml_shadow.current_opta_players TO vega_ml_inference, vega_ml_writer;
+GRANT SELECT ON ml_shadow.opta_identity_mappings TO vega_ml_writer;
+
+-- The writer may request canonical IDs only. Neither provider keys nor
+-- effective dates come from the writer or the observation collector.
+CREATE FUNCTION ml_shadow.bind_opta_players(map_sha bytea, players integer[])
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  INSERT INTO ml_shadow.opta_identity_mappings (identity_map_sha256,canonical_id,provider_key,valid_from)
+    SELECT map_sha,p.canonical_id,p.provider_key,p.valid_from
+    FROM ml_shadow.current_opta_players p WHERE p.canonical_id=ANY(players)
+    ORDER BY p.canonical_id
+    ON CONFLICT DO NOTHING
+$$;
+REVOKE ALL ON FUNCTION ml_shadow.bind_opta_players(bytea,integer[]) FROM PUBLIC, vega_read;
+GRANT EXECUTE ON FUNCTION ml_shadow.bind_opta_players(bytea,integer[]) TO vega_ml_writer;
+
 CREATE TABLE ml_shadow.forecast_experiments (
   experiment_id uuid PRIMARY KEY,
   eligible_universe_sha256 bytea NOT NULL CHECK (octet_length(eligible_universe_sha256) = 32),
@@ -465,6 +509,8 @@ DECLARE
   xi record;
   observation ml_shadow.lineup_observations%ROWTYPE;
   matchnet boolean;
+  map_sha bytea;
+  map_cutoff timestamptz;
   evidence text;
   squad integer[];
   players integer[] := '{}';
@@ -505,6 +551,12 @@ BEGIN
             OR 'fallback_missing' NOT IN (NEW.home_xi_status,NEW.away_xi_status)) THEN
       RAISE EXCEPTION 'MatchNet requires both confirmed XIs' USING ERRCODE = 'check_violation';
     END IF;
+    IF matchnet THEN
+      SELECT s.identity_map_sha256,
+             least(s.observation_cutoff,NEW.latest_observation_at,NEW.latest_available_at,NEW.issued_at)
+        INTO STRICT map_sha,map_cutoff
+      FROM ml_shadow.input_snapshots s WHERE s.snapshot_id=NEW.input_snapshot_id;
+    END IF;
     SELECT * INTO STRICT schedule FROM ml_shadow.fixture_schedule_revisions
       WHERE season_id=o.season_id AND match_id=o.match_id AND schedule_revision=o.schedule_revision;
     -- ml_ledger.confirmed_lineup_digest: UTC cutoff and ordered home/away
@@ -538,13 +590,32 @@ BEGIN
           RAISE EXCEPTION 'Invalid MatchNet XI source or squad' USING ERRCODE = 'check_violation';
         END IF;
         squad := observation.starter_ids || observation.bench_ids;
+        -- Both 234 and 238 insert here. Probe by the snapshot digest and
+        -- canonical IDs, then compare the key at that exact JSON member.
+        -- A set comparison alone would accept a permutation of the keys.
         IF (SELECT count(*) FROM jsonb_object_keys(observation.source_player_ids)) <> cardinality(squad)
-           OR EXISTS (
-             SELECT FROM unnest(squad) AS p(id)
-             WHERE jsonb_typeof(observation.source_player_ids -> p.id::text) IS DISTINCT FROM 'string'
-                OR (observation.source_player_ids ->> p.id::text) !~ '[^[:space:]]'
-           ) THEN
-          RAISE EXCEPTION 'Unmapped MatchNet XI player' USING ERRCODE = 'check_violation';
+           OR (SELECT count(*) FROM ml_shadow.opta_identity_mappings m
+               WHERE m.identity_map_sha256=map_sha AND m.entity_type='player'
+                 AND m.canonical_id=ANY(squad)
+                 AND observation.source_player_ids -> m.canonical_id::text = to_jsonb(m.provider_key)
+                 AND m.valid_from<=least(map_cutoff,xi.published,xi.received)
+                 AND (m.valid_until IS NULL OR NEW.issued_at<m.valid_until)
+                 AND m.bound_at<=NEW.issued_at
+                 -- Use 008's key and current-player indexes to detect a
+                 -- retirement or reassignment known by the trusted stamp.
+                 -- Changes after a signed publication cannot invalidate it.
+                 AND NOT EXISTS (
+                   SELECT FROM core.provider_ids k
+                   WHERE k.entity_type='player' AND k.provider='opta' AND k.provider_key=m.provider_key
+                     AND k.updated_at<=NEW.issued_at
+                     AND (NOT k.is_current OR k.entity_id<>m.canonical_id OR k.updated_at>m.valid_from)
+                 )
+                 AND NOT EXISTS (
+                   SELECT FROM core.provider_ids p
+                   WHERE p.entity_type='player' AND p.provider='opta' AND p.entity_id=m.canonical_id
+                     AND p.is_current AND p.updated_at<=NEW.issued_at AND p.provider_key<>m.provider_key
+                 )) <> cardinality(squad) THEN
+          RAISE EXCEPTION 'Invalid MatchNet XI identity binding' USING ERRCODE = 'check_violation';
         END IF;
         players := players || squad;
         provider_ids := provider_ids || ARRAY(SELECT value FROM jsonb_each_text(observation.source_player_ids));

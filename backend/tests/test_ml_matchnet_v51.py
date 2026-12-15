@@ -9,6 +9,8 @@ Hold calendar and source pin fixed while changing a numeric mark or a stint.
 Re-pin histories with individually plausible but cumulatively false minutes.
 Rehash receipts with missing or forged fixed markets and verify without a pin.
 On a T60 miss, settle the referenced J2 record and exclude superseded schedules.
+Keep every key unique and syntactically valid while swapping two, inventing
+one, or moving one binding a microsecond beyond publication. No CLI may run.
 """
 
 from contextlib import contextmanager
@@ -35,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required
 from ml_matchnet_release import BUNDLE_ROOT, UV_RUNNER
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES
-from vega import ml_archive, ml_grid, ml_ledger, ml_matchnet_v51 as mn, ml_observations, ml_registry, ml_settlement
+from vega import ml_archive, ml_grid, ml_ledger, ml_matchnet_inputs, ml_matchnet_v51 as mn, ml_observations, ml_registry, ml_settlement
 
 try:
     import psycopg
@@ -298,6 +300,26 @@ class Offline(CliFixture, unittest.TestCase):
 
 
 class Filtration(unittest.TestCase):
+    def test_elementwise_dated_opta_binding_including_bench(self):
+        publication = datetime(2026, 12, 10, 11, tzinfo=UTC)
+        later = publication + timedelta(microseconds=1)
+        raw = {str(i): f"p{i:023d}" for i in range(1, 13)}
+        sheet = dict(starter_ids=tuple(range(1, 12)), bench_ids=(12,), source_player_ids=raw,
+                     provider_published_at=publication)
+        mapping = {int(k): (v, publication) for k, v in raw.items()}
+        validate = ml_matchnet_inputs.validate_opta_squad
+        validate(sheet, mapping, publication)
+        for case, keys, evidence, cutoff in (
+            ("swap", raw | {"1": raw["2"], "2": raw["1"]}, mapping, publication),
+            ("unknown", raw | {"3": "z"*24}, mapping, publication),
+            ("bench", raw | {"12": "z"*24}, mapping, publication),
+            ("missing", raw, {k: v for k, v in mapping.items() if k != 4}, publication),
+            ("late publication link", raw, mapping | {2: (raw["2"], later)}, later),
+            ("late cutoff link", raw, mapping, publication - timedelta(microseconds=1)),
+        ):
+            with self.subTest(case=case), self.assertRaises(mn.MatchNetFiltrationError):
+                validate(dict(sheet, source_player_ids=keys), evidence, cutoff)
+
     def test_stint_duration_and_timeline_have_one_match_wide_error_budget(self):
         for n, elapsed, declared in ((16000, 90., 60.), (6, 89.75, 89.74), (6, 90., 90.01)):
             data = inputs()
@@ -455,6 +477,9 @@ class Postgres(CliFixture, ReleaseFixture):
         cls.secret = os.urandom(32)
         cls.db.execute("INSERT INTO ml_shadow.receipt_keys(key_id,secret) VALUES ('adapter',%s)", (cls.secret,))
         cls.db.execute("INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p")
+        cls.db.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at)
+            SELECT 'player','opta',side||lpad(i::text,23,'0'),base+i,now()-interval '30 days'
+            FROM (VALUES ('h',10100),('a',10200)) sides(side,base) CROSS JOIN generate_series(0,10) i""")
 
     @contextmanager
     def role(self, group):
@@ -520,7 +545,7 @@ class Postgres(CliFixture, ReleaseFixture):
             horizon=horizon, eligibility_rule_sha256=HASH(["rule"]), schedule_snapshot_sha256=sched["schedule_hash"])
         return opp["opportunity_id"]
 
-    def observe(self, mid, received, source="opta", status="confirmed"):
+    def observe(self, mid, received, source="opta", status="confirmed", home_keys=None):
         with self.role("observation_collector"):
             for team, side in ((101, "home"), (102, "away")):
                 players = list(range(team*100, team*100+11))
@@ -528,7 +553,8 @@ class Postgres(CliFixture, ReleaseFixture):
                     self.db, season_id=2026, match_id=mid, team_id=team, source=source, side=side,
                     confirmation_status=status, starter_ids=players, bench_ids=[],
                     provider_published_at=received-timedelta(seconds=2), collector_received_at=received,
-                    source_player_ids={p: xi(side[0])[i][0] for i, p in enumerate(players)},
+                    source_player_ids={p: xi(side[0])[i][0] for i, p in enumerate(players)}
+                                      | (home_keys if home_keys and side == "home" else {}),
                     positions={p: dict(team_id=team, side=side, position_id=11 if i == 0 else 34, is_goalkeeper=i == 0)
                                for i, p in enumerate(players)})
 
@@ -628,6 +654,35 @@ class Postgres(CliFixture, ReleaseFixture):
         self.assertIsNone(miss["operational_fallback_issue_id"])
         self.assertNotEqual(self.writer.execute("""SELECT evidence_sha256 FROM ml_shadow.forecast_opportunity_events
             WHERE opportunity_id=%s AND event_type='missed'""", (t60,)).fetchone()[0], issued["record_sha256"])
+
+    def test_bad_opta_pairs_cannot_reach_the_native_publisher(self):
+        home = xi("h")
+        for i, change in enumerate(({10100: home[1][0], 10101: home[0][0]}, {10100: "z"*24}, {})):
+            mid = 990120 + i
+            ko = self.now() + timedelta(minutes=61)
+            opp = self.schedule(mid, ko, "T60")
+            # The honest player links are dated 30 days ago. An otherwise
+            # valid sheet published before that date cannot use them.
+            self.observe(mid, self.now() if change else self.now()-31*DAY, home_keys=change)
+            args = self.args(opp, ko, "T60")
+            with self.subTest(change=change):
+                result = mn.issue_matchnet_v51_challenger(self.writer, **args)
+                self.assertEqual(result["status"], "pending")
+                self.assertFalse(self.db.execute("SELECT FROM ml_shadow.input_snapshots WHERE snapshot_id=%s",
+                                                 (args["input_snapshot_id"],)).fetchall())
+        self.assertEqual(self.calls, ["verify"])
+
+    def test_existing_map_cannot_be_substituted_at_direct_preparation(self):
+        mid, ko = 990124, self.now() + timedelta(minutes=61)
+        opp = self.schedule(mid, ko, "T60")
+        self.observe(mid, self.now())
+        args = self.args(opp, ko, "T60")
+        args["identity_map_sha256"] = HASH(["prior"])
+        self.db.execute("""INSERT INTO ml_shadow.opta_identity_mappings
+            (identity_map_sha256,canonical_id,provider_key,valid_from)
+            VALUES (%s,10100,%s,now()-interval '1 day')""", (args["identity_map_sha256"], "z"*24))
+        self.assertEqual(mn.issue_matchnet_v51_challenger(self.writer, **args)["status"], "pending")
+        self.assertEqual(self.calls, ["verify"])
 
     def test_live_t60_observations_and_unresolved_misses(self):
         mid = 990102

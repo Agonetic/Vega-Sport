@@ -266,8 +266,9 @@ def _database_now(conn):
     return utc(conn.execute("SELECT clock_timestamp()").fetchone()[0])
 
 
-def _opta_xi(conn, lineup):
-    if not lineup["xi_complete"] or not ml_ledger.valid_matchnet_squads(conn, lineup):
+def _opta_xi(conn, lineup, *, cutoff=None, identity=None, retry=None):
+    if not lineup["xi_complete"] or not ml_ledger.valid_matchnet_squads(
+            conn, lineup, cutoff=cutoff, identity=identity, retry=retry):
         return None
     xi = {}
     for side in ("home", "away"):
@@ -295,7 +296,7 @@ def _check_opportunity(conn, opp, release_id, adapter):
 
 
 def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, public_snapshot,
-                   coverage, expected_coverage_sha256, retry):
+                   coverage, expected_coverage_sha256, retry, identity=None):
     horizon = opp["horizon"]
     deadline = utc(opp["deadline"])
     oid = opp["opportunity_id"]
@@ -321,7 +322,10 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     lineup = ml_ledger.resolve_horizon_lineups(
         conn, horizon=horizon, season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=cutoff)
-    xi = _opta_xi(conn, lineup) if horizon == "T60" else {}
+    xi = {}
+    if horizon == "T60":
+        xi = _opta_xi(conn, lineup, cutoff=min(observed, cutoff),
+                      identity=None if expired else identity, retry=retry)
     if expired or (not retry and now == deadline and xi is None):
         reason = ml_ledger.MISSING_CONFIRMED_XI_FALLBACK if xi is None else "DEADLINE_EXCEEDED"
         return ml_ledger.forecast_miss(conn, opp, MATCHNET_V51_SYSTEM_ID, reason)
@@ -386,7 +390,7 @@ def issue_matchnet_v51_challenger(
         if signed is None and ml_ledger._existing(conn, opp, scope):
             raise ArchiveIntegrityError("An existing MatchNet issue lacks its signed receipt")
         prepared = _prepare_issue(
-            conn, opp=opp, now=_database_now(conn), available=available, observed=observed,
+            conn, opp=opp, now=_database_now(conn), available=available, observed=observed, identity=identity,
             fixture=fixture, completed=completed, public_snapshot=public_snapshot, coverage=coverage,
             expected_coverage_sha256=expected_coverage_sha256, retry=timestamp(signed["issued_at"]) if signed else None)
         if "status" in prepared:
@@ -476,6 +480,7 @@ def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive,
         if not original or opp["closed"]:
             raise ArchiveIntegrityError("Missing or closed pre-publication snapshot")
         prepared = _prepare_issue(conn, opp=opp, now=_database_now(conn), available=cutoff, observed=cutoff,
+                                  identity=original[0],
                                   fixture=data["fixture"], completed=data["completed"],
                                   public_snapshot=data.get("public_snapshot"), coverage=coverage,
                                   expected_coverage_sha256=pin, retry=stamp)

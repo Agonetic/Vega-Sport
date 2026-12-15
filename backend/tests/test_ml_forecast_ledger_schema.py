@@ -15,6 +15,9 @@
   be visible after waiting. Check both admissions with real concurrent sessions.
 * Eleven entries can include unmapped players, shared bench slots or PitchAPI data.
   Supply the correct observation IDs and digest even for these invalid squads.
+* Unique, well-formed keys can be swapped, unknown, expired, or only become
+  valid after the sheet was published. Use independent dated evidence and
+  sign each bad first admission. Neither an issue nor a mirror may survive.
 """
 
 from __future__ import annotations
@@ -111,6 +114,11 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
         cls.secret = os.urandom(32)
         cls.db.execute("INSERT INTO ml_shadow.receipt_keys(key_id,secret) VALUES ('schema',%s)", (cls.secret,))
         cls.db.execute("INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(100,212) p")
+        cls.players = [*range(100, 112), *range(200, 212)]
+        cls.db.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at)
+            SELECT 'player','opta','p'||lpad(id::text,23,'0'),id,now()-interval '30 days'
+            FROM unnest(%s::integer[]) id""", (cls.players,))
+        cls.db.execute("SELECT ml_shadow.bind_opta_players(%s,%s)", (EVIDENCE, cls.players))
 
     def setUp(self):
         super().setUp()
@@ -177,12 +185,12 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
              rule, schedule_hash, parent))
         return opp
 
-    def snapshot(self, opp, rid, *, as_of=None, cutoff=None, source_time=None):
+    def snapshot(self, opp, rid, *, as_of=None, cutoff=None, source_time=None, identity=EVIDENCE):
         sid = uuid4()
         self.run_as(WRITER, """INSERT INTO ml_shadow.input_snapshots
             (snapshot_id,as_of,observation_cutoff,identity_map_sha256,source_manifest_sha256,source_manifest_uri)
             VALUES (%s,%s,%s,%s,%s,'s3://inputs/sources')""",
-            (sid, as_of or self.now, cutoff or self.now, EVIDENCE, RULE))
+            (sid, as_of or self.now, cutoff or self.now, identity, RULE))
         self.run_as(WRITER, """INSERT INTO ml_shadow.snapshot_sources
             (snapshot_id,source_kind,source_revision,latest_received_at,content_sha256)
             VALUES (%s,'forecast_input',%s,%s,%s)""", (sid, f"{opp}/{rid}", source_time or self.now, EVIDENCE))
@@ -215,9 +223,11 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
             clock_timestamp() FROM ml_shadow.forecast_opportunities WHERE opportunity_id=%s""",
             (data["opportunity_id"],)).fetchone()
         candidate = dict(coverage_flags=0, missing_sources=[]) | data
+        identity = self.x("SELECT identity_map_sha256 FROM ml_shadow.input_snapshots WHERE snapshot_id=%s",
+                          (data["input_snapshot_id"],)).fetchone()[0]
         doc = dict(candidate=json.loads(encode(candidate)), issued_at=stamp.isoformat(), experiment_id=str(exp),
                    fixture=f"2026-{mid}", horizon=horizon, opportunity_kind=kind, record_sha256=None,
-                   identity_map_sha256=EVIDENCE.hex(), source_manifest_sha256=RULE.hex(),
+                   identity_map_sha256=identity.hex(), source_manifest_sha256=RULE.hex(),
                    source_manifest_uri="s3://inputs/sources")
         wire = ml_registry.canonical_manifest_bytes
         signature = hmac.digest(self.secret, wire(doc), "sha256").hex()
@@ -357,6 +367,135 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
             with (self.subTest(case="one-sided XI", recovery=recovery), self.db.transaction(force_rollback=True),
                   self.assertRaisesRegex(psycopg.errors.CheckViolation, "XI")):
                 self.issue(partial, recovery)
+
+    def test_exact_opta_pairs_required_in_234_and_signed_238(self):
+        home = {str(p): f"p{p:023d}" for p in range(100, 112)}
+        away = {str(p): f"p{p:023d}" for p in range(200, 212)}
+        for case, h, a in (
+            ("swapped", home | {"100": home["101"], "101": home["100"]}, away),
+            ("unknown", home, away | {"205": "z"*24}),
+            ("bench", home, away | {"211": "b"*24}),
+        ):
+            mid = next(MATCH_IDS)
+            opp = self.opportunity(mid=mid)
+            self.lineup(mid, 100, mappings=h)
+            self.lineup(mid, 200, mappings=a)
+            data = self.confirmed(opp)
+            for recovery in (False, True):
+                with (self.subTest(case=case, recovery=recovery), self.db.transaction(force_rollback=True),
+                      self.assertRaisesRegex(psycopg.errors.CheckViolation, "MatchNet XI identity")):
+                    self.issue(data, recovery)
+            self.assertFalse(self.x("SELECT FROM ml_shadow.forecast_issues WHERE opportunity_id=%s", (opp,)).fetchall())
+            self.assertFalse(self.x("SELECT FROM ml_shadow.forecast_receipt_mirrors WHERE issue_id=%s",
+                                    (data["issue_id"],)).fetchall())
+
+    def test_only_the_snapshot_map_effective_at_publication_and_cutoff_is_admissible(self):
+        mid = next(MATCH_IDS)
+        opp = self.opportunity(mid=mid)
+        self.lineup(mid, 100)
+        self.lineup(mid, 200)
+        candidate = self.confirmed(opp)
+        for case in ("unbound", "future", "post-publication", "expired", "valid"):
+            digest = hashlib.sha256(uuid4().bytes).digest()
+            if case != "unbound":
+                # Only one away substitute differs. Every canonical ID, key and
+                # confirmation remains valid in the other, unrelated snapshot.
+                self.x("""INSERT INTO ml_shadow.opta_identity_mappings
+                           (identity_map_sha256,canonical_id,provider_key,valid_from,valid_until)
+                           SELECT %s,canonical_id,provider_key,
+                             CASE WHEN canonical_id=211 THEN coalesce(%s,valid_from) ELSE valid_from END,
+                             CASE WHEN canonical_id=211 THEN %s::timestamptz END
+                           FROM ml_shadow.opta_identity_mappings WHERE identity_map_sha256=%s""",
+                       (digest, {"future": self.now+timedelta(days=1),
+                                 "post-publication": self.now-ONE_SECOND+timedelta(microseconds=1),
+                                 "valid": self.now-ONE_SECOND}.get(case),
+                        self.now if case == "expired" else None, EVIDENCE))
+            sid = self.snapshot(opp, self.challenger, identity=digest)
+            data = dict(candidate, input_snapshot_id=sid)
+            for recovery in (False, True):
+                with self.subTest(case=case, recovery=recovery), self.db.transaction(force_rollback=True):
+                    if case == "valid":
+                        self.assertEqual(self.issue(data, recovery)[0], data["issue_id"])
+                    else:
+                        with self.assertRaisesRegex(psycopg.errors.CheckViolation, "MatchNet XI identity"):
+                            self.issue(data, recovery)
+            if case == "unbound":
+                signed = self.admission(data, True)
+                self.run_as(WRITER, "SELECT ml_shadow.bind_opta_players(%s,%s)", (digest, self.players))
+                with self.assertRaisesRegex(psycopg.errors.CheckViolation, "MatchNet XI identity"):
+                    self.run_as(*signed)
+
+    def test_opta_evidence_immutable_bijective_and_indexed(self):
+        query = """SELECT canonical_id,provider_key,valid_from,xmin::text FROM ml_shadow.opta_identity_mappings
+                   WHERE identity_map_sha256=%s AND entity_type='player' AND canonical_id=ANY(%s::integer[])
+                   ORDER BY canonical_id"""
+        args = (EVIDENCE, self.players)
+        rows = self.x(query, args).fetchall()
+        self.assertEqual([(i, k) for i, k, *_ in rows], [(i, f"p{i:023d}") for i in self.players])
+        self.run_as(WRITER, "SELECT ml_shadow.bind_opta_players(%s,%s)", args)
+        self.assertEqual(rows, self.x(query, args).fetchall())
+        for statement in ("DELETE FROM", "UPDATE"):
+            suffix = " SET provider_key='z'" if statement == "UPDATE" else ""
+            with self.assertRaises(psycopg.errors.RestrictViolation), self.db.transaction():
+                self.x(f"{statement} ml_shadow.opta_identity_mappings{suffix} WHERE canonical_id=100")
+        insert = """INSERT INTO ml_shadow.opta_identity_mappings
+                    (identity_map_sha256,canonical_id,provider_key,valid_from) VALUES (%s,%s,%s,now())"""
+        for pid, key in ((100, "z"*24), (212, rows[0][1])):
+            with self.assertRaises(psycopg.errors.UniqueViolation), self.db.transaction():
+                self.x(insert, (EVIDENCE, pid, key))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.run_as(WRITER, insert, (EVIDENCE, 212, "z"*24))
+        with self.db.transaction(force_rollback=True):
+            self.x("SET LOCAL work_mem='4MB'")
+            self.x("""INSERT INTO ml_shadow.opta_identity_mappings
+                       (identity_map_sha256,canonical_id,provider_key,valid_from)
+                       SELECT sha256(int4send(i/24)), i, 'p'||lpad(i::text,23,'0'), now()
+                       FROM generate_series(1000,30999) i""")
+            self.x("ANALYZE ml_shadow.opta_identity_mappings")
+            plans = {}
+            for name, sql, params in (
+                ("mapping", query, args),
+                ("ordinary", ADMIT, (encode(self._confirmed_candidate()),)),
+                ("recovery", *self.admission(self._confirmed_candidate(), True)[1:]),
+            ):
+                with self.db.transaction(force_rollback=True):
+                    self.x("SET LOCAL ROLE " + (VERIFIER if name == "recovery" else WRITER))
+                    plan = self.x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, params).fetchone()[0][0]["Plan"]
+                plans[name] = plan
+                nodes = [plan]
+                for node in nodes:
+                    self.assertEqual(node["Temp Written Blocks"], 0, name)
+                    self.assertLessEqual((node["Actual Rows"] + node.get("Rows Removed by Filter", 0))
+                                         * node["Actual Loops"], len(self.players))
+                    nodes.extend(node.get("Plans", []))
+                if name == "mapping":
+                    self.assertEqual(plan["Actual Rows"], 24)
+                    self.assertTrue(any("Index Cond" in n for n in nodes))
+                else:
+                    self.assertEqual(plan["Actual Rows"], 1)
+            if path := os.environ.get("VEGA_LEDGER_PLAN_PATH"):
+                Path(path).with_name("opta-identity-plans.json").write_text(json.dumps(plans, indent=2))
+
+    def test_reassignment_only_invalidates_new_publications(self):
+        # A link retired between preparation and publication is stale. A
+        # later retirement cannot rewrite an already signed publication.
+        data = self._confirmed_candidate()
+        original = self.admission(data, True)
+        with self.db.transaction(force_rollback=True):
+            self.x("""UPDATE core.provider_ids SET is_current=false,updated_at=clock_timestamp()
+                       WHERE provider='opta' AND entity_type='player' AND entity_id=211""")
+            for recovery in (False, True):
+                with (self.subTest(recovery=recovery), self.db.transaction(force_rollback=True),
+                      self.assertRaisesRegex(psycopg.errors.CheckViolation, "MatchNet XI identity")):
+                    self.issue(data, recovery)
+            self.assertEqual(self.run_as(*original)[0], data["issue_id"])
+
+    def _confirmed_candidate(self):
+        mid = next(MATCH_IDS)
+        opp = self.opportunity(mid=mid)
+        self.lineup(mid, 100)
+        self.lineup(mid, 200)
+        return self.confirmed(opp)
 
     def assert_admission_waits_then_rejects(self, admission, mutate, reason):
         role, sql, args = admission

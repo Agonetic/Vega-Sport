@@ -14,7 +14,7 @@ import logging
 from typing import Any, Mapping, Sequence
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from . import forecast, ml_grid, ml_observations, ml_registry
+from . import forecast, ml_grid, ml_matchnet_inputs, ml_observations, ml_registry
 from .ml_evaluation import (
     CalendarBlocks, EVALUATION_PAGE_SQL as EVALUATION_PAGE_SQL,
     DuplicateConflictError as DuplicateConflictError,
@@ -500,14 +500,14 @@ def resolve_horizon_lineups(
     }
 
 
-def valid_matchnet_squads(conn, lineup):
-    """Check all confirmed sheets returned by resolve_horizon_lineups, including substitutes.
+def valid_matchnet_squads(conn, lineup, *, cutoff=None, identity=None, retry=None, inputs=None):
+    """Check both sheets, including substitutes, against independent dated links.
 
-    ml_observations checks each sheet's XI, integer IDs and maps. Here the
-    canonical and provider IDs must also be unique across both sides.
+    Inference reads the current registry. A writer supplying an identity digest
+    also pins the links before publication. A retry may only use prior pins.
     """
     players = []
-    providers = set()
+    sheets = []
     for side in ("home", "away"):
         obs = lineup[side + "_observation"]
         if obs is None:
@@ -515,14 +515,41 @@ def valid_matchnet_squads(conn, lineup):
         if obs["source"] not in ("opta", "opta_f9") or obs["side"] != side:
             return False
         players.extend(obs["starter_ids"] + obs["bench_ids"])
-        providers.update(obs["source_player_ids"].values())
+        sheets.append(obs)
+    native = inputs is not None and ("h_starters" in inputs or "a_starters" in inputs)
+    if native and len(sheets) != 2:
+        return False
     if not players:
         return True  # Explicit missing-XI fallback with no confirmed side.
-    if len(providers) != len(players) or len(set(players)) != len(players):
+    if len(set(players)) != len(players):
         return False
-    mapped = conn.execute("""SELECT count(*) FROM ml_shadow.input_players
-                             WHERE id=ANY(%s::integer[]) AND id>0 AND merged_into IS NULL""", (players,)).fetchone()[0]
-    return mapped == len(players)
+    if retry is None:
+        mapping = ml_observations.current_opta_players(conn, players)
+    else:
+        mapping = ml_observations.bound_opta_players(conn, players, identity, retry)
+    try:
+        for obs in sheets:
+            received = obs["collector_received_at"]
+            ml_matchnet_inputs.validate_opta_squad(obs, mapping, min(cutoff, received) if cutoff else received)
+            if native:
+                # The generic ledger may receive an already projected CLI payload.
+                starters = inputs.get(obs["side"][0] + "_starters")
+                if (not isinstance(starters, (list, tuple)) or len(starters) != 11
+                        or any(not isinstance(slot, (list, tuple)) or not slot or slot[0] != mapping[pid][0]
+                               for pid, slot in zip(obs["starter_ids"], starters))):
+                    return False
+        if len({key for key, _ in mapping.values()}) != len(players):
+            return False
+        if identity is not None and retry is None:
+            # Roll back the entire set on a concurrent change or a conflict
+            # under this digest, even when the caller returns a pending XI.
+            with conn.transaction():
+                conn.execute("SELECT ml_shadow.bind_opta_players(%s,%s::integer[])", (identity, players))
+                ml_matchnet_inputs.require(ml_observations.bound_opta_players(conn, players, identity) == mapping,
+                                           "Conflicting MatchNet XI identity binding")
+    except ml_matchnet_inputs.MatchNetFiltrationError:
+        return False
+    return True
 
 
 def _json_field(value):
@@ -686,7 +713,7 @@ def _bind(conn, opp, data, inputs, identity, archive, lineup_info):
         conn, horizon=opp["horizon"], season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=available)
     if opp["horizon"] == "T60" and (challenger or release["program"] == "m2_matchnet"):
-        if not valid_matchnet_squads(conn, lineup):
+        if not valid_matchnet_squads(conn, lineup, cutoff=min(observed, available), identity=identity, inputs=inputs):
             raise LedgerValidationError("MatchNet requires disjoint, fully mapped Opta squads")
         if (not lineup["xi_complete"] and (lineup["home_observation"] or lineup["away_observation"])
                 and data["fallback_code"] != MISSING_CONFIRMED_XI_FALLBACK):

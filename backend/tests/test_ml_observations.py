@@ -4,6 +4,8 @@ Failure modes: mistaking header, quota or database time for provider publication
 losing metadata-only changes, deduplicating a bad XI into a good one, reviving a
 withdrawn side, or backdating a slow insert. An unchanged fixture needs a first
 revision, without rewriting it, blocking ingestion or scanning the whole archive.
+Retired aliases, merged players and a newer link must not stand in for the
+independently dated player identity used at the original publication.
 """
 
 from __future__ import annotations
@@ -94,6 +96,31 @@ class MlObservationsPgTest(unittest.TestCase):
 
     def tearDown(self):
         self.db.execute("RESET ROLE")
+
+    def test_only_live_opta_roots_can_be_pinned_and_retries_keep_the_original(self):
+        x = self.db.execute
+        sha = hashlib.sha256(b"immutable-map").digest()
+        with self.db.transaction(force_rollback=True):
+            x("""INSERT INTO core.players(id,name) VALUES (31001,'original'),(31002,'merged');
+                 UPDATE core.players SET merged_into=31001 WHERE id=31002""")
+            before = x("SELECT clock_timestamp()").fetchone()[0]
+            x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at,is_current)
+                 VALUES ('player','opta',repeat('a',24),31001,%s,true),
+                        ('player','opta',repeat('b',24),31001,%s,false),
+                        ('player','opta',repeat('c',24),31002,%s,true)""", (before,)*3)
+            ids = [31001, 31002]
+            x("SET LOCAL ROLE vega_ml_inference")
+            self.assertEqual(ml_observations.current_opta_players(self.db, ids), {31001: ("a"*24, before)})
+            x("SET LOCAL ROLE vega_ml_writer")
+            x("SELECT ml_shadow.bind_opta_players(%s,%s)", (sha, ids))
+            stamp = x("SELECT clock_timestamp()").fetchone()[0]
+            x("RESET ROLE")
+            x("""UPDATE core.provider_ids SET provider_key=repeat('d',24),updated_at=clock_timestamp()
+                 WHERE entity_type='player' AND provider='opta' AND entity_id=31001 AND is_current""")
+            x("SET LOCAL ROLE vega_ml_writer")
+            x("SELECT ml_shadow.bind_opta_players(%s,%s)", (sha, ids))
+            self.assertEqual(ml_observations.bound_opta_players(self.db, ids, sha, stamp), {31001: ("a"*24, before)})
+            self.assertEqual(ml_observations.bound_opta_players(self.db, ids, sha, before), {})
 
     def _seed_edition(self, store) -> tuple[int, int]:
         with self.db.transaction():

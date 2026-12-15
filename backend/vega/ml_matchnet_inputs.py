@@ -62,6 +62,19 @@ def _opta(value):
     return value
 
 
+def validate_opta_squad(sheet, mapping, cutoff):
+    """Check the ordered canonical IDs before projecting them into native Opta slots."""
+    players = (*sheet["starter_ids"], *sheet["bench_ids"])
+    claims = sheet["source_player_ids"]
+    require(len(sheet["starter_ids"]) == 11 and len(set(players)) == len(players)
+            and set(claims) == {str(pid) for pid in players}, "Invalid Opta squad")
+    effective = min(utc(sheet["provider_published_at"]), utc(cutoff))
+    for pid in players:
+        key = _opta(claims[str(pid)])
+        require(pid in mapping and mapping[pid][0] == key and utc(mapping[pid][1]) <= effective,
+                "Unbound or late MatchNet XI identity")
+
+
 def _number(value):
     return type(value) in (float, int) and math.isfinite(value) and value >= 0
 

@@ -143,6 +143,29 @@ BEGIN
           candidate.input_manifest_sha256,candidate.latest_observation_at,
           greatest(candidate.home_xi_published_at,candidate.away_xi_published_at),candidate.latest_available_at
         );
+        -- A lost writer COMMIT also lost that transaction's identity pins.
+        -- Reconstruct only from independently dated registry rows that were
+        -- already effective at publication. Never copy a key from the sheet.
+        -- The original record digest must still match below. A precommitted
+        -- snapshot (including every native runner receipt) gets no such repair.
+        IF (candidate.home_xi_status='confirmed' OR candidate.away_xi_status='confirmed')
+           AND (candidate.system_id='matchnet_v51' OR EXISTS (
+             SELECT FROM ml_shadow.model_releases r
+             WHERE r.release_id=candidate.release_id AND r.program='m2_matchnet'
+           )) THEN
+          INSERT INTO ml_shadow.opta_identity_mappings
+            (identity_map_sha256,canonical_id,provider_key,valid_from,bound_at)
+          SELECT decode(doc->>'identity_map_sha256','hex'),p.canonical_id,p.provider_key,p.valid_from,stamp
+          FROM ml_shadow.current_opta_players p
+          WHERE p.valid_from<=stamp AND p.canonical_id=ANY(ARRAY(
+            SELECT unnest(l.starter_ids || l.bench_ids)
+            FROM ml_shadow.lineup_observations l
+            WHERE l.observation_id IN (candidate.home_xi_observation_id,candidate.away_xi_observation_id)
+              AND l.season_id=o.season_id AND l.match_id=o.match_id AND l.db_recorded_at<=stamp
+          ))
+          ORDER BY p.canonical_id
+          ON CONFLICT DO NOTHING;
+        END IF;
       END IF;
     END IF;
     IF NOT EXISTS (
@@ -162,7 +185,7 @@ BEGIN
       RAISE EXCEPTION 'Stale or unbound forecast input' USING ERRCODE='check_violation';
     END IF;
     -- Keep this INSERT under the same opportunity lock as live admission.
-    -- 234's apply_forecast_scope checks Opta squads at the signed stamp and
+    -- 234's apply_forecast_scope checks each dated Opta pair at the signed stamp and
     -- compares both cutoffs, lineup digest and XI IDs with the other primary.
     -- A rejection rolls back any restored snapshot before a mirror can exist.
     INSERT INTO ml_shadow.forecast_issues AS i SELECT candidate.* RETURNING i.* INTO candidate;

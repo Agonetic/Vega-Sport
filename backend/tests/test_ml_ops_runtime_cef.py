@@ -96,7 +96,10 @@ class Runtime(CliFixture, ReleaseFixture):
             INSERT INTO core.competitions(id,name) VALUES (61,'CEF');
             INSERT INTO core.competition_seasons(id,competition_id,season_id) VALUES (91,61,2026);
             INSERT INTO core.teams(id,name) VALUES (101,'Home'), (102,'Away');
-            INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p
+            INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p;
+            INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at)
+            SELECT 'player','opta',side||lpad(i::text,23,'0'),base+i,now()-interval '30 days'
+            FROM (VALUES ('h',10100),('a',10200)) sides(side,base) CROSS JOIN generate_series(0,10) i
         """)
 
     def setUp(self):
