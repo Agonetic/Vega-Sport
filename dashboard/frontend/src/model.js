@@ -54,11 +54,15 @@ const appearanceParts = (row) => [
 ];
 const matchParts = (match) => [match.home.name, match.away.name, match.league];
 // Calendar-year competitions are grouped by their starting year in the UI;
-// the original season remains unchanged on every source record.
-export const seasonLabel = (value) =>
-  /^\d{4}$/.test(String(value ?? ""))
-    ? `${value}/${Number(value) + 1}`
-    : String(value ?? "");
+// the original season remains unchanged on every source record. A provider's two-year
+// season written with a hyphen (« 2026-2027 ») is the site's « 2026/2027 »: the manifest
+// files it there and the Read API's strict routes refuse the hyphen (HTTP 400).
+export const seasonLabel = (value) => {
+  const text = String(value ?? "");
+  return /^\d{4}$/.test(text)
+    ? `${text}/${Number(text) + 1}`
+    : text.replace(/^(\d{4})-(\d{4})$/, "$1/$2");
+};
 const seasonLabels = new Map();
 function cachedSeasonLabel(value) {
   let label = seasonLabels.get(value);
