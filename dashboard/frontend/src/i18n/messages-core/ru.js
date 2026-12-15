@@ -127,7 +127,6 @@ export default {
   "home.matchDetailToggle": "Подробности матча",
   "home.cumXg": "Накопленный xG",
   "home.cumXgAria": "Накопленный xG: {home} {homeXg}, {away} {awayXg}",
-  "home.following": "Подписки",
   "home.perDay": "Очки по турам",
   "home.club": "Клуб",
   "home.points": "Очки",

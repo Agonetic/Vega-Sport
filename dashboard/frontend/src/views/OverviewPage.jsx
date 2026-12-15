@@ -2,7 +2,6 @@
 import "../home.css";
 import "../home-pills.css";
 import "../home-overview.css";
-import HomeFollowing from "../components/HomeFollowing.jsx";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -864,7 +863,6 @@ function OverviewContent({
   const content = (
     <>
       <h1 className="sr-only">{t("nav.home")}</h1>
-      <HomeFollowing performances={performances || []} season={f.season} />
       {/* The week's title and the season/competition filters share one row. */}
       <div className="home-toolbar">
         {matchWeek && (

@@ -127,7 +127,6 @@ export default {
   "home.matchDetailToggle": "Detalhes do jogo",
   "home.cumXg": "xG acumulado",
   "home.cumXgAria": "xG acumulado: {home} {homeXg}, {away} {awayXg}",
-  "home.following": "A seguir",
   "home.perDay": "Pontos por jornada",
   "home.club": "Clube",
   "home.points": "Pts",

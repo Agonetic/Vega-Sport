@@ -168,7 +168,6 @@ try {
       await snap("overview");
       // Guard the layout of the approved #01, including the initially visible phone plots.
       for (const selector of [
-        ".home-following",
         ".home-trace",
         ".home-map",
         ".home-potw-stats",
@@ -200,7 +199,13 @@ try {
           "standouts should be in three columns",
         );
       }
-      const header = p.locator(".home-following");
+      // Overview uses the same search and optional account controls as the site.
+      const actions = p.locator(".topbar-actions");
+      assert.equal(
+        await actions.locator(".topbar-page-actions > *").count(),
+        0,
+      );
+      assert.equal(await actions.locator(".home-following").count(), 0);
       if (mobile) {
         const title = p.locator(".topbar-title");
         if (
@@ -209,19 +214,24 @@ try {
             0
         ) {
           const box = await title.boundingBox();
-          const actions = await p.locator(".topbar-actions").boundingBox();
+          const bounds = await actions.boundingBox();
           assert(
-            box.x + box.width <= actions.x,
-            "following overlaps the condensed page title",
+            box.x + box.width <= bounds.x,
+            "header controls overlap the condensed page title",
           );
         }
       }
-      await header.click();
-      const following = p.locator("dialog.home-following-panel[open]");
-      await following.waitFor();
+      const search = actions.locator(
+        mobile ? ".topbar-search" : ".global-search input",
+      );
+      await search.click();
+      const input = mobile ? p.locator(".search-sheet input") : search;
+      await input.waitFor();
+      assert(await input.evaluate((el) => document.activeElement === el));
       await p.keyboard.press("Escape");
-      await following.waitFor({ state: "detached" });
-      assert(await header.evaluate((el) => document.activeElement === el));
+      if (mobile)
+        await p.locator(".search-sheet").waitFor({ state: "detached" });
+      else await input.blur();
       const recent = p.locator(".home-potw .home-potw-form li");
       if (await recent.count()) {
         assert.equal(
@@ -409,18 +419,6 @@ try {
               '.home-potw .research-bookmark[aria-pressed="' + state + '"]',
             )
             .waitFor();
-          if (state) {
-            await header.click();
-            await following.waitFor();
-            const savedName = await p
-              .locator(".home-potw-id strong")
-              .innerText();
-            await following
-              .getByRole("link", { name: savedName, exact: true })
-              .waitFor();
-            await p.keyboard.press("Escape");
-            await following.waitFor({ state: "detached" });
-          }
         }
       }
       console.log(

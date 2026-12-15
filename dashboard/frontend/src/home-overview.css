@@ -19,62 +19,8 @@ html[data-theme="light"]
   --overview-crest-filter: brightness(0) invert(0.9);
 }
 
-.topbar .topbar-actions .topbar-page-actions:has(> .home-following) {
-  display: inline-flex;
-  order: 1;
-}
-.topbar .home-following,
-.home-follow-row a {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 600;
-}
-.topbar .home-following {
-  padding: 0 15px;
-  height: 36px;
-  font-size: 12px;
-  line-height: 1;
-  background: var(--pill-fill);
-  color: var(--pill-ink);
-  border-radius: 999px;
-}
-.home-following-panel .modal-body h3 {
-  font-size: 14px;
-  color: var(--muted);
-  margin: 0 0 8px;
-}
-.home-follow-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 54px;
-  border-top: 1px solid var(--border);
-}
-.home-follow-row .home-star {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--pill-quiet);
-}
-.home-following-panel .inline-link {
-  margin-top: 16px;
-}
 .home-star[aria-pressed="true"] svg {
   fill: currentColor;
-}
-@media (min-width: 700px) and (max-width: 1180px), (max-width: 370px) {
-  .topbar .home-following span {
-    display: none;
-  }
-  .topbar .home-following {
-    width: 36px;
-    padding: 0;
-    justify-content: center;
-  }
 }
 :root main.workspace.home-page {
   padding-top: 10px;
@@ -2138,25 +2084,6 @@ dialog.modal.home-shot-log[open] {
   }
 }
 @media (max-width: 640px) {
-  /* The condensed, decorative page label would overlap the two actions. */
-  .topbar:has(.home-following) .topbar-title {
-    display: none;
-  }
-  .topbar .topbar-page-actions > button.home-following {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 33px;
-    width: auto;
-    padding: 0 13px;
-    background: var(--pill-fill);
-    color: var(--pill-ink);
-    font-size: 11.5px;
-  }
-  .topbar .home-following span {
-    display: inline;
-  }
   :root main.workspace.home-page {
     --overview-gap: 20px;
     --overview-hero: 116px;

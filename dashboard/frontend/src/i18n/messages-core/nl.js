@@ -127,7 +127,6 @@ export default {
   "home.matchDetailToggle": "Wedstrijddetails",
   "home.cumXg": "Cumulatieve xG",
   "home.cumXgAria": "Cumulatieve xG: {home} {homeXg}, {away} {awayXg}",
-  "home.following": "Volgend",
   "home.perDay": "Punten per speeldag",
   "home.club": "Club",
   "home.points": "Ptn",

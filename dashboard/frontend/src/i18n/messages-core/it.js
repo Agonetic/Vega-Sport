@@ -127,7 +127,6 @@ export default {
   "home.matchDetailToggle": "Dettagli partita",
   "home.cumXg": "xG cumulativi",
   "home.cumXgAria": "xG cumulativi: {home} {homeXg}, {away} {awayXg}",
-  "home.following": "Seguiti",
   "home.perDay": "Punti per giornata",
   "home.club": "Club",
   "home.points": "Pt",
