@@ -4,34 +4,42 @@
  * after it (backend/vega/rounds.py). A league without rounds yet has none (HTTP 404: null).
  */
 import { useResource, json } from "./resources.js";
+import { seasonLabel } from "../model.js";
 
 const missing = (error) =>
   error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "")
     ? null
     : Promise.reject(error);
 
+/** A rounds read's address: the site's season (« 2026/2027 »), whatever form the caller holds. The API refuses a
+ *  provider's « 2026-2027 » (HTTP 400), which left a league without its rounds. */
+export const roundsUrl = (route, competition, season, more = {}) =>
+  route +
+  "?" +
+  new URLSearchParams({ competition, season: seasonLabel(season), ...more });
+
 export function useLeagueRounds(competition, season) {
   return useResource(
-    `league-rounds:${competition || "none"}:${season || "none"}`,
+    `league-rounds:${competition || "none"}:${seasonLabel(season) || "none"}`,
     () =>
-      json(
-        "/api/rankings/rounds?" + new URLSearchParams({ competition, season }),
-      ).catch(missing),
+      json(roundsUrl("/api/rankings/rounds", competition, season)).catch(
+        missing,
+      ),
     Boolean(competition && season),
   );
 }
 
 export function useLeagueRound(competition, season, round) {
   return useResource(
-    `league-round:${competition || "none"}:${season || "none"}:${round || "latest"}`,
+    `league-round:${competition || "none"}:${seasonLabel(season) || "none"}:${round || "latest"}`,
     () =>
       json(
-        "/api/rankings/round?" +
-          new URLSearchParams({
-            competition,
-            season,
-            ...(round ? { round } : {}),
-          }),
+        roundsUrl(
+          "/api/rankings/round",
+          competition,
+          season,
+          round ? { round } : {},
+        ),
       ).catch(missing),
     Boolean(competition && season),
   );
@@ -40,16 +48,13 @@ export function useLeagueRound(competition, season, round) {
 /** A closed round's whole Player of the Season race (race=all), for the competition's « Joueurs » view (VI-44). */
 export function useLeagueRace(competition, season, round) {
   return useResource(
-    `league-race:${competition || "none"}:${season || "none"}:${round || "latest"}`,
+    `league-race:${competition || "none"}:${seasonLabel(season) || "none"}:${round || "latest"}`,
     () =>
       json(
-        "/api/rankings/round?" +
-          new URLSearchParams({
-            competition,
-            season,
-            ...(round ? { round } : {}),
-            race: "all",
-          }),
+        roundsUrl("/api/rankings/round", competition, season, {
+          ...(round ? { round } : {}),
+          race: "all",
+        }),
       ).catch(missing),
     Boolean(competition && season),
   );
