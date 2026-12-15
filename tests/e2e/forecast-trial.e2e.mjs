@@ -142,16 +142,49 @@ try {
       tacticrl: [0.65, 0.21, 0.14],
       lem: [0.61, 0.26, 0.13],
     };
-    await page.route("**/api/forecast-trial", async (r) =>
-      r.request().method() === "GET"
-        ? r.fulfill({ json: report })
-        : r.continue(),
-    );
+    // Delay the cookie deletion deterministically. Never expose the login form
+    // while the prior session is still valid, including on an unsuccessful lock.
+    let rejectFirst = width === 1440;
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/forecast-trial", async (route) => {
+      const method = route.request().method();
+      if (method === "GET") return route.fulfill({ json: report });
+      if (method === "DELETE") {
+        if (rejectFirst) {
+          rejectFirst = false;
+          return route.fulfill({ status: 403, json: {} });
+        }
+        await pending;
+      }
+      return route.continue();
+    });
     await page.goto(base + "/lab");
     await page.getByText("TacticRL", { exact: true }).first().waitFor();
     await layout("simulated-halftime");
     await page.getByRole("button", { name: "Lock trial" }).click();
+    if (width === 1440) {
+      await page
+        .getByRole("button", { name: "Retry lock" })
+        .waitFor({ timeout: 4000 });
+      assert.equal(await input.count(), 0);
+      assert.equal(await page.locator("[data-detail]").count(), 0);
+      await page.getByRole("button", { name: "Retry lock" }).click();
+    }
+    await page.getByText("Locking trial…").waitFor({ timeout: 4000 });
+    assert.equal(await input.count(), 0);
+    assert.equal(await page.locator("[data-detail]").count(), 0);
+    const logout = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/forecast-trial") &&
+        r.request().method() === "DELETE",
+    );
+    release();
+    assert.equal((await logout).status(), 204);
     await input.waitFor();
+    assert.ok(!(await context.cookies()).some((c) => c.name === "vega_trial"));
     assert.equal(
       (await context.request.get(base + "/api/forecast-trial")).status(),
       401,
