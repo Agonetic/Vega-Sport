@@ -628,18 +628,24 @@
             ...[row.b14d, row.b7d].map((x) => ci([x.ci_low, x.ci_high])),
           ]),
         );
-        for (const [provider, r] of Object.entries(v.benchmarks.odds)) {
-          const u = r.paired.matchnet_v51;
-          el(
-            a,
-            "p",
-            "Marché · " +
-              provider +
-              " · " +
-              u.n +
-              " paires · écart 1N2 " +
-              n(u.delta_ll_1x2.b14d.mean_delta, 4),
-          );
+        for (const [group, label] of [
+          ["odds", "À l’échéance"],
+          ["closing", "Clôture"],
+        ]) {
+          for (const [provider, r] of Object.entries(v.benchmarks[group] ?? {})) {
+            const u = r.paired.matchnet_v51;
+            el(
+              a,
+              "p",
+              label +
+                " · " +
+                provider +
+                " · " +
+                u.n +
+                " paires · écart 1N2 " +
+                n(u.delta_ll_1x2.b14d.mean_delta, 4),
+            );
+          }
         }
         trace(
           a,

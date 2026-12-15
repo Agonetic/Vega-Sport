@@ -466,6 +466,7 @@ class Runtime(RuntimeFixture):
                            latest_available_at,forecast_issues.xmin""")
         self.assertEqual(len(issues), 4)
         self.assertEqual(len(set((r[0],r[6]) for r in issues)), 2)
+        replays = {"J2": [], "T60": []}
         for match, system, iid, size, grid, stamp, *_ in issues:
             self.assertEqual(size, 17 if system == CH else 11)
             self.assertEqual(len(grid), size*size*8)
@@ -474,13 +475,17 @@ class Runtime(RuntimeFixture):
                 native = ml_grid.decode_score_grid(grid, rows=11, cols=11)
                 with self.assertRaises(ml_grid.GridValidationError):
                     ml_grid.collapse_grid_to_support(native, max_goals=16)
-                self.assertEqual(native, ledger.compute_frozen_forecast_v4_grid(
+                recomputed = ledger.compute_frozen_forecast_v4_grid(
                     model=MODEL, home_elo=1560, away_elo=1510, home_scale=1.24, away_scale=.87,
-                    lineup_home_delta_elo=0 if match == mid else 3, lineup_away_delta_elo=0 if match == mid else 6))
+                    lineup_home_delta_elo=0 if match == mid else 3, lineup_away_delta_elo=0 if match == mid else 6)
+                self.assertEqual(native, recomputed)
+                replay = ledger.verify_deterministic_replay(self.evaluator, issue_id=iid,
+                                                           replayed_grid=recomputed, archive=self.archive, tol=0.)
             else:
                 replay = mn.replay_and_verify_matchnet_issue(self.evaluator, adapter=self.adapter,
                                                             archive=self.archive, issue_id=iid)
                 self.assertEqual((replay["cells"], replay["max_abs_diff"]), (289, 0.))
+            replays["J2" if match == mid else "T60"].append(dict(replay, issue_id=str(iid)))
         with patch.object(ml_scheduler, "_now", return_value=ko-timedelta(minutes=59)):
             with patch.object(self.archive, "read", side_effect=ConnectionError):
                 self.assertTrue(self.tick()["errors"])
@@ -511,6 +516,13 @@ class Runtime(RuntimeFixture):
         for m, k, horizon, offset in ((mid, ko, "J2", 1), (mid, ko, "T60", 3), (mid+1, ko2, "T60", 3)):
             evidence["odds"].append(dict(season_id=2026, match_id=m, bookmaker="independent", horizon=horizon,
                                          captured_at=(k-offset*DAY).isoformat(), odds_home=4., odds_draw=3., odds_away=2.))
+        # A later closing reference is never an issue-time feature. A snapshot
+        # at kickoff is already too late even when tagged as a closing price.
+        for m, k in fixtures[:2]:
+            for offset, home in ((-5, 2.), (-1, 4.), (0, 9.)):
+                evidence["odds"].append(dict(season_id=2026, match_id=m, bookmaker="independent", horizon="closing",
+                                             captured_at=(k+timedelta(minutes=offset)).isoformat(),
+                                             odds_home=home, odds_draw=3., odds_away=2.))
         # Settle the mature control with the real evaluator clock before advancing
         # to the synthetic post-match prefix for the two live fixtures.
         current = ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,
@@ -563,6 +575,10 @@ class Runtime(RuntimeFixture):
         self.assertAlmostEqual(j2["benchmarks"]["odds"]["independent"]["ll_1x2"], -math.log(6/13))
         self.assertAlmostEqual(j2["benchmarks"]["predictions"]["external"]["ll_1x2"], -math.log(.35))
         for system in (CH, INC):
+            for horizon in (j2,t60):
+                close = horizon["benchmarks"]["closing"]["independent"]["paired"][system]
+                self.assertEqual(close["n"], 1)
+                self.assertAlmostEqual(close["market"]["ll_1x2"], -math.log(3/13))
             matched = j2["benchmarks"]["odds"]["independent"]["paired"][system]
             self.assertEqual(matched["n"], 1)
             self.assertAlmostEqual(matched["market"]["ll_1x2"], -math.log(6/13))
@@ -581,6 +597,7 @@ class Runtime(RuntimeFixture):
         self.assertGreater(native["ll_score_native"], native["ll_score_common_11"])
         self.assertIsNotNone(native["top_label_ece_10"])
         if EVIDENCE:
+            (Path(EVIDENCE) / "replays.json").write_bytes(WIRE(dict(experiment_id=str(self.exp), replays=replays)))
             (Path(EVIDENCE) / "settlement.json").write_bytes(WIRE(data))
             (Path(EVIDENCE) / "health.json").write_bytes(WIRE(result))
 

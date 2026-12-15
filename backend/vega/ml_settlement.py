@@ -43,7 +43,7 @@ FALLBACK_SQL = """
     ORDER BY t.opportunity_id,i.system_id,ev.event_id
 """
 
-# The last independent snapshot at the horizon, never a later closing price.
+# Keep closing snapshots strictly before kickoff and separate from both issue-time benchmarks.
 BENCHMARK_SQL = """
     SELECT o.opportunity_id,b.*
     FROM ml_shadow.forecast_opportunities o
@@ -54,6 +54,14 @@ BENCHMARK_SQL = """
          FROM ml_shadow.forecast_benchmark_odds
          WHERE season_id=o.season_id AND match_id=o.match_id AND horizon=o.horizon
            AND captured_at<=o.target_issue_at AND recorded_at<=%(asof)s
+         ORDER BY bookmaker,captured_at DESC)
+        UNION ALL
+        (SELECT DISTINCT ON (bookmaker) 'closing' AS kind,bookmaker AS provider,
+                p_home_novig AS ph,p_draw_novig AS pd,p_away_novig AS pa,
+                NULL::float8 AS p_over_25,NULL::float8 AS p_btts
+         FROM ml_shadow.forecast_benchmark_odds
+         WHERE season_id=o.season_id AND match_id=o.match_id AND horizon='closing'
+           AND captured_at<o.scheduled_kickoff_at AND recorded_at<=%(asof)s
          ORDER BY bookmaker,captured_at DESC)
         UNION ALL
         (SELECT DISTINCT ON (provider) 'predictions',provider,p_home,p_draw,p_away,p_over_25,p_btts
@@ -159,7 +167,7 @@ def _inventory(pair):
 
 
 def _horizon(conn, experiment, horizon, asof, batch_size):
-    benchmarks = {"odds": defaultdict(Benchmark), "predictions": defaultdict(Benchmark)}
+    benchmarks = {key: defaultdict(Benchmark) for key in ("odds", "closing", "predictions")}
     fallback = {system: evaluation.CohortScores() for system in SYSTEMS}
     bounds = {"first": None, "last": None}
     inventory = []
