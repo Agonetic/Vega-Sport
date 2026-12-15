@@ -2,7 +2,7 @@
 // PLAYWRIGHT_CORE=... node tests/e2e/overview-review.e2e.mjs URL OUTPUT
 // Regressions covered here: a pin lost after hovering the chart, wrong goal
 // counts in the shot list, cross-team filtering, unreachable controls on a
-// phone, and secondary panels stacking up on one long page.
+// phone, and overview content hidden behind a section picker.
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -49,7 +49,6 @@ try {
     const current = () => reader.getAttribute("data-shot");
     const next = reader.locator('button[data-step="1"]');
     const drawer = p.locator("dialog.home-shot-log[open]");
-    const segments = p.locator(".home-sections button");
     const moveAway = () => p.mouse.move(2, 2);
     const snap = async (name, full = true) => {
       if (full)
@@ -78,16 +77,25 @@ try {
         document.documentElement.scrollWidth,
         document.documentElement.scrollHeight,
       ]);
-      // Use a tall mobile viewport for the long capture so the fixed navigation
-      // sits at the bottom of the image. Interactions still run at phone height.
-      const stretch = mobile && full && dims[2] > 844;
-      if (stretch) await p.setViewportSize({ width, height: dims[2] });
+      // Let the browser paint every deferred panel in the long capture.
+      // Keep all interactions and overflow checks at the original height.
+      const viewport = p.viewportSize();
+      const stretch = full && dims[2] > viewport.height;
+      if (stretch) {
+        await p.setViewportSize({ width, height: dims[2] });
+        await p.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            ),
+        );
+      }
       await p.screenshot({
         path: dir + "/" + name + "-" + width + ".png",
         fullPage: full,
         animations: "disabled",
       });
-      if (stretch) await p.setViewportSize({ width, height: 844 });
+      if (stretch) await p.setViewportSize(viewport);
       log.screens.push({ name, width, dims });
       assert(dims[1] <= width + 1, name + " overflows " + dims);
     };
@@ -115,6 +123,41 @@ try {
           (await p.locator("html").getAttribute("lang")).split("-")[0],
           locale.split("-")[0],
         );
+      // All of the independent panels must be visible before any selection.
+      assert.equal(
+        await p.locator(".home-sections, [data-home-view]").count(),
+        0,
+      );
+      const panels = [
+        ".home-race",
+        ".home-next",
+        ".home-finishing",
+        ".home-season-scorers",
+        ".home-week-list",
+        ".home-bdo, .home-bdo-teaser",
+      ];
+      const assertPanels = async () => {
+        for (const selector of panels) {
+          const panel = p.locator(selector).first();
+          await panel.scrollIntoViewIfNeeded();
+          assert(await panel.isVisible(), selector + " is hidden");
+        }
+      };
+      await assertPanels();
+      if (
+        width >= 760 &&
+        (await p.locator(".home-span-5 > .home-finishing").count())
+      ) {
+        const [finishing, scorers] = await Promise.all(
+          [".home-finishing", ".home-season-scorers"].map((s) =>
+            p.locator(s).boundingBox(),
+          ),
+        );
+        assert(
+          Math.abs(finishing.y - scorers.y) < 2,
+          "season leaderboards stacked",
+        );
+      }
       await snap("overview");
       const recent = p.locator(".home-potw .home-potw-form li");
       if (await recent.count()) {
@@ -237,27 +280,26 @@ try {
         (await fold.getAttribute("aria-expanded")) === "true"
       )
         await fold.click();
-      assert((await segments.count()) >= 3);
-      for (const name of ["season", "players", "ballon", "race"]) {
-        const btn = p.locator('.home-sections [data-home-view="' + name + '"]');
-        if (!(await btn.count())) {
-          assert.equal(name, "players");
-          continue;
-        }
-        await btn.click();
-        assert.equal(await btn.getAttribute("aria-pressed"), "true");
-        assert.equal(
-          await p.locator(".home-sections [aria-pressed=true]").count(),
-          1,
+      // Per-card controls stay independent and preserve the pinned shot.
+      const leagues = p.locator(".home-race .home-tabs-scroll button");
+      if ((await leagues.count()) > 1) {
+        const original = await leagues.evaluateAll((nodes) =>
+          nodes.findIndex((n) => n.getAttribute("aria-pressed") === "true"),
         );
-        assert.equal(
-          (await p.locator(".home-season-scorers").count()) > 0,
-          name === "season",
-        );
-        assert.equal(await current(), pin);
-        if (name !== "race") await snap(name === "ballon" ? "award" : name);
+        const other = leagues.nth(original === 0 ? 1 : 0);
+        await other.click();
+        assert.equal(await other.getAttribute("aria-pressed"), "true");
+        await leagues.nth(original).click();
       }
-      await snap("race");
+      const leaders = p.locator(".home-season-scorers");
+      const goals = await leaders.getAttribute("aria-label");
+      const metrics = leaders.locator(".segmented-control button");
+      await metrics.last().click();
+      assert.notEqual(await leaders.getAttribute("aria-label"), goals);
+      await metrics.first().click();
+      await assertPanels();
+      assert.equal(await current(), pin);
+      if (!mobile) await snap("detail");
       if (!mobile) {
         const ticker = p.locator(".home-ticker");
         const left = await ticker.evaluate((x) => x.scrollLeft);

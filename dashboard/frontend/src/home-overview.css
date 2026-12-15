@@ -104,19 +104,6 @@
 :root main.workspace.home-page .home-tick {
   border-radius: 10px;
 }
-.home-page .home-bento .home-sections {
-  display: block;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.home-page .home-sections .segmented-control {
-  display: inline-flex;
-  min-width: max-content;
-}
-.home-page .home-sections .segmented-control button {
-  min-height: 32px;
-  font-size: var(--text-sm);
-}
 .home-page .ticker-controls,
 .home-page .match-shot-reader,
 .home-page .match-shot-reader > div {
@@ -736,6 +723,13 @@ dialog.modal.home-shot-log[open] {
   }
   .home-page .home-potw .home-potw-form li i {
     height: calc(var(--grade) * 0.39px);
+  }
+}
+/* The two leaderboards fit together on tablets. Keep form and defence below. */
+@media (min-width: 760px) and (max-width: 979px) {
+  .home-page .home-span-5:has(> .home-finishing),
+  .home-page .home-span-4:has(> .home-season-scorers) {
+    grid-column: span 6;
   }
 }
 @media (min-width: 641px) and (max-width: 979px) {

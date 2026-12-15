@@ -759,7 +759,6 @@ function OverviewContent({
   countryLeagues = null,
 }) {
   const { lang, t } = useI18n();
-  const [pickedSection, setSection] = useState("race");
   // The visitor's favourites (every list; on the server, the home cookie's): effects 1, 2, 5.
   const research = useResearch();
   const favourites = useMemo(
@@ -861,24 +860,6 @@ function OverviewContent({
         ? "home-span-6"
         : usual;
 
-  const sections = [
-    ...(tables.length || highlights.length
-      ? [
-          [
-            "race",
-            tables.length ? t("home.titleRaceKicker") : t("home.nextKicker"),
-          ],
-        ]
-      : []),
-    ...(seasonCards ? [["season", t("home.seasonLabel")]] : []),
-    ...(others.length || yourPlayers?.length
-      ? [["players", t("nav.players")]]
-      : []),
-    ["ballon", t("nav.segmentBallonDor")],
-  ];
-  const section = sections.some(([id]) => id === pickedSection)
-    ? pickedSection
-    : sections[0][0];
   const content = (
     <>
       <h1 className="sr-only">{t("nav.home")}</h1>
@@ -957,33 +938,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {sections.length > 1 && (
-          <div className="home-span-12 home-sections">
-            <div
-              className="segmented-control"
-              role="group"
-              aria-label={t("nav.home")}
-            >
-              {sections.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  data-home-view={key}
-                  aria-pressed={section === key}
-                  onClick={() => setSection(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {section === "ballon" && raceOpen && ranking?.length >= 3 && (
-          <div className="home-span-12">
-            <BallonDorRace ranking={ranking} />
-          </div>
-        )}
-        {section === "race" && tables.length > 0 && (
+        {tables.length > 0 && (
           <div className={highlights.length ? "home-span-7" : "home-span-12"}>
             <TitleRace
               key={`${scopeKey}:${f.season}:${country || ""}:${initialTable || ""}`}
@@ -993,7 +948,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {section === "race" && highlights.length > 0 && (
+        {highlights.length > 0 && (
           <div className={tables.length ? "home-span-5" : "home-span-12"}>
             <NextMatches
               highlights={highlights}
@@ -1003,7 +958,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {section === "season" && hasFinishing && (
+        {hasFinishing && (
           <div className={seasonSpan("home-span-5")}>
             <Finishing
               leaders={leaders}
@@ -1012,7 +967,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {section === "season" && hasScorers && (
+        {hasScorers && (
           <div className={seasonSpan("home-span-4")}>
             <SeasonScorers
               leaders={leaders}
@@ -1021,7 +976,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {section === "season" && (streak || defence) && (
+        {(streak || defence) && (
           <div className={`${seasonSpan("home-span-3")} home-stack`}>
             <WinStreak
               streak={streak}
@@ -1036,21 +991,12 @@ function OverviewContent({
             />
           </div>
         )}
-        {section === "ballon" && !(raceOpen && ranking?.length >= 3) && (
-          <div className="home-span-12">
-            <BallonDorTeaser
-              progress={progressValue}
-              ranking={ranking}
-              raceOpen={raceOpen}
-            />
-          </div>
-        )}
-        {section === "players" && yourPlayers?.length > 0 && (
+        {yourPlayers?.length > 0 && (
           <div className={others.length > 0 ? "home-span-6" : "home-span-12"}>
             <YourPlayers players={yourPlayers} period={matchWeek} now={now} />
           </div>
         )}
-        {section === "players" && others.length > 0 && (
+        {others.length > 0 && (
           <div
             className={yourPlayers?.length > 0 ? "home-span-6" : "home-span-12"}
           >
@@ -1061,6 +1007,17 @@ function OverviewContent({
             />
           </div>
         )}
+        <div className="home-span-12">
+          {raceOpen && ranking?.length >= 3 ? (
+            <BallonDorRace ranking={ranking} />
+          ) : (
+            <BallonDorTeaser
+              progress={progressValue}
+              ranking={ranking}
+              raceOpen={raceOpen}
+            />
+          )}
+        </div>
       </div>
       <PageFeedback entityType="overview" fallbackPath="/" />
     </>
