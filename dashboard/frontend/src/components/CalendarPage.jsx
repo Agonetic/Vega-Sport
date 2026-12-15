@@ -58,7 +58,7 @@ import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 import { matchForecast } from "../services/cup-matches.js";
 import { clubLabel } from "./HomeCommon.jsx";
-import CalendarCentre from "./CalendarCentre.jsx";
+import CalendarCentre, { ForecastTrack } from "./CalendarCentre.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import { CompetitionPicker, EUROPE_SCOPE } from "./CompetitionPicker.jsx";
 import { ResearchLists } from "./ResearchUI.jsx";
@@ -395,6 +395,37 @@ function fixtureView(entry, now, liveData, f, t, locale, timeZone) {
   };
 }
 
+function ProbabilityBar({ view }) {
+  const { t } = useI18n();
+  const { home, away, forecast, shares } = view;
+  const labels = [
+    home.name || t("filters.venue.home"),
+    t("filters.result.draw"),
+    away.name || t("filters.venue.away"),
+  ];
+  const sides = ["home", "draw", "away"];
+  const description = sides
+    .map((side, i) => `${labels[i]} ${shares[side]}`)
+    .join(" · ");
+  return (
+    <span
+      className="calendar-probability"
+      title={description}
+      role="img"
+      aria-label={description}
+    >
+      <ForecastTrack forecast={forecast} />
+      <span>
+        {sides.map((side) => (
+          <span key={side} data-share={side}>
+            {shares[side]}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
   const { t } = useI18n();
   const {
@@ -411,7 +442,6 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
     penText,
     scores,
     shares,
-    forecast,
   } = view;
   const team = (info) => (
     <span className="calendar-team" title={info.name}>
@@ -428,12 +458,20 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
   );
   return (
     <Link
-      className={`calendar-row calendar-columns${favourite ? " is-favourite" : ""}`}
+      className={`calendar-row${favourite ? " is-favourite" : ""}`}
       data-state={rowState}
       data-fixture-id={fixture.id}
       data-live-tone={rowState === "live" ? tick?.tone || undefined : undefined}
       aria-current={selected ? "true" : undefined}
-      aria-controls="calendar-centre"
+      aria-expanded={selected}
+      aria-controls={selected ? "calendar-centre" : undefined}
+      role="button"
+      onKeyDown={(event) => {
+        if (event.key === " ") {
+          event.preventDefault();
+          if (!event.repeat) onSelect(fixture.id);
+        }
+      }}
       href={href}
       prefetch={false}
       onClick={(event) => {
@@ -458,53 +496,46 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
       </span>
       <span className="calendar-pair">
         {team(home)}
+        <span aria-hidden="true" className="calendar-vs">
+          –
+        </span>
         {team(away)}
       </span>
-      {rowState === "live" ? (
-        <strong
-          className="calendar-mid calendar-live"
-          data-state="live"
-          data-tone={tick?.tone}
-        >
-          {tick?.showDot && <i aria-hidden="true" />}
-          {scores && (
-            <span className="calendar-live-score">{scores.join(" – ")}</span>
-          )}
-          <span className="calendar-live-clock">{status}</span>
-        </strong>
-      ) : scores ? (
-        <>
-          <span>{scores[0]}</span>
-          <span className="calendar-mid" data-state={rowState} title={penText}>
-            {status}
-          </span>
-          <span>{scores[1]}</span>
-        </>
-      ) : shares ? (
-        ["home", "draw", "away"].map((side) => (
-          <span
-            key={side}
-            data-share={side}
-            className={
-              forecast[side] === Math.max(...Object.values(forecast))
-                ? "is-best"
-                : undefined
-            }
+      <span className="calendar-outcome">
+        {rowState === "live" ? (
+          <strong
+            className="calendar-mid calendar-live"
+            data-state="live"
+            data-tone={tick?.tone}
           >
-            {shares[side]}
+            {tick?.showDot && <i aria-hidden="true" />}
+            {scores && (
+              <span className="calendar-live-score">{scores.join(" – ")}</span>
+            )}
+            <span className="calendar-live-clock">{status}</span>
+          </strong>
+        ) : scores ? (
+          <span
+            className="calendar-mid calendar-scoreline"
+            data-state={rowState}
+          >
+            <strong>
+              <span data-side="home">{scores[0]}</span> –{" "}
+              <span data-side="away">{scores[1]}</span>
+            </strong>
+            <span>{status}</span>
           </span>
-        ))
-      ) : (
-        <span className="calendar-mid calendar-status" data-state={rowState}>
-          {status || "—"}
-        </span>
-      )}
-      {penText && <small className="calendar-note">{penText}</small>}
-      {rowState === "live" && shares && (
-        <small className="calendar-note">
-          {shares.home} · {shares.draw} · {shares.away}
-        </small>
-      )}
+        ) : (
+          !shares && (
+            <span className="calendar-mid" data-state={rowState}>
+              {status || "—"}
+            </span>
+          )
+        )}
+        {shares && <ProbabilityBar view={view} />}
+        {penText && <small>{penText}</small>}
+      </span>
+      <Icon className="calendar-open" name={selected ? "close" : "right"} />
       <FixtureFantasyBadges
         badges={fantasy.badgesForFixture(home.id, away.id)}
         liveData={liveData}
@@ -595,23 +626,22 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
   );
   const [picked, setPicked] = useState(null);
   const listRef = useRef(null);
-  const centreRef = useRef(null);
-  const select = (id) => {
-    setPicked(id);
-    if (window.matchMedia("(max-width: 900px)").matches) {
-      requestAnimationFrame(() => {
-        centreRef.current?.focus({ preventScroll: true });
-        centreRef.current?.scrollIntoView({ block: "start" });
-      });
-    }
-  };
-  const returnToRow = () => {
+  const close = () => {
     const row = listRef.current?.querySelector(
       '.calendar-row[aria-current="true"]',
     );
+    setPicked(null);
     row?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: "center" });
   };
+  const select = (id) => {
+    if (picked === id) return close();
+    setPicked(id);
+  };
+  // Clear a filtered-out selection so removing a filter cannot reopen it.
+  useEffect(() => {
+    if (picked && !entries.some((entry) => entry.fixture.id === picked))
+      setPicked(null);
+  }, [entries, picked]);
   const zone = new Intl.DateTimeFormat("en-GB", {
     timeZone,
     timeZoneName: "short",
@@ -632,8 +662,7 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
       ),
     ]),
   );
-  const selected =
-    views.get(picked) || views.get(groups[0]?.entries[0]?.fixture.id);
+  const selected = views.get(picked);
   let firstRow = 0;
   return (
     <>
@@ -649,7 +678,6 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
           firstRow += list.length;
           const competition = fixtureCompetition(list[0].fixture, index),
             round = sharedRound(list),
-            predicted = list.some((item) => views.get(item.fixture.id).shares),
             isFolded = foldedIds.has(id),
             rowsId = `${uid}-rows-${position}`;
           return (
@@ -675,6 +703,12 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
                   {round
                     ? t("common.matchdayShort", { day: round })
                     : localizeCountry(competition.country, lang)}
+                  {zone && (
+                    <span title={timeZone}>
+                      {round || competition.country ? " · " : ""}
+                      {zone}
+                    </span>
+                  )}
                 </span>
                 {/* Phone only: the head folds the group, its chevron opens the competition. */}
                 <button
@@ -701,21 +735,6 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
                 )}
               </header>
               <div className="calendar-rows" id={rowsId}>
-                <div className="calendar-columns calendar-labels">
-                  <span title={timeZone}>{zone}</span>
-                  <span>{t("metrics.periodShort.All")}</span>
-                  <span title={t("filters.venue.home")}>
-                    {t("calendar.homeShort")}
-                  </span>
-                  <span>
-                    {predicted
-                      ? t("filters.result.draw")
-                      : t("calendar.resultShort")}
-                  </span>
-                  <span title={t("filters.venue.away")}>
-                    {t("calendar.awayShort")}
-                  </span>
-                </div>
                 {list.map(({ fixture }, index) => (
                   <Row
                     key={fixture.id}
@@ -734,12 +753,11 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
       </section>
       {selected && (
         <CalendarCentre
-          ref={centreRef}
           view={selected}
           zone={zone}
           competition={fixtureCompetition(selected.fixture, index)}
           today={parisDay(now)}
-          onReturn={returnToRow}
+          onClose={close}
         />
       )}
     </>

@@ -1,5 +1,10 @@
 "use client";
-import React, { useMemo } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -7,6 +12,7 @@ import {
   formatLocalizedDate,
   formatShortDate,
   formatNumberCached,
+  localizeResultLetter,
 } from "../i18n/formatters.js";
 import { FEATURED_EUROPE_IDS } from "../services/competition-selector.js";
 import { WORLD_CUP_ID } from "../services/competition-artwork.js";
@@ -14,9 +20,15 @@ import { useResource } from "../services/resources.js";
 import { loadMatchNav } from "../services/match-nav.js";
 import { shiftDay } from "../services/fixtures.js";
 import { calendarForm } from "../services/calendar-form.js";
-import { clubLabel, FormDots } from "./HomeCommon.jsx";
+import {
+  matchForecastReading,
+  share,
+  useMatchForecast,
+} from "../services/forecasts.js";
+import { gridReading } from "../services/match-preview.js";
+import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
-import { Media } from "./UI.jsx";
+import { Media, Modal } from "./UI.jsx";
 
 function Badge({ team, backdrop = false }) {
   return (
@@ -26,6 +38,72 @@ function Badge({ team, backdrop = false }) {
       initials={!backdrop}
       className={backdrop ? "calendar-watermark" : "crest calendar-crest"}
     />
+  );
+}
+
+export function ForecastTrack({ forecast }) {
+  return (
+    <span aria-hidden="true" className="calendar-track">
+      {["home", "draw", "away"].map((side) => (
+        <i key={side} style={{ flex: forecast[side] }} />
+      ))}
+    </span>
+  );
+}
+
+// Only request the detailed score distribution while an upcoming match is open.
+function Model({ fixture, forecast }) {
+  const { t, locale } = useI18n();
+  const answer = useMatchForecast(fixture.id);
+  const model = matchForecastReading(
+    answer,
+    fixture.home_team?.name,
+    fixture.away_team?.name,
+  )?.forecast;
+  // Do not mix a new model publication with the schedule's earlier probabilities.
+  if (
+    !model ||
+    !["home", "draw", "away"].every(
+      (k) =>
+        Number.isFinite(model[k]) && Math.abs(model[k] - forecast[k]) < 0.001,
+    )
+  )
+    return null;
+  const grid = gridReading(model.grid);
+  if (
+    !grid ||
+    !Array.isArray(model.score) ||
+    model.score.length !== 2 ||
+    !model.score.every(Number.isInteger) ||
+    !Number.isFinite(grid.both) ||
+    ![model.homeGoals, model.awayGoals].every(Number.isFinite)
+  )
+    return null;
+  // The final grid row/column contains the entire tail, not one exact score.
+  const exact = model.score.every((n) => n >= 0 && n < grid.last)
+    ? model.grid[model.score[0]][model.score[1]]
+    : null;
+  return (
+    <div className="calendar-model">
+      <div>
+        {t("calendar.expectedGoals")}
+        <strong>
+          {formatNumberCached(model.homeGoals, locale, 2)} –{" "}
+          {formatNumberCached(model.awayGoals, locale, 2)}
+        </strong>
+      </div>
+      <div>
+        {t("calendar.likelyScore")}
+        <strong>
+          {model.score.join(" – ")}{" "}
+          {Number.isFinite(exact) && <small>{share(exact)}</small>}
+        </strong>
+      </div>
+      <div>
+        {t("calendar.bothScore")}
+        <strong>{share(grid.both)}</strong>
+      </div>
+    </div>
   );
 }
 
@@ -44,11 +122,7 @@ function Chances({ shares, forecast }) {
           <strong data-share={side}>{shares[side]}</strong>
         </div>
       ))}
-      <span aria-hidden="true">
-        {Object.keys(labels).map((side) => (
-          <i key={side} style={{ flex: forecast[side] }} />
-        ))}
-      </span>
+      <ForecastTrack forecast={forecast} />
     </div>
   );
 }
@@ -81,7 +155,39 @@ function Metrics({ rows }) {
   );
 }
 
-function Form({ fixture, competition, today, day, teams }) {
+function Recent({ row, team, byId, selected, onPick }) {
+  const { lang, t, locale } = useI18n();
+  const words = {
+    W: t("common.win"),
+    D: t("common.draw"),
+    L: t("common.loss"),
+  };
+  return (
+    <span className="calendar-recent">
+      {row.recent.map((id, i) => {
+        const result = row.form[i],
+          match = byId.get(id);
+        const label = `${formatShortDate(match.timeUtc || match.date, locale)} · ${match.home.name} ${match.home.score} – ${match.away.score} ${match.away.name} · ${words[result]}`;
+        const picked = selected?.id === id && selected.team === team;
+        return (
+          <button
+            type="button"
+            className={`calendar-form-${result}`}
+            key={id}
+            title={label}
+            aria-label={label}
+            aria-pressed={picked}
+            onClick={() => onPick(picked ? null : { id, team })}
+          >
+            {localizeResultLetter({ W: "V", D: "N", L: "D" }[result], lang)}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+function Form({ fixture, competition, today, day, teams, finished }) {
   const f = useFootball();
   const { t, locale } = useI18n();
   const league = competition.id,
@@ -97,6 +203,14 @@ function Form({ fixture, competition, today, day, teams }) {
     () => calendarForm(matches || [], fixture, through),
     [matches, fixture, through],
   );
+  const byId = useMemo(
+    () => new Map(matches?.map((match) => [match.id, match])),
+    [matches],
+  );
+  const [picked, setPicked] = useState(null);
+  const previous = byId.get(picked?.id);
+  const match = finished && byId.get(fixture.id);
+  const xg = [match?.home?.xg, match?.away?.xg];
   const info = f.allCompetitions?.find((item) => item.id === league);
   // A cup history includes qualifiers and knockout ties, not just group games.
   const cup =
@@ -109,6 +223,21 @@ function Form({ fixture, competition, today, day, teams }) {
   if (!league || !season) return null;
   return (
     <section className="calendar-form">
+      {match?.status === "finished" && xg.every(Number.isFinite) && (
+        <div className="calendar-final-xg">
+          <div>
+            <strong>{formatNumberCached(xg[0], locale, 2)}</strong>
+            <span>{t("home.teamXg")}</span>
+            <strong>{formatNumberCached(xg[1], locale, 2)}</strong>
+          </div>
+          {xg[0] + xg[1] > 0 && (
+            <span className="calendar-track" aria-hidden="true">
+              <i style={{ flex: xg[0] }} />
+              <i style={{ flex: xg[1] }} />
+            </span>
+          )}
+        </div>
+      )}
       <header>
         <h3 className="calendar-cap">
           {cup ? t("common.form") : t("calendar.leagueForm")}
@@ -161,12 +290,34 @@ function Form({ fixture, competition, today, day, teams }) {
                   <td>{row.played}</td>
                   {!cup && <td>{row.points}</td>}
                   <td>
-                    {row.played ? <FormDots form={row.form} letters /> : "—"}
+                    {row.played ? (
+                      <Recent
+                        row={row}
+                        team={i}
+                        byId={byId}
+                        selected={picked}
+                        onPick={setPicked}
+                      />
+                    ) : (
+                      "—"
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {previous && (
+            <div className="calendar-history" role="status">
+              <time>
+                {formatLocalizedDate(previous.timeUtc || previous.date, locale)}
+              </time>
+              <span>{clubLabel(previous.home.name)}</span>
+              <strong>
+                {previous.home.score} – {previous.away.score}
+              </strong>
+              <span>{clubLabel(previous.away.name)}</span>
+            </div>
+          )}
           <Metrics rows={rows} />
         </>
       )}
@@ -174,13 +325,18 @@ function Form({ fixture, competition, today, day, teams }) {
   );
 }
 
+const compactQuery = "(max-width: 900px)";
+function listenForResize(update) {
+  const media = window.matchMedia(compactQuery);
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
 export default function CalendarCentre({
-  ref,
   view,
   zone,
   competition,
   today,
-  onReturn,
+  onClose,
 }) {
   const { t, locale } = useI18n();
   const {
@@ -197,6 +353,25 @@ export default function CalendarCentre({
     rowState,
     status,
   } = view;
+  const narrow = useSyncExternalStore(
+    listenForResize,
+    () => window.matchMedia(compactQuery).matches,
+    () => false,
+  );
+  useEffect(() => {
+    if (narrow) return;
+    const escape = (event) => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog:modal") &&
+        !event.target.closest("input,textarea,[contenteditable=true]")
+      )
+        onClose();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [narrow, onClose]);
   const teams = [home, away];
   const round = fixture.round_name;
   const team = (info) => (
@@ -206,31 +381,18 @@ export default function CalendarCentre({
       <Badge team={info} />
     </div>
   );
-  return (
-    <aside
-      ref={ref}
-      id="calendar-centre"
-      tabIndex={-1}
-      data-match={fixture.id}
-      className="calendar-centre"
-      aria-label={t("calendar.matchCentre")}
-    >
-      <header>
-        <h2 className="calendar-cap">{t("calendar.matchCentre")}</h2>
-        <span>
-          {/^\d+$/.test(round)
-            ? t("common.matchdayShort", { day: round })
-            : round || fixture.season}
-        </span>
-        <button
-          type="button"
-          className="calendar-pill calendar-return"
-          onClick={onReturn}
-          aria-label={t("calendar.backToFixtures")}
-        >
-          <Icon name="back" />
-        </button>
-      </header>
+  const heading = (
+    <>
+      <h2 className="calendar-cap">{t("calendar.matchCentre")}</h2>
+      <span>
+        {/^\d+$/.test(round)
+          ? t("common.matchdayShort", { day: round })
+          : round || fixture.season}
+      </span>
+    </>
+  );
+  const content = (
+    <>
       <div className="calendar-banner" aria-live="polite" aria-atomic="true">
         <b>{competition.name}</b>
         <div className="calendar-versus">
@@ -248,23 +410,66 @@ export default function CalendarCentre({
         </span>
       </div>
       {shares && <Chances shares={shares} forecast={forecast} />}
+      {rowState === "upcoming" && shares && (
+        <Model fixture={fixture} forecast={forecast} />
+      )}
       <Form
+        key={fixture.id}
+        finished={rowState === "over"}
         fixture={fixture}
         teams={teams}
         day={day}
         today={today}
         competition={competition}
       />
-      <Link
-        prefetch={false}
-        href={href}
-        className="calendar-pill is-filled calendar-analysis"
-      >
-        {rowState === "upcoming"
-          ? t("calendar.preMatch")
-          : t("home.fullMatchAnalysis")}
-        <Icon name="arrow" />
-      </Link>
+    </>
+  );
+  const action = (
+    <Link
+      prefetch={false}
+      href={href}
+      className="calendar-pill is-filled calendar-analysis"
+    >
+      {rowState === "upcoming"
+        ? t("calendar.preMatch")
+        : t("home.fullMatchAnalysis")}
+      <Icon name="arrow" />
+    </Link>
+  );
+  return (
+    <aside
+      id="calendar-centre"
+      data-match={fixture.id}
+      className="calendar-centre"
+      aria-label={t("calendar.matchCentre")}
+    >
+      {narrow ? (
+        <Modal
+          className="calendar-sheet"
+          title={t("calendar.matchCentre")}
+          header={heading}
+          onClose={onClose}
+          footer={action}
+        >
+          {content}
+        </Modal>
+      ) : (
+        <>
+          <header>
+            {heading}
+            <button
+              type="button"
+              className="calendar-pill calendar-close"
+              onClick={onClose}
+              aria-label={t("ui.close")}
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+          {content}
+          {action}
+        </>
+      )}
       <style href="vega-calendar-centre" precedence="calendar">
         {styles}
       </style>
@@ -282,7 +487,29 @@ const styles = /* css */ `
   color:var(--muted); font-size:11.5px;
 }
 .calendar-centre header > span{margin-left:auto}
-.calendar-page .calendar-return {display:none}
+.calendar-centre {max-height:calc(100dvh - 82px);overflow:auto;scrollbar-width:thin}
+.calendar-centre>header{position:sticky;top:0;z-index:1;background:var(--bg)}
+.calendar-centre .calendar-close {width:29px;height:29px}
+.calendar-centre .calendar-sheet {width:min(490px,100%); max-width:none; margin:auto auto 0; max-height:93dvh; border:none; border-radius:17px 17px 0 0;background:var(--bg);color:var(--ink-strong);font-size:12px}
+.calendar-sheet .modal-header {position:sticky;top:0;z-index:1;display:flex;align-items:center;padding:9px 14px;gap:12px;background:var(--bg);color:var(--muted);font-size:11px;border:0}
+.calendar-sheet .modal-header .calendar-cap {font-size:15px}
+.calendar-sheet .modal-close {position:static;display:grid;place-items:center;flex:none;width:32px;height:32px;color:var(--ink-strong);background:var(--pill-quiet);border:0;border-radius:50%;cursor:pointer}
+.calendar-sheet .modal-body{padding:0 14px}
+.calendar-sheet .modal-footer{position:sticky;bottom:0;padding:6px 14px calc(13px + env(safe-area-inset-bottom));background:var(--bg);border:none}
+.calendar-centre .calendar-model {display:flex;justify-content:space-between;align-items:start;gap:8px; padding:7px 0 13px;border-bottom:1px solid var(--border);font-size:11px;line-height:1.35;color:var(--muted)}
+.calendar-model>div:last-child {text-align:right}
+.calendar-model strong {display:block;white-space:nowrap;margin-top:4px;font-size:13px;font-weight:550;color:var(--ink-strong)}
+.calendar-model small {font-size:11px;font-weight:450;color:var(--muted);margin-left:3px}
+.calendar-final-xg {padding:8px 0 14px;border-bottom:1px solid var(--border)}
+.calendar-final-xg>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;color:var(--muted)}
+.calendar-final-xg strong{font-size:19px;color:var(--cal-blue)}
+.calendar-final-xg strong:last-child{color:var(--cal-gold)}
+.calendar-history {display:flex;gap:8px;align-items:center;justify-content:center; padding:9px 7px; margin:4px 0; background:var(--pill-track);font-size:12px;line-height:1.3}
+.calendar-history time{font-size:11px;color:var(--muted);margin-right:auto;white-space:nowrap}
+.calendar-history strong{white-space:nowrap}
+.calendar-history span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.calendar-recent button{padding:0; font:inherit; border:0;cursor:pointer}
+.calendar-recent button:is([aria-pressed=true],:focus-visible,:hover) {outline:1px solid currentColor;outline-offset:1px}
 .calendar-banner {
   position:relative; isolation:isolate; display:grid; justify-items:center; align-content:center; text-align:center;
   gap:7px; min-height:132px; padding:14px; overflow:hidden; border-radius:12px;
@@ -309,10 +536,9 @@ const styles = /* css */ `
 }
 .calendar-chances > div+div {border-left:1px solid var(--border); padding-left:14px}
 .calendar-chances strong {display:block; font-size:22px; line-height:1.18; letter-spacing:-.04em; font-weight:560; margin-top:5px; color:var(--ink-strong)}
-.calendar-chances > span {display:flex; gap:2px; grid-column:1/-1; height:5px}
-.calendar-chances i {background:var(--muted)}
-.calendar-chances i:first-child,.calendar-metrics i:first-of-type b {background:var(--cal-blue)}
-.calendar-chances i:last-child,.calendar-metrics i:last-of-type b {background:var(--cal-gold)}
+.calendar-chances > span {grid-column:1/-1}
+.calendar-metrics i:first-of-type b {background:var(--cal-blue)}
+.calendar-metrics i:last-of-type b {background:var(--cal-gold)}
 .calendar-form {margin-top:7px}
 .calendar-form table {width:100%; table-layout:fixed; border-collapse:collapse; text-align:right; font-size:12px; color:var(--ink-strong)}
 .calendar-form th,.calendar-form td {height:39px; padding:0 6px; border-block:1px solid var(--border); text-align:right; font-weight:460}
@@ -320,13 +546,13 @@ const styles = /* css */ `
 .calendar-form tr>*:last-child {width:34%}
 .calendar-form thead th {font-size:11px; color:var(--muted); background:var(--pill-track); height:30px}
 .calendar-form tbody tr:last-child>* {border-bottom:none}
-.calendar-form .home-form {display:flex; gap:4px; justify-content:flex-end}
-.calendar-form .home-form i {
+.calendar-form .calendar-recent {display:flex; gap:4px; justify-content:flex-end}
+.calendar-form .calendar-recent button {
   display:grid;place-items:center; height:19px; width:19px; font-size:10.5px; font-style:normal;
   border-radius:50%; background:light-dark(#dce2eb,#272d36); color:light-dark(#33465c,#ced3dc);
 }
-.calendar-form i.home-form-W {background:light-dark(#d7efe5,#17352c);color:light-dark(#096146,#80dfb6)}
-.calendar-form i.home-form-L {background:light-dark(#f8dede,#432626);color:light-dark(#932828,#f3a5a5)}
+.calendar-form button.calendar-form-W {background:light-dark(#d7efe5,#17352c);color:light-dark(#096146,#80dfb6)}
+.calendar-form button.calendar-form-L {background:light-dark(#f8dede,#432626);color:light-dark(#932828,#f3a5a5)}
 .calendar-form .skeleton-line{display:block;width:100%;height:174px}
 .calendar-form p {margin:8px 0;color:var(--muted);font-size:12px}
 .calendar-metrics {display:grid; margin:9px 0 15px}
@@ -339,14 +565,21 @@ const styles = /* css */ `
 .calendar-metrics i,.calendar-metrics b {display:block; height:4px; border-radius:4px; background:var(--border)}
 .calendar-metrics i:first-of-type b {margin-left:auto}
 .calendar-centre .calendar-analysis {width:100%;min-height:36px;font-weight:600;margin-top:3px}
-@media(min-width:901px) and (max-height:680px){.calendar-centre{top:12px}}
 @media(max-width:900px){
-  .calendar-centre{position:static;grid-column:1;grid-row:auto;margin-top:25px}
-  .calendar-page .calendar-return {display:inline-flex}
+  .calendar-centre{position:static;grid-column:1;grid-row:auto;border:0}
+  .calendar-model{font-size:10px}
+  .calendar-model strong{font-size:12px}
+  .calendar-sheet .calendar-form .calendar-recent button {width:clamp(16px,5.1vw,22px);height:auto;aspect-ratio:1;flex:none}
+  .calendar-sheet .calendar-form tr>*:last-child {width:37%}
+  .calendar-sheet .calendar-form tr>*:first-child {width:39%}
+  .calendar-sheet .calendar-form tr>* {padding-inline:3px}
+  .calendar-sheet .calendar-form .calendar-recent{gap:2px}
+  .calendar-sheet .calendar-form .calendar-recent button::before{content:"";position:absolute;inset:-6px -1px}
+  .calendar-sheet .calendar-form .calendar-recent button{position:relative}
 }
 @media(max-width:1090px){
-  .calendar-form .home-form {gap:2px}
-  .calendar-form .home-form i {width:16px;height:16px;font-size:10px}
+  .calendar-form .calendar-recent {gap:2px}
+  .calendar-form .calendar-recent button {width:16px;height:16px;font-size:10px}
   .calendar-versus{gap:7px}
   .calendar-banner{min-height:109px;gap:6px;padding:12px 8px;font-size:10.5px}
   .calendar-banner>b{font-size:9px}
@@ -361,7 +594,7 @@ const styles = /* css */ `
 }
 @media(max-width:360px){
   .calendar-form th,.calendar-form td{padding:0 3px}
-  .calendar-form .home-form i{width:14px;height:14px;font-size:9px}
+  .calendar-form .calendar-recent button{font-size:9px}
   .calendar-form tr>*:first-child{width:38%}
   .calendar-form tr>*:last-child{width:36%}
 }

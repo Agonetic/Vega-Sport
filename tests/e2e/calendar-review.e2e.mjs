@@ -94,7 +94,29 @@ try {
     await rows.nth(1).waitFor();
     await deny.click();
     await deny.waitFor({ state: "hidden" });
-    const initial = await ensureCentre();
+    const closed = async () => {
+      await centre.waitFor({ state: "detached" });
+      assert.equal(await selected.count(), 0);
+    };
+    const closeButton = centre.locator(".calendar-close,.modal-close");
+    const openFirst = async () => {
+      await rows.first().click();
+      return ensureCentre();
+    };
+    await closed();
+    assert.equal(await p.locator(".calendar-labels").count(), 0);
+    const colors = await rows
+      .first()
+      .locator(".calendar-track i")
+      .evaluateAll((items) =>
+        items.map((el) => getComputedStyle(el).backgroundColor),
+      );
+    assert.equal(new Set(colors).size, 3);
+    await p.locator(".calendar-row .calendar-crest img").first().waitFor();
+    await p.waitForTimeout(360);
+    await snap("schedule", true);
+    await snap("top");
+    const initial = await openFirst();
     const pct = await selected.locator("[data-share]").allTextContents();
     assert.equal(pct.length, 3);
     assert.deepEqual(
@@ -105,26 +127,55 @@ try {
     await p.waitForTimeout(380);
     assert.equal(await p.locator("html").getAttribute("lang"), lang);
     assert.equal(await p.locator("html").getAttribute("data-theme"), theme);
-    await snap("schedule", true);
-    await snap("top");
+    await centre.locator(".calendar-model").waitFor();
+    assert.equal(await centre.locator(".calendar-model strong").count(), 3);
+    assert.equal(
+      await centre.locator("dialog:modal").count(),
+      width <= 900 ? 1 : 0,
+    );
+    if (width <= 900) {
+      const cross = await closeButton.boundingBox();
+      const hero = await centre.locator(".calendar-banner").boundingBox();
+      assert(cross.y + cross.height <= hero.y);
+    }
+    await snap("centre");
+    const last = centre.locator(".calendar-recent button").last();
+    await last.click();
+    assert.equal(await last.getAttribute("aria-pressed"), "true");
+    const previous = centre.locator(".calendar-history");
+    await previous.waitFor();
+    assert((await previous.innerText()).includes("–"));
+    await snap("form");
+    await last.click();
+    await previous.waitFor({ state: "hidden" });
+    await closeButton.click();
+    await closed();
+    assert(await rows.first().evaluate((e) => e === document.activeElement));
+    await rows.first().press("Enter");
+    await ensureCentre();
+    await p.keyboard.press("Escape");
+    await closed();
+    if (width > 900) {
+      await openFirst();
+      await rows.first().click();
+      await closed();
+      await openFirst();
+    }
     await rows.nth(1).click();
     assert.notEqual(await ensureCentre(), initial);
-    await snap("centre");
+    await closeButton.click();
+    await closed();
     if (width === 1440 || width === 390) {
-      const match = await selected.getAttribute("data-fixture-id");
+      const match = await openFirst();
       await centre.locator(".calendar-analysis").click();
       await p.waitForURL((target) => target.searchParams.get("id") === match);
       await p.goBack();
-      await ensureCentre();
+      await rows.first().waitFor();
       assert.equal(
         new URL(p.url()).searchParams.get("day"),
         new URL(url).searchParams.get("day"),
       );
-      if (phone) await rows.nth(1).click();
-    }
-    if (width <= 900) {
-      await centre.locator(".calendar-return").waitFor();
-      await centre.locator(".calendar-return").click();
+      if (await centre.count()) await closeButton.click();
     }
     if (phone) {
       const fold = p.locator(".calendar-group-fold").first();
@@ -140,22 +191,26 @@ try {
     filtered.searchParams.set("league", id);
     await p.goto(filtered.href, { waitUntil: "domcontentloaded" });
     await p.locator(`.calendar-group[data-league="${id}"]`).waitFor();
-    await ensureCentre();
+    await openFirst();
     assert.equal(await p.locator(".calendar-group").count(), 1);
     const result = new URL(url);
     result.searchParams.set("day", resultDay);
     await p.goto(result.href, { waitUntil: "domcontentloaded" });
-    await ensureCentre();
+    await openFirst();
     assert.equal(await selected.getAttribute("data-state"), "over");
     assert.equal(await centre.locator("[data-share]").count(), 0);
     assert.equal(await selected.locator("[data-share]").count(), 0);
-    await snap("results", true);
+    assert.equal(await centre.locator(".calendar-model").count(), 0);
+    await centre.locator(".calendar-final-xg").waitFor();
+    await snap("results");
+    await closeButton.click();
+    await closed();
     await p.locator(".calendar-saved").click();
     await p.locator(".calendar-saved-list").waitFor();
     await p.locator(".calendar-saved").click();
-    await ensureCentre();
+    await rows.first().waitFor();
     await p.goto(url, { waitUntil: "domcontentloaded" });
-    await ensureCentre();
+    await rows.first().waitFor();
     const settings = p.locator(".consent-settings-link:visible").first();
     await settings.scrollIntoViewIfNeeded();
     await snap("settings");
@@ -177,7 +232,7 @@ try {
       );
       await snap("login");
       await p.locator(".signin-close").click();
-      await ensureCentre();
+      await rows.first().waitFor();
       assert.equal(p.url(), from.href);
     }
     // Cup totals can include qualifying ties. Those are not league points.
@@ -186,7 +241,7 @@ try {
       cup.searchParams.set("day", process.env.CUP_DAY);
       cup.searchParams.set("league", process.env.CUP_LEAGUE);
       await p.goto(cup.href, { waitUntil: "domcontentloaded" });
-      await ensureCentre();
+      await openFirst();
       assert.equal(await centre.locator(".calendar-form thead th").count(), 3);
     }
     // On a fixture-free day check the landing page and the explicit empty day separately.
