@@ -13,6 +13,7 @@ import { useMatchForecast } from "../services/forecasts.js";
 import { useMatchPreviewInsights } from "../services/match-preview-insights.js";
 import { useResourceState } from "../services/resources.js";
 import {
+  PLACE_HOLD_MS,
   anyPending,
   forecastKey,
   useHoldWindow,
@@ -34,9 +35,10 @@ function usePreviewReads(match) {
   };
 }
 
-/** The strip's tiles come from the forecast and the clubs' season. */
+/** The strip's tiles come from the forecast and the clubs' season. Its place stays while they are out. */
 export function HeldPreviewStrip({ match }) {
-  const { forecast, context, open } = usePreviewReads(match);
+  const { forecast, context } = usePreviewReads(match);
+  const open = useHoldWindow(match.id, PLACE_HOLD_MS);
   return open && anyPending(forecast, context) ? (
     <PreviewStripPlaceholder />
   ) : (

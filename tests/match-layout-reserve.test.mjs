@@ -1,7 +1,9 @@
 // The match page holds the place of the blocks that arrive after its first paint, so that they no longer push
 // what is already drawn (layout shift measured at 0.54 to 0.69 on a phone, WORKLOG 15 December 2026): the
 // finished match's leaders, the upcoming match's strip and preview, and what a late « minute par minute » card
-// would push. A place is held only for a block the page has reason to expect, and never for long.
+// would push. A place is held only for a block the page has reason to expect. A wait (the preview, what follows
+// the card) ends after 4 s, and the page goes on as before; a held place stays while its reads are out: closed by
+// a timer it moved the page once, and the block arriving moved it again (1.14 measured with a 5 s API).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -15,6 +17,12 @@ const reserve = await src("services/match-reserve.js");
 const PENDING = { loading: true };
 const SETTLED = { loading: false, value: {} };
 const FAILED = { loading: false, error: "Données indisponibles (HTTP 503)" };
+
+// The hold's clock as the components read it: `elapsed` ms after the mount, against the limit each one asks for.
+// `open` alone: the mount itself (true), or past every limit (false).
+const clock = (state) => (key, ms = reserve.HOLD_MS) =>
+  (state.elapsed ?? (state.open === false ? Infinity : 0)) < ms;
+const PAST_THE_WAIT = reserve.HOLD_MS + 1000;
 
 test("the held reads carry the names their own hooks give them", async () => {
   const forecasts = await read("services/forecasts.js");
@@ -65,7 +73,7 @@ async function leadersSlot(state) {
     "../hooks/useMatchPlayerStats.js": { __esModule: true, default: () => state.players },
     "../services/match-grades.js": { useMatchGrades: () => new Map() },
     "../services/resources.js": { useResourceState: () => state.grades },
-    "../services/match-reserve.js": { ...reserve, useHoldWindow: () => state.open },
+    "../services/match-reserve.js": { ...reserve, useHoldWindow: clock(state) },
   });
   return (match) => renderToStaticMarkup(e(mod.default, { match }));
 }
@@ -125,7 +133,7 @@ async function heldPreview(state) {
       useMatchPreviewInsights: () => (asked.push("insights"), state.insights ?? SETTLED),
     },
     "../services/resources.js": { useResourceState: () => state.forecast },
-    "../services/match-reserve.js": { ...reserve, useHoldWindow: () => state.open },
+    "../services/match-reserve.js": { ...reserve, useHoldWindow: clock(state) },
   });
   const match = { id: "m_2MOmPS", leagueId: "l_7Hx0Jr", season: "2026-2027" };
   const preview = renderToStaticMarkup(e(mod.default, { match }));
@@ -198,7 +206,7 @@ async function kpis(state) {
     },
     "../services/glossary.js": { explain: () => "" },
     "../services/format.js": { number: String },
-    "../services/match-reserve.js": { ...reserve, useHoldWindow: () => state.open },
+    "../services/match-reserve.js": { ...reserve, useHoldWindow: clock(state) },
   });
   return renderToStaticMarkup(e(mod.default, { match: { id: "m_4dn4R5", home: {}, away: {} } }));
 }
@@ -221,6 +229,27 @@ test("the finished match's figures hold their fifth tile's place while the event
     assert.equal(four.match(/data-tile=""/g)?.length, 4);
     assert.doesNotMatch(four, /data-reserved/);
   }
+});
+
+test("a held place outlasts the wait's limit while its reads are still out", async () => {
+  // Closing a place on a timer moves the page, and the block that then arrives moves it again.
+  assert.equal(reserve.HOLD_MS, 4000);
+  assert.ok(reserve.PLACE_HOLD_MS >= 5 * reserve.HOLD_MS);
+  const late = { elapsed: PAST_THE_WAIT };
+  assert.match((await leadersSlot({ players: PENDING, grades: PENDING, ...late }))(FULL), /data-reserved/);
+  const upcoming = await heldPreview({ forecast: PENDING, context: PENDING, insights: PENDING, ...late });
+  assert.match(upcoming.strip, /data-reserved/);
+  // The preview's wait is over: it is drawn with what it has, as before.
+  assert.match(upcoming.preview, /data-preview/);
+  const stats = { loading: false, data: null };
+  assert.match(await kpis({ stats, events: { loading: true, data: null }, ...late }), /data-reserved/);
+  // The reads in, the places close at once, whatever the clock says.
+  assert.doesNotMatch((await leadersSlot({ players: SETTLED, grades: SETTLED, ...late }))(FULL), /data-reserved/);
+  // A read that never ends: the place does not stay for ever.
+  const never = { elapsed: reserve.PLACE_HOLD_MS + 1 };
+  assert.doesNotMatch((await leadersSlot({ players: PENDING, grades: PENDING, ...never }))(FULL), /data-reserved/);
+  assert.doesNotMatch((await heldPreview({ forecast: PENDING, context: PENDING, ...never })).strip, /data-reserved/);
+  assert.doesNotMatch(await kpis({ stats, events: { loading: true, data: null }, ...never }), /data-reserved/);
 });
 
 test("what both the page and the on-demand preview load brings no component and no CSS module", async () => {
