@@ -557,6 +557,9 @@ class Runtime(RuntimeFixture):
                 self.assertEqual(sum(row["arms"][system]["eligible"] for row in entries),counts["eligible"])
                 self.assertEqual(sum(row["paired"] for row in entries),counts["paired_common_cases"])
                 for row in entries:
+                    # Re-issued UUIDs must still identify the real fixture across trials.
+                    self.assertEqual(row["season_id"], 2026)
+                    self.assertIs(type(row["match_id"]), int)
                     self.assertTrue(row["competition"])
                     arm=row["arms"][system]
                     if arm["issue_id"]:

@@ -120,7 +120,7 @@ EVALUATION_PAGE_SQL = """
         WHERE e.opportunity_id=ANY(ARRAY(SELECT opportunity_id FROM page))
           AND e.recorded_at<=%(as_of)s AND e.event_type NOT IN ('registered','late_confirmed_xi_received')
     )
-    SELECT p.opportunity_id,p.target_issue_at,p.scheduled_kickoff_at,s.system_id,
+    SELECT p.opportunity_id,p.season_id,p.match_id,p.target_issue_at,p.scheduled_kickoff_at,s.system_id,
            p.competition_id,p.window_open_at,i.record_sha256,i.issued_at,i.release_id,
            m.outcome_id,m.status,m.home_goals_90,m.away_goals_90,m.regulation_complete,
            ev.event_type,ev.reason_code,i.issue_id,i.fallback_code,i.fallback_model_id,

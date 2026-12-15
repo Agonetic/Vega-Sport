@@ -161,7 +161,8 @@ def _inventory(pair):
                        observed_at=stamp(row["latest_observation_at"]),
                        record_sha256=bytes(row["record_sha256"]).hex(), grid_sha256=bytes(row["grid_sha256"]).hex())
         arms[row["system_id"]] = arm
-    return dict(opportunity_id=str(first["opportunity_id"]), competition=str(first["competition_id"]),
+    return dict(opportunity_id=str(first["opportunity_id"]), season_id=first["season_id"],
+                match_id=first["match_id"], competition=str(first["competition_id"]),
                 opened=stamp(first["window_open_at"]), deadline=stamp(first["target_issue_at"]),
                 kickoff=stamp(first["scheduled_kickoff_at"]), paired=all("paired_1x2" in row for row in pair), arms=arms)
 
