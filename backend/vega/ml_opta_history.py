@@ -34,7 +34,7 @@ def coefficients(config, day):
     return weights
 
 
-def _shot(event, qualifiers, weights):
+def design_row(event, qualifiers):
     x, y = event["x"], event["y"]
     valid = x is not None and y is not None
     if valid:
@@ -44,7 +44,7 @@ def _shot(event, qualifiers, weights):
     dist = round(math.hypot(dx, dy), 3)
     angle = round(abs(math.atan2(3.66 - dy, dx) - math.atan2(-3.66 - dy, dx)), 4)
     q = qualifiers
-    design = [
+    return [
         1.0,
         dist / 30,
         math.log1p(dist),
@@ -58,6 +58,10 @@ def _shot(event, qualifiers, weights):
         bool(q & _HISTORICAL_ASSIST),
         valid,
     ]
+
+
+def _shot(event, qualifiers, weights):
+    design = design_row(event, qualifiers)
     logit = sum(a * b for a, b in zip(weights, design, strict=True))
     return max(0.003, min(0.96, 1 / (1 + math.exp(-max(-12.0, min(12.0, logit))))))
 
@@ -147,7 +151,13 @@ def completed(match, available, squads, actions, config):
         if not groups or change[0] - groups[-1][0] > 0.08:
             groups.append((change[0], []))
         groups[-1][1].append(change)
+    withdrawn = {"h": set(), "a": set()}
     for at, group in groups:
+        # A player can be sent off after leaving the pitch. That card
+        # changes neither active players nor the boundaries of a stint.
+        group = [c for c in group if not (c[4] == 17 and c[3] in withdrawn[c[2]])]
+        if not group:
+            continue
         finish(at)
         for _, enters, side, player, kind in sorted(group, key=lambda c: c[1]):
             if enters:
@@ -157,6 +167,8 @@ def completed(match, available, squads, actions, config):
                 bench[side].remove(player)
             else:
                 active[side].remove(player)
+                if kind == 18:
+                    withdrawn[side].add(player)
     finish(end)
     for t, side, goal, mark, penalty in shots:
         i = next((i for i, st in enumerate(stints) if t <= st["t1"] + 0.0001), len(stints) - 1)
