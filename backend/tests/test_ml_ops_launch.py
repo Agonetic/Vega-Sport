@@ -53,6 +53,9 @@ from vega import forecast, ml_exporter as export, ml_matchnet_inputs as schema, 
 class Launch(RuntimeFixture):
     def setUp(self):
         super().setUp()
+        # The independent verifier serializes timestamptz through to_jsonb.
+        # Match the canonical receipt timezone even on local non-UTC clusters.
+        self.db.execute("SET TIME ZONE 'UTC'")
         self.s3 = S3()
         self.kw["archive"] = self.archive = ml_archive.S3ReceiptArchive(
             BUCKET, secret=self.secret, key_id="cef", client=self.s3
