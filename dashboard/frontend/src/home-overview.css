@@ -528,12 +528,6 @@ html[data-theme="light"]
     margin-left: auto;
   }
 }
-@media (max-width: 640px) {
-  .home-page .ticker-controls {
-    display: none;
-  }
-}
-
 /* The selected event sits between both charts and the match figures. */
 .home-page .home-motw-content {
   align-items: start;
@@ -2144,6 +2138,10 @@ dialog.modal.home-shot-log[open] {
   }
 }
 @media (max-width: 640px) {
+  /* The condensed, decorative page label would overlap the two actions. */
+  .topbar:has(.home-following) .topbar-title {
+    display: none;
+  }
   .topbar .topbar-page-actions > button.home-following {
     display: inline-flex;
     align-items: center;
@@ -2178,12 +2176,46 @@ dialog.modal.home-shot-log[open] {
       margin: 0;
       font-size: 11px;
     }
+    .home-toolbar:has(~ .ticker-controls) .home-toolbar-filters {
+      width: calc(100% - 78px);
+      margin-right: auto;
+      flex: none;
+    }
+    .home-toolbar:has(~ .ticker-controls) .home-section-head {
+      flex-basis: 100%;
+    }
+    .home-settings-segment {
+      min-width: 0;
+      font-size: 12px;
+      padding: 0 6px;
+      gap: 4px;
+      flex: 0 1 43%;
+    }
+    .home-settings-segment:last-child {
+      flex: 1;
+    }
+    .home-settings-segment span {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ticker-controls {
+      display: flex;
+      width: 72px;
+      margin: -40px 0 11px auto;
+      gap: 6px;
+    }
+    .home-ticker-day {
+      width: 20px;
+    }
     .home-ticker {
       margin-bottom: 13px;
     }
     .home-tick {
       padding: 7px 9px;
-      width: calc((100% - 12px) / 2);
+      /* Two complete games beside the matchday label. */
+      width: calc((100% - 38px) / 2);
     }
     .home-tick .home-tick-team {
       font-size: 12px;
@@ -2383,7 +2415,41 @@ dialog.modal.home-shot-log[open] {
 @media (max-width: 359px) {
   :root main.workspace.home-page {
     .home-tick {
-      min-width: 159px;
+      padding-inline: 5px;
+    }
+    .home-tick .home-tick-team,
+    .home-tick-club {
+      font-size: 11px;
+      gap: 3px;
+    }
+    .home-tick .home-tick-team .crest {
+      width: 14px;
+      height: 14px;
+    }
+    .home-tick-team b {
+      margin-left: 0;
+      font-size: 13px;
+    }
+    .home-tick-xg,
+    .home-tick-prob {
+      font-size: 9px;
+    }
+    .home-tick-top {
+      gap: 3px;
+      font-size: 9px;
+    }
+    .home-toolbar:has(~ .ticker-controls) .home-toolbar-filters {
+      width: calc(100% - 68px);
+    }
+    .ticker-controls {
+      width: 64px;
+      gap: 4px;
+    }
+    .home-settings-segment {
+      font-size: 11px;
+      gap: 2px;
+      padding-inline: 2px;
+      flex-basis: 38%;
     }
     .home-score-value {
       font-size: 32px;

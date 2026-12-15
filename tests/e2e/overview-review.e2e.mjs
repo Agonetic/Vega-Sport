@@ -201,6 +201,21 @@ try {
         );
       }
       const header = p.locator(".home-following");
+      if (mobile) {
+        const title = p.locator(".topbar-title");
+        if (
+          (await title.isVisible()) &&
+          (await title.evaluate((el) => Number(getComputedStyle(el).opacity))) >
+            0
+        ) {
+          const box = await title.boundingBox();
+          const actions = await p.locator(".topbar-actions").boundingBox();
+          assert(
+            box.x + box.width <= actions.x,
+            "following overlaps the condensed page title",
+          );
+        }
+      }
       await header.click();
       const following = p.locator("dialog.home-following-panel[open]");
       await following.waitFor();
@@ -364,7 +379,8 @@ try {
       await assertPanels();
       assert.equal(await current(), pin);
       await snap("detail");
-      if (!mobile) {
+      // The carousel arrows sit beside the season filters, including on phones.
+      {
         const ticker = p.locator(".home-ticker");
         const left = await ticker.evaluate((x) => x.scrollLeft);
         const controls = p.locator(".ticker-controls button");
