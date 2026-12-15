@@ -602,6 +602,10 @@ def _path_change(stmt: str, active: _SearchPath) -> tuple[bool, _SearchPath] | N
             stmt, re.I | re.S)
         if config:
             return config[2].lower() == "true", _path_names(config[1])
+        # A procedural command may change the path through SET SCHEMA,
+        # dynamic SQL or a called routine. Never infer its postcondition.
+        if re.match(r"^(?:DO|CALL)\b", stmt, re.I):
+            return False, None
         # Conditional, computed or multiple settings cannot prove the path.
         if re.search(r'\b(?:set_config|RESET\s+ALL|(?:SET|RESET)\s+(?:(?:SESSION|LOCAL)\s+)?"?search_path)\b',
                      stmt, re.I):
@@ -698,6 +702,11 @@ def _check_indirect_privileges(path: str, stmt: str) -> list[Violation] | None:
     return []
 
 
+# PostgreSQL does not require whitespace around quoted identifiers or
+# punctuation. Keep quoted names (including escaped quotes) as single tokens.
+_ACL_TOKEN = re.compile(rf"{PG_IDENT}|'(?:[^']|'')*'|[^\s]", re.I)
+
+
 def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGrants) -> list[Violation]:
     """Replay direct ACLs and reject indirect privilege paths at their boundary."""
     violations: list[Violation] = []
@@ -749,6 +758,7 @@ def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGr
                 violations.extend(_check_table_privileges(path_label, [acl], target))
         if not re.match(r"^(?:ALTER\s+DEFAULT\s+PRIVILEGES|GRANT|REVOKE)\b", stmt, re.I):
             continue
+        stmt = " ".join(_ACL_TOKEN.findall(stmt))
         indirect = _check_indirect_privileges(path_label, stmt)
         if indirect is not None:
             violations.extend(indirect)
@@ -763,7 +773,8 @@ def _check_table_privileges(path_label: str, stmts: list[str], grants: _SelectGr
         if ambiguous and (protected := roles & PROTECTED_ROLES):
             violations.append(Violation(
                 "M5", path_label,
-                f"Ambiguous search_path for {action.upper()} on {', '.join(sorted(ambiguous))} "
+                f"Ambiguous search_path for {action.upper()} on "
+                f"{', '.join(sorted({t for t in EVALUATOR_ONLY if t.partition('.')[2] in ambiguous} or ambiguous))} "
                 f"involving {', '.join(sorted(protected))}. Schema-qualify the target.",
             ))
         if not grant and re.match(r"^GRANT\s+OPTION\s+FOR\b", privileges, re.I):
