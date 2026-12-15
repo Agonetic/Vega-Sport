@@ -12,9 +12,12 @@ requires the complete public/<through>.json replacement. All hashes are over
 canonical JSON. No implicit empty dates, sorting or feed substitution.
 """
 
-from dataclasses import dataclass
+from collections import OrderedDict
+from dataclasses import dataclass, field
+import hashlib
 import json
 from pathlib import Path
+from threading import RLock
 
 from psycopg.rows import dict_row
 
@@ -44,9 +47,40 @@ class Unavailable(ValueError):
         self.reason = reason
 
 
+class PreparedCache:
+    """One bounded scheduler cache. Keys never cross experiments or revisions."""
+    def __init__(self):
+        self.lock = RLock()
+        self.items = OrderedDict()
+        self.cursors = {}
+
+    def put(self, oid, token, prepared):
+        self.items[oid] = token, prepared
+        self.items.move_to_end(oid)
+        # Production shares at most two immutable date exports between fixtures.
+        while len(self.items) > 64:
+            self.items.popitem(last=False)
+
+
 @dataclass(frozen=True)
 class Sources:
     root: Path
+    cache: PreparedCache = field(default_factory=PreparedCache, compare=False)
+
+    def fingerprint(self, scope, through):
+        # Local test files can change under a running scheduler. Hash bytes,
+        # never trust mtime or a producer-generated history pin in isolation.
+        name = fixture_key(scope)
+        keys = ["universe", "forecast-v4", f"fixtures/{name}", f"v4/{name}-{scope['horizon']}",
+                *(f"{folder}/{through}" for folder in ("calendar","pins","history","public"))]
+        hashes = []
+        for key in keys:
+            try:
+                with (self.root/(key+".json")).open("rb") as f:
+                    hashes.append(hashlib.file_digest(f, "sha256").digest())
+            except FileNotFoundError:
+                hashes.append(None)
+        return tuple(hashes)
 
     def read(self, key):
         return json.loads((self.root / (key + ".json")).read_bytes())
@@ -63,6 +97,31 @@ class Sources:
         return mapping
 
 
+class Documents:
+    """Read-only documents from one dated PG projection and a sealed export."""
+    universe = Sources.universe
+
+    def __init__(self, documents, *, slot=None, saved=None):
+        self.documents = documents
+        self.slot = slot
+        self.saved = saved
+
+    def read(self, key):
+        return self.documents[key]
+
+    def fingerprint(self, scope, through):
+        # A re-read of *identical* facts does not advance the cached evidence
+        # clock. History bytes were checked against this immutable calendar.
+        docs = {}
+        for key, value in self.documents.items():
+            if key.startswith("history/"):
+                continue
+            if key.startswith(("fixtures/", "v4/")):
+                value = {k:v for k,v in value.items() if k != "available_at"}
+            docs[key] = value
+        return digest(docs)
+
+
 @dataclass(frozen=True)
 class Prepared:
     scope: dict
@@ -73,6 +132,8 @@ class Prepared:
     coverage_sha256: bytes
     identity: dict
     provenance: dict
+    sources: object
+    incumbent: dict = field(default_factory=dict)
 
 
 def fixture_key(scope):
@@ -138,7 +199,7 @@ def _fixture(conn, sources, scope, schedule, cutoff):
     return fixture, source
 
 
-def prepare(conn, opportunity_id, *, sources, cutoff=None):
+def _inspect(conn, opportunity_id, sources, cutoff):
     """Build the exact released input at a single observation and availability cutoff."""
     require_service(conn, "inference")
     with conn.cursor(row_factory=dict_row) as cur:
@@ -147,7 +208,8 @@ def prepare(conn, opportunity_id, *, sources, cutoff=None):
         raise Unavailable("INVALID_SCHEDULE", "Unknown primary opportunity")
     now = schema.utc(scope["db_now"])
     deadline = schema.utc(scope["target_issue_at"])
-    cutoff = min(now, deadline) if cutoff is None else schema.utc(cutoff)
+    paired = cutoff is not None
+    cutoff = min(now, deadline) if not paired else schema.utc(cutoff)
     if cutoff > min(now, deadline):
         raise Unavailable("DEADLINE_EXCEEDED", "Future or late evidence cutoff")
     schedule = _schedule(conn, scope, cutoff)
@@ -155,12 +217,67 @@ def prepare(conn, opportunity_id, *, sources, cutoff=None):
         _schedule(conn, scope, min(now, deadline))
     horizon = scope["horizon"]
     ko = schema.utc(scope["scheduled_kickoff_at"])
-    through = ko.date() - schema.LAG[horizon] * schema.DAY
+    through = schema.history_through(ko, horizon)
     lineup, xi = _lineup(conn, scope, schedule, cutoff)
     if horizon == "T60" and cutoff < min(now, deadline):
         current, _ = _lineup(conn, scope, schedule, min(now, deadline))
         if any(current[k] != lineup[k] for k in ("home_observation", "away_observation")):
             raise Unavailable(MISSING_XI, "XI changed after the paired cutoff")
+    if hasattr(sources, "snapshot"):
+        try:
+            sources, captured = sources.snapshot(conn, scope, schedule, lineup, through, cutoff, paired=paired)
+        except Unavailable:
+            raise
+        except (ValueError, KeyError, TypeError, IndexError) as exc:
+            raise Unavailable("INVALID_FIXTURE",str(exc)) from exc
+        if paired and captured != cutoff:
+            raise Unavailable("INVALID_FIXTURE", "Preparation differs from the paired cutoff")
+        if captured < cutoff or (cutoff == now and captured <= deadline):
+            cutoff = captured
+            # Recheck both the schedule and XI at the original or freshly captured clock.
+            _schedule(conn, scope, cutoff)
+            current, _ = _lineup(conn, scope, schedule, cutoff)
+            # The player-rate projection belongs to the initial lineup. Never
+            # pair it with an XI that raced the repeatable-read transaction.
+            if any(current[k] != lineup[k] for k in ("home_xi_observation_id", "away_xi_observation_id")):
+                raise Unavailable(MISSING_XI, "XI changed during export")
+            lineup = current  # The lineup digest binds the final evidence cutoff.
+    return scope, schedule, lineup, xi, ko, through, sources, cutoff
+
+
+def ready(conn, opportunity_id, *, sources, cutoff=None):
+    """Probe the current revisions and content pins before reusing a readiness result."""
+    cache = sources.cache
+    try:
+        inspection = _inspect(conn, opportunity_id, sources, cutoff)
+        scope, schedule, lineup, _, _, through, documents, latest = inspection
+        token = (schedule["schedule_revision"], schedule["schedule_hash"], scope["artifact_sha256"],
+                 scope["eligible_universe_sha256"], lineup["home_xi_observation_id"],
+                 lineup["away_xi_observation_id"], documents.fingerprint(scope, through))
+        with cache.lock:
+            previous = cache.items.get(opportunity_id)
+            if previous and previous[0] == token:
+                original = schema.timestamp(previous[1].payload["latest"])
+                if original <= latest and (cutoff is None or cutoff == original):
+                    cache.items.move_to_end(opportunity_id)
+                    return previous[1], True
+        prepared = prepare(conn, opportunity_id, sources=sources, cutoff=cutoff, _inspection=inspection)
+        if hasattr(sources, "persist"):
+            sources.persist(prepared)
+        with cache.lock:
+            cache.put(opportunity_id, token, prepared)
+        return prepared, False
+    except Exception:
+        with cache.lock:
+            cache.items.pop(opportunity_id, None)
+        raise
+
+
+def prepare(conn, opportunity_id, *, sources, cutoff=None, _inspection=None):
+    """Validate all evidence against its independent prefix and the exact opportunity."""
+    scope, schedule, lineup, xi, ko, through, sources, cutoff = (
+        _inspection or _inspect(conn, opportunity_id, sources, cutoff))
+    horizon = scope["horizon"]
     reason = "INVALID_FIXTURE"
     try:
         fixture, identity = _fixture(conn, sources, scope, schedule, cutoff)
@@ -186,4 +303,4 @@ def prepare(conn, opportunity_id, *, sources, cutoff=None):
     except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
         raise Unavailable(reason, str(exc)) from exc
     return Prepared(scope, schedule, data, lineup, coverage, pin, identity,
-                    matchnet._provenance(data, coverage))
+                    matchnet._provenance(data, coverage), sources)

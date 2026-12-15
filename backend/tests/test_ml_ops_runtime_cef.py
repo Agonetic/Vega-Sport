@@ -74,7 +74,7 @@ class MeasuredCursor(psycopg.Cursor):
 
 
 @required(DSN, "requires VEGA_V2_AGG_TEST_DSN")
-class Runtime(CliFixture, ReleaseFixture):
+class RuntimeFixture(CliFixture, ReleaseFixture):
     @classmethod
     def setUpClass(cls):
         if not is_disposable_local_dsn(DSN, exact=("vega_v2_agg_test",)):
@@ -111,8 +111,7 @@ class Runtime(CliFixture, ReleaseFixture):
             ml_shadow.forecast_benchmark_odds, ml_shadow.forecast_benchmark_predictions CASCADE""")
         for role in ROLES:
             name = "vega_v2_ml_" + role
-            c = self.enterContext(psycopg.connect(DSN, user=name, autocommit=True, cursor_factory=MeasuredCursor,
-                                                  password=self.passwords[f"V2_ML_{role.upper()}_PASSWORD"]))
+            c = self.enterContext(self.connect(role))
             self.assertEqual(c.execute("SELECT current_user,session_user").fetchone(), (name, name))
             setattr(self, role, c)
         self.directory = self.directory.resolve()
@@ -146,7 +145,11 @@ class Runtime(CliFixture, ReleaseFixture):
             issuance_tolerance=timedelta(minutes=5))
         self.sources = prep.Sources(self.root)
         self.kw = dict(experiment_id=self.exp, sources=self.sources, archive=self.archive,
-                       adapter=self.adapter, ledger=self.native, batch_size=2)
+                       adapter=self.adapter, ledger=self.native, batch_size=2, connect=self.connect)
+
+    def connect(self, role):
+        return psycopg.connect(DSN, user="vega_v2_ml_" + role, autocommit=True, cursor_factory=MeasuredCursor,
+                               password=self.passwords[f"V2_ML_{role.upper()}_PASSWORD"])
 
     def now(self):
         return self.db.execute("SELECT clock_timestamp()").fetchone()[0].astimezone(UTC)
@@ -229,6 +232,8 @@ class Runtime(CliFixture, ReleaseFixture):
             dest.mkdir(exist_ok=True, parents=True)
             (dest / "plans.json").write_text(json.dumps(plans, indent=2))
 
+
+class Runtime(RuntimeFixture):
     def test_feature_evidence_and_login_boundaries(self):
         mid = 8111
         ko = self.start + timedelta(hours=49)

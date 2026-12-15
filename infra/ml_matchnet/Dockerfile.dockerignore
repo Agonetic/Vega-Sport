@@ -1,0 +1,5 @@
+**
+!infra/ml_matchnet/Dockerfile
+!infra/ml_matchnet/entrypoint.py
+!infra/ml_matchnet/requirements.txt
+!backend/vega/ml_matchnet_wire.py

@@ -8,15 +8,18 @@ No numerical package or model code runs in the Sport worker.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import tempfile
 
 from . import ml_archive, ml_grid, ml_ledger, ml_matchnet_bundle as bundle, ml_observations, ml_registry
 from .ml_archive import ArchiveIntegrityError
+from . import ml_matchnet_wire as wire
+from .ml_matchnet_wire import FEATURE_DIGEST as _FEATURE_DIGEST
 from .ml_matchnet_bundle import (
     MATCHNET_V51_BUNDLE_URI,
     MATCHNET_V51_COMMIT_SHA as MATCHNET_V51_COMMIT_SHA,
@@ -31,7 +34,7 @@ from .ml_matchnet_bundle import (
     verify_matchnet_bundle,
 )
 from .ml_matchnet_inputs import (
-    INJURY_FEED_THROUGH, LAG, MatchNetFiltrationError, closed, require, timestamp, utc,
+    INJURY_FEED_THROUGH, LAG, MatchNetFiltrationError, closed, history_through, require, timestamp, utc,
     validate_matchnet_issue_input,
 )
 
@@ -79,9 +82,15 @@ def _provenance(data, coverage):
     snapshot = data.get("public_snapshot")
     feed = snapshot["bundle"]["injury_feed_through"] if snapshot else INJURY_FEED_THROUGH
     return dict(coverage_sha256=_HASH(coverage).hex(), history_content_sha256=coverage["history_content_sha256"],
-                injury_feed_through=feed,
+                injury_feed_through=feed, public_info_cutoff=feed,
                 public_snapshot="refreshed" if snapshot else "frozen",
                 injury_feed_active=data["kickoff"][:10] <= feed)
+
+
+def _with_cutoff(meta):
+    # Pre-240 evidence carried the same date as injury_feed_through only.
+    # Preserve the signed bytes. Check any explicit second date for parity.
+    return {"public_info_cutoff": meta["injury_feed_through"], **meta}
 
 
 @dataclass(frozen=True)
@@ -120,9 +129,10 @@ def _markets(record):
             raise ArchiveIntegrityError("Native markets disagree with score grid")
 
 
-def _read_receipt(ledger, mid, horizon, digest, release, expected_receipt=None):
+def _read_receipt(ledger, mid, horizon, digest, release, expected_receipt=None, *, raw=None):
     """Authenticate record, file encoding, scope, coverage and exact canonical input."""
-    raw = _record_path(ledger, mid, horizon).read_bytes()
+    if raw is None:
+        raw = _record_path(ledger, mid, horizon).read_bytes()
     try:
         envelope = json.loads(raw)
         record = envelope["record"]
@@ -138,7 +148,7 @@ def _read_receipt(ledger, mid, horizon, digest, release, expected_receipt=None):
                 or any(record[k] != data.get(k) for k in _IDENTITY)):
             raise ArchiveIntegrityError("Wrong or damaged MatchNet input")
         proof = json.loads((ledger / "coverage" / (digest + ".json")).read_bytes())
-        if _provenance(data, proof["coverage"]) != proof["provenance"]:
+        if _provenance(data, proof["coverage"]) != _with_cutoff(proof["provenance"]):
             raise ArchiveIntegrityError("Wrong MatchNet coverage evidence")
         _markets(record)
     except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -150,24 +160,37 @@ def _read_receipt(ledger, mid, horizon, digest, release, expected_receipt=None):
     return MatchNetReceipt(record, envelope["sha256"], digest, proof["provenance"]["injury_feed_through"])
 
 
-# The CLI does not expose a feature digest. Use #506's array encoding and the
-# released feature builder in the same pinned runtime. Never hash a placeholder.
-_FEATURE_DIGEST = """
-import hashlib, json, sys
-from pathlib import Path
-from programs.p02_vega_matchnet.v5_1 import shadow
-root = Path.cwd()
-shadow.validate_release(root, sys.argv[1])
-source = Path(sys.argv[2]).read_bytes()
-if hashlib.sha256(source).hexdigest() != sys.argv[3]:
-    raise ValueError("input changed")
-data = json.loads(source)
-features = shadow.observations(root, data, shadow.read(root, "predictor.pkl"))
-digest = hashlib.sha256()
-for key, arr in sorted(features.items()):
-    digest.update(shadow.encode([key, str(arr.dtype), arr.shape, arr.tolist()]))
-print(json.dumps(digest.hexdigest()))
-"""
+def _save_proof(ledger, digest, data, coverage):
+    # Publish the proof before starting the child. No reader can observe a
+    # partial file, including after an ECS replacement on the shared ledger.
+    store = ml_archive.LocalObjects(ledger)
+    store.put(f"inputs/{digest}.json", _WIRE(data))
+    store.put(f"coverage/{digest}.json", _WIRE(dict(coverage=coverage, provenance=_provenance(data, coverage))))
+
+
+def _commit_native(root, receipt):
+    # LocalObjects verifies and syncs a sibling temp file, then links it
+    # exclusively and fsyncs the directory. A concurrent winner is never replaced.
+    mid, horizon = receipt.record["match_id"], receipt.record["horizon"]
+    path = _record_path(root, mid, horizon)
+    ml_archive.LocalObjects(root).put(path.relative_to(root).as_posix(), receipt.wire())
+    candidate = wire.candidate_path(root, mid, horizon)
+    for local in (candidate, candidate.with_suffix(".ready")):
+        if local.exists() and local.read_bytes() == receipt.wire():
+            local.unlink()
+            wire.sync_directory(local.parent)
+
+
+def finish_candidate(root, data, digest, release, record, started, stage):
+    mid, horizon = data["match_id"], data["horizon"]
+    with wire.claim(root, mid, horizon) as path:
+        receipt = _read_receipt(root, mid, horizon, digest, release, _HASH(record).hex(),
+                                raw=path.with_suffix(".ready").read_bytes())
+        require(timestamp(receipt.record["issued"]) >= started, "Runner returned an earlier publication")
+        if stage is not None:  # Only the standalone offline CLI has no external archive.
+            stage(receipt)
+        _commit_native(root, receipt)
+        return receipt
 
 
 class MatchNetSubprocessAdapter:
@@ -197,28 +220,18 @@ class MatchNetSubprocessAdapter:
             source.write_bytes(_WIRE(data))
             return self.bundle.cli(command, ledger, source, self.timeout)
 
-    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256) -> MatchNetReceipt:
+    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256, stage=None, replacement_id=None) -> MatchNetReceipt:
         """Publish with shadow.emit's clock and its exclusive per-match/horizon file."""
         ledger = self._ledger(ledger)
         data = validate_matchnet_issue_input(issue_input, coverage=coverage,
                                              expected_coverage_sha256=expected_coverage_sha256,
                                              issued_at=datetime.now(_UTC))
         digest = _HASH(data).hex()
-        proof = dict(coverage=coverage, provenance=_provenance(data, coverage))
-        proof_path = ledger / "coverage" / (digest + ".json")
-        proof_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        try:
-            with proof_path.open("xb") as stream:
-                stream.write(_WIRE(proof))
-        except FileExistsError:
-            if proof_path.read_bytes() != _WIRE(proof):
-                raise ArchiveIntegrityError("Conflicting calendar for this input") from None
+        _save_proof(ledger, digest, data, coverage)
         started = datetime.now(_UTC)
-        record = self._with_input("issue", ledger, data)
-        receipt = _read_receipt(ledger, data["match_id"], data["horizon"], digest,
-                                self.bundle.manifest_sha256_hex, _HASH(record).hex())
-        require(timestamp(receipt.record["issued"]) >= started, "Runner returned an earlier publication")
-        return receipt
+        release = self.bundle.manifest_sha256_hex
+        record = wire.run_candidate(ledger, data, release, lambda private: self._with_input("issue", private, data))
+        return finish_candidate(ledger, data, digest, release, record, started, stage)
 
     def features_sha256(self, ledger, input_sha256):
         path = self._ledger(ledger) / "inputs" / (input_sha256 + ".json")
@@ -242,14 +255,18 @@ class MatchNetSubprocessAdapter:
 
     def settle(self, *, ledger, schedule):
         """Evaluator-only CLI. Settlement labels never enter issuance or feature construction."""
-        require(isinstance(schedule, list), "Expected schedule array")
-        for row in schedule:
-            closed(row, {"match_id", "kickoff", "goals"}, {"fallback_J2", "fallback_T60"})
-            timestamp(row["kickoff"])
-            require(isinstance(row["match_id"], str) and isinstance(row["goals"], list)
-                    and len(row["goals"]) == 2 and all(type(v) is int and v >= 0 for v in row["goals"])
-                    and all(type(row.get(f"fallback_{h}", False)) is bool for h in LAG), "Invalid settlement")
+        validate_settlement(schedule)
         return self._with_input("settle", self._ledger(ledger), schedule)
+
+
+def validate_settlement(schedule):
+    require(isinstance(schedule, list), "Expected schedule array")
+    for row in schedule:
+        closed(row, {"match_id", "kickoff", "goals"}, {"fallback_J2", "fallback_T60"})
+        timestamp(row["kickoff"])
+        require(isinstance(row["match_id"], str) and isinstance(row["goals"], list)
+                and len(row["goals"]) == 2 and all(type(v) is int and v >= 0 for v in row["goals"])
+                and all(type(row.get(f"fallback_{h}", False)) is bool for h in LAG), "Invalid settlement")
 
 
 # Inverse of the starter slots in core.opta_position_id (212). The frozen
@@ -340,13 +357,15 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
             conn, horizon=horizon, season_id=opp["season_id"], match_id=opp["match_id"],
             home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=now)
         if any(current[k] != lineup[k] for k in ("home_observation", "away_observation")):
-            raise ml_ledger.LedgerValidationError("Confirmed lineup changed since input cutoff")
+            # No native publication yet. A fresh preparation is still possible
+            # even if the incumbent's earlier signed receipt was rejected.
+            return dict(status="pending", opportunity_id=oid, reason_code=ml_ledger.MISSING_CONFIRMED_XI_FALLBACK)
     ko = utc(opp["scheduled_kickoff_at"])
     latest = max(observed, available)
     asof = max(schedule["observed_at"], schedule["received_at"], schedule["db_recorded_at"])
     data = dict(match_id=str(opp["match_id"]), horizon=horizon, kickoff=ko.isoformat(),
                 fixture_asof=asof.isoformat(), latest=latest.isoformat(), fixture=fixture, completed=completed,
-                history_through=(ko.date() - timedelta(days=LAG[horizon])).isoformat(), **xi)
+                history_through=history_through(ko, horizon).isoformat(), **xi)
     if public_snapshot is not None:
         data["public_snapshot"] = public_snapshot
     validate_matchnet_issue_input(data, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256,
@@ -354,8 +373,9 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     return dict(data=data, lineup=lineup)
 
 
-def _mirror(verifier_conn, archive, key):
-    result = ml_ledger.reconcile_archived_receipt_to_ledger(verifier_conn, archive=archive, receipt_key=key)
+def _mirror(verifier_conn, archive, key, opportunity_id):
+    result = ml_ledger.reconcile_archived_receipt_to_ledger(
+        verifier_conn, archive=archive, receipt_key=key, opportunity_id=opportunity_id)
     if result["status"] == "reconciled":
         result["status"] = "issued"
     return dict(result, receipt_key=key)
@@ -382,7 +402,7 @@ def issue_matchnet_v51_challenger(
     with conn.transaction():
         opp = ml_ledger._opportunity(conn, scope)
         _check_opportunity(conn, opp, rid, adapter)
-        key = ml_archive.receipt_key(dict(**ml_ledger._scope(opp), candidate=scope))
+        key = ml_archive.lookup_receipt_key(archive, dict(**ml_ledger._scope(opp), candidate=scope))
         try:
             signed, _ = ml_archive.read_receipt(archive, key)
         except FileNotFoundError:
@@ -400,14 +420,15 @@ def issue_matchnet_v51_challenger(
     digest = _HASH(data)
     if signed is not None:
         candidate = signed["candidate"]
+        meta = _with_cutoff(signed["matchnet"])
         expected = dict(opportunity_id=str(oid), release_id=str(rid), input_snapshot_id=str(sid),
                         latest_available_at=available.isoformat(), latest_observation_at=observed.isoformat(),
                         input_manifest_sha256="\\x" + digest.hex(),
                         lineup_snapshot_sha256="\\x" + lineup["lineup_snapshot_sha256"].hex())
         if (any(candidate[k] != v for k, v in expected.items()) or signed["identity_map_sha256"] != identity.hex()
-                or any(signed["matchnet"][k] != v for k, v in provenance.items())):
+                or any(meta[k] != v for k, v in provenance.items())):
             raise ml_ledger.DuplicateConflictError("Divergent MatchNet receipt retry")
-        return _mirror(verifier_conn, archive, key)
+        return _mirror(verifier_conn, archive, key, oid)
 
     # 238 will reject a snapshot created even a microsecond after publication.
     # No database lock or transaction is held during either Python invocation.
@@ -415,9 +436,52 @@ def issue_matchnet_v51_challenger(
     bound = ml_ledger.register_forecast_input(
         conn, archive=archive, inputs=data, identity=identity, opportunity=opp, release_id=rid,
         input_snapshot_id=sid, observed=observed, available=available, lineup_info=lineup)
-    receipt = adapter.issue(data, ledger=ledger, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256)
+    replacement = bound.get("replacement_id")
+    ledger = wire.opportunity_ledger(ledger, replacement)
+    options = {"replacement_id": replacement} if replacement else {}
+    receipt = adapter.issue(data, ledger=ledger, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256, **options,
+                            stage=lambda candidate: _stage(archive, opp, candidate, provenance))
     return _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid, bound, lineup,
                            provenance, observed, available)
+
+
+def _stage_key(opp):
+    scope = ml_ledger._scope(opp)
+    suffix = "/" + scope["replacement_id"] if "replacement_id" in scope else ""
+    return f"matchnet/staging/{scope['experiment_id']}/{scope['fixture']}/{scope['horizon']}{suffix}.json"
+
+
+def _stage(archive, opp, receipt, provenance):
+    # This signed conditional write and read-back precede visibility in records/.
+    key = _stage_key(opp)
+    payload = dict(native=json.loads(receipt.wire()), coverage_sha256=provenance["coverage_sha256"],
+                   opportunity_id=str(opp["opportunity_id"]))
+    ml_archive.write_staging(archive, key, payload)
+
+
+def _restore_stage(archive, opp, root):
+    key = _stage_key(opp)
+    try:
+        payload = ml_archive.read_staging(archive, key)
+    except FileNotFoundError:
+        if opp["schedule_revision"] == 1:
+            return None
+        try:
+            payload = ml_archive.read_staging(archive, _stage_key(dict(opp, schedule_revision=1)))
+        except FileNotFoundError:
+            return None
+        if payload["opportunity_id"] != str(opp["opportunity_id"]):
+            return None
+    if payload["opportunity_id"] != str(opp["opportunity_id"]):
+        raise ArchiveIntegrityError("Mismatched native staging key")
+    digest = ml_registry.parse_sha256(payload["native"]["record"]["archive"]).hex()
+    pin = ml_registry.parse_sha256(payload["coverage_sha256"]).hex()
+    data = archive.read(f"inputs/{digest}.json")
+    coverage = archive.read(f"inputs/{pin}.json")
+    if hashlib.sha256(data).hexdigest() != digest or hashlib.sha256(coverage).hexdigest() != pin:
+        raise ArchiveIntegrityError("Corrupt staged publication inputs")
+    _save_proof(root, digest, json.loads(data), json.loads(coverage))
+    return _WIRE(payload["native"]) + b"\n"
 
 
 def _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid, bound, lineup,
@@ -436,7 +500,34 @@ def _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid
     bound["candidate"] = {k: ml_ledger._json_field(v) for k, v in candidate.items()}
     bound["matchnet"] = dict(provenance, receipt_sha256=receipt.receipt_sha256, file_sha256=file_hash.hex())
     ml_ledger._publish(bound, archive, stamp)
-    return _mirror(verifier_conn, archive, ml_archive.receipt_key(bound))
+    return _mirror(verifier_conn, archive, ml_archive.receipt_key(bound), scope["opportunity_id"])
+
+
+def _local_candidate(root, path):
+    """Keep torn bytes for inspection. Never interpret I/O errors as absence."""
+    if path.is_symlink():
+        raise ArchiveIntegrityError("Symlink in native ledger")
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    try:
+        envelope = json.loads(raw)
+        record = envelope["record"]
+        if (set(envelope) == {"record", "sha256"} and isinstance(record, dict) and set(record) == _RECORD
+                and envelope["sha256"] == _HASH(record).hex() and raw == _WIRE(envelope) + b"\n"):
+            return raw
+    except (ValueError, KeyError, TypeError):
+        pass
+    folder = root / "quarantine"
+    if folder.is_symlink():
+        raise ArchiveIntegrityError("Unsafe quarantine")
+    folder.mkdir(mode=0o700, exist_ok=True)
+    wire.sync_directory(root)
+    os.replace(path, folder / f"{path.name}.{os.urandom(16).hex()}.corrupt")
+    wire.sync_directory(folder)
+    wire.sync_directory(path.parent)
+    return None
 
 
 def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive, opportunity):
@@ -446,18 +537,32 @@ def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive,
     coverage, verified clock prefix and exact cold replay authorize this path.
     """
     mid, horizon = str(opportunity["match_id"]), opportunity["horizon"]
-    root = adapter._ledger(ledger)
-    try:
-        raw = _record_path(root, mid, horizon).read_bytes()
-    except FileNotFoundError:
-        return None
+    root = adapter._ledger(wire.opportunity_ledger(ledger, ml_ledger._scope(opportunity).get("replacement_id")))
+    if hasattr(adapter, "require_idle"):
+        adapter.require_idle(mid, horizon)
+    with wire.claim(root, mid, horizon) as pending:
+        # Inspect the frozen CLI's private file too. SIGKILL can leave a
+        # complete candidate on either side of the fsync/rename boundary.
+        candidates = {_local_candidate(root, p) for p in (
+            _record_path(root, mid, horizon), pending.with_suffix(".ready"), pending)}
+        candidates.add(_restore_stage(archive, opportunity, root))
+        candidates.discard(None)
+        if not candidates:
+            return None
+        if len(candidates) != 1:
+            raise ArchiveIntegrityError("Conflicting native publications")
+        return _recover_candidate(conn, verifier_conn, adapter, root, archive, opportunity, candidates.pop())
+
+
+def _recover_candidate(conn, verifier_conn, adapter, root, archive, opportunity, raw):
+    mid, horizon = str(opportunity["match_id"]), opportunity["horizon"]
     envelope = json.loads(raw)
     record = envelope["record"]
     stamp = timestamp(record["issued"])
     ml_ledger._check_window(dict(window_open_at=opportunity["window_open_at"],
                                  deadline=opportunity["target_issue_at"]), stamp)
     digest = ml_registry.parse_sha256(record["archive"]).hex()
-    receipt = _read_receipt(root, mid, horizon, digest, adapter.bundle.manifest_sha256_hex, envelope["sha256"])
+    receipt = _read_receipt(root, mid, horizon, digest, adapter.bundle.manifest_sha256_hex, envelope["sha256"], raw=raw)
     data = json.loads((root / "inputs" / (digest + ".json")).read_bytes())
     coverage = json.loads((root / "coverage" / (digest + ".json")).read_bytes())["coverage"]
     provenance = _provenance(data, coverage)
@@ -486,11 +591,19 @@ def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive,
                                   expected_coverage_sha256=pin, retry=stamp)
         if prepared["data"] != data:
             raise ArchiveIntegrityError("Publication input differs from immutable observations")
-    adapter.replay(ledger=root, match_id=mid, horizon=horizon, expected_input_sha256=digest,
-                   expected_receipt_sha256=receipt.receipt_sha256)
+    # An uncommitted candidate must survive a byte-exact cold replay before
+    # it can claim either the immutable archive key or the visible ledger.
+    with tempfile.TemporaryDirectory() as work:
+        replay = Path(work)
+        _save_proof(replay, digest, data, coverage)
+        _commit_native(replay, receipt)
+        adapter.replay(ledger=replay, match_id=mid, horizon=horizon, expected_input_sha256=digest,
+                       expected_receipt_sha256=receipt.receipt_sha256)
     bound = dict(**ml_ledger._scope(opp), window_open_at=opp["window_open_at"], deadline=opp["deadline"],
                  identity_map_sha256=original[0].hex(), source_manifest_sha256=original[1].hex(),
                  source_manifest_uri=original[2])
+    _stage(archive, opp, receipt, provenance)
+    _commit_native(root, receipt)
     return _publish_native(verifier_conn, adapter, archive, root, receipt, scope, sid, bound, prepared["lineup"],
                            provenance, cutoff, cutoff)
 
@@ -502,16 +615,16 @@ def replay_and_verify_matchnet_issue(conn, *, adapter, archive, issue_id):
     iid = ml_registry.parse_uuid(issue_id)
     with conn.cursor(row_factory=dict_row) as cur:
         row = cur.execute(
-            """SELECT i.experiment_id,i.season_id,i.match_id,i.system_id,i.horizon,o.opportunity_kind,
+            """SELECT i.experiment_id,i.season_id,i.match_id,i.system_id,i.horizon,o.opportunity_kind,o.schedule_revision,i.opportunity_id,
                       i.input_manifest_sha256,i.feature_vector_sha256,i.issued_at
                FROM ml_shadow.forecast_issues i JOIN ml_shadow.forecast_opportunities o USING(opportunity_id)
                WHERE i.issue_id=%s AND i.system_id=%s AND i.is_canonical_primary""",
             (iid, MATCHNET_V51_SYSTEM_ID)).fetchone()
     if not row:
         raise LookupError(f"Unknown canonical MatchNet issue {iid}")
-    key = ml_archive.receipt_key(dict(**ml_ledger._scope(row), candidate=row))
+    key = ml_archive.lookup_receipt_key(archive, dict(**ml_ledger._scope(row), candidate=row))
     signed, _ = ml_archive.read_receipt(archive, key)
-    meta = signed["matchnet"]
+    meta = _with_cutoff(signed["matchnet"])
     digest = row["input_manifest_sha256"].hex()
     raw = archive.read(ml_archive.native_receipt_key(meta["receipt_sha256"]))
     if hashlib.sha256(raw).hexdigest() != meta["file_sha256"]:

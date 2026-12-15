@@ -489,6 +489,7 @@ def run_sync(
                 if handler == "opta_fixtures":
                     r_proc, r_writ, info = load_fixtures(
                         conn, local_path, country_cache, season_cache, dry_run=dry_run, reep_index=reep_index,
+                        verified_asset=verified_asset if discovered_from_github else None,
                     )
                     details[name] = info
                     opta_keys_added = True

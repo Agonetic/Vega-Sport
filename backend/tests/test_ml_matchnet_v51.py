@@ -90,7 +90,7 @@ def completed(mid):
 
 def inputs(h="J2"):
     data = dict(match_id="990001", horizon=h, kickoff="2027-01-03T14:00:00Z",
-                latest="2026-12-10T12:00:00Z", fixture_asof="2026-12-09T12:00:00Z",
+                latest="2026-12-31T12:00:00Z" if h == "J2" else "2027-01-02T12:00:00Z", fixture_asof="2026-12-09T12:00:00Z",
                 fixture=FIXTURE.copy(), completed=[completed("game-z"), completed("game-a")],
                 history_through="2026-12-31" if h == "J2" else "2027-01-02")
     if h == "T60":
@@ -200,9 +200,36 @@ class CliFixture:
         return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(value), stderr="")
 
 
+class RehearsalClock(datetime):
+    """Simulated H1 issuance clock. Keep all calendar days observable in the test."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2027, 1, 1, 12, 0, 0, tzinfo=UTC).astimezone(tz)
+
+
+def rehearsal_cli(bundle, op, ledger, source, timeout):
+    # The frozen runner samples its own wall clock. Supply only the controlled
+    # issue instant in the child. Replay and settlement still run unmodified.
+    stamp = json.loads(source.read_bytes())["latest"]
+    program = f"""
+from programs.p02_vega_matchnet.v5_1 import shadow
+class Clock(shadow.datetime):
+    @classmethod
+    def now(cls, tz):
+        return cls.fromisoformat({stamp!r}).astimezone(tz)
+shadow.datetime = Clock
+shadow.main()
+"""
+    return bundle.run(["-c", program, op, "--root", ".", "--digest", bundle.manifest_sha256_hex,
+                       "--ledger", str(ledger), "--input", str(source)], timeout)
+
+
 class Offline(CliFixture, unittest.TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(mn, "datetime", RehearsalClock))
+        self.enterContext(patch(__name__ + ".datetime", RehearsalClock))
         self.ledger = self.directory / "ledger"
         self.adapter = self.make_adapter()
 
@@ -367,6 +394,14 @@ class Filtration(unittest.TestCase):
         with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
             mn.validate_matchnet_issue_input(data, **evidence(data))
 
+    def test_empty_days_must_have_started_even_with_a_matching_pin(self):
+        for horizon in ("J2", "T60"):
+            data = inputs(horizon)
+            inventory = coverage(data)
+            inventory["available_at"] = "2026-12-10T12:00:00Z"
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "calendar"):
+                mn.validate_matchnet_issue_input(data, coverage=inventory, expected_coverage_sha256=HASH(inventory))
+
     def test_calendar_pins_stints_and_numerical_clean_xg(self):
         for horizon in ("J2", "T60"):
             data = inputs(horizon)
@@ -429,7 +464,7 @@ class Filtration(unittest.TestCase):
             with self.subTest(fields=list(change)), self.assertRaises(mn.MatchNetFiltrationError):
                 mn.validate_matchnet_issue_input(bad, **evidence(bad))
         for mutate in (
-            lambda r: r.update(available_at="2026-12-12T15:00:00Z"),
+            lambda r: r.update(available_at="2027-01-01T15:00:00Z"),
             lambda r: r.update(stint_xg_clean=[]),
             lambda r: r.update(stint_xg_clean=[[0, -0.5]]),
             lambda r: r["match"].pop("home_goals_90"),
@@ -455,7 +490,7 @@ class Filtration(unittest.TestCase):
     def test_t60_rejects_bad_positions_repeated_ids_and_late_publication(self):
         data = inputs("T60")
         mn.validate_matchnet_issue_input(data, **evidence(data))
-        for change in (dict(xi_published="2026-12-10T12:00:01Z"), dict(h_starters=xi("a")),
+        for change in (dict(xi_published="2027-01-02T12:00:01Z"), dict(h_starters=xi("a")),
                        dict(h_starters=xi("h")[:-1]), dict(h_starters=xi("h")[:1]*11),
                        dict(h_starters=xi("h")[:-1]+[["H", "UNK"]]),
                        dict(a_starters=xi("a")[:-1]+[["A", {"pannadata": 2}]])):
@@ -744,23 +779,27 @@ class ModalRestart(unittest.TestCase):
         ml_registry.validate_release_manifest(manifest, expected_manifest_sha256=
                                               "9eae5ded2c5b0577b87a8c4886e097314a298441fdd1cfd247f51d80ffefc354")
         adapter = mn.MatchNetSubprocessAdapter(verified, runner_argv=UV_RUNNER)
-        metrics = dict(release_sha256=PIN, stage_sha256=STAGE, cli_verify=verified.runtime_replay,
+        metrics = dict(clock="synthetic", release_sha256=PIN, stage_sha256=STAGE, cli_verify=verified.runtime_replay,
                        registry_sha256=manifest.manifest_sha256.hex(), receipts={})
         probes = json.loads((root / "offline_restart.json").read_bytes())
         with tempfile.TemporaryDirectory() as td:
             ledger = Path(td)
             receipts = {}
-            day = max(date(2027, 1, 3), datetime.now(UTC).date() + 3*DAY)
+            day = date(2027, 1, 3)
             kickoff = day.isoformat() + "T18:00:00Z"
             for probe in probes:
                 data = probe["input"]
                 h = data["horizon"]
                 # Controlled empty post-freeze calendar, not real prospective evidence.
-                data.update(match_id="fixture-511", kickoff=kickoff, latest="2026-12-10T12:00:00Z",
+                data.update(match_id="fixture-511", kickoff=kickoff, latest=inputs(h)["latest"],
                             history_through=(day - DAY * (3 if h == "J2" else 1)).isoformat())
                 if h == "T60":
                     data["xi_published"] = "2026-12-10T11:58:00Z"
-                result = adapter.issue(data, ledger=ledger, **evidence(data))
+                clock = datetime.fromisoformat(data["latest"])
+                with (patch.object(mn, "datetime", wraps=datetime) as wall,
+                      patch.object(type(verified), "cli", rehearsal_cli)):
+                    wall.now.return_value = clock
+                    result = adapter.issue(data, ledger=ledger, **evidence(data))
                 receipts[h] = result
                 self.assertEqual((ledger / "inputs" / (result.input_sha256 + ".json")).read_bytes(), WIRE(data))
                 self.assertEqual(result.input_sha256, HASH(data).hex())
@@ -772,6 +811,8 @@ class ModalRestart(unittest.TestCase):
             self.assertEqual(set(receipts), {"J2", "T60"})
             self.assertEqual(len(list((ledger / "records").glob("*.json"))), 2)
             del adapter
+            wall = self.enterContext(patch.object(mn, "datetime", wraps=datetime))
+            wall.now.return_value = datetime.fromisoformat(kickoff)
             restarted = mn.MatchNetSubprocessAdapter(verified)
             for h, result in receipts.items():
                 replay = restarted.replay(ledger=ledger, match_id="fixture-511", horizon=h,

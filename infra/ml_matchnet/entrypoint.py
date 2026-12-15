@@ -2,7 +2,7 @@
 
 The image contains the unmodified export. The operator supplies its independent
 digest at launch. Only the authenticated child ever imports the research tree.
-The service accepts one prepared issue input at a time on a task-private socket.
+The task-private socket admits two independent, single-threaded numerical children.
 """
 
 import argparse
@@ -13,7 +13,10 @@ import math
 import os
 from pathlib import Path
 import signal
-import socket
+import threading
+import time
+import hmac
+import importlib.util
 import socketserver
 import subprocess
 import sys
@@ -23,7 +26,14 @@ MANIFEST_SHA256 = "a3bee4dfb73d8dfaf46328372dfe59e5753e01c8e690c474758a0157d656e
 PINS = {"numpy": "2.5.5", "scipy": "1.18.1", "lightgbm": "4.7.0"}
 MODULE = "programs.p02_vega_matchnet.v5_1.shadow"
 ERROR_KEYS = {f"{kind}_{h}" for kind in ("archive", "predictor", "restart") for h in ("J2", "T60")}
-MAX_REQUEST = 64 * 1024 * 1024
+# -I deliberately excludes cwd. Load only the image-owned stdlib protocol.
+_wire_path = Path(__file__).with_name("ml_matchnet_wire.py")
+if not _wire_path.is_file():
+    _wire_path = Path(__file__).resolve().parents[2] / "backend/vega/ml_matchnet_wire.py"
+_spec = importlib.util.spec_from_file_location("ml_matchnet_wire", _wire_path)
+wire = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(wire)
+MAX_REQUEST = wire.MAX_REQUEST
 
 
 def python_version():
@@ -105,32 +115,132 @@ def dispatch(root, mode, ledger, source):
     return shadow(root, mode, "--ledger", str(ledger), "--input", str(source))
 
 
-def server(root, ledger, address):
-    """No TCP listener, arbitrary commands, caller-selected files or evaluator operations."""
+def candidate(root, ledger, source, argument):
+    # Keep frozen shadow.py's exclusive file and clock intact, but give
+    # the child only the private staging ledger. No receipt key in this image.
+    return wire.run_candidate(ledger, argument, MANIFEST_SHA256,
+                              lambda private: dispatch(root, "issue", private, source))
+
+
+def feature_digest(root, path, digest):
+    check_files(root)
+    result = subprocess.run(
+        [sys.executable, "-E", "-s", "-B", "-c", wire.FEATURE_DIGEST, MANIFEST_SHA256, str(path), digest],
+        cwd=root, env={"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=180, check=True)
+    return json.loads(result.stdout)
+
+
+def operation(root, ledger, command, argument):
+    with tempfile.TemporaryDirectory() as work:
+        source = Path(work) / "input.json"
+        if command in ("issue", "settle"):
+            if not isinstance(argument, dict if command == "issue" else list):
+                raise ValueError("Invalid input")
+            if command == "issue" and "replacement_id" in argument:
+                argument = argument.copy()
+                ledger = wire.opportunity_ledger(ledger, argument.pop("replacement_id"))
+            source.write_bytes(wire.encode(argument))
+            if command == "issue":
+                return candidate(root, ledger, source, argument)
+            return dispatch(root, command, ledger, source)
+        # Replays are isolated. The caller supplies bytes, never a path into
+        # the release or a destination in the authoritative publication log.
+        if command not in ("features", "replay"):
+            raise ValueError("Unsupported operation")
+        data = wire.encode(argument["data"])
+        digest = hashlib.sha256(data).hexdigest()
+        if command == "features":
+            if argument["digest"] != digest:
+                raise ValueError("Invalid feature input digest")
+            source.write_bytes(data)
+            return dict(input_sha256=digest, features_sha256=feature_digest(root, source, digest))
+        inputs = Path(work) / "inputs"
+        inputs.mkdir()
+        (inputs / (digest + ".json")).write_bytes(data)
+        source.write_bytes(wire.encode(argument["receipt"]) + b"\n")
+        return dispatch(root, "replay", Path(work), source)
+
+
+def server(root, ledger, address, *, secret, evaluator_secret=None):
+    """Two model slots, a separate probe slot and exclusive settlement."""
+    files = json.loads((root / "release.json").read_bytes())["files"]
+    health = dict(verified=MANIFEST_SHA256, files=files)
+    recent = {}
+    lock = threading.Lock()
+    active = set()
+
     class Handler(socketserver.StreamRequestHandler):
-        timeout = 10
+        timeout = 20
 
         def handle(self):
             try:
                 line = self.rfile.readline(MAX_REQUEST + 1)
                 if len(line) > MAX_REQUEST or not line.endswith(b"\n"):
                     raise ValueError("Invalid request")
-                request = json.loads(line)
-                if request == {"command": "healthcheck"}:
-                    result = {"verified": MANIFEST_SHA256}
-                elif (isinstance(request, dict) and request.get("command") == "issue"
-                      and set(request) == {"command", "input"} and isinstance(request["input"], dict)):
-                    with tempfile.TemporaryDirectory() as work:
-                        source = Path(work) / "input.json"
-                        source.write_text(json.dumps(request["input"], allow_nan=False))
-                        result = dispatch(root, "issue", ledger, source)
+                packet = json.loads(line)
+                request = packet["request"]
+                command = request["command"]
+                key = evaluator_secret if command == "settle" else secret
+                tag = wire.mac(key, "request", request)
+                if (not hmac.compare_digest(tag, packet["mac"]) or request["version"] != wire.VERSION
+                        or abs(time.time() - request["sent_at"]) > 30):
+                    raise ValueError("Invalid socket request")
+                with lock:
+                    now = time.monotonic()
+                    while recent and next(iter(recent.values())) < now - 61:
+                        recent.pop(next(iter(recent)))
+                    if tag in recent or len(recent) >= 4096:
+                        raise ValueError("Duplicate or excess request")
+                    recent[tag] = now
+                if command == "healthcheck":
+                    result = health
                 else:
-                    raise ValueError("Unsupported request")
-            except (OSError, ValueError, subprocess.SubprocessError):
-                result = {"error": "MatchNet request rejected"}
-            self.wfile.write(json.dumps(result, allow_nan=False).encode() + b"\n")
+                    argument = request["input"]
+                    token = tag
+                    if command in ("issue", "idle"):
+                        token = (argument["match_id"], argument["horizon"])
+                    elif command == "settle":
+                        token = "settle"
+                    with lock:
+                        if token in active or "settle" in active:
+                            raise ValueError("Native key busy")
+                        if command != "idle":
+                            if len(active) >= 2 or (command == "settle" and active):
+                                raise ValueError("Native slots busy")
+                            active.add(token)
+                    if command == "idle":
+                        result = {"idle": True}
+                    else:
+                        try:
+                            result = operation(root, ledger, command, argument)
+                        finally:
+                            with lock:
+                                active.remove(token)
+                reply = dict(result=result, mac=wire.mac(key, "reply/"+tag, result))
+            except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError):
+                reply = {"error": "MatchNet request rejected"}
+            try:
+                self.wfile.write(wire.encode(reply)+b"\n")
+            except OSError:
+                pass  # The requester may have died after native publication.
 
-    return socketserver.UnixStreamServer(os.fspath(address), Handler)
+    class Service(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        slots = threading.BoundedSemaphore(3)
+
+        def process_request(self, request, client_address):
+            if not self.slots.acquire(blocking=False):
+                self.shutdown_request(request)
+                return
+            super().process_request(request, client_address)
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                self.slots.release()
+
+    return Service(os.fspath(address), Handler)
 
 
 def run(argv):
@@ -143,18 +253,16 @@ def run(argv):
         cmd.add_argument("--ledger", type=Path, required=True)
         cmd.add_argument("--socket" if mode == "serve" else "--input", type=Path, required=True)
     args = parser.parse_args(argv)
-    root = preflight()
+    if args.mode == "serve" or (args.mode == "healthcheck" and args.socket):
+        key = bytes.fromhex(os.environ.get("V2_ML_SOCKET_KEY_HEX", ""))
+        if len(key) != 32:
+            raise ValueError("Invalid UDS key")
     if args.mode == "healthcheck" and args.socket:
-        # Never launch a second 2 GiB verifier alongside active inference.
-        with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(10)
-            client.connect(str(args.socket))
-            client.sendall(b'{"command":"healthcheck"}\n')
-            with client.makefile("rb") as stream:
-                status = json.loads(stream.readline(256))
-        if status != {"verified": MANIFEST_SHA256}:
-            raise ValueError("MatchNet service has not verified this release")
-        return status
+        status = wire.exchange(args.socket, key, "healthcheck", None, 10)
+        if status["verified"] != MANIFEST_SHA256:
+            raise ValueError("Unverified MatchNet service")
+        return {"verified": MANIFEST_SHA256}
+    root = preflight()
     if hasattr(args, "ledger"):
         ledger = args.ledger.resolve()
         if ledger.is_relative_to(root) or any((ledger / d).is_symlink() for d in ("records", "inputs")):
@@ -172,12 +280,18 @@ def run(argv):
             stopping = True
 
         signal.signal(signal.SIGTERM, stop)
-        with server(root, ledger, args.socket) as runner:
+        if args.socket.is_socket():
+            args.socket.unlink()
+        with server(root, ledger, args.socket, secret=key,
+                    evaluator_secret=bytes.fromhex(os.getenv("V2_ML_SETTLE_KEY_HEX", "")) or None) as runner:
             runner.timeout = 1
             while not stopping:
                 runner.handle_request()
         return verified
-    return dispatch(root, args.mode, ledger, args.input.resolve(strict=True))
+    source = args.input.resolve(strict=True)
+    if args.mode == "issue":
+        return candidate(root, ledger, source, json.loads(source.read_bytes()))
+    return dispatch(root, args.mode, ledger, source)
 
 
 if __name__ == "__main__":

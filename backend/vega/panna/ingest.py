@@ -452,9 +452,12 @@ def load_fixtures(
     *,
     dry_run: bool = False,
     reep_index=None,
+    verified_asset=None,
 ) -> tuple[int, int, dict]:
     pf = pq.ParquetFile(path)
     eligible = []
+    calendar = []
+    calendar_competitions = set()
     total_rows = 0
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
         cols = batch.to_pydict()
@@ -467,6 +470,14 @@ def load_fixtures(
             comp = safe_str(cols["competition"][i]) if "competition" in cols else None
             season_raw = safe_str(cols["season"][i]) if "season" in cols else None
             mday = parse_date(cols["match_date"][i]) if "match_date" in cols else None
+            if verified_asset and comp:
+                # Winter breaks and date-only future fixtures still establish
+                # the source's competition scope, independently of our joins.
+                calendar_competitions.add(comp)
+            if verified_asset and mday and "2026-12-08" <= mday.isoformat() <= "2027-06-30":
+                calendar.append(dict(match_id=mid, competition=comp, match_date=mday,
+                                     **{k: safe_str(cols[k][i]) if k in cols else None
+                                        for k in ("home_team_id", "away_team_id", "match_status")}))
             sid = resolve_season_id(comp, season_raw, mday)
             if sid is None:
                 continue
@@ -525,6 +536,11 @@ def load_fixtures(
         for k in match_stats:
             match_stats[k] += chunk_stats.get(k, 0)
 
+    if (verified_asset and verified_asset.get("sha256") and verified_asset.get("updated_at")
+            and conn.execute("SELECT to_regclass('ops.opta_source_calendars')").fetchone()[0]):
+        with conn.transaction():
+            pin_opta_calendar(conn, calendar, competitions=calendar_competitions, asset_sha256=verified_asset["sha256"],
+                              published=verified_asset["updated_at"])
     written = match_stats["created"] + match_stats["updated"] + match_stats["matched_existing"]
     return total_rows, written, {"eligible_fixtures": len(eligible), "teams": team_stats, "matches": match_stats}
 
@@ -5544,3 +5560,55 @@ def repair_opta_events(
                 conn.execute("SELECT pg_advisory_unlock(hashtextextended('vega_v2_panna_sync', 0))")
             except Exception:
                 pass
+
+
+def collect_opta_f9(conn, body):
+    """Read one complete UTF-8 snapshot from the dedicated Opta transport.
+    The existing bulk historical Parquet path never supplies a live XI.
+    """
+    from datetime import datetime, timezone
+    from ..ml_observations import capture_opta_lineup
+    raw = body.read(1024 * 1024 + 1)
+    received = datetime.now(timezone.utc)
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Oversized Opta lineup")
+    return capture_opta_lineup(conn, json.loads(raw), collector_received_at=received)
+
+
+def pin_opta_calendar(conn, fixtures, *, asset_sha256, published, competitions=None):
+    """Pin raw post-freeze F9 fixture identities independently of reconciliation.
+    Asset time bounds calendar coverage only. It is never XI publication time.
+    """
+    from datetime import date, timezone
+    from psycopg.types.json import Jsonb
+    from ..ml_observations import _ensure_utc_dt
+    from ..ml_registry import parse_sha256, compute_manifest_sha256
+    from .reconcile import _is_recognized_unplayed_raw, _map_status
+
+    stamp = _ensure_utc_dt(published, field_name="asset_updated_at")
+    codes = sorted(competitions if competitions is not None else {f["competition"] for f in fixtures})
+    if stamp is None or not codes:
+        return
+    first = date(2026, 12, 8)
+    # Include the observed prefix of the publication day. Its full source
+    # list (including unfinished fixtures) is distinct from a closed-day pin.
+    # The exporter checks published_at before using an asset for either.
+    last = min(stamp.astimezone(timezone.utc).date(), date(2027, 6, 30))
+    if first > last:
+        return
+    days = {(first+timedelta(days=i)).isoformat(): [] for i in range((last-first).days+1)}
+    for f in fixtures:
+        day = f["match_date"]
+        if day is not None and first <= day <= last:
+            status = _map_status(f["match_status"])
+            # Reconciliation's default must not hide an unknown result on an open day.
+            if status == "not_started" and not _is_recognized_unplayed_raw(f["match_status"]):
+                status = "unknown"
+            days[day.isoformat()].append([f["competition"], f["match_id"], f["home_team_id"],
+                                          f["away_team_id"], status])
+    for values in days.values():
+        values.sort(key=lambda item: str(item[1]))
+    conn.execute("""INSERT INTO ops.opta_source_calendars
+        (asset_sha256,published_at,through_day,days,calendar_sha256,competitions)
+        VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (parse_sha256(asset_sha256), stamp, last, Jsonb(days), compute_manifest_sha256([codes, days]), codes))
