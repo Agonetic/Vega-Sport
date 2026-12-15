@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import tempfile
 
@@ -35,7 +36,7 @@ from .ml_matchnet_inputs import (
 )
 
 MATCHNET_V51_GRID_DIM = 17
-MATCHNET_V51_SYSTEM_ID = "matchnet_v51"
+MATCHNET_V51_SYSTEM_ID = ml_ledger.CHALLENGER_SYSTEM_ID
 MATCHNET_V51_GLOBAL_J2_WEIGHTS: dict[str, float] = {
     "lineup_expert": 0.531,
     "club_only": 0.469,
@@ -67,6 +68,7 @@ _HASH = ml_registry.compute_manifest_sha256
 _UTC = timezone.utc
 _IDENTITY = ("match_id", "horizon", "kickoff", "latest", "xi_published", "incumbent")
 _RECORD = set(_IDENTITY) | {"grid", "markets", "status", "issued", "release", "archive"}
+_FIXED_AH_LINES = (-1.5, -1.0, -.75, -.5, -.25, 0.0, .25, .5, .75, 1.0, 1.5)
 
 
 def _record_path(ledger, mid, horizon):
@@ -76,7 +78,8 @@ def _record_path(ledger, mid, horizon):
 def _provenance(data, coverage):
     snapshot = data.get("public_snapshot")
     feed = snapshot["bundle"]["injury_feed_through"] if snapshot else INJURY_FEED_THROUGH
-    return dict(coverage_sha256=_HASH(coverage).hex(), injury_feed_through=feed,
+    return dict(coverage_sha256=_HASH(coverage).hex(), history_content_sha256=coverage["history_content_sha256"],
+                injury_feed_through=feed,
                 public_snapshot="refreshed" if snapshot else "frozen",
                 injury_feed_active=data["kickoff"][:10] <= feed)
 
@@ -92,6 +95,13 @@ class MatchNetReceipt:
         return _WIRE(dict(record=self.record, sha256=self.receipt_sha256)) + b"\n"
 
 
+def _fixed_handicap(margins, line):
+    """Frozen v5 fair probability. A quarter-goal margin settles half the stake."""
+    wins = math.fsum(p if d + line > .25 else .5*p for d, p in margins.items() if d + line > 0)
+    losses = math.fsum(p if d + line < -.25 else .5*p for d, p in margins.items() if d + line < 0)
+    return min(1. - 1e-6, max(1e-6, wins / max(wins + losses, 1e-12)))
+
+
 def _markets(record):
     grid = ml_grid.validate_score_grid(record["grid"], expected_size=MATCHNET_V51_GRID_DIM)
     derived = ml_grid.derive_grid_markets(grid, asian_handicap_lines=())
@@ -99,13 +109,14 @@ def _markets(record):
     closed(markets, {"result", "over", "btts", "fixed"})
     result = markets["result"]
     fixed = markets["fixed"]
-    if (not isinstance(result, list) or len(result) != 3 or not isinstance(fixed, dict)
-            or any(type(v) not in (int, float) or not 0 <= v <= 1
-                   for v in [*result, markets["over"], markets["btts"], *fixed.values()])):
+    closed(fixed, {str(line) for line in _FIXED_AH_LINES})
+    if not isinstance(result, list) or len(result) != 3:
         raise ArchiveIntegrityError("Invalid native receipt probabilities")
-    for value, name in zip([*result, markets["over"], markets["btts"]],
-                           ("p_home", "p_draw", "p_away", "p_over_25", "p_btts")):
-        if abs(value - derived[name]) > 1e-10:
+    expected = [derived[name] for name in ("p_home", "p_draw", "p_away", "p_over_25", "p_btts")]
+    expected.extend(_fixed_handicap(derived["margin_probs"], line) for line in _FIXED_AH_LINES)
+    actual = [*result, markets["over"], markets["btts"], *(fixed[str(line)] for line in _FIXED_AH_LINES)]
+    for value, target in zip(actual, expected, strict=True):
+        if type(value) not in (int, float) or not 0 <= value <= 1 or abs(value - target) > 1e-12:
             raise ArchiveIntegrityError("Native markets disagree with score grid")
 
 
@@ -251,31 +262,17 @@ _ROLES = {
     102: "Striker", 105: "Striker", 108: "Striker",
 }
 
-FALLBACK_SQL = """
-    SELECT i.issue_id
-    FROM ml_shadow.forecast_opportunities t
-    JOIN ml_shadow.forecast_issues i ON i.experiment_id=t.experiment_id AND i.season_id=t.season_id
-        AND i.match_id=t.match_id AND i.horizon='J2' AND i.is_canonical_primary
-        AND i.system_id='matchnet_v51' AND i.fallback_code IS NULL
-    JOIN ml_shadow.forecast_opportunities j ON j.opportunity_id=i.opportunity_id
-        AND j.schedule_revision=t.schedule_revision AND j.schedule_snapshot_sha256=t.schedule_snapshot_sha256
-        AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
-    WHERE t.opportunity_id=%s AND t.horizon='T60' AND t.opportunity_kind='primary'
-"""
-
-
 def _database_now(conn):
     return utc(conn.execute("SELECT clock_timestamp()").fetchone()[0])
 
 
-def _opta_xi(lineup):
-    if not lineup["xi_complete"]:
+def _opta_xi(conn, lineup, *, cutoff=None, identity=None, retry=None):
+    if not lineup["xi_complete"] or not ml_ledger.valid_matchnet_squads(
+            conn, lineup, cutoff=cutoff, identity=identity, retry=retry):
         return None
     xi = {}
     for side in ("home", "away"):
         obs = lineup[side + "_observation"]
-        if obs["source"] not in ("opta", "opta_f9") or obs["side"] != side:
-            return None
         starters = []
         for pid in obs["starter_ids"]:
             position = _ROLES.get(obs["positions"][str(pid)]["position_id"])
@@ -285,21 +282,6 @@ def _opta_xi(lineup):
         xi[side[0] + "_starters"] = starters
     xi["xi_published"] = max(lineup["home_xi_published_at"], lineup["away_xi_published_at"]).isoformat()
     return xi
-
-
-def _miss(conn, opp, reason, *, evidence=None):
-    """The transaction holds 234's opportunity lock across the read and append."""
-    oid = opp["opportunity_id"]
-    if evidence is not None:
-        ml_ledger.record_opportunity_event(
-            conn, opportunity_id=oid, event_type="missed", system_id=MATCHNET_V51_SYSTEM_ID,
-            reason_code=reason, evidence_sha256=evidence)
-    previous = None
-    if reason == ml_ledger.MISSING_CONFIRMED_XI_FALLBACK:
-        previous = conn.execute(FALLBACK_SQL, (oid,)).fetchone()
-    return dict(status="missed", reason_code=reason, opportunity_id=oid,
-                operational_fallback_issue_id=previous[0] if previous else None,
-                operational_fallback_horizon="J2" if previous else None)
 
 
 def _check_opportunity(conn, opp, release_id, adapter):
@@ -314,16 +296,16 @@ def _check_opportunity(conn, opp, release_id, adapter):
 
 
 def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, public_snapshot,
-                   coverage, expected_coverage_sha256, retry):
+                   coverage, expected_coverage_sha256, retry, identity=None):
     horizon = opp["horizon"]
     deadline = utc(opp["deadline"])
     oid = opp["opportunity_id"]
     if opp["closed"]:
-        missed = conn.execute("""SELECT reason_code FROM ml_shadow.forecast_opportunity_events
+        missed = conn.execute("""SELECT reason_code,evidence_sha256 FROM ml_shadow.forecast_opportunity_events
                                 WHERE opportunity_id=%s AND event_type='missed' AND system_id=%s
                                 ORDER BY event_id LIMIT 1""", (oid, MATCHNET_V51_SYSTEM_ID)).fetchone()
         if missed:
-            return _miss(conn, opp, missed[0])
+            return ml_ledger.forecast_miss(conn, opp, MATCHNET_V51_SYSTEM_ID, missed[0], recorded_evidence=missed[1])
         raise ml_ledger.LedgerValidationError("Closed MatchNet opportunity")
     if not retry and now < opp["window_open_at"]:
         raise ml_ledger.LedgerValidationError("Before the frozen issuance window")
@@ -340,10 +322,13 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     lineup = ml_ledger.resolve_horizon_lineups(
         conn, horizon=horizon, season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=cutoff)
-    xi = _opta_xi(lineup) if horizon == "T60" else {}
+    xi = {}
+    if horizon == "T60":
+        xi = _opta_xi(conn, lineup, cutoff=min(observed, cutoff),
+                      identity=None if expired else identity, retry=retry)
     if expired or (not retry and now == deadline and xi is None):
         reason = ml_ledger.MISSING_CONFIRMED_XI_FALLBACK if xi is None else "DEADLINE_EXCEEDED"
-        return _miss(conn, opp, reason, evidence=lineup["lineup_snapshot_sha256"])
+        return ml_ledger.forecast_miss(conn, opp, MATCHNET_V51_SYSTEM_ID, reason)
     if xi is None:
         if retry:
             raise ml_ledger.DuplicateConflictError("Changed confirmed XI on redelivery")
@@ -405,7 +390,7 @@ def issue_matchnet_v51_challenger(
         if signed is None and ml_ledger._existing(conn, opp, scope):
             raise ArchiveIntegrityError("An existing MatchNet issue lacks its signed receipt")
         prepared = _prepare_issue(
-            conn, opp=opp, now=_database_now(conn), available=available, observed=observed,
+            conn, opp=opp, now=_database_now(conn), available=available, observed=observed, identity=identity,
             fixture=fixture, completed=completed, public_snapshot=public_snapshot, coverage=coverage,
             expected_coverage_sha256=expected_coverage_sha256, retry=timestamp(signed["issued_at"]) if signed else None)
         if "status" in prepared:
@@ -495,6 +480,7 @@ def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive,
         if not original or opp["closed"]:
             raise ArchiveIntegrityError("Missing or closed pre-publication snapshot")
         prepared = _prepare_issue(conn, opp=opp, now=_database_now(conn), available=cutoff, observed=cutoff,
+                                  identity=original[0],
                                   fixture=data["fixture"], completed=data["completed"],
                                   public_snapshot=data.get("public_snapshot"), coverage=coverage,
                                   expected_coverage_sha256=pin, retry=stamp)

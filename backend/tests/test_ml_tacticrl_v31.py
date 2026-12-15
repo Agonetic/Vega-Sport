@@ -846,8 +846,8 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
         if horizon == "T60" and confirmed:
             for side in ("home", "away"):
                 if side == "away" and bench_conflict:
-                    # The two XIs independently pass #506. One home starter is
-                    # also on the away bench, which engine._valid_sheets rejects.
+                    # The two XIs independently pass #506. MatchNet must refuse
+                    # this cross-side conflict before TacticRL can use the issue.
                     ids = [*range(10200, 10211), 10100]
                     with f.role("observation_collector"):
                         ledger.ml_observations.record_lineup_observation(
@@ -980,9 +980,8 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
         fallback = m3.build_prematch_report(**self.issue_args("T60", confirmed=False))
         self.assertEqual(fallback.result_json["normal_management_forecast"], {})
         self.assertEqual(fallback.anchor_mode, "UNAVAILABLE")
-        conflict = m3.build_prematch_report(**self.issue_args("T60", bench_conflict=True))
-        self.assertEqual(conflict.result_json["normal_management_forecast"], {})
-        self.assertEqual(conflict.anchor_mode, "UNAVAILABLE")
+        with self.assertRaisesRegex(ledger.ml_ledger.LedgerValidationError, "MatchNet"):
+            self.issue_args("T60", bench_conflict=True)
 
     def halftime(self, cp, *, model=None, persist=True):
         if persist:

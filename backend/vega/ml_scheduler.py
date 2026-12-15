@@ -26,10 +26,9 @@ from psycopg.rows import dict_row
 from . import forecast, ml_archive, ml_feature_prep as prep, ml_ledger, ml_matchnet_inputs as schema
 from . import ml_matchnet_v51 as matchnet, ml_observations, ml_registry, ml_runtime
 
-CHALLENGER = matchnet.MATCHNET_V51_SYSTEM_ID
-INCUMBENT = ml_ledger.INCUMBENT_SYSTEM_ID
-SYSTEMS = (CHALLENGER, INCUMBENT)
-EXCLUSIONS = ("postponed", "cancelled", "superseded_schedule", "replaced_by", "non_exact_kickoff_excluded")
+SYSTEMS = ml_ledger.FORECAST_SYSTEMS
+CHALLENGER, INCUMBENT = SYSTEMS
+EXCLUSIONS = ml_ledger.SCHEDULE_EXCLUSIONS
 
 # Walk the indexed kickoff range. A later date-only, withdrawn or cancelled
 # revision must hide an earlier exact one, even when outside the frozen range.
@@ -91,17 +90,6 @@ STATUS = """
     LEFT JOIN ml_shadow.forecast_issues j ON j.record_sha256=ev.evidence_sha256 AND j.system_id=s.system_id
       AND ev.reason_code='MISSING_CONFIRMED_XI' AND j.horizon='J2' AND j.is_canonical_primary
 """
-
-FALLBACK = """
-    SELECT i.issue_id,i.record_sha256
-    FROM ml_shadow.forecast_issues i JOIN ml_shadow.forecast_opportunities j USING(opportunity_id)
-    WHERE i.experiment_id=%s AND i.season_id=%s AND i.match_id=%s AND i.system_id=%s
-      AND i.horizon='J2' AND i.is_canonical_primary AND i.fallback_code IS NULL AND i.fallback_model_id IS NULL
-      AND j.schedule_revision=%s AND j.schedule_snapshot_sha256=%s AND j.scheduled_kickoff_at=%s
-      AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
-                      WHERE ev.opportunity_id=j.opportunity_id AND ev.event_type=ANY(%s))
-"""
-
 
 def _now(conn):
     return schema.utc(conn.execute("SELECT clock_timestamp()").fetchone()[0])
@@ -348,16 +336,7 @@ def _close(writer, opp, reasons, health):
             if row["issue_id"] or row["event_type"]:
                 continue
             reason = reasons.get(system, "DEADLINE_EXCEEDED")
-            evidence = prep.digest([str(oid), system, reason, opp["schedule_snapshot_sha256"].hex()])
-            if reason == prep.MISSING_XI and opp["horizon"] == "T60":
-                j2 = writer.execute(FALLBACK, (opp["experiment_id"], opp["season_id"], opp["match_id"], system,
-                                              opp["schedule_revision"], opp["schedule_snapshot_sha256"],
-                                              opp["scheduled_kickoff_at"], list(EXCLUSIONS))).fetchone()
-                if j2:
-                    # Unique record checksum is the immutable J2 reference.
-                    evidence = j2[1]
-            ml_ledger.record_opportunity_event(writer, opportunity_id=oid, system_id=system, event_type="missed",
-                                               reason_code=reason, evidence_sha256=evidence)
+            ml_ledger.forecast_miss(writer, opp, system, reason)
         if not writer.execute("""SELECT 1 FROM ml_shadow.forecast_opportunity_events
                                  WHERE opportunity_id=%s AND event_type='closed' AND system_id IS NULL""",
                               (oid,)).fetchone():

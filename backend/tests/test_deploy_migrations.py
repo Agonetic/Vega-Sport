@@ -189,7 +189,8 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # Receipt verification is offline.
          "238_ml_shadow_receipt_recovery.sql",
          # Operational PR 2 (Ops C+E+F): grant vega_ml_writer SELECT(issue_id, mirrored_at) on forecast_receipt_mirrors (-- vega:online).
-         "239_ml_shadow_mirror_timing.sql"]
+         "239_ml_shadow_mirror_timing.sql",
+         "241_ml_shadow_admission.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
@@ -327,6 +328,12 @@ class DeploymentMigrationsTest(unittest.TestCase):
         self.assertEqual([v for v, *_ in self.migrations_after if v not in {w for w, *_ in self.migrations_before}], ADDED)
         self.assertEqual([r for r in self.migrations_after if r[0] < "155"], self.migrations_before)
         self.assertEqual(self.migrations_again, self.migrations_after)
+        # 241 owns the private, dated player mapping. The exporter in 240 owns input_opta_ids.
+        self.assertEqual(self.db.execute("""SELECT
+            has_table_privilege('vega_read','ml_shadow.opta_identity_mappings','SELECT'),
+            has_table_privilege('vega_ml_writer','ml_shadow.opta_identity_mappings','INSERT'),
+            has_function_privilege('vega_ml_writer','ml_shadow.bind_opta_players(bytea,integer[])','EXECUTE')
+        """).fetchone(), (False, False, True))
         # The reads of 154 and of the candidate, under the read role.
         for sql in ("SELECT count(*) FROM api.home_internationals('2026-10-05', '2026-10-11')", "SELECT count(*) FROM api.standings",
                     f"SELECT count(*) FROM api.nation_matches({NATIONS[0]})", "SELECT count(*) FROM api.player_grade_status",

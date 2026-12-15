@@ -18,10 +18,9 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from . import ml_archive, ml_evaluation as evaluation, ml_grid, ml_ledger, ml_registry, ml_runtime
-from .ml_matchnet_v51 import MATCHNET_V51_SYSTEM_ID
 
 VERSION = "common_0_10_plus_v1"
-SYSTEMS = (MATCHNET_V51_SYSTEM_ID, ml_ledger.INCUMBENT_SYSTEM_ID)
+SYSTEMS = ml_ledger.FORECAST_SYSTEMS
 
 # Query only the current primary page. An event links the precise earlier J2
 # record. Neither a different schedule nor an unrelated missed arm is eligible.
@@ -40,8 +39,7 @@ FALLBACK_SQL = """
       AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
     WHERE t.opportunity_id=ANY(%(ids)s) AND t.horizon='T60'
       AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events e WHERE e.opportunity_id=j.opportunity_id
-                      AND e.recorded_at<=%(asof)s AND e.event_type IN
-                      ('postponed','cancelled','non_exact_kickoff_excluded','superseded_schedule','replaced_by'))
+                      AND e.recorded_at<=%(asof)s AND e.event_type=ANY(%(exclude)s))
     ORDER BY t.opportunity_id,i.system_id,ev.event_id
 """
 
@@ -147,7 +145,7 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
             for row in cur.execute(BENCHMARK_SQL, params):
                 benchmarks[row["kind"]][row["provider"]].add(row, outcomes[row["opportunity_id"]])
             if missing and horizon == "T60":
-                for row in cur.execute(FALLBACK_SQL, params):
+                for row in cur.execute(FALLBACK_SQL, dict(params, exclude=list(ml_ledger.SCHEDULE_EXCLUSIONS))):
                     key = (row["opportunity_id"], row["system_id"])
                     if key in missing:
                         row.update(outcomes[key[0]])

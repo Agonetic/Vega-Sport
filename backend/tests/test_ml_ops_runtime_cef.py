@@ -96,7 +96,10 @@ class Runtime(CliFixture, ReleaseFixture):
             INSERT INTO core.competitions(id,name) VALUES (61,'CEF');
             INSERT INTO core.competition_seasons(id,competition_id,season_id) VALUES (91,61,2026);
             INSERT INTO core.teams(id,name) VALUES (101,'Home'), (102,'Away');
-            INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p
+            INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p;
+            INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at)
+            SELECT 'player','opta',side||lpad(i::text,23,'0'),base+i,now()-interval '30 days'
+            FROM (VALUES ('h',10100),('a',10200)) sides(side,base) CROSS JOIN generate_series(0,10) i
         """)
 
     def setUp(self):
@@ -162,7 +165,7 @@ class Runtime(CliFixture, ReleaseFixture):
             del days[omit]
         if snapshot is not None:
             self.put(f"public/{through}", snapshot)
-        manifest = dict(days=days, available_at=self.start.isoformat(),
+        manifest = dict(days=days, available_at=self.start.isoformat(), history_content_sha256=HASH(rows).hex(),
                         public_snapshot_sha256=HASH(snapshot).hex() if snapshot else None)
         self.put(f"calendar/{through}", manifest)
         self.put(f"pins/{through}", HASH(manifest).hex())
@@ -257,6 +260,12 @@ class Runtime(CliFixture, ReleaseFixture):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             self.writer.execute("SELECT key_id FROM ml_shadow.forecast_receipt_mirrors")
         through = ko.date() - 3*DAY
+        # Edit the export alone. The calendar and its independent pin stay unchanged.
+        self.assertEqual(got.provenance["history_content_sha256"], HASH(got.payload["completed"]).hex())
+        got.payload["completed"][0]["stint_xg_clean"][0][0] += 0.5
+        self.put(f"history/{through}", got.payload["completed"])
+        with self.assertRaisesRegex(prep.Unavailable, "INCOMPLETE_HISTORY.*history content"):
+            prepare()
         self.calendar(through, omit="2026-12-08")
         with self.assertRaisesRegex(prep.Unavailable, "INCOMPLETE_HISTORY"):
             prepare()
@@ -491,6 +500,13 @@ class Runtime(CliFixture, ReleaseFixture):
                                   captured_at=(ko-3*DAY).isoformat(), odds_home=2., odds_draw=3., odds_away=4.)],
                     "predictions": [dict(season_id=2026, match_id=mid, provider="external", horizon="J2",
                                          captured_at=(ko-3*DAY).isoformat(), p_home=.35, p_draw=.25, p_away=.4)]}
+        # Settle the mature control with the real evaluator clock before advancing
+        # to the synthetic post-match prefix for the two live fixtures.
+        current = ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,
+                                    evidence={"outcomes": evidence["outcomes"][-1:]}, batch_size=1)
+        paired = json.loads(self.archive.read(current["archive_key"]))["horizons"]["J2"]["paired"]
+        self.assertEqual(paired["systems"], [CH, INC])
+        self.assertEqual(paired["jointly_evaluated"], 1)
         with patch.object(ml_settlement, "_now", return_value=later):
             def settle():
                 return ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,

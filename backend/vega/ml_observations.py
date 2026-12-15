@@ -461,6 +461,27 @@ LINEUP_AS_OF_SQL = """
 """
 
 
+def current_opta_players(conn, players):
+    """Resolve canonical roots independently of the provider keys on the sheet."""
+    rows = conn.execute("""SELECT canonical_id,provider_key,valid_from FROM ml_shadow.current_opta_players
+                           WHERE canonical_id=ANY(%s::integer[])""", (players,))
+    return {pid: (key, valid_from) for pid, key, valid_from in rows}
+
+
+def bound_opta_players(conn, players, identity, stamp=None):
+    """Read only the links frozen under this digest by the publication clock."""
+    rows = conn.execute("""
+        SELECT m.canonical_id,m.provider_key,m.valid_from
+        FROM ml_shadow.opta_identity_mappings m
+        JOIN ml_shadow.input_players p ON p.id=m.canonical_id AND p.merged_into IS NULL
+        WHERE m.identity_map_sha256=%(identity)s AND m.entity_type='player'
+          AND m.canonical_id=ANY(%(players)s::integer[])
+          AND m.bound_at<=coalesce(%(stamp)s::timestamptz,statement_timestamp())
+          AND (m.valid_until IS NULL OR coalesce(%(stamp)s::timestamptz,statement_timestamp())<m.valid_until)
+    """, dict(identity=identity, players=players, stamp=stamp))
+    return {pid: (key, valid_from) for pid, key, valid_from in rows}
+
+
 def _xi_rejection(row, team_id, cutoff, require_published_at):
     status = row["confirmation_status"]
     if status != "confirmed":

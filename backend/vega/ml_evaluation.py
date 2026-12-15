@@ -19,6 +19,10 @@ PAIRED_METRICS = tuple(metric for metric in METRICS if metric != "ll_score_nativ
 COHORTS = ("all_successful_issues", "confirmed_xi_t60_cases", "operational_fallback_cases", "paired_common_cases")
 
 
+class DuplicateConflictError(RuntimeError):
+    """A different release, forecast, source or evaluation reused an immutable key."""
+
+
 class CohortScores:
     """Regulation results only. Ten fixed bins retain the top-label calibration residuals."""
 
@@ -152,6 +156,19 @@ _SAVE = """
     ON CONFLICT (issue_id,outcome_id,evaluation_version) DO NOTHING
 """
 
+# One indexed lookup per key in the current page, only on duplicate delivery.
+# Use a fresh statement snapshot after waiting for concurrent inserts.
+_RETRY_PAGE = """
+    SELECT e.issue_id,e.outcome_id,e.evaluation_version,e.included_in_primary,e.inclusion_reason,
+           e.ll_1x2,e.ll_score_common_11,e.ll_score_native,e.ll_ou25,e.ll_btts,e.brier_1x2
+    FROM unnest(%(ids)s::uuid[], %(outcomes)s::bigint[]) k(issue_id,outcome_id)
+    CROSS JOIN LATERAL (
+        SELECT * FROM ml_shadow.forecast_evaluations f
+        WHERE f.issue_id=k.issue_id AND f.outcome_id=k.outcome_id AND f.evaluation_version=%(version)s
+        LIMIT 1
+    ) e
+"""
+
 
 def _counts():
     return dict(all_eligible_opportunities=0, all_successful_issues=0, confirmed_xi_t60_cases=0,
@@ -274,6 +291,10 @@ def settle(conn, experiment, horizon, version, as_of, systems, batch_size, *, vi
                 visit_page(page)
             if pending:
                 cur.executemany(_SAVE, pending)
+                if cur.rowcount != len(pending):
+                    keys = dict(ids=[r[0] for r in pending], outcomes=[r[1] for r in pending], version=version)
+                    if set(conn.execute(_RETRY_PAGE, keys)) != set(pending):
+                        raise DuplicateConflictError(f"Divergent forecast evaluation for {experiment}/{horizon}/{version}")
         if end:
             break
 
