@@ -509,8 +509,9 @@ class LiveSources:
 
     def _incumbent_documents(self, scope, lineup, cutoff, name):
         """Upgrade an existing signed incumbent on the immutable daily export path."""
-        key = ml_archive.receipt_key(
-            dict(**ml_ledger._scope(scope), candidate=dict(system_id=ml_ledger.INCUMBENT_SYSTEM_ID))
+        key = ml_archive.lookup_receipt_key(
+            self.store, dict(**ml_ledger._scope(scope), candidate=dict(
+                system_id=ml_ledger.INCUMBENT_SYSTEM_ID, opportunity_id=scope["opportunity_id"]))
         )
         try:
             receipt, _ = ml_archive.read_receipt(self.store, key)

@@ -220,7 +220,7 @@ class MatchNetSubprocessAdapter:
             source.write_bytes(_WIRE(data))
             return self.bundle.cli(command, ledger, source, self.timeout)
 
-    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256, stage=None) -> MatchNetReceipt:
+    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256, stage=None, replacement_id=None) -> MatchNetReceipt:
         """Publish with shadow.emit's clock and its exclusive per-match/horizon file."""
         ledger = self._ledger(ledger)
         data = validate_matchnet_issue_input(issue_input, coverage=coverage,
@@ -402,7 +402,7 @@ def issue_matchnet_v51_challenger(
     with conn.transaction():
         opp = ml_ledger._opportunity(conn, scope)
         _check_opportunity(conn, opp, rid, adapter)
-        key = ml_archive.receipt_key(dict(**ml_ledger._scope(opp), candidate=scope))
+        key = ml_archive.lookup_receipt_key(archive, dict(**ml_ledger._scope(opp), candidate=scope))
         try:
             signed, _ = ml_archive.read_receipt(archive, key)
         except FileNotFoundError:
@@ -436,7 +436,10 @@ def issue_matchnet_v51_challenger(
     bound = ml_ledger.register_forecast_input(
         conn, archive=archive, inputs=data, identity=identity, opportunity=opp, release_id=rid,
         input_snapshot_id=sid, observed=observed, available=available, lineup_info=lineup)
-    receipt = adapter.issue(data, ledger=ledger, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256,
+    replacement = bound.get("replacement_id")
+    ledger = wire.opportunity_ledger(ledger, replacement)
+    options = {"replacement_id": replacement} if replacement else {}
+    receipt = adapter.issue(data, ledger=ledger, coverage=coverage, expected_coverage_sha256=expected_coverage_sha256, **options,
                             stage=lambda candidate: _stage(archive, opp, candidate, provenance))
     return _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid, bound, lineup,
                            provenance, observed, available)
@@ -444,7 +447,8 @@ def issue_matchnet_v51_challenger(
 
 def _stage_key(opp):
     scope = ml_ledger._scope(opp)
-    return f"matchnet/staging/{scope['experiment_id']}/{scope['fixture']}/{scope['horizon']}.json"
+    suffix = "/" + scope["replacement_id"] if "replacement_id" in scope else ""
+    return f"matchnet/staging/{scope['experiment_id']}/{scope['fixture']}/{scope['horizon']}{suffix}.json"
 
 
 def _stage(archive, opp, receipt, provenance):
@@ -460,7 +464,14 @@ def _restore_stage(archive, opp, root):
     try:
         payload = ml_archive.read_staging(archive, key)
     except FileNotFoundError:
-        return None
+        if opp["schedule_revision"] == 1:
+            return None
+        try:
+            payload = ml_archive.read_staging(archive, _stage_key(dict(opp, schedule_revision=1)))
+        except FileNotFoundError:
+            return None
+        if payload["opportunity_id"] != str(opp["opportunity_id"]):
+            return None
     if payload["opportunity_id"] != str(opp["opportunity_id"]):
         raise ArchiveIntegrityError("Mismatched native staging key")
     digest = ml_registry.parse_sha256(payload["native"]["record"]["archive"]).hex()
@@ -526,7 +537,7 @@ def recover_native_publication(conn, *, verifier_conn, adapter, ledger, archive,
     coverage, verified clock prefix and exact cold replay authorize this path.
     """
     mid, horizon = str(opportunity["match_id"]), opportunity["horizon"]
-    root = adapter._ledger(ledger)
+    root = adapter._ledger(wire.opportunity_ledger(ledger, ml_ledger._scope(opportunity).get("replacement_id")))
     if hasattr(adapter, "require_idle"):
         adapter.require_idle(mid, horizon)
     with wire.claim(root, mid, horizon) as pending:
@@ -604,14 +615,14 @@ def replay_and_verify_matchnet_issue(conn, *, adapter, archive, issue_id):
     iid = ml_registry.parse_uuid(issue_id)
     with conn.cursor(row_factory=dict_row) as cur:
         row = cur.execute(
-            """SELECT i.experiment_id,i.season_id,i.match_id,i.system_id,i.horizon,o.opportunity_kind,
+            """SELECT i.experiment_id,i.season_id,i.match_id,i.system_id,i.horizon,o.opportunity_kind,o.schedule_revision,i.opportunity_id,
                       i.input_manifest_sha256,i.feature_vector_sha256,i.issued_at
                FROM ml_shadow.forecast_issues i JOIN ml_shadow.forecast_opportunities o USING(opportunity_id)
                WHERE i.issue_id=%s AND i.system_id=%s AND i.is_canonical_primary""",
             (iid, MATCHNET_V51_SYSTEM_ID)).fetchone()
     if not row:
         raise LookupError(f"Unknown canonical MatchNet issue {iid}")
-    key = ml_archive.receipt_key(dict(**ml_ledger._scope(row), candidate=row))
+    key = ml_archive.lookup_receipt_key(archive, dict(**ml_ledger._scope(row), candidate=row))
     signed, _ = ml_archive.read_receipt(archive, key)
     meta = _with_cutoff(signed["matchnet"])
     digest = row["input_manifest_sha256"].hex()

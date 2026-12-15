@@ -137,6 +137,9 @@ def operation(root, ledger, command, argument):
         if command in ("issue", "settle"):
             if not isinstance(argument, dict if command == "issue" else list):
                 raise ValueError("Invalid input")
+            if command == "issue" and "replacement_id" in argument:
+                argument = argument.copy()
+                ledger = wire.opportunity_ledger(ledger, argument.pop("replacement_id"))
             source.write_bytes(wire.encode(argument))
             if command == "issue":
                 return candidate(root, ledger, source, argument)

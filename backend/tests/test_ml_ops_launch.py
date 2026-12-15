@@ -187,7 +187,7 @@ class Launch(RuntimeFixture):
         self.schedule(mid - 1, self.start + timedelta(hours=48, minutes=1))
         self.assertEqual(self.tick()["published"], 2)
         deadline = self.start + timedelta(minutes=3)
-        self.schedule(mid, deadline + timedelta(hours=1))
+        self.seed_ids(mid, deadline + timedelta(hours=1))
         self.observe(mid)
         self.tick_registration()
         j2 = self.opportunity(mid, "J2")
@@ -206,7 +206,7 @@ class Launch(RuntimeFixture):
 
     def _race_withdrawal(self, mid, oid, delta, *, cold):
         # Anchor the test publisher's clock to 233's *actual* insertion
-        # timestamp. Use a second session to hold 234's lock through the S3
+        # timestamp. Use a second session to hold the real F9 transaction through the S3
         # create, then release it only once the real verifier is waiting.
         started, stamp = threading.Event(), Future()
 
@@ -230,14 +230,15 @@ class Launch(RuntimeFixture):
         with clock, ThreadPoolExecutor(1) as pool, collector.transaction():
             running = pool.submit(self.tick)
             self.assertTrue(started.wait(10))
-            if not cold:
-                collector.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s::text,234))", (oid,))
-            self.observe(mid, status="withdrawn")
+            if cold:
+                self.observe(mid, status="withdrawn")
+            else:
+                self.assertFalse(self.feed(mid, confirmed=False)["confirmed"])
             withdrawn = collector.execute("""
                 SELECT min(db_recorded_at) FROM ml_shadow.lineup_observations
                 WHERE season_id=2026 AND match_id=%s AND confirmation_status='withdrawn'
             """, (mid,)).fetchone()[0]
-            issued = withdrawn - delta
+            issued = withdrawn.astimezone(UTC) - delta
             self.db.execute("SELECT pg_sleep_until(%s)", (issued,))
             stamp.set_result(issued)
             if cold:
@@ -255,7 +256,7 @@ class Launch(RuntimeFixture):
         return running.result(), withdrawn
 
     def _check_withdrawal(self, delta, *, cold=False):
-        mid = 8581
+        mid = 8601 + int(cold)*10 + (delta // timedelta(microseconds=1) if abs(delta) < timedelta(seconds=1) else 3)
         oid, deadline, prior = self._withdrawal_fixture(mid)
         initial, withdrawn = self._race_withdrawal(mid, oid, delta, cold=cold)
         keys = {s: f"receipts/{self.exp}/2026-{mid}/T60/{s}.json" for s in (CH, INC)}
@@ -354,6 +355,46 @@ class Launch(RuntimeFixture):
         self.proof(f"withdrawal-{delta // us}-cold-{cold}", dict(
             withdrawn=withdrawn.isoformat(), stamps={s: doc["issued_at"] for s, doc in signed.items()},
             errors=[code for _, code, _ in failures], retries=results, cohorts=settlement["cohorts"]))
+
+    def test_replacement_after_both_receipts_rejected(self):
+        # The old signed bytes, staging proof and EFS record all survive.
+        # A new opportunity must issue, replay, expire and seal exactly once.
+        mid = 8591
+        self.schedule(mid, self.start + timedelta(minutes=63))
+        self.observe(mid)
+        self.tick_registration()
+        old = self.opportunity(mid, "T60")
+        self._race_withdrawal(mid, old, -timedelta(microseconds=1), cold=True)
+        self.assertEqual(self.tick()["mirror_pending"], 0)
+        self.assertEqual(self.db.execute("""
+            SELECT count(*) FROM ml_shadow.forecast_attempts
+            WHERE opportunity_id=%s AND starts_with(error_code,'RECEIPT_REJECTED:')
+        """, (old,)).fetchone()[0], 2)
+        versions = {k: v.copy() for k, v in self.s3.objects.items()}
+        original = mn._record_path(self.native, str(mid), "T60")
+        raw = original.read_bytes()
+        self.serve("revision", self.native)
+        self.schedule(mid, self.start + timedelta(minutes=64))
+        self.observe(mid)
+        self.tick_registration()
+        new = self.opportunity(mid, "T60")
+        self.assertNotEqual(old, new)
+        result = self.tick()
+        self.assertEqual((result["mirror_pending"], result["published"]), (0, 2), result)
+        self.assertEqual(original.read_bytes(), raw)
+        self.assertTrue(all(self.s3.objects[k] == v for k, v in versions.items()))
+        rows = self.db.execute("""SELECT issue_id,system_id FROM ml_shadow.forecast_issues
+            WHERE opportunity_id=%s AND is_canonical_primary""", (new,)).fetchall()
+        self.assertCountEqual([s for i,s in rows], [INC, CH])
+        iid = next(i for i,s in rows if s == CH)
+        replay = mn.replay_and_verify_matchnet_issue(
+            self.evaluator, adapter=self.kw["adapter"], archive=self.archive, issue_id=iid)
+        self.assertTrue(replay["verified"])
+        with patch.object(ml_scheduler, "_now", return_value=self.start + DAY):
+            self.assertEqual(self.tick()["mirror_pending"], 0)
+        sealed = ml_ledger.seal_daily_digest(self.evaluator, self.archive, self.start.date(), self.start + 2*DAY)
+        self.assertEqual(sealed["issue_count"], 2)
+        self.proof("replacement", dict(old=str(old), new=str(new), sealed=sealed["issue_count"]))
 
     def test_withdrawal_one_microsecond_after_publication(self):
         self._check_withdrawal(timedelta(microseconds=1))

@@ -9,10 +9,11 @@ import os
 from pathlib import Path
 import socket
 import time
+from uuid import UUID
 
 # The frozen runner consumes the two-field optional incumbent. Sport always
 # publishes its 11x11 incumbent separately. Never swap in a different shadow.py.
-VERSION = "sport-v2/784d71ccb8d79773"
+VERSION = "sport-v3/784d71ccb8d79773"
 RUNNER_SHA256 = "784d71ccb8d797738f045bea766c6ed145ac8cd468eb97bb13f79bb33f03d4df"
 MAX_REQUEST = 64 * 1024 * 1024
 MAX_REPLY = 256 * 1024
@@ -28,6 +29,18 @@ def sync_directory(path):
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def opportunity_ledger(root, replacement_id):
+    """A fixed child of the configured ledger, never a path from the socket."""
+    if replacement_id is None:
+        return Path(root)
+    if not isinstance(replacement_id, str) or str(UUID(replacement_id)) != replacement_id:
+        raise ValueError("Invalid replacement opportunity")
+    folder = Path(root) / ("opportunity-" + replacement_id)
+    if folder.is_symlink():
+        raise ValueError("Unsafe ledger directory")
+    return folder
 
 
 def candidate_path(ledger, mid, horizon):

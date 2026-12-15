@@ -22,7 +22,7 @@ from .ml_evaluation import (
 )
 from .ml_archive import (
     ArchiveIntegrityError, ExternalReceiptArchive, LocalReceiptArchive as LocalReceiptArchive, archive_input,
-    put_verified, read_receipt, receipt_key, write_daily_digest, write_receipt,
+    lookup_receipt_key, put_verified, read_receipt, write_daily_digest, write_receipt,
 )
 
 log = logging.getLogger(__name__)
@@ -743,7 +743,9 @@ def _check_window(window, stamp):
 
 
 def _scope(opp):
-    return dict(experiment_id=str(opp["experiment_id"]), fixture=f"{opp['season_id']}-{opp['match_id']}",
+    # Preserve the original wire format and path on revision one.
+    extra = {"replacement_id": str(opp["opportunity_id"])} if opp["schedule_revision"] > 1 else {}
+    return dict(**extra, experiment_id=str(opp["experiment_id"]), fixture=f"{opp['season_id']}-{opp['match_id']}",
                 horizon=opp["horizon"], opportunity_kind=opp["opportunity_kind"])
 
 
@@ -877,7 +879,7 @@ def _publish(prepared, archive, stamp, record_sha=None):
 
 def _archived_retry(archive, prepared):
     """Only absence of the receipt itself authorizes first publication."""
-    key = receipt_key(prepared)
+    key = lookup_receipt_key(archive, prepared)
     try:
         record, raw = read_receipt(archive, key)
     except FileNotFoundError:
@@ -962,7 +964,7 @@ def _duplicate(archive, opp, data, inputs, identity, stored):
         changed.append("canonical_input")
     if changed:
         raise DuplicateConflictError("Divergent forecast: " + ", ".join(changed))
-    key = receipt_key(dict(**_scope(opp), candidate=data))
+    key = lookup_receipt_key(archive, dict(**_scope(opp), candidate=data))
     record, raw = read_receipt(archive, key)
     _check_record(record, stored)
     return dict(status="duplicate_noop", receipt_key=key, receipt_sha256=hashlib.sha256(raw).digest(),
@@ -1213,7 +1215,7 @@ def verify_deterministic_replay(
             cur.execute("SET LOCAL bytea_output='hex'")
             cur.execute("SET LOCAL extra_float_digits=3")
             row = cur.execute(
-                """SELECT i.*,o.opportunity_kind,s.identity_map_sha256,s.source_manifest_sha256,s.source_manifest_uri,
+                """SELECT i.*,o.opportunity_kind,o.schedule_revision,s.identity_map_sha256,s.source_manifest_sha256,s.source_manifest_uri,
                           (to_jsonb(i)-'record_sha256')::text AS wire,
                           CASE WHEN i.home_xi_observation_id IS NULL AND i.away_xi_observation_id IS NULL THEN
                             (to_jsonb(i)-'record_sha256'-'home_xi_observation_id'-'away_xi_observation_id')::text
@@ -1229,7 +1231,7 @@ def verify_deterministic_replay(
     if not any(w and hashlib.sha256(w.encode()).digest() == row["record_sha256"]
                for w in (row["wire"], row["pre_241_wire"])):
         raise ReplayMismatchError(f"Record checksum mismatch for {iid}")
-    key = receipt_key(dict(**_scope(row), candidate=row))
+    key = lookup_receipt_key(archive, dict(**_scope(row), candidate=row))
     record, raw = read_receipt(archive, key)
     _check_record(record, row)
     payload, grid_hash, n = ml_grid.encode_score_grid(replayed_grid, expected_size=row["grid_rows"])

@@ -268,10 +268,33 @@ def receipt_key(record: dict) -> str:
     if record["opportunity_kind"] != "primary":
         horizon += "-" + record["opportunity_kind"]
     system = record["candidate"]["system_id"]
-    parts = [record["experiment_id"], record["fixture"], horizon, system]
+    parts = [record["experiment_id"], record["fixture"], horizon]
+    if "replacement_id" in record:
+        if record["replacement_id"] != str(record["candidate"]["opportunity_id"]):
+            raise ValueError("Invalid replacement receipt binding")
+        parts.append(record["replacement_id"])
+    parts.append(system)
     if any("/" in s or "\\" in s or s in ("", ".", "..") for s in parts):
         raise ValueError("Invalid forecast receipt path component")
     return "receipts/" + "/".join(parts) + ".json"
+
+
+def lookup_receipt_key(archive, record):
+    """Reuse a pre-upgrade key only for its authenticated original opportunity."""
+    current = receipt_key(record)
+    if "replacement_id" not in record:
+        return current
+    try:
+        archive.read(current)
+    except FileNotFoundError:
+        legacy = receipt_key({k: v for k, v in record.items() if k != "replacement_id"})
+        try:
+            old, _ = read_receipt(archive, legacy)
+        except FileNotFoundError:
+            return current
+        if old["candidate"]["opportunity_id"] == record["replacement_id"]:
+            return legacy
+    return current
 
 
 def write_receipt(archive: ExternalReceiptArchive, record: dict) -> dict:
