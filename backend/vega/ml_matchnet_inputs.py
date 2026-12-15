@@ -288,7 +288,7 @@ def _check_calendar(data, coverage, expected, latest, through):
     require(ml_registry.compute_manifest_sha256(coverage) == ml_registry.parse_sha256(expected),
             "Source calendar digest mismatch")
     available = timestamp(coverage["available_at"])
-    require(available <= latest, "Future source calendar")
+    require(through <= available.date() and available <= latest, "Future source calendar or day")
     days = coverage["days"]
     first = date.fromisoformat(MATCHNET_V51_TRAINED_THROUGH) + DAY
     dates = [(first + i*DAY).isoformat() for i in range((through-first).days + 1)]

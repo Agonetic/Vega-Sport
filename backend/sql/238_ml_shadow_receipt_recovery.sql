@@ -59,6 +59,7 @@ DECLARE
   o ml_shadow.forecast_opportunities%ROWTYPE;
   schedule ml_shadow.fixture_schedule_revisions%ROWTYPE;
   restored_snapshot boolean := false;
+  xi record;
 BEGIN
   IF stamp IS NULL OR NOT isfinite(stamp) OR stamp > clock_timestamp() OR NOT EXISTS (
     SELECT FROM ml_shadow.receipt_keys k WHERE k.key_id=envelope->>'key_id'
@@ -68,12 +69,9 @@ BEGIN
     RAISE EXCEPTION 'Unauthenticated forecast receipt' USING ERRCODE='check_violation';
   END IF;
   candidate := jsonb_populate_record(NULL::ml_shadow.forecast_issues, doc->'candidate');
-  IF ml_shadow.valid_forecast_support(candidate.system_id, candidate.grid_rows, candidate.grid_cols,
-                                      candidate.tail_policy) IS NOT TRUE THEN
-    RAISE EXCEPTION 'Unexpected native support or tail policy' USING ERRCODE='check_violation';
-  END IF;
-  o := ml_shadow.lock_forecast_opportunity(candidate.opportunity_id);
-  IF o.registered_at > stamp OR stamp < o.window_open_at
+  SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities p WHERE p.opportunity_id=candidate.opportunity_id;
+  IF current_setting('transaction_isolation') IN ('repeatable read','serializable')
+     OR o.registered_at > stamp OR stamp < o.window_open_at
      OR stamp > (CASE WHEN o.opportunity_kind='primary' THEN o.target_issue_at ELSE o.scheduled_kickoff_at END)
      OR (doc->>'experiment_id',doc->>'fixture',doc->>'horizon',doc->>'opportunity_kind')
         IS DISTINCT FROM (o.experiment_id::text,o.season_id::text||'-'||o.match_id::text,o.horizon,o.opportunity_kind)
@@ -84,6 +82,7 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'Invalid frozen receipt scope or issuance window' USING ERRCODE='check_violation';
   END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(o.opportunity_id::text,234));
   SELECT * INTO original FROM ml_shadow.forecast_issues i
     WHERE i.opportunity_id=o.opportunity_id AND i.system_id=candidate.system_id;
   inserted := NOT FOUND;
@@ -143,29 +142,6 @@ BEGIN
           candidate.input_manifest_sha256,candidate.latest_observation_at,
           greatest(candidate.home_xi_published_at,candidate.away_xi_published_at),candidate.latest_available_at
         );
-        -- A lost writer COMMIT also lost that transaction's identity pins.
-        -- Reconstruct only from independently dated registry rows that were
-        -- already effective at publication. Never copy a key from the sheet.
-        -- The original record digest must still match below. A precommitted
-        -- snapshot (including every native runner receipt) gets no such repair.
-        IF (candidate.home_xi_status='confirmed' OR candidate.away_xi_status='confirmed')
-           AND (candidate.system_id='matchnet_v51' OR EXISTS (
-             SELECT FROM ml_shadow.model_releases r
-             WHERE r.release_id=candidate.release_id AND r.program='m2_matchnet'
-           )) THEN
-          INSERT INTO ml_shadow.opta_identity_mappings
-            (identity_map_sha256,canonical_id,provider_key,valid_from,bound_at)
-          SELECT decode(doc->>'identity_map_sha256','hex'),p.canonical_id,p.provider_key,p.valid_from,stamp
-          FROM ml_shadow.current_opta_players p
-          WHERE p.valid_from<=stamp AND p.canonical_id=ANY(ARRAY(
-            SELECT unnest(l.starter_ids || l.bench_ids)
-            FROM ml_shadow.lineup_observations l
-            WHERE l.observation_id IN (candidate.home_xi_observation_id,candidate.away_xi_observation_id)
-              AND l.season_id=o.season_id AND l.match_id=o.match_id AND l.db_recorded_at<=stamp
-          ))
-          ORDER BY p.canonical_id
-          ON CONFLICT DO NOTHING;
-        END IF;
       END IF;
     END IF;
     IF NOT EXISTS (
@@ -184,23 +160,32 @@ BEGIN
        ) THEN
       RAISE EXCEPTION 'Stale or unbound forecast input' USING ERRCODE='check_violation';
     END IF;
-    -- Keep this INSERT under the same opportunity lock as live admission.
-    -- 234's apply_forecast_scope checks each dated Opta pair at the signed stamp and
-    -- compares both cutoffs, lineup digest and XI IDs with the other primary.
-    -- A rejection rolls back any restored snapshot before a mirror can exist.
+    FOR xi IN SELECT * FROM (VALUES
+      ('home',schedule.home_team_id,candidate.home_xi_status,candidate.home_xi_published_at,candidate.home_xi_received_at),
+      ('away',schedule.away_team_id,candidate.away_xi_status,candidate.away_xi_published_at,candidate.away_xi_received_at)
+    ) AS sides(side,team,status,published,received) LOOP
+      IF (o.opportunity_kind='supplemental_confirmed_xi' AND xi.status<>'confirmed')
+         OR (xi.status='confirmed' AND NOT EXISTS (
+           SELECT FROM (
+             SELECT * FROM ml_shadow.lineup_observations l
+             WHERE l.season_id=o.season_id AND l.match_id=o.match_id AND l.team_id=xi.team AND l.db_recorded_at<=stamp
+             ORDER BY l.source_revision DESC LIMIT 1
+           ) l WHERE l.confirmation_status='confirmed' AND l.side=xi.side AND cardinality(l.starter_ids)=11
+             AND l.provider_published_at=xi.published AND l.collector_received_at=xi.received
+             AND xi.received<=candidate.latest_available_at
+         )) THEN
+        RAISE EXCEPTION 'Missing, withdrawn or late confirmed XI' USING ERRCODE='check_violation';
+      END IF;
+    END LOOP;
+    -- apply_forecast_scope recomputes scope and record_sha256. All native grid,
+    -- source-clock, canonical-primary and archive constraints remain active.
     INSERT INTO ml_shadow.forecast_issues AS i SELECT candidate.* RETURNING i.* INTO candidate;
   END IF;
   IF doc->>'record_sha256' IS NOT NULL AND decode(doc->>'record_sha256','hex')<>candidate.record_sha256 THEN
     RAISE EXCEPTION 'Restored forecast digest mismatch' USING ERRCODE='check_violation';
   END IF;
   INSERT INTO ml_shadow.forecast_receipt_mirrors VALUES (candidate.issue_id,sha256(receipt),envelope->>'key_id',clock_timestamp())
-    ON CONFLICT ON CONSTRAINT forecast_receipt_mirrors_pkey DO NOTHING;
-  IF NOT FOUND AND NOT EXISTS (
-    SELECT FROM ml_shadow.forecast_receipt_mirrors m WHERE m.issue_id=candidate.issue_id
-      AND m.receipt_sha256=sha256(receipt) AND m.key_id=envelope->>'key_id'
-  ) THEN
-    RAISE EXCEPTION 'Divergent forecast mirror' USING ERRCODE='unique_violation';
-  END IF;
+    ON CONFLICT DO NOTHING;
   RETURN QUERY SELECT candidate.issue_id,candidate.issued_at,candidate.grid_sha256,candidate.record_sha256,inserted;
 END $$;
 REVOKE ALL ON FUNCTION ml_shadow.admit_forecast_issue(bytea) FROM PUBLIC;

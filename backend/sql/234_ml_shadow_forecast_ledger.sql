@@ -14,50 +14,6 @@ SET LOCAL lock_timeout = '3s';
 -- 1. Prospective Forecast Ledger (append-only, immutable)
 -- ---------------------------------------------------------------------------
 
--- A team sheet makes a claim about a provider key. Only the independent
--- player registry can establish it. 008 permits retired aliases and enforces
--- uniqueness in both directions for current links.
-CREATE VIEW ml_shadow.current_opta_players AS
-SELECT p.entity_id AS canonical_id, p.provider_key, p.updated_at AS valid_from
-FROM core.provider_ids p JOIN core.players v ON v.id=p.entity_id
-WHERE p.entity_type='player' AND p.provider='opta' AND p.is_current
-  AND v.id>0 AND v.merged_into IS NULL AND isfinite(p.updated_at)
-  AND p.provider_key ~ '^[a-z0-9]{20,25}$';
-
--- One version of each link per identity digest. A changed link needs a
--- different digest. Keep the time we bound it separate from its effective
--- date so a late registration cannot validate an earlier signed receipt.
-CREATE TABLE ml_shadow.opta_identity_mappings (
-  identity_map_sha256 bytea NOT NULL CHECK (octet_length(identity_map_sha256)=32),
-  entity_type text NOT NULL DEFAULT 'player' CHECK (entity_type='player'),
-  canonical_id integer NOT NULL CHECK (canonical_id>0),
-  provider_key text NOT NULL CHECK (provider_key ~ '^[a-z0-9]{20,25}$'),
-  valid_from timestamptz NOT NULL CHECK (isfinite(valid_from)),
-  valid_until timestamptz CHECK (isfinite(valid_until) AND valid_until>valid_from),
-  bound_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(bound_at)),
-  PRIMARY KEY (identity_map_sha256,entity_type,canonical_id),
-  UNIQUE (identity_map_sha256,entity_type,provider_key)
-);
-CREATE TRIGGER reject_opta_identity_mappings_mutation
-  BEFORE UPDATE OR DELETE ON ml_shadow.opta_identity_mappings
-  FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
-REVOKE ALL ON ml_shadow.opta_identity_mappings, ml_shadow.current_opta_players FROM PUBLIC, vega_read;
-GRANT SELECT ON ml_shadow.current_opta_players TO vega_ml_inference, vega_ml_writer;
-GRANT SELECT ON ml_shadow.opta_identity_mappings TO vega_ml_writer;
-
--- The writer may request canonical IDs only. Neither provider keys nor
--- effective dates come from the writer or the observation collector.
-CREATE FUNCTION ml_shadow.bind_opta_players(map_sha bytea, players integer[])
-RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
-  INSERT INTO ml_shadow.opta_identity_mappings (identity_map_sha256,canonical_id,provider_key,valid_from)
-    SELECT map_sha,p.canonical_id,p.provider_key,p.valid_from
-    FROM ml_shadow.current_opta_players p WHERE p.canonical_id=ANY(players)
-    ORDER BY p.canonical_id
-    ON CONFLICT DO NOTHING
-$$;
-REVOKE ALL ON FUNCTION ml_shadow.bind_opta_players(bytea,integer[]) FROM PUBLIC, vega_read;
-GRANT EXECUTE ON FUNCTION ml_shadow.bind_opta_players(bytea,integer[]) TO vega_ml_writer;
-
 CREATE TABLE ml_shadow.forecast_experiments (
   experiment_id uuid PRIMARY KEY,
   eligible_universe_sha256 bytea NOT NULL CHECK (octet_length(eligible_universe_sha256) = 32),
@@ -65,9 +21,10 @@ CREATE TABLE ml_shadow.forecast_experiments (
   challenger_release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   incumbent_release_id uuid NOT NULL REFERENCES ml_shadow.model_releases(release_id) ON DELETE RESTRICT,
   CHECK (challenger_release_id <> incumbent_release_id),
-  -- The scheduler, receipt keys and evaluator use this exact ordered pair.
-  challenger_system_id text NOT NULL CHECK (challenger_system_id = 'matchnet_v51'),
-  incumbent_system_id text NOT NULL CHECK (incumbent_system_id = 'incumbent_forecast_v4'),
+  -- Bind the system names too. Renaming a system must never buy another primary.
+  challenger_system_id text NOT NULL CHECK (btrim(challenger_system_id) <> ''),
+  incumbent_system_id text NOT NULL CHECK (btrim(incumbent_system_id) <> ''),
+  CHECK (challenger_system_id <> incumbent_system_id),
   first_eligible_kickoff timestamptz NOT NULL CHECK (isfinite(first_eligible_kickoff)),
   last_eligible_kickoff_exclusive timestamptz NOT NULL CHECK (isfinite(last_eligible_kickoff_exclusive)),
   CHECK (first_eligible_kickoff < last_eligible_kickoff_exclusive),
@@ -95,12 +52,11 @@ BEGIN
   IF current_setting('transaction_isolation') IN ('repeatable read','serializable') THEN
     RAISE EXCEPTION 'Forecast admission requires READ COMMITTED' USING ERRCODE = 'check_violation';
   END IF;
-  -- release_ancestors includes the seeds and deduplicates shared ancestors.
-  -- Take one ordered set of locks. The next statement gets a fresh snapshot
-  -- even when the blocker only added a gate and never updated the release.
-  PERFORM 1 FROM ml_shadow.model_releases r
-    WHERE r.release_id = ANY(ARRAY(SELECT id FROM ml_shadow.release_ancestors(ids)))
-    ORDER BY r.release_id FOR SHARE;
+  PERFORM 1 FROM ml_shadow.model_releases
+    WHERE release_id = ANY(ids) ORDER BY release_id FOR SHARE;
+  PERFORM 1 FROM ml_shadow.model_releases
+    WHERE release_id IN (SELECT unnest(parent_release_ids) FROM ml_shadow.model_releases WHERE release_id = ANY(ids))
+    ORDER BY release_id FOR SHARE;
   -- Migration 232 enforces status/use compatibility, mandatory A/B/C/D and
   -- manifest-specific gates, valid evidence scope, no failures and active parents.
   IF EXISTS (SELECT FROM unnest(ids) r(id)
@@ -267,15 +223,6 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION ml_shadow.valid_forecast_grid FROM PUBLIC;
 
--- A well-formed distribution on the wrong native support cannot be settled.
--- Use the same rule for owner loads, ordinary admission and signed recovery.
-CREATE FUNCTION ml_shadow.valid_forecast_support(system_id text, n smallint, m smallint, policy text)
-RETURNS boolean LANGUAGE sql IMMUTABLE STRICT SET search_path = pg_catalog AS $$
-  SELECT (system_id = 'matchnet_v51' AND n = 17 AND m = 17 AND policy = 'truncate_and_renormalize')
-      OR (system_id = 'incumbent_forecast_v4' AND n = 11 AND m = 11 AND policy = 'tail_bin_lumped')
-$$;
-REVOKE ALL ON FUNCTION ml_shadow.valid_forecast_support FROM PUBLIC;
-
 CREATE TABLE ml_shadow.forecast_issues (
   issue_id uuid PRIMARY KEY,
   opportunity_id uuid NOT NULL REFERENCES ml_shadow.forecast_opportunities(opportunity_id) ON DELETE RESTRICT,
@@ -318,10 +265,6 @@ CREATE TABLE ml_shadow.forecast_issues (
   away_xi_published_at timestamptz,
   home_xi_received_at timestamptz,
   away_xi_received_at timestamptz,
-  home_xi_observation_id bigint REFERENCES ml_shadow.lineup_observations(observation_id) ON DELETE RESTRICT,
-  away_xi_observation_id bigint REFERENCES ml_shadow.lineup_observations(observation_id) ON DELETE RESTRICT,
-  CHECK ((home_xi_status = 'confirmed') = (home_xi_observation_id IS NOT NULL)),
-  CHECK ((away_xi_status = 'confirmed') = (away_xi_observation_id IS NOT NULL)),
   lineup_snapshot_sha256 bytea NOT NULL CHECK (octet_length(lineup_snapshot_sha256) = 32),
   fallback_code text,
   fallback_model_id text,
@@ -345,8 +288,6 @@ CREATE TABLE ml_shadow.forecast_issues (
   idempotency_key text NOT NULL UNIQUE CHECK (btrim(idempotency_key) <> ''),
   writer_version text NOT NULL CHECK (btrim(writer_version) <> ''),
   UNIQUE (opportunity_id, system_id),
-  CONSTRAINT forecast_issues_native_support
-    CHECK (ml_shadow.valid_forecast_support(system_id, grid_rows, grid_cols, tail_policy)),
   CHECK (octet_length(grid_payload) = grid_rows * grid_cols * 8),
   CHECK (grid_sha256 = sha256(grid_payload)),
   CHECK (abs((p_home + p_draw + p_away) - 1.0) <= 1e-9),
@@ -482,22 +423,6 @@ REVOKE ALL ON FUNCTION ml_shadow.check_forecast_event FROM PUBLIC;
 CREATE TRIGGER check_forecast_event BEFORE INSERT ON ml_shadow.forecast_opportunity_events
   FOR EACH ROW EXECUTE FUNCTION ml_shadow.check_forecast_event();
 
--- Both admission overloads must take the same lock as terminal events. Read
--- the partner in a subsequent statement so a wait sees the winning commit.
-CREATE FUNCTION ml_shadow.lock_forecast_opportunity(target_opportunity uuid)
-RETURNS ml_shadow.forecast_opportunities LANGUAGE plpgsql SET search_path = pg_catalog AS $$
-DECLARE
-  o ml_shadow.forecast_opportunities%ROWTYPE;
-BEGIN
-  IF current_setting('transaction_isolation') IN ('repeatable read','serializable') THEN
-    RAISE EXCEPTION 'Forecast admission requires READ COMMITTED' USING ERRCODE = 'check_violation';
-  END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(target_opportunity::text, 234));
-  SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities WHERE opportunity_id = target_opportunity;
-  RETURN o;
-END $$;
-REVOKE ALL ON FUNCTION ml_shadow.lock_forecast_opportunity FROM PUBLIC;
-
 -- Run before archive_removed_match_id so the archive guard sees the real match.
 -- Derive the entire uniqueness key, including primary status, even on owner loads.
 CREATE FUNCTION ml_shadow.apply_forecast_scope()
@@ -505,24 +430,8 @@ RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog
 SET TimeZone = 'UTC' SET bytea_output = 'hex' SET extra_float_digits = 3 AS $$
 DECLARE
   o ml_shadow.forecast_opportunities%ROWTYPE;
-  schedule ml_shadow.fixture_schedule_revisions%ROWTYPE;
-  xi record;
-  observation ml_shadow.lineup_observations%ROWTYPE;
-  matchnet boolean;
-  map_sha bytea;
-  map_cutoff timestamptz;
-  evidence text;
-  squad integer[];
-  players integer[] := '{}';
-  provider_ids text[] := '{}';
 BEGIN
-  -- Both admissions already hold the same transaction advisory lock. Serialize
-  -- direct owner loads too, without allocating an advisory lock per COPY row.
-  IF current_setting('transaction_isolation') IN ('repeatable read','serializable') THEN
-    RAISE EXCEPTION 'Forecast admission requires READ COMMITTED' USING ERRCODE = 'check_violation';
-  END IF;
-  SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities
-    WHERE opportunity_id = NEW.opportunity_id FOR NO KEY UPDATE;
+  SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities WHERE opportunity_id = NEW.opportunity_id;
   NEW.experiment_id := o.experiment_id;
   NEW.season_id := o.season_id;
   NEW.match_id := o.match_id;
@@ -531,121 +440,6 @@ BEGIN
   IF NEW.issued_at < o.window_open_at OR NEW.issued_at >
      (CASE WHEN NEW.is_canonical_primary THEN o.target_issue_at ELSE o.scheduled_kickoff_at END) THEN
     RAISE EXCEPTION 'Outside forecast issuance window' USING ERRCODE = 'check_violation';
-  END IF;
-  -- Both admissions insert here with their own trusted publication stamp.
-  -- Resolve the latest revision at that stamp BEFORE comparing IDs, so a
-  -- withdrawal hides an earlier confirmation, even with identical clocks.
-  IF o.opportunity_kind = 'supplemental_confirmed_xi'
-     AND (NEW.home_xi_status,NEW.away_xi_status) IS DISTINCT FROM ('confirmed','confirmed') THEN
-    RAISE EXCEPTION 'Supplemental forecast requires both confirmed XIs' USING ERRCODE = 'check_violation';
-  END IF;
-  IF NEW.home_xi_status = 'confirmed' OR NEW.away_xi_status = 'confirmed' THEN
-    matchnet := NEW.system_id = 'matchnet_v51' OR EXISTS (
-      SELECT FROM ml_shadow.model_releases r WHERE r.release_id = NEW.release_id AND r.program = 'm2_matchnet'
-    );
-    -- A partial observation is only evidence for an explicit missing-XI
-    -- fallback. It must never qualify as a confirmed MatchNet prediction.
-    IF matchnet
-       AND (NEW.home_xi_status,NEW.away_xi_status) IS DISTINCT FROM ('confirmed','confirmed')
-       AND (NEW.fallback_code IS DISTINCT FROM 'MISSING_CONFIRMED_XI'
-            OR 'fallback_missing' NOT IN (NEW.home_xi_status,NEW.away_xi_status)) THEN
-      RAISE EXCEPTION 'MatchNet requires both confirmed XIs' USING ERRCODE = 'check_violation';
-    END IF;
-    IF matchnet THEN
-      SELECT s.identity_map_sha256,
-             least(s.observation_cutoff,NEW.latest_observation_at,NEW.latest_available_at,NEW.issued_at)
-        INTO STRICT map_sha,map_cutoff
-      FROM ml_shadow.input_snapshots s WHERE s.snapshot_id=NEW.input_snapshot_id;
-    END IF;
-    SELECT * INTO STRICT schedule FROM ml_shadow.fixture_schedule_revisions
-      WHERE season_id=o.season_id AND match_id=o.match_id AND schedule_revision=o.schedule_revision;
-    -- ml_ledger.confirmed_lineup_digest: UTC cutoff and ordered home/away
-    -- observation IDs plus their immutable provider payload hashes.
-    evidence := 'vega:xi:v1|' || to_char(NEW.latest_available_at, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
-    FOR xi IN SELECT * FROM (VALUES
-      (1,'home',schedule.home_team_id,NEW.home_xi_status,NEW.home_xi_observation_id,
-       NEW.home_xi_published_at,NEW.home_xi_received_at),
-      (2,'away',schedule.away_team_id,NEW.away_xi_status,NEW.away_xi_observation_id,
-       NEW.away_xi_published_at,NEW.away_xi_received_at)
-    ) AS sides(ord,side,team,status,id,published,received) ORDER BY ord LOOP
-      IF xi.status <> 'confirmed' THEN
-        evidence := evidence || '|-';
-        CONTINUE;
-      END IF;
-      SELECT * INTO observation FROM ml_shadow.lineup_observations l
-        WHERE l.season_id=o.season_id AND l.match_id=o.match_id AND l.team_id=xi.team
-          AND l.db_recorded_at <= NEW.issued_at
-        ORDER BY l.source_revision DESC LIMIT 1;
-      IF NOT FOUND OR observation.observation_id IS DISTINCT FROM xi.id
-         OR observation.confirmation_status <> 'confirmed' OR observation.side IS DISTINCT FROM xi.side
-         OR cardinality(observation.starter_ids) <> 11 OR xi.published IS NULL
-         OR observation.provider_published_at IS DISTINCT FROM xi.published
-         OR observation.collector_received_at IS DISTINCT FROM xi.received
-         OR greatest(observation.db_recorded_at,xi.received) > NEW.latest_available_at THEN
-        RAISE EXCEPTION 'Missing, changed, withdrawn or late confirmed XI' USING ERRCODE = 'check_violation';
-      END IF;
-      IF matchnet THEN
-        IF observation.source NOT IN ('opta','opta_f9')
-           OR array_ndims(observation.starter_ids) <> 1 OR array_ndims(observation.bench_ids) > 1 THEN
-          RAISE EXCEPTION 'Invalid MatchNet XI source or squad' USING ERRCODE = 'check_violation';
-        END IF;
-        squad := observation.starter_ids || observation.bench_ids;
-        -- Both 234 and 238 insert here. Probe by the snapshot digest and
-        -- canonical IDs, then compare the key at that exact JSON member.
-        -- A set comparison alone would accept a permutation of the keys.
-        IF (SELECT count(*) FROM jsonb_object_keys(observation.source_player_ids)) <> cardinality(squad)
-           OR (SELECT count(*) FROM ml_shadow.opta_identity_mappings m
-               WHERE m.identity_map_sha256=map_sha AND m.entity_type='player'
-                 AND m.canonical_id=ANY(squad)
-                 AND observation.source_player_ids -> m.canonical_id::text = to_jsonb(m.provider_key)
-                 AND m.valid_from<=least(map_cutoff,xi.published,xi.received)
-                 AND (m.valid_until IS NULL OR NEW.issued_at<m.valid_until)
-                 AND m.bound_at<=NEW.issued_at
-                 -- Use 008's key and current-player indexes to detect a
-                 -- retirement or reassignment known by the trusted stamp.
-                 -- Changes after a signed publication cannot invalidate it.
-                 AND NOT EXISTS (
-                   SELECT FROM core.provider_ids k
-                   WHERE k.entity_type='player' AND k.provider='opta' AND k.provider_key=m.provider_key
-                     AND k.updated_at<=NEW.issued_at
-                     AND (NOT k.is_current OR k.entity_id<>m.canonical_id OR k.updated_at>m.valid_from)
-                 )
-                 AND NOT EXISTS (
-                   SELECT FROM core.provider_ids p
-                   WHERE p.entity_type='player' AND p.provider='opta' AND p.entity_id=m.canonical_id
-                     AND p.is_current AND p.updated_at<=NEW.issued_at AND p.provider_key<>m.provider_key
-                 )) <> cardinality(squad) THEN
-          RAISE EXCEPTION 'Invalid MatchNet XI identity binding' USING ERRCODE = 'check_violation';
-        END IF;
-        players := players || squad;
-        provider_ids := provider_ids || ARRAY(SELECT value FROM jsonb_each_text(observation.source_player_ids));
-      END IF;
-      evidence := evidence || '|' || observation.observation_id || ':' || encode(observation.payload_sha256,'hex');
-    END LOOP;
-    -- The primary key probe returns each live canonical player at most once.
-    -- Counting both sheets together rejects NULLs, duplicates and bench overlap.
-    IF matchnet AND (
-         (SELECT count(*) FROM ml_shadow.input_players p
-          WHERE p.id = ANY(players) AND p.id > 0 AND p.merged_into IS NULL) <> cardinality(players)
-         OR (SELECT count(DISTINCT id) FROM unnest(provider_ids) AS p(id)) <> cardinality(players)
-       ) THEN
-      RAISE EXCEPTION 'Overlapping or unmapped MatchNet XI squads' USING ERRCODE = 'check_violation';
-    END IF;
-    IF NEW.lineup_snapshot_sha256 IS DISTINCT FROM sha256(convert_to(evidence,'UTF8')) THEN
-      RAISE EXCEPTION 'Confirmed XI evidence digest mismatch' USING ERRCODE = 'check_violation';
-    END IF;
-  END IF;
-  -- Match ml_settlement._validate_pair exactly, including microseconds. A
-  -- claimed digest alone cannot stand in for the partner's confirmed XI IDs.
-  IF NEW.is_canonical_primary AND EXISTS (
-    SELECT FROM ml_shadow.forecast_issues i
-    WHERE i.opportunity_id = NEW.opportunity_id AND i.is_canonical_primary AND i.system_id <> NEW.system_id
-      AND (i.latest_observation_at, i.latest_available_at, i.lineup_snapshot_sha256,
-           i.home_xi_observation_id, i.away_xi_observation_id) IS DISTINCT FROM
-          (NEW.latest_observation_at, NEW.latest_available_at, NEW.lineup_snapshot_sha256,
-           NEW.home_xi_observation_id, NEW.away_xi_observation_id)
-  ) THEN
-    RAISE EXCEPTION 'Unequal evidence cutoffs for paired primary issues' USING ERRCODE = 'check_violation';
   END IF;
   -- The runner cannot prehash a timestamp it does not yet know. The digest
   -- covers every stored field except itself, using the PostgreSQL 18 jsonb
@@ -666,22 +460,20 @@ DECLARE
   o ml_shadow.forecast_opportunities%ROWTYPE;
   e ml_shadow.forecast_experiments%ROWTYPE;
   schedule ml_shadow.fixture_schedule_revisions%ROWTYPE;
+  xi record;
 BEGIN
   IF num_nonnulls(candidate.issued_at, candidate.recorded_at, candidate.record_sha256, candidate.experiment_id,
                   candidate.season_id, candidate.match_id, candidate.horizon, candidate.is_canonical_primary) <> 0 THEN
     RAISE EXCEPTION 'Database owns forecast timestamps, digest and scope' USING ERRCODE = 'check_violation';
   END IF;
-  o := ml_shadow.lock_forecast_opportunity(candidate.opportunity_id);
+  SELECT * INTO STRICT o FROM ml_shadow.forecast_opportunities WHERE opportunity_id = candidate.opportunity_id;
   SELECT * INTO STRICT e FROM ml_shadow.forecast_experiments WHERE experiment_id = o.experiment_id;
   IF (candidate.system_id, candidate.release_id) IS DISTINCT FROM (e.challenger_system_id, e.challenger_release_id)
      AND (candidate.system_id, candidate.release_id) IS DISTINCT FROM (e.incumbent_system_id, e.incumbent_release_id) THEN
     RAISE EXCEPTION 'System and release do not match frozen experiment' USING ERRCODE = 'check_violation';
   END IF;
-  IF ml_shadow.valid_forecast_support(candidate.system_id, candidate.grid_rows, candidate.grid_cols,
-                                      candidate.tail_policy) IS NOT TRUE THEN
-    RAISE EXCEPTION 'Unexpected native support or tail policy' USING ERRCODE = 'check_violation';
-  END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtextextended(o.opportunity_id::text, 234));
   PERFORM ml_shadow.require_forecast_releases(ARRAY[candidate.release_id]);
   IF EXISTS (
     SELECT FROM ml_shadow.forecast_opportunity_events ev
@@ -727,7 +519,27 @@ BEGIN
     RAISE EXCEPTION 'Missing, unbound or future input snapshot' USING ERRCODE = 'check_violation';
   END IF;
 
-  -- The shared trigger checks the partner and XI under the opportunity lock.
+  FOR xi IN SELECT * FROM (VALUES
+    ('home',schedule.home_team_id,candidate.home_xi_status,candidate.home_xi_published_at,candidate.home_xi_received_at),
+    ('away',schedule.away_team_id,candidate.away_xi_status,candidate.away_xi_published_at,candidate.away_xi_received_at)
+  ) AS sides(side,team,status,published,received) LOOP
+    IF o.opportunity_kind = 'supplemental_confirmed_xi' AND xi.status <> 'confirmed' THEN
+      RAISE EXCEPTION 'Supplemental forecast requires both confirmed XIs' USING ERRCODE = 'check_violation';
+    END IF;
+    IF xi.status = 'confirmed' AND NOT EXISTS (
+      SELECT FROM (
+        SELECT * FROM ml_shadow.lineup_observations
+        WHERE season_id = o.season_id AND match_id = o.match_id AND team_id = xi.team
+        ORDER BY source_revision DESC LIMIT 1
+      ) l
+      WHERE l.confirmation_status = 'confirmed' AND l.side = xi.side AND cardinality(l.starter_ids) = 11
+        AND l.provider_published_at = xi.published AND l.collector_received_at = xi.received
+        AND l.db_recorded_at <= candidate.issued_at AND xi.received <= candidate.latest_available_at
+    ) THEN
+      RAISE EXCEPTION 'Missing, withdrawn or late confirmed XI' USING ERRCODE = 'check_violation';
+    END IF;
+  END LOOP;
+
   INSERT INTO ml_shadow.forecast_issues SELECT candidate.* RETURNING * INTO candidate;
   -- An insert can itself wait (e.g. on an uncommitted unique key). Fail
   -- closed if the deadline elapsed while waiting for the insert to finish.

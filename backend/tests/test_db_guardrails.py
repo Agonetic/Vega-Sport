@@ -107,6 +107,13 @@ READABLE = {
 
 # Each script runs both offline and against the migrated PostgreSQL ACLs, starting with no odds grants.
 ODDS_CASES = (
+    # PG allows adjacent tokens. A missed grant leaks odds, a missed revoke
+    # fails a safe migration, and a procedural SET can invalidate a safe path.
+    ('SET LOCAL search_path=core; GRANT SELECT ON TABLE"match_odds"TO"vega_ml_writer"', {(WRITER, ODDS)}),
+    ('GRANT SELECT ON core.match_odds TO vega_ml_writer; '
+     'REVOKE SELECT ON TABLE"core"."match_odds"FROM"vega_ml_writer"', set()),
+    ("SET LOCAL search_path=api; DO $$ BEGIN SET LOCAL SCHEMA 'core'; END $$; "
+     "GRANT SELECT ON match_odds TO vega_ml_writer", {(WRITER, ODDS)}),
     ("REVOKE INSERT ON core.match_odds FROM vega_ml_inference; "
      "GRANT SELECT ON core.match_odds TO vega_ml_inference;", {(INFERENCE, ODDS)}),
     ("REVOKE ALL ON core.match_odds FROM vega_ml_inference; "
@@ -535,6 +542,21 @@ const sql = `
             for obj in ("SEQUENCE internal_id_seq", "players"):
                 self.assertTrue(db_guardrails.check_migration_text(
                     "private.sql", f"SET search_path=core; GRANT ALL ON {obj} TO {role}"))
+
+    def test_m5_adjacent_tokens_and_procedural_schema(self):
+        for role in sorted(db_guardrails.ZERO_ODDS_ROLES | {"vega_read", "PUBLIC"}):
+            target = role if role == "PUBLIC" else f'"{role}"'
+            for prefix, obj in (
+                ("SET LOCAL search_path=core", 'TABLE"match_odds"'),
+                ("SET LOCAL SCHEMA 'core'", '"match_odds"'),
+                ("SET search_path=api; DO $$ BEGIN SET LOCAL SCHEMA 'core'; END $$", "match_odds "),
+            ):
+                sql = f"{prefix}; GRANT SELECT ON {obj}TO {target}"
+                with self.subTest(sql=sql):
+                    self.assertTrue(db_guardrails.check_migration_text("adjacent.sql", sql))
+        sql = ('SET search_path=core; GRANT SELECT ON match_odds TO vega_ml_writer; '
+               'REVOKE SELECT ON TABLE"match_odds"FROM"vega_ml_writer"')
+        self.assertEqual(db_guardrails.check_migration_text("revoked.sql", sql), [])
 
     def test_m5_search_path_scopes_are_local_to_each_migration(self):
         grant = "GRANT SELECT ON match_odds TO vega_ml_writer;"

@@ -288,8 +288,9 @@ def _status(writer, opp):
     return {r["system_id"]: r for r in _rows(writer, RECOVERY_STATUS, params)}
 
 
-def _key(opp, system):
-    return ml_archive.receipt_key(dict(**ml_ledger._scope(opp), candidate=dict(system_id=system)))
+def _key(archive, opp, system):
+    return ml_archive.lookup_receipt_key(archive, dict(
+        **ml_ledger._scope(opp), candidate=dict(system_id=system, opportunity_id=opp["opportunity_id"])))
 
 
 def _attempt(writer, opp, system, started, issue=None, error=None):
@@ -337,9 +338,9 @@ def _recover(writer, verifier, archive, opp, health, adapter, ledger):
     for system, row in status.items():
         if row["issue_id"] or row["event_type"] or row["rejection"]:
             continue
-        key = _key(opp, system)
         started = _now(writer)
         try:
+            key = _key(archive, opp, system)
             try:
                 archive.read(key)
             except FileNotFoundError:
@@ -514,7 +515,7 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
                 _error(health, opp, system, code)
                 _attempt(writer, opp, system, started, error=code)
                 try:
-                    ml_archive.read_receipt(archive, _key(opp, system))
+                    ml_archive.read_receipt(archive, _key(archive, opp, system))
                 except FileNotFoundError:
                     pass
                 except Exception as probe:

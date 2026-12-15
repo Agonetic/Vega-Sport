@@ -72,7 +72,7 @@ class SocketAdapter:
             raise ValueError("Unsafe ledger")
         return root
 
-    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256, stage):
+    def issue(self, issue_input, *, ledger, coverage, expected_coverage_sha256, stage, replacement_id=None):
         from datetime import datetime, timezone
         from . import ml_matchnet_v51 as mn
         root = self._ledger(ledger)
@@ -81,7 +81,8 @@ class SocketAdapter:
         digest = mn._HASH(data).hex()
         mn._save_proof(root, digest, data, coverage)
         started = datetime.now(timezone.utc)
-        record = self._call("issue", data)
+        request = dict(data, replacement_id=replacement_id) if replacement_id else data
+        record = self._call("issue", request)
         return mn.finish_candidate(root, data, digest, self.bundle.manifest_sha256_hex, record, started, stage)
 
     def require_idle(self, mid, horizon):
