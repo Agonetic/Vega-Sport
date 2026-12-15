@@ -196,7 +196,7 @@ function activate(action) {
   return {
     onClick: (e) => {
       e.stopPropagation();
-      action();
+      action(e);
     },
     onKeyDown: (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -205,6 +205,44 @@ function activate(action) {
       }
     },
   };
+}
+
+const linkWidth = (pair, max) => 1 + (5.8 * pair.passes) / max;
+
+// Hit areas deliberately extend beyond the strokes. At crossings, choose
+// the nearest segment in pitch coordinates, independent of SVG paint order.
+function nearestLink(event, shown, at, fallback) {
+  const screen = event?.currentTarget.getScreenCTM();
+  if (!screen || (event.type === "click" && event.detail === 0))
+    return fallback;
+  const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+    screen.inverse(),
+  );
+  // Measure to the *painted* stroke, not just its centre. When two
+  // strokes cover the same pixel the higher-volume link comes first.
+  let nearest = fallback,
+    distance = Infinity;
+  const max = Math.max(1, ...shown.map((p) => p.passes));
+  for (const p of shown) {
+    const a = at.get(p.a),
+      b = at.get(p.b);
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)),
+    );
+    const radius = linkWidth(p, max) / 2;
+    const d = Math.max(
+      0,
+      Math.hypot(x - a.x - t * dx, y - a.y - t * dy) - radius,
+    );
+    if (d < distance) {
+      distance = d;
+      nearest = p;
+    }
+  }
+  return nearest;
 }
 
 function Pitch({ network, graph, links, pin, pick, clear, large }) {
@@ -275,7 +313,7 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
             stroke="var(--pn-color)"
             strokeLinecap="round"
             strokeOpacity={dim ? 0.065 : 0.22 + (0.58 * p.passes) / max}
-            strokeWidth={1 + (5.8 * p.passes) / max}
+            strokeWidth={linkWidth(p, max)}
             pointerEvents="none"
           />
         );
@@ -310,7 +348,7 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
           </text>
         </g>
       ))}
-      {shown.map((p) => {
+      {[...shown].reverse().map((p) => {
         const a = at.get(p.a),
           b = at.get(p.b);
         const label = td("match.networkEdgeAria", {
@@ -332,11 +370,12 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
             tabIndex={0}
             aria-label={label}
             aria-pressed={pin.length === 2}
-            onMouseEnter={() => setHover(p.key)}
+            onPointerMove={(e) => setHover(nearestLink(e, shown, at, p).key)}
             onMouseLeave={() => setHover(null)}
-            {...activate(() => {
+            {...activate((event) => {
               setHover(null);
-              pick([pin[0] === p.b ? p.b : p.a, pin[0] === p.b ? p.a : p.b]);
+              const edge = nearestLink(event, shown, at, p);
+              pick(pin[0] === edge.b ? [edge.b, edge.a] : [edge.a, edge.b]);
             })}
           >
             <title>{label}</title>

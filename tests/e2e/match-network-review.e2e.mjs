@@ -122,6 +122,21 @@ try {
     await g.locator(".pn-clear").click();
     assert.equal(await g.locator("[data-from]").count(), 0);
     await $(".pn-block").getByRole("button", { name: /^12\s/ }).first().click();
+    // Two transparent hit areas overlap here. The nearest painted link
+    // must win for both real pointer events and taps.
+    const crossroads = await g
+      .locator('[data-edge*="' + a + '"][data-edge*="' + b + '"]')
+      .evaluate((line) => {
+        const mid = line
+          .getPointAtLength(line.getTotalLength() / 2)
+          .matrixTransform(line.getScreenCTM());
+        return [mid.x, mid.y];
+      });
+    if (width <= 640) await p.touchscreen.tap(...crossroads);
+    else await p.mouse.click(...crossroads);
+    assert.equal(await lane(g, a, b).count(), 1);
+    assert.equal(await lane(g, b, a).count(), 1);
+    await g.locator(".pn-clear").click();
     // Pick a real SVG edge via the keyboard, then check the corresponding matrix.
     await g.locator('[data-edge*="' + a + '"][data-edge*="' + b + '"]').focus();
     await p.keyboard.press("Space");
