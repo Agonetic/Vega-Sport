@@ -169,7 +169,8 @@ a.step:focus-visible,
   text-transform: none;
   white-space: nowrap;
 }
-.tile[aria-current="page"] :is(.tileHead, .score, .tileName, .kickoff, .xg, .prob) {
+.tile[aria-current="page"]
+  :is(.tileHead, .score, .tileName, .kickoff, .xg, .prob) {
   color: var(--pill-ink);
 }
 .tile[aria-current="page"] :is(.tileHead, .xg, .prob) {
