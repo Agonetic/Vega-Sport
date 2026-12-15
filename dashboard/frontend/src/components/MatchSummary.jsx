@@ -53,12 +53,16 @@ export function useSummaryReview(match, enabled) {
   return useMemo(() => {
     if (!enabled) return null;
     const attempts = resource.data ? normalizeShots(resource.data) : [];
-    return reviewShots(
+    const review = reviewShots(
       attempts.length ? { ...match, shots: attempts } : match,
       t,
       td,
     );
-  }, [enabled, match, resource.data, t, td]);
+    return {
+      ...review,
+      loadingShots: resource.loading && !!match.summaryVersion,
+    };
+  }, [enabled, match, resource.data, resource.loading, t, td]);
 }
 
 export function SummaryBanner({ review, afterNote, phoneTitle, href, picker }) {
