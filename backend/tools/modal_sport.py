@@ -433,7 +433,7 @@ def roll():
 )
 def pulse():
     from vega.ml_modal import report_path
-    from vega.sport_stream import checked, fetch, inplay
+    from vega.sport_stream import checked, fetch, inplay, trial_due
 
     now = datetime.now(UTC)
     rows = read_state("rolling").get("rows", {})
@@ -476,15 +476,25 @@ def pulse():
                 phase=out["phase"],
                 minute=out["minute"],
                 score=detail["score"],
+                reds=detail.get("reds"),
+                added=detail.get("minuteAdded"),
                 wdl=out["wdl"],
                 method=out["method"],
             )
         except Exception as exc:
             print("Live unavailable", mid, type(exc).__name__)
             errors += 1
-    return publish(
+    result = publish(
         "pulse", dict(active=len(active), scored=len(live), errors=errors), live
     )
+    if trial_due(now, rows.values()):
+        try:
+            modal.Function.from_name(
+                "vega-sport-trial", "collect", environment_name="main"
+            ).spawn()
+        except Exception as exc:
+            print("Trial dispatch deferred", type(exc).__name__)
+    return result
 
 
 def current():
