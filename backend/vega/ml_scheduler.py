@@ -18,7 +18,7 @@ from queue import Empty, SimpleQueue
 import time
 from uuid import UUID
 
-from psycopg import OperationalError
+from psycopg import Error as DatabaseError, OperationalError
 from psycopg.rows import dict_row
 
 from . import forecast, ml_archive, ml_exporter, ml_feature_prep as prep, ml_ledger, ml_matchnet_inputs as schema
@@ -108,6 +108,21 @@ STATUS = """
           AND system_id=s.system_id AND horizon='J2' AND is_canonical_primary LIMIT 1
     ) j ON true
 """
+
+# A rejected immutable key cannot be published again. It is not a terminal
+# opportunity event: the partner stays eligible and the miss waits for expiry.
+# Keep this lookup off the batched health path and independent of later attempts.
+RECOVERY_STATUS = """
+    SELECT s.*, rejected.error_code AS rejection FROM (
+""" + STATUS + """
+    ) s LEFT JOIN LATERAL (
+        SELECT error_code FROM ml_shadow.forecast_attempts
+        WHERE opportunity_id=%(oid)s AND system_id=s.system_id
+          AND worker_id='ml_scheduler' AND outcome='failed' AND starts_with(error_code,%(prefix)s)
+        ORDER BY started_at DESC,attempt_id DESC LIMIT 1
+    ) rejected ON true
+"""
+
 
 def _now(conn):
     return schema.utc(conn.execute("SELECT clock_timestamp()").fetchone()[0])
@@ -264,12 +279,13 @@ def _incumbent(writer, verifier, archive, prepared, terms, state, snapshot):
         filter_state_sha256=state_sha, filter_state_uri=uri, calibration_sha256=prep.digest(terms["model"]),
         feature_vector_sha256=prep.digest(dict(state=terms, lineup=prepared.lineup["lineup_snapshot_sha256"].hex())))
     publication = ml_ledger.publish_external_forecast(bound, archive=archive)
-    return ml_ledger.reconcile_archived_receipt_to_ledger(verifier, archive=archive,
-                                                         receipt_key=publication["receipt_key"])
+    return ml_ledger.reconcile_archived_receipt_to_ledger(
+        verifier, archive=archive, receipt_key=publication["receipt_key"], opportunity_id=scope["opportunity_id"])
 
 
 def _status(writer, opp):
-    return {r["system_id"]: r for r in _rows(writer, STATUS, dict(oid=opp["opportunity_id"], systems=list(SYSTEMS)))}
+    params = dict(oid=opp["opportunity_id"], systems=list(SYSTEMS), prefix=ml_ledger.ReceiptRejected.PREFIX)
+    return {r["system_id"]: r for r in _rows(writer, RECOVERY_STATUS, params)}
 
 
 def _key(opp, system):
@@ -294,12 +310,32 @@ def _error(health, opp, system, reason):
     health["errors"].append(dict(opportunity_id=str(opp["opportunity_id"]), system=system, reason=reason))
 
 
+def _record_rejection(writer, opp, system, started, rejection, health):
+    """Only acknowledge a rejection once its evidence commits on the writer."""
+    try:
+        with writer.transaction():
+            writer.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s::text,234))", (opp["opportunity_id"],))
+            prior = _status(writer, opp)[system]["rejection"]
+            if prior is None:
+                _attempt(writer, opp, system, started, error=rejection.attempt_code)
+            elif prior != rejection.attempt_code:
+                raise ml_archive.ArchiveIntegrityError("Conflicting receipt rejection")
+    except DatabaseError as exc:
+        # A lost COMMIT acknowledgement is ambiguous. Read back the outcome
+        # on the next poll before attempting admission or any terminal event.
+        health["mirror_pending"] += 1
+        _error(health, opp, system, type(exc).__name__)
+        return False
+    _error(health, opp, system, rejection.reason)
+    return True
+
+
 def _recover(writer, verifier, archive, opp, health, adapter, ledger):
-    """Only proven absence permits either a fresh issue or an irrevocable miss."""
+    """Only absence permits a new issue. A durable rejection permits a miss after expiry."""
     status = _status(writer, opp)
     unknown = False
     for system, row in status.items():
-        if row["issue_id"] or row["event_type"]:
+        if row["issue_id"] or row["event_type"] or row["rejection"]:
             continue
         key = _key(opp, system)
         started = _now(writer)
@@ -314,7 +350,11 @@ def _recover(writer, verifier, archive, opp, health, adapter, ledger):
                 if result is None:
                     continue
             else:
-                result = ml_ledger.reconcile_archived_receipt_to_ledger(verifier, archive=archive, receipt_key=key)
+                result = ml_ledger.reconcile_archived_receipt_to_ledger(
+                    verifier, archive=archive, receipt_key=key, opportunity_id=opp["opportunity_id"])
+        except ml_ledger.ReceiptRejected as exc:
+            if not _record_rejection(writer, opp, system, started, exc, health):
+                unknown = True
         except ml_ledger.LedgerValidationError as exc:
             if _now(writer) <= opp["target_issue_at"]:
                 unknown = True
@@ -364,8 +404,12 @@ def _close(writer, opp, reasons, health):
         for system, row in rows.items():
             if row["issue_id"] or row["event_type"]:
                 continue
-            reason = reasons.get(system, "DEADLINE_EXCEEDED")
-            ml_ledger.forecast_miss(writer, opp, system, reason)
+            if row["rejection"]:
+                rejection = ml_ledger.ReceiptRejected.from_attempt(row["rejection"])
+                ml_ledger.forecast_miss(writer, opp, system, rejection.miss_reason(opp["horizon"]),
+                                        rejected_receipt_sha256=rejection.receipt_sha256)
+            else:
+                ml_ledger.forecast_miss(writer, opp, system, reasons.get(system, "DEADLINE_EXCEEDED"))
         if not writer.execute("""SELECT 1 FROM ml_shadow.forecast_opportunity_events
                                  WHERE opportunity_id=%s AND event_type='closed' AND system_id IS NULL""",
                               (oid,)).fetchone():
@@ -381,7 +425,7 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
     status = _status(writer, opp) if early else _recover(writer, verifier, archive, opp, health, adapter, ledger)
     if status is None:
         return
-    pending = [s for s in SYSTEMS if not status[s]["issue_id"] and not status[s]["event_type"]]
+    pending = [s for s in SYSTEMS if not (status[s]["issue_id"] or status[s]["event_type"] or status[s]["rejection"])]
     if not pending:
         if now > deadline:
             _close(writer, opp, {}, health)
@@ -460,6 +504,9 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
                 else:
                     reasons[system] = result["reason_code"]
                     _attempt(writer, opp, system, started, error=reasons[system])
+            except ml_ledger.ReceiptRejected as exc:
+                if not _record_rejection(writer, opp, system, started, exc, health):
+                    return
             except Exception as exc:
                 # The native publisher or S3 may already have succeeded. Never
                 # re-run the model until the next authenticated recovery probe.
@@ -472,6 +519,7 @@ def _process(inference, writer, verifier, opp, sources, archive, adapter, ledger
                     pass
                 except Exception as probe:
                     _error(health, opp, system, type(probe).__name__)
+                    health["mirror_pending"] += 1
                     return
                 else:
                     health["mirror_pending"] += 1

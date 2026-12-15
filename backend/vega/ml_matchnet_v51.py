@@ -357,7 +357,9 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
             conn, horizon=horizon, season_id=opp["season_id"], match_id=opp["match_id"],
             home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=now)
         if any(current[k] != lineup[k] for k in ("home_observation", "away_observation")):
-            raise ml_ledger.LedgerValidationError("Confirmed lineup changed since input cutoff")
+            # No native publication yet. A fresh preparation is still possible
+            # even if the incumbent's earlier signed receipt was rejected.
+            return dict(status="pending", opportunity_id=oid, reason_code=ml_ledger.MISSING_CONFIRMED_XI_FALLBACK)
     ko = utc(opp["scheduled_kickoff_at"])
     latest = max(observed, available)
     asof = max(schedule["observed_at"], schedule["received_at"], schedule["db_recorded_at"])
@@ -371,8 +373,9 @@ def _prepare_issue(conn, *, opp, now, available, observed, fixture, completed, p
     return dict(data=data, lineup=lineup)
 
 
-def _mirror(verifier_conn, archive, key):
-    result = ml_ledger.reconcile_archived_receipt_to_ledger(verifier_conn, archive=archive, receipt_key=key)
+def _mirror(verifier_conn, archive, key, opportunity_id):
+    result = ml_ledger.reconcile_archived_receipt_to_ledger(
+        verifier_conn, archive=archive, receipt_key=key, opportunity_id=opportunity_id)
     if result["status"] == "reconciled":
         result["status"] = "issued"
     return dict(result, receipt_key=key)
@@ -425,7 +428,7 @@ def issue_matchnet_v51_challenger(
         if (any(candidate[k] != v for k, v in expected.items()) or signed["identity_map_sha256"] != identity.hex()
                 or any(meta[k] != v for k, v in provenance.items())):
             raise ml_ledger.DuplicateConflictError("Divergent MatchNet receipt retry")
-        return _mirror(verifier_conn, archive, key)
+        return _mirror(verifier_conn, archive, key, oid)
 
     # 238 will reject a snapshot created even a microsecond after publication.
     # No database lock or transaction is held during either Python invocation.
@@ -486,7 +489,7 @@ def _publish_native(verifier_conn, adapter, archive, ledger, receipt, scope, sid
     bound["candidate"] = {k: ml_ledger._json_field(v) for k, v in candidate.items()}
     bound["matchnet"] = dict(provenance, receipt_sha256=receipt.receipt_sha256, file_sha256=file_hash.hex())
     ml_ledger._publish(bound, archive, stamp)
-    return _mirror(verifier_conn, archive, ml_archive.receipt_key(bound))
+    return _mirror(verifier_conn, archive, ml_archive.receipt_key(bound), scope["opportunity_id"])
 
 
 def _local_candidate(root, path):

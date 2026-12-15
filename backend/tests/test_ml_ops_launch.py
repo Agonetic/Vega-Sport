@@ -8,9 +8,16 @@ Also interrupt the private candidate before/after sync, and destroy or tear the
 visible record. An uncertain stage is never absence. A cold partner must reuse
 the original cutoff, even one microsecond later. Midnight fixtures must retain
 the released lag and cannot borrow future observations or synthetic empty days.
+
+Race an independent XI withdrawal against signed T60 publication. SQL must
+see a revision committed during its lock wait, but never a later revision.
+Neither replay nor a cold restart may replace a rejected receipt, suppress
+its partner, forget J2 evidence or turn a verifier outage into a miss.
 """
 
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+import hashlib
 import importlib.util
 import io
 import json
@@ -22,6 +29,7 @@ import threading
 import time
 from unittest.mock import patch
 
+import test_ml_matchnet_v51
 from test_ml_ops_runtime_cef import (
     CH,
     DAY,
@@ -39,7 +47,7 @@ from test_ml_ops_runtime_cef import (
 from test_ml_ops_infra_abd import BUCKET, ENTRY, S3
 from vega import ml_archive, ml_feature_prep as prep, ml_grid, ml_ledger, ml_runtime, ml_scheduler
 from vega import ml_matchnet_v51 as mn
-from vega import forecast, ml_exporter as export, ml_matchnet_inputs as schema, ml_opta_history, ml_settlement, xg
+from vega import forecast, ml_exporter as export, ml_matchnet_inputs as schema, ml_opta_history, ml_registry, ml_settlement, xg
 
 
 class Launch(RuntimeFixture):
@@ -171,6 +179,379 @@ class Launch(RuntimeFixture):
             dest = Path(EVIDENCE)
             dest.mkdir(exist_ok=True, parents=True)
             (dest / (name + ".json")).write_bytes(WIRE(data))
+
+    def _withdrawal_fixture(self, mid):
+        # J2 and T60 are 47 hours apart. As in Runtime.seed_second_block,
+        # owner-load only the historical controls from a real published pair.
+        # Do not backdate the verifier, collector or any T60 database row.
+        self.schedule(mid - 1, self.start + timedelta(hours=48, minutes=1))
+        self.assertEqual(self.tick()["published"], 2)
+        deadline = self.start + timedelta(minutes=3)
+        self.schedule(mid, deadline + timedelta(hours=1))
+        self.observe(mid)
+        self.tick_registration()
+        j2 = self.opportunity(mid, "J2")
+        previous = self.db.execute("""
+            INSERT INTO ml_shadow.forecast_issues
+            SELECT f.* FROM ml_shadow.forecast_issues i
+            JOIN ml_shadow.forecast_opportunities j ON j.opportunity_id=%s
+            CROSS JOIN LATERAL jsonb_populate_record(i, jsonb_build_object(
+                'issue_id',gen_random_uuid(),'opportunity_id',j.opportunity_id,'idempotency_key',gen_random_uuid(),
+                'issued_at',j.target_issue_at,'recorded_at',j.target_issue_at,'computed_at',j.target_issue_at,
+                'latest_observation_at',j.target_issue_at,'latest_available_at',j.target_issue_at)) f
+            WHERE i.opportunity_id=%s RETURNING system_id,issue_id,record_sha256
+        """, (j2, self.opportunity(mid - 1, "J2"))).fetchall()
+        self.assertEqual(len(previous), 2)
+        return self.opportunity(mid, "T60"), deadline, {s: (iid, sha) for s, iid, sha in previous}
+
+    def _race_withdrawal(self, mid, oid, delta, *, cold):
+        # Anchor the test publisher's clock to 233's *actual* insertion
+        # timestamp. Use a second session to hold 234's lock through the S3
+        # create, then release it only once the real verifier is waiting.
+        started, stamp = threading.Event(), Future()
+
+        class PublisherClock:
+            @staticmethod
+            def now(tz):
+                started.set()
+                return stamp.result(timeout=10)
+
+        def publish(bound, *, archive):
+            return ml_ledger._publish(bound, archive, PublisherClock.now(UTC))
+
+        # In a cold restart both uploads precede SQL. For live publication
+        # the incumbent wins first and only the challenger races the revision.
+        if cold:
+            clock = patch.object(ml_ledger, "publish_external_forecast", publish)
+            self.receipt_verifier.execute("SET default_transaction_isolation='repeatable read'")
+        else:
+            clock = patch.object(test_ml_matchnet_v51, "datetime", PublisherClock)
+        collector = self.observation_collector
+        with clock, ThreadPoolExecutor(1) as pool, collector.transaction():
+            running = pool.submit(self.tick)
+            self.assertTrue(started.wait(10))
+            if not cold:
+                collector.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s::text,234))", (oid,))
+            self.observe(mid, status="withdrawn")
+            withdrawn = collector.execute("""
+                SELECT min(db_recorded_at) FROM ml_shadow.lineup_observations
+                WHERE season_id=2026 AND match_id=%s AND confirmation_status='withdrawn'
+            """, (mid,)).fetchone()[0]
+            issued = withdrawn - delta
+            self.db.execute("SELECT pg_sleep_until(%s)", (issued,))
+            stamp.set_result(issued)
+            if cold:
+                # The isolation guard also raises 23514, before taking the
+                # lock. Neither receipt has a permanent verdict at this point.
+                self.assertEqual(running.result(timeout=10)["mirror_pending"], 2)
+            else:
+                end = time.monotonic() + 10
+                while not collector.execute("SELECT pg_backend_pid()=ANY(pg_blocking_pids(%s))",
+                                            (self.receipt_verifier.info.backend_pid,)).fetchone()[0]:
+                    self.assertLess(time.monotonic(), end)
+                    time.sleep(.005)
+        if cold:
+            self.receipt_verifier.execute("RESET default_transaction_isolation")
+        return running.result(), withdrawn
+
+    def _check_withdrawal(self, delta, *, cold=False):
+        mid = 8581
+        oid, deadline, prior = self._withdrawal_fixture(mid)
+        initial, withdrawn = self._race_withdrawal(mid, oid, delta, cold=cold)
+        keys = {s: f"receipts/{self.exp}/2026-{mid}/T60/{s}.json" for s in (CH, INC)}
+        versions = {s: self.s3.objects[key].copy() for s, key in keys.items()}
+        signed = {s: ml_archive.read_receipt(self.archive, key)[0] for s, key in keys.items()}
+        self.assertEqual(withdrawn - schema.timestamp(signed[INC if cold else CH]["issued_at"]), delta)
+        rejected = {INC, CH} if cold else {CH} if delta < timedelta(0) else set()
+        if not cold:
+            self.assertEqual(initial["mirror_pending"], 0, initial)
+            self.assertEqual(initial["published"], 2 - len(rejected))
+        self.assertEqual(self.calls.count("issue"), 2)
+
+        def events():
+            return self.db.execute("""
+                SELECT system_id,event_type,reason_code,evidence_sha256,xmin
+                FROM ml_shadow.forecast_opportunity_events
+                WHERE opportunity_id=%s AND event_type<>'registered' ORDER BY event_id
+            """, (oid,)).fetchall()
+
+        def attempts():
+            return self.db.execute("""
+                SELECT system_id,error_code,xmin FROM ml_shadow.forecast_attempts
+                WHERE opportunity_id=%s AND outcome='failed' AND starts_with(error_code,'RECEIPT_REJECTED:')
+                ORDER BY system_id
+            """, (oid,)).fetchall()
+
+        def retry(offset):
+            self.kw["sources"] = prep.Sources(self.root)
+            with patch.object(ml_scheduler, "_now", return_value=deadline + offset):
+                result = self.tick()
+            self.assertEqual(result["mirror_pending"], 0, result)
+            return result
+
+        self.assertEqual(events(), [])
+        us = timedelta(microseconds=1)
+        for offset in (-us, timedelta(0)):
+            before = retry(offset)
+            self.assertFalse(before["fallbacks"])
+            self.assertEqual(events(), [])
+            for system in (CH, INC):
+                self.assertEqual(before["systems"][system]["due"], int(system in rejected))
+                self.assertEqual(before["systems"][system]["operational_fallback"], 0)
+        failures = attempts()
+        self.assertCountEqual([(s, code) for s, code, _ in failures], [
+            (s, "RECEIPT_REJECTED:23514:XI_CHANGED:" + hashlib.sha256(versions[s]["data"]).hexdigest())
+            for s in rejected
+        ])
+        params = dict(oid=oid, systems=list(ml_scheduler.SYSTEMS), prefix=ml_ledger.ReceiptRejected.PREFIX)
+        parity = f"""
+            WITH original AS (SELECT to_jsonb(s) FROM ({ml_scheduler.STATUS}) s),
+                 recovery AS (SELECT to_jsonb(r)-'rejection' FROM ({ml_scheduler.RECOVERY_STATUS}) r)
+            (TABLE original EXCEPT ALL TABLE recovery) UNION ALL (TABLE recovery EXCEPT ALL TABLE original)
+        """
+        self.assertEqual(self.writer.execute(parity, params).fetchall(), [])
+        plans = {}
+        with patch.object(MeasuredCursor, "plans", plans):
+            status = ml_scheduler._status(self.writer, dict(opportunity_id=oid))
+        self.assertEqual({s: r["rejection"] for s, r in status.items() if r["rejection"]},
+                         {s: code for s, code, _ in failures})
+        self.assertEqual(len(plans), 1)
+        self.proof(f"withdrawal-{delta // us}-cold-{cold}-plans", plans)
+        results = []
+        for offset in (us, timedelta(minutes=10), DAY):
+            result = retry(offset)
+            self.assertEqual(result["closed"], int(offset == us))
+            self.assertEqual(result["reconciled"], 0)
+            self.assertEqual(attempts(), failures)
+            self.assertEqual({s: self.s3.objects[k] for s, k in keys.items()}, versions)
+            self.assertTrue(all(self.s3.puts.count(k) == 1 for k in keys.values()))
+            self.assertEqual(self.calls.count("issue"), 2)
+            self.assertCountEqual([(f["system"], f["issue_id"]) for f in result["fallbacks"]],
+                                  [(s, str(prior[s][0])) for s in rejected])
+            if offset == us:
+                terminal = events()
+                self.assertEqual([e[1] for e in terminal], ["missed"] * len(rejected) + ["closed"])
+                self.assertCountEqual([(s, reason, sha) for s, _, reason, sha, _ in terminal[:-1]],
+                                      [(s, "MISSING_CONFIRMED_XI", prior[s][1]) for s in rejected])
+                self.assertEqual(len({e[-1] for e in terminal}), 1)
+            self.assertEqual(events(), terminal)
+            results.append(dict(offset=str(offset), pending=result["mirror_pending"], closed=result["closed"]))
+        issues = self.db.execute("""
+            SELECT system_id,issued_at,receipt_sha256 FROM ml_shadow.forecast_issues
+            JOIN ml_shadow.forecast_receipt_mirrors USING(issue_id) WHERE opportunity_id=%s
+        """, (oid,)).fetchall()
+        self.assertCountEqual(issues, [(s, schema.timestamp(signed[s]["issued_at"]),
+                                       hashlib.sha256(versions[s]["data"]).digest()) for s in keys if s not in rejected])
+        ml_ledger.record_match_outcome(
+            self.evaluator, season_id=2026, match_id=mid, source="regulation", status="finished",
+            home_goals_90=2, away_goals_90=1, regulation_complete=True, observed_at=deadline + timedelta(hours=4))
+        settlement = ml_settlement._horizon(self.evaluator, self.exp, "T60", deadline + DAY, 1)
+        self.assertEqual(settlement["paired"]["jointly_evaluated"], int(not rejected))
+        for system in (CH, INC):
+            cohort = settlement["cohorts"][system]
+            self.assertEqual(cohort["operational_fallback"]["n"], int(system in rejected))
+            self.assertEqual(cohort["confirmed_xi_t60"]["n"], int(system not in rejected))
+        self.proof(f"withdrawal-{delta // us}-cold-{cold}", dict(
+            withdrawn=withdrawn.isoformat(), stamps={s: doc["issued_at"] for s, doc in signed.items()},
+            errors=[code for _, code, _ in failures], retries=results, cohorts=settlement["cohorts"]))
+
+    def test_withdrawal_one_microsecond_after_publication(self):
+        self._check_withdrawal(timedelta(microseconds=1))
+
+    def test_withdrawal_one_microsecond_before_publication(self):
+        self._check_withdrawal(timedelta(microseconds=-1))
+
+    def test_withdrawal_one_second_before_publication(self):
+        self._check_withdrawal(timedelta(seconds=-1))
+
+    def test_withdrawal_cold_recovery_both_systems(self):
+        self._check_withdrawal(timedelta(microseconds=-1), cold=True)
+
+    def test_incumbent_withdrawal_does_not_consume_challenger_slot(self):
+        mid = 8583
+        oid, deadline, prior = self._withdrawal_fixture(mid)
+        original = ml_ledger.publish_external_forecast
+
+        def withdraw(bound, *, archive):
+            self.observe(mid, status="withdrawn")
+            return original(bound, archive=archive)
+
+        with patch.object(ml_ledger, "publish_external_forecast", withdraw):
+            first = self.tick()
+        self.assertEqual((first["published"], first["mirror_pending"]), (0, 0), first)
+        self.assertEqual(first["fallbacks"], [])
+        self.observe(mid)  # A genuinely new XI, still before the deadline.
+        self.assertEqual(self.tick()["published"], 1)
+        with patch.object(ml_scheduler, "_now", return_value=deadline + DAY):
+            result = self.tick()
+        self.assertEqual(result["fallbacks"], [
+            dict(system=INC, issue_id=str(prior[INC][0]), opportunity_id=str(oid))
+        ])
+        self.assertEqual(self.db.execute("SELECT system_id FROM ml_shadow.forecast_issues WHERE opportunity_id=%s",
+                                         (oid,)).fetchall(), [(CH,)])
+
+    def test_native_recovery_rejection_after_expiry_keeps_dated_opta_pins(self):
+        mid = 8585
+        oid, deadline, prior = self._withdrawal_fixture(mid)
+        issue = self.adapter.issue
+
+        def withdraw(*args, **kwargs):
+            self.observe(mid, status="withdrawn")
+            return issue(*args, **kwargs)
+
+        with (patch.object(self.adapter, "issue", withdraw),
+              patch.object(mn, "_publish_native", side_effect=ConnectionResetError)):
+            self.assertEqual(self.tick()["published"], 1)
+        self.kw["ledger"] = self.directory / "cold"
+        with patch.object(ml_scheduler, "_now", return_value=deadline + timedelta(microseconds=1)):
+            result = self.tick()
+        self.assertEqual(result["mirror_pending"], 0, result)
+        self.assertEqual(result["fallbacks"], [
+            dict(system=CH, issue_id=str(prior[CH][0]), opportunity_id=str(oid))
+        ])
+        key = f"receipts/{self.exp}/2026-{mid}/T60/{CH}.json"
+        doc, _ = ml_archive.read_receipt(self.archive, key)
+        self.assertEqual(self.db.execute("""
+            SELECT count(*) FROM ml_shadow.opta_identity_mappings
+            WHERE identity_map_sha256=%s AND valid_from<=%s AND bound_at<=%s
+        """, (bytes.fromhex(doc["identity_map_sha256"]), doc["candidate"]["latest_available_at"],
+              doc["issued_at"])).fetchone(), (22,))
+        self.assertEqual(self.calls.count("replay"), 1)
+
+    def test_retired_opta_binding_during_inference_rejects_only_the_challenger(self):
+        mid = 8586
+        oid, deadline, prior = self._withdrawal_fixture(mid)
+        issue = self.adapter.issue
+
+        def retire(*args, **kwargs):
+            self.db.execute("""UPDATE core.provider_ids SET is_current=false
+                WHERE entity_type='player' AND provider='opta' AND entity_id=10100""")
+            return issue(*args, **kwargs)
+
+        try:
+            with patch.object(self.adapter, "issue", retire):
+                result = self.tick()
+            self.assertEqual((result["mirror_pending"], result["published"]), (0, 1), result)
+            self.assertEqual(result["errors"], [dict(system=CH, opportunity_id=str(oid), reason="XI_IDENTITY")])
+        finally:
+            self.db.execute("""UPDATE core.provider_ids SET is_current=true
+                WHERE entity_type='player' AND provider='opta' AND entity_id=10100""")
+        # A later reactivation cannot retroactively validate the rejected bytes.
+        with patch.object(ml_scheduler, "_now", return_value=deadline + DAY):
+            result = self.tick()
+        self.assertEqual((result["mirror_pending"], result["reconciled"]), (0, 0))
+        self.assertEqual(self.db.execute("""
+            SELECT event_type FROM ml_shadow.forecast_opportunity_events
+            WHERE opportunity_id=%s ORDER BY event_id
+        """, (oid,)).fetchall(), [("registered",), ("missed",), ("closed",)])
+        self.assertEqual(result["fallbacks"], [
+            dict(system=CH, issue_id=str(prior[CH][0]), opportunity_id=str(oid))
+        ])
+
+    def test_j2_rejected_cutoff_is_not_an_xi_miss_or_an_early_close(self):
+        mid = 8587
+        deadline = self.start + timedelta(minutes=3)
+        self.schedule(mid, deadline + 2 * DAY)
+        publish = ml_ledger._publish
+
+        def unequal(bound, *args):
+            candidate = bound["candidate"]
+            if candidate["system_id"] == CH:
+                cutoff = schema.timestamp(candidate["latest_available_at"]) - timedelta(microseconds=1)
+                candidate["latest_available_at"] = cutoff.isoformat()
+            return publish(bound, *args)
+
+        with patch.object(ml_ledger, "_publish", unequal):
+            result = self.tick()
+        self.assertEqual((result["mirror_pending"], result["published"]), (0, 1))
+        with patch.object(ml_scheduler, "_now", return_value=deadline):
+            self.assertEqual(self.tick()["closed"], 0)
+        self.assertEqual(self.rows("forecast_opportunity_events", "event_type,system_id"),
+                         [("registered", None)] * 2)
+        with patch.object(ml_scheduler, "_now", return_value=deadline + timedelta(microseconds=1)):
+            result = self.tick()
+        self.assertEqual((result["closed"], result["fallbacks"]), (1, []))
+        self.assertEqual(result["systems"][CH]["missed_by_reason"], {"UNEQUAL_EVIDENCE_CUTOFFS": 1})
+        key = f"receipts/{self.exp}/2026-{mid}/J2/{CH}.json"
+        self.assertEqual(self.db.execute("""
+            SELECT evidence_sha256 FROM ml_shadow.forecast_opportunity_events
+            WHERE opportunity_id=%s AND system_id=%s AND event_type='missed'
+        """, (self.opportunity(mid, "J2"), CH)).fetchall(), [(hashlib.sha256(self.archive.read(key)).digest(),)])
+        self.assertEqual(self.calls.count("issue"), 1)
+
+    def test_revoked_release_retries_failed_rejection_write_before_closing(self):
+        mid = 8588
+        deadline = self.start + timedelta(minutes=3)
+        self.schedule(mid, deadline + 2 * DAY)
+        publish = ml_ledger._publish
+
+        def revoke(bound, *args):
+            result = publish(bound, *args)
+            if bound["candidate"]["system_id"] == CH:
+                ml_registry.transition_release(
+                    self.release_admin, release_id=self.rid, scientific_status="revoked", permitted_uses=(),
+                    reason="Withdraw permission after upload", evidence_sha256=HASH(["revoked"]))
+                self.writer.execute("SET default_transaction_read_only=on")
+            return result
+
+        with patch.object(ml_ledger, "_publish", revoke):
+            first = self.tick()
+        self.assertEqual((first["published"], first["mirror_pending"]), (1, 1), first)
+        with patch.object(ml_scheduler, "_now", return_value=deadline + DAY):
+            blocked = self.tick()
+            self.assertEqual((blocked["mirror_pending"], blocked["closed"]), (1, 0), blocked)
+            self.writer.execute("RESET default_transaction_read_only")
+            recovered = self.tick()
+        self.assertEqual((recovered["mirror_pending"], recovered["closed"]), (0, 1), recovered)
+        self.assertEqual(recovered["systems"][CH]["missed_by_reason"], {"INADMISSIBLE_RELEASE": 1})
+        self.assertEqual(self.calls.count("issue"), 1)
+
+    def test_expired_signed_timestamp_is_permanent_but_future_clock_is_retryable(self):
+        mid = 8590
+        deadline = self.now() + timedelta(seconds=3)
+        self.schedule(mid, deadline + 2 * DAY)
+        publish = ml_ledger._publish
+
+        def late(bound, archive, stamp):
+            # Simulate an independent publisher with the wrong deadline.
+            if bound["candidate"]["system_id"] == CH:
+                stamp = deadline + timedelta(microseconds=1)
+                bound = dict(bound, deadline=stamp)
+            return publish(bound, archive, stamp)
+
+        with patch.object(ml_ledger, "_publish", late):
+            first = self.tick()
+        # A future stamp cannot yet be authenticated by 238.
+        self.assertEqual((first["published"], first["mirror_pending"]), (1, 1))
+        self.assertEqual(self.rows("forecast_opportunity_events", "event_type,system_id"), [("registered", None)] * 2)
+        # Once the actual PG clock reaches the signed timestamp, 238 can
+        # authenticate the receipt and definitively reject its issuance window.
+        self.db.execute("SELECT pg_sleep_until(%s)", (deadline + timedelta(microseconds=1),))
+        recovered = self.tick()
+        self.assertEqual((recovered["mirror_pending"], recovered["closed"]), (0, 1), recovered)
+        self.assertEqual(recovered["systems"][CH]["missed_by_reason"], {"INVALID_SCOPE_OR_WINDOW": 1})
+        self.assertEqual(self.calls.count("issue"), 1)
+
+    def test_verifier_isolation_and_lock_timeout_remain_pending_after_deadline(self):
+        mid = 8589
+        deadline = self.start + timedelta(minutes=3)
+        self.schedule(mid, deadline + 2 * DAY)
+        verifier = self.receipt_verifier
+        verifier.execute("SET default_transaction_isolation='repeatable read'")
+        self.assertEqual(self.tick()["mirror_pending"], 2)
+        oid = self.opportunity(mid, "J2")
+        with patch.object(ml_scheduler, "_now", return_value=deadline + DAY):
+            self.assertEqual(self.tick()["mirror_pending"], 2)
+            verifier.execute("RESET default_transaction_isolation")
+            verifier.execute("SET lock_timeout='50ms'")
+            with self.db.transaction():
+                self.db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s::text,234))", (oid,))
+                pending = self.tick()
+                self.assertEqual((pending["mirror_pending"], pending["closed"]), (2, 0))
+            verifier.execute("RESET lock_timeout")
+            recovered = self.tick()
+        self.assertEqual((recovered["reconciled"], recovered["closed"], recovered["mirror_pending"]), (2, 1, 0))
+        self.assertEqual(self.calls.count("issue"), 1)
 
     def test_native_interrupted_writes_and_task_replacement(self):
         results = {}

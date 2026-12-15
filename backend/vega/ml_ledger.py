@@ -63,6 +63,76 @@ class LedgerValidationError(ValueError):
     """Raised when an opportunity, issue, or evaluation violates prospective ledger invariants."""
 
 
+# The explicit RAISE sites in 234/238 have no named constraint. Match both
+# the originating function and its exact primary diagnostic. In particular,
+# 23514 also covers the session isolation guard and receipt authentication
+# (clock skew or unavailable key), neither of which condemns signed bytes.
+_RECEIPT_CHECKS = {
+    "apply_forecast_scope()": {
+        "Missing, changed, withdrawn or late confirmed XI": "XI_CHANGED",
+        "Invalid MatchNet XI identity binding": "XI_IDENTITY",
+        "Invalid MatchNet XI source or squad": "XI_SOURCE",
+        "Overlapping or unmapped MatchNet XI squads": "XI_SQUADS",
+        "MatchNet requires both confirmed XIs": "XI_INCOMPLETE",
+        "Supplemental forecast requires both confirmed XIs": "XI_SUPPLEMENTAL",
+        "Confirmed XI evidence digest mismatch": "XI_DIGEST_MISMATCH",
+        "Unequal evidence cutoffs for paired primary issues": "UNEQUAL_EVIDENCE_CUTOFFS",
+        "Outside forecast issuance window": "DEADLINE_EXCEEDED",
+    },
+    "admit_forecast_issue(bytea)": {
+        "Invalid frozen receipt scope or issuance window": "INVALID_SCOPE_OR_WINDOW",
+        "Unexpected native support or tail policy": "INVALID_NATIVE_SUPPORT",
+        "Closed forecast opportunity": "CLOSED_OPPORTUNITY",
+        "Stale forecast schedule": "STALE_SCHEDULE",
+        "Stale or unbound forecast input": "INVALID_INPUT_BINDING",
+        "Restored forecast digest mismatch": "RESTORED_DIGEST_MISMATCH",
+    },
+    "require_forecast_releases(uuid[])": {
+        "Inadmissible prospective release": "INADMISSIBLE_RELEASE",
+    },
+}
+
+
+class ReceiptRejected(RuntimeError):
+    """A verified publication failed a definitive SQL admission check."""
+
+    PREFIX = "RECEIPT_REJECTED:23514:"
+
+    def __init__(self, reason, receipt_sha256):
+        super().__init__(reason)
+        self.reason = reason
+        self.receipt_sha256 = receipt_sha256
+
+    @property
+    def attempt_code(self):
+        # 234's failed attempts have one immutable error field. Keep the
+        # signed-envelope digest here so the miss can still pin the J2 hash.
+        return f"{self.PREFIX}{self.reason}:{self.receipt_sha256.hex()}"
+
+    @classmethod
+    def from_attempt(cls, code):
+        reason, _, digest = code.removeprefix(cls.PREFIX).partition(":")
+        if not any(reason in checks.values() for checks in _RECEIPT_CHECKS.values()):
+            raise ArchiveIntegrityError("Unknown receipt rejection")
+        return cls(reason, ml_registry.parse_sha256(digest))
+
+    def miss_reason(self, horizon):
+        if horizon == "T60" and self.reason in ("XI_CHANGED", "XI_IDENTITY", "XI_SOURCE", "XI_SQUADS", "XI_INCOMPLETE"):
+            return MISSING_CONFIRMED_XI_FALLBACK
+        return self.reason
+
+
+def _receipt_rejection(diag):
+    frames = (diag.context or "").splitlines()
+    if (diag.sqlstate != "23514" or diag.constraint_name or not frames
+            or "ml_shadow.admit_forecast_issue(bytea)" not in frames[-1]):
+        return None
+    for function, checks in _RECEIPT_CHECKS.items():
+        if "ml_shadow." + function in frames[0]:
+            return checks.get(diag.message_primary)
+    return None
+
+
 class ReplayMismatchError(RuntimeError):
     """Raised when deterministic replay disagrees with a persisted immutable forecast issue."""
 
@@ -260,11 +330,12 @@ def record_opportunity_event(
     return int(row[0])
 
 
-def forecast_miss(conn, opp, system, reason, *, recorded_evidence=None):
+def forecast_miss(conn, opp, system, reason, *, recorded_evidence=None, rejected_receipt_sha256=None):
     """Append once under the opportunity lock, or read back an already recorded miss.
 
     Only the original J2 record checksum links a miss to settlement. On replay
     never attach a J2 issue that was absent when the miss was recorded.
+    Without a fallback, pin the rejected receipt itself when available.
     """
     oid = opp["opportunity_id"]
     previous = None
@@ -273,8 +344,12 @@ def forecast_miss(conn, opp, system, reason, *, recorded_evidence=None):
         if recorded_evidence is not None and previous and previous[1] != recorded_evidence:
             previous = None
     if recorded_evidence is None:
-        evidence = previous[1] if previous else _canonical_sha256(
-            [str(oid), system, reason, opp["schedule_snapshot_sha256"].hex()])
+        if previous:
+            evidence = previous[1]
+        elif rejected_receipt_sha256 is not None:
+            evidence = ml_registry.parse_sha256(rejected_receipt_sha256)
+        else:
+            evidence = _canonical_sha256([str(oid), system, reason, opp["schedule_snapshot_sha256"].hex()])
         record_opportunity_event(conn, opportunity_id=oid, system_id=system, event_type="missed",
                                  reason_code=reason, evidence_sha256=evidence)
     return dict(status="missed", reason_code=reason, opportunity_id=oid,
@@ -834,15 +909,25 @@ def publish_external_forecast(prepared: dict, *, archive: ExternalReceiptArchive
         raise
 
 
-def reconcile_archived_receipt_to_ledger(conn, *, archive: ExternalReceiptArchive, receipt_key: str) -> dict:
+def reconcile_archived_receipt_to_ledger(conn, *, archive: ExternalReceiptArchive, receipt_key: str,
+                                         opportunity_id=None) -> dict:
     """Mirror an authenticated publication under vega_ml_receipt_verifier, even after its deadline."""
     import psycopg
 
     record, raw = read_receipt(archive, receipt_key)
+    # A primary archive key spans schedule revisions. Never attribute a
+    # different opportunity's receipt (or its rejection) to this revision.
+    if opportunity_id is not None and record["candidate"]["opportunity_id"] != str(opportunity_id):
+        raise ArchiveIntegrityError("Receipt belongs to another forecast opportunity")
     try:
         with conn.transaction():
-            row = conn.execute("""SELECT issue_id,issued_at,grid_sha256,record_sha256,inserted
-                                  FROM ml_shadow.admit_forecast_issue(%s::bytea)""", (raw,)).fetchone()
+            try:
+                row = conn.execute("""SELECT issue_id,issued_at,grid_sha256,record_sha256,inserted
+                                      FROM ml_shadow.admit_forecast_issue(%s::bytea)""", (raw,)).fetchone()
+            except psycopg.errors.CheckViolation as exc:
+                if reason := _receipt_rejection(exc.diag):
+                    raise ReceiptRejected(reason, hashlib.sha256(raw).digest()) from exc
+                raise
             if (row[1] != datetime.fromisoformat(record["issued_at"])
                     or _json_field(row[2]) != record["candidate"]["grid_sha256"]):
                 raise ArchiveIntegrityError("Mirror timestamp or grid checksum mismatch")
