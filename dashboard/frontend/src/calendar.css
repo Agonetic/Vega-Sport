@@ -280,7 +280,11 @@
 .calendar-row {
   display: grid;
   align-items: center;
-  grid-template-columns: 12% minmax(0, 1fr) min(37%, 214px) 25px;
+  --crest: 22px;
+  --outcome-width: clamp(52px, 18%, 110px);
+  --club-gap: 8px;
+  --flank: clamp(44px, 8%, 100px);
+  grid-template-columns: var(--flank) minmax(0, 1fr) var(--flank);
   min-height: 64px;
   padding: 6px 9px;
   border-bottom: 1px solid var(--border);
@@ -289,10 +293,6 @@
   font-size: 12px;
   font-weight: 470;
   scroll-margin-block: 82px;
-}
-.calendar-vs {
-  display: none;
-  color: var(--muted);
 }
 .calendar-row .calendar-open {
   width: 14px;
@@ -305,10 +305,12 @@
 }
 .calendar-outcome {
   display: grid;
-  gap: 4px;
-  text-align: right;
+  gap: 2px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .calendar-probability {
+  grid-column: 1 / -1;
   display: grid;
   gap: 5px;
   font-size: 11.5px;
@@ -316,11 +318,24 @@
   font-weight: 540;
   color: var(--muted);
 }
-.calendar-track,
-.calendar-probability > span {
+.calendar-shares {
+  text-align: center;
+}
+.calendar-shares [data-share="home"] {
+  margin-left: calc(var(--crest) + var(--club-gap));
+}
+.calendar-shares [data-share="away"] {
+  margin-right: calc(var(--crest) + var(--club-gap));
+}
+.calendar-track {
   display: flex;
   gap: 2px;
-  justify-content: space-between;
+}
+.calendar-probability .calendar-track {
+  margin-inline: 8%;
+}
+.calendar-probability .calendar-track i {
+  height: 3px;
 }
 .calendar-track i {
   background: light-dark(#8995a4, #737e91);
@@ -339,10 +354,9 @@
   letter-spacing: -0.02em;
 }
 .calendar-scoreline {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: end;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
 }
 .calendar-scoreline strong {
   font-size: 15px;
@@ -350,44 +364,15 @@
   letter-spacing: 0.02em;
   color: var(--ink-strong);
 }
-.calendar-scoreline span:last-child {
-  min-width: 2em;
-}
 .calendar-scoreline [data-side="home"],
-.calendar [data-club-side="home"]:not(td),
+:is(.calendar-model, .calendar-final-xg) [data-club-side="home"],
 .calendar [data-share="home"] {
   color: var(--cal-blue);
 }
 .calendar-scoreline [data-side="away"],
-.calendar [data-club-side="away"]:not(td),
+:is(.calendar-model, .calendar-final-xg) [data-club-side="away"],
 .calendar [data-share="away"] {
   color: var(--cal-gold);
-}
-@media (min-width: 901px) {
-  .calendar-board:not(:has(.calendar-centre)) .calendar-row {
-    grid-template-columns: 8% minmax(0, 1fr) clamp(175px, 20vw, 270px) 36px;
-    padding-inline: 14px;
-  }
-  .calendar-board:not(:has(.calendar-centre)) .calendar-pair {
-    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
-    align-items: center;
-  }
-  .calendar-board:not(:has(.calendar-centre)) .calendar-team {
-    font-size: 13px;
-    gap: 12px;
-  }
-  .calendar-board:not(:has(.calendar-centre)) .calendar-crest {
-    width: 23px;
-    height: 23px;
-  }
-  .calendar-board:not(:has(.calendar-centre)) .calendar-team:first-child {
-    flex-direction: row-reverse;
-    text-align: right;
-  }
-  .calendar-board:not(:has(.calendar-centre)) .calendar-vs {
-    display: block;
-    text-align: center;
-  }
 }
 .calendar-row:hover {
   background: var(--pill-track);
@@ -399,16 +384,26 @@
 .calendar-row.is-favourite .calendar-time {
   color: var(--cal-gold);
 }
-.calendar-pair {
-  padding-right: 8px;
+/* Shared columns align the forecasts with the names above them. */
+.calendar-pair,
+.calendar-shares {
   display: grid;
-  gap: 7px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) var(--outcome-width) minmax(0, 1fr);
+  align-items: center;
+}
+.calendar-pair {
+  justify-self: center;
+  width: min(100%, 640px);
+  row-gap: 4px;
 }
 .calendar-team {
   min-width: 0;
-  gap: 9px;
-  font-size: 12px;
+  justify-content: center;
+  gap: var(--club-gap);
+  font-size: 13px;
+}
+.calendar-outcome + .calendar-team {
+  flex-direction: row-reverse;
 }
 .calendar-team-name,
 .calendar-group-name {
@@ -417,8 +412,8 @@
   text-overflow: ellipsis;
 }
 .calendar-team .calendar-crest {
-  width: 18px;
-  height: 18px;
+  width: var(--crest);
+  height: var(--crest);
   flex: none;
 }
 .calendar-time {
@@ -431,8 +426,9 @@
   font-size: 11px;
 }
 .calendar-live {
-  justify-content: end;
-  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
   color: var(--cal-live);
   font-size: 12px;
 }
@@ -649,9 +645,14 @@
     transform: rotate(-90deg);
   }
   .calendar-row {
-    grid-template-columns: 13% minmax(0, 1fr) min(36%, 175px) 17px;
+    --crest: 17px;
+    --club-gap: 5px;
+    grid-template-columns: 38px minmax(0, 1fr) 17px;
     padding-inline: 5px;
     min-height: 62px;
+  }
+  .calendar-row[data-state="upcoming"] {
+    --outcome-width: clamp(32px, 14%, 70px);
   }
   .calendar-probability {
     font-size: 10.5px;
@@ -659,29 +660,22 @@
   .calendar-probability [data-share] {
     letter-spacing: -0.04em;
   }
-  .calendar-scoreline {
-    gap: 8px;
-  }
-  .calendar-pair {
-    gap: 5px;
-  }
   .calendar-team {
     font-size: 11.5px;
-    gap: 6px;
+  }
+  .calendar-row .calendar-team-name {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .calendar-probability .calendar-track {
+    margin-inline: 0;
   }
   .calendar-mid {
     font-size: 10.5px;
   }
   .calendar-time {
     font-size: 11px;
-  }
-  .calendar-team .calendar-crest {
-    width: 17px;
-    height: 17px;
-  }
-  .calendar-live {
-    flex-wrap: wrap;
-    gap: 4px;
   }
 }
 @media (max-width: 440px) {
@@ -731,9 +725,6 @@
   }
   .calendar-probability {
     font-size: 10px;
-  }
-  .calendar-row {
-    grid-template-columns: 13% minmax(0, 1fr) 38% 14px;
   }
   .calendar-row .calendar-team-name {
     font-size: 11px;

@@ -414,14 +414,14 @@ function ProbabilityBar({ view }) {
       role="img"
       aria-label={description}
     >
-      <ForecastTrack forecast={forecast} />
-      <span>
+      <span className="calendar-shares">
         {sides.map((side) => (
           <span key={side} data-share={side}>
             {shares[side]}
           </span>
         ))}
       </span>
+      <ForecastTrack forecast={forecast} />
     </span>
   );
 }
@@ -496,44 +496,41 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
       </span>
       <span className="calendar-pair">
         {team(home, "home")}
-        <span aria-hidden="true" className="calendar-vs">
-          –
+        <span className="calendar-outcome">
+          {rowState === "live" ? (
+            <strong
+              className="calendar-mid calendar-live"
+              data-state="live"
+              data-tone={tick?.tone}
+            >
+              {tick?.showDot && <i aria-hidden="true" />}
+              {scores && (
+                <span className="calendar-live-score">
+                  {scores.join(" – ")}
+                </span>
+              )}
+              <span className="calendar-live-clock">{status}</span>
+            </strong>
+          ) : scores ? (
+            <span
+              className="calendar-mid calendar-scoreline"
+              data-state={rowState}
+            >
+              <strong>
+                <span data-side="home">{scores[0]}</span> –{" "}
+                <span data-side="away">{scores[1]}</span>
+              </strong>
+              <span>{status}</span>
+            </span>
+          ) : (
+            <span className="calendar-mid" data-state={rowState}>
+              {status || "–"}
+            </span>
+          )}
+          {penText && <small>{penText}</small>}
         </span>
         {team(away, "away")}
-      </span>
-      <span className="calendar-outcome">
-        {rowState === "live" ? (
-          <strong
-            className="calendar-mid calendar-live"
-            data-state="live"
-            data-tone={tick?.tone}
-          >
-            {tick?.showDot && <i aria-hidden="true" />}
-            {scores && (
-              <span className="calendar-live-score">{scores.join(" – ")}</span>
-            )}
-            <span className="calendar-live-clock">{status}</span>
-          </strong>
-        ) : scores ? (
-          <span
-            className="calendar-mid calendar-scoreline"
-            data-state={rowState}
-          >
-            <strong>
-              <span data-side="home">{scores[0]}</span> –{" "}
-              <span data-side="away">{scores[1]}</span>
-            </strong>
-            <span>{status}</span>
-          </span>
-        ) : (
-          !shares && (
-            <span className="calendar-mid" data-state={rowState}>
-              {status || "—"}
-            </span>
-          )
-        )}
         {shares && <ProbabilityBar view={view} />}
-        {penText && <small>{penText}</small>}
       </span>
       <Icon className="calendar-open" name={selected ? "close" : "right"} />
       <FixtureFantasyBadges

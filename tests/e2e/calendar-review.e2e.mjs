@@ -112,25 +112,53 @@ try {
         items.map((el) => getComputedStyle(el).backgroundColor),
       );
     assert.equal(new Set(colors).size, 3);
-    await p.locator(".calendar-row .calendar-crest img").first().waitFor();
-    await p.waitForTimeout(360);
+    await rows
+      .first()
+      .locator('.calendar-crest[data-media-state="ready"]')
+      .nth(1)
+      .waitFor();
     await snap("schedule", true);
     await snap("top");
-    // A team's name always matches its probability, including the collapsed list.
-    const color = (element) =>
-      element.evaluate((el) => getComputedStyle(el).color);
-    const checkNames = async (container) => {
-      for (const side of ["home", "away"]) {
-        const name = container.locator(
-          `.calendar-team-name[data-club-side="${side}"]`,
-        );
-        assert.equal(
-          await color(name),
-          await color(container.locator(`[data-share="${side}"]`)),
+    // A forecast belongs under its two neutral club names, with the draw in between.
+    // Guard both the wide list and the narrower one beside an open match centre.
+    const checkForecast = async (container) => {
+      const reading = await container.evaluate((el) => {
+        const mark = (selector) => {
+          const node = el.querySelector(selector);
+          const box = node.getBoundingClientRect();
+          return {
+            color: getComputedStyle(node).color,
+            x: box.x + box.width / 2,
+            top: box.top,
+            bottom: box.bottom,
+          };
+        };
+        return {
+          names: ["home", "away"].map((side) =>
+            mark(`.calendar-team-name[data-club-side="${side}"]`),
+          ),
+          shares: ["home", "draw", "away"].map((side) =>
+            mark(`[data-share="${side}"]`),
+          ),
+          track: mark(".calendar-track"),
+        };
+      });
+      const { names, shares, track } = reading;
+      assert.equal(names[0].color, names[1].color);
+      assert(shares[0].x < shares[1].x && shares[1].x < shares[2].x);
+      assert(track.top >= Math.max(...shares.map((share) => share.bottom)));
+      for (const i of [0, 1]) {
+        const team = names[i],
+          share = shares[i * 2];
+        assert.notEqual(team.color, share.color);
+        assert.equal(share.color, colors[i * 2]);
+        assert(
+          share.top >= team.bottom && Math.abs(share.x - team.x) < 2,
+          `Forecast placement at ${width}px: ${JSON.stringify(reading)}`,
         );
       }
     };
-    await checkNames(rows.first());
+    await checkForecast(rows.first());
     const initial = await openFirst();
     const pct = await selected.locator("[data-share]").allTextContents();
     assert.equal(pct.length, 3);
@@ -153,8 +181,15 @@ try {
       const hero = await centre.locator(".calendar-banner").boundingBox();
       assert(cross.y + cross.height <= hero.y);
     }
-    await checkNames(selected);
-    await checkNames(centre.locator(".calendar-banner"));
+    await checkForecast(selected);
+    await checkForecast(centre.locator(".calendar-banner"));
+    const headingColors = await centre
+      .locator(".calendar-comparison thead [data-club-side]")
+      .evaluateAll((headings) =>
+        headings.map((heading) => getComputedStyle(heading).color),
+      );
+    assert.equal(new Set(headingColors).size, 1);
+    assert(!headingColors.some((color) => colors.includes(color)));
     // Home and away must stay on the same side in the banner and every comparison row.
     const orientation = await centre.evaluate((el) => {
       const left = (n) => n.getBoundingClientRect().left;
