@@ -166,20 +166,30 @@ try {
     await snap("schedule", true);
     await snap("top");
     await checkDateStrip();
-    await p.locator("button.calendar-search").click();
-    const search = p.locator(".calendar-search input");
-    await search.waitFor();
-    assert((await search.boundingBox()).width > 60);
-    const firstTeam = await rows
+    // The calendar only exposes season and competition. Search stays in the navbar.
+    const bar = p.locator(".calendar-bar");
+    assert.deepEqual(
+      await bar
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((b) => b.id)),
+      ["season-filter", "league-filter"],
+    );
+    const trigger = bar.locator("#league-filter");
+    const priorLeague = await trigger.getAttribute("data-value");
+    await trigger.click();
+    const picker = bar.getByRole("dialog");
+    await picker.waitFor();
+    assert.equal(await bar.locator('input[type="search"]').count(), 0);
+    const leagueId = await p
+      .locator(".calendar-group")
       .first()
-      .locator(".calendar-team-name")
-      .first()
-      .innerText();
-    await search.fill(firstTeam);
-    await search.press("Enter");
-    await rows.nth(1).waitFor({ state: "hidden" });
-    await p.locator(".calendar-search-clear").click();
-    await rows.nth(1).waitFor();
+      .getAttribute("data-league");
+    const option = picker.locator(`button[data-league="${leagueId}"]`);
+    await option.click();
+    assert.equal(await option.getAttribute("aria-pressed"), "true");
+    await picker.locator(".home-settings-action:not(.is-filled)").click();
+    await picker.waitFor({ state: "detached" });
+    assert.equal(await trigger.getAttribute("data-value"), priorLeague);
     await checkDateStrip();
     // A forecast belongs under its two neutral club names, with the draw in between.
     // Guard both the wide list and the narrower one beside an open match centre.
@@ -336,6 +346,8 @@ try {
     await ensureCentre();
     const filtered = new URL(url);
     filtered.searchParams.set("league", id);
+    // A query passed from another page cannot silently hide this league's fixtures.
+    filtered.searchParams.set("q", "unrelated search");
     await p.goto(filtered.href, { waitUntil: "domcontentloaded" });
     await p.locator(`.calendar-group[data-league="${id}"]`).waitFor();
     await openFirst();

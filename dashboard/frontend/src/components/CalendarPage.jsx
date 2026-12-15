@@ -112,89 +112,6 @@ function useClock(active = true, wakeAt = null) {
   return now;
 }
 
-/** The search of the bar: a round button that opens into a pill with its field and a cross. */
-function CalendarSearch() {
-  const f = useFootball(),
-    { t } = useI18n(),
-    external = f.filters.query;
-  const [open, setOpen] = useState(Boolean(external));
-  const [value, setValue] = useState(external);
-  const committed = useRef(external),
-    timer = useRef(null),
-    field = useRef(null);
-  useEffect(() => {
-    if (external === committed.current) return;
-    committed.current = external;
-    window.clearTimeout(timer.current);
-    setValue(external);
-    if (external) setOpen(true);
-  }, [external]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const commit = (text) => {
-    window.clearTimeout(timer.current);
-    if (text === committed.current) return;
-    committed.current = text;
-    f.setFilters((v) => ({ ...v, query: text }));
-  };
-  if (!open)
-    return (
-      <button
-        type="button"
-        className="home-settings-segment calendar-search"
-        aria-label={t("calendar.searchAria")}
-        onClick={() => {
-          setOpen(true);
-          requestAnimationFrame(() => field.current?.focus());
-        }}
-      >
-        <Icon name="search" />
-      </button>
-    );
-  return (
-    <label className="home-settings-segment calendar-search is-open">
-      <Icon name="search" />
-      <input
-        ref={field}
-        type="search"
-        aria-label={t("calendar.filterAria")}
-        placeholder={t("calendar.searchPlaceholder")}
-        autoComplete="off"
-        spellCheck="false"
-        maxLength={100}
-        value={value}
-        onChange={(event) => {
-          const text = event.target.value;
-          setValue(text);
-          window.clearTimeout(timer.current);
-          if (!text) commit(text);
-          else timer.current = window.setTimeout(() => commit(text), 220);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit(value);
-          if (event.key === "Escape" && !value) setOpen(false);
-        }}
-        onBlur={() => {
-          if (!value) setOpen(false);
-        }}
-      />
-      <button
-        type="button"
-        className="calendar-search-clear"
-        aria-label={t("calendar.clearSearch")}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => {
-          setValue("");
-          commit("");
-          setOpen(false);
-        }}
-      >
-        <Icon name="close" />
-      </button>
-    </label>
-  );
-}
-
-/** Saison · Compétition · search, in one 40 px track (the archives' and the competition page's bar, § 82). */
 function CalendarBar() {
   const f = useFootball();
   const { t } = useI18n();
@@ -230,6 +147,7 @@ function CalendarBar() {
       <CompetitionPicker
         bare
         controlId="league-filter"
+        searchable={false}
         competitions={competitions}
         value={
           f.filters.league === "all" && f.focus === "europe"
@@ -252,7 +170,6 @@ function CalendarBar() {
           f.setFilters((v) => ({ ...v, league, leagues: [], match: "all" }));
         }}
       />
-      <CalendarSearch />
     </div>
   );
 }
@@ -797,7 +714,6 @@ export default function CalendarPage({ saved = false }) {
     season: f.season,
     focus: f.focus,
     league: f.filters.league,
-    query: f.filters.query,
   };
   const filters = weekFilters({ ...scope, range: week });
   const listKey = JSON.stringify(filters);

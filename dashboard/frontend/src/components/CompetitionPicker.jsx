@@ -31,6 +31,7 @@ export function CompetitionsPane({
   single = false,
   allLabel,
   europePreset = "selection",
+  searchable = true,
 }) {
   const f = useFootballData();
   const { lang, t } = useI18n();
@@ -83,16 +84,18 @@ export function CompetitionsPane({
             )}
           </div>
         )}
-        <label className="home-settings-search">
-          <Icon name="search" />
-          <input
-            type="search"
-            aria-label={t("ui.searchCompetitionAria")}
-            placeholder={t("ui.searchCompetitionPlaceholder")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        {searchable && (
+          <label className="home-settings-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              aria-label={t("ui.searchCompetitionAria")}
+              placeholder={t("ui.searchCompetitionPlaceholder")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        )}
       </div>
       <div
         className="home-settings-tiles"
@@ -163,6 +166,7 @@ export function CompetitionPicker({
   summary,
   allLabel,
   topEurope = false,
+  searchable = true,
   disabled = false,
   controlId,
   selectedIds,
@@ -190,6 +194,7 @@ export function CompetitionPicker({
           single
           allLabel={allLabel}
           europePreset={topEurope ? "scope" : null}
+          searchable={searchable}
           onApply={({ selected }) => {
             if (selected.size === initial.length && initial.every((id) => selected.has(id))) return;
             onChange([...selected][0] || "all");

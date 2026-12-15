@@ -5,9 +5,6 @@
 .calendar-page .calendar-crest img {
   padding: 0;
 }
-.calendar-page .calendar-bar .calendar-search > .icon:first-child {
-  display: block;
-}
 .calendar-page .calendar {
   --cal-blue: light-dark(#2267aa, #8dc8ff);
   --cal-gold: light-dark(#996006, #ffc875);
@@ -216,49 +213,6 @@
 }
 .calendar-bar .home-settings-segment > span {
   max-width: 160px;
-}
-.calendar-bar .calendar-search {
-  width: 29px;
-  padding: 0;
-  justify-content: center;
-  flex: none;
-}
-.calendar-bar .calendar-search.is-open {
-  flex: 1;
-  min-width: 108px;
-  width: 160px;
-  padding: 0 3px 0 8px;
-  background: var(--pill-quiet);
-}
-.calendar-bar .calendar-search input {
-  flex: 1;
-  min-width: 0;
-  width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: var(--ink-strong);
-  outline: none;
-}
-.calendar-search input::-webkit-search-cancel-button {
-  display: none;
-}
-.calendar-bar .calendar-search-clear {
-  display: grid;
-  place-items: center;
-  border: 0;
-  cursor: pointer;
-  padding: 4px;
-  background: none;
-  color: var(--muted);
-}
-.calendar-bar:has(.calendar-search.is-open)
-  .settings-picker
-  .home-settings-segment
-  > :not(.icon:first-child) {
-  display: none;
 }
 .calendar-group + .calendar-group {
   margin-top: 11px;
@@ -569,11 +523,6 @@
     display: none;
   }
 }
-@media (min-width: 641px) and (max-width: 950px) {
-  .calendar-head:has(.calendar-search.is-open) {
-    --side: 212px;
-  }
-}
 @media (max-width: 900px) {
   .calendar-board {
     grid-template-columns: minmax(0, 1fr);
@@ -597,7 +546,7 @@
   .calendar-actions:has(.calendar-today) .calendar-day-summary {
     display: none;
   }
-  .calendar-page .calendar-bar .home-settings-segment:not(.is-open),
+  .calendar-page .calendar-bar .home-settings-segment,
   .calendar-page .calendar-actions .calendar-pill {
     justify-content: center;
     padding: 0;
@@ -628,21 +577,8 @@
     --side: 89px;
     gap: 5px;
   }
-  .calendar-page .calendar-bar .home-settings-segment:not(.is-open) {
+  .calendar-page .calendar-bar .home-settings-segment {
     width: 27px;
-  }
-  /* Only the expanded text field needs extra space on a phone. */
-  .calendar-head:has(.calendar-search.is-open) {
-    position: relative;
-    grid-template-rows: 53px;
-    padding-bottom: 41px;
-  }
-  .calendar-page .calendar-bar .calendar-search.is-open {
-    position: absolute;
-    inset: auto 0 8px;
-    width: auto;
-    height: 33px;
-    padding-inline: 10px 5px;
   }
   .calendar .calendar-cap {
     font-size: 14px;
@@ -727,7 +663,7 @@
     --side: 80px;
     gap: 4px;
   }
-  .calendar-page .calendar-bar .home-settings-segment:not(.is-open) {
+  .calendar-page .calendar-bar .home-settings-segment {
     width: 24px;
   }
   .calendar-day-summary {
