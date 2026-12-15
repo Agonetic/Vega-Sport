@@ -43,7 +43,7 @@ FALLBACK_SQL = """
     ORDER BY t.opportunity_id,i.system_id,ev.event_id
 """
 
-# The last independent snapshot at the horizon, never a later closing price.
+# Keep closing snapshots strictly before kickoff and separate from both issue-time benchmarks.
 BENCHMARK_SQL = """
     SELECT o.opportunity_id,b.*
     FROM ml_shadow.forecast_opportunities o
@@ -54,6 +54,14 @@ BENCHMARK_SQL = """
          FROM ml_shadow.forecast_benchmark_odds
          WHERE season_id=o.season_id AND match_id=o.match_id AND horizon=o.horizon
            AND captured_at<=o.target_issue_at AND recorded_at<=%(asof)s
+         ORDER BY bookmaker,captured_at DESC)
+        UNION ALL
+        (SELECT DISTINCT ON (bookmaker) 'closing' AS kind,bookmaker AS provider,
+                p_home_novig AS ph,p_draw_novig AS pd,p_away_novig AS pa,
+                NULL::float8 AS p_over_25,NULL::float8 AS p_btts
+         FROM ml_shadow.forecast_benchmark_odds
+         WHERE season_id=o.season_id AND match_id=o.match_id AND horizon='closing'
+           AND captured_at<o.scheduled_kickoff_at AND recorded_at<=%(asof)s
          ORDER BY bookmaker,captured_at DESC)
         UNION ALL
         (SELECT DISTINCT ON (provider) 'predictions',provider,p_home,p_draw,p_away,p_over_25,p_btts
@@ -90,13 +98,23 @@ class Benchmark:
     def __init__(self):
         self.stats = evaluation.CohortScores(("ll_1x2", "brier_1x2"))
         self.binary = defaultdict(lambda: [0., 0])
+        self.market = evaluation.CohortScores(("ll_1x2", "brier_1x2"))
+        self.models = {s: evaluation.CohortScores(("ll_1x2", "brier_1x2")) for s in SYSTEMS}
+        self.blocks = {s: [evaluation.CalendarBlocks(b) for b in (14, 7)] for s in SYSTEMS}
 
-    def add(self, row, outcome):
+    def add(self, row, outcome, pair=None):
         h, a = outcome["home_goals_90"], outcome["away_goals_90"]
         raw = [max(evaluation.MARKET_EPS, row[k]) for k in ("ph", "pd", "pa")]
         p = tuple(v / sum(raw) for v in raw)
         losses = (ml_grid.outcome_1x2_log_loss(*p, h, a), ml_grid.brier_1x2(*p, h, a))
         self.stats.add(dict(outcome, scoring_1x2=p), losses)
+        if pair is not None:
+            self.market.add(dict(outcome, scoring_1x2=p), losses)
+            for model in pair:
+                system = model["system_id"]
+                self.models[system].add(model, model["paired_1x2"])
+                for block in self.blocks[system]:
+                    block.add(model["scheduled_kickoff_at"], model["paired_1x2"][0] - losses[0])
         for key, field, actual in (("ll_ou25", "p_over_25", h+a >= 3), ("ll_btts", "p_btts", h*a > 0)):
             if row[field] is not None:
                 p_yes = min(1. - evaluation.MARKET_EPS, max(evaluation.MARKET_EPS, row[field]))
@@ -105,6 +123,11 @@ class Benchmark:
 
     def summary(self):
         result = self.stats.summary()
+        result["paired"] = {
+            s: dict(n=self.market.n, market=self.market.summary(), model=self.models[s].summary(),
+                    delta_ll_1x2={f"b{b.days}d": b.interval() for b in self.blocks[s]})
+            for s in SYSTEMS
+        }
         for key, (total, count) in self.binary.items():
             result[key] = total / count
             result[key + "_n"] = count
@@ -121,15 +144,47 @@ def _validate_pair(pair):
         raise ValueError("Unequal evidence cutoffs for paired primary issues")
 
 
+def _inventory(pair):
+    """Keep schedule exclusions and both arms, including published issues later withdrawn."""
+    def stamp(t):
+        return t.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+    first = pair[0]
+    arms = {}
+    for row in pair:
+        reason = row["classification"]
+        arm = dict(eligible=reason not in ("EXCLUDED_POSTPONED_OR_REPLACED", "EXCLUDED_CANCELLED"),
+                   reason=reason, issue_id=None)
+        if row["issue_id"] is not None:
+            arm.update(issue_id=str(row["issue_id"]), release_id=str(row["release_id"]),
+                       issued_at=stamp(row["issued_at"]), available_at=stamp(row["latest_available_at"]),
+                       observed_at=stamp(row["latest_observation_at"]),
+                       record_sha256=bytes(row["record_sha256"]).hex(), grid_sha256=bytes(row["grid_sha256"]).hex())
+        arms[row["system_id"]] = arm
+    return dict(opportunity_id=str(first["opportunity_id"]), season_id=first["season_id"],
+                match_id=first["match_id"], competition=str(first["competition_id"]),
+                opened=stamp(first["window_open_at"]), deadline=stamp(first["target_issue_at"]),
+                kickoff=stamp(first["scheduled_kickoff_at"]), paired=all("paired_1x2" in row for row in pair), arms=arms)
+
+
 def _horizon(conn, experiment, horizon, asof, batch_size):
-    benchmarks = {"odds": defaultdict(Benchmark), "predictions": defaultdict(Benchmark)}
+    benchmarks = {key: defaultdict(Benchmark) for key in ("odds", "closing", "predictions")}
     fallback = {system: evaluation.CohortScores() for system in SYSTEMS}
+    bounds = {"first": None, "last": None}
+    inventory = []
 
     def visit(page):
         outcomes = {}
+        matched = {}
         missing = set()
         for pair in page:
             _validate_pair(pair)
+            inventory.append(_inventory(pair))
+            day = pair[0]["scheduled_kickoff_at"].astimezone(timezone.utc).date().isoformat()
+            bounds["first"] = min(bounds["first"] or day, day)
+            bounds["last"] = max(bounds["last"] or day, day)
+            if all("paired_1x2" in row for row in pair):
+                matched[pair[0]["opportunity_id"]] = pair
             for row in pair:
                 if (row["status"] != "finished" or not row["regulation_complete"]
                         or row["event_type"] not in (None, "closed", "missed")):
@@ -143,7 +198,8 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
         params = dict(ids=list(outcomes), asof=asof)
         with conn.cursor(row_factory=dict_row) as cur:
             for row in cur.execute(BENCHMARK_SQL, params):
-                benchmarks[row["kind"]][row["provider"]].add(row, outcomes[row["opportunity_id"]])
+                oid = row["opportunity_id"]
+                benchmarks[row["kind"]][row["provider"]].add(row, outcomes[oid], matched.get(oid))
             if missing and horizon == "T60":
                 for row in cur.execute(FALLBACK_SQL, dict(params, exclude=list(ml_ledger.SCHEDULE_EXCLUSIONS))):
                     key = (row["opportunity_id"], row["system_id"])
@@ -161,7 +217,7 @@ def _horizon(conn, experiment, horizon, asof, batch_size):
                                paired_common=scores["paired_common_cases"], missed=counts["missed_cases"],
                                postponed_superseded=counts["postponed_or_superseded_cases"])
         counts["operational_fallback_cases"] = counts["fallback"] = fallback[system].n
-    return dict(cohorts=cohorts, paired=report["paired"], denominators=report["denominators"],
+    return dict(inventory=inventory, cohorts=cohorts, paired=report["paired"], denominators=report["denominators"], kickoff_dates=bounds,
                 benchmarks={kind: {k: stat.summary() for k, stat in group.items()}
                             for kind, group in benchmarks.items()})
 

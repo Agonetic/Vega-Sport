@@ -6,6 +6,9 @@
   before closing, never reissue, infer from late evidence or invent a T60 grid.
 * The two native tails have different meanings. Score the paired common support
   only, keep fallback references separate and exclude superseded fixtures.
+* Compare prices only on jointly scored fixtures. Later closing prices,
+  unissued forecasts and a T60 fallback must never enter a matched comparison.
+* No exclusions or misses may vanish from the registered replay inventory.
 * Measure real client statements, including inserts, under the serving login's
   work_mem. VEGA_CEF_EVIDENCE retains plans and the archived report for inspection.
 """
@@ -463,6 +466,7 @@ class Runtime(RuntimeFixture):
                            latest_available_at,forecast_issues.xmin""")
         self.assertEqual(len(issues), 4)
         self.assertEqual(len(set((r[0],r[6]) for r in issues)), 2)
+        replays = {"J2": [], "T60": []}
         for match, system, iid, size, grid, stamp, *_ in issues:
             self.assertEqual(size, 17 if system == CH else 11)
             self.assertEqual(len(grid), size*size*8)
@@ -471,13 +475,17 @@ class Runtime(RuntimeFixture):
                 native = ml_grid.decode_score_grid(grid, rows=11, cols=11)
                 with self.assertRaises(ml_grid.GridValidationError):
                     ml_grid.collapse_grid_to_support(native, max_goals=16)
-                self.assertEqual(native, ledger.compute_frozen_forecast_v4_grid(
+                recomputed = ledger.compute_frozen_forecast_v4_grid(
                     model=MODEL, home_elo=1560, away_elo=1510, home_scale=1.24, away_scale=.87,
-                    lineup_home_delta_elo=0 if match == mid else 3, lineup_away_delta_elo=0 if match == mid else 6))
+                    lineup_home_delta_elo=0 if match == mid else 3, lineup_away_delta_elo=0 if match == mid else 6)
+                self.assertEqual(native, recomputed)
+                replay = ledger.verify_deterministic_replay(self.evaluator, issue_id=iid,
+                                                           replayed_grid=recomputed, archive=self.archive, tol=0.)
             else:
                 replay = mn.replay_and_verify_matchnet_issue(self.evaluator, adapter=self.adapter,
                                                             archive=self.archive, issue_id=iid)
                 self.assertEqual((replay["cells"], replay["max_abs_diff"]), (289, 0.))
+            replays["J2" if match == mid else "T60"].append(dict(replay, issue_id=str(iid)))
         with patch.object(ml_scheduler, "_now", return_value=ko-timedelta(minutes=59)):
             with patch.object(self.archive, "read", side_effect=ConnectionError):
                 self.assertTrue(self.tick()["errors"])
@@ -505,6 +513,16 @@ class Runtime(RuntimeFixture):
                                   captured_at=(ko-3*DAY).isoformat(), odds_home=2., odds_draw=3., odds_away=4.)],
                     "predictions": [dict(season_id=2026, match_id=mid, provider="external", horizon="J2",
                                          captured_at=(ko-3*DAY).isoformat(), p_home=.35, p_draw=.25, p_away=.4)]}
+        for m, k, horizon, offset in ((mid, ko, "J2", 1), (mid, ko, "T60", 3), (mid+1, ko2, "T60", 3)):
+            evidence["odds"].append(dict(season_id=2026, match_id=m, bookmaker="independent", horizon=horizon,
+                                         captured_at=(k-offset*DAY).isoformat(), odds_home=4., odds_draw=3., odds_away=2.))
+        # A later closing reference is never an issue-time feature. A snapshot
+        # at kickoff is already too late even when tagged as a closing price.
+        for m, k in fixtures[:2]:
+            for offset, home in ((-5, 2.), (-1, 4.), (0, 9.)):
+                evidence["odds"].append(dict(season_id=2026, match_id=m, bookmaker="independent", horizon="closing",
+                                             captured_at=(k+timedelta(minutes=offset)).isoformat(),
+                                             odds_home=home, odds_draw=3., odds_away=2.))
         # Settle the mature control with the real evaluator clock before advancing
         # to the synthetic post-match prefix for the two live fixtures.
         current = ml_settlement.run(self.evaluator, experiment_id=self.exp, archive=self.archive,
@@ -530,6 +548,26 @@ class Runtime(RuntimeFixture):
         self.assertEqual(HASH(data).hex(), report["sha256"])
         self.assertEqual(data["common_support_version"], "common_0_10_plus_v1")
         j2, t60 = (data["horizons"][h] for h in ("J2", "T60"))
+        for horizon in (j2,t60):
+            entries=horizon["inventory"]
+            self.assertEqual(len(entries),len({e["opportunity_id"] for e in entries}))
+            for system in (CH,INC):
+                counts=horizon["denominators"][system]
+                self.assertEqual(len(entries),counts["eligible"]+counts["postponed"]+counts["cancelled"])
+                self.assertEqual(sum(row["arms"][system]["eligible"] for row in entries),counts["eligible"])
+                self.assertEqual(sum(row["paired"] for row in entries),counts["paired_common_cases"])
+                for row in entries:
+                    # Re-issued UUIDs must still identify the real fixture across trials.
+                    self.assertEqual(row["season_id"], 2026)
+                    self.assertIs(type(row["match_id"]), int)
+                    self.assertTrue(row["competition"])
+                    arm=row["arms"][system]
+                    if arm["issue_id"]:
+                        self.assertLessEqual(arm["available_at"],arm["issued_at"])
+                        self.assertLessEqual(arm["issued_at"],row["deadline"])
+                        self.assertEqual(len(arm["record_sha256"]),64)
+                    else:
+                        self.assertTrue(arm["reason"])
         for system in (CH, INC):
             self.assertEqual(t60["cohorts"][system]["confirmed_xi_t60"]["n"], 1)
             self.assertEqual(t60["cohorts"][system]["operational_fallback"]["n"], 1)
@@ -539,6 +577,19 @@ class Runtime(RuntimeFixture):
             self.assertEqual(j2["cohorts"][system]["all_issued"]["n"], 2)
         self.assertAlmostEqual(j2["benchmarks"]["odds"]["independent"]["ll_1x2"], -math.log(6/13))
         self.assertAlmostEqual(j2["benchmarks"]["predictions"]["external"]["ll_1x2"], -math.log(.35))
+        for system in (CH, INC):
+            for horizon in (j2,t60):
+                close = horizon["benchmarks"]["closing"]["independent"]["paired"][system]
+                self.assertEqual(close["n"], 1)
+                self.assertAlmostEqual(close["market"]["ll_1x2"], -math.log(3/13))
+            matched = j2["benchmarks"]["odds"]["independent"]["paired"][system]
+            self.assertEqual(matched["n"], 1)
+            self.assertAlmostEqual(matched["market"]["ll_1x2"], -math.log(6/13))
+            self.assertAlmostEqual(matched["model"]["ll_1x2"] - matched["market"]["ll_1x2"],
+                                   matched["delta_ll_1x2"]["b14d"]["mean_delta"], places=5)
+            self.assertIsNone(matched["delta_ll_1x2"]["b7d"]["ci_high"])
+            self.assertEqual(t60["benchmarks"]["odds"]["independent"]["n"], 2)
+            self.assertEqual(t60["benchmarks"]["odds"]["independent"]["paired"][system]["n"], 1)
         for metric in ("ll_score_common_11", "ll_1x2", "ll_ou25", "ll_btts", "brier_1x2"):
             for name in ("b14d","b7d"):
                 interval = j2["paired"][metric][name]
@@ -549,6 +600,7 @@ class Runtime(RuntimeFixture):
         self.assertGreater(native["ll_score_native"], native["ll_score_common_11"])
         self.assertIsNotNone(native["top_label_ece_10"])
         if EVIDENCE:
+            (Path(EVIDENCE) / "replays.json").write_bytes(WIRE(dict(experiment_id=str(self.exp), replays=replays)))
             (Path(EVIDENCE) / "settlement.json").write_bytes(WIRE(data))
             (Path(EVIDENCE) / "health.json").write_bytes(WIRE(result))
 
