@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import React, {
+  lazy,
+  Suspense,
   useId,
   useLayoutEffect,
   useMemo,
@@ -9,7 +11,7 @@ import React, {
 } from "react";
 import Icon from "./Icon.jsx";
 import { PhoneFoldToggle } from "./PhoneFold.jsx";
-import { Media, Modal, Segments } from "./UI.jsx";
+import { Media, Segments } from "./UI.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalTeamLabel } from "../services/national-flags.js";
 import { Term } from "./Hint.jsx";
@@ -20,7 +22,7 @@ import { json, useResource } from "../services/resources.js";
 import { matchGrade10 } from "../services/grades.js";
 import { number } from "../services/format.js";
 import { kickoffFormatter } from "../services/fixtures.js";
-import { liveRunning, liveTickState } from "../services/match-live.js";
+import { liveTickState } from "../services/match-live.js";
 import { liveForecast } from "../services/forecasts.js";
 import {
   internationalLabel,
@@ -34,6 +36,9 @@ import {
   tickForecast,
 } from "../services/home-insights.js";
 import {
+  shotMinute,
+  shotValue,
+  shotLabel,
   ChartTip,
   fixtureHref,
   clubLabel,
@@ -45,6 +50,8 @@ import {
   shortDay,
 } from "./HomeCommon.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+
+const ShotLog = lazy(() => import("./HomeShotLog.jsx"));
 
 /**
  * Opens the strip on its anchor (the first tick not finished): up to two ticks before it stay in view, or their day's
@@ -636,12 +643,25 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
           x2={X(45)}
           y1={P.t}
           y2={H - P.b}
-          className="home-grid home-grid-dash"
+          stroke="var(--border-strong)"
+          strokeDasharray="2 3"
         />
         <path d={area(lines.home)} fill={`url(#${id}h)`} />
         <path d={area(lines.away)} fill={`url(#${id}a)`} />
-        <path d={path(lines.home)} className="home-line home-line-home" />
-        <path d={path(lines.away)} className="home-line home-line-away" />
+        <path
+          d={path(lines.home)}
+          className="home-line"
+          stroke="var(--home)"
+          fill="none"
+          strokeWidth="2"
+        />
+        <path
+          d={path(lines.away)}
+          className="home-line"
+          stroke="var(--away)"
+          fill="none"
+          strokeWidth="2"
+        />
         {events.map((e) => (
           <circle
             key={e.id || e.minute + e.side}
@@ -649,7 +669,11 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
             cx={X(e.minute)}
             cy={Y(e.total)}
             r={e.id === shown?.shot?.id ? 4 : 2}
-            className={`home-shot-tick home-goal-${e.side}`}
+            fill="var(--bg)"
+            stroke={`var(--${e.side})`}
+            strokeWidth="1.5"
+            opacity=".55"
+            pointerEvents="none"
           />
         ))}
         {shown && (
@@ -666,8 +690,20 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
             className="home-minute"
             transform={`translate(${Math.min(W - 20, X(shown.minute))},0)`}
           >
-            <rect x="-18" y="0" width="36" height="16" rx="4" />
-            <text textAnchor="middle" y="12">
+            <rect
+              x="-18"
+              y="0"
+              width="36"
+              height="16"
+              rx="4"
+              fill="var(--overview-line)"
+            />
+            <text
+              textAnchor="middle"
+              y="12"
+              fontSize="11"
+              fill="var(--ink-strong)"
+            >
               {shotMinute(shown.shot)}
             </text>
           </g>
@@ -691,7 +727,9 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
                 cx={x}
                 cy={y}
                 r={g.shotId && g.shotId === shown?.shot?.id ? 5.7 : 4.3}
-                className={`home-goal-dot home-goal-${g.side}`}
+                stroke="var(--surface)"
+                fill={`var(--${g.side})`}
+                strokeWidth="1.6"
               />
               <title>{`${g.player} ${shotMinute(g)}`}</title>
             </g>
@@ -762,7 +800,7 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
         aria-label={t("home.shotMapAria", { count: points.length })}
         onPointerLeave={() => onActive(null)}
       >
-        <g className="home-pitch">
+        <g fill="none" strokeWidth=".35" stroke="light-dark(#a3bbb0, #475e58)">
           <rect x="0" y="0" width="105" height="68" />
           <line x1="52.5" y1="0" x2="52.5" y2="68" />
           <circle cx="52.5" cy="34" r="9.15" />
@@ -774,7 +812,14 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
         {shown && (
           <line
             key={shown.id}
-            className={`home-shot-path is-${shown.side}${shown.goal ? " is-goal" : ""}${shown.measured ? "" : " is-estimated"}`}
+
+            className="home-shot-path"
+            stroke={`var(--${shown.side})`}
+            strokeWidth={shown.goal ? 0.8 : 0.6}
+            strokeDasharray={shown.goal ? undefined : "1.4 1"}
+            strokeLinecap="round"
+            opacity={shown.measured ? 1 : 0.45}
+            pointerEvents="none"
             x1={shown.x}
             y1={shown.y}
             x2={shown.end ? shown.end[0] : shown.side === "home" ? 0 : 105}
@@ -817,7 +862,12 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
                 cx={s.x}
                 cy={s.y}
                 r={on ? r + 0.8 : r}
-                className={`home-shot home-shot-${s.side}${s.goal ? " is-goal" : ""}${on ? " is-active" : ""}`}
+                className={s.goal ? "is-goal" : undefined}
+                stroke={on ? "var(--ink-strong)" : `var(--${s.side})`}
+                strokeWidth={on ? 0.7 : 0.4}
+                fill={`var(--${s.side})`}
+                fillOpacity={s.goal ? (on ? 1 : 0.95) : on ? 0.35 : 0}
+                opacity={on || s.goal ? 1 : 0.8}
               />
             </g>
           );
@@ -913,124 +963,6 @@ function verdict(match, t) {
     homeXg: number(h.xg, 1),
     awayXg: number(a.xg, 1),
   });
-}
-
-function shotMinute(shot) {
-  if (!Number.isFinite(shot.minute)) return "—";
-  const added =
-    Number.isFinite(shot.minuteAdded) && shot.minuteAdded > 0
-      ? `+${shot.minuteAdded}`
-      : "";
-  return `${shot.minute}${added}′`;
-}
-function shotValue(shot) {
-  return Number.isFinite(shot.xg) ? number(shot.xg, 3) : "—";
-}
-function shotLabel(shot) {
-  return [
-    shotMinute(shot),
-    shot.player,
-    shot.outcome,
-    shot.body,
-    shot.score,
-    shotValue(shot) + " xG",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function ShotLog({ match, timeline, rows, selected, onPick, onClose }) {
-  const { t } = useI18n();
-  const [scope, setScope] = useState("all");
-  const filtered = rows.filter(
-    (shot) =>
-      scope === "all" || (scope === "goals" ? shot.goal : shot.side === scope),
-  );
-  const { home, away } = match;
-  const scopeOptions = [
-    ["all", t("ui.allMasculine") + " · " + rows.length],
-    ["goals", t("home.goals")],
-    ["home", home.name],
-    ["away", away.name],
-  ];
-  return (
-    <Modal
-      title={t("home.shotLog")}
-      className="home-shot-log"
-      onClose={onClose}
-    >
-      <div className="home-log-tools">
-        <div className="home-log-score">
-          <strong>
-            <Media name={home.name} url={home.imageUrl} kind="club" size={30} />
-            {home.name}
-          </strong>
-          <b>
-            {home.score}–{away.score}
-          </b>
-          <strong>
-            <Media name={away.name} url={away.imageUrl} kind="club" size={30} />
-            {away.name}
-          </strong>
-        </div>
-        <div className="home-log-totals">
-          {timeline.events.length > 0 && (
-            <>
-              <b>{number(timeline.total.home, 2)}</b>
-              <span>{t("home.cumXg")}</span>
-              <b>{number(timeline.total.away, 2)}</b>
-            </>
-          )}
-        </div>
-        <Segments
-          label={t("home.statShots")}
-          value={scope}
-          onChange={setScope}
-          items={scopeOptions.filter(
-            ([k]) =>
-              k === "all" ||
-              rows.some((shot) =>
-                k === "goals" ? shot.goal : k === shot.side,
-              ),
-          )}
-        />
-      </div>
-      <div className="home-log-grid home-log-head">
-        <span>{t("home.shotByMinute")}</span>
-        <span>{t("home.shotResult")}</span>
-        <span>{t("home.shotScore")}</span>
-        <span>xG</span>
-      </div>
-      <div className="home-log-scroll" key={scope}>
-        {filtered.map((shot) => (
-          <button
-            type="button"
-            className="home-log-grid"
-            key={shot.id}
-            data-shot={shot.id}
-            data-goal={shot.goal || undefined}
-            aria-label={shotLabel(shot)}
-            aria-pressed={shot.id === selected}
-            onClick={() => onPick(shot)}
-          >
-            <span>
-              <b>{shotMinute(shot)}</b>
-              <Media
-                name={match[shot.side].name}
-                url={match[shot.side].imageUrl}
-                kind="club"
-                size={18}
-              />
-              {shot.player || "—"}
-            </span>
-            <span>{shot.outcome}</span>
-            <span>{shot.score || "—"}</span>
-            <span>{shotValue(shot)}</span>
-          </button>
-        ))}
-      </div>
-    </Modal>
-  );
 }
 
 function ShotReader({ chosen, match, onPlayer, onStep, onLog }) {
@@ -1413,18 +1345,20 @@ export function MatchOfTheWeek({
         </div>
       </div>
       {logOpen && (
-        <ShotLog
-          match={match}
-          rows={rows}
-          timeline={timeline}
-          selected={active}
-          onClose={() => setLogOpen(false)}
-          onPick={(shot) => {
-            if (!shot.goal) setShotFilter("all");
-            selectShot(shot.id);
-            setLogOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ShotLog
+            match={match}
+            rows={rows}
+            timeline={timeline}
+            selected={active}
+            onClose={() => setLogOpen(false)}
+            onPick={(shot) => {
+              if (!shot.goal) setShotFilter("all");
+              selectShot(shot.id);
+              setLogOpen(false);
+            }}
+          />
+        </Suspense>
       )}
     </article>
   );

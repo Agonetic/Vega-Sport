@@ -4,7 +4,14 @@ import "../home-pills.css";
 import "../home-overview.css";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Layout from "../components/Layout.jsx";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
@@ -13,6 +20,7 @@ import { mirrorHomeState } from "../services/home-bootstrap-preferences.js";
 import { AsyncState, Empty } from "../components/UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import HomeSkeleton from "../components/HomeSkeleton.jsx";
+import { useHydrated } from "../hooks/useStaticRender.js";
 import useCompactRead from "../hooks/useCompactRead.js";
 import {
   compactGeneration,
@@ -45,21 +53,8 @@ import {
   MatchOfTheWeek,
   NumberOfTheWeek,
 } from "../components/HomeMatchday.jsx";
-import {
-  AlsoShone,
-  YourPlayers,
-  Finishing,
-  PlayerOfTheWeek,
-  SeasonScorers,
-} from "../components/HomePlayers.jsx";
-import {
-  BallonDorRace,
-  BallonDorTeaser,
-  BestDefence,
-  NextMatches,
-  TitleRace,
-  WinStreak,
-} from "../components/HomeSeason.jsx";
+import { AlsoShone, PlayerOfTheWeek } from "../components/HomePlayers.jsx";
+import { BallonDorTeaser, NextMatches } from "../components/HomeSeason.jsx";
 import { json, useResource } from "../services/resources.js";
 import { useBallonDorRanking } from "../services/ballon-dor.js";
 import { competitionIndex } from "../services/competition-identity.js";
@@ -92,6 +87,18 @@ import {
   weekPerformances,
   weekResults,
 } from "../services/home-insights.js";
+
+const SeasonTables = lazy(() => import("../components/HomeSeasonTables.jsx"));
+const TitleRace = lazy(() => import("../components/HomeTitleRace.jsx"));
+const YourPlayers = lazy(() => import("../components/HomeYourPlayers.jsx"));
+const BallonDorRace = lazy(() => import("../components/HomeAwardRace.jsx"));
+
+// The cached page only knows the season, country and focus. Apply the award
+// preview override after hydration so the first render matches the served HTML.
+function useAwardOverride(params) {
+  const hydrated = useHydrated();
+  return hydrated ? params.get("ballondor") : null;
+}
 
 function useClock(active = true) {
   const bootstrap = useResourceBootstrap();
@@ -359,7 +366,7 @@ function LegacyOverview() {
         .then((d) => d.matches || {})
         .catch(() => ({})),
   );
-  const override = params.get("ballondor");
+  const override = useAwardOverride(params);
   // The Ballon d'Or blocks show only the STATARENA ranking, never a stand-in list.
   const ranking = useBallonDorRanking(f.season);
   const raceOpen =
@@ -581,7 +588,7 @@ function CompactOverview() {
     summary.loading,
     summary.error,
   ]);
-  const override = params.get("ballondor");
+  const override = useAwardOverride(params);
   const compactRaceOpen =
     override === "ouvert"
       ? true
@@ -849,17 +856,6 @@ function OverviewContent({
   const hasFinishing =
     leaders.clinical.length > 0 || leaders.wasteful.length > 0;
   const hasScorers = leaders.goals.length > 0 || leaders.assists.length > 0;
-  const seasonCards =
-    Number(hasFinishing) +
-    Number(hasScorers) +
-    Number(Boolean(streak || defence));
-  const seasonSpan = (usual) =>
-    seasonCards === 1
-      ? "home-span-12"
-      : seasonCards === 2
-        ? "home-span-6"
-        : usual;
-
   const content = (
     <>
       <h1 className="sr-only">{t("nav.home")}</h1>
@@ -942,12 +938,18 @@ function OverviewContent({
         )}
         {tables.length > 0 && (
           <div className={highlights.length ? "home-span-7" : "home-span-12"}>
-            <TitleRace
-              key={`${scopeKey}:${f.season}:${country || ""}:${initialTable || ""}`}
-              tables={tables}
-              competitions={competitions}
-              initial={initialTable}
-            />
+            <Suspense
+              fallback={
+                <div className="home-skeleton-race" aria-hidden="true" />
+              }
+            >
+              <TitleRace
+                key={`${scopeKey}:${f.season}:${country || ""}:${initialTable || ""}`}
+                tables={tables}
+                competitions={competitions}
+                initial={initialTable}
+              />
+            </Suspense>
           </div>
         )}
         {highlights.length > 0 && (
@@ -960,49 +962,40 @@ function OverviewContent({
             />
           </div>
         )}
-        {hasFinishing && (
-          <div className={seasonSpan("home-span-5")}>
-            <Finishing
+
+        {(hasFinishing || hasScorers || streak || defence) && (
+          <Suspense
+            fallback={<div className="home-span-12" aria-hidden="true" />}
+          >
+            <SeasonTables
+              hasFinishing={hasFinishing}
+              hasScorers={hasScorers}
               leaders={leaders}
               favourites={favourites.players}
               scopeIds={scope.ids ? [...scope.ids] : null}
-            />
-          </div>
-        )}
-        {hasScorers && (
-          <div className={seasonSpan("home-span-4")}>
-            <SeasonScorers
-              leaders={leaders}
-              favourites={favourites.players}
-              scopeIds={scope.ids ? [...scope.ids] : null}
-            />
-          </div>
-        )}
-        {(streak || defence) && (
-          <div className={`${seasonSpan("home-span-3")} home-stack`}>
-            <WinStreak
               streak={streak}
+              streakNext={streakNext}
+              defence={defence}
+              defences={defences}
               competitions={competitions}
-              next={streakNext}
               now={now}
             />
-            <BestDefence
-              defence={defence}
-              contenders={defences.slice(1)}
-              competitions={competitions}
-            />
-          </div>
+          </Suspense>
         )}
         <div className="home-span-12">
           {raceOpen && ranking?.length >= 3 ? (
-            <BallonDorRace ranking={ranking} />
+            <Suspense fallback={null}>
+              <BallonDorRace ranking={ranking} />
+            </Suspense>
           ) : (
             <BallonDorTeaser progress={progressValue} raceOpen={raceOpen} />
           )}
         </div>
         {yourPlayers?.length > 0 && (
           <div className={others.length > 0 ? "home-span-6" : "home-span-12"}>
-            <YourPlayers players={yourPlayers} period={matchWeek} now={now} />
+            <Suspense fallback={null}>
+              <YourPlayers players={yourPlayers} period={matchWeek} now={now} />
+            </Suspense>
           </div>
         )}
         {others.length > 0 && (

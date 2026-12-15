@@ -1,4 +1,5 @@
 import React from "react";
+import { number } from "../services/format.js";
 import { parisDay } from "../services/fixtures.js";
 import { formatOrdinal, languageMeta } from "../i18n/engine.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -174,11 +175,16 @@ export function fixtureHref(f, fixture) {
 /** Tooltip placed in percent of its positioned parent, flipped near the edges. */
 export function ChartTip({ x, y, children }) {
   if (x == null) return null;
-  const side = x > 65 ? " is-left" : x < 35 ? " is-right" : "";
+  const dx = x > 65 ? "calc(-100% + 16px)" : x < 35 ? "-16px" : "-50%";
+  const dy = y < 30 ? "14px" : "calc(-100% - 12px)";
   return (
     <span
-      className={`home-tip${side}${y < 30 ? " is-below" : ""}`}
-      style={{ left: `${x}%`, top: `${y}%` }}
+      className="home-tip"
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        transform: `translate(${dx}, ${dy})`,
+      }}
       role="status"
     >
       {children}
@@ -190,4 +196,28 @@ export function openPerformance(f, matchId, playerId) {
   const id = `${matchId}:${playerId}`;
   if (playerId && (f.compactPerformanceAvailable || f.byAppearance.has(id)))
     f.setPlayer(id);
+}
+
+export function shotMinute(shot) {
+  if (!Number.isFinite(shot.minute)) return "—";
+  const added =
+    Number.isFinite(shot.minuteAdded) && shot.minuteAdded > 0
+      ? `+${shot.minuteAdded}`
+      : "";
+  return `${shot.minute}${added}′`;
+}
+export function shotValue(shot) {
+  return Number.isFinite(shot.xg) ? number(shot.xg, 3) : "—";
+}
+export function shotLabel(shot) {
+  return [
+    shotMinute(shot),
+    shot.player,
+    shot.outcome,
+    shot.body,
+    shot.score,
+    shotValue(shot) + " xG",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
