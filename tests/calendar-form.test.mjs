@@ -1,6 +1,8 @@
 // A season read includes the selected fixture, later rounds and sometimes
 // partial or duplicate rows. None may inflate pre-match points or form. An
 // absent xG pair is unknown, while a genuine 0–0 xG observation counts.
+// The recent fixture ids must line up with the visible form letters, including
+// away games, so opening a result never shows the wrong opponent or score.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calendarForm } from "../dashboard/frontend/src/services/calendar-form.js";
@@ -36,6 +38,7 @@ test("Schedule uses earlier completed Paris days, paired xG and each club's own 
     played: 3,
     points: 7,
     form: ["D", "W", "W"],
+    recent: ["first", "second", "third"],
     goals: 2,
     xg: 1.75,
     xga: 0,
@@ -44,6 +47,7 @@ test("Schedule uses earlier completed Paris days, paired xG and each club's own 
     played: 2,
     points: 1,
     form: ["D", "L"],
+    recent: ["first", "third"],
     goals: 1.5,
     xg: 0,
     xga: 1.5,
@@ -59,6 +63,7 @@ test("Schedule keeps season totals, only five recent results and no invented ave
     played: 6,
     points: 15,
     form: ["W", "W", "W", "W", "W"],
+    recent: ["1", "2", "3", "4", "5"],
     goals: 1,
     xg: null,
     xga: null,
@@ -67,6 +72,7 @@ test("Schedule keeps season totals, only five recent results and no invented ave
     played: 0,
     points: 0,
     form: [],
+    recent: [],
     goals: null,
     xg: null,
     xga: null,

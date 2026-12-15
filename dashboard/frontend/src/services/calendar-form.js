@@ -25,7 +25,7 @@ export function calendarForm(matches, fixture, through) {
     });
     if (!validDay(day) || day > through) continue;
     seen.add(id);
-    played.push({ day, kickoff, home, away });
+    played.push({ id, day, kickoff, home, away });
   }
   played.sort(
     (a, b) =>
@@ -33,16 +33,18 @@ export function calendarForm(matches, fixture, through) {
       (a.kickoff ?? Infinity) - (b.kickoff ?? Infinity),
   );
   return ids.map((id) => {
-    const results = [];
+    const results = [],
+      recent = [];
     let points = 0,
       goals = 0,
       xg = 0,
       xga = 0,
       paired = 0;
-    for (const { home, away } of played) {
+    for (const { id: matchId, home, away } of played) {
       if (home.id !== id && away.id !== id) continue;
       const [team, opponent] = home.id === id ? [home, away] : [away, home];
       const difference = team.score - opponent.score;
+      recent.push(matchId);
       results.push(difference > 0 ? "W" : difference < 0 ? "L" : "D");
       points += difference > 0 ? 3 : difference < 0 ? 0 : 1;
       goals += team.score;
@@ -57,6 +59,7 @@ export function calendarForm(matches, fixture, through) {
       played: count,
       points,
       form: results.slice(-5),
+      recent: recent.slice(-5),
       goals: count ? goals / count : null,
       xg: paired ? xg / paired : null,
       xga: paired ? xga / paired : null,
