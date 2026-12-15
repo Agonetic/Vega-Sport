@@ -5,14 +5,19 @@
  */
 import { useResource, json } from "./resources.js";
 
-const missing = (error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error));
+const missing = (error) =>
+  /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
 
 export function useLeagueFates(competition, season) {
   return useResource(
     `league-fates:${competition || "none"}:${season || "none"}`,
     () =>
-      json("/api/rankings/fates?" + new URLSearchParams({ competition, season }))
-        .then((body) => (body && Object.keys(body.teams || {}).length ? body.teams : null))
+      json(
+        "/api/rankings/fates?" + new URLSearchParams({ competition, season }),
+      )
+        .then((body) =>
+          body && Object.keys(body.teams || {}).length ? body.teams : null,
+        )
         .catch(missing),
     Boolean(competition && /^\d{4}\/\d{4}$/.test(season || "")),
   );

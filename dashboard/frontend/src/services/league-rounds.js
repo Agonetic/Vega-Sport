@@ -6,12 +6,17 @@
 import { useResource, json } from "./resources.js";
 
 const missing = (error) =>
-  error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
+  error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "")
+    ? null
+    : Promise.reject(error);
 
 export function useLeagueRounds(competition, season) {
   return useResource(
     `league-rounds:${competition || "none"}:${season || "none"}`,
-    () => json("/api/rankings/rounds?" + new URLSearchParams({ competition, season })).catch(missing),
+    () =>
+      json(
+        "/api/rankings/rounds?" + new URLSearchParams({ competition, season }),
+      ).catch(missing),
     Boolean(competition && season),
   );
 }
@@ -19,7 +24,15 @@ export function useLeagueRounds(competition, season) {
 export function useLeagueRound(competition, season, round) {
   return useResource(
     `league-round:${competition || "none"}:${season || "none"}:${round || "latest"}`,
-    () => json("/api/rankings/round?" + new URLSearchParams({ competition, season, ...(round ? { round } : {}) })).catch(missing),
+    () =>
+      json(
+        "/api/rankings/round?" +
+          new URLSearchParams({
+            competition,
+            season,
+            ...(round ? { round } : {}),
+          }),
+      ).catch(missing),
     Boolean(competition && season),
   );
 }
@@ -28,7 +41,16 @@ export function useLeagueRound(competition, season, round) {
 export function useLeagueRace(competition, season, round) {
   return useResource(
     `league-race:${competition || "none"}:${season || "none"}:${round || "latest"}`,
-    () => json("/api/rankings/round?" + new URLSearchParams({ competition, season, ...(round ? { round } : {}), race: "all" })).catch(missing),
+    () =>
+      json(
+        "/api/rankings/round?" +
+          new URLSearchParams({
+            competition,
+            season,
+            ...(round ? { round } : {}),
+            race: "all",
+          }),
+      ).catch(missing),
     Boolean(competition && season),
   );
 }
@@ -38,7 +60,12 @@ export function roundStar(team) {
   let best = null;
   for (const p of team?.players || []) {
     if (!Number.isFinite(p.grade)) continue;
-    if (!best || p.grade > best.grade || (p.grade === best.grade && p.slot < best.slot)) best = p;
+    if (
+      !best ||
+      p.grade > best.grade ||
+      (p.grade === best.grade && p.slot < best.slot)
+    )
+      best = p;
   }
   return best ? best.slot : null;
 }
@@ -51,13 +78,22 @@ export function racePage(race, page) {
   const rows = Array.isArray(race) ? race : [];
   const pages = Math.max(1, Math.ceil(rows.length / RACE_PAGE));
   const current = Math.min(pages, Math.max(1, Math.trunc(Number(page)) || 1));
-  return { page: current, pages, rows: rows.slice((current - 1) * RACE_PAGE, current * RACE_PAGE) };
+  return {
+    page: current,
+    pages,
+    rows: rows.slice((current - 1) * RACE_PAGE, current * RACE_PAGE),
+  };
 }
 
 /** A round's label for the page: « Journée 5 » for a numbered round, its own label otherwise. */
 export function roundLabel(round) {
   if (!round) return "";
-  return /^\d+$/.test(round.label) ? `Journée ${round.label}` : round.label.replace(/^Semaine du (\d{4})-(\d{2})-(\d{2})$/, "Semaine du $3/$2/$1");
+  return /^\d+$/.test(round.label)
+    ? `Journée ${round.label}`
+    : round.label.replace(
+        /^Semaine du (\d{4})-(\d{2})-(\d{2})$/,
+        "Semaine du $3/$2/$1",
+      );
 }
 
 /** A Team of the Round's players by line, from the forwards (top) to the goalkeeper. */
@@ -67,12 +103,21 @@ export function teamLines(team) {
     if (!lines.has(player.line)) lines.set(player.line, []);
     lines.get(player.line).push(player);
   }
-  return [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, players]) => players.sort((a, b) => a.slot - b.slot));
+  return [...lines.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([, players]) => players.sort((a, b) => a.slot - b.slot));
 }
 
 /** Rows of the Player of the Season race that fit, whole, in `available` pixels (rows of
  * `rowHeight` separated by `gap`), at least one and at most `max` (the race kept). */
 export function raceRowsThatFit({ available, rowHeight, gap = 0, max }) {
-  if (![available, rowHeight, gap, max].every(Number.isFinite) || rowHeight <= 0) return max;
-  return Math.min(max, Math.max(1, Math.floor((available + gap) / (rowHeight + gap))));
+  if (
+    ![available, rowHeight, gap, max].every(Number.isFinite) ||
+    rowHeight <= 0
+  )
+    return max;
+  return Math.min(
+    max,
+    Math.max(1, Math.floor((available + gap) / (rowHeight + gap))),
+  );
 }
