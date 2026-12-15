@@ -459,9 +459,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
   );
 }
 
-/* The competitions folded on a phone (GH #436, mock-up docs/maquettes/mobile-matchs-avant-apres.png, variant A,
- * validated 6 Dec 2026): a tap on a group's head folds it, and it stays folded for the tab's session, from day to
- * day. Wider screens ignore it (calendar.css). */
+// A competition stays collapsed across dates and screen sizes in this tab.
 const FOLDED_KEY = "vega:calendar-folded";
 const NONE_FOLDED = new Set();
 const foldListeners = new Set();
@@ -603,37 +601,49 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
               aria-label={competition.name}
             >
               <header className="calendar-group-head">
-                <Media
-                  name={competition.name}
-                  url={competition.imageUrl}
-                  defer={start >= 10}
-                  className="crest calendar-group-logo"
-                />
-                <span className="calendar-group-name">{competition.name}</span>
-                <span
-                  className="calendar-group-meta"
-                  title={localizeCountry(competition.country, lang)}
-                >
-                  {round
-                    ? t("common.matchdayShort", { day: round })
-                    : localizeCountry(competition.country, lang)}
-                  {zone && (
-                    <span title={timeZone}>
-                      {round || competition.country ? " · " : ""}
-                      {zone}
-                    </span>
-                  )}
-                </span>
-                {/* Phone only: the head folds the group, its chevron opens the competition. */}
                 <button
                   type="button"
                   className="calendar-group-fold"
                   aria-expanded={!isFolded}
                   aria-controls={rowsId}
                   aria-label={`${competition.name}, ${t(pluralKey("common.match", list.length), { count: list.length })}`}
-                  onClick={() => toggleFolded(id)}
+                  onClick={() => {
+                    if (
+                      !isFolded &&
+                      picked &&
+                      list.some(({ fixture }) => fixture.id === picked)
+                    )
+                      setPicked(null);
+                    toggleFolded(id);
+                  }}
                 >
-                  <Icon name="chevron" />
+                  <Media
+                    name={competition.name}
+                    url={competition.imageUrl}
+                    defer={start >= 10}
+                    className="crest calendar-group-logo"
+                  />
+                  <span className="calendar-group-name">
+                    {competition.name}
+                  </span>
+                  <Icon name="chevron" className="calendar-group-caret" />
+                  {isFolded && (
+                    <span className="calendar-group-count">{list.length}</span>
+                  )}
+                  <span
+                    className="calendar-group-meta"
+                    title={localizeCountry(competition.country, lang)}
+                  >
+                    {round
+                      ? t("common.matchdayShort", { day: round })
+                      : localizeCountry(competition.country, lang)}
+                    {zone && (
+                      <span title={timeZone}>
+                        {round || competition.country ? " · " : ""}
+                        {zone}
+                      </span>
+                    )}
+                  </span>
                 </button>
                 {competition.id && (
                   <Link
@@ -644,11 +654,11 @@ function DayCard({ entries, now, day, liveScores = null, isEntryLive = null }) {
                       name: competition.name,
                     })}
                   >
-                    <Icon name="right" />
+                    <Icon name="external" />
                   </Link>
                 )}
               </header>
-              <div className="calendar-rows" id={rowsId}>
+              <div className="calendar-rows" id={rowsId} hidden={isFolded}>
                 {list.map(({ fixture }, index) => (
                   <Row
                     key={fixture.id}

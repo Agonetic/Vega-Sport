@@ -334,12 +334,40 @@ try {
       );
       if (await centre.count()) await closeButton.click();
     }
-    if (phone) {
-      const fold = p.locator(".calendar-group-fold").first();
-      await fold.click();
-      assert.equal(await fold.getAttribute("aria-expanded"), "false");
-      await fold.click();
-    }
+    // A competition's whole header folds its fixtures without following its link.
+    const firstGroup = p.locator(".calendar-group").first();
+    const fold = firstGroup.locator(".calendar-group-fold");
+    const fixtures = firstGroup.locator(".calendar-rows");
+    const fixtureCount = await fixtures.locator(".calendar-row").count();
+    assert(fixtureCount > 1);
+    const beforeFold = p.url();
+    if (width > 900) await openFirst();
+    await firstGroup.locator(".calendar-group-name").click();
+    assert.equal(await fold.getAttribute("aria-expanded"), "false");
+    assert.equal(
+      await fold.getAttribute("aria-controls"),
+      await fixtures.getAttribute("id"),
+    );
+    assert.equal(await fixtures.locator(".calendar-row:visible").count(), 0);
+    assert.equal(p.url(), beforeFold);
+    await closed();
+    assert(await firstGroup.locator(".calendar-group-open").isVisible());
+    assert(
+      await p
+        .locator(".calendar-group")
+        .nth(1)
+        .locator(".calendar-row")
+        .first()
+        .isVisible(),
+    );
+    await snap("folded");
+    await fold.press("Enter");
+    assert.equal(await fold.getAttribute("aria-expanded"), "true");
+    assert.equal(
+      await fixtures.locator(".calendar-row:visible").count(),
+      fixtureCount,
+    );
+    await closed();
     const league = p.locator(".calendar-group").nth(1);
     const id = await league.getAttribute("data-league");
     await league.locator(".calendar-row").first().click();
