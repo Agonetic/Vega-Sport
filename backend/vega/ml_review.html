@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Vega • Revue des modèles</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+      background: #f3f5f4;
+      color: #142c31;
+      font-variant-numeric: tabular-nums;
+    }
+    header {
+      background: #102e33;
+      color: white;
+    }
+    header > div,
+    main {
+      max-width: 1160px;
+      margin: auto;
+      padding: 26px 34px;
+    }
+    header > div,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    strong.brand {
+      letter-spacing: 0.14em;
+      font-size: 21px;
+    }
+    .brand b {
+      color: #69e7b5;
+    }
+    button,
+    select {
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      border: 0;
+      border-radius: 8px;
+      background: #edf3f1;
+      color: #154e4b;
+      padding: 9px 14px;
+      max-width: 100%;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #db953b;
+    }
+    nav button {
+      background: transparent;
+      color: #bfd6d8;
+    }
+    nav button[aria-pressed="true"] {
+      background: #b3f6db;
+      color: #092e30;
+    }
+    button:hover {
+      filter: brightness(0.91);
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 42px);
+      line-height: 1.13;
+      letter-spacing: -0.04em;
+      margin: 8px 0 4px;
+    }
+    h2 {
+      font-size: 19px;
+      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+    }
+    p {
+      margin: 8px 0;
+      color: #516668;
+    }
+    .eyebrow,
+    small,
+    dt,
+    th {
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0.045em;
+      color: #567074;
+    }
+    .eyebrow {
+      text-transform: uppercase;
+      color: #137459;
+    }
+    header small {
+      color: #b6d7ce;
+    }
+    .flag {
+      color: #8e491c;
+      background: #fff0d4;
+      padding: 6px 11px;
+      border-radius: 6px;
+      max-width: max-content;
+      font-weight: 650;
+      font-size: 13px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+    article,
+    details {
+      background: #fff;
+      border: 1px solid #dde4e3;
+      border-radius: 13px;
+      padding: 22px;
+      min-width: 0;
+    }
+    details {
+      margin-top: 16px;
+      overflow-wrap: anywhere;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+    }
+    article.full {
+      grid-column: 1/-1;
+    }
+    .scroller {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      text-align: right;
+      border-bottom: 1px solid #e8eeed;
+      padding: 10px 8px;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+      padding-left: 0;
+    }
+    td:last-child {
+      padding-right: 0;
+    }
+    tr:last-child td {
+      border: 0;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 8px;
+      margin: 12px 0 0;
+    }
+    dd {
+      font-size: 26px;
+      letter-spacing: -0.03em;
+      font-weight: 650;
+      margin: 3px 0 8px;
+    }
+    dt {
+      letter-spacing: 0;
+    }
+    .split {
+      display: flex;
+      overflow: hidden;
+      border-radius: 8px;
+      height: 40px;
+      margin: 14px 0;
+    }
+    .split span {
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      color: white;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .split span:nth-child(1) {
+      background: #08775e;
+    }
+    .split span:nth-child(2) {
+      background: #526c74;
+    }
+    .split span:nth-child(3) {
+      background: #1b444f;
+    }
+    code {
+      font: 12px/1.5 monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    footer {
+      margin: 28px 0;
+      color: #567074;
+      font-size: 13px;
+    }
+    select {
+      font-size: 14px;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .legend {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .legend b {
+      color: #007751;
+    }
+    .legend b + b {
+      color: #ba531f;
+    }
+    ul {
+      padding-left: 22px;
+    }
+    li {
+      margin: 7px 0;
+      overflow-wrap: anywhere;
+    }
+    #body {
+      min-height: 300px;
+    }
+    @media (max-width: 750px) {
+      section {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      header > div,
+      main {
+        padding: 18px 14px;
+      }
+      nav {
+        gap: 4px;
+        width: 100%;
+      }
+      nav button {
+        flex: 1;
+        font-size: 13px;
+        padding: 9px 4px;
+      }
+      article,
+      details {
+        padding: 16px;
+      }
+      td,
+      th {
+        font-size: 13px;
+      }
+      dd {
+        font-size: 23px;
+      }
+    }
+    @media print {
+      body {
+        background: white;
+      }
+      header,
+      button,
+      select {
+        display: none;
+      }
+      article {
+        break-inside: avoid;
+      }
+      main {
+        padding: 0;
+      }
+    }
+    @media (max-width: 600px) {
+      header small {
+        order: 1;
+      }
+      nav {
+        order: 2;
+      }
+      .wide thead {
+        position: absolute;
+        clip-path: inset(100%);
+        height: 1px;
+        overflow: hidden;
+      }
+      .wide tr {
+        display: block;
+        padding: 6px 0;
+        border-bottom: 1px solid #cfe0da;
+      }
+      .wide td {
+        display: flex;
+        justify-content: space-between;
+        text-align: right;
+        white-space: normal;
+        gap: 6px;
+        border: 0;
+        padding: 4px 0;
+      }
+      .wide td:first-child {
+        font-weight: 700;
+        color: #126957;
+      }
+      .wide td:not(:first-child)::before {
+        content: attr(data-label);
+        font-size: 12px;
+        color: #567074;
+        text-align: left;
+      }
+      .wide tr:last-child {
+        border: 0;
+      }
+      header > div {
+        gap: 6px;
+      }
+      dd {
+        font-size: 20px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <strong class="brand"><b>◢</b> VEGA</strong>
+      <nav aria-label="Modèles">
+        <button data-page="lem">LEM</button><button data-page="matchnet">MatchNet</button
+        ><button data-page="signing">TacticRL</button><button data-page="live">Mi-temps</button>
+      </nav>
+      <small>PRIVÉ · REJEU</small>
+    </div>
+  </header>
+  <main>
+    <div id="body"></div>
+    <details>
+      <summary>Empreintes des sources</summary>
+      <div id="pins"></div>
+    </details>
+    <footer class="row">
+      <span>Vega Sport &nbsp; / &nbsp; Vega Prediction</span><button id="print">Imprimer la vue</button>
+    </footer>
+  </main>
+  <script type="application/json" id="data">
+    __EVIDENCE_JSON__
+  </script>
+  <script>
+    "use strict";
+    const d = JSON.parse(document.getElementById("data").textContent),
+      root = document.getElementById("body");
+    function el(parent, tag, text, cls) {
+      const node = document.createElement(tag);
+      if (text != null) node.textContent = text;
+      if (cls) node.className = cls;
+      parent.append(node);
+      return node;
+    }
+    function n(x, k = 2) {
+      return x == null
+        ? "—"
+        : x.toLocaleString("fr-FR", { minimumFractionDigits: k, maximumFractionDigits: k });
+    }
+    const pct = (x) => (x == null ? "—" : n(x * 100, 1) + " %"),
+      ci = (x) => (x[0] == null ? "Indéterminé" : "[" + n(x[0], 4) + " à " + n(x[1], 4) + "]");
+    function heading(label, title, summary, tag) {
+      const r = el(root, "div", null, "row"),
+        t = el(r, "div");
+      el(t, "div", label, "eyebrow");
+      el(t, "h1", title);
+      el(t, "p", summary);
+      el(r, "span", tag, "flag");
+      return el(root, "section");
+    }
+    function card(s, title, full = false) {
+      const a = el(s, "article", null, full ? "full" : "");
+      el(a, "h2", title);
+      return a;
+    }
+    function table(a, headers, rows) {
+      const t = el(el(a, "div", null, "scroller"), "table"),
+        h = el(el(t, "thead"), "tr");
+      headers.forEach((k) => el(h, "th", k));
+      if (headers.length >= 4 || headers[1]?.includes("Perte") || headers[1]?.includes("IC"))
+        t.className = "wide";
+      const body = el(t, "tbody");
+      rows.forEach((row) => {
+        let tr = el(body, "tr");
+        row.forEach((x, i) => {
+          const cell = el(tr, "td", x ?? "—");
+          cell.dataset.label = headers[i];
+        });
+      });
+    }
+    function metrics(a, items) {
+      const dl = el(a, "dl");
+      for (let [k, v] of items) {
+        const item = el(dl, "div");
+        el(item, "dt", k);
+        el(item, "dd", v ?? "—");
+      }
+    }
+    function select(a, label, items, draw) {
+      const sel = el(a, "select");
+      sel.setAttribute("aria-label", label);
+      items.forEach(([key, name]) => {
+        const o = el(sel, "option", name);
+        o.value = key;
+      });
+      const slot = el(a, "div");
+      sel.onchange = () => {
+        slot.replaceChildren();
+        draw(sel.value, slot);
+      };
+      sel.onchange();
+    }
+    function trace(a, label, rows) {
+      const x = el(a, "details");
+      el(x, "summary", label);
+      const list = el(x, "ul");
+      rows.forEach((row) => el(list, "li", row));
+    }
+    function lines(a, series) {
+      const ns = "http://www.w3.org/2000/svg",
+        svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 950 140");
+      svg.setAttribute("aria-label", "Probabilités par action, échelle commune");
+      svg.setAttribute("role", "img");
+      const max = Math.max(0.01, ...series.flat());
+      series.forEach((ys, j) => {
+        const path = document.createElementNS(ns, "polyline");
+        path.setAttribute(
+          "points",
+          ys
+            .map((y, i) => [(i * 949) / Math.max(1, ys.length - 1), 136 - (132 * y) / max].join(","))
+            .join(" "),
+        );
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", ["#007751", "#ba531f"][j]);
+        path.setAttribute("stroke-width", "1.5");
+        svg.append(path);
+      });
+      a.append(svg);
+      const l = el(a, "div", null, "legend");
+      el(l, "b", "Marquer");
+      el(l, "b", "Encaisser");
+      el(l, "span", "Maximum " + pct(max) + " · " + series[0].length + " actions");
+    }
+    function lem() {
+      const l = d.lem,
+        f = d.feed,
+        s = heading(
+          "01 / LEM · deux encodeurs",
+          "Qualité des tirs",
+          n(l.aligned, 0) +
+            " tirs appariés sur " +
+            n(l.archive, 0) +
+            " observations · juillet à novembre 2026",
+          "Candidat expérimental",
+        );
+      const a = card(s, "Évaluation hors période", true);
+      select(
+        a,
+        "Compétition",
+        [
+          ["all", "Tous les championnats"],
+          ...Object.keys(l.results.xg.by_league).map((k) => [k, k.replaceAll("_", " ")]),
+        ],
+        (k, x) => {
+          const rows = [];
+          for (const m of ["xg", "psxg"]) {
+            const v = k === "all" ? l.results[m].all : l.results[m].by_league[k];
+            if (v)
+              rows.push([
+                m === "xg" ? "xG" : "PSxG",
+                v.shots,
+                v.matches,
+                n(v.ll[0], 4),
+                n(v.ll[1], 4),
+                ci(v.delta_ll_ci95),
+                n(v.brier[0], 4),
+                n(v.brier[1], 4),
+              ]);
+          }
+          table(
+            x,
+            [
+              "Mesure",
+              "Tirs",
+              "Matchs",
+              "Perte candidat",
+              "Perte 5.1",
+              "IC 95 % de l’écart",
+              "Brier candidat",
+              "Brier 5.1",
+            ],
+            rows,
+          );
+          el(
+            x,
+            "p",
+            "Perte logarithmique · une valeur plus basse est préférable. L’écart mesure le candidat moins la version 5.1.",
+          );
+        },
+      );
+      const b = card(s, "Rejeu des dix prochaines actions", true);
+      select(
+        b,
+        "Match historique",
+        f.receipts.map((r, i) => [
+          i,
+          r.competition.replaceAll("_", " ") + " · " + r.day + " · " + r.match_id.slice(0, 6),
+        ]),
+        (idx, x) => {
+          const r = f.receipts[idx],
+            valid = r.shots.filter((z) => z.xg != null),
+            placed = r.shots.filter((z) => z.psxg != null);
+          metrics(x, [
+            ["Tirs", r.shots.length],
+            ["xG mesurés", valid.length],
+            ["Somme des xG", valid.length ? n(valid.reduce((a, t) => a + t.xg, 0)) : "—"],
+            ["PSxG mesurés", placed.length],
+          ]);
+          lines(x, [r.score10, r.concede10]);
+          el(x, "p", "Horodatages reconstitués. Le PSxG reste inconnu sans placement mesuré.");
+          const t = el(x, "details");
+          el(t, "summary", "Détail des tirs");
+          table(
+            t,
+            ["Événement", "Action", "Joueur", "xG", "PSxG"],
+            r.shots.map((q) => [q.event_id, q.index + 1, q.player?.slice(0, 9), n(q.xg, 3), n(q.psxg, 3)]),
+          );
+        },
+      );
+      const c = card(s, "Profils sur les matchs rejoués");
+      select(
+        c,
+        "Profils",
+        [
+          ["teams", "Clubs"],
+          ["players", "Joueurs"],
+        ],
+        (k, x) => {
+          table(
+            x,
+            ["ID", "Matchs avec tir", "Tirs", "xG", "PSxG", "Erreur type xG / match"],
+            Object.entries(f.profiles[k])
+              .sort((a, b) => b[1].shots - a[1].shots)
+              .map(([id, r]) => [
+                id.slice(0, 8),
+                r.matches,
+                r.shots,
+                n(r.xg),
+                n(r.psxg),
+                n(r.xg_per_shooting_match_se),
+              ]),
+          );
+        },
+      );
+      const g = card(s, "Suivi optique · échantillon distinct");
+      for (const v of d.optical.matches) {
+        el(g, "p", "Match " + v.match_id);
+        metrics(g, [
+          ["Images étudiées", v.sampled],
+          ["Complètes", v.complete],
+          ["Partielles avec défenseur", v.partial_with_defender],
+          ["Lignes libres / image", n(v.clear_lanes_per_frame)],
+        ]);
+        if (v.partial_with_defender)
+          el(
+            g,
+            "p",
+            "Distance médiane au défenseur le plus proche sur les images partielles, au maximum " +
+              n(v.partial_median_upper_bound_m) +
+              " m.",
+          );
+      }
+    }
+    function matchnet() {
+      const m = d.matchnet,
+        s = heading(
+          "02 / MatchNet 5.1 · simulation",
+          "Registre des prévisions",
+          "Comparaison à Forecast-v4 · échéances et règlement simulés",
+          m.status === "hold" ? "Validation bloquée" : "Revue indépendante requise",
+        );
+      for (const h of ["T60", "J2"]) {
+        const v = m.horizons[h],
+          a = card(s, h === "T60" ? "60 minutes avant le coup d’envoi" : "Deux jours avant le match"),
+          i = m.inventory[h];
+        metrics(a, [
+          ["Reçus émis", i.published],
+          ["Reproduits", i.reproduced],
+          ["Sans preuve", i.missing],
+        ]);
+        table(
+          a,
+          ["Système", "Éligibles", "Émis", "Manqués", "Replis", "Paires"],
+          Object.entries(v.systems).map(([sys, k]) => [
+            sys === "matchnet_v51" ? "MatchNet" : "Forecast-v4",
+            k.eligible,
+            k.issued,
+            k.missed,
+            k.fallback,
+            k.paired_common_cases,
+          ]),
+        );
+        table(
+          a,
+          ["Écart de perte", "Moyenne", "IC 14 j", "IC 7 j"],
+          Object.entries(v.paired).map(([key, row]) => [
+            key === "ll_1x2" ? "1N2" : "Score",
+            n(row.b14d.mean_delta, 4),
+            ...[row.b14d, row.b7d].map((x) => ci([x.ci_low, x.ci_high])),
+          ]),
+        );
+        for (const [provider, r] of Object.entries(v.benchmarks.odds)) {
+          const u = r.paired.matchnet_v51;
+          el(
+            a,
+            "p",
+            "Marché · " +
+              provider +
+              " · " +
+              u.n +
+              " paires · écart 1N2 " +
+              n(u.delta_ll_1x2.b14d.mean_delta, 4),
+          );
+        }
+        trace(
+          a,
+          "Motifs des émissions manquées",
+          Object.entries(v.systems).flatMap(([k, r]) =>
+            Object.entries(r.missed_by_reason).map(([z, c]) => k + " · " + z + " × " + c),
+          ),
+        );
+      }
+      const guard = card(s, "Décision de qualification", true);
+      el(
+        guard,
+        "p",
+        "Le semestre prospectif va de janvier à juin 2027. La validation exige les deux pertes à T−60, les sensibilités à 14 et 7 jours et la vérification des reçus.",
+      );
+      trace(guard, "Contrôles en attente · " + m.blockers.length, m.blockers);
+    }
+    function signing() {
+      const r = d.signing,
+        b = r.signing,
+        f = r.fit,
+        p = f.candidate,
+        dst = f.destination,
+        coach = dst.coach,
+        dims = b.dimensions;
+      const s = heading(
+        "03 / TacticRL · simulation de recrutement",
+        p.player_name,
+        "Décision au " +
+          b.as_of_date +
+          " · " +
+          (f.source.team_name ?? f.source.team) +
+          " → " +
+          (dst.team_name ?? dst.team) +
+          " · " +
+          dst.competition.replaceAll("_", " ") +
+          " · " +
+          (coach?.name ?? "Entraîneur inconnu"),
+        "Brief illustratif",
+      );
+      const a = card(s, "Identité du club de destination");
+      select(
+        a,
+        "Fenêtre",
+        [
+          ["last_5", "5 derniers matchs"],
+          ["last_10", "10 derniers matchs"],
+          ["last_20", "20 derniers matchs"],
+          ["season", "Saison observée"],
+        ],
+        (key, x) => {
+          const row = dst.club[key];
+          metrics(x, [
+            ["Part des passes en 1ʳᵉ période", pct(row.pass_share_1h)],
+            ["Part dans le dernier tiers", pct(row.field_tilt)],
+            ["Réussite en construction", pct(row.completion)],
+            ["Récupérations hautes", row.high_recoveries],
+            ["Passes / match", n(row.passes_per_match, 0)],
+            ["Jeu direct", pct(row.direct)],
+          ]);
+          el(
+            x,
+            "p",
+            "Après une passe ratée · récupérations en 5, 8 et 10 s sur " + row.failed_passes + " pertes",
+          );
+          table(x, ["5 s", "8 s", "10 s"], [[5, 8, 10].map((k) => row.recoveries[k])]);
+        },
+      );
+      const c = card(s, "Utilisation par l’entraîneur");
+      if (coach) {
+        metrics(c, [
+          ["Matchs", coach.matches],
+          ["Changements moyens", n(coach.mean_changes, 1)],
+        ]);
+        el(c, "p", coach.name + " · période observée depuis le " + coach.observed_since);
+        table(
+          c,
+          ["Système", "Matchs"],
+          Object.entries(coach.formations)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 4),
+        );
+        trace(
+          c,
+          "Titularisations par poste",
+          Object.entries(coach.role_starts).map(([k, v]) => k + " · " + v),
+        );
+      } else el(c, "p", "Historique insuffisant");
+      const v = card(s, "Polyvalence et disponibilité");
+      metrics(v, [
+        ["Titularisations", p.starts],
+        ["Rôles étayés", p.supported_roles],
+        ["Statuts inconnus", p.exposure.unknown],
+        ["Conflits", p.exposure.conflict],
+      ]);
+      table(
+        v,
+        ["Poste", "Titularisations", "Minutes"],
+        p.roles.map((z) => [z.role, z.starts, z.minutes]),
+      );
+      const g = card(s, "Critères du brief");
+      const names = {
+        completion: "Construction",
+        supported_roles: "Rôles étayés",
+        recoveries_per90: "Récupérations / 90",
+        sprints: "Sprints / 90",
+        progressive_per90: "Passes progressives / 90",
+      };
+      table(
+        g,
+        ["Mesure", "Seuil", "Joueur", "État"],
+        Object.entries(p.criteria).map(([k, q]) => [
+          (names[k] ?? k) + (q.required ? " *" : ""),
+          n(q.min),
+          n(q.value),
+          { met: "Atteint", below: "En dessous", unknown: "Inconnu" }[q.status],
+        ]),
+      );
+      el(g, "p", "* Critère obligatoire. Les mesures physiques exigent 450 minutes suivies.");
+      const h = card(s, "Comparaison par rôle", true);
+      for (const [role, z] of Object.entries(f.comparison)) {
+        el(h, "p", role);
+        table(
+          h,
+          ["Mesure", "Joueur", "Médiane du club", "Pairs"],
+          Object.entries(z).map(([k, q]) => [names[k] ?? k, n(q.player, 3), n(q.median, 3), q.peers]),
+        );
+      }
+      const j = card(s, "Production par 90 minutes", true);
+      const pre = dims.portable_quality.values,
+        cond = dims.immediate_fit.values;
+      table(
+        j,
+        ["Mesure", "Historique", "Projection conditionnelle"],
+        [
+          ["xG des tirs", "shots_xg"],
+          ["Passes progressives", "prog_passes"],
+          ["Actions défensives", "def_actions"],
+        ].map(([label, key]) => [
+          label,
+          n(pre["prior_" + key + "_p90"], 3),
+          n(cond["cond_" + key + "_p90"], 3),
+        ]),
+      );
+      el(
+        j,
+        "p",
+        "Projection exploratoire sous condition de jouer au moins 180 minutes en dix matchs. Temps de jeu, effets sur les coéquipiers et gains tactiques indisponibles.",
+      );
+      const adap = dims.adaptation_burden.values;
+      metrics(j, [
+        ["Minutes antérieures", n(pre.prior_cum_mins, 0)],
+        ["Recouvrement des états LEM", pct(adap.lem_v5_state_tv_overlap)],
+        ["Concurrents réguliers", adap.n_same_role_regulars_pre],
+      ]);
+      const diag = card(s, "Validation sur les transferts historiques", true);
+      const labels = {
+        all: "Tous les transferts",
+        new_coach: "Entraîneur inédit",
+        new_destination: "Club inédit",
+        new_player: "Joueur inédit",
+        window_1: "Première fenêtre",
+        window_2: "Deuxième fenêtre",
+        GK: "Gardiens",
+        DEF: "Défenseurs",
+        MID: "Milieux",
+        FWD: "Attaquants",
+      };
+      select(
+        diag,
+        "Sous-groupe de recrutement",
+        Object.keys(d.ablation.slices).map((k) => [k, labels[k] ?? k]),
+        (k, x) => {
+          const r = d.ablation.slices[k],
+            models = {
+              carry: "Maintien du niveau",
+              additive: "Additif",
+              coach_role: "+ coach et poste",
+              lem: "+ profils LEM",
+              transport: "+ adaptation",
+            };
+          el(
+            x,
+            "p",
+            r.moves +
+              " arrivées, dont " +
+              r.conditional +
+              " avec au moins 180 minutes et un résultat mesurable.",
+          );
+          table(
+            x,
+            ["Modèle", "R² xG", "R² progression", "R² défense", "Brier 180 min"],
+            Object.entries(r.r2).map(([m, z]) => [models[m], ...z.map((v) => n(v, 3)), n(r.brier_180[m], 4)]),
+          );
+          el(x, "p", "R² plus élevé et Brier plus bas sont préférables. Les profils restent descriptifs.");
+        },
+      );
+      for (const [key, name] of [
+        ["source", "Club de départ"],
+        ["destination", "Club de destination"],
+      ])
+        trace(
+          j,
+          name + " · matchs observés",
+          f[key].sources.map((o) => o.date + " · " + o.match_id),
+        );
+    }
+    function live() {
+      const h = d.ht,
+        s = heading(
+          "04 / MatchNet → LiveWP → TacticRL",
+          "Prévisions à la mi-temps",
+          h.trained + " matchs d’entraînement · " + h.all.n + " matchs de contrôle déjà consultés",
+          "Aucun remplacement",
+        );
+      const x = card(s, "Résultats de la recalibration", true);
+      select(
+        x,
+        "Compétition",
+        [
+          ["all", "Toutes compétitions"],
+          ...Object.keys(h.competitions).map((k) => [k, k.replaceAll("_", " ")]),
+        ],
+        (key, q) => {
+          const z = key === "all" ? h.all : h.competitions[key];
+          el(q, "p", z.n + " matchs");
+          table(
+            q,
+            ["Modèle", "Perte logarithmique", "Brier"],
+            ["MatchNet conditionné", "Recalibration", "LiveWP 2.1 · variante 4"].map((k, i) => [
+              k,
+              n(z.ll.mean[i], 5),
+              n(z.brier.mean[i], 5),
+            ]),
+          );
+          table(
+            q,
+            ["Écart du candidat", "IC 95 % · perte", "IC 95 % · Brier"],
+            ["Contre MatchNet", "Contre LiveWP"].map((k, i) => [k, ci(z.ll.ci95[i]), ci(z.brier.ci95[i])]),
+          );
+        },
+      );
+      for (const [key, name] of [
+        ["prior", "Avant recalibration"],
+        ["wdl", "Après recalibration"],
+      ]) {
+        const a = card(s, name),
+          ex = h.example;
+        el(a, "p", ex.day + " · score à la pause " + ex.home + " – " + ex.away);
+        const bar = el(a, "div", null, "split");
+        ex[key].forEach((v) => {
+          const item = el(bar, "span");
+          item.style.width = v * 100 + "%";
+        });
+        metrics(
+          a,
+          ["Domicile", "Nul", "Extérieur"].map((k, i) => [k, pct(ex[key][i])]),
+        );
+      }
+    }
+    const views = { lem, matchnet, signing, live };
+    function change(page) {
+      root.replaceChildren();
+      for (const b of document.querySelectorAll("nav button"))
+        b.setAttribute("aria-pressed", b.dataset.page === page);
+      views[page]();
+    }
+    for (const b of document.querySelectorAll("nav button")) b.onclick = () => change(b.dataset.page);
+    document.getElementById("print").onclick = () => window.print();
+    for (const [key, pin] of Object.entries({ Manifest: d.digest, ...d.hashes })) {
+      const node = el(document.getElementById("pins"), "p", key + " · ");
+      el(node, "code", pin);
+    }
+    change("signing");
+  </script>
+</html>
