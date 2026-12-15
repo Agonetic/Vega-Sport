@@ -33,7 +33,7 @@ export const hasXgLine = (match) =>
   (match?.shots || []).some((s) => isNumber(s.xg) && isNumber(s.minute) && !s.isOwnGoal);
 
 /** `live`: the feed's state while it runs the match (drawn by the probability view). */
-export default function MatchFlow({ match, live = null, now, minMinute, extraTime = false, renderSummary, summaryView }) {
+export default function MatchFlow({ match, live = null, now, minMinute, extraTime = false, renderSummary, summaryView, hasVega = false }) {
   const f = useFootballData();
   const { td } = useI18n();
   const answer = useMatchWinProbability(match.id);
@@ -47,6 +47,7 @@ export default function MatchFlow({ match, live = null, now, minMinute, extraTim
     momentum: Boolean(momentumPanels(momentum.data?.points, events.data?.events, { homeId: match.home.id })),
   };
   const offered = FLOW_VIEWS.filter(([key]) => has[key]).map(([key]) => [key, td(FLOW_LABEL_KEYS[key])]);
+  if (renderSummary && hasVega) offered.unshift(["vega", td("match.xgVega")]);
   if (!offered.length) return null;
   const requested = summaryView ?? choice;
   const view = offered.some(([key]) => key === requested) ? requested : offered[0][0];

@@ -10,7 +10,9 @@ import SelectPill from "./SelectPill.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
-import { playerRows, styleGroups } from "../services/match-tabs.js";
+import { playerRows, styleGroups, teamStatsByPeriod, teamStatsFlagged } from "../services/match-tabs.js";
+import { replayShots } from "../services/match-summary.js";
+import MatchInterpretation from "./MatchInterpretation.jsx";
 import { number } from "../services/format.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
@@ -31,7 +33,6 @@ function Style({ match, teams }) {
   if (!groups) return null;
   return (
     <Card title={td("match.styleTitle")} className={s.fillCard}>
-      <p className={s.muted}>{td("match.styleNote")}</p>
       <div className={s.mirror}>
         {groups.map((group) => (
           <React.Fragment key={group.title}>
@@ -446,22 +447,27 @@ function Zones({ match, heat }) {
 
 /* -------------------------------------------------------------- page */
 
-export default function MatchAnalyses({ match }) {
+export default function MatchAnalyses({ match, review }) {
   const f = useFootballData();
   const { td } = useI18n();
   const advanced = useMatchSection(match, "advanced");
+  const stats = useMatchSection(match, "stats", Boolean(review?.hasVega));
+  const counts = useMemo(() => teamStatsByPeriod(stats.data).All?.total_shots, [stats.data]);
+  const replay = useMemo(() => teamStatsFlagged(match) ? null : replayShots(review, counts), [match, review, counts]);
   const advancedPlayers = useMatchSection(match, "advanced/players");
   const network = useMatchSection(match, "advanced/network");
   const heat = useMatchSection(match, "heatmaps");
   const players = useMatchSection(match, "players");
   const images = useMemo(() => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])), [players.data]);
   const loading = [advanced, advancedPlayers, network, heat].every((r) => r.loading && !r.data);
-  if (loading) return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
+  if (!replay && loading) return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
   const nothing = !advanced.data?.teams?.length && !advancedPlayers.data?.players?.length && !network.data?.networks?.length && !heat.data?.teams?.length;
-  if (nothing) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
+  if (!replay && nothing && review?.hasVega && stats.loading) return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
+  if (!replay && nothing) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
   const openPlayer = (id) => id && f.setPlayer(`${match.id}:${id}`);
   return (
-    <div className={s.stack}>
+    <div className={`${s.stack} ma-analyses`}>
+      {replay && <MatchInterpretation match={match} teams={advanced.data?.teams} review={review} full={replay} />}
       <Networks match={match} networks={network.data?.networks} onPlayer={openPlayer} />
       <div className={`${s.grid2} ${s.balanced}`}>
         <Style match={match} teams={advanced.data?.teams} />

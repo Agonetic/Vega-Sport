@@ -1052,7 +1052,7 @@ export default function MatchDetail({ match: initialMatch }) {
     });
   const review = useSummaryReview(
     match,
-    view === "overview" &&
+    (view === "overview" || view === "analyses") &&
       match.status === "finished" &&
       !running &&
       !liveProbePending &&
@@ -1369,6 +1369,7 @@ export default function MatchDetail({ match: initialMatch }) {
               <MatchSummary
                 key={match.id}
                 review={review}
+                probabilities={past}
                 grades={grades}
                 leading={leading}
                 onNetwork={
@@ -1507,7 +1508,11 @@ export default function MatchDetail({ match: initialMatch }) {
               </div>
             ))}
           {view === "analyses" && (
-            <MatchAnalyses key={`${match.id}:analyses`} match={match} />
+            <MatchAnalyses
+              key={`${match.id}:analyses`}
+              match={match}
+              review={review}
+            />
           )}
         </Suspense>
       </div>

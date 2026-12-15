@@ -6,14 +6,21 @@ import { pluralKey } from "../i18n/engine.js";
 import { localizePeriodLabel } from "../i18n/details-client.js";
 import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
+import { Media } from "./UI.jsx";
 
 const value = (n, dec = 3) => (Number.isFinite(n) ? number(n, dec) : "—");
 const minute = (row) =>
   Number.isFinite(row.minute)
     ? row.minute + (row.minuteAdded ? "+" + row.minuteAdded : "") + "′"
     : "—";
-const label = (row) =>
-  [minute(row), row.player, row.outcome, "xG " + value(row.xg)]
+const xg = (row, vega) => (vega ? row.vegaXg : row.xg);
+const label = (row, vega, td) =>
+  [
+    minute(row),
+    row.player,
+    row.outcome,
+    (vega ? td("match.xgVega") : "xG") + " " + value(xg(row, vega)),
+  ]
     .filter(Boolean)
     .join(" · ");
 export function shotCount(n, t) {
@@ -50,7 +57,8 @@ export function Periods({ periods, period, change }) {
     </div>
   );
 }
-export function ShotReadout({ shot, onPlayer }) {
+export function ShotReadout({ shot, onPlayer, vega }) {
+  const { td } = useI18n();
   if (!shot) return null;
   const name = shot.player || "—";
   return (
@@ -70,7 +78,7 @@ export function ShotReadout({ shot, onPlayer }) {
       <small>{shot.outcome}</small>
       <span className="ms-values">
         <span>
-          xG <b>{value(shot.xg)}</b>
+          {vega ? td("match.xgVega") : "xG"} <b>{value(xg(shot, vega))}</b>
         </span>
         <span>
           xGOT <b>{value(shot.xgot)}</b>
@@ -80,14 +88,15 @@ export function ShotReadout({ shot, onPlayer }) {
   );
 }
 
-function Marker({ row, x, y, r, active, pick, pitch = false }) {
+function Marker({ row, x, y, r, active, pick, pitch = false, vega }) {
+  const { td } = useI18n();
   const action = () => pick(row);
   return (
     <g
       transform={`translate(${x} ${y})`}
       role="button"
       tabIndex="0"
-      aria-label={label(row)}
+      aria-label={label(row, vega, td)}
       data-shot={row.id}
       data-side={row.side}
       aria-pressed={active}
@@ -99,7 +108,7 @@ function Marker({ row, x, y, r, active, pick, pitch = false }) {
         }
       }}
     >
-      <title>{label(row)}</title>
+      <title>{label(row, vega, td)}</title>
       <circle
         r={pitch ? Math.max(1.3, r) : Math.max(r + 2, 6)}
         fill="transparent"
@@ -187,7 +196,7 @@ export function ShotCurve({ match, windowed, active, pick }) {
       </div>
       <svg
         role="group"
-        aria-label={td("match.flowXg")}
+        aria-label={windowed.vega ? td("match.xgVega") : td("match.flowXg")}
         className="ms-curve"
         viewBox={`0 0 ${w} ${h}`}
       >
@@ -238,6 +247,7 @@ export function ShotCurve({ match, windowed, active, pick }) {
         {events.map((e) => (
           <Marker
             key={e.id}
+            vega={windowed.vega}
             row={lookup.get(e.id)}
             x={x(e.minute)}
             y={y(e.total)}
@@ -271,7 +281,7 @@ export function ShotCurve({ match, windowed, active, pick }) {
   );
 }
 
-export function ShotPitch({ rows, active, pick }) {
+export function ShotPitch({ rows, active, pick, vega }) {
   const { t, td } = useI18n(),
     pattern = useId();
   const shots = rows.filter((s) => s.point);
@@ -312,11 +322,12 @@ export function ShotPitch({ rows, active, pick }) {
       </g>
       {shots.map((row) => {
         const [x, y] = row.point,
-          r = 0.48 + 1.85 * Math.sqrt(Math.max(0, row.xg ?? 0));
+          r = 0.48 + 1.85 * Math.sqrt(Math.max(0, xg(row, vega) ?? 0));
         return (
           <Marker
             key={row.id}
             pitch
+            vega={vega}
             row={row}
             x={y}
             y={105 - x}
@@ -330,7 +341,15 @@ export function ShotPitch({ rows, active, pick }) {
   );
 }
 
-export function ShotList({ goals = false, rows, active, pick }) {
+export function ShotList({
+  match,
+  goals = false,
+  rows,
+  active,
+  pick,
+  vega,
+  changes,
+}) {
   const { t, td } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const box = useRef(null),
@@ -340,15 +359,28 @@ export function ShotList({ goals = false, rows, active, pick }) {
     const el = box.current;
     const item = el?.querySelector("[aria-pressed=true]");
     if (!item || goals || expanded) return;
-    const top = item.offsetTop,
-      bottom = top + item.offsetHeight;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (bottom > el.scrollTop + el.clientHeight)
-      el.scrollTop = bottom - el.clientHeight;
+    const scroll = () => {
+      const top = item.offsetTop,
+        bottom = top + item.offsetHeight;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (bottom > el.scrollTop + el.clientHeight)
+        el.scrollTop = bottom - el.clientHeight;
+    };
+    const details = el.closest("details");
+    if (!details || details.open) scroll();
+    details?.addEventListener("toggle", scroll);
+    return () => details?.removeEventListener("toggle", scroll);
   }, [active?.id, rows, goals, expanded]);
   if (!rows.length) return null;
+  const hasChanges = Boolean(goals && changes?.size);
+  const xgName = vega ? td("match.xgVega") : "xG";
+  const swing = ({ from, to }) =>
+    `${Math.round(from * 100)} → ${Math.round(to * 100)} %`;
   return (
-    <section className={goals ? "ms-goals" : "ms-log"}>
+    <section
+      className={goals ? "ms-goals" : "ms-log"}
+      data-swings={hasChanges || undefined}
+    >
       <header>
         <h2>{goals ? td("match.preview.goalsTab") : t("home.shotLog")}</h2>
         {goals ? (
@@ -369,8 +401,13 @@ export function ShotList({ goals = false, rows, active, pick }) {
       <div className="ms-columns ms-attempt">
         <span>{t("report.minuteCol")}</span>
         <span>{t("home.colPlayer")}</span>
-        <span>{goals ? t("home.shotScore") : "xG"}</span>
-        <span>{goals ? "xG" : "xGOT"}</span>
+        <span>{goals ? t("home.shotScore") : xgName}</span>
+        <span>{goals ? xgName : "xGOT"}</span>
+        {hasChanges && (
+          <span title={td("match.review.swing")}>
+            {td("match.preview.win")}
+          </span>
+        )}
       </div>
       <div ref={box} id={id} className="ms-attempts" data-expanded={expanded}>
         {rows.map((row) => (
@@ -383,19 +420,38 @@ export function ShotList({ goals = false, rows, active, pick }) {
             aria-pressed={row.id === active?.id}
             onClick={() => pick(row)}
             aria-label={[
-              label(row),
+              goals && match[row.side].name,
+              label(row, vega, td),
               goals ? row.score : "xGOT " + value(row.xgot),
+              changes?.has(row.id) &&
+                td("match.review.swing") + " " + swing(changes.get(row.id)),
             ]
               .filter(Boolean)
               .join(" · ")}
           >
             <b>{minute(row)}</b>
             <span>
+              {goals && (
+                <Media
+                  kind="club"
+                  label
+                  name={match[row.side].name}
+                  url={match[row.side].imageUrl}
+                />
+              )}
               {row.player || "—"}
-              {!goals && <small>{row.outcome}</small>}
+              {(!goals || row.ownGoal) && <small>{row.outcome}</small>}
             </span>
-            <span>{goals ? (row.score ?? "—") : value(row.xg)}</span>
-            <span>{goals ? value(row.xg, 2) : value(row.xgot)}</span>
+            <span>{goals ? (row.score ?? "—") : value(xg(row, vega))}</span>
+            <span>{goals ? value(xg(row, vega), 2) : value(row.xgot)}</span>
+            {hasChanges && (
+              <span
+                data-change={changes.has(row.id) || undefined}
+                title={td("match.review.swing")}
+              >
+                {changes.has(row.id) ? swing(changes.get(row.id)) : "—"}
+              </span>
+            )}
           </button>
         ))}
       </div>

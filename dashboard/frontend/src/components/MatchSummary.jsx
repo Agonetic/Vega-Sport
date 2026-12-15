@@ -17,7 +17,12 @@ import {
   leaders,
   sortRows,
 } from "../services/match-tabs.js";
-import { reviewShots, shotWindow } from "../services/match-summary.js";
+import { probabilityLines } from "../services/forecasts.js";
+import {
+  goalChanges,
+  reviewShots,
+  shotWindow,
+} from "../services/match-summary.js";
 import { shotPeriod, SHOOTOUT } from "../services/match-shots.js";
 import Icon from "./Icon.jsx";
 import { Media, Skeleton } from "./UI.jsx";
@@ -213,7 +218,7 @@ function TeamStats({ match, best, onPlayer, onNetwork }) {
       )}
       {onNetwork && (
         <button type="button" className="ms-network" onClick={onNetwork}>
-          {td("match.passNetworksTitle")} <Icon name="arrow" />
+          {td("match.review.open")} <Icon name="arrow" />
         </button>
       )}
     </section>
@@ -340,6 +345,7 @@ function SummaryFlow({
   periods,
   change,
   mode,
+  hasVega,
   setMode,
   readout,
 }) {
@@ -348,6 +354,7 @@ function SummaryFlow({
     <MatchFlow
       match={match}
       summaryView={mode}
+      hasVega={hasVega}
       renderSummary={({ view, offered, alternate }) => (
         <section className="ms-flow">
           <header>
@@ -361,7 +368,8 @@ function SummaryFlow({
                     value={view}
                     onChange={(e) => {
                       setMode(e.target.value);
-                      if (e.target.value !== "xg") change("all");
+                      if (!["vega", "xg"].includes(e.target.value))
+                        change("all");
                     }}
                   >
                     {offered.map(([key, caption]) => (
@@ -376,7 +384,7 @@ function SummaryFlow({
                 offered[0][1]
               )}
             </h2>
-            {view === "xg" && periods}
+            {(view === "xg" || view === "vega") && periods}
           </header>
           {alternate ? (
             <div className="match-flow-card">{alternate}</div>
@@ -399,6 +407,7 @@ function SummaryFlow({
 
 export default function MatchSummary({
   review,
+  probabilities,
   grades,
   leading,
   onNetwork,
@@ -409,7 +418,12 @@ export default function MatchSummary({
   const { match, goals } = review;
   const [period, change] = useState("all");
   const [picked, setPicked] = useState(null);
-  const [mode, setMode] = useState("xg");
+  const [choice, setMode] = useState(null);
+  const mode = choice ?? (review.hasVega ? "vega" : "xg");
+  const changes = useMemo(
+    () => goalChanges(goals, probabilityLines(probabilities)),
+    [goals, probabilities],
+  );
   const players = useMatchPlayerStats(match);
   const events = useMatchSection(match, "events");
   const performances = useMemo(
@@ -431,7 +445,11 @@ export default function MatchSummary({
           row.grade,
         ),
       }));
-  const windowed = useMemo(() => shotWindow(review, period), [review, period]);
+  const model = mode === "xg" || !review.hasVega ? "xg" : "vega";
+  const windowed = useMemo(
+    () => shotWindow(review, period, model),
+    [review, period, model],
+  );
   const { rows } = windowed;
   const active =
     rows.find((row) => row.id === picked) ||
@@ -445,15 +463,17 @@ export default function MatchSummary({
   const onPlayer = (id) => {
     if (id) f.setPlayer(`${match.id}:${id}`);
   };
-  const synced = { active, pick };
-  const readout = <ShotReadout shot={active} onPlayer={onPlayer} />;
+  const synced = { active, pick, vega: windowed.vega };
+  const readout = (
+    <ShotReadout shot={active} vega={windowed.vega} onPlayer={onPlayer} />
+  );
   const periods = (
     <Periods periods={review.periods} period={period} change={change} />
   );
   const hasMap = review.rows.some((row) => row.point);
-  const hasCurve = review.rows.some(
-    (row) => row.xg != null && row.minute != null,
-  );
+  const hasCurve =
+    review.hasVega ||
+    review.rows.some((row) => row.xg != null && row.minute != null);
   const hasShootout = match.shots?.some((s) => shotPeriod(s) === SHOOTOUT);
   return (
     <div className="ms-summary">
@@ -463,6 +483,7 @@ export default function MatchSummary({
           windowed={windowed}
           periods={periods}
           mode={mode}
+          hasVega={review.hasVega}
           setMode={setMode}
           change={change}
           readout={readout}
@@ -477,7 +498,13 @@ export default function MatchSummary({
       </div>
       {(goals.length > 0 || hasMap) && (
         <div className="ms-pair">
-          <ShotList goals rows={goals} {...synced} />
+          <ShotList
+            goals
+            match={match}
+            rows={goals}
+            changes={changes}
+            {...synced}
+          />
           {hasMap && (
             <section className="ms-map">
               <header>
@@ -493,17 +520,20 @@ export default function MatchSummary({
           )}
         </div>
       )}
-      <ShotList rows={rows} {...synced} />
-      {players.loading && !board.length ? (
-        <Skeleton label={t("players.loadingPlayers")} lines={5} />
-      ) : (
-        <GradeTable rows={board} match={match} onPlayer={onPlayer} />
-      )}
       {hasShootout && <MatchShotMap match={match} initialPeriod={SHOOTOUT} />}
       <details className="ms-details">
         <summary>
-          {t("home.matchDetailToggle")} <Icon name="chevron" />
+          {rows.length && board.length
+            ? td("match.review.details")
+            : t("home.matchDetailToggle")}{" "}
+          <Icon name="chevron" />
         </summary>
+        <ShotList rows={rows} {...synced} />
+        {players.loading && !board.length ? (
+          <Skeleton label={t("players.loadingPlayers")} lines={5} />
+        ) : (
+          <GradeTable rows={board} match={match} onPlayer={onPlayer} />
+        )}
         {details}
         {!hasShootout && hasMap && <MatchShotMap match={match} />}
       </details>

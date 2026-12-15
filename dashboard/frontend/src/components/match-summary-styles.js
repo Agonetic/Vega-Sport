@@ -146,6 +146,15 @@ html[data-theme="light"] .match-detail[data-summary] {
  display: grid; align-items: center; width: 100%; min-height: 32px; text-align: right; line-height: 1.3;
  grid-template-columns: 19% minmax(0,1fr) 19% 19%; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--ms-line);
 }
+.ms-goals { container-type:inline-size; }
+.ms-goals .ms-attempt .crest { display:inline-block; margin-right:6px; width:16px; height:16px; vertical-align:middle; }
+.ms-goals[data-swings] .ms-attempt { grid-template-columns: 11% minmax(0,1fr) 12% 18% 24%; }
+.ms-goals .ms-attempt > [data-change] { font-variant-numeric:tabular-nums; }
+@container (max-width:440px) {
+  .ms-summary .ms-goals[data-swings] .ms-attempt { grid-template-columns: 12% minmax(0,1fr) 12% 31%; gap: 3px; padding-inline: 5px; }
+  .ms-goals .ms-attempt .crest { width:13px; height:13px; margin-right:4px; }
+  .ms-goals[data-swings] .ms-attempt > :nth-child(4) { display:none; }
+}
 .ms-attempt > :nth-child(-n+2) { text-align: left; }
 .ms-attempt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-attempt small { display: block; font-size: 11px; margin-top: 2px; }
@@ -176,7 +185,10 @@ html[data-theme="light"] .match-detail[data-summary] {
   .ms-statbars [data-side] { gap: 3px; }
 }
 @media(max-width:920px) {
- .ms-pair { grid-template-columns: minmax(0,1fr); }
+ .ms-pair { display: contents; }
+ .ms-flow { order: -3; }
+ .ms-goals { order: -2; }
+ .ms-stats { order: -1; }
  .ms-statbars [data-stat] { grid-template-columns: 1fr 135px 1fr; min-height: 25px; }
  .ms-statbars [data-side] { gap: 8px; }
  .ms-summary [data-col=team],.ms-summary [data-col=passes] { display: none; }
@@ -216,7 +228,7 @@ html[data-theme="light"] .match-detail[data-summary] {
  .ms-shot-readout { font-size: 11px; }
  .ms-values { gap: 5px; }
  .ms-values b { margin-left: 0; }
- .ms-summary .ms-attempt { grid-template-columns: 14% minmax(0,1fr) 17% 17%; padding-inline: 7px; }
+ .ms-summary .ms-log .ms-attempt { grid-template-columns: 14% minmax(0,1fr) 20% 17%; padding-inline: 7px; }
  .ms-log .ms-attempts[data-expanded=false] { max-height: 290px; }
  .ms-players { max-height: 468px; }
  .ms-players :is(th,td) { padding: 5px 4px; }

@@ -37,6 +37,7 @@ export function reviewShots(match, t, td) {
     return {
       ...row,
       period: shot.period,
+      situationKey: row.situation ? shot.situation : "Other",
       ownGoal: !!shot.isOwnGoal,
       vegaXg: !shot.isOwnGoal && probability(shot.vegaXg) ? shot.vegaXg : null,
       xgot: !shot.isOwnGoal && Number.isFinite(shot.xgot) ? shot.xgot : null,
@@ -138,7 +139,7 @@ function distribution(attempts) {
   return mass;
 }
 
-export function replayShots(review, counts) {
+export function replayShots(review, counts, excluded = []) {
   if (
     !review?.hasVega ||
     !counts ||
@@ -146,11 +147,21 @@ export function replayShots(review, counts) {
     review.rows.some((r) => r.ownGoal)
   )
     return null;
+  // Check coverage against all recorded attempts before applying an analyst's
+  // filter. Only the remaining goals belong to the filtered scoreline.
+  const recorded = { home: 0, away: 0 };
   const attempts = { home: [], away: [] };
-  for (const r of review.rows) attempts[r.side].push(r.vegaXg);
+  const goals = { home: 0, away: 0 };
+  for (const row of review.rows) {
+    recorded[row.side]++;
+    if (excluded.includes(row.situationKey)) continue;
+    attempts[row.side].push(row.vegaXg);
+    if (row.goal) goals[row.side]++;
+  }
   if (
-    attempts.home.length !== counts.home ||
-    attempts.away.length !== counts.away
+    recorded.home !== counts.home ||
+    recorded.away !== counts.away ||
+    (!attempts.home.length && !attempts.away.length)
   )
     return null;
   const total = { home: 0, away: 0 };
@@ -158,8 +169,7 @@ export function replayShots(review, counts) {
     total[side] = attempts[side].reduce((a, b) => a + b, 0);
   const home = distribution(attempts.home),
     away = distribution(attempts.away);
-  const actualHome = review.match.home.score,
-    actualAway = review.match.away.score;
+  const { home: actualHome, away: actualAway } = goals;
   if (
     !Number.isInteger(actualHome) ||
     !Number.isInteger(actualAway) ||
@@ -172,6 +182,8 @@ export function replayShots(review, counts) {
     draw: 0,
     away: 0,
     total,
+    goals,
+    counts: { home: attempts.home.length, away: attempts.away.length },
     actual: {
       score: `${actualHome}–${actualAway}`,
       probability: home[actualHome] * away[actualAway],
