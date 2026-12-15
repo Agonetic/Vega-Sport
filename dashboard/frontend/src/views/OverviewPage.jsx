@@ -1,6 +1,7 @@
 "use client";
 import "../home.css";
 import "../home-pills.css";
+import "../home-overview.css";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -18,9 +19,7 @@ import {
   compactScope,
   supportsCompactRead,
 } from "../services/compact-reads.js";
-import {
-  resolveHomeCountry,
-} from "../services/home-country.js";
+import { resolveHomeCountry } from "../services/home-country.js";
 import { isExplicitPublication } from "../services/publication-change.js";
 import {
   fetchVisitorCountry,
@@ -34,7 +33,10 @@ import {
   priorityOf,
 } from "../services/home-priority.js";
 import { chooseUpcoming } from "../services/home-upcoming.js";
-import { favouriteSets, titleRaceOpening } from "../services/preference-effects.js";
+import {
+  favouriteSets,
+  titleRaceOpening,
+} from "../services/preference-effects.js";
 import { fixtureWeek, parisDay } from "../services/fixtures.js";
 import HomeSettings from "../components/HomeSettings.jsx";
 import PageFeedback from "../components/PageFeedback.jsx";
@@ -44,7 +46,8 @@ import {
   NumberOfTheWeek,
 } from "../components/HomeMatchday.jsx";
 import {
-  AlsoShone, YourPlayers,
+  AlsoShone,
+  YourPlayers,
   Finishing,
   PlayerOfTheWeek,
   SeasonScorers,
@@ -154,7 +157,11 @@ function homeScope(f, focusIds) {
     };
   if (f.focus === "all" && f.preferences.onboardingComplete)
     return { ids: null, label: "toutes les compétitions", chosen: true };
-  return { ids: focusIds, label: "Top 7 Europe et coupes d’Europe", chosen: false };
+  return {
+    ids: focusIds,
+    label: "Top 7 Europe et coupes d’Europe",
+    chosen: false,
+  };
 }
 
 function LegacyOverview() {
@@ -200,7 +207,10 @@ function LegacyOverview() {
     [fixtures, scopeKey],
   );
   const ranks = useMemo(() => teamRanks(progress), [progress]);
-  const hasPrestigeScope = useMemo(() => scopeHasPrestige(scope.ids), [scopeKey]);
+  const hasPrestigeScope = useMemo(
+    () => scopeHasPrestige(scope.ids),
+    [scopeKey],
+  );
   const matchIndex = useMemo(
     () => new Map(scopedMatches.map((m) => [m.id, m])),
     [scopedMatches],
@@ -260,7 +270,9 @@ function LegacyOverview() {
             ),
             ranks,
           ) ||
-          (!currentFeaturedRaw ? selectMatchOfTheWeek(prevResults, ranks) : null)
+          (!currentFeaturedRaw
+            ? selectMatchOfTheWeek(prevResults, ranks)
+            : null)
         : null,
     [
       archived,
@@ -312,7 +324,10 @@ function LegacyOverview() {
       featured
         ? scopedRows
             .filter(
-              (r) => r.matchId === featured.id && r.minutes >= 60 && Number.isFinite(r.gradeZ),
+              (r) =>
+                r.matchId === featured.id &&
+                r.minutes >= 60 &&
+                Number.isFinite(r.gradeZ),
             )
             .sort((a, b) => b.gradeZ - a.gradeZ)[0]
         : null,
@@ -433,7 +448,9 @@ function CompactOverview() {
     research = useResearch(),
     params = useSearchParams();
   const isArchivedSeason =
-    (f.manifest?.defaultSeason && f.season && f.season < f.manifest.defaultSeason) ||
+    (f.manifest?.defaultSeason &&
+      f.season &&
+      f.season < f.manifest.defaultSeason) ||
     Boolean(params.get("v"));
   const now = useClock(!isArchivedSeason);
   const scope = homeScope(f, europeFocusIds(f.manifest)),
@@ -468,7 +485,10 @@ function CompactOverview() {
       generation,
       archive: archived ? 1 : undefined,
     },
-    favourites = { personalTeams: saved("clubs"), personalPlayers: saved("players") },
+    favourites = {
+      personalTeams: saved("clubs"),
+      personalPlayers: saved("players"),
+    },
     country = useHomeCountry(f),
     // Doc "Accueil", two reads: the common read is the same for every visitor of a
     // scope and cached as such; the favourites are a small personal read of their own.
@@ -484,7 +504,9 @@ function CompactOverview() {
       "home-favourites",
       { ...common, ...favourites },
       {
-        enabled: Boolean(favourites.personalTeams || favourites.personalPlayers),
+        enabled: Boolean(
+          favourites.personalTeams || favourites.personalPlayers,
+        ),
         clock: Math.floor(now / 300_000),
         refreshManifest: f.refreshManifest,
       },
@@ -495,7 +517,8 @@ function CompactOverview() {
   useEffect(() => {
     if (!versionedHome || archived || !revalidateHome) return undefined;
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== "hidden") revalidateHome().catch(() => {});
+      if (document.visibilityState !== "hidden")
+        revalidateHome().catch(() => {});
     }, 300_000);
     return () => window.clearInterval(timer);
   }, [versionedHome, archived, revalidateHome]);
@@ -511,7 +534,9 @@ function CompactOverview() {
     },
     {
       enabled:
-        Boolean(country) && !archived && supportsCompactRead(f.manifest, "home-local"),
+        Boolean(country) &&
+        !archived &&
+        supportsCompactRead(f.manifest, "home-local"),
       clock: versionedLocal ? parisDay(now) : Math.floor(now / 300_000),
       refreshManifest: f.refreshManifest,
     },
@@ -537,7 +562,8 @@ function CompactOverview() {
   useEffect(() => {
     if (!f.preferencesReady || !research?.ready) return;
     mirrorHomeState({
-      preferences: f.preferences, season: f.season,
+      preferences: f.preferences,
+      season: f.season,
       personalTeams: saved("clubs").split(",").filter(Boolean),
       personalPlayers: saved("players").split(",").filter(Boolean),
     });
@@ -545,7 +571,16 @@ function CompactOverview() {
     // message and « Réessayer » show (Codex on #268).
     if ((summary.value && !summary.loading) || summary.error)
       delete document.documentElement.dataset.homeBootstrapMismatch;
-  }, [f.preferencesReady, research?.ready, f.preferences, f.season, scopeKey, summary.value, summary.loading, summary.error]);
+  }, [
+    f.preferencesReady,
+    research?.ready,
+    f.preferences,
+    f.season,
+    scopeKey,
+    summary.value,
+    summary.loading,
+    summary.error,
+  ]);
   const override = params.get("ballondor");
   const compactRaceOpen =
     override === "ouvert"
@@ -561,9 +596,9 @@ function CompactOverview() {
       currentWeek = fixtureWeek(parisDay(now)),
       hasPeriodContent = Boolean(
         data.results?.length ||
-          data.featured ||
-          data.potw ||
-          data.internationals?.length,
+        data.featured ||
+        data.potw ||
+        data.internationals?.length,
       ),
       pastPeriod = Boolean(
         data.period?.end && data.period.end < currentWeek.start,
@@ -616,7 +651,12 @@ function CompactOverview() {
       }),
       tickerUpcoming = archived
         ? null
-        : { billboard: data.billboard, matches: mine?.upcoming, local: localPool, window: data.billboardWindow };
+        : {
+            billboard: data.billboard,
+            matches: mine?.upcoming,
+            local: localPool,
+            window: data.billboardWindow,
+          };
     return (
       <OverviewContent
         bare
@@ -650,8 +690,7 @@ function CompactOverview() {
           highlights,
           tickerUpcoming,
           yourPlayers: mine?.yourPlayers || [],
-          streakNext:
-            data.streakNext?.time >= now ? data.streakNext : null,
+          streakNext: data.streakNext?.time >= now ? data.streakNext : null,
           leaders: data.leaders || {
             goals: [],
             assists: [],
@@ -699,10 +738,7 @@ function CompactOverview() {
           </AsyncState>
         </>
       ) : (
-        <AsyncState
-          resource={summary}
-          loading={<HomeSkeleton />}
-        >
+        <AsyncState resource={summary} loading={<HomeSkeleton />}>
           {renderReady}
         </AsyncState>
       )}
@@ -723,9 +759,13 @@ function OverviewContent({
   countryLeagues = null,
 }) {
   const { lang, t } = useI18n();
+  const [pickedSection, setSection] = useState("race");
   // The visitor's favourites (every list; on the server, the home cookie's): effects 1, 2, 5.
   const research = useResearch();
-  const favourites = useMemo(() => favouriteSets(research?.data.lists), [research?.data.lists]);
+  const favourites = useMemo(
+    () => favouriteSets(research?.data.lists),
+    [research?.data.lists],
+  );
   const {
     matchWeek,
     results,
@@ -774,9 +814,7 @@ function OverviewContent({
           </div>
         )}
         <Empty>
-          {archived
-            ? t("home.emptyArchived")
-            : t("home.emptyCurrent")}{" "}
+          {archived ? t("home.emptyArchived") : t("home.emptyCurrent")}{" "}
           {f.season !== f.manifest.defaultSeason && (
             <Link
               className="inline-link"
@@ -796,11 +834,7 @@ function OverviewContent({
     return bare ? (
       emptyBody
     ) : (
-      <Layout
-        path="/"
-        title={t("nav.home")}
-        actions={<HomeSettings f={f} />}
-      >
+      <Layout path="/" title={t("nav.home")} actions={<HomeSettings f={f} />}>
         {emptyBody}
       </Layout>
     );
@@ -827,6 +861,24 @@ function OverviewContent({
         ? "home-span-6"
         : usual;
 
+  const sections = [
+    ...(tables.length || highlights.length
+      ? [
+          [
+            "race",
+            tables.length ? t("home.titleRaceKicker") : t("home.nextKicker"),
+          ],
+        ]
+      : []),
+    ...(seasonCards ? [["season", t("home.seasonLabel")]] : []),
+    ...(others.length || yourPlayers?.length
+      ? [["players", t("nav.players")]]
+      : []),
+    ["ballon", t("nav.segmentBallonDor")],
+  ];
+  const section = sections.some(([id]) => id === pickedSection)
+    ? pickedSection
+    : sections[0][0];
   const content = (
     <>
       <h1 className="sr-only">{t("nav.home")}</h1>
@@ -840,9 +892,7 @@ function OverviewContent({
                 : matchWeek.latest
                   ? t("home.latestWeek")
                   : t("home.currentWeek")}
-              <span>
-                {weekPeriodLabel(matchWeek, lang)}
-              </span>
+              <span>{weekPeriodLabel(matchWeek, lang)}</span>
             </h2>
           </div>
         )}
@@ -855,10 +905,10 @@ function OverviewContent({
         !featured &&
         !potw &&
         !archived && (
-        <p className="home-meta" role="status">
-          {t("home.noMatchesWeek")}
-        </p>
-      )}
+          <p className="home-meta" role="status">
+            {t("home.noMatchesWeek")}
+          </p>
+        )}
       {results.length > 0 && !performances.length && (
         <p className="home-meta" role="status">
           {t("home.noEligibleGrade")}
@@ -880,6 +930,7 @@ function OverviewContent({
         {featured && (
           <div className={hasWeekSummary ? "home-span-8" : "home-span-12"}>
             <MatchOfTheWeek
+              key={featured.id}
               match={featured}
               ranks={ranks}
               competition={competitions.get(leagueOf(featured))}
@@ -906,12 +957,33 @@ function OverviewContent({
             />
           </div>
         )}
-        {raceOpen && ranking?.length >= 3 && (
+        {sections.length > 1 && (
+          <div className="home-span-12 home-sections">
+            <div
+              className="segmented-control"
+              role="group"
+              aria-label={t("nav.home")}
+            >
+              {sections.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-home-view={key}
+                  aria-pressed={section === key}
+                  onClick={() => setSection(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {section === "ballon" && raceOpen && ranking?.length >= 3 && (
           <div className="home-span-12">
             <BallonDorRace ranking={ranking} />
           </div>
         )}
-        {tables.length > 0 && (
+        {section === "race" && tables.length > 0 && (
           <div className={highlights.length ? "home-span-7" : "home-span-12"}>
             <TitleRace
               key={`${scopeKey}:${f.season}:${country || ""}:${initialTable || ""}`}
@@ -921,7 +993,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {highlights.length > 0 && (
+        {section === "race" && highlights.length > 0 && (
           <div className={tables.length ? "home-span-5" : "home-span-12"}>
             <NextMatches
               highlights={highlights}
@@ -931,7 +1003,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {hasFinishing && (
+        {section === "season" && hasFinishing && (
           <div className={seasonSpan("home-span-5")}>
             <Finishing
               leaders={leaders}
@@ -940,7 +1012,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {hasScorers && (
+        {section === "season" && hasScorers && (
           <div className={seasonSpan("home-span-4")}>
             <SeasonScorers
               leaders={leaders}
@@ -949,7 +1021,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {(streak || defence) && (
+        {section === "season" && (streak || defence) && (
           <div className={`${seasonSpan("home-span-3")} home-stack`}>
             <WinStreak
               streak={streak}
@@ -964,7 +1036,7 @@ function OverviewContent({
             />
           </div>
         )}
-        {!(raceOpen && ranking?.length >= 3) && (
+        {section === "ballon" && !(raceOpen && ranking?.length >= 3) && (
           <div className="home-span-12">
             <BallonDorTeaser
               progress={progressValue}
@@ -973,13 +1045,15 @@ function OverviewContent({
             />
           </div>
         )}
-        {yourPlayers?.length > 0 && (
+        {section === "players" && yourPlayers?.length > 0 && (
           <div className={others.length > 0 ? "home-span-6" : "home-span-12"}>
             <YourPlayers players={yourPlayers} period={matchWeek} now={now} />
           </div>
         )}
-        {others.length > 0 && (
-          <div className={yourPlayers?.length > 0 ? "home-span-6" : "home-span-12"}>
+        {section === "players" && others.length > 0 && (
+          <div
+            className={yourPlayers?.length > 0 ? "home-span-6" : "home-span-12"}
+          >
             <AlsoShone
               performances={others}
               matches={matchIndex}
