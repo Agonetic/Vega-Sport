@@ -60,6 +60,25 @@ try {
     // Even before hydration a native form submission must never include a key in its URL.
     assert.equal(await page.locator("form").getAttribute("method"), "post");
     assert.equal(await input.getAttribute("name"), null);
+    // Keep report code and styles out of the signed-out initial load.
+    const initialJS = await page.evaluate(async () =>
+      Promise.all(
+        performance
+          .getEntriesByType("resource")
+          .map((r) => r.name)
+          .filter(
+            (url) =>
+              url.includes("/_next/static/") &&
+              new URL(url).pathname.endsWith(".js"),
+          )
+          .map(async (url) =>
+            (await fetch(url))
+              .text()
+              .then((text) => text.includes("Paired results")),
+          ),
+      ),
+    );
+    assert.ok(initialJS.length > 0 && !initialJS.includes(true));
     await input.fill(key);
     const response = page.waitForResponse(
       (r) =>
