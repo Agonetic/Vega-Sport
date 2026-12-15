@@ -37,6 +37,8 @@ if modal.is_local():
     ).add_local_file(index, remote_path="/root/opta.json")
 
     for module in (
+        "sport_stream",
+        "sport_feed",
         "ml_grid",
         "ml_registry",
         "ml_matchnet_bundle",
@@ -125,7 +127,7 @@ def process(day=None):
     status = Counter(completed=0, cached=0, unavailable=0)
 
     def consume(start, end):
-        for m in fixtures(start, end):
+        for m in fixtures(start, end, status="all"):
             result = dispatch(base, m, rows, PINS, invoke)
             status[result] += 1
             if result == "completed":
@@ -200,4 +202,316 @@ def report(match_id: str):
 )
 def status():
     state = base / "schedule.json"
-    return json.loads(state.read_text()) if state.exists() else {}
+    summary = json.loads(state.read_text()) if state.exists() else {}
+    for key in ("rolling", "pulse", "lem"):
+        summary[key] = read_state(key).get("summary")
+    return summary
+
+
+feed = modal.Volume.from_name("vega-sport-feed").with_mount_options(read_only=True)
+source = Path("/feed")
+writes = {str(base): reports, str(source): feed}
+reads = {str(base): reports.with_mount_options(read_only=True)}
+
+
+def read_state(name):
+    path = base / (name + ".json")
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def publish(name, summary, rows):
+    from vega.ml_modal import save
+
+    summary["utc"] = datetime.now(UTC).isoformat()
+    save(base / (name + ".json"), dict(summary=summary, rows=rows))
+    reports.commit()
+    print(name, summary)
+    return summary
+
+
+def completed_since(day, today):
+    from vega.ml_modal import fixtures
+
+    first = date.fromisoformat(day) + timedelta(days=1)
+    while first <= today:
+        end = min(first + timedelta(days=27), today)
+        yield from fixtures(str(first), str(end))
+        first = end + timedelta(days=1)
+
+
+@app.function(
+    image=image,
+    volumes=writes,
+    schedule=modal.Cron("35 * * * *"),
+    max_containers=1,
+    single_use_containers=True,
+    timeout=3300,
+    memory=3072,
+)
+def events():
+    """Backfill every changed regulation packet, independently of live fixture polling."""
+    from concurrent.futures import ThreadPoolExecutor
+    from vega.ml_modal import save
+    from vega.sport_stream import resolve
+    from vega.sport_feed import packet, encode, START
+
+    state = json.loads((source / "current.json").read_text())
+    summary = state["summary"]
+    prior = read_state("lem")
+    directory = base / "events"
+    directory.mkdir(exist_ok=True)
+    today = datetime.now(UTC).date()
+    calendar = completed_since(START, today)
+    jobs = {}
+    unresolved = []
+    for m in calendar:
+        r = resolve(m, state, "Played")
+        if not r or r["match_id"] not in state["events"]:
+            unresolved.append(m["id"])
+            continue
+        mid = r["match_id"]
+        key = sha256(encode([PINS["lem"], state["events"][mid], r])).hexdigest()
+        if mid in jobs:
+            raise ValueError("ambiguous Sport fixture mapping")
+        jobs[mid] = (m["id"], key)
+
+    def score_event(item):
+        mid, (sid, key) = item
+        dest = directory / (key + ".json")
+        try:
+            if not dest.exists():
+                pkt = packet(
+                    source,
+                    state["fixtures"][mid],
+                    state["events"][mid],
+                    summary["observed"],
+                )
+                result = invoke("lem", dict(mode="events", packet=pkt))["output"]
+                if result["match_id"] != mid or result["historical"] is not True:
+                    raise ValueError("unknown event response")
+                save(dest, result)
+            result = json.loads(dest.read_text())
+            totals = []
+            for team in (result["home"], result["away"]):
+                marks = [s["xg"] for s in result["shots"] if s["team"] == team]
+                totals.append(sum(marks) if all(v is not None for v in marks) else None)
+            return sid, dict(
+                day=result["day"],
+                home=result["home"],
+                away=result["away"],
+                xg=totals,
+                key=key,
+                opta_id=mid,
+                shots=len(result["shots"]),
+                actions=len(result["score10"]),
+            )
+        except Exception as exc:
+            print("LEM unavailable", mid, type(exc).__name__, str(exc)[:120])
+            return sid, None
+
+    with ThreadPoolExecutor(2) as pool:
+        inventory = dict(pool.map(score_event, jobs.items()))
+    rows = {k: v for k, v in inventory.items() if v}
+    stats = dict(
+        matches=len(rows),
+        errors=len(inventory) - len(rows),
+        unresolved=unresolved,
+        unlinked=len(state["events"]) - len(jobs),
+        source=summary,
+        release=PINS["lem"],
+        changed=sum(v != prior.get("rows", {}).get(k) for k, v in rows.items()),
+        shots=sum(v["shots"] for v in rows.values()),
+        actions=sum(v["actions"] for v in rows.values()),
+    )
+    return publish("lem", stats, rows)
+
+
+@app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
+def event_report(match_id: str):
+    state = read_state("lem")
+    if (
+        state.get("summary", {}).get("release") == PINS["lem"]
+        and match_id in state["rows"]
+    ):
+        row = state["rows"][match_id]
+        receipt = json.loads((base / "events" / (row["key"] + ".json")).read_text())
+        if receipt["match_id"] == row["opta_id"] and receipt["historical"] is True:
+            return receipt
+    return None
+
+
+@app.function(
+    image=image,
+    volumes=writes,
+    schedule=modal.Cron("*/15 * * * *"),
+    max_containers=1,
+    single_use_containers=True,
+    timeout=1800,
+    memory=2048,
+)
+def roll():
+    from vega.ml_modal import fixtures, report_path
+    from vega.sport_stream import prematch, reconcile, recent
+    from vega.sport_feed import TERMINAL
+
+    state = json.loads((source / "current.json").read_text())
+    today = datetime.now(UTC).date()
+    state = reconcile(state, completed_since(TERMINAL, today))
+    lem = read_state("lem")
+    prior = read_state("rolling").get("rows", {})
+    rows = {}
+    errors = unmatched = 0
+    for m in fixtures(
+        str(today - timedelta(days=1)), str(today + timedelta(days=7)), status="all"
+    ):
+        mid = m["id"]
+        report_path(base, mid)
+        now = datetime.now(UTC)
+        old = prior.get(mid)
+        if not m.get("time_utc"):
+            continue
+        kickoff = datetime.fromisoformat(m["time_utc"])
+        if kickoff <= now:
+            # Freeze the last genuinely prospective row. Never issue a late replacement.
+            if (
+                old
+                and old["kickoff"] == m["time_utc"]
+                and old["release"] == PINS
+                and old["home"] == m["home_team"]["id"]
+                and old["away"] == m["away_team"]["id"]
+                and m["status"] in ("not_started", "in_play", "half_time")
+                and now - kickoff < timedelta(hours=3)
+            ):
+                rows[mid] = old
+            continue
+        if m["status"] != "not_started":
+            continue
+        try:
+            row = prematch(m, state, PINS, invoke, old, lambda: datetime.now(UTC))
+            if row:
+                if (
+                    lem.get("summary", {}).get("source", {}).get("digest")
+                    == row["source"]
+                    and lem["summary"]["release"] == PINS["lem"]
+                    and all("xg" in x for x in lem["rows"].values())
+                    and datetime.now(UTC) < kickoff
+                ):
+                    r = state["fixtures"][row["opta_id"]]
+                    row = dict(
+                        row,
+                        lem={
+                            side: recent(lem["rows"], r[side + "_team_id"], row["day"])
+                            for side in ("home", "away")
+                        },
+                        lem_observed=lem["summary"]["utc"],
+                    )
+                rows[mid] = row
+            else:
+                unmatched += 1
+        except Exception as exc:
+            print("Preview unavailable", mid, type(exc).__name__, str(exc)[:120])
+            errors += 1
+    summary = dict(
+        matches=len(rows),
+        changed=sum(prior.get(k) != v for k, v in rows.items()),
+        errors=errors,
+        unmatched=unmatched,
+        pending_history=state["missing"],
+        unverified=state["unverified"],
+        source=state["summary"],
+    )
+    return publish("rolling", summary, rows)
+
+
+@app.function(
+    image=image,
+    volumes={str(base): reports},
+    schedule=modal.Cron("*/2 * * * *"),
+    max_containers=1,
+    single_use_containers=True,
+    timeout=180,
+)
+def pulse():
+    from vega.ml_modal import report_path
+    from vega.sport_stream import checked, fetch, inplay
+
+    now = datetime.now(UTC)
+    rows = read_state("rolling").get("rows", {})
+    active = {
+        k: r
+        for k, r in rows.items()
+        if r["release"] == PINS
+        and timedelta(0)
+        <= now - datetime.fromisoformat(r["kickoff"])
+        < timedelta(hours=3)
+    }
+    live = {}
+    errors = 0
+    board = fetch("scores")["matches"] if active else {}
+    for mid, r in active.items():
+        score = board.get(mid)
+        if (
+            not score
+            or score["status"] not in ("in_play", "half_time")
+            or score["suspended"]
+        ):
+            continue
+        try:
+            report_path(base, mid)
+            detail = fetch("matches/" + mid)
+            if detail["revision"] < score["revision"] or (
+                detail["revision"] == score["revision"]
+                and any(
+                    detail[k] != score[k] for k in ("score", "status", "period", "reds")
+                )
+            ):
+                raise ValueError("lagging detail")
+            data = inplay(r, detail, datetime.now(UTC))
+            out = checked(invoke, "tacticrl", "update", data)
+            live[mid] = dict(
+                key=r["key"],
+                fresh=detail["freshAt"],
+                revision=detail["revision"],
+                updated=datetime.now(UTC).isoformat(),
+                phase=out["phase"],
+                minute=out["minute"],
+                score=detail["score"],
+                wdl=out["wdl"],
+                method=out["method"],
+            )
+        except Exception as exc:
+            print("Live unavailable", mid, type(exc).__name__)
+            errors += 1
+    return publish(
+        "pulse", dict(active=len(active), scored=len(live), errors=errors), live
+    )
+
+
+def current():
+    from vega.sport_stream import select
+
+    now = datetime.now(UTC)
+    live = read_state("pulse").get("rows", {})
+    rolling = read_state("rolling")
+    if not rolling or now - datetime.fromisoformat(
+        rolling["summary"]["utc"]
+    ) > timedelta(minutes=45):
+        return {}
+    return {
+        mid: result
+        for mid, row in rolling["rows"].items()
+        if row["release"] == PINS and (result := select(row, live.get(mid), now))
+    }
+
+
+@app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
+def forecasts():
+    return {
+        mid: {k: v for k, v in row.items() if k != "grid"}
+        for mid, row in current().items()
+    }
+
+
+@app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
+def prediction(match_id: str):
+    return current().get(match_id)

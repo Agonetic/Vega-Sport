@@ -18,10 +18,10 @@ LEAGUES = {
 API = "https://dngp6kh9jx2bl.cloudfront.net/api/fixtures"
 
 
-def fixtures(first, last):
+def fixtures(first, last, status="played"):
     args = dict(
         leagues=",".join(LEAGUES.values()),
-        status="played",
+        status=status,
         limit=100,
         **{"from": first, "to": last},
     )
@@ -213,10 +213,10 @@ def drain(inbox, done, pins, score):
     import time
 
     deadline = time.monotonic() + 300
-    processed = rejected = 0
+    processed = rejected = deferred = 0
     done.mkdir(exist_ok=True)
     for path in sorted(inbox.glob("*.json"), key=lambda p: p.stat().st_mtime_ns):
-        if processed + rejected >= 8 or time.monotonic() >= deadline:
+        if processed + rejected >= 8 or deferred >= 32 or time.monotonic() >= deadline:
             break
         dest = done / path.name
         if dest.exists():
@@ -236,4 +236,9 @@ def drain(inbox, done, pins, score):
         except (ValueError, TypeError, KeyError) as exc:
             save(dest, {"state": "rejected", "reason": type(exc).__name__})
             rejected += 1
-    return {"processed": processed, "rejected": rejected}
+        except Exception as exc:
+            # Transport and container failures remain pending. A failure on
+            # one request must not suppress all other fixtures on this tick.
+            print("Deferred", path.stem, type(exc).__name__)
+            deferred += 1
+    return {"processed": processed, "rejected": rejected, "deferred": deferred}
