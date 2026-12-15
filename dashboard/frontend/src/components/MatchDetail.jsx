@@ -64,7 +64,9 @@ import MatchPlayersBoard, { MatchLeaders } from "./MatchPlayersBoard.jsx";
 const MatchAnalyses = lazy(() => import("./MatchAnalyses.jsx"));
 const MatchLive = lazy(() => import("./MatchLive.jsx"));
 const MatchBroadcastStrip = lazy(() =>
-  import("./MatchBroadcast.jsx").then((m) => ({ default: m.MatchBroadcastStrip })),
+  import("./MatchBroadcast.jsx").then((m) => ({
+    default: m.MatchBroadcastStrip,
+  })),
 );
 import { isBroadcastEligibleMatch } from "../services/broadcaster-helpers.js";
 import {
@@ -1375,12 +1377,19 @@ export default function MatchDetail({ match: initialMatch }) {
             )}
           </Suspense>
         )}
-        <Suspense fallback={<Skeleton data-page-loading="" label={td("match.loadingContext")} />}>
+        <Suspense
+          fallback={
+            <Skeleton data-page-loading="" label={td("match.loadingContext")} />
+          }
+        >
           {view === "standings" && <MatchTable match={match} />}
           {view === "stats" && <MatchStatistics match={match} />}
           {view === "lineups" &&
             (liveProbePending ? (
-              <Skeleton data-page-loading="" label={td("match.loadingContext")} />
+              <Skeleton
+                data-page-loading=""
+                label={td("match.loadingContext")}
+              />
             ) : (
               <div className="match-lineups-view">
                 <MatchLineups
@@ -1403,7 +1412,9 @@ export default function MatchDetail({ match: initialMatch }) {
                   )}
               </div>
             ))}
-          {view === "analyses" && <MatchAnalyses key={`${match.id}:analyses`} match={match} />}
+          {view === "analyses" && (
+            <MatchAnalyses key={`${match.id}:analyses`} match={match} />
+          )}
         </Suspense>
       </div>
     </div>

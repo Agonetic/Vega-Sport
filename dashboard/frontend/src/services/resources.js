@@ -35,15 +35,19 @@ export function seedBootstrapResources(bootstrap) {
   const updatedAt = bootstrap.createdAt || Date.now();
   for (const [key, value] of Object.entries(bootstrap.resources)) {
     if (value === undefined) continue;
-    cache.seed(key, value, { updatedAt: bootstrap.resourceTimes?.[key] ?? updatedAt });
-    if (key === "manifest") acceptMediaPayload("/api/dashboard/manifest", value);
+    cache.seed(key, value, {
+      updatedAt: bootstrap.resourceTimes?.[key] ?? updatedAt,
+    });
+    if (key === "manifest")
+      acceptMediaPayload("/api/dashboard/manifest", value);
   }
   const catKey = compactCatalogueSeedKey(bootstrap.compactCatalogueSeed);
   if (catKey && !Object.hasOwn(bootstrap.resources, catKey)) {
     const derived = resolveBootstrapResource(bootstrap, catKey);
     if (derived !== undefined) cache.seed(catKey, derived, { updatedAt });
   }
-  if (bootstrap.media) acceptMediaPayload("/api/read/home", { media: bootstrap.media });
+  if (bootstrap.media)
+    acceptMediaPayload("/api/read/home", { media: bootstrap.media });
 }
 /** Returns an already-resolved resource without initiating a request. */
 export function cachedResource(key) {
@@ -70,12 +74,10 @@ export function primeHeldResource(key, loader, { signal, keepError = 0 } = {}) {
   const release = cache.subscribe(key, () => {});
   const onAbort = () => release();
   signal.addEventListener("abort", onAbort, { once: true });
-  return cache
-    .load(key, loader, { retain: false, keepError })
-    .finally(() => {
-      signal.removeEventListener("abort", onAbort);
-      release();
-    });
+  return cache.load(key, loader, { retain: false, keepError }).finally(() => {
+    signal.removeEventListener("abort", onAbort);
+    release();
+  });
 }
 /** Holds a resource for its caller (a page's navigation) until the returned release: a read nobody else holds is
  *  then cancelled (the cache's last leaver), one a component holds goes on. `keepError`: as primeResource. */
