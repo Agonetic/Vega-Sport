@@ -1,0 +1,61 @@
+# Private model jobs in Vega-Sport
+
+The vega-sport app runs in Modal production-1, environment main. It reads the published Vega-Sport fixture API and invokes the private vega-lem, vega-matchnet and vega-tacticrl functions. The worker has no database credentials. It writes private reports to vega-sport-private-reports and reads the vega-sport-inbox volume. The existing public forecast, publication ledger and account API remain unchanged.
+
+## Automatic jobs
+
+Every 15 minutes the worker processes up to eight pending inputs, checks the last three UTC dates for finished fixtures, and reconciles one historical match day on a rotating basis. A pending request is keyed by its input and release. A repeated submission returns the same ID. The worker checks the release, cutoff and supporting evidence again before scoring. A rejected request stays rejected. Submit corrected data under a new digest.
+
+The checked release has 1,030 common historical fixtures through 25 November 2026. A report needs a unique match on competition, season, date, both exact club names and the score. Its contents are the frozen LEM 5.1 shots, MatchNet J-2 and T-60 grids, and the two TacticRL factual reports with the original eligibility disclosures. Reports are historical. The TacticRL v5 anchors retain their own vintage. Missing coverage, name differences and ambiguous identities produce no new report. The API can list a new match without the models having the required event packets or signed calendar.
+
+## Use from a trusted Sport process
+
+Select the production profile and run from a Python environment with modal==1.7.0. All calls use Modal authentication. Keep the results private.
+
+```python
+import modal
+
+def sport(name, *args):
+    return modal.Function.from_name("vega-sport", name, environment_name="main").remote(*args)
+
+latest = sport("status")
+record = sport("report", "m_0vHscK")
+```
+
+For a new sealed request, use `key = sport("submit", model, request)` and retrieve `sport("result", key)` after the next cycle. An empty response means there is no receipt yet. Use `sport("infer", model, request)` when the decision deadline requires immediate evaluation. Use `sport("replay", "2026-11-25")` to reconcile a covered date without moving the schedule cursor.
+
+| Model | Input |
+| --- | --- |
+| lem | mode events and packet from the sealed live_receipts contract. This is the experimental score, separate from the frozen reference. |
+| matchnet | mode forecast, input from Prepared.payload, coverage from Prepared.coverage and coverage_sha256 from Prepared.coverage_sha256.hex(). Use the originally verified calendar pin. |
+| tacticrl | mode signing, club_id, player_id, as_of_date, optional replace_player_id. Only use Opta identifiers. |
+
+Sport checks the original MatchNet calendar and history hashes before converting the field name for the native model. A prospective request must satisfy the registered January–June 2027 window, lineup, source and issue deadline rules. Private inference does not issue a canonical forecast. There is no automatic conversion from a public fixture summary to missing source observations.
+
+## Deploy or roll back
+
+Set VEGA_FIXTURE_INDEX to the approved private JSON array of Opta fixtures common to the three pinned releases. Rows carry match_id, match_date in ISO day form, match_status, competition, season, home_team, away_team, home_score and away_score. Rebuild the index when the approved coverage changes. Keep the private data outside Git.
+
+```sh
+cd backend
+MODAL_PROFILE=production-1 modal deploy --env main -m tools.modal_sport
+```
+
+The worker checks the index hash and the workspace at deployment. It checks every model response against the independently configured pins. When changing releases, verify training and production parity first, update the pins and index together, then verify the next tick and a cached replay. To roll back, restore the previous model versions, worker and corresponding index. Leave historical results in the private volume.
+
+## Current private forecasts
+
+Use `sport("forecasts")` for current private home/draw/away probabilities by Sport fixture ID. Use `sport("prediction", fixture_id)` for one complete result, including the MatchNet grid before kickoff. A missing result means there is no eligible current prediction. Never fall back to a finished-game replay. `sport("event_report", fixture_id)` returns a historical neural LEM receipt. `sport("status")` exposes the rolling, pulse and LEM counters, source timestamps, and unmatched results.
+
+| Scheduled function | UTC schedule | Source and behavior |
+| --- | --- | --- |
+| vega-sport-source.refresh | Hourly at minute 20 | Check the PannaData Opta manifest used by Sport. Download the six allowed files only on change. Verify sizes, digests and generation before replacing the snapshot. |
+| vega-sport.events | Hourly at minute 35 | Match finished Sport fixtures to both teams, competition, date, season and score. Store historical LEM results per event and release digest. |
+| vega-sport.roll | Every 15 minutes | Cross-check post-release results against the Sport calendar, then score the next seven days. Recompute on a source, identity or coverage change. |
+| vega-sport.pulse | Every two minutes | During covered fixtures, read Sport live scores and match details and update TacticRL probabilities. |
+
+Coverage includes EPL, Ligue 1, Primeira Liga and UCL. MatchNet uses verified regulation stints after 7 December 2026 and the frozen no-lineup mixture. Clean geometric shot coefficients are refitted on prior half-years of the four competitions. The transfer and injury snapshot retains its release vintage. Check pending_history, gaps and unverified for incomplete coverage. LEM adds the latest five historical xG results per club when available from the same source. These are contextual statistics. Full event streams arrive separately from the live scoreboard.
+
+TacticRL starts from the prospective MatchNet grid. During play the conditional distribution uses the score and clock, with the original 48/52 split allocated uniformly within each half. The halftime calibration uses the observed first-half score, red cards and team xG. The second-half clock projection starts again from the pre-match grid. This is a private factual projection with no intervention advice. No extra time or penalty shootouts are scored. A missing, stale or suspended update produces no live result. The prematch grid is withheld after kickoff. The worker refuses to issue a late preview, use an archive older than 72 hours, or serve a rolling index older than 45 minutes. Live updates expire after three minutes.
+
+Deploy `modal deploy --env main -m tools.modal_source` from backend with each training profile and production-1. Invoke its authenticated refresh function once in each workspace. Compare the four returned digests. The vega-sport-feed volume is local to each workspace. Keep it separate from model releases. Deploy the production Sport worker after the matching Vega-Prediction apps. Invoke events, roll and pulse, inspect status and forecasts, then repeat to confirm unchanged inputs produce no additional model work. No SQL, public distribution, AWS credentials or publication grants are required.
