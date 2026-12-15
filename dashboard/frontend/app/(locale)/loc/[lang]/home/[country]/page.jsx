@@ -20,7 +20,7 @@ export async function generateMetadata({ params }) {
   try {
     const messages = await loadMessages(lang);
     return {
-      title: translate(messages, "nav.home"),
+      title: translate(messages, "nav.home", undefined, lang),
       alternates: { canonical: "/" },
     };
   } catch {
