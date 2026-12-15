@@ -2,6 +2,7 @@
 import "../home.css";
 import "../home-pills.css";
 import "../home-overview.css";
+import HomeFollowing from "../components/HomeFollowing.jsx";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -863,6 +864,7 @@ function OverviewContent({
   const content = (
     <>
       <h1 className="sr-only">{t("nav.home")}</h1>
+      <HomeFollowing performances={performances || []} season={f.season} />
       {/* The week's title and the season/competition filters share one row. */}
       <div className="home-toolbar">
         {matchWeek && (
@@ -926,6 +928,8 @@ function OverviewContent({
           >
             <PlayerOfTheWeek
               performance={potw}
+              competition={potwMatch && competitions.get(leagueOf(potwMatch))}
+              matchIndex={matchIndex}
               match={potwMatch}
               season={potwSeason}
               recent={potwRecent}
@@ -991,6 +995,13 @@ function OverviewContent({
             />
           </div>
         )}
+        <div className="home-span-12">
+          {raceOpen && ranking?.length >= 3 ? (
+            <BallonDorRace ranking={ranking} />
+          ) : (
+            <BallonDorTeaser progress={progressValue} raceOpen={raceOpen} />
+          )}
+        </div>
         {yourPlayers?.length > 0 && (
           <div className={others.length > 0 ? "home-span-6" : "home-span-12"}>
             <YourPlayers players={yourPlayers} period={matchWeek} now={now} />
@@ -1007,17 +1018,6 @@ function OverviewContent({
             />
           </div>
         )}
-        <div className="home-span-12">
-          {raceOpen && ranking?.length >= 3 ? (
-            <BallonDorRace ranking={ranking} />
-          ) : (
-            <BallonDorTeaser
-              progress={progressValue}
-              ranking={ranking}
-              raceOpen={raceOpen}
-            />
-          )}
-        </div>
       </div>
       <PageFeedback entityType="overview" fallbackPath="/" />
     </>

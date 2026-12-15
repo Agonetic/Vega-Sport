@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import Icon from "./Icon.jsx";
-import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
+import { PhoneFoldToggle } from "./PhoneFold.jsx";
 import { Media, Modal, Segments } from "./UI.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalTeamLabel } from "../services/national-flags.js";
@@ -36,7 +36,7 @@ import {
 import {
   ChartTip,
   fixtureHref,
-  FormDots,
+  clubLabel,
   Kicker,
   lastName,
   matchHref,
@@ -362,7 +362,7 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
                 url={team.image_url}
                 className="crest home-crest-xs"
               />
-              <span>{team.name}</span>
+              <span title={team.name}>{clubLabel(team.name)}</span>
             </Link>
             {prob !== null && (
               <small
@@ -465,7 +465,7 @@ function ClubTick({ match: m, competitions, f, deferImages }) {
                 url={team.imageUrl}
                 className="crest home-crest-xs"
               />
-              <span>{team.name}</span>
+              <span title={team.name}>{clubLabel(team.name)}</span>
             </Link>
             {hasXg && (
               <small className="home-tick-xg">{number(xg, 2)} xG</small>
@@ -567,6 +567,7 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
       <svg
         className="home-xg-race"
         viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
         role={current ? "slider" : "img"}
         tabIndex={current ? 0 : undefined}
         aria-valuemin={current ? 1 : undefined}
@@ -627,7 +628,7 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
             textAnchor="middle"
             className="home-axis"
           >
-            {m}′
+            {m === 45 ? t("common.halfTime") : `${m}′`}
           </text>
         ))}
         <line
@@ -660,26 +661,39 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
             className="home-guide"
           />
         )}
+        {shown?.shot && !hover && (
+          <g
+            className="home-minute"
+            transform={`translate(${Math.min(W - 20, X(shown.minute))},0)`}
+          >
+            <rect x="-18" y="0" width="36" height="16" rx="4" />
+            <text textAnchor="middle" y="12">
+              {shotMinute(shown.shot)}
+            </text>
+          </g>
+        )}
         {goals.map((g, i) => {
           const x = X(g.minute),
             y = Y(g.xg);
           return (
             <g key={i}>
+              {g.shotId && g.shotId === shown?.shot?.id && (
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={8}
+                  fill="none"
+                  stroke="var(--ink-strong)"
+                  strokeWidth={1}
+                />
+              )}
               <circle
                 cx={x}
                 cy={y}
-                r={g.shotId && g.shotId === shown?.shot?.id ? 6.5 : 5}
+                r={g.shotId && g.shotId === shown?.shot?.id ? 5.7 : 4.3}
                 className={`home-goal-dot home-goal-${g.side}`}
               />
-              <text
-                x={x}
-                y={y - 9}
-                textAnchor={x > W - 80 ? "end" : x < 70 ? "start" : "middle"}
-                className="home-goal-label"
-              >
-                {lastName(g.player)} {shotMinute(g)}
-                {g.ownGoal ? " (csc)" : g.penalty ? " (p)" : ""}
-              </text>
+              <title>{`${g.player} ${shotMinute(g)}`}</title>
             </g>
           );
         })}
@@ -736,6 +750,8 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
 function ShotMap({ points, active, onActive, onPin, hover }) {
   const { t } = useI18n();
 
+  const radius = (s) =>
+    Math.min(3.6, 1.1 + Math.sqrt(Math.max(0, s.xg ?? 0)) * 3.2);
   const shown = points.find((s) => s.id && s.id === active);
   return (
     <div className="home-viz">
@@ -766,10 +782,7 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
           />
         )}
         {points.map((s, i) => {
-          const r = Math.min(
-              3.6,
-              1.1 + Math.sqrt(Math.max(0, s.xg ?? 0)) * 3.2,
-            ),
+          const r = radius(s),
             on = s.id && s.id === active;
           return (
             <g
@@ -809,6 +822,17 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
             </g>
           );
         })}
+        {shown && (
+          <circle
+            cx={shown.x}
+            cy={shown.y}
+            r={radius(shown) + 1.4}
+            fill="none"
+            stroke="var(--ink-strong)"
+            strokeWidth="0.35"
+            pointerEvents="none"
+          />
+        )}
       </svg>
       {shown && hover && (
         <ChartTip
@@ -1012,7 +1036,7 @@ function ShotLog({ match, timeline, rows, selected, onPick, onClose }) {
 function ShotReader({ chosen, match, onPlayer, onStep, onLog }) {
   const { t } = useI18n();
   return (
-    <div className="match-shot-reader phone-fold-part" data-shot={chosen.id}>
+    <div className="match-shot-reader" data-shot={chosen.id}>
       {[-1, 1].map((step) => (
         <button
           key={step}
@@ -1130,8 +1154,12 @@ export function MatchOfTheWeek({
     }
     return null;
   };
-  // On a phone the card opens on the score; its charts unfold on demand.
-  const detail = usePhoneFold();
+  const [statsOpen, setStatsOpen] = useState(true);
+  // Only derive HT when every goal has a minute and the final tally agrees.
+  const halfTime =
+    rows[0]?.score && goals.every((g) => Number.isFinite(g.minute))
+      ? rows.filter((s) => s.minute <= 45).at(-1)?.score || "0–0"
+      : null;
   const scorers = (side) =>
     timeline.goals
       .filter((g) => g.side === side)
@@ -1145,7 +1173,11 @@ export function MatchOfTheWeek({
             onPointerLeave={() => setActive(null)}
             onFocus={() => setActive(g.shotId || null)}
             onBlur={() => setActive(null)}
-            onClick={() => openPerformance(f, match.id, g.playerId)}
+            onClick={() =>
+              g.shotId
+                ? selectShot(g.shotId)
+                : openPerformance(f, match.id, g.playerId)
+            }
           >
             {lastName(g.player)} {shotMinute(g)}
             {g.ownGoal ? " (csc)" : g.penalty ? " (p)" : ""}
@@ -1155,43 +1187,45 @@ export function MatchOfTheWeek({
   const team = (club, side) => {
     const rank = rankOf(club);
     return (
-      <Link
-        className={`home-match-side is-${side}`}
-        href={f.href("/clubs/", { id: club.id })}
-        prefetch={false}
-      >
-        <Media
-          name={club.name}
-          url={club.imageUrl}
-          className="crest home-crest-lg"
-        />
-        <span>
-          <strong>{club.name}</strong>
-          {rank && (
-            <small>
-              {ordinal(rank.rank, lang)}
-              {rank.form?.length ? (
-                <>
-                  {" "}
-                  · <FormDots form={rank.form} />
-                </>
-              ) : null}
-            </small>
-          )}
-        </span>
-      </Link>
+      <div className={`home-score-team is-${side}`}>
+        <Link
+          className={`home-match-side is-${side}`}
+          href={f.href("/clubs/", { id: club.id })}
+          prefetch={false}
+        >
+          <Media
+            name={club.name}
+            url={club.imageUrl}
+            className="crest home-crest-lg"
+          />
+          <span>
+            <strong title={club.name}>{clubLabel(club.name)}</strong>
+            {rank && (
+              <small>
+                {ordinal(rank.rank, lang)} ·{" "}
+                {shortCompetition(leagueId, competition?.name || match.league)}
+              </small>
+            )}
+          </span>
+        </Link>
+        <span className="home-goal-names">{scorers(side)}</span>
+      </div>
     );
   };
   const hasShots = timeline.events.length > 0;
   const text = verdict(match, t);
   return (
-    <article className="card home-motw" style={teamColours} {...detail.fold}>
+    <article
+      className="card home-motw"
+      style={teamColours}
+      data-phone-fold={statsOpen ? "open" : "closed"}
+    >
       <div className="home-motw-top">
         <Kicker>
           {t("home.motwKicker")}
           {period?.current === false && t("common.archivesSuffix")}
         </Kicker>
-        <span className="home-meta">
+        <span className="home-meta" data-league={shortCompetition(leagueId)}>
           <Media
             name={competition?.name || match.league}
             url={competition?.imageUrl}
@@ -1215,38 +1249,40 @@ export function MatchOfTheWeek({
         </div>
         <div className="home-score">
           {team(h, "home")}
-          <Link
-            prefetch={false}
-            className="home-score-value"
-            href={matchHref(f, match)}
-            aria-label={t("home.scoreAria", { home: h.score, away: a.score })}
-          >
-            {h.score}
-            <i>–</i>
-            {a.score}
-          </Link>
+          <div className="home-score-centre">
+            <span>{t("home.fullTime")}</span>
+            <Link
+              prefetch={false}
+              className="home-score-value"
+              href={matchHref(f, match)}
+              aria-label={t("home.scoreAria", { home: h.score, away: a.score })}
+            >
+              {h.score}
+              <i>–</i>
+              {a.score}
+            </Link>
+            {halfTime && (
+              <span>
+                {t("common.halfTime")} {halfTime}
+              </span>
+            )}
+          </div>
           {team(a, "away")}
         </div>
-        <div className="home-scorers">
-          <span>{scorers("home")}</span>
-          <span className="home-scorers-status">{t("common.finished")}</span>
-          <span>{scorers("away")}</span>
-        </div>
       </div>
-      <PhoneFoldToggle {...detail.toggle} label={t("home.matchDetailToggle")} />
       <div className="home-motw-content">
         {hasShots && (
-          <figure className="phone-fold-part home-trace">
+          <figure className="home-trace">
             <figcaption>
               <span>{t("home.cumXg")}</span>
               <span className="home-legend">
                 <span>
                   <i className="is-home" />
-                  {h.name} <b>{number(timeline.total.home, 2)}</b>
+                  {clubLabel(h.name)} <b>{number(timeline.total.home, 2)}</b>
                 </span>
                 <span>
                   <i className="is-away" />
-                  {a.name} <b>{number(timeline.total.away, 2)}</b>
+                  {clubLabel(a.name)} <b>{number(timeline.total.away, 2)}</b>
                 </span>
               </span>
             </figcaption>
@@ -1261,7 +1297,7 @@ export function MatchOfTheWeek({
           </figure>
         )}
         {mapped.length > 0 && (
-          <figure className="phone-fold-part home-map">
+          <figure className="home-map">
             <figcaption>
               <span>{t("home.shotMap")}</span>
               {mapped.some((s) => s.goal) && (
@@ -1297,6 +1333,11 @@ export function MatchOfTheWeek({
             onLog={() => setLogOpen(true)}
           />
         )}
+        <PhoneFoldToggle
+          open={statsOpen}
+          onToggle={() => setStatsOpen((value) => !value)}
+          label={t("home.matchDetailToggle")}
+        />
         <div className="home-stat-bars phone-fold-part">
           <StatBar
             label={t("home.statPossession")}
@@ -1358,7 +1399,6 @@ export function MatchOfTheWeek({
               <span>
                 <small>{t("home.bestMatchGrade")}</small>
                 <strong>{bestPlayer.name}</strong>
-                <span>{bestPlayer.team}</span>
               </span>
               <b>{number(matchGrade10(bestPlayer.grade), 1)}</b>
             </button>
@@ -1404,16 +1444,17 @@ export function NumberOfTheWeek({ win, competition, period }) {
           {period?.current === false && t("common.archivesSuffix")}
         </Kicker>
         <span className="home-number-copy">
-          {t("home.numberGoalMargin")}{" "}
           <b>
-            {m.home.name} {m.home.score}–{m.away.score} {m.away.name}
+            {clubLabel(m.home.name)} {m.home.score}–{m.away.score}{" "}
+            {clubLabel(m.away.name)}
           </b>
-          {competition?.name
-            ? ` ${t("home.numberInCompetition", { competition: competition.name })}`
-            : ""}
-          . {t("home.numberLargestWin")}
+          <small>
+            {t("home.numberLargestWin").replace(/[.]$/, "")}
+            {competition?.name && ` · ${competition.name}`}
+          </small>
         </span>
       </span>
+      <Icon name="chevron" />
     </Link>
   );
 }
