@@ -238,7 +238,7 @@ REFS = {
 # are registered in ADDED_DEPENDENCIES and guarded by archive_removed_* triggers; none holds rows for the 35 restored
 # Open Matchday matches; no column of core.matches or agg.power_runs.
 # 236 (Phase 3 / PRs 20-21) adds Vega-TacticRL v3.1 isolated ml_shadow serving & caching tables (decision_reports,
-# decision_engine_receipts, decision_dimensions, repertoire_profiles); only ml_shadow.decision_reports has match_id, in
+# decision_dimensions, repertoire_profiles); only ml_shadow.decision_reports has match_id, in
 # ADDED_DEPENDENCIES, and is guarded by archive_removed_match_id; none holds rows for the 35 restored Open Matchday
 # matches; no column of core.matches or agg.power_runs.
 # 237 (Phase 3 / PRs 19 & 22) adds Score Vega v12 pure-A0 challenger and scouting evidence tables in ml_shadow
@@ -252,6 +252,7 @@ REFS = {
 # 240 adds narrow read-only ml_shadow.input_* projection views and ops.opta_source_calendars (no match_id,
 # competition_season_id, or (entity_type, entity_id); no column of core.matches or agg.power_runs; -- vega:online).
 # 241 adds private Opta player history and links issues to existing observations, no match dependencies.
+# 242 adds engine receipts and Atomic evidence, and isolates legacy scouting. No new match dependency.
 # A later migration needs its own review here.
 REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_seasons.sql", "164_league_history_reads.sql",
                     "165_league_history_spellings.sql", "166_match_strengths_extra_time.sql", "167_player_level.sql",
@@ -293,7 +294,8 @@ REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_season
                     "235_ml_shadow_lem_v51.sql", "236_ml_shadow_tacticrl_v31.sql",
                     "237_ml_shadow_scouting_and_score_v12.sql", "238_ml_shadow_receipt_recovery.sql",
                     "239_ml_shadow_mirror_timing.sql", "240_ml_shadow_export_inputs.sql",
-                    "241_ml_shadow_admission.sql")
+                    "241_ml_shadow_admission.sql",
+                    "242_ml_shadow_sidecars.sql")
 
 
 class Refusal(RuntimeError):

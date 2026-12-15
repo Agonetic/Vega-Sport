@@ -1,10 +1,10 @@
--- Vega-TacticRL v3.1 (historical 8696b4a and Point 1 5f18d3c) isolated ml_shadow serving & caching
+-- Vega-TacticRL v3.1 (signed release commit 8696b4a) isolated ml_shadow serving & caching
 -- tables (Phase 3 / PRs 20-21 of the Vega-Prediction production integration architecture —
 -- GPT-6.3 Astra §14.2-§14.6, §24, §25 Gate F).
 --
 -- Offline migration (references pre-existing ml_shadow.model_releases, ml_shadow.input_snapshots,
 -- and ml_shadow.forecast_issues). Declares SET LOCAL lock_timeout = '3s' per Rule M1.
--- All 4 tables are strictly immutable (append-only roles + defensive BEFORE UPDATE OR DELETE
+-- All 3 tables are strictly immutable (append-only roles + defensive BEFORE UPDATE OR DELETE
 -- triggers), enforce evidence states and capability abstentions at the schema level, guard
 -- match_id against archive removals, and have ZERO vega_read exposure.
 SET LOCAL lock_timeout = '3s';
@@ -168,7 +168,7 @@ BEGIN
       AND ml_shadow.m3_dimension(name,entry->>'status',entry->'metric_values',entry->'uncertainty',
                                 entry->'support_counts',entry->'reason_codes')) IS NOT TRUE THEN RETURN false; END IF;
   END LOOP;
-  expected := jsonb_build_object('schema_version','vega-tactic-rl-v3.1-shadow-v3','request_type',kind,
+  expected := jsonb_build_object('schema_version','vega-tactic-rl-v3.1-shadow-v2','request_type',kind,
     'decision_cutoff',cutoff,'decision_status',badge,'dimensions',ds,'provenance',provenance);
   IF kind='signing' THEN
     RETURN cutoff=to_char(at_utc,'YYYY-MM-DD') AND mode='UNAVAILABLE'
@@ -204,30 +204,6 @@ GRANT EXECUTE ON FUNCTION ml_shadow.m3_numbers, ml_shadow.m3_dimension, ml_shado
 -- 1. Content-Addressed Decision Reports (prematch / halftime / signing)
 -- ---------------------------------------------------------------------------
 
--- Independent producer receipts. Only the release administrator can admit
--- an offline result. No input state, raw events, or suppressed predictions
--- are needed here. Writers can neither mint a pin nor replace one on retry.
-CREATE TABLE ml_shadow.decision_engine_receipts (
-  input_sha256 bytea PRIMARY KEY CHECK (octet_length(input_sha256)=32),
-  engine_result_sha256 bytea NOT NULL,
-  artifact bytea NOT NULL CHECK (octet_length(artifact) BETWEEN 1 AND 65536),
-  CHECK (sha256(artifact)=engine_result_sha256),
-  CHECK (convert_from(artifact,'UTF8') IS JSON OBJECT WITH UNIQUE KEYS),
-  CHECK ((convert_from(artifact,'UTF8')::jsonb - 'result' =
-          jsonb_build_object('input_sha256', encode(input_sha256,'hex'))
-          AND jsonb_typeof(convert_from(artifact,'UTF8')::jsonb->'result')='object') IS TRUE)
-);
-CREATE TRIGGER reject_decision_engine_receipts_mutation
-  BEFORE UPDATE OR DELETE ON ml_shadow.decision_engine_receipts
-  FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
-REVOKE ALL ON ml_shadow.decision_engine_receipts FROM PUBLIC, vega_read, vega_collect, vega_calc,
-  vega_ml_writer, vega_ml_inference, vega_ml_evaluator, vega_ml_release_admin, vega_ml_observation_collector;
-GRANT SELECT, INSERT ON ml_shadow.decision_engine_receipts TO vega_ml_release_admin;
-GRANT SELECT ON ml_shadow.decision_engine_receipts TO vega_ml_writer;
--- Inference rehashes the canonical cached result. It cannot read offline
--- artifacts, including those for decisions that have never been admitted.
-GRANT SELECT (input_sha256,engine_result_sha256) ON ml_shadow.decision_engine_receipts TO vega_ml_inference;
-
 CREATE TABLE ml_shadow.decision_reports (
   report_id uuid PRIMARY KEY,
   request_type text NOT NULL CHECK (request_type IN ('prematch', 'halftime', 'signing')),
@@ -252,13 +228,8 @@ CREATE TABLE ml_shadow.decision_reports (
   input_sha256 bytea NOT NULL CHECK (octet_length(input_sha256) = 32),
   report_sha256 bytea NOT NULL CHECK (octet_length(report_sha256) = 32),
   decision_status text NOT NULL,
-  schema_version text NOT NULL CHECK (schema_version = 'vega-tactic-rl-v3.1-shadow-v3'),
+  schema_version text NOT NULL CHECK (schema_version = 'vega-tactic-rl-v3.1-shadow-v2'),
   result_json jsonb NOT NULL,
-  input_envelope bytea NOT NULL CHECK (octet_length(input_envelope) BETWEEN 1 AND 65536),
-  engine_result_sha256 bytea NOT NULL CHECK (octet_length(engine_result_sha256)=32),
-  CHECK (sha256(input_envelope)=input_sha256),
-  CHECK (sha256(convert_to(schema_version,'UTF8') || input_sha256)=request_sha256),
-  CHECK (sha256(request_sha256 || input_sha256 || engine_result_sha256)=report_sha256),
   generated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (capability_manifest_sha256 = decode('fdb796ae312a07444174d8f8dd5296e032726dfa88dd33c069d96df28b789f25','hex')),
   CHECK (ml_shadow.m3_document(result_json,request_type,decision_status,anchor_mode,model_release_id,
@@ -360,7 +331,7 @@ CREATE TABLE ml_shadow.repertoire_profiles (
   ),
   effective_exposure double precision NOT NULL CHECK (effective_exposure >= 5 AND effective_exposure < 'Infinity'),
   uncertainty jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (uncertainty = '{}'::jsonb),
-  -- Both v3.1 releases disable opponent style in repertoire forecasts.
+  -- Signed Vega-TacticRL v3.1 (8696b4a): opponent style is permanently disabled in repertoire forecasts.
   opponent_style_in_forecast boolean NOT NULL DEFAULT false CHECK (opponent_style_in_forecast = false),
   PRIMARY KEY (
     release_id,
@@ -435,76 +406,15 @@ CREATE FUNCTION ml_shadow.check_m3_sources() RETURNS trigger LANGUAGE plpgsql SE
 DECLARE
   ds jsonb := NEW.result_json->'dimensions';
   fc jsonb := ds->'factual_forecast';
-  src uuid;
+  src uuid := (fc->>'evidence_release_id')::uuid;
   metrics jsonb := fc->'metric_values';
   support jsonb := fc->'support_counts';
   proof jsonb := fc->'uncertainty';
-  envelope jsonb;
-  ident jsonb;
-  e jsonb;
-  pq jsonb := ds->'portable_quality';
-  fit jsonb := ds->'immediate_fit';
-  eligible boolean;
 BEGIN
-  src := (fc->>'evidence_release_id')::uuid;
-  IF (convert_from(NEW.input_envelope,'UTF8') IS JSON OBJECT WITH UNIQUE KEYS) IS NOT TRUE THEN
-    RAISE EXCEPTION 'Invalid M3 input envelope' USING ERRCODE='check_violation';
-  END IF;
-  envelope := convert_from(NEW.input_envelope,'UTF8')::jsonb;
-  ident := envelope->'identity';
-  e := envelope->'evidence';
-  IF (jsonb_typeof(ident)='object' AND jsonb_typeof(e)='object'
-      AND envelope - 'identity' - 'evidence' = '{}'
-      AND ident @> jsonb_build_object('request_type',NEW.request_type,'decision_cutoff',NEW.result_json->'decision_cutoff',
-        'm3_release_sha256',NEW.result_json#>'{provenance,model_release_sha256}',
-        'capability_manifest_sha256',encode(NEW.capability_manifest_sha256,'hex'),
-        'match_id',NEW.match_id,'season_id',NEW.season_id,'acting_team_id',NEW.acting_team_id,
-        'player_id',NEW.player_id,'destination_team_id',NEW.destination_team_id,
-        'incumbent_player_id',NEW.incumbent_player_id,'event_revision',NEW.event_revision)
-      AND (ident->>'decision_at')::timestamptz=NEW.decision_at
-      AND e @> jsonb_build_object('model_release_id',NEW.model_release_id,'input_snapshot_id',NEW.input_snapshot_id)
-      AND e->>'source_sha256' ~ '^[0-9a-f]{64}$'
-      AND EXISTS (
-        SELECT FROM ml_shadow.decision_engine_receipts a
-        WHERE a.input_sha256=NEW.input_sha256 AND a.engine_result_sha256=NEW.engine_result_sha256
-          AND convert_from(a.artifact,'UTF8')::jsonb->'result'=NEW.result_json
-      )) IS NOT TRUE THEN
-    RAISE EXCEPTION 'Unverified M3 input or engine result' USING ERRCODE='check_violation';
-  END IF;
-  IF NEW.request_type='signing' THEN
-    eligible := (e->>'destination_profile_available')::boolean AND (e->>'has_projection')::boolean
-      AND e->'observed_minutes'>='180'::jsonb AND e->'n_train_transfers'>='100'::jsonb;
-    IF (pq#>'{support_counts,observed_minutes}'=e->'observed_minutes'
-        AND fit#>'{support_counts,observed_minutes}'=e->'observed_minutes'
-        AND fit#>'{support_counts,n_train_transfers}'=e->'n_train_transfers'
-        AND pq->'metric_values'=e->'portable_profile'
-        AND jsonb_typeof(e->'recent_minutes')='number' AND jsonb_typeof(e->'historical_minutes')='number'
-        AND (e->>'recent_minutes')::float8>=0 AND (e->>'historical_minutes')::float8>=0
-        AND (e->>'recent_minutes')::float8+(e->>'historical_minutes')::float8=(e->>'observed_minutes')::float8
-        AND jsonb_typeof(e->'destination_profile_available')='boolean' AND jsonb_typeof(e->'has_projection')='boolean'
-        AND CASE WHEN eligible THEN fit->>'status'='EXPLORATORY'
-              AND (fit->'metric_values') - 'conditional_min_minutes'=e->'conditional_production'
-            ELSE fit->>'status'='INSUFFICIENT_EVIDENCE' AND e->'conditional_production'='null' END
-       ) IS NOT TRUE THEN
-      RAISE EXCEPTION 'Inconsistent M3 signing evidence' USING ERRCODE='check_violation';
-    END IF;
-  ELSIF NEW.anchor_mode='EXACT_17X17_GRID' AND
-    (ident->>'anchor_issue_id'=NEW.anchor_issue_id::text AND ident->'anchor_issue_sha256'=proof->'record_sha256'
-     AND e->'grid_sha256'=proof->'grid_sha256' AND e->>'m2_release_id'=src::text) IS NOT TRUE THEN
-    RAISE EXCEPTION 'Inconsistent M3 prematch evidence' USING ERRCODE='check_violation';
-  ELSIF NEW.anchor_mode='HALFTIME_LIVEWP_PROJECTED_GRID' AND
-    (e->'input_state_sha256'=proof->'input_state_sha256' AND e->>'m1_release_id'=src::text
-      AND (ds#>>'{club_repertoire,status}'<>'SUPPORTED'
-           OR e->'repertoire_model_sha256'=ds#>'{club_repertoire,uncertainty,weights_sha256}')) IS NOT TRUE THEN
-    RAISE EXCEPTION 'Inconsistent M3 halftime evidence' USING ERRCODE='check_violation';
-  END IF;
   IF NOT EXISTS (
     SELECT FROM ml_shadow.model_releases r
     WHERE r.release_id=NEW.model_release_id AND r.program='m3_tacticrl'
-      AND r.git_sha IN (
-        '8696b4a911d1450dfb351b8b88213b8badf9390e',
-        '5f18d3cc3544d7ac92a4ca49c1e632de0fcaee86'
-      )
+      AND r.git_sha='8696b4a911d1450dfb351b8b88213b8badf9390e'
       AND encode(r.manifest_sha256,'hex')=NEW.result_json#>>'{provenance,model_release_sha256}'
       AND ml_shadow.release_permitted(r.release_id,'retrospective_research')
   ) THEN RAISE EXCEPTION 'Unverified M3 release' USING ERRCODE='check_violation'; END IF;
@@ -518,8 +428,6 @@ BEGIN
       AND i.season_id=NEW.season_id AND i.input_snapshot_id=NEW.input_snapshot_id
       AND NEW.acting_team_id IN (s.home_team_id,s.away_team_id)
       AND i.system_id='matchnet_v51' AND r.program='m2_matchnet' AND i.is_canonical_primary
-      AND encode(r.manifest_sha256,'hex')=ident->>'m2_release_sha256'
-      AND encode(i.filter_state_sha256,'hex')=ident->>'m2_state_sha256'
       AND i.horizon=NEW.result_json->>'decision_cutoff' AND o.target_issue_at=NEW.decision_at
       AND i.issued_at<=NEW.decision_at AND i.grid_rows=17
       AND (i.horizon='J2' OR (i.home_xi_status='confirmed' AND i.away_xi_status='confirmed' AND i.fallback_code IS NULL))
@@ -534,7 +442,6 @@ BEGIN
     SELECT FROM ml_shadow.live_probability_checkpoints cp JOIN ml_shadow.model_releases r USING(release_id)
     WHERE cp.release_id=src AND cp.match_id=NEW.match_id AND cp.season_id=NEW.season_id
       AND cp.arm='4' AND cp.checkpoint_id='45m_HT' AND cp.event_revision=NEW.event_revision::int
-      AND encode(r.manifest_sha256,'hex')=ident->>'m1_release_sha256'
       AND cp.checkpoint_at=NEW.decision_at AND cp.period_id=1 AND cp.coverage_status='ok'
       AND cp.home_score=(support->>'home_score_ht')::int AND cp.away_score=(support->>'away_score_ht')::int
       AND encode(cp.input_state_sha256,'hex')=proof->>'input_state_sha256'
@@ -556,9 +463,7 @@ BEGIN
       AND ml_shadow.release_permitted(r.release_id,'historical_asof')
   ) THEN RAISE EXCEPTION 'Unverified Family A release' USING ERRCODE='check_violation'; END IF;
   RETURN NEW;
-EXCEPTION WHEN data_exception THEN
-  RAISE EXCEPTION 'Malformed M3 evidence' USING ERRCODE='check_violation';
 END $$;
 REVOKE ALL ON FUNCTION ml_shadow.check_m3_sources FROM PUBLIC;
-CREATE TRIGGER check_m3_sources BEFORE INSERT ON ml_shadow.decision_reports
+CREATE TRIGGER check_m3_sources AFTER INSERT ON ml_shadow.decision_reports
   FOR EACH ROW EXECUTE FUNCTION ml_shadow.check_m3_sources();

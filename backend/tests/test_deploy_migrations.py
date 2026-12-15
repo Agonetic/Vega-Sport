@@ -197,7 +197,8 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # Operational PR 2 (Ops C+E+F): grant vega_ml_writer SELECT(issue_id, mirrored_at) on forecast_receipt_mirrors (-- vega:online).
          "239_ml_shadow_mirror_timing.sql",
          "240_ml_shadow_export_inputs.sql",
-         "241_ml_shadow_admission.sql"]
+         "241_ml_shadow_admission.sql",
+         "242_ml_shadow_sidecars.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
