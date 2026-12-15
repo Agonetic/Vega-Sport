@@ -2,6 +2,8 @@
 // PLAYWRIGHT_CORE=... node tests/e2e/overview-review.e2e.mjs URL OUTPUT
 // Set EXPECT_LOGIN=1 on an account-enabled build to check the signed-out
 // header, login page and return URL. No credentials are entered.
+// EXPECT_AWARD=1 additionally exercises the open standings and personal list
+// against a season with a published award or fallback ranking.
 // Regressions covered here: a pin lost after hovering the chart, wrong goal
 // counts in the shot list, cross-team filtering, unreachable controls on a
 // phone, and overview content hidden behind a section picker.
@@ -40,7 +42,7 @@ try {
     p.on("console", (m) => {
       if (
         m.type() === "error" &&
-        /invalid hook|hydration|cannot update|each child|unique.*key|not recognized|TypeError:|ReferenceError:|RangeError:/i.test(
+        /invalid hook|hydration|Minified React error|cannot update|each child|unique.*key|not recognized|TypeError:|ReferenceError:|RangeError:/i.test(
           m.text(),
         )
       )
@@ -119,7 +121,7 @@ try {
           name: /^Refuser$|^Reject$|^Reject all$|^Decline$/,
         })
         .first()
-        .click({ timeout: 1000 })
+        .click({ timeout: 4500 })
         .catch(() => {});
       await p.evaluate(() => document.fonts.ready);
       await p
@@ -153,6 +155,13 @@ try {
         }
       };
       await assertPanels();
+      // Only panel wrappers belong in the grid. A visible style node can
+      // occupy an entire column, stretching the page by thousands of pixels.
+      assert.equal(
+        await p.locator(".home-bento style:visible").count(),
+        0,
+        "an Overview stylesheet is taking up layout space",
+      );
       if (
         width >= 760 &&
         (await p.locator(".home-span-5 > .home-finishing").count())
@@ -438,6 +447,19 @@ try {
           overview.pathname + overview.search,
         );
         await snap("login", false);
+      }
+      if (process.env.EXPECT_AWARD === "1") {
+        const open = new URL(url);
+        open.searchParams.set("ballondor", "ouvert");
+        await p.goto(open.href, { waitUntil: "domcontentloaded" });
+        await p.locator(".home-bdo .home-podium").waitFor();
+        assert.equal(await p.locator(".home-pod").count(), 3);
+        const follow = p.locator('.home-star[aria-pressed="false"]');
+        await follow.click();
+        await p.locator(".home-list-row").first().waitFor();
+        await snap("award");
+        await p.locator('.home-star[aria-pressed="true"]').click();
+        await p.locator(".home-list").waitFor({ state: "detached" });
       }
       console.log(
         width,
