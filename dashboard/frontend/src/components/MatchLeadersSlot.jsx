@@ -9,6 +9,7 @@ import useMatchPlayerStats from "../hooks/useMatchPlayerStats.js";
 import { useMatchGrades } from "../services/match-grades.js";
 import { useResourceState } from "../services/resources.js";
 import {
+  PLACE_HOLD_MS,
   anyPending,
   expectsLeaders,
   gradesKey,
@@ -25,7 +26,7 @@ export default function MatchLeadersSlot({ match }) {
   const players = useMatchPlayerStats(match);
   useMatchGrades(match.id);
   const grades = useResourceState(gradesKey(match.id));
-  const open = useHoldWindow(match.id);
+  const open = useHoldWindow(match.id, PLACE_HOLD_MS);
   if (!(expectsLeaders(match) && open && anyPending(players, grades)))
     return <MatchLeaders match={match} />;
   return (

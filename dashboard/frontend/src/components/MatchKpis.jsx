@@ -14,7 +14,7 @@ import {
 } from "../services/match-tabs.js";
 import { explain } from "../services/glossary.js";
 import { number } from "../services/format.js";
-import { useHoldWindow } from "../services/match-reserve.js";
+import { PLACE_HOLD_MS, useHoldWindow } from "../services/match-reserve.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useGlossary } from "../i18n/glossary-client.js";
 import { pluralKey } from "../i18n/engine.js";
@@ -255,7 +255,7 @@ export default function MatchKpis({ match }) {
   const disciplineLabel = td("match.discipline");
   // The fifth tile's place, held while the events load: arriving after the four others it moved them
   // all (layout shift, services/match-reserve.js).
-  const holdOpen = useHoldWindow(match.id);
+  const holdOpen = useHoldWindow(match.id, PLACE_HOLD_MS);
   const disciplineHeld = !discipline && events.loading === true && holdOpen;
   return (
     <div
