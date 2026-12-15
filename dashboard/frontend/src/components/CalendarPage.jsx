@@ -999,10 +999,18 @@ export default function CalendarPage({ saved = false }) {
 
   const strip = useRef(null);
   useEffect(() => {
-    const active = strip.current?.querySelector('[aria-current="date"]');
+    const days = strip.current;
+    const active = days?.querySelector('[aria-current="date"]');
     if (!active) return;
-    strip.current.scrollLeft =
-      active.offsetLeft - (strip.current.clientWidth - active.clientWidth) / 2;
+    // Keep the selected day in view when the number of visible dates changes.
+    const center = () => {
+      days.scrollLeft =
+        active.offsetLeft - (days.clientWidth - active.clientWidth) / 2;
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [day, saved]);
   const dateLabel = (d, options) =>
     formatLocalizedDate(d, locale, { ...options, timeZone: "UTC" });
@@ -1126,22 +1134,6 @@ export default function CalendarPage({ saved = false }) {
         <h1 className="page-title" data-phone-title={t("nav.matches")}>
           {t("nav.calendar")}
         </h1>
-        <span className="calendar-month" title={weekTitle(week, lang)}>
-          {dateLabel(day || week.start, { month: "long", year: "numeric" })}
-        </span>
-        {currentWeek === false && (
-          <Link
-            prefetch={false}
-            className="calendar-pill calendar-today"
-            href={dayHref(today)}
-            scroll={false}
-            aria-label={todayLabel}
-            title={todayLabel}
-          >
-            <Icon name="reset" />
-            <span>{todayLabel}</span>
-          </Link>
-        )}
         <div
           className="calendar-strip"
           role="group"
@@ -1209,6 +1201,19 @@ export default function CalendarPage({ saved = false }) {
             <Icon name="right" />
           </Link>
         </div>
+        {currentWeek === false && (
+          <Link
+            prefetch={false}
+            className="calendar-pill calendar-today"
+            href={dayHref(today)}
+            scroll={false}
+            aria-label={todayLabel}
+            title={todayLabel}
+          >
+            <Icon name="reset" />
+            <span>{todayLabel}</span>
+          </Link>
+        )}
       </header>
       <div className="calendar-board">
         <div className="calendar-day-head">

@@ -74,6 +74,37 @@ try {
       });
       log.screens.push(file);
     };
+    // The title and optional Today shortcut must not shift the week off centre.
+    const checkDateStrip = async () => {
+      const header = p.locator(".calendar-head");
+      assert.equal(await header.locator(".calendar-month").count(), 0);
+      const position = await header.evaluate((head) => {
+        const rect = (selector) =>
+          head.querySelector(selector)?.getBoundingClientRect();
+        const strip = rect(".calendar-strip");
+        const bounds = head.getBoundingClientRect();
+        const days = rect(".calendar-days");
+        const selected = rect('.calendar-day[aria-current="date"]');
+        const clear = (box) =>
+          !box ||
+          box.right <= strip.left ||
+          box.left >= strip.right ||
+          box.bottom <= strip.top ||
+          box.top >= strip.bottom;
+        return {
+          offset: Math.abs(
+            (strip.left + strip.right - bounds.left - bounds.right) / 2,
+          ),
+          clear: clear(rect("h1")) && clear(rect(".calendar-today")),
+          visible:
+            selected.left >= days.left - 1 && selected.right <= days.right + 1,
+        };
+      });
+      assert(
+        position.offset < 1 && position.clear && position.visible,
+        `Week strip @ ${width}px: ${JSON.stringify(position)}`,
+      );
+    };
     const ensureCentre = async () => {
       await centre.locator(".calendar-metrics").waitFor();
       const id = await selected.getAttribute("data-fixture-id");
@@ -119,6 +150,7 @@ try {
       .waitFor();
     await snap("schedule", true);
     await snap("top");
+    await checkDateStrip();
     // A forecast belongs under its two neutral club names, with the draw in between.
     // Guard both the wide list and the narrower one beside an open match centre.
     const checkForecast = async (container) => {
@@ -288,6 +320,7 @@ try {
     assert.equal(await centre.locator(".calendar-model").count(), 0);
     await centre.locator(".calendar-final-xg").waitFor();
     await snap("results");
+    await checkDateStrip();
     await closeButton.click();
     await closed();
     await p.locator(".calendar-saved").click();
