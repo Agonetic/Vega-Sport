@@ -249,6 +249,7 @@ REFS = {
 # match_id or competition_season_id; no column of core.matches or agg.power_runs.
 # 239 (Ops PR 2) grants vega_ml_writer SELECT(issue_id, mirrored_at) on ml_shadow.forecast_receipt_mirrors only
 # (privilege-only; no table, no column of core.matches or agg.power_runs).
+# 241 adds private Opta player history and links issues to existing observations, no match dependencies.
 # A later migration needs its own review here.
 REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_seasons.sql", "164_league_history_reads.sql",
                     "165_league_history_spellings.sql", "166_match_strengths_extra_time.sql", "167_player_level.sql",
@@ -289,7 +290,7 @@ REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_season
                     "233_ml_shadow_observations.sql", "234_ml_shadow_forecast_ledger.sql",
                     "235_ml_shadow_lem_v51.sql", "236_ml_shadow_tacticrl_v31.sql",
                     "237_ml_shadow_scouting_and_score_v12.sql", "238_ml_shadow_receipt_recovery.sql",
-                    "239_ml_shadow_mirror_timing.sql")
+                    "239_ml_shadow_mirror_timing.sql", "241_ml_shadow_admission.sql")
 
 
 class Refusal(RuntimeError):

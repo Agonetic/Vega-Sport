@@ -425,6 +425,37 @@ class MlForecastLedgerSchemaPgTest(ReleaseFixture):
                 with self.assertRaisesRegex(psycopg.errors.CheckViolation, "MatchNet XI identity"):
                     self.run_as(*signed)
 
+    def test_first_mirror_after_opta_history_changed(self):
+        # No rejection was persisted before the outage. Subsequent deletion,
+        # reactivation or reassignment must not erase a gap at publication.
+        # Conversely a retirement after publication preserves the original.
+        mid = next(MATCH_IDS)
+        opp = self.opportunity(mid=mid)
+        self.lineup(mid, 100)
+        self.lineup(mid, 200)
+        data = self.confirmed(opp)
+        where = " WHERE entity_type='player' AND provider='opta' AND entity_id=100"
+        for case in ("delete", "reactivate", "reassign", "late"):
+            with self.subTest(case=case), self.db.transaction(force_rollback=True):
+                if case == "late":
+                    signed = self.admission(data, True)
+                if case == "delete":
+                    self.x("DELETE FROM core.provider_ids" + where)
+                else:
+                    self.x("UPDATE core.provider_ids SET is_current=false, updated_at=clock_timestamp()" + where)
+                if case != "late":
+                    signed = self.admission(data, True)
+                if case in ("reactivate", "reassign"):
+                    self.x("UPDATE core.provider_ids SET is_current=true, updated_at=clock_timestamp(), entity_id=%s"
+                           + where, (100 if case == "reactivate" else 212,))
+                if case == "late":
+                    self.assertEqual(self.run_as(*signed)[0], data["issue_id"])
+                else:
+                    with self.assertRaisesRegex(psycopg.errors.CheckViolation, "MatchNet XI identity"):
+                        self.run_as(*signed)
+                    self.assertFalse(self.x("SELECT FROM ml_shadow.forecast_issues WHERE opportunity_id=%s",
+                                            (opp,)).fetchall())
+
     def test_opta_evidence_immutable_bijective_and_indexed(self):
         query = """SELECT canonical_id,provider_key,valid_from,xmin::text FROM ml_shadow.opta_identity_mappings
                    WHERE identity_map_sha256=%s AND entity_type='player' AND canonical_id=ANY(%s::integer[])
