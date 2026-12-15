@@ -116,6 +116,21 @@ try {
     await p.waitForTimeout(360);
     await snap("schedule", true);
     await snap("top");
+    // A team's name always matches its probability, including the collapsed list.
+    const color = (element) =>
+      element.evaluate((el) => getComputedStyle(el).color);
+    const checkNames = async (container) => {
+      for (const side of ["home", "away"]) {
+        const name = container.locator(
+          `.calendar-team-name[data-club-side="${side}"]`,
+        );
+        assert.equal(
+          await color(name),
+          await color(container.locator(`[data-share="${side}"]`)),
+        );
+      }
+    };
+    await checkNames(rows.first());
     const initial = await openFirst();
     const pct = await selected.locator("[data-share]").allTextContents();
     assert.equal(pct.length, 3);
@@ -138,6 +153,34 @@ try {
       const hero = await centre.locator(".calendar-banner").boundingBox();
       assert(cross.y + cross.height <= hero.y);
     }
+    await checkNames(selected);
+    await checkNames(centre.locator(".calendar-banner"));
+    // Home and away must stay on the same side in the banner and every comparison row.
+    const orientation = await centre.evaluate((el) => {
+      const left = (n) => n.getBoundingClientRect().left;
+      const middle = el
+        .querySelector(".calendar-score")
+        .getBoundingClientRect();
+      const x = middle.left + middle.width / 2;
+      return [...el.querySelectorAll(".calendar-comparison tr")].every(
+        (row) => {
+          const [home, metric, away] = row.children;
+          return (
+            home.dataset.clubSide === "home" &&
+            away.dataset.clubSide === "away" &&
+            left(home) < left(metric) &&
+            left(metric) < x &&
+            left(away) > x
+          );
+        },
+      );
+    });
+    assert(orientation);
+    assert.equal(
+      await centre.locator(".calendar-comparison [data-metric=points]").count(),
+      1,
+    );
+    assert.equal(await centre.locator(".calendar-model dt").count(), 3);
     await snap("centre");
     const last = centre.locator(".calendar-recent button").last();
     await last.click();
@@ -145,6 +188,13 @@ try {
     const previous = centre.locator(".calendar-history");
     await previous.waitFor();
     assert((await previous.innerText()).includes("–"));
+    assert(
+      await previous.evaluate((detail) =>
+        detail
+          .closest("tr")
+          ?.previousElementSibling?.matches("[data-metric=form]"),
+      ),
+    );
     await snap("form");
     await last.click();
     await previous.waitFor({ state: "hidden" });
@@ -242,7 +292,12 @@ try {
       cup.searchParams.set("league", process.env.CUP_LEAGUE);
       await p.goto(cup.href, { waitUntil: "domcontentloaded" });
       await openFirst();
-      assert.equal(await centre.locator(".calendar-form thead th").count(), 3);
+      assert.equal(
+        await centre
+          .locator(".calendar-comparison [data-metric=points]")
+          .count(),
+        0,
+      );
     }
     // On a fixture-free day check the landing page and the explicit empty day separately.
     if (process.env.EMPTY_DAY && process.env.NEXT_DAY) {

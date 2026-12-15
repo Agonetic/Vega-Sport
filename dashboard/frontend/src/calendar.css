@@ -354,10 +354,12 @@
   min-width: 2em;
 }
 .calendar-scoreline [data-side="home"],
+.calendar [data-club-side="home"]:not(td),
 .calendar [data-share="home"] {
   color: var(--cal-blue);
 }
 .calendar-scoreline [data-side="away"],
+.calendar [data-club-side="away"]:not(td),
 .calendar [data-share="away"] {
   color: var(--cal-gold);
 }

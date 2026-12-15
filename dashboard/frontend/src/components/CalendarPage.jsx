@@ -443,7 +443,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
     scores,
     shares,
   } = view;
-  const team = (info) => (
+  const team = (info, side) => (
     <span className="calendar-team" title={info.name}>
       <Media
         defer={deferImages}
@@ -451,7 +451,7 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
         url={info.image_url || info.imageUrl}
         className="crest calendar-crest"
       />
-      <span className="calendar-team-name">
+      <span className="calendar-team-name" data-club-side={side}>
         {clubLabel(info.name) || t("calendar.teamTbd")}
       </span>
     </span>
@@ -495,11 +495,11 @@ function Row({ view, selected, onSelect, deferImages, favourite, fantasy }) {
         )}
       </span>
       <span className="calendar-pair">
-        {team(home)}
+        {team(home, "home")}
         <span aria-hidden="true" className="calendar-vs">
           –
         </span>
-        {team(away)}
+        {team(away, "away")}
       </span>
       <span className="calendar-outcome">
         {rowState === "live" ? (

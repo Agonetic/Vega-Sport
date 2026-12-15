@@ -30,13 +30,13 @@ import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
 import { Media, Modal } from "./UI.jsx";
 
-function Badge({ team, backdrop = false }) {
+function Badge({ team }) {
   return (
     <Media
       name={team.name}
       url={team.image_url || team.imageUrl}
-      initials={!backdrop}
-      className={backdrop ? "calendar-watermark" : "crest calendar-crest"}
+      className="crest calendar-crest"
+      priority
     />
   );
 }
@@ -84,74 +84,97 @@ function Model({ fixture, forecast }) {
     ? model.grid[model.score[0]][model.score[1]]
     : null;
   return (
-    <div className="calendar-model">
-      <div>
-        {t("calendar.expectedGoals")}
-        <strong>
-          {formatNumberCached(model.homeGoals, locale, 2)} –{" "}
-          {formatNumberCached(model.awayGoals, locale, 2)}
-        </strong>
-      </div>
-      <div>
-        {t("calendar.likelyScore")}
-        <strong>
-          {model.score.join(" – ")}{" "}
-          {Number.isFinite(exact) && <small>{share(exact)}</small>}
-        </strong>
-      </div>
-      <div>
-        {t("calendar.bothScore")}
-        <strong>{share(grid.both)}</strong>
-      </div>
-    </div>
+    <section className="calendar-model">
+      <h3>{t("competitions.projectionTab")}</h3>
+      <dl>
+        <div>
+          <dt>{t("calendar.likelyScore")}</dt>
+          <dd>
+            <strong>{model.score.join(" – ")}</strong>
+            {Number.isFinite(exact) && <small>({share(exact)})</small>}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("calendar.expectedGoals")}</dt>
+          <dd>
+            <strong>
+              <span data-club-side="home">
+                {formatNumberCached(model.homeGoals, locale, 2)}
+              </span>
+              {" – "}
+              <span data-club-side="away">
+                {formatNumberCached(model.awayGoals, locale, 2)}
+              </span>
+            </strong>
+          </dd>
+        </div>
+        <div>
+          <dt>{t("calendar.bothScore")}</dt>
+          <dd>
+            <strong>{share(grid.both)}</strong>
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 
-function Chances({ shares, forecast }) {
+function Chances({ view }) {
   const { t } = useI18n();
-  const labels = {
-    home: t("filters.venue.home"),
-    draw: t("filters.result.draw"),
-    away: t("filters.venue.away"),
-  };
+  const { home, away, shares, forecast } = view;
   return (
     <div className="calendar-chances">
-      {Object.entries(labels).map(([side, label]) => (
-        <div key={side}>
-          {label}
-          <strong data-share={side}>{shares[side]}</strong>
-        </div>
-      ))}
+      <div className="calendar-lineup">
+        <strong
+          data-share="home"
+          aria-label={`${home.name || t("filters.venue.home")} ${shares.home}`}
+        >
+          {shares.home}
+        </strong>
+        <span>
+          {t("filters.result.draw")}{" "}
+          <strong data-share="draw">{shares.draw}</strong>
+        </span>
+        <strong
+          data-share="away"
+          aria-label={`${away.name || t("filters.venue.away")} ${shares.away}`}
+        >
+          {shares.away}
+        </strong>
+      </div>
       <ForecastTrack forecast={forecast} />
     </div>
   );
 }
 
-function Metrics({ rows }) {
-  const { t, locale } = useI18n();
-  const value = (n) => (n === null ? "—" : formatNumberCached(n, locale, 2));
-  return (
-    <div className="calendar-metrics">
-      {["goals", "xg", "xga"].map((key) => {
-        const [left, right] = rows.map((team) => team[key]);
-        if (left === null && right === null) return null;
-        const max = Math.max(left || 0, right || 0, 0.01);
-        const bar = (n) => (
+function ComparisonRow({ metric, label, values, bars = false }) {
+  const { locale } = useI18n();
+  if (values.every((v) => v == null)) return null;
+  const max = bars ? Math.max(...values.map((n) => n ?? 0), 0.01) : null;
+  const cell = (i, side) => (
+    <td data-club-side={side}>
+      {bars ? (
+        <div className="calendar-measure">
+          <span>
+            {values[i] == null ? "—" : formatNumberCached(values[i], locale, 2)}
+          </span>
           <i aria-hidden="true">
-            <b style={{ width: `${(100 * n) / max}%` }} />
+            {values[i] != null && (
+              <b style={{ width: `${(100 * values[i]) / max}%` }} />
+            )}
           </i>
-        );
-        return (
-          <div key={key}>
-            <span>{value(left)}</span>
-            {bar(left)}
-            <span>{t(`calendar.${key}Rate`)}</span>
-            {bar(right)}
-            <span>{value(right)}</span>
-          </div>
-        );
-      })}
-    </div>
+        </div>
+      ) : (
+        values[i]
+      )}
+    </td>
+  );
+  return (
+    <tr data-metric={metric}>
+      {cell(0, "home")}
+      <th scope="row">{label}</th>
+      {cell(1, "away")}
+    </tr>
   );
 }
 
@@ -225,28 +248,22 @@ function Form({ fixture, competition, today, day, teams, finished }) {
     <section className="calendar-form">
       {match?.status === "finished" && xg.every(Number.isFinite) && (
         <div className="calendar-final-xg">
-          <div>
-            <strong>{formatNumberCached(xg[0], locale, 2)}</strong>
-            <span>{t("home.teamXg")}</span>
-            <strong>{formatNumberCached(xg[1], locale, 2)}</strong>
-          </div>
-          {xg[0] + xg[1] > 0 && (
-            <span className="calendar-track" aria-hidden="true">
-              <i style={{ flex: xg[0] }} />
-              <i style={{ flex: xg[1] }} />
-            </span>
-          )}
+          <strong data-club-side="home">
+            {formatNumberCached(xg[0], locale, 2)}
+          </strong>
+          <span>{t("home.teamXg")}</span>
+          <strong data-club-side="away">
+            {formatNumberCached(xg[1], locale, 2)}
+          </strong>
         </div>
       )}
       <header>
-        <h3 className="calendar-cap">
-          {cup ? t("common.form") : t("calendar.leagueForm")}
-        </h3>
-        <span>
+        <h3>{cup ? t("common.form") : t("calendar.leagueForm")}</h3>
+        <time dateTime={through}>
           {t("calendar.through", {
             date: formatLocalizedDate(through, locale),
           })}
-        </span>
+        </time>
       </header>
       {history.error ? (
         <p role="alert">
@@ -264,62 +281,79 @@ function Form({ fixture, competition, today, day, teams, finished }) {
       ) : !rows.some((row) => row.played) ? (
         <p>{t("calendar.noHistory")}</p>
       ) : (
-        <>
-          <table>
-            <thead>
+        <table className="calendar-comparison calendar-metrics">
+          <thead>
+            <tr>
+              <th scope="col" data-club-side="home" title={teams[0].name}>
+                {clubLabel(teams[0].name) || t("calendar.teamTbd")}
+              </th>
+              <th aria-label={t("common.form")} />
+              <th scope="col" data-club-side="away" title={teams[1].name}>
+                {clubLabel(teams[1].name) || t("calendar.teamTbd")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <ComparisonRow
+              metric="form"
+              label={t("common.form")}
+              values={rows.map((row, i) =>
+                row.played ? (
+                  <Recent
+                    key={i}
+                    row={row}
+                    team={i}
+                    byId={byId}
+                    selected={picked}
+                    onPick={setPicked}
+                  />
+                ) : (
+                  "—"
+                ),
+              )}
+            />
+            {previous && (
               <tr>
-                <th>{t("home.club")}</th>
-                <th title={t("home.matchesPlayed")}>
-                  {t("competitions.colPlayed")}
-                </th>
-                {!cup && <th>{t("home.points")}</th>}
-                <th>{t("common.form")}</th>
+                <td colSpan={3}>
+                  <div className="calendar-history" role="status">
+                    <time>
+                      {formatLocalizedDate(
+                        previous.timeUtc || previous.date,
+                        locale,
+                      )}
+                    </time>
+                    <span>{clubLabel(previous.home.name)}</span>
+                    <strong>
+                      {previous.home.score} – {previous.away.score}
+                    </strong>
+                    <span>{clubLabel(previous.away.name)}</span>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                <tr key={i}>
-                  <th scope="row">
-                    <span className="calendar-team" title={teams[i].name}>
-                      <Badge team={teams[i]} />
-                      <span className="calendar-team-name">
-                        {clubLabel(teams[i].name) || t("calendar.teamTbd")}
-                      </span>
-                    </span>
-                  </th>
-                  <td>{row.played}</td>
-                  {!cup && <td>{row.points}</td>}
-                  <td>
-                    {row.played ? (
-                      <Recent
-                        row={row}
-                        team={i}
-                        byId={byId}
-                        selected={picked}
-                        onPick={setPicked}
-                      />
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {previous && (
-            <div className="calendar-history" role="status">
-              <time>
-                {formatLocalizedDate(previous.timeUtc || previous.date, locale)}
-              </time>
-              <span>{clubLabel(previous.home.name)}</span>
-              <strong>
-                {previous.home.score} – {previous.away.score}
-              </strong>
-              <span>{clubLabel(previous.away.name)}</span>
-            </div>
-          )}
-          <Metrics rows={rows} />
-        </>
+            )}
+            <ComparisonRow
+              metric="played"
+              label={t("home.matchesPlayed")}
+              values={rows.map((row) => row.played)}
+            />
+            {!cup && (
+              <ComparisonRow
+                metric="points"
+                label={t("home.points")}
+                values={rows.map((row) => row.points)}
+              />
+            )}
+            {["goals", "xg", "xga"].map((key) => (
+              <ComparisonRow
+                key={key}
+                metric={key}
+                label={t(`calendar.${key}Rate`)}
+                values={rows.map((row) => row[key])}
+                bars
+              />
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );
@@ -374,42 +408,43 @@ export default function CalendarCentre({
   }, [narrow, onClose]);
   const teams = [home, away];
   const round = fixture.round_name;
-  const team = (info) => (
+  const team = (info, side) => (
     <div className="calendar-side" title={info.name}>
-      <Badge team={info} backdrop />
-      <span>{clubLabel(info.name) || t("calendar.teamTbd")}</span>
       <Badge team={info} />
+      <span className="calendar-team-name" data-club-side={side}>
+        {clubLabel(info.name) || t("calendar.teamTbd")}
+      </span>
     </div>
   );
-  const heading = (
-    <>
-      <h2 className="calendar-cap">{t("calendar.matchCentre")}</h2>
-      <span>
-        {/^\d+$/.test(round)
-          ? t("common.matchdayShort", { day: round })
-          : round || fixture.season}
-      </span>
-    </>
-  );
+  const heading = <h2 className="calendar-cap">{t("calendar.matchCentre")}</h2>;
   const content = (
     <>
       <div className="calendar-banner" aria-live="polite" aria-atomic="true">
-        <b>{competition.name}</b>
-        <div className="calendar-versus">
-          {team(home)}
+        <div className="calendar-context">
+          <span>{competition.name}</span>
+          {round && (
+            <span>
+              {/^\d+$/.test(round)
+                ? t("common.matchdayShort", { day: round })
+                : round}
+            </span>
+          )}
+          <time dateTime={day}>
+            {formatShortDate(day, locale, "UTC")}
+            {scores ? ` · ${hour} ${zone}` : ""}
+          </time>
+        </div>
+        <div className="calendar-lineup">
+          {team(home, "home")}
           <div className="calendar-score" data-state={rowState}>
             <strong>{scores ? scores.join(" – ") : hour}</strong>
             <span>{status || zone}</span>
+            {penText && <small>{penText}</small>}
           </div>
-          {team(away)}
+          {team(away, "away")}
         </div>
-        <span>
-          {formatShortDate(day, locale, "UTC")}
-          {scores ? ` · ${hour} ${zone}` : ""}
-          {penText && ` · ${penText}`}
-        </span>
+        {shares && <Chances view={view} />}
       </div>
-      {shares && <Chances shares={shares} forecast={forecast} />}
       {rowState === "upcoming" && shares && (
         <Model fixture={fixture} forecast={forecast} />
       )}
@@ -486,7 +521,6 @@ const styles = /* css */ `
   display:flex; align-items:center; gap:9px; min-height:44px;
   color:var(--muted); font-size:11.5px;
 }
-.calendar-centre header > span{margin-left:auto}
 .calendar-centre {max-height:calc(100dvh - 82px);overflow:auto;scrollbar-width:thin}
 .calendar-centre>header{position:sticky;top:0;z-index:1;background:var(--bg)}
 .calendar-centre .calendar-close {width:29px;height:29px}
@@ -496,106 +530,121 @@ const styles = /* css */ `
 .calendar-sheet .modal-close {position:static;display:grid;place-items:center;flex:none;width:32px;height:32px;color:var(--ink-strong);background:var(--pill-quiet);border:0;border-radius:50%;cursor:pointer}
 .calendar-sheet .modal-body{padding:0 14px}
 .calendar-sheet .modal-footer{position:sticky;bottom:0;padding:6px 14px calc(13px + env(safe-area-inset-bottom));background:var(--bg);border:none}
-.calendar-centre .calendar-model {display:flex;justify-content:space-between;align-items:start;gap:8px; padding:7px 0 13px;border-bottom:1px solid var(--border);font-size:11px;line-height:1.35;color:var(--muted)}
-.calendar-model>div:last-child {text-align:right}
-.calendar-model strong {display:block;white-space:nowrap;margin-top:4px;font-size:13px;font-weight:550;color:var(--ink-strong)}
-.calendar-model small {font-size:11px;font-weight:450;color:var(--muted);margin-left:3px}
-.calendar-final-xg {padding:8px 0 14px;border-bottom:1px solid var(--border)}
-.calendar-final-xg>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;color:var(--muted)}
-.calendar-final-xg strong{font-size:19px;color:var(--cal-blue)}
-.calendar-final-xg strong:last-child{color:var(--cal-gold)}
-.calendar-history {display:flex;gap:8px;align-items:center;justify-content:center; padding:9px 7px; margin:4px 0; background:var(--pill-track);font-size:12px;line-height:1.3}
-.calendar-history time{font-size:11px;color:var(--muted);margin-right:auto;white-space:nowrap}
+/* Keep the same home/away axis from the score to the last comparison. */
+.calendar-centre .calendar-banner {
+  display:grid; gap:13px;
+  padding:15px 16px 16px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:linear-gradient(105deg,light-dark(#eaf2fc,#182433),light-dark(#f0f3f7,#171a1f) 50%,light-dark(#fff2de,#29231b));
+  text-align:center;
+}
+.calendar-context {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:3px 0; color:var(--muted); font-size:11.5px;line-height:1.35;
+}
+.calendar-context span:first-child {color:var(--ink-strong);font-weight:550}
+.calendar-context>*+*::before {content:"·"; margin:0 7px; color:var(--muted)}
+.calendar-lineup {
+  display:grid;align-items:center;grid-template-columns: minmax(0,1fr) 25% minmax(0,1fr);
+}
+.calendar-side,.calendar-score {display:grid; justify-items:center; align-content:center;gap:8px; min-width:0}
+.calendar-side .calendar-crest {width:34px;height:34px}
+.calendar-centre .calendar-side .calendar-team-name {
+  font-size:15px; line-height:1.18; letter-spacing:-.02em; font-weight:580;
+  max-width:100%; overflow-wrap:anywhere; white-space:normal;
+}
+.calendar-score {font-size:11.5px; color:var(--muted);gap:4px;line-height:1.2}
+.calendar-score strong {font-size:25px;letter-spacing:-.04em;font-weight:600; color:var(--ink-strong)}
+.calendar-score[data-state=live] span{color:var(--cal-live)}
+.calendar-chances {display:grid;gap:10px}
+.calendar-chances strong,.calendar-final-xg strong {font-size:17px;font-weight:570;letter-spacing:-.025em}
+.calendar-chances .calendar-lineup>span {
+  display:flex;justify-content:center; gap:4px 5px; align-items:baseline; flex-wrap:wrap;
+  color:var(--muted);font-size:12px;
+}
+.calendar-chances [data-share=draw]{color:light-dark(#526174,#c1c8d2);font-size:15px}
+.calendar-final-xg {
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center; padding:13px 10px;
+  color:var(--muted);border-bottom:1px solid var(--border);
+}
+.calendar-final-xg strong:last-child {text-align:right}
+.calendar-model {padding:15px 0 11px;border-bottom:1px solid var(--border)}
+.calendar-centre h3 {margin:0; color:var(--ink-strong);font-weight:590;font-size:14px;letter-spacing:-.018em;line-height:1.25}
+.calendar-model dl {margin:7px 0 0;display:grid;gap:0}
+.calendar-model dl>div {display:flex;align-items:center;justify-content:space-between;gap:10px; min-height:26px;font-size:12px}
+.calendar-model dt {color:var(--muted)}
+.calendar-model dd {margin:0;white-space:nowrap;display:flex;align-items:baseline;gap:6px}
+.calendar-model dd strong {font-weight:550;font-size:13px}
+.calendar-model dd small {font-size:11.5px;color:var(--muted)}
+.calendar-form header {justify-content:space-between;min-height:44px}
+.calendar-form time{font-weight:450;white-space:nowrap;font-size:11.5px;color:var(--muted)}
+.calendar-form .skeleton-line{display:block;width:100%;height:174px}
+.calendar-form p{margin:8px 0;color:var(--muted);font-size:12px}
+.calendar-comparison{
+  width:100%;table-layout:fixed;border-collapse:collapse;line-height:1.24;font-size:12px;
+}
+.calendar-comparison :is(th,td) {
+  padding:3px 8px; height:26px;
+  text-align:center; font-weight:510; color:var(--ink-strong); font-variant-numeric:tabular-nums;
+}
+.calendar-comparison tr>*:first-child:not([colspan]) {width:35%;text-align:left}
+.calendar-comparison tr>*:last-child:not([colspan]) {width:35%;text-align:right}
+.calendar-comparison thead th {
+  font-size:12px;height:30px;font-weight:570;background:var(--pill-track);
+  border-block:1px solid var(--border);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;
+}
+.calendar-comparison tbody th {font-size:11.5px;color:var(--muted);padding-inline:1px;font-weight:450}
+.calendar-comparison td[colspan] {padding:0 0 4px}
+.calendar-comparison tr[data-metric=form] td{height:36px}
+.calendar-comparison tr[data-metric=goals]>* {border-top:1px solid var(--border);padding-top:9px}
+.calendar-comparison tr:has(+tr[data-metric=goals])>*{padding-bottom:9px}
+.calendar-recent{display:flex;gap:4px}
+.calendar-comparison td:last-child .calendar-recent{justify-content:end}
+.calendar-recent button {
+  position:relative;display:grid; place-items:center;
+  padding:0;cursor:pointer;border:none; width:19px;aspect-ratio:1; border-radius:50%;
+  font-size:10px;font-weight:510; line-height:1;
+  background:light-dark(#dce2eb,#272d36); color:light-dark(#33465c,#ced3dc);
+}
+.calendar-recent button::before {content:"";position:absolute;inset:-6px -1px}
+.calendar-recent button:is([aria-pressed=true],:focus-visible,:hover) {outline:1px solid currentColor;outline-offset:1px}
+.calendar-recent button.calendar-form-W {background:light-dark(#d7efe5,#17352c);color:light-dark(#096146,#80dfb6)}
+.calendar-recent button.calendar-form-L {background:light-dark(#f8dede,#432626);color:light-dark(#932828,#f3a5a5)}
+.calendar-measure {display:flex;gap:9px;align-items:center}
+.calendar-measure span {min-width:2.7em}
+.calendar-measure i {flex:1;background:var(--border);border-radius:8px;height:3px}
+.calendar-measure b {display:block;border-radius:8px;height:100%;background:var(--cal-blue);margin-left:auto}
+.calendar-comparison td:last-child .calendar-measure {flex-direction:row-reverse}
+.calendar-comparison td:last-child .calendar-measure b{margin-left:0;background:var(--cal-gold)}
+.calendar-history {display:flex;gap:8px;align-items:center;justify-content:center; padding:8px; background:var(--pill-track);font-size:12px;line-height:1.3}
+.calendar-history time{margin-right:auto}
 .calendar-history strong{white-space:nowrap}
 .calendar-history span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.calendar-recent button{padding:0; font:inherit; border:0;cursor:pointer}
-.calendar-recent button:is([aria-pressed=true],:focus-visible,:hover) {outline:1px solid currentColor;outline-offset:1px}
-.calendar-banner {
-  position:relative; isolation:isolate; display:grid; justify-items:center; align-content:center; text-align:center;
-  gap:7px; min-height:132px; padding:14px; overflow:hidden; border-radius:12px;
-  background:linear-gradient(115deg,#20324b,#1a1b1f 48%,#332b20);
-  box-shadow:inset 0 0 0 1px #ffffff0f; font-size:11px; color:#c6cbd3;
+.calendar-centre .calendar-analysis {width:100%;min-height:36px;font-weight:600;margin-top:14px}
+@media(max-width:1090px){
+  .calendar-centre .calendar-banner {padding:12px 9px;gap:10px}
+  .calendar-centre .calendar-side .calendar-team-name {font-size:13px}
+  .calendar-side .calendar-crest {width:28px;height:28px}
+  .calendar-score strong {font-size:21px}
+  .calendar-context {font-size:11px}
+  .calendar-model {padding-block:12px 9px}
+  .calendar-comparison :is(th,td){padding-inline:4px}
+  .calendar-recent{gap:3px}
+  .calendar-measure {gap:4px}
 }
-.calendar-banner > b {letter-spacing:.1em; text-transform:uppercase; font-weight:600; font-size:10px}
-.calendar-versus {
-  display:grid; align-items:center; width:100%; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-  gap:14px; color:#f8f9fb; letter-spacing:-.03em;
-}
-.calendar-score {display:grid; gap:4px; min-width:62px; font-size:12px}
-.calendar-score strong {font-weight:600; font-size:24px; line-height:1.15; letter-spacing:-.04em}
-.calendar-score[data-state=live] span{color:#ff9797}
-.calendar-side {display:flex; align-items:center; gap:8px; justify-content:end; text-align:right; font-size:16px; font-weight:550; overflow-wrap:anywhere; line-height:1.16}
-.calendar-side:last-child {flex-direction:row-reverse;justify-content:flex-end; text-align:left}
-.calendar-side .calendar-crest {width:27px;height:27px}
-.calendar-banner .calendar-watermark {position:absolute; z-index:-1; left:-6%; width:42%; top:-23%;height:145%; opacity:.085; transform:rotate(-12deg)}
-.calendar-banner .calendar-watermark img{width:100%;height:100%;object-fit:contain;max-height:none;padding:0}
-.calendar-side:last-child .calendar-watermark {left:auto;right:-6%; transform:rotate(12deg)}
-.calendar-chances {
-  display:grid; grid-template-columns:repeat(3,1fr); gap:14px 0; padding:13px 0 8px;
-  border-top:1px solid var(--border); color:var(--muted); font-size:12px;
-}
-.calendar-chances > div+div {border-left:1px solid var(--border); padding-left:14px}
-.calendar-chances strong {display:block; font-size:22px; line-height:1.18; letter-spacing:-.04em; font-weight:560; margin-top:5px; color:var(--ink-strong)}
-.calendar-chances > span {grid-column:1/-1}
-.calendar-metrics i:first-of-type b {background:var(--cal-blue)}
-.calendar-metrics i:last-of-type b {background:var(--cal-gold)}
-.calendar-form {margin-top:7px}
-.calendar-form table {width:100%; table-layout:fixed; border-collapse:collapse; text-align:right; font-size:12px; color:var(--ink-strong)}
-.calendar-form th,.calendar-form td {height:39px; padding:0 6px; border-block:1px solid var(--border); text-align:right; font-weight:460}
-.calendar-form tr>*:first-child {text-align:left;width:44%}
-.calendar-form tr>*:last-child {width:34%}
-.calendar-form thead th {font-size:11px; color:var(--muted); background:var(--pill-track); height:30px}
-.calendar-form tbody tr:last-child>* {border-bottom:none}
-.calendar-form .calendar-recent {display:flex; gap:4px; justify-content:flex-end}
-.calendar-form .calendar-recent button {
-  display:grid;place-items:center; height:19px; width:19px; font-size:10.5px; font-style:normal;
-  border-radius:50%; background:light-dark(#dce2eb,#272d36); color:light-dark(#33465c,#ced3dc);
-}
-.calendar-form button.calendar-form-W {background:light-dark(#d7efe5,#17352c);color:light-dark(#096146,#80dfb6)}
-.calendar-form button.calendar-form-L {background:light-dark(#f8dede,#432626);color:light-dark(#932828,#f3a5a5)}
-.calendar-form .skeleton-line{display:block;width:100%;height:174px}
-.calendar-form p {margin:8px 0;color:var(--muted);font-size:12px}
-.calendar-metrics {display:grid; margin:9px 0 15px}
-.calendar-metrics>div {
-  display:grid; align-items:center; gap:9px; min-height:27px; font-size:12px;
-  grid-template-columns:3em 1fr 8em 1fr 3em;
-}
-.calendar-metrics span:nth-child(3){text-align:center; color:var(--pill-quiet-ink);font-weight:400}
-.calendar-metrics span:last-child{text-align:right}
-.calendar-metrics i,.calendar-metrics b {display:block; height:4px; border-radius:4px; background:var(--border)}
-.calendar-metrics i:first-of-type b {margin-left:auto}
-.calendar-centre .calendar-analysis {width:100%;min-height:36px;font-weight:600;margin-top:3px}
 @media(max-width:900px){
   .calendar-centre{position:static;grid-column:1;grid-row:auto;border:0}
-  .calendar-model{font-size:10px}
-  .calendar-model strong{font-size:12px}
-  .calendar-sheet .calendar-form .calendar-recent button {width:clamp(16px,5.1vw,22px);height:auto;aspect-ratio:1;flex:none}
-  .calendar-sheet .calendar-form tr>*:last-child {width:37%}
-  .calendar-sheet .calendar-form tr>*:first-child {width:39%}
-  .calendar-sheet .calendar-form tr>* {padding-inline:3px}
-  .calendar-sheet .calendar-form .calendar-recent{gap:2px}
-  .calendar-sheet .calendar-form .calendar-recent button::before{content:"";position:absolute;inset:-6px -1px}
-  .calendar-sheet .calendar-form .calendar-recent button{position:relative}
+  .calendar-centre .calendar-analysis {margin-top:0}
+  .calendar-sheet .modal-body{padding-bottom:6px}
 }
-@media(max-width:1090px){
-  .calendar-form .calendar-recent {gap:2px}
-  .calendar-form .calendar-recent button {width:16px;height:16px;font-size:10px}
-  .calendar-versus{gap:7px}
-  .calendar-banner{min-height:109px;gap:6px;padding:12px 8px;font-size:10.5px}
-  .calendar-banner>b{font-size:9px}
-  .calendar-side{font-size:12px;gap:5px}
-  .calendar-side .calendar-crest{width:20px;height:20px}
-  .calendar-score{min-width:52px}
-  .calendar-score strong{font-size:20px}
-  .calendar-chances strong{font-size:18px}
-  .calendar-form tr>*:first-child{width:41%}
-  .calendar-metrics>div{font-size:11px;gap:5px}
-  .calendar-metrics i,.calendar-metrics b{height:3px}
-}
-@media(max-width:360px){
-  .calendar-form th,.calendar-form td{padding:0 3px}
-  .calendar-form .calendar-recent button{font-size:9px}
-  .calendar-form tr>*:first-child{width:38%}
-  .calendar-form tr>*:last-child{width:36%}
+@media(max-width:380px){
+  .calendar-recent {gap:2px}
+  .calendar-recent button{font-size:9px}
+  .calendar-comparison tbody th {font-size:10.5px}
+  .calendar-score strong{font-size:19px}
+  .calendar-chances .calendar-lineup>span{font-size:11px}
+  .calendar-chances [data-share=draw]{font-size:13px}
+  .calendar-context{font-size:10.5px}
 }
 `;
