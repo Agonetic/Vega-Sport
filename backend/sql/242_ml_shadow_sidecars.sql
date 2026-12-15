@@ -305,13 +305,14 @@ CREATE TRIGGER check_m3_sources BEFORE INSERT ON ml_shadow.decision_reports
 -- Old profiles may contain raw Atomic values or unauthenticated signing
 -- claims. Preserve the rows and their validator for the owner only. Rebuild
 -- current profiles from the verified sources, never promote legacy claims.
-CREATE SCHEMA ml_shadow_legacy;
-REVOKE ALL ON SCHEMA ml_shadow_legacy FROM PUBLIC;
-ALTER TABLE ml_shadow.scouting_profiles SET SCHEMA ml_shadow_legacy;
-REVOKE ALL ON ml_shadow_legacy.scouting_profiles FROM PUBLIC, vega_read, vega_collect, vega_calc,
+ALTER TABLE ml_shadow.scouting_profiles RENAME TO scouting_profiles_legacy;
+ALTER TABLE ml_shadow.scouting_profiles_legacy RENAME CONSTRAINT scouting_profiles_pkey TO scouting_profiles_legacy_pkey;
+ALTER INDEX ml_shadow.scouting_profiles_role_idx RENAME TO scouting_profiles_legacy_role_idx;
+ALTER TABLE ml_shadow.scouting_profiles_legacy ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ml_shadow.scouting_profiles_legacy FROM PUBLIC, vega_read, vega_collect, vega_calc,
   vega_ml_writer, vega_ml_inference, vega_ml_evaluator, vega_ml_release_admin, vega_ml_observation_collector;
-ALTER FUNCTION ml_shadow.scouting_dimensions_valid(jsonb) SET SCHEMA ml_shadow_legacy;
-REVOKE ALL ON FUNCTION ml_shadow_legacy.scouting_dimensions_valid(jsonb) FROM PUBLIC, vega_ml_writer;
+ALTER FUNCTION ml_shadow.scouting_dimensions_valid(jsonb) RENAME TO scouting_dimensions_legacy;
+REVOKE ALL ON FUNCTION ml_shadow.scouting_dimensions_legacy(jsonb) FROM PUBLIC, vega_ml_writer;
 
 -- A signing projection must carry a single complete #510 observation.
 -- Non-signing profiles can still carry style and an unavailable fit badge.
