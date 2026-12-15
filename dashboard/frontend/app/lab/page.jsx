@@ -19,15 +19,17 @@ export default function Lab() {
     if (method === "POST") setStatus("opening");
     if (method === "DELETE") {
       setReport(null);
-      setStatus("checking");
+      setStatus("locking");
     }
     try {
       const res = await fetch(endpoint, {
         method,
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(42000),
-        ]),
+        // Let the cookie deletion finish even if the user leaves this page.
+        keepalive: method === "DELETE",
+        signal:
+          method === "DELETE"
+            ? AbortSignal.timeout(15000)
+            : AbortSignal.any([controller.signal, AbortSignal.timeout(42000)]),
         cache: "no-store",
         ...(method === "POST"
           ? {
@@ -37,11 +39,8 @@ export default function Lab() {
           : {}),
       });
       if (current.current !== controller) return;
-      if (
-        res.status === 401 ||
-        res.status === 403 ||
-        (method === "DELETE" && res.ok)
-      ) {
+      if (method === "DELETE" && res.status !== 204) throw Error();
+      if (res.status === 401 || res.status === 403 || method === "DELETE") {
         setReport(null);
         setStatus("locked");
         setError(method === "POST" ? "Access key rejected." : "");
@@ -56,12 +55,12 @@ export default function Lab() {
       setError("");
     } catch {
       if (current.current !== controller) return;
+      if (method === "DELETE") {
+        setStatus("lock-failed");
+        return;
+      }
       setStatus("locked");
-      setError(
-        method === "DELETE"
-          ? "Could not confirm sign-out. Close this browser session."
-          : "Could not refresh the trial. Retry shortly.",
-      );
+      setError("Could not refresh the trial. Retry shortly.");
     } finally {
       if (current.current === controller) current.current = null;
     }
@@ -89,6 +88,28 @@ export default function Lab() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [active]);
+  if (status === "locking")
+    return (
+      <main className="access" role="status">
+        Locking trial…
+      </main>
+    );
+  if (status === "lock-failed")
+    return (
+      <main className="access">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            load("DELETE");
+          }}
+        >
+          <p role="alert">
+            Could not lock this browser. Your session may still be active.
+          </p>
+          <button type="submit">Retry lock</button>
+        </form>
+      </main>
+    );
   if (report)
     return (
       <Suspense
