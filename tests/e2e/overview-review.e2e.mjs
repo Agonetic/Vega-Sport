@@ -80,9 +80,16 @@ try {
       // Let the browser paint every deferred panel in the long capture.
       // Keep all interactions and overflow checks at the original height.
       const viewport = p.viewportSize();
-      const stretch = full && dims[2] > viewport.height;
+      // Fit the content, leaving the footer outside the expanded viewport.
+      // Including it would add blank space via the workspace's minimum height.
+      const content = full && (await p.locator(".home-bento").boundingBox());
+      // Leave space for the fixed bottom navigation on touch screens.
+      const paintHeight = content
+        ? Math.ceil(content.y + content.height + (mobile ? 100 : 0))
+        : dims[2];
+      const stretch = full && paintHeight > viewport.height;
       if (stretch) {
-        await p.setViewportSize({ width, height: dims[2] });
+        await p.setViewportSize({ width, height: paintHeight });
         await p.evaluate(
           () =>
             new Promise((resolve) =>
@@ -134,7 +141,7 @@ try {
         ".home-finishing",
         ".home-season-scorers",
         ".home-week-list",
-        ".home-bdo, .home-bdo-teaser",
+        ".home-bdo, .home-award",
       ];
       const assertPanels = async () => {
         for (const selector of panels) {
@@ -159,6 +166,47 @@ try {
         );
       }
       await snap("overview");
+      // Guard the layout of the approved #01, including the initially visible phone plots.
+      for (const selector of [
+        ".home-following",
+        ".home-trace",
+        ".home-map",
+        ".home-potw-stats",
+        ".home-leaders-head",
+        ".home-race-table-head",
+        ".home-award img",
+      ]) {
+        const part = p.locator(selector).first();
+        await part.scrollIntoViewIfNeeded({ timeout: 2000 });
+        assert(await part.isVisible(), selector + " missing on first load");
+      }
+      const award = p.locator(".home-award");
+      assert(
+        await award
+          .locator("img")
+          .evaluate((img) => img.complete && img.naturalWidth > 0),
+      );
+      assert(
+        (await award.boundingBox()).y <
+          (await p.locator("#home-also").boundingBox()).y,
+      );
+      const cards = p.locator(".home-standouts > li");
+      if (width >= 1130 && (await cards.count()) >= 3) {
+        const y = await cards.evaluateAll((items) =>
+          items.slice(0, 3).map((item) => item.getBoundingClientRect().top),
+        );
+        assert(
+          Math.max(...y) - Math.min(...y) < 2,
+          "standouts should be in three columns",
+        );
+      }
+      const header = p.locator(".home-following");
+      await header.click();
+      const following = p.locator("dialog.home-following-panel[open]");
+      await following.waitFor();
+      await p.keyboard.press("Escape");
+      await following.waitFor({ state: "detached" });
+      assert(await header.evaluate((el) => document.activeElement === el));
       const recent = p.locator(".home-potw .home-potw-form li");
       if (await recent.count()) {
         assert.equal(
@@ -188,6 +236,22 @@ try {
             "weekly highlights stacked",
           );
       }
+      if (mobile) {
+        const pitch = await p.locator(".home-map").boundingBox();
+        const trace = await p.locator(".home-trace").boundingBox();
+        assert(
+          pitch.width > width * 0.84 && pitch.y >= trace.y + trace.height - 1,
+          "match plots must use the phone width",
+        );
+        assert(
+          (await p.locator(".home-race-plot").boundingBox()).width >
+            width * 0.84,
+        );
+        assert(
+          (await p.locator(".home-standouts li").first().boundingBox()).width >
+            width * 0.84,
+        );
+      }
       const fold = p.locator(".home-motw .phone-fold-toggle");
       if (
         (await fold.isVisible()) &&
@@ -199,7 +263,7 @@ try {
       assert(all > 1);
       const before = await current();
       assert(before);
-      if (mobile) await snap("detail");
+
       await next.click();
       await moveAway();
       const picked = await current();
@@ -299,7 +363,7 @@ try {
       await metrics.first().click();
       await assertPanels();
       assert.equal(await current(), pin);
-      if (!mobile) await snap("detail");
+      await snap("detail");
       if (!mobile) {
         const ticker = p.locator(".home-ticker");
         const left = await ticker.evaluate((x) => x.scrollLeft);
@@ -329,15 +393,19 @@ try {
               '.home-potw .research-bookmark[aria-pressed="' + state + '"]',
             )
             .waitFor();
+          if (state) {
+            await header.click();
+            await following.waitFor();
+            const savedName = await p
+              .locator(".home-potw-id strong")
+              .innerText();
+            await following
+              .getByRole("link", { name: savedName, exact: true })
+              .waitFor();
+            await p.keyboard.press("Escape");
+            await following.waitFor({ state: "detached" });
+          }
         }
-      }
-      const form = p.locator(".home-potw .phone-fold-toggle");
-      if (mobile && (await form.isVisible())) {
-        await form.click();
-        await p.locator(".home-potw-stats").waitFor();
-        await snap("player-week");
-        await form.click();
-        assert(!(await p.locator(".home-potw-stats").isVisible()));
       }
       console.log(
         width,
