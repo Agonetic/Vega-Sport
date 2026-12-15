@@ -1130,8 +1130,6 @@
   "match.network.pitch": "Feld",
   "match.network.expand": "Netz vergrößern",
   "match.network.axes": "Von ↓ an →",
-  "match.network.strongest": "Stärkste Verbindungen",
-  "match.network.share": "Anteil",
   "match.passNetworksTitle": "Passnetzwerke",
   "match.passSuccessPct": "{pct} % Passquote",
   "match.passes": "Pässe",

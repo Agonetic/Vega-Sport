@@ -1130,8 +1130,6 @@
   "match.network.pitch": "Pitch",
   "match.network.expand": "Expand network",
   "match.network.axes": "From ↓ to →",
-  "match.network.strongest": "Strongest links",
-  "match.network.share": "Share",
   "match.passNetworksTitle": "Pass networks",
   "match.passSuccessPct": "{pct}% accuracy",
   "match.passes": "Passes",

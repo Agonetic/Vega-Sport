@@ -1130,8 +1130,6 @@
   "match.network.pitch": "Veld",
   "match.network.expand": "Netwerk vergroten",
   "match.network.axes": "Van ↓ naar →",
-  "match.network.strongest": "Sterkste verbindingen",
-  "match.network.share": "Aandeel",
   "match.passNetworksTitle": "Passnetwerken",
   "match.passSuccessPct": "{pct}% nauwkeurig",
   "match.passes": "Passes",

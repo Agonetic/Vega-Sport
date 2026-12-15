@@ -321,8 +321,6 @@ const detailsFr = {
   "match.network.pitch": "Terrain",
   "match.network.expand": "Agrandir le réseau",
   "match.network.axes": "De ↓ vers →",
-  "match.network.strongest": "Liens les plus forts",
-  "match.network.share": "Part",
   "match.passNetworksTitle": "Réseaux de passes",
   "match.passNetworksHint": "Position moyenne de chaque joueur et passes échangées dans les deux sens, jusqu’au premier changement de chaque équipe. Chaque équipe attaque vers la droite.",
   "match.linksShownAria": "Liens affichés",

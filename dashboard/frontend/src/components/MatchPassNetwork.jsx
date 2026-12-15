@@ -573,47 +573,6 @@ function Pinned({ graph, pin, clear, onPlayer }) {
   );
 }
 
-function Strongest({ graph, pin, pick }) {
-  const { td } = useI18n();
-  const pairs = graph.pairs.filter((p) => hasPair(p, pin));
-  return (
-    <div className="pn-links">
-      <div>
-        <span>{td("match.network.strongest")}</span>
-        <span>→</span>
-        <span>←</span>
-        <span>{td("match.network.share")}</span>
-        <span>{td("match.passes")}</span>
-      </div>
-      {pairs.map((p) => {
-        const reversed = pin[0] === p.b;
-        const [a, b] = reversed ? [p.b, p.a] : [p.a, p.b];
-        const [ab, ba] = reversed ? [p.ba, p.ab] : [p.ab, p.ba];
-        const from = nameOf(graph, a),
-          to = nameOf(graph, b);
-        return (
-          <button
-            type="button"
-            key={p.key}
-            data-pair={p.key}
-            aria-label={td("match.networkEdgeAria", { a: from, b: to, ab, ba })}
-            aria-pressed={pin.length === 2}
-            onClick={() => pick([a, b])}
-          >
-            <span>
-              {from} ↔ {to}
-            </span>
-            <span data-flow="out">{ab}</span>
-            <span>{ba}</span>
-            <span>{number((100 * p.passes) / graph.total, 1)} %</span>
-            <b>{p.passes}</b>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function Network({ network, side, links, onPlayer }) {
   const { td } = useI18n();
   const graph = useMemo(() => passGraph(network), [network]);
@@ -694,31 +653,6 @@ function Network({ network, side, links, onPlayer }) {
           <Pitch {...shared} network={network} links={links} large={large} />
         )}
         {pin.length > 0 && <Pinned {...shared} onPlayer={open} />}
-        {!matrix && (
-          <div className="pn-roster">
-            {graph.placed.map(({ player: p }) => (
-              <button
-                type="button"
-                key={p.id}
-                data-roster={p.id}
-                aria-pressed={pin.includes(p.id)}
-                onClick={() => pick([p.id])}
-              >
-                <b>{p.shirt_number}</b> {nameOf(graph, p.id)}
-              </button>
-            ))}
-          </div>
-        )}
-        <Strongest {...shared} />
-        {graph.missing.length > 0 && (
-          <p className={s.muted}>
-            {td("match.unplacedPlayers", {
-              names: graph.missing
-                .map((n) => lastName(n.player.name))
-                .join(", "),
-            })}
-          </p>
-        )}
       </section>
     );
   }

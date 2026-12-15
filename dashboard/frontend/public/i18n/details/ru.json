@@ -1130,8 +1130,6 @@
   "match.network.pitch": "Поле",
   "match.network.expand": "Развернуть сеть",
   "match.network.axes": "От ↓ кому →",
-  "match.network.strongest": "Главные связки",
-  "match.network.share": "Доля",
   "match.passNetworksTitle": "Карты передач",
   "match.passSuccessPct": "{pct}% точность",
   "match.passes": "Передачи",

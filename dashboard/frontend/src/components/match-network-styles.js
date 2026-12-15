@@ -41,14 +41,7 @@ export const networkStyles=/*css*/`
 .pn-player-open .icon { width:14px; height:14px; }
 .pn-selected button.pn-clear { position:absolute; right:6px; top:50%; transform:translateY(-50%); }
 .pn-clear .icon { width:15px; }
-.pn-roster { display:none; }
 .pn-selected .pn-duo { width:100%; justify-content:center; gap:12px; }
-.pn-links { max-height:190px; overflow:auto; scrollbar-width:thin; font-size:12px; }
-.pn-links > div,.pn-links > button { display:grid; width:100%; min-height:32px; grid-template-columns:minmax(0,1fr) 8% 8% 15% 14%; gap:4px; padding:3px 6px; text-align:right; align-items:center; border-bottom:1px solid var(--pn-line); }
-.pn-links > div { background:var(--bg); color:var(--muted); font-size:11px; position:sticky; top:0; min-height:28px; }
-.pn-links > * > :first-child { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.pn-links button:is(:hover,[aria-pressed=true]) { background:var(--pn-fill); }
-.pn-links b { font-weight:540; }
 .pn-scroll { overflow:auto; scrollbar-width:thin; }
 .pn-matrix { border-collapse:separate; border-spacing:2px; min-width:462px; width:100%; text-align:center; font-size:12px; table-layout:fixed; }
 .pn-matrix th,.pn-matrix td { padding:0; font-weight:450; color:var(--ink-strong); background:var(--pn-fill); height:31px; border:0; text-align:center; }
@@ -63,13 +56,9 @@ dialog.modal.pn-dialog { width:min(1200px,96vw); max-width:96vw; max-height:96dv
 .pn-large .pn-matrix button { min-height:36px; }
 @container (max-width:510px) {
   .pn-tools>div { flex-direction:column; align-items:flex-start; }
-  .pn-roster { display:flex; overflow:auto; scrollbar-width:thin; gap:6px; }
-  .pn-roster button { background:var(--pn-fill); border-radius:16px; padding:8px 10px; flex:none; font-size:12px; }
-  .pn-roster button b { color:var(--pn-text); }
-  .pn-roster button[aria-pressed=true] { outline:1px solid var(--pn-text); outline-offset:-1px; }
-  .pn-pitch .pn-name { display:none; }
+  .pn-pitch .pn-name { font-size:13px; }
+  .pn-pitch:has([data-flow]) [data-node][aria-pressed=false] .pn-name { display:none; }
   .pn-pitch .pn-number,.pn-pitch [data-flow] text { font-size:15px; }
-  .pn-links > div,.pn-links > button { min-height:36px; font-size:11px; grid-template-columns:minmax(0,1fr) 8% 8% 15% 14%; padding-inline:2px; }
 }
 @media(max-width:640px) {
   .pn-large { min-width:0; }
@@ -78,6 +67,5 @@ dialog.modal.pn-dialog { width:min(1200px,96vw); max-width:96vw; max-height:96dv
   .pn-selected .pn-duo { gap:6px; }
   .pn-selected .pn-duo .icon { display:none; }
   .pn-selected .pn-duo button { max-width:32%; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .pn-links { max-height:170px; }
 }
 `;

@@ -1130,8 +1130,6 @@
   "match.network.pitch": "Campo",
   "match.network.expand": "Ingrandisci la rete",
   "match.network.axes": "Da ↓ a →",
-  "match.network.strongest": "Coppie più attive",
-  "match.network.share": "Quota",
   "match.passNetworksTitle": "Reti di passaggi",
   "match.passSuccessPct": "{pct}% precisione",
   "match.passes": "Passaggi",

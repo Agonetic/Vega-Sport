@@ -1130,8 +1130,6 @@
   "match.network.pitch": "Campo",
   "match.network.expand": "Ampliar la red",
   "match.network.axes": "De ↓ a →",
-  "match.network.strongest": "Conexiones principales",
-  "match.network.share": "Cuota",
   "match.passNetworksTitle": "Redes de pases",
   "match.passSuccessPct": "{pct} % de acierto",
   "match.passes": "Pases",
