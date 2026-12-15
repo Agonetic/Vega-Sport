@@ -392,6 +392,46 @@ class ProspectiveLedgerFixture(ReleaseFixture):
             return ml_ledger.evaluate_experiment(self.db, **(args | overrides))
 
 
+class PinnedReleaseLedgerE2ETest(ProspectiveLedgerFixture):
+    # The bundle's XI and the synthetic XI use different provider keys for
+    # the same test player IDs. They require independent registry histories.
+    @unittest.skipUnless(BUNDLE_ROOT, "requires the external pinned MatchNet 5.1 bundle")
+    def test_pinned_release_both_horizons_and_restart(self):
+        # The observations and schedule are controlled. Use the real frozen feature
+        # builder and predictor in a separate Python 3.12 process for every replay.
+        runner = FrozenRunner(Path(BUNDLE_ROOT), os.getenv("VEGA_MATCHNET_V51_PYTHON"))
+        self.exp = uuid4()
+        with self.role("release_admin"):
+            self.releases[CHALLENGER] = runner.admit(self.db)
+            self.freeze_pair()
+        for horizon in ("J2", "T60"):
+            opp = self.opportunity(horizon)
+            if horizon == "T60":
+                for side in ("home", "away"):
+                    self.observe(opp, side, provider_xi=runner.xi[side])
+            args = self.inputs(opp)
+            cutoff = args["latest_available_at"]
+            with self.role("inference"):
+                info = ml_ledger.resolve_horizon_lineups(
+                    self.db, season_id=2026, match_id=opp["match_id"], home_team_id=101, away_team_id=102,
+                    horizon=horizon, deadline_at=cutoff)
+            inputs = runner.inputs(opp, info, cutoff)
+            prediction = runner.predict(inputs)
+            result = self.issue(dict(args, grid=prediction["grid"], computed_at=self.now(),
+                                    tail_policy="truncate_and_renormalize", lineup_info=info, input_manifest=inputs,
+                                    input_manifest_sha256=ml_registry.compute_manifest_sha256(inputs),
+                                    **runner.provenance(prediction)))
+            self.issue(self.incumbent(opp, cutoff=cutoff))
+            stored = json.loads((self.root / f"inputs/{result['input_manifest_sha256'].hex()}.json").read_bytes())
+            restarted = runner.predict(stored)
+            with self.role("evaluator"):
+                replay = ml_ledger.verify_deterministic_replay(
+                    self.db, archive=self.archive, issue_id=result["issue_id"], replayed_grid=restarted["grid"])
+            self.assertEqual(replay["grid_sha256"], result["grid_sha256"].hex())
+            self.settle(opp)
+            self.assertEqual(self.evaluate(horizon)["paired"]["jointly_evaluated"], 1)
+
+
 class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
     def test_same_key_retries_compare_sources_and_preserve_xmin(self):
         mid, ko = next(_MATCHES), self.now() + timedelta(hours=49)
@@ -984,42 +1024,6 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                 self.db, archive=self.archive, receipt_key=original["receipt_key"])
         self.assertEqual(recovered["record_sha256"], original["record_sha256"])
         self.assertEqual(self.db.execute(query, (args["identity_map_sha256"],)).fetchone(), (22,))
-
-    @unittest.skipUnless(BUNDLE_ROOT, "requires the external pinned MatchNet 5.1 bundle")
-    def test_pinned_release_both_horizons_and_restart(self):
-        # The observations and schedule are controlled. Use the real frozen feature
-        # builder and predictor in a separate Python 3.12 process for every replay.
-        runner = FrozenRunner(Path(BUNDLE_ROOT), os.getenv("VEGA_MATCHNET_V51_PYTHON"))
-        self.exp = uuid4()
-        with self.role("release_admin"):
-            self.releases[CHALLENGER] = runner.admit(self.db)
-            self.freeze_pair()
-        for horizon in ("J2", "T60"):
-            opp = self.opportunity(horizon)
-            if horizon == "T60":
-                for side in ("home", "away"):
-                    self.observe(opp, side, provider_xi=runner.xi[side])
-            args = self.inputs(opp)
-            cutoff = args["latest_available_at"]
-            with self.role("inference"):
-                info = ml_ledger.resolve_horizon_lineups(
-                    self.db, season_id=2026, match_id=opp["match_id"], home_team_id=101, away_team_id=102,
-                    horizon=horizon, deadline_at=cutoff)
-            inputs = runner.inputs(opp, info, cutoff)
-            prediction = runner.predict(inputs)
-            result = self.issue(dict(args, grid=prediction["grid"], computed_at=self.now(),
-                                    tail_policy="truncate_and_renormalize", lineup_info=info, input_manifest=inputs,
-                                    input_manifest_sha256=ml_registry.compute_manifest_sha256(inputs),
-                                    **runner.provenance(prediction)))
-            self.issue(self.incumbent(opp, cutoff=cutoff))
-            stored = json.loads((self.root / f"inputs/{result['input_manifest_sha256'].hex()}.json").read_bytes())
-            restarted = runner.predict(stored)
-            with self.role("evaluator"):
-                replay = ml_ledger.verify_deterministic_replay(
-                    self.db, archive=self.archive, issue_id=result["issue_id"], replayed_grid=restarted["grid"])
-            self.assertEqual(replay["grid_sha256"], result["grid_sha256"].hex())
-            self.settle(opp)
-            self.assertEqual(self.evaluate(horizon)["paired"]["jointly_evaluated"], 1)
 
     def test_pg18_batched_settlement_30000_fixtures_parity_plan_and_noop(self):
         # Historical planner fixture only. Two live, validated native issues supply the
