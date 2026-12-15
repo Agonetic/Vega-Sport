@@ -514,8 +514,8 @@ export default function CalendarCentre({
 
 const styles = /* css */ `
 .calendar-centre {
-  position:sticky; top:72px; align-self:start; grid-column:2; grid-row:1/span 2;
-  min-width:0; border-top:1px solid var(--border); scroll-margin-top:64px; outline:none;
+  position:sticky; top:72px; align-self:start; grid-column:2; grid-row:1;
+  min-width:0; scroll-margin-top:64px; outline:none;
 }
 .calendar-centre header {
   display:flex; align-items:center; gap:9px; min-height:44px;

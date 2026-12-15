@@ -1012,8 +1012,14 @@ export default function CalendarPage({ saved = false }) {
     observer.observe(active);
     return () => observer.disconnect();
   }, [day, saved]);
-  const dateLabel = (d, options) =>
-    formatLocalizedDate(d, locale, { ...options, timeZone: "UTC" });
+  const dateLabel = (d) =>
+    formatLocalizedDate(d, locale, {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    })
+      .replace(" de ", " ")
+      .replace(/\.$/, "");
   let body;
   if (saved)
     body = (
@@ -1130,10 +1136,13 @@ export default function CalendarPage({ saved = false }) {
 
   return (
     <div className="calendar" aria-busy={resource.loading || undefined}>
-      <header className="calendar-head">
-        <h1 className="page-title" data-phone-title={t("nav.matches")}>
-          {t("nav.calendar")}
-        </h1>
+      <header className="calendar-head calendar-day-head">
+        <h1 className="sr-only">{t("nav.calendar")}</h1>
+        <h2 className="sr-only">
+          {saved ? t("calendar.myMatches") : t("calendar.fixtures")}
+          {day && " · " + dayTitle(day, today, lang, todayLabel)}
+        </h2>
+        {!saved && <CalendarBar />}
         <div
           className="calendar-strip"
           role="group"
@@ -1180,10 +1189,7 @@ export default function CalendarPage({ saved = false }) {
                   href={dayHref(d)}
                   scroll={false}
                 >
-                  {dateLabel(d, { day: "numeric", month: "short" }).replace(
-                    /\.$/,
-                    "",
-                  )}
+                  {dateLabel(d)}
                   {hasLive && (
                     <span className="calendar-day-live" aria-hidden="true" />
                   )}
@@ -1201,44 +1207,34 @@ export default function CalendarPage({ saved = false }) {
             <Icon name="right" />
           </Link>
         </div>
-        {currentWeek === false && (
-          <Link
-            prefetch={false}
-            className="calendar-pill calendar-today"
-            href={dayHref(today)}
-            scroll={false}
-            aria-label={todayLabel}
-            title={todayLabel}
-          >
-            <Icon name="reset" />
-            <span>{todayLabel}</span>
-          </Link>
-        )}
-      </header>
-      <div className="calendar-board">
-        <div className="calendar-day-head">
-          <h2 className="calendar-cap">
-            {saved ? t("calendar.myMatches") : t("calendar.fixtures")}
-            {day && (
-              <span className="sr-only">
-                {" "}
-                · {dayTitle(day, today, lang, todayLabel)}
-              </span>
-            )}
-          </h2>
+        <div className="calendar-actions">
+          {currentWeek === false && (
+            <Link
+              prefetch={false}
+              className="calendar-pill calendar-today"
+              href={dayHref(today)}
+              scroll={false}
+              aria-label={todayLabel}
+              title={todayLabel}
+            >
+              <Icon name="reset" />
+              <span>{todayLabel}</span>
+            </Link>
+          )}
           {live > 0 && !saved && (
             <button
               type="button"
               className={`calendar-pill calendar-live-filter${activeLiveOnly ? " is-filled" : ""}`}
               aria-pressed={activeLiveOnly}
+              aria-label={`${t("common.live")} (${live})`}
               data-live-filter=""
               onClick={() => setLiveOnly((v) => !v)}
             >
               <i aria-hidden="true" />
-              {`${t("common.live")} (${live})`}
+              <span className="calendar-live-title">{t("common.live")} </span>(
+              {live})
             </button>
           )}
-          {!saved && <CalendarBar />}
           <Link
             prefetch={false}
             className={`calendar-pill calendar-saved${saved ? " is-filled" : ""}`}
@@ -1267,8 +1263,8 @@ export default function CalendarPage({ saved = false }) {
             </span>
           )}
         </div>
-        {body}
-      </div>
+      </header>
+      <div className="calendar-board">{body}</div>
     </div>
   );
 }

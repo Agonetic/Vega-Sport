@@ -74,10 +74,11 @@ try {
       });
       log.screens.push(file);
     };
-    // The title and optional Today shortcut must not shift the week off centre.
+    // A single toolbar must keep the week centred with or without the Today shortcut.
     const checkDateStrip = async () => {
       const header = p.locator(".calendar-head");
       assert.equal(await header.locator(".calendar-month").count(), 0);
+      assert.equal(await header.locator("h1.sr-only, h2.sr-only").count(), 2);
       const position = await header.evaluate((head) => {
         const rect = (selector) =>
           head.querySelector(selector)?.getBoundingClientRect();
@@ -85,24 +86,38 @@ try {
         const bounds = head.getBoundingClientRect();
         const days = rect(".calendar-days");
         const selected = rect('.calendar-day[aria-current="date"]');
-        const clear = (box) =>
-          !box ||
-          box.right <= strip.left ||
-          box.left >= strip.right ||
-          box.bottom <= strip.top ||
-          box.top >= strip.bottom;
+        const controls = [
+          ".calendar-bar",
+          ".calendar-saved",
+          ".calendar-today",
+          ".calendar-day-summary",
+          ".calendar-live-filter",
+        ]
+          .map(rect)
+          .filter((box) => box?.width);
+        const aligned = controls.every(
+          (box) =>
+            Math.abs(box.top + box.height / 2 - strip.top - strip.height / 2) <=
+              1 &&
+            box.left >= bounds.left - 1 &&
+            box.right <= bounds.right + 1 &&
+            (box.right <= strip.left || box.left >= strip.right),
+        );
         return {
           offset: Math.abs(
             (strip.left + strip.right - bounds.left - bounds.right) / 2,
           ),
-          clear: clear(rect("h1")) && clear(rect(".calendar-today")),
+          aligned:
+            aligned &&
+            rect(".calendar-bar")?.width > 0 &&
+            rect(".calendar-saved")?.width > 0,
           visible:
             selected.left >= days.left - 1 && selected.right <= days.right + 1,
         };
       });
       assert(
-        position.offset < 1 && position.clear && position.visible,
-        `Week strip @ ${width}px: ${JSON.stringify(position)}`,
+        position.offset < 1 && position.aligned && position.visible,
+        `Calendar toolbar @ ${width}px: ${JSON.stringify(position)}`,
       );
     };
     const ensureCentre = async () => {
@@ -150,6 +165,21 @@ try {
       .waitFor();
     await snap("schedule", true);
     await snap("top");
+    await checkDateStrip();
+    await p.locator("button.calendar-search").click();
+    const search = p.locator(".calendar-search input");
+    await search.waitFor();
+    assert((await search.boundingBox()).width > 60);
+    const firstTeam = await rows
+      .first()
+      .locator(".calendar-team-name")
+      .first()
+      .innerText();
+    await search.fill(firstTeam);
+    await search.press("Enter");
+    await rows.nth(1).waitFor({ state: "hidden" });
+    await p.locator(".calendar-search-clear").click();
+    await rows.nth(1).waitFor();
     await checkDateStrip();
     // A forecast belongs under its two neutral club names, with the draw in between.
     // Guard both the wide list and the narrower one beside an open match centre.
@@ -313,6 +343,7 @@ try {
     const result = new URL(url);
     result.searchParams.set("day", resultDay);
     await p.goto(result.href, { waitUntil: "domcontentloaded" });
+    await p.locator('.calendar-row[data-state="over"]').first().waitFor();
     await openFirst();
     assert.equal(await selected.getAttribute("data-state"), "over");
     assert.equal(await centre.locator("[data-share]").count(), 0);
