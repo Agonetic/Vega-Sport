@@ -582,7 +582,10 @@ BEGIN
       AND a.available_after<=p.research_available_at AND p.research_available_at<=s.observation_cutoff
       AND r.program='m1_lem' AND r.model_version='vega-lem-v5.1'
       AND r.git_sha='e510585ea656d7a96c18cb42b9f7124a1f6bd1db'
-      AND ml_shadow.release_permitted(r.release_id,'retrospective_research')
+      -- Normal writers use the restrictive policy below. The table owner
+      -- and BYPASSRLS sessions still need an explicit check.
+      AND CASE WHEN row_security_active(TG_RELID) THEN true
+               ELSE ml_shadow.release_permitted(r.release_id,'retrospective_research') END
   ) THEN RAISE EXCEPTION 'Unverified Atomic A2 evidence' USING ERRCODE='check_violation'; END IF;
   RETURN NEW;
 END $$;
@@ -593,6 +596,18 @@ CREATE TRIGGER reject_scouting_atomic_mutation BEFORE UPDATE OR DELETE ON ml_sha
   FOR EACH ROW EXECUTE FUNCTION ml_shadow.reject_immutable_mutation();
 ALTER TABLE ml_shadow.scouting_atomic_contributions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY writer_atomic ON ml_shadow.scouting_atomic_contributions TO vega_ml_writer USING (true);
+-- Resolve the eligible release set once per statement, even for a 50k
+-- player batch. WITH CHECK runs before ON CONFLICT can discard a duplicate.
+-- SELECT remains available to the writer for provenance reconciliation.
+CREATE POLICY atomic_release_gate ON ml_shadow.scouting_atomic_contributions
+  AS RESTRICTIVE FOR INSERT TO PUBLIC WITH CHECK (
+    atomic_release_id IN (
+      SELECT r.release_id FROM ml_shadow.model_releases r
+      WHERE r.program='m1_lem' AND r.model_version='vega-lem-v5.1'
+        AND r.git_sha='e510585ea656d7a96c18cb42b9f7124a1f6bd1db'
+        AND ml_shadow.release_permitted(r.release_id,'retrospective_research')
+    )
+  );
 CREATE POLICY evaluator_atomic ON ml_shadow.scouting_atomic_contributions FOR SELECT TO vega_ml_evaluator
   USING (ml_shadow.release_permitted(atomic_release_id,'retrospective_research'));
 REVOKE ALL ON ml_shadow.scouting_atomic_contributions FROM PUBLIC, vega_read, vega_collect, vega_calc,

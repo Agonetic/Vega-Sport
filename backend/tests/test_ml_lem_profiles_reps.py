@@ -531,11 +531,16 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
         files = dict(manifest=file[0], parquet_path=file[1], identity_snapshot_path=self.mapping)
         result = lem.ingest_atomic_a2_parquet(self.writer, release_id=self.rid, snapshot_id=sid, **files)
         self.assertEqual(result["rows_inserted"], n)
-        execute, plans = self.writer.execute, []
+        execute, plans, writes = self.writer.execute, [], []
 
         def measured(sql, params=None, **kw):
             if "FROM pg_temp.lem_atomic a" in sql and "ml_shadow.player_contributions" in sql:
                 plans.append(self.plan(execute, sql, params))
+            if "INSERT INTO ml_shadow.scouting_atomic_contributions" in sql:
+                # The plan executes the original insert exactly once.
+                plan = self.plan(execute, sql, params)
+                writes.append(plan)
+                return type("InsertResult", (), {"rowcount": plan["Tuples Inserted"]})()
             return execute(sql, params, **kw)
 
         with self.writer.transaction(), patch.object(self.writer, "execute", measured):
@@ -545,6 +550,9 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
                 self.writer, atomic_release_id=self.rid, atomic_snapshot_id=sid, **files
             )
             self.assertEqual(count, n)
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0]["Plans"][0]["Actual Rows"], n)
+        print(f"Atomic insert: {n} rows in {writes[0]['Actual Total Time']}ms, temp=0", flush=True)
         self.assertEqual(len(plans), 1)
         pending, lookups = plans[:], []
         while pending:
@@ -609,6 +617,15 @@ class MlLemProfilesRepsPgTest(shots.LemPgFixture):
                                         reason="test withdrawal", evidence_sha256=shots._sha("withdraw"))
             self.db.execute("SET LOCAL ROLE vega_ml_evaluator")
             self.assertEqual(self.db.execute(query, (self.rid,)).fetchall(), [])
+            # Even a direct duplicate must pass today's gate before conflict
+            # resolution. A warmed connection cannot reuse an earlier grant.
+            self.db.execute("SET LOCAL ROLE vega_ml_writer")
+            with self.assertRaises((shots.psycopg.errors.InsufficientPrivilege,
+                                    shots.psycopg.errors.CheckViolation)), self.db.transaction():
+                self.db.execute("""
+                    INSERT INTO ml_shadow.scouting_atomic_contributions
+                    SELECT * FROM ml_shadow.scouting_atomic_contributions
+                    WHERE atomic_release_id=%s LIMIT 1 ON CONFLICT DO NOTHING""", (self.rid,))
         file[1].write_bytes(b"substituted artifact")
         with self.assertRaises((ERROR, registry.GateAValidationError)):
             publish(self.writer, **args)
