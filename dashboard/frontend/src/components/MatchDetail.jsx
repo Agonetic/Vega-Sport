@@ -3,6 +3,10 @@ import "../competitions-pills.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import BackLink from "./BackLink.jsx";
 import MatchNav from "./MatchNav.jsx";
+import MatchSummary, {
+  SummaryBanner,
+  useSummaryReview,
+} from "./MatchSummary.jsx";
 import TopBarDetailActions from "./TopBarDetailActions.jsx";
 import { editionArtworkUrl } from "../services/competition-artwork.js";
 import React, {
@@ -1046,8 +1050,21 @@ export default function MatchDetail({ match: initialMatch }) {
       inPlayNoCore,
       isFinishedStatus,
     });
+  const review = useSummaryReview(
+    match,
+    view === "overview" &&
+      match.status === "finished" &&
+      !running &&
+      !liveProbePending &&
+      Number.isFinite(match.home.score) &&
+      Number.isFinite(match.away.score),
+  );
   return (
-    <div className="match-detail" style={teamColours}>
+    <div
+      className="match-detail"
+      data-summary={review ? "" : undefined}
+      style={teamColours}
+    >
       <TopBarDetailActions
         bookmark={{
           kind: "matches",
@@ -1061,6 +1078,19 @@ export default function MatchDetail({ match: initialMatch }) {
         }}
       />
       <MatchNav
+        renderBanner={
+          review
+            ? (picker) => (
+                <SummaryBanner
+                  review={review}
+                  picker={picker}
+                  phoneTitle={phoneTitle}
+                  afterNote={afterNote}
+                  href={(team) => teamHref(f, match, team)}
+                />
+              )
+            : undefined
+        }
         match={match}
         competition={competition}
         currentLive={live}
@@ -1130,173 +1160,179 @@ export default function MatchDetail({ match: initialMatch }) {
           </>
         }
       />
-      <section
-        className="match-scoreboard"
-        aria-label={td("match.scoreboardAria")}
-      >
-        <h1
-          className="sr-only"
-          data-phone-title={phoneTitle}
-          data-phone-anchor=".scoreboard-main"
+      {!review && (
+        <section
+          className="match-scoreboard"
+          aria-label={td("match.scoreboardAria")}
         >
-          {homeName} — {awayName}
-        </h1>
-        <div className="scoreboard-main">
-          <Link
-            prefetch={false}
-            className="scoreboard-team"
-            href={teamHref(f, match, match.home)}
+          <h1
+            className="sr-only"
+            data-phone-title={phoneTitle}
+            data-phone-anchor=".scoreboard-main"
           >
-            <Media name={homeName} url={match.home.imageUrl} priority />
-            <div>
-              <strong>{homeName}</strong>
-              <span>
-                <em className="scoreboard-venue">{t("filters.venue.home")}</em>
-                {match.home.formation ? (
-                  <>
-                    <em className="scoreboard-venue-sep">{" · "}</em>
-                    <em className="scoreboard-formation">
-                      {match.home.formation}
-                    </em>
-                  </>
-                ) : (
-                  ""
-                )}
-                {homeStanding ? (
-                  <>
-                    <em
-                      className={
-                        match.home.formation
-                          ? "scoreboard-sep"
-                          : "scoreboard-venue-sep"
-                      }
-                    >
-                      {" · "}
-                    </em>
-                    {homeStanding}
-                  </>
-                ) : (
-                  ""
-                )}
-              </span>
-            </div>
-          </Link>
-          <div className="scoreboard-center">
-            <span
-              className={`match-status${isFinishedStatus ? " is-finished" : ""}${liveState?.tone === "live" ? " is-live" : ""}${liveState?.tone === "pause" ? " is-pause" : ""}${liveState?.tone === "stale" ? " is-stale" : ""}`}
+            {homeName} — {awayName}
+          </h1>
+          <div className="scoreboard-main">
+            <Link
+              prefetch={false}
+              className="scoreboard-team"
+              href={teamHref(f, match, match.home)}
             >
-              <span />
-              {status}
-              {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
-              {(match.timeUtc || match.date) && (
-                <> · {formatShortDate(match.timeUtc || match.date, locale)}</>
-              )}
-              {time && !upcoming && !isOffUnplayed && <> · {time}</>}
-            </span>
-            <div
-              className="scoreboard-score"
-              data-live={liveScore && !liveOver ? "" : undefined}
-            >
-              {liveScore ? (
-                <>
-                  <strong>{number(liveScore.home)}</strong>
-                  <span>–</span>
-                  <strong>{number(liveScore.away)}</strong>
-                </>
-              ) : upcoming ? (
-                <span className="scoreboard-upcoming">{time || "—"}</span>
-              ) : isOffUnplayed ||
-                (running && live.status === "abandoned" && !liveScore) ? (
-                <span className="scoreboard-upcoming">{time || "—"}</span>
-              ) : liveProbePending ? (
-                <span className="scoreboard-upcoming">—</span>
-              ) : (
-                <>
-                  <strong>{number(match.home.score)}</strong>
-                  <span>–</span>
-                  <strong>{number(match.away.score)}</strong>
-                </>
-              )}
-            </div>
-            {left && (
-              <span className="scoreboard-countdown" data-countdown="">
-                {left}
-              </span>
-            )}
-            {afterNote && (
-              <span className="scoreboard-shootout">{afterNote}</span>
-            )}
-          </div>
-          <Link
-            prefetch={false}
-            className="scoreboard-team scoreboard-away"
-            href={teamHref(f, match, match.away)}
-          >
-            <Media name={awayName} url={match.away.imageUrl} priority />
-            <div>
-              <strong>{awayName}</strong>
-              <span>
-                <em className="scoreboard-venue">{t("filters.venue.away")}</em>
-                {match.away.formation ? (
-                  <>
-                    <em className="scoreboard-venue-sep">{" · "}</em>
-                    <em className="scoreboard-formation">
-                      {match.away.formation}
-                    </em>
-                  </>
-                ) : (
-                  ""
-                )}
-                {awayStanding ? (
-                  <>
-                    <em
-                      className={
-                        match.away.formation
-                          ? "scoreboard-sep"
-                          : "scoreboard-venue-sep"
-                      }
-                    >
-                      {" · "}
-                    </em>
-                    {awayStanding}
-                  </>
-                ) : (
-                  ""
-                )}
-              </span>
-            </div>
-          </Link>
-        </div>
-        {showBroadcast && (
-          <Suspense fallback={null}>
-            <MatchBroadcastStrip match={match} />
-          </Suspense>
-        )}
-        <LiveTimeline events={liveEvents} match={match} />
-        {view === "live" ? null : liveStats ? (
-          <div className="match-kpis" data-live="">
-            {liveStats.map((s) => (
-              <div key={s.key}>
-                <span>{localizeMatchStatLabel(s.label, t, td)}</span>
-                <strong>
-                  <b className="home-number">{s.home}</b>
-                  <i>–</i>
-                  <b className="away-number">{s.away}</b>
-                </strong>
+              <Media name={homeName} url={match.home.imageUrl} priority />
+              <div>
+                <strong>{homeName}</strong>
+                <span>
+                  <em className="scoreboard-venue">
+                    {t("filters.venue.home")}
+                  </em>
+                  {match.home.formation ? (
+                    <>
+                      <em className="scoreboard-venue-sep">{" · "}</em>
+                      <em className="scoreboard-formation">
+                        {match.home.formation}
+                      </em>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                  {homeStanding ? (
+                    <>
+                      <em
+                        className={
+                          match.home.formation
+                            ? "scoreboard-sep"
+                            : "scoreboard-venue-sep"
+                        }
+                      >
+                        {" · "}
+                      </em>
+                      {homeStanding}
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
               </div>
-            ))}
+            </Link>
+            <div className="scoreboard-center">
+              <span
+                className={`match-status${isFinishedStatus ? " is-finished" : ""}${liveState?.tone === "live" ? " is-live" : ""}${liveState?.tone === "pause" ? " is-pause" : ""}${liveState?.tone === "stale" ? " is-stale" : ""}`}
+              >
+                <span />
+                {status}
+                {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
+                {(match.timeUtc || match.date) && (
+                  <> · {formatShortDate(match.timeUtc || match.date, locale)}</>
+                )}
+                {time && !upcoming && !isOffUnplayed && <> · {time}</>}
+              </span>
+              <div
+                className="scoreboard-score"
+                data-live={liveScore && !liveOver ? "" : undefined}
+              >
+                {liveScore ? (
+                  <>
+                    <strong>{number(liveScore.home)}</strong>
+                    <span>–</span>
+                    <strong>{number(liveScore.away)}</strong>
+                  </>
+                ) : upcoming ? (
+                  <span className="scoreboard-upcoming">{time || "—"}</span>
+                ) : isOffUnplayed ||
+                  (running && live.status === "abandoned" && !liveScore) ? (
+                  <span className="scoreboard-upcoming">{time || "—"}</span>
+                ) : liveProbePending ? (
+                  <span className="scoreboard-upcoming">—</span>
+                ) : (
+                  <>
+                    <strong>{number(match.home.score)}</strong>
+                    <span>–</span>
+                    <strong>{number(match.away.score)}</strong>
+                  </>
+                )}
+              </div>
+              {left && (
+                <span className="scoreboard-countdown" data-countdown="">
+                  {left}
+                </span>
+              )}
+              {afterNote && (
+                <span className="scoreboard-shootout">{afterNote}</span>
+              )}
+            </div>
+            <Link
+              prefetch={false}
+              className="scoreboard-team scoreboard-away"
+              href={teamHref(f, match, match.away)}
+            >
+              <Media name={awayName} url={match.away.imageUrl} priority />
+              <div>
+                <strong>{awayName}</strong>
+                <span>
+                  <em className="scoreboard-venue">
+                    {t("filters.venue.away")}
+                  </em>
+                  {match.away.formation ? (
+                    <>
+                      <em className="scoreboard-venue-sep">{" · "}</em>
+                      <em className="scoreboard-formation">
+                        {match.away.formation}
+                      </em>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                  {awayStanding ? (
+                    <>
+                      <em
+                        className={
+                          match.away.formation
+                            ? "scoreboard-sep"
+                            : "scoreboard-venue-sep"
+                        }
+                      >
+                        {" · "}
+                      </em>
+                      {awayStanding}
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
+              </div>
+            </Link>
           </div>
-        ) : upcoming && !liveProbePending ? (
-          <Suspense fallback={<PreviewStripPlaceholder />}>
-            <HeldPreviewStrip match={match} />
-          </Suspense>
-        ) : running ||
-          inPlayNoCore ||
-          liveProbePending ||
-          isOffUnplayed ? null : (
-          <MatchKpis match={match} />
-        )}
-      </section>
+          {showBroadcast && (
+            <Suspense fallback={null}>
+              <MatchBroadcastStrip match={match} />
+            </Suspense>
+          )}
+          <LiveTimeline events={liveEvents} match={match} />
+          {view === "live" ? null : liveStats ? (
+            <div className="match-kpis" data-live="">
+              {liveStats.map((s) => (
+                <div key={s.key}>
+                  <span>{localizeMatchStatLabel(s.label, t, td)}</span>
+                  <strong>
+                    <b className="home-number">{s.home}</b>
+                    <i>–</i>
+                    <b className="away-number">{s.away}</b>
+                  </strong>
+                </div>
+              ))}
+            </div>
+          ) : upcoming && !liveProbePending ? (
+            <Suspense fallback={<PreviewStripPlaceholder />}>
+              <HeldPreviewStrip match={match} />
+            </Suspense>
+          ) : running ||
+            inPlayNoCore ||
+            liveProbePending ||
+            isOffUnplayed ? null : (
+            <MatchKpis match={match} />
+          )}
+        </section>
+      )}
       {teamStatsFlagged(match) && (
         <p role="status" className="notice notice-warning">
           {td("match.statsInconsistent")}
@@ -1328,6 +1364,29 @@ export default function MatchDetail({ match: initialMatch }) {
         {view === "overview" &&
           (liveProbePending ? (
             <Skeleton data-page-loading="" label={td("match.loadingContext")} />
+          ) : review ? (
+            <>
+              <MatchSummary
+                key={match.id}
+                review={review}
+                grades={grades}
+                leading={leading}
+                onNetwork={
+                  tabs.some(([key]) => key === "analyses")
+                    ? () => selectView("analyses")
+                    : null
+                }
+                details={
+                  <>
+                    <MatchKpis match={match} />
+                    <MatchLeadersSlot match={match} />
+                  </>
+                }
+              />
+              <Suspense fallback={null}>
+                <MatchHighlights match={match} />
+              </Suspense>
+            </>
           ) : (
             <div className="match-overview-grid">
               {/* The finished match's best grade and three leaders open its Résumé (FAILURE_MODES § 63). */}
