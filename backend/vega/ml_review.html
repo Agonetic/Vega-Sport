@@ -469,7 +469,7 @@
           n(l.aligned, 0) +
             " tirs appariés sur " +
             n(l.archive, 0) +
-            " observations · juillet à novembre 2026",
+            " observations en championnat · juillet à novembre 2026",
           "Candidat expérimental",
         );
       const a = card(s, "Évaluation hors période", true);
@@ -479,11 +479,12 @@
         [
           ["all", "Tous les championnats"],
           ...Object.keys(l.results.xg.by_league).map((k) => [k, k.replaceAll("_", " ")]),
+          ...(l.external ? [["UCL", "Ligue des champions · septembre à novembre"]] : []),
         ],
         (k, x) => {
           const rows = [];
           for (const m of ["xg", "psxg"]) {
-            const v = k === "all" ? l.results[m].all : l.results[m].by_league[k];
+            const v = k === "UCL" ? l.external.results[m] : k === "all" ? l.results[m].all : l.results[m].by_league[k];
             if (v)
               rows.push([
                 m === "xg" ? "xG" : "PSxG",
@@ -580,6 +581,9 @@
           ["Partielles avec défenseur", v.partial_with_defender],
           ["Lignes libres / image", n(v.clear_lanes_per_frame)],
         ]);
+        if (v.partial_visible_segments)
+          el(g, "p", n(v.partial_blocked_segments, 0) + " segments sur " +
+            n(v.partial_visible_segments, 0) + " passent à moins de 1,5 m d’un défenseur visible. Les autres restent indéterminés.");
         if (v.partial_with_defender)
           el(
             g,
@@ -642,7 +646,7 @@
                 provider +
                 " · " +
                 u.n +
-                " paires · écart 1N2 " +
+                (u.n === 1 ? " paire" : " paires") + " · écart 1N2 " +
                 n(u.delta_ll_1x2.b14d.mean_delta, 4),
             );
           }

@@ -9,24 +9,23 @@ import secrets
 
 
 def wire(value):
-    return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+    return json.dumps(
+        value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
+    ).encode()
+
+
+def valid_id(value):
+    return isinstance(value, str) and bool(value) and value == value.strip()
 
 
 def packet(record, arm):
-    if arm not in ("A", "B") or not all(
-        isinstance(record[k], str) and record[k].strip() for k in ("brief", "club", "window", "analyst")
-    ):
+    if arm not in ("A", "B") or not all(valid_id(record[k]) for k in ("brief", "club", "window", "analyst")):
         raise ValueError("invalid study assignment")
     lists = {}
     for name, label in (("vega", arm), ("control", "A" if arm == "B" else "B")):
         group = record[name]
         p, t = group["players"], group["minutes"]
-        if (
-            not isinstance(p, list)
-            or not p
-            or not all(isinstance(i, str) and i.strip() for i in p)
-            or len(set(p)) != len(p)
-        ):
+        if not isinstance(p, list) or not p or not all(valid_id(i) for i in p) or len(set(p)) != len(p):
             raise ValueError("invalid shortlist")
         if type(t) not in (int, float) or not math.isfinite(t) or t <= 0:
             raise ValueError("invalid duration")
@@ -53,8 +52,8 @@ def evaluate(rows):
             or result["packet"] != sha256(wire(data)).hexdigest()
             or record["brief"] != result["brief"]
             or record["brief"] in used
-            or not result["reviewer"]
-            or result["reviewer"] == record["analyst"]
+            or not valid_id(result["reviewer"])
+            or result["reviewer"].casefold() == record["analyst"].casefold()
             or set(scores) != {"A", "B"}
             or any(type(v) is not int or not 1 <= v <= 5 for v in scores.values())
         ):

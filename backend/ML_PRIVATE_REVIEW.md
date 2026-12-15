@@ -35,3 +35,9 @@ A coordinator prepares a private record per brief containing pseudonymous string
 1. Run `python -m vega.ml_pilot blind record.json > packet.json` in the protected workspace. Keep record.json and record.allocation.json private. Only the unlabeled packet belongs in the independent review.
 2. Collect one reviewer ID separate from the preparer, the same brief, scores for A and B on an integer 1–5 scale, and packet as SHA-256 of canonical packet JSON without the trailing newline. Do not select among reviews by score.
 3. Assemble an array of triples containing original record, allocation and result. Run `python -m vega.ml_pilot evaluate triples.json`. The output gives total time saved relative to control, mean paired quality change and repeat use across windows. The descriptive target requires 20 briefs, at least two clubs, 30% less time and no decrease in average quality. Check independent identities, sample selection and uncertainty separately. The output cannot certify renewals, pilot adoption or sporting value.
+
+## Archive integrity
+
+Before sealing, the custodian may add the complete output of Prediction's external_replay as the external member of lem.json. The UCL panel remains separate from the domestic aggregate. The validator ties it to the same frozen reference and heads. Partial tracking segments below the distance threshold are counted separately from clear lanes on complete frames.
+
+The report recomputes shooting profiles from the latest visible seal for each fixture. It checks market pairs, cohorts, denominators and competition coverage against the archived settlement. Keep season_id and match_id on every opportunity, including withdrawn schedules, for independent replication. Blind identifiers must be unpadded and reviewers must be independent of analysts.

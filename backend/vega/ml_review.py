@@ -1,7 +1,9 @@
 """Build a standalone private analyst rehearsal. No database, network or deployment privileges."""
 
 import argparse
-from datetime import date
+from collections import Counter, defaultdict
+from datetime import date, datetime
+from statistics import stdev
 from hashlib import sha256
 import json
 import math
@@ -57,6 +59,97 @@ def probability(value):
     check(type(value) in (float, int) and math.isfinite(value) and 0 <= value <= 1)
 
 
+def stamp(value):
+    dt = datetime.fromisoformat(value)
+    check(dt.tzinfo is not None)
+    return dt
+
+
+def check_profiles(feed):
+    profile = feed["profiles"]
+    cutoff = stamp(profile["as_of"])
+    latest, seen = {}, set()
+    for r in feed["receipts"]:
+        mid, seal = r["match_id"], stamp(r["sealed_at"])
+        check(date.fromisoformat(r["day"]) <= seal.date() and seal <= stamp(r["as_of"]) <= cutoff)
+        check((mid, seal) not in seen and r["home"] != r["away"])
+        seen.add((mid, seal))
+        check(len({s["event_id"] for s in r["shots"]}) == len(r["shots"]))
+        check(all(s["team"] in (r["home"], r["away"]) for s in r["shots"]))
+        for v in r["score10"] + r["concede10"]:
+            probability(v)
+        if mid not in latest or seal > latest[mid][0]:
+            latest[mid] = (seal, r)
+    check(len(latest) == profile["fixtures"])
+    for kind in ("team", "player"):
+        groups = defaultdict(lambda: defaultdict(list))
+        for mid, (_, r) in sorted(latest.items()):
+            for shot in r["shots"]:
+                if shot[kind]:
+                    groups[shot[kind]][mid].append(shot)
+        actual = profile[kind + "s"]
+        check(actual.keys() == groups.keys())
+        for entity, matches in groups.items():
+            row = actual[entity]
+            shots = [s for group in matches.values() for s in group]
+            check(row["matches"] == len(matches) and row["shots"] == len(shots))
+            for field, key in (("xg", "scored"), ("psxg", "placed")):
+                vals = [s[field] for s in shots if s[field] is not None]
+                check(len(vals) == row[key])
+                check(math.isclose(sum(vals), row[field], abs_tol=1e-12) if vals else row[field] is None)
+            totals = [
+                sum(s["xg"] for s in g) for g in matches.values() if all(s["xg"] is not None for s in g)
+            ]
+            se = row["xg_per_shooting_match_se"]
+            check(
+                math.isclose(stdev(totals) / math.sqrt(len(totals)), se, abs_tol=1e-12)
+                if len(totals) > 1
+                else se is None
+            )
+
+
+def check_settlement(m, settlement, h):
+    src, dest = settlement["horizons"][h], m["horizons"][h]
+    inv = m["inventory"][h]
+    check(dest["benchmarks"] == src["benchmarks"] and dest["kickoff_dates"] == src["kickoff_dates"])
+    check(set(dest["paired"]) == {"ll_1x2", "ll_score_common_11"})
+    check(all(value == src["paired"][metric] for metric, value in dest["paired"].items()))
+    check(set(dest["systems"]) == set(src["denominators"]) == {"matchnet_v51", "incumbent_forecast_v4"})
+    for system, row in dest["systems"].items():
+        counts = src["denominators"][system]
+        check(
+            all(
+                row[k] == counts[k]
+                for k in (
+                    "eligible",
+                    "issued",
+                    "missed",
+                    "paired_common_cases",
+                    "evaluated",
+                    "missed_by_reason",
+                    "fallback",
+                    "postponed",
+                    "cancelled",
+                    "confirmed_xi_t60_cases",
+                )
+            )
+        )
+        check(row["paired_common"] == src["cohorts"][system]["paired_common"])
+        check(row["issuance_rate"] == (row["issued"] / row["eligible"] if row["eligible"] else None))
+    competitions = defaultdict(Counter)
+    published = 0
+    for entry in src["inventory"]:
+        c = competitions[entry["competition"]]
+        c["registered"] += 1
+        c["paired"] += int(entry["paired"])
+        c["eligible"] += int(entry["arms"]["matchnet_v51"]["eligible"])
+        published += sum(a["issue_id"] is not None for a in entry["arms"].values())
+    check(competitions == inv["competitions"])
+    check(0 <= inv["reproduced"] <= published == inv["published"] == inv["reproduced"] + inv["missing"])
+    if inv["missing"] or not published:
+        check(h + "_replay_incomplete" in m["blockers"])
+
+
 def validate(d):
     lem, feed, m, settlement, s, ht, opt, ablation = (d[Path(k).stem] for k in FILES)
     check(all(r["promote"] is False for r in (lem, m, ht, ablation)))
@@ -70,6 +163,18 @@ def validate(d):
         for value in row["brier_180"].values():
             probability(value)
     check(lem["order"] == ["candidate", "frozen_5_1"] and feed["profiles"]["heads_sha256"] == lem["weights"])
+    check_profiles(feed)
+    if "external" in lem:
+        ext = lem["external"]
+        check(ext["promote"] is False and ext["competition"] == "UCL")
+        check(all(ext[k] == lem[k] for k in ("order", "reference", "weights")))
+        check(ext["matches"] == 90 and ext["aligned"] == ext["archive"] == ext["results"]["xg"]["shots"])
+        for field in ("xg", "psxg"):
+            result = ext["results"][field]
+            check(0 < result["shots"] <= ext["aligned"] and 0 < result["matches"] <= ext["matches"])
+            check(len(result["ll"]) == len(result["brier"]) == 2 and min(result["ll"]) >= 0)
+            for value in result["brier"]:
+                probability(value)
     check(feed["receipts"] and len(lem["weights"]) == 64)
     for r in feed["receipts"]:
         check(
@@ -93,22 +198,22 @@ def validate(d):
         and m["status"] == ("hold" if m["blockers"] else "independent_review_required")
     )
     for h in ("J2", "T60"):
-        check(m["inventory"][h]["published"] == m["inventory"][h]["reproduced"] + m["inventory"][h]["missing"])
-        for system, row in m["horizons"][h]["systems"].items():
-            counts = settlement["horizons"][h]["denominators"][system]
-            check(all(row[k] == counts[k] for k in ("eligible", "issued", "missed", "paired_common_cases")))
+        check_settlement(m, settlement, h)
     check(s["schema"] == "virtual-signing-with-identity-v1")
     fit, base = s["fit"], s["signing"]
     check(fit["mode"] == "retrospective" and fit["forecast_adjustment"] is None)
     check(
         fit["candidate"]
         and fit["candidate"]["player_id"] == base["player_id"]
-        and fit["destination"]["team"] == base["destination_club_id"]
+        and fit["source"]["team"] != fit["destination"]["team"] == base["destination_club_id"]
     )
     for k in ("source", "destination"):
         check(fit[k]["as_of"] == base["as_of_date"] and fit[k]["schema"] == "identity-fit-v1")
         check(
-            all(date.fromisoformat(o["date"]) < date.fromisoformat(base["as_of_date"]) for o in fit[k]["sources"])
+            all(
+                date.fromisoformat(o["date"]) < date.fromisoformat(base["as_of_date"])
+                for o in fit[k]["sources"]
+            )
         )
     dims = base["dimensions"]
     check(all(dims[k]["status"] == "UNAVAILABLE" for k in ("unlocked_plans", "teammate_redistribution")))
@@ -132,6 +237,16 @@ def validate(d):
         check(len(values) == 3 and abs(sum(values) - 1) < 1e-8)
         for v in values:
             probability(v)
+    for match in opt["matches"]:
+        check(0 <= match["partial_with_defender"] <= match["sampled"] - match["complete"])
+        check(
+            0
+            <= match.get("partial_blocked_segments", 0)
+            <= match.get("partial_visible_segments", 0)
+            <= 10 * match["partial_with_defender"]
+        )
+        if not match["complete"]:
+            check(match["clear_lanes_per_frame"] is None and match["median_pressure_distance_m"] is None)
     check(
         opt["schema"] == "optical-context-v1"
         and opt["player_values"] is None

@@ -36,6 +36,12 @@ class Pilot(unittest.TestCase):
         )
         self.assertEqual(pilot.evaluate([(record, key, result)])["minutes_saved_fraction"], 0.4)
         self.assertFalse(pilot.evaluate([(record, key, result)])["target_observed"])
+        # Padding must not disguise a second vote or a second club.
+        for value in (" a ", " ", "A", None):
+            with self.assertRaises(ValueError):
+                pilot.evaluate([(record, key, dict(result, reviewer=value))])
+        with self.assertRaises(ValueError):
+            pilot.blind(dict(record, club=" c "))
         for bad in (dict(result, reviewer="a"), dict(result, brief="c"), dict(result, scores={"A": 5})):
             with self.assertRaises(ValueError):
                 pilot.evaluate([(record, key, bad)])
@@ -71,6 +77,23 @@ class Pilot(unittest.TestCase):
             # An unrelated or promoted ablation cannot justify a recruitment claim.
             (("ablation", "archive"), "foreign"),
             (("ablation", "promote"), True),
+            # A re-sealed report must not swap paired evidence or inflate a player profile.
+            (("feed", "receipts", 0, "sealed_at"), "2029-01-01T00:00:00Z"),
+            (("feed", "profiles", "fixtures"), 99),
+            (("feed", "profiles", "teams", next(iter(payload["feed"]["profiles"]["teams"])), "xg"), 99),
+            (("feed", "receipts", 0, "score10", 0), 2),
+            (
+                ("feed", "receipts", 0, "shots", 1, "event_id"),
+                payload["feed"]["receipts"][0]["shots"][0]["event_id"],
+            ),
+            (("matchnet", "horizons", "J2", "paired"), {}),
+            (("matchnet", "horizons", "T60", "benchmarks"), {}),
+            (("matchnet", "horizons", "T60", "systems", "matchnet_v51", "paired_common"), {}),
+            (("matchnet", "inventory", "J2", "competitions"), {}),
+            (("signing", "fit", "source", "team"), payload["signing"]["fit"]["destination"]["team"]),
+            # Geometry on hidden players and unpinned transfer comparisons cannot be certified.
+            (("optical", "matches", 0, "partial_blocked_segments"), 999999999),
+            (("lem", "external"), {"promote": True}),
             (("ht", "promote"), True),
             (("signing", "fit", "forecast_adjustment"), 1),
             (("matchnet", "settlement_sha256"), "b" * 64),
