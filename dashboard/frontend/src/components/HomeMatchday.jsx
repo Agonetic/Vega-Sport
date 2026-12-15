@@ -1,9 +1,17 @@
 "use client";
 import Link from "next/link";
-import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Icon from "./Icon.jsx";
-import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
-import { Media } from "./UI.jsx";
+import { PhoneFoldToggle } from "./PhoneFold.jsx";
+import { Media, Segments } from "./UI.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalTeamLabel } from "../services/national-flags.js";
 import { Term } from "./Hint.jsx";
@@ -11,9 +19,10 @@ import { useFootballData } from "../hooks/FootballContext.jsx";
 import useCrestColours from "../hooks/useCrestColours.js";
 import useLiveMatch from "../hooks/useLiveMatch.js";
 import { json, useResource } from "../services/resources.js";
+import { matchGrade10 } from "../services/grades.js";
 import { number } from "../services/format.js";
 import { kickoffFormatter } from "../services/fixtures.js";
-import { liveRunning, liveTickState } from "../services/match-live.js";
+import { liveTickState } from "../services/match-live.js";
 import { liveForecast } from "../services/forecasts.js";
 import {
   internationalLabel,
@@ -21,16 +30,18 @@ import {
   matchDay,
   preferredOverallTables,
   shortCompetition,
-  shotMapPoints,
-  xgTimeline,
+  homeShotReview,
   weekPeriodLabel,
   scoreboardTicker,
   tickForecast,
 } from "../services/home-insights.js";
 import {
+  shotMinute,
+  shotValue,
+  shotLabel,
   ChartTip,
   fixtureHref,
-  FormDots,
+  clubLabel,
   Kicker,
   lastName,
   matchHref,
@@ -39,6 +50,8 @@ import {
   shortDay,
 } from "./HomeCommon.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+
+const ShotLog = lazy(() => import("./HomeShotLog.jsx"));
 
 /**
  * Opens the strip on its anchor (the first tick not finished): up to two ticks before it stay in view, or their day's
@@ -130,6 +143,23 @@ export function HomeTicker({
   const range = `${period ? weekPeriodLabel(period, lang) : t("home.tickerOfWeek")}${period?.current === false ? t("common.archivesSuffix") : ""}`;
   return (
     <>
+      <div className="ticker-controls">
+        {[-1, 1].map((step) => (
+          <button
+            type="button"
+            key={step}
+            aria-label={t(step < 0 ? "ui.previous" : "ui.next")}
+            onClick={() =>
+              ref.current?.scrollBy({
+                left: step * Math.max(212, ref.current.clientWidth * 0.76),
+                behavior: "smooth",
+              })
+            }
+          >
+            {step < 0 ? <Icon name="left" /> : <Icon name="right" />}
+          </button>
+        ))}
+      </div>
       <nav
         ref={ref}
         className="home-ticker"
@@ -195,21 +225,26 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
     live = m.tick === "live",
     liveData = useLiveMatch(fixture.id, live, { scoreOnly: true }),
     coreSuspendedFallback =
-      fixture.status === "suspended" && (!liveData || liveData.status === "scheduled"),
+      fixture.status === "suspended" &&
+      (!liveData || liveData.status === "scheduled"),
     tickLive = coreSuspendedFallback
       ? {
           tone: "pause",
           showDot: true,
           clock: t("calendar.suspended"),
           scores:
-            Number.isFinite(fixture.score_home) && Number.isFinite(fixture.score_away)
+            Number.isFinite(fixture.score_home) &&
+            Number.isFinite(fixture.score_away)
               ? [fixture.score_home, fixture.score_away]
               : null,
           isOver: false,
         }
       : liveTickState(liveData, {
           isLive: live,
-          kickoffText: live || !Number.isFinite(m.time) ? "" : kickoffFormatter.format(m.time),
+          kickoffText:
+            live || !Number.isFinite(m.time)
+              ? ""
+              : kickoffFormatter.format(m.time),
           t,
           now,
         }),
@@ -224,7 +259,13 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
     rawRates = m?.rates || m?.fixture?.rates,
     computedLiveForecast =
       live && tickLive.tone !== "over"
-        ? liveForecast(rawForecast, rawRates, liveData, f.manifest?.inplayModel, { now })
+        ? liveForecast(
+            rawForecast,
+            rawRates,
+            liveData,
+            f.manifest?.inplayModel,
+            { now },
+          )
         : null,
     // GH #409 (BH-02 / Fable #6): when the live in-play model is active and a live score is already displayed
     // (e.g. 3–0), never show stale static pre-match shares beside it; keep F1 pre-match odds only before scores arrive.
@@ -310,12 +351,13 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
             tickLive.isOver &&
             score !== null &&
             other !== null &&
-            (score < other || (score === other && penScore !== null && penOther !== null && penScore < penOther));
+            (score < other ||
+              (score === other &&
+                penScore !== null &&
+                penOther !== null &&
+                penScore < penOther));
         return (
-          <div
-            key={i}
-            className={`home-tick-team${lost ? " is-lost" : ""}`}
-          >
+          <div key={i} className={`home-tick-team${lost ? " is-lost" : ""}`}>
             <Link
               className="home-tick-club"
               href={f.href("/clubs/", { id: team.id })}
@@ -327,7 +369,7 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
                 url={team.image_url}
                 className="crest home-crest-xs"
               />
-              <span>{team.name}</span>
+              <span title={team.name}>{clubLabel(team.name)}</span>
             </Link>
             {prob !== null && (
               <small
@@ -337,7 +379,9 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
                 {`${prob} %`}
               </small>
             )}
-            {score !== null && <b>{penScore !== null ? `${score} (${penScore})` : score}</b>}
+            {score !== null && (
+              <b>{penScore !== null ? `${score} (${penScore})` : score}</b>
+            )}
           </div>
         );
       })}
@@ -399,7 +443,10 @@ function ClubTick({ match: m, competitions, f, deferImages }) {
         className="home-tick-top"
         href={href}
         prefetch={false}
-        aria-label={t("home.viewMatchAria", { home: m.home.name, away: m.away.name })}
+        aria-label={t("home.viewMatchAria", {
+          home: m.home.name,
+          away: m.away.name,
+        })}
       >
         <span>
           {shortCompetition(leagueOf(m), competition?.name || m.league)}
@@ -425,9 +472,11 @@ function ClubTick({ match: m, competitions, f, deferImages }) {
                 url={team.imageUrl}
                 className="crest home-crest-xs"
               />
-              <span>{team.name}</span>
+              <span title={team.name}>{clubLabel(team.name)}</span>
             </Link>
-            {hasXg && <small className="home-tick-xg">{number(xg, 2)} xG</small>}
+            {hasXg && (
+              <small className="home-tick-xg">{number(xg, 2)} xG</small>
+            )}
             <b>{team.score}</b>
           </div>
         );
@@ -452,7 +501,7 @@ const W = 560,
   H = 215,
   P = { l: 30, r: 12, t: 18, b: 22 };
 /** Expected goals over the match; hovering follows the minute and the nearest shot. */
-function XgRace({ match, timeline, active, onActive }) {
+function XgRace({ match, timeline, active, onActive, onPin, visible }) {
   const { t } = useI18n();
   const id = useId().replace(/:/g, "");
   const [hover, setHover] = useState(null);
@@ -474,43 +523,75 @@ function XgRace({ match, timeline, active, onActive }) {
     for (const [m, v] of lines[side]) if (m <= minute) value = v;
     return value;
   };
-  function move(event) {
+  const available = new Set(visible.map((s) => s.id));
+  const choices = events.filter((e) => available.has(e.id));
+  const selected = choices.findIndex((e) => e.id === active);
+  const position = Math.max(0, selected);
+  const current = choices[position];
+  function seek(event) {
+    const target = {
+      Home: 0,
+      End: choices.length - 1,
+      ArrowRight: position + 1,
+      ArrowLeft: position - 1,
+      ArrowUp: position + 1,
+      ArrowDown: position - 1,
+    }[event.key];
+    if (target == null || !choices.length) return;
+    event.preventDefault();
+    setHover(null);
+    onPin(choices[Math.min(choices.length - 1, Math.max(0, target))].id);
+  }
+  function locate(event, commit = false) {
     const rect = event.currentTarget.getBoundingClientRect(),
       vx = ((event.clientX - rect.left) / rect.width) * W,
       minute = Math.max(0, Math.min(end, ((vx - P.l) / (W - P.l - P.r)) * end));
-    const near = events.reduce(
+    const vy = ((event.clientY - rect.top) / rect.height) * H;
+    // Simultaneous shots have the same x coordinate. Resolve ties by height.
+    const distance = (shot) =>
+      Math.hypot(X(shot.minute) - vx, (Y(shot.total) - vy) * 0.14);
+    const near = choices.reduce(
       (best, e) =>
-        Math.abs(e.minute - minute) <= 2.5 &&
-        (!best || Math.abs(e.minute - minute) < Math.abs(best.minute - minute))
+        (commit || Math.abs(e.minute - minute) <= 2.5) &&
+        (!best || distance(e) < distance(best))
           ? e
           : best,
       null,
     );
-    setHover({ minute: near ? near.minute : Math.round(minute), shot: near });
+    if (commit) {
+      setHover(null);
+      if (near) onPin(near.id);
+      return;
+    }
+    setHover({ minute: near?.minute ?? Math.round(minute), shot: near });
     onActive(near?.id || null);
   }
   const shown =
-    hover ||
-    (active && events.some((e) => e.id === active)
-      ? {
-          minute: events.find((e) => e.id === active).minute,
-          shot: events.find((e) => e.id === active),
-        }
-      : null);
+    hover || (selected >= 0 ? { minute: current.minute, shot: current } : null);
   const goalOf = (shot) => goals.find((g) => g.shotId && g.shotId === shot?.id);
   return (
     <div className="home-viz">
       <svg
         className="home-xg-race"
         viewBox={`0 0 ${W} ${H}`}
-        role="img"
+        preserveAspectRatio="none"
+        role={current ? "slider" : "img"}
+        tabIndex={current ? 0 : undefined}
+        aria-valuemin={current ? 1 : undefined}
+        aria-valuemax={current ? choices.length : undefined}
+        aria-valuenow={current ? position + 1 : undefined}
+        aria-valuetext={current ? shotLabel(current) : undefined}
+        onKeyDown={seek}
+        onClick={(event) => locate(event, true)}
         aria-label={t("home.cumXgAria", {
           home: match.home.name,
           homeXg: number(total.home, 2),
           away: match.away.name,
           awayXg: number(total.away, 2),
         })}
-        onPointerMove={move}
+        onPointerMove={(event) => {
+          if (event.pointerType !== "touch") locate(event);
+        }}
         onPointerLeave={() => {
           setHover(null);
           onActive(null);
@@ -554,7 +635,7 @@ function XgRace({ match, timeline, active, onActive }) {
             textAnchor="middle"
             className="home-axis"
           >
-            {m}′
+            {m === 45 ? t("common.halfTime") : `${m}′`}
           </text>
         ))}
         <line
@@ -562,19 +643,37 @@ function XgRace({ match, timeline, active, onActive }) {
           x2={X(45)}
           y1={P.t}
           y2={H - P.b}
-          className="home-grid home-grid-dash"
+          stroke="var(--border-strong)"
+          strokeDasharray="2 3"
         />
         <path d={area(lines.home)} fill={`url(#${id}h)`} />
         <path d={area(lines.away)} fill={`url(#${id}a)`} />
-        <path d={path(lines.home)} className="home-line home-line-home" />
-        <path d={path(lines.away)} className="home-line home-line-away" />
+        <path
+          d={path(lines.home)}
+          className="home-line"
+          stroke="var(--home)"
+          fill="none"
+          strokeWidth="2"
+        />
+        <path
+          d={path(lines.away)}
+          className="home-line"
+          stroke="var(--away)"
+          fill="none"
+          strokeWidth="2"
+        />
         {events.map((e) => (
           <circle
             key={e.id || e.minute + e.side}
+            data-shot={e.id}
             cx={X(e.minute)}
             cy={Y(e.total)}
             r={e.id === shown?.shot?.id ? 4 : 2}
-            className={`home-shot-tick home-goal-${e.side}`}
+            fill="var(--bg)"
+            stroke={`var(--${e.side})`}
+            strokeWidth="1.5"
+            opacity=".55"
+            pointerEvents="none"
           />
         ))}
         {shown && (
@@ -586,31 +685,58 @@ function XgRace({ match, timeline, active, onActive }) {
             className="home-guide"
           />
         )}
+        {shown?.shot && !hover && (
+          <g
+            className="home-minute"
+            transform={`translate(${Math.min(W - 20, X(shown.minute))},0)`}
+          >
+            <rect
+              x="-18"
+              y="0"
+              width="36"
+              height="16"
+              rx="4"
+              fill="var(--overview-line)"
+            />
+            <text
+              textAnchor="middle"
+              y="12"
+              fontSize="11"
+              fill="var(--ink-strong)"
+            >
+              {shotMinute(shown.shot)}
+            </text>
+          </g>
+        )}
         {goals.map((g, i) => {
           const x = X(g.minute),
             y = Y(g.xg);
           return (
             <g key={i}>
+              {g.shotId && g.shotId === shown?.shot?.id && (
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={8}
+                  fill="none"
+                  stroke="var(--ink-strong)"
+                  strokeWidth={1}
+                />
+              )}
               <circle
                 cx={x}
                 cy={y}
-                r={g.shotId && g.shotId === shown?.shot?.id ? 6.5 : 5}
-                className={`home-goal-dot home-goal-${g.side}`}
+                r={g.shotId && g.shotId === shown?.shot?.id ? 5.7 : 4.3}
+                stroke="var(--surface)"
+                fill={`var(--${g.side})`}
+                strokeWidth="1.6"
               />
-              <text
-                x={x}
-                y={y - 9}
-                textAnchor={x > W - 80 ? "end" : x < 70 ? "start" : "middle"}
-                className="home-goal-label"
-              >
-                {lastName(g.player)} {g.minute}′
-                {g.ownGoal ? " (csc)" : g.penalty ? " (p)" : ""}
-              </text>
+              <title>{`${g.player} ${shotMinute(g)}`}</title>
             </g>
           );
         })}
       </svg>
-      {shown && (
+      {shown && hover && (
         <ChartTip
           x={(X(shown.minute) / W) * 100}
           y={
@@ -641,7 +767,9 @@ function XgRace({ match, timeline, active, onActive }) {
             <span className="home-tip-shot">
               {renderBoldToken(
                 t("home.shotBy", {
-                  kind: goalOf(shown.shot) ? t("common.goal") : t("common.shot"),
+                  kind: goalOf(shown.shot)
+                    ? t("common.goal")
+                    : t("common.shot"),
                   player: "\u0000",
                 }),
                 "\u0000",
@@ -656,22 +784,23 @@ function XgRace({ match, timeline, active, onActive }) {
   );
 }
 
-/** Every shot on one pitch; hover for the shooter and the chance, click for his match card. */
-function ShotMap({ match, active, onActive }) {
-  const f = useFootballData();
+/** The pitch and chart share the event pinned in the shot reader. */
+function ShotMap({ points, active, onActive, onPin, hover }) {
   const { t } = useI18n();
-  const points = shotMapPoints(match);
+
+  const radius = (s) =>
+    Math.min(3.6, 1.1 + Math.sqrt(Math.max(0, s.xg ?? 0)) * 3.2);
   const shown = points.find((s) => s.id && s.id === active);
   return (
     <div className="home-viz">
       <svg
         className="home-shot-map"
         viewBox="-1 -1 107 70"
-        role="img"
+        role="group"
         aria-label={t("home.shotMapAria", { count: points.length })}
         onPointerLeave={() => onActive(null)}
       >
-        <g className="home-pitch">
+        <g fill="none" strokeWidth=".35" stroke="light-dark(#a3bbb0, #475e58)">
           <rect x="0" y="0" width="105" height="68" />
           <line x1="52.5" y1="0" x2="52.5" y2="68" />
           <circle cx="52.5" cy="34" r="9.15" />
@@ -683,7 +812,14 @@ function ShotMap({ match, active, onActive }) {
         {shown && (
           <line
             key={shown.id}
-            className={`home-shot-path is-${shown.side}${shown.goal ? " is-goal" : ""}${shown.measured ? "" : " is-estimated"}`}
+
+            className="home-shot-path"
+            stroke={`var(--${shown.side})`}
+            strokeWidth={shown.goal ? 0.8 : 0.6}
+            strokeDasharray={shown.goal ? undefined : "1.4 1"}
+            strokeLinecap="round"
+            opacity={shown.measured ? 1 : 0.45}
+            pointerEvents="none"
             x1={shown.x}
             y1={shown.y}
             x2={shown.end ? shown.end[0] : shown.side === "home" ? 0 : 105}
@@ -691,14 +827,30 @@ function ShotMap({ match, active, onActive }) {
           />
         )}
         {points.map((s, i) => {
-          const r = Math.min(3.6, 1.1 + Math.sqrt(s.xg) * 3.2),
+          const r = radius(s),
             on = s.id && s.id === active;
           return (
             <g
               key={s.id || i}
               className="home-shot-hit"
-              onPointerEnter={() => onActive(s.id)}
-              onClick={() => openPerformance(f, match.id, s.playerId)}
+              data-shot={s.id}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "touch") onActive(s.id);
+              }}
+              onPointerLeave={() => onActive(null)}
+              tabIndex={0}
+              role="button"
+              aria-label={shotLabel(s)}
+              aria-pressed={Boolean(on)}
+              onFocus={() => onActive(s.id)}
+              onBlur={() => onActive(null)}
+              onClick={() => onPin(s.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onPin(s.id);
+                }
+              }}
             >
               <circle
                 cx={s.x}
@@ -710,20 +862,36 @@ function ShotMap({ match, active, onActive }) {
                 cx={s.x}
                 cy={s.y}
                 r={on ? r + 0.8 : r}
-                className={`home-shot home-shot-${s.side}${s.goal ? " is-goal" : ""}${on ? " is-active" : ""}`}
+                className={s.goal ? "is-goal" : undefined}
+                stroke={on ? "var(--ink-strong)" : `var(--${s.side})`}
+                strokeWidth={on ? 0.7 : 0.4}
+                fill={`var(--${s.side})`}
+                fillOpacity={s.goal ? (on ? 1 : 0.95) : on ? 0.35 : 0}
+                opacity={on || s.goal ? 1 : 0.8}
               />
             </g>
           );
         })}
+        {shown && (
+          <circle
+            cx={shown.x}
+            cy={shown.y}
+            r={radius(shown) + 1.4}
+            fill="none"
+            stroke="var(--ink-strong)"
+            strokeWidth="0.35"
+            pointerEvents="none"
+          />
+        )}
       </svg>
-      {shown && (
+      {shown && hover && (
         <ChartTip
           x={((shown.x + 1) / 107) * 100}
           y={((shown.y + 1) / 70) * 100}
         >
           <b>{shown.player}</b>
           <span>
-            {shown.minute}′ · {number(shown.xg, 2)} xG
+            {shotMinute(shown)} · {shotValue(shown)} xG
             {shown.body ? ` · ${shown.body}` : ""}
             {shown.height != null
               ? ` · ${t("home.shotHeight", { height: number(shown.height, 1) })}`
@@ -797,6 +965,51 @@ function verdict(match, t) {
   });
 }
 
+function ShotReader({ chosen, match, onPlayer, onStep, onLog }) {
+  const { t } = useI18n();
+  return (
+    <div className="match-shot-reader" data-shot={chosen.id}>
+      {[-1, 1].map((step) => (
+        <button
+          key={step}
+          type="button"
+          data-step={step}
+          onClick={() => onStep(step)}
+          aria-label={t(step < 0 ? "ui.previous" : "ui.next")}
+        >
+          <Icon name={step < 0 ? "left" : "right"} />
+        </button>
+      ))}
+      <div aria-live="polite" aria-atomic="true">
+        <b>{shotMinute(chosen)}</b>
+        <Media
+          kind="club"
+          url={match[chosen.side].imageUrl}
+          name={match[chosen.side].name}
+          size={16}
+        />
+        <button type="button" disabled={!chosen.playerId} onClick={onPlayer}>
+          {chosen.player || "—"}
+        </button>
+        <span>{chosen.outcome}</span>
+        {chosen.score && <b className="home-event-score">{chosen.score}</b>}
+        {chosen.body && <span className="home-shot-body">{chosen.body}</span>}
+        <strong>{shotValue(chosen)} xG</strong>
+      </div>
+      <button
+        type="button"
+        className="home-log-button"
+        aria-haspopup="dialog"
+        aria-label={t("home.shotLog")}
+        onClick={onLog}
+      >
+        <Icon name="report" />
+        <span>{t("home.shotLog")}</span>
+      </button>
+    </div>
+  );
+}
+
 /** The match of the week told by its data: score, expected goals over time, shots and key figures. */
 export function MatchOfTheWeek({
   match,
@@ -806,10 +1019,40 @@ export function MatchOfTheWeek({
   period,
 }) {
   const f = useFootballData(),
-    { lang, t } = useI18n(),
+    { lang, t, td } = useI18n(),
     h = match.home,
     a = match.away;
-  const [active, setActive] = useState(null);
+  const [hover, setActive] = useState(null);
+  const [pin, setPin] = useState(null);
+  const [shotFilter, setShotFilter] = useState("all");
+  const [logOpen, setLogOpen] = useState(false);
+  const { timeline, rows } = useMemo(
+    () => homeShotReview(match, t, td),
+    [match, t, td],
+  );
+  const goals = rows.filter((p) => p.goal);
+  const goalsOnly = shotFilter === "goals" && goals.length > 0;
+  const visible = goalsOnly ? goals : rows;
+  const mapped = rows.filter(
+    (s) => Number.isFinite(s.x) && Number.isFinite(s.y),
+  );
+  const points = goalsOnly ? mapped.filter((s) => s.goal) : mapped;
+  const chosen =
+    visible.find((p) => p.id && p.id === (hover || pin)) ||
+    visible.find((p) => p.id === pin) ||
+    visible.find((p) => p.goal) ||
+    visible[0];
+  const active = chosen?.id;
+  const selectShot = (id) => {
+    setActive(null);
+    setPin(id);
+  };
+  const advance = (step) =>
+    selectShot(
+      visible[
+        (visible.indexOf(chosen) + visible.length + step) % visible.length
+      ].id,
+    );
   // Each team in its crest's colour, as on the match page (FAILURE_MODES § 66).
   const teamColours = useCrestColours(h, a, { charts: false });
   // Each team's place in the match's competition (FAILURE_MODES § 68): the served rank when it is that competition's,
@@ -822,7 +1065,10 @@ export function MatchOfTheWeek({
   const elsewhere = Boolean(leagueId) && (!served(h) || !served(a));
   const standingsUrl =
     "/api/standings?" +
-    new URLSearchParams({ competition: leagueId || "", ...(match.season && { season: String(match.season) }) });
+    new URLSearchParams({
+      competition: leagueId || "",
+      ...(match.season && { season: String(match.season) }),
+    });
   const competitionTable = useResource(
     "home-competition-table:" + standingsUrl,
     () => json(standingsUrl),
@@ -831,15 +1077,21 @@ export function MatchOfTheWeek({
   const rankOf = (t) => {
     const own = served(t);
     if (own) return own;
-    for (const table of preferredOverallTables(competitionTable.value?.tables)) {
+    for (const table of preferredOverallTables(
+      competitionTable.value?.tables,
+    )) {
       const row = table.rows?.find((item) => item.id === t.id);
-      if (row && Number.isFinite(row.position)) return { rank: row.position, form: [] };
+      if (row && Number.isFinite(row.position))
+        return { rank: row.position, form: [] };
     }
     return null;
   };
-  // On a phone the card opens on the score; its charts unfold on demand.
-  const detail = usePhoneFold();
-  const timeline = xgTimeline(match);
+  const [statsOpen, setStatsOpen] = useState(true);
+  // Only derive HT when every goal has a minute and the final tally agrees.
+  const halfTime =
+    rows[0]?.score && goals.every((g) => Number.isFinite(g.minute))
+      ? rows.filter((s) => s.minute <= 45).at(-1)?.score || "0–0"
+      : null;
   const scorers = (side) =>
     timeline.goals
       .filter((g) => g.side === side)
@@ -853,9 +1105,13 @@ export function MatchOfTheWeek({
             onPointerLeave={() => setActive(null)}
             onFocus={() => setActive(g.shotId || null)}
             onBlur={() => setActive(null)}
-            onClick={() => openPerformance(f, match.id, g.playerId)}
+            onClick={() =>
+              g.shotId
+                ? selectShot(g.shotId)
+                : openPerformance(f, match.id, g.playerId)
+            }
           >
-            {lastName(g.player)} {g.minute}′
+            {lastName(g.player)} {shotMinute(g)}
             {g.ownGoal ? " (csc)" : g.penalty ? " (p)" : ""}
           </button>
         </React.Fragment>
@@ -863,177 +1119,247 @@ export function MatchOfTheWeek({
   const team = (club, side) => {
     const rank = rankOf(club);
     return (
-      <Link
-        className={`home-match-side is-${side}`}
-        href={f.href("/clubs/", { id: club.id })}
-        prefetch={false}
-      >
-        <Media name={club.name} url={club.imageUrl} className="crest home-crest-lg" />
-        <span>
-          <strong>{club.name}</strong>
-          {rank && (
-            <small>
-              {ordinal(rank.rank, lang)}
-              {rank.form?.length ? (
-                <>
-                  {" "}
-                  · <FormDots form={rank.form} />
-                </>
-              ) : null}
-            </small>
-          )}
-        </span>
-      </Link>
+      <div className={`home-score-team is-${side}`}>
+        <Link
+          className={`home-match-side is-${side}`}
+          href={f.href("/clubs/", { id: club.id })}
+          prefetch={false}
+        >
+          <Media
+            name={club.name}
+            url={club.imageUrl}
+            className="crest home-crest-lg"
+          />
+          <span>
+            <strong title={club.name}>{clubLabel(club.name)}</strong>
+            {rank && (
+              <small>
+                {ordinal(rank.rank, lang)} ·{" "}
+                {shortCompetition(leagueId, competition?.name || match.league)}
+              </small>
+            )}
+          </span>
+        </Link>
+        <span className="home-goal-names">{scorers(side)}</span>
+      </div>
     );
   };
-  const hasShots = match.shots?.some((s) => Number.isFinite(s.xg));
+  const hasShots = timeline.events.length > 0;
   const text = verdict(match, t);
   return (
-    <article className="card home-motw" style={teamColours} {...detail.fold}>
+    <article
+      className="card home-motw"
+      style={teamColours}
+      data-phone-fold={statsOpen ? "open" : "closed"}
+    >
       <div className="home-motw-top">
         <Kicker>
           {t("home.motwKicker")}
           {period?.current === false && t("common.archivesSuffix")}
         </Kicker>
-        <span className="home-meta">
+        <span className="home-meta" data-league={shortCompetition(leagueId)}>
           <Media
             name={competition?.name || match.league}
             url={competition?.imageUrl}
             className="crest home-crest-xs"
           />
-          {competition?.name || match.league} · {shortDay(matchDay(match), lang)}
+          {competition?.name || match.league} ·{" "}
+          {shortDay(matchDay(match), lang)}
         </span>
       </div>
-      <div className="home-score">
-        {team(h, "home")}
-        <Link prefetch={false}
-          className="home-score-value"
-          href={matchHref(f, match)}
-          aria-label={t("home.scoreAria", { home: h.score, away: a.score })}
-        >
-          {h.score}
-          <i>–</i>
-          {a.score}
-        </Link>
-        {team(a, "away")}
-      </div>
-      <div className="home-scorers">
-        <span>{scorers("home")}</span>
-        <span className="home-scorers-status">{t("common.finished")}</span>
-        <span>{scorers("away")}</span>
-      </div>
-      {text && <p className="home-verdict">{text}</p>}
-      <PhoneFoldToggle {...detail.toggle} label={t("home.matchDetailToggle")} />
-      <div className="home-motw-content">
-        <div className="home-motw-column phone-fold-part">
-          {hasShots && (
-            <figure>
-              <figcaption>
-                <span>{t("home.cumXg")}</span>
-                <span className="home-legend">
-                  <span>
-                    <i className="is-home" />
-                    {h.name}
-                  </span>
-                  <span>
-                    <i className="is-away" />
-                    {a.name}
-                  </span>
-                </span>
-              </figcaption>
-              <XgRace
-                match={match}
-                timeline={timeline}
-                active={active}
-                onActive={setActive}
-              />
-            </figure>
-          )}
-          <div className="home-stat-bars">
-            <StatBar
-              label={t("home.statPossession")}
-              term="Possession"
-              home={h.possession}
-              away={a.possession}
-              format={(v) => `${number(v)} %`}
+      <div className="score-band">
+        <div className="score-marks" aria-hidden="true">
+          {[h, a].map((team) => (
+            <Media
+              key={team.id}
+              name={team.name}
+              url={team.imageUrl}
+              kind="club"
+              initials={false}
             />
-            <StatBar
-              label={t("home.statShots")}
-              term="Tirs"
-              home={h.shots}
-              away={a.shots}
-            />
-            <StatBar
-              label={t("home.statShotsOnTarget")}
-              term="Cadrés"
-              home={h.shotsOnTarget}
-              away={a.shotsOnTarget}
-            />
-            <StatBar
-              label="xG"
-              term="xG"
-              home={h.xg}
-              away={a.xg}
-              format={(v) => number(v, 2)}
-            />
-            {[
-              ["big_chance", t("home.statBigChances"), "Grosses occasions"],
-              ["duel_won", t("home.statDuelsWon"), "Duels gagnés"],
-              ["corners", t("home.statCorners"), "Corners"],
-              ["keeper_saves", t("home.statSaves"), "Arrêts"],
-            ].map(([key, label, term]) => {
-              const stat = match.stats?.find((s) => s.key === key);
-              return stat ? (
-                <StatBar
-                  key={key}
-                  label={label}
-                  term={term}
-                  home={stat.home}
-                  away={stat.away}
-                />
-              ) : null;
-            })}
-          </div>
+          ))}
         </div>
-        <div className="home-motw-column">
-          {hasShots && (
-            <figure className="phone-fold-part">
-              <figcaption>
-                <span>{t("home.shotMap")}</span>
-                <span className="home-legend">
-                  <span>{t("home.shotMapLegendGoal")}</span>
-                  <span>{t("home.shotMapLegendShot")}</span>
-                </span>
-              </figcaption>
-              <ShotMap match={match} active={active} onActive={setActive} />
-            </figure>
-          )}
-          <div className="home-motw-actions">
-            {bestPlayer && (
-              <button
-                type="button"
-                className="home-motm"
-                onClick={() => f.setPlayer(bestPlayer.id)}
-              >
-                <Media
-                  name={bestPlayer.name}
-                  url={bestPlayer.imageUrl}
-                  className="player-avatar"
-                />
-                <span>
-                  <small>{t("home.bestMatchGrade")}</small>
-                  <strong>{bestPlayer.name}</strong>
-                  <span>{bestPlayer.team}</span>
-                </span>
-                <b>{number(bestPlayer.grade, 0)}</b>
-              </button>
-            )}
-            <Link prefetch={false} className="button button-primary" href={matchHref(f, match)}>
-              {t("home.fullMatchAnalysis")} <Icon name="arrow" />
+        <div className="home-score">
+          {team(h, "home")}
+          <div className="home-score-centre">
+            <span>{t("home.fullTime")}</span>
+            <Link
+              prefetch={false}
+              className="home-score-value"
+              href={matchHref(f, match)}
+              aria-label={t("home.scoreAria", { home: h.score, away: a.score })}
+            >
+              {h.score}
+              <i>–</i>
+              {a.score}
             </Link>
+            {halfTime && (
+              <span>
+                {t("common.halfTime")} {halfTime}
+              </span>
+            )}
           </div>
+          {team(a, "away")}
         </div>
       </div>
+      <div className="home-motw-content">
+        {hasShots && (
+          <figure className="home-trace">
+            <figcaption>
+              <span>{t("home.cumXg")}</span>
+              <span className="home-legend">
+                <span>
+                  <i className="is-home" />
+                  {clubLabel(h.name)} <b>{number(timeline.total.home, 2)}</b>
+                </span>
+                <span>
+                  <i className="is-away" />
+                  {clubLabel(a.name)} <b>{number(timeline.total.away, 2)}</b>
+                </span>
+              </span>
+            </figcaption>
+            <XgRace
+              match={match}
+              timeline={timeline}
+              visible={visible}
+              onPin={selectShot}
+              active={active}
+              onActive={setActive}
+            />
+          </figure>
+        )}
+        {mapped.length > 0 && (
+          <figure className="home-map">
+            <figcaption>
+              <span>{t("home.shotMap")}</span>
+              {mapped.some((s) => s.goal) && (
+                <Segments
+                  label={t("home.shotMap")}
+                  value={goalsOnly ? "goals" : "all"}
+                  onChange={(value) => {
+                    setShotFilter(value);
+                    selectShot(null);
+                  }}
+                  items={[
+                    ["all", `${t("ui.allMasculine")} · ${mapped.length}`],
+                    ["goals", t("home.goals")],
+                  ]}
+                />
+              )}
+            </figcaption>
+            <ShotMap
+              points={points}
+              active={active}
+              hover={hover}
+              onActive={setActive}
+              onPin={selectShot}
+            />
+          </figure>
+        )}
+        {chosen && (
+          <ShotReader
+            chosen={chosen}
+            match={match}
+            onStep={advance}
+            onPlayer={() => openPerformance(f, match.id, chosen.playerId)}
+            onLog={() => setLogOpen(true)}
+          />
+        )}
+        <PhoneFoldToggle
+          open={statsOpen}
+          onToggle={() => setStatsOpen((value) => !value)}
+          label={t("home.matchDetailToggle")}
+        />
+        <div className="home-stat-bars phone-fold-part">
+          <StatBar
+            label={t("home.statPossession")}
+            term="Possession"
+            home={h.possession}
+            away={a.possession}
+            format={(v) => `${number(v)} %`}
+          />
+          <StatBar
+            label={t("home.statShots")}
+            term="Tirs"
+            home={h.shots}
+            away={a.shots}
+          />
+          <StatBar
+            label={t("home.statShotsOnTarget")}
+            term="Cadrés"
+            home={h.shotsOnTarget}
+            away={a.shotsOnTarget}
+          />
+          <StatBar
+            label={t("home.teamXg")}
+            term="xG"
+            home={h.xg}
+            away={a.xg}
+            format={(v) => number(v, 2)}
+          />
+          {[
+            ["big_chance", t("home.statBigChances"), "Grosses occasions"],
+            ["duel_won", t("home.statDuelsWon"), "Duels gagnés"],
+            ["corners", t("home.statCorners"), "Corners"],
+            ["keeper_saves", t("home.statSaves"), "Arrêts"],
+          ].map(([key, label, term]) => {
+            const stat = match.stats?.find((s) => s.key === key);
+            return stat ? (
+              <StatBar
+                key={key}
+                label={label}
+                term={term}
+                home={stat.home}
+                away={stat.away}
+              />
+            ) : null;
+          })}
+        </div>
+        <div className="home-motw-actions">
+          {text && <p className="home-verdict">{text}</p>}
+          {bestPlayer && (
+            <button
+              type="button"
+              className="home-motm"
+              onClick={() => f.setPlayer(bestPlayer.id)}
+            >
+              <Media
+                name={bestPlayer.name}
+                url={bestPlayer.imageUrl}
+                className="player-avatar"
+              />
+              <span>
+                <small>{t("home.bestMatchGrade")}</small>
+                <strong>{bestPlayer.name}</strong>
+              </span>
+              <b>{number(matchGrade10(bestPlayer.grade), 1)}</b>
+            </button>
+          )}
+          <Link
+            prefetch={false}
+            className="button button-primary"
+            href={matchHref(f, match)}
+          >
+            {t("home.fullMatchAnalysis")} <Icon name="arrow" />
+          </Link>
+        </div>
+      </div>
+      {logOpen && (
+        <Suspense fallback={null}>
+          <ShotLog
+            match={match}
+            rows={rows}
+            timeline={timeline}
+            selected={active}
+            onClose={() => setLogOpen(false)}
+            onPick={(shot) => {
+              if (!shot.goal) setShotFilter("all");
+              selectShot(shot.id);
+              setLogOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
     </article>
   );
 }
@@ -1052,16 +1378,17 @@ export function NumberOfTheWeek({ win, competition, period }) {
           {period?.current === false && t("common.archivesSuffix")}
         </Kicker>
         <span className="home-number-copy">
-          {t("home.numberGoalMargin")}{" "}
           <b>
-            {m.home.name} {m.home.score}–{m.away.score} {m.away.name}
+            {clubLabel(m.home.name)} {m.home.score}–{m.away.score}{" "}
+            {clubLabel(m.away.name)}
           </b>
-          {competition?.name
-            ? ` ${t("home.numberInCompetition", { competition: competition.name })}`
-            : ""}
-          . {t("home.numberLargestWin")}
+          <small>
+            {t("home.numberLargestWin").replace(/[.]$/, "")}
+            {competition?.name && ` · ${competition.name}`}
+          </small>
         </span>
       </span>
+      <Icon name="chevron" />
     </Link>
   );
 }

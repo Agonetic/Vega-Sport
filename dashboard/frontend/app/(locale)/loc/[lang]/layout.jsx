@@ -53,8 +53,8 @@ export async function generateMetadata({ params }) {
   const raw = (await params)?.lang;
   const lang = normalizeLanguage(raw) || DEFAULT_LANGUAGE;
   const messages = await loadServerCoreMessages(lang);
-  const title = translate(messages, "meta.title");
-  const description = translate(messages, "meta.description");
+  const title = translate(messages, "meta.title", undefined, lang);
+  const description = translate(messages, "meta.description", undefined, lang);
   const ogLocale = LANGUAGE_META[lang].ogLocale;
   return {
     metadataBase: new URL(SITE_URL),

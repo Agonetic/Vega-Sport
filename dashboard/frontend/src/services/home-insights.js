@@ -547,15 +547,103 @@ const BODY_PARTS = {
   Header: "de la tête",
   OtherBodyParts: "autre surface",
 };
-export function shotOutcome(shot) {
-  if (shot.isOwnGoal) return "Contre son camp";
-  if (shot.isGoal) return "But";
-  if (shot.type === "Post") return "Sur le poteau";
-  if (shot.isBlocked) return "Contré";
+export function shotOutcome(shot, t) {
+  if (shot.isOwnGoal) return t ? t("home.shotOwn") : "Contre son camp";
+  if (shot.isGoal) return t ? t("common.goal") : "But";
+  if (shot.type === "Post") return t ? t("home.shotPost") : "Sur le poteau";
+  if (
+    shot.isBlocked ||
+    (shot.type === "AttemptSaved" && shot.isOnTarget === false)
+  )
+    return t ? t("home.shotBlocked") : "Contré";
   if (shot.type === "AttemptSaved" || shot.isOnTarget)
-    return shot.isOnTarget === false ? "Contré" : "Arrêté";
-  return "Non cadré";
+    return t ? t("home.shotSaved") : "Arrêté";
+  return t ? t("home.shotOff") : "Non cadré";
 }
+
+const SHOT_BODY = {
+  RightFoot: "chart.body.rightFoot",
+  LeftFoot: "chart.body.leftFoot",
+  Header: "chart.body.header",
+  OtherBodyParts: "chart.body.other",
+};
+const SHOT_SITUATION = {
+  RegularPlay: "chart.sit.regularPlay",
+  FromCorner: "chart.sit.corner",
+  SetPiece: "chart.sit.setPiece",
+  FastBreak: "chart.sit.fastBreak",
+  FreeKick: "chart.sit.freeKick",
+  ThrowInSetPiece: "chart.sit.throwIn",
+  Penalty: "chart.sit.penalty",
+  IndividualPlay: "chart.sit.individual",
+};
+
+/** One event identity for the list, pitch and xG trace. A shot can have a
+ * position but no xG, or xG but no position. Never invent the missing value.
+ * Running scores require a complete set of goals, including own goals. */
+export function homeShotReview(match, t, td) {
+  const seen = new Set();
+  const shots = (match.shots || []).map((s, i) => {
+    let id = String(s.id ?? "");
+    if (!id || seen.has(id)) id = "local-" + i;
+    while (seen.has(id)) id += "-";
+    seen.add(id);
+    return id === s.id ? s : { ...s, id };
+  });
+  const normalized = { ...match, shots };
+  const timeline = xgTimeline(normalized);
+  const mapped = new Map(shotMapPoints(normalized).map((p) => [p.id, p]));
+  const score = { home: 0, away: 0 };
+  const rows = shots
+    .filter((s) => shotSide(s, match))
+    .sort((a, b) => (a.minute ?? Infinity) - (b.minute ?? Infinity))
+    .map((s) => {
+      const side = shotSide(s, match);
+      const beneficiary = s.isOwnGoal
+        ? side === "home"
+          ? "away"
+          : "home"
+        : side;
+      const goal = Boolean(s.isGoal || s.isOwnGoal);
+      if (goal) score[beneficiary]++;
+      return {
+        ...mapped.get(s.id),
+        id: s.id,
+        side,
+        goal,
+        minute: s.minute,
+        minuteAdded: s.minuteAdded,
+        player: s.playerName,
+        playerId: s.playerId,
+        body:
+          td && SHOT_BODY[s.shotType]
+            ? td(SHOT_BODY[s.shotType])
+            : BODY_PARTS[s.shotType] || "",
+        situation:
+          td && SHOT_SITUATION[s.situation]
+            ? td(SHOT_SITUATION[s.situation])
+            : SITUATIONS[s.situation] || "",
+        outcome: shotOutcome(s, t),
+        xg: !s.isOwnGoal && Number.isFinite(s.xg) ? s.xg : null,
+        score: score.home + "–" + score.away,
+      };
+    });
+  const complete =
+    score.home === match.home.score &&
+    score.away === match.away.score &&
+    rows.every((s) => Number.isFinite(s.minute));
+  const byId = new Map(rows.map((s) => [s.id, s]));
+  for (const event of timeline.events) {
+    const row = byId.get(event.id);
+    event.outcome = row.outcome;
+    event.minuteAdded = row.minuteAdded;
+  }
+  for (const goal of timeline.goals)
+    goal.minuteAdded = byId.get(goal.shotId).minuteAdded;
+  if (!complete) for (const s of rows) s.score = null;
+  return { timeline, rows };
+}
+
 /** Keep plotted shot coordinates within the 105 × 68 m pitch rectangle (FAILURE_MODES § 90). */
 export const onPitch = (x, y) => [
   Math.min(105, Math.max(0, x)),
