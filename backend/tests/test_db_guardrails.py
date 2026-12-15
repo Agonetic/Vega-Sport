@@ -89,16 +89,18 @@ LEM = LEM_FACTS | {"ml_shadow.lem_import_runs"}
 M3 = {"ml_shadow.decision_reports", "ml_shadow.decision_dimensions", "ml_shadow.repertoire_profiles"}
 SCOUTING = {"ml_shadow.scouting_profiles", "ml_shadow.player_ability_candidates"}
 MARKET = "ml_shadow.player_market_context"
+ATOMIC = "ml_shadow.scouting_atomic_contributions"
+ENGINE = "ml_shadow.decision_engine_receipts"
 READABLE = {
     INFERENCE: EXPORT_VIEWS | REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING
-               | {"ml_shadow.current_opta_players"},
+               | {"ml_shadow.current_opta_players", ENGINE},
     WRITER: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | M3 | SCOUTING | OPTA
-            | {MARKET, "ml_shadow.forecast_receipt_mirrors"},
+            | {MARKET, ATOMIC, ENGINE, "ml_shadow.forecast_receipt_mirrors"},
     COLLECTOR: OBSERVATIONS | OPTA_KEYS,
     VERIFIER: set(),
-    ADMIN: REGISTRY | EXPERIMENTS,
+    ADMIN: REGISTRY | EXPERIMENTS | {ENGINE},
     EVALUATOR: REGISTRY | SNAPSHOTS | REFERENCES | OBSERVATIONS | LEDGER | LEM | SETTLEMENT
-               | SCOUTING | {MARKET, "core.matches", ODDS, FOOTBALLDATA},
+               | SCOUTING | {MARKET, ATOMIC, "core.matches", ODDS, FOOTBALLDATA},
     "vega_read": set(),
     "public": set(),
 }
@@ -753,6 +755,11 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
             self.assertFalse(self.db.execute(
                 "SELECT has_any_column_privilege(%s, %s, 'SELECT')", (role, MARKET)
             ).fetchone()[0], f"{role} can read market context")
+            self.assertEqual(self.db.execute(
+                """SELECT attname FROM pg_attribute WHERE attrelid=%s::regclass
+                   AND attnum>0 AND has_column_privilege(%s,attrelid,attnum,'SELECT') ORDER BY attname""",
+                (ENGINE, role),
+            ).fetchall(), [("engine_result_sha256",), ("input_sha256",)], role)
         self.assertEqual(self._readable(role), READABLE[group], role)
         mirror_columns = self.db.execute(
             """SELECT attname FROM pg_attribute WHERE attrelid='ml_shadow.forecast_receipt_mirrors'::regclass
@@ -797,7 +804,7 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
                FROM pg_class WHERE relnamespace = 'ml_shadow'::regnamespace AND relkind IN ('r','p','v','m','f')""",
             (role,) * 3,
         ).fetchall()
-        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS | LEM_FACTS | M3 | SCOUTING | {MARKET},
+        inserts = {WRITER: SNAPSHOTS | OBSERVATIONS | OPERATIONS | LEM_FACTS | M3 | SCOUTING | {MARKET, ATOMIC}, ADMIN: {ENGINE},
                    COLLECTOR: OBSERVATIONS, EVALUATOR: SETTLEMENT}
         self.assertEqual({name for name, insert, _ in writes if insert}, inserts.get(group, set()), role)
         self.assertEqual([name for name, _, other in writes if other], [], role)
@@ -809,6 +816,11 @@ class LiveSchemaGuardrailsTest(unittest.TestCase):
         ).fetchall(), [], role)
 
     def test_4_ml_shadow_role_isolation_and_zero_odds(self):
+        self.assertEqual(self.db.execute("""SELECT attname FROM pg_attribute
+            WHERE attrelid='ml_shadow.scouting_profiles'::regclass
+              AND attname='atomic_receiving_contribution' AND NOT attisdropped""").fetchall(), [])
+        self.assertEqual(self.db.execute("""SELECT relrowsecurity FROM pg_class
+            WHERE oid='ml_shadow.scouting_atomic_contributions'::regclass""").fetchone(), (True,))
         # The existing ingestion account keeps its own core access, with no ML group membership.
         self.assertEqual({t for t in self._readable("vega_collect") if t.startswith("ml_shadow.")}, OBSERVATIONS)
         self.assertEqual(self.db.execute(

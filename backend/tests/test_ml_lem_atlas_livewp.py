@@ -42,7 +42,10 @@ RECEIPT = V5 / "v5_1_release_receipt.json"
 REPORT = V5 / "v5_1_live_report.json"
 EMBEDDINGS = V5.parent / "v3_1/micro_exp1_embeddings_v31.py"
 CACHE = shots._CACHE / "chronological_player_club_reps_v5_1.parquet"
-PIN = "f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608"
+PIN = "be288d5afa0cebc83aa3d58d5a4381bd53c8a8842366f3bf3c032095c839bae2"
+REPORT_PIN = "b68488240b1aaceae866166663e7c5e0882ad5fbf87ef92b879cee27705afbbc"
+RECEIPT_PIN = "25a113bacf6d2175383d39ce0611da68b64c8c6aa5aac6ec3c78e50763cd5ee7"
+ARCHIVE_PIN = "f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608"
 NOW = datetime(2026, 10, 1, tzinfo=timezone.utc)
 
 
@@ -117,14 +120,16 @@ class AtlasAndLiveWpOfflineTest(unittest.TestCase):
             fp = Path(tmp) / "livewp.json"
             fp.write_text(json.dumps(bundle), encoding="utf-8")
             sha = hashlib.sha256(fp.read_bytes()).digest()
-            loaded = atlas.load_livewp_serving_bundle(fp, expected_sha256=sha)
-            self.assertEqual(loaded["schema_version"], "5.1")
+            # A caller cannot admit a third scorer by supplying its own digest.
+            with self.assertRaises(atlas.LiveWpContractError):
+                atlas.load_livewp_serving_bundle(fp, expected_sha256=sha)
+            self.assertEqual(atlas.validate_livewp_bundle(bundle)["schema_version"], "5.1")
 
             # Permanently reject PCA bundles.
             bad_pca = Path(tmp) / "livewp_pca.json"
             bad_pca.write_text(json.dumps({**bundle, "pca_components": [[1.0]]}), encoding="utf-8")
             with self.assertRaises(atlas.LiveWpContractError):
-                atlas.load_livewp_serving_bundle(bad_pca, expected_sha256=ml_registry.compute_file_sha256(bad_pca))
+                atlas.validate_livewp_bundle(json.loads(bad_pca.read_bytes()))
 
         # Kickoff pinning: period=1, minute=0, 0-0 -> tau == 1.0 -> exact pre-match Dixon-Coles 1X2!
         lh, la, rho = 1.45, 1.10, -0.06
@@ -516,11 +521,18 @@ def _real_replay():
     import pandas as pd
     from programs.p01_vega_lem.v5 import livewp_v2 as ref
 
-    hashes = json.loads(RECEIPT.read_text())["remote_hashes"]
-    np.testing.assert_equal(hashes[SERVING.name], PIN)
-    ml_registry.verify_artifact_sha256(REPORT, hashes[REPORT.name])
+    ml_registry.verify_artifact_sha256(RECEIPT, RECEIPT_PIN)
+    receipt = json.loads(RECEIPT.read_text())
+    current = receipt["remote_hashes"]
+    archive = receipt["archived_remote_hashes"]
+    np.testing.assert_equal(archive[SERVING.name], ARCHIVE_PIN)
+    np.testing.assert_equal(current["livewp_period_v1/" + SERVING.name], PIN)
+    np.testing.assert_equal(current["livewp_period_v1/" + REPORT.name], REPORT_PIN)
+    np.testing.assert_equal(set(ml_registry.LIVEWP_V21_PINS), {bytes.fromhex(x) for x in (PIN, ARCHIVE_PIN)})
+    ml_registry.verify_artifact_sha256(REPORT, REPORT_PIN)
     np.testing.assert_equal(json.loads(REPORT.read_text())["scientific_status"], "REPLAY_ONLY")
-    model = atlas.load_livewp_serving_bundle(SERVING, expected_sha256=hashes[SERVING.name])
+    model = atlas.load_livewp_serving_bundle(SERVING)
+    np.testing.assert_equal(model, atlas.load_livewp_serving_bundle(SERVING, expected_sha256=PIN))
     # Feed the exact design rows from the frozen producer to the independent scalar engine.
     n = 96
     rng = np.random.default_rng(509)
@@ -573,7 +585,7 @@ def _real_replay():
             np.testing.assert_equal(p["tau"], tau[i])
             actual.append([p[k] for k in ("p_home", "p_draw", "p_away")])
         diffs[arm] = float(np.max(np.abs(expected - actual)))
-    print(json.dumps(dict(sha256=hashes[SERVING.name], checkpoints=3 * n, max_abs_diff=diffs)))
+    print(json.dumps(dict(sha256=ml_registry.compute_file_sha256(SERVING).hex(), checkpoints=3 * n, max_abs_diff=diffs)))
 
 
 class LiveWpReplayTest(unittest.TestCase):
@@ -584,6 +596,7 @@ class LiveWpReplayTest(unittest.TestCase):
     def test_receipt_report_and_real_arms(self):
         actual = _child("_real_replay()")
         self.assertEqual(actual["sha256"], PIN)
+        self.assertEqual(actual["checkpoints"], 288)
         self.assertLessEqual(max(actual["max_abs_diff"].values()), 3.33e-16)
 
     def test_reject_live_and_forged_hash_before_sql(self):
@@ -709,7 +722,8 @@ class RegistryLockTest(registry_tests.ReleaseFixture):
         for m in (
             _v51_manifest(self.manifest),
             _v51_manifest(self.manifest, model_version="vega-lem-v5.1-atlas-livewp"),
-            _v51_manifest(self.manifest, program="renamed", model_version="other", artifact_sha256=PIN),
+            *(_v51_manifest(self.manifest, program="renamed", model_version="other", artifact_sha256=pin)
+              for pin in (ARCHIVE_PIN, PIN)),
         ):
             for status, uses in (
                 ("prospective_active", ["prospective_shadow", "live_inference"]),
@@ -775,6 +789,29 @@ class MlLemAtlasLiveWpPgTest(shots.LemPgFixture):
                     bound(child)
 
             bound(root)
+
+    def test_renamed_bundle_and_constituent_block_both_replay_pins(self):
+        for pin in (ARCHIVE_PIN, PIN):
+            for constituent in (True, False):
+                self.paths = {}
+                m = registry_tests.ReleaseFixture.make_manifest(self)
+                payload = deepcopy(m.manifest_payload)
+                if constituent:
+                    payload["artifacts"]["weights-research_replay"]["sha256"] = pin
+                else:
+                    payload["artifact_sha256"] = pin
+                raw = ml_registry.canonical_manifest_bytes(payload)
+                with self.db.transaction():
+                    x = self.db.execute
+                    x("SET LOCAL ROLE vega_ml_release_admin")
+                    x(registry_tests._REGISTER, (m.release_id, raw, hashlib.sha256(raw).digest(),
+                                                raw.decode(), "renamed", _sha("review")))
+                    for gate in [*registry_tests._GATES, "gate_e"]:
+                        x(registry_tests._GATE, registry_tests._gate_args(m.release_id, name=gate))
+                    for status, uses in (("prospective_active", ["prospective_shadow", "live_inference"]),
+                                         ("promoted", ["public_serving"])):
+                        with self.assertRaisesRegex(shots.psycopg.errors.CheckViolation, "REPLAY_ONLY"), self.db.transaction():
+                            x(registry_tests._TRANSITION, registry_tests._transition_args(m.release_id, status, uses))
 
     def test_registry_transition_cannot_promote_even_with_gate_evidence(self):
         self.paths = {}

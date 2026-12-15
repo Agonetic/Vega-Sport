@@ -71,6 +71,8 @@ _HEX_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 # gate history cannot supersede its REPLAY_ONLY scientific status.
 LEM_V51_GIT_SHA = "e510585ea656d7a96c18cb42b9f7124a1f6bd1db"
 LIVEWP_V21_SHA256 = bytes.fromhex("f313640bf59b1c6b16bc2ebd9a968bb4308f3a8edccaa32ce30f831ac6831608")
+LIVEWP_V21_PERIOD_V1_SHA256 = bytes.fromhex("be288d5afa0cebc83aa3d58d5a4381bd53c8a8842366f3bf3c032095c839bae2")
+LIVEWP_V21_PINS = frozenset({LIVEWP_V21_SHA256, LIVEWP_V21_PERIOD_V1_SHA256})
 _SERVING_USES = frozenset({"live_inference", "public_serving"})
 
 
@@ -349,8 +351,8 @@ def validate_release_manifest(
         raise GateAValidationError("Release metadata or complete artifact inventory differs from pinned manifest")
     if _SERVING_USES.intersection(uses) and (
         _lem_v51(header["program"], header["model_version"], header["git_sha"])
-        or header["artifact_sha256"] == LIVEWP_V21_SHA256
-        or any(art["sha256"] == LIVEWP_V21_SHA256 for art in artifacts)
+        or header["artifact_sha256"] in LIVEWP_V21_PINS
+        or any(art["sha256"] in LIVEWP_V21_PINS for art in artifacts)
     ):
         raise GateAValidationError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
     return {
@@ -625,8 +627,17 @@ def verify_release_permitted(conn, release_id: UUID | str, required_use: str) ->
     status = row[4]
     if status in _INACTIVE or required_use not in row[5]:
         raise ReleasePermissionError(f"Release {rid} ({status}) does not permit {required_use!r}")
-    if required_use in _SERVING_USES and _lem_v51(row[1], row[2], row[3]):
-        raise ReleasePermissionError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
+    if required_use in _SERVING_USES:
+        # Content restrictions follow both immutable inventories, including
+        # registrations under a different program, version or artifact name.
+        if _lem_v51(row[1], row[2], row[3]) or conn.execute(
+            """SELECT 1 FROM ml_shadow.model_releases r
+               WHERE r.release_id=%s AND (r.artifact_sha256=ANY(%s) OR EXISTS (
+                 SELECT FROM ml_shadow.release_artifacts a
+                 WHERE a.release_id=r.release_id AND a.sha256=ANY(%s)))""",
+            (rid, list(LIVEWP_V21_PINS), list(LIVEWP_V21_PINS)),
+        ).fetchone():
+            raise ReleasePermissionError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY")
     try:
         uses = _validate_permissions(status, row[5])
         if len(row) != 10:

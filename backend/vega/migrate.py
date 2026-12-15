@@ -1,5 +1,8 @@
 """Apply the migrations as the schema owner, then create or update the login users.
 
+Run `python -m vega.migrate --verify-checksums` before Deploy to check only
+ops.schema_migrations in a read-only transaction. Pending files are allowed.
+
 Runs inside the VPC (ECS task vega-v2-migrate): the database is private. The owner
 connection comes from V2_MIGRATION_DATABASE_URL, or from V2_DB_HOST, V2_DB_NAME,
 V2_DB_USER and V2_DB_PASSWORD (the RDS-managed master secret). For each of
@@ -286,19 +289,49 @@ ONLINE = re.compile(r"^-- vega:online[ \t]*$", re.M)
 STOP_REQUIRED, UNKNOWN = 3, 4
 
 
-def plan(conn, directory=SQL, vector=False):
+def plan(conn, directory=SQL, vector=False, *, on_change=None):
     """What applying this image's files would do, before anything changes: (the versions the base records that no file
     of this image names, the applied files whose bytes changed, the files not applied yet). Every file of the directory
-    names a version, the optional vector file included; it is pending only with `vector`, as store.migrate applies it."""
+    names a version, the optional vector file included; it is pending only with `vector`, as store.migrate applies it.
+    For each mismatch, on_change receives the name and the exact expected and applied digests compared here."""
     files = sorted(Path(directory).glob("*.sql"))
     present = conn.execute("SELECT to_regclass('ops.schema_migrations') IS NOT NULL").fetchone()[0]
     applied = dict(conn.execute("SELECT version, checksum FROM ops.schema_migrations").fetchall()) if present else {}
     names = {p.name for p in files}
     unknown = sorted(set(applied) - names)
-    changed = [p.name for p in files if p.name in applied
-               and bytes(applied[p.name]) != hashlib.sha256(p.read_text(encoding="utf-8").encode()).digest()]
+    changed = []
+    for path in files:
+        if path.name not in applied:
+            continue
+        expected = hashlib.sha256(path.read_text(encoding="utf-8").encode()).digest()
+        recorded = bytes(applied[path.name])
+        if recorded != expected:
+            changed.append(path.name)
+            if on_change is not None:
+                on_change(path.name, expected, recorded)
     pending = [p for p in files if p.name not in applied and (vector or "vector_optional" not in p.name)]
     return unknown, changed, pending
+
+
+def report_unknown(unknown):
+    print(f"MIGRATIONS_UNKNOWN the base holds {len(unknown)} migration(s) this image does not know: {', '.join(unknown)}", file=sys.stderr)
+    return UNKNOWN
+
+
+def verify_checksums(conn, directory=SQL, vector=False):
+    """Check all recorded football migrations without applying files or configuring logins."""
+    def report_change(name, expected, applied):
+        print(f"MIGRATION_CHECKSUM_CHANGED {name} sha256 expected={expected.hex()[:12]} applied={applied.hex()[:12]}",
+              file=sys.stderr)
+
+    # Roll back the read-only setting too when called inside another transaction.
+    with conn.transaction(force_rollback=True):
+        conn.execute("SET TRANSACTION READ ONLY")
+        unknown, changed, pending = plan(conn, directory, vector, on_change=report_change)
+    print(f"migration checksums unknown={len(unknown)} changed={len(changed)} pending={len(pending)}", flush=True)
+    if unknown:
+        return report_unknown(unknown)
+    return 1 if changed else 0
 
 
 def online(path):
@@ -307,13 +340,17 @@ def online(path):
 
 def main(env=os.environ, argv=()):
     argv = list(argv)
-    if argv not in ([], ["--online"]):
-        print("usage: python -m vega.migrate [--online]", file=sys.stderr)
+    if argv not in ([], ["--online"], ["--verify-checksums"]):
+        print("usage: python -m vega.migrate [--online | --verify-checksums]", file=sys.stderr)
         return 2
     url = owner_url(env)
     if not url:
         print("V2_MIGRATION_DATABASE_URL or V2_DB_HOST/NAME/USER/PASSWORD is required", file=sys.stderr)
         return 2
+    vector = env.get("V2_VECTOR") == "1"
+    if argv == ["--verify-checksums"]:
+        with connect(url) as conn:
+            return verify_checksums(conn, vector=vector)
     account = bool(env.get("V2_ACCOUNT_PASSWORD"))
     if account:
         account_files()  # before anything changes: an image without the account's files stops here
@@ -321,11 +358,10 @@ def main(env=os.environ, argv=()):
     if panna:
         panna_files()  # the same for PannaData's
     with connect(url) as conn:
-        unknown, changed, pending = plan(conn, vector=env.get("V2_VECTOR") == "1")
+        unknown, changed, pending = plan(conn, vector=vector)
         if unknown:
             # An older image never migrates, nor runs, on a newer base.
-            print(f"MIGRATIONS_UNKNOWN the base holds {len(unknown)} migration(s) this image does not know: {', '.join(unknown)}", file=sys.stderr)
-            return UNKNOWN
+            return report_unknown(unknown)
         if changed:
             print(f"MIGRATION_CHECKSUM_CHANGED {', '.join(changed)}: applied with other bytes", file=sys.stderr)
             return 1
@@ -336,7 +372,7 @@ def main(env=os.environ, argv=()):
                 return STOP_REQUIRED
         present = conn.execute("SELECT to_regclass('ops.schema_migrations') IS NOT NULL").fetchone()[0]
         count = conn.execute("SELECT count(*) FROM ops.schema_migrations").fetchone()[0] if present else 0
-        migrate(conn, vector=env.get("V2_VECTOR") == "1")
+        migrate(conn, vector=vector)
         after = conn.execute("SELECT count(*) FROM ops.schema_migrations").fetchone()[0]
         line = f"migrations applied={after - count} total={after}"
         if account:
