@@ -41,8 +41,9 @@
   gap: 8px;
   margin: 14px 0 16px;
 }
+/* The thread's own height (87px measured, 700 to 1440px wide): 11px short, it pushed the page when it came. */
 .threadLoading {
-  height: 76px;
+  height: 87px;
   margin: 14px 0 16px;
   border-radius: var(--match-radius, 22px);
   background: var(--pill-quiet);

@@ -86,6 +86,27 @@ export function holdResource(key, loader, { keepError = 0 } = {}) {
   cache.load(key, loader, { keepError }).catch(() => {});
   return release;
 }
+const answered = Object.freeze({ loading: false });
+/**
+ * The state of a shared read that another hook asks for: `loading` until it has a first value or an error.
+ * For a component that must know whether an answer is in when the read's own hook only gives its value
+ * (services/match-reserve.js). It never asks itself: a read nobody asks stays `loading`.
+ */
+export function useResourceState(key) {
+  const bootstrap = useResourceBootstrap();
+  // As useResource: the server and the hydration only see this request's bootstrap.
+  const seeded = resolveBootstrapResource(bootstrap, key) !== undefined;
+  const subscribe = useCallback(
+    (listener) => cache.subscribe(key, listener),
+    [key],
+  );
+  const fallback = seeded ? answered : unavailable;
+  const snapshot = useCallback(() => {
+    const state = cache.peek(key);
+    return state && !state.loading ? state : fallback;
+  }, [key, fallback]);
+  return useSyncExternalStore(subscribe, snapshot, () => fallback);
+}
 export function useResource(key, loader, enabled = true) {
   const bootstrap = useResourceBootstrap();
   const loaderRef = useRef({ key, loader });

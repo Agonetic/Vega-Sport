@@ -44,12 +44,15 @@ import MatchShotMap from "./MatchShotMap.jsx";
 import { StatRow } from "./StatRows.jsx";
 const MatchContext = lazy(() => import("./MatchContext.jsx"));
 // Before the kick-off (FAILURE_MODES § 81): the scoreboard's strip and the « Avant-match » tab.
-const MatchPreview = lazy(() => import("./MatchPreview.jsx"));
-const PreviewStrip = lazy(() =>
-  import("./MatchPreview.jsx").then((m) => ({ default: m.PreviewStrip })),
+// Both behind their held places until their first reads are in (MatchPreviewHeld.jsx).
+const HeldMatchPreview = lazy(() => import("./MatchPreviewHeld.jsx"));
+const HeldPreviewStrip = lazy(() =>
+  import("./MatchPreviewHeld.jsx").then((m) => ({
+    default: m.HeldPreviewStrip,
+  })),
 );
 const MatchHighlights = lazy(() => import("./MatchHighlights.jsx"));
-import MatchFlow from "./MatchFlow.jsx";
+import MatchFlow, { hasXgLine } from "./MatchFlow.jsx";
 import { MatchAbsences } from "./Absences.jsx";
 import { useMatchWinProbability } from "../services/forecasts.js";
 import {
@@ -60,7 +63,14 @@ import {
 } from "../services/match-preview.js";
 import MatchKpis from "./MatchKpis.jsx";
 const MatchLineups = lazy(() => import("./MatchLineups.jsx"));
-import MatchPlayersBoard, { MatchLeaders } from "./MatchPlayersBoard.jsx";
+import MatchPlayersBoard from "./MatchPlayersBoard.jsx";
+import MatchLeadersSlot from "./MatchLeadersSlot.jsx";
+import { PreviewStripPlaceholder } from "./MatchReserved.jsx";
+import {
+  holdsOverviewRest,
+  useHoldWindow,
+  winProbabilityKey,
+} from "../services/match-reserve.js";
 const MatchAnalyses = lazy(() => import("./MatchAnalyses.jsx"));
 const MatchLive = lazy(() => import("./MatchLive.jsx"));
 const MatchBroadcastStrip = lazy(() =>
@@ -86,7 +96,12 @@ import {
 import { periodShort } from "./PlayerMetrics.jsx";
 import { number, isNumber } from "../services/format.js";
 import { groupedStats, periodStats } from "../services/match-data.js";
-import { json, updateResource, useResource } from "../services/resources.js";
+import {
+  json,
+  updateResource,
+  useResource,
+  useResourceState,
+} from "../services/resources.js";
 import { matchGradeForDisplay } from "../services/grades.js";
 import {
   gradeTitle,
@@ -975,6 +990,16 @@ export default function MatchDetail({ match: initialMatch }) {
     : null;
   // Each team in its crest's colour, blue and violet without one (hugo, 25 Nov; § 64).
   const teamColours = useCrestColours(match.home, match.away);
+  // The Résumé without the summary's xG: its « minute par minute » card only comes with the match's
+  // probabilities, above the shots and the grades, which wait for it (services/match-reserve.js).
+  const winProbability = useResourceState(winProbabilityKey(match.id));
+  const holdOpen = useHoldWindow(match.id);
+  const overviewRestHeld = holdsOverviewRest({
+    matchId: match.id,
+    hasXg: hasXgLine(match),
+    probability: winProbability,
+    open: holdOpen,
+  });
   // Before the kick-off, each side's place in the competition and the time left (§ 81.2).
   // Deferred while the brief cold live probe is pending so a live match never fires a wasted standings call.
   const table = useCompetitionTable(match, upcoming && !liveProbePending);
@@ -1262,8 +1287,8 @@ export default function MatchDetail({ match: initialMatch }) {
             ))}
           </div>
         ) : upcoming && !liveProbePending ? (
-          <Suspense fallback={null}>
-            <PreviewStrip match={match} />
+          <Suspense fallback={<PreviewStripPlaceholder />}>
+            <HeldPreviewStrip match={match} />
           </Suspense>
         ) : running ||
           inPlayNoCore ||
@@ -1307,7 +1332,7 @@ export default function MatchDetail({ match: initialMatch }) {
             <div className="match-overview-grid">
               {/* The finished match's best grade and three leaders open its Résumé (FAILURE_MODES § 63). */}
               {match.status === "finished" && !running && (
-                <MatchLeaders match={match} />
+                <MatchLeadersSlot match={match} />
               )}
               <MatchFlow
                 match={match}
@@ -1316,42 +1341,52 @@ export default function MatchDetail({ match: initialMatch }) {
                 minMinute={activeMinFloor}
                 extraTime={past?.extraTime === true}
               />
-              {match.summaryVersion ? (
-                <SummaryShots match={match} />
+              {overviewRestHeld ? (
+                <Skeleton
+                  data-page-loading=""
+                  className="match-overview-wide"
+                  label={td("match.loadingContext")}
+                />
               ) : (
-                <MatchShotMap match={match} />
-              )}
-              <Card
-                title={td("match.bestGrades")}
-                className="match-leaders-card"
-                footer={
-                  <button
-                    className="inline-link"
-                    onClick={() => selectView("lineups")}
+                <>
+                  {match.summaryVersion ? (
+                    <SummaryShots match={match} />
+                  ) : (
+                    <MatchShotMap match={match} />
+                  )}
+                  <Card
+                    title={td("match.bestGrades")}
+                    className="match-leaders-card"
+                    footer={
+                      <button
+                        className="inline-link"
+                        onClick={() => selectView("lineups")}
+                      >
+                        {td("match.allPlayers")}
+                        <Icon name="arrow" />
+                      </button>
+                    }
                   >
-                    {td("match.allPlayers")}
-                    <Icon name="arrow" />
-                  </button>
-                }
-              >
-                <div className="match-leaders-list">
-                  {leading.map((r, i) => (
-                    <MatchPlayer
-                      key={r.id}
-                      row={r}
-                      rank={i + 1}
-                      grade={grades.get(playerOf(r))}
-                    />
-                  ))}
-                </div>
-                {!leading.length && (
-                  <Empty>{td("match.noGradesCollected")}</Empty>
-                )}
-              </Card>
-              {match.status === "finished" && !running && (
-                <Suspense fallback={null}>
-                  <MatchHighlights match={match} />
-                </Suspense>
+                    <div className="match-leaders-list">
+                      {leading.map((r, i) => (
+                        <MatchPlayer
+                          key={r.id}
+                          row={r}
+                          rank={i + 1}
+                          grade={grades.get(playerOf(r))}
+                        />
+                      ))}
+                    </div>
+                    {!leading.length && (
+                      <Empty>{td("match.noGradesCollected")}</Empty>
+                    )}
+                  </Card>
+                  {match.status === "finished" && !running && (
+                    <Suspense fallback={null}>
+                      <MatchHighlights match={match} />
+                    </Suspense>
+                  )}
+                </>
               )}
             </div>
           ))}
@@ -1371,7 +1406,7 @@ export default function MatchDetail({ match: initialMatch }) {
                 label={td("match.loadingContext")}
               />
             ) : upcoming ? (
-              <MatchPreview match={match} />
+              <HeldMatchPreview match={match} />
             ) : (
               <MatchContext match={match} />
             )}

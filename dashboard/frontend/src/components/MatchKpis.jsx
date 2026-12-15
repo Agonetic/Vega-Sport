@@ -14,6 +14,7 @@ import {
 } from "../services/match-tabs.js";
 import { explain } from "../services/glossary.js";
 import { number } from "../services/format.js";
+import { useHoldWindow } from "../services/match-reserve.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useGlossary } from "../i18n/glossary-client.js";
 import { pluralKey } from "../i18n/engine.js";
@@ -252,8 +253,14 @@ export default function MatchKpis({ match }) {
   const base = overviewStats(match).slice(0, 4);
   const discipline = Boolean(events.data);
   const disciplineLabel = td("match.discipline");
+  // The fifth tile's place, held while the events load: arriving after the four others it moved them
+  // all (layout shift, services/match-reserve.js).
+  const holdOpen = useHoldWindow(match.id);
+  const disciplineHeld = !discipline && events.loading === true && holdOpen;
   return (
-    <div className={`match-kpis${discipline ? ` ${s.fiveKpis}` : ""}`}>
+    <div
+      className={`match-kpis${discipline || disciplineHeld ? ` ${s.fiveKpis}` : ""}`}
+    >
       {base.map((stat) => {
         const displayLabel = localizeMatchStatLabel(stat.label, t, td);
         return (
@@ -282,6 +289,12 @@ export default function MatchKpis({ match }) {
           </HoverCard>
         );
       })}
+      {disciplineHeld && (
+        <div className={s.kpi} data-reserved="" aria-hidden="true">
+          <span>&nbsp;</span>
+          <strong>&nbsp;</strong>
+        </div>
+      )}
       {discipline && (
         <HoverCard
           className={s.kpi}
