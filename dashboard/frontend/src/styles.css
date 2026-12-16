@@ -390,6 +390,9 @@ button:disabled {
 /* Page frame */
 .workspace {
   padding: 28px var(--page-gutter) 0;
+}
+/* Only a loading shell needs to reserve the viewport. */
+.workspace:not([data-page-ready="true"]) {
   min-height: calc(100vh - var(--header-h));
 }
 .page-presentation {
@@ -1575,10 +1578,9 @@ th[aria-sort="descending"] .sort-indicator {
 
 /* Footer */
 .site-footer {
-  margin-top: 56px;
+  margin-top: 24px;
   border-top: 1px solid var(--border);
   color: var(--muted);
-  background: var(--surface);
 }
 .site-footer-inner {
   display: flex;
@@ -2253,7 +2255,7 @@ th[aria-sort="descending"] .sort-indicator {
     font-size: 15px;
   }
   .site-footer {
-    margin-top: 36px;
+    margin-top: 18px;
   }
   .site-footer-inner {
     flex-direction: column;
