@@ -63,6 +63,7 @@ async function standings(table, reads, source = "SportScore") {
     "next/link": { __esModule: true, default: ({ href, children, ...props }) => e("a", { href, ...props }, children) },
     "../hooks/FootballContext.jsx": { get useFootballData() { return this.useFootball; }, get useFootballFilters() { return this.useFootball; }, useFootball: football },
     "./UI.jsx": { Empty: ({ children }) => e("div", { "data-empty": "" }, children), Media: () => null, Skeleton: ({ label }) => e("div", { role: "status" }, label) },
+    "./CompetitionSkeleton.jsx": { StandingsTableSkeleton: ({ label }) => e("div", { role: "status", "data-page-loading": "" }, label) },
     "./NationalFlag.jsx": { __esModule: true, default: () => null },
     "./PhoneFold.jsx": { usePhoneFold: () => ({ fold: {}, toggle: {} }), PhoneFoldToggle: () => null },
     "../services/national-flags.js": { nationalFlagCode: () => null },
