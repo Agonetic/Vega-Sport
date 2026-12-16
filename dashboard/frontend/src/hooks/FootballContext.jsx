@@ -49,10 +49,14 @@ import { matchResourceKey } from "../services/match-resources.js";
 import {
   pagedMatchList,
   seasonVersion,
+  selectMatchManifest,
   selectSeasonSnapshot,
 } from "../services/season-version.js";
 import usePublishedDataRefresh from "./usePublishedDataRefresh.js";
-import { createBrowserStateStore, useBrowserState } from "../services/browser-state.js";
+import {
+  createBrowserStateStore,
+  useBrowserState,
+} from "../services/browser-state.js";
 import {
   compactGeneration,
   compactCatalogue,
@@ -73,7 +77,12 @@ import {
 } from "../services/publication-change.js";
 
 function clubDataTeam(params, { playerOpen = false, comparing = false } = {}) {
-  if (playerOpen || comparing || ["style", "compare"].includes(params.get("clubView"))) return null;
+  if (
+    playerOpen ||
+    comparing ||
+    ["style", "compare"].includes(params.get("clubView"))
+  )
+    return null;
   const id = params.get("id");
   return /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || "") ? id : null;
 }
@@ -109,17 +118,25 @@ const preferenceStore = createBrowserStateStore({
     if (saved === null) throw Error("Invalid preferences");
     return {
       focus: saved.focus === "all" ? "all" : "europe",
-      defaultSeason: typeof saved.defaultSeason === "string" ? saved.defaultSeason : "",
+      defaultSeason:
+        typeof saved.defaultSeason === "string" ? saved.defaultSeason : "",
       favoriteLeagueIds: Array.isArray(saved.favoriteLeagueIds)
-        ? [...new Set(saved.favoriteLeagueIds.filter((id) => typeof id === "string"))]
+        ? [
+            ...new Set(
+              saved.favoriteLeagueIds.filter((id) => typeof id === "string"),
+            ),
+          ]
         : [],
       onboardingComplete: saved.onboardingComplete === true,
       // The visitor's country (VI-48): as normalizeHomeState keeps it for the home cookie.
       homeCountry:
-        typeof saved.homeCountry === "string" && /^(?:[A-Z]{3}|none)$/.test(saved.homeCountry)
+        typeof saved.homeCountry === "string" &&
+        /^(?:[A-Z]{3}|none)$/.test(saved.homeCountry)
           ? saved.homeCountry
           : "",
-      homePriority: ["location", "importance"].includes(saved.homePriority) ? saved.homePriority : "",
+      homePriority: ["location", "importance"].includes(saved.homePriority)
+        ? saved.homePriority
+        : "",
     };
   },
 });
@@ -131,28 +148,58 @@ const pageSeasonStore = createBrowserStateStore({
   normalize: (saved) => {
     if (!saved || typeof saved !== "object" || Array.isArray(saved))
       throw Error("Invalid page seasons");
-    return Object.fromEntries(Object.entries(saved).filter(
-      ([path, value]) => path.startsWith("/") && typeof value === "string",
-    ));
+    return Object.fromEntries(
+      Object.entries(saved).filter(
+        ([path, value]) => path.startsWith("/") && typeof value === "string",
+      ),
+    );
   },
 });
-import { publicPathname, routeEntitySegment, routeHomeSegment } from "../services/route-data.js";
+import {
+  publicPathname,
+  routeEntitySegment,
+  routeHomeSegment,
+} from "../services/route-data.js";
 const seasonPage = (path) => publicPathname(path);
 const metricBasis = (value) =>
   value === "per90" || value === "total" ? value : "perMatch";
-const FILTER_QUERY_KEYS = ["q", "league", "minutes", "basis", "ranking", "leagues"];
-const ADVANCED_QUERY_KEYS = ["pos", "role", "venue", "result", "gmin", "smin", "from", "to", "stats"];
+const FILTER_QUERY_KEYS = [
+  "q",
+  "league",
+  "minutes",
+  "basis",
+  "ranking",
+  "leagues",
+];
+const ADVANCED_QUERY_KEYS = [
+  "pos",
+  "role",
+  "venue",
+  "result",
+  "gmin",
+  "smin",
+  "from",
+  "to",
+  "stats",
+];
 // These dialogs follow the shared performance selection. One lazy entry in
 // the persistent provider avoids a separate copy of their code per route.
-export const PlayerDialog = React.lazy(() => import("../components/PlayerDetails.jsx"));
+export const PlayerDialog = React.lazy(
+  () => import("../components/PlayerDetails.jsx"),
+);
 export const Comparison = React.lazy(() =>
-  import("../components/PlayerDetails.jsx").then((mod) => ({ default: mod.Comparison })),
+  import("../components/PlayerDetails.jsx").then((mod) => ({
+    default: mod.Comparison,
+  })),
 );
 const Context = FootballContext;
 export const useFootball = () => useContext(Context);
-export const useFootballData = () => useContext(FootballDataContext) || useContext(Context);
-export const useFootballFilters = () => useContext(FootballFilterContext) || useContext(Context);
-export const useFootballUI = () => useContext(FootballUIContext) || useContext(Context);
+export const useFootballData = () =>
+  useContext(FootballDataContext) || useContext(Context);
+export const useFootballFilters = () =>
+  useContext(FootballFilterContext) || useContext(Context);
+export const useFootballUI = () =>
+  useContext(FootballUIContext) || useContext(Context);
 export function FootballProvider({
   children,
   loadData = true,
@@ -170,12 +217,15 @@ export function FootballProvider({
   const currentPage = seasonPage(pathname);
   const playerDirectory = currentPage === "/joueurs" && !urlId;
   const [matchFilter, setMatchFilter] = useState("all");
-  const [allowOuterManifest, setAllowOuterManifest] = useState(!passthroughWhileBootstrapping);
+  const [allowOuterManifest, setAllowOuterManifest] = useState(
+    !passthroughWhileBootstrapping,
+  );
   useEffect(() => {
     if (!allowOuterManifest) setAllowOuterManifest(true);
   }, [allowOuterManifest]);
   const [preferences, setPreferences, preferencesLoaded] = useBrowserState(
-    preferenceStore, initialState?.preferences || EMPTY_PREFERENCES,
+    preferenceStore,
+    initialState?.preferences || EMPTY_PREFERENCES,
   );
   const serverPageSeasons = useMemo(
     () =>
@@ -185,7 +235,8 @@ export function FootballProvider({
     [initialState?.page, initialState?.season],
   );
   const [pageSeasons, setPageSeasons, pageSeasonsLoaded] = useBrowserState(
-    pageSeasonStore, serverPageSeasons,
+    pageSeasonStore,
+    serverPageSeasons,
   );
   const preferencesReady = preferencesLoaded && pageSeasonsLoaded;
   const requestedFocus = initial.get("focus") || homeSeg?.focus || null;
@@ -203,7 +254,8 @@ export function FootballProvider({
     },
     [setPreferences],
   );
-  const season = initial.get("season") || entitySeg?.season || homeSeg?.season || "";
+  const season =
+    initial.get("season") || entitySeg?.season || homeSeg?.season || "";
   // Playing time and advanced filters belong to the players page: they stay
   // in the URL across pages but only narrow the data there.
   const playerScope = pathname.startsWith("/joueurs"),
@@ -278,7 +330,8 @@ export function FootballProvider({
   // performance selections in the persistent one so they follow links.
   const parentUI = useContext(FootballUIContext);
   const ownSelection = useState([]);
-  const [selectedPerformances, setSelectedPerformances] = parentUI?.performanceSelection ?? ownSelection;
+  const [selectedPerformances, setSelectedPerformances] =
+    parentUI?.performanceSelection ?? ownSelection;
   const [player, setPlayer] = useState(null),
     [comparing, setComparing] = useState(false),
     [notice, setNotice] = useState("");
@@ -364,8 +417,8 @@ export function FootballProvider({
     if (slimHydratedRef.current === raw) return undefined;
     const urgent = Boolean(
       (chosen && raw._slimSeason && chosen !== raw._slimSeason) ||
-        pathname.startsWith("/clubs") ||
-        pathname.startsWith("/competitions"),
+      pathname.startsWith("/clubs") ||
+      pathname.startsWith("/competitions"),
     );
     const run = () => {
       if (slimHydratedRef.current === raw) return;
@@ -382,23 +435,31 @@ export function FootballProvider({
     ) {
       return undefined;
     }
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.requestIdleCallback === "function"
+    ) {
       const id = window.requestIdleCallback(run, { timeout: 2500 });
       return () => window.cancelIdleCallback(id);
     }
     const timer = setTimeout(run, 1500);
     return () => clearTimeout(timer);
-  }, [currentManifest.value, chosen, pathname, requestedVersion, refreshManifest]);
+  }, [
+    currentManifest.value,
+    chosen,
+    pathname,
+    requestedVersion,
+    refreshManifest,
+  ]);
   // A competition filter only narrows the download when the whole scope has
   // not been loaded yet (deep link). Once it has, the filter runs in memory:
   // no second download, no re-merge, no loading screen.
   const actorId = urlId;
   const clubDetail = pathname.startsWith("/clubs") && Boolean(actorId);
   const playerDetail = playerScope && Boolean(actorId);
-  const clubTeam =
-    clubDetail
-      ? clubDataTeam(initial, { playerOpen: Boolean(player), comparing })
-      : null;
+  const clubTeam = clubDetail
+    ? clubDataTeam(initial, { playerOpen: Boolean(player), comparing })
+    : null;
   // Start the club profile and its dossier with the club read.
   const actorGeneration = compactGeneration(manifest.value);
   // A versioned link (?v=) holds its publication: its reads are never recovered at
@@ -408,28 +469,9 @@ export function FootballProvider({
     () => holdExplicitPublication(explicitGeneration),
     [explicitGeneration],
   );
-  useEffect(() => {
-    if (!clubDetail || !actorGeneration || !/^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(actorId)) return;
-    const quiet = (start) => start().catch(() => {});
-    quiet(() => import("../components/ClubScoutProfile.jsx"));
-    quiet(() =>
-      import("../services/club-scout.js").then((scout) =>
-        scout.startClubDossier(actorId, {
-          manifest: manifest.value,
-          season: chosen,
-        }),
-      ),
-    );
-    // `manifest.value` is what the generation names.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actorId, actorGeneration, chosen, clubDetail]);
   // A profile can span competitions outside the directory's discovery focus.
   const dataFocus = clubDetail || playerDetail ? "all" : focus;
-  const pagedMatches = pagedMatchList(
-    manifest.value,
-    pathname,
-    urlId,
-  );
+  const pagedMatches = pagedMatchList(manifest.value, pathname, urlId);
   const compactKind = homeScope
       ? "home"
       : playerScope
@@ -556,26 +598,39 @@ export function FootballProvider({
     return null;
   }, [detailId, seasonKey]);
   const deferSeason = Boolean(detailId && !warmSeason);
+  const previousMatchManifest = useRef(null);
+  const stableMatchManifest = selectMatchManifest(
+    previousMatchManifest.current,
+    { detailId, requestedVersion, manifest: manifest.value },
+  );
+  useEffect(() => {
+    previousMatchManifest.current =
+      detailId && stableMatchManifest
+        ? { detailId, requestedVersion, manifest: stableMatchManifest }
+        : null;
+  }, [detailId, requestedVersion, stableMatchManifest]);
+  const emptySeasonManifest = detailId ? stableMatchManifest : manifest.value;
+  const emptyCatalogue = detailId ? stableMatchManifest : catalogueManifest;
   const emptySeason = useMemo(
     () =>
-      !manifest.value || !chosen
+      !emptySeasonManifest || !chosen
         ? null
         : {
             meta: {
-              retrievedAt: manifest.value.retrievedAt,
-              storage: manifest.value.storage,
+              retrievedAt: emptySeasonManifest.retrievedAt,
+              storage: emptySeasonManifest.storage,
             },
             competitions:
-              manifest.value.storage === "aws-relational"
-                ? compactCatalogue(catalogueManifest, chosen)
-                : catalogueManifest?.competitions || [],
+              emptySeasonManifest.storage === "aws-relational"
+                ? compactCatalogue(emptyCatalogue, chosen)
+                : emptyCatalogue?.competitions || [],
             teams: [],
             matches: [],
             appearances: [],
             fixtures: [],
             metrics: [],
           },
-    [manifest.value, catalogueManifest, chosen, compactMode],
+    [emptySeasonManifest, emptyCatalogue, chosen, compactMode],
   );
   function loadScope({ signal } = {}) {
     if (compactActor)
@@ -592,10 +647,11 @@ export function FootballProvider({
     if (compactMode) return Promise.resolve(emptySeason);
     if (pagedMatches) return Promise.resolve(emptySeason);
     if (clubTeam)
-      return import("../services/scouting-history.js").then(({ loadClubSeason }) =>
-        loadClubSeason(manifest.value, clubTeam, chosen, fetch, {
-          signal,
-        }),
+      return import("../services/scouting-history.js").then(
+        ({ loadClubSeason }) =>
+          loadClubSeason(manifest.value, clubTeam, chosen, fetch, {
+            signal,
+          }),
       );
     return import("../season_data.js").then(({ loadSeason }) =>
       loadSeason(
@@ -622,12 +678,7 @@ export function FootballProvider({
         ? null
         : loadData
           ? loadScope({ signal }).then((value) => {
-              if (
-                !compactMode &&
-                !leagueOnly &&
-                !pagedMatches &&
-                !clubTeam
-              )
+              if (!compactMode && !leagueOnly && !pagedMatches && !clubTeam)
                 loadedScopes.add(
                   progressive
                     ? `${chosen}:europe:${versions.europe}`
@@ -638,11 +689,57 @@ export function FootballProvider({
           : emptySeason,
     !deferSeason,
   );
+  // Start the club profile chunk and summary-backed dossier (league cohort + Europe pool)
+  // as soon as the SSR or cached club summary is available; only pre-start the heavy
+  // shots + appearances read when deep-linking directly into a tab that needs it.
+  const clubView = clubDetail ? initial.get("clubView") || "overview" : "";
+  const clubDetailNeedsFull =
+    clubView === "squad" || clubView === "matches" || clubView === "style";
+  useEffect(() => {
+    if (
+      !clubDetail ||
+      !actorGeneration ||
+      !/^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(actorId)
+    )
+      return;
+    const quiet = (start) => start().catch(() => {});
+    quiet(() => import("../components/ClubScoutProfile.jsx"));
+    quiet(() =>
+      import("../services/club-scout.js").then((scout) =>
+        scout.startClubDossier(
+          actorId,
+          {
+            manifest: manifest.value,
+            season: chosen,
+            data: dataset.value,
+            deferSummary: Boolean(
+              compactActor && compactKind === "club" && dataset.loading,
+            ),
+          },
+          { detail: clubDetailNeedsFull },
+        ),
+      ),
+    );
+    // `manifest.value` is what the generation names.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    actorId,
+    actorGeneration,
+    chosen,
+    clubDetail,
+    clubDetailNeedsFull,
+    dataset.value,
+    dataset.loading,
+  ]);
   // GH129: a player page's reads that need only his id start with his season's read (player-prefetch.js), on the
   // default view, where each of them is read; they waited for it before. The page holds them: leaving it (another
   // player, view or page) lets them go, and a read no block holds is cancelled (GH129-j).
   const prefetchedPlayer =
-    compactActor && compactKind === "player" && (initial.get("playerView") || "overview") === "overview" ? actorId : null;
+    compactActor &&
+    compactKind === "player" &&
+    (initial.get("playerView") || "overview") === "overview"
+      ? actorId
+      : null;
   const prefetchManifest = manifest.value;
   useEffect(() => {
     if (!prefetchedPlayer || !prefetchManifest || !chosen) return undefined;
@@ -651,7 +748,10 @@ export function FootballProvider({
     void import("../services/player-prefetch.js")
       .then(({ prefetchPlayerPage }) => {
         if (cancelled) return;
-        release = prefetchPlayerPage({ manifest: prefetchManifest, season: chosen }, prefetchedPlayer);
+        release = prefetchPlayerPage(
+          { manifest: prefetchManifest, season: chosen },
+          prefetchedPlayer,
+        );
       })
       .catch(() => {});
     return () => {
@@ -704,14 +804,17 @@ export function FootballProvider({
     manifest.value,
   ]);
   const instantEmptySeason = Boolean(
-    emptySeason && (!loadData || pagedMatches || (compactMode && !compactActor)),
+    emptySeason &&
+    (!loadData || pagedMatches || (compactMode && !compactActor)),
   );
   const displayedDataset = displayedSnapshot.retained
     ? { ...dataset, value: displayedSnapshot.data, loading: false, error: null }
     : !dataset.value && !dataset.error && instantEmptySeason
       ? { ...dataset, value: emptySeason, loading: false, error: null }
       : dataset;
-  const displayedManifest = displayedSnapshot.manifest;
+  const displayedManifest = detailId
+    ? stableMatchManifest
+    : displayedSnapshot.manifest;
   const refreshing =
     (displayedSnapshot.retained && dataset.loading) || dataset.refreshing;
   const refreshError = displayedSnapshot.retained
@@ -809,12 +912,10 @@ export function FootballProvider({
           signal,
           // A versioned link's performance is its publication's, or an error.
           recover: !requestedVersion,
-        }).catch(
-          (error) => {
-            if (error.status === 409) void refreshManifest().catch(() => {});
-            throw error;
-          },
-        );
+        }).catch((error) => {
+          if (error.status === 409) void refreshManifest().catch(() => {});
+          throw error;
+        });
       },
       compactPerformance,
     );
@@ -882,18 +983,15 @@ export function FootballProvider({
   const relationalConnection =
     isAwsRelational || data?.meta?.storage === "aws-relational";
   const connectionValue = relationalConnection ? true : connection.value;
-  const client = useMemo(
-    () => {
-      if (!data) return null;
-      const next = new FootballDataClient({ data, manifest: clientManifest });
-      if (typeof connectionValue === "boolean") {
-        next.configured = connectionValue;
-        next.statusKnown = true;
-      }
-      return next;
-    },
-    [data, clientManifest, connectionValue],
-  );
+  const client = useMemo(() => {
+    if (!data) return null;
+    const next = new FootballDataClient({ data, manifest: clientManifest });
+    if (typeof connectionValue === "boolean") {
+      next.configured = connectionValue;
+      next.statusKnown = true;
+    }
+    return next;
+  }, [data, clientManifest, connectionValue]);
   const clientStatus = useResource(
     `status:${client?.id}`,
     async () => {
@@ -1059,7 +1157,13 @@ export function FootballProvider({
     return get;
   }, [performanceData]);
   useEffect(() => {
-    if (!loadData || !data || deferSeason || (!player && !selectedPerformances.length)) return;
+    if (
+      !loadData ||
+      !data ||
+      deferSeason ||
+      (!player && !selectedPerformances.length)
+    )
+      return;
     // The performance card's peers: the read's finished appearances (VI-23 stage 7, §16.1).
     let cancelled = false;
     let cancelProfiles = () => {};
@@ -1090,7 +1194,14 @@ export function FootballProvider({
       cancelProfiles();
       cancelIdle(handle);
     };
-  }, [data, loadData, deferSeason, appearanceIndex, player, selectedPerformances.length]);
+  }, [
+    data,
+    loadData,
+    deferSeason,
+    appearanceIndex,
+    player,
+    selectedPerformances.length,
+  ]);
   function changeSeason(value) {
     updateQuery({
       season: value,
@@ -1225,14 +1336,17 @@ export function FootballProvider({
           ),
           result = await readCompactPages("players", params),
           allPlayers = result.pages.flatMap((page) => page.players);
-        const { directoryCSV } = await import("../services/player-directory.js");
+        const { directoryCSV } =
+          await import("../services/player-directory.js");
         download(
           translateActive("csv.playersFilename"),
           directoryCSV(allPlayers, mode),
           "text/csv;charset=utf-8",
         );
       } catch (error) {
-        setNotice(translateActive("csv.exportUnavailable", { message: error.message }));
+        setNotice(
+          translateActive("csv.exportUnavailable", { message: error.message }),
+        );
       }
       return;
     }
@@ -1295,7 +1409,10 @@ export function FootballProvider({
         : { ...previous, [currentPage]: chosen },
     );
     // Avoid mount replaceState storm when URL omits ?season= and chosen is already the default season.
-    if (urlSeason !== chosen && (urlSeason !== "" || chosen !== defaultSeason)) {
+    if (
+      urlSeason !== chosen &&
+      (urlSeason !== "" || chosen !== defaultSeason)
+    ) {
       updateQuery({ season: chosen });
     }
   }, [preferencesReady, chosen, urlSeason, defaultSeason, currentPage]);
@@ -1506,7 +1623,8 @@ export function FootballProvider({
   );
   // Keep the same tree while the page seeds the shared manifest. Inserting a
   // loading boundary after hydration remounts the page and discards early input.
-  const passthrough = passthroughWhileBootstrapping && !manifest.value && !manifest.error;
+  const passthrough =
+    passthroughWhileBootstrapping && !manifest.value && !manifest.error;
   const pageResource = passthrough
     ? {}
     : manifest.loading || manifest.error
@@ -1519,9 +1637,16 @@ export function FootballProvider({
       <FootballFilterContext.Provider value={filterValue}>
         <FootballUIContext.Provider value={uiValue}>
           <Context.Provider value={value}>
-            <AsyncState resource={pageResource} loading={<LoadingPage href={navigationHref} />}>
+            <AsyncState
+              resource={pageResource}
+              loading={<LoadingPage href={navigationHref} />}
+            >
               {(value) =>
-                passthrough || value ? children : <Skeleton label={translateActive("ui.loadingSeason")} />
+                passthrough || value ? (
+                  children
+                ) : (
+                  <Skeleton label={translateActive("ui.loadingSeason")} />
+                )
               }
             </AsyncState>
           </Context.Provider>

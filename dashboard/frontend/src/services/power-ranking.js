@@ -2,7 +2,13 @@
  * The Power Ranking page's reads (/api/rankings/level for players, /api/rankings/power for clubs):
  * every ranked player of a season, a page at a time (by universe and position), and the clubs' ranking by Elo.
  */
-import { useResource, json } from "./resources.js";
+import { useMemo } from "react";
+import { cachedResource, useResource, json } from "./resources.js";
+import { useResourceBootstrap } from "./resource-bootstrap.js";
+import { resolveBootstrapResource } from "./bootstrap-manifest.js";
+import { clubPowerKey } from "./club-resources.js";
+
+export { clubPowerKey };
 
 export const PLAYERS_PER_PAGE = 50;
 
@@ -42,7 +48,8 @@ export const PROVISIONAL_SHORT = {
   keeper_data: "Données gardien partielles",
 };
 
-const missing = (error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error));
+const missing = (error) =>
+  /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
 
 const normalizeLevelBody = (body) =>
   body
@@ -58,8 +65,17 @@ const normalizeLevelBody = (body) =>
     : null;
 
 /** { total, rows: [{ rank, roleRank, playerId, name, team, position, score, provisionalReason… }] }, null without a ranking. */
-export function useWholeRanking(season, { page = 1, role = "", universe = "men" } = {}) {
-  const query = { season, universe, limit: String(PLAYERS_PER_PAGE), page: String(page), ...(role ? { position: role } : {}) };
+export function useWholeRanking(
+  season,
+  { page = 1, role = "", universe = "men" } = {},
+) {
+  const query = {
+    season,
+    universe,
+    limit: String(PLAYERS_PER_PAGE),
+    page: String(page),
+    ...(role ? { position: role } : {}),
+  };
   return useResource(
     `power-ranking:all:${season || "none"}:${universe}:${role || "all"}:${page}`,
     () =>
@@ -75,9 +91,38 @@ export function useClubRanking(season) {
   return useResource(
     `power-ranking:clubs:${season || "none"}`,
     () =>
-      json("/api/rankings/power?" + new URLSearchParams({ kind: "clubs", season, limit: "200" }))
+      json(
+        "/api/rankings/power?" +
+          new URLSearchParams({ kind: "clubs", season, limit: "200" }),
+      )
         .then((body) => body.rows || null)
         .catch(missing),
     Boolean(season),
   );
+}
+
+/**
+ * One club's power-ranking row (`{ teamId, score, elo, rank }`): uses the compact single-club
+ * SSR bootstrap seed when available (avoiding a 78 kB /api/rankings/power client fetch on
+ * `/clubs?id=...`), and otherwise falls back to the shared `useClubRanking(season)` cache.
+ */
+export function useClubPowerRow(season, clubId) {
+  const bootstrap = useResourceBootstrap();
+  const key = clubPowerKey(season, clubId);
+  const seededFromBootstrap =
+    season && clubId ? resolveBootstrapResource(bootstrap, key) : undefined;
+  const seededFromCache =
+    typeof window !== "undefined" &&
+    seededFromBootstrap === undefined &&
+    season &&
+    clubId
+      ? cachedResource(key)
+      : undefined;
+  const seeded =
+    seededFromBootstrap !== undefined ? seededFromBootstrap : seededFromCache;
+  const ranking = useClubRanking(seeded !== undefined ? "" : season);
+  return useMemo(() => {
+    if (seeded !== undefined) return seeded;
+    return (ranking?.value || []).find((row) => row.teamId === clubId) || null;
+  }, [seeded, ranking?.value, clubId]);
 }

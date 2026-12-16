@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { Empty, Media, Skeleton } from "./UI.jsx";
+import { StandingsTableSkeleton } from "./CompetitionSkeleton.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalFlagCode } from "../services/national-flags.js";
@@ -116,7 +117,10 @@ export function ZoneLegend({ zones, places, observed = false }) {
   if (!items.length) return null;
   return (
     <div className="standings-legend-fold" {...legend.fold}>
-      <PhoneFoldToggle {...legend.toggle} label={t("competitions.legendToggle")} />
+      <PhoneFoldToggle
+        {...legend.toggle}
+        label={t("competitions.legendToggle")}
+      />
       <div
         className="standings-legend phone-fold-part"
         aria-label={t("competitions.legendToggle")}
@@ -129,24 +133,33 @@ export function ZoneLegend({ zones, places, observed = false }) {
         ))}
         {observed ? (
           <small>{t("competitions.legendObserved")}</small>
-        ) : places?.rank && (
-          <small>
-            {lang === "fr" ? (
-              <>
-                Places européennes selon le classement UEFA des pays ({places.rank}
-                <sup>{places.rank === 1 ? "er" : "e"}</sup>
-                {places.performanceSpot ? ", place de performance européenne" : ""}
-                {places.provisional ? ", provisoire" : ""}), hors vainqueurs de
-                coupe.
-              </>
-            ) : (
-              t("competitions.legendUefa", {
-                rank: formatOrdinal(places.rank, lang),
-                perf: places.performanceSpot ? t("competitions.legendPerfSpot") : "",
-                prov: places.provisional ? t("competitions.legendProvisional") : "",
-              })
-            )}
-          </small>
+        ) : (
+          places?.rank && (
+            <small>
+              {lang === "fr" ? (
+                <>
+                  Places européennes selon le classement UEFA des pays (
+                  {places.rank}
+                  <sup>{places.rank === 1 ? "er" : "e"}</sup>
+                  {places.performanceSpot
+                    ? ", place de performance européenne"
+                    : ""}
+                  {places.provisional ? ", provisoire" : ""}), hors vainqueurs
+                  de coupe.
+                </>
+              ) : (
+                t("competitions.legendUefa", {
+                  rank: formatOrdinal(places.rank, lang),
+                  perf: places.performanceSpot
+                    ? t("competitions.legendPerfSpot")
+                    : "",
+                  prov: places.provisional
+                    ? t("competitions.legendProvisional")
+                    : "",
+                })
+              )}
+            </small>
+          )
         )}
       </div>
     </div>
@@ -226,7 +239,11 @@ function ResultStandings({
         <span>
           {t("competitions.matchesCounted", { count: number(table.played) })}
           {table.lastDate
-            ? t("competitions.lastMatchOn", { date: formatDate ? formatDate(table.lastDate) : date(table.lastDate) })
+            ? t("competitions.lastMatchOn", {
+                date: formatDate
+                  ? formatDate(table.lastDate)
+                  : date(table.lastDate),
+              })
             : ""}
         </span>
       </div>
@@ -243,7 +260,9 @@ function ResultStandings({
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col"><Term label="Équipe">{t("calendar.team")}</Term></th>
+              <th scope="col">
+                <Term label="Équipe">{t("calendar.team")}</Term>
+              </th>
               <th scope="col">
                 <Term label="Pts">{t("competitions.colPts")}</Term>
               </th>
@@ -284,7 +303,8 @@ function ResultStandings({
               >
                 <td>{index + 1}</td>
                 <th scope="row">
-                  <Link prefetch={false}
+                  <Link
+                    prefetch={false}
                     className="standings-team"
                     href={clubHref(f, competition, season, false, row, row)}
                   >
@@ -372,7 +392,9 @@ function SportscoreTable({
       {range.controls}
       {/* The base names its own single table after the league: the card already does. */}
       {(multiple || (tableTitle && !derived)) && (
-        <h3>{tableTitle || t("competitions.tableIndex", { index: index + 1 })}</h3>
+        <h3>
+          {tableTitle || t("competitions.tableIndex", { index: index + 1 })}
+        </h3>
       )}
       <div
         className="table-scroll standings-scroll"
@@ -395,7 +417,9 @@ function SportscoreTable({
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col"><Term label="Équipe">{t("calendar.team")}</Term></th>
+              <th scope="col">
+                <Term label="Équipe">{t("calendar.team")}</Term>
+              </th>
               <th scope="col">
                 <Term label="Pts">{t("competitions.colPts")}</Term>
               </th>
@@ -455,7 +479,8 @@ function SportscoreTable({
                 >
                   <td>{display(row.position)}</td>
                   <th scope="row">
-                    <Link prefetch={false}
+                    <Link
+                      prefetch={false}
                       className="standings-team"
                       href={clubHref(f, competition, season, cup, row, club)}
                     >
@@ -516,6 +541,10 @@ export default function CompetitionStandings({
     FEATURED_EUROPE_IDS.includes(competition.id) ||
     competition.cupWorker;
   const servedSeason = served && !cup;
+  const expectTable =
+    servedSeason &&
+    (Boolean(SPORTSCORE_LEAGUES[competition.id]) ||
+      SIMPLE_LEAGUES.has(competition.id));
   const enabled =
     historicUefa ||
     (current && Boolean(SPORTSCORE_LEAGUES[competition.id])) ||
@@ -563,8 +592,15 @@ export default function CompetitionStandings({
     if (external.value) onStandings?.(external.value);
   }, [external.value, onStandings]);
   if (enabled && external.loading)
-    return (
-      <Skeleton data-page-loading="" label={t("competitions.loadingStandings")} kind="table" lines={8} />
+    return expectTable ? (
+      <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
+    ) : (
+      <Skeleton
+        data-page-loading=""
+        label={t("competitions.loadingStandings")}
+        kind="table"
+        lines={8}
+      />
     );
   if (enabled && readable) {
     const activePhase =
@@ -600,7 +636,9 @@ export default function CompetitionStandings({
         )}
         {derived && (
           <div className="standings-meta">
-            <span>{t("competitions.matchesCounted", { count: number(counted) })}</span>
+            <span>
+              {t("competitions.matchesCounted", { count: number(counted) })}
+            </span>
           </div>
         )}
         {tables.map((table, index) => (
@@ -620,17 +658,24 @@ export default function CompetitionStandings({
             derived={derived}
           />
         ))}
-        {!phaseLayout.hasPhases && tables.length > 1 && tables.some((table) => !table.name) && (
-          <p className="standings-note">
-            {t("competitions.unnamedPhases")}
-          </p>
-        )}
+        {!phaseLayout.hasPhases &&
+          tables.length > 1 &&
+          tables.some((table) => !table.name) && (
+            <p className="standings-note">{t("competitions.unnamedPhases")}</p>
+          )}
       </div>
     );
   }
   if (fixturesLoading)
-    return (
-      <Skeleton data-page-loading="" label={t("competitions.loadingStandings")} kind="table" lines={8} />
+    return expectTable ? (
+      <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
+    ) : (
+      <Skeleton
+        data-page-loading=""
+        label={t("competitions.loadingStandings")}
+        kind="table"
+        lines={8}
+      />
     );
   if (fixturesError)
     return (

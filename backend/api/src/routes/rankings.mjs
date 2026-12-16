@@ -118,7 +118,8 @@ const READS = {
   "/api/forecasts/season": ["api.edition_keys", "api.season_projections", "api.season_projection_places", "api.schedule_forecasts",
     "api.cup_stage_odds", "api.cup_round_opponents", "api.power_clubs", "api.cup_team_groups"],
   "/api/forecasts/live": ["api.match_strengths", "api.forecast_models", "api.inplay_models", "api.match_inplay_events", "api.match_clocks",
-    "api.match_lineup_forecasts", "api.match_forecasts", "api.match_forecast_terms", "api.match_forecast_log", ID],
+    "api.match_lineup_forecasts", "api.match_forecasts", "api.match_forecast_terms", "api.match_forecast_log",
+    "api.match_event_rows", "api.match_shots", ID],
   "/api/forecasts/swap": ["api.forecast_models", "api.lineup_models", "api.player_own_totals", "api.power_clubs", "api.team_league_matches",
     "api.league_level_seasons", "api.league_levels", SEASON, ID],
   "/api/rankings/index": ["api.ranking_editions", "api.club_links"],
@@ -498,7 +499,7 @@ async function matchOdds(read, params) {
  */
 export const LIVE_SQL = `SELECT s.*, f.*, m.*, l.*, mf.*, t.*, k.*,
     (SELECT c.minute FROM api.match_clocks c WHERE c.season_id=s.season_id AND c.match_key=s.match_key LIMIT 1) AS clock_minute,
-    (SELECT coalesce(json_agg(json_build_object('kind',e.kind,'minute',e.minute,'added',e.minute_added,'side',e.side,'period',e.period) ORDER BY e.seq),'[]'::json)
+    (SELECT coalesce(json_agg(json_build_object('seq',e.seq,'kind',e.kind,'minute',e.minute,'added',e.minute_added,'side',e.side,'period',e.period) ORDER BY e.seq),'[]'::json)
        FROM api.match_inplay_events e WHERE e.season_id=s.season_id AND e.match_key=s.match_key AND e.side IS NOT NULL) AS events
   FROM api.match_strengths s
   LEFT JOIN LATERAL (SELECT true AS has_forecast, x.home_base, x.home_slope, x.away_base, x.away_slope, x.rho
@@ -540,10 +541,42 @@ export function publishedStart(s, forecast, lineups) {
 }
 
 function normalizeEventClock(e) {
-  const m = e.minute, a = e.added || 0, p = e.period ?? null;
-  if (p === "first_half" && m > 45) return { minute: 45, added: a + (m - 45), kind: e.kind, side: e.side };
-  if (p === "second_half" && m > 90) return { minute: 90, added: a + (m - 90), kind: e.kind, side: e.side };
-  return { minute: m, added: a, kind: e.kind, side: e.side };
+  const m = e.minute, a = e.added || 0, p = e.period ?? null, rest = { seq: e.seq, kind: e.kind, side: e.side };
+  if (p === "first_half" && m > 45) return { minute: 45, added: a + (m - 45), ...rest };
+  if (p === "second_half" && m > 90) return { minute: 90, added: a + (m - 90), ...rest };
+  return { minute: m, added: a, ...rest };
+}
+
+/**
+ * The goal events of a match left with the team of the player who scored an own goal: those an own-goal shot of the
+ * same team, player and minute (one minute either way) names. A goal event's team is the side credited
+ * (132_match_scoring.sql); the events of a second source came with the scorer's team and no flag, so the goals of a
+ * match with an own goal no longer gave its score and the match had no timeline. Measured on 16 December 2026: 98 of
+ * the 972 matches played since August in seven first divisions, each with as many goal events as goals; their 101
+ * own-goal shots each name one goal event, at the same minute. Read only for a match whose goal events are as many
+ * as its goals without being each side's: one more statement for those matches, none for the others. Bound to the
+ * match's season and key, the shots met through a lateral with a limit (backend/AGENTS.md A1, A3).
+ */
+export const OWN_GOAL_SQL = `SELECT e.seq
+  FROM api.match_event_rows e
+  JOIN LATERAL (SELECT 1 FROM api.match_shots x
+    WHERE x.season_id=$1::smallint AND x.match_id=$2::integer AND x.is_own_goal
+      AND x.team_public_id=e.team_id AND x.player_public_id=e.player_id
+      AND x.minute BETWEEN e.minute - 1 AND e.minute + 1
+    LIMIT 1) o ON true
+  WHERE e.season_id=$1::smallint AND e.match_id=$2::integer AND e.event_type='goal'`;
+
+const goalsOf = (events, side) => events.filter((e) => e.kind === "goal" && e.side === side).length;
+
+/**
+ * `events` with the goals of `seqs` (OWN_GOAL_SQL) credited to the other side, when each side's goals are then the
+ * match's score; null otherwise: an own goal is credited only where that gives the score the match has.
+ */
+export function creditOwnGoals(events, seqs, homeScore, awayScore) {
+  const own = new Set(seqs);
+  if (!own.size) return null;
+  const credited = events.map((e) => (e.kind === "goal" && own.has(e.seq) ? { ...e, side: e.side === "home" ? "away" : "home" } : e));
+  return goalsOf(credited, "home") === homeScore && goalsOf(credited, "away") === awayScore ? credited : null;
 }
 
 /**
@@ -570,11 +603,18 @@ async function liveProbability(read, params) {
   const forecast = s.has_forecast ? s : null, model = s.has_model ? s : null, lineups = s.has_lineups ? s : null;
   const rawEvents = s.events || [];
   if (!forecast || !model) reject(404, "Donnée indisponible.");
-  const finished = s.status === "finished";
-  const events = rawEvents.map(normalizeEventClock);
-  const goals = (side) => events.filter((e) => e.kind === "goal" && e.side === side).length;
+  const finished = s.status === "finished", live = s.status === "in_play";
+  let events = rawEvents.map(normalizeEventClock);
+  const goals = (side) => goalsOf(events, side);
+  const offScore = () => goals("home") !== s.home_score || goals("away") !== s.away_score;
+  // As many goal events as goals, not each side's: an own goal left with its scorer's team (OWN_GOAL_SQL).
+  if ((finished || live) && s.home_score != null && s.away_score != null && offScore()
+    && goals("home") + goals("away") === s.home_score + s.away_score) {
+    const own = await read(OWN_GOAL_SQL, [s.season_id, s.match_key]);
+    events = creditOwnGoals(events, own.map((r) => r.seq), s.home_score, s.away_score) ?? events;
+  }
   // A finished match whose goal events do not give its score has no timeline to show.
-  if (finished && (goals("home") !== s.home_score || goals("away") !== s.away_score)) reject(404, "Donnée indisponible.");
+  if (finished && offScore()) reject(404, "Donnée indisponible.");
   const seen = Math.max(s.clock_minute ?? 0, ...events.map((e) => regulationMinute(e.minute, e.added)), 0);
   // Opta encodes 2H stoppage time as period='second_half', minute=94: only treat minute > 90 as extra time
   // when period === 'extra_time' or period is unknown (legacy PitchAPI rows without extra-time scores).
@@ -586,7 +626,6 @@ async function liveProbability(read, params) {
   const last = extra ? 120 : finished ? 90 : s.status === "not_started" ? 0 : Math.floor(seen);
   const { rates: [rateHome, rateAway], rho } = publishedStart(s, forecast, lineups);
   const inplay = { profile: [model.q1, model.q2, model.q3, model.q4, model.q5, model.q6, model.after_90], down: model.down, up: model.up, ahead: model.ahead ?? 1, behind: model.behind ?? 1 };
-  const live = s.status === "in_play";
   const incomplete = live && ((s.home_score != null && goals("home") !== s.home_score)
     || (s.away_score != null && goals("away") !== s.away_score));
   // Keep the published rates available to the feed even if the core events lag the score.

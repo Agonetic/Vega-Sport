@@ -70,7 +70,9 @@ function shouldFilterUefaLeaguePhase(leagueId, matches) {
 }
 
 function competitionRows(allRows, leagueId) {
-  const rows = (allRows || []).filter((row) => row.match?.leagueId === leagueId);
+  const rows = (allRows || []).filter(
+    (row) => row.match?.leagueId === leagueId,
+  );
   if (
     !rows.length ||
     !shouldFilterUefaLeaguePhase(
@@ -263,6 +265,77 @@ export function clubLeagues(data, id) {
   };
 }
 
+const isClubSummaryFor = (data, clubId, season) =>
+  Boolean(
+    clubId &&
+    data?.meta?.actor?.kind === "club" &&
+    data.meta.actor.id === clubId &&
+    data.meta.currentSeason === season &&
+    data.meta.actorScope === "all" &&
+    data.meta.complete === true,
+  );
+
+async function loadClubLeagueCohort(
+  data,
+  { id, season, generation, whole, played, versioned },
+  onProgress,
+) {
+  const { competitions, league } = clubLeagues(data, id);
+  let cohort = null;
+  if (league) {
+    const entry = leagueCohort(league, {
+      season,
+      generation,
+      whole,
+      played,
+      versioned,
+    });
+    const relay = (progress) => onProgress(progress);
+    entry.listeners.add(relay);
+    if (entry.progress) onProgress(entry.progress);
+    try {
+      cohort = await entry.promise;
+    } finally {
+      entry.listeners.delete(relay);
+    }
+  }
+  return { competitions, league, cohort };
+}
+
+async function loadBaseDossier(
+  { id, season, generation, whole, played, versioned, summaryData },
+  onProgress,
+) {
+  let data = isClubSummaryFor(summaryData, id, season) ? summaryData : null;
+  if (!data) {
+    const base = {
+      season,
+      team: id,
+      leagues: "all",
+      detail: "summary",
+      limit: 100,
+      generation,
+      ...(versioned?.club ? { versioned: 1 } : {}),
+    };
+    onProgress({ step: "club", done: 0, total: 1 });
+    data = await readActor(base);
+  }
+  const { competitions, league, cohort } = await loadClubLeagueCohort(
+    data,
+    { id, season, generation, whole, played, versioned },
+    onProgress,
+  );
+  return buildDossier({
+    id,
+    season,
+    data,
+    competitions,
+    league,
+    cohort,
+    detailed: false,
+  });
+}
+
 async function loadDossier(
   { id, season, generation, whole, played, versioned },
   onProgress,
@@ -296,26 +369,20 @@ async function loadDossier(
       ...(apps.playerScores ? { playerScores: apps.playerScores } : {}),
     };
   }
-  const { competitions, league } = clubLeagues(data, id);
-  let cohort = null;
-  if (league) {
-    const entry = leagueCohort(league, {
-      season,
-      generation,
-      whole,
-      played,
-      versioned,
-    });
-    const relay = (progress) => onProgress(progress);
-    entry.listeners.add(relay);
-    if (entry.progress) onProgress(entry.progress);
-    try {
-      cohort = await entry.promise;
-    } finally {
-      entry.listeners.delete(relay);
-    }
-  }
-  return buildDossier({ id, season, data, competitions, league, cohort });
+  const { competitions, league, cohort } = await loadClubLeagueCohort(
+    data,
+    { id, season, generation, whole, played, versioned },
+    onProgress,
+  );
+  return buildDossier({
+    id,
+    season,
+    data,
+    competitions,
+    league,
+    cohort,
+    detailed: true,
+  });
 }
 
 function cachedSnapshot(key) {
@@ -406,9 +473,17 @@ export function isClubRead(data, clubId) {
 
 const dossierKey = (clubId, { generation, season }) =>
   clubId && generation && season ? `${generation}|${season}|${clubId}` : null;
+const baseDossierKey = (clubId, { generation, season }) =>
+  clubId && generation && season
+    ? `${generation}|${season}|${clubId}:summary`
+    : null;
 const dossierLoad = (clubId, key, publication) =>
   cachedLoad(key, (progress) =>
     loadDossier({ ...publication, id: clubId }, progress),
+  );
+const baseDossierLoad = (clubId, key, publication, summaryData = null) =>
+  cachedLoad(key, (progress) =>
+    loadBaseDossier({ ...publication, id: clubId, summaryData }, progress),
   );
 
 /**
@@ -462,14 +537,41 @@ export function clubEarly(data, clubId, season) {
 }
 
 /**
- * A club's own read (its shots and appearances), started outside its profile: the data
- * provider calls it with the page's read of the club, before the page is shown. `f`
- * holds the manifest and the season; the profile finds the dossier started.
+ * A club's dossier read started outside its profile: the data provider calls it with the
+ * page's manifest, season and (when already available from SSR/cache) summary data.
+ * `detail: false` builds the summary-backed dossier immediately from `f.data` + league cohort
+ * and kicks off the European pool without downloading shots or appearances until a detail tab opens.
  */
-export function startClubDossier(clubId, f) {
+export function startClubDossier(clubId, f, { detail = true } = {}) {
   const publication = publicationOf(f);
-  const key = dossierKey(clubId, publication);
-  if (key) dossierLoad(clubId, key, publication).promise.catch(() => {});
+  const fullKey = dossierKey(clubId, publication);
+  if (!fullKey) return;
+  const summaryData = isClubSummaryFor(f?.data, clubId, publication.season)
+    ? f.data
+    : null;
+  if (summaryData && isClubRead(summaryData, clubId)) {
+    const { league } = clubLeagues(summaryData, clubId);
+    if (league) leagueCohort(league, publication).promise.catch(() => {});
+    if (europeKey(publication)) europeLoad(publication).promise.catch(() => {});
+  }
+  if (!detail) {
+    if (cache.get(fullKey)?.value) return;
+    if (!summaryData && f?.deferSummary) return;
+    const baseKey = baseDossierKey(clubId, publication);
+    if (baseKey)
+      baseDossierLoad(clubId, baseKey, publication, summaryData).promise.catch(
+        () => {},
+      );
+    return;
+  }
+  if (summaryData) {
+    const baseKey = baseDossierKey(clubId, publication);
+    if (baseKey && !cache.get(fullKey)?.value)
+      baseDossierLoad(clubId, baseKey, publication, summaryData).promise.catch(
+        () => {},
+      );
+  }
+  dossierLoad(clubId, fullKey, publication).promise.catch(() => {});
 }
 
 /**
@@ -481,14 +583,48 @@ export function useClubStart(clubId) {
   useComparisonStart(clubId, dossierKey(clubId, publication), publication);
 }
 
-/** Whole dossier of one club, cached per generation and season. */
-export function useClubDossier(clubId) {
-  const publication = usePublication();
-  const key = dossierKey(clubId, publication);
-  useComparisonStart(clubId, key, publication);
-  const state = useCachedState(key, () =>
-    dossierLoad(clubId, key, publication),
+/**
+ * Dossier of one club, cached per generation and season.
+ * `detail: false` builds the overview/stats/comparison dossier from the summary club read
+ * (reusing `f.data` from SSR with 0 extra club fetches) + league cohort; `detail: true`
+ * loads the full shots + appearances dossier (reusing the cached league cohort).
+ */
+export function useClubDossier(clubId, { detail = true } = {}) {
+  const f = useFootball();
+  const publication = publicationOf(f);
+  const fullKey = dossierKey(clubId, publication);
+  const baseKey = baseDossierKey(clubId, publication);
+  useComparisonStart(clubId, fullKey, publication);
+  const fullReady = Boolean(fullKey && cache.get(fullKey)?.value);
+  const summaryData =
+    !detail && isClubSummaryFor(f?.data, clubId, publication.season)
+      ? f.data
+      : null;
+  const waitingSummary = Boolean(
+    clubId &&
+    !detail &&
+    !fullReady &&
+    !summaryData &&
+    baseKey &&
+    !cache.get(baseKey) &&
+    f?.loading &&
+    f?.compactMode &&
+    f?.entityId === clubId,
   );
+  const activeKey = !clubId
+    ? null
+    : detail || fullReady
+      ? fullKey
+      : waitingSummary
+        ? null
+        : baseKey;
+  const state = useCachedState(activeKey, () =>
+    detail || fullReady
+      ? dossierLoad(clubId, fullKey, publication)
+      : baseDossierLoad(clubId, baseKey, publication, summaryData),
+  );
+  if (waitingSummary)
+    return { status: "loading", progress: { step: "club", done: 0, total: 1 } };
   return state.status === "ready"
     ? { status: "ready", dossier: state.value }
     : state;
@@ -510,7 +646,10 @@ export function usePreviousSeasonRows(clubId, season) {
   const { generation, manifest, versioned } = usePublication();
   const prev = previousSeason(season);
   const key =
-    clubId && generation && prev && manifest?.seasons?.some((s) => s.id === prev)
+    clubId &&
+    generation &&
+    prev &&
+    manifest?.seasons?.some((s) => s.id === prev)
       ? `${generation}|${prev}|previous:${clubId}`
       : null;
   const [state, setState] = useState({ key: null, rows: undefined });
@@ -614,7 +753,9 @@ async function readEurope(path, params) {
   );
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.data) {
-    const err = new Error(body?.error?.message || "Pool européen indisponible.");
+    const err = new Error(
+      body?.error?.message || "Pool européen indisponible.",
+    );
     err.status = response.status;
     throw err;
   }
@@ -768,22 +909,36 @@ export function buildEuropeLevels(head) {
   };
 }
 
-/** The pool's clubs and levels alone (buildEuropeLevels): one read. */
+function levelsLoad(publication) {
+  const pool = europeKey(publication);
+  const key = pool ? `${pool}:levels` : null;
+  const poolEntry = pool ? cache.get(pool) : null;
+  if (poolEntry?.value) return poolEntry;
+  return cachedLoad(key, async () => {
+    if (poolEntry) {
+      try {
+        return await poolEntry.promise;
+      } catch {
+        // Fall back to the lightweight head read when the full Europe pool fails.
+      }
+    }
+    const { season, generation } = publication;
+    return buildEuropeLevels(
+      await readEurope("/api/clubs/europe", {
+        season,
+        ...(generation ? { generation } : {}),
+      }),
+    );
+  });
+}
+
+/** The pool's clubs and levels alone (buildEuropeLevels): one read, or reused from europeLoad. */
 export function useEuropeLevels(enabled = true) {
   const publication = usePublication();
   const pool = europeKey(publication);
-  const key = pool ? `${pool}:levels` : null;
-  return useCachedState(enabled ? key : null, () =>
-    cachedLoad(key, async () => {
-      const { season, generation } = publication;
-      return buildEuropeLevels(
-        await readEurope("/api/clubs/europe", {
-          season,
-          ...(generation ? { generation } : {}),
-        }),
-      );
-    }),
-  );
+  const poolReady = Boolean(pool && cache.get(pool)?.value);
+  const key = !enabled || !pool ? null : poolReady ? pool : `${pool}:levels`;
+  return useCachedState(key, () => levelsLoad(publication));
 }
 
 /** Level of a club of the pool, else its Elo when it is ranked outside the pool. */
@@ -1865,7 +2020,13 @@ function record(rows) {
  * measured clubs (rankCohort). VI-23 stage 5, §14.1.
  */
 const SHOT_METRICS = ["xgPerShot", "finishing", "keeper", "conversion"];
-const PHYSICAL_METRICS = ["distance", "running", "sprinting", "walking", "sprints"];
+const PHYSICAL_METRICS = [
+  "distance",
+  "running",
+  "sprinting",
+  "walking",
+  "sprints",
+];
 const MIN_MEASURED = 5;
 /**
  * The selected club as a reference's member, with its own shot-backed values and supports read on
@@ -1879,7 +2040,9 @@ function measuredSelf(member, fullRows) {
   const ids = new Set(
     Array.isArray(member.matchIds)
       ? member.matchIds
-      : (member.rows || []).map((row) => row.match?.id).filter((v) => v != null),
+      : (member.rows || [])
+          .map((row) => row.match?.id)
+          .filter((v) => v != null),
   );
   const rows = fullRows.filter((row) => ids.has(row.match?.id));
   const values = { ...member.values },
@@ -2089,7 +2252,9 @@ export function rebase(dossier, cohorts, label, options = {}) {
       league: club.league,
       rows: club.rows,
       ...(Array.isArray(club.matchIds) ? { matchIds: club.matchIds } : {}),
-      ...(club.cleanSheetsCount != null ? { cleanSheetsCount: club.cleanSheetsCount } : {}),
+      ...(club.cleanSheetsCount != null
+        ? { cleanSheetsCount: club.cleanSheetsCount }
+        : {}),
       record: club.record,
       xptsTotal: club.xptsTotal,
       ...Object.fromEntries(PAIRED_KEYS.map((key) => [key, paired(key)])),
@@ -2212,6 +2377,7 @@ export function buildDossier({
   competitions,
   league,
   cohort,
+  detailed = true,
 }) {
   const summary = clubSummary(data, id);
   const allRows = teamRows(data.matches, id);
@@ -2278,6 +2444,7 @@ export function buildDossier({
     shotsAll: shotProfile(allRows, id),
     shotsLeague: shotProfile(leagueRows, id),
     states: gameStates(allRows, id),
+    detailed: Boolean(detailed),
     data,
   };
 }

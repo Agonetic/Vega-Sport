@@ -259,3 +259,24 @@ def recent(records, team, day):
             )
         )
     return sorted(samples, key=lambda r: (r["day"], r["fixture_id"]), reverse=True)[:5]
+
+
+def trial_due(now, rows):
+    """Use the existing two-minute timer and stop after the final settlement check."""
+    close = datetime.fromisoformat("2026-12-23T09:00:00Z")
+    if (
+        not datetime.fromisoformat("2026-12-15T21:00:00Z")
+        <= now
+        < close + timedelta(minutes=12)
+    ):
+        return False
+    return (
+        now >= close
+        or now.minute % 30 < 2
+        or any(
+            -4200
+            <= (now - datetime.fromisoformat(r["kickoff"])).total_seconds()
+            <= 10800
+            for r in rows
+        )
+    )

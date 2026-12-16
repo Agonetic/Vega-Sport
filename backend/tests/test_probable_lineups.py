@@ -620,10 +620,13 @@ class RefreshBase(unittest.TestCase):
         players = [*BASE, *BENCH, *range(200, 215), 300]
         x("INSERT INTO core.players(id, name) SELECT p, 'Player ' || p FROM unnest(%s::int[]) p", (players,))
         roles = {p: r for p, r in [(100, "goalkeeper"), (101, "goalkeeper"), (112, "centre_back"), (113, "central_midfielder"), (114, "centre_forward")]}
-        x("INSERT INTO agg.power_runs(id, kind, method_version, season_id) VALUES (1, 'players', 'test', 2026)")
-        for p, role in roles.items():
-            x("""INSERT INTO agg.player_power(season_id, player_id, role, team_id, matches, minutes, total, rate, eligible, run_id)
-                 VALUES (2026, %s, %s, 1, 10, 500, 0, 0, true, 1)""", (p, role))
+        # Keep power_runs(id=1) for agg.team_elo FK in test_61ab_types_elo_and_sheets_read; roles come from agg.player_level (#467).
+        x("INSERT INTO agg.power_runs(id, kind, method_version) VALUES (1, 'elo', 'test')")
+        x("INSERT INTO agg.level_runs(id, season_id, version, status, players, settings) VALUES (1, 2026, 'test', 'published', %s, '{}')", (len(roles),))
+        for rank, (p, role) in enumerate(roles.items(), start=1):
+            x("""INSERT INTO agg.player_level(season_id, player_id, position, team_id, universe, eligible, linked, minutes,
+                   level, own, blocks, starts, club, start_share, club_level, score, rank, position_rank, run_id)
+                 VALUES (2026, %s, %s, 1, 'men', true, true, 500, 0, 0, 0, 0, 0, 0.5, 0, 50, %s, %s, 1)""", (p, role, rank, rank))
         match = lambda mid, comp, home, away, status, kickoff: x(
             """INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, kickoff_at, match_date)
                VALUES (%s, %s, 2026, 'pitchapi', %s, %s, %s, %s, (%s AT TIME ZONE 'UTC')::date)""", (mid, comp, status, home, away, kickoff, kickoff))

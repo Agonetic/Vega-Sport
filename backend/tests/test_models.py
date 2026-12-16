@@ -2991,7 +2991,8 @@ class ModelsTest(unittest.TestCase):
         x = self.db.execute
         with self.db.transaction():
             Store(self.db).season("2024/2025")
-        run = x("INSERT INTO agg.power_runs(kind, season_id, method_version, status) VALUES ('players', 2025, 'test', 'published') RETURNING id").fetchone()[0]
+        run = x("INSERT INTO agg.power_runs(kind, method_version, status) VALUES ('elo', 'test-actions-elo', 'superseded') RETURNING id").fetchone()[0]
+        level_run = self.one("SELECT id FROM agg.level_runs WHERE season_id=2025 AND status='published'")[0]
         # Collected competitions carry no kind: a league is one the ranking gives a level to.
         x("INSERT INTO core.competitions(id, name) VALUES (9500, 'Ligue des valeurs'), (9501, 'Coupe des valeurs'), (9502, 'Autre ligue')")
         x("INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id) VALUES (9500, 1500, 1500, 20, 0, false, %s), (9502, 1500, 1500, 20, 0, false, %s)", (run, run))
@@ -3022,9 +3023,22 @@ class ModelsTest(unittest.TestCase):
         row(7835, 9501, 9502, 1000, 5, 5)
         row(7836, 9500, 9500, 900, 30, 30)  # no role in the ranking
         x(insert.replace(f", {columns}", "") + "VALUES (7837, 9500, 9500, 2025, 10, 10, 900)")  # nothing measured
-        power = "INSERT INTO agg.player_power(season_id, player_id, role, team_id, matches, minutes, total, rate, eligible, linked, run_id) "
-        x(power + "SELECT 2025, 7800 + g, 'test_role', 9500, 10, 900, 1, 0.1, true, true, %s FROM generate_series(1, 35) g WHERE g <= 20 OR g BETWEEN 32 AND 35", (run,))
-        x(power + "VALUES (2025, 7831, 'goalkeeper', 9500, 10, 900, 1, 0.1, true, true, %s), (2025, 7837, 'test_role', 9500, 10, 900, 1, 0.1, true, true, %s)", (run, run))
+        level_sql = (
+            "INSERT INTO agg.player_level(season_id, player_id, position, team_id, universe, eligible, linked, minutes, "
+            "level, own, blocks, starts, club, start_share, club_level, score, rank, position_rank, run_id) "
+        )
+        x(
+            level_sql
+            + "SELECT 2025, 7800 + g, 'test_role', 9500, 'men', true, true, 900, 0, 0, 0, 0, 0, 0.5, 0, 50, 7800 + g, g, %s "
+            + "FROM generate_series(1, 35) g WHERE g <= 20 OR g BETWEEN 32 AND 35",
+            (level_run,),
+        )
+        x(
+            level_sql
+            + "VALUES (2025, 7831, 'goalkeeper', 9500, 'men', true, true, 900, 0, 0, 0, 0, 0, 0.5, 0, 50, 7831, 1, %s), "
+            + "(2025, 7837, 'test_role', 9500, 'men', true, true, 900, 0, 0, 0, 0, 0, 0.5, 0, 50, 7837, 37, %s)",
+            (level_run, level_run),
+        )
         # The season's pass has read it already (models.refresh_daily): start from a season never read.
         x("DELETE FROM agg.player_action_values WHERE season_id=2025")
         x("DELETE FROM agg.action_value_runs WHERE season_id=2025")
@@ -3067,14 +3081,14 @@ class ModelsTest(unittest.TestCase):
             x("UPDATE agg.action_value_runs SET version='actions-v0'")
             with self.db.transaction():
                 older = Store(self.db).season("2019/2020")
-            x("INSERT INTO agg.power_runs(kind, season_id, method_version, status) VALUES ('players', %s, 'test-actions', 'superseded')", (older,))
+            x("INSERT INTO agg.level_runs(season_id, version, status, settings) VALUES (%s, 'test-actions', 'superseded', '{}')", (older,))
             self.assertEqual(actions.pending(self.db), [2025])
         finally:
-            x("DELETE FROM agg.power_runs WHERE method_version='test-actions'")
+            x("DELETE FROM agg.level_runs WHERE version='test-actions'")
             x("DELETE FROM agg.player_action_values")
             x("DELETE FROM agg.action_value_runs")
             x("DELETE FROM agg.league_levels WHERE competition_id IN (9500, 9502)")
-            x("DELETE FROM agg.player_power WHERE run_id=%s", (run,))
+            x("DELETE FROM agg.player_level WHERE player_id BETWEEN 7801 AND 7837")
             x("DELETE FROM agg.power_runs WHERE id=%s", (run,))
             x("DELETE FROM agg.player_season_stats WHERE competition_season_id IN (9500, 9501, 9502)")
             x("DELETE FROM core.players WHERE id BETWEEN 7801 AND 7837")

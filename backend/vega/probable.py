@@ -707,10 +707,10 @@ def _refresh_watermarks(conn, first):
                  (SELECT json_build_array(count(*), max(quarantined_at),
                     coalesce(bit_xor(hashtext(entity_type::text || ':' || provider_key)), 0))
                   FROM ops.provider_links WHERE provider = 'transfermarkt' AND quarantined_at IS NOT NULL),
-                 (SELECT max(id) FROM agg.power_runs),
+                 (SELECT max(id) FROM agg.level_runs),
                  (SELECT json_build_array(count(*),
-                    coalesce(bit_xor(hashtext(player_id::text || ':' || season_id::text || ':' || coalesce(role, ''))), 0))
-                  FROM agg.player_power WHERE role IS NOT NULL),
+                    coalesce(bit_xor(hashtext(player_id::text || ':' || season_id::text || ':' || coalesce(position, ''))), 0))
+                  FROM agg.player_level WHERE position IS NOT NULL),
                  (SELECT json_build_array(count(*), max(match_id),
                     coalesce(bit_xor(hashtext(match_id::text || ':' || team_id::text || ':'
                       || coalesce(elo_before::text, '') || ':' || coalesce(elo_after::text, ''))), 0))
@@ -779,8 +779,8 @@ def _refresh_fingerprint(conn, now, method, *, history_pairs=(), tracked_players
         ).fetchone()
     return (method, now.date(), targets, watermarks, tuple((s, tuple(str(v) for v in sig)) for s, sig in sheet_sigs), player_club_sig)
 MAIN_ROLES = """
-SELECT DISTINCT ON (player_id) player_id, role FROM agg.player_power
-WHERE player_id = ANY(%s) AND role IS NOT NULL ORDER BY player_id, season_id DESC"""
+SELECT DISTINCT ON (player_id) player_id, position FROM agg.player_level
+WHERE player_id = ANY(%s) ORDER BY player_id, season_id DESC"""
 # A player's last appearance for each club of the scope: starter, or minutes off the bench, in a finished match. Only
 # the matches since the club's window began are read: every player it is asked about came in that window.
 LAST_APPEARANCES = f"""

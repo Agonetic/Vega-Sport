@@ -5,7 +5,12 @@ import {
   supportsCompactRead,
 } from "../services/compact-reads.js";
 import { actorReadKey, actorReadParams } from "../services/actor-reads.js";
-import { normalizePlayerLevel, playerLevelKey, playerRecordKey } from "../services/player-resources.js";
+import {
+  normalizePlayerLevel,
+  playerLevelKey,
+  playerRecordKey,
+} from "../services/player-resources.js";
+import { clubPowerKey } from "../services/club-resources.js";
 import { matchResourceKey } from "../services/match-resources.js";
 import { finishedAppearances } from "../services/season-player.js";
 import { API_ORIGIN } from "../api-origin.js";
@@ -72,7 +77,14 @@ function httpActorQuery(actorParams, media) {
   });
 }
 
-function summarizePlayer(id, season, data, profile, power, { partial = false } = {}) {
+function summarizePlayer(
+  id,
+  season,
+  data,
+  profile,
+  power,
+  { partial = false } = {},
+) {
   const payload = data || {};
   const matches = new Map((payload.matches || []).map((m) => [m.id, m]));
   const apps = (payload.appearances || []).filter(
@@ -80,14 +92,20 @@ function summarizePlayer(id, season, data, profile, power, { partial = false } =
   );
   // Strict finished-only parity with PlayerSeasonProfile (`finishedAppearances`).
   const finished = finishedAppearances(payload, apps);
-  const graded = finished.filter((a) => num(a.gradeZ) != null && (a.minutes ?? 0) >= 20);
+  const graded = finished.filter(
+    (a) => num(a.gradeZ) != null && (a.minutes ?? 0) >= 20,
+  );
   const gradedMins = sum(graded, "minutes");
   const grade = partial
     ? null
     : gradedMins > 0
-      ? gradeOf(graded.reduce((t, a) => t + a.minutes * a.gradeZ, 0) / gradedMins)
+      ? gradeOf(
+          graded.reduce((t, a) => t + a.minutes * a.gradeZ, 0) / gradedMins,
+        )
       : (() => {
-          const direct = finished.filter((a) => num(a.grade) != null && (a.minutes ?? 0) >= 20);
+          const direct = finished.filter(
+            (a) => num(a.grade) != null && (a.minutes ?? 0) >= 20,
+          );
           const mins = sum(direct, "minutes");
           return mins > 0
             ? round1(direct.reduce((t, a) => t + a.minutes * a.grade, 0) / mins)
@@ -130,7 +148,10 @@ function normalizeClubGame(record) {
   return {
     id: record.id,
     status: typeof record.status === "string" ? record.status : null,
-    league: typeof record.league === "string" ? record.league : record.league?.name || record.league_name || null,
+    league:
+      typeof record.league === "string"
+        ? record.league
+        : record.league?.name || record.league_name || null,
     home: {
       id: home.id ?? null,
       name: home.name ?? null,
@@ -161,32 +182,46 @@ function summarizeClub(id, season, data, powerList, { partial = false } = {}) {
     const g = normalizeClubGame(raw);
     if (!g) continue;
     const prev = gamesById.get(g.id);
-    gamesById.set(g.id, prev ? {
-      id: g.id,
-      status: g.status || prev.status,
-      league: g.league || prev.league,
-      home: {
-        id: g.home.id ?? prev.home.id,
-        name: g.home.name ?? prev.home.name,
-        imageUrl: g.home.imageUrl || prev.home.imageUrl,
-        score: g.home.score ?? prev.home.score,
-        xg: g.home.xg ?? prev.home.xg,
-      },
-      away: {
-        id: g.away.id ?? prev.away.id,
-        name: g.away.name ?? prev.away.name,
-        imageUrl: g.away.imageUrl || prev.away.imageUrl,
-        score: g.away.score ?? prev.away.score,
-        xg: g.away.xg ?? prev.away.xg,
-      },
-    } : g);
+    gamesById.set(
+      g.id,
+      prev
+        ? {
+            id: g.id,
+            status: g.status || prev.status,
+            league: g.league || prev.league,
+            home: {
+              id: g.home.id ?? prev.home.id,
+              name: g.home.name ?? prev.home.name,
+              imageUrl: g.home.imageUrl || prev.home.imageUrl,
+              score: g.home.score ?? prev.home.score,
+              xg: g.home.xg ?? prev.home.xg,
+            },
+            away: {
+              id: g.away.id ?? prev.away.id,
+              name: g.away.name ?? prev.away.name,
+              imageUrl: g.away.imageUrl || prev.away.imageUrl,
+              score: g.away.score ?? prev.away.score,
+              xg: g.away.xg ?? prev.away.xg,
+            },
+          }
+        : g,
+    );
   }
   const allClubGames = [...gamesById.values()].filter(
     (m) => m.home.id === id || m.away.id === id,
   );
   const finishedGames = allClubGames.filter((m) => m.status === "finished");
-  let wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0, xgFor = 0, xgAgainst = 0, xgMatches = 0;
-  let fallbackName = null, fallbackImage = null, league = null;
+  let wins = 0,
+    draws = 0,
+    losses = 0,
+    goalsFor = 0,
+    goalsAgainst = 0,
+    xgFor = 0,
+    xgAgainst = 0,
+    xgMatches = 0;
+  let fallbackName = null,
+    fallbackImage = null,
+    league = null;
   for (const m of allClubGames) {
     const own = m.home.id === id ? m.home : m.away;
     if (!fallbackName && own.name) fallbackName = own.name;
@@ -196,7 +231,8 @@ function summarizeClub(id, season, data, powerList, { partial = false } = {}) {
     const isHome = m.home.id === id;
     const own = isHome ? m.home : m.away;
     const opp = isHome ? m.away : m.home;
-    const sf = own.score, sa = opp.score;
+    const sf = own.score,
+      sa = opp.score;
     if (sf != null && sa != null) {
       goalsFor += sf;
       goalsAgainst += sa;
@@ -211,11 +247,14 @@ function summarizeClub(id, season, data, powerList, { partial = false } = {}) {
     }
   }
   const comps = payload.competitions || [];
-  const domestic = comps.find((c) => !["INT", "INT-2", "UEFA", "FIFA", "WORLD"].includes(c.country));
+  const domestic = comps.find(
+    (c) => !["INT", "INT-2", "UEFA", "FIFA", "WORLD"].includes(c.country),
+  );
   league = domestic?.name || comps[0]?.name || allClubGames[0]?.league || null;
   const name = team?.name || fallbackName;
   if (!name) return null;
-  const rankRows = powerList?.rows || powerList?.rankings || powerList?.clubs || [];
+  const rankRows =
+    powerList?.rows || powerList?.rankings || powerList?.clubs || [];
   const powerRow = rankRows.find((r) => r.id === id || r.teamId === id) || null;
   return {
     name,
@@ -230,9 +269,20 @@ function summarizeClub(id, season, data, powerList, { partial = false } = {}) {
     points: partial ? null : wins * 3 + draws,
     goalsFor: partial ? null : goalsFor,
     goalsAgainst: partial ? null : goalsAgainst,
-    xgFor: partial ? null : xgMatches ? Math.round((xgFor / xgMatches) * 100) / 100 : null,
-    xgAgainst: partial ? null : xgMatches ? Math.round((xgAgainst / xgMatches) * 100) / 100 : null,
-    power: num(powerRow?.elo ?? powerRow?.score) != null ? Math.round(powerRow.elo ?? powerRow.score) : null,
+    xgFor: partial
+      ? null
+      : xgMatches
+        ? Math.round((xgFor / xgMatches) * 100) / 100
+        : null,
+    xgAgainst: partial
+      ? null
+      : xgMatches
+        ? Math.round((xgAgainst / xgMatches) * 100) / 100
+        : null,
+    power:
+      num(powerRow?.elo ?? powerRow?.score) != null
+        ? Math.round(powerRow.elo ?? powerRow.score)
+        : null,
     powerRank: powerRow?.rank ?? null,
   };
 }
@@ -257,7 +307,10 @@ function summarizeMatch(match) {
     awayXg: awayXg != null ? Math.round(awayXg * 100) / 100 : null,
     homeImageUrl: home.imageUrl || home.image_url || null,
     awayImageUrl: away.imageUrl || away.image_url || null,
-    league: typeof match.league === "string" ? match.league : match.league?.name || null,
+    league:
+      typeof match.league === "string"
+        ? match.league
+        : match.league?.name || null,
     round: match.roundName || match.round || match.round_name || null,
     date: match.date || null,
     time: match.timeUtc || match.time || match.time_utc || null,
@@ -297,7 +350,10 @@ export async function prepareEntityBootstrap(
         if (kind === "match") {
           // 1-RTT parallel fetch: manifest and match summary have zero sequential dependency.
           const [manifest, summary] = await Promise.all([
-            fetchJson("/api/dashboard/manifest", { revalidate: 60, signal: budget }),
+            fetchJson("/api/dashboard/manifest", {
+              revalidate: 60,
+              signal: budget,
+            }),
             fetchJson(`/api/matches/${encodeURIComponent(id)}/summary`, {
               revalidate: 60,
               signal: budget,
@@ -308,7 +364,11 @@ export async function prepareEntityBootstrap(
           if (!match) return null;
           const seo = summarizeMatch(match);
           if (!seo) return null;
-          const season = [requestedSeason, seo.season, manifest.defaultSeason].find((value) =>
+          const season = [
+            requestedSeason,
+            seo.season,
+            manifest.defaultSeason,
+          ].find((value) =>
             manifest.seasons?.some((entry) => entry.id === value),
           );
           const resources = {
@@ -317,10 +377,18 @@ export async function prepareEntityBootstrap(
           };
           return {
             resources,
-            state: { page: ENTITY_PAGE.match, season: seo.season || season || manifest.defaultSeason },
+            state: {
+              page: ENTITY_PAGE.match,
+              season: seo.season || season || manifest.defaultSeason,
+            },
             now,
             createdAt: now,
-            entityReady: { kind: "match", id, season: seo.season || season || null, seo },
+            entityReady: {
+              kind: "match",
+              id,
+              season: seo.season || season || null,
+              seo,
+            },
             media: summary?.media || null,
           };
         }
@@ -346,24 +414,31 @@ export async function prepareEntityBootstrap(
         );
         // A cached HTTP response can predate the static page that uses it.
         const resourceTimes = {};
-        const readPlayer = (key, path) => quiet(fetchJson(path, {
-          revalidate: 300,
-          signal: budget,
-          onHeaders(headers) {
-            const date = Date.parse(headers.get("date"));
-            const age = Number(headers.get("age") || 0);
-            if (Number.isFinite(date) && Number.isFinite(age) && age >= 0)
-              resourceTimes[key] = Math.min(date, now - age * 1000);
-          },
-        }));
-        const readLevel = (season) => readPlayer(
-          playerLevelKey(season, id),
-          `/api/rankings/level/player?${compactQuery({ season, player: id })}`,
-        );
+        const readPlayer = (key, path) =>
+          quiet(
+            fetchJson(path, {
+              revalidate: 300,
+              signal: budget,
+              onHeaders(headers) {
+                const date = Date.parse(headers.get("date"));
+                const age = Number(headers.get("age") || 0);
+                if (Number.isFinite(date) && Number.isFinite(age) && age >= 0)
+                  resourceTimes[key] = Math.min(date, now - age * 1000);
+              },
+            }),
+          );
+        const readLevel = (season) =>
+          readPlayer(
+            playerLevelKey(season, id),
+            `/api/rankings/level/player?${compactQuery({ season, player: id })}`,
+          );
         const extraPromises =
           kind === "player"
             ? [
-                readPlayer(playerRecordKey(id), `/api/players/${encodeURIComponent(id)}`),
+                readPlayer(
+                  playerRecordKey(id),
+                  `/api/players/${encodeURIComponent(id)}`,
+                ),
                 readLevel(optimisticSeason),
               ]
             : [
@@ -419,7 +494,8 @@ export async function prepareEntityBootstrap(
             Array.from({ length: totalPages - 1 }, (_, index) => {
               const nextParams = new URLSearchParams(exactQuery);
               nextParams.set("page", String(index + 2));
-              if (read.meta?.version) nextParams.set("v", String(read.meta.version));
+              if (read.meta?.version)
+                nextParams.set("v", String(read.meta.version));
               return quiet(
                 fetchJson(`/api/read/${kind}?${nextParams.toString()}`, {
                   revalidate: 60,
@@ -431,7 +507,8 @@ export async function prepareEntityBootstrap(
           if (rest.every((item) => item?.data)) {
             pages = [read.data, ...rest.map((item) => item.data)];
             for (const item of rest) {
-              if (item.media) mergedMedia = { ...(mergedMedia || {}), ...item.media };
+              if (item.media)
+                mergedMedia = { ...(mergedMedia || {}), ...item.media };
             }
             complete = true;
           }
@@ -448,16 +525,30 @@ export async function prepareEntityBootstrap(
 
         if (kind === "player") {
           const [profile, optimisticPower] = extras;
-          const power = season === optimisticSeason ? optimisticPower : await readLevel(season);
+          const power =
+            season === optimisticSeason
+              ? optimisticPower
+              : await readLevel(season);
           const recordKey = playerRecordKey(id);
           const levelKey = playerLevelKey(season, id);
           if (profile?.data?.id === id && resourceTimes[recordKey] != null)
             resources[recordKey] = profile.data;
-          if (power?.season === season && power?.player?.id === id && resourceTimes[levelKey] != null)
+          if (
+            power?.season === season &&
+            power?.player?.id === id &&
+            resourceTimes[levelKey] != null
+          )
             resources[levelKey] = normalizePlayerLevel(power.player);
-          const seo = summarizePlayer(id, season, summarySource, profile, power, {
-            partial: !complete,
-          });
+          const seo = summarizePlayer(
+            id,
+            season,
+            summarySource,
+            profile,
+            power,
+            {
+              partial: !complete,
+            },
+          );
           if (!seo) return null;
           return {
             resources,
@@ -480,6 +571,20 @@ export async function prepareEntityBootstrap(
                   { revalidate: 300, signal: budget },
                 ),
               );
+        if (powerList && typeof powerList === "object") {
+          const rankRows =
+            powerList.rows || powerList.rankings || powerList.clubs || [];
+          const match =
+            rankRows.find((r) => r.id === id || r.teamId === id) || null;
+          resources[clubPowerKey(season, id)] = match
+            ? {
+                teamId: match.teamId || match.id || id,
+                score: num(match.score),
+                elo: num(match.elo),
+                rank: match.rank ?? null,
+              }
+            : null;
+        }
         const seo = summarizeClub(id, season, summarySource, powerList, {
           partial: !complete,
         });

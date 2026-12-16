@@ -49,3 +49,54 @@ export function selectSeasonSnapshot(previous, current, canRetain = true) {
     return { ...previous, retained: true };
   return { ...current, retained: false };
 }
+
+function publicationToken(manifest) {
+  return (
+    manifest?.publicationVersion ||
+    manifest?.scouting?.sourceDigest ||
+    manifest?.retrievedAt ||
+    ""
+  );
+}
+
+/**
+ * Keep a match page's publication token stable while the visitor remains on the same match
+ * (without changing ?v=). Match endpoints (/api/matches/{id}/*, /api/standings, /api/fixtures/season?detail=nav)
+ * already read live API state without pinning a generation: letting a background manifest refresh
+ * advance publicationVersion mid-load would otherwise abort 6+ in-flight reads, double-fetch summary,
+ * and flash <MatchSkeleton />.
+ */
+export function selectMatchManifest(
+  previous,
+  { detailId, requestedVersion = null, manifest },
+) {
+  if (!detailId || !manifest) return manifest;
+  const held = previous?.manifest;
+  if (
+    !held ||
+    previous.detailId !== detailId ||
+    (previous.requestedVersion || null) !== (requestedVersion || null) ||
+    !publicationToken(held) ||
+    (held.storage || "legacy") !== (manifest.storage || "legacy")
+  ) {
+    return manifest;
+  }
+  if (held._slim && !manifest._slim) {
+    return {
+      ...manifest,
+      ...(held.publicationVersion
+        ? { publicationVersion: held.publicationVersion }
+        : {}),
+      ...(held.scouting?.sourceDigest
+        ? {
+            scouting: {
+              ...manifest.scouting,
+              sourceDigest: held.scouting.sourceDigest,
+            },
+          }
+        : {}),
+      ...(held.retrievedAt ? { retrievedAt: held.retrievedAt } : {}),
+    };
+  }
+  return held;
+}
