@@ -613,7 +613,7 @@
   .match-overview-grid
     > .card
     > .card-body
-    > :is(.comparison-stats, .match-goals, .context-players),
+    > :is(.comparison-stats, .context-players),
   .match-overview-grid > .card > .card-body > .comparison-stats > .stat-rows {
     display: flex;
     flex: 1 1 auto;
@@ -651,13 +651,6 @@
     > .match-leaders-card
     .match-leaders-list
     > .match-player-row {
-    flex: 1 1 auto;
-  }
-  /* The goals keep their separators touching: each row grows, its content centred. */
-  .match-overview-grid > .card > .card-body > .match-goals {
-    justify-content: flex-start;
-  }
-  .match-overview-grid > .card > .card-body > .match-goals > li {
     flex: 1 1 auto;
   }
 }
@@ -966,62 +959,6 @@
   color: var(--ink-strong);
   font-size: var(--text-md);
   font-weight: 600;
-}
-.match-goals {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.match-goals li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-.match-goals li:last-child {
-  border: 0;
-}
-.goal-minute {
-  min-width: 32px;
-  color: var(--accent-dark);
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
-.goal-ball {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-}
-.goal-ball .icon {
-  width: 15px;
-}
-.match-goals button {
-  text-align: left;
-  padding: 0;
-  flex: 1;
-}
-.match-goals strong,
-.match-goals button span {
-  display: block;
-}
-.match-goals strong {
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-  font-weight: 500;
-}
-.match-goals button span {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.match-goals li > .icon {
-  width: 16px;
-  color: var(--muted-light);
 }
 .match-player-row {
   display: flex;
