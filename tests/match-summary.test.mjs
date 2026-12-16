@@ -6,11 +6,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  chanceMinute,
+  creationComparison,
   comparableShots,
   sharedActivity,
   chanceOrigins,
   goalChanges,
   replayShots,
+  replayWithoutMinute,
   reviewShots,
   shotWindow,
 } from "../dashboard/frontend/src/services/match-summary.js";
@@ -342,4 +345,112 @@ test("only replace shot counts from a reconciled feed, excluding blocked attempt
     }).ShotsOnTarget,
     null,
   );
+});
+
+// A minute groups only that team's attempts at the same match clock. Do
+// not infer a common possession, combine added-time minutes or count own goals.
+test("isolate one club's shots at a minute and use the same shot model as the pitch", () => {
+  const base = {
+    teamId: "a",
+    minute: 45,
+    minuteAdded: 2,
+    period: "first_half",
+    vegaXg: 0.1,
+    xg: 0.3,
+  };
+  const review = reviewShots({
+    ...match,
+    shots: [
+      base,
+      { ...base, vegaXg: 0.2 },
+      { ...base, teamId: "b" },
+      { ...base, minuteAdded: 1, vegaXg: 0.3 },
+      { ...base, isOwnGoal: true },
+    ],
+  });
+  const shot = review.rows.find(
+    (r) => r.minuteAdded === 2 && r.side === "home",
+  );
+  const group = chanceMinute(shotWindow(review, "all", "vega"), shot);
+  assert.equal(group.count, 2);
+  assert.equal(group.share, 50);
+  assert.equal(group.xg.toFixed(2), "0.30");
+  assert.equal(
+    chanceMinute(shotWindow(review, "all", "xg"), shot).xg.toFixed(2),
+    "0.60",
+  );
+  assert.equal(chanceMinute(shotWindow(review, "all"), review.rows[0]), null);
+  assert.equal(
+    chanceMinute(shotWindow(review, "all"), review.rows.at(-1)),
+    null,
+  );
+});
+// A comparison about more xG with fewer shots needs complete counts, a
+// visible gap, and opposite directions. A missing side has no per-shot mean.
+test("only describe a reversed shot advantage when the full data supports it", () => {
+  const replay = {
+    counts: { home: 17, away: 11 },
+    total: { home: 1.382, away: 2.359 },
+  };
+  assert.deepEqual(creationComparison(replay), {
+    side: "away",
+    gap: 0.98,
+    fewer: 6,
+  });
+  assert.equal(creationComparison(null), null);
+  assert.equal(
+    creationComparison({ ...replay, total: { home: 2.36, away: 1.38 } }),
+    null,
+  );
+  assert.equal(
+    creationComparison({ ...replay, total: { home: 1.3801, away: 1.382 } }),
+    null,
+  );
+  assert.equal(
+    creationComparison({ ...replay, counts: { home: 4, away: 4 } }),
+    null,
+  );
+});
+
+// Exclude the clock, not the whole situation. Remove shots from either
+// team in that minute, with full-coverage and exact added-time safeguards.
+test("replay one selected minute without confusing it with the score forecast", () => {
+  const shot = {
+    teamId: "a",
+    minute: 45,
+    minuteAdded: 2,
+    period: "first_half",
+    vegaXg: 0.2,
+  };
+  const review = reviewShots({
+    ...match,
+    shots: [
+      shot,
+      { ...shot, isGoal: true },
+      { ...shot, teamId: "b", isGoal: true },
+      { ...shot, teamId: "b", minuteAdded: 3, vegaXg: 0.35 },
+    ],
+  });
+  const counts = { home: 2, away: 2 };
+  const full = replayShots(review, counts);
+  assert.ok(full);
+  const without = replayWithoutMinute(review, counts, review.rows[0]);
+  assert.deepEqual(without.counts, { home: 0, away: 1 });
+  assert.equal(without.away, 0.35);
+  assert.equal(without.draw, 0.65);
+  assert.equal(without.home, 0);
+  assert.equal(
+    replayWithoutMinute(review, { home: 3, away: 2 }, review.rows[0]),
+    null,
+  );
+  assert.equal(replayWithoutMinute(review, counts, undefined), null);
+  assert.equal(
+    replayWithoutMinute(review, counts, { ...review.rows[0], minute: null }),
+    null,
+  );
+  assert.equal(
+    replayWithoutMinute(review, counts, { ...review.rows[0], id: "missing" }),
+    null,
+  );
+  assert.deepEqual(replayShots(review, counts), full);
 });

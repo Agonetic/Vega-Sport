@@ -145,7 +145,29 @@ function distribution(attempts) {
   return mass;
 }
 
+const sameClock = (row, shot) =>
+  row.period === shot.period &&
+  row.minute === shot.minute &&
+  (row.minuteAdded ?? 0) === (shot.minuteAdded ?? 0);
+
 export function replayShots(review, counts, excluded = []) {
+  return replayExcept(review, counts, (row) =>
+    excluded.includes(row.situationKey),
+  );
+}
+
+// Remove the minute on both sides. A full event feed and a reconciled score
+// are still required. This is a fixed-shot sensitivity, not a match forecast.
+export function replayWithoutMinute(review, counts, shot) {
+  if (
+    !Number.isFinite(shot?.minute) ||
+    !review?.rows?.some((row) => row.id === shot.id && sameClock(row, shot))
+  )
+    return null;
+  return replayExcept(review, counts, (row) => sameClock(row, shot));
+}
+
+function replayExcept(review, counts, skip) {
   if (
     !review?.hasVega ||
     !counts ||
@@ -160,7 +182,7 @@ export function replayShots(review, counts, excluded = []) {
   const goals = { home: 0, away: 0 };
   for (const row of review.rows) {
     recorded[row.side]++;
-    if (excluded.includes(row.situationKey)) continue;
+    if (skip(row)) continue;
     attempts[row.side].push(row.vegaXg);
     if (row.goal) goals[row.side]++;
   }
@@ -279,4 +301,39 @@ export function comparableShots(review, windowed, totals) {
     }
   }
   return { total_shots, ShotsOnTarget: targetsKnown ? ShotsOnTarget : null };
+}
+
+// The event feed has no possession id. Compare shots sharing the same clock
+// and club without inferring a single attack or multiplying their chances.
+export function chanceMinute(windowed, shot) {
+  if (!shot || shot.ownGoal || !Number.isFinite(shot.minute)) return null;
+  const attempts = windowed.rows.filter(
+    (r) => r.side === shot.side && !r.ownGoal,
+  );
+  const moment = attempts.filter((r) => sameClock(r, shot));
+  const field = windowed.vega ? "vegaXg" : "xg";
+  if (
+    moment.length < 2 ||
+    !attempts.every(
+      (row) => Number.isFinite(row[field]) && Number.isFinite(row.minute),
+    )
+  )
+    return null;
+  const total = windowed.timeline.total[shot.side];
+  if (!(total > 0)) return null;
+  const xg = moment.reduce((v, r) => v + r[field], 0);
+  return { count: moment.length, xg, share: Math.round((100 * xg) / total) };
+}
+
+export function creationComparison(replay) {
+  if (!replay) return null;
+  const { total, counts } = replay;
+  const gap = Math.round(total.home * 100) - Math.round(total.away * 100);
+  const shots = counts.home - counts.away;
+  if (!(shots * gap < 0)) return null;
+  return {
+    side: gap > 0 ? "home" : "away",
+    gap: Math.abs(gap) / 100,
+    fewer: Math.abs(shots),
+  };
 }
