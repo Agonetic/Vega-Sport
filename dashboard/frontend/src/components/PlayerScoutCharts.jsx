@@ -242,7 +242,7 @@ function AxisLabel({ x, y, angle, lines, className, extra }) {
 const GROW = 1.3;
 const cap = (width) => ({ "--chart-cap": `${Math.round(width)}px` });
 
-export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
+export function PercentilePizza({ items, cohort, size = 560, grow = GROW, label }) {
   const t = useTip();
   const { td, lang, locale } = useI18n();
   const [active, setActive] = useState(null);
@@ -256,7 +256,7 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
       <svg
         viewBox={`0 0 ${size} ${size}`}
         role="img"
-        aria-label={td("player.chart.pizzaAria")}
+        aria-label={label || td("player.chart.pizzaAria")}
       >
         {[25, 50, 75, 100].map((p) => (
           <circle

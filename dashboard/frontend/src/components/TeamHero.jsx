@@ -15,6 +15,7 @@ export default function TeamHero({
   actions,
   figures = [],
   tintOf,
+  watermark = false,
   label,
 }) {
   const colours = useCrestColours(tintOf || null, null, { charts: false });
@@ -24,6 +25,11 @@ export default function TeamHero({
   return (
     <header className="team-hero" style={style} aria-label={label}>
       <div className="team-hero-top">
+        {watermark && (
+          <span className="team-hero-watermark" aria-hidden="true">
+            {mark}
+          </span>
+        )}
         <div className="team-hero-who">
           <div className="team-hero-mark">{mark}</div>
           <div className="team-hero-words">

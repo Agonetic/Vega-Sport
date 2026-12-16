@@ -173,22 +173,17 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-/* Last and coming matches side by side: one grid for both cards, the heading on its first
-   row and one row per match after it, so the two lists start level and each pair of rows
-   takes the taller one's height: their lines meet. Six matches each (Overview). */
-.matchPair {
-  grid-template-rows: auto repeat(6, auto);
-  row-gap: 0;
-}
-.matchPair > .card {
-  display: grid;
-  grid-row: span 7;
-  grid-template-rows: subgrid;
-}
-.matchPair .matchList {
-  display: grid;
-  grid-row: span 6;
-  grid-template-rows: subgrid;
+/* Align the two headings and three fixtures only when the cards share a row. */
+@media (width > 760px) {
+  .matchPair > .card {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+  }
+  .matchPair .matchList {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
 }
 .grid3 {
   display: grid;
@@ -197,6 +192,8 @@
 }
 .stack {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .note {
@@ -948,6 +945,20 @@
   .matchRow > :nth-child(5) {
     display: none;
   }
+  .matchPair .matchRow {
+    gap: 3px 6px;
+  }
+  .matchPair .matchRow > :has(> .xgBar) {
+    display: flex;
+    grid-column: 3 / -1;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: calc(var(--media-20) + 8px);
+  }
+  .matchPair .xgBar {
+    flex: 1;
+    height: 4px;
+  }
 }
 .difficulty {
   display: inline-flex;
@@ -1544,8 +1555,10 @@
 :global(.team-page) .grid3 {
   gap: 14px;
 }
-:global(.team-page) .matchPair {
-  row-gap: 0;
+@media (width > 760px) {
+  :global(.team-page) .matchPair {
+    row-gap: 0;
+  }
 }
 :global(.team-page) .stack > .kpis:has(+ .card) {
   margin-bottom: 0;
