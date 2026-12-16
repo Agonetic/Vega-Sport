@@ -15,7 +15,7 @@ import { Term } from "./Hint.jsx";
 import { PointsRaceLines, PointsPerMatch } from "./PointsRace.jsx";
 import { useClubSquad, weightedAge } from "../services/profile-blocks.js";
 import { json, useResource } from "../services/resources.js";
-import { useClubRanking } from "../services/power-ranking.js";
+import { useClubPowerRow } from "../services/power-ranking.js";
 import {
   liveForecast,
   share,
@@ -48,6 +48,7 @@ import {
 } from "../services/club-scout.js";
 import {
   Card,
+  ClubLoading,
   Crest,
   FormStrip,
   GameState,
@@ -131,7 +132,7 @@ export function ClubHeroWho({ club }) {
   return (
     <div className="team-hero-who">
       <div className="team-hero-mark">
-        <Crest club={club} className="crest team-hero-crest" />
+        <Crest club={club} className="crest team-hero-crest" priority />
       </div>
       <div className="team-hero-words">
         <h1 className="team-hero-name">{club.name}</h1>
@@ -155,13 +156,7 @@ export function ClubHero({ dossier, segments }) {
   const { td, lang, locale } = useI18n();
   const self = dossier.self,
     r = self.record;
-  const clubRanking = useClubRanking(dossier.season);
-  const powerClub = useMemo(
-    () =>
-      (clubRanking?.value || []).find((row) => row.teamId === dossier.id) ||
-      null,
-    [clubRanking?.value, dossier.id],
-  );
+  const powerClub = useClubPowerRow(dossier.season, dossier.id);
   // Points and xPts of the same matches (club-supported.js).
   const paired = pairedPoints(self);
   const gap = paired.delta;
@@ -190,7 +185,9 @@ export function ClubHero({ dossier, segments }) {
       <TeamHero
         label={td("club.hero.aria")}
         tintOf={dossier}
-        mark={<Crest club={dossier} className="crest team-hero-crest" />}
+        mark={
+          <Crest club={dossier} className="crest team-hero-crest" priority />
+        }
         name={dossier.name}
         sub={[
           dossier.league?.name,
@@ -445,11 +442,7 @@ export function ExpectedCard({ dossier, base = dossier }) {
         : null,
     [needsCohort, base, selectedComp],
   );
-  const activeDossier = matchesDossier
-    ? dossier
-    : matchesBase
-      ? base
-      : rebased;
+  const activeDossier = matchesDossier ? dossier : matchesBase ? base : rebased;
   const self = activeDossier ? activeDossier.self : localSelf || dossier.self;
   const leagueName =
     localizeReferentialLabel(
@@ -1020,11 +1013,23 @@ function UpcomingChances({
   const own = useMatchForecast(matchId, !carried)?.forecast;
   const forecast = matchForecast(carried ? supplied : own);
   if (!forecast) return null;
-  const pct = supplied?.isLive ? shareTriplet(forecast.home, forecast.draw, forecast.away, true) : null;
+  const pct = supplied?.isLive
+    ? shareTriplet(forecast.home, forecast.draw, forecast.away, true)
+    : null;
   const parts = [
-    ["V", td("club.upcoming.win"), home ? forecast.home : forecast.away, home ? pct?.home : pct?.away],
+    [
+      "V",
+      td("club.upcoming.win"),
+      home ? forecast.home : forecast.away,
+      home ? pct?.home : pct?.away,
+    ],
     ["N", td("club.upcoming.draw"), forecast.draw, pct?.draw],
-    ["D", td("club.upcoming.loss"), home ? forecast.away : forecast.home, home ? pct?.away : pct?.home],
+    [
+      "D",
+      td("club.upcoming.loss"),
+      home ? forecast.away : forecast.home,
+      home ? pct?.away : pct?.home,
+    ],
   ];
   const label = parts
     .map(([, word, value, text]) => `${word} ${text ?? share(value)}`)
@@ -1100,11 +1105,7 @@ export function Statistics({ dossier }) {
           );
           return (
             <Card key={key} title={title} term={FAMILIES[key]}>
-              <MetricTable
-                dossier={dossier}
-                keys={keys}
-                caption={title}
-              />
+              <MetricTable dossier={dossier} keys={keys} caption={title} />
             </Card>
           );
         })}
@@ -1116,7 +1117,27 @@ export function Statistics({ dossier }) {
 
 /* ------------------------------------------------------------ style */
 
-export function Style({ dossier }) {
+function DetailPending({ state, lines = 4 }) {
+  const { t, td } = useI18n();
+  if (state?.status === "error") {
+    return (
+      <ClubLoading state={state} compact>
+        {state.retry && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={state.retry}
+          >
+            {t("errors.retry")}
+          </button>
+        )}
+      </ClubLoading>
+    );
+  }
+  return <Skeleton label={td("club.loading.club")} lines={lines} />;
+}
+
+export function Style({ dossier, detailState }) {
   const { td, locale } = useI18n();
   const tags = styleTags(dossier.self, td);
   return (
@@ -1224,7 +1245,11 @@ export function Style({ dossier }) {
             term="Comment le club se procure ses occasions"
             text={td("club.style.chancesText")}
           >
-            <SituationTable profile={dossier.shotsAll} />
+            {dossier.detailed === false ? (
+              <DetailPending state={detailState} lines={4} />
+            ) : (
+              <SituationTable profile={dossier.shotsAll} />
+            )}
           </Card>
         </div>
       </div>
@@ -1235,7 +1260,7 @@ export function Style({ dossier }) {
 
 /* ----------------------------------------------------------- matches */
 
-export function Matches({ dossier }) {
+export function Matches({ dossier, detailState }) {
   const { td } = useI18n();
   const comps = useMemo(() => {
     const seen = new Map();
@@ -1265,14 +1290,22 @@ export function Matches({ dossier }) {
           term="Buts par période"
           text={td("club.matches.goalPeriodsText")}
         >
-          <GoalPeriods times={dossier.summary.goalTimes} />
+          {dossier.detailed === false ? (
+            <DetailPending state={detailState} lines={3} />
+          ) : (
+            <GoalPeriods times={dossier.summary.goalTimes} />
+          )}
         </Card>
         <Card
           title={td("club.matches.gameStateTitle")}
           term="États de match"
           text={td("club.matches.gameStateText")}
         >
-          <GameState states={dossier.states} />
+          {dossier.detailed === false ? (
+            <DetailPending state={detailState} lines={3} />
+          ) : (
+            <GameState states={dossier.states} />
+          )}
         </Card>
       </div>
       <ClubSubstitutions id={dossier.id} season={dossier.season} />
@@ -1281,7 +1314,11 @@ export function Matches({ dossier }) {
         term="Cartes des tirs"
         text={td("club.matches.allComps")}
       >
-        <ShotPair profile={dossier.shotsAll} />
+        {dossier.detailed === false ? (
+          <DetailPending state={detailState} lines={4} />
+        ) : (
+          <ShotPair profile={dossier.shotsAll} />
+        )}
       </Card>
       <Card
         title={td("club.lastMatches.allMatches")}
@@ -1378,7 +1415,7 @@ function SquadAgeProfile({ id, season }) {
   );
 }
 
-export function Squad({ dossier }) {
+export function Squad({ dossier, detailState }) {
   const { td, lang, locale } = useI18n();
   const squad = dossier.squad;
   const top = [...squad.profiles]
@@ -1393,6 +1430,18 @@ export function Squad({ dossier }) {
   const absent = useTeamAbsences(dossier.id);
   const absences = absenceView(absent.value);
   const pctSep = lang === "fr" ? " %" : "%";
+  if (dossier.detailed === false) {
+    return (
+      <div className={c.stack}>
+        <Card
+          title={td("club.squad.playingTimeTitle")}
+          term="Temps de jeu et contributions"
+        >
+          <DetailPending state={detailState} lines={6} />
+        </Card>
+      </div>
+    );
+  }
   return (
     <div className={c.stack}>
       {/* Its place is kept while it is read; nobody out, a squad not read or a failed read: no card. */}

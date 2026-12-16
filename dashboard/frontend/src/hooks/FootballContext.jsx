@@ -469,26 +469,6 @@ export function FootballProvider({
     () => holdExplicitPublication(explicitGeneration),
     [explicitGeneration],
   );
-  useEffect(() => {
-    if (
-      !clubDetail ||
-      !actorGeneration ||
-      !/^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(actorId)
-    )
-      return;
-    const quiet = (start) => start().catch(() => {});
-    quiet(() => import("../components/ClubScoutProfile.jsx"));
-    quiet(() =>
-      import("../services/club-scout.js").then((scout) =>
-        scout.startClubDossier(actorId, {
-          manifest: manifest.value,
-          season: chosen,
-        }),
-      ),
-    );
-    // `manifest.value` is what the generation names.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actorId, actorGeneration, chosen, clubDetail]);
   // A profile can span competitions outside the directory's discovery focus.
   const dataFocus = clubDetail || playerDetail ? "all" : focus;
   const pagedMatches = pagedMatchList(manifest.value, pathname, urlId);
@@ -709,6 +689,48 @@ export function FootballProvider({
           : emptySeason,
     !deferSeason,
   );
+  // Start the club profile chunk and summary-backed dossier (league cohort + Europe pool)
+  // as soon as the SSR or cached club summary is available; only pre-start the heavy
+  // shots + appearances read when deep-linking directly into a tab that needs it.
+  const clubView = clubDetail ? initial.get("clubView") || "overview" : "";
+  const clubDetailNeedsFull =
+    clubView === "squad" || clubView === "matches" || clubView === "style";
+  useEffect(() => {
+    if (
+      !clubDetail ||
+      !actorGeneration ||
+      !/^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(actorId)
+    )
+      return;
+    const quiet = (start) => start().catch(() => {});
+    quiet(() => import("../components/ClubScoutProfile.jsx"));
+    quiet(() =>
+      import("../services/club-scout.js").then((scout) =>
+        scout.startClubDossier(
+          actorId,
+          {
+            manifest: manifest.value,
+            season: chosen,
+            data: dataset.value,
+            deferSummary: Boolean(
+              compactActor && compactKind === "club" && dataset.loading,
+            ),
+          },
+          { detail: clubDetailNeedsFull },
+        ),
+      ),
+    );
+    // `manifest.value` is what the generation names.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    actorId,
+    actorGeneration,
+    chosen,
+    clubDetail,
+    clubDetailNeedsFull,
+    dataset.value,
+    dataset.loading,
+  ]);
   // GH129: a player page's reads that need only his id start with his season's read (player-prefetch.js), on the
   // default view, where each of them is read; they waited for it before. The page holds them: leaving it (another
   // player, view or page) lets them go, and a read no block holds is cancelled (GH129-j).

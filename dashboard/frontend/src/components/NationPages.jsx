@@ -55,7 +55,7 @@ import {
 } from "../services/tournament-runs.js";
 import { matchCarousel } from "../services/nation-carousel.js";
 import { scorerLine } from "../services/international-scorers.js";
-import { trophyArt } from "../services/trophy-art.js";
+import { trophyArt, trophyArtDimensions } from "../services/trophy-art.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import { localizeCountry } from "../i18n/countries.js";
@@ -455,7 +455,19 @@ function Tournaments({ runs, nation }) {
         return (
           <div key={group.tournament} className={s.tournament}>
             <div className={s.tournamentName}>
-              {art && <img src={art} alt="" />}
+              {art &&
+                (() => {
+                  const dims = trophyArtDimensions(art);
+                  return (
+                    <img
+                      src={art}
+                      width={dims?.width}
+                      height={dims?.height}
+                      alt=""
+                      decoding="async"
+                    />
+                  );
+                })()}
               <div>
                 {groupLabel}
                 <span className={s.medals}>
@@ -831,7 +843,12 @@ function NationHero({ nation, last }) {
             key: "elo",
             label: td("nation.hero.vegaElo"),
             // Unranked this season (a team of the past): its last known Elo; `nation.elo` is the history.
-            value: fmtNum(r ? r.elo : nation.elo?.at?.(-1)?.elo, 0, false, locale),
+            value: fmtNum(
+              r ? r.elo : nation.elo?.at?.(-1)?.elo,
+              0,
+              false,
+              locale,
+            ),
             note:
               r?.eloChange != null
                 ? td("nation.hero.thisSeason", {
