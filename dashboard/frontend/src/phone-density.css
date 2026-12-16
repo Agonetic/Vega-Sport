@@ -109,19 +109,9 @@
   }
 
   /* ---------- Page tabs: underlined on all pages, sticky opaque full-bleed strip on detail pages (GH #457) ---------- */
-  :root main.workspace .research-tabs.research-tabs,
-  :root main.workspace .match-view-tabs.match-view-tabs {
-    display: flex;
-    gap: 4px;
+  :root main.workspace :is(.research-tabs, .match-view-tabs) {
     width: auto;
     margin: 12px 0;
-    padding: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    box-shadow: inset 0 -1px 0 var(--border);
   }
   :root main.workspace.team-page .research-tabs.research-tabs,
   :root main.workspace.players-page .player-main > .research-tabs.research-tabs,
@@ -129,6 +119,8 @@
     position: sticky;
     top: var(--header-h);
     z-index: 25;
+    /* Bound the sticky scroller itself when WebKit sizes the tabs to their contents. */
+    width: calc(100% + 2 * var(--page-gutter));
     max-width: none;
     margin: 0 calc(-1 * var(--page-gutter)) 12px;
     padding: 0 var(--page-gutter);
@@ -137,32 +129,6 @@
       inset 0 1px 0 var(--border),
       inset 0 -1px 0 var(--border);
   }
-  :root main.workspace .research-tabs.research-tabs button,
-  :root main.workspace .match-view-tabs.match-view-tabs button {
-    flex: none;
-    height: 36px;
-    min-height: 0;
-    padding: 0 8px;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  :root
-    main.workspace
-    .research-tabs.research-tabs
-    button[aria-selected="true"],
-  :root
-    main.workspace
-    .match-view-tabs.match-view-tabs
-    button[aria-selected="true"] {
-    background: none;
-    color: var(--ink-strong);
-    box-shadow: inset 0 -2px 0 var(--accent-dark);
-  }
-  :root main.workspace .research-tabs.research-tabs .research-tabs-indicator,
   :root main.workspace .match-view-tabs.match-view-tabs button .icon {
     display: none;
   }

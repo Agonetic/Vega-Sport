@@ -8,6 +8,7 @@ html {
   --pill-track: rgb(255 255 255 / 0.05);
   --pill-focus: #72beff;
   --pill-h: 32px;
+  --pill-segment-h: 34px;
   --pill-h-sm: 32px;
   --pill-step: 44px;
   --pill-pad: 14px;
@@ -32,6 +33,7 @@ html[data-theme="light"] {
   /* The phone's pills: 30px, 13px text (GH #422, phone-density.css). */
   html {
     --pill-h: 30px;
+    --pill-segment-h: var(--pill-h);
     --pill-h-sm: 30px;
     --pill-pad: 12px;
     --pill-text: 13px;
@@ -78,7 +80,7 @@ html[data-theme="light"] {
 .home-settings {
   display: inline-flex;
   gap: 2px;
-  height: 40px;
+  height: calc(var(--pill-segment-h) + 6px);
   padding: 3px;
   border-radius: 999px;
   background: var(--pill-track);
@@ -89,7 +91,7 @@ html[data-theme="light"] {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 34px;
+  height: var(--pill-segment-h);
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
@@ -556,12 +558,10 @@ html[data-theme="light"]
   .home-settings {
     display: flex;
     width: 100%;
-    height: calc(var(--pill-h) + 6px);
   }
   .home-settings-segment {
     flex: 1 1 0;
     justify-content: center;
-    height: var(--pill-h);
     padding: 0 10px;
   }
   .home-settings-segment > span {
