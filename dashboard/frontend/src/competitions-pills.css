@@ -225,58 +225,6 @@ html[data-theme="dark"]
 :root .competitions-page .competition-detail > .card-body {
   padding: 0;
 }
-:root .standings-split {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-:root .standings-split .segmented-control button {
-  white-space: nowrap;
-  font-size: var(--text-sm);
-}
-[data-table-split] {
-  min-width: 0;
-  max-width: 100%;
-}
-
-@media (max-width: 700px) {
-  :root .competitions-page [data-table-split] .standings-table {
-    --club-width: clamp(134px, 47vw, 212px);
-    min-width: calc(30px + var(--club-width) + 52px + 294px);
-  }
-  :root .competitions-page [data-table-split] .standings-table :is(td, th) {
-    padding: 5px 3px;
-    font-size: var(--text-sm);
-    height: 40px;
-  }
-  :root
-    .competitions-page
-    [data-table-split]
-    .standings-table
-    tr
-    > :first-child {
-    width: 30px;
-  }
-  :root .competitions-page [data-table-split] .standings-table th:nth-child(2) {
-    width: var(--club-width);
-  }
-  :root .competitions-page [data-table-split] .standings-table th:nth-child(3) {
-    width: 52px;
-  }
-  :root .competitions-page [data-table-split] .standings-team {
-    gap: 5px;
-  }
-  :root
-    .competitions-page
-    [data-table-split]
-    .standings-team
-    > span:last-child {
-    white-space: normal;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-  }
-}
-
 :root :is(.competitions-page, .match-table-view) .competition-standings {
   padding: 6px 14px 10px;
   border-radius: 22px;

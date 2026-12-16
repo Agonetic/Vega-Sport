@@ -1,4 +1,4 @@
-// Compare venue totals and both form tables against the published Ligue 1 standings.
+// Review Ligue 1 selection, venue filters, analytical sorting and navigation.
 // PLAYWRIGHT_CORE=... node tests/e2e/competition-standings-review.e2e.mjs ORIGIN OUT
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -53,7 +53,7 @@ try {
     });
     p.setDefaultTimeout(15500);
     const $ = (s) => p.locator(s);
-    const table = $(".standings-table").first();
+    const table = $(".league-table").first();
     const snap = async (name) => {
       await p.mouse.move(1, 1);
       await p.evaluate(async () => {
@@ -87,82 +87,59 @@ try {
     };
     await p.goto(league.href, { waitUntil: "domcontentloaded" });
     await $(".consent button").last().click();
-    await table.locator("tbody tr").nth(17).waitFor();
-    await snap("standings");
-    const buttons = $(".standings-split button");
-    assert.equal(await buttons.count(), 5);
-    const select = async (key) => {
-      const button = buttons.nth(
-        ["all", "home", "away", "five", "ten"].indexOf(key),
-      );
-      await button.click();
-      const container = $(`[data-table-split="${key}"]`);
-      await container.locator("tbody tr").nth(17).waitFor();
-      assert.equal(await button.getAttribute("aria-pressed"), "true");
-      assert.equal(
-        await $(
-          ".season-projection-view,.competition-highlights,.league-race-view,.calendar-row",
-        ).count(),
-        0,
-      );
-      const rows = await table.locator("tbody tr").evaluateAll((rows) =>
-        rows.map((row) => ({
-          id: new URL(row.querySelector("a").href).searchParams.get("id"),
-          stats: Array.from(row.cells)
-            .slice(2)
-            .map((cell) => Number(cell.textContent)),
-          right: row.cells[3].getBoundingClientRect().right,
-        })),
-      );
-      assert.equal(rows.length, 18);
-      assert.equal(new Set(rows.map((r) => r.id)).size, 18);
-      assert(rows[0].right <= width, `games played cut off at ${width}`);
-      if (key !== "all") {
-        assert.equal(
-          await container.locator("tr[data-zone],.standings-legend").count(),
-          0,
+    const rows = table.locator("tbody tr");
+    await rows.nth(17).waitFor();
+    await $(".ls-place").nth(17).waitFor();
+    await $(".ls-history circle").first().waitFor();
+    assert.equal(await $(".ls-games tbody tr").count(), 12);
+    const season = await rows.allTextContents();
+    const id = await rows.first().getAttribute("data-id");
+    const selected = async () => $(".ls-detail").getAttribute("data-id");
+    assert.equal(await selected(), id);
+    const activeTab = async (key) => {
+      const nav = $(".ls-head nav");
+      await nav
+        .locator(`button[data-view="${key}"][aria-current="page"]`)
+        .waitFor();
+      assert.equal(await nav.locator("[aria-current]").count(), 1);
+      const positions = await nav
+        .locator("button")
+        .evaluateAll((buttons) =>
+          buttons.map((b) => b.getBoundingClientRect().top),
         );
-        for (const { stats } of rows) {
-          const [points, played, w, d, l, gf, ga, diff] = stats;
-          assert.equal(points, 3 * w + d);
-          assert.equal(played, w + d + l);
-          assert.equal(diff, gf - ga);
-        }
-      }
-      return Object.fromEntries(rows.map((r) => [r.id, r.stats]));
+      assert.equal(new Set(positions).size, 1);
+      assert.ok(await nav.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
     };
-    const season = await select("all");
-    const home = await select("home");
-    await snap("home");
-    const away = await select("away");
-    for (const [id, stats] of Object.entries(season)) {
-      // The published points column may include deductions.
-      for (let i = 1; i < stats.length; i++)
-        assert.equal(home[id][i] + away[id][i], stats[i], `${id} field ${i}`);
+    await activeTab("standings");
+    await snap("standings");
+    await rows.nth(1).locator("button").click();
+    assert.equal(await selected(), await rows.nth(1).getAttribute("data-id"));
+    await snap("second");
+    await rows.first().locator("button").click();
+    for (const key of ["home", "away", "all"]) {
+      await $(`.ls-filter [data-split="${key}"]`).click();
+      await $(`.league-table[data-split="${key}"]`).waitFor();
+      assert.equal(await rows.count(), 18);
+      assert.equal(await selected(), id);
+      if (key === "home") await snap("home");
+      if (key !== "all")
+        assert.notDeepEqual(await rows.allTextContents(), season);
     }
-    for (const [key, limit] of [
-      ["five", 5],
-      ["ten", 10],
-    ]) {
-      const results = await select(key);
-      for (const [id, stats] of Object.entries(results))
-        assert.equal(stats[1], Math.min(limit, season[id][1]));
-      if (key === "five") {
-        await p.waitForURL(/#five$/);
-        await snap("last-five");
-      }
-      await p.reload({ waitUntil: "domcontentloaded" });
-      await $(`[data-table-split="${key}"] tbody tr`).nth(17).waitFor();
-      const bounds = await $(
-        ".standings-split [aria-pressed=true]",
-      ).boundingBox();
-      assert(
-        bounds && bounds.x >= 0 && bounds.x + bounds.width <= width,
-        `selected filter ${key} not visible at ${width}px after reload`,
+    assert.deepEqual(await rows.allTextContents(), season);
+    for (const key of ["xpts", "gap"]) {
+      await $(".ls-sort").selectOption(key);
+      const scores = await rows.evaluateAll(
+        (rs, k) => rs.map((r) => Number(r.dataset[k])),
+        key,
       );
-      assert.deepEqual(await select(key), results);
+      assert.ok(scores.every(Number.isFinite) && scores[0] > scores.at(-1));
+      assert.deepEqual(
+        scores,
+        scores.slice().sort((a, b) => b - a),
+      );
+      if (key === "xpts") await snap("xpts");
     }
-    assert.deepEqual(await select("all"), season);
+    await $(".ls-sort").selectOption("points");
     const tab = (fr, en) =>
       $(".competitions-page")
         .getByRole("button", { name: lang === "fr" ? fr : en, exact: true })
@@ -171,26 +148,21 @@ try {
     await $('[data-competition-view="matches"] .competition-highlights')
       .first()
       .waitFor();
-    assert.equal(
-      await $(".standings-split,.season-projection-view").count(),
-      0,
-    );
+    assert.equal(await $(".league-table,.season-projection-view").count(), 0);
+    await activeTab("matches");
     await tab("Projection", "Projection").click();
     await $(".season-projection-view").first().waitFor();
-    assert.equal(
-      await $(".competition-highlights,.standings-split").count(),
-      0,
-    );
+    assert.equal(await $(".competition-highlights,.league-table").count(), 0);
+    await activeTab("projection");
     await tab("Joueurs", "Players").click();
     await $(".league-race-view").first().waitFor();
-    assert.equal(
-      await $(".competition-highlights,.standings-split").count(),
-      0,
-    );
+    assert.equal(await $(".competition-highlights,.league-table").count(), 0);
+    await activeTab("players");
     await tab("Classement", "Standings").click();
     await table.locator("tbody tr").nth(17).waitFor();
-    assert.deepEqual(await select("all"), season);
-    await table.locator("a").first().click();
+    assert.deepEqual(await rows.allTextContents(), season);
+    await activeTab("standings");
+    await $(".ls-detail a").first().click();
     await p.waitForURL(/\/clubs\/?\?.*id=t_/);
     await $("#club-profile-panel").waitFor();
     console.log("OK", width, lang);

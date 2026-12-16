@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { Empty, Media, Segments, Skeleton } from "./UI.jsx";
+import { Empty, Media, Skeleton } from "./UI.jsx";
 import { StandingsTableSkeleton } from "./CompetitionSkeleton.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import NationalFlag from "./NationalFlag.jsx";
@@ -233,33 +233,22 @@ function useMatchRange(compact, teams, rows = [], clubs = []) {
 function ResultStandings({
   compact,
   matches,
-  split = "all",
   source,
-  highlightTeams = [],
+  highlightTeams,
   competition,
   season,
 }) {
   const f = useFootballData();
   const { t, formatDate } = useI18n();
-  const scoped = split !== "all";
-  const table = useMemo(
-    () =>
-      standingsFromFixtures(matches, {
-        venue: split,
-        last: split === "five" ? 5 : split === "ten" ? 10 : undefined,
-      }),
-    [matches, split],
-  );
+  const table = useMemo(() => standingsFromFixtures(matches), [matches]);
   const followed = useFollowedClubs();
   const places = useEuropeanPlaces(competition, season);
   const fates = useLeagueFates(competition?.id, seasonLabel(season)).value;
-  const { zones, observed } = scoped
-    ? { zones: [] }
-    : standingZones(table.rows || [], {
-        european: places.places,
-        competitionId: competition?.id,
-        fates,
-      });
+  const { zones, observed } = standingZones(table.rows || [], {
+    european: places.places,
+    competitionId: competition?.id,
+    fates,
+  });
   const range = useMatchRange(compact, highlightTeams, table.rows);
   if (table.complexSchedule)
     return <Empty>{t("competitions.complexFormat")}</Empty>;
@@ -268,20 +257,18 @@ function ResultStandings({
   return (
     <div className="competition-standings">
       {range.controls}
-      {!scoped && (
-        <div className="standings-meta">
-          <span>
-            {t("competitions.matchesCounted", { count: number(table.played) })}
-            {table.lastDate
-              ? t("competitions.lastMatchOn", {
-                  date: formatDate
-                    ? formatDate(table.lastDate)
-                    : date(table.lastDate),
-                })
-              : ""}
-          </span>
-        </div>
-      )}
+      <div className="standings-meta">
+        <span>
+          {t("competitions.matchesCounted", { count: number(table.played) })}
+          {table.lastDate
+            ? t("competitions.lastMatchOn", {
+                date: formatDate
+                  ? formatDate(table.lastDate)
+                  : date(table.lastDate),
+              })
+            : ""}
+        </span>
+      </div>
       <div
         className="table-scroll standings-scroll"
         role="region"
@@ -375,9 +362,7 @@ function ResultStandings({
           </tbody>
         </table>
       </div>
-      {!scoped && (
-        <ZoneLegend zones={zones} places={places} observed={observed} />
-      )}
+      <ZoneLegend zones={zones} places={places} observed={observed} />
       <p className="standings-note">
         {t("competitions.derivedDisclaimer")}
         {table.excluded
@@ -564,71 +549,8 @@ function SportscoreTable({
   );
 }
 
-// The league opens on the published standings. A venue or recent-form
-// selection requests full fixtures once, independently of the match list.
-export default function CompetitionStandings(props) {
-  const { competition, season, showSplits } = props;
-  if (!showSplits || !SIMPLE_LEAGUES.has(competition.id))
-    return <SeasonTable {...props} />;
-  return <LeagueTable key={`${competition.id}:${season}`} {...props} />;
-}
-
-function LeagueTable(props) {
-  const { t, td } = useI18n();
-  const [split, setSplit] = useState("all");
-  const filters = useRef(null);
-  const { onNeedFixtures } = props;
-  useEffect(() => {
-    const sync = () => {
-      const key = window.location.hash.slice(1);
-      const next = ["home", "away", "five", "ten"].includes(key) ? key : "all";
-      if (next !== "all") onNeedFixtures?.();
-      setSplit(next);
-    };
-    sync();
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, [onNeedFixtures]);
-  // Restore deep links without scrolling the document or moving focus.
-  useEffect(() => {
-    const active = filters.current.querySelector('[aria-pressed="true"]');
-    const bar = active?.parentElement;
-    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
-    const item = active.getBoundingClientRect();
-    const bounds = bar.getBoundingClientRect();
-    if (item.left < bounds.left || item.right > bounds.right)
-      bar.scrollLeft +=
-        item.left - bounds.left + (item.width - bounds.width) / 2;
-  }, [split]);
-  return (
-    <div data-table-split={split}>
-      <div className="standings-split" ref={filters}>
-        <Segments
-          label={t("competitions.standingsTab")}
-          value={split}
-          onChange={(value) => {
-            if (value !== "all") onNeedFixtures?.();
-            setSplit(value);
-            const url = new URL(window.location.href);
-            url.hash = value === "all" ? "" : value;
-            window.history.replaceState(window.history.state, "", url);
-          }}
-          items={[
-            ["all", t("ui.allMasculine")],
-            ["home", t("filters.venue.home")],
-            ["away", t("filters.venue.away")],
-            ["five", td("club.hero.lastMatches_other", { count: 5 })],
-            ["ten", td("club.hero.lastMatches_other", { count: 10 })],
-          ]}
-        />
-      </div>
-      <SeasonTable {...props} split={split} />
-    </div>
-  );
-}
-
-function SeasonTable({
-  split = "all",
+export default function CompetitionStandings({
+  renderLeague,
   competition,
   season,
   matches,
@@ -653,6 +575,7 @@ function SeasonTable({
     competition.id === WORLD_CUP_ID ||
     FEATURED_EUROPE_IDS.includes(competition.id) ||
     competition.cupWorker;
+  const linkClub = (row) => clubHref(f, competition, season, cup, row, row);
   const servedSeason = served && !cup;
   const expectTable =
     servedSeason &&
@@ -704,7 +627,7 @@ function SeasonTable({
   useEffect(() => {
     if (external.value) onStandings?.(external.value);
   }, [external.value, onStandings]);
-  if (split === "all" && enabled && external.loading)
+  if (enabled && external.loading)
     return expectTable ? (
       <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
     ) : (
@@ -715,12 +638,30 @@ function SeasonTable({
         lines={8}
       />
     );
-  if (split === "all" && enabled && readable) {
+  if (enabled && readable) {
     const activePhase =
       (phaseLayout.hasPhases &&
         phaseLayout.phases.find((phase) => phase.stage === selectedStage)) ||
       phaseLayout.phases[0];
     const tables = activePhase?.tables || [];
+    if (
+      renderLeague &&
+      !phaseLayout.hasPhases &&
+      tables.length === 1 &&
+      tables[0].rows.length
+    ) {
+      const { zones } = standingZones(tables[0].rows, {
+        european: places?.places || [],
+        competitionId: competition.id,
+        fates,
+      });
+      return renderLeague(
+        tables[0].rows,
+        derived,
+        linkClub,
+        zones.map((zone) => (zone ? zoneLabel(zone, t) : undefined)),
+      );
+    }
     const counted =
       tables.reduce(
         (sum, table) =>
@@ -779,7 +720,7 @@ function SeasonTable({
       </div>
     );
   }
-  if (fixturesLoading && !fixturesError)
+  if (fixturesLoading)
     return expectTable ? (
       <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
     ) : (
@@ -799,13 +740,14 @@ function SeasonTable({
         </button>
       </div>
     );
+  if (renderLeague && matches?.length && standingsFromFixtures(matches).played)
+    return renderLeague([], true, linkClub);
   if (
     SIMPLE_LEAGUES.has(competition.id) ||
     hasCompleteHomeAwaySchedule(matches)
   )
     return (
       <ResultStandings
-        split={split}
         compact={compact}
         matches={matches}
         source={source}
