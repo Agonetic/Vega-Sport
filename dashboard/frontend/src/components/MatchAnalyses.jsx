@@ -10,6 +10,9 @@ import { playerRows } from "../services/match-tabs.js";
 import useMatchAnalysis, { topics, territory } from "../hooks/useMatchAnalysis.js";
 import { clubLabel } from "./HomeCommon.jsx";
 import { shareTriplet } from "../services/forecasts.js";
+import { ActivityMap, ImpactPlot, impactPoints, Views } from "./MatchStudio.jsx";
+import MatchPhases from "./MatchPhases.jsx";
+import { studioStyles } from "./match-studio-styles.js";
 import Networks from "./MatchPassNetwork.jsx";
 import MatchInterpretation from "./MatchInterpretation.jsx";
 import { number } from "../services/format.js";
@@ -301,10 +304,11 @@ function useTopic(enabled, available, pending) {
 export default function MatchAnalyses({ match, review, network, passView }) {
   const f = useFootballData();
   const { td } = useI18n();
-  const {teams, groups, top, networks, heat, replay, available, pending} = useMatchAnalysis(match, review);
+  const {teams, groups, top, networks, heat, replay, available, pending, contributors, activity} = useMatchAnalysis(match, review);
   const {panel, current, options, choose, waiting} = useTopic(!!review,available,pending);
+  const points = useMemo(() => impactPoints(contributors, match), [contributors, match]);
   const players = useMatchSection(
-    match, "players", !review || current === "impact" || current === "passes",
+    match, "players", !review || current === "impact" || current === "passes" || current === "zones",
   );
   const images = useMemo(() => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])), [players.data]);
   if (waiting || (!options.length && Object.values(pending).some(Boolean)))
@@ -313,6 +317,7 @@ export default function MatchAnalyses({ match, review, network, passView }) {
   const openPlayer = (id) => id && f.setPlayer(`${match.id}:${id}`);
   return (
     <div ref={panel} tabIndex={-1} className={`${s.stack} ma-analyses`} data-current-topic={review ? current : undefined}>
+      {review && <style href="vega-match-studio" precedence="match-summary">{studioStyles}</style>}
       {review && options.length > 1 && (
         <div className="ma-topics" role="group" aria-label={td("match.tab.analysis")}>
           {options.map(key => <button key={key} type="button" data-topic={key}
@@ -331,12 +336,23 @@ export default function MatchAnalyses({ match, review, network, passView }) {
         />
       )}
       {(!review || current === "impact") && (
-        <div className={`${s.grid2} ${s.balanced} ma-impact`}>
-          <Style groups={groups} match={review ? match : null} />
-          <Values match={match} top={top} images={images} onPlayer={openPlayer} />
-        </div>
+        <Views label={td("match.review.impact")} items={[td("match.mx.individual"), td("match.mx.teamStyle")]} enabled={!!review && !!points.length}>
+          <ImpactPlot points={points} match={match} images={images} onPlayer={openPlayer} />
+          <div className={`${s.grid2} ${s.balanced} ma-impact`}>
+            <Style groups={groups} match={review ? match : null} />
+            <Values match={match} top={top} images={images} onPlayer={openPlayer} />
+          </div>
+        </Views>
       )}
-      {(!review || current === "zones") && <Zones match={match} heat={heat} review={review} />}
+      {(!review || current === "zones") && (
+        <Views label={td("match.zonesTitle")} items={[td("match.mx.shared"), td("match.mx.perTeam")]} enabled={!!review && !!activity?.length}>
+          <ActivityMap match={match} heat={heat} activity={activity} images={images} onPlayer={openPlayer} />
+          <Zones match={match} heat={heat} review={review} />
+        </Views>
+      )}
+      {review && (current === "pressing" || current === "sequences") && (
+        <MatchPhases topic={current} review={review} teams={teams} match={match} />
+      )}
     </div>
   );
 }

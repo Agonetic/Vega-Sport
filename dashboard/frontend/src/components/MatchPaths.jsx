@@ -173,7 +173,10 @@ function Preview({ topic, data, match, best, td }) {
 export default function MatchPaths({ match, review, search }) {
   const { td } = useI18n();
   const data = useMatchAnalysis(match, review);
-  const keys = Object.keys(topics).filter((key) => data.available[key]);
+  // Keep the summary to its four previews. Tactical detail lives in Analyses.
+  const keys = ["chances", "passes", "impact", "zones"].filter(
+    (key) => data.available[key],
+  );
   if (!keys.length) return null;
   const query = new URLSearchParams(search);
   query.set("view", "analyses");

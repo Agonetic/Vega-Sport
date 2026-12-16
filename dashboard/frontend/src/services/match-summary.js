@@ -242,6 +242,12 @@ function replayExcept(review, counts, skip) {
 
 // Both feeds attack to the right, with y increasing upwards. Rotate the
 // visitors into stadium coordinates and combine each 2x2 block once.
+export function activityCell(x, y, side) {
+  const col = Math.floor(x / 2);
+  const row = Math.floor(y / 2);
+  return side === "home" ? (5 - row) * 8 + col : row * 8 + 7 - col;
+}
+
 export function sharedActivity(heat) {
   const { grid, teams } = heat ?? {};
   if (grid?.frame !== "acting_ltr" || grid.length !== 16 || grid.width !== 12)
@@ -262,9 +268,7 @@ export function sharedActivity(heat) {
         n < 0
       )
         return null;
-      const col = Math.floor(x / 2),
-        row = Math.floor(y / 2);
-      const idx = side === "home" ? (5 - row) * 8 + col : row * 8 + 7 - col;
+      const idx = activityCell(x, y, side);
       cells[idx][side] += n;
     }
   }
