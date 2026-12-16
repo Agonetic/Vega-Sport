@@ -139,7 +139,10 @@ function validScore(value) {
 
 // No deductions, administrative decisions, head-to-head or playoff rules can be
 // inferred from scores. Callers must label this as a result-derived table.
-export function standingsFromFixtures(fixtures, { venue, last } = {}) {
+export function standingsFromFixtures(
+  fixtures,
+  { venue, last, keepLog = false } = {},
+) {
   const matches = new Map();
   for (const fixture of fixtures || []) {
     if (!fixture?.id) continue;
@@ -207,7 +210,13 @@ export function standingsFromFixtures(fixtures, { venue, last } = {}) {
     if (pairCounts.get(pair) > 2) complexSchedule = true;
     const h = teamRow(home),
       a = teamRow(away);
-    if (match.status !== "finished") continue;
+    if (match.status !== "finished") {
+      if (keepLog && match.status === "not_started") {
+        (h.upcoming ??= []).push(match);
+        (a.upcoming ??= []).push(match);
+      }
+      continue;
+    }
     if (!validScore(match.score_home) || !validScore(match.score_away)) {
       excluded++;
       continue;
@@ -219,6 +228,10 @@ export function standingsFromFixtures(fixtures, { venue, last } = {}) {
     if (!countHome && !countAway) continue;
     if (countHome) record(h, hs, as);
     if (countAway) record(a, as, hs);
+    if (keepLog) {
+      if (countHome) (h.log ??= []).push(match);
+      if (countAway) (a.log ??= []).push(match);
+    }
     played++;
     if (
       /^\d{4}-\d{2}-\d{2}$/.test(match.date || "") &&
