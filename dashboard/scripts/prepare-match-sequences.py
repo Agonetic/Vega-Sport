@@ -2,7 +2,7 @@
 
 In dashboard, run uv run --with duckdb scripts/prepare-match-sequences.py \
     outputs/chances/sources/events_UCL.parquet outputs/chances/sources/opta_fixtures.parquet 2026-2027
-Then build the local dashboard with NEXT_PUBLIC_MATCH_EVENT_PREVIEW=1.
+These files are offline parity references. The dashboard reads /advanced/actions.
 Use only shot IDs to join the two feeds. Never join actions by rounded minute.
 """
 

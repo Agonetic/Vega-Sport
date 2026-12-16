@@ -31,7 +31,7 @@ function projected(past, minute, h, a, reds) {
 }
 export default function MatchRewind({ match, review, past, teamColours }) {
   const { td, t } = useI18n();
-  const { data, loading } = useEventWindows(review?.rows);
+  const { data, loading } = useEventWindows(match, review?.rows);
   const local = useLocalMarket(match.id);
   const lens = useMemo(() => eventLens(data), [data]);
   const [minute, set] = useState(0),

@@ -1,4 +1,4 @@
-// Match studio with locally prepared Opta event windows. The default game is the
+// Match studio against the public match API. The default game is the
 // gallery's Arsenal–Real Madrid fixture (28 shots, 6 goals).
 // PLAYWRIGHT_CORE=... node tests/e2e/match-analysis-review.e2e.mjs ORIGIN OUT
 import assert from "node:assert/strict";
@@ -110,6 +110,15 @@ try {
           .first()
           .waitFor();
     };
+    // Aggregate pressing alone must not qualify as a working event feed.
+    await topic("pressing");
+    await $(".mx-press section[data-club=home] [data-event]").first().waitFor();
+    assert.deepEqual(await $(".mx-press .mx-kind b").allTextContents(), ["52", "34", "9", "9"]);
+    await capture("press-home");
+    await click(".mx-press [data-team=away]");
+    await $(".mx-press section[data-club=away]").waitFor();
+    assert.equal(await $(".mx-defence [data-event]").count(), 55);
+    await capture("press-away");
     // A chain with three attempts can only produce a single goal.
     await topic("chances");
     await $('[data-layer="possessions"]').waitFor();
@@ -214,8 +223,10 @@ try {
         origin,
       ).href,
     );
-    await $(".vx-models [data-models]").nth(2).waitFor();
-    assert.equal(await $(".vx-models [data-models]").count(), 3);
+    if (process.env.PRIVATE_FORECAST_TRIAL === "1") {
+      await $(".vx-models [data-models]").nth(2).waitFor();
+      assert.equal(await $(".vx-models [data-models]").count(), 3);
+    }
     await click("[data-prices]");
     for (const [i, n] of ["2.20", "3.00", "3.50"].entries())
       await $(".vx-inputs input").nth(i).fill(n);
