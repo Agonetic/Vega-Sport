@@ -2,11 +2,12 @@
 /* Club profile, « Stats avancées » tab: each phase of play read for and
  * against, ranked in the chosen referential. */
 import React, { useState } from "react";
-import { Segments } from "./UI.jsx";
+import { Segments, Skeleton } from "./UI.jsx";
 import { Gauge, PercentileBar } from "./PlayerScoutCharts.jsx";
 import { METRICS, PHASES } from "../services/club-scout.js";
 import {
   Card,
+  ClubLoading,
   Kpis,
   LeaguePlot,
   ExpectedGapTable,
@@ -65,10 +66,17 @@ export function Synthesis({ dossier }) {
         </Card>
         <div className={s.phaseGrid}>
           <div className={`${c.card} ${s.gaugeCard}`}>
-            <Gauge value={self.vegaIndex ?? 0} label={td("club.perf.title")} size={150} />
+            <Gauge
+              value={self.vegaIndex ?? 0}
+              label={td("club.perf.title")}
+              size={150}
+            />
             <div>
               <strong>
-                {td("shared.rankOfTotal", { rank: ordinal(self.vegaRank, lang), total })}
+                {td("shared.rankOfTotal", {
+                  rank: ordinal(self.vegaRank, lang),
+                  total,
+                })}
               </strong>
               <p className={c.note}>{td("club.adv.gaugeNote")}</p>
             </div>
@@ -89,11 +97,16 @@ export function Synthesis({ dossier }) {
                 {value != null && <PercentileBar value={value} />}
                 <small
                   title={phase.keys
-                    .map((key) => localizeClubMetricLabel(key, td, METRICS[key].label))
+                    .map((key) =>
+                      localizeClubMetricLabel(key, td, METRICS[key].label),
+                    )
                     .join(" · ")}
                 >
                   {rank
-                    ? td("shared.rankOfTotal", { rank: ordinal(rank, lang), total })
+                    ? td("shared.rankOfTotal", {
+                        rank: ordinal(rank, lang),
+                        total,
+                      })
                     : td("club.unranked")}
                 </small>
               </div>
@@ -109,11 +122,19 @@ export function WithBall({ dossier }) {
   const { td } = useI18n();
   return (
     <Section>
-      <Card title={td("club.adv.offProdTitle")} term="Production offensive, pour et contre">
+      <Card
+        title={td("club.adv.offProdTitle")}
+        term="Production offensive, pour et contre"
+      >
         <MirrorBars
           dossier={dossier}
           rows={[
-            { label: td("club.shots.fig.goals"), own: "goalsFor", opp: "goalsAgainst", digits: 2 },
+            {
+              label: td("club.shots.fig.goals"),
+              own: "goalsFor",
+              opp: "goalsAgainst",
+              digits: 2,
+            },
             { label: "xG", own: "xg", opp: "xga", digits: 2 },
             {
               label: td("club.adv.mirror.xgOpen"),
@@ -126,7 +147,11 @@ export function WithBall({ dossier }) {
               own: "bigChances",
               opp: "bigChancesAgainst",
             },
-            { label: td("club.shots.fig.shots"), own: "shots", opp: "shotsAgainst" },
+            {
+              label: td("club.shots.fig.shots"),
+              own: "shots",
+              opp: "shotsAgainst",
+            },
             {
               label: td("club.adv.mirror.sot"),
               own: "shotsOnTarget",
@@ -137,7 +162,12 @@ export function WithBall({ dossier }) {
               own: "touchesBox",
               opp: "touchesBoxAgainst",
             },
-            { label: td("match.passes"), own: "passes", opp: "passesAgainst", digits: 0 },
+            {
+              label: td("match.passes"),
+              own: "passes",
+              opp: "passesAgainst",
+              digits: 0,
+            },
           ]}
         />
       </Card>
@@ -174,7 +204,11 @@ export function WithBall({ dossier }) {
             ]}
           />
         </Card>
-        <Card className={c.grow} title={td("club.adv.possQualityTitle")} term="Qualité de la possession">
+        <Card
+          className={c.grow}
+          title={td("club.adv.possQualityTitle")}
+          term="Qualité de la possession"
+        >
           <MetricTable
             dossier={dossier}
             keys={[
@@ -221,7 +255,10 @@ export function WithoutBall({ dossier }) {
             ]}
           />
         </Card>
-        <Card title={td("club.adv.withoutBallTitle")} term="Indicateurs sans ballon">
+        <Card
+          title={td("club.adv.withoutBallTitle")}
+          term="Indicateurs sans ballon"
+        >
           <MetricTable
             dossier={dossier}
             keys={[
@@ -247,8 +284,41 @@ export function WithoutBall({ dossier }) {
 const setXg = (side) =>
   sumKnown(["corner", "setPiece", "freeKick"].map((k) => side[k].xg));
 
-export function SetPieces({ dossier }) {
+function DetailPending({ state, lines = 4 }) {
+  const { t, td } = useI18n();
+  if (state?.status === "error") {
+    return (
+      <ClubLoading state={state} compact>
+        {state.retry && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={state.retry}
+          >
+            {t("errors.retry")}
+          </button>
+        )}
+      </ClubLoading>
+    );
+  }
+  return <Skeleton label={td("club.loading.club")} lines={lines} />;
+}
+
+export function SetPieces({ dossier, detailState }) {
   const { td, locale } = useI18n();
+  if (dossier.detailed === false) {
+    return (
+      <Section>
+        <Card
+          title={td("club.adv.shotSitTitle")}
+          term="Situations de tir"
+          text={td("club.adv.shotSitText")}
+        >
+          <DetailPending state={detailState} lines={5} />
+        </Card>
+      </Section>
+    );
+  }
   const p = dossier.shotsAll;
   const fast = p.for.fastBreak,
     fastAgainst = p.against.fastBreak;
@@ -306,8 +376,18 @@ export function SetPieces({ dossier }) {
             {td("club.adv.setShareNote", {
               share: fmtNum(dossier.self.values.setShare, 0, false, locale),
               median: fmtNum(dossier.stats.setShare?.median, 0, false, locale),
-              forXg: fmtNum(sumKnown([fast.xg, setXg(p.for)]), 1, false, locale),
-              againstXg: fmtNum(sumKnown([fastAgainst.xg, setXg(p.against)]), 1, false, locale),
+              forXg: fmtNum(
+                sumKnown([fast.xg, setXg(p.for)]),
+                1,
+                false,
+                locale,
+              ),
+              againstXg: fmtNum(
+                sumKnown([fastAgainst.xg, setXg(p.against)]),
+                1,
+                false,
+                locale,
+              ),
             })}
           </p>
         </Card>
@@ -325,7 +405,11 @@ export function SetPieces({ dossier }) {
                 opp: "xgSetAgainst",
                 digits: 2,
               },
-              { label: td("club.adv.mirror.corners"), own: "corners", opp: "cornersAgainst" },
+              {
+                label: td("club.adv.mirror.corners"),
+                own: "corners",
+                opp: "cornersAgainst",
+              },
             ]}
           />
           <div style={{ marginTop: 16 }}>
@@ -344,7 +428,7 @@ export function SetPieces({ dossier }) {
 const toneOf = (value) =>
   Number.isFinite(value) ? (value >= 0 ? "up" : "down") : undefined;
 
-export function Finishing({ dossier }) {
+export function Finishing({ dossier, detailState }) {
   const { td, lang, locale } = useI18n();
   const self = dossier.self;
   const pctSep = lang === "fr" ? " %" : "%";
@@ -415,8 +499,16 @@ export function Finishing({ dossier }) {
             ]}
           />
         </Card>
-        <Card title={td("club.matches.shotMapsTitle")} term="Cartes des tirs" text={td("club.matches.allComps")}>
-          <ShotPair profile={dossier.shotsAll} />
+        <Card
+          title={td("club.matches.shotMapsTitle")}
+          term="Cartes des tirs"
+          text={td("club.matches.allComps")}
+        >
+          {dossier.detailed === false ? (
+            <DetailPending state={detailState} lines={4} />
+          ) : (
+            <ShotPair profile={dossier.shotsAll} />
+          )}
         </Card>
       </div>
     </Section>
@@ -442,7 +534,9 @@ export function Standings({ dossier }) {
     <Section>
       <Card
         title={
-          sort === "xpts" ? td("club.adv.xptsStandingsTitle") : td("club.adv.standingsTitle")
+          sort === "xpts"
+            ? td("club.adv.xptsStandingsTitle")
+            : td("club.adv.standingsTitle")
         }
         term={sort === "xpts" ? "Classement aux points attendus" : "Classement"}
         action={

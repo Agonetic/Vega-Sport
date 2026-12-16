@@ -3,7 +3,7 @@ import { Skeleton } from "./UI.jsx";
 import React, { useState } from "react";
 import { useResource } from "../services/resources.js";
 import { playerHonoursResource } from "../services/player-honours.js";
-import { trophyArt } from "../services/trophy-art.js";
+import { trophyArt, trophyArtDimensions } from "../services/trophy-art.js";
 import Icon from "./Icon.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
@@ -37,25 +37,39 @@ export default function PlayerHonours({ name, result, limit = 6 }) {
   if (!trophies.length && !otherAwards.length) {
     if (result.loading)
       return (
-        <Skeleton data-page-loading="" className="player-trophy-loading" label={td("player.honours.loading")} />
+        <Skeleton
+          data-page-loading=""
+          className="player-trophy-loading"
+          label={td("player.honours.loading")}
+        />
       );
     return null;
   }
   const titles = trophies.reduce((sum, item) => sum + (item.count || 1), 0);
   const shown = all ? trophies : trophies.slice(0, limit);
   const cols =
-    shown.length === 1 ? "1" : shown.length === 2 || shown.length === 4 ? "2" : "3";
+    shown.length === 1
+      ? "1"
+      : shown.length === 2 || shown.length === 4
+        ? "2"
+        : "3";
   return (
     <section
       className="player-trophy-shelf"
-      aria-label={name ? td("player.honours.ariaOf", { name }) : td("player.honours.title")}
+      aria-label={
+        name
+          ? td("player.honours.ariaOf", { name })
+          : td("player.honours.title")
+      }
     >
       <header className={st.head}>
         <div className={st.heading}>
           <h2 className={st.title}>{td("player.honours.title")}</h2>
           {titles > 0 && (
             <span className={st.count}>
-              {td(pluralKey("player.honours.titles", titles), { count: titles })}
+              {td(pluralKey("player.honours.titles", titles), {
+                count: titles,
+              })}
             </span>
           )}
         </div>
@@ -66,7 +80,9 @@ export default function PlayerHonours({ name, result, limit = 6 }) {
             aria-expanded={all}
             onClick={() => setAll((open) => !open)}
           >
-            {all ? td("player.honours.collapse") : td("player.honours.expand", { count: trophies.length })}
+            {all
+              ? td("player.honours.collapse")
+              : td("player.honours.expand", { count: trophies.length })}
           </button>
         )}
       </header>
@@ -77,11 +93,25 @@ export default function PlayerHonours({ name, result, limit = 6 }) {
             return (
               <li key={item.key}>
                 <span
-                  className={item.image ? st.art : `${st.art} ${st.artFallback}`}
+                  className={
+                    item.image ? st.art : `${st.art} ${st.artFallback}`
+                  }
                   aria-hidden="true"
                 >
                   {item.image ? (
-                    <img src={item.image} alt="" loading="lazy" decoding="async" />
+                    (() => {
+                      const dims = trophyArtDimensions(item.image);
+                      return (
+                        <img
+                          src={item.image}
+                          width={dims?.width}
+                          height={dims?.height}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      );
+                    })()
                   ) : (
                     <Icon name="trophy" />
                   )}
@@ -98,7 +128,9 @@ export default function PlayerHonours({ name, result, limit = 6 }) {
       )}
       {otherAwards.length > 0 && (
         <details className={st.others} open={!trophies.length}>
-          <summary>{td("player.honours.otherAwards", { count: otherAwards.length })}</summary>
+          <summary>
+            {td("player.honours.otherAwards", { count: otherAwards.length })}
+          </summary>
           <ul>
             {otherAwards.map((item, index) => (
               <li key={`${item.title}:${index}`}>

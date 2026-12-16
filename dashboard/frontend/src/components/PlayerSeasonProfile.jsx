@@ -818,7 +818,11 @@ export default function PlayerSeasonProfile({
               </FilterGroup>
             )}
             {COHORT_VIEWS.has(view) && (
-              <PlayerLevelGroup level={level} onLevel={setLevel} />
+              <PlayerLevelGroup
+                level={level}
+                onLevel={setLevel}
+                state={level ? europe : { status: "ready" }}
+              />
             )}
           </>
         ) : null
