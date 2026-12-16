@@ -101,6 +101,21 @@ try {
         await $(".ms-matrix:visible").count(),
         key === "chances" ? 1 : 0,
       );
+      if (key === "passes") {
+        // The summary features the busiest pair across both clubs. Follow
+        // that exact connection even when the visiting team owns it.
+        await $(".pn-team[data-side=away] .pn-exchange").waitFor();
+        const pair = await $(".pn-exchange button").allTextContents();
+        assert.match(pair.join(" "), /Cucurella/);
+        assert.match(pair.join(" "), /Huijsen/);
+        assert.match(await $(".pn-share").first().innerText(), /24\s*\/\s*403/);
+        await $(".pn-clear").click();
+        assert.equal(
+          await $(".pn-team[data-side=away] [data-node]").count(),
+          11,
+        );
+        assert.equal(await $(".pn-exchange").count(), 0);
+      }
       if (key === "impact") {
         await $(".ma-impact [data-value-player]").nth(9).waitFor();
         assert.match(await $(".ma-impact").innerText(), /Mbappé/);
