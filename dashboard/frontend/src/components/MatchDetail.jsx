@@ -1378,18 +1378,10 @@ export default function MatchDetail({ match: initialMatch }) {
                     ? () => selectView("analyses")
                     : null
                 }
-                details={
-                  <>
-                    <MatchKpis match={match} />
-                    <MatchLeadersSlot match={match} />
-                  </>
-                }
-                video={
-                  <Suspense fallback={null}>
-                    <MatchHighlights match={match} compact />
-                  </Suspense>
-                }
               />
+              <Suspense fallback={null}>
+                <MatchHighlights match={match} />
+              </Suspense>
             </>
           ) : (
             <div className="match-overview-grid">

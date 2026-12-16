@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useId } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import { pluralKey } from "../i18n/engine.js";
@@ -57,123 +57,6 @@ export function Periods({ periods, period, change }) {
         );
       })}
     </div>
-  );
-}
-export function ShotList({
-  match,
-  goals = false,
-  rows,
-  active,
-  pick,
-  vega,
-  changes,
-}) {
-  const { t, td } = useI18n();
-  const [expanded, setExpanded] = useState(false);
-  const box = useRef(null),
-    id = useId();
-  // Only scroll within the log. A click on a pitch marker must keep the pitch in view.
-  useEffect(() => {
-    const el = box.current;
-    const item = el?.querySelector("[aria-pressed=true]");
-    if (!item || goals || expanded) return;
-    const scroll = () => {
-      const top = item.offsetTop,
-        bottom = top + item.offsetHeight;
-      if (top < el.scrollTop) el.scrollTop = top;
-      else if (bottom > el.scrollTop + el.clientHeight)
-        el.scrollTop = bottom - el.clientHeight;
-    };
-    const details = el.closest("details");
-    if (!details || details.open) scroll();
-    details?.addEventListener("toggle", scroll);
-    return () => details?.removeEventListener("toggle", scroll);
-  }, [active?.id, rows, goals, expanded]);
-  if (!rows.length) return null;
-  const hasChanges = Boolean(goals && changes?.size);
-  const xgName = vega ? td("match.xgVega") : "xG";
-  const swing = ({ from, to }) =>
-    `${Math.round(from * 100)} → ${Math.round(to * 100)} %`;
-  return (
-    <section
-      className={goals ? "ms-goal-log" : "ms-log"}
-      data-swings={hasChanges || undefined}
-    >
-      <header>
-        <h2>{goals ? td("match.preview.goalsTab") : t("home.shotLog")}</h2>
-        {goals ? (
-          <small>{t("home.fullTime")}</small>
-        ) : rows.length > 7 ? (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={id}
-            className="ms-log-toggle"
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? t("common.seeLess") : shotCount(rows.length, t)}{" "}
-            <Icon name="chevron" />
-          </button>
-        ) : null}
-      </header>
-      <div className="ms-columns ms-attempt">
-        <span>{t("report.minuteCol")}</span>
-        <span>{t("home.colPlayer")}</span>
-        <span>{goals ? t("home.shotScore") : xgName}</span>
-        <span>{goals ? xgName : "xGOT"}</span>
-        {hasChanges && (
-          <span title={td("match.review.swing")}>
-            {td("match.preview.win")}
-          </span>
-        )}
-      </div>
-      <div ref={box} id={id} className="ms-attempts" data-expanded={expanded}>
-        {rows.map((row) => (
-          <button
-            type="button"
-            key={row.id}
-            className="ms-attempt"
-            data-side={row.side}
-            data-shot={row.id}
-            aria-pressed={row.id === active?.id}
-            onClick={() => pick(row)}
-            aria-label={[
-              goals && match[row.side].name,
-              label(row, vega, td),
-              goals ? row.score : "xGOT " + value(row.xgot),
-              changes?.has(row.id) &&
-                td("match.review.swing") + " " + swing(changes.get(row.id)),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            <b>{minute(row)}</b>
-            <span>
-              {goals && (
-                <Media
-                  kind="club"
-                  label
-                  name={match[row.side].name}
-                  url={match[row.side].imageUrl}
-                />
-              )}
-              {row.player || "—"}
-              {(!goals || row.ownGoal) && <small>{row.outcome}</small>}
-            </span>
-            <span>{goals ? (row.score ?? "—") : value(xg(row, vega))}</span>
-            <span>{goals ? value(xg(row, vega), 2) : value(row.xgot)}</span>
-            {hasChanges && (
-              <span
-                data-change={changes.has(row.id) || undefined}
-                title={td("match.review.swing")}
-              >
-                {changes.has(row.id) ? swing(changes.get(row.id)) : "—"}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -323,13 +206,12 @@ export function Moment({
   pick,
   onPlayer,
   changes,
-  board,
+  imageUrl,
 }) {
   const { td, t } = useI18n();
   if (!active) return null;
   const { rows, vega } = windowed;
   const i = rows.indexOf(active);
-  const player = board.find((row) => row.id === active.playerId);
   const team = review.match[active.side];
   const burst = chanceMinute(windowed, active);
   const swing = changes.get(active.id);
@@ -382,11 +264,7 @@ export function Moment({
             onClick={() => onPlayer(active.playerId)}
           >
             {active.player && (
-              <Media
-                name={active.player}
-                kind="player"
-                url={player?.imageUrl}
-              />
+              <Media name={active.player} kind="player" url={imageUrl} />
             )}
             <span>
               <b>{active.player || "—"}</b>

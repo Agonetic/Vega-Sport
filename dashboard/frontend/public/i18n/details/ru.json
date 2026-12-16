@@ -1324,7 +1324,6 @@
   "match.review.winShort": "Победа",
   "match.review.areas": "Цвет обозначает команду с большим числом действий в зоне. Насыщенность показывает разницу.",
   "match.review.open": "Разобрать матч",
-  "match.review.details": "Удары и оценки",
   "match.review.swing": "Вероятность победы забившей команды до и после гола",
   "match.review.profile": "Территория и моменты",
   "match.review.share": "Доля xG Vega",

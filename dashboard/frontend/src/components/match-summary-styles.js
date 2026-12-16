@@ -56,8 +56,7 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-score span { font-size: 12px; color: var(--muted); }
 .ms-summary { display: grid; gap: 12px; color: var(--ink-strong); font-size: 13px; font-variant-numeric: tabular-nums; }
 .ms-summary > *, .ms-stage > *, .ms-reading > * { min-width: 0; }
-.ms-summary :is(.ms-goal-log,.ms-log,.ms-grades,.ms-details) { border-top: 1px solid var(--ms-line); }
-.ms-summary section > header, .ms-details > summary {
+.ms-summary section > header {
  display: flex; justify-content: space-between; align-items: center; gap: 10px;
 }
 .ms-summary section > header { min-height: 48px; }
@@ -67,8 +66,8 @@ html[data-theme="light"] .match-detail[data-summary] {
 }
 .ms-summary small,.ms-empty { color: var(--muted); font-size: 12px; }
 .ms-summary :is(button,select) { font-family: inherit; cursor: pointer; color: inherit; background: none; padding: 0; border: 0; font-size: inherit; }
-.ms-summary :is(button,select):focus-visible,.ms-details summary:focus-visible { outline: 2px solid var(--ms-blue); outline-offset: -2px; }
-.ms-pills, .ms-summary .ms-log-toggle {
+.ms-summary :is(button,select):focus-visible { outline: 2px solid var(--ms-blue); outline-offset: -2px; }
+.ms-pills {
  background: var(--ms-fill); border: 1px solid var(--ms-line); border-radius: 99px; display: inline-flex;
  padding: 2px; align-items: center; white-space: nowrap; gap: 1px; font-size: 12px;
 }
@@ -76,10 +75,7 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-pills button { color: var(--muted); padding: 0 11px; border-radius: 99px; min-height: 25px; }
 .ms-pills button:hover { color: inherit; }
 .ms-pills button[aria-pressed=true] { color: var(--bg); background: var(--ink-strong); font-weight: 540; }
-.ms-summary .ms-log-toggle { padding: 0 11px; gap: 6px; min-height: 31px; }
-.ms-summary .ms-log-toggle:hover { background: var(--ms-line); }
 .ms-summary .icon { width: 14px; height: 14px; }
-.ms-log-toggle[aria-expanded=true] .icon,.ms-details[open] > summary .icon { transform: rotate(180deg); }
 .ms-chart-choice { display: inline-flex; align-items: center; position: relative; min-width: 0; padding: 5px 18px 5px 0; }
 .ms-chart-choice:focus-within { outline: 2px solid var(--ms-blue); border-radius: 6px; }
 .ms-chart-choice span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -94,56 +90,6 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-summary svg [data-shot] { cursor: pointer; outline: 0; }
 .ms-summary .ms-ring { stroke: transparent; pointer-events: none; }
 .ms-summary svg [data-shot]:is(:focus-visible,:hover,[aria-pressed=true]) .ms-ring { stroke: var(--ink-strong); }
-.ms-attempt b { font-weight:520; color:var(--side); }
-.ms-grade-row button:hover span {text-decoration:underline;}
-.ms-grade-row .crest { height: 19px; width: 19px; flex: none; }
-.ms-grade-row button,.ms-grade-row td > span { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-.ms-grade-row button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ms-summary .ms-grade-row .player-avatar { width: 26px; height: 26px; flex: none; border-radius: 50%; }
-.ms-grade-row .ms-high { font-weight: 550; color: var(--ms-green); }
-.ms-columns,.ms-players thead { background: var(--ms-fill); color: var(--muted); font-size: 12px; }
-.ms-summary .ms-attempt {
- display: grid; align-items: center; width: 100%; min-height: 32px; text-align: right; line-height: 1.3;
- grid-template-columns: 19% minmax(0,1fr) 19% 19%; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--ms-line);
-}
-.ms-goal-log { container-type:inline-size; }
-.ms-goal-log .ms-attempt .crest { display:inline-block; margin-right:6px; width:16px; height:16px; vertical-align:middle; }
-.ms-goal-log[data-swings] .ms-attempt { grid-template-columns: 11% minmax(0,1fr) 12% 18% 24%; }
-.ms-goal-log .ms-attempt > [data-change] { font-variant-numeric:tabular-nums; }
-@container (max-width:440px) {
-  .ms-summary .ms-goal-log[data-swings] .ms-attempt { grid-template-columns: 12% minmax(0,1fr) 12% 31%; gap: 3px; padding-inline: 5px; }
-  .ms-goal-log .ms-attempt .crest { width:13px; height:13px; margin-right:4px; }
-  .ms-goal-log[data-swings] .ms-attempt > :nth-child(4) { display:none; }
-}
-.ms-attempt > :nth-child(-n+2) { text-align: left; }
-.ms-attempt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-attempt small { display: block; font-size: 11px; margin-top: 2px; }
-.ms-attempts,.ms-players { position: relative; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--ms-line) transparent; }
-.ms-log .ms-attempts[data-expanded=false] { max-height: 344px; }
-.ms-summary button.ms-attempt { min-height: 41px; }
-.ms-log button.ms-attempt { min-height: 48px; }
-.ms-summary .ms-attempt:hover,.ms-grade-row:hover { background: var(--ms-fill); }
-.ms-summary .ms-attempt[aria-pressed=true] { background: color-mix(in srgb,var(--ms-blue) 10%,var(--bg)); box-shadow: inset 3px 0 var(--ms-blue); }
-.ms-players { max-height: 598px; }
-.ms-players table { border: 0; width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; }
-.ms-players thead { position: sticky; top: 0; z-index: 1; }
-.ms-players :is(th,td) { text-align: right; padding: 5px 8px; height: 32px; border: 0; border-bottom: 1px solid var(--ms-line); font-weight: inherit; white-space: nowrap; }
-.ms-players thead th { font-weight: 460; }
-.ms-players :is(th:first-child,[data-col=team]) { text-align: left; }
-.ms-grade-row td > span { max-width: 16vw; overflow: hidden; }
-.ms-grade-row button { max-width: 20vw; text-align: left; }
-.ms-players [data-col=displayGrade]::first-letter { text-transform: uppercase; }
-.ms-details > summary { cursor: pointer; list-style: none; min-height: 46px; font-size: 14px; font-weight: 530; }
-.ms-details > summary::-webkit-details-marker { display:none; }
-.ms-details > .match-kpis { padding: 16px; }
-.ms-details[open] > * + * { margin-top: 12px; }
-@media(max-width:1140px) {
-  .ms-summary [data-col=recovered],.ms-summary [data-col=chancesCreated] { display: none; }
-}
-@media(max-width:920px) {
- .ms-summary [data-col=team],.ms-summary [data-col=passes] { display: none; }
- .ms-grade-row button { max-width: 33vw; }
-}
 @media(max-width:640px) {
  .ms-fixture-toggle { display: none; }
  :root main.workspace .match-detail .ms-banner.scoreboard-main { gap: 4px 6px; padding: 4px 5px 8px; border-radius: 9px; margin-top: 0; }
@@ -164,19 +110,11 @@ html[data-theme="light"] .match-detail[data-summary] {
  .ms-summary { font-size: 12px; gap: 15px; }
  .ms-summary section > header h2 { font-size: 14px; gap: 6px; min-width: 0; }
  .ms-summary section > header { gap: 4px; min-height: 46px; }
- .ms-summary small,.ms-columns,.ms-players thead { font-size: 11px; }
- .ms-summary .ms-log-toggle, .ms-pills button { font-size: 11px; min-height: 28px; padding: 0 8px; }
- .ms-summary .ms-log .ms-attempt { grid-template-columns: 14% minmax(0,1fr) 20% 17%; padding-inline: 7px; }
- .ms-log .ms-attempts[data-expanded=false] { max-height: 290px; }
- .ms-players { max-height: 468px; }
- .ms-players :is(th,td) { padding: 5px 4px; }
- .ms-summary [data-col=xa],.ms-summary [data-col=xg] { display: none; }
- .ms-summary .ms-grade-row .player-avatar { width: 22px; height: 22px; }
- .ms-grade-row button { max-width: 40vw; gap: 5px; }
+ .ms-summary small { font-size: 11px; }
+ .ms-pills button { font-size: 11px; min-height: 28px; padding: 0 8px; }
 }
 @media(max-width:360px) {
  .ms-pills button { padding: 0 6px; }
- .ms-summary .ms-attempt { gap: 3px; }
  .ms-summary section > header h2 { font-size: 13px; }
  .ms-chart-choice { padding-right: 14px; }
 }
@@ -186,12 +124,6 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-team-name small span+span::before { content:" · "; white-space:pre; }
 .ms-team-name { display: grid; gap: 5px; min-width: 0; }
 .ms-team-name small { color: color-mix(in srgb,var(--ink-strong) 75%,transparent); line-height: 1.4; font-size: 11.5px; text-wrap: balance; }
-.ms-summary .ms-video { border-top:1px solid var(--ms-line); margin-top:-12px; }
-.ms-video > summary { display:flex; align-items:center; gap:10px; min-height:46px; cursor:pointer; font-weight:530; font-size:14px; list-style:none; }
-.ms-video > summary::-webkit-details-marker { display:none; }
-.ms-video > summary small { font-weight:400; }
-.ms-video > summary .icon { margin-left:auto; }
-.ms-video[open] > summary .icon { transform:rotate(180deg); }
 .ms-area-grid {
  position:relative; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(6,1fr);
  width:100%; max-width:397px; margin:auto; aspect-ratio:105/68; gap:1.5px; background:var(--ms-pitch);

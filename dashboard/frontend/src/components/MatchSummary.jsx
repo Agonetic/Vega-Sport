@@ -8,8 +8,6 @@ import useMatchPlayerStats from "../hooks/useMatchPlayerStats.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { number } from "../services/format.js";
 import { playerOf } from "../services/match-grades.js";
-import { matchGradeForDisplay } from "../services/grades.js";
-import { boardRows, sortRows } from "../services/match-tabs.js";
 import { probabilityLines } from "../services/forecasts.js";
 import {
   goalChanges,
@@ -17,12 +15,11 @@ import {
   shotWindow,
 } from "../services/match-summary.js";
 import { shotPeriod, SHOOTOUT } from "../services/match-shots.js";
-import Icon from "./Icon.jsx";
-import { Media, Skeleton } from "./UI.jsx";
+import { Media } from "./UI.jsx";
 import { normalizeShots } from "./MatchSections.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import MatchShotMap from "./MatchShotMap.jsx";
-import { Moment, ShotList, scoringSide, minute } from "./MatchSummaryShots.jsx";
+import { Moment, scoringSide, minute } from "./MatchSummaryShots.jsx";
 import { MatchReading } from "./MatchSummaryBoard.jsx";
 import { MatchStory } from "./MatchSummaryTrends.jsx";
 import { summaryStyles } from "./match-summary-styles.js";
@@ -159,118 +156,6 @@ export function SummaryBanner({ review, afterNote, phoneTitle, href, picker }) {
   );
 }
 
-function GradeTable({ match, rows, onPlayer }) {
-  const { t, td } = useI18n();
-  const [team, setTeam] = useState("all");
-  if (!rows.length) return null;
-  const filtered =
-    team === "all" ? rows : rows.filter((r) => r.teamId === match[team].id);
-  const columns = [
-    ["minutes", t("report.minShort")],
-    ["goals", t("report.goalsShort")],
-    ["xg", "xG", 2],
-    ["assists", t("report.assistsShort")],
-    ["xa", "xA", 2],
-    ["chancesCreated", t("report.chancesShort")],
-    ["passes", t("report.passesCol")],
-    ["recovered", td("match.tacklesIntercShort")],
-    ["displayGrade", t("home.seasonSummaryGrade"), 1],
-  ];
-  return (
-    <section className="ms-grades">
-      <header>
-        <h2>{t("report.gradesCaption")}</h2>
-        <div className="ms-pills" role="group" aria-label={t("report.teamCol")}>
-          {["all", ...sides].map((side) => (
-            <button
-              type="button"
-              key={side}
-              aria-pressed={side === team}
-              data-team={side}
-              onClick={() => setTeam(side)}
-            >
-              {side === "all"
-                ? t("ui.allMasculine")
-                : side === "home"
-                  ? t("filters.venue.home")
-                  : t("filters.venue.away")}
-            </button>
-          ))}
-        </div>
-      </header>
-      <div className="ms-players" key={team}>
-        <table>
-          <thead>
-            <tr>
-              <th>{t("home.colPlayer")}</th>
-              <th data-col="team">{t("report.teamCol")}</th>
-              {columns.map(([key, title]) => (
-                <th
-                  key={key}
-                  data-col={key}
-                  title={
-                    key === "displayGrade"
-                      ? t("ui.vegaGradeOutOf100")
-                      : undefined
-                  }
-                >
-                  {title}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((row) => {
-              const club = sides
-                .map((side) => match[side])
-                .find((team) => team.id === row.teamId);
-              return (
-                <tr className="ms-grade-row" key={row.id}>
-                  <th scope="row">
-                    <button
-                      type="button"
-                      title={row.name}
-                      onClick={() => onPlayer(row.id)}
-                    >
-                      <Media name={row.name} url={row.imageUrl} kind="player" />
-                      <span>{row.name}</span>
-                    </button>
-                  </th>
-                  <td data-col="team">
-                    {club && (
-                      <span>
-                        <Media
-                          name={club.name}
-                          url={club.imageUrl}
-                          kind="club"
-                        />
-                        {club.name}
-                      </span>
-                    )}
-                  </td>
-                  {columns.map(([key, , digits]) => (
-                    <td
-                      key={key}
-                      data-col={key}
-                      className={
-                        key === "displayGrade" && row.displayGrade >= 65
-                          ? "ms-high"
-                          : undefined
-                      }
-                    >
-                      {show(row[key], digits)}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 export default function MatchSummary({
   review,
   probabilities,
@@ -278,10 +163,7 @@ export default function MatchSummary({
   leading,
   onNetwork,
   onStats,
-  video,
-  details,
 }) {
-  const { t, td } = useI18n();
   const f = useFootballData();
   const { match, goals } = review;
   const [period, change] = useState("all");
@@ -291,26 +173,6 @@ export default function MatchSummary({
   const chart = useMemo(() => probabilityLines(probabilities), [probabilities]);
   const changes = useMemo(() => goalChanges(goals, chart), [goals, chart]);
   const players = useMatchPlayerStats(match);
-  const events = useMatchSection(match, "events");
-  const performances = useMemo(
-    () =>
-      sortRows(boardRows(players.data, events.data?.events, grades), {
-        key: "grade",
-        direction: "desc",
-      }),
-    [players.data, events.data, grades],
-  );
-  // Archived matches can have the summary's leaders without a full players feed.
-  const board = performances.length
-    ? performances
-    : leading.map((row) => ({
-        ...row,
-        id: playerOf(row),
-        displayGrade: matchGradeForDisplay(
-          grades.get(playerOf(row)),
-          row.grade,
-        ),
-      }));
   const windowed = useMemo(
     () => shotWindow(review, period, model),
     [review, period, model],
@@ -330,8 +192,14 @@ export default function MatchSummary({
   const onPlayer = (id) => {
     if (id) f.setPlayer(`${match.id}:${id}`);
   };
-  const synced = { active, pick, vega: windowed.vega };
-  const hasMap = review.rows.some((row) => row.point);
+  const shooter = active?.playerId;
+  const imageUrl = shooter
+    ? (Array.isArray(players.data) &&
+        players.data.find(({ player }) => player?.id === shooter)?.player
+          ?.image_url) ||
+      grades.get(shooter)?.imageUrl ||
+      leading.find((row) => playerOf(row) === shooter)?.imageUrl
+    : null;
   const hasShootout = match.shots?.some((s) => shotPeriod(s) === SHOOTOUT);
   return (
     <div className="ms-summary">
@@ -363,7 +231,7 @@ export default function MatchSummary({
             pick={pick}
             changes={changes}
             onPlayer={onPlayer}
-            board={board}
+            imageUrl={imageUrl}
           />
         )}
       </div>
@@ -375,30 +243,6 @@ export default function MatchSummary({
         onStats={onStats}
       />
       {hasShootout && <MatchShotMap match={match} initialPeriod={SHOOTOUT} />}
-      <details className="ms-details">
-        <summary>
-          {rows.length && board.length
-            ? td("match.review.details")
-            : t("home.matchDetailToggle")}{" "}
-          <Icon name="chevron" />
-        </summary>
-        <ShotList
-          goals
-          match={match}
-          rows={goals}
-          changes={changes}
-          {...synced}
-        />
-        <ShotList rows={rows} {...synced} />
-        {players.loading && !board.length ? (
-          <Skeleton label={t("players.loadingPlayers")} lines={5} />
-        ) : (
-          <GradeTable rows={board} match={match} onPlayer={onPlayer} />
-        )}
-        {details}
-        {!hasShootout && hasMap && <MatchShotMap match={match} />}
-      </details>
-      {video}
     </div>
   );
 }

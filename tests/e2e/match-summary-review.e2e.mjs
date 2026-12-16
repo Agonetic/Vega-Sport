@@ -70,16 +70,27 @@ try {
     };
     await p.goto(matchUrl.href, { waitUntil: "domcontentloaded" });
     await $(".consent button").last().click();
-    await $(".ms-log [data-shot]").nth(27).waitFor({ state: "attached" });
-    await $(".ms-grade-row").first().waitFor({ state: "attached" });
-    await $(".ms-story [data-plot=probability]").waitFor();
+    const videoTitle = p.getByText(/^(Résumé vidéo|Video highlights)$/);
+    const play = p.getByRole("button", {
+      name: /Lire le résumé vidéo sur YouTube|Play match highlights on YouTube/,
+    });
     await $(".ms-story [data-shot]").nth(27).waitFor({ state: "attached" });
+    // A single, always-visible video poster replaces both disclosures.
+    assert.equal(
+      await $(".ms-video, .ms-details, .ms-log, .ms-grades").count(),
+      0,
+    );
+    await play.waitFor();
+    assert.equal(await videoTitle.count(), 1);
+    assert.equal(await play.locator("xpath=ancestor::details").count(), 0);
+    assert.equal(await $("iframe[src*='youtube']").count(), 0);
+    await $(".ms-story [data-plot=probability]").waitFor();
     await $(".ms-baseline [data-scenario=replay]").waitFor();
     await $(".ms-compare [data-metric=xt]").first().waitFor();
     await p.evaluate(() => document.fonts.ready);
     assert.equal(
       await $(
-        ".ms-replay,.ma-profile,.ms-details[open],.ms-deck,.ms-jumps,.ms-standouts,.ms-trends",
+        ".ms-replay,.ma-profile,.ms-deck,.ms-jumps,.ms-standouts,.ms-trends",
       ).count(),
       0,
     );
@@ -139,6 +150,7 @@ try {
     await $(".ms-focus [data-step=next]").click();
     await $(".ms-focus .ms-shooter").click();
     await $(".player-performance").first().waitFor();
+    if (width === 1440 || width === 390) await snap("player");
     await p.keyboard.press("Escape");
     await $("dialog[open]").first().waitFor({ state: "hidden" });
     const pick = async (from, idx) => {
@@ -146,7 +158,6 @@ try {
       const id = await node.getAttribute("data-shot");
       await node.click();
       for (const query of [
-        ".ms-log [data-shot][aria-pressed=true]",
         ".ms-story [data-shot][aria-pressed=true]",
         ".ms-focus[data-shot]",
       ]) {
@@ -157,6 +168,9 @@ try {
         );
       }
     };
+    // Load the lazy poster before capturing the entire page.
+    await play.scrollIntoViewIfNeeded();
+    await play.locator("img").evaluate((image) => image.decode());
     await p.evaluate(() => window.scrollTo(0, 0));
     await p.mouse.move(1, 1);
     await p.evaluate(() => document.activeElement?.blur());
@@ -182,7 +196,7 @@ try {
     await $(".ms-story [data-plot=momentum]").waitFor();
     await $(".ms-chart-select").selectOption("vega");
     await $(".ms-period [data-period=FirstHalf]").click();
-    assert.equal(await $(".ms-log [data-shot]").count(), 12);
+    assert.equal(await $(".ms-story [data-shot]").count(), 12);
     assert.match(await $(".ms-plot-key").innerText(), /0[.,]55/);
     await $(".ms-period [data-period=SecondHalf]").click();
     assert.equal(await $(".ms-story [data-shot]").count(), 16);
@@ -202,37 +216,15 @@ try {
     }
     await $(".ms-period [data-period=all]").click();
     await pick(".ms-story", 0);
-    if (await $(".ms-video summary").count()) {
-      await $(".ms-video summary").click();
-      await $(".ms-video[open]").waitFor();
-      await $(".ms-video summary").click();
-    }
-    await $(".ms-details summary").click();
-    await pick(".ms-log", 0);
-    await $(".ms-log-toggle").click();
-    assert.equal(
-      await $(".ms-log-toggle").getAttribute("aria-expanded"),
-      "true",
+    await play.scrollIntoViewIfNeeded();
+    await snap("video");
+    // Verify click-to-play without streaming the broadcaster's content.
+    await p.route("https://www.youtube-nocookie.com/embed/**", (r) =>
+      r.fulfill({ contentType: "text/html", body: "" }),
     );
-    await $(".ms-log-toggle").click();
-    const all = await $(".ms-grade-row").count();
-    assert(all > 20);
-    for (const team of ["home", "away"]) {
-      await $(`.ms-grades [data-team="${team}"]`).click();
-      const n = await $(".ms-grade-row").count();
-      assert(n > 0 && n < all);
-    }
-    await $(".ms-grades [data-team=all]").click();
-    assert.equal(await $(".ms-grade-row").count(), all);
-    await $(".ms-grades .ms-grade-row button").first().click();
-    await $("dialog[open]").first().waitFor();
-    await $(".player-performance").first().waitFor();
-    if (width === 1440 || width === 390) {
-      await snap("player");
-    }
-    await p.keyboard.press("Escape");
-    await $("dialog[open]").first().waitFor({ state: "hidden" });
-    await $(".ms-details summary").click();
+    await play.click();
+    await $("iframe[src*='youtube-nocookie.com/embed/']").waitFor();
+    assert.equal(await videoTitle.count(), 1);
     await $(".ms-network").click();
     await p.waitForURL((u) => u.searchParams.get("view") === "analyses");
     await $(".ms-matrix td[data-actual]").waitFor();
@@ -286,7 +278,7 @@ try {
     await $(".ms-matrix td[data-actual] button").click();
     assert.match(await $(".ms-replay output").innerText(), /2–4/);
     await $(".match-view-tabs button[id$='-overview']").click();
-    await $(".ms-log [data-shot]").nth(27).waitFor({ state: "attached" });
+    await $(".ms-story [data-shot]").nth(27).waitFor({ state: "attached" });
     if (width === 1440 || width === 390) {
       await $(".ms-story [data-plot=probability]").waitFor();
       await $(".ms-odds").click();
@@ -306,12 +298,10 @@ try {
       await $("dialog[open]").first().waitFor();
       await p.keyboard.press("Escape");
       await $("dialog[open]").first().waitFor({ state: "hidden" });
-      await $(".ms-details summary").click();
-      await $(".match-kpis").waitFor();
-      await $(".ms-details summary").click();
+      await play.waitFor();
+      assert.equal(await videoTitle.count(), 1);
     }
-    // Archived matches can have the base player data only. Reserving a
-    // slot inside the closed journal must not remount its loader on errors.
+    // A missing highlight should leave no empty video section or journal.
     if (width === 1440 && lang === "fr") {
       const unavailable = new Set();
       await p.route(
@@ -324,12 +314,10 @@ try {
         },
       );
       await p.goto(matchUrl.href, { waitUntil: "domcontentloaded" });
-      await $(".ms-grade-row")
-        .first()
-        .waitFor({ state: "attached", timeout: 7800 });
       await $(".ms-baseline [data-scenario=without]").waitFor();
-      await $(".ms-details summary").click();
-      await $(".ms-details [data-match-leaders]").waitFor();
+      await $(".ms-story [data-shot]").nth(27).waitFor({ state: "attached" });
+      assert.equal(await videoTitle.count(), 0);
+      assert.equal(await $(".ms-details, .ms-video").count(), 0);
       assert.equal(unavailable.size, 5);
       assert.equal(
         await $(
@@ -338,7 +326,6 @@ try {
         0,
       );
       assert.equal(await $(".ms-story [data-shot]").count(), 28);
-      await $(".ms-details summary").click();
       await pick(".ms-story", 6);
       await snap("archived", true);
     }
