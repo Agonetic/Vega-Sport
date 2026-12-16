@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { Media } from "../UI.jsx";
 import NationalFlag from "../NationalFlag.jsx";
+import { pluralKey } from "../../i18n/engine.js";
 import { SectionHead } from "./AccountUI.jsx";
 import {
   FANTASY_BY_ID,
@@ -988,7 +989,8 @@ export default function AccountFantasySection({ page }) {
     setFplDraft(linkedFpl);
   }, [linkedFpl]);
 
-  const visibleSecondary = useMemo(
+  const [showAll, setShowAll] = useState(false);
+  const filtered = useMemo(
     () =>
       filterFantasyProviders(secondaryProviders, {
         region,
@@ -997,6 +999,12 @@ export default function AccountFantasySection({ page }) {
       }),
     [secondaryProviders, region, query, lang],
   );
+
+  // Keep linked teams and active search results immediately available.
+  const visibleSecondary = showAll || query.trim() || region !== "all"
+    ? filtered
+    : filtered.filter((provider, i) => i < 5 || fantasy.links[provider.id]);
+  const remaining = filtered.length - visibleSecondary.length;
 
   async function submitFpl(event) {
     event.preventDefault();
@@ -1066,7 +1074,6 @@ export default function AccountFantasySection({ page }) {
         <SectionHead
           id="account-sec-fantasy"
           title={t("account.fantasy.sectionTitle")}
-          lede={t("account.fantasy.sectionLede")}
         />
         <div className="account-card">
           <div className="account-rows">
@@ -1089,10 +1096,9 @@ export default function AccountFantasySection({ page }) {
                     </span>
                   )}
                 </div>
-                <p className="account-hint">{t("account.fantasy.fplSubtitle")}</p>
+                <p className="account-hint">{t("account.fantasy.fplDescription")}</p>
               </div>
               <div className="account-field-control account-fantasy-control">
-                <p className="account-copy">{t("account.fantasy.fplDescription")}</p>
                 <form className="account-inline-form" onSubmit={submitFpl} noValidate>
                   <input
                     id="account-fpl-id"
@@ -1173,7 +1179,6 @@ export default function AccountFantasySection({ page }) {
         <SectionHead
           id="account-sec-other-leagues"
           title={t("account.fantasy.otherLeaguesTitle")}
-          lede={t("account.fantasy.otherLeaguesHint")}
           action={
             linkedSecondaryCount > 0 ? (
               <span className="account-pill account-pill-ok">{linkedSecondaryCount}</span>
@@ -1183,7 +1188,7 @@ export default function AccountFantasySection({ page }) {
           }
         />
         <div className="account-card">
-          <div id="account-other-leagues" className="account-leagues-hub account-leagues-hub-open">
+          <div id="account-other-leagues" className="account-leagues-hub">
             <div className="account-leagues-toolbar">
               <div className="account-choice account-region-tabs" role="group" aria-label={t("account.fantasy.regionsAria")}>
                 {FANTASY_REGIONS.map((key) => (
@@ -1227,6 +1232,11 @@ export default function AccountFantasySection({ page }) {
               </ul>
             ) : (
               <p className="account-leagues-empty account-hint">{t("account.fantasy.noLeaguesFound")}</p>
+            )}
+            {remaining > 0 && (
+              <button type="button" className="account-btn-outline account-show-leagues" onClick={() => setShowAll(true)}>
+                {t(pluralKey("account.showMore", remaining), { count: remaining })}
+              </button>
             )}
           </div>
         </div>

@@ -43,8 +43,14 @@ const codeRefused = (error) =>
 
 export default function SignInPage() {
   useI18nExtra();
-  const { t } = useI18n();
   const params = useSearchParams();
+  // A link may be opened in an existing session, including on another device.
+  if (params.get("mode") === "reinitialisation") return <PasswordRecovery />;
+  return <SignInSteps params={params} />;
+}
+
+function SignInSteps({ params }) {
+  const { t } = useI18n();
   const router = useRouter();
   const account = useAccount();
   const next = safeNext(params.get("next"));
@@ -57,7 +63,6 @@ export default function SignInPage() {
   const [fromGoogle, setFromGoogle] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [shown, setShown] = useState(false);
   const [wait, setWait] = useState(0);
   const form = useRef(null);
   const mounted = useRef(false);
@@ -133,7 +138,6 @@ export default function SignInPage() {
     setMode(to);
     if (!keepPassword) setPassword("");
     setCode("");
-    setShown(false);
     setError("");
     setFromGoogle(false);
     setNote(said);
@@ -145,7 +149,6 @@ export default function SignInPage() {
     const state = await sessionChanged();
     setPassword("");
     setCode("");
-    setShown(false);
     setBusy(false);
     return state.status === "signed-in";
   }
@@ -286,6 +289,195 @@ export default function SignInPage() {
     (_, index) => code[index] ?? "",
   );
   return (
+    <SignInFrame next={next} label={step.label} mode={mode}>
+      {entry ? (
+        <>
+          <div className="signin-switch">
+            {signUp && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => change("sign-in")}
+              >
+                {t("signin.signInAction")}
+              </button>
+            )}
+            <h1 className="signin-title">{step.title}</h1>
+            {!signUp && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => change("sign-up")}
+              >
+                {t("signin.createAccountAction")}
+              </button>
+            )}
+          </div>
+          <button
+            className="signin-google"
+            type="button"
+            onClick={google}
+            disabled={busy}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.9l4-3.1z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"
+              />
+            </svg>
+            {t("signin.withGoogle")}
+          </button>
+          <div className="signin-divider" role="separator">
+            {t("signin.or")}
+          </div>
+        </>
+      ) : (
+        <h1 className="signin-title">{step.title}</h1>
+      )}
+      {coded && <p className="signin-address">{address}</p>}
+      <form className="signin-form" onSubmit={submit} noValidate ref={form}>
+        {!coded && (
+          <label className="signin-field">
+            <span>{t("signin.email")}</span>
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck="false"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={error && !fromGoogle ? true : undefined}
+            />
+          </label>
+        )}
+        {coded && (
+          <label className="signin-field">
+            <span>{t("signin.emailCode")}</span>
+            <span className="signin-code" data-filled={code.length}>
+              <input
+                type="text"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={64}
+                required
+                value={code}
+                onChange={(e) => setCode(cleanCode(e.target.value))}
+                aria-invalid={error && !fromGoogle ? true : undefined}
+              />
+              {cells.map((digit, index) => (
+                <span
+                  key={index}
+                  className="signin-code-cell"
+                  data-next={
+                    index === Math.min(code.length, CODE_LENGTH - 1) ||
+                    undefined
+                  }
+                  aria-hidden="true"
+                >
+                  {digit}
+                </span>
+              ))}
+            </span>
+          </label>
+        )}
+        {(entry || mode === "reset") && (
+          <div className="signin-field">
+            <div className="signin-password-row">
+              <label htmlFor="signin-password">
+                {mode === "reset"
+                  ? t("signin.titleReset")
+                  : t("signin.password")}
+              </label>
+              {mode === "sign-in" && (
+                <button
+                  className="signin-forgot"
+                  disabled={busy}
+                  type="button"
+                  onClick={() => change("forgot")}
+                >
+                  {t("signin.forgotLink")}
+                </button>
+              )}
+            </div>
+            <PasswordInput
+              key={mode}
+              current={mode === "sign-in"}
+              password={password}
+              setPassword={setPassword}
+              invalid={Boolean(error && !fromGoogle)}
+            />
+          </div>
+        )}
+        {error && (
+          <p className="signin-error" role="alert">
+            <CircleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
+        {note && !error && (
+          <p className="signin-note" role="status">
+            <Check size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>{note}</span>
+          </p>
+        )}
+        <button
+          className="signin-submit account-submit"
+          type="submit"
+          disabled={busy}
+          data-busy={busy || undefined}
+        >
+          <span>{step.submit}</span>
+        </button>
+      </form>
+      {!entry && (
+        <p className="signin-steps">
+          <button
+            className="signin-back"
+            disabled={busy}
+            type="button"
+            onClick={() => change("sign-in")}
+          >
+            <ArrowLeft size={15} strokeWidth={1.7} aria-hidden="true" />
+            {t("signin.back")}
+          </button>
+          {coded && (
+            <button
+              className="signin-resend"
+              type="button"
+              onClick={() => resend()}
+              disabled={busy || wait > 0}
+            >
+              {wait > 0
+                ? t("signin.resendCodeWait", { seconds: wait })
+                : t("signin.resendCode")}
+            </button>
+          )}
+        </p>
+      )}
+    </SignInFrame>
+  );
+}
+
+function SignInFrame({ next, label, mode, children }) {
+  const { t } = useI18n();
+  return (
     <main className="signin" id="main">
       <div className="signin-brand">
         <div className="account-art signin-ground" aria-hidden="true" />
@@ -298,7 +490,7 @@ export default function SignInPage() {
       >
         <X size={20} strokeWidth={1.6} aria-hidden="true" />
       </Link>
-      <section className="signin-panel" aria-label={step.label}>
+      <section className="signin-panel" aria-label={label}>
         <div className="signin-column" data-step={mode}>
           <Link
             className="signin-wordmark"
@@ -313,219 +505,7 @@ export default function SignInPage() {
               height="74"
             />
           </Link>
-          {entry ? (
-            <>
-              <div className="signin-switch">
-                {signUp && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => change("sign-in")}
-                  >
-                    {t("signin.signInAction")}
-                  </button>
-                )}
-                <h1 className="signin-title">{step.title}</h1>
-                {!signUp && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => change("sign-up")}
-                  >
-                    {t("signin.createAccountAction")}
-                  </button>
-                )}
-              </div>
-              <button
-                className="signin-google"
-                type="button"
-                onClick={google}
-                disabled={busy}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  aria-hidden="true"
-                >
-                  <path
-                    fill="#4285F4"
-                    d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.9l4-3.1z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"
-                  />
-                </svg>
-                {t("signin.withGoogle")}
-              </button>
-              <div className="signin-divider" role="separator">
-                {t("signin.or")}
-              </div>
-            </>
-          ) : (
-            <h1 className="signin-title">{step.title}</h1>
-          )}
-          {coded && <p className="signin-address">{address}</p>}
-          <form className="signin-form" onSubmit={submit} noValidate ref={form}>
-            {!coded && (
-              <label className="signin-field">
-                <span>{t("signin.email")}</span>
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  spellCheck="false"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  aria-invalid={error && !fromGoogle ? true : undefined}
-                />
-              </label>
-            )}
-            {coded && (
-              <label className="signin-field">
-                <span>{t("signin.emailCode")}</span>
-                <span className="signin-code" data-filled={code.length}>
-                  <input
-                    type="text"
-                    name="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]*"
-                    maxLength={64}
-                    required
-                    value={code}
-                    onChange={(e) => setCode(cleanCode(e.target.value))}
-                    aria-invalid={error && !fromGoogle ? true : undefined}
-                  />
-                  {cells.map((digit, index) => (
-                    <span
-                      key={index}
-                      className="signin-code-cell"
-                      data-next={
-                        index === Math.min(code.length, CODE_LENGTH - 1) ||
-                        undefined
-                      }
-                      aria-hidden="true"
-                    >
-                      {digit}
-                    </span>
-                  ))}
-                </span>
-              </label>
-            )}
-            {(entry || mode === "reset") && (
-              <div className="signin-field">
-                <div className="signin-password-row">
-                  <label htmlFor="signin-password">
-                    {mode === "reset"
-                      ? t("signin.titleReset")
-                      : t("signin.password")}
-                  </label>
-                  {mode === "sign-in" && (
-                    <button
-                      className="signin-forgot"
-                      disabled={busy}
-                      type="button"
-                      onClick={() => change("forgot")}
-                    >
-                      {t("signin.forgotLink")}
-                    </button>
-                  )}
-                </div>
-                <span className="signin-secret">
-                  <input
-                    type={shown ? "text" : "password"}
-                    id="signin-password"
-                    name="password"
-                    autoComplete={
-                      mode === "sign-in" ? "current-password" : "new-password"
-                    }
-                    autoCapitalize="none"
-                    spellCheck="false"
-                    minLength={mode === "sign-in" ? undefined : 8}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    aria-invalid={error && !fromGoogle ? true : undefined}
-                  />
-                  <button
-                    className="signin-eye"
-                    type="button"
-                    aria-pressed={shown}
-                    aria-label={
-                      shown
-                        ? t("signin.hidePassword")
-                        : t("signin.showPassword")
-                    }
-                    onClick={() => setShown((value) => !value)}
-                  >
-                    {shown ? (
-                      <EyeOff size={17} strokeWidth={1.7} aria-hidden="true" />
-                    ) : (
-                      <Eye size={17} strokeWidth={1.7} aria-hidden="true" />
-                    )}
-                  </button>
-                </span>
-              </div>
-            )}
-            {error && (
-              <p className="signin-error" role="alert">
-                <CircleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
-                <span>{error}</span>
-              </p>
-            )}
-            {note && !error && (
-              <p className="signin-note" role="status">
-                <Check size={16} strokeWidth={1.8} aria-hidden="true" />
-                <span>{note}</span>
-              </p>
-            )}
-            <button
-              className="signin-submit account-submit"
-              type="submit"
-              disabled={busy}
-              data-busy={busy || undefined}
-            >
-              <span>{step.submit}</span>
-            </button>
-          </form>
-          {!entry && (
-            <p className="signin-steps">
-              <button
-                className="signin-back"
-                disabled={busy}
-                type="button"
-                onClick={() => change("sign-in")}
-              >
-                <ArrowLeft size={15} strokeWidth={1.7} aria-hidden="true" />
-                {t("signin.back")}
-              </button>
-              {coded && (
-                <button
-                  className="signin-resend"
-                  type="button"
-                  onClick={() => resend()}
-                  disabled={busy || wait > 0}
-                >
-                  {wait > 0
-                    ? t("signin.resendCodeWait", { seconds: wait })
-                    : t("signin.resendCode")}
-                </button>
-              )}
-            </p>
-          )}
+          {children}
         </div>
       </section>
       <footer className="signin-footer">
@@ -533,5 +513,166 @@ export default function SignInPage() {
         <ConsentSettingsLink className="signin-cookies" />
       </footer>
     </main>
+  );
+}
+
+function PasswordInput({ current = false, password, setPassword, invalid }) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="signin-secret">
+      <input
+        type={shown ? "text" : "password"}
+        id="signin-password"
+        name="password"
+        autoComplete={current ? "current-password" : "new-password"}
+        autoCapitalize="none"
+        spellCheck="false"
+        minLength={current ? undefined : 8}
+        required
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        aria-invalid={invalid || undefined}
+      />
+      <button
+        className="signin-eye"
+        type="button"
+        aria-pressed={shown}
+        aria-label={shown ? t("signin.hidePassword") : t("signin.showPassword")}
+        onClick={() => setShown((value) => !value)}
+      >
+        {shown ? (
+          <EyeOff size={17} strokeWidth={1.7} aria-hidden="true" />
+        ) : (
+          <Eye size={17} strokeWidth={1.7} aria-hidden="true" />
+        )}
+      </button>
+    </span>
+  );
+}
+
+// Neon owns the link, password validation and session revocation. Keep the
+// credential in this component only, never in navigation state or storage.
+function PasswordRecovery() {
+  const { t } = useI18n();
+  const account = useAccount();
+  const token = useRef(null);
+  const [status, setStatus] = useState("loading");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const busy = status === "saving";
+  const signedIn = account.status === "signed-in";
+
+  useEffect(() => {
+    if (token.current !== null) return;
+    const fragment = window.location.hash.slice(1);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      "/connexion?mode=reinitialisation",
+    );
+    try {
+      token.current = decodeURIComponent(fragment);
+    } catch {
+      token.current = "";
+    }
+    setStatus(token.current ? "ready" : "invalid");
+    sessionChanged();
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (status !== "ready" || !token.current) return;
+    setStatus("saving");
+    setError("");
+    try {
+      const client = await authClient();
+      const result = await client.resetPassword({
+        token: token.current,
+        newPassword: password,
+      });
+      if (result.error) throw result.error;
+      token.current = "";
+      setPassword("");
+      setStatus("done");
+      sessionChanged();
+    } catch (failure) {
+      const code = failure?.error?.code ?? failure?.code;
+      if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED") {
+        token.current = "";
+        setPassword("");
+        setStatus("invalid");
+        return;
+      }
+      setError(localizeAuthError(failure, t));
+      setStatus("ready");
+    }
+  }
+
+  const title = t("signin.titleReset");
+  const security = "/compte#securite";
+  const invalid = status === "invalid";
+  return (
+    <SignInFrame
+      next={signedIn ? security : "/connexion"}
+      label={title}
+      mode="recovery"
+    >
+      <h1 className="signin-title" id="recovery-title">
+        {title}
+      </h1>
+      {invalid || status === "done" ? (
+        <>
+          <p
+            role={invalid ? "alert" : "status"}
+            className={invalid ? "signin-error" : "signin-note"}
+          >
+            {invalid
+              ? t("signin.resetLinkInvalid")
+              : t("signin.passwordUpdated")}
+          </p>
+          <a
+            className="signin-submit"
+            href={
+              invalid
+                ? signedIn
+                  ? security
+                  : "/connexion?mode=oubli"
+                : "/connexion"
+            }
+          >
+            {invalid
+              ? signedIn
+                ? t("account.tab.security")
+                : t("signin.forgotLink")
+              : t("signin.signInAction")}
+          </a>
+        </>
+      ) : status === "loading" ? null : (
+        <form className="signin-form" onSubmit={submit}>
+          <div className="signin-field">
+            <label
+              htmlFor="signin-password"
+              className="account-visually-hidden"
+            >
+              {title}
+            </label>
+            <PasswordInput
+              password={password}
+              setPassword={setPassword}
+              invalid={Boolean(error)}
+            />
+          </div>
+          {error && (
+            <p className="signin-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="signin-submit" disabled={busy}>
+            {t("signin.submitReset")}
+          </button>
+        </form>
+      )}
+    </SignInFrame>
   );
 }

@@ -1,8 +1,18 @@
 "use client";
-// Security tab of /compte (#securite): account security (password change or the OAuth-only note, sign-in methods,
-// the GDPR JSON export) beside the live active sessions (this device + sign-out, other devices + revoke).
-import { Clock, Download, Fingerprint, KeyRound, Laptop, LogOut, RotateCw, Smartphone, Tablet } from "lucide-react";
-import { ExportAction, PasswordAction } from "../AccountParts.jsx";
+// Security tab of /compte (#securite): account security (password reset link or the OAuth-only note, sign-in methods,
+// the GDPR JSON export) and the live active sessions (this device + sign-out, other devices + revoke).
+import {
+  Clock,
+  Download,
+  Fingerprint,
+  KeyRound,
+  Laptop,
+  LogOut,
+  RotateCw,
+  Smartphone,
+  Tablet,
+} from "lucide-react";
+import { ExportAction, PasswordResetAction } from "../AccountParts.jsx";
 import { IconTile, SectionHead } from "./AccountUI.jsx";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
 
@@ -10,7 +20,8 @@ const DEVICE_ICONS = { mobile: Smartphone, tablet: Tablet, desktop: Laptop };
 const deviceIcon = (device) => DEVICE_ICONS[device] || Laptop;
 
 function providerLabel(provider, t) {
-  if (provider === "credential") return t("account.security.methodEmailPassword");
+  if (provider === "credential")
+    return t("account.security.methodEmailPassword");
   if (provider === "google") return "Google";
   return provider.charAt(0).toUpperCase() + provider.slice(1);
 }
@@ -18,43 +29,63 @@ function providerLabel(provider, t) {
 export default function AccountSecurityTab({ page }) {
   const { t, formatDate } = useI18n();
   const { sessions } = page;
-  const currentDeviceLabel = sessions.current?.parsed?.label || t("account.security.currentDeviceFallback");
+  const currentDeviceLabel =
+    sessions.current?.parsed?.label ||
+    t("account.security.currentDeviceFallback");
   const passwordHint =
-    page.password === true
-      ? t("account.security.passwordSubtitle")
-      : page.password === false
-        ? t("account.security.oauthOnlyNote")
-        : t("account.security.passwordUnknown");
+    page.password === false
+      ? t("account.security.oauthOnlyNote")
+      : t("account.security.passwordUnknown");
 
   return (
-    <section id="securite" className="account-grid-2" aria-labelledby="lettre-securite">
-      {/* LEFT: ACCOUNT SECURITY */}
+    <section
+      id="securite"
+      className="account-stack"
+      aria-labelledby="lettre-securite"
+    >
+      {/* ACCOUNT SECURITY */}
       <div className="account-col">
         <SectionHead
           id="lettre-securite"
           title={t("account.security.sectionTitle")}
-          lede={t("account.security.sectionLede")}
         />
         <div className="account-card">
           <div className="account-rows">
-            <div className="account-row account-row-stack" data-busy={page.password === null ? "true" : undefined}>
+            <div
+              className="account-row account-row-stack"
+              data-busy={page.password === null ? "true" : undefined}
+            >
               <IconTile icon={KeyRound} />
               <div className="account-row-body">
-                <h3 className="account-row-title">{t("account.security.passwordTitle")}</h3>
-                <p className="account-hint">{passwordHint}</p>
+                <h3 className="account-row-title">
+                  {t("account.security.passwordTitle")}
+                </h3>
+                {page.password !== true && (
+                  <p className="account-hint">{passwordHint}</p>
+                )}
               </div>
-              {page.password === true && <PasswordAction onChanged={sessions.refresh} />}
+              {page.password === true && (
+                <PasswordResetAction key={page.email} email={page.email} />
+              )}
             </div>
 
             {page.providers.length > 0 && (
               <div className="account-row account-row-stack">
                 <IconTile icon={Fingerprint} />
                 <div className="account-row-body">
-                  <h3 className="account-row-title">{t("account.security.methodsTitle")}</h3>
+                  <h3 className="account-row-title">
+                    {t("account.security.methodsTitle")}
+                  </h3>
                   <div className="account-provider-pills">
                     {page.providers.map((provider) => (
-                      <span key={provider} className="account-pill account-pill-quiet">
-                        <span className="account-dot is-ok" aria-hidden="true" />
+                      <span
+                        key={provider}
+                        className="account-pill account-pill-quiet"
+                      >
+                        <span
+                          className="account-dot is-ok"
+                          aria-hidden="true"
+                        />
                         {providerLabel(provider, t)}
                       </span>
                     ))}
@@ -67,8 +98,12 @@ export default function AccountSecurityTab({ page }) {
               <div className="account-row account-row-stack account-data">
                 <IconTile icon={Download} />
                 <div className="account-row-body">
-                  <h3 className="account-row-title">{t("account.exportData")}</h3>
-                  <p className="account-hint">{t("account.security.exportSubtitle")}</p>
+                  <h3 className="account-row-title">
+                    {t("account.exportData")}
+                  </h3>
+                  <p className="account-hint">
+                    {t("account.security.exportSubtitle")}
+                  </p>
                 </div>
                 <ExportAction />
               </div>
@@ -77,17 +112,23 @@ export default function AccountSecurityTab({ page }) {
         </div>
       </div>
 
-      {/* RIGHT: ACTIVE SESSIONS */}
+      {/* ACTIVE SESSIONS */}
       <div className="account-col">
-        <SectionHead title={t("account.sessions.sectionTitle")} lede={t("account.sessions.sectionLede")} />
+        <SectionHead title={t("account.sessions.sectionTitle")} />
         <div className="account-card account-sessions-card">
           <div className="account-rows">
             <div className="account-row account-session is-current">
-              <IconTile icon={deviceIcon(sessions.current?.parsed?.device)} tone="accent" />
+              <IconTile
+                icon={deviceIcon(sessions.current?.parsed?.device)}
+                tone="accent"
+              />
               <div className="account-row-body">
                 <p className="account-row-title">{currentDeviceLabel}</p>
                 <p className="account-session-status">
-                  <span className="account-dot is-ok is-live" aria-hidden="true" />
+                  <span
+                    className="account-dot is-ok is-live"
+                    aria-hidden="true"
+                  />
                   {t("account.sessions.thisDevice")}
                 </p>
               </div>
@@ -109,8 +150,14 @@ export default function AccountSecurityTab({ page }) {
               </div>
             ) : sessions.error ? (
               <div className="account-empty">
-                <p className="account-hint">{t("account.sessions.loadError")}</p>
-                <button type="button" className="account-btn-outline account-btn-sm" onClick={sessions.refresh}>
+                <p className="account-hint">
+                  {t("account.sessions.loadError")}
+                </p>
+                <button
+                  type="button"
+                  className="account-btn-outline account-btn-sm"
+                  onClick={sessions.refresh}
+                >
                   <RotateCw size={14} strokeWidth={1.8} aria-hidden="true" />
                   <span>{t("errors.retry")}</span>
                 </button>
@@ -124,17 +171,26 @@ export default function AccountSecurityTab({ page }) {
               </div>
             ) : (
               sessions.others.map((item) => {
-                const label = item.parsed?.label || t("account.sessions.unknownDevice");
+                const label =
+                  item.parsed?.label || t("account.sessions.unknownDevice");
                 const stamp = item.updatedAt || item.createdAt;
                 const formattedDate = stamp ? formatDate(stamp) : "";
                 const busy = sessions.busyToken === item.token;
                 return (
-                  <div key={item.key} className="account-row account-session" data-busy={busy ? "true" : undefined}>
+                  <div
+                    key={item.key}
+                    className="account-row account-session"
+                    data-busy={busy ? "true" : undefined}
+                  >
                     <IconTile icon={deviceIcon(item.parsed?.device)} />
                     <div className="account-row-body">
                       <p className="account-row-title">{label}</p>
                       {formattedDate && (
-                        <p className="account-hint">{t("account.sessions.lastActive", { date: formattedDate })}</p>
+                        <p className="account-hint">
+                          {t("account.sessions.lastActive", {
+                            date: formattedDate,
+                          })}
+                        </p>
                       )}
                     </div>
                     <button
