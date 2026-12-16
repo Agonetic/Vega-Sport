@@ -61,7 +61,8 @@ export function matchPhases(pack, rows) {
   )
     return null;
   let start = 0;
-  const windows = [], defence = [];
+  const windows = [],
+    defence = [];
   for (const step of actions) {
     if (step.chain !== actions[start].chain) start = step.seq;
     if (step.kind === "shot")
@@ -80,7 +81,7 @@ export function matchPhases(pack, rows) {
       steps = window?.steps;
     if (
       !row ||
-      row.ownGoal ||
+      (row.ownGoal && (!row.goal || !row.score)) ||
       seen.has(window.id) ||
       !Array.isArray(steps) ||
       !steps.length

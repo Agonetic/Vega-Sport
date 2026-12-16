@@ -29,8 +29,17 @@ export function eventLens(pack) {
     a = 0;
   const actions = pack.actions.map((e, i) => {
     const state = h === a ? "draw" : h > a ? "home" : "away";
-    const shot = byId.get(e.id);
-    if (shot?.goal) e.side === "home" ? h++ : a++;
+    // Keep the action on the defender's side, credit the opponent and
+    // exclude the event from attempts, xG and positive finishing value.
+    const finish = byId.get(e.id);
+    const ownGoal = finish?.ownGoal ? finish : null;
+    const shot = ownGoal ? null : finish;
+    const beneficiary = ownGoal
+      ? e.side === "home"
+        ? "away"
+        : "home"
+      : e.side;
+    if (finish?.goal) beneficiary === "home" ? h++ : a++;
     const pass = e.kind === "pass" || e.kind === "corner";
     const moved = pass && e.complete && e.ex != null;
     const value = pack.surface?.[cell(e.x, e.y)];
@@ -51,6 +60,13 @@ export function eventLens(pack) {
         : null;
     return {
       ...e,
+      ...(ownGoal && {
+        kind: "ownGoal",
+        ownGoal,
+        onTarget: false,
+        localValue: null,
+      }),
+      beneficiary,
       shot,
       state,
       minute: stamp(e),
@@ -81,9 +97,12 @@ export function eventLens(pack) {
     ...pack.markers
       .filter((e) => e.period >= 1 && e.period <= 4 && Number.isFinite(e.at))
       .map((e) => ({ ...e, minute: stamp(e) })),
-    ...actions.filter((e) => e.goal).map((e) => ({ ...e, kind: "goal" })),
+    ...actions
+      .filter((e) => e.goal)
+      .map((e) => ({ ...e, kind: "goal", side: e.beneficiary })),
   ];
-  return { ...pack, actions, length, markers };
+  const finishes = pack.finishes.filter((f) => !f.row.ownGoal);
+  return { ...pack, actions, length, markers, finishes };
 }
 
 export const initialWindow = { mode: "all", lo: 0, hi: 90 };
