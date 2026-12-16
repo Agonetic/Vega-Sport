@@ -98,7 +98,7 @@ try {
       await $('.ma-analyses[data-current-topic="' + key + '"]').waitFor();
       assert.equal(await $("[data-topic][aria-pressed=true]").count(), 1);
       assert.equal(
-        await $(".ms-matrix:visible").count(),
+        await $(".ms-replay:visible").count(),
         key === "chances" ? 1 : 0,
       );
       if (key === "passes") {

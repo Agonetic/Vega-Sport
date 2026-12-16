@@ -39,17 +39,52 @@ export const interpretationStyles = /* css */ `
 .ma-figures > div { min-height: 36px; border-bottom: 1px solid var(--ms-line); }
 .ma-figures [data-stat="per_shot"] { background: var(--ms-fill); padding: 0 8px; }
 .ma-situations { margin-top: 6px; }
-.ma-source-title { display:flex; align-items:center; justify-content:space-between; min-height:32px; font-size:12px; color: var(--muted); }
-.ma-source-title button { font:inherit; border:0; background:none; color:var(--ink-strong); cursor:pointer; padding: 6px 0; text-decoration:underline; text-underline-offset:3px; }
-.ma-situations [data-situation] { display:grid; grid-template-columns: 25% 1fr 25%; align-items:center; min-height:34px; border-bottom:1px solid var(--ms-line); }
-.ma-situations [data-situation] > :last-child { text-align:right; }
-.ma-situations label { display:flex; align-items:center; justify-content:center; text-align:center; cursor:pointer; gap:7px; padding:6px 0; }
-.ma-situations input { height:14px; width:14px; accent-color:var(--ink-strong); margin:0; cursor:pointer; }
-.ma-situations [data-excluded] { color:var(--muted); }
-.ma-subtotal { scroll-margin-block:110px; background:none; padding:0; border:0; color:inherit; font:inherit; cursor:pointer; display:flex; align-items:center; gap:8px; min-height:32px; font-size:inherit; }
-.ma-subtotal:last-child { flex-direction:row-reverse; }
-.ma-subtotal b { text-decoration:underline dotted var(--muted); text-underline-offset:4px; }
-.ma-subtotal small { font-size:11px; color:var(--muted); }
+.ma-review h3 {font-size:13px;font-weight:550;margin:0}
+.ma-situations h3 {padding:13px 0 7px}
+.ma-situations [data-situation] {display:grid;grid-template-columns:minmax(0,1fr) 33% minmax(0,1fr);align-items:center;gap:6px;min-height:44px}
+.ma-situations [data-situation] > :last-child {text-align:right}
+.ma-origin {text-align:center;line-height:1.35;color:var(--ink)}
+.ma-blank {color:var(--muted)}
+.ma-subtotal {display:flex;align-items:center;gap:7px;scroll-margin-block:110px;position:relative;background:none;border:none;padding:6px 0 10px;color:inherit;font:inherit;cursor:pointer;min-height:38px;flex-wrap:wrap}
+.ma-subtotal:last-child {flex-direction:row-reverse}
+.ma-subtotal:hover b,.ma-subtotal[aria-expanded=true] b {text-decoration:underline;text-underline-offset:3px}
+.ma-subtotal small,.ma-highlight small,.ma-choice small {font-size:11.5px;color:var(--muted)}
+.ma-subtotal i,.ma-subtotal::before {position:absolute;height:4px;left:0;bottom:2px;background:var(--ms-blue);border-radius:2px}
+.ma-subtotal:last-child i {left:auto;right:0;background:var(--ms-gold)}
+.ma-subtotal::before {content:"";width:100%;background:var(--ms-fill)}
+.ma-highlight {display:flex;align-items:center;gap:12px;padding:12px 0 2px;margin-top:12px;border-top:1px solid var(--ms-line);font-size:13px}
+.ma-highlight b:first-child {color:var(--ms-blue);font-size:17px}
+.ma-highlight[data-side=away] b:first-child {color:var(--ms-gold)}
+.ma-highlight b:last-child {margin-left:auto}
+.ma-highlight small,.ma-choice small {display:block;margin-top:3px}
+.ma-profile > header {flex-wrap:wrap;padding:6px 0;gap:6px}
+.ma-scope {display:flex;align-items:center;gap:10px;max-width:100%;min-width:0}
+.ma-filter {min-width:0;max-width:100%}
+.ma-filter .home-settings-segment {max-width:min(42vw,245px)}
+.ma-filter .home-settings-segment > span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ma-filter .home-settings-panel[data-pane=select] {width:min(390px,calc(100vw - 24px))}
+.ma-options {padding:6px 12px;max-height:70dvh;overflow:auto}
+.ma-choice,.ma-distribution {display:flex;align-items:center;gap:6px;justify-content:space-between}
+.ma-choice {min-height:58px;padding:6px 0;border-top:1px solid var(--ms-line)}
+.ma-choice span {margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.ma-choice[data-off] span {color:var(--muted)}
+.ma-options button,.ma-matrix-toggle,.ma-reset {font:inherit;background:none;border:0;color:var(--ms-blue);cursor:pointer;padding:7px 0;font-size:12px}
+.ma-options button {padding:9px;border-radius:8px;color:var(--ink-strong)}
+.ma-options .ma-all {display:block;text-align:left;width:100%;font-size:13px;margin:4px 0}
+.ma-choice button {background:var(--ms-fill)}
+.ma-options button:is([aria-pressed=true],:hover) {color:var(--ms-blue);background:var(--ms-fill)}
+.ma-options button:disabled {color:var(--muted);opacity:.45;cursor:default}
+.ma-distribution {margin:16px 0 6px}
+.ma-matrix-toggle:hover,.ma-reset:hover {text-decoration:underline}
+.ma-likely [data-score] {display:grid;grid-template-columns:45px 1fr 64px;align-items:center;gap:10px;min-height:43px;border-top:1px solid var(--ms-line)}
+.ma-likely b:first-child {font-size:15px}
+.ma-likely b:last-child {text-align:right}
+.ma-likely [data-score]>div {height:7px;border-radius:2px}
+.ma-likely i {display:block;height:100%;background:var(--muted);border-radius:inherit}
+.ma-likely [data-outcome=home] i {background:var(--ms-blue)}
+.ma-likely [data-outcome=away] i {background:var(--ms-gold)}
+.ms-replay {display:flex;flex-direction:column}
+.ma-likely {flex:1;display:grid;align-content:start;margin-bottom:8px;grid-auto-rows:minmax(44px,1fr)}
 .ma-attempt-list { font-size:12px; font-variant-numeric:tabular-nums; max-height:60vh; overflow:auto; }
 .ma-attempt-list > div { display:grid; grid-template-columns:auto 1fr auto; gap:10px; padding:4px 0; }
 .ma-attempt-list > div:first-child { padding-bottom:7px; border-bottom:1px solid color-mix(in srgb,var(--ink-strong) 18%,transparent); }
@@ -80,7 +115,16 @@ export const interpretationStyles = /* css */ `
   .ma-review { font-size: 12px; }
   .ma-subtotal,.ma-subtotal:last-child { flex-direction:column; justify-content:center; gap:2px; min-height:39px; align-items:flex-start; }
   .ma-subtotal:last-child { align-items:flex-end; }
-  .ma-situations label { padding:9px 0; }
+  .ma-situations [data-situation] {min-height:54px}
+  .ma-highlight {font-size:12px;gap:8px}
+  .ma-choice button {padding:8px 6px}
+  .ma-options {padding:4px}
+  .ma-subtotal,.ma-subtotal:last-child {padding-bottom:10px}
+  .ma-scope {gap:6px}
+  .ma-scope:has(.ma-reset) {width:100%;justify-content:space-between;flex-direction:row-reverse}
+  .ma-scope:has(.ma-reset) .home-settings-segment {max-width:62vw}
+  .ma-likely {grid-auto-rows:auto}
+  .ma-likely [data-score] {min-height:36px}
   .ma-review h2 { font-size: 14px; }
   .ma-review header > span, .ma-scores span, .ma-axes { font-size: 11px; }
   .ma-outcomes > div, .ma-club { gap: 5px; }
