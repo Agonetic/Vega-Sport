@@ -24,8 +24,8 @@ La source ne les envoie que pour **certaines compétitions et pour les matchs lu
 
 ## Carte des tirs
 
-`shotMapPoints` ([home-insights.js](../../../dashboard/frontend/src/services/home-insights.js#L293)) place les deux équipes sur un même terrain 105 × 68 :
-- l'équipe à domicile attaque vers la gauche : `(x, y) → (105 − x, 68 − y)` ; l'extérieur garde ses coordonnées ;
+`shotMapPoints` ([home-insights.js](../../../dashboard/frontend/src/services/home-insights.js#L654)) place les deux équipes sur un même terrain 105 × 68 :
+- dans le repère `acting_ltr`, `y = 0` est la touche droite de l'attaquant et `y = 68` sa touche gauche ; en SVG (où l'axe vertical descend), l'équipe à domicile (qui attaque vers la gauche) projette `(x, y) → (105 − x, y)` et l'équipe à l'extérieur (qui attaque vers la droite) projette `(x, y) → (x, 68 − y)` ;
 - la fin de trajectoire est le point du contre (`blockedX`, `blockedY`) pour un tir contré, sinon le point de passage de la ligne de but (`goalCrossedY`) ;
 - la hauteur du tir à la ligne de but (`goalCrossedZ`) est donnée pour les tirs non contrés ;
 - un tir sans xG est dessiné avec xG 0 ; les contre son camp ne sont pas dessinés.

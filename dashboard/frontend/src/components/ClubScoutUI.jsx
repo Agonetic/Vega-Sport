@@ -1504,6 +1504,9 @@ function TeamShotMap({ side, title, shots, goalColor, depth }) {
   const top = 2.6 * k;
   const h = top + depth * k;
   const X = (across) => across * k,
+    // In acting_ltr, y = 0 is the attacker's right touchline and y = 68 the left;
+    // facing the goal at the top of the SVG, invert y so left stays on the left.
+    shotX = (shot) => X(68 - Math.min(68, Math.max(0, shot.y))),
     Y = (out) => top + out * k;
   const radius = (shot) => (Number.isFinite(shot.xg) ? shotRadius(shot.xg) : 2);
   const kind = (shot) =>
@@ -1525,7 +1528,7 @@ function TeamShotMap({ side, title, shots, goalColor, depth }) {
     let best = null,
       bestD = Infinity;
     for (const shot of near) {
-      const d = Math.hypot(X(shot.y) - px, Y(shot.x) - py) - radius(shot);
+      const d = Math.hypot(shotX(shot) - px, Y(shot.x) - py) - radius(shot);
       if (d < bestD) [best, bestD] = [shot, d];
     }
     setActive(bestD <= 10 ? best : null);
@@ -1658,7 +1661,7 @@ function TeamShotMap({ side, title, shots, goalColor, depth }) {
             const unknown = !Number.isFinite(shot.xg);
             const common = {
               "data-mark": mark,
-              cx: X(shot.y),
+              cx: shotX(shot),
               cy: Y(shot.x),
               r: radius(shot),
               strokeDasharray: unknown ? "2 2" : undefined,
@@ -1693,7 +1696,7 @@ function TeamShotMap({ side, title, shots, goalColor, depth }) {
           })}
           {active && (
             <circle
-              cx={X(active.y)}
+              cx={shotX(active)}
               cy={Y(active.x)}
               r={radius(active) + 3}
               fill="none"
@@ -1706,8 +1709,8 @@ function TeamShotMap({ side, title, shots, goalColor, depth }) {
           <div
             className={`${s.plotTip} ${s.sideTip}`}
             data-tip
-            data-flip={X(active.y) > w / 2 || undefined}
-            style={{ left: X(active.y), top: Y(active.x) }}
+            data-flip={shotX(active) > w / 2 || undefined}
+            style={{ left: shotX(active), top: Y(active.x) }}
           >
             <strong>
               {active.player || "—"}
