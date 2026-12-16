@@ -288,18 +288,24 @@ function useTopic(enabled, available, pending) {
     return () => cancelAnimationFrame(frame);
   },[current,requested,enabled]);
   function choose(key) {
-    window.history.replaceState(null,"",`#${key}`);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("network");
+    url.searchParams.delete("passView");
+    url.hash = key;
+    window.history.replaceState(null, "", url);
     setRequested(key);
   }
   return { panel, current, options, choose, waiting: enabled && (requested === null || (!current && !!target)) };
 }
 
-export default function MatchAnalyses({ match, review }) {
+export default function MatchAnalyses({ match, review, network, passView }) {
   const f = useFootballData();
   const { td } = useI18n();
   const {teams, groups, top, networks, heat, replay, available, pending} = useMatchAnalysis(match, review);
   const {panel, current, options, choose, waiting} = useTopic(!!review,available,pending);
-  const players = useMatchSection(match, "players", !review || current === "impact");
+  const players = useMatchSection(
+    match, "players", !review || current === "impact" || current === "passes",
+  );
   const images = useMemo(() => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])), [players.data]);
   if (waiting || (!options.length && Object.values(pending).some(Boolean)))
     return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
@@ -314,7 +320,16 @@ export default function MatchAnalyses({ match, review }) {
         </div>
       )}
       {current === "chances" && replay && <MatchInterpretation match={match} teams={teams} review={review} full={replay} />}
-      {(!review || current === "passes") && <Networks match={match} networks={networks} onPlayer={openPlayer} />}
+      {(!review || current === "passes") && (
+        <Networks
+          target={network}
+          passView={passView}
+          match={match}
+          networks={networks}
+          images={images}
+          onPlayer={openPlayer}
+        />
+      )}
       {(!review || current === "impact") && (
         <div className={`${s.grid2} ${s.balanced} ma-impact`}>
           <Style groups={groups} match={review ? match : null} />

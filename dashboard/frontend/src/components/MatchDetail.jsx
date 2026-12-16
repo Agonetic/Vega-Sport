@@ -917,6 +917,8 @@ export default function MatchDetail({ match: initialMatch }) {
     : defaultView;
   const selectView = (value) => {
     const url = new URL(window.location.href);
+    url.searchParams.delete("network");
+    url.searchParams.delete("passView");
     if (value === defaultView) url.searchParams.delete("view");
     else url.searchParams.set("view", value);
     window.history.replaceState(null, "", url.pathname + url.search);
@@ -1608,6 +1610,8 @@ export default function MatchDetail({ match: initialMatch }) {
             ))}
           {view === "analyses" && (
             <MatchAnalyses
+              network={search.get("network")}
+              passView={search.get("passView")}
               key={`${match.id}:analyses`}
               match={match}
               review={review}

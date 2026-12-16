@@ -9,7 +9,9 @@ import {
   arrowFor,
   hasPair,
 } from "../services/match-pass-network.js";
-import { Card, Modal, Segments } from "./UI.jsx";
+import { Media, Modal, Segments } from "./UI.jsx";
+import { clubLabel } from "./HomeCommon.jsx";
+import NetworkReading from "./NetworkReading.jsx";
 import { Term } from "./Hint.jsx";
 import Icon from "./Icon.jsx";
 import { networkStyles } from "./match-network-styles.js";
@@ -250,12 +252,24 @@ function nearestLink(event, shown, at, fallback) {
   return nearest;
 }
 
-function Pitch({ network, graph, links, pin, pick, clear, large }) {
+function Pitch({
+  network,
+  graph,
+  links,
+  pin,
+  pick,
+  clear,
+  rotateOnMobile,
+  direction,
+}) {
   const { td } = useI18n();
-  // Rotate the geometry in the phone dialog, leaving names and labels upright.
+  // Keep the labels upright on a portrait pitch. Both teams stay horizontal in comparison mode.
   const [portrait, setPortrait] = useState(false);
   useEffect(() => {
-    if (!large) return;
+    if (!rotateOnMobile) {
+      setPortrait(false);
+      return;
+    }
     const narrow = window.matchMedia(
       "(max-width:640px) and (orientation:portrait)",
     );
@@ -263,17 +277,23 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
     apply();
     narrow.addEventListener("change", apply);
     return () => narrow.removeEventListener("change", apply);
-  }, [large]);
+  }, [rotateOnMobile]);
   const at = useMemo(() => layout(graph, portrait), [graph, portrait]);
   const [hover, setHover] = useState(null);
   const overview = linksFor(graph, links, []);
-  const focus = pin.length ? linksFor(graph, links, pin) : [];
+  const lanesFor = (pair) =>
+    directionsFor(pair, pin[0]).filter(
+      (lane) => direction === "both" || lane.outgoing === (direction === "out"),
+    );
+  const focus = pin.length
+    ? linksFor(graph, links, pin).filter((pair) => lanesFor(pair).length)
+    : [];
   const shown = pin.length ? focus : overview;
   const lit = new Set([...pin, ...focus.flatMap((p) => [p.a, p.b])]);
   const max = Math.max(1, ...overview.map((p) => p.passes));
   const maxDir = Math.max(1, ...focus.flatMap((p) => [p.ab, p.ba]));
   const directions = focus.flatMap((pair) => {
-    const lanes = directionsFor(pair, pin[0]);
+    const lanes = lanesFor(pair);
     return lanes
       .map((d) => ({
         ...d,
@@ -316,25 +336,27 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
           strokeDasharray="3 5"
         />
       </g>
-      {overview.map((p) => {
-        const a = at.get(p.a),
-          b = at.get(p.b);
-        const dim = pin.length || (hover && ![p.a, p.b, p.key].includes(hover));
-        return (
-          <line
-            key={p.key}
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            stroke="var(--pn-color)"
-            strokeLinecap="round"
-            strokeOpacity={dim ? 0.065 : 0.22 + (0.58 * p.passes) / max}
-            strokeWidth={linkWidth(p, max)}
-            pointerEvents="none"
-          />
-        );
-      })}
+      {direction === "both" &&
+        overview.map((p) => {
+          const a = at.get(p.a),
+            b = at.get(p.b);
+          const dim =
+            pin.length || (hover && ![p.a, p.b, p.key].includes(hover));
+          return (
+            <line
+              key={p.key}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke="var(--pn-color)"
+              strokeLinecap="round"
+              strokeOpacity={dim ? 0.065 : 0.22 + (0.58 * p.passes) / max}
+              strokeWidth={linkWidth(p, max)}
+              pointerEvents="none"
+            />
+          );
+        })}
       {directions.map(({ from, to, outgoing, shape: q }) => (
         <g
           key={from + ":" + to}
@@ -431,7 +453,8 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
             <circle cx={pt.x} cy={pt.y} r={pt.r} className="pn-disc" />
             <text
               x={pt.x}
-              y={pt.y + 4}
+              y={pt.y}
+              dominantBaseline="central"
               textAnchor="middle"
               className="pn-number"
             >
@@ -557,7 +580,7 @@ function Pinned({ graph, pin, clear, onPlayer }) {
     </button>
   );
   return (
-    <div className="pn-selected" aria-live="polite">
+    <div className="pn-selected pn-strip" aria-live="polite">
       {pair ? (
         <div className="pn-duo">
           {playerButton(first)}
@@ -590,31 +613,96 @@ function Pinned({ graph, pin, clear, onPlayer }) {
   );
 }
 
-function Network({ network, side, links, onPlayer }) {
+function Volume({ links, setLinks }) {
+  const { t, td } = useI18n();
+  return (
+    <Segments
+      label={td("match.linksShownAria")}
+      value={links}
+      onChange={setLinks}
+      items={[
+        ["6", td("match.linksCount", { count: 6 })],
+        ["12", td("match.linksCount", { count: 12 })],
+        ["all", t("ui.allMasculine")],
+      ]}
+    />
+  );
+}
+
+function Flow({ direction, onChange }) {
+  const { td } = useI18n();
+  return (
+    <div className="pn-flow" role="group" aria-label={td("match.passes")}>
+      {["both", "out", "in"].map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={key === direction}
+          data-direction={key}
+          onClick={() => onChange(key)}
+        >
+          {td(`match.network.${key}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Network({
+  network,
+  side,
+  club,
+  images,
+  links,
+  setLinks,
+  onPlayer,
+  solo,
+  initialPlayers,
+  passView,
+}) {
   const { td } = useI18n();
   const graph = useMemo(() => passGraph(network), [network]);
-  const [pin, setPin] = useState([]);
-  const [matrix, setMatrix] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [selection, setSelection] = useState(() => {
+    if (initialPlayers.length === 1 && graph.byId.has(initialPlayers[0]))
+      return initialPlayers;
+    if (
+      initialPlayers.length === 2 &&
+      initialPlayers[0] !== initialPlayers[1] &&
+      graph.pairs.some((pair) => hasPair(pair, initialPlayers))
+    )
+      return initialPlayers;
+    return [];
+  });
+  const [filter, setFilter] = useState(
+    passView === "in" || passView === "out" ? passView : "both",
+  );
+  const pin = selection.every((id) => graph.byId.has(id)) ? selection : [];
+  const [matrix, setMatrix] = useState(passView === "matrix");
+  const [expanded, setExpanded] = useState(passView === "expanded");
   const until = network.window?.until_seconds;
   const title = td("match.networkAria", { name: network.team?.name || "" });
-  const pick = (ids) =>
-    setPin((current) =>
+  const direction = pin.length === 1 && solo ? filter : "both";
+  function pick(ids) {
+    setFilter("both");
+    setSelection((current) =>
       current.length === ids.length && current.every((id, i) => ids[i] === id)
         ? []
         : ids,
     );
-  const clear = () => setPin([]);
+  }
+  const clear = () => pick([]);
   const open = (id) => {
     setExpanded(false);
     onPlayer(id);
   };
   const shared = { graph, pin, pick, clear };
   function team(large) {
+    const detailed = solo && !large;
     return (
       <section
         className={large ? "pn-large" : "pn-team"}
         data-side={side}
+        data-solo={detailed || undefined}
         style={{
           "--pn-color": side === "home" ? "var(--home)" : "var(--away)",
         }}
@@ -625,51 +713,76 @@ function Network({ network, side, links, onPlayer }) {
           }
         }}
       >
-        <div className="pn-tools">
-          <div>
-            <b>{network.team?.name}</b>
-            <span>
-              {until ? `0–${clock(until)}` : td("match.fullMatchLower")} ·{" "}
-              {td("match.passesCount", { count: number(graph.total) })}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="pn-toggle"
-            onClick={() => setMatrix(!matrix)}
-          >
-            {matrix ? td("match.network.pitch") : td("match.network.matrix")}
-          </button>
-          {!large && (
+        <div className="pn-surface">
+          <div className="pn-tools">
+            <div className="pn-window">
+              {!solo && !large && <b>{network.team?.name}</b>}
+              <span>
+                {until ? `0–${clock(until)}` : td("match.fullMatchLower")} ·{" "}
+                {td("match.passesCount", { count: number(graph.total) })}
+              </span>
+            </div>
+            {solo && !matrix && pin.length === 1 && (
+              <Flow direction={direction} onChange={setFilter} />
+            )}
+            {solo && !matrix && !pin.length && (
+              <Volume links={links} setLinks={setLinks} />
+            )}
             <button
               type="button"
-              className="pn-expand"
-              title={td("match.network.expand")}
-              aria-label={td("match.network.expand")}
-              onClick={() => setExpanded(true)}
+              className="pn-toggle"
+              onClick={() => setMatrix(!matrix)}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 8V3h5m4 0h5v5M3 12v5h5m4 0h5v-5" />
-              </svg>
+              {matrix ? td("match.network.pitch") : td("match.network.matrix")}
             </button>
+            {!large && (
+              <button
+                type="button"
+                className="pn-expand"
+                title={td("match.network.expand")}
+                aria-label={td("match.network.expand")}
+                onClick={() => setExpanded(true)}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 8V3h5m4 0h5v5M3 12v5h5m4 0h5v-5" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {matrix ? (
+            <Matrix {...shared} />
+          ) : graph.placed.length ? (
+            <Pitch
+              {...shared}
+              direction={direction}
+              network={network}
+              links={links}
+              rotateOnMobile={solo || large}
+            />
+          ) : (
+            <p>{td("match.networkUnavailable")}</p>
           )}
         </div>
-        {matrix ? (
-          <Matrix {...shared} />
+        {detailed ? (
+          <NetworkReading
+            {...shared}
+            club={club}
+            images={images}
+            onPlayer={open}
+          />
         ) : (
-          <Pitch {...shared} network={network} links={links} large={large} />
+          pin.length > 0 && <Pinned {...shared} onPlayer={open} />
         )}
-        {pin.length > 0 && <Pinned {...shared} onPlayer={open} />}
       </section>
     );
   }
@@ -689,52 +802,110 @@ function Network({ network, side, links, onPlayer }) {
   );
 }
 
-export default function Networks({ match, networks, onPlayer }) {
-  const { t, td } = useI18n();
+export default function Networks({
+  match,
+  networks,
+  images,
+  onPlayer,
+  target,
+  passView,
+}) {
+  const { td } = useI18n();
   const [links, setLinks] = useState("12");
-  if (!networks?.length) return null;
-  const sideOf = (n) => (n.team?.id === match.home.id ? "home" : "away");
+  const [choice, setChoice] = useState(null);
+  const sides = ["home", "away"].flatMap((side) => {
+    const network = networks?.find((n) => n.team?.id === match[side].id);
+    return network ? [{ side, network, club: match[side] }] : [];
+  });
+  if (!sides.length) return null;
+  // An entry link can name a side or the exact player(s) in the preview.
+  // Wait for the networks before resolving the team, then respect manual switches.
+  const players =
+    !choice && target && !["home", "away", "both"].includes(target)
+      ? target.split(",")
+      : [];
+  const selected = choice ?? target;
+  const compare = selected === "both" && sides.length === 2;
+  const current =
+    sides.find(
+      ({ side, network }) =>
+        side === selected ||
+        (players.length > 0 &&
+          players.length <= 2 &&
+          players.every((id) =>
+            network.nodes?.some((n) => n.player?.id === id),
+          )),
+    ) || sides[0];
+  const visible = compare ? sides : [current];
   return (
-    <div className="pn-block">
-      <Card
-        title={
-          <Term label="Réseaux de passes" hint={td("match.passNetworksHint")}>
-            {td("match.passNetworksTitle")}
-          </Term>
-        }
-        action={
-          <Segments
-            label={td("match.linksShownAria")}
-            value={links}
-            onChange={setLinks}
-            items={[
-              ["6", td("match.linksCount", { count: 6 })],
-              ["12", td("match.linksCount", { count: 12 })],
-              ["all", t("ui.allMasculine")],
-            ]}
-          />
-        }
-      >
-        <style href="vega-match-pass-network" precedence="match-summary">
-          {networkStyles}
-        </style>
-        <div className={`${s.grid2} pn-grid`}>
-          {[...networks]
-            .sort(
-              (a, b) =>
-                Number(sideOf(b) === "home") - Number(sideOf(a) === "home"),
-            )
-            .map((n) => (
-              <Network
-                key={n.team?.id}
-                network={n}
-                side={sideOf(n)}
-                links={links}
-                onPlayer={onPlayer}
+    <section className="pn-block" aria-label={td("match.passNetworksTitle")}>
+      <style href="vega-match-pass-network" precedence="match-summary">
+        {networkStyles}
+      </style>
+      <div className="pn-header">
+        <div
+          className="pn-sides"
+          role="group"
+          aria-label={td("match.bothTeams")}
+        >
+          {sides.map(({ side, club }) => (
+            <button
+              type="button"
+              key={side}
+              data-team={side}
+              aria-pressed={!compare && current.side === side}
+              onClick={() => setChoice(side)}
+            >
+              <Media
+                url={club.imageUrl}
+                name={club.name}
+                kind="club"
+                size={18}
               />
-            ))}
+              <span>{clubLabel(club.name)}</span>
+            </button>
+          ))}
+          {sides.length > 1 && (
+            <button
+              type="button"
+              data-team="both"
+              aria-pressed={compare}
+              onClick={() => setChoice("both")}
+            >
+              {td("match.network.compare")}
+            </button>
+          )}
         </div>
-      </Card>
-    </div>
+        {compare ? (
+          <Volume links={links} setLinks={setLinks} />
+        ) : (
+          <span className="pn-scope">
+            <Term
+              label={td("match.passNetworksTitle")}
+              hint={td("match.passNetworksHint")}
+            >
+              {current.network.window?.until_seconds
+                ? td("match.networkUntilSub")
+                : td("match.passNetworksTitle")}
+            </Term>
+          </span>
+        )}
+      </div>
+      <div className={compare ? `${s.grid2} pn-grid` : "pn-single"}>
+        {visible.map((entry) => (
+          <Network
+            key={`${match.id}-${entry.club.id}`}
+            {...entry}
+            links={links}
+            setLinks={setLinks}
+            solo={!compare}
+            initialPlayers={players}
+            passView={choice || compare ? null : passView}
+            images={images}
+            onPlayer={onPlayer}
+          />
+        ))}
+      </div>
+    </section>
   );
 }

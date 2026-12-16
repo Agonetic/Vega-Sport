@@ -37,11 +37,14 @@ function Grid({ values, cols }) {
   );
 }
 
-function Passing({ match, networks, td }) {
-  const [best] = networks
+function featuredNetwork(networks) {
+  return networks
     .map((n) => ({ team: n.team, ...passGraph(n) }))
     .filter((g) => g.pairs.length)
-    .sort((a, b) => b.pairs[0].passes - a.pairs[0].passes);
+    .sort((a, b) => b.pairs[0].passes - a.pairs[0].passes)[0];
+}
+
+function Passing({ match, best, td }) {
   if (!best) return null;
   const {
     byId,
@@ -95,8 +98,8 @@ function Passing({ match, networks, td }) {
   );
 }
 
-function Preview({ topic, data, match, td }) {
-  const { replay, networks, top, activity } = data;
+function Preview({ topic, data, match, best, td }) {
+  const { replay, top, activity } = data;
   if (topic === "chances")
     return (
       <>
@@ -109,8 +112,7 @@ function Preview({ topic, data, match, td }) {
         <Grid values={replay.matrix.flat()} cols={6} />
       </>
     );
-  if (topic === "passes")
-    return <Passing match={match} networks={networks} td={td} />;
+  if (topic === "passes") return <Passing match={match} best={best} td={td} />;
   if (topic === "impact") {
     if (!top.length) return <span>{td("match.styleTitle")}</span>;
     const leaders = top.slice(0, 5);
@@ -175,12 +177,16 @@ export default function MatchPaths({ match, review, search }) {
   if (!keys.length) return null;
   const query = new URLSearchParams(search);
   query.set("view", "analyses");
+  const best = data.available.passes && featuredNetwork(data.networks);
+  const passQuery = new URLSearchParams(query);
+  if (best)
+    passQuery.set("network", [best.pairs[0].a, best.pairs[0].b].join(","));
   return (
     <nav className="ms-paths" aria-label={td("match.tab.analysis")}>
       {keys.map((key) => (
         <a
           key={key}
-          href={`?${query}#${key}`}
+          href={`?${key === "passes" ? passQuery : query}#${key}`}
           data-analysis-link={key}
           onClick={(event) => {
             if (
@@ -200,7 +206,7 @@ export default function MatchPaths({ match, review, search }) {
             {td(topics[key])}
             <Icon name="arrow" />
           </strong>
-          <Preview topic={key} data={data} match={match} td={td} />
+          <Preview best={best} topic={key} data={data} match={match} td={td} />
         </a>
       ))}
     </nav>
