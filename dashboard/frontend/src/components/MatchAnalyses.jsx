@@ -356,6 +356,7 @@ export default function MatchAnalyses({
     !!review,
     {
       ...available,
+      chances: available.chances || !!lens?.finishes.length,
       pressing: !!data?.defence?.length || available.pressing,
       sequences: !!data || available.sequences,
       momentum: !!lens,
@@ -389,7 +390,9 @@ export default function MatchAnalyses({
   );
   const layers =
     {
-      chances: lens ? ["possessions", "raw", "shots"] : ["raw", "shots"],
+      chances: !replay
+        ? ["shots"]
+        : lens ? ["possessions", "raw", "shots"] : ["raw", "shots"],
       passes: lens ? ["allPass", "progress"] : [],
       zones: lens?.surface ? [partial ? "events" : "activity", "danger"] : [],
       impact: lens && !partial ? ["individual", "contributions"] : [],
