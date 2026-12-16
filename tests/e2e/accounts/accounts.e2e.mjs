@@ -650,15 +650,40 @@ try {
       record("C1c", "/compte#securite opened directly keeps its hash and lands on the section", { hash: "#securite", top: "56 … 136" }, direct, direct.hash === "#securite" && direct.top >= 56 && direct.top <= 136);
 
       // C2: the password row only for a credential account.
-      await open(L.page, "/compte");
+      await open(L.page, "/compte#securite");
       await L.page.locator(".account").waitFor({ timeout: 30000 });
-      const shown = await until(async () => (await L.page.getByRole("button", { name: "Changer le mot de passe" }).count()) === 1, { timeout: 15000 });
-      record("C2a", "an account with a password is offered « Changer le mot de passe »", 1, await L.page.getByRole("button", { name: "Changer le mot de passe" }).count(), Boolean(shown));
+      const shown = await until(async () => (await L.page.getByRole("button", { name: "Recevoir un lien par e-mail" }).count()) === 1, { timeout: 15000 });
+      record("C2a", "an account with a password is offered « Recevoir un lien par e-mail »", 1, await L.page.getByRole("button", { name: "Recevoir un lien par e-mail" }).count(), Boolean(shown));
+      // A settings click can only request a link. No credentials in the dashboard,
+      // no false success on failure and no immediate duplicate send.
+      let requests = 0;
+      let payload;
+      await L.page.route("**/api/auth/request-password-reset", async (route) => {
+        requests += 1;
+        payload = route.request().postDataJSON();
+        return route.fulfill({
+          status: requests === 1 ? 503 : 200,
+          json: requests === 1 ? { code: "INTERNAL_SERVER_ERROR" } : { status: true },
+        });
+      });
+      const resetLink = L.page.getByRole("button", { name: "Recevoir un lien par e-mail" });
+      await resetLink.click();
+      await L.page.locator("#securite [role=alert]").first().waitFor();
+      await resetLink.click();
+      await L.page.locator("#securite [role=status]").first().waitFor();
+      const fields = await L.page.locator('#securite input[type="password"]').count();
+      const limited = await resetLink.isDisabled();
+      const linkOnly = Object.keys(payload).sort().join(",") === "email,redirectTo" &&
+        payload.email === await L.page.locator(".lettre-address").getAttribute("title") &&
+        payload.redirectTo === SITE + "/api/recuperation";
+      record("C2-link", "send a link to the signed-in address, retry once after failure", true,
+        { requests, fields, limited, linkOnly }, requests === 2 && fields === 0 && limited && linkOnly);
+      await L.page.unroute("**/api/auth/request-password-reset");
       await L.page.route("**/api/auth/list-accounts**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }));
-      await open(L.page, "/compte");
+      await L.page.reload({ waitUntil: "domcontentloaded" });
       await L.page.locator(".account").waitFor({ timeout: 30000 });
       await L.page.waitForTimeout(4000);
-      const hidden = await L.page.getByRole("button", { name: "Changer le mot de passe" }).count();
+      const hidden = await L.page.getByRole("button", { name: "Recevoir un lien par e-mail" }).count();
       record("C2b", "list-accounts failing: no password row", 0, hidden, hidden === 0);
       await L.page.unroute("**/api/auth/list-accounts**");
 

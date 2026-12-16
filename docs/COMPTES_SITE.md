@@ -134,7 +134,7 @@ wordmark) beside the form. `/compte` shows who is signed in, what the account ke
 
 ## 8. Forgotten password and address confirmation (`tests/account-code.test.mjs`, E2E phase `verify`)
 
-Both go through a six-digit code sent by e-mail (Neon Auth's Email OTP; a link would need a sender of our own),
+Both use a six-digit code sent by Neon Auth's Email OTP plugin,
 as steps of `/connexion`: « Confirmer l'adresse », « Mot de passe oublié », « Nouveau mot de passe ». Neon's
 settings these steps are written for: verification required, by code, a code sent at sign-up, none at sign-in
 (the site asks for it), auto sign-in after verification. The site also works with verification off, as before.
@@ -154,6 +154,16 @@ settings these steps are written for: verification required, by code, a code sen
 | R11 | A step loses the address, or keeps a password longer than needed. | « Retour » gives « Connexion » with the address kept. The password survives only from sign-up or sign-in to the confirmation that follows (R6); codes and passwords are cleared on every other change of step and after success. |
 | R12 | Reloading a step leaves a half state. | Steps live in memory: a reload shows « Connexion ». Only `?mode=creer` and `?mode=oubli` open another step. |
 | R13 | A step has no title, no focus, or says nothing to a screen reader. | Each step has its `h1` and focuses its first empty field; errors are `role="alert"`, « Code envoyé » is `role="status"`. Google's button and « ou » show only on « Connexion » and « Créer un compte ». |
+
+### Password changes from Security
+
+The settings flow uses a [Neon Auth reset link](https://neon.com/docs/auth/guides/password-reset).
+Neon sends the e-mail and returns the browser to `/api/recuperation`. That handler redirects to
+`/connexion?mode=reinitialisation` and passes the token in the URL fragment. The recovery component removes
+the fragment immediately and keeps the token in memory. It accepts a new password with or without a signed-in
+session and calls `resetPassword` once per submission. Missing, invalid and used links lead back to Security
+or to the signed-out recovery flow. The managed setting **Revoke sessions on password reset** controls session
+revocation. A successful reset prompts the user to sign in again.
 
 ## 9. The return from Google (`tests/account-return.test.mjs`, E2E phase `on`)
 
@@ -189,7 +199,8 @@ header entry opens a menu: who is signed in, « Mon compte » (`/compte`), « Pa
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
 | C1 | « Paramètres » opens the page at the top, or the anchor is lost on the way. | `/compte#parametres` lands on the settings once the session is read (their top under the header, within 80 px of it), and the address keeps `#parametres`: the season sync (`FootballContext.updateQuery`) rewrites the query, never the hash. « Mon compte » opens `/compte` at the top. Already on `/compte`, both still move the page (Next changes the address without a `hashchange`: the menu tells the page). |
-| C2 | A Google-only account is offered « Changer le mot de passe » and fails, or the row flashes. | `hasPassword(answer)` of Better Auth's `listAccounts()`: `true` when its `data` holds an account of provider `credential`, `false` when it holds none, `null` when the answer is an error, not a list, or missing. The row shows only on `true`: hidden while unknown, when `/api/auth/list-accounts` fails or throws. |
+| C2 | A Google-only account is offered a password reset. | Only show the e-mail action if Better Auth's `listAccounts()` returns a `credential` provider. Hide the action while loading and after a lookup failure. |
+| C2-link | Account settings collect passwords, confirm an unsuccessful send or resend immediately. | « Recevoir un lien par e-mail » calls Managed Better Auth's `requestPasswordReset` with the signed-in address. Allow an immediate retry after failure. After success, show the destination and pause resends for 30 seconds. |
 | C3 | The page talks about the sync when it works, or says nothing when it does not. | `syncNote(sync, syncOn)`: `null` for `idle`, `syncing`, `synced` and any unknown state; « Synchronisation en échec » (detail: the reason, then « Nouvel essai au prochain changement. »), « Synchronisation arrêtée » (detail: the reason) or « Synchronisation indisponible » otherwise, and always « indisponible » when the switch has no sync (W2). The block `.account-syncblock` is always there with `data-state`, empty when all is well. |
 | C4 | A long selection floods the page, or one kind hides the others. | `favouriteGroups(favourites, opened)`: one group per kind in the order Clubs, Joueurs, Nations, each in the lists' order, at most 6 (`FAVOURITES_PER_KIND`) until that kind is opened; `more` counts the rest, « Afficher l’autre » for one, « Afficher les N autres » beyond (`moreLabel`). A kind without favourites has no group; a match is never listed; an entry without an id or of an unknown kind is ignored. |
 | C5 | No favourite at all leaves a blank or a broken section. | « Aucun favori. » followed by three links: Clubs, Joueurs, Nations (the pages where a favourite is added). The competitions follow as usual, as far below it as one group is below another (40 px). |

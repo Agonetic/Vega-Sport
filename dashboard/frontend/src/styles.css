@@ -125,8 +125,8 @@ button:disabled {
 /* Size both axes so Safari cannot use the SVG's intrinsic width for the flex link. */
 .brand-mark {
   display: block;
-  width: 25px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
 }
 /* The menus keep their room. The actions take what is left, set against the right edge,
    and of them only the search gives way: its field narrows, then, where a field no longer
@@ -1601,12 +1601,10 @@ th[aria-sort="descending"] .sort-indicator {
 }
 .site-footer-logo {
   display: block;
-  width: calc(38px * 2138 / 1137);
-  height: 38px;
-  max-width: 100%;
-  aspect-ratio: 2138 / 1137;
+  width: 166px;
+  aspect-ratio: 1075 / 234;
 }
-.site-footer-tagline {
+.site-footer-product {
   color: var(--muted);
   font-size: var(--text-md);
   line-height: 1.4;

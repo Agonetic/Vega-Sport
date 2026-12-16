@@ -287,7 +287,8 @@ export default function SeasonShots({
           pos,
           outcome: shotOutcome(shot),
           point: pos && {
-            cx: pos.y * PITCH_WIDTH,
+            // In acting_ltr, y runs from right (0) to left (1); facing the goal at top, invert x.
+            cx: (1 - pos.y) * PITCH_WIDTH,
             cy: (1 - pos.x) * PITCH_LENGTH,
             r: isNumber(shot.xg)
               ? 0.68 + 0.92 * Math.sqrt(Math.max(0, Math.min(1, shot.xg)))

@@ -1,6 +1,6 @@
 # PannaData : données ingérées et modèles dérivés recalculables
 
-Ce document décrit ce que Vega ingère depuis le dépôt GitHub `peteowen1/pannadata` (fenêtre **2021/2022 → aujourd’hui**) et inventorie les **modèles dérivés du bloc E** délibérément exclus de RDS, avec leurs entrées exactes et la manière de les recalculer ultérieurement dans `Vega-Prediction` ou `Vega-Sport`.
+Ce document décrit ce que Vega ingère depuis le dépôt GitHub `peteowen1/pannadata` (fenêtre **2021/2022 → aujourd’hui**) et inventorie les **modèles dérivés du bloc E** délibérément exclus de RDS, avec leurs entrées exactes et la manière de les recalculer ultérieurement dans `Agonetic-Research` ou `Vega-Sport`.
 
 ## 1. Ce que Vega ingère (blocs A, B, C, D)
 
@@ -21,7 +21,7 @@ Les fichiers Parquet sont lus en éphémère par la tâche ECS Fargate (`vega-v2
 
 Le dépôt `peteowen1/pannadata` publie aussi les sorties des **modèles statistiques R** de l’écosystème Panna (`panna` / blog `inthegame.blog`). **Aucune de ces tables n’apporte d’observation terrain absente des blocs A + B + C + D** : toutes sont des sorties calculées à partir des événements, tirs, compositions, résultats et statistiques déjà ingérés dans `core.*`.
 
-Elles sont exclues de RDS pour éviter de stocker ~15–25 Go de sorties de modèles tiers alors que Vega maintient ses propres modèles (xG Vega, Elo/niveaux, Indice Vega, pronostics). Voici le détail exact de chaque famille du bloc E afin de pouvoir les reproduire ou les améliorer dans `Vega-Prediction` / `Vega-Sport`.
+Elles sont exclues de RDS pour éviter de stocker ~15–25 Go de sorties de modèles tiers alors que Vega maintient ses propres modèles (xG Vega, Elo/niveaux, Indice Vega, pronostics). Voici le détail exact de chaque famille du bloc E afin de pouvoir les reproduire ou les améliorer dans `Agonetic-Research` / `Vega-Sport`.
 
 ### E1. Valorisation des actions et feuilles de match modélisées (EPV, WPA, Net Goals)
 
@@ -57,7 +57,7 @@ Elles sont exclues de RDS pour éviter de stocker ~15–25 Go de sorties de mod�
 
 ## 3. Ce qui est déjà prêt dans RDS pour démarrer un recalcul
 
-Une fois le backfill A + B + C + D terminé, toute étude ou nouveau modèle dans `Vega-Prediction` peut lire directement :
+Une fois le backfill A + B + C + D terminé, toute étude ou nouveau modèle dans `Agonetic-Research` peut lire directement :
 
 - **Séquences d’actions spatialisées (EPV, VAEP, xT, chaînes)** : `core.match_actions` joint à `core.matches` (`season_id`, `competition_season_id`, `match_date`).
 - **Tirs & qualité de frappe (xG, xGOT, GSAA)** : `core.shots` + `core.opta_shot_aggregates`.

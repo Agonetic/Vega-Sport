@@ -389,7 +389,7 @@ export default function AccountOnboardingDialog() {
                 </button>
               </div>
               <div className="onb-hero-brand">
-                <img src="/branding/vega/symbol-dark.svg" alt="" width="17" height="19" aria-hidden="true" />
+                <img src="/branding/agonetic/symbol-dark.svg" alt="" width="32" height="32" aria-hidden="true" />
                 <span>Vega Sport</span>
               </div>
             </div>

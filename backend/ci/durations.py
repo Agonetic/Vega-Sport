@@ -5,7 +5,7 @@ others: its own database cloned from the class's template, its own repository), 
 its time in a CI log (`unittest -v`: each result line's timestamp minus the previous one's, so a class's setUpClass
 counts in its first test).
 
-  gh api repos/VegaInteligence/Vega-Sport/actions/jobs/<job id>/logs > deploy.log   # one log per Suites (...) job
+  gh api repos/Agonetic/Vega-Sport/actions/jobs/<job id>/logs > deploy.log   # one log per Suites (...) job
   python backend/ci/durations.py deploy-*.log python-*.log > backend/ci/durations.json
 
 Refresh it when the parts drift apart (a part's step lasting far more than another's); a unit the file does not know

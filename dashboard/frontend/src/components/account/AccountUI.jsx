@@ -1,16 +1,12 @@
 "use client";
-// /compte design primitives shared by the five tabs: the editorial section head (Garamond title + Inter lede),
-// the icon tile that leads a list row, and the two assistant marks drawn for the AI tab.
-
-/** A section's title (Garamond) and one-line lede, an optional action on the right. */
-export function SectionHead({ id, title, lede, action, tone }) {
+// Shared account settings headings, row icons and assistant marks.
+export function SectionHead({ id, title, action }) {
   return (
-    <div className={`account-section-head${tone ? ` is-${tone}` : ""}`}>
+    <div className="account-section-head">
       <div className="account-section-heading">
         <h2 id={id} className="account-section-title">
           {title}
         </h2>
-        {lede && <p className="account-section-lede">{lede}</p>}
       </div>
       {action && <div className="account-section-action">{action}</div>}
     </div>

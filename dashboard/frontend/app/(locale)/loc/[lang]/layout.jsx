@@ -15,7 +15,7 @@ import { loadServerCoreMessages } from "../../../../src/i18n/server-messages.js"
 import { I18nProvider } from "../../../../src/i18n/I18nProvider.jsx";
 import {
   BRAND_NAME,
-  BRAND_PRODUCT_NAME,
+  ORGANIZATION_NAME,
   BRAND_SHARE_IMAGE,
   BRAND_TITLE_TEMPLATE,
   SITE_URL,
@@ -37,11 +37,9 @@ import Consent from "../../../../src/components/Consent.jsx";
 import ThemeRecovery from "../../../../src/components/ThemeRecovery.jsx";
 import "../../../../src/consent.css";
 
-// Raised with every new drawing of the icon, so no browser keeps the old one.
-const faviconVersion = 5;
 // The colour the browser gives its own bars: the page's background in each theme (--bg, theme.css).
-const themeColors = { dark: "#0E0F12", light: "#F6F8FB" };
-const themeScript = `var t="dark",s=null,q=null;try{s=localStorage.getItem("statarena.theme")}catch{}try{q=window.matchMedia("(prefers-color-scheme: light)")}catch{}if(s==="light"||s==="dark")t=s;else if(q&&q.matches)t="light";try{document.documentElement.dataset.theme=t}catch{}try{window.__vegaSetFavicon=function(theme){var link=document.getElementById("vega-icon");if(!link){link=document.createElement("link");link.id="vega-icon";link.rel="icon";link.type="image/svg+xml";link.setAttribute("sizes","any");document.head.appendChild(link)}link.href="/branding/vega/icon-"+(theme==="light"?"light":"dark")+".svg?v=${faviconVersion}"};window.__vegaSetFavicon(t)}catch{}try{window.__vegaSetThemeColor=function(theme){var meta=document.getElementById("vega-theme-color")||document.createElement("meta");meta.id="vega-theme-color";meta.name="theme-color";meta.content=theme==="light"?"${themeColors.light}":"${themeColors.dark}";if(!meta.parentNode)document.head.appendChild(meta)};window.__vegaSetThemeColor(t)}catch{}try{q.addEventListener("change",function(){var c=null;try{c=localStorage.getItem("statarena.theme")}catch{}if(c!=="light"&&c!=="dark"&&c!=="system")c=window.__vegaThemeChoice;if(c==="light"||c==="dark")return;var n=q.matches?"light":"dark",r=document.documentElement;if(r.dataset.theme===n)return;r.dataset.theme=n;window.__vegaSetFavicon(n);window.__vegaSetThemeColor(n);window.dispatchEvent(new CustomEvent("vega:theme",{detail:n}))})}catch{}`;
+const themeColors = { dark: "#0E0F12", light: "#F2F1ED" };
+const themeScript = `var t="dark",s=null,q=null;try{s=localStorage.getItem("statarena.theme")}catch{}try{q=window.matchMedia("(prefers-color-scheme: light)")}catch{}if(s==="light"||s==="dark")t=s;else if(q&&q.matches)t="light";try{document.documentElement.dataset.theme=t}catch{}try{window.__vegaSetThemeColor=function(theme){var meta=document.getElementById("vega-theme-color")||document.createElement("meta");meta.id="vega-theme-color";meta.name="theme-color";meta.content=theme==="light"?"${themeColors.light}":"${themeColors.dark}";if(!meta.parentNode)document.head.appendChild(meta)};window.__vegaSetThemeColor(t)}catch{}try{q.addEventListener("change",function(){var c=null;try{c=localStorage.getItem("statarena.theme")}catch{}if(c!=="light"&&c!=="dark"&&c!=="system")c=window.__vegaThemeChoice;if(c==="light"||c==="dark")return;var n=q.matches?"light":"dark",r=document.documentElement;if(r.dataset.theme===n)return;r.dataset.theme=n;window.__vegaSetThemeColor(n);window.dispatchEvent(new CustomEvent("vega:theme",{detail:n}))})}catch{}`;
 
 export const dynamicParams = true;
 
@@ -63,7 +61,8 @@ export async function generateMetadata({ params }) {
     description,
     manifest: "/manifest.webmanifest",
     icons: {
-      apple: [{ url: "/api/vega-image?kind=icon&size=180", sizes: "180x180" }],
+      icon: [{ url: "/branding/agonetic/favicon.svg", type: "image/svg+xml", sizes: "any" }],
+      apple: [{ url: "/apple-touch-icon.png?v=6", sizes: "180x180" }],
     },
     openGraph: {
       type: "website",
@@ -76,7 +75,7 @@ export async function generateMetadata({ params }) {
           url: BRAND_SHARE_IMAGE,
           width: 1200,
           height: 630,
-          alt: BRAND_PRODUCT_NAME,
+          alt: ORGANIZATION_NAME,
         },
       ],
     },
@@ -142,12 +141,6 @@ export default async function LocaleRootLayout({ params, children }) {
           dangerouslySetInnerHTML={{ __html: routeSkeletonScript }}
         />
         <noscript>
-          <link
-            rel="icon"
-            href={`/branding/vega/favicon.svg?v=${faviconVersion}`}
-            type="image/svg+xml"
-            sizes="any"
-          />
           <meta name="theme-color" content={themeColors.dark} />
         </noscript>
         <script

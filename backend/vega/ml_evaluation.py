@@ -74,7 +74,7 @@ class CalendarBlocks:
         return math.sqrt(k / (k - 1) * sum((s - m * mean) ** 2 for s, m in self.blocks.values())) / n
 
     def interval(self):
-        """Vega-Prediction v5 paired_both_blocks_v5 / v4 paired_cluster_bootstrap_v4."""
+        """Agonetic-Research v5 paired_both_blocks_v5 / v4 paired_cluster_bootstrap_v4."""
         import numpy as np
 
         k = len(self.blocks)

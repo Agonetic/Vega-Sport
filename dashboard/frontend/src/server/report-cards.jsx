@@ -9,7 +9,7 @@ import { SITE_HOST } from "../brand-config.js";
 import { badgeOverflow, placeBadges } from "../services/curve-badges.js";
 import { REPORT_TITLES } from "../services/reports.js";
 import { matchGradeForDisplay } from "../services/grades.js";
-import { BRAND_IVORY, WORDMARK } from "../brand-mark.js";
+import { CARD_COLORS, WORDMARK } from "../brand-mark.js";
 import {
   cardCopy,
   cardDate,
@@ -24,10 +24,8 @@ import {
 import { localizeCountry } from "../i18n/countries.js";
 
 export const WIDTH = 1080, HEIGHT = 1350;
-const BG = "#06080C", PANEL = "#0F141C", LINE = "#1F2835", INK = "#F4F7FB", MUTED = "#8C97A8", SOFT = "#C9D3E0";
-const ACCENT = "#3C96E7", WARM = "#F08A4B", WIN = "#3FB97A", DRAW = "#8C97A8", LOSS = "#E5555A";
-// The wordmark « Vega* » at the top of every card, in the logo's ivory (src/brand-mark.js).
-const MARK_HEIGHT = 58;
+const { BG, PANEL, LINE, INK, MUTED, SOFT, ACCENT, WARM, WIN, DRAW, LOSS } = CARD_COLORS;
+const MARK_HEIGHT = 44;
 
 export const TITLES = REPORT_TITLES;
 
@@ -80,10 +78,12 @@ function Frame({ report, n, children, subtitle, lang = "fr" }) {
     <div style={{ display: "flex", flexDirection: "column", width: WIDTH, height: HEIGHT, background: BG, color: INK, fontFamily: "Inter", padding: "60px 72px 48px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
-          <svg width={Math.round((MARK_HEIGHT * WORDMARK.width) / WORDMARK.height)} height={MARK_HEIGHT} viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`}>
-            <path d={WORDMARK.letters} fill={BRAND_IVORY} />
-            <path d={WORDMARK.sign} fill={BRAND_IVORY} />
-          </svg>
+          <img
+            alt="Agonetic"
+            src={WORDMARK.src}
+            width={Math.round((MARK_HEIGHT * WORDMARK.width) / WORDMARK.height)}
+            height={MARK_HEIGHT}
+          />
         </div>
         <div style={{ display: "flex", fontSize: 26, color: MUTED }}>{report.title}</div>
       </div>
@@ -264,7 +264,7 @@ function playerCard(r, n, images, lang = "fr") {
         </div>
         <div style={{ display: "flex", position: "relative", width: w, height: h, marginTop: 30, background: PANEL, borderRadius: 24 }}>
           <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
-            <path d={`${path} L ${x(last).toFixed(1)} ${h - 20} L ${x(t0).toFixed(1)} ${h - 20} Z`} fill="rgba(60,150,231,0.18)" />
+            <path d={`${path} L ${x(last).toFixed(1)} ${h - 20} L ${x(t0).toFixed(1)} ${h - 20} Z`} fill="rgba(81,70,171,0.14)" />
             <path d={path} stroke={ACCENT} strokeWidth="6" fill="none" />
             {t1 > last ? <path d={`M ${x(last).toFixed(1)} ${y(history.at(-1).valueEur).toFixed(1)} L ${x(t1).toFixed(1)} ${y(history.at(-1).valueEur).toFixed(1)}`} stroke={ACCENT} strokeWidth="6" strokeDasharray="4 14" fill="none" /> : null}
             {spots.map((spot, i) => <path key={`s${i}`} d={`M ${spot.x.toFixed(1)} ${spot.footY.toFixed(1)} L ${spot.x.toFixed(1)} ${(spot.y + radius).toFixed(1)}`} stroke={ACCENT} strokeWidth="2" fill="none" />)}
@@ -530,7 +530,7 @@ function matchCard(r, n, images, lang = "fr") {
         <div style={{ display: "flex", background: PANEL, borderRadius: 20 }}>
           <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
             <path d={band(() => 0, (p) => p.home)} fill={ACCENT} />
-            <path d={band((p) => p.home, (p) => p.home + p.draw)} fill="#2A3342" />
+            <path d={band((p) => p.home, (p) => p.home + p.draw)} fill={LINE} />
             <path d={band((p) => p.home + p.draw, () => 1)} fill={WARM} />
             {r.events.filter((e) => e.kind === "goal").map((e, i) => (
               <path key={i} d={`M ${x(Math.min(e.minute, last)).toFixed(1)} 0 L ${x(Math.min(e.minute, last)).toFixed(1)} ${h}`} stroke={INK} strokeWidth="3" strokeDasharray="10 8" />

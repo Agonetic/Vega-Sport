@@ -30,7 +30,12 @@ const STATUS_TONE = Object.freeze({
   free: "account-pill-muted",
 });
 
-const PLAN_ICON = Object.freeze({ free: ShieldCheck, plus: Gem, pro: Sparkles, founder: Crown });
+const PLAN_ICON = Object.freeze({
+  free: ShieldCheck,
+  plus: Gem,
+  pro: Sparkles,
+  founder: Crown,
+});
 
 export default function AccountBillingTab({ page }) {
   const { t, formatDate, formatNumber } = useI18n();
@@ -47,7 +52,11 @@ export default function AccountBillingTab({ page }) {
       : "";
 
   return (
-    <section id="abonnement" className="account-stack" aria-labelledby="account-sec-billing">
+    <section
+      id="abonnement"
+      className="account-stack"
+      aria-labelledby="account-sec-billing"
+    >
       {billing.bannerKind && (
         <div className={`account-banner is-${bannerTone}`} role="status">
           <span className="account-banner-icon" aria-hidden="true">
@@ -58,10 +67,15 @@ export default function AccountBillingTab({ page }) {
             )}
           </span>
           <div className="account-banner-body">
-            <h3 className="account-banner-title">{t(`account.billing.banner.${billing.bannerKind}.title`)}</h3>
+            <h3 className="account-banner-title">
+              {t(`account.billing.banner.${billing.bannerKind}.title`)}
+            </h3>
             <p className="account-banner-copy">
               {endDate
-                ? t(`account.billing.banner.${billing.bannerKind}.copyWithDate`, { date: endDate })
+                ? t(
+                    `account.billing.banner.${billing.bannerKind}.copyWithDate`,
+                    { date: endDate },
+                  )
                 : t(`account.billing.banner.${billing.bannerKind}.copy`)}
             </p>
           </div>
@@ -76,7 +90,10 @@ export default function AccountBillingTab({ page }) {
       <div className="account-grid-2">
         {/* CURRENT SUBSCRIPTION */}
         <div className="account-col">
-          <SectionHead id="account-sec-billing" title={t("account.billing.currentSection")} />
+          <SectionHead
+            id="account-sec-billing"
+            title={t("account.billing.currentSection")}
+          />
           <div
             className="account-card account-plan-card"
             data-plan={billing.planKey}
@@ -86,35 +103,57 @@ export default function AccountBillingTab({ page }) {
               <span className="account-plan-badge" aria-hidden="true">
                 <PlanIcon size={18} strokeWidth={1.7} />
               </span>
-              <span className={`account-pill ${statusTone}`}>{t(`account.billing.status.${billing.status}`)}</span>
+              {billing.status !== "free" && (
+                <span className={`account-pill ${statusTone}`}>
+                  {t(`account.billing.status.${billing.status}`)}
+                </span>
+              )}
             </div>
 
             <div className="account-plan-body">
               <h3 className="account-plan-name">{page.plan}</h3>
-              <p className="account-copy">{t(`account.billing.planDesc.${billing.planKey}`)}</p>
+              <p className="account-copy">
+                {t(`account.billing.planDesc.${billing.planKey}`)}
+              </p>
             </div>
 
-            {(billing.trialDaysLeft !== null || renewal || billing.isGranted) && (
+            {(billing.trialDaysLeft !== null ||
+              renewal ||
+              billing.isGranted) && (
               <ul className="account-plan-facts">
                 {billing.trialDaysLeft !== null && (
                   <li className="is-warn">
                     <Zap size={14} strokeWidth={2} aria-hidden="true" />
                     <span>
-                      {t(pluralKey("account.billing.trialDaysLeft", billing.trialDaysLeft), {
-                        count: billing.trialDaysLeft,
-                      })}
+                      {t(
+                        pluralKey(
+                          "account.billing.trialDaysLeft",
+                          billing.trialDaysLeft,
+                        ),
+                        {
+                          count: billing.trialDaysLeft,
+                        },
+                      )}
                     </span>
                   </li>
                 )}
                 {renewal && (
                   <li>
-                    <CalendarClock size={14} strokeWidth={1.8} aria-hidden="true" />
+                    <CalendarClock
+                      size={14}
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
                     <span>{renewal}</span>
                   </li>
                 )}
                 {billing.isGranted && (
                   <li>
-                    <BadgeCheck size={14} strokeWidth={1.8} aria-hidden="true" />
+                    <BadgeCheck
+                      size={14}
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
                     <span>{t("account.billing.grantedNote")}</span>
                   </li>
                 )}
@@ -123,7 +162,13 @@ export default function AccountBillingTab({ page }) {
 
             {billing.planKey === "free" && (
               <p className="account-plan-price">
-                <strong>{formatNumber(0, { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}</strong>
+                <strong>
+                  {formatNumber(0, {
+                    style: "currency",
+                    currency: "EUR",
+                    maximumFractionDigits: 0,
+                  })}
+                </strong>
                 <span>{t("account.billing.perMonth")}</span>
               </p>
             )}
@@ -134,29 +179,44 @@ export default function AccountBillingTab({ page }) {
         <div className="account-col">
           <SectionHead title={t("account.billing.managementSection")} />
           <div className="account-card">
-            <div className="account-rows">
-              <div className="account-row account-row-stack">
-                <IconTile icon={Settings2} />
-                <div className="account-row-body">
-                  <h3 className="account-row-title">{t("account.billing.settingsTitle")}</h3>
-                  <p className="account-hint">{t("account.billing.settingsSubtitle")}</p>
+            {billing.portalAvailable && (
+              <div className="account-rows">
+                <div className="account-row account-row-stack">
+                  <IconTile icon={Settings2} />
+                  <div className="account-row-body">
+                    <h3 className="account-row-title">
+                      {t("account.billing.settingsTitle")}
+                    </h3>
+                    <p className="account-hint">
+                      {t("account.billing.settingsSubtitle")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="account-btn-outline account-btn-sm"
+                    aria-describedby="account-billing-note"
+                  >
+                    <span>{t("account.billing.manageAction")}</span>
+                    <ArrowUpRight
+                      size={14}
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="account-btn-outline account-btn-sm"
-                  disabled={!billing.portalAvailable}
-                  aria-describedby="account-billing-note"
-                >
-                  <span>{t("account.billing.manageAction")}</span>
-                  <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden="true" />
-                </button>
               </div>
-            </div>
+            )}
             <div className="account-card-foot account-card-foot-note">
               <p id="account-billing-note" className="account-hint">
-                {billing.portalAvailable ? t("account.billing.portalReadyNote") : t("account.billing.notOpenYet")}
+                {billing.portalAvailable
+                  ? t("account.billing.portalReadyNote")
+                  : t("account.billing.notOpenYet")}
               </p>
-              <Link prefetch={false} href="/conditions-generales-de-vente" className="account-text-action">
+              <Link
+                prefetch={false}
+                href="/conditions-generales-de-vente"
+                className="account-text-action"
+              >
                 <span>{t("account.billing.termsLink")}</span>
                 <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden="true" />
               </Link>

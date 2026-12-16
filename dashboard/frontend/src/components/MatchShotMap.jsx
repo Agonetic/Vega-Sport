@@ -83,7 +83,9 @@ function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data }) {
   );
 }
 
-/** Each team on its side: the home team's shots mirrored onto the left goal, the away team's on the right one. */
+/** Each team on its side: the home team attacks the left goal, the away team the right one.
+ * In acting_ltr, y = 0 is the attacker's right touchline and y = 68 the left; SVG y grows downward,
+ * so the right-attacking away side inverts y (68 - y) while the left-attacking home side keeps y. */
 function ShotPitch({ match, shots, onPlayer }) {
   const { td } = useI18n();
   const bubble = useHoverBubble({ width: 240 });
@@ -105,7 +107,7 @@ function ShotPitch({ match, shots, onPlayer }) {
           const side = sideOf(match, s);
           const [x, y] = onPitch(
             side === "home" ? 105 - s.x : s.x,
-            side === "home" ? 68 - s.y : s.y,
+            side === "home" ? s.y : 68 - s.y,
           );
           return (
             <Shot

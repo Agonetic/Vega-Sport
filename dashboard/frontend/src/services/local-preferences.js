@@ -22,7 +22,7 @@ export const DEVICE_PUSH_EVENT = "vega:device-push";
 export { LANG_COOKIE, LANG_EVENT, LANG_STORAGE_KEY };
 
 const CHOICES = ["light", "dark", "system"];
-const THEME_COLORS = { dark: "#0E0F12", light: "#F6F8FB" };
+const THEME_COLORS = { dark: "#0E0F12", light: "#F2F1ED" };
 
 /** "light" | "dark" | "system" (follow the computer) chosen in the account's settings, else null: not chosen, the
  *  computer's theme is shown (app/layout.jsx; § 76.2). */
@@ -76,9 +76,7 @@ export function applyTheme(theme) {
   try {
     window.__vegaThemeChoice = CHOICES.includes(theme) ? theme : null;
   } catch {}
-  // Before the storage, which a browser may refuse: the icon and the browser's colour follow
-  // the theme shown. Both tags are the theme script's (app/layout.jsx), not React's.
-  window.__vegaSetFavicon?.(next);
+  // Keep the browser colour in sync even if storage is unavailable.
   window.__vegaSetThemeColor?.(next);
   try {
     if (CHOICES.includes(theme)) localStorage.setItem(THEME_KEY, theme);
@@ -87,18 +85,13 @@ export function applyTheme(theme) {
   window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: next }));
 }
 
-/** Restores data-theme, link#vega-icon and meta#vega-theme-color if React recreated the document (#113).
- *  Idempotent no-op when the attribute and both head tags already match the visitor's theme. */
+/** Restores data-theme and meta#vega-theme-color if React recreated the document (#113).
+ *  Idempotent no-op when the attribute and the theme colour already match the visitor's theme. */
 export function restoreTheme() {
   if (typeof window === "undefined" || typeof document === "undefined") return "dark";
   const next = shownTheme(readTheme() ?? readMemoryTheme());
   const root = document.documentElement;
   if (root.dataset.theme !== next) root.dataset.theme = next;
-  const icon = document.getElementById("vega-icon");
-  const iconHref = icon?.getAttribute?.("href") ?? icon?.href ?? "";
-  if (!icon || !iconHref.includes(`/icon-${next}.svg`)) {
-    window.__vegaSetFavicon?.(next);
-  }
   const meta = document.getElementById("vega-theme-color");
   const metaContent = (meta?.getAttribute?.("content") ?? meta?.content ?? "").trim().toUpperCase();
   if (!meta || metaContent !== THEME_COLORS[next]) {

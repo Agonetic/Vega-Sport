@@ -392,7 +392,7 @@ export default function SiteHeader({ path, href }) {
     .filter(Boolean)
     .join(" ");
 
-  function spinBrand(event) {
+  function pulseBrand(event) {
     if (
       event.defaultPrevented ||
       event.button !== 0 ||
@@ -409,7 +409,7 @@ export default function SiteHeader({ path, href }) {
     )
       return;
     mark.animate(
-      [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+      [{ transform: "scale(1)" }, { transform: "scale(0.9)" }, { transform: "scale(1)" }],
       { duration: 360, easing: "cubic-bezier(.24,.06,.35,1)" },
     );
   }
@@ -440,14 +440,14 @@ export default function SiteHeader({ path, href }) {
         className="brand"
         aria-label={t("nav.brandAria")}
         href={href("/")}
-        onClick={spinBrand}
+        onClick={pulseBrand}
       >
-        {/* The asterisk alone, at every width (the wordmark is the footer's). */}
+        {/* Transitions at its minimum width, with a larger tap target. */}
         <StatarenaLogo
           layout="symbol"
           className="brand-mark"
-          width={25}
-          height={28}
+          width={32}
+          height={32}
         />
       </Link>
       <HeaderMenus path={path} href={href} />
