@@ -323,22 +323,34 @@ try {
     }
     // A missing highlight should leave no empty video section or journal.
     if (width === 1440 && lang === "fr") {
-      const unavailable = new Set();
+      const unavailable = [
+        "momentum",
+        "players/display",
+        "advanced",
+        "heatmaps",
+        "highlights",
+      ];
+      const endpoint = (url) =>
+        new URL(url).pathname.split("/api/matches/m_2ATpSk/")[1];
       await p.route(
-        /\/api\/matches\/m_2ATpSk\/(momentum|players\/display|advanced|heatmaps|highlights)(\?.*)?$/,
-        (r) => {
-          unavailable.add(
-            new URL(r.request().url()).pathname.split("m_2ATpSk/").at(-1),
-          );
-          return r.fulfill({ status: 404, json: { error: "unavailable" } });
-        },
+        (url) => unavailable.includes(endpoint(url)),
+        (r) => r.fulfill({ status: 404, json: { error: "unavailable" } }),
       );
-      await p.goto(matchUrl.href, { waitUntil: "domcontentloaded" });
+      // The replay can be ready before the independently loaded highlights.
+      // Observe all simulated failures before asserting the fallback UI.
+      await Promise.all([
+        ...unavailable.map((name) =>
+          p.waitForResponse(
+            (response) =>
+              endpoint(response.url()) === name && response.status() === 404,
+          ),
+        ),
+        p.goto(matchUrl.href, { waitUntil: "domcontentloaded" }),
+      ]);
       await $(".ms-baseline [data-scenario=without]").waitFor();
       await $(".ms-story [data-shot]").nth(27).waitFor({ state: "attached" });
       assert.equal(await videoTitle.count(), 0);
       assert.equal(await $(".ms-details, .ms-video").count(), 0);
-      assert.equal(unavailable.size, 5);
       assert.equal(
         await $(
           ".ms-open-areas,.ms-clubs [data-metric=xt],.ms-story option[value=momentum]",
