@@ -110,6 +110,31 @@ try {
     assert.equal(await links.count(), 6);
     assert.equal(await panel.locator(".club-overview-info").count(), 0);
     assert.equal(await group("expected.competitionAria").count(), 0);
+    // A visible match link can still hide published xG or clip the last probability.
+    const expectedGoals = links.locator('[title^="xG "]');
+    assert((await expectedGoals.count()) > 0, "missing xG in recent fixtures");
+    for (const cell of await expectedGoals.all()) {
+      const values = cell.locator("small");
+      assert(await values.isVisible(), `hidden xG at ${width}px`);
+      assert.equal(await values.innerText(), await cell.getAttribute("title"));
+      assert(
+        await cell.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        `clipped xG at ${width}px`,
+      );
+    }
+    const forecasts = links.locator('[role="img"]:visible:has(b[data-result])');
+    await forecasts.first().waitFor();
+    for (const forecast of await forecasts.all()) {
+      assert(
+        await forecast.evaluate((el) => {
+          const last = el.querySelector("b:last-child").getBoundingClientRect();
+          return (
+            last.right <= el.parentElement.getBoundingClientRect().right + 1
+          );
+        }),
+        `clipped forecast at ${width}px`,
+      );
+    }
     await snap("overview");
     await group("perf.title").getByRole("button").last().click();
     await panel.locator("table tbody tr").nth(11).waitFor();
