@@ -148,7 +148,12 @@ try {
             ".ls-games tbody tr:last-child,.matchday-schedule .match-row,.team-pitch,.league-race-view .pagination,.season-projection-view>.standings-note",
           );
           const lastBottom = Math.max(...[...lastRows].map((e) => box(e)[4]));
+          const inset = parseFloat(
+            getComputedStyle(root.closest(".app-shell")).paddingBottom,
+          );
           return {
+            footerEnd: rects.footer[4] + inset,
+            viewport: innerHeight,
             footerGap: rects.footer[1] - lastBottom,
             height: document.documentElement.scrollHeight,
             overflow: document.documentElement.scrollWidth - innerWidth,
@@ -196,7 +201,13 @@ try {
         const b = metrics.rects;
         assert.equal(metrics.overflow, 0, file);
         assert.ok(
-          metrics.footerGap >= 0 && metrics.footerGap <= 32,
+          Math.abs(metrics.footerEnd - metrics.height) <= 1,
+          `${file}: footer ends at ${metrics.footerEnd}, page ends at ${metrics.height}`,
+        );
+        // A short page may use the remaining viewport, but must never add a scroll.
+        assert.ok(
+          metrics.footerGap >= 0 &&
+            (metrics.footerGap <= 32 || metrics.height === metrics.viewport),
           `${file}: ${metrics.footerGap}px between last content and footer`,
         );
         assert.ok(

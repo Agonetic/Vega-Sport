@@ -132,7 +132,13 @@ try {
           }
         }
         const foot = document.querySelector(".site-footer");
+        const inset = parseFloat(
+          getComputedStyle(foot.closest(".app-shell")).paddingBottom,
+        );
         return {
+          footerEnd: Math.round(rect(foot).bottom + scrollY + inset),
+          pageHeight: document.documentElement.scrollHeight,
+          viewport: innerHeight,
           main: main.className,
           overflow: document.documentElement.scrollWidth - innerWidth,
           gap: Math.round(rect(foot).top - rect(main).bottom),
@@ -170,10 +176,26 @@ try {
   await browser.close();
 }
 assert.deepEqual(errors, []);
-for (const { name, width, overflow, gap, controls } of report) {
+for (const {
+  name,
+  width,
+  overflow,
+  gap,
+  controls,
+  footerEnd,
+  pageHeight,
+  viewport,
+} of report) {
   const label = name + " " + width;
   assert.equal(overflow, 0, label + " horizontal overflow");
-  assert.ok(gap >= 0 && gap <= 32, label + " footer gap " + gap);
+  assert.ok(
+    Math.abs(footerEnd - pageHeight) <= 1,
+    `${label}: footer ends at ${footerEnd}, page ends at ${pageHeight}`,
+  );
+  assert.ok(
+    gap >= 0 && (gap <= 32 || pageHeight === viewport),
+    label + " footer gap " + gap,
+  );
   for (const tab of controls.tab) {
     assert.equal(tab.h, width <= 640 ? 36 : 34, label + " tab height");
     assert.equal(tab.font, width <= 640 ? 14 : 13, label + " tab size");

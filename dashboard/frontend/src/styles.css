@@ -387,13 +387,20 @@ button:disabled {
   font-size: var(--text-sm);
 }
 
-/* Page frame */
+/* Leave unused viewport space above the footer, without covering long pages. */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.app-shell > :is(.page-presentation, .workspace) {
+  flex: 1 0 auto;
+}
 .workspace {
   padding: 28px var(--page-gutter) 0;
-}
-/* Only a loading shell needs to reserve the viewport. */
-.workspace:not([data-page-ready="true"]) {
-  min-height: calc(100vh - var(--header-h));
+  /* Collapse with the last section's margin instead of adding to it. */
+  margin-bottom: 24px;
 }
 .page-presentation {
   position: relative;
@@ -1580,7 +1587,6 @@ th[aria-sort="descending"] .sort-indicator {
 
 /* Footer */
 .site-footer {
-  margin-top: 24px;
   border-top: 1px solid var(--border);
   color: var(--muted);
 }
@@ -2121,6 +2127,7 @@ th[aria-sort="descending"] .sort-indicator {
   }
   .workspace {
     padding-top: 22px;
+    margin-bottom: 18px;
   }
   .page-heading {
     flex-wrap: wrap;
@@ -2241,9 +2248,6 @@ th[aria-sort="descending"] .sort-indicator {
   }
   .scatter-chart .chart-axis {
     font-size: 15px;
-  }
-  .site-footer {
-    margin-top: 18px;
   }
   .site-footer-inner {
     flex-direction: column;
