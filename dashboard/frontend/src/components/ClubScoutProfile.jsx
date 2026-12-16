@@ -56,6 +56,7 @@ import {
   normalizeCompetitionQuery,
 } from "../services/cup-catalog.js";
 import {
+  ClubDetails,
   ClubHero,
   ClubHeroWho,
   Matches,
@@ -98,6 +99,7 @@ const TAB_KEYS = [
   ["squad", "club.tab.squad"],
   ["compare", "club.tab.compare"],
   ["similar", "club.tab.similar"],
+  ["info", "club.tab.info"],
 ];
 
 /** Tab mirrored in `?clubView=` without a navigation, as before. */
@@ -305,7 +307,8 @@ function Profile({ dossier: baseDossier, backHref }) {
           {tab === "overview" && (
             <Overview dossier={view} base={dossier} onTab={setTab} />
           )}
-          {tab === "stats" && <Statistics dossier={view} />}
+          {tab === "stats" && <Statistics dossier={view} base={dossier} />}
+          {tab === "info" && <ClubDetails dossier={dossier} />}
           {tab === "advanced" && (
             <AdvancedStats
               dossier={view}

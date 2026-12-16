@@ -185,6 +185,7 @@ export function ClubHero({ dossier, segments }) {
       <TeamHero
         label={td("club.hero.aria")}
         tintOf={dossier}
+        watermark={!!dossier.imageUrl}
         mark={
           <Crest club={dossier} className="crest team-hero-crest" priority />
         }
@@ -463,7 +464,6 @@ export function ExpectedCard({ dossier, base = dossier }) {
   const hasXpts = (self.rows || []).some((row) => row.xpts != null);
   return (
     <Card
-      fold
       className={s.expectedCard}
       title={td("club.expected.title")}
       term="Résultats et attendus"
@@ -583,18 +583,36 @@ export function ExpectedCard({ dossier, base = dossier }) {
   );
 }
 
+// Keep the two detailed views addressable without changing the club or season.
+function useClubSection(initial, detail) {
+  const [section, setSection] = useState(initial);
+  useEffect(() => {
+    const sync = () =>
+      setSection(window.location.hash === "#" + detail ? detail : initial);
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [initial, detail]);
+  return [
+    section,
+    (key) => {
+      setSection(key);
+      const url = new URL(window.location.href);
+      url.hash = key === detail ? detail : "";
+      window.history.replaceState(null, "", url);
+    },
+  ];
+}
+
 export function Overview({ dossier, onTab, base = dossier }) {
-  const { t, td, lang, locale } = useI18n();
+  const { t, td } = useI18n();
   // On a phone the profile card opens on the radar.
   const readingFold = usePhoneFold();
   const self = dossier.self,
     v = self.values,
     total = dossier.clubs.length;
-  // xG for minus against on the matches that know both (club-supported.js).
-  const xgPaired = pairedXg(self);
+  const [mode, setMode] = useClubSection("profile", "values");
   const { strengths, weaknesses } = readings(dossier);
-  const squad = useSquadFacts(base);
-  const pctSep = lang === "fr" ? " %" : "%";
   const pizza = PERFORMANCE_KEYS.map((key) => ({
     key,
     label: localizeClubMetricShortLabel(key, td, METRICS[key].label),
@@ -608,66 +626,20 @@ export function Overview({ dossier, onTab, base = dossier }) {
   }));
   return (
     <div className={c.stack}>
-      <Kpis
-        items={[
-          [
-            td("club.metric.ppm"),
-            fmtNum(v.ppm, 2, false, locale),
-            `${ordinal(self.ranks.ppm, lang)} / ${total}`,
-            undefined,
-            "Points / match",
-          ],
-          [
-            td("club.shots.fig.goals"),
-            `${self.record.gf}–${self.record.ga}`,
-            td("club.kpi.goalsPerMatch", {
-              gf: fmtNum(v.goalsFor, 2, false, locale),
-              ga: fmtNum(v.goalsAgainst, 2, false, locale),
-            }),
-            undefined,
-            "Buts",
-          ],
-          [
-            td("club.sitTable.xgFor"),
-            fmtNum(v.xg, 2, false, locale),
-            `${ordinal(self.ranks.xg, lang)} / ${total}`,
-            undefined,
-            "xG pour",
-          ],
-          [
-            td("club.sitTable.xgAgainst"),
-            fmtNum(v.xga, 2, false, locale),
-            `${ordinal(self.ranks.xga, lang)} / ${total}`,
-            undefined,
-            "xG contre",
-          ],
-          [
-            td("club.kpi.diffXgMatch"),
-            fmtNum(xgPaired.perMatch, 2, true, locale),
-            td("club.kpi.forMinusAgainst"),
-            Number.isFinite(xgPaired.perMatch)
-              ? xgPaired.perMatch >= 0
-                ? "up"
-                : "down"
-              : undefined,
-            "Diff. xG / match",
-          ],
-          [
-            td("club.kpi.cleanSheets"),
-            `${fmtNum(v.cleanSheets, 0, false, locale)}${pctSep}`,
-            td("club.kpi.matchesCount", {
-              count: self.rows?.length
-                ? self.rows.filter((row) => row.ga === 0).length
-                : (self.cleanSheetsCount ?? 0),
-            }),
-            undefined,
-            "Sans encaisser",
-          ],
-        ]}
-      />
       <Card
         title={td("club.perf.title")}
         term="Profil tactique"
+        action={
+          <Segments
+            label={td("club.perf.title")}
+            value={mode}
+            onChange={setMode}
+            items={[
+              ["profile", td("club.perf.profile")],
+              ["values", td("club.perf.values")],
+            ]}
+          />
+        }
         text={td("club.perf.text", {
           total,
           league:
@@ -675,47 +647,61 @@ export function Overview({ dossier, onTab, base = dossier }) {
             td("club.expected.ownLeague"),
         })}
       >
-        <div className={s.profileGrid} {...readingFold.fold}>
-          <PercentilePizza items={pizza} cohort={total} size={440} grow={1} />
-          <PhoneFoldToggle
-            {...readingFold.toggle}
-            label={td("club.perf.foldToggle")}
+        {mode === "values" ? (
+          <MetricTable
+            dossier={dossier}
+            keys={PERFORMANCE_KEYS}
+            caption={td("club.perf.title")}
           />
-          <div className={`${s.profileSide} phone-fold-part`}>
-            <div>
-              <h4 className={s.subTitle}>{td("club.perf.phasesHeading")}</h4>
-              <PhaseBars dossier={dossier} phases={PHASES} />
-            </div>
-            <div className={s.reading}>
+        ) : (
+          <div className={s.profileGrid} {...readingFold.fold}>
+            <PercentilePizza
+              items={pizza}
+              cohort={total}
+              size={480}
+              grow={1.08}
+              label={td("club.perf.title")}
+            />
+            <PhoneFoldToggle
+              {...readingFold.toggle}
+              label={td("club.perf.foldToggle")}
+            />
+            <div className={`${s.profileSide} phone-fold-part`}>
               <div>
-                <h4>{td("club.perf.strengths")}</h4>
-                <ul>
-                  {strengths.map(({ key, centile }) => (
-                    <li key={key}>
-                      <span>
-                        {localizeClubMetricLabel(key, td, METRICS[key].label)}
-                      </span>
-                      <b>P{centile}</b>
-                    </li>
-                  ))}
-                </ul>
+                <h4 className={s.subTitle}>{td("club.perf.phasesHeading")}</h4>
+                <PhaseBars dossier={dossier} phases={PHASES} />
               </div>
-              <div>
-                <h4>{td("club.perf.watchOut")}</h4>
-                <ul>
-                  {weaknesses.map(({ key, centile }) => (
-                    <li key={key}>
-                      <span>
-                        {localizeClubMetricLabel(key, td, METRICS[key].label)}
-                      </span>
-                      <b>P{centile}</b>
-                    </li>
-                  ))}
-                </ul>
+              <div className={s.reading}>
+                <div>
+                  <h4>{td("club.perf.strengths")}</h4>
+                  <ul>
+                    {strengths.map(({ key, centile }) => (
+                      <li key={key}>
+                        <span>
+                          {localizeClubMetricLabel(key, td, METRICS[key].label)}
+                        </span>
+                        <b>P{centile}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h4>{td("club.perf.watchOut")}</h4>
+                  <ul>
+                    {weaknesses.map(({ key, centile }) => (
+                      <li key={key}>
+                        <span>
+                          {localizeClubMetricLabel(key, td, METRICS[key].label)}
+                        </span>
+                        <b>P{centile}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
         <div className={s.profileTags}>
           <div className={c.tags}>
             {styleTags(self, td).map((tag) => (
@@ -729,10 +715,6 @@ export function Overview({ dossier, onTab, base = dossier }) {
           </button>
         </div>
       </Card>
-      <ExpectedCard
-        dossier={mixedReferential(dossier) ? base : dossier}
-        base={base}
-      />
       <div className={`${c.grid2} ${c.matchPair}`}>
         <Card
           title={td("club.lastMatches.title")}
@@ -744,22 +726,28 @@ export function Overview({ dossier, onTab, base = dossier }) {
             </button>
           }
         >
-          <MatchRows rows={dossier.allRows} limit={6} />
+          <MatchRows rows={dossier.allRows} limit={3} />
         </Card>
         <Card
           title={td("club.upcoming.title")}
           term="Prochains matchs"
           text={td("club.upcoming.text")}
         >
-          <Upcoming dossier={base} />
+          <Upcoming dossier={base} limit={3} />
         </Card>
       </div>
-      <ClubInformation
-        dossier={base}
-        squad={squad}
-        competitions={<ClubCompetitions dossier={base} />}
-      />
     </div>
+  );
+}
+
+export function ClubDetails({ dossier: base }) {
+  const squad = useSquadFacts(base);
+  return (
+    <ClubInformation
+      dossier={base}
+      squad={squad}
+      competitions={<ClubCompetitions dossier={base} />}
+    />
   );
 }
 
@@ -1063,8 +1051,13 @@ function UpcomingChances({
 
 /* ------------------------------------------------------- statistics */
 
-export function Statistics({ dossier }) {
-  const { td } = useI18n();
+export function Statistics({ dossier, base = dossier }) {
+  const { td, lang, locale } = useI18n();
+  const self = dossier.self,
+    v = self.values,
+    total = dossier.clubs.length;
+  const xgPaired = pairedXg(self);
+  const pctSep = lang === "fr" ? " %" : "%";
   const families = Object.keys(FAMILIES).filter(
     (key) =>
       key !== "physical" ||
@@ -1073,19 +1066,25 @@ export function Statistics({ dossier }) {
           METRICS[m].family === "physical" && dossier.self?.values?.[m] != null,
       ),
   );
-  const [family, setFamily] = useState("all");
+  const [family, selectFamily] = useClubSection("all", "expected");
   const activeFamily =
-    family === "all" || families.includes(family) ? family : "all";
-  const shown = activeFamily === "all" ? families : [activeFamily];
+    family === "expected" || families.includes(family) ? family : "all";
+  const shown =
+    activeFamily === "all"
+      ? families
+      : activeFamily === "expected"
+        ? []
+        : [activeFamily];
   return (
     <div className={c.stack}>
       <div className={s.toolbar}>
         <Segments
           label={td("club.stats.familyAria")}
           value={activeFamily}
-          onChange={setFamily}
+          onChange={selectFamily}
           items={[
             ["all", td("club.stats.all")],
+            ["expected", td("club.expected.title")],
             ...families.map((key) => [
               key,
               localizeClubFamily(key, td, FAMILIES[key]),
@@ -1093,7 +1092,73 @@ export function Statistics({ dossier }) {
           ]}
         />
       </div>
+      {/* The expected panel has its own competition and KPIs. */}
+      {activeFamily !== "expected" && (
+        <Kpis
+          items={[
+            [
+              td("club.metric.ppm"),
+              fmtNum(v.ppm, 2, false, locale),
+              `${ordinal(self.ranks.ppm, lang)} / ${total}`,
+              undefined,
+              "Points / match",
+            ],
+            [
+              td("club.shots.fig.goals"),
+              `${self.record.gf}–${self.record.ga}`,
+              td("club.kpi.goalsPerMatch", {
+                gf: fmtNum(v.goalsFor, 2, false, locale),
+                ga: fmtNum(v.goalsAgainst, 2, false, locale),
+              }),
+              undefined,
+              "Buts",
+            ],
+            [
+              td("club.sitTable.xgFor"),
+              fmtNum(v.xg, 2, false, locale),
+              `${ordinal(self.ranks.xg, lang)} / ${total}`,
+              undefined,
+              "xG pour",
+            ],
+            [
+              td("club.sitTable.xgAgainst"),
+              fmtNum(v.xga, 2, false, locale),
+              `${ordinal(self.ranks.xga, lang)} / ${total}`,
+              undefined,
+              "xG contre",
+            ],
+            [
+              td("club.kpi.diffXgMatch"),
+              fmtNum(xgPaired.perMatch, 2, true, locale),
+              td("club.kpi.forMinusAgainst"),
+              Number.isFinite(xgPaired.perMatch)
+                ? xgPaired.perMatch >= 0
+                  ? "up"
+                  : "down"
+                : undefined,
+              "Diff. xG / match",
+            ],
+            [
+              td("club.kpi.cleanSheets"),
+              `${fmtNum(v.cleanSheets, 0, false, locale)}${pctSep}`,
+              td("club.kpi.matchesCount", {
+                count: self.rows?.length
+                  ? self.rows.filter((row) => row.ga === 0).length
+                  : (self.cleanSheetsCount ?? 0),
+              }),
+              undefined,
+              "Sans encaisser",
+            ],
+          ]}
+        />
+      )}
       <div className={c.stack}>
+        {activeFamily === "expected" && (
+          <ExpectedCard
+            dossier={mixedReferential(dossier) ? base : dossier}
+            base={base}
+          />
+        )}
         {shown.map((key) => {
           const title = localizeClubFamily(key, td, FAMILIES[key]);
           const keys = Object.keys(METRICS).filter(
@@ -1110,7 +1175,9 @@ export function Statistics({ dossier }) {
           );
         })}
       </div>
-      <p className={c.note}>{td("club.stats.footnote")}</p>
+      {shown.length > 0 && (
+        <p className={c.note}>{td("club.stats.footnote")}</p>
+      )}
     </div>
   );
 }
