@@ -64,13 +64,11 @@ function Cell({ row, column, best }) {
 }
 
 /** The finished match's strip (FAILURE_MODES § 63, on the Résumé): its best grade and three leaders. */
-export function MatchLeaders({ match }) {
+export function MatchLeaders({ match, playerData, grades }) {
   const f = useFootballData();
   const { t, td } = useI18n();
-  const players = useMatchPlayerStats(match);
   const events = useMatchSection(match, "events");
-  const grades = useMatchGrades(match.id);
-  const rows = useMemo(() => boardRows(players.data, events.data?.events, grades), [players.data, events.data, grades]);
+  const rows = useMemo(() => boardRows(playerData, events.data?.events, grades), [playerData, events.data, grades]);
   if (!rows.length) return null;
   const teamName = (id) => (id === match.home.id ? match.home.name : id === match.away.id ? match.away.name : "");
   const top = leaders(rows);
