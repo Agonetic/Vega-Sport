@@ -14,6 +14,10 @@ export const topics = {
   passes: "match.passNetworksTitle",
   impact: "match.review.impact",
   zones: "match.zonesTitle",
+  pressing: "match.mx.pressing",
+  sequences: "match.mx.sequences",
+  momentum: "match.vx.momentum",
+  models: "match.vx.models",
 };
 
 // The feed uses an attacking frame, so the high y lane is on the
@@ -78,22 +82,50 @@ export default function useMatchAnalysis(match, review) {
   );
   const activity = useMemo(() => sharedActivity(heat.data), [heat.data]);
   const networks = network.data?.networks;
+  const hasMetric = (group, keys) =>
+    ["home", "away"].some((side) => {
+      const metrics = teams?.find((team) => team.team?.id === match[side].id)?.[
+        group
+      ];
+      return keys.some((key) => Number.isFinite(metrics?.[key]));
+    });
   const available = {
     chances: !!replay,
     passes: !!networks?.length,
     impact: !!groups?.length || !!top.length,
     zones: !!heat.data?.teams?.length,
+    pressing:
+      !!review &&
+      hasMetric("defending", [
+        "ppda",
+        "high_turnovers",
+        "counterpress_regains_5s",
+        "ball_recovery_time",
+      ]),
+    sequences:
+      !!review &&
+      ((process.env.NEXT_PUBLIC_MATCH_EVENT_PREVIEW === "1" &&
+        !!review.rows?.length) ||
+        hasMetric("tempo", [
+          "sequence_time",
+          "direct_attacks",
+          "passes_per_sequence",
+          "buildup_attacks",
+        ])),
   };
   const pending = {
     chances: !!review?.loadingShots || (review?.hasVega && stats.loading),
     passes: network.loading,
     impact: advanced.loading || values.loading,
     zones: heat.loading,
+    pressing: !!review && advanced.loading,
+    sequences: !!review && (review.loadingShots || advanced.loading),
   };
   return {
     replay,
     teams,
     top,
+    contributors: values.data?.players,
     groups,
     networks,
     heat: heat.data,

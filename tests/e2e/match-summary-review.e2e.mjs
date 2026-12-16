@@ -228,7 +228,7 @@ try {
     assert.equal(await videoTitle.count(), 1);
     await $(".ms-network").click();
     await p.waitForURL((u) => u.searchParams.get("view") === "analyses");
-    await $(".ms-matrix td[data-actual]").waitFor();
+    await $(".ma-likely [data-score]").first().waitFor();
     await $(".ma-profile [data-stat='field_tilt']").waitFor();
     assert.equal(await $(".ms-summary").count(), 0);
     const analysis = await $(".ma-profile").innerText();
@@ -236,19 +236,30 @@ try {
     assert.match(analysis, /28\s*%/);
     await $("[data-topic=impact]").click();
     await $(".ma-analyses[data-current-topic=impact]").waitFor();
+    await $(".mx-switch button").last().click();
     const pressing = await $(".ma-analyses").innerText();
     assert.match(pressing, /11[.,]2/);
     assert.match(pressing, /38[.,]3/);
     assert.match(analysis, /0[.,]081/);
     assert.match(analysis, /0[.,]214/);
     await $("[data-topic=chances]").click();
+    await $('[data-layer="raw"]').click();
+    await $('[data-layer="raw"][aria-pressed=true]').waitFor();
     const replay = await $(".ms-replay").innerText();
     assert.match(replay, /1–2/);
     assert.match(replay, /11[.,]8\s*%/);
     assert.match(replay, /3[.,]1\s*%/);
     assert.match(replay, /62\s*%/);
-    assert.equal(await $(".ms-matrix td").count(), 36);
-    assert.match(await $(".ms-matrix td[data-actual]").innerText(), /3[.,]1/);
+    assert.equal(await $(".ma-review input[type=checkbox]").count(), 0);
+    assert.equal(
+      await $(".ma-likely [data-score]").first().getAttribute("data-score"),
+      "1–2",
+    );
+    assert.match(await $(".ma-highlight").innerText(), /55\s*%/);
+    if (lang === "fr") {
+      assert.match(await $(".ma-profile").innerText(), /Dans le jeu/);
+      assert.doesNotMatch(await $(".ma-profile").innerText(), /Jeu placé/);
+    }
     await p.evaluate(() => window.scrollTo(0, 0));
     await p.mouse.move(1, 1);
     await snap("replay", true);
@@ -277,7 +288,13 @@ try {
       await total.tap();
       await $(".ma-attempt-list").waitFor({ state: "hidden" });
     }
-    await corners.locator("input").uncheck();
+    const filter = $(".ma-filter [aria-haspopup=dialog]");
+    await filter.click();
+    await $(".ma-filter dialog[open]").waitFor();
+    await snap("filter");
+    await $('[data-remove="FromCorner"]').click();
+    assert.equal(await $(".ma-filter dialog[open]").count(), 0);
+    assert.equal(await $(".ma-profile [data-stat=field_tilt]").count(), 0);
     const filtered = await $(".ma-profile [data-stat=vega]").innerText();
     assert.match(filtered, /1[.,]28/);
     assert.match(filtered, /1[.,]06/);
@@ -285,14 +302,26 @@ try {
     assert.match(chances, /41\s*%/);
     assert.match(chances, /30\s*%/);
     assert.match(await $(".ms-replay output").innerText(), /1–3/);
-    await $('[data-situation="SetPiece"] input').uncheck();
-    assert.equal(
-      await $('[data-situation="RegularPlay"] input').isDisabled(),
-      true,
+    await filter.click();
+    await $('[data-remove="SetPiece"]').click();
+    await filter.click();
+    assert.equal(await $('[data-remove="RegularPlay"]').isDisabled(), true);
+    await $('[data-only="FromCorner"]').click();
+    assert.match(
+      await $(".ma-profile [data-stat=vega]").innerText(),
+      /1[.,]30/,
     );
+    assert.match(await $(".ms-replay output").innerText(), /1–1/);
+    await filter.click();
+    await $('[data-only="SetPiece"]').click();
+    assert.match(await $(".ms-replay output").innerText(), /0–0/);
+    assert.doesNotMatch(await $(".ma-review").innerText(), /NaN|Infinity/);
     await $(".ma-reset").click();
     assert.match(await $(".ma-outcomes").innerText(), /62\s*%/);
     assert.match(await $(".ms-replay output").innerText(), /2–4/);
+    await $(".ma-matrix-toggle").click();
+    assert.equal(await $(".ms-matrix td").count(), 36);
+    assert.match(await $(".ms-matrix td[data-actual]").innerText(), /3[.,]1/);
     await $(".ms-matrix td button").first().click();
     assert.match(await $(".ms-replay output").innerText(), /0–0/);
     await $(".ms-matrix td[data-actual] button").click();

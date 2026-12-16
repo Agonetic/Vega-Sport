@@ -78,6 +78,7 @@ import {
   useHoldWindow,
   winProbabilityKey,
 } from "../services/match-reserve.js";
+const MatchRewind = lazy(() => import("./MatchAnalyses.jsx").then(m=>({default:m.MatchRewind})));
 const MatchAnalyses = lazy(() => import("./MatchAnalyses.jsx"));
 const MatchLive = lazy(() => import("./MatchLive.jsx"));
 const MatchBroadcastStrip = lazy(() =>
@@ -917,6 +918,8 @@ export default function MatchDetail({ match: initialMatch }) {
     : defaultView;
   const selectView = (value) => {
     const url = new URL(window.location.href);
+    url.searchParams.delete("network");
+    url.searchParams.delete("passView");
     if (value === defaultView) url.searchParams.delete("view");
     else url.searchParams.set("view", value);
     window.history.replaceState(null, "", url.pathname + url.search);
@@ -1106,6 +1109,8 @@ export default function MatchDetail({ match: initialMatch }) {
       Number.isFinite(match.home.score) &&
       Number.isFinite(match.away.score),
   );
+  if (search.get("rewind")==="1" && match.status==="finished")
+    return <Suspense fallback={null}><MatchRewind {...{match,review,past,teamColours}} /></Suspense>;
   return (
     <div
       className="match-detail"
@@ -1608,6 +1613,9 @@ export default function MatchDetail({ match: initialMatch }) {
             ))}
           {view === "analyses" && (
             <MatchAnalyses
+              past={past}
+              network={search.get("network")}
+              passView={search.get("passView")}
               key={`${match.id}:analyses`}
               match={match}
               review={review}

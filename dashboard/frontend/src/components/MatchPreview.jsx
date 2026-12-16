@@ -16,6 +16,7 @@ import { Card, ClubCrest, Grade, PlayerAvatar, Segments, Skeleton } from "./UI.j
 import { useMatchContext } from "./MatchContext.jsx";
 import { AbsenceGlyph, useUpcomingAbsences } from "./Absences.jsx";
 import { absenceKind, absenceReason } from "../services/team-absences.js";
+const ModelPanel=React.lazy(()=>import("./MatchAnalyses.jsx").then(m=>({default:m.ModelPanel})));
 import MatchOdds from "./MatchOdds.jsx";
 import MatchupTactique from "./MatchupTactique.jsx";
 import MatchKeyPlayers from "./MatchKeyPlayers.jsx";
@@ -1069,6 +1070,7 @@ export default function MatchPreview({ match }) {
       )}
 
       {/* Full-width compact: Cotes du marché (auto-hides if no bookmaker odds) */}
+      <React.Suspense fallback={null}><ModelPanel match={match} answer={answer} /></React.Suspense>
       <MatchOdds match={match} />
     </div>
   );

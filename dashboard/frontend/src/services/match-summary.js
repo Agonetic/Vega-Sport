@@ -150,9 +150,17 @@ const sameClock = (row, shot) =>
   row.minute === shot.minute &&
   (row.minuteAdded ?? 0) === (shot.minuteAdded ?? 0);
 
-export function replayShots(review, counts, excluded = []) {
-  return replayExcept(review, counts, (row) =>
-    excluded.includes(row.situationKey),
+export function replayShots(
+  review,
+  counts,
+  excluded = [],
+  byPossession = false,
+) {
+  return replayExcept(
+    review,
+    counts,
+    (row) => excluded.includes(row.situationKey),
+    byPossession,
   );
 }
 
@@ -167,7 +175,7 @@ export function replayWithoutMinute(review, counts, shot) {
   return replayExcept(review, counts, (row) => sameClock(row, shot));
 }
 
-function replayExcept(review, counts, skip) {
+function replayExcept(review, counts, skip, byPossession = false) {
   if (
     !review?.hasVega ||
     !counts ||
@@ -195,8 +203,44 @@ function replayExcept(review, counts, skip) {
   const total = { home: 0, away: 0 };
   for (const side of ["home", "away"])
     total[side] = attempts[side].reduce((a, b) => a + b, 0);
-  const home = distribution(attempts.home),
-    away = distribution(attempts.away);
+  // Rebounds depend on the earlier attempt missing. Retain raw xG and
+  // count a maximum of one goal per reconstructed possession in the grid.
+  let chances = attempts,
+    possessionStats = null;
+  if (byPossession) {
+    possessionStats = {};
+    chances = {};
+    for (const side of ["home", "away"]) {
+      const blocks = new Map();
+      let npxg = 0;
+      for (const row of review.rows) {
+        if (row.side !== side || skip(row)) continue;
+        if (!Number.isInteger(row.chain) || !probability(row.vegaXg))
+          return null;
+        const block = blocks.get(row.chain) ?? { miss: 1, xg: 0, goals: 0 };
+        block.miss *= 1 - row.vegaXg;
+        block.xg += row.vegaXg;
+        block.goals += Number(!!row.goal);
+        if (block.goals > 1) return null;
+        if (!/penalty/i.test(row.situationKey)) npxg += row.vegaXg;
+        blocks.set(row.chain, block);
+      }
+      const list = [...blocks.values()];
+      chances[side] = list.map((b) => 1 - b.miss);
+      const adjusted = chances[side].reduce((n, v) => n + v, 0);
+      possessionStats[side] = {
+        npxg,
+        count: list.length,
+        adjusted,
+        average: list.length ? total[side] / list.length : null,
+        peak: total[side]
+          ? (100 * Math.max(...list.map((b) => b.xg))) / total[side]
+          : null,
+      };
+    }
+  }
+  const home = distribution(chances.home),
+    away = distribution(chances.away);
   const { home: actualHome, away: actualAway } = goals;
   if (
     !Number.isInteger(actualHome) ||
@@ -212,27 +256,42 @@ function replayExcept(review, counts, skip) {
     total,
     goals,
     counts: { home: attempts.home.length, away: attempts.away.length },
+    ...(possessionStats ? { possessionStats } : {}),
     actual: {
       score: `${actualHome}–${actualAway}`,
       probability: home[actualHome] * away[actualAway],
     },
     mode: { score: null, probability: 0 },
+    likely: [],
     matrix: Array.from({ length: 6 }, () => Array(6).fill(0)),
   };
   home.forEach((p, h) =>
     away.forEach((q, a) => {
       const mass = p * q;
-      result[h > a ? "home" : h === a ? "draw" : "away"] += mass;
-      if (mass > result.mode.probability)
-        result.mode = { score: `${h}–${a}`, probability: mass };
+      const outcome = h > a ? "home" : h < a ? "away" : "draw";
+      result[outcome] += mass;
+      // Rank exact scores before grouping the tails into the matrix's 5+ cells.
+      const likely = result.likely;
+      if (mass > 0 && (likely.length < 5 || mass > likely[4].probability)) {
+        likely.push({ score: `${h}–${a}`, probability: mass, outcome });
+        likely.sort((a, b) => b.probability - a.probability);
+        if (likely.length > 5) likely.pop();
+      }
       result.matrix[Math.min(5, h)][Math.min(5, a)] += mass;
     }),
   );
+  result.mode = { ...result.likely[0] };
   return result;
 }
 
 // Both feeds attack to the right, with y increasing upwards. Rotate the
 // visitors into stadium coordinates and combine each 2x2 block once.
+export function activityCell(x, y, side) {
+  const col = Math.floor(x / 2);
+  const row = Math.floor(y / 2);
+  return side === "home" ? (5 - row) * 8 + col : row * 8 + 7 - col;
+}
+
 export function sharedActivity(heat) {
   const { grid, teams } = heat ?? {};
   if (grid?.frame !== "acting_ltr" || grid.length !== 16 || grid.width !== 12)
@@ -253,9 +312,7 @@ export function sharedActivity(heat) {
         n < 0
       )
         return null;
-      const col = Math.floor(x / 2),
-        row = Math.floor(y / 2);
-      const idx = side === "home" ? (5 - row) * 8 + col : row * 8 + 7 - col;
+      const idx = activityCell(x, y, side);
       cells[idx][side] += n;
     }
   }

@@ -88,6 +88,39 @@ try {
       const box = document.querySelector(".pn-pitch")?.getBoundingClientRect();
       return box && box.y > 0 && box.y < window.innerHeight * 0.55;
     });
+    const snapPanel = async (label) => {
+      await p.evaluate(async () => {
+        await document.fonts.ready;
+        document.activeElement?.blur();
+        window.scrollTo(0, 0);
+      });
+      await p.mouse.move(1, 1);
+      // Keep the fixed navigation at the foot of the mobile gallery image.
+      const viewport = p.viewportSize();
+      if (width <= 640) {
+        const height = await p.evaluate(
+          () => document.documentElement.scrollHeight,
+        );
+        await p.setViewportSize({ width, height });
+      }
+      try {
+        await snap(label, true);
+      } finally {
+        if (width <= 640) await p.setViewportSize(viewport);
+      }
+    };
+    const teams = (side) => $('.pn-sides [data-team="' + side + '"]');
+    const flow = (key) => g.locator('button[data-direction="' + key + '"]');
+    assert.equal(await teams("home").getAttribute("aria-pressed"), "true");
+    assert.equal(await $(".pn-team").count(), 1);
+    // Initial profile is based on valid exchanges, excluding the self-loop.
+    assert.match(await g.locator(".pn-reading").innerText(), /Magalh/);
+    assert.equal(await g.locator("[data-metric=sent]").innerText(), "33");
+    if (width <= 640) {
+      const field = await g.locator(".pn-pitch").boundingBox();
+      assert(field.height > field.width, "Portrait pitch for single team");
+    }
+    await snapPanel("overview");
     await center(g.locator(".pn-pitch"));
     assert.equal(await g.locator("[data-edge]").count(), 12);
     assert.equal(await g.locator("[data-node]").count(), 11);
@@ -211,6 +244,62 @@ try {
     await p.keyboard.press("Escape");
     await $("dialog[open]").first().waitFor({ state: "hidden" });
     assert.equal(await $(".pn-team[data-side=away] [data-from]").count(), 0);
+    const rice = "p_36Bxcp";
+    await node(g, rice).click();
+    assert.equal(await g.locator("[data-metric=sent]").innerText(), "30");
+    assert.equal(await g.locator("[data-metric=received]").innerText(), "30");
+    assert.equal(await g.locator("[data-metric=partners]").innerText(), "9");
+    assert.match(await g.locator(".pn-share").innerText(), /28[.,]7\s*%/);
+    await snapPanel("rice");
+    for (const [direction, from, to, count] of [
+      ["out", rice, a, "5"],
+      ["in", a, rice, "7"],
+    ]) {
+      await flow(direction).click();
+      assert.equal(await g.locator("[data-from]").count(), 9);
+      assert.equal(await lane(g, from, to).textContent(), count);
+      assert.equal(await lane(g, to, from).count(), 0);
+      assert.equal(await flow(direction).getAttribute("aria-pressed"), "true");
+      if (direction === "in") await snapPanel("received");
+    }
+    await expand();
+    await modal.waitFor();
+    assert.equal(await lane(modal, rice, a).count(), 0);
+    assert.equal(await lane(modal, a, rice).textContent(), "7");
+    await p.keyboard.press("Escape");
+    await modal.waitFor({ state: "hidden" });
+    await flow("both").click();
+    await g.locator(".pn-partner").click();
+    assert.equal(await lane(g, rice, a).textContent(), "5");
+    assert.equal(await lane(g, a, rice).textContent(), "7");
+    assert.equal(await g.locator(".pn-pair-share").count(), 2);
+    assert.match(
+      await g.locator(".pn-pair-share").first().innerText(),
+      /16[.,]7\s*%/,
+    );
+    assert.match(
+      await g.locator(".pn-pair-share").last().innerText(),
+      /21[.,]2\s*%/,
+    );
+    await snapPanel("duo");
+    await g.locator(".pn-toggle").click();
+    await snapPanel("table");
+    await g.locator(".pn-toggle").click();
+    await teams("away").click();
+    assert.equal(await $(".pn-team[data-side=away]").count(), 1);
+    assert.match(await $(".pn-tools").first().innerText(), /403/);
+    assert.match(await $(".pn-reading").innerText(), /Huijsen/);
+    await snapPanel("away");
+    await teams("both").click();
+    assert.equal(await $(".pn-team").count(), 2);
+    assert.equal(await $(".pn-reading").count(), 0);
+    await noLists();
+    await snapPanel("compare");
+    await teams("home").click();
+    await g.locator(".pn-isolate").click();
+    assert.equal(await node(g, a).getAttribute("aria-pressed"), "true");
+    await g.locator(".pn-clear").click();
+    assert.equal(await g.locator("[data-from]").count(), 0);
     console.log("OK", width, lang);
     log.widths.push(width);
     await p.close();
