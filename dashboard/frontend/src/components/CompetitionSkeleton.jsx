@@ -43,7 +43,7 @@ export function StandingsTableSkeleton({
   );
 }
 
-/** Side-column loading shell holding the highlights slot above LeagueRoundCards while fixtures load. */
+/** Match highlights reserve their column while the calendar loads. */
 export function CompetitionHighlightsSkeleton({ standalone = true } = {}) {
   const Tag = standalone ? "aside" : "div";
   return (
@@ -70,12 +70,7 @@ export function CompetitionHighlightsSkeleton({ standalone = true } = {}) {
   );
 }
 
-/**
- * The competition page while it loads, in its shape since § 82 (piste B) and § 84: the logo and the name at the left,
- * the bar Saison · Compétition · Archives at the right, the views in a pill, the table on a 22 px card of the veil and
- * the two cards beside it. `detail`: the page's own title is already shown, the skeleton starts at the views.
- * Light on purpose: the site shell shows it before the page's code and data arrive.
- */
+/** Full-width league table. With detail the page already shows the heading. */
 export default function CompetitionSkeleton({ label, detail = false }) {
   const { t } = useI18n();
   const text = label ?? t("skeleton.competition");
@@ -110,9 +105,8 @@ export default function CompetitionSkeleton({ label, detail = false }) {
         data-skeleton-part="views"
         aria-hidden="true"
       />
-      <div className="competition-skeleton-body" aria-hidden="true">
+      <div aria-hidden="true">
         <StandingsTableSkeleton rows={20} standalone={false} />
-        <CompetitionHighlightsSkeleton standalone={false} />
       </div>
     </div>
   );

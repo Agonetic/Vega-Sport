@@ -229,7 +229,7 @@ export default function CompetitionEdition({
     f.statusKnown && needsFullCalendar && !archived,
   );
   const showHighlights =
-    !embedded && supported && view === "standings" && !archived;
+    !embedded && supported && view === "matches" && !archived;
   // The league replayed to its end, where the base projects it (a domestic league in progress).
   const projectionState = useSeasonProjectionState(
     supported && !pastSeason ? competition?.id : null,
@@ -249,6 +249,8 @@ export default function CompetitionEdition({
     seasonLabel(season),
   );
   const hasRace = Boolean(leagueRounds.value?.latest);
+  const showRound = !embedded && !pastSeason && view === "players" && hasRace;
+  const showHistory = archived && view === "matches";
   // Asked for by its address, the view gives way to the table where the league has no race.
   const noRace =
     !archived && view === "players" && !leagueRounds.loading && !hasRace;
@@ -355,7 +357,7 @@ export default function CompetitionEdition({
     competition?.imageUrl,
     artwork,
   );
-  // On the competition page (§ 82) the head is the page's title, above the card and the column beside it.
+  // Each view keeps its own content below the shared competition header.
   const head = editionHead && (
     <EditionHeader
       imageUrl={imageUrl}
@@ -393,9 +395,10 @@ export default function CompetitionEdition({
     <>
       {titled && head}
       <div
+        data-competition-view={view}
         className={
           "competition-detail-layout" +
-          (showHighlights || archived
+          (showHighlights || showRound || showHistory
             ? " competition-detail-layout--overview"
             : "")
         }
@@ -411,6 +414,7 @@ export default function CompetitionEdition({
             <LeagueHistoryView resource={history} view={view} />
           ) : supported && view === "standings" ? (
             <CompetitionStandings
+              showSplits={!embedded && !hasKnockout}
               competition={competition}
               season={season}
               matches={overviewFixtures?.matches || []}
@@ -541,7 +545,7 @@ export default function CompetitionEdition({
             </AsyncState>
           )}
         </Card>
-        {archived && history.value && (
+        {showHistory && history.value && (
           <LeagueHistoryRail value={history.value} />
         )}
         {showHighlights &&
@@ -559,7 +563,7 @@ export default function CompetitionEdition({
           ) : overviewFixturesLoading ? (
             <CompetitionHighlightsSkeleton />
           ) : null)}
-        {showHighlights && !hasKnockout && !pastSeason && (
+        {showRound && (
           <LeagueRoundCards
             competition={competition?.id}
             season={seasonLabel(season)}
