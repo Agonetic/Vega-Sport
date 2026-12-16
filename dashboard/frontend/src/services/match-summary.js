@@ -217,17 +217,26 @@ function replayExcept(review, counts, skip) {
       probability: home[actualHome] * away[actualAway],
     },
     mode: { score: null, probability: 0 },
+    likely: [],
     matrix: Array.from({ length: 6 }, () => Array(6).fill(0)),
   };
   home.forEach((p, h) =>
     away.forEach((q, a) => {
       const mass = p * q;
-      result[h > a ? "home" : h === a ? "draw" : "away"] += mass;
-      if (mass > result.mode.probability)
-        result.mode = { score: `${h}–${a}`, probability: mass };
+      const outcome = h > a ? "home" : h < a ? "away" : "draw";
+      result[outcome] += mass;
+      // Rank exact scores before grouping the tails into the matrix's 5+ cells.
+      const likely = result.likely;
+      if (mass > 0 && (likely.length < 5 || mass > likely[4].probability)) {
+        likely.push({ score: `${h}–${a}`, probability: mass, outcome });
+        likely.sort((a, b) => b.probability - a.probability);
+        if (likely.length > 5) likely.pop();
+      }
       result.matrix[Math.min(5, h)][Math.min(5, a)] += mass;
     }),
   );
+  const { score, probability } = result.likely[0];
+  result.mode = { score, probability };
   return result;
 }
 
