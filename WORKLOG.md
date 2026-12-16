@@ -132,5 +132,5 @@ Recheck `/api/rankings/leagues` after the worker's next daily pass (NB I 12 club
 - AWS: no infrastructure and no migration. One more statement for a curve read of a match in that state (about one finished match in ten in these leagues), none for the others; the answer is kept 60 s by the CDN as before.
 - Evidence: `/home/romai/Agents/claude-runs/vega-forecast-state-20261215/` (`results.md`, `curves/`: the 98 matches' events and shots, `replay.mjs`); the local PostgreSQL run under `/home/romai/Agents/scratch/vega-live-curve-20261216/`.
 - Linear: not consulted (the user's rule for this folder).
-- Shipping: committed on `claude/live-curve-20261216`, not pushed; the push and the pull request wait for the user's go.
-- Next action: on that go, push, open the pull request, handle any Codex review, merge on a green CI, then read the 98 matches again in production.
+- Shipping: on the user's go (« Oui, pousse », 16 Dec), pushed and opened as pull request #528 to main. Not merged: the merge waits for a green CI, any Codex review handled, and the user's go.
+- Next action: read #528's CI and any Codex review; after the merge and the read API's deploy, read the 98 matches again in production.
