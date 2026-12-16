@@ -85,8 +85,9 @@ export function matchPhases(pack, rows) {
       !!row.goal !== end.goal
     )
       return null;
-    if (periods[row.period] && periods[row.period] !== end.period)
-      conflict = true;
+    const differentHalf =
+      !!periods[row.period] && periods[row.period] !== end.period;
+    if (differentHalf) conflict = true;
     const events = [];
     for (const step of steps) {
       if (!valid(step) || step.period !== end.period) return null;
@@ -101,7 +102,7 @@ export function matchPhases(pack, rows) {
         return null;
       events.push({ ...step, shot });
     }
-    finishes.push({ id: window.id, row, steps: events, end });
+    finishes.push({ id: window.id, row, steps: events, end, differentHalf });
     seen.add(window.id);
   }
   const defence =
@@ -111,5 +112,47 @@ export function matchPhases(pack, rows) {
     )
       ? pack.defence
       : [];
-  return { finishes, defence, conflict };
+  const actions = pack.actions;
+  const shots = actions?.filter?.((a) => a?.kind === "shot") ?? [];
+  if (
+    !Array.isArray(actions) ||
+    !actions.length ||
+    !actions.every(
+      (a, i) =>
+        valid(a) &&
+        a.seq === i &&
+        Number.isSafeInteger(a.chain) &&
+        (!i ||
+          (a.chain >= actions[i - 1].chain &&
+            (a.period > actions[i - 1].period ||
+              (a.period === actions[i - 1].period &&
+                a.at >= actions[i - 1].at)))),
+    ) ||
+    shots.length !== finishes.length ||
+    shots.some(
+      (a, i) =>
+        a.id !== finishes[i].id ||
+        a.side !== finishes[i].end.side ||
+        a.at !== finishes[i].end.at ||
+        a.period !== finishes[i].end.period ||
+        a.goal !== finishes[i].end.goal ||
+        a.chain !== finishes[i].end.chain,
+    )
+  )
+    return { finishes, defence, conflict };
+  const surface =
+    Array.isArray(pack.surface) &&
+    pack.surface.length === 96 &&
+    pack.surface.every((v) => finite(v) && v >= 0 && v <= 1)
+      ? pack.surface
+      : null;
+  return {
+    finishes,
+    defence,
+    conflict,
+    actions,
+    surface,
+    prior: pack.prior,
+    markers: Array.isArray(pack.markers) ? pack.markers : [],
+  };
 }

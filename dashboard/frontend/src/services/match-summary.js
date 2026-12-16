@@ -150,9 +150,17 @@ const sameClock = (row, shot) =>
   row.minute === shot.minute &&
   (row.minuteAdded ?? 0) === (shot.minuteAdded ?? 0);
 
-export function replayShots(review, counts, excluded = []) {
-  return replayExcept(review, counts, (row) =>
-    excluded.includes(row.situationKey),
+export function replayShots(
+  review,
+  counts,
+  excluded = [],
+  byPossession = false,
+) {
+  return replayExcept(
+    review,
+    counts,
+    (row) => excluded.includes(row.situationKey),
+    byPossession,
   );
 }
 
@@ -167,7 +175,7 @@ export function replayWithoutMinute(review, counts, shot) {
   return replayExcept(review, counts, (row) => sameClock(row, shot));
 }
 
-function replayExcept(review, counts, skip) {
+function replayExcept(review, counts, skip, byPossession = false) {
   if (
     !review?.hasVega ||
     !counts ||
@@ -195,8 +203,44 @@ function replayExcept(review, counts, skip) {
   const total = { home: 0, away: 0 };
   for (const side of ["home", "away"])
     total[side] = attempts[side].reduce((a, b) => a + b, 0);
-  const home = distribution(attempts.home),
-    away = distribution(attempts.away);
+  // Rebounds depend on the earlier attempt missing. Retain raw xG and
+  // count a maximum of one goal per reconstructed possession in the grid.
+  let chances = attempts,
+    possessionStats = null;
+  if (byPossession) {
+    possessionStats = {};
+    chances = {};
+    for (const side of ["home", "away"]) {
+      const blocks = new Map();
+      let npxg = 0;
+      for (const row of review.rows) {
+        if (row.side !== side || skip(row)) continue;
+        if (!Number.isInteger(row.chain) || !probability(row.vegaXg))
+          return null;
+        const block = blocks.get(row.chain) ?? { miss: 1, xg: 0, goals: 0 };
+        block.miss *= 1 - row.vegaXg;
+        block.xg += row.vegaXg;
+        block.goals += Number(!!row.goal);
+        if (block.goals > 1) return null;
+        if (!/penalty/i.test(row.situationKey)) npxg += row.vegaXg;
+        blocks.set(row.chain, block);
+      }
+      const list = [...blocks.values()];
+      chances[side] = list.map((b) => 1 - b.miss);
+      const adjusted = chances[side].reduce((n, v) => n + v, 0);
+      possessionStats[side] = {
+        npxg,
+        count: list.length,
+        adjusted,
+        average: list.length ? total[side] / list.length : null,
+        peak: total[side]
+          ? (100 * Math.max(...list.map((b) => b.xg))) / total[side]
+          : null,
+      };
+    }
+  }
+  const home = distribution(chances.home),
+    away = distribution(chances.away);
   const { home: actualHome, away: actualAway } = goals;
   if (
     !Number.isInteger(actualHome) ||
@@ -212,6 +256,7 @@ function replayExcept(review, counts, skip) {
     total,
     goals,
     counts: { home: attempts.home.length, away: attempts.away.length },
+    ...(possessionStats ? { possessionStats } : {}),
     actual: {
       score: `${actualHome}–${actualAway}`,
       probability: home[actualHome] * away[actualAway],
@@ -235,8 +280,7 @@ function replayExcept(review, counts, skip) {
       result.matrix[Math.min(5, h)][Math.min(5, a)] += mass;
     }),
   );
-  const { score, probability } = result.likely[0];
-  result.mode = { score, probability };
+  result.mode = { ...result.likely[0] };
   return result;
 }
 
