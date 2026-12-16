@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Vega alerts in the deploy's region: the topic vega-v2-alerts and its e-mail subscription,
+  Agonetic alerts in the deploy's region: the topic vega-v2-alerts and its e-mail subscription,
   and the alarms of the read API's function, the database and the worker. The alarms on the
   distribution and the outside probe are in alerts-edge.yaml (us-east-1, where CloudFront
   and Route 53 metrics exist). Critical outage alarms send ALARM and OK to the topic;
@@ -69,7 +69,7 @@ Resources:
     Type: AWS::SNS::Topic
     Properties:
       TopicName: vega-v2-alerts
-      DisplayName: Vega alerts
+      DisplayName: Agonetic alerts
       Tags: [{Key: project, Value: vega-v2}]
   # The owner confirms it once from the e-mail AWS sends (README, Alerts); until then the
   # topic delivers nothing.

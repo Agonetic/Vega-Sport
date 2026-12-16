@@ -40,7 +40,7 @@ import durations  # noqa: E402
 import python_suites  # noqa: E402
 
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
-REPO, REPO_ID = "VegaInteligence/Vega-Sport", 1441213700
+REPO, REPO_ID = "Agonetic/Vega-Sport", 1441213700
 
 FAKE_GH = """
 import json, os, sys

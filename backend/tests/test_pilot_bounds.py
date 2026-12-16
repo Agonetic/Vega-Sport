@@ -45,7 +45,7 @@ ROLES = (ROOT / "infra/aws/deploy-roles.yaml").read_text()
 WORKER_STACK = (ROOT / "infra/aws/worker.yaml").read_text()
 PILOT_KEY = "/vega/v2/pitchapi-pilot-key"
 PRODUCTION_KEY = "/vega/v2/pitchapi-key"
-MAIN = "repo:VegaInteligence@188998341/Vega-Sport@1441213700:ref:refs/heads/main"
+MAIN = "repo:Agonetic@188998341/Vega-Sport@1441213700:ref:refs/heads/main"
 
 
 def top_level(name):

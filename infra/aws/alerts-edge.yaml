@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Vega alerts in us-east-1 (stack vega-v2-alerts-edge): CloudFront and Route 53 metrics exist
+  Agonetic alerts in us-east-1 (stack vega-v2-alerts-edge): CloudFront and Route 53 metrics exist
   only there, and an alarm notifies only a topic of its own region, so this stack has its
   own topic vega-v2-alerts and e-mail subscription. It watches the read API's distribution
   (api.yaml) and probes /api/health from outside, which answers even when no one reads.
@@ -35,7 +35,7 @@ Resources:
     Type: AWS::SNS::Topic
     Properties:
       TopicName: vega-v2-alerts
-      DisplayName: Vega alerts
+      DisplayName: Agonetic alerts
       Tags: [{Key: project, Value: vega-v2}]
   EmailSubscription:
     Type: AWS::SNS::Subscription
