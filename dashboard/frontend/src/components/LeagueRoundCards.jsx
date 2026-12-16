@@ -90,8 +90,6 @@ export default function LeagueRoundCards({ competition, season, onAllPlayers, en
   }, [round.value]);
   if (!rounds.loading && !rounds.value?.latest) return null;
   const body = round.value;
-  const lines = teamLines(body?.team);
-  const star = roundStar(body?.team);
   const roundName = body ? localizeRoundLabel(roundLabel(body.round), td, locale) : "";
   return (
     <div className="league-round-cards">
@@ -144,7 +142,20 @@ export default function LeagueRoundCards({ competition, season, onAllPlayers, en
         ) : !body?.team ? (
           <p className="standings-note">{td("comp.round.totrEmpty")}</p>
         ) : (
-          <div className="team-pitch" role="list" aria-label={td("comp.round.totrAria", { round: roundName, formation: body.team.formation })}>
+          <RoundPitch team={body.team} roundName={roundName}/>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export function RoundPitch({team,roundName}){
+  const f=useFootballData();
+  const {td}=useI18n();
+  const lines=teamLines(team);
+  const star=roundStar(team);
+  return (
+          <div className="team-pitch" role="list" aria-label={td("comp.round.totrAria", { round: roundName, formation: team.formation })}>
             {lines.map((line, i) => (
               <div className="team-pitch-line" key={i}>
                 {line.map((p) => (
@@ -171,8 +182,5 @@ export default function LeagueRoundCards({ competition, season, onAllPlayers, en
               </div>
             ))}
           </div>
-        )}
-      </Card>
-    </div>
   );
 }
