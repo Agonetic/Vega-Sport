@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -8,13 +8,14 @@ import {
   localizeResultLetter,
 } from "../i18n/details-client.js";
 import { localizeCompetitionCountry } from "../i18n/countries.js";
+import { number } from "../services/format.js";
 import { leagueReview } from "../services/league-review.js";
 import { Media } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import { leagueStyles } from "./league-styles.js";
 
-const fmt = (n, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : "–");
+const fmt = (n, d = 1) => (Number.isFinite(n) ? number(n, d) : "–");
 const pct = (n) => fmt(100 * n) + "%";
 const sum = (a) => a.reduce((s, x) => s + x, 0);
 const signed = (n, d = 0) =>
@@ -154,7 +155,22 @@ function Metrics({ values }) {
 
 function History({ team }) {
   const { td } = useI18n();
-  if (!team.log.length || team.played !== team.log.length) return null;
+  const plot = useRef(null);
+  const [height, setHeight] = useState(162);
+  // Fit the chart to the league's row count without stretching text or dots.
+  const available = team.log.length > 0 && team.played === team.log.length;
+  useEffect(() => {
+    if (!available || !plot.current || typeof ResizeObserver === "undefined")
+      return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width && height)
+        setHeight(Math.max(100, Math.round((height * 480) / width)));
+    });
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, [available]);
+  if (!available) return null;
   let actual = 0,
     expected = 0;
   const steps = team.log.map((m) => {
@@ -169,7 +185,7 @@ function History({ team }) {
       (step) => 4 * step >= peak,
     ) ?? Math.ceil(peak / 4));
   const x = (i) => 38 + (i * 424) / Math.max(1, steps.length - 1);
-  const y = (v) => 140 - (122 * v) / max;
+  const y = (v) => height - 22 - ((height - 40) * v) / max;
   const series = team.xpts == null ? ["actual"] : ["actual", "expected"];
   return (
     <section className="ls-chart">
@@ -183,7 +199,8 @@ function History({ team }) {
         className="ls-history"
         role="img"
         aria-label={td("league.history")}
-        viewBox="0 0 480 162"
+        ref={plot}
+        viewBox={`0 0 480 ${height}`}
       >
         {[0, 1, 2, 3, 4].map((tick) => (
           <g key={tick}>
@@ -219,7 +236,7 @@ function History({ team }) {
             {(i === steps.length - 1 ||
               (i % Math.ceil(steps.length / 16) === 0 &&
                 (steps.length <= 16 || steps.length - i > 2))) && (
-              <text x={x(i)} y="156">
+              <text x={x(i)} y={height - 6}>
                 {i + 1}
               </text>
             )}
@@ -227,7 +244,7 @@ function History({ team }) {
               x={x(i) - 210 / steps.length}
               y="4"
               width={420 / steps.length}
-              height="140"
+              height={height - 22}
               fill="transparent"
             >
               <title>
@@ -440,7 +457,7 @@ export default function LeagueStandings({
     );
   };
   return (
-    <div className="ls-view">
+    <div className={forecast ? "ls-view" : "ls-view ls-no-model"}>
       <div className="ls-compact" aria-live="polite">
         <Link prefetch={false} className="ls-club" href={linkClub(team)}>
           <Crest club={team} />

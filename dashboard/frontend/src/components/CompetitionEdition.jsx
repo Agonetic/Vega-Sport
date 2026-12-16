@@ -170,7 +170,7 @@ export default function CompetitionEdition({
     SIMPLE_LEAGUES.has(competition?.id);
   const detailed = leaguePage && view === "standings";
   const previewEnabled =
-    !detailed &&
+    !leaguePage &&
     !day &&
     !archived &&
     Boolean(competition) &&
@@ -215,10 +215,10 @@ export default function CompetitionEdition({
         f.manifest.scouting?.sourceDigest ||
         "") +
       // The match's tab may read the season's partition (below): its value is kept apart from the page's.
-      (embedded ? ":match" : detailed ? ":analytics" : ""),
+      (embedded ? ":match" : leaguePage ? ":analytics" : ""),
     async ({ signal }) => {
       if (
-        detailed &&
+        leaguePage &&
         f.configured &&
         f.manifest.capabilities?.navSeasonFixtures
       ) {
@@ -227,7 +227,17 @@ export default function CompetitionEdition({
             { league: competition.id, season },
             { signal, manifest: f.manifest, nav: true },
           );
-          if (matches.length) return { matches, source: "api" };
+          // Compact rounds omit the parent league. Restore its id for
+          // match links, while retaining the forecasts and observed xG.
+          if (matches.length)
+            return {
+              matches: matches.map((m) =>
+                m.league?.id || m.leagueId
+                  ? m
+                  : { ...m, leagueId: competition.id },
+              ),
+              source: "api",
+            };
         } catch (error) {
           if (signal?.aborted || error?.code === "PUBLICATION_CHANGED")
             throw error;
@@ -258,7 +268,7 @@ export default function CompetitionEdition({
     f.statusKnown && needsFullCalendar && !archived,
   );
   const showHighlights =
-    !embedded && supported && view === "matches" && !archived;
+    !leaguePage && !embedded && supported && view === "matches" && !archived;
   // The league replayed to its end, where the base projects it (a domestic league in progress).
   const projectionState = useSeasonProjectionState(
     supported && !pastSeason ? competition?.id : null,
@@ -278,7 +288,8 @@ export default function CompetitionEdition({
     seasonLabel(season),
   );
   const hasRace = Boolean(leagueRounds.value?.latest);
-  const showRound = !embedded && !pastSeason && view === "players" && hasRace;
+  const showRound =
+    !leaguePage && !embedded && !pastSeason && view === "players" && hasRace;
   const showHistory = archived && view === "matches";
   // Asked for by its address, the view gives way to the table where the league has no race.
   const noRace =
@@ -442,6 +453,7 @@ export default function CompetitionEdition({
         data-competition-view={view}
         className={
           "competition-detail-layout" +
+          (leaguePage ? " ls-section" : "") +
           (showHighlights || showRound || showHistory
             ? " competition-detail-layout--overview"
             : "")
@@ -492,6 +504,7 @@ export default function CompetitionEdition({
             !hasKnockout &&
             (hasRace || leagueRounds.loading) ? (
             <LeagueRace
+              leagueLayout={leaguePage}
               key={seasonLabel(season)}
               competition={competition?.id}
               season={seasonLabel(season)}
@@ -500,6 +513,7 @@ export default function CompetitionEdition({
             <Skeleton label={t("competitions.loadingProjection")} lines={8} />
           ) : supported && view === "projection" && projection ? (
             <SeasonProjection
+              leagueLayout={leaguePage}
               projection={projection}
               competition={competition}
               season={season}
@@ -544,6 +558,7 @@ export default function CompetitionEdition({
                       />
                     ) : supported ? (
                       <MatchdaySchedule
+                        leagueLayout={leaguePage}
                         key={competition.id + ":" + season}
                         competition={competition}
                         season={season}

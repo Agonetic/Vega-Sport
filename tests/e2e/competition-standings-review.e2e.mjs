@@ -73,7 +73,12 @@ try {
       const file = name + "-" + width + ".png";
       const viewport = p.viewportSize();
       // Keep mobile's fixed toolbar at the foot of the gallery capture.
-      if (width <= 640) await p.setViewportSize({ width, height: size[2] });
+      if (width <= 640) {
+        const bottom = await $(".competition-detail-layout").evaluate(
+          (el) => el.getBoundingClientRect().bottom,
+        );
+        await p.setViewportSize({ width, height: Math.ceil(bottom) + 85 });
+      }
       try {
         await p.screenshot({
           path: join(out, file),
@@ -145,18 +150,18 @@ try {
         .getByRole("button", { name: lang === "fr" ? fr : en, exact: true })
         .first();
     await tab("Matchs", "Matches").click();
-    await $('[data-competition-view="matches"] .competition-highlights')
+    await $('[data-competition-view="matches"] .matchday-current .match-row')
       .first()
       .waitFor();
     assert.equal(await $(".league-table,.season-projection-view").count(), 0);
     await activeTab("matches");
     await tab("Projection", "Projection").click();
     await $(".season-projection-view").first().waitFor();
-    assert.equal(await $(".competition-highlights,.league-table").count(), 0);
+    assert.equal(await $(".matchday-schedule,.league-table").count(), 0);
     await activeTab("projection");
     await tab("Joueurs", "Players").click();
     await $(".league-race-view").first().waitFor();
-    assert.equal(await $(".competition-highlights,.league-table").count(), 0);
+    assert.equal(await $(".matchday-schedule,.league-table").count(), 0);
     await activeTab("players");
     await tab("Classement", "Standings").click();
     await table.locator("tbody tr").nth(17).waitFor();
