@@ -75,6 +75,7 @@
 .competition-skeleton-side {
   display: grid;
   gap: 12px;
+  align-self: start;
 }
 .competition-skeleton-card {
   display: grid;
@@ -85,8 +86,14 @@
   .competition-skeleton-body {
     grid-template-columns: minmax(0, 1fr);
   }
+  .competition-skeleton-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 640px) {
+  .competition-skeleton-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .competition-skeleton-bar,
   .competition-skeleton-views {
     width: 100%;
@@ -598,7 +605,10 @@
   border-bottom: 1px solid var(--veil-line);
 }
 .players-skeleton-row {
-  grid-template-columns: 28px minmax(0, 1.4fr) 48px minmax(0, 0.6fr) minmax(0, 0.6fr);
+  grid-template-columns: 28px minmax(0, 1.4fr) 48px minmax(0, 0.6fr) minmax(
+      0,
+      0.6fr
+    );
 }
 .ranking-skeleton-row:last-child,
 .players-skeleton-row:last-child {

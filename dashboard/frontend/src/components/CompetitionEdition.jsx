@@ -22,6 +22,7 @@ import { competitionFixturePreview } from "../services/fixture-pages.js";
 import { compactGeneration } from "../services/compact-reads.js";
 import { parisDay } from "../services/fixtures.js";
 import CompetitionHighlights from "./CompetitionHighlights.jsx";
+import { CompetitionHighlightsSkeleton } from "./CompetitionSkeleton.jsx";
 import LeagueRoundCards from "./LeagueRoundCards.jsx";
 import LeagueRace from "./LeagueRace.jsx";
 import { useLeagueRounds } from "../services/league-rounds.js";
@@ -89,8 +90,8 @@ export default function CompetitionEdition({
     archived ||
     Boolean(
       f.manifest?.defaultSeason &&
-        /^\d{4}\/\d{4}$/.test(seasonLabel(season)) &&
-        seasonLabel(season) < f.manifest.defaultSeason,
+      /^\d{4}\/\d{4}$/.test(seasonLabel(season)) &&
+      seasonLabel(season) < f.manifest.defaultSeason,
     );
   const history = useLeagueHistory(
     archived ? competition?.id : null,
@@ -289,7 +290,8 @@ export default function CompetitionEdition({
     needBracketStandings,
   );
   const effectiveStandings = scopedStandings || bracketStandings.value || null;
-  const bracketStandingsLoading = needBracketStandings && bracketStandings.loading;
+  const bracketStandingsLoading =
+    needBracketStandings && bracketStandings.loading;
   const domesticPlayoffs = useMemo(
     () =>
       !hasKnockout &&
@@ -298,7 +300,14 @@ export default function CompetitionEdition({
         standings: effectiveStandings,
         competitionId: competition?.id,
       }),
-    [hasKnockout, archived, overviewFixtures?.matches, overviewFixtures?.rounds, effectiveStandings, competition?.id],
+    [
+      hasKnockout,
+      archived,
+      overviewFixtures?.matches,
+      overviewFixtures?.rounds,
+      effectiveStandings,
+      competition?.id,
+    ],
   );
   const hasBracket = hasKnockout || domesticPlayoffs;
   const overviewFixturesLoading = needsFullCalendar
@@ -330,7 +339,9 @@ export default function CompetitionEdition({
           ["standings", t("competitions.standingsTab")],
           ["matches", t("ranking.matches")],
           ...(hasBracket ? [["bracket", t("competitions.bracketTab")]] : []),
-          ...(projection ? [["projection", t("competitions.projectionTab")]] : []),
+          ...(projection
+            ? [["projection", t("competitions.projectionTab")]]
+            : []),
           ...(hasRace ? [["players", t("nav.players")]] : []),
         ];
   // Every competition, league or cup, has the edition's head on one row (#61).
@@ -445,8 +456,14 @@ export default function CompetitionEdition({
                   current = Math.min(page, pages);
                 return (
                   <>
-                    {supported && view === "bracket" && !hasBracket && bracketStandingsLoading ? (
-                      <Skeleton label={t("competitions.loadingStandings")} lines={6} />
+                    {supported &&
+                    view === "bracket" &&
+                    !hasBracket &&
+                    bracketStandingsLoading ? (
+                      <Skeleton
+                        label={t("competitions.loadingStandings")}
+                        lines={6}
+                      />
                     ) : supported && view === "bracket" && hasBracket ? (
                       <NativeKnockoutBracket
                         competition={competition}
@@ -527,18 +544,21 @@ export default function CompetitionEdition({
         {archived && history.value && (
           <LeagueHistoryRail value={history.value} />
         )}
-        {showHighlights && overviewFixtures && (
-          <CompetitionHighlights
-            matches={overviewFixtures.matches || []}
-            competition={competition}
-            season={season}
-            onShowMatches={(next) => {
-              setStatus(next);
-              setPage(1);
-              setView("matches");
-            }}
-          />
-        )}
+        {showHighlights &&
+          (overviewFixtures ? (
+            <CompetitionHighlights
+              matches={overviewFixtures.matches || []}
+              competition={competition}
+              season={season}
+              onShowMatches={(next) => {
+                setStatus(next);
+                setPage(1);
+                setView("matches");
+              }}
+            />
+          ) : overviewFixturesLoading ? (
+            <CompetitionHighlightsSkeleton />
+          ) : null)}
         {showHighlights && !hasKnockout && !pastSeason && (
           <LeagueRoundCards
             competition={competition?.id}
