@@ -31,7 +31,7 @@ function projected(past, minute, h, a, reds) {
 }
 export default function MatchRewind({ match, review, past, teamColours }) {
   const { td, t } = useI18n();
-  const { data, loading } = useEventWindows(review?.rows);
+  const { data, loading } = useEventWindows(match, review?.rows);
   const local = useLocalMarket(match.id);
   const lens = useMemo(() => eventLens(data), [data]);
   const [minute, set] = useState(0),
@@ -70,7 +70,7 @@ export default function MatchRewind({ match, review, past, teamColours }) {
     ? windowOf(lens, { mode: "custom", lo: 0, hi: minute })
     : null;
   const goals = (s) =>
-    view?.rows.filter((r) => r.side === s && r.goal).length ?? 0;
+    view?.markers.filter((m) => m.side === s && m.kind === "goal").length ?? 0;
   const red = ["home", "away"].map(
     (s) =>
       bySide(view?.markers ?? [], s).filter((m) => m.kind === "red").length,
@@ -184,13 +184,16 @@ export default function MatchRewind({ match, review, past, teamColours }) {
           )}
           <div className="vx-log">
             {view.actions
-              .filter((e) => e.shot || e.entry || (e.win && e.x > 66))
+              .filter(
+                (e) => e.shot || e.ownGoal || e.entry || (e.win && e.x > 66),
+              )
               .slice(-7)
               .reverse()
               .map((e) => (
                 <span key={e.seq} data-club={e.side}>
                   <b>{clock(e)}</b> {e.name} ·{" "}
-                  {e.shot?.outcome ??
+                  {e.ownGoal?.outcome ??
+                    e.shot?.outcome ??
                     td(e.entry ? "match.vx.entries" : "match.mx.recovery")}
                 </span>
               ))}

@@ -104,14 +104,12 @@ export default function useMatchAnalysis(match, review) {
       ]),
     sequences:
       !!review &&
-      ((process.env.NEXT_PUBLIC_MATCH_EVENT_PREVIEW === "1" &&
-        !!review.rows?.length) ||
-        hasMetric("tempo", [
-          "sequence_time",
-          "direct_attacks",
-          "passes_per_sequence",
-          "buildup_attacks",
-        ])),
+      hasMetric("tempo", [
+        "sequence_time",
+        "direct_attacks",
+        "passes_per_sequence",
+        "buildup_attacks",
+      ]),
   };
   const pending = {
     chances: !!review?.loadingShots || (review?.hasVega && stats.loading),

@@ -251,3 +251,67 @@ test("the match display restores confirmed zeros and keeps raw and half reads in
   const cached = await get(BASE + "/players/display", { "if-none-match": display.response.headers.get("etag") });
   assert.equal(cached.response.status, 304);
 });
+
+// Event windows: no coverage is not a zero count. Never bridge periods,
+// lose rebounds, publish qualifiers, or scan unrelated seasons for one match.
+test("finished match actions, ordering, coverage, prior shots and partition bounds", { skip }, async () => {
+  const path = "/advanced/actions";
+  assert.equal(await read(path), null);
+  const { default: pg } = await import("pg");
+  const admin = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await admin.connect();
+  try {
+    const { rows: [f] } = await admin.query("SELECT * FROM api.match_detail_fixtures WHERE id='m_08LEIz'");
+    const key = [f.season_id, f.match_id];
+    await admin.query(`INSERT INTO core.match_actions
+      (season_id,match_id,ordinal,team_id,event_id,period_code,minute,second,x,y,type_code,outcome_code,qualifiers)
+      VALUES ($1,$2,0,$3,31,1,47,10,75,46,49,1,'{}'),
+             ($1,$2,1,$3,32,1,47,11,77,43,1,1,'{}'),
+             ($1,$2,2,$3,3000000033,1,47,15,85,40,15,1,'{"82":"blocked"}'),
+             ($1,$2,3,$3,3000000034,1,47,15,89,44,16,1,'{}'),
+             ($1,$2,4,$4,35,2,45,1,23,26,8,1,'{}'),
+             ($1,$2,5,$4,36,2,45,2,null,20,7,1,'{}'),
+             ($1,$2,6,$4,37,2,45,4,null,null,17,1,'{"33":"card"}'),
+             ($1,$2,7,$4,38,5,121,4,91,50,16,1,'{}')`, [...key, f.home_internal_id, f.away_internal_id]);
+    const xmin = async () => (await admin.query("SELECT xmin::text FROM core.match_actions WHERE season_id=$1::smallint AND match_id=$2 ORDER BY ordinal", key)).rows;
+    const before = await xmin();
+    const statements = [];
+    const handle = createHandler({ read: (sql, args) => {
+      statements.push([sql, args]);
+      return context.reader.read(sql, args);
+    } });
+    const res = await handle(new Request("https://api.test" + BASE + path));
+    assert.equal(res.status, 200);
+    const { data } = await res.json();
+    assert.deepEqual(data.actions.map(a => [a.kind,a.chain]), [["recovery",1],["pass",1],["shot",1],["shot",1],["intercept",2]]);
+    assert.equal(data.actions[2].id, "3000000033");
+    assert.equal(data.actions[2].onTarget, false);
+    assert.equal(data.actions[3].goal, true);
+    assert.equal(data.actions[4].side, "away");
+    assert.equal(data.markers[0].kind, "red");
+    assert.equal(data.surface.length, 96);
+    assert.ok(Number.isFinite(data.actions[0].localValue));
+    assert.deepEqual(data.prior, {home:[],away:[]});
+    assert.doesNotMatch(JSON.stringify(data), /qualifiers|event_id|player_id|team_id|blocked/);
+    const cached = await get(BASE + path, { "if-none-match": res.headers.get("etag") });
+    assert.equal(cached.response.status, 304);
+    const reads = statements.filter(([sql]) => /api\.match_(analysis_actions|shots)/.test(sql));
+    assert.equal(reads.length, 2);
+    for (const [sql,args] of reads) {
+      const [row] = await context.reader.read("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, args);
+      const plan = row["QUERY PLAN"][0].Plan;
+      assert.equal(plan["Temp Written Blocks"], 0);
+      const inspect = n => {
+        if (/^(match_actions|shots)_/.test(n["Relation Name"])) {
+          assert.ok(n["Relation Name"].endsWith(String(f.season_id)), n["Relation Name"]);
+          assert.ok(n["Actual Rows"] * n["Actual Loops"] <= 16384);
+        }
+        n.Plans?.forEach(inspect);
+      };
+      inspect(plan);
+    }
+    assert.deepEqual(await xmin(), before);
+  } finally {
+    await admin.end();
+  }
+});

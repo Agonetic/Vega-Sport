@@ -2,7 +2,8 @@
 import React, { useEffect, useMemo, useRef, useState, useId } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
-import { matchPhases, previewFile } from "../services/match-phases.js";
+import useMatchSection from "../hooks/useMatchSection.js";
+import { matchPhases } from "../services/match-phases.js";
 import { Markings, TeamKey } from "./MatchStudio.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import { Hint, Term } from "./Hint.jsx";
@@ -28,26 +29,17 @@ const position = (step, side, end = false) => {
   return step.side === side ? [x, 100 - y] : [100 - x, y];
 };
 
-export function useEventWindows(rows) {
-  const file = previewFile(rows);
-  const [loaded, setLoaded] = useState(null);
-  useEffect(() => {
-    if (!file) return;
-    const controller = new AbortController();
-    fetch(file, { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : null))
-      .catch(() => null)
-      .then((pack) => {
-        if (!controller.signal.aborted) setLoaded({ file, pack });
-      });
-    return () => controller.abort();
-  }, [file]);
-  const data = useMemo(
-    () =>
-      file && loaded?.file === file ? matchPhases(loaded.pack, rows) : null,
-    [file, loaded, rows],
+export function useEventWindows(match, rows) {
+  const section = useMatchSection(
+    match,
+    "advanced/actions",
+    match?.status === "finished" && !!rows?.length,
   );
-  return { data, loading: !!file && loaded?.file !== file };
+  const data = useMemo(
+    () => matchPhases(section.data, rows),
+    [section.data, rows],
+  );
+  return { data, loading: section.loading };
 }
 
 export function Teams({ match, team, setTeam, both = false }) {

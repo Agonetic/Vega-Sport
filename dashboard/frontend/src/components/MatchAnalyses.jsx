@@ -350,13 +350,22 @@ export default function MatchAnalyses({
     }
     window.history.replaceState(null, "", url);
   }
-  const { data, loading } = useEventWindows(review?.rows);
+  const { data, loading } = useEventWindows(match, review?.rows);
   const lens = useMemo(() => eventLens(data), [data]);
   const { panel, current, options, choose, waiting } = useTopic(
     !!review,
-    { ...available, momentum: !!lens, models: !!review && !!(lens || past) },
+    {
+      ...available,
+      chances: available.chances || !!lens?.finishes.length,
+      pressing: !!data?.defence?.length || available.pressing,
+      sequences: !!data || available.sequences,
+      momentum: !!lens,
+      models: !!review && !!(lens || past),
+    },
     {
       ...pending,
+      pressing: pending.pressing || loading || !!review?.loadingShots,
+      sequences: pending.sequences || loading,
       momentum: !!review && (loading || review.loadingShots),
       models: !!review && (loading || review.loadingShots),
     },
@@ -381,7 +390,9 @@ export default function MatchAnalyses({
   );
   const layers =
     {
-      chances: lens ? ["possessions", "raw", "shots"] : ["raw", "shots"],
+      chances: !replay
+        ? ["shots"]
+        : lens ? ["possessions", "raw", "shots"] : ["raw", "shots"],
       passes: lens ? ["allPass", "progress"] : [],
       zones: lens?.surface ? [partial ? "events" : "activity", "danger"] : [],
       impact: lens && !partial ? ["individual", "contributions"] : [],
