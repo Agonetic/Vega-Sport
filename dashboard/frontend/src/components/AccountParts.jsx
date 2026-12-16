@@ -4,13 +4,14 @@
 // deletion, sign-out, sync notices, and accessible toggle switches.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, KeyRound, LogOut, Monitor, Moon, Sun, Trash2 } from "lucide-react";
+import { Download, LogOut, Mail, Monitor, Moon, Sun, Trash2 } from "lucide-react";
 import HomeCountryMenu from "./HomeCountryMenu.jsx";
 import { FollowedCompetitionsPicker } from "./CompetitionPicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
 import { useFootballData, useFootballFilters } from "../hooks/FootballContext.jsx";
 import { accountSyncOn } from "../services/account-switch.js";
 import { authClient } from "../services/auth-client.js";
+import { RESEND_WAIT_SECONDS } from "../services/account-code.js";
 import {
   eraseAccount,
   exportAccount,
@@ -599,79 +600,51 @@ export function CompetitionsChoice({ page, children }) {
   );
 }
 
-/** « Changer le mot de passe » → the current one and a new one (Better Auth's changePassword, through /api/auth). */
-export function PasswordAction({ className = "", onChanged, buttonClassName = "account-btn-outline account-btn-sm" }) {
+/** Request a one-time link for the signed-in address. No credentials in account settings. */
+export function PasswordResetAction({ email }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
 
-  async function submit(event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = window.setTimeout(() => setCooldown(false), RESEND_WAIT_SECONDS * 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  async function send() {
+    if (busy || cooldown || !email) return;
     setBusy(true);
     setError("");
+    setSent(false);
     try {
       const client = await authClient();
-      const { error: failure } = await client.changePassword({
-        currentPassword: String(data.get("current") || ""),
-        newPassword: String(data.get("new") || ""),
-        revokeOtherSessions: true,
+      const result = await client.requestPasswordReset({
+        email,
+        redirectTo: new URL("/api/recuperation", window.location.origin).href,
       });
-      if (failure) setError(localizeAuthError(failure, t));
-      else {
-        setOpen(false);
-        setDone(true);
-        onChanged?.();
-      }
-    } catch (thrown) {
-      setError(localizeAuthError(thrown, t));
+      if (result.error) throw result.error;
+      setSent(true);
+      setCooldown(true);
+    } catch (failure) {
+      setError(localizeAuthError(failure, t));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
-  if (!open)
-    return (
-      <div className={`account-action account-action-inline ${className}`.trim()}>
-        {done && (
-          <span className="account-done" role="status">
-            {t("account.passwordUpdatedBadge")}
-          </span>
-        )}
-        <button className={buttonClassName} type="button" onClick={() => (setOpen(true), setDone(false))}>
-          <KeyRound size={14} strokeWidth={1.8} aria-hidden="true" />
-          <span>{t("account.changePassword")}</span>
-        </button>
-      </div>
-    );
-
   return (
-    <form className={`account-action account-form account-form-password ${className}`.trim()} onSubmit={submit}>
-      <div className="account-form-fields">
-        <label className="signin-field">
-          <span>{t("account.currentPassword")}</span>
-          <input name="current" type="password" autoComplete="current-password" required autoFocus />
-        </label>
-        <label className="signin-field">
-          <span>{t("account.newPassword")}</span>
-          <input name="new" type="password" autoComplete="new-password" minLength={8} required />
-        </label>
-      </div>
-      {error && (
-        <p className="account-error" role="alert">
-          {error}
-        </p>
-      )}
-      <span className="account-actions">
-        <button className="account-btn-ghost" type="button" onClick={() => (setOpen(false), setError(""))}>
-          {t("account.cancel")}
-        </button>
-        <button className="account-button" type="submit" disabled={busy}>
-          {t("account.save")}
-        </button>
-      </span>
-    </form>
+    <div className="account-action account-reset">
+      <button className="account-btn-outline account-btn-sm" type="button" onClick={send}
+        disabled={busy || cooldown || !email} aria-busy={busy}>
+        <Mail size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span>{t("account.sendResetLink")}</span>
+      </button>
+      {sent && <span className="account-done" role="status">{t("account.resetLinkSent", { email })}</span>}
+      {error && <span className="account-error" role="alert">{error}</span>}
+    </div>
   );
 }
 
@@ -845,6 +818,8 @@ export function useAccountTabs(ready) {
   const selectTab = useCallback((tabId) => {
     if (!ACCOUNT_TABS.some((tab) => tab.id === tabId)) return;
     scrollTargetRef.current = null;
+    // A tab switch from a scrolled settings panel opens the next panel at its start.
+    window.scrollTo({ top: 0 });
     setActiveTab(tabId);
     try {
       const nextHash = hashForTab(tabId);
