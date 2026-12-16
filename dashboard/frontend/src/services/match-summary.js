@@ -1,0 +1,339 @@
+import { homeShotReview, onPitch, xgTimeline } from "./home-insights.js";
+import { shotPeriod, shotPeriods, SHOOTOUT } from "./match-shots.js";
+
+const probability = (value) =>
+  Number.isFinite(value) && value >= 0 && value <= 1;
+
+// Give every attempt a stable key before changing period. Scores follow the
+// complete match, but the xG curve starts over for each selected period.
+export function reviewShots(match, t, td) {
+  const seen = new Set(),
+    sources = new Map();
+  const attempts = (match.shots || [])
+    .flatMap((shot, i) => {
+      const period = shotPeriod(shot);
+      if (period === SHOOTOUT) return [];
+      let id = String(shot.id ?? "");
+      if (!id || seen.has(id)) id = "attempt-" + i;
+      while (seen.has(id)) id += "-";
+      seen.add(id);
+      const item = {
+        ...shot,
+        id,
+        period,
+        shotType: shot.shotType ?? shot.bodyPart,
+      };
+      sources.set(id, item);
+      return [item];
+    })
+    .sort(
+      (a, b) =>
+        (a.minute ?? Infinity) - (b.minute ?? Infinity) ||
+        (a.minuteAdded ?? 0) - (b.minuteAdded ?? 0),
+    );
+  const { rows } = homeShotReview({ ...match, shots: attempts }, t, td);
+  const all = rows.map((row) => {
+    const shot = sources.get(row.id);
+    return {
+      ...row,
+      period: shot.period,
+      situationKey: row.situation ? shot.situation : "Other",
+      ownGoal: !!shot.isOwnGoal,
+      onTarget:
+        shot.isOwnGoal || shot.isBlocked
+          ? false
+          : shot.isGoal
+            ? true
+            : (shot.isOnTarget ?? (shot.type === "AttemptSaved" ? true : null)),
+      vegaXg: !shot.isOwnGoal && probability(shot.vegaXg) ? shot.vegaXg : null,
+      xgot: !shot.isOwnGoal && Number.isFinite(shot.xgot) ? shot.xgot : null,
+      point:
+        !shot.isOwnGoal && Number.isFinite(shot.x) && Number.isFinite(shot.y)
+          ? onPitch(shot.x, shot.y)
+          : null,
+    };
+  });
+  const goals = all.filter((row) => row.goal);
+  const halfKnown =
+    all.length > 0 &&
+    all[0].score != null &&
+    goals.every((row) => !!row.period);
+  const halfTime = halfKnown
+    ? (goals.filter((row) => row.period === "FirstHalf").at(-1)?.score ?? "0–0")
+    : null;
+  return {
+    match,
+    rows: all,
+    goals,
+    halfTime,
+    // Never splice two xG models into the same series.
+    hasVega:
+      match.coverage?.shots !== false &&
+      all.length === attempts.length &&
+      all.some((row) => !row.ownGoal) &&
+      all.every(
+        (row) =>
+          row.ownGoal || (row.vegaXg != null && Number.isFinite(row.minute)),
+      ),
+    periods: shotPeriods(attempts),
+    sources,
+  };
+}
+
+export function shotWindow(review, period, model = "xg") {
+  const rows = review.rows.filter(
+    (row) => period === "all" || row.period === period,
+  );
+  const vega = model === "vega" && review.hasVega;
+  const attempts = rows.map((row) => {
+    const shot = review.sources.get(row.id);
+    return vega ? { ...shot, xg: row.vegaXg } : shot;
+  });
+  const timeline = xgTimeline({ ...review.match, shots: attempts });
+  const [start, finish] = {
+    FirstHalf: [0, 45],
+    SecondHalf: [45, 90],
+    ExtraTime: [90, 120],
+    ExtraFirstHalf: [90, 105],
+    ExtraSecondHalf: [105, 120],
+  }[period] || [
+    0,
+    rows.some((row) => row.period?.startsWith("Extra")) ? 120 : 90,
+  ];
+  const end = Math.max(finish, ...rows.map((row) => row.minute ?? 0));
+  return { rows, timeline, start, end, vega };
+}
+
+// A probability observation is per minute. Attribute the change only when
+// the score, minute and beneficiary unambiguously identify one goal.
+export function goalChanges(goals, chart) {
+  const changes = new Map();
+  if (!chart?.goals?.length) return changes;
+  for (const goal of goals) {
+    if (!goal.score || !Number.isFinite(goal.minute)) continue;
+    const minute = goal.minute;
+    const events = chart.goals.filter((e) => e.minute === minute);
+    if (events.length !== 1 || chart.reds?.some((e) => e.minute === minute))
+      continue;
+    const event = events[0];
+    const side = goal.ownGoal
+      ? goal.side === "home"
+        ? "away"
+        : "home"
+      : goal.side;
+    if (
+      event.label === goal.score &&
+      event.side === side &&
+      probability(event.from) &&
+      probability(event.to)
+    )
+      changes.set(goal.id, event);
+  }
+  return changes;
+}
+
+// Convolve independent Bernoulli attempts. Keep full precision and the
+// complete score support until the final 5+ display bins.
+function distribution(attempts) {
+  const mass = [1];
+  for (const p of attempts) {
+    mass.push(0);
+    for (let i = mass.length - 1; i > 0; i--)
+      mass[i] = mass[i] * (1 - p) + mass[i - 1] * p;
+    mass[0] *= 1 - p;
+  }
+  return mass;
+}
+
+const sameClock = (row, shot) =>
+  row.period === shot.period &&
+  row.minute === shot.minute &&
+  (row.minuteAdded ?? 0) === (shot.minuteAdded ?? 0);
+
+export function replayShots(review, counts, excluded = []) {
+  return replayExcept(review, counts, (row) =>
+    excluded.includes(row.situationKey),
+  );
+}
+
+// Remove the minute on both sides. A full event feed and a reconciled score
+// are still required. This is a fixed-shot sensitivity, not a match forecast.
+export function replayWithoutMinute(review, counts, shot) {
+  if (
+    !Number.isFinite(shot?.minute) ||
+    !review?.rows?.some((row) => row.id === shot.id && sameClock(row, shot))
+  )
+    return null;
+  return replayExcept(review, counts, (row) => sameClock(row, shot));
+}
+
+function replayExcept(review, counts, skip) {
+  if (
+    !review?.hasVega ||
+    !counts ||
+    review.rows[0]?.score == null ||
+    review.rows.some((r) => r.ownGoal)
+  )
+    return null;
+  // Check coverage against all recorded attempts before applying an analyst's
+  // filter. Only the remaining goals belong to the filtered scoreline.
+  const recorded = { home: 0, away: 0 };
+  const attempts = { home: [], away: [] };
+  const goals = { home: 0, away: 0 };
+  for (const row of review.rows) {
+    recorded[row.side]++;
+    if (skip(row)) continue;
+    attempts[row.side].push(row.vegaXg);
+    if (row.goal) goals[row.side]++;
+  }
+  if (
+    recorded.home !== counts.home ||
+    recorded.away !== counts.away ||
+    (!attempts.home.length && !attempts.away.length)
+  )
+    return null;
+  const total = { home: 0, away: 0 };
+  for (const side of ["home", "away"])
+    total[side] = attempts[side].reduce((a, b) => a + b, 0);
+  const home = distribution(attempts.home),
+    away = distribution(attempts.away);
+  const { home: actualHome, away: actualAway } = goals;
+  if (
+    !Number.isInteger(actualHome) ||
+    !Number.isInteger(actualAway) ||
+    home[actualHome] == null ||
+    away[actualAway] == null
+  )
+    return null;
+  const result = {
+    home: 0,
+    draw: 0,
+    away: 0,
+    total,
+    goals,
+    counts: { home: attempts.home.length, away: attempts.away.length },
+    actual: {
+      score: `${actualHome}–${actualAway}`,
+      probability: home[actualHome] * away[actualAway],
+    },
+    mode: { score: null, probability: 0 },
+    matrix: Array.from({ length: 6 }, () => Array(6).fill(0)),
+  };
+  home.forEach((p, h) =>
+    away.forEach((q, a) => {
+      const mass = p * q;
+      result[h > a ? "home" : h === a ? "draw" : "away"] += mass;
+      if (mass > result.mode.probability)
+        result.mode = { score: `${h}–${a}`, probability: mass };
+      result.matrix[Math.min(5, h)][Math.min(5, a)] += mass;
+    }),
+  );
+  return result;
+}
+
+// Both feeds attack to the right, with y increasing upwards. Rotate the
+// visitors into stadium coordinates and combine each 2x2 block once.
+export function sharedActivity(heat) {
+  const { grid, teams } = heat ?? {};
+  if (grid?.frame !== "acting_ltr" || grid.length !== 16 || grid.width !== 12)
+    return null;
+  const cells = Array.from({ length: 48 }, () => ({ home: 0, away: 0 }));
+  for (const side of ["home", "away"]) {
+    const source = teams?.find((team) => team.side === side)?.cells;
+    if (!source?.length) return null;
+    for (const [x, y, n] of source) {
+      if (
+        !Number.isInteger(x) ||
+        !Number.isInteger(y) ||
+        x < 0 ||
+        x >= 16 ||
+        y < 0 ||
+        y >= 12 ||
+        !Number.isFinite(n) ||
+        n < 0
+      )
+        return null;
+      const col = Math.floor(x / 2),
+        row = Math.floor(y / 2);
+      const idx = side === "home" ? (5 - row) * 8 + col : row * 8 + 7 - col;
+      cells[idx][side] += n;
+    }
+  }
+  return cells;
+}
+
+// A situation is a partition of the chart, including its period and model.
+// Leave a side blank when there is no corresponding attempt.
+export function chanceOrigins({ timeline, rows }) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const groups = new Map();
+  for (const { id, side, xg } of timeline.events) {
+    const row = byId.get(id);
+    const key = row.situationKey;
+    if (!groups.has(key))
+      groups.set(key, { key, label: row.situation, home: null, away: null });
+    const group = groups.get(key);
+    group[side] = (group[side] ?? 0) + xg;
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) =>
+      Number(b.key === "RegularPlay") - Number(a.key === "RegularPlay") ||
+      b.home + b.away - (a.home + a.away),
+  );
+}
+
+// Validate coverage against the match before splitting it into halves. Some
+// feeds have consistent match totals but allocate attempts to different halves.
+export function comparableShots(review, windowed, totals) {
+  if (!totals || review.match.coverage?.shots === false || review.loadingShots)
+    return null;
+  const total_shots = { home: 0, away: 0 };
+  const ShotsOnTarget = { home: 0, away: 0 };
+  let targetsKnown = true;
+  for (const side of ["home", "away"]) {
+    const counted = review.rows.filter((r) => r.side === side && !r.ownGoal);
+    if (counted.length !== totals[side]) return null;
+    for (const row of windowed.rows) {
+      if (row.side !== side || row.ownGoal) continue;
+      total_shots[side]++;
+      if (row.onTarget == null) targetsKnown = false;
+      else if (row.onTarget) ShotsOnTarget[side]++;
+    }
+  }
+  return { total_shots, ShotsOnTarget: targetsKnown ? ShotsOnTarget : null };
+}
+
+// The event feed has no possession id. Compare shots sharing the same clock
+// and club without inferring a single attack or multiplying their chances.
+export function chanceMinute(windowed, shot) {
+  if (!shot || shot.ownGoal || !Number.isFinite(shot.minute)) return null;
+  const attempts = windowed.rows.filter(
+    (r) => r.side === shot.side && !r.ownGoal,
+  );
+  const moment = attempts.filter((r) => sameClock(r, shot));
+  const field = windowed.vega ? "vegaXg" : "xg";
+  if (
+    moment.length < 2 ||
+    !attempts.every(
+      (row) => Number.isFinite(row[field]) && Number.isFinite(row.minute),
+    )
+  )
+    return null;
+  const total = windowed.timeline.total[shot.side];
+  if (!(total > 0)) return null;
+  const xg = moment.reduce((v, r) => v + r[field], 0);
+  return { count: moment.length, xg, share: Math.round((100 * xg) / total) };
+}
+
+export function creationComparison(replay) {
+  if (!replay) return null;
+  const { total, counts } = replay;
+  const gap = Math.round(total.home * 100) - Math.round(total.away * 100);
+  const shots = counts.home - counts.away;
+  if (!(shots * gap < 0)) return null;
+  return {
+    side: gap > 0 ? "home" : "away",
+    gap: Math.abs(gap) / 100,
+    fewer: Math.abs(shots),
+  };
+}

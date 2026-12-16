@@ -9,6 +9,7 @@
  * before the kick-off the line-ups are read again every minute until both are official. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { clubLabel } from "./HomeCommon.jsx";
 import { ClubCrest, Empty, Media, Skeleton } from "./UI.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import PlayerRecent from "./PlayerRecent.jsx";
@@ -189,9 +190,12 @@ function PlayerLine({ p, row }) {
   );
 }
 
-function Marker({ p, side, standing, bubble, row, basis, onOpen, recent, fantasyBadges }) {
-  const { td } = useI18n();
+function Marker({ p, metric, side, standing, bubble, row, basis, onOpen, recent, fantasyBadges }) {
+  const { t, td } = useI18n();
   const at = spot(p, side, standing);
+  const value = metric === "grade" ? null : row?.[metric];
+  const metricLabel = metric === "passes" ? t("metrics.passesAccurate") : metric === "xg" ? "xG" : "xA";
+  const displayed = Number.isFinite(value) ? number(value, metric === "passes" ? 0 : 2) : null;
   // Before the kick-off: his last five matches and a link to his page (FAILURE_MODES § 71).
   const line = recent && p.id ? (
     <PlayerRecent
@@ -217,7 +221,10 @@ function Marker({ p, side, standing, bubble, row, basis, onOpen, recent, fantasy
             {fantasyBadges[0].badgeLabel}
           </span>
         )}
-        {p.grade != null && <span className={`${s.markerGrade} ${gradeTone(p.grade)}`}>{number(matchGrade10(p.grade), 1)}</span>}
+        {displayed && (
+          <span className={s.markerGrade} data-player-metric={metric}>{displayed}</span>
+        )}
+        {metric === "grade" && p.grade != null && <span className={`${s.markerGrade} ${gradeTone(p.grade)}`}>{number(matchGrade10(p.grade), 1)}</span>}
       </span>
       <span className={s.markerName}>
         {shortName(p.name)}
@@ -246,7 +253,7 @@ function Marker({ p, side, standing, bubble, row, basis, onOpen, recent, fantasy
       className={`${s.marker} ${o.marker} ${p.probable ? s.probable : ""}`}
       style={style}
       data-marker={p.probable ? "probable" : "lineup"}
-      aria-label={`${p.name}${p.shirt ? `, ${td("match.shirtNumber", { number: p.shirt })}` : ""}${p.replaces ? `, ${td("match.replacesLower", { name: p.replaces.name })}` : ""}`}
+      aria-label={`${p.name}${displayed ? `, ${metricLabel} ${displayed}` : ""}${p.shirt ? `, ${td("match.shirtNumber", { number: p.shirt })}` : ""}${p.replaces ? `, ${td("match.replacesLower", { name: p.replaces.name })}` : ""}`}
       onClick={(event) => {
         // Before the kick-off a click (or a tap) pins the bubble, whose link opens his page.
         if (recent) return bubble.pin(event.currentTarget, line);
@@ -320,7 +327,7 @@ function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPl
     <div className={o.benchHead}>
       <Media name={team?.name} url={data.team?.image_url || team?.imageUrl} size={20} kind="club" />
       <h3>{team?.name}</h3>
-      {data.formation && <strong>{data.formation}</strong>}
+      {data.formation && <strong>{before ? data.formation : formation(data.formation)}</strong>}
     </div>
   );
   // Our probable XI: its absents in place of the bench.
@@ -393,10 +400,17 @@ function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPl
   );
 }
 
-export default function MatchLineups({ match, before, now, live = null }) {
+function formation(value) {
+  const lines = String(value).split("");
+  return /^\d{3,5}$/.test(value) && lines.reduce((sum,n) => sum + Number(n),0) === 10
+    ? lines.join("-") : value;
+}
+
+export default function MatchLineups({ match, before, now, live = null, metrics = false }) {
+  const [choice, setChoice] = useState("grade");
   const f = useFootballData();
   const fantasy = useFantasySquads();
-  const { td } = useI18n();
+  const { t, td } = useI18n();
   const lineupsSeen = useRef(null);
   // Watched until both sides are official, from 90 min before the kick-off to 30 min after it.
   const watch = lineupsWatched(match, lineupsSeen.current, now);
@@ -445,6 +459,11 @@ export default function MatchLineups({ match, before, now, live = null }) {
   if (!sides.home && !sides.away) return <Empty>{td("match.lineupsEmpty")}</Empty>;
   const open = (id) => f.setPlayer(`${match.id}:${id}`);
   const asOf = probable.data?.computedAt?.slice(0, 10) || null;
+  const fields = !metrics ? [] : [
+    ["grade", td("match.review.grade")], ["xg","xG"], ["xa","xA"], ["passes",t("metrics.passesAccurate")],
+  ].filter(([key]) => Object.values(sides).some(side => side?.starters?.some(p =>
+    Number.isFinite(key === "grade" ? p.grade : byId.get(p.id)?.[key]))));
+  const metric = fields.some(([key]) => key === choice) ? choice : fields[0]?.[0] || "grade";
   const happened = ["home", "away"].some((side) =>
     (sides[side]?.starters || []).some((p) => p.goals.length || p.ownGoals.length || p.cards.length || p.off),
   );
@@ -454,10 +473,10 @@ export default function MatchLineups({ match, before, now, live = null }) {
       <div className={o.lineups}>
         <div className={o.pitchCol}>
           {!before && (
-            <div className={s.lineupHead}>
+            <div className={s.lineupHead} data-formation="">
               <div className={s.lineupSide} data-side="home">
-                <h3>{match.home.name}</h3>
-                {sides.home?.formation && <span className={s.sideFormation}>{sides.home.formation}</span>}
+                <h3>{metrics ? clubLabel(match.home.name) : match.home.name}</h3>
+                {sides.home?.formation && <span className={s.sideFormation}>{formation(sides.home.formation)}</span>}
               </div>
               {happened && (
                 <div className={s.legend}>
@@ -469,11 +488,15 @@ export default function MatchLineups({ match, before, now, live = null }) {
                 </div>
               )}
               <div className={s.lineupSide} data-side="away">
-                <h3>{match.away.name}</h3>
-                {sides.away?.formation && <span className={s.sideFormation}>{sides.away.formation}</span>}
+                <h3>{metrics ? clubLabel(match.away.name) : match.away.name}</h3>
+                {sides.away?.formation && <span className={s.sideFormation}>{formation(sides.away.formation)}</span>}
               </div>
             </div>
           )}
+          {metrics && fields.length > 1 && <div className="ms-lineup-metrics" role="group" aria-label={td("match.network.pitch")}>
+            {fields.map(([key,label]) => <button key={key} type="button" data-lineup-metric={key} aria-pressed={metric === key}
+              onClick={() => setChoice(key)}>{label}</button>)}
+          </div>}
           <div className={`${s.pitch} ${standing ? s.pitchStanding : ""}`} data-lineup-pitch="">
             <PitchLines standing={standing} />
             {["home", "away"].flatMap((side) =>
@@ -487,6 +510,7 @@ export default function MatchLineups({ match, before, now, live = null }) {
                     standing={standing}
                     bubble={bubble}
                     row={byId.get(p.id)}
+                    metric={metric}
                     basis={sides[side]?.basis}
                     onOpen={open}
                     recent={recent}

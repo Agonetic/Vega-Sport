@@ -181,7 +181,35 @@ function clubHref(f, competition, season, cup, row, club) {
       : f.season,
   });
 }
+// Keep the full table for rank, zones and qualification calculations. Scope
+// only the displayed rows, and only if both clubs resolve unambiguously.
+function useMatchRange(compact, teams, rows = [], clubs = []) {
+  const { td } = useI18n();
+  const [all, setAll] = useState(false);
+  const positions = compact && teams.length === 2 && rows.length > 12
+    ? teams.map(team => rows.flatMap((row, i) => isMatchTeam(row, clubs[i], [team]) ? [i] : []))
+    : [];
+  const enabled = positions.length === 2 && positions.every(p => p.length === 1) &&
+    positions[0][0] !== positions[1][0];
+  const visible = i => !enabled || all || i === 0 || positions.some(([index]) => Math.abs(index - i) <= 2);
+  return {
+    visible,
+    gap: i => (i > 0 && !visible(i - 1)) || undefined,
+    controls: enabled && (
+      <div className="ma-topics" role="group" aria-label={td("match.tab.standings")}>
+        {["nearby","all"].map(key => (
+          <button type="button" key={key} data-table-scope={key} aria-pressed={all === (key === "all")}
+            onClick={() => setAll(key === "all")}>
+            {td(key === "all" ? "match.review.allTable" : "match.review.nearby")}
+          </button>
+        ))}
+      </div>
+    ),
+  };
+}
+
 function ResultStandings({
+  compact,
   matches,
   source,
   highlightTeams,
@@ -199,12 +227,14 @@ function ResultStandings({
     competitionId: competition?.id,
     fates,
   });
+  const range = useMatchRange(compact, highlightTeams, table.rows);
   if (table.complexSchedule)
     return <Empty>{t("competitions.complexFormat")}</Empty>;
   if (!table.played)
     return <Empty>{t("competitions.noResultsForStandings")}</Empty>;
   return (
     <div className="competition-standings">
+      {range.controls}
       <div className="standings-meta">
         <span>
           {t("competitions.matchesCounted", { count: number(table.played) })}
@@ -260,8 +290,9 @@ function ResultStandings({
             </tr>
           </thead>
           <tbody>
-            {table.rows.map((row, index) => (
+            {table.rows.map((row, index) => range.visible(index) && (
               <tr
+                data-rank-gap={range.gap(index)}
                 key={row.id}
                 data-match-team={
                   isMatchTeam(row, null, highlightTeams) || undefined
@@ -313,6 +344,7 @@ function ResultStandings({
   );
 }
 function SportscoreTable({
+  compact,
   table,
   index,
   multiple,
@@ -353,9 +385,11 @@ function SportscoreTable({
     );
   }, [table.rows, matches]);
   const display = (value) => (value == null ? "—" : number(value));
+  const range = useMatchRange(compact && !multiple, highlightTeams, table.rows, clubs);
   const tableTitle = table.name ? localizeStandingsGroup(table.name, t) : "";
   return (
     <section className="standings-group">
+      {range.controls}
       {/* The base names its own single table after the league: the card already does. */}
       {(multiple || (tableTitle && !derived)) && (
         <h3>
@@ -414,6 +448,7 @@ function SportscoreTable({
           </thead>
           <tbody>
             {table.rows.map((row, i) => {
+              if (!range.visible(i)) return null;
               const key = normalizeText(row.name).replace(/[^a-z0-9]/g, "");
               const club = clubs[i];
               const identity = (
@@ -434,6 +469,7 @@ function SportscoreTable({
               return (
                 <tr
                   key={key + ":" + i}
+                  data-rank-gap={range.gap(i)}
                   data-match-team={
                     isMatchTeam(row, club, highlightTeams) || undefined
                   }
@@ -490,6 +526,7 @@ export default function CompetitionStandings({
   onNeedFixtures,
   onStandings,
   highlightTeams = [],
+  compact = false,
   // Read the table the API serves for this season, whichever it is (the official one,
   // else the one the base computes from the results), before any fixture is loaded.
   served = false,
@@ -606,6 +643,7 @@ export default function CompetitionStandings({
         )}
         {tables.map((table, index) => (
           <SportscoreTable
+            compact={compact}
             key={(activePhase?.stage || "single") + ":" + (table.name || index)}
             table={table}
             index={index}
@@ -654,6 +692,7 @@ export default function CompetitionStandings({
   )
     return (
       <ResultStandings
+        compact={compact}
         matches={matches}
         source={source}
         highlightTeams={highlightTeams}

@@ -35,7 +35,7 @@ async function matchFixtures(f, competition, season, { signal } = {}) {
   return seasonSnapshotFixtures(f, scoped, competition, season, { signal });
 }
 
-export default function MatchStandings({ match }) {
+export default function MatchStandings({ match, compact = false }) {
   const f = useFootballData();
   const { t, td } = useI18n();
   const competition = useMemo(() => {
@@ -109,6 +109,7 @@ export default function MatchStandings({ match }) {
         onRetry={fixtures.retry}
         onNeedFixtures={needFixtures}
         served
+        compact={compact}
         highlightTeams={[match.home, match.away]}
       />
     </Card>

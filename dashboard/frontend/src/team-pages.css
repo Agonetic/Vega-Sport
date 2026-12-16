@@ -452,6 +452,7 @@ html[data-theme="light"] {
   font-size: 14px;
 }
 .team-skeleton .team-hero-bar {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -629,7 +630,11 @@ html[data-theme="light"] {
   :root .team-page .team-comps {
     grid-template-columns: minmax(0, 1fr);
   }
+  :root .team-page .team-hero-skeleton .team-hero-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .team-skeleton .team-hero-bar > :first-child {
+    max-width: 100%;
     flex: 1 1 auto;
   }
   .team-skeleton-kpis {

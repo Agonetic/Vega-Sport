@@ -1,5 +1,7 @@
 "use client";
 import React from "react";
+import { shareTriplet } from "../services/forecasts.js";
+import { clubLabel } from "./HomeCommon.jsx";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useResource } from "../services/resources.js";
@@ -220,7 +222,26 @@ export function seasonStatRows(home, away) {
     ),
   ];
 }
-function Content({ match, value }) {
+function Kickoff({ match, point }) {
+  const { t, td } = useI18n();
+  const sides = ["home","draw","away"];
+  if (point?.minute !== 0 || !sides.every(side => Number.isFinite(point[side]) && point[side] >= 0 && point[side] <= 1)) return null;
+  if (Math.abs(point.home + point.draw + point.away - 1) > 0.02) return null;
+  const shares = shareTriplet(point.home, point.draw, point.away);
+  return (
+    <section className="ms-kickoff">
+      <h3>{td("match.review.outcomes")} · {td("match.live.kickoff")}</h3>
+      <div>{sides.map(side => (
+        <span key={side}>{side === "draw" ? t("filters.result.draw") : clubLabel(match[side].name)}
+          <b>{shares[side]}</b>
+        </span>
+      ))}</div>
+      <div aria-hidden="true">{sides.map(side => <i key={side} style={{flex: point[side]}} />)}</div>
+    </section>
+  );
+}
+
+function Content({ match, value, kickoff }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
   const rawHome = clubSummary(value.data, match.home.id, { before: match }),
@@ -257,8 +278,9 @@ function Content({ match, value }) {
         <strong>{td("match.beforeDate", { date: formatShortDate(match.timeUtc || match.date, locale) })}</strong>
         <span>{td("match.contextBanner", { season: value.season })}</span>
       </div>
+      <Kickoff match={match} point={kickoff} />
       <div className="match-overview-grid">
-        <Card title={td("match.formBefore")}>
+        <Card title={td("match.formBefore")} className="context-form">
           <div className="context-teams">
             <TeamForm club={home} match={match} side="home" />
             <TeamForm club={away} match={match} side="away" />
@@ -275,6 +297,7 @@ function Content({ match, value }) {
             one team per half (FAILURE_MODES § 70). */}
         {h2h.length > 0 && (
           <Card
+            className="context-history"
             title={td("match.prevMeetings")}
             action={
               <span className="data-source-tag">
@@ -348,7 +371,7 @@ export function useMatchContext(match) {
     Boolean(match.leagueId && match.season),
   );
 }
-export default function MatchContext({ match }) {
+export default function MatchContext({ match, kickoff }) {
   const { td } = useI18n();
   const resource = useMatchContext(match);
   if (!match.leagueId || !match.season)
@@ -359,7 +382,7 @@ export default function MatchContext({ match }) {
     );
   return (
     <AsyncState resource={resource}>
-      {(value) => <Content match={match} value={value} />}
+      {(value) => <Content match={match} value={value} kickoff={kickoff} />}
     </AsyncState>
   );
 }

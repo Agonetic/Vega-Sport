@@ -22,13 +22,14 @@ import s from "./MatchTabs.module.css";
  * draws the block, and a held place would close on nothing.
  */
 export default function MatchLeadersSlot({ match }) {
-  // The reads MatchLeaders makes, asked here from the first render: their answers are shared with it.
+  // Keep the reads mounted across the loading state. Remounting a consumer
+  // on a failed display feed retries it and can hide the base players again.
   const players = useMatchPlayerStats(match);
-  useMatchGrades(match.id);
+  const matchGrades = useMatchGrades(match.id);
   const grades = useResourceState(gradesKey(match.id));
   const open = useHoldWindow(match.id, PLACE_HOLD_MS);
   if (!(expectsLeaders(match) && open && anyPending(players, grades)))
-    return <MatchLeaders match={match} />;
+    return <MatchLeaders match={match} playerData={players.data} grades={matchGrades} />;
   return (
     <div
       className={`${s.leaders} match-leaders-strip`}

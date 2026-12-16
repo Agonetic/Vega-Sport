@@ -754,85 +754,10 @@
   background: light-dark(#fde2e2, #3b2a2a);
   color: light-dark(#b42318, #fca5a5);
 }
-.bench {
-  min-width: 0;
-}
-.benchHead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.benchHead h3 {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-}
-.benchHead strong {
-  margin-left: auto;
-  color: var(--muted);
-  font-weight: 500;
-}
-.benchMeta {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.subRow {
-  display: grid;
-  grid-template-columns: 48px 32px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
-}
-.subMinute {
-  color: light-dark(#0f8a5f, #86efac);
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
 .subAvatar {
   width: var(--media-32) !important;
   height: var(--media-32) !important;
   border-radius: 50%;
-}
-.subWho {
-  display: grid;
-  min-width: 0;
-}
-.subWho a,
-.subWho b {
-  overflow: hidden;
-  color: var(--ink-strong);
-  font-weight: 600;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.subWho a:hover {
-  text-decoration: underline;
-}
-.subWho small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.benchChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.benchChips span {
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.benchChips a {
-  color: inherit;
-  text-decoration: none;
-}
-.benchChips a:hover {
-  color: var(--ink-strong);
 }
 @media (max-width: 760px) {
   .markerAvatar {
@@ -1090,28 +1015,6 @@
   fill: none;
   stroke: var(--pitch-mark);
 }
-.node {
-  cursor: default;
-  outline: none;
-}
-.nodeDisc {
-  fill: var(--bg);
-  stroke-width: 2;
-}
-.nodeNumber {
-  fill: var(--ink-strong);
-  font-size: 11px;
-  font-weight: 700;
-  pointer-events: none;
-}
-.nodeName {
-  fill: var(--ink-strong);
-  font-size: 11px;
-  paint-order: stroke;
-  stroke: var(--pitch-ground);
-  stroke-width: 3px;
-  pointer-events: none;
-}
 .zoneSelect {
   display: flex;
   align-items: center;
@@ -1165,70 +1068,6 @@
   .fillCard .valueList {
     flex: 1 1 auto;
     align-content: space-around;
-  }
-}
-
-/* Pass networks: the team, its window and its passes above; its players by passes below. */
-.network {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.network .pitchSvg {
-  margin-inline: auto;
-}
-.networkHead {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  font-size: var(--text-sm);
-}
-.networkHead span {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.networkRoster {
-  display: none;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-xs);
-}
-.networkRoster li {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-}
-.networkRoster b {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 2px solid;
-  border-radius: 50%;
-  font-size: 10px;
-}
-.networkRoster span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.networkRoster em {
-  color: var(--muted);
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
-}
-/* Phones: the drawing is too small for the names; the list below gives them. */
-@media (max-width: 640px) {
-  .nodeName {
-    display: none;
-  }
-  .networkRoster {
-    display: grid;
   }
 }
 

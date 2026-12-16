@@ -133,7 +133,8 @@
 .calendar-page
   :is(
     .calendar-day,
-    .calendar-row,
+    .calendar-match-action,
+    .calendar-club-link,
     .calendar-pill,
     .calendar-arrow,
     .calendar-group-fold,
@@ -293,6 +294,8 @@
   border-top: 1px solid var(--border);
 }
 .calendar-row {
+  position: relative;
+  isolation: isolate;
   display: grid;
   align-items: center;
   --crest: 22px;
@@ -308,6 +311,23 @@
   font-size: 12px;
   font-weight: 470;
   scroll-margin-block: 82px;
+}
+.calendar-match-action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.calendar-club-link {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  padding: 5px;
+  margin: -5px;
+  border-radius: 50%;
+}
+.calendar-club-link:hover {
+  background: var(--pill-quiet-hover);
 }
 .calendar-row .calendar-open {
   width: 14px;

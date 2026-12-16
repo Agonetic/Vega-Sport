@@ -33,7 +33,7 @@ export const hasXgLine = (match) =>
   (match?.shots || []).some((s) => isNumber(s.xg) && isNumber(s.minute) && !s.isOwnGoal);
 
 /** `live`: the feed's state while it runs the match (drawn by the probability view). */
-export default function MatchFlow({ match, live = null, now, minMinute, extraTime = false }) {
+export default function MatchFlow({ match, live = null, now, minMinute, extraTime = false, renderSummary, summaryView, hasVega = false }) {
   const f = useFootballData();
   const { td } = useI18n();
   const answer = useMatchWinProbability(match.id);
@@ -47,8 +47,16 @@ export default function MatchFlow({ match, live = null, now, minMinute, extraTim
     momentum: Boolean(momentumPanels(momentum.data?.points, events.data?.events, { homeId: match.home.id })),
   };
   const offered = FLOW_VIEWS.filter(([key]) => has[key]).map(([key]) => [key, td(FLOW_LABEL_KEYS[key])]);
+  if (renderSummary && hasVega) offered.unshift(["vega", td("match.xgVega")]);
   if (!offered.length) return null;
-  const view = offered.some(([key]) => key === choice) ? choice : offered[0][0];
+  const requested = summaryView ?? choice;
+  const view = offered.some(([key]) => key === requested) ? requested : offered[0][0];
+  const alternate = view === "probability" ? (
+    <MatchWinProbability match={match} chart={chart} bare />
+  ) : view === "momentum" ? (
+    <MatchMomentum match={match} points={momentum.data?.points} events={events.data?.events} bare />
+  ) : null;
+  if (renderSummary) return renderSummary({ view, offered, alternate });
   return (
     <Card
       title={td("match.flowTitle")}
@@ -59,12 +67,9 @@ export default function MatchFlow({ match, live = null, now, minMinute, extraTim
         )
       }
     >
-      {view === "probability" && <MatchWinProbability match={match} chart={chart} bare />}
+      {alternate}
       {view === "xg" && (
         <XgTimeline match={match} onPlayer={f.setPlayer} maxHeight={290} extraTime={extraTime} />
-      )}
-      {view === "momentum" && (
-        <MatchMomentum match={match} points={momentum.data?.points} events={events.data?.events} bare />
       )}
     </Card>
   );

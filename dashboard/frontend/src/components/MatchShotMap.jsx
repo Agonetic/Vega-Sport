@@ -181,10 +181,10 @@ function GoalMouth({ match, kicks, onPlayer }) {
   );
 }
 
-export default function MatchShotMap({ match }) {
+export default function MatchShotMap({ match, initialPeriod = "all" }) {
   const f = useFootballData();
   const { t, td } = useI18n();
-  const [period, setPeriod] = useState("all");
+  const [period, setPeriod] = useState(initialPeriod);
   const [team, setTeam] = useState("all");
   if (match.coverage?.shots === false || !match.shots?.length)
     return (
