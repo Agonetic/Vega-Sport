@@ -1,7 +1,7 @@
 // Core UI messages (en) — loaded on global shell & public pages (OPT-5B).
 export default {
-  "meta.title": "Vega Intelligence — Sports Analytics",
-  "meta.description": "Vega Intelligence: football statistics, match analysis, players, and competitions.",
+  "meta.title": "Vega Sport — Sports Analytics",
+  "meta.description": "Vega Sport: football statistics, match analysis, players, and competitions.",
   "nav.home": "Overview",
   "nav.homeShort": "Home",
   "nav.competitions": "Competitions",

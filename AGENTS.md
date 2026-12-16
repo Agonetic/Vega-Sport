@@ -37,7 +37,7 @@ Use Neon only to make software measurably faster or more resource-efficient. Exa
 
 ### Flywheel — experimental research only
 
-Use Paradigma Flywheel (`$flywheel`) only for systematic research that investigates a hypothesis or evaluates models through experiments, such as testing a quant signal or comparing Vega prediction models. Skip Flywheel for looking up a name, checking facts or documentation, brainstorming, routine debugging, CI, and ordinary performance benchmarks.
+Use Paradigma Flywheel (`$flywheel`) only for systematic research that investigates a hypothesis or evaluates models through experiments, such as testing a quant signal or comparing Agonetic Research models. Skip Flywheel for looking up a name, checking facts or documentation, brainstorming, routine debugging, CI, and ordinary performance benchmarks.
 
 - Use private nodes by default. Review prior findings and find or create the project's question node. Before each experiment, add a child node with the hypothesis or exploratory goal, baseline, metric and stopping rule.
 - After each attempt, record the outcome (including failures or inconclusive results), commands, configuration and evidence. Use the findings to choose the next experiment. Verify the saved node and link it in the report. If Flywheel is unavailable, log locally as pending sync and reconcile when access returns.

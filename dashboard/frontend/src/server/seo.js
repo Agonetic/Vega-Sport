@@ -1,6 +1,6 @@
 import { pages } from "../../../shared/pages.js";
 import { DEFAULT_LANGUAGE, LANGUAGE_META, localeOf, normalizeLanguage } from "../i18n/config.js";
-import { BRAND_NAME, BRAND_SHARE_IMAGE, SITE_URL } from "../brand-config.js";
+import { BRAND_NAME, BRAND_SHARE_IMAGE, ORGANIZATION_NAME, SITE_URL } from "../brand-config.js";
 
 export { SITE_URL };
 const SHARE_IMAGE = BRAND_SHARE_IMAGE;
@@ -421,6 +421,7 @@ export function websiteJsonLd(lang = DEFAULT_LANGUAGE) {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: BRAND_NAME,
+    publisher: { "@type": "Organization", name: ORGANIZATION_NAME },
     url: SITE_URL,
     inLanguage: localeOf(code),
     potentialAction: {

@@ -48,7 +48,10 @@ except ImportError:
     psycopg = None
 
 DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN")
-REFERENCE = Path(os.environ.get("VEGA_M3_REFERENCE_ROOT", ROOT.parents[1] / "Vega-Prediction")).resolve()
+_RESEARCH = ROOT.parents[1] / "Agonetic-Research"
+if not _RESEARCH.is_dir():
+    _RESEARCH = ROOT.parents[1] / "Vega-Prediction"
+REFERENCE = Path(os.environ.get("VEGA_M3_REFERENCE_ROOT", _RESEARCH)).resolve()
 WORLD = Path("programs/p03_vega_tactic_rl/v3_worldmodel")
 HAS_SIBLING = (REFERENCE / ".git").exists() and (REFERENCE / WORLD).is_dir()
 HAS_REFERENCE = HAS_SIBLING and find_spec("sklearn") is not None

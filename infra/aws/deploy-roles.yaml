@@ -4,10 +4,13 @@ Description: >-
   assumes vega-v2-deploy through the existing GitHub OIDC provider, only from the
   v2-production environment of this repository; CloudFormation changes the vega-v2-*
   stacks with vega-v2-cloudformation, limited to their resources.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 Parameters:
   GitHubSubject:
     Type: String
-    Default: 'repo:VegaInteligence@188998341/Vega-Sport@1441213700:environment:v2-production'
+    Default: 'repo:Agonetic@188998341/Vega-Sport@1441213700:environment:v2-production'
     Description: OIDC subject (immutable ids, as the current roles use them)
   ReleaseBucket:
     Type: String
@@ -289,6 +292,11 @@ Resources:
       Tags: [{Key: project, Value: vega-v2}]
   DeployRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Bind Deploy to the same GitHub repository across the Agonetic rename.
+        must:
+          - Require the exact owner and repository IDs, workflow and production environment.
     Properties:
       RoleName: vega-v2-deploy
       MaxSessionDuration: 7200
@@ -411,6 +419,11 @@ Resources:
   # 25 November 2026 it read the worker's key and trusted every claude/v2-* branch too.
   PilotRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Bind Pilot to the same GitHub repository across the Agonetic rename.
+        must:
+          - Require the exact owner and repository IDs, workflow and main branch.
     Properties:
       RoleName: vega-v2-pilot
       MaxSessionDuration: 3600
@@ -425,7 +438,7 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:repository_id: '1441213700'
                 token.actions.githubusercontent.com:workflow: 'Isolated pilot'
-                token.actions.githubusercontent.com:sub: 'repo:VegaInteligence@188998341/Vega-Sport@1441213700:ref:refs/heads/main'
+                token.actions.githubusercontent.com:sub: 'repo:Agonetic@188998341/Vega-Sport@1441213700:ref:refs/heads/main'
       Policies:
         - PolicyName: PilotKeyOnly
           PolicyDocument:

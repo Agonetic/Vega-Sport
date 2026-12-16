@@ -162,7 +162,10 @@ def verify_matchnet_bundle(
     if not path:
         path = root.parent / _STAGE
         if not path.is_file():
-            path = Path(__file__).resolve().parents[3] / "Vega-Prediction" / _PACKAGE / _STAGE
+            siblings = Path(__file__).resolve().parents[3]
+            path = siblings / "Agonetic-Research" / _PACKAGE / _STAGE
+            if not path.is_file():
+                path = siblings / "Vega-Prediction" / _PACKAGE / _STAGE
     stage = Path(path).resolve()
     meta, report = _inventory(root, stage)
     argv = runtime_argv(python_executable, runner_argv)
@@ -201,6 +204,7 @@ def build_matchnet_v51_release_manifest(
         version = verified.manifest_sha256_hex
         if name == _STAGE:
             version = MATCHNET_V51_COMMIT_SHA
+            # This URI is part of the frozen release digest, independent of the current checkout name.
             uri = f"git:Vega-Prediction@{version}/{_PACKAGE}/{name}"
         fields = dict(object_uri=uri, object_version=version, sha256=digest, schema_sha256=schema,
                       regime="production_frozen", row_count=None, minimum_date=None, maximum_date=None)

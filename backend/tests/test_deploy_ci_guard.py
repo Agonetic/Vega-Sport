@@ -17,7 +17,7 @@ GATE = ROOT / "infra/aws/ci/check_deploy_ci.py"
 # "workflows/deploy.yml" alone: a name that changed_suites.py can read (no leading dot), so that a change of the
 # workflow runs this module's zone too.
 WORKFLOW = ROOT / ".github" / "workflows/deploy.yml"
-REPO, REPO_ID = "VegaInteligence/Vega-Sport", 1441213700
+REPO, REPO_ID = "Agonetic/Vega-Sport", 1441213700
 OTHER_SHA = "1" * 40
 # The fake gh and aws: each call logged as [name, *argv]; gh answers what the test wrote, aws always fails.
 FAKE = """
