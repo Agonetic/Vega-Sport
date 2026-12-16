@@ -9,7 +9,7 @@ import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 
 const value = (n, dec = 3) => (Number.isFinite(n) ? number(n, dec) : "—");
-const minute = (row) =>
+export const minute = (row) =>
   Number.isFinite(row.minute)
     ? row.minute + (row.minuteAdded ? "+" + row.minuteAdded : "") + "′"
     : "—";
@@ -75,7 +75,7 @@ export function ShotReadout({ shot, onPlayer, vega }) {
       ) : (
         <span>{name}</span>
       )}
-      <small>{shot.outcome}</small>
+      <small>{[shot.body, shot.outcome].filter(Boolean).join(" · ")}</small>
       <span className="ms-values">
         <span>
           {vega ? td("match.xgVega") : "xG"} <b>{value(xg(shot, vega))}</b>
@@ -98,6 +98,7 @@ function Marker({ row, x, y, r, active, pick, pitch = false, vega }) {
       tabIndex="0"
       aria-label={label(row, vega, td)}
       data-shot={row.id}
+      data-target={pitch ? row.onTarget : undefined}
       data-side={row.side}
       aria-pressed={active}
       onClick={action}
@@ -116,15 +117,23 @@ function Marker({ row, x, y, r, active, pick, pitch = false, vega }) {
       <circle
         r={r}
         fill="currentColor"
-        fillOpacity={!pitch || row.goal ? 1 : 0.23}
+        fillOpacity={!pitch || row.goal ? 1 : row.onTarget ? 0.8 : 0.14}
         stroke="currentColor"
         strokeWidth="1.15"
         vectorEffect="non-scaling-stroke"
       />
-      {pitch && row.goal && <circle r=".24" fill="var(--ms-pitch)" />}
+      {pitch && row.goal && (
+        <circle
+          r={r + 0.46}
+          stroke="var(--ink-strong)"
+          fill="none"
+          strokeWidth="1.25"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
       <circle
         className="ms-ring"
-        r={r + (pitch ? 0.65 : 4)}
+        r={r + (pitch ? 1.14 : 4)}
         fill="none"
         strokeWidth="1.25"
         vectorEffect="non-scaling-stroke"
@@ -156,7 +165,7 @@ export function ShotCurve({ match, windowed, active, pick }) {
   const { rows, timeline, start, end } = windowed;
   const lookup = new Map(rows.map((row) => [row.id, row]));
   const { total, events } = timeline;
-  const h = w < 460 ? 209 : 252,
+  const h = w < 380 ? 146 : 163,
     l = 26,
     r = w - 22,
     floor = h - 25,
@@ -281,13 +290,10 @@ export function ShotCurve({ match, windowed, active, pick }) {
   );
 }
 
-export function ShotPitch({ rows, active, pick, vega }) {
+function ShotPitch({ rows, active, pick, vega, depth }) {
   const { t, td } = useI18n(),
     pattern = useId();
   const shots = rows.filter((s) => s.point);
-  if (!shots.length)
-    return <p className="ms-empty">{td("match.shotCoordsUnavailable")}</p>;
-  const depth = Math.max(40, ...shots.map((s) => 105 - s.point[0] + 3));
   return (
     <svg
       className="ms-pitch"
@@ -322,7 +328,7 @@ export function ShotPitch({ rows, active, pick, vega }) {
       </g>
       {shots.map((row) => {
         const [x, y] = row.point,
-          r = 0.48 + 1.85 * Math.sqrt(Math.max(0, xg(row, vega) ?? 0));
+          r = 0.65 + 2.26 * Math.sqrt(Math.max(0, xg(row, vega) ?? 0));
         return (
           <Marker
             key={row.id}
@@ -378,7 +384,7 @@ export function ShotList({
     `${Math.round(from * 100)} → ${Math.round(to * 100)} %`;
   return (
     <section
-      className={goals ? "ms-goals" : "ms-log"}
+      className={goals ? "ms-goal-log" : "ms-log"}
       data-swings={hasChanges || undefined}
     >
       <header>
@@ -457,4 +463,149 @@ export function ShotList({
       </div>
     </section>
   );
+}
+
+export function ChanceMaps({
+  review,
+  windowed,
+  periods,
+  active,
+  pick,
+  onPlayer,
+  onNetwork,
+}) {
+  const { td, t } = useI18n();
+  const { match } = review;
+  const { rows, timeline, vega } = windowed;
+  const depth = Math.max(
+    52.5,
+    ...rows.filter((row) => row.point).map((row) => 105 - row.point[0] + 3),
+  );
+  const positioned = rows.some((row) => row.point);
+  return (
+    <section className="ms-map">
+      <header>
+        <h2>{td("match.review.chances")}</h2>
+        {periods}
+      </header>
+      <div className="ms-pitches">
+        {["home", "away"].map((side) => {
+          const team = match[side],
+            attempts = rows.filter((r) => r.side === side && !r.ownGoal);
+          const total = timeline.total[side];
+          const covered =
+            timeline.events.filter((e) => e.side === side).length ===
+            attempts.length;
+          return (
+            <div key={side} data-club-side={side} data-side={side}>
+              <div className="ms-map-team">
+                <Media name={team.name} url={team.imageUrl} kind="club" label />
+                <b>{clubLabel(team.name)}</b>
+                <small>
+                  {shotCount(attempts.length, t)}
+                  {covered && (
+                    <>
+                      {" "}
+                      · <b>{value(total, 2)} xG</b>
+                    </>
+                  )}
+                </small>
+              </div>
+              {positioned && (
+                <ShotPitch
+                  rows={attempts}
+                  depth={depth}
+                  active={active}
+                  pick={pick}
+                  vega={vega}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!positioned && (
+        <p className="ms-empty">{td("match.shotCoordsUnavailable")}</p>
+      )}
+      <ShotReadout shot={active} vega={vega} onPlayer={onPlayer} />
+      <div className="ms-map-foot">
+        {positioned && (
+          <div className="ms-symbols">
+            <span>
+              <i />
+              {td("match.preview.goalsTab")}
+            </span>
+            <span>
+              <i />
+              {td("match.shotsOnShort")}
+            </span>
+            <span>
+              <i />
+              {td("match.shotsOffShort")}
+            </span>
+            <span>{td("match.review.size")}</span>
+          </div>
+        )}
+        {onNetwork && (
+          <button type="button" className="ms-network" onClick={onNetwork}>
+            {td("match.review.open")} <Icon name="arrow" />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function ScoringMoments({ goals, active, pick, changes }) {
+  const { td } = useI18n();
+  if (!goals.length) return null;
+  const swing = changes.get(active?.id);
+  return (
+    <div className="ms-moments">
+      <div
+        className="ms-goals"
+        role="group"
+        aria-label={td("match.preview.goalsTab")}
+      >
+        {goals.map((row) => {
+          const title = [minute(row), row.player, row.score]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <button
+              type="button"
+              data-side={scoringSide(row)}
+              key={row.id}
+              data-shot={row.id}
+              aria-label={title}
+              title={title}
+              aria-pressed={row.id === active?.id}
+              data-change={changes.has(row.id) || undefined}
+              onClick={() => pick(row)}
+            >
+              {minute(row)}
+            </button>
+          );
+        })}
+      </div>
+      {active && (
+        <div className="ms-swing">
+          <span>
+            {active.goal && active.score} {active.player}
+          </span>
+          {swing ? (
+            <b title={td("match.review.swing")}>
+              {td("match.preview.win")} {Math.round(swing.from * 100)} →{" "}
+              {Math.round(swing.to * 100)} %
+            </b>
+          ) : (
+            <small>{active.outcome}</small>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+export function scoringSide(row) {
+  return row.ownGoal ? (row.side === "home" ? "away" : "home") : row.side;
 }

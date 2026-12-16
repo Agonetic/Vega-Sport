@@ -79,6 +79,7 @@ try {
     );
     await p.evaluate(() => document.fonts.ready);
     assert.equal(await $(".ms-goals [data-shot]").count(), 6);
+    await $(".ms-pitch [data-shot]").nth(27).waitFor({ state: "attached" });
     assert.equal(await $(".ms-pitch [data-shot]").count(), 28);
     assert.equal(await $(".ms-curve [data-shot]").count(), 28);
     assert.equal(await $(".match-view-tabs [role=tab]").count(), 6);
@@ -92,14 +93,66 @@ try {
     const vega = await $(".ms-legend").innerText();
     assert.match(vega, /1[.,]38/);
     assert.match(vega, /2[.,]36/);
-    await $(".ms-stats [data-stat='duel_won']").waitFor();
+    // The pair of maps, chart, stats and breakdown must describe the same chances.
+    const pitches = $(".ms-map .ms-pitch");
+    assert.equal(await pitches.count(), 2);
+    assert.equal(
+      await pitches.first().getAttribute("viewBox"),
+      await pitches.last().getAttribute("viewBox"),
+    );
+    for (const [side, n] of [
+      ["home", 17],
+      ["away", 11],
+    ]) {
+      assert.equal(
+        await $(`[data-club-side=` + side + `] .ms-pitch [data-shot]`).count(),
+        n,
+      );
+    }
+    assert.equal(await $(".ms-shot-readout").count(), 1);
+    assert.equal(await $(".ms-pitch [data-target=true]").count(), 8);
+    await $(".ms-stats [data-stat='field_tilt']").waitFor();
+    assert.match(
+      await $(".ms-stats [data-stat='ppda']").innerText(),
+      /11[.,]2/,
+    );
+    const openPlay = await $(
+      ".ms-origins [data-situation='RegularPlay']",
+    ).innerText();
+    assert.match(openPlay, /1[.,]15/);
+    assert.match(openPlay, /1[.,]06/);
+    assert.match(
+      await $(".ms-origins [data-situation='FromCorner']").innerText(),
+      /1[.,]30/,
+    );
+    await $(".ms-standouts [data-vaep]").first().waitFor();
+    const offensive = await $(".ms-standouts").innerText();
+    await $(".ms-standouts button[data-value=defensive]").click();
+    assert.notEqual(await $(".ms-standouts").innerText(), offensive);
+    await $(".ms-standouts button[data-value=offensive]").click();
+    await $(".ms-standouts [data-vaep]").first().click();
+    await $("dialog[open]").first().waitFor();
+    await p.keyboard.press("Escape");
+    await $("dialog[open]").first().waitFor({ state: "hidden" });
+    await $(".ms-pressure svg[data-pressure]").waitFor();
+    await $(".ms-control [data-cell]").first().waitFor();
+    assert.equal(await $(".ms-control [data-cell]").count(), 48);
+    await $(".ms-control [data-cell]").nth(9).click();
+    assert.equal(
+      await $(".ms-control [data-cell]").nth(9).getAttribute("aria-pressed"),
+      "true",
+    );
     const stats = await $(".ms-stats [data-stat='expected_goals']").innerText();
-    assert.match(stats, /1[.,]21/);
-    assert.match(stats, /1[.,]96/);
+    assert.match(stats, /1[.,]38/);
+    assert.match(stats, /2[.,]36/);
     await $(".ms-chart-select").selectOption("xg");
     const total = await $(".ms-legend").innerText();
     assert.match(total, /2[.,]11/);
     assert.match(total, /2[.,]75/);
+    assert.match(
+      await $(".ms-stats [data-stat='expected_goals']").innerText(),
+      /2[.,]75/,
+    );
     await $(".ms-chart-select").selectOption("vega");
     const pick = async (from, idx) => {
       const node = $(from + " [data-shot]").nth(idx);
@@ -115,8 +168,15 @@ try {
       }
       return id;
     };
+    await $(".ms-control [data-cell]").nth(9).click();
+    await $(".ms-control [data-cell]").nth(9).blur();
     await pick(".ms-goals", 3);
-    const change = await $(".ms-goals [data-shot]").nth(3).innerText();
+    assert.equal(await $(".ms-pressure .ms-spell b").innerText(), "18′");
+    await $(".ms-pressure svg[data-pressure]").press("ArrowRight");
+    assert.equal(await $(".ms-pressure .ms-spell b").innerText(), "19′");
+    await $(".ms-pressure svg[data-pressure]").press("Escape");
+    assert.equal(await $(".ms-pressure .ms-spell b").innerText(), "18′");
+    const change = await $(".ms-swing").innerText();
     assert.match(change, /60\s*%?\s*→\s*83\s*%/);
     assert.match(await $(".ms-shot-readout").first().innerText(), /0[.,]150/);
     assert.match(await $(".ms-shot-readout").first().innerText(), /Mbapp/);
@@ -128,8 +188,18 @@ try {
     assert.equal(await $(".ms-log [data-shot]").count(), 12);
     assert.match(await $(".ms-legend").innerText(), /0[.,]55/);
     assert.match(await $(".ms-legend").innerText(), /0[.,]65/);
+    assert.equal(await $(".ms-stats [data-stat='ppda']").count(), 0);
     await $(".ms-period [data-period=SecondHalf]").click();
     assert.equal(await $(".ms-log [data-shot]").count(), 16);
+    assert.equal(
+      await $(".ms-stats [data-stat=total_shots] b").last().innerText(),
+      "6",
+    );
+    assert.equal(
+      await $(".ms-stats [data-stat=ShotsOnTarget] b").last().innerText(),
+      "2",
+    );
+    assert.equal(await $(".ms-pitch [data-target=true]").count(), 2);
     assert.equal(await $(".ms-goals [data-shot]").count(), 6);
     await pick(".ms-goals", 5);
     await p.evaluate(() => window.scrollTo(0, 0));
@@ -138,6 +208,11 @@ try {
     assert.equal(await $(".ms-log [data-shot]").count(), 28);
     await pick(".ms-pitch", 0);
     await pick(".ms-curve", 1);
+    if (await $(".ms-video summary").count()) {
+      await $(".ms-video summary").click();
+      await $(".ms-video[open]").waitFor();
+      await $(".ms-video summary").click();
+    }
     await $(".ms-details summary").click();
     await pick(".ms-log", 0);
     await $(".ms-log-toggle").click();
@@ -219,16 +294,17 @@ try {
     await $(".match-view-tabs button[id$='-overview']").click();
     await $(".ms-log [data-shot]").nth(27).waitFor({ state: "attached" });
     if (width === 1440 || width === 390) {
-      await $(".ms-chart-select").selectOption("probability");
+      await $(".ms-odds").click();
       await $(".match-flow-card [data-chart=win-probability]").waitFor();
       await p.evaluate(() => window.scrollTo(0, 0));
-      await snap("probability", true);
+      await snap("probability");
+      await p.keyboard.press("Escape");
       await $(".ms-chart-select").selectOption("xg");
       await $(".ms-curve").waitFor();
       assert.equal(await $(".ms-chart-select").inputValue(), "xg");
-      await $(".ms-chart-select").selectOption("momentum");
+      await $(".ms-pressure header button").click();
       await $(".match-flow-card svg").first().waitFor();
-      await $(".ms-chart-select").selectOption("xg");
+      await p.keyboard.press("Escape");
       await $(".ms-curve").waitFor();
       if (width === 1440) {
         await $(".ms-fixture-toggle").click();

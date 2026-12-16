@@ -18,6 +18,7 @@ import {
   selectMatchHighlight,
 } from "../services/match-highlights.js";
 import { Card } from "./UI.jsx";
+import Icon from "./Icon.jsx";
 import DirectMediaImage from "./DirectMediaImage.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import styles from "./MatchHighlights.module.css";
@@ -47,7 +48,7 @@ function flagCodeForTerritory(territory) {
  * (`youtube-nocookie.com`). Falls back to a direct YouTube link when a broadcaster
  * disables embedding.
  */
-export default function MatchHighlights({ match }) {
+export default function MatchHighlights({ match, compact = false }) {
   const f = useFootballData();
   const { td, lang } = useI18n();
   const enabled = Boolean(match?.id && match.status === "finished");
@@ -105,7 +106,7 @@ export default function MatchHighlights({ match }) {
 
   if (!watchUrl) return null;
 
-  return (
+  const video = (
     <Card
       title={td("match.highlights.title")}
       className={`match-overview-wide ${styles.card}`}
@@ -236,5 +237,24 @@ export default function MatchHighlights({ match }) {
         </div>
       </div>
     </Card>
+  );
+  if (!compact) return video;
+  return (
+    <details
+      className="ms-video"
+      onToggle={(event) => {
+        if (!event.currentTarget.open) setPlaying(false);
+      }}
+    >
+      <summary>
+        {td("match.highlights.title")}
+        <small>
+          {active.broadcaster_name}
+          {duration && ` · ${duration}`}
+        </small>
+        <Icon name="chevron" />
+      </summary>
+      {video}
+    </details>
   );
 }

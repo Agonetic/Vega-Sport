@@ -1372,6 +1372,7 @@ export default function MatchDetail({ match: initialMatch }) {
                 probabilities={past}
                 grades={grades}
                 leading={leading}
+                onStats={tabs.some(([key]) => key === "stats") ? () => selectView("stats") : null}
                 onNetwork={
                   tabs.some(([key]) => key === "analyses")
                     ? () => selectView("analyses")
@@ -1383,10 +1384,12 @@ export default function MatchDetail({ match: initialMatch }) {
                     <MatchLeadersSlot match={match} />
                   </>
                 }
+                video={
+                  <Suspense fallback={null}>
+                    <MatchHighlights match={match} compact />
+                  </Suspense>
+                }
               />
-              <Suspense fallback={null}>
-                <MatchHighlights match={match} />
-              </Suspense>
             </>
           ) : (
             <div className="match-overview-grid">
