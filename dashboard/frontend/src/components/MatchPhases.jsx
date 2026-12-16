@@ -28,7 +28,7 @@ const position = (step, side, end = false) => {
   return step.side === side ? [x, 100 - y] : [100 - x, y];
 };
 
-function useEventWindows(rows) {
+export function useEventWindows(rows) {
   const file = previewFile(rows);
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
@@ -50,7 +50,7 @@ function useEventWindows(rows) {
   return { data, loading: !!file && loaded?.file !== file };
 }
 
-function Teams({ match, team, setTeam, both = false }) {
+export function Teams({ match, team, setTeam, both = false }) {
   const { td } = useI18n();
   return (
     <div className="mx-teams" role="group" aria-label={td("match.bothTeams")}>
@@ -246,7 +246,7 @@ function PressChart({ match, events, kind, pickKind }) {
 
 // Only compare mapped actions with the same definition on both sides.
 // The team totals use a different classification of tackles and interceptions.
-function Pressing({ data, match, teams }) {
+function Pressing({ data, match, teams, supplement }) {
   const { td } = useI18n();
   const [kind, pickKind] = useState("all");
   const events = data?.defence;
@@ -257,12 +257,19 @@ function Pressing({ data, match, teams }) {
       title={td("match.mx.pressing")}
     />
   );
-  if (!events?.length) return <div className="mx-studio mx-press">{stats}</div>;
+  if (!events?.length)
+    return (
+      <div className="mx-studio mx-press">
+        {stats}
+        {supplement}
+      </div>
+    );
   return (
     <div className="mx-studio mx-press">
       <PressChart {...{ match, events, kind, pickKind }} />
       <aside>
         {stats}
+        {supplement}
         <section className="mx-heights">
           <h3>{td(actionKey(kind === "all" ? "interventions" : kind))}</h3>
           <table>
@@ -310,7 +317,7 @@ function actionName(step, td) {
   return td(actionKey(step.kind));
 }
 
-function RoutePitch({ steps, index, team, choose }) {
+export function RoutePitch({ steps, index, team, choose }) {
   const { td } = useI18n();
   const marker = useId().replace(/[^a-z0-9]/gi, "");
   const active = steps[index];
@@ -389,7 +396,7 @@ function RoutePitch({ steps, index, team, choose }) {
   );
 }
 
-function Route({ entry, match }) {
+export function Route({ entry, match }) {
   const { td } = useI18n();
   const { steps, end, row } = entry;
   const [index, setIndex] = useState(steps.length - 1);
@@ -423,6 +430,14 @@ function Route({ entry, match }) {
         button.offsetTop - (list.clientHeight - button.offsetHeight) / 2;
   }, [index]);
   const step = steps[index];
+  const origin = steps.find((e) => e.side === end.side) ?? steps[0],
+    duration = end.at - origin.at;
+  const speed = duration
+    ? (((end.complete && end.ex != null ? end.ex : end.x) -
+        position(origin, end.side)[0]) *
+        1.05) /
+      duration
+    : null;
   const passes = steps.filter((e) => e.side === end.side && e.complete).length;
   return (
     <div className="mx-studio">
@@ -444,6 +459,18 @@ function Route({ entry, match }) {
             {td("match.passes")} <b>{passes}</b> · {end.at - steps[0].at} s
           </span>
           <span>{clubLabel(match[end.side].name)} →</span>
+        </div>
+        <div className="vx-native">
+          <span>
+            {td("match.vx.origin")}{" "}
+            <b>
+              {origin.name} · {num(origin.x * 1.05)} m
+            </b>
+          </span>
+          <span>
+            {td("match.vx.speed")}{" "}
+            <b>{speed == null ? "—" : num(speed, 1) + " m/s"}</b>
+          </span>
         </div>
         <div className="mx-stepper">
           {steps.length > 1 && (
@@ -498,7 +525,9 @@ function Route({ entry, match }) {
             {td("match.actionsLabel")} · {index + 1} / {steps.length}
           </h2>
           <b>
-            {num(row.vegaXg, 2)} {td("match.xgVega")}
+            {row.xt == null
+              ? num(row.vegaXg, 2) + " " + td("match.xgVega")
+              : "+" + num(row.xt, 2) + " xT"}
           </b>
         </header>
         <div className="mx-steps" ref={scroller}>
@@ -525,10 +554,10 @@ function Route({ entry, match }) {
   );
 }
 
-function Sequences({ match, data }) {
+function Sequences({ match, data, selected }) {
   const { td, t } = useI18n();
   const [team, setTeam] = useState("all");
-  const [id, select] = useState(null);
+  const [id, select] = useState(selected ?? null);
   const items = data.finishes.filter(
     (f) => team === "all" || f.row.side === team,
   );
@@ -614,13 +643,22 @@ function Sequences({ match, data }) {
   );
 }
 
-export default function MatchPhases({ topic, review, teams, match }) {
+export default function MatchPhases({
+  topic,
+  review,
+  teams,
+  match,
+  data,
+  loading,
+  supplement,
+  selected,
+}) {
   const { td } = useI18n();
-  const { data, loading } = useEventWindows(review.rows);
   if (loading || review.loadingShots)
     return <Skeleton lines={5} label={td("match.loadingAnalyses")} />;
-  if (topic === "pressing") return <Pressing {...{ data, teams, match }} />;
-  if (data) return <Sequences data={data} match={match} />;
+  if (topic === "pressing")
+    return <Pressing {...{ data, teams, match, supplement }} />;
+  if (data) return <Sequences data={data} match={match} selected={selected} />;
   return (
     <div className="mx-studio mx-sequence-fallback">
       <Comparison

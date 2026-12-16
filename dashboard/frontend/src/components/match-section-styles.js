@@ -138,9 +138,8 @@ export const sectionStyles = /* css */ `
   .ms-paths strong svg {flex-shrink:0; width:12px}
   .ma-topics {gap:0 14px}
   .ma-topics button {font-size:12px; min-height:36px}
-  .ma-analyses .ma-topics {display:grid; grid-template-columns:1fr 1fr; gap:4px; border:0}
-  .ma-analyses .ma-topics button {border:0; border-radius:5px; margin:0; padding:5px}
-  .ma-analyses .ma-topics button[aria-pressed=true] {background:var(--ms-fill)}
+  .ma-analyses .ma-topics {flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:16px; max-width:100%}
+  .ma-analyses .ma-topics button {flex:none; padding-inline:0; white-space:nowrap; margin:0}
   .ms-lineup-metrics button {padding:4px 8px; min-height:34px}
   .ms-quality {grid-template-columns:1fr; gap:4px; padding-top:8px}
   .ms-quality div {padding:7px 10px}

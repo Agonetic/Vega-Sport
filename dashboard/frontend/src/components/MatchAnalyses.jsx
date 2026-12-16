@@ -11,7 +11,16 @@ import useMatchAnalysis, { topics, territory } from "../hooks/useMatchAnalysis.j
 import { clubLabel } from "./HomeCommon.jsx";
 import { shareTriplet } from "../services/forecasts.js";
 import { ActivityMap, ImpactPlot, impactPoints, Views } from "./MatchStudio.jsx";
-import MatchPhases from "./MatchPhases.jsx";
+import MatchPhases, {useEventWindows} from "./MatchPhases.jsx";
+import {useSearchParams} from "next/navigation";
+import {periodLabel, LensTools, PlayerValue, ThreatField, Momentum, PressResults, NetworkValue, NoShot} from "./MatchLens.jsx";
+import ShotZones from "./ShotZones.jsx";
+import {ModelPanel} from "./MatchModels.jsx";
+export { ModelPanel };
+export {default as MatchRewind} from "./MatchRewind.jsx";
+import {lensStyles} from "./match-lens-styles.js";
+import {eventLens,windowOf,passing} from "../services/match-lens.js";
+import {replayShots} from "../services/match-summary.js";
 import { studioStyles } from "./match-studio-styles.js";
 import Networks from "./MatchPassNetwork.jsx";
 import MatchInterpretation from "./MatchInterpretation.jsx";
@@ -282,7 +291,14 @@ function useTopic(enabled, available, pending) {
     };
   },[enabled]);
   useEffect(() => {
-    if (!enabled || !requested || !current) return;
+    if (!enabled || !current) return;
+    const active = panel.current?.querySelector('.ma-topics [aria-pressed="true"]');
+    const strip = active?.parentElement;
+    if (strip && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollLeft += active.getBoundingClientRect().left - strip.getBoundingClientRect().left
+        - (strip.clientWidth - active.offsetWidth) / 2;
+    }
+    if (!requested) return;
     const frame = requestAnimationFrame(() => {
       if (!panel.current?.contains(document.activeElement))
         panel.current?.focus({preventScroll:true});
@@ -290,10 +306,12 @@ function useTopic(enabled, available, pending) {
     });
     return () => cancelAnimationFrame(frame);
   },[current,requested,enabled]);
-  function choose(key) {
+  function choose(key,finish) {
     const url = new URL(window.location.href);
     url.searchParams.delete("network");
     url.searchParams.delete("passView");
+    for (const k of ["layer","club","zone","outcome","finish"])url.searchParams.delete(k);
+    if(finish)url.searchParams.set("finish",finish);
     url.hash = key;
     window.history.replaceState(null, "", url);
     setRequested(key);
@@ -301,58 +319,278 @@ function useTopic(enabled, available, pending) {
   return { panel, current, options, choose, waiting: enabled && (requested === null || (!current && !!target)) };
 }
 
-export default function MatchAnalyses({ match, review, network, passView }) {
+export default function MatchAnalyses({
+  match,
+  review,
+  network,
+  passView,
+  past,
+}) {
   const f = useFootballData();
   const { td } = useI18n();
-  const {teams, groups, top, networks, heat, replay, available, pending, contributors, activity} = useMatchAnalysis(match, review);
-  const {panel, current, options, choose, waiting} = useTopic(!!review,available,pending);
-  const points = useMemo(() => impactPoints(contributors, match), [contributors, match]);
-  const players = useMatchSection(
-    match, "players", !review || current === "impact" || current === "passes" || current === "zones",
+  const {
+    teams,
+    groups,
+    top,
+    networks,
+    heat,
+    replay,
+    available,
+    pending,
+    contributors,
+    activity,
+  } = useMatchAnalysis(match, review);
+  const params = useSearchParams();
+  const query = Object.fromEntries(params.entries());
+  function change(values) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(values)) {
+      if (value == null) url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
+    }
+    window.history.replaceState(null, "", url);
+  }
+  const { data, loading } = useEventWindows(review?.rows);
+  const lens = useMemo(() => eventLens(data), [data]);
+  const { panel, current, options, choose, waiting } = useTopic(
+    !!review,
+    { ...available, momentum: !!lens, models: !!review && !!(lens || past) },
+    {
+      ...pending,
+      momentum: !!review && (loading || review.loadingShots),
+      models: !!review && (loading || review.loadingShots),
+    },
   );
-  const images = useMemo(() => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])), [players.data]);
+  const max = lens?.length ?? 90;
+  const lo = Math.max(0, Math.min(max - 1, parseInt(query.lo, 10) || 0));
+  const hi = Math.max(lo + 1, Math.min(max, parseInt(query.hi, 10) || max));
+  const mode =
+    lens &&
+    ["first", "second", "draw", "home", "away", "custom"].includes(query.period)
+      ? query.period
+      : "all";
+  const range = { mode, lo, hi };
+  const partial = mode !== "all",
+    scopeKey = `${mode}-${lo}-${hi}`;
+  const view = useMemo(
+    () =>
+      lens
+        ? { ...windowOf(lens, { mode, lo, hi }), completeXg: !!review?.hasVega }
+        : null,
+    [lens, mode, lo, hi, review?.hasVega],
+  );
+  const layers =
+    {
+      chances: lens ? ["possessions", "raw", "shots"] : ["raw", "shots"],
+      passes: lens ? ["allPass", "progress"] : [],
+      zones: lens?.surface ? [partial ? "events" : "activity", "danger"] : [],
+      impact: lens && !partial ? ["individual", "contributions"] : [],
+      sequences: lens ? ["withShot", "noShot"] : [],
+    }[current] ?? [];
+  const layer = layers.includes(query.layer) ? query.layer : layers[0];
+  const scoped = !!lens && (partial || layer === "progress");
+  const links =
+    current === "passes" && view
+      ? passing(view, match, networks, layer === "progress")
+      : [];
+  const nets =
+    scoped && current === "passes"
+      ? links.map((net) => ({
+          ...net,
+          scopeLabel:
+            mode === "custom" ? `${lo}′–${hi}′` : periodLabel(td, match, mode),
+        }))
+      : networks;
+  const subset = view ? { ...review, rows: view.rows } : review;
+  const corrected = layer === "possessions";
+  const grid =
+    current === "chances" && replay && view
+      ? replayShots(subset, view.counts, [], corrected)
+      : replay;
+  const points = useMemo(
+    () => impactPoints(contributors, match),
+    [contributors, match],
+  );
+  const players = useMatchSection(
+    match,
+    "players",
+    !review ||
+      current === "impact" ||
+      current === "passes" ||
+      current === "zones",
+  );
+  const images = useMemo(
+    () => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])),
+    [players.data],
+  );
   if (waiting || (!options.length && Object.values(pending).some(Boolean)))
     return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
   if (!options.length) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
   const openPlayer = (id) => id && f.setPlayer(`${match.id}:${id}`);
   return (
-    <div ref={panel} tabIndex={-1} className={`${s.stack} ma-analyses`} data-current-topic={review ? current : undefined}>
-      {review && <style href="vega-match-studio" precedence="match-summary">{studioStyles}</style>}
+    <div
+      ref={panel}
+      tabIndex={-1}
+      className={`${s.stack} ma-analyses`}
+      data-current-topic={review ? current : undefined}
+    >
+      {review && (
+        <style href="vega-match-lens" precedence="match-summary">
+          {lensStyles}
+        </style>
+      )}
+      {review && (
+        <style href="vega-match-studio" precedence="match-summary">
+          {studioStyles}
+        </style>
+      )}
       {review && options.length > 1 && (
-        <div className="ma-topics" role="group" aria-label={td("match.tab.analysis")}>
-          {options.map(key => <button key={key} type="button" data-topic={key}
-            aria-pressed={key === current} onClick={() => choose(key)}>{td(topics[key])}</button>)}
+        <div
+          className="ma-topics"
+          role="group"
+          aria-label={td("match.tab.analysis")}
+        >
+          {options.map((key) => (
+            <button
+              key={key}
+              type="button"
+              data-topic={key}
+              aria-pressed={key === current}
+              onClick={() => choose(key)}
+            >
+              {td(topics[key])}
+            </button>
+          ))}
         </div>
       )}
-      {current === "chances" && replay && <MatchInterpretation match={match} teams={teams} review={review} full={replay} />}
+      {review && current !== "models" && (
+        <LensTools
+          {...{ layers, layer, lens, range, match }}
+          onLayer={(layer) => change({ layer, finish: null })}
+          onRange={({ mode, lo, hi }) =>
+            change({
+              period: mode === "all" ? null : mode,
+              lo: mode === "custom" ? lo : null,
+              hi: mode === "custom" ? hi : null,
+            })
+          }
+        />
+      )}
+      {current === "chances" &&
+        (layer === "shots" ? (
+          <ShotZones
+            {...{ match, query, change, view }}
+            review={subset}
+            open={(id) => choose("sequences", id)}
+          />
+        ) : grid ? (
+          <MatchInterpretation
+            key={scopeKey + layer}
+            match={match}
+            teams={teams}
+            review={subset}
+            full={grid}
+            corrected={corrected}
+            partial={partial}
+          />
+        ) : (
+          <Empty>{td("match.vx.none")}</Empty>
+        ))}
+      {current === "models" && (
+        <>
+          <ModelPanel {...{ match, past }} canReplay={!!lens} />
+          {data?.conflict && (
+            <div className="mx-warning">{td("match.mx.clockConflict")}</div>
+          )}
+        </>
+      )}
+      {current === "momentum" && view && (
+        <Momentum key={scopeKey} {...{ match, view }} />
+      )}
+      {current === "impact" && (partial || layer === "contributions") && (
+        <PlayerValue {...{ match, view, contributors }} />
+      )}
+      {current === "zones" && (partial || layer === "danger") && (
+        <ThreatField
+          key={layer}
+          {...{ match, view }}
+          danger={layer === "danger"}
+        />
+      )}
+      {current === "passes" && scoped && !nets?.length && (
+        <Empty>{td("match.vx.none")}</Empty>
+      )}
       {(!review || current === "passes") && (
         <Networks
           target={network}
           passView={passView}
           match={match}
-          networks={networks}
+          networks={nets}
           images={images}
           onPlayer={openPlayer}
         />
       )}
-      {(!review || current === "impact") && (
-        <Views label={td("match.review.impact")} items={[td("match.mx.individual"), td("match.mx.teamStyle")]} enabled={!!review && !!points.length}>
-          <ImpactPlot points={points} match={match} images={images} onPlayer={openPlayer} />
+      {current === "passes" && lens && !!nets?.length && (
+        <NetworkValue nets={links} match={match} />
+      )}
+      {(!review ||
+        (current === "impact" && !partial && layer !== "contributions")) && (
+        <Views
+          label={td("match.review.impact")}
+          items={[td("match.mx.individual"), td("match.mx.teamStyle")]}
+          enabled={!!review && !!points.length}
+        >
+          <ImpactPlot
+            points={points}
+            match={match}
+            images={images}
+            onPlayer={openPlayer}
+          />
           <div className={`${s.grid2} ${s.balanced} ma-impact`}>
             <Style groups={groups} match={review ? match : null} />
-            <Values match={match} top={top} images={images} onPlayer={openPlayer} />
+            <Values
+              match={match}
+              top={top}
+              images={images}
+              onPlayer={openPlayer}
+            />
           </div>
         </Views>
       )}
-      {(!review || current === "zones") && (
-        <Views label={td("match.zonesTitle")} items={[td("match.mx.shared"), td("match.mx.perTeam")]} enabled={!!review && !!activity?.length}>
-          <ActivityMap match={match} heat={heat} activity={activity} images={images} onPlayer={openPlayer} />
+      {(!review || (current === "zones" && !partial && layer !== "danger")) && (
+        <Views
+          label={td("match.zonesTitle")}
+          items={[td("match.mx.shared"), td("match.mx.perTeam")]}
+          enabled={!!review && !!activity?.length}
+        >
+          <ActivityMap
+            match={match}
+            heat={heat}
+            activity={activity}
+            images={images}
+            onPlayer={openPlayer}
+          />
           <Zones match={match} heat={heat} review={review} />
         </Views>
       )}
-      {review && (current === "pressing" || current === "sequences") && (
-        <MatchPhases topic={current} review={review} teams={teams} match={match} />
+      {current === "sequences" && layer === "noShot" && (
+        <NoShot {...{ view, match }} />
       )}
+      {review &&
+        (current === "pressing" ||
+          (current === "sequences" && layer !== "noShot")) && (
+          <MatchPhases
+            key={scopeKey + (query.finish ?? "")}
+            topic={current}
+            review={review}
+            teams={partial ? null : teams}
+            match={match}
+            data={view ?? data}
+            loading={loading}
+            selected={query.finish}
+            supplement={view && <PressResults {...{ match, view }} />}
+          />
+        )}
     </div>
   );
 }

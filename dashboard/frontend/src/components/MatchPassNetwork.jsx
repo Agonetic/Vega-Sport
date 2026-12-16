@@ -718,7 +718,7 @@ function Network({
             <div className="pn-window">
               {!solo && !large && <b>{network.team?.name}</b>}
               <span>
-                {until ? `0–${clock(until)}` : td("match.fullMatchLower")} ·{" "}
+                {network.scopeLabel ?? (until ? `0–${clock(until)}` : td("match.fullMatchLower"))} ·{" "}
                 {td("match.passesCount", { count: number(graph.total) })}
               </span>
             </div>

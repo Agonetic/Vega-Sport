@@ -16,6 +16,8 @@ export const topics = {
   zones: "match.zonesTitle",
   pressing: "match.mx.pressing",
   sequences: "match.mx.sequences",
+  momentum: "match.vx.momentum",
+  models: "match.vx.models",
 };
 
 // The feed uses an attacking frame, so the high y lane is on the

@@ -241,7 +241,7 @@ function Situations({ match, groups, replay }) {
       const byTime = new Map();
       for (const row of group[side]) {
         if (!Number.isFinite(row.minute)) continue;
-        const key = `${row.period}-${minute(row)}`;
+        const key = row.chain ?? `${row.period}-${minute(row)}`;
         if (!byTime.has(key)) byTime.set(key, []);
         byTime.get(key).push(row);
       }
@@ -290,7 +290,15 @@ function Situations({ match, groups, replay }) {
   );
 }
 
-function Profile({ match, teams, replay, children, filtered, filter }) {
+function Profile({
+  match,
+  teams,
+  replay,
+  children,
+  filtered,
+  filter,
+  partial,
+}) {
   const { counts } = replay;
   const { t, td } = useI18n();
   const [home, away] = sides.map((side) =>
@@ -303,6 +311,20 @@ function Profile({ match, teams, replay, children, filtered, filter }) {
     ["shots", t("home.statShots"), counts.home, counts.away, 0],
     ["vega", td("match.xgVega"), replay.total.home, replay.total.away, 2],
     ["per_shot", td("match.review.perShot"), ...averages, 3],
+    ...(replay.possessionStats
+      ? [
+          ["chains", "count", 0],
+          ["npxg", "npxg", 2],
+          ["average", "average", 2],
+          ["peak", "peak", 1],
+          ["adjusted", "adjusted", 2],
+        ].map(([label, key, n]) => [
+          label === "chains" ? "possessions" : label,
+          td(`match.vx.${label}`),
+          ...sides.map((s) => replay.possessionStats[s][key]),
+          n,
+        ])
+      : []),
   ];
   return (
     <section className="ma-profile">
@@ -315,7 +337,7 @@ function Profile({ match, teams, replay, children, filtered, filter }) {
           <Club team={match[side]} key={side} />
         ))}
       </div>
-      {!filtered && (
+      {!filtered && !partial && (
         <Split
           name="field_tilt"
           label={<Term label="Field tilt">{td("match.stat.fieldTilt")}</Term>}
@@ -348,6 +370,9 @@ function Profile({ match, teams, replay, children, filtered, filter }) {
 function Replay({ match, replay, filtered }) {
   const { t, td } = useI18n();
   const { matrix, actual, mode } = replay;
+  const title = td(
+    replay.possessionStats ? "match.vx.corrected" : "match.review.replay",
+  );
   const peak = Math.max(...matrix.flat());
   const shares = shareTriplet(replay.home, replay.draw, replay.away);
   const [selection, select] = useState(null);
@@ -366,10 +391,14 @@ function Replay({ match, replay, filtered }) {
     <section className="ms-replay">
       <header>
         <h2>
-          {td("match.review.replay")}{" "}
+          {title}{" "}
           <Hint
-            text={td("match.review.method")}
-            label={td("match.review.replay")}
+            text={td(
+              replay.possessionStats
+                ? "match.vx.adjustHelp"
+                : "match.review.method",
+            )}
+            label={title}
           />
         </h2>
         <span>{shotCount(replay.counts.home + replay.counts.away, t)}</span>
@@ -526,12 +555,19 @@ function Replay({ match, replay, filtered }) {
   );
 }
 
-export default function MatchInterpretation({ match, teams, review, full }) {
+export default function MatchInterpretation({
+  match,
+  teams,
+  review,
+  full,
+  corrected,
+  partial,
+}) {
   const { td } = useI18n();
   const [excluded, setExcluded] = useState([]);
   const groups = situationGroups(review.rows, td);
   const filteredReplay = excluded.length
-    ? replayShots(review, full.counts, excluded)
+    ? replayShots(review, full.counts, excluded, corrected)
     : null;
   const replay = filteredReplay ?? full;
   const filtered = !!filteredReplay;
@@ -546,6 +582,7 @@ export default function MatchInterpretation({ match, teams, review, full }) {
         teams={teams}
         replay={replay}
         filtered={filtered}
+        partial={partial}
         filter={
           <ShotFilter
             groups={groups}
@@ -564,7 +601,7 @@ export default function MatchInterpretation({ match, teams, review, full }) {
         key={excluded.join(",")}
         match={match}
         replay={replay}
-        filtered={filtered}
+        filtered={filtered || partial}
       />
     </div>
   );
