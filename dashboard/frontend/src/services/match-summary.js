@@ -39,6 +39,12 @@ export function reviewShots(match, t, td) {
       period: shot.period,
       situationKey: row.situation ? shot.situation : "Other",
       ownGoal: !!shot.isOwnGoal,
+      onTarget:
+        shot.isOwnGoal || shot.isBlocked
+          ? false
+          : shot.isGoal
+            ? true
+            : (shot.isOnTarget ?? (shot.type === "AttemptSaved" ? true : null)),
       vegaXg: !shot.isOwnGoal && probability(shot.vegaXg) ? shot.vegaXg : null,
       xgot: !shot.isOwnGoal && Number.isFinite(shot.xgot) ? shot.xgot : null,
       point:
@@ -201,4 +207,76 @@ export function replayShots(review, counts, excluded = []) {
     }),
   );
   return result;
+}
+
+// Both feeds attack to the right, with y increasing upwards. Rotate the
+// visitors into stadium coordinates and combine each 2x2 block once.
+export function sharedActivity(heat) {
+  const { grid, teams } = heat ?? {};
+  if (grid?.frame !== "acting_ltr" || grid.length !== 16 || grid.width !== 12)
+    return null;
+  const cells = Array.from({ length: 48 }, () => ({ home: 0, away: 0 }));
+  for (const side of ["home", "away"]) {
+    const source = teams?.find((team) => team.side === side)?.cells;
+    if (!source?.length) return null;
+    for (const [x, y, n] of source) {
+      if (
+        !Number.isInteger(x) ||
+        !Number.isInteger(y) ||
+        x < 0 ||
+        x >= 16 ||
+        y < 0 ||
+        y >= 12 ||
+        !Number.isFinite(n) ||
+        n < 0
+      )
+        return null;
+      const col = Math.floor(x / 2),
+        row = Math.floor(y / 2);
+      const idx = side === "home" ? (5 - row) * 8 + col : row * 8 + 7 - col;
+      cells[idx][side] += n;
+    }
+  }
+  return cells;
+}
+
+// A situation is a partition of the chart, including its period and model.
+// Leave a side blank when there is no corresponding attempt.
+export function chanceOrigins({ timeline, rows }) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const groups = new Map();
+  for (const { id, side, xg } of timeline.events) {
+    const row = byId.get(id);
+    const key = row.situationKey;
+    if (!groups.has(key))
+      groups.set(key, { key, label: row.situation, home: null, away: null });
+    const group = groups.get(key);
+    group[side] = (group[side] ?? 0) + xg;
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) =>
+      Number(b.key === "RegularPlay") - Number(a.key === "RegularPlay") ||
+      b.home + b.away - (a.home + a.away),
+  );
+}
+
+// Validate coverage against the match before splitting it into halves. Some
+// feeds have consistent match totals but allocate attempts to different halves.
+export function comparableShots(review, windowed, totals) {
+  if (!totals || review.match.coverage?.shots === false || review.loadingShots)
+    return null;
+  const total_shots = { home: 0, away: 0 };
+  const ShotsOnTarget = { home: 0, away: 0 };
+  let targetsKnown = true;
+  for (const side of ["home", "away"]) {
+    const counted = review.rows.filter((r) => r.side === side && !r.ownGoal);
+    if (counted.length !== totals[side]) return null;
+    for (const row of windowed.rows) {
+      if (row.side !== side || row.ownGoal) continue;
+      total_shots[side]++;
+      if (row.onTarget == null) targetsKnown = false;
+      else if (row.onTarget) ShotsOnTarget[side]++;
+    }
+  }
+  return { total_shots, ShotsOnTarget: targetsKnown ? ShotsOnTarget : null };
 }

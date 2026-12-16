@@ -6,6 +6,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  comparableShots,
+  sharedActivity,
+  chanceOrigins,
   goalChanges,
   replayShots,
   reviewShots,
@@ -218,5 +221,125 @@ test("Win probability changes match the score, minute and beneficiary without me
       goals: [event],
     }).size,
     1,
+  );
+});
+
+// Failure modes: both feeds face right, a missing team is not zero activity,
+// and unrelated coordinate systems must not be silently treated as acting_ltr.
+test("compare teams on a single pitch, conserving both activity totals", () => {
+  const grid = { length: 16, width: 12, frame: "acting_ltr" };
+  const teams = [
+    {
+      side: "away",
+      cells: [
+        [15, 11, 7],
+        [0, 0, 1],
+      ],
+    },
+    {
+      side: "home",
+      cells: [
+        [0, 0, 10],
+        [1, 1, 2],
+      ],
+    },
+  ];
+  const cells = sharedActivity({ grid, teams });
+  assert.equal(cells.length, 48);
+  assert.deepEqual(cells[40], { home: 12, away: 7 });
+  assert.deepEqual(cells[7], { home: 0, away: 1 });
+  assert.equal(
+    cells.reduce((sum, c) => sum + c.home + c.away, 0),
+    20,
+  );
+  assert.equal(sharedActivity({ grid, teams: teams.slice(1) }), null);
+  assert.equal(
+    sharedActivity({ grid: { ...grid, frame: "unknown" }, teams }),
+    null,
+  );
+  assert.equal(
+    sharedActivity({ grid, teams: [teams[0], { side: "home", cells: [] }] }),
+    null,
+  );
+});
+// Failure modes: missing xG is not zero, and including the raw value in
+// the Vega series or a shootout in either series would change the comparison.
+test("situation totals follow exactly the selected xG model and half", () => {
+  const review = reviewShots({
+    ...match,
+    shots: [
+      { ...match.shots[0], situation: "RegularPlay", vegaXg: 0.2 },
+      {
+        ...match.shots[0],
+        situation: "RegularPlay",
+        minute: 10,
+        period: "first_half",
+        vegaXg: 0.4,
+      },
+      {
+        ...match.shots[0],
+        situation: "RegularPlay",
+        minute: 12,
+        period: "first_half",
+        vegaXg: 0.1,
+      },
+    ],
+  });
+  const all = chanceOrigins(shotWindow(review, "all", "vega"));
+  assert.equal(all.length, 1);
+  assert.equal(all[0].away, 0.7);
+  assert.equal(all[0].home, null);
+  assert.equal(
+    chanceOrigins(shotWindow(review, "FirstHalf", "xg"))[0].away,
+    0.38,
+  );
+  assert.deepEqual(
+    chanceOrigins({ timeline: { events: [] }, rows: review.rows }),
+    [],
+  );
+});
+
+// A provider can tag blocked shots as on target. Half totals can disagree
+// with individual events. Do not overwrite published counts with a partial feed.
+test("only replace shot counts from a reconciled feed, excluding blocked attempts and own goals", () => {
+  const shots = [
+    { teamId: "a", minute: 1, isGoal: true, period: "first_half" },
+    {
+      teamId: "b",
+      minute: 2,
+      isBlocked: true,
+      isOnTarget: true,
+      period: "first_half",
+    },
+    { teamId: "a", minute: 7, isOwnGoal: true, period: "first_half" },
+    { teamId: "b", minute: 67, isOnTarget: true, period: "second_half" },
+  ];
+  const review = reviewShots({ ...match, shots });
+  const first = shotWindow(review, "FirstHalf");
+  const totals = { home: 1, away: 2 };
+  assert.deepEqual(comparableShots(review, first, totals), {
+    total_shots: { home: 1, away: 1 },
+    ShotsOnTarget: { home: 1, away: 0 },
+  });
+  assert.equal(comparableShots(review, first, { home: 1, away: 4 }), null);
+  assert.equal(comparableShots(review, first, null), null);
+  assert.equal(
+    comparableShots(
+      { ...review, match: { ...match, coverage: { shots: false } } },
+      first,
+      totals,
+    ),
+    null,
+  );
+  const incomplete = reviewShots({
+    ...match,
+    shots: [{ teamId: "a", minute: 10 }],
+  });
+  assert.equal(
+    comparableShots(incomplete, shotWindow(incomplete, "all"), {
+      home: 1,
+      away: 0,
+    }).ShotsOnTarget,
+    null,
   );
 });
