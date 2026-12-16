@@ -1,8 +1,8 @@
 /* Vega Sport design tokens. Legacy aliases preserve component compatibility. */
 :root {
-  /* The logo's two colours (docs/brand/README.md): nothing else draws it. */
-  --vega-night: #07080b;
-  --vega-ivory: #f4f1ea;
+  /* Agonetic Brand Kit 1.0, shared with the account and legal surfaces. */
+  --vega-night: #121417;
+  --vega-ivory: #f2f1ed;
   --vega-black: #000000;
   --vega-white: #ffffff;
   --vega-ink: #0b0d12;

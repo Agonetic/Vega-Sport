@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { BRAND_PRODUCT_NAME } from "../brand-config.js";
 import StatarenaLogo from "./StatarenaLogo.jsx";
 import ConsentSettingsLink from "./ConsentSettingsLink.jsx";
 import LanguagePicker from "./LanguagePicker.jsx";
@@ -29,12 +30,12 @@ export default function SiteFooter({ href = plainHref, path }) {
           >
             <StatarenaLogo
               className="site-footer-logo"
-              width={72}
-              height={38}
+              width={166}
+              height={36}
               loading="lazy"
             />
           </Link>
-          <p className="site-footer-tagline">{t("footer.tagline")}</p>
+          <p className="site-footer-product">{BRAND_PRODUCT_NAME}</p>
         </div>
         <nav className="site-footer-nav" aria-label={t("footer.info")}>
           <ul className="site-footer-links">

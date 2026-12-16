@@ -136,9 +136,9 @@ export default function Lab() {
       >
         <div>
           <img
-            src="/branding/vega/symbol-dark.svg"
-            width="21"
-            height="23"
+            src="/branding/agonetic/symbol-dark.svg"
+            width="32"
+            height="32"
             alt=""
           />{" "}
           Vega Sport

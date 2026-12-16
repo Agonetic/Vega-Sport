@@ -3,7 +3,7 @@
  * Flexbox-only layout matching Vega dark brand tokens and `report-cards.jsx`.
  */
 import React from "react";
-import { BRAND_IVORY, WORDMARK } from "../brand-mark.js";
+import { WORDMARK } from "../brand-mark.js";
 import { BRAND_NAME, BRAND_TAGLINE_EN, SITE_HOST } from "../brand-config.js";
 import { mediaInitials } from "../services/format.js";
 import { cardCopy, cardDate, cardFormat, cardNumber, cardPosition } from "../i18n/cards-server.js";
@@ -135,14 +135,12 @@ function Frame({ kicker, children }) {
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
-          <svg
+          <img
+            alt="Agonetic"
+            src={WORDMARK.src}
             width={Math.round((MARK_HEIGHT * WORDMARK.width) / WORDMARK.height)}
             height={MARK_HEIGHT}
-            viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`}
-          >
-            <path d={WORDMARK.letters} fill={BRAND_IVORY} />
-            <path d={WORDMARK.sign} fill={BRAND_IVORY} />
-          </svg>
+          />
         </div>
         <div
           style={{

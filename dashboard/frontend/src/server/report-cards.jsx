@@ -9,7 +9,7 @@ import { SITE_HOST } from "../brand-config.js";
 import { badgeOverflow, placeBadges } from "../services/curve-badges.js";
 import { REPORT_TITLES } from "../services/reports.js";
 import { matchGradeForDisplay } from "../services/grades.js";
-import { BRAND_IVORY, WORDMARK } from "../brand-mark.js";
+import { WORDMARK } from "../brand-mark.js";
 import {
   cardCopy,
   cardDate,
@@ -26,8 +26,7 @@ import { localizeCountry } from "../i18n/countries.js";
 export const WIDTH = 1080, HEIGHT = 1350;
 const BG = "#06080C", PANEL = "#0F141C", LINE = "#1F2835", INK = "#F4F7FB", MUTED = "#8C97A8", SOFT = "#C9D3E0";
 const ACCENT = "#3C96E7", WARM = "#F08A4B", WIN = "#3FB97A", DRAW = "#8C97A8", LOSS = "#E5555A";
-// The wordmark « Vega* » at the top of every card, in the logo's ivory (src/brand-mark.js).
-const MARK_HEIGHT = 58;
+const MARK_HEIGHT = 44;
 
 export const TITLES = REPORT_TITLES;
 
@@ -80,10 +79,12 @@ function Frame({ report, n, children, subtitle, lang = "fr" }) {
     <div style={{ display: "flex", flexDirection: "column", width: WIDTH, height: HEIGHT, background: BG, color: INK, fontFamily: "Inter", padding: "60px 72px 48px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
-          <svg width={Math.round((MARK_HEIGHT * WORDMARK.width) / WORDMARK.height)} height={MARK_HEIGHT} viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`}>
-            <path d={WORDMARK.letters} fill={BRAND_IVORY} />
-            <path d={WORDMARK.sign} fill={BRAND_IVORY} />
-          </svg>
+          <img
+            alt="Agonetic"
+            src={WORDMARK.src}
+            width={Math.round((MARK_HEIGHT * WORDMARK.width) / WORDMARK.height)}
+            height={MARK_HEIGHT}
+          />
         </div>
         <div style={{ display: "flex", fontSize: 26, color: MUTED }}>{report.title}</div>
       </div>

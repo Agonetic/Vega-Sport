@@ -82,9 +82,10 @@
   justify-self: center;
   margin-bottom: 12px;
 }
-.signin-wordmark img {
+.signin-wordmark .statarena-logo {
   display: block;
-  height: auto;
+  width: 196px;
+  aspect-ratio: 1075 / 234;
 }
 .signin-title {
   font-size: 24px;
@@ -307,9 +308,6 @@ html[data-theme="light"] .signin {
 html[data-theme="light"] .signin-submit {
   color: white;
 }
-html[data-theme="light"] .signin-wordmark img {
-  filter: brightness(0.08);
-}
 html[data-theme="light"] .signin-ground {
   --shade:
     linear-gradient(transparent 82%, #f5f4f0ed),
@@ -323,8 +321,8 @@ html[data-theme="light"] .signin-ground {
   .signin-close {
     inset: 12px 12px auto auto;
   }
-  .signin-wordmark img {
-    width: 122px;
+  .signin-wordmark .statarena-logo {
+    width: 172px;
   }
   .signin-switch > * {
     font-size: 14px;
@@ -351,8 +349,8 @@ html[data-theme="light"] .signin-ground {
   }
 }
 @media (max-height: 660px) {
-  .signin-wordmark img {
-    width: 96px;
+  .signin-wordmark .statarena-logo {
+    width: 160px;
   }
   .signin-wordmark {
     margin-bottom: 0;

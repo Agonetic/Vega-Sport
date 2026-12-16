@@ -325,10 +325,10 @@ export default function TrialReport({ report, now, error, load }) {
         <div>
           <a href="/" className="brand">
             <img
-              src="/branding/vega/symbol-dark.svg"
+              src="/branding/agonetic/symbol-dark.svg"
               alt=""
-              width="24"
-              height="27"
+              width="32"
+              height="32"
             />
             Vega <span>Sport</span>
           </a>
