@@ -252,11 +252,27 @@ try {
     // partial replay must not label its remaining goals as the final score.
     const corners = $('[data-situation="FromCorner"]');
     assert.match(await corners.innerText(), /1[.,]30/);
-    await corners.locator('[role="button"]').last().focus();
+    const total = corners.getByRole("button").last();
+    await total.focus();
     await $(".ma-attempt-list").waitFor();
     assert.equal(await $(".ma-attempt-list [data-minute='47']").count(), 3);
     assert.match(await $(".ma-attempt-list").innerText(), /Bellingham/);
     await p.keyboard.press("Escape");
+    await $(".ma-attempt-list").waitFor({ state: "hidden" });
+    if (width <= 640) {
+      await total.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await total.tap();
+      await $(".ma-attempt-list").waitFor();
+      await p.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      assert.match(await $(".ma-attempt-list").innerText(), /Bellingham/);
+      await total.tap();
+      await $(".ma-attempt-list").waitFor({ state: "hidden" });
+    }
     await corners.locator("input").uncheck();
     const filtered = await $(".ma-profile [data-stat=vega]").innerText();
     assert.match(filtered, /1[.,]28/);

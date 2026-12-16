@@ -4,7 +4,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import { shareTriplet } from "../services/forecasts.js";
 import { replayShots } from "../services/match-summary.js";
-import HoverCard from "./HoverCard.jsx";
+import { useHoverBubble } from "./HoverCard.jsx";
 import { shotCount } from "./MatchSummaryShots.jsx";
 import { Hint, Term } from "./Hint.jsx";
 import { Media } from "./UI.jsx";
@@ -50,6 +50,7 @@ function Split({ name, label, home, away }) {
 
 function SituationTotal({ shots, club }) {
   const { t, td } = useI18n();
+  const detail = useHoverBubble({ width: 296, interactive: true });
   if (!shots.length) return <span>—</span>;
   const value = number(
     shots.reduce((sum, row) => sum + row.vegaXg, 0),
@@ -60,35 +61,59 @@ function SituationTotal({ shots, club }) {
     row.minute + (row.minuteAdded ? "+" + row.minuteAdded : "") + "′";
   const sameMinute =
     shots.length > 1 && shots.every((r) => stamp(r) === stamp(shots[0]));
-  return (
-    <HoverCard
-      className="ma-subtotal"
-      width={296}
-      label={`${club}, ${count}, ${value} ${td("match.xgVega")}`}
-      content={
-        <div className="ma-attempt-list">
-          <div>
-            <b>{club}</b>
-            <span>{count}</span>
-            <b>{td("match.xgVega")}</b>
-          </div>
-          {shots.map((r) => (
-            <div key={r.id} data-minute={r.minute}>
-              <span>{stamp(r)}</span>
-              <span>{r.player || "—"}</span>
-              <b>{number(r.vegaXg, 3)}</b>
-            </div>
-          ))}
+  const breakdown = (
+    <div className="ma-attempt-list">
+      <div>
+        <b>{club}</b>
+        <span>{count}</span>
+        <b>{td("match.xgVega")}</b>
+      </div>
+      {shots.map((r) => (
+        <div key={r.id} data-minute={r.minute}>
+          <span>{stamp(r)}</span>
+          <span>{r.player || "—"}</span>
+          <b>{number(r.vegaXg, 3)}</b>
         </div>
-      }
-    >
-      <b>{value}</b>
-      {sameMinute && (
-        <small>
-          {stamp(shots[0])} × {shots.length}
-        </small>
-      )}
-    </HoverCard>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      <button
+        type="button"
+        className="ma-subtotal"
+        aria-label={`${club}, ${count}, ${value} ${td("match.xgVega")}`}
+        aria-expanded={detail.open}
+        aria-controls={detail.open ? detail.id : undefined}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse")
+            detail.show(event.currentTarget, breakdown);
+        }}
+        onPointerLeave={detail.hide}
+        onClick={(event) => detail.pin(event.currentTarget, breakdown)}
+        onFocus={(event) => {
+          // Keyboard focus can scroll the subtotal into view. Measure it
+          // after that scroll, so the scroll doesn't dismiss its own detail.
+          const target = event.currentTarget;
+          requestAnimationFrame(() => {
+            if (document.activeElement === target)
+              detail.show(target, breakdown);
+          });
+        }}
+        onBlur={detail.close}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") detail.close();
+        }}
+      >
+        <b>{value}</b>
+        {sameMinute && (
+          <small>
+            {stamp(shots[0])} × {shots.length}
+          </small>
+        )}
+      </button>
+      {detail.bubble}
+    </>
   );
 }
 

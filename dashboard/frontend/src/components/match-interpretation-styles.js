@@ -46,7 +46,7 @@ export const interpretationStyles = /* css */ `
 .ma-situations label { display:flex; align-items:center; justify-content:center; text-align:center; cursor:pointer; gap:7px; padding:6px 0; }
 .ma-situations input { height:14px; width:14px; accent-color:var(--ink-strong); margin:0; cursor:pointer; }
 .ma-situations [data-excluded] { color:var(--muted); }
-.ma-subtotal { display:flex; align-items:center; gap:8px; min-height:32px; font-size:inherit; }
+.ma-subtotal { scroll-margin-block:110px; background:none; padding:0; border:0; color:inherit; font:inherit; cursor:pointer; display:flex; align-items:center; gap:8px; min-height:32px; font-size:inherit; }
 .ma-subtotal:last-child { flex-direction:row-reverse; }
 .ma-subtotal b { text-decoration:underline dotted var(--muted); text-underline-offset:4px; }
 .ma-subtotal small { font-size:11px; color:var(--muted); }
