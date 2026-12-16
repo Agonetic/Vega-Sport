@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import {
@@ -118,7 +118,7 @@ function layout(graph, portrait) {
 }
 
 // Reserve space for counts first, then fit player names around the discs.
-function annotate(graph, at, directions, portrait) {
+function annotate(graph, at, directions, portrait, compact) {
   const taken = Array.from(at.values(), (p) => ({
     x: p.x,
     y: p.y,
@@ -135,8 +135,8 @@ function annotate(graph, at, directions, portrait) {
     );
   const counts = directions.map((d) => {
     const { x1, y1, x2, y2, ux, uy } = d.shape;
-    const w = d.count >= 10 ? 9 : 6,
-      h = 7;
+    const w = (d.count >= 10 ? 9 : 6) * (compact ? 1.4 : 1),
+      h = compact ? 10 : 7;
     // Give each number the closest free slot on its lane, penalising
     // crossings with other arrows, especially in the centre of the pitch.
     let best = null,
@@ -175,13 +175,18 @@ function annotate(graph, at, directions, portrait) {
   });
   const names = new Map();
   for (const p of at.values()) {
-    const w = nameOf(graph, p.id).length * 3.35 + 2,
-      h = 7;
+    const w = nameOf(graph, p.id).length * (compact ? 5 : 3.5) + 3,
+      h = compact ? 11 : 8,
+      dy = p.r + h + 3;
     for (const [x, y] of [
-      [p.x, p.y + p.r + 10],
-      [p.x, p.y - p.r - 10],
+      [p.x, p.y + dy],
+      [p.x, p.y - dy],
       [p.x + p.r + w + 3, p.y],
       [p.x - p.r - w - 3, p.y],
+      [p.x + w / 2, p.y + dy],
+      [p.x - w / 2, p.y + dy],
+      [p.x + w / 2, p.y - dy],
+      [p.x - w / 2, p.y - dy],
     ]) {
       if (!fits(x, y, w, h)) continue;
       taken.push({ x, y, w, h });
@@ -281,9 +286,21 @@ function Pitch({ network, graph, links, pin, pick, clear, large }) {
       }))
       .filter((d) => d.shape);
   });
-  const { names, counts } = annotate(graph, at, directions, portrait);
+  // Reserve more room for the larger labels used at narrow pitch widths.
+  const svg = useRef(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const box = svg.current.parentElement;
+    const update = () => setCompact(box.clientWidth <= 510);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  const { names, counts } = annotate(graph, at, directions, portrait, compact);
   return (
     <svg
+      ref={svg}
       className={`${s.pitchSvg} pn-pitch`}
       viewBox={portrait ? `0 0 ${NH} ${NW}` : `0 0 ${NW} ${NH}`}
       role="group"

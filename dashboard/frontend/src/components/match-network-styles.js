@@ -20,7 +20,7 @@ export const networkStyles=/*css*/`
 }
 .pn-tools .pn-toggle { padding-inline:12px; }
 .pn-tools button:hover,.pn-selected button.pn-clear:hover { background:var(--pn-line); }
-.pn-pitch { overflow:hidden; touch-action:manipulation; user-select:none; }
+.pn-pitch { overflow:hidden; touch-action:manipulation; user-select:none; -webkit-tap-highlight-color:transparent; }
 .pn-pitch [data-node],.pn-hit { cursor:pointer; outline:none; }
 .pn-pitch [data-node] { transition:opacity .12s; }
 .pn-ring { fill:transparent; stroke-width:1.75; stroke:transparent; }
@@ -56,9 +56,9 @@ dialog.modal.pn-dialog { width:min(1200px,96vw); max-width:96vw; max-height:96dv
 .pn-large .pn-matrix button { min-height:36px; }
 @container (max-width:510px) {
   .pn-tools>div { flex-direction:column; align-items:flex-start; }
-  .pn-pitch .pn-name { font-size:13px; }
+  .pn-pitch .pn-name { font-size:16px; }
   .pn-pitch:has([data-flow]) [data-node][aria-pressed=false] .pn-name { display:none; }
-  .pn-pitch .pn-number,.pn-pitch [data-flow] text { font-size:15px; }
+  .pn-pitch .pn-number,.pn-pitch [data-flow] text { font-size:17px; }
 }
 @media(max-width:640px) {
   .pn-large { min-width:0; }

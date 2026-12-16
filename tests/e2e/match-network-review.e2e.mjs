@@ -91,8 +91,33 @@ try {
     await center(g.locator(".pn-pitch"));
     assert.equal(await g.locator("[data-edge]").count(), 12);
     assert.equal(await g.locator("[data-node]").count(), 11);
-    const noLists=async()=>assert.equal(await $(".pn-links,.pn-roster,[data-pair],[data-roster]").count(),0);
+    const noLists = async () =>
+      assert.equal(
+        await $(".pn-links,.pn-roster,[data-pair],[data-roster]").count(),
+        0,
+      );
     await noLists();
+    const collisions = await $(".pn-pitch").evaluateAll((pitches) =>
+      pitches.flatMap((pitch) => {
+        const labels = Array.from(pitch.querySelectorAll(".pn-name"), (e) => ({
+          text: e.textContent,
+          box: e.getBoundingClientRect(),
+        }));
+        return labels.flatMap(({ text, box }, idx) =>
+          labels
+            .slice(idx + 1)
+            .filter(
+              ({ box: b }) =>
+                b.left < box.right &&
+                b.right > box.left &&
+                b.top < box.bottom &&
+                b.bottom > box.top,
+            )
+            .map((next) => [text, next.text]),
+        );
+      }),
+    );
+    assert.deepEqual(collisions, [], "overlapping names at " + width);
     const filter = $(".pn-block").getByRole("button", { name: /^6\s/ }).first();
     await filter.click();
     assert.equal(await g.locator("[data-edge]").count(), 6);
@@ -145,8 +170,8 @@ try {
     await p.keyboard.press("Space");
     assert.equal(await g.locator("[data-from]").count(), 2);
     await noLists();
-    assert.match(await g.locator(".pn-selected").innerText(),/Konsa/);
-    assert.match(await g.locator(".pn-selected").innerText(),/Magalh/);
+    assert.match(await g.locator(".pn-selected").innerText(), /Konsa/);
+    assert.match(await g.locator(".pn-selected").innerText(), /Magalh/);
     await center(g.locator(".pn-pitch"));
     await snap("pair");
     await g.locator(".pn-toggle").click();
@@ -172,9 +197,9 @@ try {
     assert.equal(await lane(g, a, "p_36Bxcp").textContent(), "7");
     assert.equal(await lane(g, "p_36Bxcp", a).textContent(), "5");
     await g.locator(".pn-clear").click();
-    await node(g,b).focus();
+    await node(g, b).focus();
     await p.keyboard.press("Enter");
-    await check(g,"in","out");
+    await check(g, "in", "out");
     await p.keyboard.press("Escape");
     assert.equal(await g.locator("[data-from]").count(), 0);
     await node(g, b).click();
