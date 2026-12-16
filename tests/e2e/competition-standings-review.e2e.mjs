@@ -73,12 +73,7 @@ try {
       const file = name + "-" + width + ".png";
       const viewport = p.viewportSize();
       // Keep mobile's fixed toolbar at the foot of the gallery capture.
-      if (width <= 640) {
-        const bottom = await $(".competition-detail-layout").evaluate(
-          (el) => el.getBoundingClientRect().bottom,
-        );
-        await p.setViewportSize({ width, height: Math.ceil(bottom) + 85 });
-      }
+      if (width <= 640) await p.setViewportSize({ width, height: size[2] });
       try {
         await p.screenshot({
           path: join(out, file),
@@ -102,11 +97,16 @@ try {
     const selected = async () => $(".ls-detail").getAttribute("data-id");
     assert.equal(await selected(), id);
     const activeTab = async (key) => {
-      const nav = $(".ls-head nav");
-      await nav
-        .locator(`button[data-view="${key}"][aria-current="page"]`)
-        .waitFor();
-      assert.equal(await nav.locator("[aria-current]").count(), 1);
+      const nav = $(".edition-tools .segmented-control");
+      const active = nav.locator('[aria-pressed="true"]');
+      assert.equal(await active.count(), 1);
+      const index = ["standings", "matches", "projection", "players"].indexOf(
+        key,
+      );
+      assert.equal(
+        await nav.locator("button").nth(index).getAttribute("aria-pressed"),
+        "true",
+      );
       const positions = await nav
         .locator("button")
         .evaluateAll((buttons) =>
@@ -131,8 +131,15 @@ try {
         assert.notDeepEqual(await rows.allTextContents(), season);
     }
     assert.deepEqual(await rows.allTextContents(), season);
+    const chooseOrder = async (key) => {
+      const trigger = $(".ls-sort .home-settings-segment");
+      await trigger.click();
+      await $(`.ls-sort dialog[open] [data-value="${key}"]`).click();
+      await $(".ls-sort dialog").waitFor({ state: "hidden" });
+      assert.equal(await trigger.getAttribute("data-value"), key);
+    };
     for (const key of ["xpts", "gap"]) {
-      await $(".ls-sort").selectOption(key);
+      await chooseOrder(key);
       const scores = await rows.evaluateAll(
         (rs, k) => rs.map((r) => Number(r.dataset[k])),
         key,
@@ -144,9 +151,9 @@ try {
       );
       if (key === "xpts") await snap("xpts");
     }
-    await $(".ls-sort").selectOption("points");
+    await chooseOrder("points");
     const tab = (fr, en) =>
-      $(".competitions-page")
+      $(".edition-tools")
         .getByRole("button", { name: lang === "fr" ? fr : en, exact: true })
         .first();
     await tab("Matchs", "Matches").click();

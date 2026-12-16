@@ -20,14 +20,17 @@ const b = await chromium.launch();
 try {
   for (const id of (process.env.LEAGUES || "l_0ALvwF,l_3FJFUl").split(",")) {
     league.searchParams.set("id", id);
-    for (const width of (process.env.WIDTHS || "1440,1067,768,390,320")
+    for (const width of (process.env.WIDTHS || "2320,1440,1067,768,390,320")
       .split(",")
       .map(Number)) {
       const p = await b.newPage({
         locale: lang,
         timezoneId: "Europe/Paris",
         colorScheme: theme,
-        viewport: { width, height: width > 640 ? 940 : 844 },
+        viewport: {
+          width,
+          height: width >= 2000 ? 1570 : width > 640 ? 940 : 844,
+        },
         deviceScaleFactor: Number(process.env.SCALE || 1),
         isMobile: width <= 640,
         hasTouch: width <= 640,
@@ -56,8 +59,19 @@ try {
       });
       p.setDefaultTimeout(15500);
       const $ = (s) => p.locator(s);
+      const names = {
+        standings: lang === "fr" ? "Classement" : "Standings",
+        matches: lang === "fr" ? "Matchs" : "Matches",
+        projection: "Projection",
+        players: lang === "fr" ? "Joueurs" : "Players",
+      };
+      const switchTo = (view) =>
+        $(".edition-tools").getByRole("button", {
+          name: names[view],
+          exact: true,
+        });
       const inspect = async (view) => {
-        const tab = $(`.ls-head nav [data-view="${view}"]`);
+        const tab = switchTo(view);
         if (view !== "standings") await tab.click();
         const page = $(`[data-competition-view="${view}"]`);
         await page
@@ -92,6 +106,7 @@ try {
           };
           const items = [
             ".ls-head",
+            ".edition-tools",
             "main",
             ".competitions-page",
             ".competition-detail-layout",
@@ -129,7 +144,12 @@ try {
               ".card,.card-body,.card-header,.ls-games,.ls-detail>*,.league-race-view>*,.competition-detail>.card-body>*,.competition-highlights>*,.matchday-schedule>*,.league-round-cards>*",
             ),
           ].map((e) => [e.className, box(e)]);
+          const lastRows = root.querySelectorAll(
+            ".ls-games tbody tr:last-child,.matchday-schedule .match-row,.team-pitch,.league-race-view .pagination,.season-projection-view>.standings-note",
+          );
+          const lastBottom = Math.max(...[...lastRows].map((e) => box(e)[4]));
           return {
+            footerGap: rects.footer[1] - lastBottom,
             height: document.documentElement.scrollHeight,
             overflow: document.documentElement.scrollWidth - innerWidth,
             rects,
@@ -143,7 +163,7 @@ try {
         if (width <= 640)
           await p.setViewportSize({
             width,
-            height: metrics.rects[".competition-detail-layout"][4] + 85,
+            height: metrics.height,
           });
         await page.evaluate(async (root) => {
           const images = [...root.querySelectorAll("img")];
@@ -172,10 +192,17 @@ try {
             "projected points must be visible at " + width,
           );
         }
+        assert.equal(await tab.getAttribute("aria-pressed"), "true");
         const b = metrics.rects;
         assert.equal(metrics.overflow, 0, file);
         assert.ok(
-          Math.abs(b[".competition-detail-layout"][1] - b[".ls-head"][4]) <= 16,
+          metrics.footerGap >= 0 && metrics.footerGap <= 32,
+          `${file}: ${metrics.footerGap}px between last content and footer`,
+        );
+        assert.ok(
+          Math.abs(
+            b[".competition-detail-layout"][1] - b[".edition-tools"][4],
+          ) <= 18 && Math.abs(b[".edition-tools"][1] - b[".ls-head"][4]) <= 16,
           file,
         );
         if (width >= 1067) {
@@ -230,7 +257,7 @@ try {
             await $(".league-round-select button").first().innerText(),
           ),
         );
-        await $(".ls-head [data-view=matches]").click();
+        await switchTo("matches").click();
         const before = await $(".matchday-heading").innerText();
         await $(".matchday-arrow").first().click();
         assert.notEqual(await $(".matchday-heading").innerText(), before);

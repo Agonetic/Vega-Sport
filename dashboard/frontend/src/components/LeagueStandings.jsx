@@ -10,9 +10,10 @@ import {
 import { localizeCompetitionCountry } from "../i18n/countries.js";
 import { number } from "../services/format.js";
 import { leagueReview } from "../services/league-review.js";
-import { Media } from "./UI.jsx";
+import { Media, Segments } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
-import SeasonSelect from "./SeasonSelect.jsx";
+import { EditionPageHead } from "./EditionHeader.jsx";
+import SelectPill from "./SelectPill.jsx";
 import { leagueStyles } from "./league-styles.js";
 
 const fmt = (n, d = 1) => (Number.isFinite(n) ? number(n, d) : "–");
@@ -56,58 +57,52 @@ export function LeagueHeader({
   );
 
   return (
-    <header className="ls-head">
+    <>
       <style href="vega-league-standings" precedence="competition">
         {leagueStyles}
       </style>
-      <div className="ls-title edition-title" data-league={competition.id}>
-        <Media className="crest ls-watermark" url={imageUrl} initials={false} />
-        <Media
-          className="crest ls-crest edition-logo"
-          url={imageUrl}
-          initials={false}
+      <EditionPageHead
+        rowClassName="ls-head"
+        label={t("competitions.seasonAria")}
+        season={season}
+        editions={editions}
+        onSeason={onSeason}
+        bar={bar}
+        title={
+          <div className="ls-title" data-league={competition.id}>
+            <Media
+              className="crest ls-watermark"
+              url={imageUrl}
+              initials={false}
+            />
+            <Media
+              className="crest ls-crest edition-logo"
+              url={imageUrl}
+              initials={false}
+            />
+            <div>
+              <h1>{competition.name}</h1>
+              <span>
+                {[
+                  localizeCompetitionCountry(competition, lang),
+                  season.replace(/\/(\d\d)(\d\d)$/, "/$2"),
+                  formatDayMonthIso(date, locale),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+          </div>
+        }
+      >
+        <Segments
+          label={t("competitions.viewAria")}
+          value={view}
+          items={views}
+          onChange={changeView}
         />
-        <div>
-          <h1>{competition.name}</h1>
-          <span>
-            {[
-              localizeCompetitionCountry(competition, lang),
-              season.replace(/\/(\d\d)(\d\d)$/, "/$2"),
-              formatDayMonthIso(date, locale),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </div>
-      </div>
-      <div className="home-settings edition-bar">
-        <SeasonSelect
-          bare
-          label={t("competitions.seasonAria")}
-          value={season}
-          disabled={editions.length < 2}
-          seasons={editions.map((e) => ({
-            value: e.season,
-            label: e.label || e.season,
-          }))}
-          onChange={onSeason}
-        />
-        {bar}
-      </div>
-      <nav aria-label={t("competitions.viewAria")}>
-        {views.map(([key, label]) => (
-          <button
-            type="button"
-            key={key}
-            data-view={key}
-            aria-current={key === view ? "page" : undefined}
-            onClick={() => changeView(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-    </header>
+      </EditionPageHead>
+    </>
   );
 }
 
@@ -491,7 +486,7 @@ export default function LeagueStandings({
             </span>
             <div className="ls-controls">
               <div
-                className="ls-filter"
+                className="segmented-control ls-filter"
                 role="group"
                 aria-label={t("filters.venue")}
               >
@@ -508,21 +503,16 @@ export default function LeagueStandings({
                   </button>
                 ))}
               </div>
-              <label className="ls-order">
-                <span aria-hidden="true">{sorts[order]}</span>
-                <select
-                  className="ls-sort"
-                  aria-label={td("league.sort")}
-                  value={order}
-                  onChange={(e) => choose(venue, e.target.value)}
-                >
-                  {Object.entries(sorts).map(([key, title]) => (
-                    <option key={key} value={key}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectPill
+                className="ls-sort"
+                label={td("league.sort")}
+                value={order}
+                options={Object.entries(sorts).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+                onChange={(sort) => choose(venue, sort)}
+              />
             </div>
           </Heading>
           <table

@@ -15,25 +15,18 @@ export const leagueStyles = `
   box-shadow:inset 0 0 0 1px var(--veil-line);
 }
 .ls-head {
-  display:grid;grid-template-areas:"name bar" "nav nav";gap:0 16px;
+  display:grid;grid-template-areas:"name bar";gap:0 16px;
   grid-template-columns:minmax(0,1fr) auto;align-items:center;
-  padding:0 24px;min-height:116px;margin-bottom:14px;
+  padding:0 24px;margin-bottom:12px;
 }
-.ls-title,.ls-banner,.ls-club,.ls-head nav,.ls-head button,.ls-controls,.ls-filter,.ls-heading,.ls-heading h2,.ls-key,.ls-key span,.ls-form {
+.ls-title,.ls-banner,.ls-club,.ls-controls,.ls-heading,.ls-heading h2,.ls-key,.ls-key span,.ls-form {
   display:flex;align-items:center;gap:8px;min-width:0;
 }
 .ls-title,.ls-banner {position:relative;isolation:isolate;overflow:hidden}
-.ls-title {grid-area:name;gap:14px;align-self:stretch;padding:16px 0 12px}
+.ls-title {grid-area:name;gap:14px;align-self:stretch;padding:16px 0}
 .ls-title h1 {margin:2px 0 5px;font-weight:600;letter-spacing:-.035em;font-size:26px;line-height:1.1}
 .ls-title span,.ls-club small {color:color-mix(in srgb,var(--ink-strong) 78%,transparent)}
-.ls-head nav {grid-area:nav;gap:30px;overflow-x:auto;scrollbar-width:none;align-self:end}
-.ls-head nav button,.ls-view button {background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
-.ls-head nav button {position:relative;font-size:13px;font-weight:500;min-height:40px;color:color-mix(in srgb,var(--ink-strong) 72%,transparent);flex:none}
-.ls-head nav button:is(:hover,[aria-current]) {color:var(--ink-strong)}
-.ls-head nav button:after {content:"";position:absolute;inset:auto 0 0;height:2px;border-radius:2px}
-.ls-head nav button:hover:after {background:var(--ls-line)}
-.ls-head nav button[aria-current]:after {background:currentColor}
-.ls-head nav button:focus-visible {outline-offset:-2px}
+.ls-view button.ls-club {background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
 .ls-club:is(a):hover {text-decoration:underline}
 .ls-view .ls-crest {width:19px;height:19px;flex-shrink:0;object-fit:contain}
 .ls-title .ls-crest {width:52px;height:52px;flex:none;object-fit:contain}
@@ -66,15 +59,8 @@ export const leagueStyles = `
 .ls-key span+span:before,.ls-games:last-child h2:before {background:var(--ls-gold)}
 .ls-key span {gap:4px}
 .ls-count,.ls-compact {display:none}
-.ls-filter,.ls-view .ls-order {background:var(--ls-tint);border-radius:22px;border:1px solid var(--ls-line);padding:2px;gap:0;max-width:100%}
-.ls-filter button {border-radius:22px;padding:4px 11px;color:var(--ink);white-space:nowrap;min-height:25px}
-.ls-filter button[aria-pressed=true] {background:var(--ink-strong);color:var(--bg)}
+.ls-controls .ls-sort .home-settings-segment{justify-content:space-between;min-width:100px}
 .ls-filter button:disabled {opacity:.55;cursor:default}
-.ls-view .ls-order {position:relative;display:flex;align-items:center;justify-content:space-between;gap:7px;height:33px;padding:0 12px;color:var(--ink);width:116px;white-space:nowrap}
-.ls-order:after {content:"";width:5px;height:5px;border:solid var(--muted);border-width:0 1px 1px 0;transform:translateY(-1px) rotate(45deg)}
-.ls-order:focus-within {outline:2px solid var(--ls-blue);outline-offset:1px}
-.ls-order .ls-sort {position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
-.ls-sort option {background:var(--bg)}
 .ls-view table {width:100%;border-spacing:0;border-collapse:collapse;font:inherit;white-space:nowrap;color:inherit}
 .ls-view :is(th,td) {text-align:right;padding:0 6px;border-bottom:1px solid var(--ls-line);font:inherit;height:39px}
 .ls-view th {height:30px;font-size:11px;background:var(--ls-tint);color:var(--muted)}
@@ -122,9 +108,6 @@ export const leagueStyles = `
   .ls-view :is(th,td){padding-inline:4px}
   .ls-view .ls-form{gap:2px}
   .ls-form span{width:16px;height:16px}
-  .ls-controls{font-size:11px}
-  .ls-filter button{padding-inline:8px}
-  .ls-view .ls-order{width:102px}
 }
 @media(max-width:1040px){
   .ls-grid{grid-template-columns:100%}
@@ -136,14 +119,12 @@ export const leagueStyles = `
   .ls-head{padding-inline:16px}
 }
 @media(max-width:800px){
-  .ls-head{grid-template-areas:"name name" "bar bar" "nav nav";padding:0 14px;gap:0;grid-template-columns:100% 0;margin:0 0 10px}
+  .ls-head{grid-template-areas:"name" "bar";grid-template-columns:100%;padding:0 14px 12px;gap:0}
   .ls-title{gap:10px;padding:12px 0}
   .ls-title .ls-crest{width:36px;height:42px}
   .ls-title h1{font-size:21px}
   .ls-head .ls-watermark{left:45%}
   :root .competitions-page .ls-head .edition-bar{justify-self:start;margin:0;max-width:100%;background:var(--ls-tint)}
-  .ls-head nav{justify-content:space-between;gap:12px;margin-top:3px}
-  .ls-head nav button{min-height:41px;font-size:12px}
   .ls-bottom{grid-template-columns:100%}
   .ls-view .league-table tr>:is(:nth-child(4),:nth-child(5)){display:none}
 }
@@ -160,8 +141,8 @@ export const leagueStyles = `
   .ls-compact small{display:block;color:var(--muted);font-size:10px;font-weight:400;margin-top:4px}
   .ls-main .ls-heading{flex-wrap:wrap;padding:12px 0;gap:14px}
   .ls-count{display:inline}
-  .ls-controls{width:100%;font-size:12px}
-  .ls-view .ls-order{width:103px}
+  .ls-controls{width:100%;justify-content:space-between}
+  .ls-controls .ls-filter button{padding-inline:8px}
   .ls-detail{display:block}
   .ls-view:not(.ls-no-model) .ls-chart{display:block}
   .ls-view:not(.ls-no-model) .ls-history{height:auto;aspect-ratio:480/162}
@@ -173,11 +154,9 @@ export const leagueStyles = `
   .ls-history{max-height:none}
 }
 @media(max-width:410px){
-  .ls-controls,.ls-head nav,.ls-view table,.ls-chart .ls-heading,.ls-metrics dt{font-size:11px}
-  .ls-head nav{gap:8px}
-  .ls-head nav button{font-size:11.5px}
-  .ls-view .ls-order{width:97px;font-size:11px}
-  .ls-filter button{padding-inline:6px}
+  .ls-view table,.ls-chart .ls-heading,.ls-metrics dt{font-size:11px}
+  .ls-controls .ls-filter button{padding-inline:6px}
+  .ls-controls .ls-sort .home-settings-segment{min-width:0;padding-inline:7px;gap:4px}
   .ls-view :is(th,td){padding-inline:3px}
   .ls-compact{padding:10px 8px;gap:7px}
   .ls-compact>div{font-size:13px}
@@ -187,9 +166,9 @@ export const leagueStyles = `
 }
 @media(max-width:365px){
   .ls-head{padding-inline:9px}
-  .ls-head nav button{font-size:11px}
-  .ls-controls{gap:5px}
-  .ls-view .ls-order{width:90px;padding-inline:9px}
+  .ls-controls{gap:4px}
+  .ls-controls .ls-filter button{padding-inline:4px}
+  .ls-head .edition-bar .home-settings-segment{padding-inline:6px;gap:4px}
 }
 
 /* Shared league sections. Embedded standings and cup pages keep their own layout. */
@@ -306,7 +285,7 @@ export const leagueStyles = `
   :root .competitions-page .ls-section .matchday-toolbar{flex-wrap:nowrap}
   :root .competitions-page .ls-section .matchday-current .matchday-navigation{width:auto;flex:none;gap:4px;justify-content:flex-end}
   .ls-section .matchday-current .matchday-navigation .settings-picker{flex:0 0 auto}
-  :root .competitions-page .ls-section .matchday-current .matchday-navigation .home-settings-segment{min-width:0;padding:0 9px;height:32px;font-size:12px}
+  :root .competitions-page .ls-section .matchday-current .matchday-navigation .home-settings-segment{min-width:0;padding:0 9px}
   :root .competitions-page .ls-section .matchday-summary{font-size:10px}
   :root .competitions-page .ls-section .matchday-navigation .filter-input-wrap{width:auto;min-width:0}
   :root .competitions-page .ls-section .matchday-navigation .select-pill{min-width:0}
@@ -334,6 +313,6 @@ export const leagueStyles = `
   :root .competitions-page .ls-section .matchday-current .matchday-heading{font-size:13px}
   :root .competitions-page .ls-section .matchday-current .matchday-navigation .home-settings-segment{padding-inline:7px;gap:4px}
   :root .competitions-page .ls-section .league-race-heading{font-size:13px}
-  .ls-section .league-round-select .home-settings-segment{font-size:11px;padding-inline:8px}
+  .ls-section .league-round-select .home-settings-segment{padding-inline:8px}
 }
 `;
