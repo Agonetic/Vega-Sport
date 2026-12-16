@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/branding/logo-dark.svg">
-  <img src=".github/branding/logo-light.svg" alt="Agonetic" width="246">
-</picture>
+<img src=".github/branding/github-social-preview-1280x640.png" alt="Agonetic" width="520">
 
 # Vega Sport — Application et backend
 
