@@ -251,7 +251,7 @@ def solve_two_marginal_ipf(
 ) -> TwoMarginalIPFResult:
     """Genuine alternating two-marginal IPF solving min KL(J || J_0) s.t. J1 = pi_b and J^T 1 = G.
 
-    Matches `Vega-Prediction/programs/p03_vega_tactic_rl/v3_worldmodel/proposal3_ipf_anchoring.py`
+    Matches `Agonetic-Research/programs/p03_vega_tactic_rl/v3_worldmodel/proposal3_ipf_anchoring.py`
     and independently verifies BOTH margins below `verify_tol` (`1e-10`) on the returned
     normalized conditional branch arrays (Astra §14.5 & §25 Gate C).
     """

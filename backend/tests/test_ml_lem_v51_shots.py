@@ -44,7 +44,9 @@ except ImportError:
     psycopg = None
 
 DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN")
-_VP = ROOT.parents[1] / "Vega-Prediction" / "programs"
+_VP = ROOT.parents[1] / "Agonetic-Research" / "programs"
+if not _VP.is_dir():
+    _VP = ROOT.parents[1] / "Vega-Prediction" / "programs"
 _RELEASE = _VP / "p01_vega_lem/v5"
 _CACHE = _VP / "p03_vega_tactic_rl/v3_worldmodel/.cache/lem51"
 _HISTORY = "matchnet_bridge_shots_v5_1"
