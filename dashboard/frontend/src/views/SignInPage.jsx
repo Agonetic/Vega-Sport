@@ -1,15 +1,16 @@
 "use client";
 // /connexion (VI-38): sign in or create an account with an e-mail and a password, or with Google, through the
 // SDK's own methods (no prebuilt UI). ?next= brings the person back, same-origin paths only (account-links.js).
-// A screen of its own, without the site's header (docs/COMPTES_SITE.md S6 to S9): the night panel and the form.
+// Standalone account entry screen. Both entry modes share one form and keep the typed address.
 // Three more steps live here, in memory (section 8): the address confirmation, the forgotten password and the new
 // password, each through a six-digit code sent by e-mail.
 import "../account.css";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Check, CircleAlert, Eye, EyeOff, X } from "lucide-react";
-import AccountArt from "../components/AccountArt.jsx";
+import { ArrowLeft, Check, CircleAlert, Eye, EyeOff, X } from "lucide-react";
+import ConsentSettingsLink from "../components/ConsentSettingsLink.jsx";
+import LanguagePicker from "../components/LanguagePicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
 import { authClient } from "../services/auth-client.js";
 import { expectSession, sessionChanged } from "../services/account-state.js";
@@ -35,15 +36,14 @@ const STEP_KEYS = {
   forgot: { title: "signin.titleForgot", submit: "signin.submitForgot" },
   reset: { title: "signin.titleReset", submit: "signin.submitReset" },
 };
-// Where a long French title may break: « Mot de passe » stays whole.
-const TITLE_PARTS_FR = { confirm: ["Confirmer", "l’adresse"], forgot: ["Mot de passe", "oublié"], reset: ["Nouveau", "mot de passe"] };
 const MODES = { creer: "sign-up", oubli: "forgot" };
 const CODE_ERRORS = ["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS"];
-const codeRefused = (error) => CODE_ERRORS.includes(error?.error?.code ?? error?.code);
+const codeRefused = (error) =>
+  CODE_ERRORS.includes(error?.error?.code ?? error?.code);
 
 export default function SignInPage() {
   useI18nExtra();
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const params = useSearchParams();
   const router = useRouter();
   const account = useAccount();
@@ -83,7 +83,9 @@ export default function SignInPage() {
     setError(localizeReturnError(returned.code, t));
     setFromGoogle(true);
     // Through the router: a bare history.replaceState is overwritten by the router's own first commit.
-    router.replace(`${window.location.pathname}${returned.search}`, { scroll: false });
+    router.replace(`${window.location.pathname}${returned.search}`, {
+      scroll: false,
+    });
     // Only the address the page opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -153,7 +155,10 @@ export default function SignInPage() {
     if (empty) return focus(empty);
     let unverified = false;
     const done = await run(
-      (client) => (signUp ? client.signUp.email({ email: address, password, name: "" }) : client.signIn.email({ email: address, password })),
+      (client) =>
+        signUp
+          ? client.signUp.email({ email: address, password, name: "" })
+          : client.signIn.email({ email: address, password }),
       (failure) => (unverified = !signUp && isUnverified(failure)),
     );
     if (unverified) {
@@ -174,13 +179,18 @@ export default function SignInPage() {
 
   async function submitConfirm() {
     if (!codeReady(code)) return focus("code");
-    const done = await run((client) => client.emailOtp.verifyEmail({ email: address, otp: code }), refuseCode);
+    const done = await run(
+      (client) => client.emailOtp.verifyEmail({ email: address, otp: code }),
+      refuseCode,
+    );
     if (!done) return undefined;
     // R6: no session from the confirmation itself: the password held since the previous step opens one.
     const held = password;
     if (await enter()) return undefined;
     if (held) {
-      const signedIn = await run((client) => client.signIn.email({ email: address, password: held }));
+      const signedIn = await run((client) =>
+        client.signIn.email({ email: address, password: held }),
+      );
       if (signedIn && (await enter())) return undefined;
     }
     return change("sign-in", { said: t("signin.emailConfirmed") });
@@ -199,10 +209,20 @@ export default function SignInPage() {
     if (!codeReady(code)) return focus("code");
     if (!password) return focus("password");
     const fresh = password;
-    const done = await run((client) => client.emailOtp.resetPassword({ email: address, otp: code, password: fresh }), refuseCode);
+    const done = await run(
+      (client) =>
+        client.emailOtp.resetPassword({
+          email: address,
+          otp: code,
+          password: fresh,
+        }),
+      refuseCode,
+    );
     if (!done) return undefined;
     // R10: signed in at once with the new password.
-    const signedIn = await run((client) => client.signIn.email({ email: address, password: fresh }));
+    const signedIn = await run((client) =>
+      client.signIn.email({ email: address, password: fresh }),
+    );
     if (signedIn && (await enter())) return undefined;
     return change("sign-in", { said: t("signin.passwordUpdated") });
   }
@@ -220,7 +240,12 @@ export default function SignInPage() {
   async function resend({ first = false } = {}) {
     if (wait > 0 && !first) return;
     const done = await run((client) =>
-      mode === "reset" ? requestPasswordReset(client, address) : client.emailOtp.sendVerificationOtp({ email: address, type: "email-verification" }),
+      mode === "reset"
+        ? requestPasswordReset(client, address)
+        : client.emailOtp.sendVerificationOtp({
+            email: address,
+            type: "email-verification",
+          }),
     );
     if (!done) return;
     setBusy(false);
@@ -233,13 +258,22 @@ export default function SignInPage() {
   function submit(event) {
     event.preventDefault();
     if (busy) return;
-    ({ "sign-in": submitEntry, "sign-up": submitEntry, confirm: submitConfirm, forgot: submitForgot, reset: submitReset })[mode]();
+    ({
+      "sign-in": submitEntry,
+      "sign-up": submitEntry,
+      confirm: submitConfirm,
+      forgot: submitForgot,
+      reset: submitReset,
+    })[mode]();
   }
 
   async function google() {
     if (busy) return;
     const done = await run((client) =>
-      client.signIn.social({ provider: "google", ...googleReturn(window.location.origin, next) }),
+      client.signIn.social({
+        provider: "google",
+        ...googleReturn(window.location.origin, next),
+      }),
     );
     if (done?.data?.url) {
       expectSession();
@@ -247,45 +281,98 @@ export default function SignInPage() {
     }
   }
 
-  const titleParts = lang === "fr" && TITLE_PARTS_FR[mode] ? TITLE_PARTS_FR[mode] : [step.title];
-  const cells = Array.from({ length: CODE_LENGTH }, (_, index) => code[index] ?? "");
+  const cells = Array.from(
+    { length: CODE_LENGTH },
+    (_, index) => code[index] ?? "",
+  );
   return (
     <main className="signin" id="main">
-      <aside className="signin-brand">
-        <AccountArt />
-        <Link className="signin-wordmark" href="/" prefetch={false} aria-label={t("nav.brandAria")}>
-          <img src="/branding/vega/logo-dark.svg" alt="" width="300" height="66" />
-        </Link>
-      </aside>
+      <div className="signin-brand">
+        <div className="account-art signin-ground" aria-hidden="true" />
+      </div>
+      <Link
+        prefetch={false}
+        className="signin-close"
+        href={next}
+        aria-label={t("signin.close")}
+      >
+        <X size={20} strokeWidth={1.6} aria-hidden="true" />
+      </Link>
       <section className="signin-panel" aria-label={step.label}>
-        <Link prefetch={false} className="signin-close" href={next} aria-label={t("signin.close")}>
-          <X size={18} strokeWidth={1.7} aria-hidden="true" />
-        </Link>
         <div className="signin-column" data-step={mode}>
-          <h1 className="signin-title">
-            {titleParts.flatMap((part, index, parts) => [
-              index ? " " : null,
-              <span key={part} className="signin-title-part">
-                {part}
-                {index === parts.length - 1 && <span className="brand-dot" aria-hidden="true" />}
-              </span>,
-            ])}
-          </h1>
-          {entry && (
+          <Link
+            className="signin-wordmark"
+            href="/"
+            prefetch={false}
+            aria-label={t("nav.brandAria")}
+          >
+            <img
+              src="/branding/vega/logo-dark.svg"
+              alt=""
+              width="142"
+              height="74"
+            />
+          </Link>
+          {entry ? (
             <>
-              <button className="signin-google" type="button" onClick={google} disabled={busy}>
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z" />
-                  <path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z" />
-                  <path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.9l4-3.1z" />
-                  <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z" />
+              <div className="signin-switch">
+                {signUp && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => change("sign-in")}
+                  >
+                    {t("signin.signInAction")}
+                  </button>
+                )}
+                <h1 className="signin-title">{step.title}</h1>
+                {!signUp && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => change("sign-up")}
+                  >
+                    {t("signin.createAccountAction")}
+                  </button>
+                )}
+              </div>
+              <button
+                className="signin-google"
+                type="button"
+                onClick={google}
+                disabled={busy}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="#4285F4"
+                    d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.9l4-3.1z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"
+                  />
                 </svg>
                 {t("signin.withGoogle")}
               </button>
               <div className="signin-divider" role="separator">
-                <span>{t("signin.or")}</span>
+                {t("signin.or")}
               </div>
             </>
+          ) : (
+            <h1 className="signin-title">{step.title}</h1>
           )}
           {coded && <p className="signin-address">{address}</p>}
           <form className="signin-form" onSubmit={submit} noValidate ref={form}>
@@ -323,7 +410,15 @@ export default function SignInPage() {
                     aria-invalid={error && !fromGoogle ? true : undefined}
                   />
                   {cells.map((digit, index) => (
-                    <span key={index} className="signin-code-cell" data-next={index === Math.min(code.length, CODE_LENGTH - 1) || undefined} aria-hidden="true">
+                    <span
+                      key={index}
+                      className="signin-code-cell"
+                      data-next={
+                        index === Math.min(code.length, CODE_LENGTH - 1) ||
+                        undefined
+                      }
+                      aria-hidden="true"
+                    >
                       {digit}
                     </span>
                   ))}
@@ -331,13 +426,32 @@ export default function SignInPage() {
               </label>
             )}
             {(entry || mode === "reset") && (
-              <label className="signin-field">
-                <span>{mode === "reset" ? t("signin.titleReset") : t("signin.password")}</span>
+              <div className="signin-field">
+                <div className="signin-password-row">
+                  <label htmlFor="signin-password">
+                    {mode === "reset"
+                      ? t("signin.titleReset")
+                      : t("signin.password")}
+                  </label>
+                  {mode === "sign-in" && (
+                    <button
+                      className="signin-forgot"
+                      disabled={busy}
+                      type="button"
+                      onClick={() => change("forgot")}
+                    >
+                      {t("signin.forgotLink")}
+                    </button>
+                  )}
+                </div>
                 <span className="signin-secret">
                   <input
                     type={shown ? "text" : "password"}
+                    id="signin-password"
                     name="password"
-                    autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+                    autoComplete={
+                      mode === "sign-in" ? "current-password" : "new-password"
+                    }
                     autoCapitalize="none"
                     spellCheck="false"
                     minLength={mode === "sign-in" ? undefined : 8}
@@ -350,18 +464,21 @@ export default function SignInPage() {
                     className="signin-eye"
                     type="button"
                     aria-pressed={shown}
-                    aria-label={shown ? t("signin.hidePassword") : t("signin.showPassword")}
+                    aria-label={
+                      shown
+                        ? t("signin.hidePassword")
+                        : t("signin.showPassword")
+                    }
                     onClick={() => setShown((value) => !value)}
                   >
-                    {shown ? <EyeOff size={17} strokeWidth={1.7} aria-hidden="true" /> : <Eye size={17} strokeWidth={1.7} aria-hidden="true" />}
+                    {shown ? (
+                      <EyeOff size={17} strokeWidth={1.7} aria-hidden="true" />
+                    ) : (
+                      <Eye size={17} strokeWidth={1.7} aria-hidden="true" />
+                    )}
                   </button>
                 </span>
-              </label>
-            )}
-            {mode === "sign-in" && (
-              <button className="signin-forgot" type="button" onClick={() => change("forgot")}>
-                {t("signin.forgotLink")}
-              </button>
+              </div>
             )}
             {error && (
               <p className="signin-error" role="alert">
@@ -375,32 +492,46 @@ export default function SignInPage() {
                 <span>{note}</span>
               </p>
             )}
-            <button className="signin-submit account-submit" type="submit" disabled={busy} data-busy={busy || undefined}>
+            <button
+              className="signin-submit account-submit"
+              type="submit"
+              disabled={busy}
+              data-busy={busy || undefined}
+            >
               <span>{step.submit}</span>
-              <ArrowRight size={17} strokeWidth={1.8} aria-hidden="true" />
             </button>
           </form>
-          {entry ? (
-            <p className="signin-switch">
-              <span>{signUp ? t("signin.alreadyHaveAccount") : t("signin.noAccountYet")}</span>
-              <button type="button" onClick={() => change(signUp ? "sign-in" : "sign-up")}>
-                {signUp ? t("signin.signInAction") : t("signin.createAccountAction")}
-              </button>
-            </p>
-          ) : (
+          {!entry && (
             <p className="signin-steps">
-              {coded && (
-                <button className="signin-resend" type="button" onClick={() => resend()} disabled={busy || wait > 0}>
-                  {wait > 0 ? t("signin.resendCodeWait", { seconds: wait }) : t("signin.resendCode")}
-                </button>
-              )}
-              <button className="signin-back" type="button" onClick={() => change("sign-in")}>
+              <button
+                className="signin-back"
+                disabled={busy}
+                type="button"
+                onClick={() => change("sign-in")}
+              >
+                <ArrowLeft size={15} strokeWidth={1.7} aria-hidden="true" />
                 {t("signin.back")}
               </button>
+              {coded && (
+                <button
+                  className="signin-resend"
+                  type="button"
+                  onClick={() => resend()}
+                  disabled={busy || wait > 0}
+                >
+                  {wait > 0
+                    ? t("signin.resendCodeWait", { seconds: wait })
+                    : t("signin.resendCode")}
+                </button>
+              )}
             </p>
           )}
         </div>
       </section>
+      <footer className="signin-footer">
+        <LanguagePicker variant="footer" />
+        <ConsentSettingsLink className="signin-cookies" />
+      </footer>
     </main>
   );
 }
