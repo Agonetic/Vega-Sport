@@ -3,6 +3,8 @@ import "../competitions-pills.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import BackLink from "./BackLink.jsx";
 import MatchNav from "./MatchNav.jsx";
+import MatchPaths from "./MatchPaths.jsx";
+import { sectionStyles } from "./match-section-styles.js";
 import MatchSummary, {
   SummaryBanner,
   useSummaryReview,
@@ -1065,6 +1067,11 @@ export default function MatchDetail({ match: initialMatch }) {
       data-summary={review ? "" : undefined}
       style={teamColours}
     >
+      {review && (
+        <style href="vega-match-sections" precedence="match-summary">
+          {sectionStyles}
+        </style>
+      )}
       <TopBarDetailActions
         bookmark={{
           kind: "matches",
@@ -1372,7 +1379,11 @@ export default function MatchDetail({ match: initialMatch }) {
                 probabilities={past}
                 grades={grades}
                 leading={leading}
-                onStats={tabs.some(([key]) => key === "stats") ? () => selectView("stats") : null}
+                onStats={
+                  tabs.some(([key]) => key === "stats")
+                    ? () => selectView("stats")
+                    : null
+                }
                 onNetwork={
                   tabs.some(([key]) => key === "analyses")
                     ? () => selectView("analyses")
@@ -1382,6 +1393,13 @@ export default function MatchDetail({ match: initialMatch }) {
               <Suspense fallback={null}>
                 <MatchHighlights match={match} />
               </Suspense>
+              {tabs.some(([key]) => key === "analyses") && (
+                <MatchPaths
+                  match={match}
+                  review={review}
+                  search={search.toString()}
+                />
+              )}
             </>
           ) : (
             <div className="match-overview-grid">

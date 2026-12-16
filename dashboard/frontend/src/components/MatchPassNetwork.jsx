@@ -689,21 +689,13 @@ function Network({ network, side, links, onPlayer }) {
   );
 }
 
-export default function Networks({ match, networks, onPlayer, ready }) {
+export default function Networks({ match, networks, onPlayer }) {
   const { t, td } = useI18n();
   const [links, setLinks] = useState("12");
-  useEffect(() => {
-    if (ready && networks?.length && window.location.hash === "#passes") {
-      const id = requestAnimationFrame(() =>
-        document.getElementById("passes")?.scrollIntoView(),
-      );
-      return () => cancelAnimationFrame(id);
-    }
-  }, [networks?.length, match.id, ready]);
   if (!networks?.length) return null;
   const sideOf = (n) => (n.team?.id === match.home.id ? "home" : "away");
   return (
-    <div id="passes" className="pn-block">
+    <div className="pn-block">
       <Card
         title={
           <Term label="Réseaux de passes" hint={td("match.passNetworksHint")}>

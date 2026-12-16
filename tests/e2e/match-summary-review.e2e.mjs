@@ -174,6 +174,7 @@ try {
     await p.evaluate(() => window.scrollTo(0, 0));
     await p.mouse.move(1, 1);
     await p.evaluate(() => document.activeElement?.blur());
+    await $("[data-analysis-link]").nth(3).waitFor();
     await snap("summary", true);
     await snap("top");
     await pick(".ms-story", 6);
@@ -233,11 +234,14 @@ try {
     const analysis = await $(".ma-profile").innerText();
     assert.match(analysis, /72\s*%/);
     assert.match(analysis, /28\s*%/);
+    await $("[data-topic=impact]").click();
+    await $(".ma-analyses[data-current-topic=impact]").waitFor();
     const pressing = await $(".ma-analyses").innerText();
     assert.match(pressing, /11[.,]2/);
     assert.match(pressing, /38[.,]3/);
     assert.match(analysis, /0[.,]081/);
     assert.match(analysis, /0[.,]214/);
+    await $("[data-topic=chances]").click();
     const replay = await $(".ms-replay").innerText();
     assert.match(replay, /1–2/);
     assert.match(replay, /11[.,]8\s*%/);

@@ -1,17 +1,15 @@
 "use client";
-/* The « Analyses » tab, all on one page: the pass networks, how each team played, the players
- * whose actions weighed most and where each team (or player) acted (who dominated minute by
- * minute is a view of the Résumé's chart, the two halves the period choice of « Statistiques »). Everything answers the pointer: a minute, a player, a link, a zone; a
- * player clicked opens his performance of the match. */
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Card, Empty, Media, Skeleton } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
-import { playerRows, styleGroups, teamStatsByPeriod, teamStatsFlagged } from "../services/match-tabs.js";
-import { replayShots } from "../services/match-summary.js";
+import { playerRows } from "../services/match-tabs.js";
+import useMatchAnalysis, { topics, territory } from "../hooks/useMatchAnalysis.js";
+import { clubLabel } from "./HomeCommon.jsx";
+import { shareTriplet } from "../services/forecasts.js";
 import Networks from "./MatchPassNetwork.jsx";
 import MatchInterpretation from "./MatchInterpretation.jsx";
 import { number } from "../services/format.js";
@@ -28,12 +26,15 @@ const HOME = "var(--home)", AWAY = "var(--away)";
 
 /* ------------------------------------------------------------- style */
 
-function Style({ match, teams }) {
+function Style({ groups, match }) {
   const { t, td } = useI18n();
-  const groups = styleGroups(teams, match);
   if (!groups) return null;
   return (
     <Card title={td("match.styleTitle")} className={s.fillCard}>
+      {match && <div className="ma-team-key">
+        <b>{clubLabel(match.home.name)}</b>
+        <b>{clubLabel(match.away.name)}</b>
+      </div>}
       <div className={s.mirror}>
         {groups.map((group) => (
           <React.Fragment key={group.title}>
@@ -43,7 +44,7 @@ function Style({ match, teams }) {
               const homeBetter = row.lower ? row.home < row.away : row.home > row.away;
               const awayBetter = row.lower ? row.away < row.home : row.away > row.home;
               return (
-                <div className={s.mirrorRow} key={row.label}>
+                <div className={s.mirrorRow} data-style-row="" key={row.label}>
                   <b className={s.homeText} style={{ opacity: homeBetter ? 1 : 0.65 }}>{number(row.home, row.digits || 0)}{row.unit || ""}</b>
                   <span className={`${s.bar} ${s.barLeft}`}><i style={{ width: `${(Math.max(0, row.home) / max) * 100}%`, background: HOME, opacity: homeBetter ? 1 : 0.4 }} /></span>
                   <span className={s.mirrorName}>
@@ -65,20 +66,15 @@ function Style({ match, teams }) {
 
 /* ------------------------------------------------------- action values */
 
-function Values({ match, players, images, onPlayer }) {
+function Values({ match, top, images, onPlayer }) {
   const { td } = useI18n();
   const bubble = useHoverBubble({ width: 260 });
-  const top = [...(players || [])]
-    .filter((p) => p.possession_value?.vaep_total != null)
-    .sort((a, b) => b.possession_value.vaep_total - a.possession_value.vaep_total)
-    // Ten, so the card runs as long as its neighbour (FAILURE_MODES § 63).
-    .slice(0, 10);
   if (!top.length) return null;
   const max = Math.max(...top.map((p) => p.possession_value.vaep_total), 0.01);
   return (
     <Card
       className={s.fillCard}
-      title={<Term label="Valeur des actions" hint={td("match.actionValuesHint")}>{td("match.actionValuesTitle")}</Term>}
+      title={<Term label="Valeur des actions" hint={td("match.actionValuesHint")}>{td("match.actionValuesTitle")} · VAEP</Term>}
     >
       <div className={s.valueList}>
       {top.map((p) => {
@@ -96,6 +92,7 @@ function Values({ match, players, images, onPlayer }) {
         return (
           <button
             type="button"
+            data-value-player={p.player.id}
             key={p.player.id}
             className={`${o.open} ${o.row} ${s.valueRow}`}
             onClick={() => {
@@ -110,7 +107,7 @@ function Values({ match, players, images, onPlayer }) {
             <Media name={p.player.name} url={images.get(p.player.id)} className={`player-avatar ${s.subAvatar}`} />
             <span>
               <b>{p.player.name}</b>
-              <small className={home ? s.homeText : s.awayText}>{home ? match.home.name : match.away.name}</small>
+              <small className={home ? s.homeText : s.awayText}>{clubLabel(home ? match.home.name : match.away.name)}</small>
             </span>
             <span className={s.bar}>
               <i style={{ width: `${(Math.max(0, v.vaep_offensive) / max) * 100}%`, background: home ? HOME : AWAY }} />
@@ -166,12 +163,38 @@ export function ZonePitch({ cells = [], side, hover, onCell, onLeave, label, cla
   );
 }
 
+function Territory({ map, grid }) {
+  const {td} = useI18n();
+  const area = territory(map, grid);
+  if (!area) return null;
+  const {total, high, lanes, share} = area;
+  const shares = shareTriplet(...lanes);
+  return (
+    <div className="ma-territory">
+      <div>
+        <span>{td("match.oppositionHalf")} <b>{number(100*share)} %</b></span>
+        <span>{number(high)} / {td("match.actionsCount", {count: number(total)})}</span>
+      </div>
+      {high > 0 && <div className="ma-lanes">
+        {["left","centre","right"].map((key,i) => (
+          <span key={key} title={td("match.actionsCount", {count: number(lanes[i])})}>
+            {td(`match.preview.matchupLaneShortLabel.${key}`)}
+            <b>{[shares.home, shares.draw, shares.away][i]}</b>
+            <i style={{width: `${100*lanes[i]/high}%`}}/>
+          </span>
+        ))}
+      </div>}
+    </div>
+  );
+}
+
 function Zone({ map, side }) {
   const { td } = useI18n();
   const bubble = useHoverBubble({ width: 200, follow: true });
   const [hover, setHover] = useState(null);
   const cells = map?.cells || [];
   const total = cells.reduce((t, c) => t + c[2], 0) || 1;
+  if (!cells.length) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
   return (
     <ZonePitch
       cells={cells}
@@ -188,12 +211,14 @@ function Zone({ map, side }) {
         ), event);
       }}
     >
+      <path d="M10 95h100v246H10 M648 95H548v246h100 M10 162h33v112H10 M648 162h-33v112h33"
+        className={s.pitchLine} pointerEvents="none" />
       {bubble.bubble}
     </ZonePitch>
   );
 }
 
-function Zones({ match, heat }) {
+function Zones({ match, heat, review }) {
   const { td } = useI18n();
   const [choice, setChoice] = useState({ home: "team", away: "team" });
   if (!heat?.teams?.length) return null;
@@ -205,12 +230,12 @@ function Zones({ match, heat }) {
   const options = (side) => (heat.players || []).filter((p) => p.side === side && p.actions > 0).sort((a, b) => b.actions - a.actions);
   return (
     <Card title={<Term label="Zones d’activité" hint={td("match.zonesHint")}>{td("match.zonesTitle")}</Term>}>
-      <p className={s.muted}>{td("match.zonesNote")}</p>
+      {!review && <p className={s.muted}>{td("match.zonesNote")}</p>}
       <div className={s.grid2}>
         {["home", "away"].map((side) => (
-          <div key={side}>
+          <div key={side} className="ma-zone" data-side={side}>
             <div className={s.zoneSelect}>
-              <span className={side === "home" ? s.homeText : s.awayText}>{side === "home" ? match.home.name : match.away.name}</span>
+              <span className={side === "home" ? s.homeText : s.awayText}>{clubLabel(match[side].name)} →</span>
               <SelectPill
                 label={td("match.zonesOfAria", { team: side === "home" ? match.home.name : match.away.name })}
                 value={choice[side]}
@@ -225,6 +250,7 @@ function Zones({ match, heat }) {
               />
             </div>
             <Zone map={pick(side)} side={side} />
+            {review && <Territory map={pick(side)} grid={heat.grid} />}
           </div>
         ))}
       </div>
@@ -234,34 +260,68 @@ function Zones({ match, heat }) {
 
 /* -------------------------------------------------------------- page */
 
+function useTopic(enabled, available, pending) {
+  const panel = useRef(null);
+  const [requested, setRequested] = useState(null);
+  const options = Object.keys(topics).filter(key => available[key]);
+  const first = Object.keys(topics).find(key => available[key] || pending[key]);
+  const target = available[requested] || pending[requested] ? requested : first;
+  const current = available[target] ? target : null;
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => setRequested(window.location.hash.slice(1));
+    sync();
+    window.addEventListener("hashchange",sync);
+    window.addEventListener("popstate",sync);
+    return () => {
+      window.removeEventListener("hashchange",sync);
+      window.removeEventListener("popstate",sync);
+    };
+  },[enabled]);
+  useEffect(() => {
+    if (!enabled || !requested || !current) return;
+    const frame = requestAnimationFrame(() => {
+      if (!panel.current?.contains(document.activeElement))
+        panel.current?.focus({preventScroll:true});
+      panel.current?.scrollIntoView({block:"start"});
+    });
+    return () => cancelAnimationFrame(frame);
+  },[current,requested,enabled]);
+  function choose(key) {
+    window.history.replaceState(null,"",`#${key}`);
+    setRequested(key);
+  }
+  return { panel, current, options, choose, waiting: enabled && (requested === null || (!current && !!target)) };
+}
+
 export default function MatchAnalyses({ match, review }) {
   const f = useFootballData();
   const { td } = useI18n();
-  const advanced = useMatchSection(match, "advanced");
-  const stats = useMatchSection(match, "stats", Boolean(review?.hasVega));
-  const counts = useMemo(() => teamStatsByPeriod(stats.data).All?.total_shots, [stats.data]);
-  const replay = useMemo(() => teamStatsFlagged(match) ? null : replayShots(review, counts), [match, review, counts]);
-  const advancedPlayers = useMatchSection(match, "advanced/players");
-  const network = useMatchSection(match, "advanced/network");
-  const heat = useMatchSection(match, "heatmaps");
-  const players = useMatchSection(match, "players");
+  const {teams, groups, top, networks, heat, replay, available, pending} = useMatchAnalysis(match, review);
+  const {panel, current, options, choose, waiting} = useTopic(!!review,available,pending);
+  const players = useMatchSection(match, "players", !review || current === "impact");
   const images = useMemo(() => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])), [players.data]);
-  const loading = [advanced, advancedPlayers, network, heat].every((r) => r.loading && !r.data);
-  if (!replay && loading) return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
-  const nothing = !advanced.data?.teams?.length && !advancedPlayers.data?.players?.length && !network.data?.networks?.length && !heat.data?.teams?.length;
-  if (!replay && nothing && review?.hasVega && stats.loading) return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
-  if (!replay && nothing) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
+  if (waiting || (!options.length && Object.values(pending).some(Boolean)))
+    return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
+  if (!options.length) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
   const openPlayer = (id) => id && f.setPlayer(`${match.id}:${id}`);
   return (
-    <div className={`${s.stack} ma-analyses`}>
-      {replay && <MatchInterpretation match={match} teams={advanced.data?.teams} review={review} full={replay} />}
-      <Networks match={match} networks={network.data?.networks} onPlayer={openPlayer}
-        ready={!review?.loadingShots && !advanced.loading && (!review?.hasVega || !!counts || !stats.loading)} />
-      <div className={`${s.grid2} ${s.balanced}`}>
-        <Style match={match} teams={advanced.data?.teams} />
-        <Values match={match} players={advancedPlayers.data?.players} images={images} onPlayer={openPlayer} />
-      </div>
-      <Zones match={match} heat={heat.data} />
+    <div ref={panel} tabIndex={-1} className={`${s.stack} ma-analyses`} data-current-topic={review ? current : undefined}>
+      {review && options.length > 1 && (
+        <div className="ma-topics" role="group" aria-label={td("match.tab.analysis")}>
+          {options.map(key => <button key={key} type="button" data-topic={key}
+            aria-pressed={key === current} onClick={() => choose(key)}>{td(topics[key])}</button>)}
+        </div>
+      )}
+      {current === "chances" && replay && <MatchInterpretation match={match} teams={teams} review={review} full={replay} />}
+      {(!review || current === "passes") && <Networks match={match} networks={networks} onPlayer={openPlayer} />}
+      {(!review || current === "impact") && (
+        <div className={`${s.grid2} ${s.balanced} ma-impact`}>
+          <Style groups={groups} match={review ? match : null} />
+          <Values match={match} top={top} images={images} onPlayer={openPlayer} />
+        </div>
+      )}
+      {(!review || current === "zones") && <Zones match={match} heat={heat} review={review} />}
     </div>
   );
 }

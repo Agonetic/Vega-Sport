@@ -78,7 +78,7 @@ try {
     const expand = () => g.locator(".pn-expand").click();
     const modal = $("dialog.pn-dialog[open]");
     await node(g, a).waitFor();
-    await $(".ma-figures").waitFor();
+    await $("[data-topic=passes][aria-pressed=true]").waitFor();
     await p.evaluate(() => document.fonts.ready);
     const center = async (sel) => {
       await sel.evaluate((el) => el.scrollIntoView({ block: "center" }));
