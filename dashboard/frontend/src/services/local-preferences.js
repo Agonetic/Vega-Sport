@@ -22,7 +22,7 @@ export const DEVICE_PUSH_EVENT = "vega:device-push";
 export { LANG_COOKIE, LANG_EVENT, LANG_STORAGE_KEY };
 
 const CHOICES = ["light", "dark", "system"];
-const THEME_COLORS = { dark: "#0E0F12", light: "#F6F8FB" };
+const THEME_COLORS = { dark: "#0E0F12", light: "#F2F1ED" };
 
 /** "light" | "dark" | "system" (follow the computer) chosen in the account's settings, else null: not chosen, the
  *  computer's theme is shown (app/layout.jsx; § 76.2). */

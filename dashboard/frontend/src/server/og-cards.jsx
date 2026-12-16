@@ -1,9 +1,9 @@
 /**
  * Dedicated 1200 × 630 landscape Open Graph share cards (Satori / next/og).
- * Flexbox-only layout matching Vega dark brand tokens and `report-cards.jsx`.
+ * Flexbox-only layout matching the Agonetic Paper palette and `report-cards.jsx`.
  */
 import React from "react";
-import { WORDMARK } from "../brand-mark.js";
+import { CARD_COLORS, WORDMARK } from "../brand-mark.js";
 import { BRAND_NAME, BRAND_TAGLINE_EN, SITE_HOST } from "../brand-config.js";
 import { mediaInitials } from "../services/format.js";
 import { cardCopy, cardDate, cardFormat, cardNumber, cardPosition } from "../i18n/cards-server.js";
@@ -12,16 +12,7 @@ import { localizeCountry } from "../i18n/countries.js";
 export const WIDTH = 1200;
 export const HEIGHT = 630;
 
-const BG = "#06080C";
-const PANEL = "#0F141C";
-const LINE = "#1F2835";
-const INK = "#F4F7FB";
-const MUTED = "#8C97A8";
-const SOFT = "#C9D3E0";
-const ACCENT = "#3C96E7";
-const WARM = "#F08A4B";
-const WIN = "#3FB97A";
-
+const { BG, PANEL, LINE, INK, MUTED, SOFT, ACCENT, WARM, WIN } = CARD_COLORS;
 const MARK_HEIGHT = 40;
 
 const formatRound = (round, league, copy) => {

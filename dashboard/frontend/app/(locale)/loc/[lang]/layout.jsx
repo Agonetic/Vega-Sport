@@ -38,7 +38,7 @@ import ThemeRecovery from "../../../../src/components/ThemeRecovery.jsx";
 import "../../../../src/consent.css";
 
 // The colour the browser gives its own bars: the page's background in each theme (--bg, theme.css).
-const themeColors = { dark: "#0E0F12", light: "#F6F8FB" };
+const themeColors = { dark: "#0E0F12", light: "#F2F1ED" };
 const themeScript = `var t="dark",s=null,q=null;try{s=localStorage.getItem("statarena.theme")}catch{}try{q=window.matchMedia("(prefers-color-scheme: light)")}catch{}if(s==="light"||s==="dark")t=s;else if(q&&q.matches)t="light";try{document.documentElement.dataset.theme=t}catch{}try{window.__vegaSetThemeColor=function(theme){var meta=document.getElementById("vega-theme-color")||document.createElement("meta");meta.id="vega-theme-color";meta.name="theme-color";meta.content=theme==="light"?"${themeColors.light}":"${themeColors.dark}";if(!meta.parentNode)document.head.appendChild(meta)};window.__vegaSetThemeColor(t)}catch{}try{q.addEventListener("change",function(){var c=null;try{c=localStorage.getItem("statarena.theme")}catch{}if(c!=="light"&&c!=="dark"&&c!=="system")c=window.__vegaThemeChoice;if(c==="light"||c==="dark")return;var n=q.matches?"light":"dark",r=document.documentElement;if(r.dataset.theme===n)return;r.dataset.theme=n;window.__vegaSetThemeColor(n);window.dispatchEvent(new CustomEvent("vega:theme",{detail:n}))})}catch{}`;
 
 export const dynamicParams = true;
