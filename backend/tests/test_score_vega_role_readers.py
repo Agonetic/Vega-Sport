@@ -117,7 +117,7 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
         x(
             """INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id)
                VALUES ('team', 'pitchapi', 't_alpha1', 1),
-                      ('team', 'transfermarkt', 'tm_t1', 1)"""
+                      ('team', 'transfermarkt', '583', 1)"""
         )
         # Players 1..40: player 1 has PitchAPI + Transfermarkt keys, player 2 is Vega-native on Team 2,
         # player 3 has team_id IS NULL in agg.player_level, player 4 is a goalkeeper.
@@ -125,8 +125,8 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
         x(
             """INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id)
                VALUES ('player', 'pitchapi', 'p_play01', 1),
-                      ('player', 'transfermarkt', 'tm_p1', 1),
-                      ('player', 'transfermarkt', 'tm_p2', 2)"""
+                      ('player', 'transfermarkt', '9101', 1),
+                      ('player', 'transfermarkt', '9102', 2)"""
         )
         x(
             """INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id,
@@ -178,15 +178,15 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
         # Transfermarkt squad & reads for team_absence_players / match_absence_players.
         x(
             """INSERT INTO core.provider_squads(provider, club_key, season_year, player_key, read_on)
-               VALUES ('transfermarkt', 'tm_t1', 2025, 'tm_p1', current_date),
-                      ('transfermarkt', 'tm_t1', 2025, 'tm_p2', current_date)"""
+               VALUES ('transfermarkt', '583', 2025, '9101', current_date),
+                      ('transfermarkt', '583', 2025, '9102', current_date)"""
         )
         x(
             """INSERT INTO ops.transfermarkt_reads(kind, provider_key, priority, next_due_at, read_at)
-               VALUES ('injuries', 'tm_p1', 1, now() + interval '1 day', now()),
-                      ('suspensions', 'tm_p1', 1, now() + interval '1 day', now()),
-                      ('injuries', 'tm_p2', 1, now() + interval '1 day', now()),
-                      ('suspensions', 'tm_p2', 1, now() + interval '1 day', now())"""
+               VALUES ('injuries', '9101', 1, now() + interval '1 day', now()),
+                      ('suspensions', '9101', 1, now() + interval '1 day', now()),
+                      ('injuries', '9102', 1, now() + interval '1 day', now()),
+                      ('suspensions', '9102', 1, now() + interval '1 day', now())"""
         )
         # Physical tracking stats & pass network edges for players 1 and 2 on matches 100 and 101.
         for mid in (100, 101):
