@@ -117,6 +117,8 @@ try {
         assert.equal(await $(".pn-exchange").count(), 0);
       }
       if (key === "impact") {
+        await $(".mx-impact [data-point]").nth(28).waitFor();
+        await $(".mx-switch button").last().click();
         await $(".ma-impact [data-value-player]").nth(9).waitFor();
         assert.match(await $(".ma-impact").innerText(), /Mbappé/);
         const firstName = $(".ma-impact [data-value-player] b").first();
@@ -126,6 +128,8 @@ try {
         );
       }
       if (key === "zones") {
+        await $(".mx-zones [data-cell]").nth(47).waitFor();
+        await $(".mx-switch button").last().click();
         const breakdown = $(".ma-territory");
         await breakdown.nth(1).waitFor();
         assert.match(await breakdown.first().innerText(), /761/);

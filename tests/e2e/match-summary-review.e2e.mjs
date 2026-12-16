@@ -236,6 +236,7 @@ try {
     assert.match(analysis, /28\s*%/);
     await $("[data-topic=impact]").click();
     await $(".ma-analyses[data-current-topic=impact]").waitFor();
+    await $(".mx-switch button").last().click();
     const pressing = await $(".ma-analyses").innerText();
     assert.match(pressing, /11[.,]2/);
     assert.match(pressing, /38[.,]3/);
