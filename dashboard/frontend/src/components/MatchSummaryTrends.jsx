@@ -3,230 +3,29 @@ import React, { useMemo, useState } from "react";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { momentumPanels } from "../services/match-momentum.js";
-import { sharedActivity } from "../services/match-summary.js";
+import { shareTriplet } from "../services/forecasts.js";
+import { number } from "../services/format.js";
+import useBoxWidth from "../hooks/useBoxWidth.js";
 import { clubLabel } from "./HomeCommon.jsx";
+import MatchWinProbability, { spreadChips } from "./MatchWinProbability.jsx";
+import MatchMomentum from "./MatchMomentum.jsx";
+import { Periods, minute, scoringSide } from "./MatchSummaryShots.jsx";
 import { Hint } from "./Hint.jsx";
+import { Modal } from "./UI.jsx";
 import Icon from "./Icon.jsx";
 
 const sides = ["home", "away"];
+const closest = (rows, m) =>
+  rows.reduce(
+    (best, row) =>
+      !best || Math.abs(row.minute - m) < Math.abs(best.minute - m)
+        ? row
+        : best,
+    null,
+  );
 
-export function Pressure({ match, period, shot, onExpand }) {
-  const { td, t } = useI18n();
-  const { data } = useMatchSection(match, "momentum");
-  const [picked, select] = useState(null);
-  const panels = useMemo(
-    () => momentumPanels(data?.points, [])?.panels ?? [],
-    [data],
-  );
-  const visible = panels
-    .filter(
-      (p) =>
-        period === "all" ||
-        period === p.period ||
-        (period.startsWith("Extra") && p.period === "ExtraTime"),
-    )
-    .map((p) => ({
-      ...p,
-      points: p.points.filter((point) =>
-        period === "ExtraFirstHalf"
-          ? point.minute < 106
-          : period === "ExtraSecondHalf"
-            ? point.minute >= 106
-            : true,
-      ),
-    }))
-    .filter((p) => p.points.length);
-  const points = visible.flatMap((p) => p.points);
-  if (!points.length) return null;
-  const first = visible[0],
-    last = visible.at(-1);
-  const start =
-    period === "ExtraSecondHalf"
-      ? 105
-      : first.period === "FirstHalf"
-        ? 0
-        : first.period === "SecondHalf"
-          ? 45
-          : 90;
-  const end =
-    period === "ExtraFirstHalf"
-      ? 106
-      : last.period === "FirstHalf"
-        ? 46
-        : last.period === "SecondHalf"
-          ? 91
-          : 121;
-  const ticks = Array.from(
-    { length: Math.floor((end - start) / 15) + 1 },
-    (_, i) => start + 15 * i,
-  );
-  const scale = 68 / Math.max(1, ...points.map((p) => Math.abs(p.avg)));
-  const x = (m) => 6 + (388 * (m - start)) / (end - start);
-  const y = (p) => 74 - p.avg * scale;
-  const nearest = Number.isFinite(shot?.minute)
-    ? points.reduce((a, b) =>
-        Math.abs(a.minute - shot.minute) <= Math.abs(b.minute - shot.minute)
-          ? a
-          : b,
-      )
-    : null;
-  const active =
-    points.find((p) => p.minute === picked) ??
-    nearest ??
-    points.reduce((best, p) =>
-      Math.abs(p.avg) > Math.abs(best.avg) ? p : best,
-    );
-  const total = points.reduce((sum, p) => sum + Math.abs(p.value), 0);
-  const home =
-    total > 0
-      ? Math.round(
-          (100 * points.reduce((sum, p) => sum + Math.max(0, p.value), 0)) /
-            total,
-        )
-      : null;
-  const path = (p) => p.points.map((v) => `${x(v.minute)},${y(v)}`).join(" ");
-  function update(e) {
-    const box = e.currentTarget.getBoundingClientRect();
-    const target = ((e.clientX - box.left) * 400) / box.width;
-    const near = points.reduce((a, b) =>
-      Math.abs(x(a.minute) - target) < Math.abs(x(b.minute) - target) ? a : b,
-    );
-    select(near.minute);
-  }
-  return (
-    <section className="ms-pressure">
-      <header>
-        <h2>{td("match.flowMomentum")}</h2>
-        <button
-          type="button"
-          className="ms-more"
-          onClick={onExpand}
-          title={td("match.momentumTitle")}
-          aria-label={td("match.momentumTitle")}
-        >
-          <Icon name="arrow" />
-        </button>
-      </header>
-      <div className="ms-pressure-key">
-        {sides.map((side) => (
-          <span data-side={side} key={side}>
-            {clubLabel(match[side].name)}{" "}
-            {home != null && <b>{side === "home" ? home : 100 - home} %</b>}
-          </span>
-        ))}
-      </div>
-      <div className="ms-pressure-plot">
-        <svg
-          viewBox="0 0 400 148"
-          preserveAspectRatio="none"
-          data-pressure=""
-          role="slider"
-          aria-label={td("match.pressureAria")}
-          aria-valuemin={0}
-          aria-valuemax={points.length - 1}
-          aria-valuenow={points.indexOf(active)}
-          aria-valuetext={`${active.label} ${Math.round(active.avg)}`}
-          tabIndex={0}
-          onPointerMove={update}
-          onPointerLeave={(e) => {
-            if (e.pointerType === "mouse") select(null);
-          }}
-          onClick={update}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") select(null);
-            if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
-              e.preventDefault();
-              select(
-                points[
-                  points.indexOf(active) + (e.key === "ArrowLeft" ? -1 : 1)
-                ]?.minute ?? active.minute,
-              );
-            }
-          }}
-        >
-          {ticks.map((v) => (
-            <path
-              key={v}
-              d={`M${x(v)},0V148`}
-              className="ms-gridline"
-              strokeDasharray={v === 45 ? "4 3" : undefined}
-            />
-          ))}
-          <path d="M6 74H394" stroke="var(--muted)" strokeOpacity=".6" />
-          {visible.map((p) => (
-            <g key={p.period}>
-              {sides.map((side) => (
-                <svg
-                  key={side}
-                  y={side === "home" ? 0 : 74}
-                  height="74"
-                  overflow="hidden"
-                >
-                  <g
-                    data-side={side}
-                    transform={side === "away" ? "translate(0 -74)" : undefined}
-                  >
-                    <polygon
-                      points={`${x(p.points[0].minute)},74 ${path(p)} ${x(p.points.at(-1).minute)},74`}
-                      fill="currentColor"
-                      opacity=".34"
-                    />
-                    <polyline
-                      points={path(p)}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinejoin="round"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
-                </svg>
-              ))}
-            </g>
-          ))}
-          <path
-            d={`M${x(active.minute)} 0V148`}
-            stroke="var(--muted)"
-            strokeDasharray="3 3"
-          />
-          <circle
-            cx={x(active.minute)}
-            cy={y(active)}
-            r="3"
-            fill="var(--ink-strong)"
-            stroke="var(--bg)"
-          />
-        </svg>
-        <div className="ms-ticks">
-          {ticks.map((v) => (
-            <span key={v} style={{ left: x(v) / 4 + "%" }}>
-              {v === 45 && start === 0 && end > 90
-                ? t("common.halfTime")
-                : v + "′"}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="ms-spell">
-        <b>{active.label}</b>
-        <span>
-          {active.avg === 0
-            ? "—"
-            : clubLabel(match[active.avg > 0 ? "home" : "away"].name)}
-        </span>
-        <small>{td("match.avg5min")}</small>
-        <strong data-side={active.avg > 0 ? "home" : "away"}>
-          {Math.round(Math.abs(active.avg))}
-        </strong>
-      </div>
-    </section>
-  );
-}
-
-export function Activity({ match, period }) {
-  const { td, t } = useI18n();
-  const { data } = useMatchSection(match, "heatmaps");
-  const cells = useMemo(() => sharedActivity(data), [data]);
+export function Activity({ match, cells }) {
+  const { td } = useI18n();
   const [selected, set] = useState(null);
   const [hover, setHover] = useState(null);
   if (!cells) return null;
@@ -248,16 +47,6 @@ export function Activity({ match, period }) {
       .join(" · ");
   return (
     <section className="ms-control">
-      <header>
-        <h2>
-          {td("match.zonesTitle")}
-          <Hint
-            text={td("match.review.areas")}
-            label={td("match.zonesTitle")}
-          />
-        </h2>
-        {period !== "all" && <small>{t("metrics.periodShort.All")}</small>}
-      </header>
       <div className="ms-area-grid" onPointerLeave={() => setHover(null)}>
         {cells.map((c, i) => {
           const diff = c.home - c.away;
@@ -325,11 +114,531 @@ export function Activity({ match, period }) {
         <span data-side="home">
           {clubLabel(match.home.name)} → <b>{counts.home}</b>
         </span>
-        <small>{td("match.actionsLabel")}</small>
+        <small>
+          {td("match.actionsLabel")}{" "}
+          <Hint
+            text={td("match.review.areas")}
+            label={td("match.zonesTitle")}
+          />
+        </small>
         <span data-side="away">
           <b>{counts.away}</b> ← {clubLabel(match.away.name)}
         </span>
       </div>
+    </section>
+  );
+}
+
+// The probabilities and shot strip share a clock. Only the ends of the
+// stems are separated when several attempts overlap, never their timestamps.
+function MatchClock({
+  match,
+  view,
+  chart,
+  windowed,
+  points,
+  active,
+  pick,
+  goalChanges,
+}) {
+  const { t, td } = useI18n();
+  const [ref, width] = useBoxWidth(710);
+  const { timeline, rows, start, vega } = windowed;
+  const [hover, setHover] = useState(null);
+  const probability = view === "probability",
+    momentum = view === "momentum";
+  const end = windowed.end;
+  const left = width < 450 ? 27 : 36,
+    right = width - 15;
+  const x = (m) =>
+    left +
+    (right - left) * Math.min(1, Math.max(0, (m - start) / (end - start)));
+  const top = 30,
+    bottom = width < 450 ? 143 : 168,
+    mid = (top + bottom) / 2;
+  const shotsY = bottom + 74,
+    h = shotsY + 64;
+  const max = probability
+    ? 1
+    : momentum
+      ? 100
+      : Math.max(
+          1,
+          Math.ceil(Math.max(timeline.total.home, timeline.total.away)),
+        );
+  const y = (v) =>
+    momentum
+      ? mid - ((v / max) * (bottom - top)) / 2
+      : bottom - (v / max) * (bottom - top);
+  const minuteRows = rows.filter((r) => Number.isFinite(r.minute));
+  const time = hover ?? active?.minute ?? start;
+  const snap = probability
+    ? closest(
+        chart.series.filter((p) => p.minute >= start && p.minute <= end),
+        time,
+      )
+    : momentum
+      ? closest(points, time)
+      : null;
+  const cursor = snap?.minute ?? time;
+  const currentX = x(cursor);
+  const ticks = Array.from(
+    { length: Math.floor((end - start) / 15) + 1 },
+    (_, i) => start + i * 15,
+  );
+  const marks = probability
+    ? [0, 0.25, 0.5, 0.75, 1]
+    : momentum
+      ? [-100, 0, 100]
+      : Array.from(
+          { length: Math.min(5, max) + 1 },
+          (_, i) => (max * i) / Math.min(5, max),
+        );
+  const lengths = new Map();
+  const strengths = [];
+  for (const side of sides) {
+    const events = minuteRows.filter((r) => scoringSide(r) === side);
+    const gap = Math.min(
+      5,
+      Math.max(0, (right - left) / Math.max(events.length, 1) - 6),
+    );
+    const spaced = spreadChips(
+      events.map((r) => x(r.minute)),
+      events.map(() => gap),
+      left - gap / 2,
+      right + gap / 2,
+    );
+    events.forEach((r, i) => {
+      const value = vega ? r.vegaXg : r.xg;
+      if (value != null) strengths.push(value);
+      lengths.set(r.id, { cx: spaced[i] + gap / 2, value });
+    });
+  }
+  const goals = minuteRows.filter((r) => r.goal && r.score);
+  const scores = spreadChips(
+    goals.map((r) => x(r.minute)),
+    goals.map(() => 26),
+    left - 12,
+    right + 12,
+  );
+  const showScores = goals.length * 32 <= right - left + 24;
+  const scale = Math.max(0.35, ...strengths);
+  const shares =
+    probability && snap ? shareTriplet(snap.home, snap.draw, snap.away) : null;
+  function keyValue(side) {
+    if (probability) return shares?.[side] ?? "—";
+    if (momentum)
+      return snap && (snap.avg >= 0 ? "home" : "away") === side
+        ? number(Math.abs(snap.avg), 0)
+        : "";
+    return number(timeline.total[side], 2);
+  }
+  const series = probability ? ["home", "draw", "away"] : sides;
+  function path(side) {
+    if (probability)
+      return chart.lines
+        .filter((p) => p.minute >= start && p.minute <= end)
+        .map((p, i) => `${i ? "L" : "M"}${x(p.minute)} ${y(p[side])}`)
+        .join("");
+    if (momentum)
+      return points
+        .map(
+          (p, i) =>
+            `${i ? "L" : "M"}${x(p.minute)} ${y(side === "home" ? Math.max(0, p.avg) : Math.min(0, p.avg))}`,
+        )
+        .join("");
+    return (
+      `M${left} ${y(0)}` +
+      timeline.events
+        .filter((e) => e.side === side)
+        .map((e) => `H${x(e.minute)}V${y(e.total)}`)
+        .join("") +
+      `H${right}`
+    );
+  }
+  const at = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const pixel = ((e.clientX - box.left) * width) / box.width;
+    return Math.round(
+      start +
+        (end - start) *
+          Math.max(0, Math.min(1, (pixel - left) / (right - left))),
+    );
+  };
+  return (
+    <div className="ms-clock" ref={ref}>
+      <div className="ms-plot-key">
+        <strong>
+          {probability || momentum
+            ? (snap?.label ?? cursor + "′")
+            : td("match.flowXg")}
+        </strong>
+        {series.map((side) => (
+          <span key={side} data-side={side}>
+            <i />
+            {side === "draw"
+              ? t("filters.result.draw")
+              : clubLabel(match[side].name)}{" "}
+            <b>{keyValue(side)}</b>
+          </span>
+        ))}
+      </div>
+      <svg
+        viewBox={`0 0 ${width} ${h}`}
+        data-plot={view}
+        className="ms-axis"
+        role="group"
+        aria-label={td("match.flowTitle")}
+        onPointerLeave={() => setHover(null)}
+      >
+        {ticks.map((m) => (
+          <g key={m}>
+            <path
+              className="ms-gridline"
+              d={`M${x(m)} ${top}V${h - 12}`}
+              strokeDasharray={m === 45 ? "4 3" : "1 4"}
+            />
+            <text x={x(m)} y={bottom + 18} textAnchor="middle">
+              {m === 45 && start === 0 && end >= 90
+                ? width < 500
+                  ? "45′"
+                  : t("common.halfTime")
+                : m + "′"}
+            </text>
+          </g>
+        ))}
+        {marks.map((v) => (
+          <g key={v}>
+            <path d={`M${left} ${y(v)}H${right}`} className="ms-gridline" />
+            <text x={left - 7} y={y(v) + 4} textAnchor="end">
+              {probability
+                ? Math.round(v * 100)
+                : number(v, Number.isInteger(v) ? 0 : 1)}
+            </text>
+          </g>
+        ))}
+        {series.map((side) => (
+          <g data-side={side} key={side}>
+            {momentum && points.length > 0 && (
+              <path
+                d={
+                  path(side) +
+                  `L${x(points.at(-1).minute)} ${mid}H${x(points[0].minute)}Z`
+                }
+                fill="currentColor"
+                opacity=".23"
+              />
+            )}
+            <path
+              d={path(side)}
+              fill="none"
+              stroke="currentColor"
+              strokeDasharray={side === "draw" ? "3 4" : undefined}
+              strokeWidth={side === "draw" ? 1.25 : 1.9}
+              strokeLinejoin="round"
+            />
+          </g>
+        ))}
+        {chart?.reds
+          .filter((r) => r.minute >= start && r.minute <= end)
+          .map((r, i) => (
+            <rect
+              key={i}
+              x={x(r.minute) - 2}
+              y={bottom - 8}
+              width="5"
+              height="8"
+              fill="#db5656"
+            />
+          ))}
+        {showScores &&
+          goals.map((r, i) => (
+            <g
+              key={r.id}
+              data-side={scoringSide(r)}
+              className="ms-score-stop"
+              onClick={() => pick(r)}
+            >
+              <path
+                d={`M${scores[i] + 13} 19L${x(r.minute)} ${top}V${bottom}`}
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity=".33"
+              />
+              <rect
+                x={scores[i] - 1}
+                y="1"
+                width="28"
+                height="19"
+                rx="4"
+                fill="currentColor"
+                opacity={active?.id === r.id ? 0.23 : 0.075}
+              />
+              <text x={scores[i] + 13} y="14" textAnchor="middle">
+                {r.score}
+              </text>
+              <title>
+                {minute(r)} · {r.player}
+              </title>
+            </g>
+          ))}
+        <path d={`M${left} ${shotsY}H${right}`} className="ms-gridline" />
+        {sides.map((side, i) => (
+          <g key={side} data-side={side}>
+            <text x="1" y={shotsY + (i ? 25 : -19)} className="ms-code">
+              {clubLabel(match[side].name).slice(0, 3).toUpperCase()}
+            </text>
+          </g>
+        ))}
+        <path
+          d={`M${currentX} ${top - 4}V${bottom} M${currentX} ${bottom + 24}V${h - 9}`}
+          stroke="var(--muted)"
+          strokeDasharray="3 3"
+          opacity=".85"
+        />
+        {probability &&
+          snap &&
+          series.map((side) => (
+            <circle
+              key={side}
+              data-side={side}
+              cx={currentX}
+              cy={y(snap[side])}
+              r="3.6"
+              fill="currentColor"
+              stroke="var(--bg)"
+              strokeWidth="1.5"
+            />
+          ))}
+        {!probability &&
+          !momentum &&
+          timeline.events.map((e) => (
+            <circle
+              key={e.id}
+              cx={x(e.minute)}
+              cy={y(e.total)}
+              r={active?.id === e.id ? 4 : 2.1}
+              fill="currentColor"
+              data-side={e.side}
+            />
+          ))}
+        {momentum && snap && (
+          <circle
+            cx={currentX}
+            cy={y(snap.avg)}
+            r="3.5"
+            fill="var(--ink-strong)"
+          />
+        )}
+        <rect
+          x={left}
+          y={top}
+          width={right - left}
+          height={bottom - top}
+          className="ms-scrub"
+          fill="transparent"
+          onPointerMove={(e) => {
+            if (e.pointerType === "mouse") setHover(at(e));
+          }}
+          onPointerLeave={() => setHover(null)}
+          onClick={(e) => {
+            setHover(null);
+            const nearby = closest(minuteRows, at(e));
+            if (nearby) pick(nearby);
+          }}
+        />
+        {minuteRows.map((r) => {
+          const side = scoringSide(r);
+          const { cx, value } = lengths.get(r.id);
+          const cy =
+            shotsY +
+            (side === "home" ? -1 : 1) * (9 + ((value ?? 0) / scale) * 37);
+          const selected = active?.id === r.id;
+          const title = [
+            minute(r),
+            r.player,
+            r.outcome,
+            value != null && `${number(value, 3)} xG`,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <g
+              key={r.id}
+              role="button"
+              tabIndex="0"
+              aria-pressed={selected}
+              aria-label={title}
+              data-shot={r.id}
+              data-side={side}
+              data-goal={r.goal}
+              data-change={goalChanges.has(r.id) || undefined}
+              onClick={() => pick(r)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  pick(r);
+                }
+              }}
+            >
+              <title>{title}</title>
+              <path
+                d={`M${x(r.minute)} ${shotsY}L${cx} ${cy}`}
+                stroke="currentColor"
+                strokeOpacity={selected ? 1 : 0.62}
+                strokeWidth={selected ? 2 : 1.3}
+              />
+              <circle cx={cx} cy={cy} r="6" fill="transparent" />
+              <circle
+                cx={cx}
+                cy={cy}
+                r={r.goal ? 4.7 : 3.1}
+                stroke="currentColor"
+                strokeWidth="1.4"
+                fill={r.goal ? "currentColor" : "var(--bg)"}
+              />
+              <circle cx={cx} cy={cy} r="7.5" className="ms-ring" fill="none" />
+            </g>
+          );
+        })}
+      </svg>
+      <div className="ms-event-key">
+        <span>
+          <i />
+          {t("home.statShots")}
+        </span>
+        <span>
+          <i />
+          {td("match.preview.goalsTab")}
+        </span>
+        <span>
+          {td("match.review.stems", {
+            model: vega ? td("match.xgVega") : "xG",
+          })}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function MatchStory({
+  match,
+  chart,
+  windowed,
+  active,
+  pick,
+  periods,
+  period,
+  change,
+  mode,
+  setMode,
+  hasVega,
+  hasRaw,
+  goalChanges,
+}) {
+  const { td } = useI18n();
+  const momentum = useMatchSection(match, "momentum");
+  const events = useMatchSection(match, "events");
+  const [expanded, expand] = useState(false);
+  // Stoppage time is fractional in the pressure feed. The 45+ samples
+  // belong to the first half even though the next axis starts at 45.
+  const points = useMemo(() => {
+    const { panels = [] } = momentumPanels(momentum.data?.points, []) ?? {};
+    return panels
+      .filter(
+        (p) =>
+          period === "all" ||
+          period === p.period ||
+          (period.startsWith("Extra") && p.period === "ExtraTime"),
+      )
+      .flatMap((p) => p.points)
+      .filter(
+        (p) =>
+          p.minute >= (period === "ExtraSecondHalf" ? 106 : windowed.start) &&
+          p.minute < windowed.end + 1,
+      );
+  }, [momentum.data, period, windowed.start, windowed.end]);
+  const canPlotOdds = chart?.series.some(
+    (p) => p.minute >= windowed.start && p.minute <= windowed.end,
+  );
+  const options = [
+    [canPlotOdds && "probability", td("match.flowWinProb")],
+    [hasVega && "vega", td("match.xgVega")],
+    [hasRaw && "xg", "xG"],
+    [points.length > 0 && "momentum", td("match.flowMomentum")],
+  ].filter(([id]) => id);
+  if (!options.length) return null;
+  const [view, title] = options.find(([key]) => key === mode) ?? options[0];
+  return (
+    <section className="ms-story">
+      <header>
+        <h2>
+          {options.length === 1 ? (
+            title
+          ) : (
+            <label className="ms-chart-choice" data-mode={view}>
+              <span>{title}</span>
+              {view === "probability" && (
+                <span className="ms-short-name">
+                  {td("match.review.winShort")}
+                </span>
+              )}
+              <select
+                aria-label={td("match.flowAria")}
+                className="ms-chart-select"
+                value={view}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                {options.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevron" />
+            </label>
+          )}
+        </h2>
+        <Periods periods={periods} period={period} change={change} />
+        {(view === "probability" || view === "momentum") && (
+          <button
+            type="button"
+            className="ms-odds"
+            title={title}
+            aria-label={title}
+            onClick={() => expand(true)}
+          >
+            <Icon name="external" />
+          </button>
+        )}
+      </header>
+      <MatchClock
+        key={view + period}
+        match={match}
+        view={view}
+        chart={chart}
+        windowed={windowed}
+        points={points}
+        active={active}
+        pick={pick}
+        goalChanges={goalChanges}
+      />
+      {expanded && (
+        <Modal title={title} onClose={() => expand(false)} className="ms-zoom">
+          <div className="match-flow-card">
+            {view === "momentum" ? (
+              <MatchMomentum
+                match={match}
+                events={events.data?.events}
+                points={momentum.data?.points}
+                bare
+              />
+            ) : (
+              <MatchWinProbability chart={chart} match={match} bare />
+            )}
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

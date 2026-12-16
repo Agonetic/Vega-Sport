@@ -5,6 +5,8 @@ import { number } from "../services/format.js";
 import { pluralKey } from "../i18n/engine.js";
 import { localizePeriodLabel } from "../i18n/details-client.js";
 import { clubLabel } from "./HomeCommon.jsx";
+import { chanceMinute } from "../services/match-summary.js";
+import { shotGoal } from "../services/match-shots.js";
 import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 
@@ -57,296 +59,6 @@ export function Periods({ periods, period, change }) {
     </div>
   );
 }
-export function ShotReadout({ shot, onPlayer, vega }) {
-  const { td } = useI18n();
-  if (!shot) return null;
-  const name = shot.player || "—";
-  return (
-    <div className="ms-shot-readout" data-side={shot.side}>
-      <b>{minute(shot)}</b>
-      {shot.playerId ? (
-        <button
-          type="button"
-          onClick={() => onPlayer(shot.playerId)}
-          title={name}
-        >
-          {name}
-        </button>
-      ) : (
-        <span>{name}</span>
-      )}
-      <small>{[shot.body, shot.outcome].filter(Boolean).join(" · ")}</small>
-      <span className="ms-values">
-        <span>
-          {vega ? td("match.xgVega") : "xG"} <b>{value(xg(shot, vega))}</b>
-        </span>
-        <span>
-          xGOT <b>{value(shot.xgot)}</b>
-        </span>
-      </span>
-    </div>
-  );
-}
-
-function Marker({ row, x, y, r, active, pick, pitch = false, vega }) {
-  const { td } = useI18n();
-  const action = () => pick(row);
-  return (
-    <g
-      transform={`translate(${x} ${y})`}
-      role="button"
-      tabIndex="0"
-      aria-label={label(row, vega, td)}
-      data-shot={row.id}
-      data-target={pitch ? row.onTarget : undefined}
-      data-side={row.side}
-      aria-pressed={active}
-      onClick={action}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          action();
-        }
-      }}
-    >
-      <title>{label(row, vega, td)}</title>
-      <circle
-        r={pitch ? Math.max(1.3, r) : Math.max(r + 2, 6)}
-        fill="transparent"
-      />
-      <circle
-        r={r}
-        fill="currentColor"
-        fillOpacity={!pitch || row.goal ? 1 : row.onTarget ? 0.8 : 0.14}
-        stroke="currentColor"
-        strokeWidth="1.15"
-        vectorEffect="non-scaling-stroke"
-      />
-      {pitch && row.goal && (
-        <circle
-          r={r + 0.46}
-          stroke="var(--ink-strong)"
-          fill="none"
-          strokeWidth="1.25"
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
-      <circle
-        className="ms-ring"
-        r={r + (pitch ? 1.14 : 4)}
-        fill="none"
-        strokeWidth="1.25"
-        vectorEffect="non-scaling-stroke"
-      />
-    </g>
-  );
-}
-
-// Scale the SVG in CSS pixels. This keeps axis labels and selected marks the
-// same apparent size at both ends of the responsive two-column layout.
-function useGraphWidth() {
-  const ref = useRef(null),
-    [width, setWidth] = useState(560);
-  useEffect(() => {
-    const box = ref.current;
-    const update = () => {
-      if (box.clientWidth) setWidth(box.clientWidth);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
-export function ShotCurve({ match, windowed, active, pick }) {
-  const { td, t } = useI18n(),
-    [ref, w] = useGraphWidth();
-  const { rows, timeline, start, end } = windowed;
-  const lookup = new Map(rows.map((row) => [row.id, row]));
-  const { total, events } = timeline;
-  const h = w < 380 ? 146 : 163,
-    l = 26,
-    r = w - 22,
-    floor = h - 25,
-    top = 18;
-  const yMax = Math.max(1, Math.ceil(Math.max(total.home, total.away) * 1.025));
-  const step = Math.ceil(yMax / 4);
-  const x = (v) =>
-    l + (r - l) * Math.max(0, Math.min(1, (v - start) / (end - start)));
-  const y = (v) => floor - ((floor - top) * v) / yMax;
-  const ticks = Array.from(
-    { length: Math.floor((end - start) / 15) + 1 },
-    (_, i) => start + i * 15,
-  );
-  const levels = Array.from(
-    { length: Math.floor(yMax / step) + 1 },
-    (_, i) => i * step,
-  );
-  const selected = events.find((e) => e.id === active?.id);
-  const sides = ["home", "away"];
-  const pathFor = (side) =>
-    `M${l} ${floor}` +
-    events
-      .filter((e) => e.side === side)
-      .map((e) => `H${x(e.minute)}V${y(e.total)}`)
-      .join("") +
-    `H${r}`;
-  const bothNear = Math.abs(y(total.home) - y(total.away)) < 18;
-  return (
-    <div className="ms-graph" ref={ref}>
-      <div className="ms-legend">
-        {sides.map((side) => (
-          <span data-side={side} key={side}>
-            <i />
-            {clubLabel(match[side].name)} <b>{value(total[side], 2)}</b>
-          </span>
-        ))}
-      </div>
-      <svg
-        role="group"
-        aria-label={windowed.vega ? td("match.xgVega") : td("match.flowXg")}
-        className="ms-curve"
-        viewBox={`0 0 ${w} ${h}`}
-      >
-        {levels.map((v) => (
-          <g key={v}>
-            <path d={`M${l} ${y(v)}H${r}`} className="ms-gridline" />
-            <text x={l - 9} y={y(v) + 4} textAnchor="end">
-              {v}
-            </text>
-          </g>
-        ))}
-        {ticks.map((v) => (
-          <g key={v}>
-            <path
-              d={`M${x(v)} ${top}V${floor}`}
-              className="ms-gridline"
-              strokeDasharray={v === 45 ? "4 3" : undefined}
-            />
-            <text x={x(v)} y={floor + 16} textAnchor="middle">
-              {v === 45 && start === 0 && end >= 90
-                ? t("common.halfTime")
-                : v + "′"}
-            </text>
-          </g>
-        ))}
-        {sides.map((side) => (
-          <g data-side={side} key={side}>
-            <path
-              d={pathFor(side) + `V${floor}H${l}Z`}
-              fill="currentColor"
-              opacity=".045"
-            />
-            <path
-              d={pathFor(side)}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.55"
-            />
-          </g>
-        ))}
-        {selected && (
-          <path
-            d={`M${x(selected.minute)} ${top}V${floor}`}
-            strokeDasharray="3 4"
-            stroke="var(--muted)"
-          />
-        )}
-        {events.map((e) => (
-          <Marker
-            key={e.id}
-            vega={windowed.vega}
-            row={lookup.get(e.id)}
-            x={x(e.minute)}
-            y={y(e.total)}
-            r={lookup.get(e.id)?.goal ? 3 : 1.75}
-            active={e.id === active?.id}
-            pick={pick}
-          />
-        ))}
-        {sides.map((side) => {
-          const low =
-            bothNear &&
-            (total.home > total.away ? side === "away" : side === "home");
-          const labelY = low
-            ? Math.min(floor - 4, y(total[side]) + 15)
-            : Math.max(10, y(total[side]) - 9);
-          return (
-            <text
-              key={side}
-              data-side={side}
-              x={r + 6}
-              y={labelY}
-              textAnchor="end"
-              className="ms-endpoint"
-            >
-              {value(total[side], 2)}
-            </text>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-function ShotPitch({ rows, active, pick, vega, depth }) {
-  const { t, td } = useI18n(),
-    pattern = useId();
-  const shots = rows.filter((s) => s.point);
-  return (
-    <svg
-      className="ms-pitch"
-      viewBox={`0 -1.5 68 ${depth + 1.5}`}
-      role="group"
-      aria-label={t("home.shotMapAria", { count: shots.length })}
-    >
-      <defs>
-        <pattern
-          id={pattern}
-          patternUnits="userSpaceOnUse"
-          width="13.6"
-          height={depth}
-        >
-          <rect width="6.8" height={depth} fill="#b9ddf1" opacity=".034" />
-        </pattern>
-      </defs>
-      <rect width="68" height={depth} fill="var(--ms-pitch)" />
-      <rect width="68" height={depth} fill={`url(#${pattern})`} />
-      <g fill="none" stroke="var(--ms-pitch-line)" strokeWidth=".15">
-        <path
-          d={`M0 ${depth}V0H68V${depth} M13.84 0V16.5H54.16V0 M24.84 0V5.5H43.16V0 M26.69 16.5A9.15 9.15 0 0 0 41.31 16.5`}
-        />
-        <path d="M30.34 0V-1.1H37.66V0" strokeWidth=".28" />
-        <circle cx="34" cy="11" r=".17" fill="var(--ms-pitch-line)" />
-        {depth > 43 && (
-          <>
-            <circle cx="34" cy="52.5" r="9.15" />
-            <path d="M0 52.5H68" />
-          </>
-        )}
-      </g>
-      {shots.map((row) => {
-        const [x, y] = row.point,
-          r = 0.65 + 2.26 * Math.sqrt(Math.max(0, xg(row, vega) ?? 0));
-        return (
-          <Marker
-            key={row.id}
-            pitch
-            vega={vega}
-            row={row}
-            x={y}
-            y={105 - x}
-            r={r}
-            active={row.id === active?.id}
-            pick={pick}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
 export function ShotList({
   match,
   goals = false,
@@ -465,147 +177,259 @@ export function ShotList({
   );
 }
 
-export function ChanceMaps({
-  review,
-  windowed,
-  periods,
-  active,
-  pick,
-  onPlayer,
-  onNetwork,
-}) {
-  const { td, t } = useI18n();
-  const { match } = review;
-  const { rows, timeline, vega } = windowed;
-  const depth = Math.max(
-    52.5,
-    ...rows.filter((row) => row.point).map((row) => 105 - row.point[0] + 3),
+export function scoringSide(row) {
+  return row.ownGoal ? (row.side === "home" ? "away" : "home") : row.side;
+}
+
+// Keep the actual shooting angle. A blocked shot doesn't have a known
+// trajectory to goal. Show only the shooting position in that case.
+function ShotLens({ review, active, windowed, pick }) {
+  const { t, td } = useI18n();
+  const marker = useId();
+  const shots = windowed.rows.filter((r) => r.side === active.side && r.point);
+  if (!active.point)
+    return <p className="ms-empty">{td("match.shotCoordsUnavailable")}</p>;
+  const [x, y] = active.point;
+  const goal = shotGoal(review.sources.get(active.id));
+  const dest =
+    active.onTarget && goal && Math.abs(goal.y - 34) < 4 ? goal.y : null;
+  const depth = Math.max(26, ...shots.map((row) => 105 - row.point[0] + 2));
+  const span = Math.max(
+    54,
+    ...shots.map((row) => Math.abs(row.point[1] - 34) * 2 + 4),
   );
-  const positioned = rows.some((row) => row.point);
+  const range = Math.max(span, (depth + 3) * 1.95);
+  const origin = 105 - x;
+  const caption = label(active, windowed.vega, td);
   return (
-    <section className="ms-map">
-      <header>
-        <h2>{td("match.review.chances")}</h2>
-        {periods}
-      </header>
-      <div className="ms-pitches">
-        {["home", "away"].map((side) => {
-          const team = match[side],
-            attempts = rows.filter((r) => r.side === side && !r.ownGoal);
-          const total = timeline.total[side];
-          const covered =
-            timeline.events.filter((e) => e.side === side).length ===
-            attempts.length;
-          return (
-            <div key={side} data-club-side={side} data-side={side}>
-              <div className="ms-map-team">
-                <Media name={team.name} url={team.imageUrl} kind="club" label />
-                <b>{clubLabel(team.name)}</b>
-                <small>
-                  {shotCount(attempts.length, t)}
-                  {covered && (
-                    <>
-                      {" "}
-                      · <b>{value(total, 2)} xG</b>
-                    </>
-                  )}
-                </small>
-              </div>
-              {positioned && (
-                <ShotPitch
-                  rows={attempts}
-                  depth={depth}
-                  active={active}
-                  pick={pick}
-                  vega={vega}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {!positioned && (
-        <p className="ms-empty">{td("match.shotCoordsUnavailable")}</p>
-      )}
-      <ShotReadout shot={active} vega={vega} onPlayer={onPlayer} />
-      <div className="ms-map-foot">
-        {positioned && (
-          <div className="ms-symbols">
-            <span>
-              <i />
-              {td("match.preview.goalsTab")}
-            </span>
-            <span>
-              <i />
-              {td("match.shotsOnShort")}
-            </span>
-            <span>
-              <i />
-              {td("match.shotsOffShort")}
-            </span>
-            <span>{td("match.review.size")}</span>
-          </div>
+    <svg
+      className="ms-pitch"
+      viewBox={`${34 - range / 2} -3 ${range} ${depth + 3}`}
+      role="group"
+      aria-label={t("home.shotMapAria", { count: shots.length })}
+    >
+      <defs>
+        <pattern
+          id={marker}
+          width="12"
+          height={depth}
+          patternUnits="userSpaceOnUse"
+        >
+          <rect width="6" height={depth} fill="currentColor" opacity=".025" />
+        </pattern>
+      </defs>
+      <g fill="none" stroke="var(--ms-pitch-line)" strokeWidth=".15">
+        <rect
+          width="68"
+          height={depth}
+          fill={`url(#${marker})`}
+          stroke="none"
+        />
+        <path d="M0 0H68 M13.84 0V16.5H54.16V0 M24.84 0V5.5H43.16V0 M26.69 16.5A9.15 9.15 0 0 0 41.31 16.5" />
+        <path
+          d="M30.34 0V-1.6H37.66V0"
+          stroke="var(--ink-strong)"
+          strokeWidth=".22"
+        />
+        <circle cx="34" cy="11" r=".2" fill="var(--ms-pitch-line)" />
+      </g>
+      {shots
+        .filter((r) => r !== active)
+        .map((r) => (
+          <g
+            key={r.id}
+            role="button"
+            aria-label={label(r, windowed.vega, td)}
+            tabIndex={0}
+            data-shot={r.id}
+            aria-pressed="false"
+            onClick={() => pick(r)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                pick(r);
+              }
+            }}
+            transform={`translate(${r.point[1]} ${105 - r.point[0]})`}
+          >
+            <title>{label(r, windowed.vega, td)}</title>
+            <circle r="1.25" fill="transparent" />
+            <circle
+              r={r.goal ? 0.65 : 0.47}
+              fill={r.goal ? "var(--side)" : "var(--ms-pitch)"}
+              stroke="var(--side)"
+              strokeWidth=".18"
+              opacity=".7"
+            />
+            <circle r="1.1" className="ms-ring" fill="none" strokeWidth=".16" />
+          </g>
+        ))}
+      <g pointerEvents="none">
+        <path
+          d={`M${y} ${origin}L30.34 0H37.66Z`}
+          fill="var(--side)"
+          opacity=".15"
+        />
+        <path
+          d={`M30.34 0L${y} ${origin}L37.66 0`}
+          fill="none"
+          stroke="var(--side)"
+          strokeWidth=".12"
+          opacity=".6"
+          strokeDasharray=".6 .5"
+        />
+        {dest != null && (
+          <>
+            <line
+              x1={y}
+              y1={origin}
+              x2={dest}
+              y2="0"
+              stroke="var(--side)"
+              strokeWidth=".32"
+            />
+            <circle cx={dest} cy="0" r=".37" fill="var(--ink-strong)" />
+          </>
         )}
-        {onNetwork && (
-          <button type="button" className="ms-network" onClick={onNetwork}>
-            {td("match.review.open")} <Icon name="arrow" />
-          </button>
-        )}
-      </div>
-    </section>
+        <circle
+          cx={y}
+          cy={origin}
+          r="1.5"
+          stroke="var(--side)"
+          strokeWidth=".14"
+          fill="var(--side)"
+          fillOpacity=".15"
+        />
+        <circle
+          cx={y}
+          cy={origin}
+          r=".84"
+          fill="var(--side)"
+          stroke="var(--ink-strong)"
+          strokeWidth=".2"
+        >
+          <title>{caption}</title>
+        </circle>
+      </g>
+    </svg>
   );
 }
 
-export function ScoringMoments({ goals, active, pick, changes }) {
-  const { td } = useI18n();
-  if (!goals.length) return null;
-  const swing = changes.get(active?.id);
+export function Moment({
+  period,
+  review,
+  windowed,
+  active,
+  pick,
+  onPlayer,
+  changes,
+  board,
+}) {
+  const { td, t } = useI18n();
+  if (!active) return null;
+  const { rows, vega } = windowed;
+  const i = rows.indexOf(active);
+  const player = board.find((row) => row.id === active.playerId);
+  const team = review.match[active.side];
+  const burst = chanceMinute(windowed, active);
+  const swing = changes.get(active.id);
+  const distance = active.point
+    ? Math.hypot(105 - active.point[0], active.point[1] - 34)
+    : null;
   return (
-    <div className="ms-moments">
-      <div
-        className="ms-goals"
-        role="group"
-        aria-label={td("match.preview.goalsTab")}
-      >
-        {goals.map((row) => {
-          const title = [minute(row), row.player, row.score]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <button
-              type="button"
-              data-side={scoringSide(row)}
-              key={row.id}
-              data-shot={row.id}
-              aria-label={title}
-              title={title}
-              aria-pressed={row.id === active?.id}
-              data-change={changes.has(row.id) || undefined}
-              onClick={() => pick(row)}
-            >
-              {minute(row)}
-            </button>
-          );
-        })}
+    <aside className="ms-focus" data-side={active.side} data-shot={active.id}>
+      <div className="ms-when">
+        <b>{minute(active)}</b>
+        <Media name={team.name} url={team.imageUrl} kind="club" label />
+        <span>{clubLabel(team.name)}</span>
+        {active.score && <strong>{active.score}</strong>}
+        <div>
+          <button
+            type="button"
+            aria-label={td("match.review.prev")}
+            data-step="prev"
+            disabled={i === 0}
+            onClick={() => pick(rows[i - 1])}
+          >
+            <Icon name="back" />
+          </button>
+          <button
+            type="button"
+            aria-label={td("match.review.next")}
+            data-step="next"
+            disabled={i === rows.length - 1}
+            onClick={() => pick(rows[i + 1])}
+          >
+            <Icon name="arrow" />
+          </button>
+        </div>
       </div>
-      {active && (
-        <div className="ms-swing">
+      <div className="ms-action">
+        <div className="ms-lens">
+          <ShotLens
+            review={review}
+            windowed={windowed}
+            active={active}
+            pick={pick}
+          />
+          {distance != null && <small>{number(distance, 1)} m</small>}
+        </div>
+        <div className="ms-finish" aria-live="polite">
+          <button
+            type="button"
+            disabled={!active.playerId}
+            className="ms-shooter"
+            onClick={() => onPlayer(active.playerId)}
+          >
+            {active.player && (
+              <Media
+                name={active.player}
+                kind="player"
+                url={player?.imageUrl}
+              />
+            )}
+            <span>
+              <b>{active.player || "—"}</b>
+              <small>
+                {[active.situation, active.body].filter(Boolean).join(" · ")}
+              </small>
+            </span>
+          </button>
+          <strong>{active.outcome}</strong>
+        </div>
+        <div className="ms-attempt-data">
           <span>
-            {active.goal && active.score} {active.player}
+            {vega ? td("match.xgVega") : "xG"} <b>{value(xg(active, vega))}</b>
           </span>
-          {swing ? (
-            <b title={td("match.review.swing")}>
-              {td("match.preview.win")} {Math.round(swing.from * 100)} →{" "}
-              {Math.round(swing.to * 100)} %
-            </b>
-          ) : (
-            <small>{active.outcome}</small>
+          {active.onTarget && active.xgot != null && (
+            <span>
+              xGOT <b>{value(active.xgot)}</b>
+            </span>
+          )}
+          {swing && (
+            <span className="ms-swing" title={td("match.review.swing")}>
+              {td("match.preview.win")}{" "}
+              <b>
+                {Math.round(swing.from * 100)} → {Math.round(swing.to * 100)} %
+              </b>
+            </span>
           )}
         </div>
+      </div>
+      {burst && (
+        <div className="ms-burst">
+          <b>{minute(active)}</b> {shotCount(burst.count, t)} ·{" "}
+          {value(burst.xg, 2)} xG{" "}
+          <span>
+            {td(
+              period === "all"
+                ? "match.review.fraction"
+                : "match.review.periodShare",
+              { share: burst.share },
+            )}
+          </span>
+        </div>
       )}
-    </div>
+    </aside>
   );
-}
-export function scoringSide(row) {
-  return row.ownGoal ? (row.side === "home" ? "away" : "home") : row.side;
 }

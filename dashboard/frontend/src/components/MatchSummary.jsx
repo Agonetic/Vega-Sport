@@ -18,22 +18,13 @@ import {
 } from "../services/match-summary.js";
 import { shotPeriod, SHOOTOUT } from "../services/match-shots.js";
 import Icon from "./Icon.jsx";
-import { Media, Modal, Skeleton } from "./UI.jsx";
+import { Media, Skeleton } from "./UI.jsx";
 import { normalizeShots } from "./MatchSections.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
-import MatchFlow from "./MatchFlow.jsx";
 import MatchShotMap from "./MatchShotMap.jsx";
-import {
-  Periods,
-  ShotCurve,
-  ShotList,
-  ChanceMaps,
-  ScoringMoments,
-  scoringSide,
-  minute,
-} from "./MatchSummaryShots.jsx";
-import { KeyStats, Origins, Standouts } from "./MatchSummaryBoard.jsx";
-import { Activity, Pressure } from "./MatchSummaryTrends.jsx";
+import { Moment, ShotList, scoringSide, minute } from "./MatchSummaryShots.jsx";
+import { MatchReading } from "./MatchSummaryBoard.jsx";
+import { MatchStory } from "./MatchSummaryTrends.jsx";
 import { summaryStyles } from "./match-summary-styles.js";
 
 const sides = ["home", "away"];
@@ -280,121 +271,6 @@ function GradeTable({ match, rows, onPlayer }) {
   );
 }
 
-function MatchTrends({
-  match,
-  windowed,
-  period,
-  active,
-  pick,
-  goals,
-  changes,
-  mode,
-  setMode,
-  hasVega,
-}) {
-  const { td } = useI18n();
-  const [expanded, expand] = useState(null);
-  return (
-    <div className="ms-trends">
-      <MatchFlow
-        match={match}
-        summaryView={expanded ?? mode}
-        hasVega={hasVega}
-        renderSummary={({ offered, alternate }) => {
-          const models = offered.filter(
-            ([key]) => key === "vega" || key === "xg",
-          );
-          const has = (key) => offered.some(([k]) => k === key);
-          const odds = has("probability") && (
-            <button
-              type="button"
-              className="ms-odds"
-              onClick={() => expand("probability")}
-            >
-              {td("match.flowWinProb")} <Icon name="arrow" />
-            </button>
-          );
-          return (
-            <>
-              {models.length ? (
-                <section className="ms-flow">
-                  <header>
-                    <h2>
-                      {models.length > 1 ? (
-                        <label className="ms-chart-choice">
-                          <span>
-                            {models.find(([key]) => key === mode)?.[1]}
-                          </span>
-                          <select
-                            className="ms-chart-select"
-                            aria-label={td("match.flowAria")}
-                            value={mode}
-                            onChange={(e) => setMode(e.target.value)}
-                          >
-                            {models.map(([key, label]) => (
-                              <option key={key} value={key}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                          <Icon name="chevron" />
-                        </label>
-                      ) : (
-                        models[0][1]
-                      )}
-                    </h2>
-                    {odds}
-                  </header>
-                  <ShotCurve
-                    match={match}
-                    windowed={windowed}
-                    active={active}
-                    pick={pick}
-                  />
-                  <ScoringMoments
-                    goals={goals}
-                    active={active}
-                    changes={changes}
-                    pick={pick}
-                  />
-                </section>
-              ) : has("probability") ? (
-                <section className="ms-flow">
-                  <header>
-                    <h2>{td("match.flowWinProb")}</h2>
-                  </header>
-                  {!expanded && (
-                    <div className="match-flow-card">{alternate}</div>
-                  )}
-                </section>
-              ) : null}
-              {has("momentum") && (
-                <Pressure
-                  key={active?.id}
-                  match={match}
-                  period={period}
-                  shot={active}
-                  onExpand={() => expand("momentum")}
-                />
-              )}
-              {expanded && alternate && (
-                <Modal
-                  title={offered.find(([k]) => k === expanded)?.[1]}
-                  onClose={() => expand(null)}
-                  className="ms-zoom"
-                >
-                  <div className="match-flow-card">{alternate}</div>
-                </Modal>
-              )}
-            </>
-          );
-        }}
-      />
-      <Activity match={match} period={period} />
-    </div>
-  );
-}
-
 export default function MatchSummary({
   review,
   probabilities,
@@ -412,10 +288,8 @@ export default function MatchSummary({
   const [picked, setPicked] = useState(null);
   const [choice, setMode] = useState(null);
   const model = review.hasVega && choice !== "xg" ? "vega" : "xg";
-  const changes = useMemo(
-    () => goalChanges(goals, probabilityLines(probabilities)),
-    [goals, probabilities],
-  );
+  const chart = useMemo(() => probabilityLines(probabilities), [probabilities]);
+  const changes = useMemo(() => goalChanges(goals, chart), [goals, chart]);
   const players = useMatchPlayerStats(match);
   const events = useMatchSection(match, "events");
   const performances = useMemo(
@@ -457,51 +331,48 @@ export default function MatchSummary({
     if (id) f.setPlayer(`${match.id}:${id}`);
   };
   const synced = { active, pick, vega: windowed.vega };
-  const periods = (
-    <Periods periods={review.periods} period={period} change={change} />
-  );
   const hasMap = review.rows.some((row) => row.point);
   const hasShootout = match.shots?.some((s) => shotPeriod(s) === SHOOTOUT);
   return (
     <div className="ms-summary">
-      <div className="ms-deck" data-mapped={!!review.rows.length}>
-        {review.rows.length > 0 && (
-          <ChanceMaps
+      <div className="ms-stage">
+        <MatchStory
+          match={match}
+          chart={chart}
+          windowed={windowed}
+          active={active}
+          pick={pick}
+          goalChanges={changes}
+          periods={review.periods}
+          period={period}
+          change={change}
+          mode={choice}
+          setMode={setMode}
+          hasVega={review.hasVega}
+          hasRaw={
+            match.coverage?.shots !== false &&
+            review.rows.some((row) => row.xg != null && row.minute != null)
+          }
+        />
+        {active && (
+          <Moment
+            period={period}
             review={review}
             windowed={windowed}
-            periods={periods}
+            active={active}
+            pick={pick}
+            changes={changes}
             onPlayer={onPlayer}
-            onNetwork={onNetwork}
-            {...synced}
+            board={board}
           />
         )}
-        <KeyStats
-          review={review}
-          period={period}
-          windowed={windowed}
-          onStats={onStats}
-          onNetwork={!review.rows.length ? onNetwork : null}
-        />
-        <div className="ms-impact">
-          <Origins windowed={windowed} />
-          <Standouts
-            match={match}
-            period={period}
-            board={board}
-            onPlayer={onPlayer}
-          />
-        </div>
       </div>
-      <MatchTrends
-        match={match}
-        windowed={windowed}
-        period={period}
-        mode={model}
-        hasVega={review.hasVega}
-        setMode={setMode}
-        goals={goals}
-        changes={changes}
-        {...synced}
+      <MatchReading
+        review={review}
+        active={active}
+        chart={chart}
+        onNetwork={onNetwork}
+        onStats={onStats}
       />
       {hasShootout && <MatchShotMap match={match} initialPeriod={SHOOTOUT} />}
       <details className="ms-details">

@@ -1,258 +1,258 @@
 "use client";
-import React, { useState } from "react";
-import { useI18n } from "../i18n/I18nProvider.jsx";
+import React, { useMemo, useState } from "react";
 import useMatchSection from "../hooks/useMatchSection.js";
-import { number } from "../services/format.js";
-import { matchStat, overviewStats } from "../services/match-data.js";
+import { useI18n } from "../i18n/I18nProvider.jsx";
 import { teamStatsByPeriod, teamStatsFlagged } from "../services/match-tabs.js";
-import { chanceOrigins, comparableShots } from "../services/match-summary.js";
+import {
+  creationComparison,
+  replayShots,
+  replayWithoutMinute,
+  sharedActivity,
+} from "../services/match-summary.js";
+import { shareTriplet } from "../services/forecasts.js";
+import { number } from "../services/format.js";
+import { clubLabel } from "./HomeCommon.jsx";
+import { Modal, Media } from "./UI.jsx";
 import { Hint, Term } from "./Hint.jsx";
-import { Media, Skeleton } from "./UI.jsx";
 import Icon from "./Icon.jsx";
+import { shotCount, minute } from "./MatchSummaryShots.jsx";
+import { Activity } from "./MatchSummaryTrends.jsx";
 
 const sides = ["home", "away"];
-const show = (n, d = 0, suffix = "") =>
-  Number.isFinite(n) ? number(n, d) + suffix : "—";
+const show = (n, d = 0) => (Number.isFinite(n) ? number(n, d) : "—");
 
-export function KeyStats({ review, period, windowed, onStats, onNetwork }) {
-  const { t, td } = useI18n();
-  const { match } = review;
-  const resource = useMatchSection(match, "stats");
-  const advanced = useMatchSection(match, "advanced");
-  const full = period === "all";
-  const flagged = teamStatsFlagged(match);
-  const allStats = teamStatsByPeriod(resource.data);
-  const stats = allStats[full ? "All" : period] || {};
-  const counts = !flagged
-    ? comparableShots(review, windowed, allStats.All?.total_shots)
-    : null;
-  const index = new Map(overviewStats(match).map((stat) => [stat.key, stat]));
-  const teams = sides.map((side) =>
-    advanced.data?.teams?.find((r) => r.team?.id === match[side].id),
-  );
-  const { timeline, vega, rows } = windowed;
-  const shots = rows.filter((r) => !r.ownGoal);
-  const hasXg = shots.length > 0 && shots.length === timeline.events.length;
-  const items = [
-    [
-      "expected_goals",
-      hasXg ? (vega ? td("match.xgVega") : "xG") : t("home.teamXg"),
-      2,
-      "",
-      hasXg ? timeline.total : null,
-    ],
-    ["total_shots", t("home.statShots"), 0, "", counts?.total_shots],
-    [
-      "ShotsOnTarget",
-      t("home.statShotsOnTarget"),
-      0,
-      "",
-      counts?.ShotsOnTarget,
-    ],
-    ["big_chance", t("home.statBigChances")],
-    ["BallPossesion", t("home.statPossession"), 0, " %"],
-    ["passes", td("match.passes")],
-    [
-      "field_tilt",
-      <Term label="Field tilt">Field tilt</Term>,
-      0,
-      " %",
-      full
-        ? {
-            home: teams[0]?.territory?.field_tilt,
-            away: teams[1]?.territory?.field_tilt,
-          }
-        : null,
-    ],
-    [
-      "ppda",
-      <Term label="PPDA">PPDA ↓</Term>,
-      1,
-      "",
-      full
-        ? { home: teams[0]?.defending?.ppda, away: teams[1]?.defending?.ppda }
-        : null,
-    ],
-    ["duel_won", t("home.statDuelsWon")],
-    ["corners", t("home.statCorners")],
-    ["keeper_saves", t("home.statSaves")],
-  ].flatMap(([key, label, digits, suffix, custom]) => {
-    const fallback = full ? (index.get(key) ?? matchStat(match, key)) : null;
-    const source = custom ?? (!flagged && (stats[key] ?? fallback));
-    if (!source || !sides.some((side) => Number.isFinite(source[side])))
-      return [];
-    const diff = (source.home - source.away) * (key === "ppda" ? -1 : 1);
-    const best =
-      sides.every((side) => Number.isFinite(source[side])) && diff !== 0
-        ? diff > 0
-          ? "home"
-          : "away"
-        : null;
-    return [
-      <div key={key} data-stat={key}>
-        <b data-side="home" data-best={best === "home" || undefined}>
-          {show(source.home, digits, suffix)}
-        </b>
-        <span>{label}</span>
-        <b data-side="away" data-best={best === "away" || undefined}>
-          {show(source.away, digits, suffix)}
-        </b>
-      </div>,
-    ];
-  });
-  if (!items.length && !resource.loading && !onNetwork) return null;
+// The prematch forecast and a replay conditioned on the recorded shots
+// answer different questions. Do not present them as successive live updates.
+function Chances({ match, replay, start, onNetwork, without, active }) {
+  const { td, t } = useI18n();
+  const scenarios = [];
+  if (start?.minute === 0)
+    scenarios.push(["start", td("match.live.kickoff"), start]);
+  if (replay) scenarios.push(["replay", td("match.review.fromShots"), replay]);
+  if (without)
+    scenarios.push([
+      "without",
+      td("match.review.without", { time: minute(active) }),
+      without,
+    ]);
+  if (!scenarios.length) return null;
+  const results = ["home", "draw", "away"];
   return (
-    <section className="ms-stats">
+    <section className="ms-baseline">
       <header>
-        <h2>{td("match.review.keyStats")}</h2>
-        {onStats && (
-          <button
-            type="button"
-            className="ms-more"
-            onClick={onStats}
-            aria-label={td("match.tab.stats")}
-            title={td("match.tab.stats")}
-          >
-            <Icon name="arrow" />
+        <h2>
+          {td("match.review.outcomes")}
+          {replay && (
+            <Hint
+              label={td("match.review.fromShots")}
+              text={td(
+                without
+                  ? "match.review.whyWithout"
+                  : "match.review.assumptions",
+              )}
+            />
+          )}
+        </h2>
+        {onNetwork && (
+          <button type="button" className="ms-network" onClick={onNetwork}>
+            {td("match.review.open")} <Icon name="arrow" />
           </button>
         )}
       </header>
-      <div className="ms-figures">
-        {items.length > 0 ? (
-          items
-        ) : resource.loading ? (
-          <Skeleton lines={5} />
-        ) : (
-          <p className="ms-empty">{td("match.teamStatsEmpty")}</p>
-        )}
-      </div>
-      {onNetwork && (
-        <button type="button" className="ms-network" onClick={onNetwork}>
-          {td("match.review.open")} <Icon name="arrow" />
-        </button>
-      )}
-    </section>
-  );
-}
-
-export function Origins({ windowed }) {
-  const { td } = useI18n();
-  const groups = chanceOrigins(windowed);
-  if (!groups.length) return null;
-  const max = Math.max(0.001, ...groups.flatMap((g) => [g.home, g.away]));
-  return (
-    <section className="ms-origins">
-      <header>
-        <h2>{td("match.review.origins")}</h2>
-        {windowed.vega && <small>Vega</small>}
-      </header>
-      {groups.map((g) => (
-        <div key={g.key} data-situation={g.key}>
-          <div>
-            <b>{show(g.home, 2)}</b>
-            <span>{g.label || td("match.review.other")}</span>
-            <b>{show(g.away, 2)}</b>
-          </div>
-          <div className="ms-balance">
-            {sides.map((side) => (
-              <span key={side} data-side={side}>
-                <i style={{ width: `${(100 * (g[side] ?? 0)) / max}%` }} />
-              </span>
-            ))}
-          </div>
+      <div className="ms-odds-table">
+        <div className="ms-odds-labels">
+          <span />
+          {results.map((side) => (
+            <span key={side} data-side={side}>
+              {side === "draw"
+                ? t("filters.result.draw")
+                : clubLabel(match[side].name)}
+            </span>
+          ))}
         </div>
-      ))}
+        {scenarios.map(([key, title, values]) => {
+          const shares = shareTriplet(values.home, values.draw, values.away);
+          return (
+            <div key={key} data-scenario={key}>
+              <span>{title}</span>
+              {results.map((side) => (
+                <b key={side} data-side={side}>
+                  {shares[side]}
+                  <i>
+                    <i style={{ width: `${values[side] * 100}%` }} />
+                  </i>
+                </b>
+              ))}
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }
 
-export function Standouts({ match, board, onPlayer, period }) {
+export function MatchReading({ review, chart, onNetwork, onStats, active }) {
+  const { match } = review;
   const { td, t } = useI18n();
-  const [mode, setMode] = useState("offensive");
-  const { data, loading } = useMatchSection(match, "advanced/players");
-  const index = new Map(board.map((row) => [row.id, row]));
-  const rated = (data?.players || [])
-    .filter(
-      (p) =>
-        p.player?.id && Number.isFinite(p.possession_value?.[`vaep_${mode}`]),
-    )
-    .map((p) => ({
-      id: p.player.id,
-      name: p.player.name,
-      side: sides.find((s) => match[s].id === p.team_id),
-      imageUrl: index.get(p.player.id)?.imageUrl,
-      value: p.possession_value[`vaep_${mode}`],
-    }));
-  const vaep = rated.length > 0;
-  const players = (
-    vaep
-      ? rated
-      : board
-          .filter((row) => Number.isFinite(row.displayGrade))
-          .map((row) => ({
-            ...row,
-            side: sides.find((s) => match[s].id === row.teamId),
-            value: row.displayGrade,
-          }))
-  )
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 5);
-  if (!players.length && !loading) return null;
-  const max = Math.max(0.001, ...players.map((p) => p.value));
+  const stats = useMatchSection(match, "stats");
+  const advanced = useMatchSection(match, "advanced");
+  const heat = useMatchSection(match, "heatmaps");
+  const [open, setOpen] = useState(false);
+  const counts = useMemo(
+    () => teamStatsByPeriod(stats.data).All?.total_shots,
+    [stats.data],
+  );
+  const replay = useMemo(
+    () => (teamStatsFlagged(match) ? null : replayShots(review, counts)),
+    [review, counts, match],
+  );
+  const without = useMemo(
+    () => replay && replayWithoutMinute(review, counts, active),
+    [replay, review, counts, active],
+  );
+  const comparison = creationComparison(replay);
+  const data = Object.fromEntries(
+    sides.map((side) => [
+      side,
+      advanced.data?.teams?.find((r) => r.team?.id === match[side].id),
+    ]),
+  );
+  const cells = useMemo(() => sharedActivity(heat.data), [heat.data]);
+  const fields = [
+    [
+      "field_tilt",
+      "Field tilt",
+      (side) => data[side]?.territory?.field_tilt,
+      0,
+      " %",
+    ],
+    [
+      "box",
+      td("match.review.box"),
+      (side) => data[side]?.territory?.box_entries,
+      0,
+    ],
+    [
+      "xt",
+      <Term label="xT">xT</Term>,
+      (side) => data[side]?.possession_value?.xt_total,
+      2,
+    ],
+    [
+      "shots",
+      t("home.statShots"),
+      (side) =>
+        replay?.counts[side] ??
+        (!teamStatsFlagged(match) ? counts?.[side] : null),
+      0,
+    ],
+    [
+      "perShot",
+      td("match.live.xgPerShot"),
+      (side) =>
+        replay?.counts[side] ? replay.total[side] / replay.counts[side] : null,
+      3,
+    ],
+    ["xg", td("match.xgVega"), (side) => replay?.total[side], 2],
+  ].filter(([, , read]) => sides.some((side) => Number.isFinite(read(side))));
+  const showOdds = replay || chart?.start?.minute === 0;
+  if (!fields.length && !showOdds && !onNetwork) return null;
+  const headline = comparison
+    ? td("match.review.efficiency", {
+        team: clubLabel(match[comparison.side].name),
+        gap: show(comparison.gap, 2),
+        fewer: shotCount(comparison.fewer, t),
+      })
+    : td("match.review.profile");
   return (
-    <section className="ms-standouts">
-      <header>
-        <h2>
-          {vaep ? (
-            <>
-              <span>VAEP</span>
-              <Hint text={td("match.actionValuesHint")} label="VAEP" />
-            </>
-          ) : (
-            t("report.gradesCaption")
-          )}
-        </h2>
-        {vaep && (
-          <div role="group" className="ms-sort" aria-label="VAEP">
-            {["offensive", "defensive"].map((key) => (
+    <div className="ms-reading">
+      {fields.length > 0 && (
+        <section className="ms-compare">
+          <header>
+            <h2>{headline}</h2>
+            {onStats && (
               <button
                 type="button"
-                key={key}
-                data-value={key}
-                aria-pressed={mode === key}
-                onClick={() => setMode(key)}
+                className="ms-see"
+                title={td("match.tab.stats")}
+                aria-label={td("match.tab.stats")}
+                onClick={onStats}
               >
-                {td(
-                  key === "offensive"
-                    ? "match.review.attack"
-                    : "match.review.defence",
-                )}
+                <Icon name="external" />
               </button>
+            )}
+          </header>
+          <div className="ms-clubs" style={{ "--columns": fields.length }}>
+            <div className="ms-metrics">
+              <span />
+              {fields.map(([id, label]) => (
+                <span key={id}>{label}</span>
+              ))}
+            </div>
+            {sides.map((side) => (
+              <div key={side} data-side={side}>
+                <span>
+                  <Media
+                    name={match[side].name}
+                    url={match[side].imageUrl}
+                    kind="club"
+                    label
+                  />
+                  {clubLabel(match[side].name)}
+                </span>
+                {fields.map(([id, , read, digits, unit = ""]) => {
+                  const val = read(side),
+                    other = read(side === "home" ? "away" : "home");
+                  const ahead =
+                    Number.isFinite(val) &&
+                    Number.isFinite(other) &&
+                    val > other;
+                  return (
+                    <b key={id} data-metric={id} data-lead={ahead || undefined}>
+                      {show(val, digits)}
+                      {Number.isFinite(val) && unit}
+                    </b>
+                  );
+                })}
+              </div>
             ))}
           </div>
-        )}
-      </header>
-      {period !== "all" && (
-        <small className="ms-scope">{t("metrics.periodShort.All")}</small>
+          {cells && (
+            <button
+              type="button"
+              className="ms-open-areas"
+              onClick={() => setOpen(true)}
+            >
+              {td("match.zonesTitle")} <Icon name="external" />
+            </button>
+          )}
+          {open && cells && (
+            <Modal
+              title={td("match.zonesTitle")}
+              onClose={() => setOpen(false)}
+              className="ms-zoom"
+            >
+              <Activity match={match} cells={cells} />
+            </Modal>
+          )}
+        </section>
       )}
-      {!players.length && <Skeleton lines={4} />}
-      {players.map((p) => (
-        <button
-          type="button"
-          key={p.id}
-          data-vaep={vaep ? mode : undefined}
-          data-side={p.side}
-          onClick={() => onPlayer(p.id)}
-          title={[p.name, match[p.side]?.name].filter(Boolean).join(" · ")}
-        >
-          <Media name={p.name} kind="player" url={p.imageUrl} />
-          <span>{p.name}</span>
-          <i>
-            <i style={{ width: `${(100 * Math.max(0, p.value)) / max}%` }} />
-          </i>
-          <b>{show(p.value, vaep ? 2 : 0)}</b>
-        </button>
-      ))}
-    </section>
+      {showOdds ? (
+        <Chances
+          match={match}
+          active={active}
+          without={without}
+          replay={replay}
+          start={chart?.start}
+          onNetwork={onNetwork}
+        />
+      ) : (
+        onNetwork && (
+          <button type="button" className="ms-network" onClick={onNetwork}>
+            {td("match.review.open")} <Icon name="arrow" />
+          </button>
+        )
+      )}
+    </div>
   );
 }
