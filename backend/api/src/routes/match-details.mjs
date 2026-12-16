@@ -29,9 +29,10 @@ import { matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { createDataVersions } from "../data-versions.mjs";
 import { finishedMatchTtl } from "./matches.mjs";
 import { serveMatchPreview } from "./match-preview.mjs";
+import { serveMatchActions } from "../match-actions.mjs";
 import * as F from "../match-families.mjs";
 
-const ROUTE = /^\/api\/matches\/(m_(?:[A-Za-z0-9]{6}|v\d{7}))(\/(?:preview|highlights|lineups\/probable|lineups|events|shots|stats|players|players\/(?:halves|display)|momentum|advanced|advanced\/players|advanced\/network|heatmaps|h2h))?$/;
+const ROUTE = /^\/api\/matches\/(m_(?:[A-Za-z0-9]{6}|v\d{7}))(\/(?:preview|highlights|lineups\/probable|lineups|events|shots|stats|players|players\/(?:halves|display)|momentum|advanced|advanced\/players|advanced\/network|advanced\/actions|heatmaps|h2h))?$/;
 const FAMILY = {
   "/lineups": "lineups", "/events": "events", "/shots": "shots", "/stats": "team_stats", "/players": "player_stats", "/players/display": "player_stats",
   "/players/halves": "player_halves", "/momentum": "momentum", "/advanced": "advanced", "/advanced/players": "advanced_players",
@@ -369,6 +370,7 @@ export function createMatchDetailRoute(read, { versioned = createDataVersions(re
     if (suffix === "/lineups/probable") return probable(read, req, id, params);
     if (params.has("frame") && !/^(acting_ltr|home_ltr)$/.test(params.get("frame"))) reject(400, "Paramètre invalide.");
     if (params.has("v") && !/^[\w.-]{1,200}$/.test(params.get("v"))) reject(400, "Paramètre invalide.");
+    if (suffix === "/advanced/actions") return serveMatchActions(read, req, id);
     const spec = VERSIONED_FAMILIES[suffix];
     if (spec)
       return versioned(req, params, spec, async (guarded) => {
