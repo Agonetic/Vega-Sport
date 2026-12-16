@@ -72,9 +72,9 @@ WITH league AS (
   GROUP BY s.player_id, cs.competition_id
   HAVING {_MEASURED}),
 main AS (
-  SELECT DISTINCT ON (l.player_id) l.*, p.role
+  SELECT DISTINCT ON (l.player_id) l.*, p.position AS role
   FROM league l
-  JOIN agg.player_power p ON p.season_id = %(season)s AND p.player_id = l.player_id AND p.role <> ALL(%(excluded)s)
+  JOIN agg.player_level p ON p.season_id = %(season)s AND p.player_id = l.player_id AND p.position <> ALL(%(excluded)s)
   ORDER BY l.player_id, l.vaep_min DESC, l.competition_id),
 rated AS (
   SELECT m.player_id, m.competition_id, m.role, m.vaep_min AS minutes, {_RATES},
@@ -114,7 +114,7 @@ def refresh_opta_xmetrics(conn, season):
     """Populate agg.player_opta_xmetrics with empirical-Bayes-regularized Opta native xMetrics,
     explicitly labelled `source = 'opta_xmetrics'` (never blended with PitchAPI VAEP/PV/xT)."""
     rows = conn.execute(
-        """SELECT x.player_id, cs.competition_id, p.role,
+        """SELECT x.player_id, cs.competition_id, p.position,
              sum(coalesce(x.minutes, 0))::float8 AS minutes,
              sum(coalesce(x.chain_xg, 0))::float8,
              sum(coalesce(x.xpass_overperformance, 0))::float8,
@@ -125,9 +125,9 @@ def refresh_opta_xmetrics(conn, season):
            FROM core.opta_player_xmetrics x
            JOIN core.matches m ON m.id = x.match_id AND m.season_id = x.season_id AND m.status = 'finished'
            JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
-           LEFT JOIN agg.player_power p ON p.season_id = x.season_id AND p.player_id = x.player_id
+           LEFT JOIN agg.player_level p ON p.season_id = x.season_id AND p.player_id = x.player_id
            WHERE x.season_id = %s
-           GROUP BY x.player_id, cs.competition_id, p.role
+           GROUP BY x.player_id, cs.competition_id, p.position
            HAVING sum(coalesce(x.minutes, 0)) >= %s""",
         (season, MIN_MINUTES),
     ).fetchall()
@@ -171,8 +171,8 @@ def pending(conn):
     return [
         season
         for (season,) in conn.execute(
-            """SELECT DISTINCT r.season_id FROM agg.power_runs r
-               WHERE r.kind = 'players' AND r.status = 'published' AND r.season_id IS NOT NULL
+            """SELECT DISTINCT r.season_id FROM agg.level_runs r
+               WHERE r.status = 'published'
                  AND NOT EXISTS (SELECT 1 FROM agg.action_value_runs a WHERE a.season_id = r.season_id AND a.version = %s)
                ORDER BY 1 DESC""",
             (MODEL_VERSION,),

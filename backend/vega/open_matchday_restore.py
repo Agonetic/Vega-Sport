@@ -253,6 +253,10 @@ REFS = {
 # competition_season_id, or (entity_type, entity_id); no column of core.matches or agg.power_runs; -- vega:online).
 # 241 adds private Opta player history and links issues to existing observations, no match dependencies.
 # 242 adds engine receipts and Atomic evidence, and isolates legacy scouting. No new match dependency.
+# 243 (#467 Lot A) adds covering index player_level_player_season on agg.player_level and rewires seven api.*
+# views/functions (player_season_roles, player_embedding_people, team_absence_players, match_absence_players,
+# player_physical_matches, competition_physical_peers, player_pass_share) to agg.player_level; no new table,
+# no column of core.matches or agg.power_runs.
 # A later migration needs its own review here.
 REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_seasons.sql", "164_league_history_reads.sql",
                     "165_league_history_spellings.sql", "166_match_strengths_extra_time.sql", "167_player_level.sql",
@@ -295,7 +299,8 @@ REVIEWED_SCHEMAS = ("153_transfer_history_served.sql", "163_league_player_season
                     "237_ml_shadow_scouting_and_score_v12.sql", "238_ml_shadow_receipt_recovery.sql",
                     "239_ml_shadow_mirror_timing.sql", "240_ml_shadow_export_inputs.sql",
                     "241_ml_shadow_admission.sql",
-                    "242_ml_shadow_sidecars.sql")
+                    "242_ml_shadow_sidecars.sql",
+                    "243_score_vega_role_readers.sql")
 
 
 class Refusal(RuntimeError):
