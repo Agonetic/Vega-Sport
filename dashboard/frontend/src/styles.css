@@ -387,10 +387,20 @@ button:disabled {
   font-size: var(--text-sm);
 }
 
-/* Page frame */
+/* Leave unused viewport space above the footer, without covering long pages. */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.app-shell > :is(.page-presentation, .workspace) {
+  flex: 1 0 auto;
+}
 .workspace {
   padding: 28px var(--page-gutter) 0;
-  min-height: calc(100vh - var(--header-h));
+  /* Collapse with the last section's margin instead of adding to it. */
+  margin-bottom: 24px;
 }
 .page-presentation {
   position: relative;
@@ -493,11 +503,11 @@ img[data-page-image-deferred] {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
+  min-height: var(--pill-h);
+  padding: 0 var(--pill-pad);
+  border: 0;
+  border-radius: 999px;
+  font-size: var(--pill-text);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -510,23 +520,25 @@ img[data-page-image-deferred] {
   height: 15px;
 }
 .button-primary {
-  background: var(--ink-strong);
-  border-color: var(--ink-strong);
-  color: var(--bg);
+  background: var(--pill-fill);
+  color: var(--pill-ink);
+  font-weight: 600;
 }
 .button-primary:hover {
-  color: var(--bg);
-  background: color-mix(in srgb, var(--ink-strong) 86%, var(--bg));
+  color: var(--pill-ink);
+  opacity: 0.88;
 }
 .button-secondary {
-  border-color: var(--border-strong);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--pill-quiet);
+  color: var(--pill-quiet-ink);
 }
-.button-secondary:hover {
-  border-color: var(--muted-light);
-  background: var(--surface-hover);
-  color: var(--ink-strong);
+.button-secondary:hover:not(:disabled) {
+  background: var(--pill-quiet-hover);
+  color: var(--pill-quiet-ink);
+}
+.button:focus-visible {
+  outline: 2px solid var(--pill-focus);
+  outline-offset: 2px;
 }
 .button-ghost {
   color: var(--muted);
@@ -806,7 +818,7 @@ input[type="date"] {
   display: none;
 }
 .segmented-control button {
-  height: 30px;
+  height: var(--pill-segment-h);
   min-height: 0;
   padding: 0 12px;
   border: 0;
@@ -1416,15 +1428,15 @@ th[aria-sort="descending"] .sort-indicator {
 }
 .pagination {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: center;
   gap: 8px;
-  margin-top: 16px;
+  margin: 12px 0 2px;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--pill-text);
 }
-.pagination .button {
-  min-height: 30px;
+.pagination .button:disabled {
+  opacity: 0.4;
 }
 .club-ranking .data-table {
   min-width: 0;
@@ -1575,10 +1587,8 @@ th[aria-sort="descending"] .sort-indicator {
 
 /* Footer */
 .site-footer {
-  margin-top: 56px;
   border-top: 1px solid var(--border);
   color: var(--muted);
-  background: var(--surface);
 }
 .site-footer-inner {
   display: flex;
@@ -2062,26 +2072,12 @@ th[aria-sort="descending"] .sort-indicator {
   textarea {
     font-size: 16px !important;
   }
-  /* Buttons stand as tall as the fields they sit beside. */
-  .button,
-  .pagination .button {
-    min-height: var(--control-h);
-    padding: 0 14px;
-  }
   /* Tap targets: what a thumb presses is 44px. Rows in a list take the real
      height; a small control on its own keeps its look and gets a 44px tap
      area around it (the ::after below). */
   .brand {
     min-width: 44px;
     min-height: 44px;
-  }
-  .segmented-control {
-    padding: 3px;
-  }
-  .segmented-control button {
-    height: auto;
-    min-height: 36px;
-    padding: 0 12px;
   }
   input[type="checkbox"] {
     width: 22px;
@@ -2131,6 +2127,7 @@ th[aria-sort="descending"] .sort-indicator {
   }
   .workspace {
     padding-top: 22px;
+    margin-bottom: 18px;
   }
   .page-heading {
     flex-wrap: wrap;
@@ -2251,9 +2248,6 @@ th[aria-sort="descending"] .sort-indicator {
   }
   .scatter-chart .chart-axis {
     font-size: 15px;
-  }
-  .site-footer {
-    margin-top: 36px;
   }
   .site-footer-inner {
     flex-direction: column;

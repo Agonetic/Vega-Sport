@@ -368,10 +368,6 @@ html[data-theme="light"]
     font-size: 24px;
     font-weight: 650;
   }
-  .home-motw-actions .button-primary {
-    height: 35px;
-    min-height: 35px;
-  }
 }
 .home-page .ticker-controls,
 .home-page .match-shot-reader,
@@ -1173,9 +1169,6 @@ html[data-theme="light"]
       font-size: 10px;
       padding-inline: 5px;
     }
-    .home-motw-actions .button-primary {
-      font-size: 12px;
-    }
     .home-table-club {
       font-size: 11.5px;
     }
@@ -1229,7 +1222,7 @@ html[data-theme="light"]
     }
     .home-motw-actions {
       display: grid;
-      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
       gap: 8px;
       align-items: center;
     }
@@ -1257,13 +1250,9 @@ html[data-theme="light"]
       font-size: 17px;
     }
     .home-motw-actions .button-primary {
-      padding: 5px 9px;
-      font-size: 11px;
-      gap: 4px;
-      line-height: 1.15;
+      grid-column: 1/-1;
+      justify-self: stretch;
       text-align: center;
-      white-space: normal;
-      height: auto;
     }
   }
 }
@@ -1462,7 +1451,6 @@ html[data-theme="light"]
     }
     .home-settings-segment {
       min-width: 0;
-      font-size: 12px;
       padding: 0 6px;
       gap: 4px;
       flex: 0 1 43%;
@@ -1715,7 +1703,6 @@ html[data-theme="light"]
       gap: 4px;
     }
     .home-settings-segment {
-      font-size: 11px;
       gap: 2px;
       padding-inline: 2px;
       flex-basis: 38%;
@@ -1748,9 +1735,6 @@ html[data-theme="light"]
     }
     .home-plot-head span {
       text-align: right;
-    }
-    .home-motw-actions {
-      grid-template-columns: 1fr;
     }
     .home-table-club {
       font-size: 11px;

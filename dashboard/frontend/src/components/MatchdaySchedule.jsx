@@ -62,6 +62,7 @@ export default function MatchdaySchedule({
   season,
   matches,
   initialStatus = "finished",
+  leagueLayout=false,
   initialRounds = null,
 }) {
   const f = useFootballData();
@@ -243,7 +244,7 @@ export default function MatchdaySchedule({
     );
   return (
     <section className="matchday-schedule" aria-label={td("match.matchesByRoundAria")}>
-      {resource.loading && (
+      {resource.loading && !(leagueLayout && hasSeededRounds) && (
         <Skeleton label={td("match.loadingRounds")} lines={2} />
       )}
       {/* The chosen matchday on its own card, the next one on another (§ 83). */}
@@ -304,7 +305,7 @@ export default function MatchdaySchedule({
         {selected.matches
           .slice((current - 1) * 30, current * 30)
           .map((match) => (
-            <MatchLink key={match.id} match={match} showKickoff {...livePropsFor(match)} />
+            <MatchLink key={match.id} match={match} leagueLayout={leagueLayout} showKickoff {...livePropsFor(match)} />
           ))}
         <Pager
           page={current}
@@ -324,7 +325,7 @@ export default function MatchdaySchedule({
             </small>
           </div>
           {following.matches.map((match) => (
-            <MatchLink key={match.id} match={match} showKickoff {...livePropsFor(match)} />
+            <MatchLink key={match.id} match={match} leagueLayout={leagueLayout} showKickoff {...livePropsFor(match)} />
           ))}
         </section>
       )}

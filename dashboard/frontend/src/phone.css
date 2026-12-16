@@ -175,15 +175,9 @@
     display: none;
   }
 
-  /* A switch in one of these rows is a pill too. */
-  .filter-rail .segmented-control,
-  .competition-detail-controls .segmented-control {
-    border-radius: 999px;
-  }
   .filter-rail .segmented-control button,
   .competition-detail-controls .segmented-control button {
-    min-height: 34px;
-    border-radius: 999px;
+    padding-inline: 8px;
   }
   /* The players table's toolbar: its rail takes the row, the count goes
      under it. */

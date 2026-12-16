@@ -11,7 +11,8 @@ import NationalFlag from "./NationalFlag.jsx";
 import { Media } from "./UI.jsx";
 import MatchForecastBar from "./MatchForecastBar.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatClock, formatShortDate } from "../i18n/formatters.js";
+import { clubLabel } from "./HomeCommon.jsx";
+import { formatClock, formatShortDate, formatLocalizedDate } from "../i18n/formatters.js";
 import { localizeCountry } from "../i18n/countries.js";
 const OFF_KEYS = {
   postponed: "calendar.postponed",
@@ -23,6 +24,7 @@ export function MatchLink({
   match,
   week,
   showKickoff = false,
+  leagueLayout = false,
   externalHref,
   nationalTeams = false,
   liveTick = null,
@@ -61,6 +63,7 @@ export function MatchLink({
   const Tag = externalHref ? "a" : linkable ? Link : "div";
   const teamName = (team) => {
     if (!team?.name) return td("match.teamUnknown");
+    if (leagueLayout) return clubLabel(team.name);
     if (!nationalTeams) return team.name;
     const named = nationalTeamName(team.name, m.season);
     return localizeCountry(named, lang) || named;
@@ -95,6 +98,9 @@ export function MatchLink({
                 ? kickoff
                 : t("calendar.upcoming")
               : `${number(m.home?.score)} – ${number(m.away?.score)}`;
+  const showXg = leagueLayout && m.status === "finished" &&
+    Number.isFinite(match.xg_home) && match.xg_home>=0 &&
+    Number.isFinite(match.xg_away) && match.xg_away>=0;
   const rowForecast = isUpcomingRow
     ? match.forecast
     : activeLive && !isLiveOver && !isLiveAbandoned && liveOdds?.isLive
@@ -124,7 +130,9 @@ export function MatchLink({
       }
     >
       <span className="match-date">
-        {formatShortDate(Number.isFinite(kickoffTime) ? kickoffValue : m.date, locale)}
+        {leagueLayout
+          ? formatLocalizedDate(Number.isFinite(kickoffTime) ? kickoffValue : m.date,locale)
+          : formatShortDate(Number.isFinite(kickoffTime) ? kickoffValue : m.date, locale)}
       </span>
       <span className="match-teams">
         <span className="team-name home-team">
@@ -136,6 +144,11 @@ export function MatchLink({
           {teamLogo(m.away)}
           <span>{teamName(m.away)}</span>
         </span>
+        {showXg && (
+          <span className="ls-game-xg">
+            <span>{number(match.xg_home, 2)}</span><span>xG</span><span>{number(match.xg_away, 2)}</span>
+          </span>
+        )}
         {rowForecast && (
           <MatchForecastBar home={teamName(m.home)} away={teamName(m.away)} forecast={rowForecast} />
         )}

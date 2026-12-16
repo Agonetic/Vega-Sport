@@ -75,3 +75,32 @@ test("a complete balanced home-and-away schedule can support a derived table", (
     false,
   );
 });
+
+// Split views must not count both clubs for a venue, or drop a delayed match for
+// one club merely because its opponent has already completed its latest games.
+test("venue tables credit only the selected side, including clubs with zero home games", () => {
+  const games = [game("1", "A", "B", 3, 1), game("2", "C", "A", 1, 1), game("1", "A", "B", 3, 1)];
+  const totals = (venue) => standingsFromFixtures(games, { venue }).rows.map(
+    ({ id, played, points, difference }) => [id, played, points, difference],
+  );
+  assert.deepEqual(totals("home"), [["A", 1, 3, 2], ["C", 1, 1, 0], ["B", 0, 0, 0]]);
+  assert.deepEqual(totals("away"), [["A", 1, 1, 0], ["C", 0, 0, 0], ["B", 1, 0, -2]]);
+});
+
+test("form counts each club's newest valid results independently, ignoring postponed and duplicate games", () => {
+  const games = [
+    game("a", "A", "B", 0, 4, "finished", "2026-10-03"),
+    game("b", "C", "A", 2, 3, "finished", "2026-10-05"),
+    game("c", "B", "C", 2, 2, "finished", "2026-10-02"),
+    game("d", "A", "B", null, null, "not_started", "2026-10-10"),
+    game("e", "A", "C", null, 0, "finished", "2026-10-12"),
+    game("b", "C", "A", 2, 3, "finished", "2026-10-05"),
+  ];
+  const table = standingsFromFixtures(games, { last: 1 });
+  assert.deepEqual(table.rows.map(r => [r.id, r.played, r.points, r.goalsFor, r.goalsAgainst]), [
+    ["B", 1, 3, 4, 0], ["A", 1, 3, 3, 2], ["C", 1, 0, 2, 3],
+  ]);
+  assert.equal(table.excluded, 1);
+  assert.equal(table.lastDate, "2026-10-05");
+  assert.deepEqual(standingsFromFixtures(games, { last: 5 }), standingsFromFixtures(games));
+});

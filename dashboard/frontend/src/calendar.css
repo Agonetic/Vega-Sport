@@ -81,13 +81,13 @@
   align-items: center;
   justify-content: center;
   border-radius: 99px;
-  height: 26px;
+  height: var(--pill-segment-h);
   padding: 0 10px;
   white-space: nowrap;
   text-decoration: none;
   color: var(--pill-quiet-ink);
-  font-size: 11.5px;
-  font-weight: 520;
+  font-size: var(--pill-text);
+  font-weight: 500;
   gap: 5px;
   flex: none;
 }
@@ -111,10 +111,10 @@
 .calendar-page .calendar-pill {
   border: 0;
   background: var(--pill-quiet);
-  height: 32px;
-  padding: 0 12px;
+  height: var(--pill-h);
+  padding: 0 var(--pill-pad);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--pill-text);
 }
 .calendar-page :is(.calendar-pill, .calendar-arrow, .calendar-day):hover {
   background: var(--pill-quiet-hover);
@@ -200,16 +200,12 @@
   width: auto;
   min-width: 0;
   max-width: 100%;
-  height: 33px;
-  padding: 2px;
 }
 .calendar-bar > .settings-picker {
   min-width: 0;
   width: auto;
 }
 .calendar-bar .home-settings-segment {
-  height: 29px;
-  font-size: 12px;
   gap: 6px;
   padding: 0 8px;
   max-width: 100%;
@@ -527,6 +523,11 @@
   width: 52px;
   height: 15px;
 }
+@container week (max-width: 414px) {
+  .calendar-day {
+    font-size: 12px;
+  }
+}
 @container week (max-width: 370px) {
   .calendar-day {
     flex-basis: 20%;
@@ -561,7 +562,6 @@
   }
   .calendar-page .calendar-bar .home-settings-segment {
     padding-inline: 6px;
-    font-size: 11.5px;
   }
   .calendar-page .calendar-today {
     width: 32px;
@@ -614,8 +614,8 @@
   .calendar-page .calendar-actions .calendar-pill {
     justify-content: center;
     padding: 0;
-    height: 29px;
-    width: 29px;
+    height: var(--pill-segment-h);
+    width: var(--pill-segment-h);
   }
   .calendar-page .calendar-actions .calendar-live-filter {
     width: auto;
@@ -625,9 +625,6 @@
   }
   .calendar-day-summary {
     font-size: 10.5px;
-  }
-  .calendar-strip {
-    padding: 2px;
   }
   .calendar-arrow {
     width: 20px;

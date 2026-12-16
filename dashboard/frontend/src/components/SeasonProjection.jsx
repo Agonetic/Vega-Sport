@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { Media } from "./UI.jsx";
+import { clubLabel } from "./HomeCommon.jsx";
 import { number } from "../services/format.js";
 import { knockoutRows, projectionRows, share } from "../services/forecasts.js";
 import { ZONES, leaguePhaseZones, leagueZones, tableZones } from "../services/standings-zones.js";
@@ -101,12 +102,12 @@ function KnockoutProjection({ projection }) {
  * row wears the zone of its projected place (Europe, promotion, relegation), as the table does.
  * A UEFA cup's league phase is replayed with its bracket: the chance of each stage.
  */
-export default function SeasonProjection({ projection, competition, season }) {
+export default function SeasonProjection({ projection, competition, season, leagueLayout=false }) {
   if (projection?.format === "knockout") return <KnockoutProjection projection={projection} />;
-  return <LeagueProjection projection={projection} competition={competition} season={season} />;
+  return <LeagueProjection leagueLayout={leagueLayout} projection={projection} competition={competition} season={season} />;
 }
 
-function LeagueProjection({ projection, competition, season }) {
+function LeagueProjection({ projection, competition, season, leagueLayout }) {
   const { t, td, lang } = useI18n();
   const rows = projectionRows(projection);
   const places = useEuropeanPlaces(competition, season);
@@ -130,6 +131,10 @@ function LeagueProjection({ projection, competition, season }) {
   };
   return (
     <div className="season-projection-view">
+      {leagueLayout && <div className="ls-heading">
+         <h2>{td("comp.proj.leagueAria")}</h2>
+         {projection.model?.replays>0 && <span>{td("league.simulations",{count:number(projection.model.replays)})}</span>}
+      </div>}
       <div className="table-scroll standings-scroll" role="region" aria-label={td("comp.proj.leagueAria")} tabIndex={0}>
         <table className="data-table standings-table season-projection">
           <caption className="sr-only">{td("comp.proj.leagueCaption")}</caption>
@@ -180,12 +185,12 @@ function LeagueProjection({ projection, competition, season }) {
                 <td>{index + 1}</td>
                 <th scope="row">
                   <span className="standings-team">
-                    <Media name={row.name} url={row.imageUrl} /> <span>{row.name}</span>
+                    <Media name={row.name} url={row.imageUrl} /> <span title={leagueLayout ? row.name : undefined}>{leagueLayout ? clubLabel(row.name) : row.name}</span>
                   </span>
                 </th>
                 <td className="standings-points">{row.points}</td>
                 <td>{row.played}</td>
-                <td>{number(Math.round(row.projectedPoints))}</td>
+                <td>{leagueLayout ? number(row.projectedPoints,1) : number(Math.round(row.projectedPoints))}</td>
                 {cup ? (
                   <>
                     {PHASE.map(([key, , , , tone], i) => (

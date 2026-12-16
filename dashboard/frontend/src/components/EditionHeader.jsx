@@ -16,15 +16,17 @@ const EditionPage = createContext(null);
 export const EditionPageProvider = ({ bar, league, children }) => <EditionPage.Provider value={{ bar, league }}>{children}</EditionPage.Provider>;
 export const useEditionPage = () => useContext(EditionPage);
 
-function PageHead({ imageUrl, name, editions, season, onSeason, label, bar, league, children }) {
+export function EditionPageHead({ imageUrl, name, editions, season, onSeason, label, bar, league, children, title, rowClassName = "edition-head-row" }) {
   const hasTools = React.Children.toArray(children).some(Boolean);
   return (
     <header className="edition-head edition-head--page">
-      <div className="edition-head-row">
-        <div className="edition-title" data-league={league}>
-          <Media url={imageUrl} className="crest edition-logo" initials={false} />
-          <h1 className="edition-name">{name}</h1>
-        </div>
+      <div className={rowClassName}>
+        {title ?? (
+          <div className="edition-title" data-league={league}>
+            <Media url={imageUrl} className="crest edition-logo" initials={false} />
+            <h1 className="edition-name">{name}</h1>
+          </div>
+        )}
         <div className="home-settings edition-bar">
           <SeasonSelect
             bare
@@ -52,9 +54,9 @@ export default function EditionHeader({ imageUrl, name, editions, season, onSeas
   const page = useEditionPage();
   if (page)
     return (
-      <PageHead imageUrl={imageUrl} name={name} editions={editions} season={season} onSeason={onSeason} label={resolvedLabel} bar={page.bar} league={page.league}>
+      <EditionPageHead imageUrl={imageUrl} name={name} editions={editions} season={season} onSeason={onSeason} label={resolvedLabel} bar={page.bar} league={page.league}>
         {children}
-      </PageHead>
+      </EditionPageHead>
     );
   const index = editions.findIndex((edition) => edition.season === season);
   const Name = heading ? "h1" : "h2";

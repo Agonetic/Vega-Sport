@@ -67,23 +67,6 @@
   ):active {
   transform: scale(0.97);
 }
-:root .home-page .button-primary {
-  min-height: 0;
-  height: 36px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--pill-fill);
-  color: var(--pill-ink);
-  font-size: var(--pill-text);
-  font-weight: 600;
-}
-:root .home-page .button-primary:hover {
-  background: var(--pill-fill);
-  color: var(--pill-ink);
-  opacity: 0.88;
-}
-
 /* « Efficaces / Maladroits », « Buteurs / Passeurs »: the match page's track. */
 :root .home-page .segmented-control {
   display: inline-flex;
