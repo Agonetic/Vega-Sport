@@ -230,11 +230,11 @@ def refresh(conn, season):
     columns = ", ".join(f"sum(s.{key}_sum), sum(s.{key}_min)" for key in keys)
     rows = conn.execute(
         f"""SELECT s.player_id, sum(s.minutes)::integer, bool_and(c.name ~* %(women)s),
-              coalesce(bool_or(p.role = 'goalkeeper'), false) AS is_gk, {columns}
+              coalesce(bool_or(p.position = 'goalkeeper'), false) AS is_gk, {columns}
             FROM agg.player_season_stats s
             JOIN core.competition_seasons cs ON cs.id = s.competition_season_id
             JOIN core.competitions c ON c.id = cs.competition_id
-            LEFT JOIN agg.player_power p ON p.season_id = s.season_id AND p.player_id = s.player_id
+            LEFT JOIN agg.player_level p ON p.season_id = s.season_id AND p.player_id = s.player_id
             WHERE s.season_id = %(season)s GROUP BY s.player_id HAVING sum(s.minutes) >= %(minutes)s ORDER BY s.player_id""",
         {"season": season, "minutes": MIN_MINUTES, "women": WOMEN},
     ).fetchall()

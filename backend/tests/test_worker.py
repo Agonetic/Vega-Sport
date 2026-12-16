@@ -585,7 +585,7 @@ class WorkerTest(unittest.TestCase):
         x = self.db.execute
         with self.db.transaction():
             season = Store(self.db).season("2019/2020")
-        x("INSERT INTO agg.power_runs(kind,season_id,method_version,status) VALUES ('players',%s,'test','published')", (season,))
+        x("INSERT INTO agg.level_runs(season_id,version,status,settings) VALUES (%s,'test','published','{}')", (season,))
         passes = self.broken(models, "refresh_daily")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
