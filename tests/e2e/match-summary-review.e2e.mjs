@@ -243,6 +243,8 @@ try {
     assert.match(analysis, /0[.,]081/);
     assert.match(analysis, /0[.,]214/);
     await $("[data-topic=chances]").click();
+    await $('[data-layer="raw"]').click();
+    await $('[data-layer="raw"][aria-pressed=true]').waitFor();
     const replay = await $(".ms-replay").innerText();
     assert.match(replay, /1–2/);
     assert.match(replay, /11[.,]8\s*%/);
