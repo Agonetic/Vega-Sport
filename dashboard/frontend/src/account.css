@@ -299,20 +299,20 @@ a.signin-submit:hover,
   color: var(--ink-strong);
 }
 html[data-theme="light"] .signin {
-  background: #f5f4f0;
+  background: var(--bg);
   --surface: #ffffffd9;
   --border-strong: #19191a33;
   --subtle: #414247;
-  --ink-strong: #151617;
+  --ink-strong: #121517;
 }
 html[data-theme="light"] .signin-submit {
   color: white;
 }
 html[data-theme="light"] .signin-ground {
   --shade:
-    linear-gradient(transparent 82%, #f5f4f0ed),
-    radial-gradient(57% 92% at 50% 35%, #f5f4f0 37%, #f5f4f014),
-    linear-gradient(#f5f4f0 2%, transparent 85%);
+    linear-gradient(transparent 82%, #f2f1eded),
+    radial-gradient(57% 92% at 50% 35%, #f2f1ed 37%, #f2f1ed14),
+    linear-gradient(#f2f1ed 2%, transparent 85%);
 }
 @media (max-width: 700px) {
   .signin-panel {
