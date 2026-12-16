@@ -37,3 +37,6 @@ graphic pack/
 /docs/audits/**
 !/docs/audits/**/
 !/docs/audits/**/*.md
+
+# Derived match files used for local dashboard review only.
+/dashboard/frontend/public/data/local-sequences/
