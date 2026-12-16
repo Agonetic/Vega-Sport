@@ -358,8 +358,8 @@ export function ShotMap({ match, teamId = "all", onPlayer = () => {} }) {
             key={s.id || i}
             match={match}
             shot={s}
-            x={26 + (s.x / 105) * 608}
-            y={22 + (s.y / 68) * 394}
+            x={26 + (Math.min(105, Math.max(0, s.x)) / 105) * 608}
+            y={22 + ((68 - Math.min(68, Math.max(0, s.y))) / 68) * 394}
             onPlayer={onPlayer}
             bubble={bubble}
           />

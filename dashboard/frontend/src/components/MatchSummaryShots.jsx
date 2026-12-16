@@ -66,6 +66,9 @@ export function scoringSide(row) {
 
 // Keep the actual shooting angle. A blocked shot doesn't have a known
 // trajectory to goal. Show only the shooting position in that case.
+// In acting_ltr, y = 0 is the attacker's right touchline and y = 68 the left;
+// facing the goal at the top of the SVG, x runs left (0) to right (68).
+const across = (py) => 68 - py;
 function ShotLens({ review, active, windowed, pick }) {
   const { t, td } = useI18n();
   const marker = useId();
@@ -73,9 +76,12 @@ function ShotLens({ review, active, windowed, pick }) {
   if (!active.point)
     return <p className="ms-empty">{td("match.shotCoordsUnavailable")}</p>;
   const [x, y] = active.point;
+  const sx = across(y);
   const goal = shotGoal(review.sources.get(active.id));
   const dest =
-    active.onTarget && goal && Math.abs(goal.y - 34) < 4 ? goal.y : null;
+    active.onTarget && goal && Math.abs(goal.y - 34) < 4
+      ? across(goal.y)
+      : null;
   const depth = Math.max(26, ...shots.map((row) => 105 - row.point[0] + 2));
   const span = Math.max(
     54,
@@ -133,7 +139,7 @@ function ShotLens({ review, active, windowed, pick }) {
                 pick(r);
               }
             }}
-            transform={`translate(${r.point[1]} ${105 - r.point[0]})`}
+            transform={`translate(${across(r.point[1])} ${105 - r.point[0]})`}
           >
             <title>{label(r, windowed.vega, td)}</title>
             <circle r="1.25" fill="transparent" />
@@ -149,12 +155,12 @@ function ShotLens({ review, active, windowed, pick }) {
         ))}
       <g pointerEvents="none">
         <path
-          d={`M${y} ${origin}L30.34 0H37.66Z`}
+          d={`M${sx} ${origin}L30.34 0H37.66Z`}
           fill="var(--side)"
           opacity=".15"
         />
         <path
-          d={`M30.34 0L${y} ${origin}L37.66 0`}
+          d={`M30.34 0L${sx} ${origin}L37.66 0`}
           fill="none"
           stroke="var(--side)"
           strokeWidth=".12"
@@ -164,7 +170,7 @@ function ShotLens({ review, active, windowed, pick }) {
         {dest != null && (
           <>
             <line
-              x1={y}
+              x1={sx}
               y1={origin}
               x2={dest}
               y2="0"
@@ -175,7 +181,7 @@ function ShotLens({ review, active, windowed, pick }) {
           </>
         )}
         <circle
-          cx={y}
+          cx={sx}
           cy={origin}
           r="1.5"
           stroke="var(--side)"
@@ -184,7 +190,7 @@ function ShotLens({ review, active, windowed, pick }) {
           fillOpacity=".15"
         />
         <circle
-          cx={y}
+          cx={sx}
           cy={origin}
           r=".84"
           fill="var(--side)"

@@ -58,4 +58,14 @@ import {archiveRows,buildArchiveSeason} from '../dashboard/frontend/src/services
 export const renderArchiveResults=(results,goals=null,competition='all',query='')=>serialize(<ArchiveResults rows={archiveRows(buildArchiveSeason(results,goals),competition,query)} page={1} onPage={()=>{}} matchHref={(match)=>'/archives/?m='+encodeURIComponent(match.key)}/>);
 export const renderArchiveMatch=(match)=>serialize(<ArchiveMatchDetail match={match} backHref="/archives/"/>);
 import ArchiveAttribution from '../dashboard/frontend/src/components/ArchiveAttribution.jsx';
+import { Moment } from '../dashboard/frontend/src/components/MatchSummaryShots.jsx';
+import MatchShotMap from '../dashboard/frontend/src/components/MatchShotMap.jsx';
+import SeasonShots from '../dashboard/frontend/src/components/SeasonShots.jsx';
+import { ShotPair } from '../dashboard/frontend/src/components/ClubScoutUI.jsx';
+import { ShotMap as PlayerScoutShotMap } from '../dashboard/frontend/src/components/PlayerScoutCharts.jsx';
+export const renderSummaryMoment = (props) => serialize(<Moment {...props} />);
+export const renderMatchShotMap = (match, initialPeriod = 'all') => serialize(<MatchShotMap match={match} initialPeriod={initialPeriod} />);
+export const renderSeasonShots = (shots, options = {}) => serialize(<SeasonShots shots={shots} {...options} />);
+export const renderClubShotPair = (profile) => serialize(<ShotPair profile={profile} />);
+export const renderPlayerScoutShotMap = (shots) => serialize(<PlayerScoutShotMap shots={shots} />);
 export const renderArchiveAttribution=()=>serialize(<ArchiveAttribution/>);

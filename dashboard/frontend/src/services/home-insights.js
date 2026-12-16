@@ -650,7 +650,9 @@ export const onPitch = (x, y) => [
   Math.min(68, Math.max(0, y)),
 ];
 
-/** Shots placed on one pitch: the home team attacks left, the visitors right. */
+/** Shots placed on one pitch: the home team attacks left, the visitors right.
+ * In acting_ltr, y = 0 is the attacker's right touchline and y = 68 the left; SVG y grows downward,
+ * so home (attacking left) maps (x, y) → (105 - x, y) and away (attacking right) maps (x, y) → (x, 68 - y). */
 export function shotMapPoints(match) {
   return (match?.shots || [])
     .filter(
@@ -662,7 +664,7 @@ export function shotMapPoints(match) {
     )
     .map((s) => {
       const home = shotSide(s, match) === "home",
-        flip = (x, y) => onPitch(...(home ? [105 - x, 68 - y] : [x, y])),
+        flip = (x, y) => onPitch(...(home ? [105 - x, y] : [x, 68 - y])),
         [x, y] = flip(s.x, s.y);
       // The real end of the shot: where it was blocked, else where it crossed the goal line.
       const end =

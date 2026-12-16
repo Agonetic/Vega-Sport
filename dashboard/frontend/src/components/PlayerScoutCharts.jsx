@@ -791,7 +791,7 @@ export function ShotMap({ shots }) {
             return (
               <circle
                 key={i}
-                cx={shot.y}
+                cx={68 - Math.min(68, Math.max(0, shot.y))}
                 cy={shot.x}
                 r={radius}
                 fill={goal ? "var(--accent)" : "transparent"}
