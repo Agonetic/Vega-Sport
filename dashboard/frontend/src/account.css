@@ -885,10 +885,15 @@ html:not([data-theme="light"]) .account-switch-thumb {
 }
 .lettre-signout {
   flex: none;
-  padding: 0;
+  height: var(--pill-h);
+  padding: 0 14px;
   font-size: 13px;
   color: var(--muted);
   background: transparent;
+}
+.account-signout.lettre-signout:hover:not(:disabled) {
+  background: var(--pill-quiet);
+  color: var(--ink-strong);
 }
 .account-unsaved {
   display: grid;
@@ -995,6 +1000,7 @@ html:not([data-theme="light"]) .account-switch-thumb {
     padding: 0;
   }
   .lettre-signout {
+    padding: 0 12px;
     font-size: 12px;
   }
 }
@@ -1866,11 +1872,18 @@ html[data-theme="dark"] .account-competition-crest {
   max-width: 880px;
 }
 #securite .account-tile,
-#securite .account-pill,
-#securite .account-btn-danger-outline,
-.account-danger-card .account-btn-danger-outline {
+#securite .account-pill {
   padding: 0;
   background: transparent;
+}
+#securite .account-btn-danger-outline,
+.account-danger-card .account-btn-danger-outline {
+  padding: 0 14px;
+  background: transparent;
+}
+#securite .account-btn-danger-outline:hover:not(:disabled),
+.account-danger-card .account-btn-danger-outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 #securite .account-tile {
   width: 20px;
