@@ -45,6 +45,7 @@ import {
 } from "./UI.jsx";
 import Icon from "./Icon.jsx";
 import { normalizeShots } from "./MatchSections.jsx";
+const MatchStandings = lazy(() => import("./MatchStandings.jsx"));
 const MatchTable = lazy(() => import("./MatchTable.jsx"));
 import MatchShotMap from "./MatchShotMap.jsx";
 import { StatRow } from "./StatRows.jsx";
@@ -97,8 +98,10 @@ import {
 import {
   LINEUPS_WATCH,
   lineupsBeforeKickoff,
+  teamStatsByPeriod,
   teamStatsFlagged,
 } from "../services/match-tabs.js";
+import { comparableShots, shotWindow } from "../services/match-summary.js";
 import { periodShort } from "./PlayerMetrics.jsx";
 import { number, isNumber } from "../services/format.js";
 import { groupedStats, periodStats } from "../services/match-data.js";
@@ -145,13 +148,48 @@ const views = [
   ["lineups", "match.tab.lineups", "pitch"],
   ["stats", "match.tab.stats", "filters"],
   ["analyses", "match.tab.analysis", "target"],
-  // The competition's table and its projection, a tab of their own again (FAILURE_MODES § 63).
   ["standings", "match.tab.standings", "trophy"],
   ["context", "match.tab.preview", "calendar"],
 ];
 /** The former tabs' addresses open the tab that holds them now. */
 const FORMER_VIEWS = { shots: "overview", players: "lineups" };
-function MatchStatistics({ match }) {
+function ShotQuality({ review, payload, period }) {
+  const { td } = useI18n();
+  if (!review?.hasVega || !period || teamStatsFlagged(review.match))
+    return null;
+  const windowed = shotWindow(
+    review,
+    period === "All" ? "all" : period,
+    "vega",
+  );
+  const totals = teamStatsByPeriod(payload);
+  const shots = comparableShots(
+    review,
+    windowed,
+    totals.All?.total_shots,
+  )?.total_shots;
+  if (!shots || !(shots.home + shots.away)) return null;
+  const { total } = windowed.timeline;
+  return (
+    <dl className="ms-quality">
+      {[
+        [td("match.xgVega"), (side) => number(total[side], 2)],
+        [
+          td("match.review.perShot"),
+          (side) => (shots[side] ? number(total[side] / shots[side], 3) : "—"),
+        ],
+      ].map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value("home")}</dd>
+          <dd>{value("away")}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function MatchStatistics({ match, review }) {
   const f = useFootball(),
     { t, td } = useI18n(),
     [period, setPeriod] = useState("All"),
@@ -208,6 +246,13 @@ function MatchStatistics({ match }) {
             />
           )}
         </header>
+        {review && (
+          <ShotQuality
+            review={review}
+            payload={payload}
+            period={selected?.period}
+          />
+        )}
         {possession && (
           <dl className="stat-rows stats-possession">
             <StatRow match={match} stat={possession} />
@@ -1052,10 +1097,10 @@ export default function MatchDetail({ match: initialMatch }) {
       inPlayNoCore,
       isFinishedStatus,
     });
+  const lineupView = askedView === "players" ? "players" : "pitch";
   const review = useSummaryReview(
     match,
-    (view === "overview" || view === "analyses") &&
-      match.status === "finished" &&
+    match.status === "finished" &&
       !running &&
       !liveProbePending &&
       Number.isFinite(match.home.score) &&
@@ -1481,7 +1526,10 @@ export default function MatchDetail({ match: initialMatch }) {
             ) : upcoming ? (
               <HeldMatchPreview match={match} />
             ) : (
-              <MatchContext match={match} />
+              <MatchContext
+                match={match}
+                kickoff={review ? past?.points?.[0] : null}
+              />
             )}
           </Suspense>
         )}
@@ -1490,8 +1538,15 @@ export default function MatchDetail({ match: initialMatch }) {
             <Skeleton data-page-loading="" label={td("match.loadingContext")} />
           }
         >
-          {view === "standings" && <MatchTable match={match} />}
-          {view === "stats" && <MatchStatistics match={match} />}
+          {view === "standings" &&
+            (review ? (
+              <MatchStandings match={match} compact />
+            ) : (
+              <MatchTable match={match} />
+            ))}
+          {view === "stats" && (
+            <MatchStatistics match={match} review={review} />
+          )}
           {view === "lineups" &&
             (liveProbePending ? (
               <Skeleton
@@ -1500,15 +1555,46 @@ export default function MatchDetail({ match: initialMatch }) {
               />
             ) : (
               <div className="match-lineups-view">
-                <MatchLineups
-                  key={`${match.id}:lineups`}
-                  match={match}
-                  before={upcoming}
-                  now={now}
-                  live={live}
-                />
-                {!upcoming && <MatchAbsences match={match} started />}
+                {review && (
+                  <div
+                    className="ma-topics"
+                    role="group"
+                    aria-label={td("match.tab.lineups")}
+                  >
+                    {["pitch", "players"].map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        data-lineup-view={key}
+                        aria-pressed={lineupView === key}
+                        onClick={() =>
+                          selectView(key === "pitch" ? "lineups" : "players")
+                        }
+                      >
+                        {td(
+                          key === "pitch"
+                            ? "match.network.pitch"
+                            : "match.tab.players",
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(!review || lineupView === "pitch") && (
+                  <>
+                    <MatchLineups
+                      metrics={!!review}
+                      key={`${match.id}:lineups`}
+                      match={match}
+                      before={upcoming}
+                      now={now}
+                      live={live}
+                    />
+                    {!upcoming && <MatchAbsences match={match} started />}
+                  </>
+                )}
                 {!upcoming &&
+                  (!review || lineupView === "players") &&
                   ((!running && !inPlayNoCore) ||
                     (live?.families?.events === "core" &&
                       live?.families?.stats === "core") ||
