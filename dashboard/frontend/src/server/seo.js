@@ -284,7 +284,7 @@ export function entityMetadata(kind, id, entityReady, lang = DEFAULT_LANGUAGE) {
         description: sectionDesc,
         locale: ogLocale,
         url: canonical,
-        images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: BRAND_NAME }],
+        images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: ORGANIZATION_NAME }],
       },
       twitter: {
         card: "summary_large_image",

@@ -1,11 +1,8 @@
 "use client";
 import React, { useState } from "react";
 import styles from "./PageLoader.module.css";
-import { MARK } from "../brand-mark.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 
-// The logo, the asterisk alone, inlined so the loading screen needs no image request
-// (src/brand-mark.js).
 export default function PageLoader({ overlay = false }) {
   const { t } = useI18n();
   const [spark, setSpark] = useState(0);
@@ -42,16 +39,13 @@ export default function PageLoader({ overlay = false }) {
           onClick={() => setSpark((value) => value + 1)}
         >
           <span className={styles.follow}>
-            <svg
+            <span
               key={spark}
-              className={`${styles.symbol}${spark ? ` ${styles.spark}` : ""}`}
-              viewBox={`-20 -20 ${MARK.width + 40} ${MARK.height + 40}`}
+              className={spark ? styles.spark : undefined}
               aria-hidden="true"
-              focusable="false"
             >
-              {/* It turns while the page waits (PageLoader.module.css). */}
-              <path d={MARK.sign} className={styles.sign} />
-            </svg>
+              <span className={styles.sign} />
+            </span>
           </span>
         </button>
         <span role="status" className={styles.status}>

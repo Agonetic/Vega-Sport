@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, CircleAlert, Eye, EyeOff, X } from "lucide-react";
+import AgoneticLogo from "../components/StatarenaLogo.jsx";
 import ConsentSettingsLink from "../components/ConsentSettingsLink.jsx";
 import LanguagePicker from "../components/LanguagePicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
@@ -498,12 +499,7 @@ function SignInFrame({ next, label, mode, children }) {
             prefetch={false}
             aria-label={t("nav.brandAria")}
           >
-            <img
-              src="/branding/vega/logo-dark.svg"
-              alt=""
-              width="142"
-              height="74"
-            />
+            <AgoneticLogo width={196} height={43} />
           </Link>
           {children}
         </div>

@@ -158,7 +158,7 @@ export function LegalTable({ caption, columns, rows, nowrap = [] }) {
   );
 }
 
-/** The logo's asterisk after a title, as after « Vega »: its top at the capitals' height (BrandAsterisk.jsx). */
+/** Editorial asterisk aligned to the capital height. */
 export function LegalAsterisk() {
   return <BrandAsterisk className="legal-asterisk" />;
 }

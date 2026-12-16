@@ -30,5 +30,5 @@ export const BRAND_PRODUCT_NAME = "Vega Sport";
 export const BRAND_NAME = BRAND_PRODUCT_NAME;
 export const BRAND_SHORT_NAME = "Vega";
 export const BRAND_TAGLINE_EN = "Sports Analytics";
-export const BRAND_SHARE_IMAGE = "/branding/vega/share-1200x630.jpg";
+export const BRAND_SHARE_IMAGE = "/branding/agonetic/og.png";
 export const BRAND_TITLE_TEMPLATE = `%s — ${BRAND_NAME}`;

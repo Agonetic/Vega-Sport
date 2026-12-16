@@ -82,9 +82,10 @@
   justify-self: center;
   margin-bottom: 12px;
 }
-.signin-wordmark img {
+.signin-wordmark .statarena-logo {
   display: block;
-  height: auto;
+  width: 196px;
+  aspect-ratio: 1075 / 234;
 }
 .signin-title {
   font-size: 24px;
@@ -298,23 +299,20 @@ a.signin-submit:hover,
   color: var(--ink-strong);
 }
 html[data-theme="light"] .signin {
-  background: #f5f4f0;
+  background: var(--bg);
   --surface: #ffffffd9;
   --border-strong: #19191a33;
   --subtle: #414247;
-  --ink-strong: #151617;
+  --ink-strong: #121517;
 }
 html[data-theme="light"] .signin-submit {
   color: white;
 }
-html[data-theme="light"] .signin-wordmark img {
-  filter: brightness(0.08);
-}
 html[data-theme="light"] .signin-ground {
   --shade:
-    linear-gradient(transparent 82%, #f5f4f0ed),
-    radial-gradient(57% 92% at 50% 35%, #f5f4f0 37%, #f5f4f014),
-    linear-gradient(#f5f4f0 2%, transparent 85%);
+    linear-gradient(transparent 82%, #f2f1eded),
+    radial-gradient(57% 92% at 50% 35%, #f2f1ed 37%, #f2f1ed14),
+    linear-gradient(#f2f1ed 2%, transparent 85%);
 }
 @media (max-width: 700px) {
   .signin-panel {
@@ -323,8 +321,8 @@ html[data-theme="light"] .signin-ground {
   .signin-close {
     inset: 12px 12px auto auto;
   }
-  .signin-wordmark img {
-    width: 122px;
+  .signin-wordmark .statarena-logo {
+    width: 172px;
   }
   .signin-switch > * {
     font-size: 14px;
@@ -351,8 +349,8 @@ html[data-theme="light"] .signin-ground {
   }
 }
 @media (max-height: 660px) {
-  .signin-wordmark img {
-    width: 96px;
+  .signin-wordmark .statarena-logo {
+    width: 160px;
   }
   .signin-wordmark {
     margin-bottom: 0;

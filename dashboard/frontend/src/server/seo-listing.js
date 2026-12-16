@@ -1,5 +1,5 @@
 import { DEFAULT_LANGUAGE, LANGUAGE_META, normalizeLanguage } from "../i18n/config.js";
-import { BRAND_NAME, BRAND_SHARE_IMAGE } from "../brand-config.js";
+import { BRAND_NAME, BRAND_SHARE_IMAGE, ORGANIZATION_NAME } from "../brand-config.js";
 import { localizeCompetitionCountry, localizeCountry } from "../i18n/countries.js";
 import { regionName } from "../i18n/region-names.js";
 import { WORLD_CUP_ID, findCompetition, mergeCupCatalog } from "../services/cup-catalog.js";
@@ -220,7 +220,7 @@ export function listingMetadata(kind, id, name, lang = DEFAULT_LANGUAGE, details
       title: fullTitle,
       description,
       url: canonical,
-      images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: BRAND_NAME }],
+      images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: ORGANIZATION_NAME }],
     },
     twitter: { card: "summary_large_image", title: fullTitle, description, images: [SHARE_IMAGE] },
   };
