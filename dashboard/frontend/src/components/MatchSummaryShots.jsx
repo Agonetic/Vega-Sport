@@ -6,7 +6,11 @@ import { pluralKey } from "../i18n/engine.js";
 import { localizePeriodLabel } from "../i18n/details-client.js";
 import { clubLabel } from "./HomeCommon.jsx";
 import { chanceMinute } from "../services/match-summary.js";
-import { shotGoal } from "../services/match-shots.js";
+import {
+  shotGoal,
+  shotTrajectoryPath,
+  shotTrajectorySvgD,
+} from "../services/match-shots.js";
 import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 
@@ -77,10 +81,18 @@ function ShotLens({ review, active, windowed, pick }) {
     return <p className="ms-empty">{td("match.shotCoordsUnavailable")}</p>;
   const [x, y] = active.point;
   const sx = across(y);
-  const goal = shotGoal(review.sources.get(active.id));
+  const sourceShot = review.sources.get(active.id);
+  const goal = shotGoal(sourceShot);
   const dest =
     active.onTarget && goal && Math.abs(goal.y - 34) < 4
       ? across(goal.y)
+      : null;
+  const traj =
+    dest != null
+      ? shotTrajectoryPath(
+          { ...sourceShot, x, y, goalY: goal.y, isBlocked: false },
+          { flip: (px, py) => [across(py), 105 - px] },
+        )
       : null;
   const depth = Math.max(26, ...shots.map((row) => 105 - row.point[0] + 2));
   const span = Math.max(
@@ -169,14 +181,25 @@ function ShotLens({ review, active, windowed, pick }) {
         />
         {dest != null && (
           <>
-            <line
-              x1={sx}
-              y1={origin}
-              x2={dest}
-              y2="0"
-              stroke="var(--side)"
-              strokeWidth=".32"
-            />
+            {traj && traj.kind !== "line" ? (
+              <path
+                d={shotTrajectorySvgD(traj)}
+                data-curve={traj.curve || "straight"}
+                fill="none"
+                stroke="var(--side)"
+                strokeWidth=".32"
+                strokeLinecap="round"
+              />
+            ) : (
+              <line
+                x1={sx}
+                y1={origin}
+                x2={dest}
+                y2="0"
+                stroke="var(--side)"
+                strokeWidth=".32"
+              />
+            )}
             <circle cx={dest} cy="0" r=".37" fill="var(--ink-strong)" />
           </>
         )}

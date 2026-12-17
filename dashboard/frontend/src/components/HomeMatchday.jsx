@@ -25,6 +25,10 @@ import { kickoffFormatter } from "../services/fixtures.js";
 import { liveTickState } from "../services/match-live.js";
 import { liveForecast } from "../services/forecasts.js";
 import {
+  shotTrajectorySvgD,
+  shotTrajectoryTagKeys,
+} from "../services/match-shots.js";
+import {
   internationalLabel,
   leagueOf,
   matchDay,
@@ -810,20 +814,28 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
           <rect x="99.5" y="24.85" width="5.5" height="18.3" />
         </g>
         {shown && (
-          <line
+          <path
             key={shown.id}
-
             className="home-shot-path"
+            data-curve={shown.curveLabel || "straight"}
+            fill="none"
             stroke={`var(--${shown.side})`}
             strokeWidth={shown.goal ? 0.8 : 0.6}
-            strokeDasharray={shown.goal ? undefined : "1.4 1"}
+            strokeDasharray={
+              shown.isDeflected
+                ? "0.9 0.9"
+                : shown.goal
+                  ? undefined
+                  : "1.4 1"
+            }
             strokeLinecap="round"
             opacity={shown.measured ? 1 : 0.45}
             pointerEvents="none"
-            x1={shown.x}
-            y1={shown.y}
-            x2={shown.end ? shown.end[0] : shown.side === "home" ? 0 : 105}
-            y2={shown.end ? shown.end[1] : 34}
+            d={
+              shown.trajectory
+                ? shotTrajectorySvgD(shown.trajectory)
+                : `M ${shown.x} ${shown.y} L ${shown.end ? shown.end[0] : shown.side === "home" ? 0 : 105} ${shown.end ? shown.end[1] : 34}`
+            }
           />
         )}
         {points.map((s, i) => {
@@ -899,6 +911,7 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
           </span>
           <span>
             {shown.situation ? `${shown.situation} · ` : ""}
+            {shotTrajectoryTagKeys(shown).map((key) => `${t(key)} · `)}
             <b>{shown.outcome}</b>
           </span>
         </ChartTip>

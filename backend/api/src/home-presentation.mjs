@@ -21,7 +21,7 @@ const featuredSideFields = [
   "possession",
 ];
 const shotFields = fields(
-  "id teamId playerId playerName minute xg type isGoal isOwnGoal isBlocked isOnTarget x y blockedX blockedY goalCrossedY goalCrossedZ situation shotType",
+  "id teamId playerId playerName minute xg type isGoal isOwnGoal isBlocked isOnTarget x y blockedX blockedY goalCrossedY goalCrossedZ situation shotType curveLabel verticalLabel shotTechnique isDeflected swerveSignedM agoneticXgot",
 );
 const displayedStats = new Set([
   "big_chance",

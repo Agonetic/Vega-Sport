@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { isNumber, number } from "../services/format.js";
+import { shotTrajectoryTagKeys } from "../services/match-shots.js";
 import { Empty } from "./UI.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import tStyles from "./MatchTabs.module.css";
@@ -214,11 +215,13 @@ export function ShotCard({ match, shot }) {
   const { t, td } = useI18n();
   const home = shot.teamId === match.home.id;
   const team = home ? match.home : shot.teamId === match.away.id ? match.away : null;
+  const trajectoryTags = shotTrajectoryTagKeys(shot).map((key) => t(key));
   const rows = [
     ["xG", xgText(shot.xg, t)],
     [td("chart.outcomeLabel"), shotOutcome(shot, td)],
     BODY_PARTS[shot.bodyPart] && [td("chart.bodyPartLabel"), resolvePair(td, BODY_PARTS[shot.bodyPart])],
     SITUATIONS[shot.situation] && [td("chart.situationLabel"), resolvePair(td, SITUATIONS[shot.situation])],
+    trajectoryTags.length > 0 && [t("home.shotTrajectoryLabel"), trajectoryTags.join(" · ")],
   ].filter(Boolean);
   return (
     <div data-shot-card>

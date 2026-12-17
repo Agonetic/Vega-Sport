@@ -9,7 +9,15 @@ import { ShotCard, eventId, shotText } from "./Charts.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { isNumber } from "../services/format.js";
 import { onPitch } from "../services/home-insights.js";
-import { SHOOTOUT, shotGoal, shotPeriods, shotsOf } from "../services/match-shots.js";
+import {
+  SHOOTOUT,
+  shotCurveLabel,
+  shotGoal,
+  shotPeriods,
+  shotsOf,
+  shotTrajectoryPath,
+  shotTrajectorySvgD,
+} from "../services/match-shots.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizePeriodLabel } from "../i18n/details-client.js";
 
@@ -41,11 +49,18 @@ function PitchLines() {
 }
 
 /** One shot, sized by its xG: a goal filled, a shot on target half filled, another in outline. */
-function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data }) {
+function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data, onActive }) {
   const { t, td } = useI18n();
   const id = eventId(match, shot);
   const color = SIDE_COLOR[sideOf(match, shot)];
-  const show = (event) => bubble.show(event.currentTarget, <ShotCard match={match} shot={shot} />);
+  const show = (event) => {
+    onActive?.(shot);
+    bubble.show(event.currentTarget, <ShotCard match={match} shot={shot} />);
+  };
+  const hide = () => {
+    onActive?.(null);
+    bubble.hide();
+  };
   return (
     <g>
       <circle
@@ -62,12 +77,12 @@ function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data }) {
         tabIndex={0}
         aria-label={shotText(shot, t, td)}
         onMouseEnter={show}
-        onMouseLeave={bubble.hide}
+        onMouseLeave={hide}
         onFocus={show}
-        onBlur={bubble.hide}
+        onBlur={hide}
         onClick={() => id && onPlayer(id)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") bubble.hide();
+          if (e.key === "Escape") hide();
           else if (id && ["Enter", " "].includes(e.key)) {
             e.preventDefault();
             onPlayer(id);
@@ -89,10 +104,15 @@ function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data }) {
 function ShotPitch({ match, shots, onPlayer }) {
   const { td } = useI18n();
   const bubble = useHoverBubble({ width: 240 });
+  const [activeShot, setActiveShot] = useState(null);
   const located = shots.filter((s) => isNumber(s.x) && isNumber(s.y));
   if (!located.length) return <Empty>{td("match.shotCoordsUnavailable")}</Empty>;
   // Goals last, so a goal is never hidden under a miss.
   const order = [...located].sort((a, b) => Number(a.isGoal) - Number(b.isGoal) || (b.xg ?? 0) - (a.xg ?? 0));
+  const activeSide = activeShot ? sideOf(match, activeShot) : null;
+  const activeFlip = (x, y) =>
+    onPitch(activeSide === "home" ? 105 - x : x, activeSide === "home" ? y : 68 - y);
+  const activeGeom = activeShot ? shotTrajectoryPath(activeShot, { flip: activeFlip }) : null;
   return (
     <>
       <svg
@@ -101,8 +121,25 @@ function ShotPitch({ match, shots, onPlayer }) {
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={td("match.shotPitchAria", { home: match.home.name, away: match.away.name })}
+        onMouseLeave={() => setActiveShot(null)}
       >
         <PitchLines />
+        {activeGeom && (
+          <path
+            className="match-shot-path"
+            data-curve={shotCurveLabel(activeShot) || "straight"}
+            fill="none"
+            stroke={SIDE_COLOR[activeSide]}
+            strokeWidth={activeShot.isGoal ? 2.6 : 2}
+            strokeDasharray={
+              activeGeom.isDeflected ? "4 4" : activeShot.isGoal ? undefined : "7 5"
+            }
+            strokeLinecap="round"
+            opacity={activeGeom.measured ? 0.95 : 0.45}
+            pointerEvents="none"
+            d={shotTrajectorySvgD(activeGeom, px, py)}
+          />
+        )}
         {order.map((s, i) => {
           const side = sideOf(match, s);
           const [x, y] = onPitch(
@@ -119,6 +156,7 @@ function ShotPitch({ match, shots, onPlayer }) {
               r={4 + Math.sqrt(Math.max(0, s.xg ?? 0.02)) * 14}
               onPlayer={onPlayer}
               bubble={bubble}
+              onActive={setActiveShot}
               data={{ "data-side": side }}
             />
           );

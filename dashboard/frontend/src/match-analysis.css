@@ -479,6 +479,9 @@
 .match-shot-pitch {
   max-height: 420px;
 }
+.match-shot-path {
+  transition: opacity 0.2s ease-out;
+}
 .match-goal-mouth {
   max-height: 300px;
 }

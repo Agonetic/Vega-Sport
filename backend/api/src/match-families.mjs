@@ -400,7 +400,9 @@ export function shotsBody(mid, rows) {
     for (const [k, c] of [["x", "x"], ["y", "y"], ["minute", "minute"], ["minute_added", "minute_added"], ["expected_goals", "xg"],
       ["expected_goals_on_target", "xgot"], ["expected_goals_vega", "vega_xg"], ["goal_crossed_y", "goal_crossed_y"], ["goal_crossed_z", "goal_crossed_z"], ["blocked_x", "blocked_x"],
       ["blocked_y", "blocked_y"], ["is_on_target", "is_on_target"], ["is_inside_box", "is_inside_box"], ["is_blocked", "is_blocked"],
-      ["is_own_goal", "is_own_goal"], ["is_saved_off_line", "is_saved_off_line"]])
+      ["is_own_goal", "is_own_goal"], ["is_saved_off_line", "is_saved_off_line"], ["curve_label", "curve_label"],
+      ["vertical_label", "vertical_label"], ["shot_technique", "shot_technique"], ["is_deflected", "is_deflected"],
+      ["swerve_signed_m", "swerve_signed_m"], ["agonetic_xgot", "agonetic_xgot"]])
       put(shot, k, s[c]);
     put(shot, "event_type", s.outcome === "goal" && s.is_own_goal ? "OwnGoal" : SHOT_OUTCOME[s.outcome]);
     put(shot, "shot_type", BODY_PART[s.body_part]);

@@ -891,6 +891,10 @@ def refresh_daily(conn, season, *, elo=True, global_models=True):
     except xg.FitFailed as error:
         rejected = error
         print(f"daily models season={season} xg=rejected error={type(error).__name__}", flush=True)
+    # Post-shot trajectory tags & Agonetic xGOT from Opta F24 qualifiers (postshot_xgot.py).
+    from . import postshot_xgot
+
+    postshot_xgot.refresh(conn, season)
     # The players' whole profile as a short vector, for "players like him" (embedding.py).
     embedding.refresh(conn, season)
     # What each player brings to his team, for « Remplaçant » (team_fit.py, VI-40).

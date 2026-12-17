@@ -10,6 +10,7 @@ import { involvesFavourite, preferenceOrder } from "./preference-effects.js";
 import { ahead } from "./home-upcoming.js";
 import { LIVE_SPAN_MS } from "./live-client.js";
 import { forecastPercentages, matchForecast } from "./cup-matches.js";
+import { shotCurveLabel, shotTrajectoryPath } from "./match-shots.js";
 
 export const CHAMPIONS_LEAGUE_ID = "l_0bfbkO";
 export const EUROPA_LEAGUE_ID = "l_38d9HA";
@@ -675,17 +676,20 @@ export function shotMapPoints(match) {
           : Number.isFinite(s.goalCrossedY)
             ? flip(105, s.goalCrossedY)
             : null;
+      const trajectory = shotTrajectoryPath(s, { flip });
       return {
         side: home ? "home" : "away",
         x,
         y,
         end,
+        trajectory,
         measured: Boolean(end),
         height:
           Number.isFinite(s.goalCrossedZ) && !s.isBlocked
             ? s.goalCrossedZ
             : null,
         xg: Number.isFinite(s.xg) ? s.xg : 0,
+        agoneticXgot: Number.isFinite(s.agoneticXgot) ? s.agoneticXgot : null,
         goal: Boolean(s.isGoal),
         minute: s.minute,
         player: s.playerName || "",
@@ -694,6 +698,15 @@ export function shotMapPoints(match) {
         outcome: shotOutcome(s),
         situation: SITUATIONS[s.situation] || "",
         body: BODY_PARTS[s.shotType] || "",
+        curveLabel: shotCurveLabel(s),
+        verticalLabel: s.verticalLabel ?? s.vertical_label ?? null,
+        shotTechnique: s.shotTechnique ?? s.shot_technique ?? null,
+        isDeflected: Boolean(s.isDeflected ?? s.is_deflected),
+        swerveSignedM: Number.isFinite(s.swerveSignedM)
+          ? s.swerveSignedM
+          : Number.isFinite(s.swerve_signed_m)
+            ? s.swerve_signed_m
+            : null,
       };
     });
 }
