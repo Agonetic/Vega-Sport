@@ -22,7 +22,11 @@ CREATE TABLE agg.shot_trajectories (
 );
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON agg.shot_trajectories TO vega_calc;
-GRANT SELECT ON agg.shot_trajectories TO vega_collect;
+
+-- Guard unprotected match_id against removed archive matches (141_archive_removal_guards.sql, §24)
+-- without adding a locking FK on core.matches, keeping this migration strictly -- vega:online.
+CREATE TRIGGER archive_removed_match_id BEFORE INSERT OR UPDATE OF match_id ON agg.shot_trajectories FOR EACH ROW
+  WHEN (NEW.match_id IS NOT NULL) EXECUTE FUNCTION ops.reject_removed_archive_reference('match', 'match_id');
 
 CREATE OR REPLACE VIEW api.match_shots AS
 SELECT s.season_id, s.match_id, s.shot_no, coalesce(s.provider_shot_key, s.shot_no::text) AS id,

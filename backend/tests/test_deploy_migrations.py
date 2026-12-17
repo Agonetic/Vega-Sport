@@ -202,7 +202,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # GH #467 Lot A: covering index on agg.player_level(player_id, season_id DESC) and rewire 7 api.* role readers off agg.player_power (offline CREATE INDEX).
          "243_score_vega_role_readers.sql",
          # Match analysis timeline and prior-game shot baselines.
-         "244_match_analysis_actions.sql"]
+         "244_match_analysis_actions.sql",
+         # Agonetic post-shot trajectory qualifiers & xGOT sidecar (agg.shot_trajectories, archive guard, api views; -- vega:online).
+         "245_shot_trajectories.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
