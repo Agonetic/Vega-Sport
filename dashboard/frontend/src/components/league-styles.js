@@ -185,25 +185,61 @@ export const leagueStyles = `
   content:"";width:6px;height:6px;flex:none;border-radius:50%;background:var(--ls-blue);
 }
 .ls-section .matchday-next-heading:before {background:var(--ls-green)}
-.ls-section .season-projection-view .ls-heading h2:before {background:var(--ls-blue)}
 :root .competitions-page .ls-section :is(.matchday-summary,.league-race-title .card-note){margin:0 0 0 14px;font-weight:400;font-size:11px}
-:root .competitions-page .ls-section :is(.league-race-table,.season-projection) :is(td,th) {
+:root .competitions-page .ls-section .league-race-table :is(td,th) {
   height:39px;border-radius:0;border-bottom:1px solid var(--ls-line);font-size:12px;line-height:1.3;padding:0 7px;font-weight:400;
 }
-:root .competitions-page .ls-section :is(.league-race-table,.season-projection) thead th {
+:root .competitions-page .ls-section .league-race-table thead th {
   height:30px;background:color-mix(in srgb,var(--ink) 5%,var(--bg));font-size:11px;color:var(--muted);
 }
-:root .competitions-page .ls-section :is(.league-race-table,.season-projection) tbody tr:hover :is(td,th){background-color:color-mix(in srgb,var(--ink) 5%,var(--bg))}
-:root .competitions-page .ls-section .season-projection tbody :is(th,td:first-child){background-color:var(--bg)}
-:root .competitions-page .ls-section .season-projection tbody td:first-child {color:var(--muted)}
-:root .competitions-page .ls-section .season-projection .standings-points{color:inherit;font-weight:550}
-:root .competitions-page .ls-section .season-projection tbody td:nth-child(5){color:var(--ls-blue);font-weight:550}
-:root .competitions-page .ls-section .projection-share>span{
-  --heat:var(--ls-blue);border-radius:5px;min-width:52px;height:23px;background:color-mix(in srgb,var(--heat) calc(var(--p)*36%),transparent);padding:0 5px;font-weight:500;
+:root .competitions-page .ls-section .league-race-table tbody tr:hover :is(td,th){background-color:color-mix(in srgb,var(--ink) 5%,var(--bg))}
+/* Season forecast. Keep the selected comparison visible beside points on phones. */
+:root .competitions-page .ls-section .ls-projected{border:0}
+.ls-projected .ls-detail>.ls-metrics dd .hint{vertical-align:middle;margin-left:6px}
+.ls-base{padding-right:7px;border-right:1px solid var(--ls-line);margin-right:3px}
+.ls-sims:has(.ls-base){white-space:normal;flex-wrap:wrap;justify-content:flex-end;max-width:52%}
+.ls-sims{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px}
+.ls-projected .ls-detail {scroll-margin-top:calc(var(--header-h) + 10px)}
+.ls-projected .ls-return .icon{transform:rotate(180deg)}
+@media(max-width:1040px) {
+  .ls-projected .ls-banner {gap:8px}
+  .ls-projected .ls-banner .ls-club{flex:1}
+  .ls-projected .ls-form {flex:none}
+  .ls-projected .ls-banner strong {overflow-wrap:anywhere}
 }
-:root .competitions-page .ls-section .projection-share>span[data-tone="out"]{--heat:var(--ls-red)}
-.ls-section .season-projection-view .standings-note{font-size:11px}
-.ls-section .season-projection .standings-team {font:inherit;color:inherit}
+@media(min-width:1041px){
+  :root .competitions-page .ls-projected .ls-banner .ls-return {display:none}
+}
+.ls-projected .ls-bottom{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ls-projected .ls-games:first-child h2:before {background:var(--ls-blue)}
+.ls-projected .ls-games:last-child h2:before {background:var(--ls-green)}
+.ls-forecast th[aria-sort]{color:var(--ink-strong)}
+.ls-forecast tr>:last-child{width:clamp(90px,9vw,135px)}
+.ls-mini{height:20px;display:block;width:100%;fill:var(--muted)}
+.ls-mini rect:nth-child(-n+4){fill:var(--ls-blue)}
+.ls-mini rect:nth-last-child(-n+2){fill:var(--ls-red)}
+.ls-place{cursor:crosshair}
+.ls-place:first-child b {left:0;transform:none}
+.ls-place:last-child b {left:auto;right:0;transform:none}
+.ls-places:focus-visible {outline:1px solid var(--ls-blue);outline-offset:2px}
+@media(min-width:1041px){
+  .ls-projected .ls-history {margin-bottom:0}
+}
+@media(max-width:800px){
+  .ls-projected .ls-bottom {grid-template-columns:100%}
+}
+@media(max-width:650px){
+  .ls-forecast tr>:last-child,.ls-forecast tr>[data-stat]:not([data-stat=projectedPoints],[data-compare=true]) {display:none}
+  .ls-projected .ls-main .ls-heading {gap:10px}
+  .ls-projected .ls-forecast th {white-space:normal;line-height:1.15}
+  .ls-projected .ls-forecast td:first-child {width:50%}
+  .ls-projected .ls-forecast .ls-club {max-width:39vw}
+  .ls-projected .ls-heading h2{flex:1}
+  .ls-projected .ls-heading .ls-count {white-space:nowrap}
+  .ls-projected .ls-place b{font-size:11px}
+  .ls-place:nth-child(2) b {left:-4px;transform:none}
+  .ls-place:nth-last-child(2) b {right:-4px;left:auto;transform:none}
+}
 
 /* Two adjacent rounds, one row per fixture. */
 :root .competitions-page .ls-section .matchday-schedule {grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2vw,30px)}
@@ -272,7 +308,7 @@ export const leagueStyles = `
   :root .competitions-page .ls-section .matchday-schedule{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:650px){
-  :root .competitions-page .ls-section :is(.league-race-table,.season-projection) :is(td,th){padding-inline:4px;font-size:11px}
+  :root .competitions-page .ls-section .league-race-table :is(td,th){padding-inline:4px;font-size:11px}
   :root .competitions-page .ls-section .league-race-table :is(td,th):first-child{width:23px}
   .ls-section .ls-player-club>span>span:not(.crest){display:none}
   .ls-section .ls-player-club>span{justify-content:center}
@@ -293,23 +329,8 @@ export const leagueStyles = `
   :root .competitions-page .ls-section .match-row .score{min-width:42px}
   .ls-section .match-row .match-date{flex-basis:37px;font-size:10px}
 }
-@media(max-width:800px){
-  :root .competitions-page .ls-section .season-projection{min-width:555px}
-  .ls-section .season-projection thead th:first-child{width:26px}
-  .ls-section .season-projection thead th:nth-child(2){width:112px}
-  .ls-section .season-projection thead th:nth-child(3){width:40px}
-  .ls-section .season-projection thead th:nth-child(4){width:30px}
-  .ls-section .season-projection thead th:nth-child(5){width:74px}
-  .ls-section .season-projection thead th:nth-child(6){width:56px}
-  .ls-section .season-projection thead th:last-child{width:86px}
-  :root .competitions-page .ls-section .season-projection thead th{height:38px;white-space:normal;line-height:1.15;padding-inline:3px}
-  .ls-section .season-projection .standings-team{gap:4px}
-  .ls-section .season-projection .standings-team>span:last-child{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
-  :root .competitions-page .ls-section .projection-share>span{min-width:44px;padding-inline:2px}
-}
 @media(max-width:365px) {
   :root .competitions-page .ls-section .matchday-current .matchday-summary{display:none}
-  .ls-section .season-projection thead th:nth-child(2){width:103px}
   :root .competitions-page .ls-section .matchday-current .matchday-heading{font-size:13px}
   :root .competitions-page .ls-section .matchday-current .matchday-navigation .home-settings-segment{padding-inline:7px;gap:4px}
   :root .competitions-page .ls-section .league-race-heading{font-size:13px}

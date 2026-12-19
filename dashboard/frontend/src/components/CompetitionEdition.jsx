@@ -513,6 +513,8 @@ export default function CompetitionEdition({
             <Skeleton label={t("competitions.loadingProjection")} lines={8} />
           ) : supported && view === "projection" && projection ? (
             <SeasonProjection
+              key={fixtureScope}
+              matches={overviewFixtures?.matches}
               leagueLayout={leaguePage}
               projection={projection}
               competition={competition}

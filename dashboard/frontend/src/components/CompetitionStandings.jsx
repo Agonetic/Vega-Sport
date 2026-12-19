@@ -48,7 +48,7 @@ import { useLeagueFates } from "../services/league-fates.js";
 import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
-const zoneLabel = (zone, t) => {
+export const zoneLabel = (zone, t) => {
   const key = `competitions.zone.${zone}`;
   const translated = t(key);
   return translated === key ? ZONES[zone]?.label || zone : translated;
@@ -549,25 +549,9 @@ function SportscoreTable({
   );
 }
 
-export default function CompetitionStandings({
-  renderLeague,
-  competition,
-  season,
-  matches,
-  source,
-  fixturesLoading = false,
-  fixturesError,
-  onRetry,
-  onNeedFixtures,
-  onStandings,
-  highlightTeams = [],
-  compact = false,
-  // Read the table the API serves for this season, whichever it is (the official one,
-  // else the one the base computes from the results), before any fixture is loaded.
-  served = false,
-}) {
+// Standings and projections must read the same edition, rank and points adjustments.
+export function usePublishedStandings(competition, season, served) {
   const f = useFootballData();
-  const { t } = useI18n();
   const latest = competition?.seasons?.[0];
   const current = Boolean(latest) && String(latest) === String(season);
   const historicUefa = !current && hasUefaStandings(competition.id, season);
@@ -585,8 +569,6 @@ export default function CompetitionStandings({
     historicUefa ||
     (current && Boolean(SPORTSCORE_LEAGUES[competition.id])) ||
     servedSeason;
-  const places = useEuropeanPlaces(competition, season);
-  const fates = useLeagueFates(competition.id, seasonLabel(season)).value;
   const external = useResource(
     "sportscore-standings:" +
       competition.id +
@@ -609,6 +591,31 @@ export default function CompetitionStandings({
     },
     enabled,
   );
+  return { linkClub, external, enabled, current, cup, expectTable };
+}
+
+export default function CompetitionStandings({
+  renderLeague,
+  competition,
+  season,
+  matches,
+  source,
+  fixturesLoading = false,
+  fixturesError,
+  onRetry,
+  onNeedFixtures,
+  onStandings,
+  highlightTeams = [],
+  compact = false,
+  // Read the table the API serves for this season, whichever it is (the official one,
+  // else the one the base computes from the results), before any fixture is loaded.
+  served = false,
+}) {
+  const { t } = useI18n();
+  const { linkClub, external, enabled, current, cup, expectTable } =
+    usePublishedStandings(competition, season, served);
+  const places = useEuropeanPlaces(competition, season);
+  const fates = useLeagueFates(competition.id, seasonLabel(season)).value;
   const [selectedStage, setSelectedStage] = useState(null);
   useEffect(() => {
     setSelectedStage(null);

@@ -14,10 +14,19 @@ import { Media, Segments } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import { EditionPageHead } from "./EditionHeader.jsx";
 import SelectPill from "./SelectPill.jsx";
+import Icon from "./Icon.jsx";
+import { Hint } from "./Hint.jsx";
 import { leagueStyles } from "./league-styles.js";
 
 const fmt = (n, d = 1) => (Number.isFinite(n) ? number(n, d) : "–");
-const pct = (n) => fmt(100 * n) + "%";
+export const pct = (n) =>
+  !Number.isFinite(n)
+    ? "–"
+    : n > 0 && n < 0.0005
+      ? "<" + fmt(0.1) + "%"
+      : n > 0.9995 && n < 1
+        ? ">" + fmt(99.9) + "%"
+        : fmt(100 * n) + "%";
 const sum = (a) => a.reduce((s, x) => s + x, 0);
 const signed = (n, d = 0) =>
   !Number.isFinite(n)
@@ -26,7 +35,7 @@ const signed = (n, d = 0) =>
       fmt(Math.abs(n), d);
 const splits = ["all", "home", "away"];
 
-function Crest({ club, mark = false }) {
+export function Crest({ club, mark = false }) {
   return (
     <Media
       className={"crest " + (mark ? "ls-watermark" : "ls-crest")}
@@ -126,7 +135,7 @@ function Form({ log }) {
   );
 }
 
-function Heading({ title, children }) {
+export function Heading({ title, children }) {
   return (
     <div className="ls-heading">
       <h2>{title}</h2>
@@ -153,7 +162,9 @@ function History({ team }) {
   const plot = useRef(null);
   const [height, setHeight] = useState(162);
   // Fit the chart to the league's row count without stretching text or dots.
-  const available = team.log.length > 0 && team.played === team.log.length;
+  const available =
+    team.log.length > 0 &&
+    (team.played === team.log.length || team.modelPlayed === team.log.length);
   useEffect(() => {
     if (!available || !plot.current || typeof ResizeObserver === "undefined")
       return;
@@ -185,6 +196,11 @@ function History({ team }) {
   return (
     <section className="ls-chart">
       <Heading title={td("league.history")}>
+        {team.played !== team.log.length && (
+          <span>
+            {td("match.matchesPlayed_other", { count: team.log.length })}
+          </span>
+        )}
         <div className="ls-key">
           <span>{td("chart.points.points")}</span>
           {team.xpts != null && <span>xPts</span>}
@@ -254,32 +270,86 @@ function History({ team }) {
   );
 }
 
-function Finish({ forecast, replays }) {
+function Finish({ forecast, replays, zones }) {
   const { td, locale } = useI18n();
   const { places } = forecast;
   const max = Math.max(...places);
+  const [active, setActive] = useState(null);
+  const peak = places.indexOf(max);
+  const focus = active ?? peak;
+  const describe = (index) =>
+    ["#" + (index + 1), pct(places[index]), zones?.[index]]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <section className="ls-chart">
       <Heading title={td("league.finish")}>
         {replays > 0 && (
-          <span>
+          <span className="ls-sims">
+            {forecast.modelPlayed != null &&
+              forecast.modelPlayed !== forecast.played && (
+                <span className="ls-base">
+                  {td("match.matchesPlayed_other", {
+                    count: forecast.modelPlayed,
+                  })}
+                </span>
+              )}
             {td("league.simulations", {
               count: replays.toLocaleString(locale),
             })}
+            {zones && (
+              <Hint
+                label={td("league.finish")}
+                text={td("comp.proj.leagueNote", {
+                  replays: replays.toLocaleString(locale),
+                })}
+              />
+            )}
           </span>
         )}
       </Heading>
       <div
         className="ls-places"
-        role="img"
+        role="slider"
+        aria-valuemin={1}
+        aria-valuemax={places.length}
+        aria-valuenow={focus + 1}
+        aria-valuetext={describe(focus)}
+        tabIndex={0}
         aria-label={td("match.preview.projectedPlacesAria", {
           team: forecast.name,
         })}
+        onKeyDown={(e) => {
+          const index = {
+            ArrowLeft: focus - 1,
+            ArrowRight: focus + 1,
+            ArrowUp: focus + 1,
+            ArrowDown: focus - 1,
+            Home: 0,
+            End: places.length - 1,
+            Escape: peak,
+          }[e.key];
+          if (index == null) return;
+          e.preventDefault();
+          setActive(Math.min(places.length - 1, Math.max(0, index)));
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setActive(null);
+        }}
+        onBlur={() => setActive(null)}
       >
         {places.map((p, i) => (
-          <div className="ls-place" key={i} title={`#${i + 1} · ${pct(p)}`}>
+          <div
+            className="ls-place"
+            key={i}
+            title={describe(i)}
+            onPointerEnter={() => setActive(i)}
+            onClick={() => setActive(i)}
+          >
             <div style={{ height: (100 * p) / max + "%" }}>
-              {i === places.indexOf(max) && <b>{Math.round(p * 100)}%</b>}
+              {i === focus && (
+                <b>{active == null ? Math.round(p * 100) + "%" : pct(p)}</b>
+              )}
             </div>
             <span>{i + 1}</span>
           </div>
@@ -307,7 +377,15 @@ function Games({ team, all, competition, season, next = false }) {
   return (
     <section className="ls-games">
       <Heading
-        title={td(next ? "club.upcoming.title" : "club.lastMatches.title")}
+        title={
+          td(next ? "club.upcoming.title" : "club.lastMatches.title") +
+          (!next &&
+          team.modelPlayed &&
+          team.played !== team.log.length &&
+          list[0].date
+            ? " · " + formatDayMonthIso(list[0].date, locale)
+            : "")
+        }
       >
         <span className="ls-club">
           <Crest club={team} />
@@ -419,12 +497,6 @@ export default function LeagueStandings({
       r.places?.length === all.length &&
       r.places.some((p) => p > 0),
   );
-  const matchCount = td(
-    team.played === 1 ? "match.matchesPlayed_one" : "match.matchesPlayed_other",
-    { count: team.played },
-  );
-  const label = clubLabel(team.name);
-  const games = { team, all, competition, season };
   const sorts = {
     points: td("chart.points.points"),
     xpts: "xPts",
@@ -452,7 +524,173 @@ export default function LeagueStandings({
     );
   };
   return (
-    <div className={forecast ? "ls-view" : "ls-view ls-no-model"}>
+    <LeagueBoard
+      {...{ team, all, competition, season, linkClub, forecast }}
+      position={general.position}
+      replays={projection?.model?.replays}
+    >
+      <section className="ls-main">
+        <Heading
+          title={venue === "all" ? td("league.table") : venueLabel(venue)}
+        >
+          <span className="ls-count">
+            {t("clubs.clubCount_other", { count: table.length })}
+          </span>
+          <div className="ls-controls">
+            <div
+              className="segmented-control ls-filter"
+              role="group"
+              aria-label={t("filters.venue")}
+            >
+              {splits.map((key) => (
+                <button
+                  type="button"
+                  data-split={key}
+                  aria-pressed={venue === key}
+                  disabled={!complete && key !== "all"}
+                  key={key}
+                  onClick={() => choose(key, order)}
+                >
+                  {venueLabel(key)}
+                </button>
+              ))}
+            </div>
+            <SelectPill
+              className="ls-sort"
+              label={td("league.sort")}
+              value={order}
+              options={Object.entries(sorts).map(([value, label]) => ({
+                value,
+                label,
+              }))}
+              onChange={(sort) => choose(venue, sort)}
+            />
+          </div>
+        </Heading>
+        <table
+          className="league-table"
+          data-split={venue}
+          aria-label={t("competitions.standingsRegionAria")}
+        >
+          <thead>
+            <tr>
+              <th>{t("home.club")}</th>
+              <th>{t("competitions.colPlayed")}</th>
+              <th>{t("common.form")}</th>
+              <th>
+                {[
+                  t("competitions.colWon"),
+                  t("competitions.colDrawn"),
+                  t("competitions.colLost"),
+                ].join("–")}
+              </th>
+              <th>
+                {t("competitions.colGF")}–{t("competitions.colGA")}
+              </th>
+              <th>{t("competitions.colGD")}</th>
+              <th>{t("competitions.colPts")}</th>
+              <th title={td("chart.points.expectedPoints")}>xPts</th>
+              <th title="Pts − xPts">Δ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.map((r, i) => (
+              <tr
+                key={r.id || r.name}
+                data-id={r.id}
+                data-gap={r.gap}
+                data-xpts={r.xpts}
+                data-selected={team === r}
+                onClick={() => choose(venue, order, r)}
+                title={
+                  venue === "all" && order === "points" ? zones?.[i] : undefined
+                }
+              >
+                <td>
+                  <button
+                    className="ls-club"
+                    type="button"
+                    aria-pressed={team === r}
+                  >
+                    <span>
+                      {String(order === "points" ? r.position : i + 1).padStart(
+                        2,
+                        "0",
+                      )}
+                    </span>
+                    <Crest club={r} />
+                    <span>{clubLabel(r.name)}</span>
+                  </button>
+                </td>
+                <td>{r.played}</td>
+                <td>
+                  <Form log={r.log} />
+                </td>
+                <td>
+                  {r.wins}–{r.draws}–{r.losses}
+                </td>
+                <td>
+                  {r.goalsFor}–{r.goalsAgainst}
+                </td>
+                <td>{signed(r.difference)}</td>
+                <td>
+                  <strong>{r.points}</strong>
+                </td>
+                <td>{fmt(r.xpts)}</td>
+                <td
+                  className={
+                    r.gap >= 0.05 ? "ls-plus" : r.gap <= -0.05 ? "ls-minus" : ""
+                  }
+                >
+                  {signed(r.gap, 1)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {(derived || venue !== "all") && (
+          <small>{t("competitions.derivedDisclaimer")}</small>
+        )}
+      </section>
+    </LeagueBoard>
+  );
+}
+
+export function LeagueBoard({
+  team,
+  all,
+  position,
+  competition,
+  season,
+  linkClub,
+  forecast,
+  replays,
+  projected = false,
+  zones,
+  detailRef,
+  onReturn,
+  children,
+}) {
+  const { td } = useI18n();
+  const matchCount = td(
+    team.played === 1 ? "match.matchesPlayed_one" : "match.matchesPlayed_other",
+    { count: team.played },
+  );
+  const label = clubLabel(team.name);
+  const games = { team, all, competition, season };
+  const finish = forecast?.places && (
+    <Finish key={team.id} forecast={forecast} replays={replays} zones={zones} />
+  );
+  return (
+    <div
+      className={
+        projected
+          ? "ls-view ls-projected season-projection-view"
+          : forecast
+            ? "ls-view"
+            : "ls-view ls-no-model"
+      }
+    >
       <div className="ls-compact" aria-live="polite">
         <Link prefetch={false} className="ls-club" href={linkClub(team)}>
           <Crest club={team} />
@@ -470,142 +708,21 @@ export default function LeagueStandings({
               <small>{td("comp.proj.projectedPts")}</small>
             </div>
             <div>
-              {pct(sum(forecast.places.slice(0, 4)))}
+              {forecast.places ? pct(sum(forecast.places.slice(0, 4))) : "–"}
               <small>{td("match.preview.top4")}</small>
             </div>
           </>
         )}
       </div>
       <div className="ls-grid">
-        <section className="ls-main">
-          <Heading
-            title={venue === "all" ? td("league.table") : venueLabel(venue)}
-          >
-            <span className="ls-count">
-              {t("clubs.clubCount_other", { count: table.length })}
-            </span>
-            <div className="ls-controls">
-              <div
-                className="segmented-control ls-filter"
-                role="group"
-                aria-label={t("filters.venue")}
-              >
-                {splits.map((key) => (
-                  <button
-                    type="button"
-                    data-split={key}
-                    aria-pressed={venue === key}
-                    disabled={!complete && key !== "all"}
-                    key={key}
-                    onClick={() => choose(key, order)}
-                  >
-                    {venueLabel(key)}
-                  </button>
-                ))}
-              </div>
-              <SelectPill
-                className="ls-sort"
-                label={td("league.sort")}
-                value={order}
-                options={Object.entries(sorts).map(([value, label]) => ({
-                  value,
-                  label,
-                }))}
-                onChange={(sort) => choose(venue, sort)}
-              />
-            </div>
-          </Heading>
-          <table
-            className="league-table"
-            data-split={venue}
-            aria-label={t("competitions.standingsRegionAria")}
-          >
-            <thead>
-              <tr>
-                <th>{t("home.club")}</th>
-                <th>{t("competitions.colPlayed")}</th>
-                <th>{t("common.form")}</th>
-                <th>
-                  {[
-                    t("competitions.colWon"),
-                    t("competitions.colDrawn"),
-                    t("competitions.colLost"),
-                  ].join("–")}
-                </th>
-                <th>
-                  {t("competitions.colGF")}–{t("competitions.colGA")}
-                </th>
-                <th>{t("competitions.colGD")}</th>
-                <th>{t("competitions.colPts")}</th>
-                <th title={td("chart.points.expectedPoints")}>xPts</th>
-                <th title="Pts − xPts">Δ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ordered.map((r, i) => (
-                <tr
-                  key={r.id || r.name}
-                  data-id={r.id}
-                  data-gap={r.gap}
-                  data-xpts={r.xpts}
-                  data-selected={team === r}
-                  onClick={() => choose(venue, order, r)}
-                  title={
-                    venue === "all" && order === "points"
-                      ? zones?.[i]
-                      : undefined
-                  }
-                >
-                  <td>
-                    <button
-                      className="ls-club"
-                      type="button"
-                      aria-pressed={team === r}
-                    >
-                      <span>
-                        {String(
-                          order === "points" ? r.position : i + 1,
-                        ).padStart(2, "0")}
-                      </span>
-                      <Crest club={r} />
-                      <span>{clubLabel(r.name)}</span>
-                    </button>
-                  </td>
-                  <td>{r.played}</td>
-                  <td>
-                    <Form log={r.log} />
-                  </td>
-                  <td>
-                    {r.wins}–{r.draws}–{r.losses}
-                  </td>
-                  <td>
-                    {r.goalsFor}–{r.goalsAgainst}
-                  </td>
-                  <td>{signed(r.difference)}</td>
-                  <td>
-                    <strong>{r.points}</strong>
-                  </td>
-                  <td>{fmt(r.xpts)}</td>
-                  <td
-                    className={
-                      r.gap >= 0.05
-                        ? "ls-plus"
-                        : r.gap <= -0.05
-                          ? "ls-minus"
-                          : ""
-                    }
-                  >
-                    {signed(r.gap, 1)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {(derived || venue !== "all") && (
-            <small>{t("competitions.derivedDisclaimer")}</small>
-          )}
-        </section>
-        <aside className="ls-detail" data-id={team.id} aria-label={label}>
+        {children}
+        <aside
+          className="ls-detail"
+          data-id={team.id}
+          aria-label={label}
+          ref={detailRef}
+          tabIndex={onReturn ? -1 : undefined}
+        >
           <div className="ls-banner">
             <Crest club={team} mark />
             <Link className="ls-club" href={linkClub(team)} prefetch={false}>
@@ -613,11 +730,24 @@ export default function LeagueStandings({
               <div>
                 <strong>{label}</strong>
                 <small>
-                  #{general.position} · {matchCount}
+                  {position != null && "#" + position + " · "}
+                  {matchCount}
                 </small>
               </div>
             </Link>
-            <Form log={team.log} />
+            {(!projected || team.log.length === team.played) && (
+              <Form log={team.log} />
+            )}
+            {onReturn && (
+              <button
+                className="button button-secondary matchday-arrow ls-return"
+                type="button"
+                aria-label={td("comp.proj.leagueAria")}
+                onClick={onReturn}
+              >
+                <Icon name="chevron" />
+              </button>
+            )}
           </div>
           <Metrics
             values={[
@@ -627,22 +757,35 @@ export default function LeagueStandings({
                 ? [
                     [
                       td("comp.proj.projectedPts"),
-                      fmt(forecast.projectedPoints),
+                      <React.Fragment key="points">
+                        {fmt(forecast.projectedPoints)}
+                        {forecast.modelPoints != null && (
+                          <Hint
+                            label={td("comp.proj.projectedPts")}
+                            text={td("league.modelPoints", {
+                              model: forecast.modelPoints,
+                              official: team.points,
+                              played: forecast.modelPlayed,
+                            })}
+                          />
+                        )}
+                      </React.Fragment>,
                     ],
                   ]
                 : []),
             ]}
           />
+          {projected && finish}
           <History team={team} />
-          {forecast && (
-            <Finish forecast={forecast} replays={projection.model?.replays} />
-          )}
+          {!projected && finish}
         </aside>
       </div>
-      <div className="ls-bottom">
-        <Games {...games} />
-        <Games {...games} next />
-      </div>
+      {(team.log.length > 0 || team.upcoming.length > 0) && (
+        <div className="ls-bottom">
+          <Games {...games} />
+          <Games {...games} next />
+        </div>
+      )}
     </div>
   );
 }
