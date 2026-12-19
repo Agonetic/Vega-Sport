@@ -341,7 +341,8 @@ export default function CompetitionsPage() {
       return;
     const url = new URL(window.location.href);
     url.searchParams.set("focus", "all");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    // Expanding the catalogue keeps the same competition and selected club.
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [id, f.focus]);
   function chooseCompetition(next) {
     writePreferredCompetition(next);

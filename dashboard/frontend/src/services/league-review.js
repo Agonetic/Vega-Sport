@@ -65,3 +65,60 @@ export function leagueReview(matches, official = [], split = "all") {
     };
   });
 }
+
+// Keep the latest published standings and the model's starting totals
+// separate. Only attach form and xPts for a complete observed schedule.
+export function forecastTable(teams, matches, official) {
+  const review = leagueReview(matches, official);
+  const byId = new Map(review.map((r) => [r.id, r]));
+  const sum = (values) => values.reduce((a, b) => a + b, 0);
+  return teams.map((team) => {
+    const row = byId.get(team.id);
+    const same = row?.played === team.played && row?.points === team.points;
+    const current =
+      same ||
+      (official?.length &&
+        row?.played >= team.played &&
+        Number.isFinite(row.points))
+        ? row
+        : null;
+    // A results feed can still be on exactly the previous, simulated
+    // matchday. Show that dated series, but don't publish it as current xPts.
+    const complete = current && current.log.length === current.played;
+    const atForecast =
+      current &&
+      current.log.length === team.played &&
+      current.log.reduce((total, m) => total + m.points, 0) === team.points;
+
+    const p = team.places;
+    // Each published share is rounded independently to four decimals.
+    const valid =
+      Array.isArray(p) &&
+      p.length === teams.length &&
+      p.every((v) => Number.isFinite(v) && v >= 0 && v <= 1) &&
+      Math.abs(sum(p) - 1) <= teams.length * 0.00005 + 1e-10;
+    return {
+      ...team,
+      played: current?.played ?? team.played,
+      points: current?.points ?? team.points,
+      modelPoints: current && !same ? team.points : null,
+      modelPlayed: team.played,
+      position: current?.position ?? null,
+      log: complete || atForecast ? current.log : [],
+      xpts: complete ? current.xpts : null,
+      upcoming: row?.upcoming ?? [],
+      places: valid ? p : null,
+      title: valid ? p[0] : null,
+      top4: valid ? sum(p.slice(0, 4)) : null,
+      bottom2: valid ? sum(p.slice(-2)) : null,
+      bottom3: valid && p.length > 7 ? sum(p.slice(-3)) : null,
+      difficulty: team.next?.matches > 0 ? team.next.difficultyLevel : null,
+    };
+  });
+}
+
+// Preserve the published tie-break order. Unknown probabilities sort below zero.
+export function sortForecast(rows, key) {
+  const score = (row) => (Number.isFinite(row[key]) ? row[key] : -Infinity);
+  return rows.slice().sort((a, b) => score(b) - score(a));
+}
