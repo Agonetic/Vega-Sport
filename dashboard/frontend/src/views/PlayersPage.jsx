@@ -88,7 +88,7 @@ function DeferredProfile(props) {
 }
 
 export default function PlayersPage({ Profile = DeferredProfile }) {
-  const { t, td } = useI18n();
+  const { t } = useI18n();
   const params = useStaticQuery(useSearchParams());
   const profileView = params.get("playerView") || "overview";
   const directoryView = playerDirectoryView(params.get("playersView"));
@@ -532,7 +532,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         <FootballContext.Provider value={displayContext}>
       <Layout
         path="/joueurs/"
-        title={id ? t("nav.players") : td("directory.title")}
+        title={id ? t("nav.players") : t("directory.title")}
         filters={!id}
         hideHeading={Boolean(id)}
         filterKind="players"

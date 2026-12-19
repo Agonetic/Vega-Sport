@@ -1,5 +1,4 @@
 "use client";
-import "../i18n/details-client.js";
 import React, { lazy, Suspense, useState, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -62,12 +61,12 @@ const missing = "—";
 const fmt = (n, d = 0) => (Number.isFinite(n) ? number(n, d) : missing);
 const signed = (n) =>
   Number.isFinite(n) ? (n > 0 ? "+" : "") + number(n, 2) : missing;
-const metric = (key, t, td) =>
+const metric = (key, t) =>
   ({
-    name: td("directory.player"),
+    name: t("directory.player"),
     minutes: t("players.colAvgMin"),
     score: t("players.colVegaScore"),
-    grade: td("directory.grade"),
+    grade: t("directory.grade"),
     matches: t("ranking.matches"),
     finishingDelta: t("players.colFinishingDelta"),
   })[key] || localizeMetricLabel(key, t, SCOUT_METRICS[key]?.label || key);
@@ -108,7 +107,7 @@ function Names({ row, teams, small }) {
   );
 }
 function Gap({ pair, max }) {
-  const { td } = useI18n();
+  const { t } = useI18n();
   if (!pair) return missing;
   const x = (v) => 5 + (108 * v) / max,
     a = x(pair.xg),
@@ -120,7 +119,7 @@ function Gap({ pair, max }) {
       preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label={
-        td("directory.goals") +
+        t("metrics.goals") +
         " " +
         fmt(pair.goals, 2) +
         " · xG " +
@@ -147,7 +146,7 @@ function DirectoryTable({
   teams,
   selected,
 }) {
-  const { t, td } = useI18n(),
+  const { t } = useI18n(),
     f = useFootball(),
     fantasy = useFantasySquads();
   const pairs = rows.map((r) => pairedFinishing(r.profile, mode));
@@ -162,16 +161,16 @@ function DirectoryTable({
     ...columns.flatMap((k) => (k === "finishingDelta" ? ["chart", k] : [k])),
   ];
   const short = {
-    goals: td("directory.goals"),
-    assists: td("directory.assists"),
+    goals: t("metrics.goals"),
+    assists: t("directory.assists"),
     xg: "xG",
     xa: "xA",
     score: "Vega",
     finishingDelta: "Δ",
     time: "Min",
     club: t("home.club"),
-    role: td("directory.role"),
-    chart: td("directory.finishing"),
+    role: t("directory.role"),
+    chart: t("directory.finishing"),
   };
   const phone = leaders
     ? ["goals", "xg", "finishingDelta"]
@@ -189,7 +188,7 @@ function DirectoryTable({
       <table
         className={leaders ? "pd-table pd-leaders" : "pd-table pd-roster"}
         aria-label={
-          leaders ? td("directory.finishing") : t("players.performancesTab")
+          leaders ? t("directory.finishing") : t("players.performancesTab")
         }
       >
         <thead>
@@ -199,10 +198,10 @@ function DirectoryTable({
                 active = sort?.key === k;
               const label =
                 k === "time"
-                  ? td("directory.minutes")
+                  ? t("directory.minutes")
                   : fixed.includes(k) || k === "chart"
                     ? short[k]
-                    : metric(k, t, td);
+                    : metric(k, t);
               return (
                 <th
                   scope="col"
@@ -358,7 +357,7 @@ function DirectoryTable({
   );
 }
 function Rates({ mode, onMode }) {
-  const { t, td } = useI18n();
+  const { t } = useI18n();
   return (
     <Segments
       label={t("players.basisAria")}
@@ -367,13 +366,13 @@ function Rates({ mode, onMode }) {
       items={[
         ["total", t("players.basisTotal")],
         ["perMatch", t("players.basisPerMatch")],
-        ["per90", td("player.mode.per90")],
+        ["per90", t("directory.per90")],
       ]}
     />
   );
 }
 function Report({ row, sort, mode, profiles, detail, back }) {
-  const { t, td } = useI18n(),
+  const { t } = useI18n(),
     f = useFootball(),
     r = useResearch(),
     p = row.profile;
@@ -414,13 +413,13 @@ function Report({ row, sort, mode, profiles, detail, back }) {
     selected = r.isComparing(entry);
   const src = f.href("/joueurs/", { id: p.id, q: "" });
   const value = sort.key === "name" ? "" : stat(sort.key, row[sort.key], mode);
-  const peerLabel = td(`player.peers.${group || "default"}`);
+  const peerLabel = t(`directory.peers.${group || "default"}`);
   return (
     <aside tabIndex={-1} ref={detail} className="pd-report" data-id={p.id}>
-      <Group title={td("directory.report")}>
+      <Group title={t("directory.report")}>
         {value && (
           <span>
-            {metric(sort.key, t, td)} · {value}
+            {metric(sort.key, t)} · {value}
           </span>
         )}
         <button
@@ -472,7 +471,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
           <b>{fmt(p.minutes)}</b>
         </span>
         <span>
-          {td("directory.starts")}
+          {t("directory.starts")}
           <b>
             {p.knownStarts
               ? fmt(p.starts) + " / " + fmt(p.knownStarts)
@@ -480,13 +479,13 @@ function Report({ row, sort, mode, profiles, detail, back }) {
           </b>
         </span>
         <span>
-          {td("directory.grade")}
+          {t("directory.grade")}
           <b>{fmt(p.grade, 1)}</b>
         </span>
       </div>
-      <Group title={td("directory.percentiles")}>
+      <Group title={t("directory.percentiles")}>
         <span title={peerLabel}>
-          {td("player.mode.per90")} · {info?.count ?? missing}
+          {t("directory.per90")} · {info?.count ?? missing}
         </span>
       </Group>
       {f.compactMode && cohort.loading ? (
@@ -506,12 +505,12 @@ function Report({ row, sort, mode, profiles, detail, back }) {
               " " +
               peerLabel +
               " · " +
-              metric(m.key, t, td) +
+              metric(m.key, t) +
               " " +
               stat(m.key, m.value, "per90")
             }
           >
-            <span>{metric(m.key, t, td)}</span>
+            <span>{metric(m.key, t)}</span>
             <i>
               {m.percentile != null && (
                 <i
@@ -525,7 +524,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
         ))
       ) : (
         <p className="pd-empty">
-          {td("directory.sample")} · {REPORT_MINUTES}+ min
+          {t("directory.sample")} · {REPORT_MINUTES}+ min
         </p>
       )}
       <div className="pd-foot">
@@ -539,7 +538,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
           aria-pressed={selected}
           onClick={() => r.toggleComparison(entry)}
         >
-          {selected ? td("directory.remove") : t("research.compare")}{" "}
+          {selected ? t("directory.remove") : t("research.compare")}{" "}
           <Icon name="arrow" />
         </button>
       </div>
@@ -548,7 +547,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
 }
 
 function Comparison({ mode, onMode, rows }) {
-  const { t, td } = useI18n(),
+  const { t } = useI18n(),
     f = useFootball(),
     r = useResearch();
   const entries = r.data.comparison;
@@ -578,7 +577,7 @@ function Comparison({ mode, onMode, rows }) {
   if (!entries.length) return null;
   return (
     <section className="pd-comparison">
-      <Group title={td("directory.compare")}>
+      <Group title={t("directory.compare")}>
         <Rates mode={mode} onMode={onMode} />
       </Group>
       <div className="pd-chips">
@@ -617,7 +616,7 @@ function Comparison({ mode, onMode, rows }) {
           <tbody>
             {compareStats.map((k) => (
               <tr key={k}>
-                <th scope="row">{metric(k, t, td)}</th>
+                <th scope="row">{metric(k, t)}</th>
                 {samples.map((sample, i) => (
                   <td key={comparisonKey(entries[i])}>
                     {!sample && extra.loading
@@ -648,7 +647,7 @@ function Comparison({ mode, onMode, rows }) {
 
 function Scorers() {
   const f = useFootball(),
-    { td, t } = useI18n();
+    { t } = useI18n();
   const params = playerReadParams(
     {
       manifest: f.manifest,
@@ -679,7 +678,7 @@ function Scorers() {
     return null;
   return (
     <section className="pd-scorers">
-      <Group title={td("directory.finishing")}>
+      <Group title={t("directory.finishing")}>
         <span>
           {t("nav.allCompetitions")} · {t("players.ranking.goals")}
         </span>
@@ -756,7 +755,7 @@ export default function PlayerDirectory({
 }) {
   const f = useFootball(),
     r = useResearch(),
-    { t, td } = useI18n(),
+    { t } = useI18n(),
     params = useSearchParams(),
     fantasy = useFantasySquads();
   const [more, setMore] = useState(false);
@@ -849,11 +848,11 @@ export default function PlayerDirectory({
         {(!f.compactMode || f.manifest?.capabilities?.playerCohortFilters) && (
           <SelectPill
             controlId="pd-minimum"
-            label={td("directory.minutes")}
+            label={t("directory.minutes")}
             value={minimum}
             options={[0, 270, 450, 900].map((n) => ({
               value: n,
-              label: n ? n + "+ min" : td("directory.all"),
+              label: n ? n + "+ min" : t("directory.all"),
             }))}
             onChange={(v) => setParam("minTotalMinutes", Number(v))}
           />
@@ -910,7 +909,7 @@ export default function PlayerDirectory({
           />
           {labs && (
             <a className="pd-discover" href="/labs/#/discover">
-              {td("directory.discover")} <Icon name="arrow" />
+              {t("directory.discover")} <Icon name="arrow" />
             </a>
           )}
         </div>
@@ -933,7 +932,7 @@ export default function PlayerDirectory({
           {["goals", "xg"].map((k) => (
             <span key={k}>
               <b>{stat(k, selected[k], mode)}</b>
-              <small>{k === "goals" ? td("directory.goals") : "xG"}</small>
+              <small>{k === "goals" ? t("metrics.goals") : "xG"}</small>
             </span>
           ))}
         </button>
@@ -962,12 +961,12 @@ export default function PlayerDirectory({
                 />
                 <SelectPill
                   controlId="pd-sort"
-                  label={td("league.sort")}
+                  label={t("directory.sort")}
                   value={sort.key}
                   options={options.map((value) => ({
                     value,
                     label:
-                      metric(value, t, td) +
+                      metric(value, t) +
                       (sort.key === value && sort.direction === "asc"
                         ? " ↑"
                         : " ↓"),

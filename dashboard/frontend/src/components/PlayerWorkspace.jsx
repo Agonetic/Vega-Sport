@@ -14,7 +14,7 @@ export default function PlayerWorkspace({
   resource,
   ...props
 }) {
-  const { t, td } = useI18n();
+  const { t } = useI18n();
   const params = useSearchParams(),
     hasSaved = useHasSaved("players");
   const items = [
@@ -41,7 +41,7 @@ export default function PlayerWorkspace({
           panelId="player-workspace-panel"
         />
         <label className="home-settings-search players-search">
-          <QueryField bare label={t("players.filterAria")} placeholder={td("directory.search")} />
+          <QueryField bare label={t("players.filterAria")} placeholder={t("directory.search")} />
         </label>
       </div>
       <div
