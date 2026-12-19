@@ -3,17 +3,18 @@ import { Skeleton } from "./UI.jsx";
 import React, { lazy, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import PlayerDirectory from "./PlayerDirectory.jsx";
+import { directoryStyles } from "./directory-board-styles.js";
 import { QueryField } from "./Layout.jsx";
 import { ResearchLists, ResearchTabs, useHasSaved } from "./ResearchUI.jsx";
 import { playerDirectoryView } from "../services/player-leaderboard.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
 export default function PlayerWorkspace({
-  profiles: _profiles,
+  profiles,
   resource,
   ...props
 }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const params = useSearchParams(),
     hasSaved = useHasSaved("players");
   const items = [
@@ -30,7 +31,7 @@ export default function PlayerWorkspace({
   };
   return (
     <>
-      {/* § 87: the views in a track, the search in a pill on their line. */}
+      <style href="vega-directory-board" precedence="directory">{directoryStyles}</style>
       <div className="players-tabs-row" data-secondary-nav="row">
         <ResearchTabs
           label={t("players.viewsAria")}
@@ -40,7 +41,7 @@ export default function PlayerWorkspace({
           panelId="player-workspace-panel"
         />
         <label className="home-settings-search players-search">
-          <QueryField bare label={t("players.filterAria")} placeholder={t("players.filterPlaceholder")} />
+          <QueryField bare label={t("players.filterAria")} placeholder={td("directory.search")} />
         </label>
       </div>
       <div
@@ -73,7 +74,7 @@ export default function PlayerWorkspace({
                 <button onClick={resource.retry}>{t("errors.retry")}</button>
               </p>
             )}
-            {view === "table" && <PlayerDirectory {...props} />}
+            {view === "table" && <PlayerDirectory profiles={profiles} {...props} />}
             {view === "replace" && (
               <Suspense
                 fallback={
