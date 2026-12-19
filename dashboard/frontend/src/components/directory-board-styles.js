@@ -126,8 +126,10 @@ export const directoryStyles = `
  .pd-root .pd-table thead th{font-size:10px}
  .pd-root .pd-table [data-field=name]{max-width:36vw}
  .pd-root .pd-table [data-field=name] .pd-person{gap:4px}
- .pd-root .pd-tools>.select-pill{flex:1}
- .pd-root .pd-tools>.segmented-control{justify-content:space-between;width:calc(100% - 45px);flex-basis:calc(100% - 45px)}
+ .pd-root .pd-tools>.select-pill{flex:1 1 45%;max-width:none}
+ .pd-root .pd-tools>.select-pill :is(.home-settings,.home-settings-segment){width:100%}
+ .pd-root .pd-tools>.select-pill .home-settings-segment{padding-inline:9px}
+ .pd-root .pd-tools>.segmented-control{justify-content:space-between;min-width:0;flex:1 1 calc(100% - 48px)}
  .pd-root .segmented-control button{padding-inline:6px;flex:1}
  .pd-root .pd-heading .select-pill .home-settings-segment{padding-inline:7px}
 }

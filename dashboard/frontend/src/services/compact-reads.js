@@ -114,10 +114,9 @@ export function playerReadParams(
     !cohort &&
     !isExplicitPublication(generation) &&
     f.manifest?.capabilities?.versionedReads?.players === true;
-  const supportsCohortFilters =
-    cohort && f.manifest?.capabilities?.playerCohortFilters === true;
+  const supportsCohortFilters = f.manifest?.capabilities?.playerCohortFilters === true;
   const cleanTeams =
-    supportsCohortFilters && Array.isArray(teams) && teams.length > 0 && teams.length <= 60
+    cohort && supportsCohortFilters && Array.isArray(teams) && teams.length > 0 && teams.length <= 60
       ? [...new Set(teams)].sort().join(",")
       : undefined;
   const cleanMinTotalMinutes =

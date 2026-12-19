@@ -177,13 +177,12 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     !id &&
     (directoryView === "table" ||
       (directoryView === "replace" && !params.get("replace")));
-  const cut = Number(params.get("minTotalMinutes"));
-  const minimum = directoryView === "table" && [270, 450, 900].includes(cut) &&
-    (!f.compactMode || f.manifest?.capabilities?.playerCohortFilters) ? cut : 0;
-  const pageFilters = {
-    ...playerReadParams(f, { sort, ranking, limit: PAGE_SIZE }),
-    ...(minimum ? { minTotalMinutes: minimum } : {}),
-  };
+  const minimum = directoryView === "table" &&
+    (!f.compactMode || f.manifest?.capabilities?.playerCohortFilters)
+    ? f.filters.minTotalMinutes : 0;
+  const pageFilters = playerReadParams(f, {
+    sort, ranking, limit: PAGE_SIZE, minTotalMinutes: minimum,
+  });
   const queryKey = compactQuery({
       ...pageFilters,
       page: undefined,
@@ -571,7 +570,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         )}
         {!id && (
           <PlayerWorkspace
-            profiles={profiles}
+            summaryRows={summaryRows}
             minimum={minimum}
             rows={visibleDirectory}
             players={averages}

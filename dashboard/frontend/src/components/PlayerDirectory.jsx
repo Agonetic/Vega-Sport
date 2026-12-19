@@ -24,6 +24,7 @@ import {
   REPORT_MINUTES,
 } from "../services/directory-report.js";
 import { number } from "../services/format.js";
+import { aggregateSeasonPlayers } from "../services/season-player.js";
 import { Empty, Media, Pager, Segments, Skeleton } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
@@ -35,7 +36,10 @@ import {
   playerReadParams,
   cohortGroupParams,
 } from "../services/compact-reads.js";
-import { PLAYER_RANKINGS } from "../services/player-leaderboard.js";
+import {
+  MINUTE_THRESHOLDS,
+  PLAYER_RANKINGS,
+} from "../services/player-leaderboard.js";
 import {
   BookmarkButton,
   MetricInfo,
@@ -169,6 +173,7 @@ function DirectoryTable({
     finishingDelta: "Δ",
     time: "Min",
     club: t("home.club"),
+    matches: t("ranking.matches"),
     role: t("directory.role"),
     chart: t("directory.finishing"),
   };
@@ -371,7 +376,7 @@ function Rates({ mode, onMode }) {
     />
   );
 }
-function Report({ row, sort, mode, profiles, detail, back }) {
+function Report({ row, sort, mode, summaryRows, detail, back }) {
   const { t } = useI18n(),
     f = useFootball(),
     r = useResearch(),
@@ -380,7 +385,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
     group = p.role?.group;
   const league =
     f.allCompetitions?.find((c) => c.id === id)?.name ||
-    p.leagues[p.leagueIds.indexOf(id)] ||
+    p.leagues?.[p.leagueIds?.indexOf(id)] ||
     row.league;
   const query = {
     ...playerReadParams(f, {
@@ -398,17 +403,17 @@ function Report({ row, sort, mode, profiles, detail, back }) {
     refreshManifest: f.refreshManifest,
     clock: compactGeneration(f.manifest),
   });
-  const info = useMemo(
+  const peers = useMemo(
     () =>
-      positionReport(
-        f.compactMode
-          ? cohort.value?.data.players.map((x) => x.profile) || []
-          : profiles,
-        p.id,
-      ),
-    [cohort.value, profiles, p.id, f.compactMode],
+      f.compactMode
+        ? cohort.value?.data.players.map((x) => x.profile) || []
+        : aggregateSeasonPlayers(
+            summaryRows.filter((item) => item.leagueId === id),
+          ),
+    [cohort.value, summaryRows, id, f.compactMode],
   );
-  const mark = f.data.teams.find((c) => c.id === p.teamIds[0]);
+  const info = useMemo(() => positionReport(peers, p.id), [peers, p.id]);
+  const mark = f.data.teams.find((c) => c.id === p.teamIds?.[0]);
   const entry = playerSelection(p, f),
     selected = r.isComparing(entry);
   const src = f.href("/joueurs/", { id: p.id, q: "" });
@@ -423,6 +428,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
           </span>
         )}
         <button
+          type="button"
           className="pd-return"
           aria-label={t("players.performancesTab")}
           onClick={back}
@@ -493,7 +499,9 @@ function Report({ row, sort, mode, profiles, detail, back }) {
       ) : cohort.error ? (
         <p role="alert">
           {t("players.comparisonsUnavailable")}{" "}
-          <button onClick={cohort.retry}>{t("errors.retry")}</button>
+          <button type="button" onClick={cohort.retry}>
+            {t("errors.retry")}
+          </button>
         </p>
       ) : info?.metrics.some((m) => m.percentile != null) ? (
         info.metrics.map((m) => (
@@ -529,7 +537,7 @@ function Report({ row, sort, mode, profiles, detail, back }) {
       )}
       <div className="pd-foot">
         <span>
-          {f.compactMode ? league : row.league} · {REPORT_MINUTES}+ min
+          {league} · {REPORT_MINUTES}+ min
         </span>
         <button
           type="button"
@@ -565,7 +573,7 @@ function Comparison({ mode, onMode, rows }) {
       need.map(comparisonKey).join("|"),
     async ({ signal }) => {
       const { comparisonSamples } = await import("./PlayerComparison.jsx");
-      return comparisonSamples(f, need, { signal });
+      return comparisonSamples(f, need, { signal, includePeers: false });
     },
     need.length > 0,
   );
@@ -597,7 +605,9 @@ function Comparison({ mode, onMode, rows }) {
       {extra.error && need.length > 0 && (
         <p role="alert">
           {t("players.comparisonsUnavailable")}{" "}
-          <button onClick={extra.retry}>{t("errors.retry")}</button>
+          <button type="button" onClick={extra.retry}>
+            {t("errors.retry")}
+          </button>
         </p>
       )}
       <div className="pd-scroll">
@@ -631,12 +641,17 @@ function Comparison({ mode, onMode, rows }) {
       </div>
       <div className="pd-foot">
         <button
+          type="button"
           onClick={() => r.update((prev) => ({ ...prev, comparison: [] }))}
         >
           {t("research.clear")}
         </button>
         {entries.length >= 2 && (
-          <button className="pd-open" onClick={() => r.setComparing(true)}>
+          <button
+            type="button"
+            className="pd-open"
+            onClick={() => r.setComparing(true)}
+          >
             {t("research.compare")} <Icon name="arrow" />
           </button>
         )}
@@ -685,7 +700,10 @@ function Scorers() {
       </Group>
       {read.error ? (
         <p role="alert">
-          {read.error} <button onClick={read.retry}>{t("errors.retry")}</button>
+          {read.error}{" "}
+          <button type="button" onClick={read.retry}>
+            {t("errors.retry")}
+          </button>
         </p>
       ) : read.loading ? (
         <Skeleton lines={5} />
@@ -740,7 +758,7 @@ function LinkedComparison({ duel }) {
 }
 export default function PlayerDirectory({
   rows,
-  profiles,
+  summaryRows,
   sort,
   onSort,
   mode,
@@ -758,12 +776,13 @@ export default function PlayerDirectory({
     { t } = useI18n(),
     params = useSearchParams(),
     fantasy = useFantasySquads();
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(null);
   const [chosen, setChosen] = useState(""),
     [page, setPage] = useState({ rows: null, value: 1 });
   const detail = useRef(null),
     active = useRef(null),
-    form = formFilter(params);
+    form = formFilter(params),
+    expanded = more ?? (form !== "all" || fantasyOnly);
   const pages =
     pagination?.pages ?? Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current =
@@ -850,11 +869,17 @@ export default function PlayerDirectory({
             controlId="pd-minimum"
             label={t("directory.minutes")}
             value={minimum}
-            options={[0, 270, 450, 900].map((n) => ({
+            display={minimum ? undefined : t("directory.minutes")}
+            options={MINUTE_THRESHOLDS.map((n) => ({
               value: n,
               label: n ? n + "+ min" : t("directory.all"),
             }))}
-            onChange={(v) => setParam("minTotalMinutes", Number(v))}
+            onChange={(v) =>
+              f.setFilters((current) => ({
+                ...current,
+                minTotalMinutes: Number(v),
+              }))
+            }
           />
         )}
         <Rates mode={mode} onMode={onMode} />
@@ -862,16 +887,16 @@ export default function PlayerDirectory({
           type="button"
           className="pd-more"
           aria-label={t("players.columns") + " · " + t("common.form")}
-          aria-expanded={more}
+          aria-expanded={expanded}
           aria-controls="pd-secondary"
-          onClick={() => setMore(!more)}
+          onClick={() => setMore(!expanded)}
         >
           <Icon name="filters" />
         </button>
         <div
           className="pd-secondary"
           id="pd-secondary"
-          data-expanded={more || form !== "all" || fantasyOnly}
+          data-expanded={expanded}
         >
           <SelectPill
             controlId="pd-form"
@@ -916,6 +941,7 @@ export default function PlayerDirectory({
       </div>
       {selected && form === "all" && (
         <button
+          type="button"
           className="pd-compact"
           onClick={() => showReport(selected.playerId)}
         >
@@ -1015,7 +1041,7 @@ export default function PlayerDirectory({
             {selected && (
               <Report
                 row={selected}
-                profiles={profiles}
+                summaryRows={summaryRows}
                 detail={detail}
                 back={showPlayer}
                 sort={sort}

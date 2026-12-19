@@ -218,6 +218,10 @@ export function cleanResearch(value) {
         "season",
         "focus",
         "league",
+        "leagues",
+        "ranking",
+        "forme",
+        "minTotalMinutes",
         "minutes",
         "basis",
         "pos",
@@ -232,7 +236,8 @@ export function cleanResearch(value) {
         "playersView",
       ]);
       for (const [key, raw] of new URLSearchParams(text(view.query, 4000)))
-        if (allowed.has(key)) query.set(key, raw.slice(0, 400));
+        if (allowed.has(key))
+          query.set(key, key === "leagues" ? playerLeagueIds(raw).join(",") : raw.slice(0, 400));
       return [
         {
           id: text(view.id, 80),

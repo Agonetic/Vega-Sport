@@ -150,6 +150,7 @@ export function Filters({
       (f.preferences.favoriteLeagueIds.length > 0 || f.focus === "europe")) ||
     (players &&
       (f.filters.minutes !== 1 ||
+        f.filters.minTotalMinutes > 0 ||
         advancedCount > 0 ||
         activeRanking ||
         f.filters.leagues?.length)) ||
@@ -418,6 +419,16 @@ export function Filters({
                 onClick={() => f.setFilters((v) => ({ ...v, minutes: 1 }))}
               >
                 {minutes.find(([v]) => v === f.filters.minutes)?.[1]}
+                <Icon name="close" />
+              </button>
+            )}
+            {players && f.filters.minTotalMinutes > 0 && (
+              <button
+                className="filter-chip"
+                aria-label={t("filters.removeFilterAria", { label: f.filters.minTotalMinutes + "+ min" })}
+                onClick={() => f.setFilters((v) => ({ ...v, minTotalMinutes: 0 }))}
+              >
+                {f.filters.minTotalMinutes}+ min
                 <Icon name="close" />
               </button>
             )}

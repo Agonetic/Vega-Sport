@@ -10,7 +10,6 @@ import { playerDirectoryView } from "../services/player-leaderboard.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
 export default function PlayerWorkspace({
-  profiles,
   resource,
   ...props
 }) {
@@ -74,7 +73,7 @@ export default function PlayerWorkspace({
                 <button onClick={resource.retry}>{t("errors.retry")}</button>
               </p>
             )}
-            {view === "table" && <PlayerDirectory profiles={profiles} {...props} />}
+            {view === "table" && <PlayerDirectory {...props} />}
             {view === "replace" && (
               <Suspense
                 fallback={
