@@ -67,7 +67,86 @@ try {
       });
       runs.push({ width, name, size, url: p.url(), errors });
     };
+    assert.equal(
+      await $('.pd-leaders th[data-field="matches"]').textContent(),
+      "Matchs",
+    );
+    if (width <= 480) {
+      // No page overflow does not guarantee that the two filter labels are usable.
+      for (const id of ["pd-position", "pd-minimum"]) {
+        const box = await $("#" + id).boundingBox();
+        assert.ok(box?.width > 100, id + " collapsed");
+      }
+      const toggle = $(".pd-more");
+      const rates = await $(".pd-tools .segmented-control").boundingBox();
+      const more = await toggle.boundingBox();
+      assert.ok(Math.abs(rates.y - more.y) < 3, "filter action wrapped");
+      await toggle.click();
+      await $(".pd-secondary").waitFor();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      await toggle.click();
+      await $(".pd-secondary").waitFor({ state: "hidden" });
+    }
     await save("directory");
+    if (width === 1440) {
+      // A saved search must restore the same cohort, including total minutes.
+      const original = new URL(p.url()).searchParams;
+      const resultCount = $(".pd-grid section .pd-foot > span").first();
+      const unfiltered = await resultCount.innerText();
+      await $("#pd-minimum").click();
+      await p.getByRole("button", { name: "900+ min", exact: true }).click();
+      await p.waitForURL(/minTotalMinutes=900/);
+      await p.waitForFunction((initial) => {
+        const count = document.querySelector(
+          ".pd-grid section .pd-foot > span",
+        );
+        return count && count.innerText !== initial;
+      }, unfiltered);
+      const filtered = await resultCount.innerText();
+      const minutes = await $(".pd-roster td[data-field=time]").allInnerTexts();
+      assert.equal(minutes.length, 12);
+      for (const cell of minutes) {
+        assert.ok(Number(cell.replace(/\s/g, "")) >= 900);
+      }
+      const searches = $(".pd-secondary").getByRole("button", {
+        name: "Recherches",
+      });
+      await searches.click();
+      await $(".research-inline-form input").fill("Buteurs 900");
+      await $(".research-inline-form button").click();
+      await $(".research-saved-list .inline-link").first().waitFor();
+      await p.keyboard.press("Escape");
+      await $(".filter-reset-button").click();
+      await p.waitForURL((u) => !u.searchParams.has("minTotalMinutes"));
+      await searches.click();
+      await $(".research-saved-list .inline-link").first().click();
+      await p.waitForURL(/minTotalMinutes=900/);
+      for (const key of ["ranking", "leagues", "basis"]) {
+        assert.equal(
+          new URL(p.url()).searchParams.get(key),
+          original.get(key),
+          key,
+        );
+      }
+      await p.waitForFunction(
+        (expected) =>
+          document.querySelector(".pd-grid section .pd-foot > span")
+            ?.innerText === expected,
+        filtered,
+      );
+      await save("restored");
+      await $("#pd-minimum").click();
+      await p
+        .getByRole("button", { name: "Tous les temps de jeu", exact: true })
+        .click();
+      await p.waitForURL((u) => !u.searchParams.has("minTotalMinutes"));
+      await p.waitForFunction(
+        (expected) =>
+          document.querySelector(".pd-grid section .pd-foot > span")
+            ?.innerText === expected,
+        unfiltered,
+      );
+    }
     await $(".pd-add").click();
     await rows.nth(1).locator("button").click();
     await $('.pd-report[data-id="' + second + '"] .pd-add').click();
@@ -75,8 +154,51 @@ try {
     assert.equal(await $(".pd-chips button").count(), 2);
     assert.equal(await $(".pd-compare-table tbody tr").count(), 8);
     await save("compare");
+    if (width === 1440) {
+      // Changing pages should keep the selected players' own values without
+      // downloading full unfiltered competition cohorts for the inline table.
+      const compared = $(".pd-compare-table tbody");
+      const values = await compared.innerText();
+      const reads = [];
+      const record = (request) => {
+        const { pathname, searchParams } = new URL(request.url());
+        if (
+          pathname.endsWith("/read/players") &&
+          searchParams.get("limit") === "100" &&
+          !searchParams.has("group") &&
+          !searchParams.has("pos")
+        )
+          reads.push(request.url());
+      };
+      p.on("request", record);
+      await $(".pd-foot .pagination button").last().click();
+      await p.waitForFunction((id) => {
+        const next = document.querySelector(".pd-roster tbody tr");
+        return next && next.dataset.playerId !== id;
+      }, first);
+      await p.waitForFunction(
+        (v) =>
+          document.querySelector(".pd-compare-table tbody")?.innerText === v,
+        values,
+      );
+      p.off("request", record);
+      assert.deepEqual(reads, []);
+      await save("off-page");
+      await $(".pd-foot .pagination button").first().click();
+      await p.waitForFunction(
+        (id) =>
+          document.querySelector(".pd-roster tbody tr")?.dataset.playerId ===
+          id,
+        first,
+      );
+      await $(".pd-open").waitFor();
+    }
     await $(".pd-open").click();
-    await $("dialog[open]").first().waitFor();
+    await $("dialog[open] .ps-duet").first().waitFor();
+    assert.doesNotMatch(
+      await $("dialog[open]").first().innerText(),
+      /player\.cmp\.|directory\./,
+    );
     await p.keyboard.press("Escape");
     await $("dialog[open]").first().waitFor({ state: "hidden" });
     await $(".pd-chips button").first().click();
