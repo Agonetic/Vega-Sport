@@ -6,7 +6,7 @@ export const directoryStyles = `
 }
 .pd-root :where(button,a){color:inherit;cursor:pointer}
 .pd-root :where(.pd-person,.pd-return,.pd-foot>button,.pd-table th button,.pd-compact,.pd-chips button){font:inherit;color:inherit;padding:0;border:0;background:none}
-.pd-root :is(.pd-heading,.pd-tools,.pd-secondary,.pd-summary,.pd-foot,.pd-person,.pd-discover,.pd-chips,.pd-banner,.pd-club,.pd-foot>button,.pd-banner a,.pd-banner small,.pd-chips button){display:flex;align-items:center;gap:8px;min-width:0}
+.pd-root :is(.pd-heading,.pd-tools,.pd-secondary,.pd-summary,.pd-foot,.pd-person,.pd-chips,.pd-banner,.pd-club,.pd-foot>button,.pd-banner a,.pd-banner small,.pd-chips button){display:flex;align-items:center;gap:8px;min-width:0}
 :root .directory-page .players-tabs-row>.players-filter-body{min-width:0;grid-column:1/-1;flex:1 0 100%;margin:0}
 .directory-page .players-tabs-row[data-stuck=true]>.players-filter-body{position:absolute;inset:calc(100% + 10px) 0 auto;background:var(--bg);border-radius:22px;box-shadow:0 12px 30px rgb(0 0 0 / .18);max-height:calc(100dvh - var(--secondary-nav-top) - 124px);overflow:auto;overscroll-behavior:contain}
 :root .directory-page .players-bar{justify-self:start;min-width:0;max-width:100%}
@@ -21,15 +21,15 @@ export const directoryStyles = `
 .pd-root #player-ranking-filter::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:var(--pd-blue);margin-right:2px}
 .pd-root .pd-more{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink)}
 .pd-more span{display:flex}
-.pd-more:is(:hover,[aria-expanded=true]),.pd-secondary>.button:hover,.pd-secondary>.pd-discover:hover{background:var(--pill-quiet)}
+.pd-more:is(:hover,[aria-expanded=true]),.pd-secondary>.button:hover{background:var(--pill-quiet)}
 @media(min-width:641px){.pd-root .settings-picker-panel[data-pane=directory]{width:244px}}
 .pd-root .pd-secondary{flex-direction:column;align-items:stretch;gap:4px}
-.pd-secondary>.button,.pd-secondary>.pd-discover,.pd-secondary>.select-pill,.pd-secondary>.select-pill>.home-settings,.pd-secondary #pd-sort{width:100%;justify-content:flex-start}
-.pd-secondary>.button,.pd-secondary>.pd-discover{background:none;border:none;box-shadow:none;padding:0 12px;font-size:var(--pill-text);font-weight:500;min-height:40px;border-radius:12px;text-decoration:none}
-.pd-secondary #pd-sort .home-settings-chevron,.pd-secondary>.pd-discover svg{margin-left:auto}
+.pd-secondary>.button,.pd-secondary>.select-pill,.pd-secondary>.select-pill>.home-settings,.pd-secondary #pd-sort{width:100%;justify-content:flex-start}
+.pd-secondary>.button{background:none;border:none;box-shadow:none;padding:0 12px;font-size:var(--pill-text);font-weight:500;min-height:40px;border-radius:12px;text-decoration:none}
+.pd-secondary #pd-sort .home-settings-chevron{margin-left:auto}
 .pd-root .pd-chips{flex-wrap:wrap}
 .pd-root .pd-chips button{height:40px;padding:0 14px;border:0;box-shadow:inset 0 0 0 1px var(--veil-line);border-radius:100px;background:var(--pill-track);font-weight:500;white-space:nowrap;font-size:13px}
-.pd-discover svg,.pd-chips svg,.pd-foot svg,.pd-return svg{width:15px;height:15px}
+.pd-chips svg,.pd-foot svg,.pd-return svg{width:15px;height:15px}
 .pd-tools .segmented-control,.pd-comparison .segmented-control{height:40px;display:inline-flex;align-items:center;background:var(--pill-track);border-radius:40px;padding:3px}
 .pd-root .segmented-control button{border:0;border-radius:32px;height:34px;background:none;color:var(--muted);padding:0 12px;font-size:13px;white-space:nowrap}
 .pd-root .segmented-control [aria-pressed=true]{color:var(--bg);background:var(--ink-strong)}

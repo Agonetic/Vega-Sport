@@ -12,7 +12,6 @@ import {
   DEFAULT_COLUMNS,
   playerSelection,
   comparisonKey,
-  DEFAULT_SAMPLE,
 } from "../services/research-storage.js";
 import { SCOUT_METRICS, profileValue } from "../services/scouting.js";
 import {
@@ -52,7 +51,6 @@ import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
 import { useResource } from "../services/resources.js";
 
 const PlayerFormTrends = lazy(() => import("./PlayerFormTrends.jsx"));
-const PlayerComparison = lazy(() => import("./PlayerComparison.jsx"));
 const reportKeys = [
   "goals",
   "xg",
@@ -84,12 +82,6 @@ function stat(key, n, mode) {
     fmt(n, SCOUT_METRICS[key]?.decimals ?? (mode === "total" ? 0 : 2)) +
     (SCOUT_METRICS[key]?.unit || "")
   );
-}
-function setParam(key, value) {
-  const u = new URL(location.href);
-  if (value) u.searchParams.set(key, value);
-  else u.searchParams.delete(key);
-  history.replaceState(null, "", u);
 }
 function Group({ title, children }) {
   return (
@@ -643,42 +635,6 @@ function Comparison({ mode, onMode, rows }) {
   );
 }
 
-function LinkedComparison({ duel }) {
-  const f = useFootball(),
-    { t } = useI18n();
-  const entries = useMemo(
-    () =>
-      [
-        ...new Set(
-          duel
-            .split(",")
-            .filter((id) => /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id)),
-        ),
-      ]
-        .slice(0, 4)
-        .map((id) => ({
-          id,
-          season: f.season,
-          scope: {
-            ...DEFAULT_SAMPLE,
-            focus: f.focus,
-            league: f.filters.league,
-            leagues: f.filters.leagues,
-          },
-        })),
-    [duel, f.season, f.focus, f.filters.league, f.filters.leagues],
-  );
-  return entries.length >= 2 ? (
-    <Suspense
-      fallback={<Skeleton label={t("players.loadingComparisons")} lines={2} />}
-    >
-      <PlayerComparison
-        initialEntries={entries}
-        onClose={() => setParam("duel", "")}
-      />
-    </Suspense>
-  ) : null;
-}
 export function setForm(value) {
   const url = new URL(window.location.href);
   if (url.searchParams.get("playersView") === "form")
@@ -807,9 +763,6 @@ export default function PlayerDirectory({
     active.current?.focus({ preventScroll: true });
     active.current?.scrollIntoView({ block: "center" });
   };
-  const labs =
-    process.env.NODE_ENV === "development" &&
-    process.env.NEXT_PUBLIC_VEGA_LABS === "1";
   return (
     <div className="pd-root">
       {form !== "all" ? (
@@ -889,11 +842,6 @@ export default function PlayerDirectory({
                         includeMeta
                         onChange={(columns) => r.setSettings({ columns })}
                       />
-                      {labs && (
-                        <a className="pd-discover" href="/labs/#/discover">
-                          {t("directory.discover")} <Icon name="arrow" />
-                        </a>
-                      )}
                     </div>
                   )}
                 </SettingsPicker>
@@ -966,9 +914,6 @@ export default function PlayerDirectory({
         </>
       )}
       <Comparison mode={mode} onMode={onMode} rows={rows} />
-      {params.get("duel") && (
-        <LinkedComparison key={params.get("duel")} duel={params.get("duel")} />
-      )}
       {fantasyOnly && fantasy.hasFantasyPlayers && (
         <PageFeedback
           entityType="fantasy"

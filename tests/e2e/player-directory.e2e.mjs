@@ -309,7 +309,8 @@ try {
       await $(".pd-open").waitFor();
     }
     await $(".pd-open").click();
-    await $("dialog[open] .ps-duet").first().waitFor();
+    await $("dialog[open] [data-comparison-row]").first().waitFor();
+    assert.equal(await $("dialog[open] [data-comparison-player]").count(), 2);
     assert.doesNotMatch(
       await $("dialog[open]").first().innerText(),
       /player\.cmp\.|directory\./,
