@@ -78,11 +78,20 @@ try {
       }
       assert.equal(await el("[data-comparison-rank]").count(), 12);
       assert.equal(await el("[data-finishing]").count(), 3);
+      assert.equal(await el("[data-duel] [data-technical]").count(), 8);
+      assert.doesNotMatch(
+        await el("[data-duel]").innerText(),
+        /Vega Labs|Rapport/i,
+      );
+      const quality = el("[data-technical=xgPerShot]");
+      const fullQuality = await quality.innerText();
+      assert.equal(await quality.locator("small").count(), 2);
       await shot("main", true);
       const full = await el("[data-comparison-lead=xg]").innerText();
       await click('[data-scope="league"]');
       await el('[data-scope="league"][aria-pressed=true]').waitFor();
       assert.notEqual(await el("[data-comparison-lead=xg]").innerText(), full);
+      assert.notEqual(await quality.innerText(), fullQuality);
       await click('[data-scope="base"]');
       await el('[data-scope="base"][aria-pressed=true]').waitFor();
       assert.equal(await el("[data-comparison-lead=xg]").innerText(), full);
@@ -95,6 +104,21 @@ try {
         await el("[data-comparison-rank=xg]").getAttribute("aria-pressed"),
         "true",
       );
+      const detail = el("[data-comparison-detail=xg]");
+      assert.equal(await quality.innerText(), fullQuality);
+      assert.match(await detail.innerText(), /Médiane au poste/);
+      assert.match(await detail.innerText(), /#\d+/);
+      await shot("detail", true);
+      await click("[data-comparison-rank=xg]");
+      await el("[data-comparison-rank=xg][aria-expanded=true]").waitFor();
+      assert.equal(await detail.count(), 1);
+      assert.equal(
+        await el("[data-comparison-rank=xg]").getAttribute("aria-expanded"),
+        "true",
+      );
+      await click("[data-comparison-rank=xg]");
+      await detail.waitFor({ state: "detached", timeout: 3000 });
+      assert.equal(await detail.count(), 0);
       await click('[data-preset="creation"]');
       await el("[data-comparison-lead=xa]").waitFor();
       await shot("creation", true);
@@ -106,6 +130,11 @@ try {
       assert.equal(
         await el("[data-comparison-rank] b").first().innerText(),
         "—",
+      );
+      await click("[data-comparison-lead=xa]");
+      assert.doesNotMatch(
+        await el("[data-comparison-detail=xa]").innerText(),
+        /#\d+/,
       );
       await click("[data-duel-back]");
       await p.waitForURL(

@@ -42,7 +42,7 @@ import {
   EUROPE_FOCUS_IDS,
 } from "../../../shared/competition-scope.js";
 import { AsyncState, Empty, Media, Modal } from "./UI.jsx";
-import { MetricInfo, MetricPicker, ReportButton } from "./ResearchUI.jsx";
+import { MetricInfo, MetricPicker } from "./ResearchUI.jsx";
 import { COLORS } from "./ResearchCharts.jsx";
 import PlayerDuelBoard, {
   OVERVIEW_RANKS,
@@ -519,7 +519,6 @@ function ComparisonContent({
     return { key, values, medians, best, gap, max, counts };
   });
   const leads = rows.filter((row) => row.best >= 0);
-  const basisLabel = td(`player.cmp.basis.${basis}`);
   const table = (
     <div className={c.tableWrap}>
       <table className={c.table}>
@@ -685,18 +684,6 @@ function ComparisonContent({
         )
       )}
       {!duel && table}
-      <div className={c.footer}>
-        <ReportButton
-          title={td("player.cmp.reportTitle")}
-          context={td("player.cmp.reportCtx", {
-            basis: basisLabel,
-            min: minMinutes,
-            seasons: samples.map((item) => item.season).join(" / "),
-          })}
-        >
-          {table}
-        </ReportButton>
-      </div>
     </>
   );
 }

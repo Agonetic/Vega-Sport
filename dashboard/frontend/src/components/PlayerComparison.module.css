@@ -347,10 +347,6 @@
   border-radius: 1px;
   background: var(--muted);
 }
-.footer {
-  display: flex;
-  justify-content: flex-end;
-}
 
 .body[data-duel-settings] {
   gap: 0;

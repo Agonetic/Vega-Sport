@@ -57,6 +57,7 @@ export const duelStyles = `
 .pc-legend b {display:flex;align-items:center;gap:6px;font-weight:500}
 .pc-legend b::before {background:currentColor}
 .pc-legend span {margin-left:auto;text-align:right}
+@media (max-width: 700px) { .pc-legend span {max-width:55%} }
 .pc-home {color:var(--home)}
 .pc-away {color:var(--away)}
 .pc-rank,
@@ -103,6 +104,20 @@ export const duelStyles = `
 .pc-rail i {background:var(--home);border-radius:inherit}
 .pc-rail:nth-child(4) {justify-content:start}
 .pc-rail:nth-child(4) i {background:var(--away)}
+.pc-disclose {display:inline-block;width:6px;height:6px;border:solid var(--muted);border-width:0 1px 1px 0;transform:translateY(-2px) rotate(-45deg);margin:0 10px 0 2px}
+[aria-expanded=true] .pc-disclose {transform:translateY(-3px) rotate(45deg)}
+.pc-board .pc-pair {display:grid;grid-template-columns:minmax(0,1.55fr) repeat(2,minmax(0,1fr));gap:8px;align-items:center;padding:7px 6px;line-height:1.35;overflow-wrap:anywhere}
+.pc-pair b {text-align:right;font-weight:550}
+.pc-tech .pc-pair {border-bottom:1px solid var(--border)}
+.pc-tech header.pc-pair {padding-left:0}
+.pc-tech + .pc-tech h3::before {background:var(--away)}
+.pc-tech header b {font-weight:500;font-size:12px}
+.pc-tech small {display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:1px}
+.pc-detail {scroll-margin-block:110px 76px;background:var(--surface-subtle);border-bottom:1px solid var(--border);font-size:12px;padding:4px 2px}
+.pc-detail .pc-pair {padding-block:4px;grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr))}
+.pc-detail span {color:var(--muted)}
+.pc-detail strong {font-weight:550}
+.pc-detail .pc-pair:first-child {border-bottom:1px solid var(--border);padding-bottom:7px;margin-bottom:3px}
 @media (max-width: 980px) {
   .pc-board {
     grid-template-columns: minmax(0, 1fr);
@@ -124,6 +139,10 @@ export const duelStyles = `
   .pc-top button:first-child {padding:0 4px;min-width:32px}
   .pc-top small {display:none}
   .pc-board {font-size:12px}
+  .pc-disclose {margin-right:6px}
+  .pc-board .pc-pair {padding-inline:2px;gap:4px}
+  .pc-tech .pc-pair {grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr))}
+  .pc-tech small,.pc-detail {font-size:11px}
   .pc-board header {gap:4px;min-height:54px}
   .pc-board h3 {font-size:14px;gap:6px}
   .pc-switcher button {padding:0 8px;min-height:32px;font-size:11px}
