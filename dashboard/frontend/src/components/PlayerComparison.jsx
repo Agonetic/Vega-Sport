@@ -7,6 +7,7 @@ import {
   aggregateSeasonPlayers,
   finishedAppearances,
 } from "../services/season-player.js";
+import { matchContext } from "../services/duel-impact.js";
 import { playerDirectoryScope } from "../services/player-directory.js";
 import { EMPTY_ADVANCED } from "../services/advanced-filters.js";
 import {
@@ -173,6 +174,12 @@ export async function comparisonSamples(
               )
             ).data;
       if (!data) return empty;
+      const matchIndex = new Map(
+        [...(data.fixtures || []), ...data.matches].map((match) => [
+          match.id,
+          match,
+        ]),
+      );
       const scoped = playerDirectoryScope(
           data.appearances.filter(
             (row) =>
@@ -187,7 +194,7 @@ export async function comparisonSamples(
             match: "all",
             advanced: context,
           },
-          new Map(data.matches.map((match) => [match.id, match])),
+          matchIndex,
         ),
         // The compared season counts finished matches, reused or loaded alike (VI-23 stage 7, §16.1).
         rows = finishedAppearances(data, scoped),
@@ -198,7 +205,15 @@ export async function comparisonSamples(
           profiles.find((profile) => profile.id === entry.id) || empty.profile,
         profiles,
         available,
-        gameRows: aggregateSeason(rows, entry.id).rows,
+        cohortScope: JSON.stringify([
+          entry.season,
+          [...selectedIds].sort(),
+          context,
+        ]),
+        gameRows: aggregateSeason(rows, entry.id).rows.map((row) => ({
+          ...row,
+          ...matchContext(row, matchIndex.get(row.matchId)),
+        })),
         competitionNames: [...new Set(rows.map((row) => row.league))],
       };
     }),
@@ -741,8 +756,20 @@ export default function PlayerComparison({ onClose, ids }) {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [ids, settings, onClose]);
+  // Expanding the slim catalogue replaces FootballDataClient without
+  // changing either compact read. Keep both mounted for that publication.
+  // Local and unversioned reads still depend on the actual client instance.
+  const compactPair =
+    paired &&
+    supportsCompactRead(f.manifest, "players") &&
+    supportsCompactRead(f.manifest, "player");
+  const generation = compactPair && compactGeneration(f.manifest);
+  const source = generation
+    ? "publication:" + generation
+    : "client:" + f.client.id;
+  const selection = source + ":" + entries.map(comparisonKey).join("|");
   const resource = useResource(
-    `comparison:${f.client.id}:${entries.map(comparisonKey).join("|")}`,
+    `comparison:${selection}`,
     async ({ signal }) => {
       const samples = await comparisonSamples(f, entries, { signal });
       return samples.map((item) => ({
@@ -756,7 +783,7 @@ export default function PlayerComparison({ onClose, ids }) {
   // Cohort responses omit match logs. Fetch just the two actors in the
   // background with the same competition and appearance filters.
   const gameLogs = useResource(
-    `duel-games:${f.client.id}:${compactGeneration(f.manifest)}:${entries.map(comparisonKey).join("|")}`,
+    `duel-games:${selection}`,
     async ({ signal }) => {
       const pair = await comparisonSamples(f, entries, {
         signal,
@@ -764,9 +791,7 @@ export default function PlayerComparison({ onClose, ids }) {
       });
       return pair.map((item) => item.gameRows || []);
     },
-    paired &&
-      supportsCompactRead(f.manifest, "players") &&
-      supportsCompactRead(f.manifest, "player"),
+    compactPair,
   );
   const change = (index, patch) => {
     setLeagues(null);

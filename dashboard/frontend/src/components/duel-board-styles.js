@@ -1,3 +1,4 @@
+import { peerPlotStyles } from "./DuelPeerPlot.jsx";
 // Only loaded with the comparison, like directory-board-styles on the players list.
 export const duelStyles = `
 .pc-duel {--home:light-dark(#155ca2, #8ac0ff);--away:light-dark(#925410, #f4c274);color:var(--ink);font-variant-numeric:tabular-nums;min-width:0}
@@ -303,4 +304,68 @@ export const duelStyles = `
 .pc-sheet [data-duel-settings] article .home-settings-segment {padding-inline:9px}
 .pc-sheet [data-duel-settings] article .home-settings-segment>svg:first-child{display:none}
 .pc-sheet [data-duel-settings] article .home-settings-segment span{white-space:normal;line-height:1.25}
+.pc-impact {margin-bottom:20px}
+.pc-impact section+section h3::before {background:var(--away)}
+.pc-impact-controls {display:flex;align-items:center;gap:4px;max-width:100%;margin-left:auto}
+.pc-impact-controls label {position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;font-size:12px;font-weight:500;min-width:0;padding:3px 14px;border-radius:20px;background:var(--surface-subtle);color:var(--ink-strong);line-height:1.25}
+.pc-impact-controls label::after {content:"";flex:none;width:6px;height:6px;transform:translateY(-2px) rotate(45deg);border:solid var(--muted);border-width:0 1px 1px 0}
+.pc-impact-controls label:hover {background:var(--surface-hover)}
+.pc-impact-controls label:focus-within {outline:1px solid var(--home)}
+.pc-impact-controls select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.pc-effect small::before {content:"· "}
+.pc-impact-head {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0}
+.pc-impact-head div:last-child {text-align:right}
+.pc-impact-head b,.pc-strip-top b,.pc-effect b,.pc-game-strip output strong {color:var(--side);font-weight:550;overflow-wrap:anywhere}
+.pc-impact-head span,.pc-impact details,.pc-strip-top span,.pc-game-strip output,.pc-empty-impact {font-size:11px;color:var(--muted)}
+.pc-impact-head span {display:block;margin-top:3px}
+.pc-effect {display:grid;grid-template-columns:minmax(56px,1fr) minmax(0,4fr) minmax(56px,1fr);align-items:center;min-height:53px;padding:7px 0;gap:10px}
+.pc-effect b {font-size:15px}
+.pc-effect b:nth-child(2) {grid-column:3;text-align:right}
+.pc-effect>div {grid-column:2;grid-row:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;font-size:12px}
+.pc-effect strong {font-weight:550}
+.pc-effect small {color:var(--muted);font-size:inherit}
+.pc-effect-bar {grid-column:1/-1;position:relative;height:5px;background:var(--surface-subtle);border-radius:3px}
+.pc-effect-bar::after {content:"";position:absolute;left:50%;top:-3px;height:11px;width:1px;background:var(--muted)}
+.pc-effect-bar i {position:absolute;height:100%;border-radius:2px}
+.pc-effect:not([data-impact-effect]) {border-top:1px solid var(--border);margin-top:5px;font-weight:550}
+.pc-effect:not([data-impact-effect]) b {font-size:19px;letter-spacing:-.03em}
+.pc-impact summary {cursor:pointer;width:fit-content;padding:6px 0}
+.pc-impact details p {line-height:1.55;margin:4px 0}
+.pc-strip-top,.pc-game-strip output {display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.pc-strip-top b {margin-right:auto}
+.pc-strip-top strong {color:var(--ink-strong);font-weight:500}
+.pc-strip-top span:last-child strong {margin-left:3px}
+.pc-game-strip {padding:6px 0}
+.pc-game-strip+.pc-game-strip {border-top:1px solid var(--border);padding-top:12px;margin-top:3px}
+.pc-stems {display:flex;position:relative;height:51px;align-items:end;border-bottom:1px solid var(--border);margin:10px 0 5px}
+.pc-stems i {position:absolute;left:0;right:0;border-top:1px dashed var(--muted);opacity:.55}
+.pc-stems span {flex:1;position:relative;color:var(--side)}
+.pc-stems span::before,.pc-stems span::after {position:absolute;content:"";left:50%;transform:translateX(-50%);background:currentColor}
+.pc-stems span::before {top:0;bottom:0;width:min(34%,10px);opacity:.25;border-radius:2px 2px 0 0}
+.pc-stems span::after {top:-2px;border-radius:50%;width:5px;height:5px}
+.pc-stems span[data-picked=true]::before {opacity:.85}
+.pc-stems span[data-picked=true]::after {width:8px;height:8px;top:-4px;box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--side)}
+.pc-stems input {position:absolute;inset:-6px 0;height:calc(100% + 12px);width:100%;margin:0;opacity:0;cursor:crosshair;touch-action:pan-y}
+.pc-stems:has(:focus-visible) {outline:1px solid var(--side);outline-offset:3px}
+.pc-game-strip output {min-height:24px;align-items:center}
+.pc-game-strip output strong {font-size:14px}
+.pc-game-strip output a {color:var(--ink);margin-left:auto;overflow-wrap:anywhere;padding-block:4px}
+.pc-game-strip output a:hover {color:var(--side)}
+@media(max-width:1190px) and (min-width:981px),(max-width:570px){
+ .pc-impact header {gap:6px}
+ .pc-impact-controls {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%}
+ .pc-impact-controls label {min-height:40px;padding-inline:11px;gap:6px;overflow-wrap:anywhere}
+ .pc-effect small::before {content:none}
+ .pc-strip-top {gap:5px 8px}
+ .pc-strip-top b {width:100%}
+ .pc-strip-top span:first-of-type {margin-right:auto}
+ .pc-effect {grid-template-columns:55px minmax(0,1fr) 55px;gap:5px}
+ .pc-effect b {font-size:13px}
+ .pc-effect>div {font-size:11px;gap:7px}
+ .pc-effect small {display:block}
+ .pc-effect:not([data-impact-effect]) b {font-size:16px}
+ .pc-effect-bar {height:4px}
+ .pc-game-strip output a {padding-block:7px}
+}
+${peerPlotStyles}
 `;

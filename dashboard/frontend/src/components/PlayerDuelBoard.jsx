@@ -16,6 +16,7 @@ import {
 import { technicalRates } from "../services/duel-technical.js";
 import { seasonMetric } from "../services/season-player.js";
 import { pairedFinishing } from "../services/directory-report.js";
+import DuelImpact from "./DuelImpact.jsx";
 import DuelScouting from "./DuelScouting.jsx";
 import { Media } from "./UI.jsx";
 
@@ -370,6 +371,13 @@ export default function PlayerDuelBoard({
         ))}
       </div>
       <DuelScouting
+        samples={samples}
+        gameLogs={gameLogs}
+        cohorts={cohorts}
+        withMedian={withMedian}
+      />
+      <DuelImpact
+        key={samples.map((s) => s.id + s.season).join("|")}
         samples={samples}
         gameLogs={gameLogs}
         cohorts={cohorts}
