@@ -28,6 +28,7 @@ import { Media, Pager, Empty, Skeleton } from "../components/UI.jsx";
 const ClubScoutProfile = lazy(
   () => import("../components/ClubScoutProfile.jsx"),
 );
+const ClubOpposition = lazy(() => import("../components/ClubOpposition.jsx"));
 const FantasyClubDashboard = lazy(
   () => import("../components/FantasyClubDashboard.jsx"),
 );
@@ -70,6 +71,7 @@ function ClubsViewSwitch({ activeView = "explore", savedFirst = false, hasFantas
     ["saved", t("clubs.myClubs"), activeView === "saved"],
   ];
   if (savedFirst) tabs.reverse();
+  tabs.push(["opposition", t("research.compare"), activeView === "opposition"]);
   if (hasFantasy) {
     tabs.push(["fantasy", t("account.fantasy.filterMySquad"), activeView === "fantasy"]);
   }
@@ -129,6 +131,14 @@ export default function ClubsPage() {
     id = params.get("id") || f.entityId || null,
     hasSavedClubs = useHasSaved("clubs"),
     hasFantasy = useFantasySquads().hasFantasyPlayers;
+  const opposition = !id && params.get("clubsView") === "opposition";
+  const clubId = key => {
+    const value = params.get(key);
+    return /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(value || "") ? value : null;
+  };
+  const teamA = clubId("teamA");
+  const second = clubId("teamB");
+  const teamB = second !== teamA ? second : null;
   const manifestCountries = useMemo(() => {
     const scopeIds = directoryScopeIds(f.manifest, f.season, f.focus);
     const scopeSet = scopeIds ? new Set(scopeIds) : null;
@@ -164,7 +174,7 @@ export default function ClubsPage() {
       !fantasyView &&
       (params.get("clubsView") === "saved" ||
         (!params.get("clubsView") && hasSavedClubs)),
-    directoryView = !id && !savedView && !fantasyView && !fromStandings,
+    directoryView = !id && !savedView && !fantasyView && !fromStandings && !(opposition && teamA && teamB),
     layout = { capacity: DIRECTORY_PAGE_SIZE, height: undefined },
     remoteKey = [
       f.season,
@@ -440,6 +450,18 @@ export default function ClubsPage() {
             cup={params.get("clubCup") === "1"}
           />
         )
+      ) : opposition ? (
+        <>
+          <ClubsViewSwitch activeView="opposition" savedFirst={hasSavedClubs} hasFantasy={hasFantasy} href={f.href} />
+          <Suspense fallback={<Skeleton label={t("research.loadingComparison")} lines={6} />}>
+            <ClubOpposition
+              teamA={teamA}
+              teamB={teamB}
+              suggestions={clubs.slice(0, DIRECTORY_PAGE_SIZE)}
+              loading={remoteDirectory && directory.loading}
+            />
+          </Suspense>
+        </>
       ) : fantasyView ? (
         <>
           <ClubsViewSwitch activeView="fantasy" savedFirst={hasSavedClubs} hasFantasy sticky={false} href={f.href} />

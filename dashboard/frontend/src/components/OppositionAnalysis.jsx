@@ -1,0 +1,278 @@
+"use client";
+import React, { useState } from "react";
+import Link from "next/link";
+import { ArrowLeftRight } from "lucide-react";
+import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useI18n } from "../i18n/I18nProvider.jsx";
+import { number, seasonLabel } from "../services/format.js";
+import { oppositionRows } from "../services/opposition.js";
+import { Card, ClubCrest, Segments } from "./UI.jsx";
+import { gamePlan, liveAdjustment, oppositionThreat } from "../services/opposition-plan.js";
+import OppositionPlan from "./OppositionPlan.jsx";
+import History from "./OppositionHistory.jsx";
+import Icon from "./Icon.jsx";
+import s from "./OppositionAnalysis.module.css";
+
+function Focus({ row, label, attack, defence }) {
+  const { td } = useI18n();
+  const max = Math.max(0.01, ...[...row.attack.series, ...row.defence.series].map((p) => p.value ?? 0));
+  return (
+    <div className={s.focus} data-opposition-focus={row.key}>
+      <div className={s.headline} aria-live="polite">
+        <h3>
+          {label} <span>· {td("player.mode.perMatch")}</span>
+        </h3>
+        {row.matchesAtLevel !== null && (
+          <p>
+            {td("opposition.frequency", {
+              attack: attack.name,
+              defence: defence.name,
+              value: number(row.attack.mean, row.digits ?? 1),
+              hits: row.matchesAtLevel,
+              count: row.defence.count,
+            })}
+          </p>
+        )}
+      </div>
+      <History
+        team={attack}
+        sample={row.attack}
+        digits={row.digits}
+        reference={row.matchesAtLevel !== null ? row.attack.mean : null}
+        role={td("match.inAttack")}
+        max={max}
+        colour="var(--att)"
+      />
+      <History
+        team={defence}
+        sample={row.defence}
+        digits={row.digits}
+        reference={row.matchesAtLevel !== null ? row.attack.mean : null}
+        role={td("match.inDefence")}
+        max={max}
+        colour="var(--def)"
+      />
+    </div>
+  );
+}
+
+function Mean({ sample, digits, limit, label }) {
+  return (
+    <span>
+      <span className="sr-only">{label} </span>
+      <b>{number(sample.mean, digits)}</b>
+      {sample.count > 0 && sample.count < limit && (
+        <small>
+          {sample.count}/{limit}
+        </small>
+      )}
+    </span>
+  );
+}
+
+function aboveBoth(row) {
+  return (
+    row.attack.count >= 3 &&
+    row.defence.count >= 3 &&
+    row.current !== null &&
+    row.current > Math.max(row.attack.mean, row.defence.mean)
+  );
+}
+
+/** One reading from either attacking perspective, also for clubs without a fixture. */
+export default function OppositionAnalysis({
+  home,
+  away,
+  live,
+  season,
+  appearances,
+  available,
+  standalone = false,
+}) {
+  const f = useFootballData();
+  const { t, td } = useI18n();
+  const [side, setSide] = useState("home");
+  const [limit, setLimit] = useState(10);
+  const [metric, setMetric] = useState(null);
+  const [view, setView] = useState("plan");
+  const rows = oppositionRows({ home, away }, { side, limit, live });
+  if (!rows.length) return standalone ? <p role="status">{td("opposition.empty")}</p> : null;
+
+  const [attack, defence] = side === "home" ? [home, away] : [away, home];
+  const against = side === "home" ? "away" : "home";
+  const plan = gamePlan({ home, away }, { side, limit, live });
+  const adjustments = live
+    ? {
+        attack: liveAdjustment({ home, away }, { side, limit, live }),
+        defence: liveAdjustment({ home, away }, { side: against, limit, live }),
+      }
+    : {};
+  const hasPlan = Boolean(
+    plan.attack.length || plan.defence.length || adjustments.attack || adjustments.defence,
+  );
+  const showPlan = hasPlan && view === "plan";
+  const squad = Array.isArray(appearances) ? appearances : appearances?.[against];
+  const eligible = available && new Set(available.filter((p) => p.side === against).map((p) => p.id));
+  const threat =
+    showPlan &&
+    oppositionThreat({
+      club: defence,
+      limit,
+      appearances: eligible ? squad?.filter((p) => eligible.has(p.playerId)) : squad,
+      live: live && { lineup: live.lineups?.[against], events: live.events },
+    });
+  const active =
+    rows.find((row) => row.key === metric) ?? rows.find((row) => row.matchesAtLevel !== null) ?? rows[0];
+  const label = (row) => (row.label ? td(row.label) : t("home.goals"));
+  const swap = td("opposition.swap");
+  const title = td("opposition.title");
+  const selectedSeason = seasonLabel(season || f.season);
+  const forLabel = td("club.xg.forShort");
+  const againstLabel = td("club.xg.againstShort");
+  return (
+    <Card
+      title={title}
+      className={s.card}
+      data-opposition={side}
+      data-window={limit}
+      action={
+        <div className={s.actions}>
+          {hasPlan && (
+            <div data-opposition-view="">
+              <Segments
+                label={title}
+                value={view}
+                onChange={setView}
+                items={[
+                  ["plan", td("opposition.plan")],
+                  ["stats", td("match.tab.stats")],
+                ]}
+              />
+            </div>
+          )}
+          <Segments
+            label={td("club.lastMatches.title")}
+            value={limit}
+            onChange={setLimit}
+            items={[5, 10].map((n) => [
+              n,
+              <React.Fragment key={n}>
+                <span className={s.fullWindow}>{td("club.hero.lastMatches_other", { count: n })}</span>
+                <span className={s.shortWindow} aria-hidden="true">
+                  {n}
+                </span>
+              </React.Fragment>,
+            ])}
+          />
+          {!standalone && (
+            <Link
+              className={s.compare}
+              prefetch={false}
+              href={f.href("/clubs/", {
+                clubsView: "opposition",
+                season: selectedSeason,
+                teamA: attack.id,
+                teamB: defence.id,
+              })}
+            >
+              {td("opposition.compare")} <Icon name="external" />
+            </Link>
+          )}
+        </div>
+      }
+    >
+      <div className={s.perspective}>
+        <h3>
+          <ClubCrest club={defence} size={28} />
+          {td("opposition.versus", { team: defence.name })}
+        </h3>
+        <button type="button" className={s.swap} onClick={() => setSide(against)} data-opposition-swap="">
+          <ClubCrest club={attack} size={20} />
+          {attack.name}
+          <ArrowLeftRight size={15} aria-hidden="true" />
+          {swap}
+        </button>
+      </div>
+      {showPlan ? (
+        <OppositionPlan
+          key={side + limit}
+          us={attack}
+          them={defence}
+          adjustments={adjustments}
+          plan={plan}
+          live={live}
+          threat={threat}
+          season={selectedSeason}
+        />
+      ) : (
+        <div className={s.body}>
+          <div className={s.metrics} data-live={live ? "true" : undefined}>
+            <div className={s.columns}>
+              <span>{td("player.mode.perMatch")}</span>
+              <span>
+                <ClubCrest club={attack} size={20} label />
+                {forLabel}
+              </span>
+              <span>
+                <ClubCrest club={defence} size={20} label />
+                {againstLabel}
+              </span>
+              {live && (
+                <span title={live.status.label} data-tone={live.status.tone}>
+                  {live.status.clock}
+                </span>
+              )}
+            </div>
+            <div role="group" aria-label={t("players.basisPerMatch")}>
+              {rows.map((row) => {
+                const digits = row.digits ?? 1;
+                return (
+                  <button
+                    key={row.key}
+                    type="button"
+                    className={s.row}
+                    data-opposition-metric={row.key}
+                    aria-pressed={row === active}
+                    onClick={() => setMetric(row.key)}
+                  >
+                    <span>
+                      {label(row)}
+                      <Icon name="right" />
+                    </span>
+                    <Mean
+                      label={`${attack.name} · ${forLabel}`}
+                      sample={row.attack}
+                      digits={digits}
+                      limit={limit}
+                    />
+                    <Mean
+                      label={`${defence.name} · ${againstLabel}`}
+                      sample={row.defence}
+                      digits={digits}
+                      limit={limit}
+                    />
+                    {live && (
+                      <strong data-above={aboveBoth(row) || undefined}>
+                        <span className="sr-only">{live.status.label} </span>
+                        <span data-opposition-current="">{number(row.current, row.digits ?? 0)}</span>
+                        {aboveBoth(row) && <i aria-label={td("opposition.above")}>↑</i>}
+                      </strong>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {live && rows.some(aboveBoth) && <div className={s.above}>↑ {td("opposition.above")}</div>}
+          </div>
+          <Focus
+            key={side + active.key + limit}
+            row={active}
+            label={label(active)}
+            attack={attack}
+            defence={defence}
+          />
+        </div>
+      )}
+    </Card>
+  );
+}
