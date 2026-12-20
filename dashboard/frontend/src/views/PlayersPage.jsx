@@ -531,10 +531,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         <FootballContext.Provider value={displayContext}>
       <Layout
         path="/joueurs/"
-        title={id ? t("nav.players") : t("directory.title")}
-        filters={!id}
-        hideHeading={Boolean(id)}
-        filterKind="players"
+        hideHeading
         className={id ? "players-page player-page" : "players-page directory-page"}
         loader={<PlayersSkeleton player={Boolean(id)} />}
         performanceComparison={Boolean(id)}

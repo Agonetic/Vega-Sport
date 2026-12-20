@@ -34,7 +34,6 @@ import {
   FollowedCompetitionsPicker,
 } from "./CompetitionPicker.jsx";
 import SeasonFilter from "./SeasonFilter.jsx";
-import SettingsPicker from "./SettingsPicker.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { PLAYER_RANKINGS } from "../services/player-leaderboard.js";
 import {
@@ -99,16 +98,15 @@ export function QueryField({ label, placeholder, bare = false }) {
     </Wrap>
   );
 }
-/**
- * `part` (§ 87, the players' directory only): "bar" is the one bar on the title's line (season, competitions, playing
- * time, advanced filters), "body" what opens under the title (the advanced filters' panel, the chips of what is
- * applied); the two share `advanced` ([open, setOpen]) and `panelId`. Other pages keep the whole panel ("all").
- */
+// The player workspace shares disclosure state between its toolbar and filter panel.
 export function Filters({
   kind = "performances",
   part = "all",
   advanced,
   panelId: sharedPanelId,
+  extraCount = 0,
+  onReset,
+  children,
 }) {
   const f = useFootball(),
     { lang, t, formatDate } = useI18n(),
@@ -123,6 +121,7 @@ export function Filters({
     panelId = sharedPanelId || ownPanelId;
   const reset = () => {
     f.setFilters({ query: "", league: "all", minutes: 1, match: "all" });
+    onReset?.();
     if (home) {
       f.changeFocus("all");
       f.savePreferences({ favoriteLeagueIds: [], onboardingComplete: true });
@@ -151,7 +150,7 @@ export function Filters({
     (players &&
       (f.filters.minutes !== 1 ||
         f.filters.minTotalMinutes > 0 ||
-        advancedCount > 0 ||
+        advancedCount + extraCount > 0 ||
         activeRanking ||
         f.filters.leagues?.length)) ||
     (!fixtures && f.filters.match !== "all");
@@ -243,43 +242,9 @@ export function Filters({
       >
         <SeasonFilter f={f} bare />
         {competitionPicker(true)}
-        <SettingsPicker
-          pane="minutes"
-          icon="timer"
-          label={t("filters.avgPlayTime")}
-          text={
-            minutes.find(([value]) => value === f.filters.minutes)?.[1] ||
-            minutes[0][1]
-          }
-          controlId="minutes-filter"
-          value={f.filters.minutes}
-          bare
-        >
-          {(close) => (
-            <div
-              className="home-settings-seasons"
-              role="group"
-              aria-label={t("filters.avgPlayTime")}
-            >
-              {minutes.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="home-settings-season"
-                  aria-pressed={value === f.filters.minutes}
-                  onClick={() => {
-                    f.setFilters((v) => ({ ...v, minutes: value }));
-                    close();
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </SettingsPicker>
         <AdvancedToggle
           className="home-settings-segment advanced-toggle"
+          extraCount={extraCount + Number(f.filters.minutes !== 1) + Number(f.filters.minTotalMinutes > 0)}
           open={advancedOpen}
           controls={panelId}
           onToggle={() => setAdvancedOpen((open) => !open)}
@@ -287,7 +252,7 @@ export function Filters({
       </div>
     );
   const body = players && part === "body";
-  if (body && !advancedOpen && !active) return null;
+  if (body && !advancedOpen) return null;
   return (
     <section
       className={`filter-panel${body ? " players-filter-body" : ""}`}
@@ -357,7 +322,23 @@ export function Filters({
           </div>
         </div>
       )}
-      {players && advancedOpen && <AdvancedPanel id={panelId} />}
+      {players && advancedOpen && (
+        <AdvancedPanel id={panelId}>
+          {body && (
+            <div className="advanced-field">
+              <span className="advanced-label">{t("filters.avgPlayTime")}</span>
+              <SelectPill
+                controlId="minutes-filter"
+                label={t("filters.avgPlayTime")}
+                value={f.filters.minutes}
+                options={minutes.map(([value, label]) => ({ value, label }))}
+                onChange={(value) => f.setFilters((v) => ({ ...v, minutes: Number(value) }))}
+              />
+            </div>
+          )}
+          {children}
+        </AdvancedPanel>
+      )}
       {active && !home && (
         <div className="filter-panel-footer">
           <div className="filter-applied">
@@ -488,23 +469,6 @@ export default function Layout({
   const f = useFootball();
   const { t } = useI18n();
   const research = useResearch();
-  // The players' directory (§ 87): its filters' bar on the title's line, the advanced panel under it, one state.
-  const playersBar = filters && filterKind === "players",
-    advanced = useState(() => countAdvanced(f.filters.advanced) > 0),
-    advancedPanelId = useId();
-  const headingActions = playersBar ? (
-    <>
-      {actions}
-      <Filters
-        kind="players"
-        part="bar"
-        advanced={advanced}
-        panelId={advancedPanelId}
-      />
-    </>
-  ) : (
-    actions
-  );
   const showComparison =
     performanceComparison &&
     (f.comparing || f.comparison.length > 0) &&
@@ -546,25 +510,15 @@ export default function Layout({
                   </p>
                 )}
               </div>
-              {headingActions && (
-                <div className="heading-actions">{headingActions}</div>
+              {actions && (
+                <div className="heading-actions">{actions}</div>
               )}
             </div>
           )}
           {/* Phones: the section's pages as segments (GH #422). */}
           <SectionSegments path={path} href={f.navigationHref || f.href} />
           {subnav}
-          {filters &&
-            (playersBar ? (
-              <Filters
-                kind="players"
-                part="body"
-                advanced={advanced}
-                panelId={advancedPanelId}
-              />
-            ) : (
-              <Filters kind={filterKind} />
-            ))}
+          {filters && <Filters kind={filterKind} />}
           {filters && filterKind === "performances" && <PlayerSearchResults />}
           {f.notice && (
             <div role="status" className="notice">

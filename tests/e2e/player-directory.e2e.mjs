@@ -68,21 +68,107 @@ try {
       });
       runs.push({ width, name, size, url: p.url(), errors });
     };
-    if (width <= 480) {
-      // No page overflow does not guarantee that the two filter labels are usable.
-      for (const id of ["pd-position", "pd-minimum"]) {
-        const box = await $("#" + id).boundingBox();
-        assert.ok(box?.width > 100, id + " collapsed");
+    // Keep an accessible heading if present, without a second visible title.
+    const titles = p.getByText("Annuaire des joueurs", { exact: true });
+    for (const title of await titles.all()) {
+      const box = await title.boundingBox();
+      assert.ok(!box || box.width <= 1 || box.height <= 1, "visible title");
+    }
+    const filters = $(".players-bar .advanced-toggle");
+    const setFiltersOpen = async (open) => {
+      if ((await filters.getAttribute("aria-expanded")) !== String(open)) {
+        await filters.click();
       }
-      const toggle = $(".pd-more");
-      const rates = await $(".pd-tools .segmented-control").boundingBox();
-      const more = await toggle.boundingBox();
-      assert.ok(Math.abs(rates.y - more.y) < 3, "filter action wrapped");
-      await toggle.click();
-      await $(".pd-secondary").waitFor();
-      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-      await toggle.click();
-      await $(".pd-secondary").waitFor({ state: "hidden" });
+      await $("#pd-minimum").waitFor({ state: open ? "visible" : "hidden" });
+      assert.equal(await filters.getAttribute("aria-expanded"), String(open));
+    };
+    const menu = $(".pd-secondary");
+    const openMenu = async () => {
+      await $(".pd-more").click();
+      await menu.waitFor();
+    };
+    const closeMenu = async () => {
+      if (await menu.isVisible()) await p.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+    };
+    assert.equal(await filters.getAttribute("aria-expanded"), "false");
+    assert.equal(await $("#pd-minimum").isVisible(), false);
+    assert.equal(await menu.isVisible(), false);
+    if (width >= 820) {
+      const bounds = await $(".players-tabs-row").boundingBox();
+      assert.ok(bounds.height <= 44, "desktop header wrapped");
+    }
+    if (width > 520) {
+      await $(".pd-tools .segmented-control").waitFor();
+    } else {
+      await $("#pd-basis").waitFor();
+      const ranking = $("#player-ranking-filter span");
+      assert.ok(
+        await ranking.evaluate((el) => el.clientWidth >= el.scrollWidth),
+        "ranking collapsed",
+      );
+    }
+    if (width <= 480) {
+      await setFiltersOpen(true);
+      await $(".advanced-position-field button").first().waitFor();
+      await $("#minutes-filter").waitFor();
+      await $("#pd-form").waitFor();
+      await setFiltersOpen(false);
+      await openMenu();
+      await menu.getByRole("button", { name: "Recherches" }).waitFor();
+      await menu.getByRole("button", { name: "Colonnes" }).waitFor();
+      await $("#pd-sort").click();
+      await $('.pd-secondary .select-pill-option[data-value="xg"]').click();
+      await $(
+        '.pd-roster th[aria-sort="descending"][data-field="xg"]',
+      ).waitFor();
+      await closeMenu();
+      assert.notEqual(
+        await p.evaluate(() => getComputedStyle(document.body).overflowY),
+        "hidden",
+        "nested sort left the page locked",
+      );
+      await $('.pd-roster th[data-field="goals"] button').click();
+      await $(
+        '.pd-roster th[aria-sort="descending"][data-field="goals"]',
+      ).waitFor();
+    }
+    if (width === 1080) {
+      await p.setViewportSize({ width, height: 590 });
+      await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await $('.players-tabs-row[data-stuck="true"]').waitFor();
+      await p.waitForFunction(() => {
+        const bar = document.querySelector(".players-tabs-row");
+        return (
+          bar.getBoundingClientRect().top < 10 && !bar.getAnimations().length
+        );
+      });
+      // Use the docked button's coordinates. Locator auto-scroll can move a
+      // sticky element back to its in-flow position on WebKit.
+      const trigger = await filters.boundingBox();
+      const beforeOpen = await p.evaluate(() => window.scrollY);
+      assert.ok(beforeOpen > 0);
+      await p.mouse.click(
+        trigger.x + trigger.width / 2,
+        trigger.y + trigger.height / 2,
+      );
+      await $("#pd-minimum").waitFor();
+      await p.waitForFunction(() => {
+        const panel = document.querySelector(".players-filter-body");
+        const bar = document.querySelector(".players-bar");
+        const top = panel.getBoundingClientRect().top;
+        return top >= bar.getBoundingClientRect().bottom && top < innerHeight;
+      });
+      assert.equal(
+        await p.evaluate(() => window.scrollY),
+        beforeOpen,
+        "filter lost the table scroll position",
+      );
+      await setFiltersOpen(false);
+      await p.evaluate(() => {
+        window.scrollTo(0, 0);
+      });
+      await p.setViewportSize({ width, height: 930 });
     }
     await save("directory");
     assert.equal(await $(".pd-root table").count(), 1);
@@ -110,9 +196,11 @@ try {
       const original = new URL(p.url()).searchParams;
       const resultCount = $(".pd-grid section .pd-foot > span").first();
       const unfiltered = await resultCount.innerText();
+      await setFiltersOpen(true);
       await $("#pd-minimum").click();
       await p.getByRole("button", { name: "900+ min", exact: true }).click();
       await p.waitForURL(/minTotalMinutes=900/);
+      await setFiltersOpen(false);
       await p.waitForFunction((initial) => {
         const count = document.querySelector(
           ".pd-grid section .pd-foot > span",
@@ -125,19 +213,27 @@ try {
       for (const cell of minutes) {
         assert.ok(Number(cell.replace(/\s/g, "")) >= 900);
       }
-      const searches = $(".pd-secondary").getByRole("button", {
+      const searches = menu.getByRole("button", {
         name: "Recherches",
       });
+      await openMenu();
       await searches.click();
       await $(".research-inline-form input").fill("Buteurs 900");
       await $(".research-inline-form button").click();
       await $(".research-saved-list .inline-link").first().waitFor();
       await p.keyboard.press("Escape");
+      await $(".research-inline-form").waitFor({ state: "hidden" });
+      await closeMenu();
+      await setFiltersOpen(true);
       await $(".filter-reset-button").click();
       await p.waitForURL((u) => !u.searchParams.has("minTotalMinutes"));
+      await setFiltersOpen(false);
+      await openMenu();
       await searches.click();
       await $(".research-saved-list .inline-link").first().click();
       await p.waitForURL(/minTotalMinutes=900/);
+      await $(".research-inline-form").waitFor({ state: "hidden" });
+      await closeMenu();
       for (const key of ["ranking", "leagues", "basis"]) {
         assert.equal(
           new URL(p.url()).searchParams.get(key),
@@ -152,11 +248,13 @@ try {
         filtered,
       );
       await save("restored");
+      await setFiltersOpen(true);
       await $("#pd-minimum").click();
       await p
         .getByRole("button", { name: "Tous les temps de jeu", exact: true })
         .click();
       await p.waitForURL((u) => !u.searchParams.has("minTotalMinutes"));
+      await setFiltersOpen(false);
       await p.waitForFunction(
         (expected) =>
           document.querySelector(".pd-grid section .pd-foot > span")
@@ -226,7 +324,12 @@ try {
       const el = document.querySelector(".pd-roster tbody tr");
       return el && el.dataset.playerId !== id;
     }, first);
-    await $(".pd-tools .segmented-control button").last().click();
+    if (width <= 520) {
+      await $("#pd-basis").click();
+      await $('.pd-tools .select-pill-option[data-value="per90"]').click();
+    } else {
+      await $(".pd-tools .segmented-control button").last().click();
+    }
     await p.waitForURL(/basis=per90/);
     await $('.pd-roster [data-field="xg"] button').click();
     await $('.pd-roster th[aria-sort="descending"][data-field="xg"]').waitFor();

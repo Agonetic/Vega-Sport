@@ -45,27 +45,28 @@ function NumberField({ value, onChange, ...props }) {
   );
 }
 
-export function AdvancedToggle({ open, onToggle, controls, className = "competition-scope-button advanced-toggle" }) {
+export function AdvancedToggle({ open, onToggle, controls, extraCount = 0, className = "competition-scope-button advanced-toggle" }) {
   const f = useFootballFilters(),
     { t } = useI18n(),
-    count = countAdvanced(f.filters.advanced);
+    count = countAdvanced(f.filters.advanced) + extraCount;
   return (
     <button
       type="button"
       className={className}
+      aria-label={t("filters.advanced")}
       aria-expanded={open}
       aria-controls={controls}
       aria-pressed={count > 0}
       onClick={onToggle}
     >
       <Icon name="filters" />
-      <span>{t("filters.advanced")}</span>
+      <span className="advanced-text">{t("filters.advanced")}</span>
       {count > 0 && <span className="advanced-count">{count}</span>}
     </button>
   );
 }
 
-export function AdvancedPanel({ id }) {
+export function AdvancedPanel({ id, children }) {
   const f = useFootballFilters(),
     data = useFootballData(),
     { t } = useI18n(),
@@ -85,6 +86,7 @@ export function AdvancedPanel({ id }) {
   const used = new Set(advanced.conditions.map((c) => c.key));
   return (
     <div className="advanced-panel" id={id}>
+      {children}
       <div className="advanced-field advanced-position-field">
         <span className="advanced-label" id={`${base}-pos`}>
           {t("filters.position")}

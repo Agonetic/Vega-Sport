@@ -30,7 +30,8 @@ import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { FORM_FILTERS, formFilter } from "../services/player-form.js";
-import { POSITIONS } from "../services/advanced-filters.js";
+import { Ellipsis } from "lucide-react";
+import SettingsPicker from "./SettingsPicker.jsx";
 import {
   compactGeneration,
   playerReadParams,
@@ -334,19 +335,28 @@ function DirectoryTable({
     </div>
   );
 }
-function Rates({ mode, onMode }) {
+function Rates({ mode, onMode, compact = false }) {
   const { t } = useI18n();
+  const label = t("players.basisAria");
+  const items = [
+    ["total", t("players.basisTotal")],
+    ["perMatch", t("players.basisPerMatch")],
+    ["per90", t("directory.per90")],
+  ];
   return (
-    <Segments
-      label={t("players.basisAria")}
-      value={mode}
-      onChange={onMode}
-      items={[
-        ["total", t("players.basisTotal")],
-        ["perMatch", t("players.basisPerMatch")],
-        ["per90", t("directory.per90")],
-      ]}
-    />
+    <>
+      <Segments label={label} value={mode} onChange={onMode} items={items} />
+      {compact && (
+        <SelectPill
+          className="pd-mobile-basis"
+          controlId="pd-basis"
+          label={label}
+          value={mode}
+          options={items.map(([value, label]) => ({ value, label }))}
+          onChange={onMode}
+        />
+      )}
+    </>
   );
 }
 function Report({ row, sort, mode, summaryRows, detail, back }) {
@@ -669,6 +679,70 @@ function LinkedComparison({ duel }) {
     </Suspense>
   ) : null;
 }
+export function setForm(value) {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("playersView") === "form")
+    url.searchParams.delete("playersView");
+  if (value === "all") url.searchParams.delete("forme");
+  else url.searchParams.set("forme", value);
+  window.history.replaceState(null, "", url);
+}
+
+export function DirectoryFilters({ minimum, fantasyOnly, onFantasyOnly }) {
+  const f = useFootball(),
+    { t } = useI18n(),
+    form = formFilter(useSearchParams()),
+    fantasy = useFantasySquads();
+  return (
+    <>
+      {(!f.compactMode || f.manifest?.capabilities?.playerCohortFilters) && (
+        <div className="advanced-field">
+          <span className="advanced-label">{t("directory.minutes")}</span>
+          <SelectPill
+            controlId="pd-minimum"
+            label={t("directory.minutes")}
+            value={minimum}
+            options={MINUTE_THRESHOLDS.map((n) => ({
+              value: n,
+              label: n ? n + "+ min" : t("directory.all"),
+            }))}
+            onChange={(v) =>
+              f.setFilters((current) => ({
+                ...current,
+                minTotalMinutes: Number(v),
+              }))
+            }
+          />
+        </div>
+      )}
+
+      <div className="advanced-field">
+        <span className="advanced-label">{t("common.form")}</span>
+        <SelectPill
+          controlId="pd-form"
+          label={t("common.form")}
+          value={form}
+          options={FORM_FILTERS.map(([value]) => ({
+            value,
+            label: t(`players.form.${value}`),
+          }))}
+          onChange={setForm}
+        />
+      </div>
+      {fantasy.hasFantasyPlayers && (
+        <button
+          type="button"
+          className="fantasy-filter-pill"
+          aria-pressed={fantasyOnly}
+          onClick={() => onFantasyOnly(!fantasyOnly)}
+        >
+          {t("account.fantasy.filterMySquad")}
+        </button>
+      )}
+    </>
+  );
+}
+
 export default function PlayerDirectory({
   rows,
   summaryRows,
@@ -681,21 +755,17 @@ export default function PlayerDirectory({
   pagination,
   onPage,
   fantasyOnly = false,
-  onFantasyOnly,
-  minimum,
 }) {
   const f = useFootball(),
     r = useResearch(),
     { t } = useI18n(),
     params = useSearchParams(),
     fantasy = useFantasySquads();
-  const [more, setMore] = useState(null);
   const [chosen, setChosen] = useState(""),
     [page, setPage] = useState({ rows: null, value: 1 });
   const detail = useRef(null),
     active = useRef(null),
-    form = formFilter(params),
-    expanded = more ?? (form !== "all" || fantasyOnly);
+    form = formFilter(params);
   const pages =
     pagination?.pages ?? Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current =
@@ -713,7 +783,6 @@ export default function PlayerDirectory({
       ...(sort.key !== "name" ? [sort.key] : []),
     ]),
   ];
-  const pos = f.filters.advanced.positions;
   const options = [
     ...new Set([
       "goals",
@@ -743,152 +812,32 @@ export default function PlayerDirectory({
     process.env.NEXT_PUBLIC_VEGA_LABS === "1";
   return (
     <div className="pd-root">
-      <div className="pd-tools">
-        <SelectPill
-          controlId="pd-position"
-          label={t("filters.position")}
-          value={pos.join(",")}
-          options={[
-            { value: "", label: t("ranking.allPositions") },
-            ...POSITIONS.map(([value, name]) => ({
-              value,
-              label: localizePositionBucket(name, t),
-            })),
-            ...(pos.length > 1
-              ? [
-                  {
-                    value: pos.join(","),
-                    label: pos
-                      .map((k) =>
-                        localizePositionBucket(
-                          POSITIONS.find((p) => p[0] === k)?.[1],
-                          t,
-                        ),
-                      )
-                      .join(", "),
-                  },
-                ]
-              : []),
-          ]}
-          onChange={(v) =>
-            f.setFilters((old) => ({
-              ...old,
-              advanced: { ...old.advanced, positions: v ? v.split(",") : [] },
-            }))
-          }
-        />
-        {(!f.compactMode || f.manifest?.capabilities?.playerCohortFilters) && (
-          <SelectPill
-            controlId="pd-minimum"
-            label={t("directory.minutes")}
-            value={minimum}
-            display={minimum ? undefined : t("directory.minutes")}
-            options={MINUTE_THRESHOLDS.map((n) => ({
-              value: n,
-              label: n ? n + "+ min" : t("directory.all"),
-            }))}
-            onChange={(v) =>
-              f.setFilters((current) => ({
-                ...current,
-                minTotalMinutes: Number(v),
-              }))
-            }
-          />
-        )}
-        <Rates mode={mode} onMode={onMode} />
-        <button
-          type="button"
-          className="pd-more"
-          aria-label={t("players.columns") + " · " + t("common.form")}
-          aria-expanded={expanded}
-          aria-controls="pd-secondary"
-          onClick={() => setMore(!expanded)}
-        >
-          <Icon name="filters" />
-        </button>
-        <div
-          className="pd-secondary"
-          id="pd-secondary"
-          data-expanded={expanded}
-        >
-          <SelectPill
-            controlId="pd-form"
-            label={t("common.form")}
-            value={form}
-            options={FORM_FILTERS.map(([value]) => ({
-              value,
-              label: t(`players.form.${value}`),
-            }))}
-            display={
-              form === "all" ? t("common.form") : t(`players.form.${form}`)
-            }
-            onChange={(value) => {
-              if (params.get("playersView") === "form")
-                setParam("playersView", "");
-              setParam("forme", value === "all" ? "" : value);
-            }}
-          />
-          {fantasy.hasFantasyPlayers && (
+      {form !== "all" ? (
+        <>
+          <div className="pd-trend-actions">
             <button
               type="button"
-              className="fantasy-filter-pill"
-              aria-pressed={fantasyOnly}
-              onClick={() => onFantasyOnly(!fantasyOnly)}
+              className="filter-chip"
+              onClick={() => setForm("all")}
             >
-              {t("account.fantasy.filterMySquad")}
+              {t(`players.form.${form}`)} <Icon name="close" />
             </button>
-          )}
-          <SavedViews />
-          <MetricPicker
-            label={t("players.columns")}
-            value={settings}
-            includeMeta
-            onChange={(columns) => r.setSettings({ columns })}
-          />
-          {labs && (
-            <a className="pd-discover" href="/labs/#/discover">
-              {t("directory.discover")} <Icon name="arrow" />
-            </a>
-          )}
-        </div>
-      </div>
-      {selected && form === "all" && (
-        <button
-          type="button"
-          className="pd-compact"
-          onClick={() => showReport(selected.playerId)}
-        >
-          <Media
-            kind="player"
-            name={selected.name}
-            url={selected.imageUrl}
-            size={32}
-          />
-          <span>
-            <b>{selected.name}</b>
-            <small>{clubLabel(selected.team)}</small>
-          </span>
-          {["goals", "xg"].map((k) => (
-            <span key={k}>
-              <b>{stat(k, selected[k], mode)}</b>
-              <small>{k === "goals" ? t("metrics.goals") : "xG"}</small>
-            </span>
-          ))}
-        </button>
-      )}
-      {form !== "all" ? (
-        <Suspense fallback={<Skeleton kind="table" lines={8} />}>
-          <PlayerFormTrends trend={form} />
-        </Suspense>
+            <SavedViews />
+          </div>
+          <Suspense fallback={<Skeleton kind="table" lines={8} />}>
+            <PlayerFormTrends trend={form} />
+          </Suspense>
+        </>
       ) : (
         <>
           <div className="pd-grid">
             <section>
-              <Group title={t("players.performancesTab")}>
+              <div className="pd-heading pd-tools">
                 <SelectPill
                   controlId="player-ranking-filter"
                   label={t("home.rankingLabel")}
-                  value={ranking}
+                  bare
+                  value={ranking === "all" ? "" : ranking}
                   options={[
                     { value: "", label: t("nav.allPlayers") },
                     ...Object.keys(PLAYER_RANKINGS).map((value) => ({
@@ -898,29 +847,81 @@ export default function PlayerDirectory({
                   ]}
                   onChange={onRanking}
                 />
-                <SelectPill
-                  controlId="pd-sort"
-                  label={t("directory.sort")}
-                  value={sort.key}
-                  options={options.map((value) => ({
-                    value,
-                    label:
-                      metric(value, t) +
-                      (sort.key === value && sort.direction === "asc"
-                        ? " ↑"
-                        : " ↓"),
-                  }))}
-                  onChange={(key) =>
-                    onSort({
-                      key,
-                      direction:
-                        sort.key === key && sort.direction === "desc"
-                          ? "asc"
-                          : "desc",
-                    })
-                  }
-                />
-              </Group>
+
+                <Rates mode={mode} onMode={onMode} compact />
+                <SettingsPicker
+                  pane="directory"
+                  label={t("home.settingsAria")}
+                  triggerClassName="pd-more"
+                  display={<Ellipsis size={19} aria-hidden="true" />}
+                >
+                  {() => (
+                    <div
+                      className="pd-secondary"
+                      onCancel={(event) => event.stopPropagation()}
+                    >
+                      <SelectPill
+                        controlId="pd-sort"
+                        label={t("directory.sort")}
+                        value={sort.key}
+                        options={options.map((value) => ({
+                          value,
+                          label:
+                            metric(value, t) +
+                            (sort.key === value && sort.direction === "asc"
+                              ? " ↑"
+                              : " ↓"),
+                        }))}
+                        onChange={(key) =>
+                          onSort({
+                            key,
+                            direction:
+                              sort.key === key && sort.direction === "desc"
+                                ? "asc"
+                                : "desc",
+                          })
+                        }
+                      />
+                      <SavedViews />
+                      <MetricPicker
+                        label={t("players.columns")}
+                        value={settings}
+                        includeMeta
+                        onChange={(columns) => r.setSettings({ columns })}
+                      />
+                      {labs && (
+                        <a className="pd-discover" href="/labs/#/discover">
+                          {t("directory.discover")} <Icon name="arrow" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </SettingsPicker>
+              </div>
+              {selected && (
+                <button
+                  type="button"
+                  className="pd-compact"
+                  onClick={() => showReport(selected.playerId)}
+                >
+                  <Media
+                    kind="player"
+                    name={selected.name}
+                    url={selected.imageUrl}
+                    size={32}
+                  />
+                  <span>
+                    <b>{selected.name}</b>
+                    <small>{clubLabel(selected.team)}</small>
+                  </span>
+                  {["goals", "xg"].map((k) => (
+                    <span key={k}>
+                      <b>{stat(k, selected[k], mode)}</b>
+                      <small>{k === "goals" ? t("metrics.goals") : "xG"}</small>
+                    </span>
+                  ))}
+                </button>
+              )}
               {visible.length ? (
                 <>
                   <DirectoryTable

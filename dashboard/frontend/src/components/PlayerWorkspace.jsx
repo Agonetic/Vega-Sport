@@ -1,18 +1,19 @@
 "use client";
 import { Skeleton } from "./UI.jsx";
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import PlayerDirectory from "./PlayerDirectory.jsx";
+import PlayerDirectory, {
+  DirectoryFilters,
+  setForm,
+} from "./PlayerDirectory.jsx";
 import { directoryStyles } from "./directory-board-styles.js";
-import { QueryField } from "./Layout.jsx";
+import { Filters, QueryField } from "./Layout.jsx";
 import { ResearchLists, ResearchTabs, useHasSaved } from "./ResearchUI.jsx";
+import { formFilter } from "../services/player-form.js";
 import { playerDirectoryView } from "../services/player-leaderboard.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
-export default function PlayerWorkspace({
-  resource,
-  ...props
-}) {
+export default function PlayerWorkspace({ resource, ...props }) {
   const { t } = useI18n();
   const params = useSearchParams(),
     hasSaved = useHasSaved("players");
@@ -23,6 +24,22 @@ export default function PlayerWorkspace({
     ...(hasSaved ? [] : [["lists", t("players.myLists")]]),
   ];
   const view = playerDirectoryView(params.get("playersView"));
+  const isTable = view === "table";
+  const advanced = useState(false);
+  const panelId = useId();
+  const filterProps = {
+    kind: "players",
+    advanced,
+    panelId,
+    extraCount: isTable
+      ? Number(formFilter(params) !== "all") + Number(props.fantasyOnly)
+      : 0,
+  };
+  const reset = () => {
+    if (!isTable) return;
+    if (props.fantasyOnly) props.onFantasyOnly(false);
+    if (formFilter(params) !== "all") setForm("all");
+  };
   const change = (value) => {
     const url = new URL(window.location.href);
     url.searchParams.set("playersView", value);
@@ -30,8 +47,12 @@ export default function PlayerWorkspace({
   };
   return (
     <>
-      <style href="vega-directory-board" precedence="directory">{directoryStyles}</style>
+      <style href="vega-directory-board" precedence="directory">
+        {directoryStyles}
+      </style>
+      <h1 className="sr-only">{t("nav.players")}</h1>
       <div className="players-tabs-row" data-secondary-nav="row">
+        <Filters part="bar" {...filterProps} />
         <ResearchTabs
           label={t("players.viewsAria")}
           value={view}
@@ -40,8 +61,21 @@ export default function PlayerWorkspace({
           panelId="player-workspace-panel"
         />
         <label className="home-settings-search players-search">
-          <QueryField bare label={t("players.filterAria")} placeholder={t("directory.search")} />
+          <QueryField
+            bare
+            label={t("players.filterAria")}
+            placeholder={t("directory.search")}
+          />
         </label>
+        <Filters part="body" {...filterProps} onReset={reset}>
+          {isTable && (
+            <DirectoryFilters
+              minimum={props.minimum}
+              fantasyOnly={props.fantasyOnly}
+              onFantasyOnly={props.onFantasyOnly}
+            />
+          )}
+        </Filters>
       </div>
       <div
         id="player-workspace-panel"
@@ -53,7 +87,11 @@ export default function PlayerWorkspace({
             data-page-loading=""
             kind={view === "table" ? "table" : "block"}
             lines={view === "table" ? 10 : 4}
-            label={view === "table" ? t("players.loadingPlayers") : t("players.loadingCohort")}
+            label={
+              view === "table"
+                ? t("players.loadingPlayers")
+                : t("players.loadingCohort")
+            }
           />
         ) : resource?.error ? (
           <div role="alert">
@@ -77,7 +115,10 @@ export default function PlayerWorkspace({
             {view === "replace" && (
               <Suspense
                 fallback={
-                  <Skeleton data-page-loading="" label={t("players.loadingAnalysis")} />
+                  <Skeleton
+                    data-page-loading=""
+                    label={t("players.loadingAnalysis")}
+                  />
                 }
               >
                 <PlayerReplacements fallback={props.rows?.[0]} />
