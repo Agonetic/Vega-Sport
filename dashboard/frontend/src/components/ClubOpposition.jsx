@@ -2,6 +2,9 @@
 import React from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+// A direct comparison URL can open without ever mounting a club profile.
+// Register the detail dictionary on this lazy route as well.
+import "../i18n/details-client.js";
 import useCrestColours from "../hooks/useCrestColours.js";
 import useOppositionClub from "../hooks/useOppositionClub.js";
 import { ClubCrest, Skeleton } from "./UI.jsx";
