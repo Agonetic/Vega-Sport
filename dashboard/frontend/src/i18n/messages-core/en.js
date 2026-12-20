@@ -530,6 +530,8 @@ export default {
   "clubs.emptyFiltered": "No clubs match these filters.",
   "clubs.paginationAria": "Club pagination",
   "directory.title": "Player directory",
+  "directory.filters": "Filters",
+  "directory.showPlayers": "View players",
   "directory.search": "Player or club",
   "directory.report": "Player report",
   "directory.percentiles": "Position percentiles",

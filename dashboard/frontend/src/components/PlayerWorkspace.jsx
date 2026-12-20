@@ -1,6 +1,12 @@
 "use client";
-import { Skeleton } from "./UI.jsx";
-import React, { lazy, Suspense, useId, useState } from "react";
+import { Modal, Skeleton } from "./UI.jsx";
+import React, {
+  lazy,
+  Suspense,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import PlayerDirectory, {
   DirectoryFilters,
@@ -13,6 +19,13 @@ import { formFilter } from "../services/player-form.js";
 import { playerDirectoryView } from "../services/player-leaderboard.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
+const phoneQuery = "(max-width: 640px)";
+function listenForPhoneChange(notify) {
+  const query = window.matchMedia(phoneQuery);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
 export default function PlayerWorkspace({ resource, ...props }) {
   const { t } = useI18n();
   const params = useSearchParams(),
@@ -27,6 +40,40 @@ export default function PlayerWorkspace({ resource, ...props }) {
   const isTable = view === "table";
   const advanced = useState(false);
   const panelId = useId();
+  const phone = useSyncExternalStore(
+    listenForPhoneChange,
+    () => window.matchMedia(phoneQuery).matches,
+    () => false,
+  );
+  const closeFilters = () => advanced[1](false);
+  const renderSheet = (fields, count, clear) => (
+    <Modal
+      className="pd-filter-sheet"
+      title={t("filters.advanced")}
+      onClose={closeFilters}
+      footer={
+        <>
+          <button
+            type="button"
+            className="filter-reset-button"
+            disabled={!count}
+            onClick={clear}
+          >
+            {t("ui.reset")}
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={closeFilters}
+          >
+            {t("directory.showPlayers")}
+          </button>
+        </>
+      }
+    >
+      {fields}
+    </Modal>
+  );
   const filterProps = {
     kind: "players",
     advanced,
@@ -67,7 +114,12 @@ export default function PlayerWorkspace({ resource, ...props }) {
             placeholder={t("directory.search")}
           />
         </label>
-        <Filters part="body" {...filterProps} onReset={reset}>
+        <Filters
+          part="body"
+          {...filterProps}
+          onReset={reset}
+          renderSheet={phone ? renderSheet : undefined}
+        >
           {isTable && (
             <DirectoryFilters
               minimum={props.minimum}

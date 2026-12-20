@@ -11,7 +11,7 @@ export const directoryStyles = `
 .directory-page .players-tabs-row[data-stuck=true]>.players-filter-body{position:absolute;inset:calc(100% + 10px) 0 auto;background:var(--bg);border-radius:22px;box-shadow:0 12px 30px rgb(0 0 0 / .18);max-height:calc(100dvh - var(--secondary-nav-top) - 124px);overflow:auto;overscroll-behavior:contain}
 :root .directory-page .players-bar{justify-self:start;min-width:0;max-width:100%}
 :root .directory-page .players-bar .home-settings-segment{max-width:100%}
-:root .directory-page .players-bar>.advanced-toggle,:root .directory-page .players-bar>.settings-picker:first-child{flex:none}
+:root .directory-page .players-bar>.advanced-toggle,:root .directory-page .pd-scope>.settings-picker:first-child{flex:none}
 .directory-page .players-bar #league-filter>.icon:first-child{display:none}
 .pd-trend-actions{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .pd-tools>.select-pill:first-child{margin-right:auto;min-width:0}
@@ -116,12 +116,62 @@ export const directoryStyles = `
 @media(max-width:819px){
  :root .players-page.directory-page .players-tabs-row{justify-content:center;gap:8px;margin-bottom:8px}
  :root .directory-page .players-bar{width:100%;justify-content:center}
- :root .directory-page .players-bar>.settings-picker:nth-child(2){flex:1 1 auto}
+ :root .directory-page .pd-scope>.settings-picker:nth-child(2){flex:1 1 auto}
  :root .directory-page .players-bar .home-settings-segment{width:100%;justify-content:center}
  :root .directory-page .players-bar>.advanced-toggle{width:auto}
 }
+.players-bar .pd-short-label{display:none}
+@media(min-width:641px){
+ :root .players-bar>.pd-scope{display:contents}
+}
 @media(max-width:640px){
- :root .directory-page .players-bar .advanced-toggle>.icon{display:block}
+ :root .players-page.directory-page .players-tabs-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ :root .directory-page .players-tabs-row>.players-bar{display:contents}
+ .directory-page .pd-scope{grid-column:1/-1;min-width:0}
+ .directory-page .research-tabs{grid-column:1/-1;justify-self:center}
+ :root .directory-page .players-tabs-row .players-search{grid-area:3/1;min-width:0;width:100%;height:38px}
+ :root .directory-page .players-bar>.advanced-toggle{grid-area:3/2;background:var(--pill-track);height:38px;gap:6px;padding:0 12px}
+ :root .directory-page .players-bar .advanced-toggle>:is(.icon,.pd-short-label){display:block}
+ :root .directory-page .pd-filter-sheet[open]{margin:auto 0 0;width:100%;max-width:none;max-height:calc(100dvh - env(safe-area-inset-top) - 12px);border:0;border-radius:22px 22px 0 0;background:var(--surface-raised)}
+ .pd-filter-sheet .modal-header{padding:16px 56px 16px 18px}
+ .pd-filter-sheet .modal-header h2{font-size:16px}
+ .pd-filter-sheet .modal-close{height:40px;width:40px;top:8px;right:10px;border:none;border-radius:50%;background:var(--pill-track)}
+ .pd-filter-sheet .modal-body{padding:0 16px}
+ .pd-filter-sheet .modal-footer{padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:inherit}
+ .pd-filter-sheet .modal-footer button{font-size:13px;border-radius:24px;min-height:44px}
+ .pd-filter-sheet .filter-reset-button{background:none;border:none;padding:0 4px;color:var(--ink-strong)}
+ .pd-filter-sheet .filter-reset-button:disabled{opacity:.5}
+ .pd-filter-sheet .button-primary{flex:1}
+ .pd-filter-sheet .advanced-panel{display:grid;grid-template-columns:minmax(0,1fr);margin:0;padding:0;gap:0;border:0}
+ .pd-filter-sheet .advanced-field{gap:8px;padding:11px 0;border-bottom:1px solid var(--border)}
+ .pd-filter-sheet .advanced-field:last-child{border:0}
+ .pd-filter-sheet .advanced-label{font-size:13px}
+ .pd-filter-sheet .advanced-field:has(>.select-pill),.pd-filter-sheet .advanced-field:has(>.advanced-input){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);align-items:center;padding:5px 0}
+ .pd-filter-sheet .advanced-field>.select-pill,.pd-filter-sheet .advanced-field>.advanced-input{justify-self:end}
+ .pd-filter-sheet .advanced-field>.select-pill>.home-settings{background:none;box-shadow:none;padding:0;height:auto}
+ .pd-filter-sheet .advanced-field>.select-pill>.home-settings>.home-settings-segment{min-height:42px;padding:0;gap:4px;justify-content:flex-end;max-width:100%;white-space:normal;text-align:right}
+ .pd-filter-sheet .advanced-field>.select-pill .home-settings-segment>span{white-space:normal;overflow-wrap:anywhere}
+ :root .pd-filter-sheet .advanced-field>.segmented-control{display:flex;width:100%;height:auto;max-height:none;gap:2px}
+ :root .pd-filter-sheet .advanced-field>.segmented-control>button{flex:1 1 auto;padding-inline:5px;height:auto;min-height:40px;font-size:13px;white-space:normal}
+ .pd-filter-sheet .advanced-position-field{position:relative}
+ .pd-filter-sheet .advanced-position-field .advanced-label{line-height:30px}
+ :root .pd-filter-sheet .advanced-position-field>.segmented-control{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:16px}
+ :root .pd-filter-sheet .advanced-position-field>.segmented-control>button{border-radius:13px}
+ :root .pd-filter-sheet .advanced-position-field>.segmented-control>button:first-child{position:absolute;top:6px;right:0;background:none;color:var(--ink-strong);min-height:40px;padding:0 4px;box-shadow:none}
+ :root .pd-filter-sheet .advanced-position-field>.segmented-control>button:first-child[aria-pressed=false]{color:var(--muted)}
+ .pd-filter-sheet .advanced-input{font-size:16px;min-height:40px;min-width:0}
+ .pd-filter-sheet .advanced-dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px}
+ .pd-filter-sheet .advanced-date{display:grid;align-items:center;min-width:0}
+ .pd-filter-sheet .advanced-date input{width:100%;padding-inline:6px;grid-area:1/1}
+ .pd-filter-sheet .advanced-date input:not(:focus):has(+span){color:transparent}
+ .pd-filter-sheet .advanced-date input:not(:focus)+span{display:block;grid-area:1/1;pointer-events:none;position:relative;padding-left:9px;font-size:13px;color:var(--muted)}
+ .pd-filter-sheet .advanced-add{min-height:40px}
+ .pd-filter-sheet .advanced-condition{width:100%;gap:5px}
+ .pd-filter-sheet .advanced-condition .settings-picker{min-width:0}
+}
+@media(max-width:359px){
+ .pd-filter-sheet .advanced-dates{grid-template-columns:minmax(0,1fr)}
+ .pd-filter-sheet .advanced-dates>span{display:none}
 }
 @media(max-width:520px){
  .pd-root .pd-tools>.segmented-control{display:none}

@@ -45,7 +45,7 @@ function NumberField({ value, onChange, ...props }) {
   );
 }
 
-export function AdvancedToggle({ open, onToggle, controls, extraCount = 0, className = "competition-scope-button advanced-toggle" }) {
+export function AdvancedToggle({ open, onToggle, controls, extraCount = 0, shortLabel, className = "competition-scope-button advanced-toggle" }) {
   const f = useFootballFilters(),
     { t } = useI18n(),
     count = countAdvanced(f.filters.advanced) + extraCount;
@@ -61,6 +61,7 @@ export function AdvancedToggle({ open, onToggle, controls, extraCount = 0, class
     >
       <Icon name="filters" />
       <span className="advanced-text">{t("filters.advanced")}</span>
+      {shortLabel && <span className="pd-short-label">{shortLabel}</span>}
       {count > 0 && <span className="advanced-count">{count}</span>}
     </button>
   );
@@ -179,23 +180,33 @@ export function AdvancedPanel({ id, children }) {
       <div className="advanced-field">
         <span className="advanced-label">{t("filters.period")}</span>
         <div className="advanced-dates">
-          <input
-            type="date"
-            className="advanced-input"
-            aria-label={t("filters.fromDateAria")}
-            value={advanced.from}
-            max={advanced.to || undefined}
-            onChange={(e) => update(() => ({ from: e.target.value }))}
-          />
+          <label className="advanced-date">
+            <input
+              type="date"
+              className="advanced-input"
+              aria-label={t("filters.fromDateAria")}
+              value={advanced.from}
+              max={advanced.to || undefined}
+              onChange={(e) => update(() => ({ from: e.target.value }))}
+            />
+            {!advanced.from && (
+              <span hidden aria-hidden="true">{t("filters.fromDateAria")}</span>
+            )}
+          </label>
           <span aria-hidden="true">→</span>
-          <input
-            type="date"
-            className="advanced-input"
-            aria-label={t("filters.toDateAria")}
-            value={advanced.to}
-            min={advanced.from || undefined}
-            onChange={(e) => update(() => ({ to: e.target.value }))}
-          />
+          <label className="advanced-date">
+            <input
+              type="date"
+              className="advanced-input"
+              aria-label={t("filters.toDateAria")}
+              value={advanced.to}
+              min={advanced.from || undefined}
+              onChange={(e) => update(() => ({ to: e.target.value }))}
+            />
+            {!advanced.to && (
+              <span hidden aria-hidden="true">{t("filters.toDateAria")}</span>
+            )}
+          </label>
         </div>
       </div>
       <div className="advanced-field advanced-conditions">

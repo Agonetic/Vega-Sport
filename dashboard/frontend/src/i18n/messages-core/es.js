@@ -530,6 +530,8 @@ export default {
   "clubs.emptyFiltered": "Ningún club coincide con estos filtros.",
   "clubs.paginationAria": "Paginación de clubes",
   "directory.title": "Directorio de jugadores",
+  "directory.filters": "Filtros",
+  "directory.showPlayers": "Ver jugadores",
   "directory.search": "Jugador o club",
   "directory.report": "Ficha del jugador",
   "directory.percentiles": "Percentiles por posición",

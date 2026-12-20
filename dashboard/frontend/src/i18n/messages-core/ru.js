@@ -530,6 +530,8 @@ export default {
   "clubs.emptyFiltered": "Нет клубов по этим фильтрам.",
   "clubs.paginationAria": "Страницы клубов",
   "directory.title": "Список игроков",
+  "directory.filters": "Фильтры",
+  "directory.showPlayers": "К игрокам",
   "directory.search": "Игрок или клуб",
   "directory.report": "Профиль игрока",
   "directory.percentiles": "Перцентили по позициям",

@@ -530,6 +530,8 @@ export default {
   "clubs.emptyFiltered": "Geen clubs voor deze filters.",
   "clubs.paginationAria": "Clubpaginering",
   "directory.title": "Spelersoverzicht",
+  "directory.filters": "Filters",
+  "directory.showPlayers": "Spelers bekijken",
   "directory.search": "Speler of club",
   "directory.report": "Spelersprofiel",
   "directory.percentiles": "Percentielen per positie",

@@ -20,7 +20,11 @@ import {
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import { recordPreselectionChange } from "../hooks/usePreselect.js";
 import { AdvancedPanel, AdvancedToggle } from "./AdvancedFilters.jsx";
-import { advancedChips, countAdvanced } from "../services/advanced-filters.js";
+import {
+  advancedChips,
+  countAdvanced,
+  EMPTY_ADVANCED,
+} from "../services/advanced-filters.js";
 import SiteHeader from "./SiteHeader.jsx";
 import SiteFooter from "./SiteFooter.jsx";
 import TabBar from "./TabBar.jsx";
@@ -106,6 +110,7 @@ export function Filters({
   panelId: sharedPanelId,
   extraCount = 0,
   onReset,
+  renderSheet,
   children,
 }) {
   const f = useFootball(),
@@ -233,6 +238,10 @@ export function Filters({
       }}
     />
   );
+  const additionalFilters =
+    extraCount +
+    Number(f.filters.minutes !== 1) +
+    Number(f.filters.minTotalMinutes > 0);
   if (players && part === "bar")
     return (
       <div
@@ -240,11 +249,14 @@ export function Filters({
         role="group"
         aria-label={t("filters.playersBarAria")}
       >
-        <SeasonFilter f={f} bare />
-        {competitionPicker(true)}
+        <div className="pd-scope home-settings">
+          <SeasonFilter f={f} bare />
+          {competitionPicker(true)}
+        </div>
         <AdvancedToggle
           className="home-settings-segment advanced-toggle"
-          extraCount={extraCount + Number(f.filters.minutes !== 1) + Number(f.filters.minTotalMinutes > 0)}
+          extraCount={additionalFilters}
+          shortLabel={t("directory.filters")}
           open={advancedOpen}
           controls={panelId}
           onToggle={() => setAdvancedOpen((open) => !open)}
@@ -253,6 +265,37 @@ export function Filters({
     );
   const body = players && part === "body";
   if (body && !advancedOpen) return null;
+  const fields = players && advancedOpen && (
+    <AdvancedPanel id={panelId}>
+      {body && (
+        <div className="advanced-field">
+          <span className="advanced-label">{t("filters.avgPlayTime")}</span>
+          <SelectPill
+            controlId="minutes-filter"
+            label={t("filters.avgPlayTime")}
+            value={f.filters.minutes}
+            options={minutes.map(([value, label]) => ({ value, label }))}
+            onChange={(value) =>
+              f.setFilters((v) => ({ ...v, minutes: Number(value) }))
+            }
+          />
+        </div>
+      )}
+      {children}
+    </AdvancedPanel>
+  );
+  if (body && renderSheet) {
+    // The phone sheet controls only the filters it displays. Keep the scope, search and ranking.
+    return renderSheet(fields, advancedCount + additionalFilters, () => {
+      f.setFilters((v) => ({
+        ...v,
+        minutes: 1,
+        minTotalMinutes: 0,
+        advanced: EMPTY_ADVANCED,
+      }));
+      onReset?.();
+    });
+  }
   return (
     <section
       className={`filter-panel${body ? " players-filter-body" : ""}`}
@@ -322,23 +365,7 @@ export function Filters({
           </div>
         </div>
       )}
-      {players && advancedOpen && (
-        <AdvancedPanel id={panelId}>
-          {body && (
-            <div className="advanced-field">
-              <span className="advanced-label">{t("filters.avgPlayTime")}</span>
-              <SelectPill
-                controlId="minutes-filter"
-                label={t("filters.avgPlayTime")}
-                value={f.filters.minutes}
-                options={minutes.map(([value, label]) => ({ value, label }))}
-                onChange={(value) => f.setFilters((v) => ({ ...v, minutes: Number(value) }))}
-              />
-            </div>
-          )}
-          {children}
-        </AdvancedPanel>
-      )}
+      {fields}
       {active && !home && (
         <div className="filter-panel-footer">
           <div className="filter-applied">
@@ -406,8 +433,12 @@ export function Filters({
             {players && f.filters.minTotalMinutes > 0 && (
               <button
                 className="filter-chip"
-                aria-label={t("filters.removeFilterAria", { label: f.filters.minTotalMinutes + "+ min" })}
-                onClick={() => f.setFilters((v) => ({ ...v, minTotalMinutes: 0 }))}
+                aria-label={t("filters.removeFilterAria", {
+                  label: f.filters.minTotalMinutes + "+ min",
+                })}
+                onClick={() =>
+                  f.setFilters((v) => ({ ...v, minTotalMinutes: 0 }))
+                }
               >
                 {f.filters.minTotalMinutes}+ min
                 <Icon name="close" />
@@ -510,9 +541,7 @@ export default function Layout({
                   </p>
                 )}
               </div>
-              {actions && (
-                <div className="heading-actions">{actions}</div>
-              )}
+              {actions && <div className="heading-actions">{actions}</div>}
             </div>
           )}
           {/* Phones: the section's pages as segments (GH #422). */}
