@@ -35,6 +35,7 @@ import {
   playerDirectoryRanking,
   playerDirectoryView,
   playerLeagueIds,
+  playerMinuteThreshold,
   playerRankingKey,
 } from "../services/player-leaderboard.js";
 import {
@@ -167,6 +168,7 @@ const FILTER_QUERY_KEYS = [
   "q",
   "league",
   "minutes",
+  "minTotalMinutes",
   "basis",
   "ranking",
   "leagues",
@@ -216,6 +218,8 @@ export function FootballProvider({
   const urlId = initial.get("id") || entitySeg?.id || null;
   const currentPage = seasonPage(pathname);
   const playerDirectory = currentPage === "/joueurs" && !urlId;
+  const directoryTable =
+    playerDirectory && playerDirectoryView(initial.get("playersView")) === "table";
   const [matchFilter, setMatchFilter] = useState("all");
   const [allowOuterManifest, setAllowOuterManifest] = useState(
     !passthroughWhileBootstrapping,
@@ -278,6 +282,7 @@ export function FootballProvider({
       query: scopedParams.get("q") || "",
       league: scopedParams.get("league") || "all",
       minutes: Number(scopedParams.get("minutes") || 1),
+      minTotalMinutes: playerMinuteThreshold(scopedParams.get("minTotalMinutes")),
       basis: metricBasis(scopedParams.get("basis")),
       ranking: playerRankingKey(scopedParams.get("ranking")),
       leagues: playerLeagueIds(scopedParams.get("leagues")),
@@ -289,8 +294,10 @@ export function FootballProvider({
     const scoped = playerScope
       ? urlFilters
       : { ...urlFilters, minutes: 1, advanced: EMPTY_ADVANCED };
+    if (!directoryTable && scoped.minTotalMinutes)
+      return { ...scoped, minTotalMinutes: 0, query: homeScope ? "" : scoped.query };
     return homeScope && scoped.query ? { ...scoped, query: "" } : scoped;
-  }, [urlFilters, playerScope, homeScope]);
+  }, [urlFilters, playerScope, homeScope, directoryTable]);
   function updateQuery(values) {
     const url = new URL(window.location.href);
     for (const [key, value] of Object.entries(values)) {
@@ -309,6 +316,7 @@ export function FootballProvider({
       query: current.get("q") || "",
       league: current.get("league") || "all",
       minutes: Number(current.get("minutes") ?? 1),
+      minTotalMinutes: playerMinuteThreshold(current.get("minTotalMinutes")),
       basis: metricBasis(current.get("basis")),
       ranking: playerRankingKey(current.get("ranking")),
       leagues: playerLeagueIds(current.get("leagues")),
@@ -320,6 +328,7 @@ export function FootballProvider({
       q: next.query,
       league: next.league === "all" ? "" : next.league,
       minutes: next.minutes === 1 ? "" : next.minutes,
+      ...(playerScope ? { minTotalMinutes: playerMinuteThreshold(next.minTotalMinutes) || "" } : {}),
       basis: metricBasis(next.basis) === "perMatch" ? "" : next.basis,
       ranking: playerRankingKey(next.ranking),
       leagues: Array.isArray(next.leagues) ? next.leagues.join(",") : "",
@@ -484,10 +493,7 @@ export function FootballProvider({
             : "clubs"
           : null,
     compactRanking =
-      playerDirectory &&
-      playerDirectoryView(initial.get("playersView")) === "table"
-        ? playerDirectoryRanking(filters, true)
-        : "",
+      directoryTable ? playerDirectoryRanking(filters, true) : "",
     compactMode = Boolean(
       compactKind &&
       supportsCompactRead(manifest.value, compactKind, {
@@ -1225,6 +1231,7 @@ export function FootballProvider({
       ...(seasonPage(page) === "/joueurs"
         ? {
             ranking: urlFilters.ranking,
+            minTotalMinutes: urlFilters.minTotalMinutes || "",
             leagues: urlFilters.leagues.join(","),
             playersView: initial.get("playersView") || "",
           }
@@ -1255,6 +1262,7 @@ export function FootballProvider({
             league: "",
             leagues: "",
             ranking: "",
+            minTotalMinutes: "",
             playersView: "",
             q: "",
           }
@@ -1327,11 +1335,8 @@ export function FootballProvider({
             },
             {
               limit: 100,
-              ranking: playerDirectoryRanking(
-                filters,
-                playerDirectory &&
-                  playerDirectoryView(initial.get("playersView")) === "table",
-              ),
+              minTotalMinutes: filters.minTotalMinutes,
+              ranking: playerDirectoryRanking(filters, directoryTable),
             },
           ),
           result = await readCompactPages("players", params),

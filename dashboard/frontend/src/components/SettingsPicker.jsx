@@ -16,11 +16,6 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
     if (!open) return;
     const box = dialog.current;
     const button = trigger.current;
-    // Only lock body scroll on mobile sheets (<= 640px); desktop popovers must not trigger
-    // full-document overflow reflow and scrollbar layout shift.
-    const isMobileSheet = window.matchMedia("(max-width: 640px)").matches;
-    const prevOverflow = isMobileSheet ? document.body.style.overflow : null;
-    if (isMobileSheet) document.body.style.overflow = "hidden";
     box.showModal();
     const position = () => {
       // Batch all geometry reads before style writes to prevent forced reflow.
@@ -41,7 +36,6 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
       observer.disconnect();
       window.removeEventListener("resize", position);
       box.close();
-      if (isMobileSheet) document.body.style.overflow = prevOverflow;
       button.focus({ preventScroll: true });
     };
   }, [open]);

@@ -887,7 +887,7 @@ html[data-theme="dark"]
   :root
     main.workspace
     [data-secondary-nav="row"][data-stuck="true"]
-    > :is(.research-tabs, .segmented-control, .players-search) {
+    > :is(.research-tabs, .segmented-control, .players-search, .players-bar) {
     background:
       linear-gradient(var(--pill-track), var(--pill-track)),
       color-mix(in srgb, var(--bg) 88%, transparent);
@@ -907,7 +907,7 @@ html[data-theme="dark"]
   html[data-theme="light"]
     main.workspace
     [data-secondary-nav="row"][data-stuck="true"]
-    > :is(.research-tabs, .segmented-control, .players-search) {
+    > :is(.research-tabs, .segmented-control, .players-search, .players-bar) {
     box-shadow:
       inset 0 0 0 1px var(--pill-quiet-hover),
       0 10px 24px -12px rgb(11 13 15 / 0.18);

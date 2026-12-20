@@ -50,7 +50,11 @@ import {
   localizePlayerMetricShort,
 } from "../i18n/details-client.js";
 
-export async function comparisonSamples(f, entries, { signal } = {}) {
+export async function comparisonSamples(
+  f,
+  entries,
+  { signal, includePeers = true } = {},
+) {
   const routing = await playerRoutes(
       f.manifest,
       { players: entries.map((entry) => entry.id) },
@@ -82,11 +86,17 @@ export async function comparisonSamples(f, entries, { signal } = {}) {
           profiles: [],
           available,
         };
-      if (supportsCompactRead(f.manifest, "players")) {
+      if (!selectedIds.length) return empty;
+      // The inline directory table only needs the selected players. Retain the
+      // full cohort for medians and percentiles in the comparison dialog.
+      if (
+        supportsCompactRead(f.manifest, "players") &&
+        (includePeers || !supportsCompactRead(f.manifest, "player"))
+      ) {
         const params = {
             ...playerReadParams(
               {
-                ...f,
+                manifest: f.manifest,
                 season: entry.season,
                 focus: entry.scope.focus,
                 filters: {
@@ -141,13 +151,17 @@ export async function comparisonSamples(f, entries, { signal } = {}) {
                 entry.id,
                 entry.season,
                 "all",
-                routing,
+                { routes: { [entry.id]: { [entry.season]: selectedIds } } },
                 { signal },
               )
             ).data;
       if (!data) return empty;
       const scoped = playerDirectoryScope(
-          data.appearances.filter((row) => selectedIds.includes(row.leagueId)),
+          data.appearances.filter(
+            (row) =>
+              (includePeers || row.playerId === entry.id) &&
+              selectedIds.includes(row.leagueId),
+          ),
           entry.season,
           {
             league: entry.scope.league,

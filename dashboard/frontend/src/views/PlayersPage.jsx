@@ -24,6 +24,7 @@ import {
 const LazyProfile = lazy(
   () => import("../components/PlayerSeasonProfile.jsx"),
 );
+import { PAGE_SIZE } from "../services/directory-report.js";
 import PlayerWorkspace from "../components/PlayerWorkspace.jsx";
 import PlayersSkeleton from "../components/PlayersSkeleton.jsx";
 const PlayerMatchesPage = lazy(() => import("./PlayerMatchesPage.jsx"));
@@ -176,17 +177,23 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     !id &&
     (directoryView === "table" ||
       (directoryView === "replace" && !params.get("replace")));
+  const minimum = directoryView === "table" &&
+    (!f.compactMode || f.manifest?.capabilities?.playerCohortFilters)
+    ? f.filters.minTotalMinutes : 0;
+  const pageFilters = playerReadParams(f, {
+    sort, ranking, limit: PAGE_SIZE, minTotalMinutes: minimum,
+  });
   const queryKey = compactQuery({
-      ...playerReadParams(f, { sort, ranking }),
+      ...pageFilters,
       page: undefined,
       generation: undefined,
     }),
     requestedPage = directoryPage.key === queryKey ? directoryPage.page : 1,
     activeFence =
-      requestedPage > 1 && directoryFence.key === queryKey
+      directoryFence.key === queryKey && requestedPage !== directoryFence.sourcePage
         ? directoryFence.version
         : "",
-    baseDirectoryParams = playerReadParams(f, { sort, ranking, page: requestedPage }),
+    baseDirectoryParams = { ...pageFilters, page: requestedPage },
     directoryParams =
       !baseDirectoryParams.generation && activeFence
         ? { ...baseDirectoryParams, v: activeFence }
@@ -274,25 +281,19 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     );
   useEffect(() => {
     const version = directory.value?.meta?.version;
-    if (requestedPage === 1 && !baseDirectoryParams.generation && version) {
-      setDirectoryFence((prev) =>
-        prev.key === queryKey && prev.version === version
-          ? prev
-          : { key: queryKey, version },
-      );
+    if (baseDirectoryParams.generation) return;
+    if (activeFence) {
+      // Only a single page is rendered. If its predecessor's version expired,
+      // retry this page once and pin subsequent navigation to the new version.
+      if (directory.error === PUBLICATION_UNAVAILABLE ||
+          directory.refreshError === PUBLICATION_UNAVAILABLE) {
+        setDirectoryFence({ key: queryKey, version: "", sourcePage: requestedPage });
+      }
+    } else if (version && !directory.error && !directory.refreshError) {
+      setDirectoryFence({ key: queryKey, version, sourcePage: requestedPage });
     }
-  }, [requestedPage, baseDirectoryParams.generation, directory.value?.meta?.version, queryKey]);
-  useEffect(() => {
-    if (
-      requestedPage > 1 &&
-      activeFence &&
-      (directory.error === PUBLICATION_UNAVAILABLE ||
-        directory.refreshError === PUBLICATION_UNAVAILABLE)
-    ) {
-      setDirectoryFence({ key: "", version: "" });
-      setDirectoryPage({ key: queryKey, page: 1 });
-    }
-  }, [requestedPage, activeFence, directory.error, directory.refreshError, queryKey]);
+  }, [requestedPage, baseDirectoryParams.generation, directory.value?.meta?.version,
+      directory.error, directory.refreshError, queryKey, activeFence]);
   const matchIndex = useMemo(
     () => new Map(f.data.matches.map((match) => [match.id, match])),
     [f.data.matches],
@@ -472,6 +473,12 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     fantasyDirectoryParams.detail,
     fantasy.playerIds,
   ]);
+  const visibleDirectory = useMemo(
+    () => minimum && (!f.compactMode || activeFantasyFilter)
+      ? directoryRows.filter((row) => row.profile.minutes >= minimum)
+      : directoryRows,
+    [minimum, f.compactMode, activeFantasyFilter, directoryRows],
+  );
   const playerRows = useMemo(() => {
     if (!id) return [];
     return contextRows.filter((row) => row.playerId === id);
@@ -524,11 +531,8 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         <FootballContext.Provider value={displayContext}>
       <Layout
         path="/joueurs/"
-        title={t("nav.players")}
-        filters={!id}
-        hideHeading={Boolean(id)}
-        filterKind="players"
-        className={id ? "players-page player-page" : "players-page"}
+        hideHeading
+        className={id ? "players-page player-page" : "players-page directory-page"}
         loader={<PlayersSkeleton player={Boolean(id)} />}
         performanceComparison={Boolean(id)}
       >
@@ -563,8 +567,9 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         )}
         {!id && (
           <PlayerWorkspace
-            profiles={profiles}
-            rows={directoryRows}
+            summaryRows={summaryRows}
+            minimum={minimum}
+            rows={visibleDirectory}
             players={averages}
             sort={sort}
             onSort={setSort}
@@ -609,7 +614,9 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
             fallbackPath="/joueurs"
           />
         )}
-        <ResearchComparisonTray performanceComparison={Boolean(id)} />
+        {(id || directoryView !== "table" || directory.error) && (
+          <ResearchComparisonTray performanceComparison={Boolean(id)} />
+        )}
       </Layout>
         </FootballContext.Provider>
       </FootballFilterContext.Provider>

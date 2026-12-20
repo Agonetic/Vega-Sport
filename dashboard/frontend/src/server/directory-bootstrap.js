@@ -1,6 +1,7 @@
 // Server-side ISR bootstrap for strategic directory & ranking pages (OPT-3A).
 // Seeds exact client `useResource` keys so cold SSR HTML paints real content without loading skeletons,
 // while failing gracefully to `null` during offline builds or transient API outages.
+import { PAGE_SIZE } from "../services/directory-report.js";
 import { API_ORIGIN } from "../api-origin.js";
 import { edgeKeyHeaders } from "./api-edge-key.js";
 import { runWithDeadline } from "./bootstrap-deadline.js";
@@ -362,7 +363,7 @@ export async function prepareDirectoryBootstrap(
             const sort = PLAYER_RANKINGS[ranking]?.sort || { key: "grade", direction: "desc" };
             const params = playerReadParams(
               { manifest, season, focus: "europe", filters },
-              { sort, ranking, page: 1 },
+              { sort, ranking, page: 1, limit: PAGE_SIZE },
             );
             const clock = params.generation ? "" : compactGen;
             const httpQuery = compactQuery({
