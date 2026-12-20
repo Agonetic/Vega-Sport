@@ -87,6 +87,25 @@ try {
     await save("directory");
     assert.equal(await $(".pd-root table").count(), 1);
     if (width === 1440) {
+      // A tall viewport should leave both actions aligned just above the footer.
+      await p.setViewportSize({ width, height: 1080 });
+      await save("tall");
+      const spacing = await p.evaluate(() => {
+        const footer = document.querySelector("footer").getBoundingClientRect();
+        const actions = document.querySelectorAll(".pd-grid .pd-foot");
+        return {
+          gaps: Array.from(
+            actions,
+            (el) => footer.top - el.getBoundingClientRect().bottom,
+          ),
+          bottom: innerHeight - footer.bottom,
+        };
+      });
+      assert.equal(spacing.gaps.length, 2);
+      assert.ok(spacing.gaps.every((gap) => gap >= 0 && gap <= 12));
+      assert.ok(Math.abs(spacing.bottom) < 1);
+      await p.setViewportSize({ width, height: 930 });
+
       // A saved search must restore the same cohort, including total minutes.
       const original = new URL(p.url()).searchParams;
       const resultCount = $(".pd-grid section .pd-foot > span").first();

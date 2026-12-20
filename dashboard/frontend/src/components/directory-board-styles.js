@@ -77,6 +77,17 @@ export const directoryStyles = `
 .pd-compare-table td,.pd-compare-table th+th{min-width:98px}
 .pd-root .pd-banner a{color:inherit;text-decoration:none}
 .pd-root :is(.pd-return,.pd-compact){display:none}
+/* Let both desktop columns use the space above the footer. Short results keep their natural row height. */
+@media(min-width:1041px){
+ .page-presentation:has(>.directory-page .pd-grid),
+ .directory-page:has(.pd-grid),
+ #player-workspace-panel:has(>.pd-root .pd-grid),
+ .pd-root:has(>.pd-grid){display:flex;flex-direction:column;flex:1 0 auto}
+ .directory-page:has(.pd-grid){margin-bottom:10px}
+ .pd-grid>section,.pd-grid>.pd-report{display:flex;flex-direction:column}
+ .pd-grid,.pd-grid .pd-rate,.pd-grid .pd-scroll:has(tbody tr:nth-child(10)){flex:1 0 auto}
+ .pd-grid .pd-roster{height:100%}
+}
 @media(min-width:1041px) and (max-width:1280px){.pd-root [data-field=role]{display:none}.pd-root table{font-size:11.5px}.pd-root :is(th,td){padding:0 4px}.pd-root .pd-table [data-field=name]{max-width:150px}.pd-root .pd-grid [data-field=club]{max-width:102px}}
 @media(max-width:1110px){.pd-tools .pd-secondary{margin-left:0}}
 @media(max-width:1040px){
