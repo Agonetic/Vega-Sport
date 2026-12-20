@@ -1,15 +1,20 @@
 """Checked Opta snapshots for private inference and training. Same bus as vega.panna."""
 
-from collections import defaultdict
-from datetime import UTC, date, datetime
 import gzip
-from hashlib import file_digest, sha256
 import json
 import math
 import os
-from pathlib import Path
+import random
 import re
+import socket
+import time
+from collections import defaultdict
+from datetime import UTC, date, datetime
+from hashlib import file_digest, sha256
+from http.client import IncompleteRead
+from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 from .ml_modal import LEAGUES, save
@@ -308,9 +313,53 @@ def prepare(src, out, manifest, now):
     )
 
 
+def _transient(exc):
+    if isinstance(exc, HTTPError):
+        return exc.code in (408, 500, 502, 503, 504) and not (exc.headers or {}).get(
+            "Retry-After"
+        )
+    if isinstance(exc, URLError):
+        exc = exc.reason
+    if isinstance(exc, socket.gaierror):
+        return exc.errno == socket.EAI_AGAIN
+    return isinstance(exc, (TimeoutError, ConnectionError, IncompleteRead))
+
+
+def _download(name, read):
+    """Retry a single idempotent transfer, never validation or publication."""
+    for attempt in range(3):
+        try:
+            return read()
+        except (OSError, IncompleteRead) as exc:
+            if attempt == 2 or not _transient(exc):
+                raise
+            if isinstance(exc, HTTPError):
+                exc.close()
+            # Simultaneous hourly workers should not reconnect in lockstep.
+            delay = 2 ** (attempt + 1) + random.uniform(0, 2)
+            print(f"Retrying {name} after {type(exc).__name__} (attempt {attempt + 2}/3)")
+            time.sleep(delay)
+
+
 def bus():
-    with urlopen(URL + "bus_manifest.json", timeout=60) as response:
-        return json.loads(response.read(1_000_000))
+    def read():
+        with urlopen(URL + "bus_manifest.json", timeout=60) as response:
+            return response.read(1_000_000)
+
+    return json.loads(_download("bus_manifest.json", read))
+
+
+def _asset(path, size, digest):
+    def fetch():
+        # A partial response must never be appended to the next attempt.
+        with urlopen(URL + path.name, timeout=180) as response, path.open("wb") as stream:
+            while block := response.read(1024**2):
+                if stream.tell() + len(block) > size:
+                    raise ValueError("oversized asset")
+                stream.write(block)
+
+    _download(path.name, fetch)
+    verify(path, size, digest)
 
 
 def refresh(out):
@@ -326,15 +375,7 @@ def refresh(out):
     with TemporaryDirectory() as tmp:
         src = Path(tmp)
         for name, (n, h) in inventory.items():
-            with (
-                urlopen(URL + name, timeout=180) as response,
-                (src / name).open("wb") as stream,
-            ):
-                while block := response.read(1024**2):
-                    if stream.tell() + len(block) > n:
-                        raise ValueError("oversized asset")
-                    stream.write(block)
-            verify(src / name, n, h)
+            _asset(src / name, n, h)
         if bus() != manifest:
             raise ValueError("release changed during transfer")
         state = prepare(src, out, manifest, datetime.now(UTC))
