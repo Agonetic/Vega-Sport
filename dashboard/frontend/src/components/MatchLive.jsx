@@ -3,6 +3,8 @@ import React, { useId, useMemo, useState } from "react";
 import { Card, Empty } from "./UI.jsx";
 import { StatRows } from "./StatRows.jsx";
 import MatchWinProbability from "./MatchWinProbability.jsx";
+import OppositionAnalysis from "./OppositionAnalysis.jsx";
+import useOppositionClub from "../hooks/useOppositionClub.js";
 import Icon from "./Icon.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
 import {
@@ -322,6 +324,20 @@ function LiveInsightsCard({ match, insights, standalone = false }) {
   );
 }
 
+function LiveOpposition({ match, live, stats, status, lineups }) {
+  const home = useOppositionClub(match.home.id, match);
+  const away = useOppositionClub(match.away.id, match);
+  return (
+    <OppositionAnalysis
+      home={home.club}
+      away={away.club}
+      season={match.season}
+      appearances={{ home: home.appearances, away: away.appearances }}
+      live={{ stats, score: live.score, status, lineups, events: live.events }}
+    />
+  );
+}
+
 /**
  * A match while it is played: full-width statistics first with a button that slides them left
  * to reveal the live feed ("Fil du match") on the right; below, full-width win probability (3/4)
@@ -482,6 +498,9 @@ export default function MatchLive({ match, live, now = null, minMinute = null })
           standalone={!probChart}
         />
       </div>
+      {status.tone !== "over" && !shootout && (
+        <LiveOpposition key={match.id} match={match} live={live} stats={stats} status={status} lineups={lineups.data} />
+      )}
     </div>
   );
 }
