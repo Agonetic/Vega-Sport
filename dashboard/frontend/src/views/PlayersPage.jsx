@@ -21,6 +21,7 @@ import {
   useFootballData,
   useFootballFilters,
 } from "../hooks/FootballContext.jsx";
+const LinkedComparison = lazy(() => import("../components/PlayerComparison.jsx"));
 const LazyProfile = lazy(
   () => import("../components/PlayerSeasonProfile.jsx"),
 );
@@ -127,9 +128,12 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     });
   }, []);
   const id = params.get("id") || f.entityId || null;
+  const duel = [...new Set((params.get("duel") || "").split(",")
+    .filter((key) => /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(key)))].slice(0, 4);
+  const comparing = !id && duel.length >= 2;
   // Effect 10: the league filter starts on the followed league when exactly one is followed.
   usePreselect("players", {
-    ready: Boolean(f.preferencesReady && !id && f.competitions?.length),
+    ready: Boolean(f.preferencesReady && !id && !comparing && f.competitions?.length),
     candidate: playersLeague(f.preferences?.favoriteLeagueIds),
     inUrl: Boolean(params.get("league") || params.get("leagues")),
     options: new Set((f.competitions || []).map((c) => c.id)),
@@ -565,7 +569,21 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
             }
           />
         )}
-        {!id && (
+        {comparing && (
+          <Suspense fallback={<Skeleton label={t("players.loadingComparisons")} lines={4} />}>
+            <LinkedComparison
+              key={duel.join(",")}
+              ids={duel}
+              onClose={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.delete("duel");
+                window.history.replaceState(null, "", url);
+                window.scrollTo(0, 0);
+              }}
+            />
+          </Suspense>
+        )}
+        {!id && !comparing && (
           <PlayerWorkspace
             summaryRows={summaryRows}
             minimum={minimum}
@@ -614,7 +632,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
             fallbackPath="/joueurs"
           />
         )}
-        {(id || directoryView !== "table" || directory.error) && (
+        {!comparing && (id || directoryView !== "table" || directory.error) && (
           <ResearchComparisonTray performanceComparison={Boolean(id)} />
         )}
       </Layout>

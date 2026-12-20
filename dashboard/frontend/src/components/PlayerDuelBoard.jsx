@@ -1,0 +1,409 @@
+import React from "react";
+import { useFootball } from "../hooks/FootballContext.jsx";
+import { useI18n } from "../i18n/I18nProvider.jsx";
+import {
+  localizeMetricLabel,
+  localizeMetricPreset,
+  localizePositionBucket,
+} from "../i18n/domain.js";
+import {
+  formatLocalizedNumber as fmt,
+  localizePlayerMetricShort,
+} from "../i18n/details-client.js";
+import {
+  METRIC_PRESETS,
+  SCOUT_METRICS,
+  profileValue,
+} from "../services/scouting.js";
+import { pairedFinishing } from "../services/directory-report.js";
+import { Media } from "./UI.jsx";
+
+// The overview covers more dimensions than the short totals table.
+// Custom axes and other presets are always shown in full on both sides.
+export const OVERVIEW_RANKS = [
+  "xg",
+  "xa",
+  "goals",
+  "shots",
+  "touchesBox",
+  "chancesCreated",
+  "passesAccurate",
+  "duelsWon",
+  "recoveries",
+  "dribbles",
+  "defensiveActions",
+  "npxg",
+];
+export const OVERVIEW_STATS = [
+  "xg",
+  "chancesCreated",
+  "passesAccurate",
+  "recoveries",
+  "duelsWon",
+  "goals",
+  "assists",
+];
+
+function PlayerBanner({ sample, index, differentSeason }) {
+  const { t, td, locale } = useI18n();
+  const f = useFootball();
+  const { profile, name, imageUrl, season, id } = sample;
+  const club = f.data.teams.find((team) => team.id === profile.teamIds?.[0]);
+  const keeper = profile.role?.group === "G";
+  return (
+    <article
+      data-comparison-player={id}
+      className="pc-banner"
+      style={{ "--side": index ? "var(--away)" : "var(--home)" }}
+    >
+      {club?.imageUrl && (
+        <Media
+          className="pc-watermark"
+          kind="club"
+          initials={false}
+          name={club.name}
+          url={club.imageUrl}
+        />
+      )}
+      <Media
+        className="pc-face"
+        kind="player"
+        name={name}
+        url={imageUrl}
+        priority
+      />
+      <div>
+        <strong>{name}</strong>
+        <small>
+          {club?.imageUrl && (
+            <Media kind="club" name={club.name} url={club.imageUrl} size={18} />
+          )}
+          {[
+            profile.teams?.[0],
+            differentSeason && season,
+            fmt(profile.minutes, 0, locale) + " min",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
+        {sample.replaces && <small>{td("player.cmp.toReplace")}</small>}
+      </div>
+      <span className="pc-tally">
+        <b>
+          {fmt(
+            profileValue(profile, keeper ? "saves" : "goals", "total"),
+            0,
+            locale,
+          )}
+        </b>
+        {keeper
+          ? localizeMetricLabel("saves", t, SCOUT_METRICS.saves.label)
+          : t("home.goals")}
+      </span>
+    </article>
+  );
+}
+
+function Finishing({ samples, basis }) {
+  const { t, td, locale } = useI18n();
+  const values = samples.map((item) =>
+    pairedFinishing(item.profile, basis === "centiles" ? "total" : basis),
+  );
+  if (!values.some(Boolean)) return null;
+  const digits = basis === "per90" || basis === "perMatch" ? 2 : 0;
+  return (
+    <section className="pc-finish">
+      <header>
+        <h3>{td("player.family.finishing")}</h3>
+        <small>
+          {values.some((v, i) => v && v.count !== samples[i].profile.matches)
+            ? values
+                .map(
+                  (v, i) => (v?.count ?? 0) + "/" + samples[i].profile.matches,
+                )
+                .join(" · ") +
+              " " +
+              td("player.tab.games")
+            : td(`player.cmp.basis.${basis === "centiles" ? "total" : basis}`)}
+        </small>
+      </header>
+      {[
+        ["goals", t("home.goals")],
+        ["xg", "xG"],
+        ["gap", td("match.live.finishing")],
+      ].map(([key, label]) => {
+        const numbers = values.map((v) => v?.[key] ?? null);
+        const max = Math.max(...numbers.map((v) => Math.abs(v ?? 0))) || 1;
+        const bar = (i) => (
+          <span className="pc-rail">
+            <i
+              style={{
+                width: (100 * Math.abs(numbers[i] ?? 0)) / max + "%",
+                opacity: numbers[i] < 0 ? 0.5 : 1,
+              }}
+            />
+          </span>
+        );
+        const value = (i) =>
+          fmt(numbers[i], key === "goals" ? digits : 2, locale, {
+            signed: key === "gap",
+          });
+        return (
+          <div key={key} data-finishing={key} className="pc-mirror">
+            <b>{value(0)}</b>
+            {bar(0)}
+            <span>{label}</span>
+            {bar(1)}
+            <b>{value(1)}</b>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+export default function PlayerDuelBoard({
+  samples,
+  cohorts,
+  rows,
+  rankKeys,
+  rank,
+  active,
+  onActive,
+  withMedian,
+  minMinutes,
+  preset,
+  setPreset,
+  basis,
+  setBasis,
+  quickScope,
+  scope,
+  precision,
+}) {
+  const { t, td, locale } = useI18n();
+  const names = samples.map(({ name }) => name);
+  const shortNames = names.map((n) => n.split(" ").at(-1));
+  const distinct = shortNames[0] !== shortNames[1];
+  const roleLabels = samples.map(({ profile }, i) => {
+    const role = profile.role;
+    const count = cohorts[i].groups.get(role?.group)?.profiles.length;
+    return [
+      role?.label && localizePositionBucket(role.label, t),
+      count && fmt(count, 0, locale),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  });
+  const metricLabel = (key) =>
+    localizeMetricLabel(key, t, SCOUT_METRICS[key].label);
+  const compact = (key) =>
+    ({ xg: "xG", xa: "xA", npxg: "npxG", xgot: "xGOT" })[key] ||
+    localizePlayerMetricShort(key, t, td, metricLabel(key));
+  const press = (key) => ({
+    "aria-pressed": key === active,
+    onClick: () => onActive(key === active ? null : key),
+  });
+  const legend = names.map((name, i) => (
+    <b
+      key={i}
+      title={name}
+      aria-label={name}
+      className={i ? "pc-away" : "pc-home"}
+    >
+      {distinct ? shortNames[i] : name}
+    </b>
+  ));
+  return (
+    <>
+      <div className="pc-players">
+        {samples.map((sample, i) => (
+          <PlayerBanner
+            key={i}
+            sample={sample}
+            index={i}
+            differentSeason={samples[0].season !== samples[1].season}
+          />
+        ))}
+      </div>
+      <div className="pc-board">
+        <section>
+          <header>
+            <h3>{t("directory.percentiles")}</h3>
+            <div
+              className="pc-switcher"
+              role="group"
+              aria-label={td("player.cmp.presetAria")}
+            >
+              {[...new Set(["overview", "attack", "creation", preset])]
+                .filter(Boolean)
+                .map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-preset={id}
+                    aria-pressed={preset === id}
+                    onClick={() => setPreset(id)}
+                  >
+                    {id === "overview"
+                      ? t("ui.allMasculine")
+                      : localizeMetricPreset(id, t, METRIC_PRESETS[id].label)}
+                  </button>
+                ))}
+            </div>
+          </header>
+          <div className="pc-legend">
+            {legend}
+            <span>{[...new Set(roleLabels)].join(" / ")}</span>
+          </div>
+          {rankKeys.map((key) => {
+            const ranks = samples.map((_, i) => rank(i, key));
+            return (
+              <button
+                type="button"
+                key={key}
+                {...press(key)}
+                className="pc-rank"
+                data-comparison-rank={key}
+                title={metricLabel(key)}
+              >
+                <span>{compact(key)}</span>
+                <b className="pc-home">{ranks[0] ?? "—"}</b>
+                <span className="pc-track" aria-hidden="true">
+                  {withMedian && <i />}
+                  {ranks.every(Number.isFinite) && (
+                    <em
+                      style={{
+                        left: Math.min(...ranks) + "%",
+                        width: Math.abs(ranks[0] - ranks[1]) + "%",
+                      }}
+                    />
+                  )}
+                  {ranks.map(
+                    (v, i) =>
+                      Number.isFinite(v) && (
+                        <u
+                          key={i}
+                          className={i ? "pc-away" : "pc-home"}
+                          style={{ left: v + "%" }}
+                        />
+                      ),
+                  )}
+                </span>
+                <b className="pc-away">{ranks[1] ?? "—"}</b>
+              </button>
+            );
+          })}
+          <div className="pc-note">
+            <span>
+              {t("directory.per90")} · {fmt(minMinutes, 0, locale)}+ min
+            </span>
+            <span>0 – 100</span>
+          </div>
+        </section>
+        <div>
+          <section>
+            <header>
+              <h3>{scope}</h3>
+              <div
+                className="pc-switcher"
+                role="group"
+                aria-label={td("player.cmp.valuesAria")}
+              >
+                {[...new Set(["total", "per90", basis])].map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-basis={id}
+                    aria-pressed={basis === id}
+                    onClick={() => setBasis(id)}
+                  >
+                    {td(`player.cmp.basis.${id}`)}
+                  </button>
+                ))}
+              </div>
+            </header>
+            <div className="pc-columns">
+              <span>{td("player.stats.colIndicator")}</span>
+              {legend}
+              <span>{td("club.leagueTable.gap")}</span>
+            </div>
+            {rows.map(({ key, values, best, gap, counts }) => {
+              const available = values.every(Number.isFinite);
+              const value = (n) =>
+                fmt(n, precision(key), locale, {
+                  unit:
+                    basis === "centiles" ? "" : SCOUT_METRICS[key].unit || "",
+                });
+              return (
+                <button
+                  key={key}
+                  data-comparison-row={key}
+                  data-comparison-lead={key}
+                  type="button"
+                  className="pc-stat"
+                  {...press(key)}
+                >
+                  <span>{compact(key)}</span>
+                  {values.map((v, i) => (
+                    <b key={i} className={i ? "pc-away" : "pc-home"}>
+                      {value(v)}
+                      {counts[i] < samples[i].profile.matches && (
+                        <small title={td("player.cmp.matchesWithMeasure")}>
+                          {counts[i]}/{samples[i].profile.matches}
+                        </small>
+                      )}
+                    </b>
+                  ))}
+                  <b
+                    className={
+                      best === 0
+                        ? "pc-home"
+                        : best === 1
+                          ? "pc-away"
+                          : undefined
+                    }
+                  >
+                    {available
+                      ? SCOUT_METRICS[key].ratio && basis !== "centiles"
+                        ? fmt(gap, precision(key), locale, {
+                            unit: t("common.pts"),
+                          })
+                        : value(gap)
+                      : "—"}
+                  </b>
+                </button>
+              );
+            })}
+          </section>
+          {quickScope && (
+            <div className="pc-quick">
+              <div
+                className="pc-switcher"
+                role="group"
+                aria-label={t("ui.competition")}
+              >
+                <button
+                  type="button"
+                  aria-pressed={!quickScope.domestic}
+                  data-scope="base"
+                  onClick={() => quickScope.switchTo(false)}
+                >
+                  {quickScope.label}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={quickScope.domestic}
+                  data-scope="league"
+                  onClick={() => quickScope.switchTo(true)}
+                >
+                  {t("home.leagueLabel")}
+                </button>
+              </div>
+            </div>
+          )}
+          <Finishing samples={samples} basis={basis} />
+        </div>
+      </div>
+    </>
+  );
+}
