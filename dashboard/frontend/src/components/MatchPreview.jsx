@@ -18,7 +18,7 @@ import { AbsenceGlyph, useUpcomingAbsences } from "./Absences.jsx";
 import { absenceKind, absenceReason } from "../services/team-absences.js";
 const ModelPanel=React.lazy(()=>import("./MatchAnalyses.jsx").then(m=>({default:m.ModelPanel})));
 import MatchOdds from "./MatchOdds.jsx";
-import OppositionAnalysis from "./OppositionAnalysis.jsx";
+import OppositionCard from "./OppositionCard.jsx";
 import MatchupTactique from "./MatchupTactique.jsx";
 import MatchKeyPlayers from "./MatchKeyPlayers.jsx";
 import { SimilarSidesCard, StyleAndFaceCard } from "./MatchStyleSection.jsx";
@@ -1035,7 +1035,7 @@ export default function MatchPreview({ match }) {
 
       {ready ? (
         <>
-          <OppositionAnalysis
+          <OppositionCard
             key={match.id}
             home={clubs.home}
             away={clubs.away}

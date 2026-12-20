@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import BackLink from "./BackLink.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import ClubPicker from "./ClubPicker.jsx";
-import OppositionAnalysis from "./OppositionAnalysis.jsx";
+import OppositionCard from "./OppositionCard.jsx";
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 import Link from "next/link";
 import Icon from "./Icon.jsx";
@@ -865,7 +865,7 @@ function Comparison({ dossier, rival, onRival }) {
               })}
             </p>
           )}
-          <OppositionAnalysis
+          <OppositionCard
             key={other.id}
             home={dossier.summary}
             away={other.summary}

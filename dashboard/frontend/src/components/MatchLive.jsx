@@ -3,7 +3,7 @@ import React, { useId, useMemo, useState } from "react";
 import { Card, Empty } from "./UI.jsx";
 import { StatRows } from "./StatRows.jsx";
 import MatchWinProbability from "./MatchWinProbability.jsx";
-import OppositionAnalysis from "./OppositionAnalysis.jsx";
+import OppositionCard from "./OppositionCard.jsx";
 import useOppositionClub from "../hooks/useOppositionClub.js";
 import Icon from "./Icon.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
@@ -328,7 +328,7 @@ function LiveOpposition({ match, live, stats, status, lineups }) {
   const home = useOppositionClub(match.home.id, match);
   const away = useOppositionClub(match.away.id, match);
   return (
-    <OppositionAnalysis
+    <OppositionCard
       home={home.club}
       away={away.club}
       season={match.season}

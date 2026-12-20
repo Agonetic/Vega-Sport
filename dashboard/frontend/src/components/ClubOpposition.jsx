@@ -6,7 +6,7 @@ import useCrestColours from "../hooks/useCrestColours.js";
 import useOppositionClub from "../hooks/useOppositionClub.js";
 import { ClubCrest, Skeleton } from "./UI.jsx";
 import ClubPicker from "./ClubPicker.jsx";
-import OppositionAnalysis from "./OppositionAnalysis.jsx";
+import OppositionCard from "./OppositionCard.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import s from "./ClubOpposition.module.css";
 
@@ -74,7 +74,7 @@ export default function ClubOpposition({ teamA, teamB, suggestions, loading }) {
         <Skeleton label={t("research.loadingComparison")} lines={6} />
       ) : (
         !failed.length && (
-          <OppositionAnalysis
+          <OppositionCard
             key={teamA + teamB}
             home={a.club}
             away={b.club}
