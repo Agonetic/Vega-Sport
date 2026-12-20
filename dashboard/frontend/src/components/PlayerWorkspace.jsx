@@ -8,6 +8,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { useSearchParams } from "next/navigation";
+import { useStaticQuery } from "../hooks/useStaticRender.js";
 import PlayerDirectory, {
   DirectoryFilters,
   setForm,
@@ -28,7 +29,7 @@ function listenForPhoneChange(notify) {
 
 export default function PlayerWorkspace({ resource, ...props }) {
   const { t } = useI18n();
-  const params = useSearchParams(),
+  const params = useStaticQuery(useSearchParams()),
     hasSaved = useHasSaved("players");
   const items = [
     ...(hasSaved ? [["lists", t("players.myLists")]] : []),

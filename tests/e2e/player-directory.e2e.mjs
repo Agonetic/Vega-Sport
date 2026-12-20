@@ -25,6 +25,24 @@ try {
     p.setDefaultTimeout(18000);
     const errors = [];
     p.on("pageerror", (err) => errors.push(err.message.slice(0, 200)));
+    if (width === 390) {
+      // A shared Forme URL must hydrate and translate without a prior profile visit.
+      await p.goto(
+        origin +
+          "/joueurs?season=2026%2F2027&focus=europe&basis=total&ranking=all&forme=up",
+        { waitUntil: "domcontentloaded" },
+      );
+      await p.locator(".pd-trend-actions").waitFor();
+      await p.locator("[data-form-row]").first().waitFor();
+      assert.doesNotMatch(
+        await p.locator(".pd-root").innerText(),
+        /player\.(form|chart)\./,
+      );
+      await p.screenshot({
+        path: dir + "/390-form.png",
+        animations: "disabled",
+      });
+    }
     await p.goto(
       origin +
         "/joueurs?season=2026%2F2027&focus=europe&basis=total&ranking=goals&leagues=l_4WFCIZ%2Cl_0ErfuF%2Cl_1Isor4%2Cl_0ALvwF%2Cl_3FJFUl%2Cl_4QexZg%2Cl_4H43wr",

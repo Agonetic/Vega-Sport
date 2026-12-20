@@ -2,6 +2,7 @@
 import React, { lazy, Suspense, useState, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useStaticQuery } from "../hooks/useStaticRender.js";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import useCompactRead from "../hooks/useCompactRead.js";
 import { useResearch } from "../hooks/ResearchContext.jsx";
@@ -647,7 +648,7 @@ export function setForm(value) {
 export function DirectoryFilters({ minimum, fantasyOnly, onFantasyOnly }) {
   const f = useFootball(),
     { t } = useI18n(),
-    form = formFilter(useSearchParams()),
+    form = formFilter(useStaticQuery(useSearchParams())),
     fantasy = useFantasySquads();
   return (
     <>
@@ -715,7 +716,7 @@ export default function PlayerDirectory({
   const f = useFootball(),
     r = useResearch(),
     { t } = useI18n(),
-    params = useSearchParams(),
+    params = useStaticQuery(useSearchParams()),
     fantasy = useFantasySquads();
   const [chosen, setChosen] = useState(""),
     [page, setPage] = useState({ rows: null, value: 1 });

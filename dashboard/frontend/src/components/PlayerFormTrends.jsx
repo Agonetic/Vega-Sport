@@ -3,6 +3,7 @@
    over their last ten matches, and those whose playing time is rising, on the page's season
    and competitions. */
 import Link from "next/link";
+import "../i18n/details-client.js";
 import React from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { compactScope, directoryScopeIds } from "../services/compact-reads.js";
