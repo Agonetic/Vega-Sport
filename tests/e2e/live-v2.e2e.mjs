@@ -78,6 +78,8 @@ const MANIFEST = {
     versionedPartitions: true,
     playerGradeRanking: true,
     actorSummary: true,
+    clubPreview: true,
+    playedClub: true,
     wholeSelection: true,
     roleGroups: true,
     playerProfiles: true,
@@ -195,6 +197,41 @@ const SUMMARY = {
   leadingPlayers: [],
   coverage: {},
 };
+
+// Previous matches only. The statistical feed below changes during play,
+// while the attacking and defending teams' comparison samples must stay put.
+function clubHistory(id) {
+  const team = id === HOME.id ? HOME : AWAY;
+  const matches = Array.from({ length: 10 }, (_, i) => {
+    const timeUtc = new Date(NOW_MS - (i + 1) * 7 * 86400000).toISOString();
+    return {
+      id: `m_v${id === HOME.id ? "1" : "2"}00000${i}`,
+      leagueId: LEAGUE_L1, season: SUMMARY.season, status: "finished",
+      timeUtc, date: timeUtc.slice(0, 10),
+      home: { ...team, score: 2 }, away: { ...SIB_H, score: 1 },
+      stats: [
+        { key: "expected_goals", home: 1 + i / 10, away: 1.8 - i / 10 },
+        { key: "shots_inside_box", home: 5 + i, away: 3 + i },
+        { key: "total_shots", home: 16, away: 17 },
+        { key: "ShotsOnTarget", home: 3 + (i % 4), away: 2 + (i % 5) },
+        { key: "big_chance", home: i % 4, away: i % 3 },
+        { key: "corners", home: 2 + (i % 6), away: 4 + (i % 3) },
+      ],
+    };
+  });
+  // The most productive home starter is off the pitch at minute 67.
+  const threats = id === HOME.id
+    ? [["p_h1", "Bradley Barcola", 0.9], ["p_h12", "Désiré Doué", 0.45]]
+    : [["p_a1", "Rayan Cherki", 0.6]];
+  const appearances = matches.flatMap(match => threats.map(([playerId, name, xg]) => ({
+    id: match.id + ":" + playerId, matchId: match.id, teamId: id, playerId, name,
+    minutes: 75, xg, xa: 0.1, goals: 0, statsReliable: true,
+  })));
+  return {
+    data: { matches, appearances },
+    pagination: { generation: MANIFEST.publicationVersion, page: 1, pages: 1, total: matches.length, limit: 100 },
+  };
+}
 
 const LIVE_SCORES = {
   generatedAt: new Date(NOW_MS).toISOString(),
@@ -361,6 +398,9 @@ try {
     await context.route("**/api/**", (route) => reply(route, { error: "unavailable" }, 404));
     await context.route("**/api/status*", (route) => reply(route, { ok: true, storage: "aws-relational", publicationVersion: "e2e-pub-n" }));
     await context.route("**/api/dashboard/manifest*", (route) => reply(route, MANIFEST));
+    await context.route("**/api/read/club?*", (route) =>
+      reply(route, clubHistory(new URL(route.request().url()).searchParams.get("team"))),
+    );
     await context.route("**/api/visitor-country*", (route) => reply(route, { country: "FR" }));
     await context.route("**/api/consent-region*", (route) => reply(route, { region: "EU", consentRequired: true }));
     await context.route("**/api/seasons/partition*", (route) =>
@@ -388,12 +428,19 @@ try {
     );
     await context.route("**/live/scores*", (route) => reply(route, LIVE_SCORES));
     await context.route("**/live/matches/" + MATCH_ID + "*", (route) => reply(route, LIVE_DETAIL));
+    const matchListeners = new Map();
     await context.routeWebSocket(`wss://${REALTIME_HOST}/event/realtime*`, (ws) => {
       ws.onMessage((raw) => {
         try {
           const msg = JSON.parse(String(raw));
           if (msg.type === "connection_init") ws.send(JSON.stringify({ type: "connection_ack" }));
-          if (msg.type === "subscribe") ws.send(JSON.stringify({ type: "subscribe_success", id: msg.id }));
+          if (msg.type === "unsubscribe") matchListeners.delete(msg.id);
+          if (msg.type === "subscribe") {
+            ws.send(JSON.stringify({ type: "subscribe_success", id: msg.id }));
+            if (msg.channel === `/live/match/${MATCH_ID.replaceAll("_", "-")}`) {
+              matchListeners.set(msg.id, (event) => ws.send(JSON.stringify({ type: "data", id: msg.id, event: JSON.stringify(event) })));
+            }
+          }
         } catch {}
       });
     });
@@ -428,6 +475,7 @@ try {
 
     // ---- 2. /matchs/?id=m_v20260001 Live detail, MatchNav 409 recovery, tabs, stats, lineups, win prob ----
     run.requests.length = 0;
+    matchListeners.clear();
     await page.goto(`${base}/matchs/?id=${MATCH_ID}&competition=${LEAGUE_L1}&sourceSeason=2026%2F2027`, {
       waitUntil: "domcontentloaded",
       timeout: 45_000,
@@ -499,6 +547,50 @@ try {
     assert.ok(formationLines.length === 2 && formationLines.every((n) => n === 1), `Formation wrapped: ${JSON.stringify(formationLines)}`);
 
     await page.screenshot({ path: join(out, `${label}-match-live.png`), fullPage: true });
+
+    const opposition = page.locator("[data-live-view] [data-opposition]");
+    const captureOpposition = async (name) => {
+      // The sticky scoreboard and tab bar otherwise overlap a full-card
+      // screenshot when the plan extends past one mobile viewport.
+      const bounds = await opposition.boundingBox();
+      const height = Math.max(device.viewport.height, Math.ceil(bounds.height) + 360);
+      await page.setViewportSize({ width: device.viewport.width, height });
+      await opposition.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await opposition.screenshot({ path: join(out, `${label}-${name}.png`), animations: "disabled", scale: "css" });
+      await page.setViewportSize(device.viewport);
+    };
+    const box = opposition.locator('[data-opposition-metric="shots_inside_box"]');
+    const current = box.locator("[data-opposition-current]");
+    const plan = opposition.locator("[data-opposition-plan]");
+    const attackBox = plan.locator('[data-phase="attack"] [data-advice="box"] [data-plan-current]');
+    await attackBox.waitFor();
+    assert.match(await attackBox.innerText(), /· 9$/);
+    await plan.locator('[data-adjustment="attack"]').waitFor();
+    await plan.locator('[data-opposition-threat="p_a1"]').waitFor();
+    await captureOpposition("opposition-plan");
+    const modes = opposition.locator("[data-opposition-view] button");
+    await modes.last().click();
+    await box.click();
+    assert.equal(await current.innerText(), "9");
+    await opposition.locator("[data-opposition-swap]").click();
+    assert.equal(await current.innerText(), "4");
+    assert.deepEqual(await box.locator("b").allTextContents(), ["9,5", "7,5"]);
+    assert.ok(matchListeners.size, "Match subscription must be active");
+    for (const send of matchListeners.values()) send({
+      match: MATCH_ID, revision: 7,
+      stats: [{ team_id: AWAY.id, revision: 7, shots_inside_box: 5, total_shots: 8, xg: 0.84, shots_on_target: 4, corners: 3, big_chances: 1 }],
+    });
+    await current.filter({ hasText: /^5$/ }).waitFor();
+    assert.deepEqual(await box.locator("b").allTextContents(), ["9,5", "7,5"]);
+    const histories = run.requests.filter(u => u.includes("/api/read/club?"));
+    assert.equal(histories.length, 2);
+    assert.ok(histories.every(url => new URL(url).searchParams.get("detail") === "preview"));
+    await captureOpposition("opposition");
+    await modes.first().click();
+    assert.match(await attackBox.innerText(), /· 5$/);
+    await plan.locator('[data-opposition-threat="p_h12"]').waitFor();
+    assert.equal(await plan.locator('[data-opposition-threat="p_h1"]').count(), 0);
+    run.checks.opposition = { initial: 9, reversed: 4, afterUpdate: 5 };
 
     // Click timeline toggle -> stats slide left on desktop and Fil du match reveals on the right
     await page.locator("[data-live-timeline-toggle]").click();
