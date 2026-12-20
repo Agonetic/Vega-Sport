@@ -86,12 +86,45 @@ try {
       const quality = el("[data-technical=xgPerShot]");
       const fullQuality = await quality.innerText();
       assert.equal(await quality.locator("small").count(), 2);
+      const maps = el("[data-duel-pitch]");
+      await maps.nth(1).waitFor();
+      const mapKeys = () =>
+        maps.evaluateAll((nodes) => nodes.map((n) => n.dataset.duelPitch));
+      const initialMaps = await mapKeys();
+      assert.equal(await el("[data-signal=strong]").count(), 2);
+      assert.equal(await el("[data-signal=watch]").count(), 2);
       await shot("main", true);
+      const rightLane = el('[data-duel-pitch] [data-lane="0"]');
+      const laneTotals = el(".pc-territory b");
+      const allThirds = await laneTotals.allTextContents();
+      await rightLane.first().click();
+      await el('[data-lane="0"][aria-pressed=true]').nth(1).waitFor();
+      assert.notDeepEqual(await laneTotals.allTextContents(), allThirds);
+      await rightLane.last().click();
+      await el('[data-lane="0"][aria-pressed=false]').nth(1).waitFor();
+      assert.deepEqual(await laneTotals.allTextContents(), allThirds);
+      await click("[data-scout-view=trend]");
+      await el("[data-duel-trend]").nth(1).waitFor();
+      const cursor = el("[data-duel-trend] input").first();
+      const current = await el("[data-duel-trend] output").first().innerText();
+      await cursor.press("Home");
+      assert.notEqual(
+        await el("[data-duel-trend] output").first().innerText(),
+        current,
+      );
+      await shot("trend", true);
+      await click("[data-scout-view=models]");
+      await el("[data-action-model=xt]").nth(1).waitFor();
+      assert.equal(await el("[data-action-model=vaep]").count(), 2);
+      await shot("models", true);
+      await click("[data-scout-view=zones]");
       const full = await el("[data-comparison-lead=xg]").innerText();
       await click('[data-scope="league"]');
       await el('[data-scope="league"][aria-pressed=true]').waitFor();
       assert.notEqual(await el("[data-comparison-lead=xg]").innerText(), full);
       assert.notEqual(await quality.innerText(), fullQuality);
+      await maps.nth(1).waitFor();
+      assert.notDeepEqual(await mapKeys(), initialMaps);
       await click('[data-scope="base"]');
       await el('[data-scope="base"][aria-pressed=true]').waitFor();
       assert.equal(await el("[data-comparison-lead=xg]").innerText(), full);
@@ -131,6 +164,7 @@ try {
         await el("[data-comparison-rank] b").first().innerText(),
         "—",
       );
+      assert.equal(await el("[data-signal]").count(), 0);
       await click("[data-comparison-lead=xa]");
       assert.doesNotMatch(
         await el("[data-comparison-detail=xa]").innerText(),

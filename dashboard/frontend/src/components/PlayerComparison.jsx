@@ -29,6 +29,7 @@ import {
 } from "../services/scouting-history.js";
 import { useResource } from "../services/resources.js";
 import {
+  compactGeneration,
   compactQuery,
   compactScope,
   playerReadParams,
@@ -197,6 +198,7 @@ export async function comparisonSamples(
           profiles.find((profile) => profile.id === entry.id) || empty.profile,
         profiles,
         available,
+        gameRows: aggregateSeason(rows, entry.id).rows,
         competitionNames: [...new Set(rows.map((row) => row.league))],
       };
     }),
@@ -751,6 +753,21 @@ export default function PlayerComparison({ onClose, ids }) {
     },
     entries.length >= 2,
   );
+  // Cohort responses omit match logs. Fetch just the two actors in the
+  // background with the same competition and appearance filters.
+  const gameLogs = useResource(
+    `duel-games:${f.client.id}:${compactGeneration(f.manifest)}:${entries.map(comparisonKey).join("|")}`,
+    async ({ signal }) => {
+      const pair = await comparisonSamples(f, entries, {
+        signal,
+        includePeers: false,
+      });
+      return pair.map((item) => item.gameRows || []);
+    },
+    paired &&
+      supportsCompactRead(f.manifest, "players") &&
+      supportsCompactRead(f.manifest, "player"),
+  );
   const change = (index, patch) => {
     setLeagues(null);
     if (ids)
@@ -972,6 +989,7 @@ export default function PlayerComparison({ onClose, ids }) {
               duel={
                 paired
                   ? {
+                      gameLogs,
                       quickScope: canSwitch && {
                         label: scopeName(baseEntries[0], 0),
                         domestic: !!leagues,

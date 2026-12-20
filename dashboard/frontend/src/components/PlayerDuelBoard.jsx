@@ -16,6 +16,7 @@ import {
 import { technicalRates } from "../services/duel-technical.js";
 import { seasonMetric } from "../services/season-player.js";
 import { pairedFinishing } from "../services/directory-report.js";
+import DuelScouting from "./DuelScouting.jsx";
 import { Media } from "./UI.jsx";
 
 // The overview covers more dimensions than the short totals table.
@@ -288,6 +289,7 @@ function MetricDetail({ metric, samples, cohorts, legend, withMedian, label }) {
 }
 
 export default function PlayerDuelBoard({
+  gameLogs,
   samples,
   cohorts,
   rows,
@@ -367,6 +369,12 @@ export default function PlayerDuelBoard({
           />
         ))}
       </div>
+      <DuelScouting
+        samples={samples}
+        gameLogs={gameLogs}
+        cohorts={cohorts}
+        withMedian={withMedian}
+      />
       <div className="pc-board">
         <section>
           <header>
