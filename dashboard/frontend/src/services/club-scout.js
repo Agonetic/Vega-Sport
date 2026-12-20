@@ -1035,19 +1035,6 @@ export function useSeasonLeagues() {
     .sort((a, b) => a.name.localeCompare(b.name, "fr"));
 }
 
-/** Club search across every competition (published directory read). */
-export function useClubSearch() {
-  const { generation, season } = usePublication();
-  return async (query, signal) => {
-    const result = await readCompact(
-      "clubs",
-      { season, leagues: "all", q: query, page: 1, limit: 8, generation },
-      { signal },
-    );
-    return result.data?.clubs || [];
-  };
-}
-
 /* --------------------------------------------------------- match reading */
 
 const STATS = {

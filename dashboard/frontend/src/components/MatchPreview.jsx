@@ -18,6 +18,7 @@ import { AbsenceGlyph, useUpcomingAbsences } from "./Absences.jsx";
 import { absenceKind, absenceReason } from "../services/team-absences.js";
 const ModelPanel=React.lazy(()=>import("./MatchAnalyses.jsx").then(m=>({default:m.ModelPanel})));
 import MatchOdds from "./MatchOdds.jsx";
+import OppositionCard from "./OppositionCard.jsx";
 import MatchupTactique from "./MatchupTactique.jsx";
 import MatchKeyPlayers from "./MatchKeyPlayers.jsx";
 import { SimilarSidesCard, StyleAndFaceCard } from "./MatchStyleSection.jsx";
@@ -1034,6 +1035,15 @@ export default function MatchPreview({ match }) {
 
       {ready ? (
         <>
+          <OppositionCard
+            key={match.id}
+            home={clubs.home}
+            away={clubs.away}
+            season={clubs.value.season}
+            appearances={clubs.value.data.appearances}
+            available={playerRows.filter(row => !row.absent)}
+          />
+
           {/* Pair 1 (wide): Form 10 matches (+ last-6 delta & congestion) + Absents */}
           <Pair wide>
             <FormCard match={match} clubs={clubs} congestion={insights?.congestion || []} />
