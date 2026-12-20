@@ -38,9 +38,10 @@ try {
     const $ = (s) => p.locator(s);
     const rows = $(".pd-roster tbody tr");
     await $(".pd-rate").first().waitFor();
-    await $(".pd-leaders tbody tr").first().waitFor();
     assert.equal(await rows.count(), 12);
-    assert.equal(await $(".pd-leaders tbody tr").count(), 8);
+    for (const field of ["goals", "xg", "chart"]) {
+      assert.equal(await $(`.pd-roster th[data-field="${field}"]`).count(), 1);
+    }
     const first = await rows.first().getAttribute("data-player-id");
     const second = await rows.nth(1).getAttribute("data-player-id");
     const save = async (name) => {
@@ -67,10 +68,6 @@ try {
       });
       runs.push({ width, name, size, url: p.url(), errors });
     };
-    assert.equal(
-      await $('.pd-leaders th[data-field="matches"]').textContent(),
-      "Matchs",
-    );
     if (width <= 480) {
       // No page overflow does not guarantee that the two filter labels are usable.
       for (const id of ["pd-position", "pd-minimum"]) {
@@ -88,6 +85,7 @@ try {
       await $(".pd-secondary").waitFor({ state: "hidden" });
     }
     await save("directory");
+    assert.equal(await $(".pd-root table").count(), 1);
     if (width === 1440) {
       // A saved search must restore the same cohort, including total minutes.
       const original = new URL(p.url()).searchParams;

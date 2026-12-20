@@ -70,12 +70,11 @@ export const directoryStyles = `
 .pd-rate i i{background:var(--pd-blue)}
 .pd-rate i[data-high=true]{background:var(--pd-green)}
 .pd-empty{color:var(--muted)}
-.pd-comparison,.pd-scorers{margin-top:24px}
+.pd-comparison{margin-top:24px}
 .pd-root .pd-chips{margin:4px 0 16px}
 .pd-root .pd-chips button{padding:0 10px 0 6px}
 .pd-compare-table th:first-child{white-space:normal;min-width:124px}
 .pd-compare-table td,.pd-compare-table th+th{min-width:98px}
-.pd-leaders td{height:45px}
 .pd-root .pd-banner a{color:inherit;text-decoration:none}
 .pd-root :is(.pd-return,.pd-compact){display:none}
 @media(min-width:1041px) and (max-width:1280px){.pd-root [data-field=role]{display:none}.pd-root table{font-size:11.5px}.pd-root :is(th,td){padding:0 4px}.pd-root .pd-table [data-field=name]{max-width:150px}.pd-root .pd-grid [data-field=club]{max-width:102px}}
@@ -91,7 +90,7 @@ export const directoryStyles = `
  .pd-root .pd-table :is(td,th):not(:first-child):not([data-phone=true]){display:none}
  .pd-root .pd-person small{display:block}
  .pd-root .pd-person .pd-club{justify-content:flex-start}
- .pd-root .pd-table:not(.pd-leaders) tr{height:auto}
+ .pd-root .pd-table tr{height:auto}
  .pd-root .pd-table [data-field=name]{max-width:40vw;width:42%}
  .pd-root .pd-heading h2{font-size:14px}
  .pd-root .pd-heading .select-pill:first-of-type{max-width:29%}

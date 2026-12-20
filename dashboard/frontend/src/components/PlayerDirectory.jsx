@@ -30,7 +30,7 @@ import { clubLabel } from "./HomeCommon.jsx";
 import Icon from "./Icon.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { FORM_FILTERS, formFilter } from "../services/player-form.js";
-import { POSITIONS, EMPTY_ADVANCED } from "../services/advanced-filters.js";
+import { POSITIONS } from "../services/advanced-filters.js";
 import {
   compactGeneration,
   playerReadParams,
@@ -146,19 +146,17 @@ function DirectoryTable({
   pick,
   mode,
   columns,
-  leaders = false,
   teams,
   selected,
 }) {
   const { t } = useI18n(),
-    f = useFootball(),
     fantasy = useFantasySquads();
   const pairs = rows.map((r) => pairedFinishing(r.profile, mode));
   const max = Math.max(
     0.01,
     ...pairs.flatMap((p) => (p ? [p.goals, p.xg] : [])),
   );
-  const fixed = leaders ? ["club", "matches"] : ["club", "role", "time"];
+  const fixed = ["club", "role", "time"];
   const fields = [
     "name",
     ...fixed,
@@ -177,30 +175,26 @@ function DirectoryTable({
     role: t("directory.role"),
     chart: t("directory.finishing"),
   };
-  const phone = leaders
-    ? ["goals", "xg", "finishingDelta"]
-    : [
-        ...new Set(
-          [
-            sort.key,
-            ...columns.filter((k) => k !== "finishingDelta"),
-            ...columns,
-          ].filter((k) => k !== "name"),
-        ),
-      ].slice(0, 4);
+  const phone = [
+    ...new Set(
+      [
+        sort.key,
+        ...columns.filter((k) => k !== "finishingDelta"),
+        ...columns,
+      ].filter((k) => k !== "name"),
+    ),
+  ].slice(0, 4);
   return (
     <div className="pd-scroll">
       <table
-        className={leaders ? "pd-table pd-leaders" : "pd-table pd-roster"}
-        aria-label={
-          leaders ? t("directory.finishing") : t("players.performancesTab")
-        }
+        className="pd-table pd-roster"
+        aria-label={t("players.performancesTab")}
       >
         <thead>
           <tr>
             {fields.map((k) => {
-              const canSort = !leaders && k !== "chart" && !fixed.includes(k),
-                active = sort?.key === k;
+              const canSort = k !== "chart" && !fixed.includes(k),
+                active = sort.key === k;
               const label =
                 k === "time"
                   ? t("directory.minutes")
@@ -258,55 +252,34 @@ function DirectoryTable({
             const pair = pairs[i],
               p = row.profile,
               id = row.playerId;
-            const person = (
-              <>
-                <Media
-                  kind="player"
-                  name={row.name}
-                  url={row.imageUrl}
-                  size={28}
-                />
-                <span>
-                  <b title={row.name}>{row.name}</b>
-                  <FantasyBadges badges={fantasy.badgesForPlayer(id)} />
-                  <small>
-                    <Names row={row} teams={teams} small />
-                  </small>
-                </span>
-              </>
-            );
             return (
               <tr
                 key={id}
                 data-player-id={id}
                 data-selected={id === selected}
-                onClick={pick ? () => pick(id) : undefined}
+                onClick={() => pick(id)}
               >
                 <td data-field="name">
-                  {pick ? (
-                    <button
-                      ref={id === selected ? focus : null}
-                      type="button"
-                      className="pd-person"
-                      aria-pressed={id === selected}
-                    >
-                      {person}
-                    </button>
-                  ) : (
-                    <Link
-                      className="pd-person"
-                      prefetch={false}
-                      href={f.href("/joueurs/", {
-                        id,
-                        q: "",
-                        league: "",
-                        leagues: "",
-                        focus: "all",
-                      })}
-                    >
-                      {person}
-                    </Link>
-                  )}
+                  <button
+                    ref={id === selected ? focus : null}
+                    type="button"
+                    className="pd-person"
+                    aria-pressed={id === selected}
+                  >
+                    <Media
+                      kind="player"
+                      name={row.name}
+                      url={row.imageUrl}
+                      size={28}
+                    />
+                    <span>
+                      <b title={row.name}>{row.name}</b>
+                      <FantasyBadges badges={fantasy.badgesForPlayer(id)} />
+                      <small>
+                        <Names row={row} teams={teams} small />
+                      </small>
+                    </span>
+                  </button>
                 </td>
                 {fields.slice(1).map((k) => {
                   const observed =
@@ -660,66 +633,6 @@ function Comparison({ mode, onMode, rows }) {
   );
 }
 
-function Scorers() {
-  const f = useFootball(),
-    { t } = useI18n();
-  const params = playerReadParams(
-    {
-      manifest: f.manifest,
-      season: f.season,
-      focus: "all",
-      filters: {
-        league: "all",
-        query: "",
-        minutes: 1,
-        basis: "total",
-        match: "all",
-        advanced: EMPTY_ADVANCED,
-      },
-    },
-    { sort: PLAYER_RANKINGS.goals.sort, ranking: "goals", limit: 8 },
-  );
-  const read = useCompactRead("players", params, {
-    enabled: f.compactMode,
-    refreshManifest: f.refreshManifest,
-    clock: compactGeneration(f.manifest),
-  });
-  const rows =
-    read.value?.data.players.map((row) => ({
-      ...row,
-      score: row.power?.score,
-    })) || [];
-  if (!f.compactMode || (!rows.length && !read.loading && !read.error))
-    return null;
-  return (
-    <section className="pd-scorers">
-      <Group title={t("directory.finishing")}>
-        <span>
-          {t("nav.allCompetitions")} · {t("players.ranking.goals")}
-        </span>
-      </Group>
-      {read.error ? (
-        <p role="alert">
-          {read.error}{" "}
-          <button type="button" onClick={read.retry}>
-            {t("errors.retry")}
-          </button>
-        </p>
-      ) : read.loading ? (
-        <Skeleton lines={5} />
-      ) : (
-        <DirectoryTable
-          teams={read.value.data.teams || f.data.teams}
-          rows={rows}
-          columns={["goals", "xg", "finishingDelta", "assists", "score"]}
-          leaders
-          mode="total"
-        />
-      )}
-    </section>
-  );
-}
-
 function LinkedComparison({ duel }) {
   const f = useFootball(),
     { t } = useI18n();
@@ -1052,7 +965,6 @@ export default function PlayerDirectory({
         </>
       )}
       <Comparison mode={mode} onMode={onMode} rows={rows} />
-      {form === "all" && visible.length > 0 && <Scorers />}
       {params.get("duel") && (
         <LinkedComparison key={params.get("duel")} duel={params.get("duel")} />
       )}
