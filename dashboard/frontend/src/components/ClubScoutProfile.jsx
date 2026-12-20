@@ -5,6 +5,8 @@ import "../team-pages.css";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import BackLink from "./BackLink.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
+import ClubPicker from "./ClubPicker.jsx";
+import OppositionAnalysis from "./OppositionAnalysis.jsx";
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 import Link from "next/link";
 import Icon from "./Icon.jsx";
@@ -22,7 +24,6 @@ import {
   europeReferential,
   rebase,
   useClubDossier,
-  useClubSearch,
   useClubStart,
   useEuropePool,
   useReferential,
@@ -42,8 +43,6 @@ import {
   loadingLabel,
   Info,
   MatchRows,
-  MenuItem,
-  SearchMenu,
   clubStyles as c,
   ordinal,
 } from "./ClubScoutUI.jsx";
@@ -218,19 +217,6 @@ function ClubSeasonSelect({ season, bare = false }) {
 
 const countryOf = (code, lang) =>
   (code && (localizeCountry(code, lang) || countryLabel(code))) || "";
-
-/** Identity shown in a search menu before the club's dossier is read. */
-const brief = (club, league, lang = "fr") => ({
-  id: club.id,
-  name: club.name,
-  imageUrl: club.imageUrl,
-  meta: [
-    club.country && countryOf(club.country, lang),
-    league?.name || club.league,
-  ]
-    .filter(Boolean)
-    .join(" · "),
-});
 
 function Profile({ dossier: baseDossier, backHref }) {
   const { td, lang } = useI18n();
@@ -768,7 +754,6 @@ function useLeagueNeighbours(dossier, enabled = true) {
 
 function ClubMenu({ dossier, value, onSelect, label }) {
   const { td, lang } = useI18n();
-  const search = useClubSearch();
   const neighbours = useLeagueNeighbours(dossier);
   const countryFn = useCallback((code) => countryOf(code, lang), [lang]);
   const suggestions = useMemo(
@@ -776,26 +761,14 @@ function ClubMenu({ dossier, value, onSelect, label }) {
     [neighbours, countryFn],
   );
   return (
-    <SearchMenu
+    <ClubPicker
       label={label || td("club.compare.label")}
-      placeholder={td("club.compare.placeholder")}
+      value={value}
+      exclude={dossier.id}
       suggestionsLabel={td("club.compare.suggestions", {
         league: dossier.league?.name || td("club.compare.leagueWord"),
       })}
       suggestions={suggestions}
-      search={async (query, signal) =>
-        (await search(query, signal))
-          .filter((club) => club.id !== dossier.id)
-          .map((club) => brief(club, null, lang))
-      }
-      button={
-        value ? (
-          <MenuItem item={value} meta={value.meta} />
-        ) : (
-          <span className={c.muted}>{td("club.compare.chooseClub")}</span>
-        )
-      }
-      renderItem={(item) => <MenuItem item={item} meta={item.meta} />}
       onSelect={onSelect}
     />
   );
@@ -892,6 +865,12 @@ function Comparison({ dossier, rival, onRival }) {
               })}
             </p>
           )}
+          <OppositionAnalysis
+            key={other.id}
+            home={dossier.summary}
+            away={other.summary}
+            season={dossier.season}
+          />
           <div className={c.grid2}>
             <Card
               className={c.grow}
