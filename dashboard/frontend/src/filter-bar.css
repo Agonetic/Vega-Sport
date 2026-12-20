@@ -663,6 +663,10 @@ html[data-theme="light"]
   }
 }
 @media (max-width: 640px) {
+  /* Nested sheets can unmount together. Lock only while a sheet is open. */
+  body:has(.settings-picker-panel[open]) {
+    overflow: hidden;
+  }
   .settings-picker-panel.home-settings-panel {
     inset: auto 0 0;
     width: auto;
