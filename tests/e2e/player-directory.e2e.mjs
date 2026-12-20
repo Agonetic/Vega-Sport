@@ -42,6 +42,7 @@ try {
     for (const field of ["goals", "xg", "chart"]) {
       assert.equal(await $(`.pd-roster th[data-field="${field}"]`).count(), 1);
     }
+    const initialScope = new URL(p.url()).searchParams;
     const first = await rows.first().getAttribute("data-player-id");
     const second = await rows.nth(1).getAttribute("data-player-id");
     const save = async (name) => {
@@ -77,7 +78,11 @@ try {
     const filters = $(".players-bar .advanced-toggle");
     const setFiltersOpen = async (open) => {
       if ((await filters.getAttribute("aria-expanded")) !== String(open)) {
-        await filters.click();
+        if (width <= 640 && !open) {
+          await $(".pd-filter-sheet .modal-close").click();
+        } else {
+          await filters.click();
+        }
       }
       await $("#pd-minimum").waitFor({ state: open ? "visible" : "hidden" });
       assert.equal(await filters.getAttribute("aria-expanded"), String(open));
@@ -113,7 +118,63 @@ try {
       await $(".advanced-position-field button").first().waitFor();
       await $("#minutes-filter").waitFor();
       await $("#pd-form").waitFor();
+      const sheet = $(".pd-filter-sheet[open]");
+      await sheet.waitFor();
+      const body = sheet.locator(".modal-body");
+      const checkSheet = async () => {
+        assert.ok(
+          await sheet.evaluate((dialog) => {
+            const close = dialog
+              .querySelector(".modal-close")
+              .getBoundingClientRect();
+            const done = dialog
+              .querySelector(".modal-footer .button-primary")
+              .getBoundingClientRect();
+            const body = dialog.querySelector(".modal-body");
+            return (
+              close.top >= 0 &&
+              done.bottom <= innerHeight &&
+              body.scrollWidth <= body.clientWidth &&
+              dialog.scrollWidth <= dialog.clientWidth
+            );
+          }),
+          "mobile filters or their actions overflowed",
+        );
+      };
+      await checkSheet();
+      await sheet.locator(".advanced-position-field button").last().click();
+      await p.waitForURL((u) => u.searchParams.get("pos") === "A");
+      await $("#pd-minimum").click();
+      await $('.select-pill-option[data-value="900"]').click();
+      await p.waitForURL(/minTotalMinutes=900/);
+      await body.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await checkSheet();
+      await p.screenshot({
+        path: dir + "/" + width + "-filters.png",
+        animations: "disabled",
+      });
+      await sheet.locator(".modal-footer .button-primary").click();
+      await sheet.waitFor({ state: "hidden" });
+      assert.equal(await filters.locator(".advanced-count").innerText(), "2");
+      await setFiltersOpen(true);
+      await sheet.locator(".filter-reset-button").click();
+      await p.waitForURL(
+        (u) =>
+          !u.searchParams.has("pos") && !u.searchParams.has("minTotalMinutes"),
+      );
       await setFiltersOpen(false);
+      const restored = new URL(p.url()).searchParams;
+      for (const key of ["ranking", "leagues", "basis"]) {
+        assert.equal(restored.get(key), initialScope.get(key));
+      }
+      await p.waitForFunction(
+        (id) =>
+          document.querySelector(".pd-roster tbody tr")?.dataset.playerId ===
+          id,
+        first,
+      );
       await openMenu();
       await menu.getByRole("button", { name: "Recherches" }).waitFor();
       await menu.getByRole("button", { name: "Colonnes" }).waitFor();
