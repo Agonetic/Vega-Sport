@@ -56,6 +56,7 @@ _IDENTITY_HANDLERS = {"opta_fixtures", "opta_lineups", "opta_player_stats"}
 _IDENTITY_PENDING = "complete:identity_pending"
 _NATIVE_SQUADS = "complete:native_squads=v1"
 _NATIVE_IDENTITY = "complete:native_identity=v1"
+_NATIVE_EVIDENCE = "complete:native_identity=v2:"
 _NATIVE_DEFERRED = {"opta_fixtures", "opta_lineups"}
 _NATIVE_PREREQUISITES = _IDENTITY_HANDLERS | {"opta_players", "squads"}
 _REQUIRED_ASSETS = {
@@ -67,6 +68,69 @@ _REQUIRED_ASSETS = {
 
 def _uses_identity(tag: str, handler: str | None) -> bool:
     return handler in _IDENTITY_HANDLERS or tag in ("fbref-latest", "understat-latest")
+
+
+def _native_unbound(conn, handler):
+    """Include members skipped before their fixture was mapped. Exclude settled keys."""
+    kind = "team" if handler == "opta_fixtures" else "player"
+    return conn.execute("""
+        SELECT EXISTS (
+            SELECT 1 FROM (
+                SELECT provider_key FROM ops.native_identity_candidates
+                WHERE entity_type=%(kind)s AND reason IN ('unconfirmed_lineup','unconfirmed_schedule','provider_disagreement')
+                UNION ALL
+                SELECT CASE WHEN %(kind)s='team' THEN club_key ELSE player_key END
+                FROM ops.native_squad_memberships
+                WHERE observed_at=(SELECT max(observed_at) FROM ops.native_squad_snapshots)
+            ) k
+            WHERE NOT EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type=%(kind)s
+                              AND p.provider='opta' AND p.provider_key=k.provider_key)
+              AND NOT EXISTS (SELECT 1 FROM ops.native_identity_candidates h WHERE h.entity_type=%(kind)s
+                              AND h.provider_key=k.provider_key AND h.reason='contradictory_lineup')
+        )
+    """, {"kind": kind}).fetchone()[0]
+
+
+def _native_evidence_checkpoint(conn, handler, asset):
+    """A bounded wake-up signal, never proof of ownership.
+
+    Check the release season and its predecessor for late reports across the
+    summer boundary. Hash actual evidence, not collection times or attempts.
+    The loader still evaluates the complete verified file and all vetoes.
+    """
+    from .native_identity import independent_lineup_rows
+
+    stamp = asset.get("updated_at") or datetime.now(timezone.utc)
+    if isinstance(stamp, str):
+        stamp = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    season = stamp.year - int(stamp.month < 7)
+    rows = []
+    for sid in (season, season - 1):
+        if handler == "opta_fixtures":
+            rows.extend(conn.execute("""
+                SELECT id,match_date,home_team_id,away_team_id,home_score,away_score
+                FROM core.matches WHERE season_id=%s::smallint AND status='finished'
+                  AND source='pitchapi' AND home_score IS NOT NULL AND away_score IS NOT NULL
+                  AND match_date IS NOT NULL
+                ORDER BY match_date DESC,id DESC LIMIT 512
+            """, (sid,)))
+        else:
+            ids = [row[0] for row in conn.execute("""
+                SELECT m.id FROM core.matches m WHERE m.season_id=%s::smallint AND m.status='finished'
+                  AND m.match_date IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
+                              AND p.entity_id=m.id AND p.provider='pitchapi' AND p.is_current)
+                  AND EXISTS (SELECT 1 FROM core.provider_ids o WHERE o.entity_type='match'
+                              AND o.entity_id=m.id AND o.provider='opta' AND o.is_current)
+                ORDER BY m.match_date DESC,m.id DESC LIMIT 512
+            """, (sid,))]
+            rows.extend(sorted(independent_lineup_rows(conn, ids)))
+    if handler == "opta_fixtures":
+        from .native_schedule import historical_schedule
+        rows.extend(sorted(set(historical_schedule(conn, datetime.now(timezone.utc).date()))))
+    if not rows:
+        return _NATIVE_IDENTITY
+    return _NATIVE_EVIDENCE + hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
 
 
 def native_health_status(evidence: dict) -> str:
@@ -575,9 +639,11 @@ def run_sync(
             native_squads = native_identity and handler == "squads"
             native_reconcile = native_identity and handler in _NATIVE_DEFERRED
             identity_only = False
+            late_evidence = False
+            evidence_checkpoint = None
             if native_squads:
                 squad_asset = asset
-            if not dry_run and not force and not replay_squads and _asset_is_current(
+            current = not dry_run and not force and not replay_squads and _asset_is_current(
                 conn,
                 tag,
                 name,
@@ -587,18 +653,26 @@ def run_sync(
                 replay_external=replay_external,
                 scheduled=scheduled,
                 native_squads=native_squads,
-            ):
-                if native_reconcile:
-                    prior = conn.execute(
-                        """SELECT checkpoint, asset_sha256 FROM ops.panna_sync_state
-                           WHERE release_tag=%s AND asset_name=%s AND status='ok'""", (tag, name)
-                    ).fetchone()
-                    # Plain checkpoints predate explicit deferral. Confirm
-                    # those bytes once without a second import of the facts.
-                    identity_only = bool(prior and prior[0] in (_IDENTITY_PENDING, "complete"))
-                if not identity_only:
-                    skipped += 1
-                    continue
+            )
+            if native_reconcile and not dry_run:
+                prior = conn.execute(
+                    """SELECT checkpoint, asset_sha256 FROM ops.panna_sync_state
+                       WHERE release_tag=%s AND asset_name=%s AND status='ok'""", (tag, name)
+                ).fetchone()
+                old = (prior[0] or "") if prior else ""
+                deferred = old in (_IDENTITY_PENDING, "complete")
+                native_done = old == _NATIVE_IDENTITY or old.startswith(_NATIVE_EVIDENCE)
+                waiting = native_done and _native_unbound(conn, handler)
+                if not current or deferred or waiting:
+                    # Capture before reading the asset so evidence arriving
+                    # mid-pass stays eligible on the next run. Only a successful
+                    # verified import below may advance the checkpoint.
+                    evidence_checkpoint = _native_evidence_checkpoint(conn, handler, asset)
+                    late_evidence = waiting and evidence_checkpoint != old
+                identity_only = current and (deferred or late_evidence)
+            if current and not identity_only:
+                skipped += 1
+                continue
 
             # Only enable incremental skipping for assets whose previous import completed cleanly ('ok');
             # retries after a crashed/errored run (or brand-new assets) reload fully. Always compare
@@ -620,7 +694,8 @@ def run_sync(
             recover_identities = False
             if asset_recent_days and (native_identity or reep_index is not None):
                 recover_plain = native_reconcile if native_identity else scheduled
-                recover_identities = prev_row[1] == _IDENTITY_PENDING or (recover_plain and prev_row[1] == "complete")
+                recover_identities = (late_evidence or prev_row[1] == _IDENTITY_PENDING
+                                      or (recover_plain and prev_row[1] == "complete"))
             asset_cutoff = sync_started_at
 
             _log("asset_start", release=tag, asset=name, handler=handler, dry_run=dry_run, identity_only=identity_only)
@@ -750,7 +825,7 @@ def run_sync(
                     if native_squads:
                         ckpt = _NATIVE_SQUADS
                     elif native_reconcile:
-                        ckpt = _NATIVE_IDENTITY
+                        ckpt = evidence_checkpoint
                     _set_state(conn, verified_asset, "ok", rows_processed=r_proc, rows_written=r_writ, checkpoint=ckpt)
                 processed += 1
                 total_written += r_writ

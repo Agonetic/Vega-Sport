@@ -26,6 +26,12 @@ resolution or new bridge links. Ordinary historical keys on the same player
 or club remain usable. Legacy production without migration 247 must still run.
 A validation command must verify all three assets before evaluating predictions.
 Run validation read-only and fail a mismatch without changing checkpoints or emitting a heartbeat.
+A finished match can gain independent lineup evidence after a native checkpoint.
+With unchanged bytes or a newer release outside the write window, retry the claim
+once, preserve historical facts, and never acknowledge a corrupt recovery file.
+A second PitchAPI opponent must also unlock a held club with frozen fixtures.
+An unresolved current member may have no candidate row if the match itself
+was unbound when the lineup was first imported.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
@@ -364,6 +370,145 @@ class NativeSync(unittest.TestCase):
             self.assertEqual(self.loaded, [])
             self.assertEqual(self.checkpoints(), after)
             self.assertEqual((teams.call_count, players.call_count), (1, 1))
+
+    def test_late_evidence_unchanged_native_v1(self):
+        self._late_lineup(changed=False)
+
+    def test_late_evidence_unchanged_lineup(self):
+        self._late_lineup(changed=False, legacy=False)
+
+    def test_late_evidence_changed_file_outside_write_window(self):
+        self._late_lineup(changed=True)
+
+    def test_late_evidence_unbound_match_without_candidate(self):
+        self._late_lineup(changed=False, missing_match=True)
+
+    def _late_lineup(self, *, changed, legacy=True, missing_match=False):
+        from vega.store import Store
+
+        Store(self.db).season("2025/2026")
+        sql = self.db.execute
+        home = sql("INSERT INTO core.teams(name) VALUES ('Paris Saint-Germain') RETURNING id").fetchone()[0]
+        away = sql("INSERT INTO core.teams(name) VALUES ('Olympique Lyonnais') RETURNING id").fetchone()[0]
+        pid = sql("INSERT INTO core.players(name) VALUES ('Ousmane Dembele') RETURNING id").fetchone()[0]
+        cid = sql("INSERT INTO core.competitions(name) VALUES ('Ligue 1') RETURNING id").fetchone()[0]
+        eid = sql("INSERT INTO core.competition_seasons(competition_id,season_id) VALUES (%s,2025) RETURNING id",
+                  (cid,)).fetchone()[0]
+        mid = sql("""INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,
+                     status,source,home_score,away_score,updated_at)
+                     VALUES (%s,2025,'2025-11-25',%s,%s,'finished','pitchapi',2,0,now()-interval '1 day')
+                     RETURNING id""", (eid, home, away)).fetchone()[0]
+        for kind, entity, op, pitch in (("team", home, "opta_t_psg", "t_AAAAAA"), ("player", pid, None, "p_AAAAAA"),
+                                        ("match", mid, None if missing_match else "m_hist_loaded", "m_AAAAAA")):
+            for provider, key in (("opta", op), ("pitchapi", pitch)):
+                if key:
+                    sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES (%s,%s,%s,%s)",
+                        (kind, provider, key, entity))
+        asset = self.assets["opta_lineups.parquet"]
+        path = Path(asset["path"])
+        sync._set_state(self.db, asset, "ok", checkpoint="complete:identity_pending")
+        link = """SELECT entity_id FROM core.provider_ids WHERE provider='opta' AND entity_type='player'
+                  AND provider_key='opta_p_1' AND is_current"""
+        self.assertEqual(self.invoke(collect=True), 0, self.summary)
+        self.assertEqual(self.markers[0]["identity_status"], "degraded")
+        self.assertEqual(sql(link).fetchall(), [])
+        self.assertEqual(sql("""SELECT reason FROM ops.native_identity_candidates
+                                WHERE provider_key='opta_p_1'""").fetchone(),
+                         None if missing_match else ("unconfirmed_lineup",))
+        self.assertEqual(self.invoke(collect=True), 0)
+        self.assertEqual(self.loaded, [])
+        if not changed and legacy:
+            sync._set_state(self.db, asset, "ok", checkpoint="complete:native_identity=v1")
+        if missing_match:
+            sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                   VALUES ('match','opta','m_hist_loaded',%s)""", (mid,))
+        sql("INSERT INTO ops.family_state(match_id,family,status) VALUES (%s,'lineups','ok')", (mid,))
+        sql("""INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number)
+               VALUES (2025,%s,%s,%s,10)""", (mid, home, pid))
+
+        # A changed release can take ownership of an unsettled PitchAPI lineup.
+        # It must leave an already settled Opta match in the same file alone.
+        other = sql("""INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,
+                       status,source,home_score,away_score,updated_at)
+                       VALUES (%s,2025,'2025-11-27',%s,%s,'finished','opta',3,1,now()-interval '1 day')
+                       RETURNING id""", (eid, home, away)).fetchone()[0]
+        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+               VALUES ('match','opta','m_hist_updated',%s)""", (other,))
+        sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'lineups','opta')", (other,))
+        sql("""INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number)
+               VALUES (2025,%s,%s,%s,17)""", (other, home, pid))
+
+        def versions():
+            return [sql("SELECT xmin::text,* FROM core.matches ORDER BY id").fetchall(),
+                    sql("SELECT xmin::text,* FROM core.players").fetchall(),
+                    *[sql(f"SELECT xmin::text,* FROM core.{table} WHERE match_id=ANY(%s) ORDER BY match_id",
+                          ([other] if changed else [mid, other],)).fetchall()
+                      for table in ("lineup_players", "opta_lineup_details")]]
+
+        before = versions()
+        data = path.read_bytes()
+        if changed:
+            import pyarrow.parquet as pq
+
+            pq.write_table(pq.read_table(path), path, compression="gzip")
+            self.assets[path.name] = _asset_entry("opta-latest", path, "2025-11-29T00:00:00Z")
+            self.assertNotEqual(asset["sha256"], self.assets[path.name]["sha256"])
+        else:
+            checkpoints = self.checkpoints()
+            path.write_bytes(b"X" * len(data))
+            self.assertEqual(self.invoke(collect=True), 1)
+            self.assertEqual(self.markers, [])
+            self.assertEqual(self.checkpoints(), checkpoints)
+            path.write_bytes(data)
+        with patch.object(sync, "load_lineups", wraps=sync.load_lineups) as load:
+            self.assertEqual(self.invoke(collect=True), 0, self.summary)
+            self.assertTrue(load.call_args.kwargs["recover_identities" if changed else "identity_only"])
+        self.assertEqual(self.loaded, [path.name])
+        self.assertEqual(sql(link).fetchall(), [(pid,)])
+        self.assertEqual(sql("""SELECT entity_id,rule FROM ops.native_identity_evidence
+                                WHERE provider_key='opta_p_1'""").fetchall(), [(pid, "pitchapi_lineup_name_shirt")])
+        checkpoints = self.checkpoints()
+        self.assertEqual(self.invoke(collect=True), 0, self.summary)
+        self.assertEqual(self.loaded, [])
+        self.assertEqual(self.checkpoints(), checkpoints)
+        self.assertEqual(versions(), before)
+
+    def test_late_evidence_second_opponent_unchanged_fixtures(self):
+        import pyarrow.parquet as pq
+        from vega.store import Store
+
+        Store(self.db).season("2025/2026")
+        sql = self.db.execute
+        home, west, away = [row[0] for row in sql("""INSERT INTO core.teams(name)
+            VALUES ('Paris Saint-Germain'),('West Town'),('Olympique Lyonnais') RETURNING id""")]
+        cid = sql("INSERT INTO core.competitions(name) VALUES ('Ligue 1') RETURNING id").fetchone()[0]
+        eid = sql("INSERT INTO core.competition_seasons(competition_id,season_id) VALUES (%s,2025) RETURNING id",
+                  (cid,)).fetchone()[0]
+        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES
+               ('team','opta','opta_t_psg',%s),('team','pitchapi','t_AAAAAA',%s),('team','pitchapi','t_BBBBBB',%s),
+               ('team','opta','west',%s),('team','pitchapi','t_CCCCCC',%s)""", (home, home, away, west, west))
+        fixture = """INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,
+                     status,source,home_score,away_score) VALUES (%s,2025,%s,%s,%s,'finished','pitchapi',%s,0)"""
+        sql(fixture, (eid, date(2025, 11, 25), home, away, 2))
+        name = "opta_fixtures.parquet"
+        rows = pq.read_table(self.assets[name]["path"]).to_pydict()
+        rows["home_team_id"][1], rows["home_team"][1] = "west", "West Town"
+        self.assets[name] = _asset_entry("opta-latest", _write_parquet(self.root, name, rows), "2025-11-28T00:00:00Z")
+        sync._set_state(self.db, self.assets[name], "ok", checkpoint="complete:identity_pending")
+        link = "SELECT entity_id FROM core.provider_ids WHERE provider='opta' AND provider_key='opta_t_ol'"
+        self.assertEqual(self.invoke(collect=True), 0, self.summary)
+        self.assertEqual(sql(link).fetchall(), [])
+        self.assertEqual(self.invoke(collect=True), 0)
+        self.assertEqual(self.loaded, [])
+        sql(fixture, (eid, date(2025, 11, 26), west, away, 1))
+        versions = "SELECT xmin::text,* FROM core.matches ORDER BY id"
+        before = sql(versions).fetchall()
+        self.assertEqual(self.invoke(collect=True), 0, self.summary)
+        self.assertEqual(self.loaded, [name])
+        self.assertEqual(sql(link).fetchall(), [(away,)])
+        self.assertEqual(self.invoke(collect=True), 0)
+        self.assertEqual(self.loaded, [])
+        self.assertEqual(sql(versions).fetchall(), before)
 
     def test_bad_pending_file_does_not_promote_or_lose_the_checkpoint(self):
         self.load_facts()
