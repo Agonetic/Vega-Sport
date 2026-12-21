@@ -1056,8 +1056,8 @@ const monthStart = (time, step = 0) => {
 
 /** One thin square column per match, placed at its real date: filled when he started,
  * outlined when he came on, a dot under a match played after `shortRest` days or fewer,
- * a gap of `gapDays` or more named, the last `windowDays` shaded. Drawn at its measured
- * width, so its text keeps its size on every screen. `games`: { date, value, starter, rest }. */
+ * a gap of `gapDays` or more named, the last `windowDays` shaded. Measure the panel,
+ * not the SVG, so it can also shrink when the adjacent rest table reflows. */
 export function CalendarColumns({
   games,
   ticks = [0, 45, 90],
@@ -1070,12 +1070,12 @@ export function CalendarColumns({
 }) {
   const t = useTip();
   const { td, locale } = useI18n();
-  const [width, setWidth] = useState(0);
+  const [[width, height], setSize] = useState([0, 0]);
   const [active, setActive] = useState(null);
   useEffect(() => {
     const box = t.ref.current;
     if (!box) return undefined;
-    const measure = () => setWidth(Math.round(box.clientWidth));
+    const measure = () => setSize([box.clientWidth, box.clientHeight]);
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(measure);
@@ -1083,13 +1083,13 @@ export function CalendarColumns({
     return () => observer.disconnect();
   }, [t.ref]);
   const phone = width > 0 && width < 520;
-  const height = phone ? 150 : 176;
+  const style = { minHeight: phone ? 150 : 176 };
   if (!width || !games.length)
     return (
       <div
         className={s.calendar}
         ref={t.ref}
-        style={{ height }}
+        style={style}
         aria-label={ariaLabel}
         role="img"
       />
@@ -1156,9 +1156,10 @@ export function CalendarColumns({
   };
 
   return (
-    <div className={s.calendar} ref={t.ref}>
+    <div className={s.calendar} ref={t.ref} style={style}>
       <svg
         data-chart="minutes"
+        style={{ position: "absolute", inset: 0 }}
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}

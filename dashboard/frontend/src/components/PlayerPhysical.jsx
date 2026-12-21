@@ -7,18 +7,15 @@ import { CompetitionPicker } from "./CompetitionPicker.jsx";
  * (/api/players/{id}/physical), his figures per 90 minutes placed among the players of his
  * role, his top speed match by match and his distance split by pace. */
 import React, { useId, useMemo, useState } from "react";
-import { Skeleton } from "./UI.jsx";
 import {
   CalendarColumns,
   DistributionStrip,
-  fmt,
   Legend,
   LineChart,
   PercentileBadge,
   SegmentBar,
   TipBody,
 } from "./PlayerScoutCharts.jsx";
-import { number } from "../services/format.js";
 import {
   LOAD_WINDOW_DAYS,
   matchLoad,
@@ -276,7 +273,11 @@ function MatchLoad({ load, rows, group }) {
               : undefined
           }
         >
-          <section className={s.panel} aria-labelledby={heading}>
+          <section
+            className={s.panel}
+            style={{ display: "flex", flexDirection: "column" }}
+            aria-labelledby={heading}
+          >
             <div className={s.panelTitle}>
               <h3 id={heading}>
                 <Term label="Minutes par match">
@@ -296,7 +297,10 @@ function MatchLoad({ load, rows, group }) {
                 ]}
               />
             </div>
-            <div className={s.panelBody}>
+            <div
+              className={s.panelBody}
+              style={{ display: "flex", flex: "auto", paddingBottom: 0 }}
+            >
               <CalendarColumns
                 games={load.games.map((game) => ({
                   ...game,

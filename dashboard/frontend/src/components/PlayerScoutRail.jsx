@@ -231,10 +231,7 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
   if (time?.percentage != null) {
     timeFact.value = formatLocalizedNumber(time.percentage, 1, locale, { unit: "%" });
     const minutes = `${formatLocalizedNumber(time.minutes, 0, locale)} / ${formatLocalizedNumber(time.totalMinutes, 0, locale)} ${lang === "ru" ? "мин" : "min"}`;
-    timeFact.note =
-      timeTeam.id === team?.id
-        ? td("player.bio.perMatch90", { minutes })
-        : td("player.bio.teamPerMatch90", { team: timeTeam.name, minutes });
+    timeFact.note = timeTeam.id === team?.id ? minutes : `${timeTeam.name} · ${minutes}`;
     timeFact.title = td("player.bio.finishedMatches", {
       team: timeTeam.name,
       count: formatLocalizedNumber(time.matches, 0, locale),
