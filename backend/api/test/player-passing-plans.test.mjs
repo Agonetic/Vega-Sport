@@ -11,7 +11,7 @@ import { writeFileSync } from "node:fs";
 import pg from "pg";
 import { context, skip, get } from "./context.mjs";
 import { createHandler } from "../src/handler.mjs";
-import { parsePlayerRead, playerReadQuery, playerReadRecord } from "../src/routes/players.mjs";
+import { parsePlayerRead, playerReadQuery, playerReadRecord, playerRollupQuery } from "../src/routes/players.mjs";
 import { resolveEditions } from "../src/publication.mjs";
 
 let db;
@@ -135,3 +135,34 @@ for (const [name, search] of [
     }
   });
 }
+
+// Whole comparisons can put 3,000 IDs on a page. An array membership test
+// against each appearance then repeats a linear walk of the page. A different
+// membership plan must preserve full ordered rows, page boundaries and totals.
+test("dated comparison pages keep the same results without repeated page array scans", { skip }, async () => {
+  const before = await versions();
+  const url = "/api/read/players?season=2025/2026&leagues=l_3FJFUl&from=2025-08-01&minTotalMinutes=450"
+    + "&minutes=0&group=M&sort=name&direction=asc&basis=total&whole=1";
+  const seen = new Set();
+  for (const [page, size] of [[1, 3000], [2, 1000], [3, 0]]) {
+    const { sql, results, nodes, body } = await measured("dated-cohort-" + page, url + "&page=" + page);
+    assert.equal(body.pagination.total, 4000);
+    assert.equal(body.data.players.length, size);
+    for (const player of body.data.players) seen.add(player.id);
+    const params = new URL(url + "&page=" + page, "https://api.test").searchParams;
+    const filters = parsePlayerRead(params);
+    const editions = await resolveEditions(context.reader.read, filters.scope);
+    const original = sql.replaceAll(" IN (SELECT internal_id FROM page)", "=ANY(ARRAY(SELECT internal_id FROM page))");
+    const { values } = playerRollupQuery(filters, params, editions, { fromAppearances: true, includePower: true });
+    const expected = await context.reader.read(original, values, { plan: ["hashJoins"] });
+    await equivalent(results, expected);
+    assert.doesNotMatch(sql, /player_id=ANY\(ARRAY\(SELECT internal_id FROM page\)\)/);
+    for (const n of nodes.filter(n => n["CTE Name"] === "facts")) {
+      assert.equal(n["Actual Loops"], 1);
+      assert.ok(n["Actual Rows"] <= 20100);
+      assert.doesNotMatch(n.Filter ?? "", /player_id = ANY/);
+    }
+  }
+  assert.equal(seen.size, 4000);
+  assert.deepEqual(await versions(), before);
+});
