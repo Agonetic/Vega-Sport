@@ -1,6 +1,6 @@
 import "../../../../../../src/research.css";
 import "../../../../../../src/club-profile.css";
-import Page from "../../../../../../src/views/ClubsPage.jsx";
+import Page from "../../../../../../src/server/ClubDirectoryPage.jsx";
 import Providers from "../../../../../providers.jsx";
 import { buildDirectoryMetadata } from "../../../../../../src/server/entity-route.jsx";
 

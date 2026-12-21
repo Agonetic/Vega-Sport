@@ -90,7 +90,7 @@ export function useBoard(rows, scope, { size, preferred, players, remote }) {
   const visible = rows.slice(start, start + size);
   const selected = players
     ? visible.find((row) => row.playerId === current?.playerId)
-    : rows[index] || visible[0];
+    : rows[index - offset] || visible[0];
   const focus = (ref) => {
     ref.current?.focus({ preventScroll: true });
     ref.current?.scrollIntoView({

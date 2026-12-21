@@ -8,7 +8,6 @@ import React, {
   useState,
   useMemo,
   useEffect,
-  useRef,
   lazy,
   Suspense,
 } from "react";
@@ -24,7 +23,8 @@ import {
   useFootball,
   useFootballData,
 } from "../hooks/FootballContext.jsx";
-import { Media, Pager, Empty, Skeleton } from "../components/UI.jsx";
+import { Skeleton } from "../components/UI.jsx";
+import ClubDirectoryBoard from "../components/ClubDirectoryBoard.jsx";
 const ClubScoutProfile = lazy(
   () => import("../components/ClubScoutProfile.jsx"),
 );
@@ -50,18 +50,16 @@ import {
   directoryScopeIds,
 } from "../services/compact-reads.js";
 import { isExplicitPublication } from "../services/publication-change.js";
-import { normalizeText, number } from "../services/format.js";
+import { normalizeText } from "../services/format.js";
 import {
   countryLabel,
   competitionCountry,
   orderedCompetitions,
 } from "../services/competition-selector.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { pluralKey } from "../i18n/engine.js";
 import { localizeCountry } from "../i18n/countries.js";
 const EMPTY_FIXTURES = [];
-// A viewport resize must not discard a server page and fetch it again at a
-// different size. Twenty-four cards fit both three- and four-column grids.
+// The bootstrap directory also supplies the initial opposition suggestions.
 const DIRECTORY_PAGE_SIZE = 24;
 
 function ClubsViewSwitch({ activeView = "explore", savedFirst = false, hasFantasy = false, sticky = true, href }) {
@@ -125,8 +123,7 @@ export default function ClubsPage() {
   const f = useFootballData(),
     { lang, locale, t } = useI18n(),
     [query, setQuery] = useState(""),
-    [competitionId, setCompetitionId] = useState("all"),
-    [paging, setPaging] = useState({ key: "", page: 1 });
+    [competitionId, setCompetitionId] = useState("all");
   const params = useStaticQuery(useSearchParams()),
     id = params.get("id") || f.entityId || null,
     hasSavedClubs = useHasSaved("clubs"),
@@ -165,9 +162,7 @@ export default function ClubsPage() {
     clubSeason = params.get("clubSeason") || "",
     clubTeam = params.get("clubTeam") || "";
   const fromStandings = Boolean(clubLeague && clubSeason && clubTeam);
-  const gridRef = useRef(null),
-    summaryRef = useRef(null);
-  const search = normalizeText(useDeferredValue(query)),
+  const search = normalizeText(useDeferredValue(query)).trim(),
     remoteQuery = useDebouncedValue(search),
     fantasyView = params.get("clubsView") === "fantasy",
     savedView =
@@ -175,15 +170,6 @@ export default function ClubsPage() {
       (params.get("clubsView") === "saved" ||
         (!params.get("clubsView") && hasSavedClubs)),
     directoryView = !id && !savedView && !fantasyView && !fromStandings && !(opposition && teamA && teamB),
-    layout = { capacity: DIRECTORY_PAGE_SIZE, height: undefined },
-    remoteKey = [
-      f.season,
-      f.focus,
-      remoteQuery,
-      country,
-      competitionId,
-      DIRECTORY_PAGE_SIZE,
-    ].join("|"),
     generation = compactGeneration(f.manifest),
     versionedClubs =
       !isExplicitPublication(generation) &&
@@ -192,13 +178,13 @@ export default function ClubsPage() {
     bootstrap = useResourceBootstrap(),
     clubsParams = {
       season: f.season,
-      leagues: compactScope(directoryScopeIds(f.manifest, f.season, f.focus)),
+      leagues: opposition ? compactScope(directoryScopeIds(f.manifest, f.season, f.focus)) : "all",
       generation,
       ...(versionedClubs ? { versioned: 1 } : {}),
       q: remoteQuery,
       country: country === "all" ? undefined : country,
       competition: competitionId === "all" ? undefined : competitionId,
-      page: paging.key === remoteKey ? paging.page : 1,
+      page: 1,
       limit: DIRECTORY_PAGE_SIZE,
     },
     hasBootstrappedDirectory = Boolean(
@@ -290,7 +276,7 @@ export default function ClubsPage() {
         : clubs.flatMap((club) => Object.keys(club.competitionCounts)),
     );
     return orderedCompetitions(
-      f.data.competitions.filter(
+      (f.manifest?.competitions || f.data.competitions).filter(
         (competition) =>
           represented.has(competition.id) &&
           (activeCountry === "all" ||
@@ -300,6 +286,7 @@ export default function ClubsPage() {
   }, [
     clubs,
     f.data.competitions,
+    f.manifest,
     activeCountry,
     remoteDirectory,
     directory.value,
@@ -373,44 +360,23 @@ export default function ClubsPage() {
     [f.data, extraFixtures],
   );
   const visible = useMemo(
-      () =>
-        remoteDirectory
-          ? clubs
-          : clubs.filter(
-              (c) =>
-                c.search.includes(search) &&
-                (activeCountry === "all" || c.country === activeCountry) &&
-                (activeCompetitionId === "all" ||
-                  c.competitionCounts[activeCompetitionId] > 0),
-            ),
-      [clubs, search, activeCountry, activeCompetitionId, remoteDirectory],
-    ),
-    capacity = DIRECTORY_PAGE_SIZE,
-    pageKey = [
-      f.season,
-      f.focus,
-      search,
-      activeCountry,
-      activeCompetitionId,
-      capacity,
-    ].join("|"),
-    pages = remoteDirectory
-      ? directory.value?.pagination.pages || 1
-      : Math.max(1, Math.ceil(visible.length / capacity)),
-    current = remoteDirectory
-      ? directory.value?.pagination.page || 1
-      : paging.key === pageKey && paging.data === f.data
-        ? Math.min(paging.page, pages)
-        : 1,
-    shown = remoteDirectory
-      ? visible
-      : visible.slice((current - 1) * capacity, current * capacity),
-    visibleTotal = remoteDirectory
-      ? directory.value?.pagination.total || 0
-      : visible.length;
-  useEffect(() => {
-    if (!remoteDirectory) setPaging({ key: pageKey, data: f.data, page: 1 });
-  }, [pageKey, f.data, remoteDirectory]);
+    () =>
+      remoteDirectory
+        ? null
+        : clubs.filter(
+            (c) =>
+              c.search.includes(search) &&
+              (activeCountry === "all" || c.country === activeCountry) &&
+              (activeCompetitionId === "all" ||
+                c.competitionCounts[activeCompetitionId] > 0),
+          ),
+    [clubs, search, activeCountry, activeCompetitionId, remoteDirectory],
+  );
+  function resetFilters() {
+    setQuery("");
+    setCountry("all");
+    setCompetitionId("all");
+  }
   return (
     <Layout
       path="/clubs/"
@@ -478,7 +444,7 @@ export default function ClubsPage() {
         <>
           <ClubsViewSwitch activeView="explore" savedFirst={hasSavedClubs} hasFantasy={hasFantasy} href={f.href} />
           <div className="clubs-toolbar club-directory-toolbar">
-            <label className="home-settings-search club-directory-search">
+            <div className="home-settings-search club-directory-search">
               <Icon name="search" />
               <input
                 placeholder={t("clubs.searchPlaceholder")}
@@ -487,12 +453,26 @@ export default function ClubsPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-            </label>
+              {(query ||
+                activeCountry !== "all" ||
+                activeCompetitionId !== "all") && (
+                <button
+                  className="filter-reset-button"
+                  aria-label={t("ui.reset")}
+                  onClick={resetFilters}
+                >
+                  <Icon name="reset" />
+                </button>
+              )}
+            </div>
             <div className="filter-rail">
               <SelectPill
                 className="club-directory-select"
                 icon="globe"
                 label={t("clubs.countryAria")}
+                display={
+                  activeCountry === "all" ? t("ranking.country") : undefined
+                }
                 value={activeCountry}
                 searchable
                 options={[
@@ -512,6 +492,9 @@ export default function ClubsPage() {
               />
               <CompetitionPicker
                 label={t("clubs.competitionAria")}
+                display={
+                  activeCompetitionId === "all" ? t("ui.competition") : undefined
+                }
                 competitions={competitions}
                 value={activeCompetitionId}
                 onChange={setCompetitionId}
@@ -528,115 +511,14 @@ export default function ClubsPage() {
               />
             </div>
           </div>
-          <div
-            ref={summaryRef}
-            className="club-directory-summary"
-            role="status"
-            aria-live="polite"
-          >
-            <span>
-              {remoteDirectory && search !== remoteQuery
-                ? t("ui.searching")
-                : t(pluralKey("clubs.clubCount", visibleTotal), {
-                    count: number(visibleTotal),
-                  })}
-            </span>
-            {(query ||
-              activeCountry !== "all" ||
-              activeCompetitionId !== "all") && (
-              <button
-                className="filter-reset-button"
-                onClick={() => {
-                  setQuery("");
-                  setCountry("all");
-                  setCompetitionId("all");
-                }}
-              >
-                <Icon name="reset" /> {t("ui.reset")}
-              </button>
-            )}
-          </div>
-          {remoteDirectory && directory.loading && (
-            <Skeleton
-              data-page-loading=""
-              label={t("clubs.loadingClubs")}
-              kind="table"
-              lines={8}
-            />
-          )}
-          {remoteDirectory && directory.error && (
-            <p role="alert">
-              {directory.error}{" "}
-              <button onClick={directory.retry}>{t("errors.retry")}</button>
-            </p>
-          )}
-          {remoteDirectory && directory.refreshing && (
-            <p role="status" className="notice">
-              {t("clubs.refreshingClubs")}
-            </p>
-          )}
-          {remoteDirectory && directory.refreshError && (
-            <p role="status" className="notice notice-warning">
-              {t("ui.lastPublicationShown")}{" "}
-              <button onClick={directory.retry}>{t("errors.retry")}</button>
-            </p>
-          )}
-          <div
-            className="competition-grid directory-grid club-directory-grid"
-            ref={gridRef}
-            style={{ minHeight: pages > 1 ? layout.height : undefined }}
-          >
-            {shown.map((c) => {
-              const count = activeCompetition
-                ? c.competitionCounts[activeCompetitionId]
-                : c.count;
-              return (
-                <Link
-                  prefetch={false}
-                  className="competition-card"
-                  key={c.id}
-                  href={f.href("/clubs/", { id: c.id })}
-                >
-                  <div className="competition-card-header">
-                    <Media name={c.name} url={c.imageUrl} />
-                    <div>
-                      <h2>{c.name}</h2>
-                      <p>
-                        {c.country === "unknown"
-                          ? activeCompetition?.name || c.league
-                          : localizeCountry(countryLabel(c.country), lang) +
-                            " · " +
-                            (activeCompetition?.name || c.league)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="directory-card-footer">
-                    <span>
-                      {t(pluralKey("common.match", count), {
-                        count: number(count),
-                      })}
-                    </span>
-                    <Icon name="arrow" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-          {!visible.length &&
-            !(remoteDirectory && (directory.loading || directory.error)) && (
-              <Empty>{t("clubs.emptyFiltered")}</Empty>
-            )}
-          <Pager
-            page={current}
-            total={pages}
-            label={t("clubs.paginationAria")}
-            onChange={(page) =>
-              setPaging({
-                key: remoteDirectory ? remoteKey : pageKey,
-                data: f.data,
-                page,
-              })
-            }
+          <ClubDirectoryBoard
+            search={search}
+            country={country}
+            competition={competitionId}
+            directory={directory}
+            params={clubsParams}
+            local={visible}
+            resetFilters={resetFilters}
           />
         </>
       )}
