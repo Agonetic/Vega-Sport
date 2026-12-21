@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { formatPlayerPower, levelReason, playerScoreJoinSql, POSITION_LABEL } from "./rankings.mjs";
 import {
+  EDITIONS_SQL,
   bindValue,
   finiteSql,
   idScopeWhere,
@@ -490,7 +491,7 @@ const inlinePlayerPowerSql = (sidBind) => `,
 /** The read on the appearances: any filter. editions is the scope resolved to ids. */
 export function playerReadQuery(filters, params, editions, { includePower = false } = {}) {
   const values = [],
-    publication = publicationSql(filters.scope, values);
+    publication = playerPublication(filters.scope, values, params, editions);
   const where = appearanceWhere(filters, params, values, editions);
   const { finishingRequired, earlyCounts, earlyRatios, sourceMetrics, earlyProfile, averages, thresholds, order, limit, offset } = playerSelection(
     filters,
@@ -778,7 +779,7 @@ export const supportsPlayerRollup = (filters) =>
  */
 export function playerRollupQuery(filters, params, editions, { fromAppearances = false, includePower = false } = {}) {
   const values = [],
-    publication = publicationSql(filters.scope, values);
+    publication = playerPublication(filters.scope, values, params, editions);
   const scope = (alias) => idScopeWhere(alias, filters.scope, editions, values);
   // The season's rows: the calculator's tables, or the same rows worked out from the
   // appearances a request filters (appearanceRows).
@@ -1288,62 +1289,58 @@ const PROFILE_SHAPE = "profile-3"; // 2: fouls, fouls suffered and balls lost (1
 const DIR_SHAPE = "players-dir-2";
 const DAY = 86_400_000;
 
-export async function resolveDirectoryState(read, scope, now) {
-  // Resolve season_id, competition_season_ids, edition versions, list sums, and power_at in
-  // 1 SQL statement (cold 200 <= 2 queries total; cold 304 = 1 query!).
-  const [row] = await read(
-    `WITH ed AS MATERIALIZED (
-       SELECT (SELECT k.season_id FROM api.season_keys k WHERE k.season=$1) AS season_id,
-         coalesce((SELECT array_agg(e.competition_season_id ORDER BY e.competition_season_id) FROM api.edition_keys e
-           WHERE e.season=$1 AND ($2::text[] IS NULL OR e.league_id=ANY($2::text[]))),'{}'::int[]) AS ids
-     )
-     SELECT ed.season_id, ed.ids,
-       (SELECT generation::text FROM api.publication) AS pub_gen,
-       coalesce((SELECT json_agg(json_build_array(v.resource_id,v.version) ORDER BY v.resource_id) FROM api.versions v
-         WHERE v.resource_kind='competition_season' AND v.resource_id=ANY(ed.ids)),'[]'::json) AS editions,
-       (SELECT json_build_array(count(*),sum(r.matches),sum(r.total_minutes),sum(r.unknown_matches)) FROM api.player_list_editions r
-         WHERE r.season_id=ed.season_id AND r.competition_season_id=ANY(ed.ids)) AS list,
-       greatest(
-         (SELECT r.finished_at FROM api.power_run_times r WHERE r.season_id=ed.season_id AND r.kind='players'
-           AND EXISTS(SELECT 1 FROM api.power_players_keys w WHERE w.season_id=ed.season_id AND w.run_id=r.id)
-           ORDER BY r.finished_at DESC NULLS LAST LIMIT 1),
-         (SELECT r.finished_at FROM api.level_run_times r WHERE r.season_id=ed.season_id
-           AND EXISTS(SELECT 1 FROM api.player_levels_keys l WHERE l.season_id=ed.season_id AND l.run_id=r.id)
-           ORDER BY r.finished_at DESC NULLS LAST LIMIT 1)
-       ) AS power_at
-     FROM ed`,
-    [scope.season, scope.leagueIds],
-  );
-  const editions = { seasonId: row?.season_id ?? null, ids: (row?.ids || []).map(Number) };
-  rememberEditions(read, scope, editions);
-  const parts = [DIR_SHAPE, editions.seasonId, editions.ids, row?.editions ?? [], row?.list ?? [], row?.power_at ?? null, Math.floor(now / DAY)];
-  const version = createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
-  return { editions, version, pubGen: row?.pub_gen ?? null };
+// A daily power run can change grades without changing edition versions or
+// minute totals. Each award year writes grades for its season and the next.
+// A published ID changes even on a run with no eligible ranked players. Read
+// run metadata only, never the player-level tables to validate a response.
+// Aggregate each edition by equality. With an unresolved ANY(ed.ids) the
+// planner can read every player in a season for a single-league validator.
+const stateSql = (scopeSql, season = "ed.season_id", ids = "ed.ids") => `WITH ed AS MATERIALIZED (${scopeSql})
+ SELECT ed.season_id,ed.ids,
+   coalesce((SELECT json_agg(json_build_array(v.resource_id,v.version) ORDER BY v.resource_id) FROM api.versions v
+     WHERE v.resource_kind='competition_season' AND v.resource_id=ANY(${ids})),'[]'::json) AS editions,
+   (SELECT json_build_array(coalesce(sum(t.players),0),sum(t.matches),sum(t.minutes),sum(t.unknown))
+      FROM unnest(${ids}) e(id) CROSS JOIN LATERAL (
+        SELECT count(*) players,sum(r.matches) matches,sum(r.total_minutes) minutes,sum(r.unknown_matches) unknown
+        FROM api.player_list_editions r WHERE r.season_id=${season} AND r.competition_season_id=e.id
+      ) t) AS list,
+   (SELECT json_agg(r.id ORDER BY r.id) FROM api.power_run_times r
+     WHERE r.kind='players' AND r.status='published' AND r.season_id IN(ed.season_id,ed.season_id-1)) AS grade_runs,
+   (SELECT r.id FROM api.level_run_times r WHERE r.status='published' AND r.season_id=ed.season_id) AS level_run
+ FROM ed`;
+const PLAYER_STATE_SQL = stateSql(EDITIONS_SQL);
+
+function playerPublication(scope, values, params, editions) {
+  // publicationSql binds season and league IDs first, the same $1/$2 as
+  // EDITIONS_SQL. Keep the validator in the snapshot of the selection itself.
+  const publication = publicationSql(scope, values);
+  if (params.has("generation")) return publication;
+  // Bind the resolved keys for indexed list totals. The fresh keys from ed
+  // are checked against them before returning a version or a page.
+  const state = stateSql(EDITIONS_SQL, `${bindValue(values, editions.seasonId)}::smallint`, `${bindValue(values, editions.ids)}::int[]`);
+  return `SELECT p.*,s.* FROM (${publication}) p CROSS JOIN (${state}) s`;
 }
 
-/**
- * The version of a selection of profiles: what its answer is made from, in 16 hexadecimal
- * characters. An answer was fenced and validated by the publication, which changes every
- * five minutes while anything is collected: on 11 November 2026 the ten editions of the
- * site's European scope had not changed for twenty hours, and a player's page read his
- * group again (1 to 1.4 s in the function, 5 MB) at each publication.
- *
- * It names the scope's editions with their versions (the collector advances an edition's
- * with each match written, the calculator after each refresh of its rows) and the count
- * and sums of the season's rows read (a daily recount advances no version). A player's or
- * a club's name and image are not in it: their versions advance with every match of
- * every season, a backfill's included. The day is, so none stays more than a day.
- */
-export async function selectionVersion(read, editions, now) {
-  const [row] = await read(
-    `SELECT coalesce((SELECT json_agg(json_build_array(v.resource_id,v.version) ORDER BY v.resource_id) FROM api.versions v
-       WHERE v.resource_kind='competition_season' AND v.resource_id=ANY($2::int[])),'[]'::json) AS editions,
-     (SELECT json_build_array(count(*),sum(r.matches),sum(r.total_minutes),sum(r.unknown_matches)) FROM api.player_list_editions r
-       WHERE r.season_id=$1::smallint AND r.competition_season_id=ANY($2::int[])) AS list`,
-    [editions.seasonId, editions.ids],
-  );
-  const parts = [PROFILE_SHAPE, editions.seasonId, editions.ids, row?.editions ?? [], row?.list ?? [], Math.floor(now / DAY)];
+function stateVersion(row, profiles, now) {
+  // The list totals cover daily recounts. Names and images have no scoped
+  // version, so keep the UTC day as their existing invalidation boundary.
+  const parts = [profiles ? PROFILE_SHAPE : DIR_SHAPE, row.season_id, row.ids, row.editions, row.list,
+    row.grade_runs, row.level_run, Math.floor(now / DAY)];
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
+}
+
+export async function resolveDirectoryState(read, scope, now, { profiles = false, validate = true } = {}) {
+  // A plain GET needs only the IDs for partition pruning before the body.
+  // Validate early only when HEAD, a tag or a pin can avoid the selection.
+  const [row] = await read(validate ? PLAYER_STATE_SQL : EDITIONS_SQL, [scope.season, scope.leagueIds]);
+  const editions = { seasonId: row.season_id, ids: row.ids.map(Number) };
+  rememberEditions(read, scope, editions);
+  return { editions, version: validate ? stateVersion(row, profiles, now) : null };
+}
+
+export async function selectionVersion(read, editions, now) {
+  const [row] = await read(stateSql("SELECT $1::smallint AS season_id,$2::int[] AS ids"), [editions.seasonId, editions.ids]);
+  return stateVersion(row, true, now);
 }
 
 /**
@@ -1378,36 +1375,13 @@ function readSelection(read, filters, params, editions, { includePower = false }
   return read(sql, values, { plan: ["hashJoins"] });
 }
 
-/**
- * GET /api/read/players?detail=profile: the selection's profiles, kept by whoever holds
- * them until the selection's version changes. The request names no publication; `v`
- * fences the pages after the first on the version the first one gave (409 otherwise).
- */
-async function profileSelection(req, params, filters, read, now) {
-  // Profile selections carry a version-derived ETag: cache 300 s for current seasons, 3600 s for archived seasons (PERF-API-5).
-  const ttl = seasonTtl(filters.scope.season, now) >= 3600 ? 3600 : 300;
-  const editions = await resolveEditions(read, filters.scope);
-  const version = await selectionVersion(read, editions, now);
+function selectionGate(req, params, filters, version, ttl) {
+  if (!filters.profiles) return versionGate(req, params, version, { ttl });
   if (filters.pin && filters.pin !== version) reject(409, "Les données ont été actualisées. Rechargez la première page.");
   const signature = [[...params].sort(([a], [b]) => a.localeCompare(b)), version];
   const etag = `W/"players-profile-${createHash("sha256").update(JSON.stringify(signature)).digest("hex")}"`;
-  // Unchanged for whoever holds it: neither the selection nor its answer is worked out.
-  if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag)) return send(req, null, 200, { etag, ttl });
-  const [snapshot] = await readSelection(read, filters, params, editions, { includePower: false });
-  const total = Number(snapshot?.total || 0);
-  return readResponse(
-    req,
-    params,
-    snapshot,
-    { players: (snapshot?.players || []).map(playerProfileRecord), teams: snapshot?.teams || [] },
-    {
-      pagination: { page: filters.page, limit: filters.limit, total, pages: Math.max(1, Math.ceil(total / filters.limit)) },
-      maxBytes: filters.whole ? 16 * 1024 * 1024 : 1024 * 1024,
-      ttl,
-      version,
-      etag,
-    },
-  );
+  const held = req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag);
+  return { etag, version, unchanged: held ? send(req, null, 200, { etag, ttl }) : null };
 }
 
 export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
@@ -1416,37 +1390,47 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
     if (!["GET", "HEAD"].includes(req.method)) reject(405, "Méthode non autorisée.");
     const filters = parsePlayerRead(params);
     const now = clock();
-    if (filters.profiles) return profileSelection(req, params, filters, read, now);
-    const ttl = seasonTtl(filters.scope.season, now);
+    const ttl = Math.max(filters.profiles ? 300 : 0, seasonTtl(filters.scope.season, now));
     const versioned = versionParam(params);
-    const dirState = versioned ? await resolveDirectoryState(read, filters.scope, now) : null;
-    let gate = versioned
-      ? versionGate(req, params, dirState.version, { ttl })
-      : null;
-    if (gate?.unchanged) return gate.unchanged;
-    const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { ttl });
-    if (validated) return validated;
-    const resolvedEditions = dirState?.editions || (await resolveEditions(read, filters.scope));
-    const [snapshot] = await readSelection(read, filters, params, resolvedEditions, { includePower: true });
-    // Guard against a publication committing between resolveDirectoryState and readSelection:
-    // zero extra queries when generation matches (99.99% path), re-validates or rejects 409 otherwise.
-    if (gate && snapshot?.generation != null && dirState.pubGen != null && String(snapshot.generation) !== String(dirState.pubGen)) {
-      const after = await resolveDirectoryState(read, filters.scope, now);
-      if (after.version !== dirState.version) {
-        gate = versionGate(req, params, after.version, { ttl });
+    let editions;
+    if (versioned) {
+      const validate = req.method === "HEAD" || req.headers.has("if-none-match") || filters.pin !== null;
+      const state = await resolveDirectoryState(read, filters.scope, now, { profiles: filters.profiles, validate });
+      editions = state.editions;
+      if (validate) {
+        const { unchanged } = selectionGate(req, params, filters, state.version, ttl);
+        if (unchanged) return unchanged;
       }
+    } else {
+      const validated = await readValidator(req, params, filters.scope, read, { ttl });
+      if (validated) return validated;
+      editions = await resolveEditions(read, filters.scope);
+    }
+    const [snapshot] = await readSelection(read, filters, params, editions, { includePower: !filters.profiles });
+    let gate;
+    if (versioned) {
+      if (!snapshot) reject(503, "Publication indisponible.");
+      // An edition added or removed after binding the scope makes the plan's
+      // inputs obsolete. Never attach a fresh version to that subset.
+      if (snapshot.season_id !== editions.seasonId || snapshot.ids.length !== editions.ids.length
+          || snapshot.ids.some((id, i) => id !== editions.ids[i]))
+        reject(409, "Les données ont été actualisées. Rechargez la première page.");
+      gate = selectionGate(req, params, filters, stateVersion(snapshot, filters.profiles, now), ttl);
+      if (gate.unchanged) return gate.unchanged;
     }
     const total = Number(snapshot?.total || 0);
-    const players = (snapshot?.players || []).map(playerReadRecord);
+    const players = (snapshot?.players || []).map(filters.profiles ? playerProfileRecord : playerReadRecord);
     // Each player's Score Vega of the season (api.player_levels first, fallback to api.power_players, PERF-API-3).
-    const power = new Map(
-      (snapshot?.power || []).map(({ level, row, roles }) =>
-        level
-          ? [level.player_id, formatPlayerLevelPower(level)]
-          : [row.player_id, formatPlayerPower(row, roles || [])],
-      ),
-    );
-    for (const p of players) p.power = power.get(p.id) ?? null;
+    if (!filters.profiles) {
+      const power = new Map(
+        (snapshot?.power || []).map(({ level, row, roles }) =>
+          level
+            ? [level.player_id, formatPlayerLevelPower(level)]
+            : [row.player_id, formatPlayerPower(row, roles || [])],
+        ),
+      );
+      for (const p of players) p.power = power.get(p.id) ?? null;
+    }
     return readResponse(
       req,
       params,
