@@ -214,12 +214,38 @@ def _validate_native_assets(conn, scratch):
     return report
 
 
+def _dated_backfill(args):
+    """Manual, bounded maintenance via the dedicated calculator connection."""
+    calc_url = args.calc_database_url or os.environ.get("V2_CALC_DATABASE_URL")
+    if not calc_url or any((args.with_reep, args.native_identity, args.replay_squads, args.only, args.force,
+                            args.dry_run, args.reep_dir, args.report_identity_separately, args.replay_external,
+                            args.verify_public_history, args.latest, args.database_url)):
+        print("Use only the calculator connection and bounded dates for dated-player-backfill", file=sys.stderr)
+        return 1
+    try:
+        start, end = date.fromisoformat(args.since or ""), date.fromisoformat(args.through or "")
+        if (not args.season or not 1900 <= args.season <= 2100 or not 0 <= (end-start).days < 366
+                or not 1 <= args.batch_size <= 128 or not 1 <= args.max_batches <= 128):
+            raise ValueError
+    except ValueError:
+        print("Provide a season year, 1 to 366 days and batch limits from 1 to 128", file=sys.stderr)
+        return 1
+
+    from ..dated_players import backfill
+    with psycopg.connect(calc_url, autocommit=True, **CONNECTION) as calc:
+        result = backfill(calc, season=args.season, since=start, through=end,
+                          batch_size=args.batch_size, max_batches=args.max_batches)
+    print(json.dumps({**result, "event": "dated_player_backfill", "complete": result["remaining"] == 0}), flush=True)
+    expected = "ok" if result["remaining"] == 0 else "more"
+    return 0 if result["remaining"] >= 0 and result["status"] == expected else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Native PannaData (blocs A+B+C+D) sync into Vega RDS.")
     parser.add_argument(
         "--mode",
         choices=(
-            "opta-f9", "sync", "backfill", "identity", "dry-run", "status", "review", "resolve-reviews",
+            "opta-f9", "sync", "dated-player-backfill", "backfill", "identity", "dry-run", "status", "review", "resolve-reviews",
             "resolve-item", "entity-alias", "unhijack-team", "repair-match-pairs", "rotate-team-key",
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
@@ -233,6 +259,9 @@ def main(argv=None) -> int:
         ),
         default="sync",
     )
+    parser.add_argument("--season", type=int, help="Season start year for dated-player-backfill")
+    parser.add_argument("--batch-size", type=int, help="Matches per transaction, at most 128")
+    parser.add_argument("--max-batches", type=int, help="Maximum number of backfill transactions, at most 128")
     parser.add_argument("--since", help="ISO cutoff for unmerge-false-positives or first date for native-identity-replay")
     parser.add_argument("--through", help="Last inclusive date for native-identity-replay, up to 366 days")
     parser.add_argument("--verify-public-history", action="store_true",
@@ -294,6 +323,16 @@ def main(argv=None) -> int:
     parser.add_argument("--allow-loser-forecasts", action="store_true", help="Transfer/deduplicate retained loser forecast logs before merging in --mode repair-match-pairs or --mode rotate-team-key")
     parser.add_argument("--keep-canon-key", action="store_true", help="Keep --canon-id's current provider key instead of promoting --dup-id's key in --mode rotate-team-key")
     args = parser.parse_args(argv)
+
+    if args.mode == "dated-player-backfill":
+        if args.batch_size is None:
+            args.batch_size = 64
+        if args.max_batches is None:
+            args.max_batches = 32
+        return _dated_backfill(args)
+    if any(v is not None for v in (args.season, args.batch_size, args.max_batches)):
+        print("Season and batch limits require dated-player-backfill", file=sys.stderr)
+        return 1
 
     scheduled = args.report_identity_separately
     env_reep_dir = (os.environ.get("VEGA_REEP_DIR") or "").strip()
