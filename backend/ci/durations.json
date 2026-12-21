@@ -172,6 +172,7 @@
 "test_dfb_periods": 3.9,
 "test_edge_logs": 0.3,
 "test_embedding": 0.1,
+"test_fixture_results": 4.0,
 "test_forecast": 7.6,
 "test_forecast_terms": 0.1,
 "test_gh305_replacement_perf": 1.4,

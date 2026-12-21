@@ -25,7 +25,7 @@ import traceback
 
 import psycopg
 
-from . import calculator, media, models, planner, profiles, schedule, scope, webhooks
+from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
 from .jobs import LeaseLost, ack, claim, fail, release
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
@@ -1404,6 +1404,7 @@ class Worker:
             groups[(row.get("provider_competition_id"), row.get("provider_season"))].append(row)
         with self.conn.transaction():
             self._own(job)
+            fixture_results.capture(self.conn, batch, family=family)
             self.store.save_references(
                 NormalizedFamily(references=batch.references, unknown_paths=batch.unknown_paths),
                 family=family,
@@ -1650,6 +1651,7 @@ class Worker:
         now = self.clock()
         with self.conn.transaction():
             self._own(job)
+            fixture_results.capture(self.conn, batch, family="summary")
             edition, competition, before = self.conn.execute(
                 "SELECT m.competition_season_id, cs.competition_id, f.fingerprint FROM core.matches m JOIN core.competition_seasons cs ON cs.id=m.competition_season_id LEFT JOIN ops.family_state f ON f.match_id=m.id AND f.family='summary' WHERE m.id=%s",
                 (mid,),
@@ -2533,7 +2535,25 @@ def report(worker, path, *, jobs, seconds):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--capture-fixture-results", metavar="LEAGUES",
+                        help="only capture independent results for 1–8 comma-separated current league keys")
+    # Reject mixed modes before parsing or logging any provider value.
+    if any(arg.startswith("--capture-fixture-results") for arg in argv):
+        try:
+            if len(argv) != 2 or argv[0] != "--capture-fixture-results":
+                raise ValueError("FIXTURE_SELECTION_REQUIRED")
+            client = PitchClient(os.environ["PITCHAPI_API_KEY"], retries=0, max_requests=8)
+            try:
+                with connect(os.environ["V2_DATABASE_URL"]) as conn:
+                    report_data = fixture_results.capture_leagues(conn, client, argv[1])
+            finally:
+                client.close()
+        except Exception:
+            report_data = {"status": "error"}
+        print(json.dumps({"event": "fixture_results_capture", **report_data}), flush=True)
+        return 0 if report_data["status"] == "ok" else 1
     parser.add_argument("--lanes", default=",".join(DEFAULT_LANES))
     parser.add_argument("--until-idle", action="store_true", help="exit once every lane is empty")
     parser.add_argument("--max-jobs", type=int)

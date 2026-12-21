@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 from ..sources import normalize
 from .catalog import parse_date, safe_smallint, safe_str
 from .native_identity import LINEUP_SQL, _identity_holds, _latest
-from .native_schedule import HISTORY_DAYS, PARENTS_PER_SEASON, historical_schedule
+from .native_schedule import CALENDAR_LIMIT, HISTORY_DAYS, PARENTS_PER_SEASON, historical_schedule
 from .ownership import _names_match_strict
 from .reconcile import (
     _is_abbreviated_player_name,
@@ -39,6 +39,7 @@ _LIMITS = dict(
     lookback_days=_DAYS,
     club_lookback_days=HISTORY_DAYS,
     h2h_parents_per_season=PARENTS_PER_SEASON,
+    calendar_results=CALENDAR_LIMIT,
     fixtures_per_season=_MAX_GAMES,
     memberships=_MAX_MEMBERS,
     observations=_MAX_OBSERVATIONS,
@@ -136,7 +137,8 @@ def _games(conn, start, end, seasons, evidence):
     by_key, clubs = {}, set()
     # Do not let a conflicting direct observation and H2H meeting both vote.
     results = defaultdict(set)
-    for day, home, away, hs, vs in historical_schedule(conn, end, metrics=evidence):
+    calendar_names = {}
+    for day, home, away, hs, vs in historical_schedule(conn, end, metrics=evidence, spellings=calendar_names):
         results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
     for season in sorted(seasons):
         for mid, day, home, away, hs, vs, independent, pitch, key in conn.execute(
@@ -158,7 +160,10 @@ def _games(conn, start, end, seasons, evidence):
         schedule[day, hs, vs, 1, home].add(away)
         clubs.update((home, away))
     evidence.update(schedule_conflicts=conflicts, independent_results=len(results)-conflicts)
-    return schedule, by_key, _spellings(conn, "team", clubs)
+    names = _spellings(conn, "team", clubs)
+    for team in clubs.intersection(calendar_names):
+        names[team].update(calendar_names[team])
+    return schedule, by_key, names
 
 
 def _unique(options):

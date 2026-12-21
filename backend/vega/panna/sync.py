@@ -127,7 +127,10 @@ def _native_evidence_checkpoint(conn, handler, asset):
             rows.extend(sorted(independent_lineup_rows(conn, ids)))
     if handler == "opta_fixtures":
         from .native_schedule import historical_schedule
-        rows.extend(sorted(set(historical_schedule(conn, datetime.now(timezone.utc).date()))))
+        spellings = {}
+        results = historical_schedule(conn, datetime.now(timezone.utc).date(), spellings=spellings)
+        rows.extend(sorted(set(results)))
+        rows.extend((team, sorted(names)) for team, names in sorted(spellings.items()) if names)
     if not rows:
         return _NATIVE_IDENTITY
     return _NATIVE_EVIDENCE + hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
