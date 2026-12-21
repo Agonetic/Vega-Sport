@@ -5,9 +5,11 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 
-const pw = createRequire(import.meta.url)(
-  process.env.PLAYWRIGHT_CORE || "playwright-core",
-);
+const require = createRequire(import.meta.url);
+const pw = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
+const archive = require("../../dashboard/frontend/src/services/award-2026-12-14.json");
+const archiveDay = archive.method.computedAt.slice(0, 10);
+const previous = new Map(archive.rows.map((row) => [row.playerId, row.score]));
 const [, , root = "http://127.0.0.1:3293", dir = "dashboard/outputs/award12"] =
   process.argv;
 await mkdir(dir, { recursive: true });
@@ -77,7 +79,7 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
       console.log("PASS", engine, width, name);
     };
 
-    await open("2026/2027");
+    await open(archive.season);
     await el(".consent button")
       .last()
       .click({ timeout: 2700 })
@@ -85,35 +87,79 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     await el(".award-tabs .home-settings-segment").first().waitFor();
     assert.equal(await tabs.locator("button").count(), 3);
     const choices = el(".award-leaders button.rb-pick");
-    const duel = el(".award-duel");
-    await choices.nth(5).waitFor();
-    const initial = await duel.innerText();
-    const dates = el(".award-dates button");
-    const trend = el(width <= 930 ? ".award-period" : ".award-changes");
-    const leader = el(".award-page .rb-banner").first();
+    const banners = el(".award-duel .rb-banner");
+    const leader = banners.first();
     const score = leader.locator(".award-score-trigger");
-    await trend.waitFor();
-    assert.equal(await el(".award-page .rb-banner").count(), 2);
+    const plot = el(".award-gap");
+    const gains = el(".award-leaders td.award-gain");
+    // The first player stays fixed. Choosing the leader compares them with #2.
+    const checkCourse = async (rival, withHistory) => {
+      await banners.nth(1).waitFor();
+      assert.equal(await el(".award-page table").count(), 1);
+      assert.equal(await banners.count(), 2);
+      const current = [];
+      for (const [i, row] of [0, rival].entries()) {
+        const banner = banners.nth(i);
+        const name = await choices.nth(row).locator(".rb-name").innerText();
+        assert.equal(await banner.locator(".rb-bio strong").innerText(), name);
+        const href = await banner.locator(".rb-profile").getAttribute("href");
+        const id = new URL(href, root).searchParams.get("id");
+        const points = await banner.locator(".award-score-trigger").innerText();
+        current.push({ id, score: Number(points.replace(",", ".")) });
+      }
+      const comparable =
+        withHistory && current.every(({ id }) => previous.has(id));
+      assert.equal(await plot.isVisible(), comparable);
+      if (!withHistory) {
+        assert.equal(await gains.count(), 0);
+        return;
+      }
+      const cell = el(".award-leaders tbody tr")
+        .nth(rival)
+        .locator("td.award-gain");
+      const gain = (await cell.innerText()).trim();
+      if (!comparable) {
+        assert.match(gain, /^[-–—]$/);
+        return;
+      }
+      // Positive means the challenger has closed the gap since the prior publication.
+      const [a, b] = current.map(({ id, score }) => score - previous.get(id));
+      const expected = Number((b - a).toFixed(1)) || 0;
+      assert.equal(Number(gain.replace("−", "-").replace(",", ".")), expected);
+      if (expected > 0) assert.ok(gain.startsWith("+"));
+    };
+    await choices.nth(5).waitFor();
+    const dates = el(".award-dates button");
+    await dates.last().waitFor();
+    await checkCourse(1, true);
     const latest = await leader.innerText();
     await save("race");
 
     await click(dates.first());
     await page.waitForURL(
-      (u) => u.searchParams.get("awardDate") === "2026-12-14",
+      (u) => u.searchParams.get("awardDate") === archiveDay,
     );
-    await trend.waitFor({ state: "detached" });
-    assert.match(await leader.innerText(), /Arda Güler/);
-    assert.equal(await score.innerText(), "59,4");
+    await gains.first().waitFor({ state: "detached" });
+    await checkCourse(1, false);
+    const winner = archive.rows[0];
+    const archivedScore = winner.score.toLocaleString("fr-FR", {
+      minimumFractionDigits: 1,
+    });
+    assert.equal(
+      await leader.locator(".rb-bio strong").innerText(),
+      winner.name,
+    );
+    assert.equal(await score.innerText(), archivedScore);
     assert.equal(await dates.first().getAttribute("aria-pressed"), "true");
     await save("archived");
     await click(score);
     const bubble = el('[role="dialog"][data-pinned] .award-criteria-bubble');
     await bubble.waitFor();
-    assert.match(await bubble.innerText(), /Arda Güler/);
+    assert.ok((await bubble.innerText()).includes(winner.name));
     assert.equal(await bubble.locator(".award-criteria-item").count(), 3);
     assert.equal(
       await bubble.locator(".award-criteria-total b").innerText(),
-      "59,4",
+      archivedScore,
     );
     if (mobile) await click(score);
     else await page.keyboard.press("Escape");
@@ -121,13 +167,46 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
 
     await click(dates.last());
     await page.waitForURL((u) => !u.searchParams.has("awardDate"));
-    await trend.waitFor();
+    await gains.first().waitFor({ state: "attached" });
     assert.equal(await dates.last().getAttribute("aria-pressed"), "true");
     assert.equal(await leader.innerText(), latest);
     await click(choices.nth(2));
-    assert.equal(await choices.nth(2).getAttribute("aria-pressed"), "true");
-    assert.notEqual(await duel.innerText(), initial);
+    await el(
+      ".award-leaders tbody tr:nth-child(3) button.rb-pick[aria-pressed=true]",
+    ).waitFor();
+    await checkCourse(2, true);
+    assert.equal(await leader.innerText(), latest);
     await save("duel");
+    // On small screens the duel precedes the field. Its return button must
+    // take us down to the player we picked, even after scrolling to the top.
+    if (width <= 930) {
+      for (const banner of await banners.all()) {
+        const portrait = await banner.locator(".rb-photo").boundingBox();
+        const points = await banner
+          .locator(".award-score-trigger")
+          .boundingBox();
+        assert.ok(
+          portrait.x + portrait.width <= points.x,
+          "Portrait covers the score",
+        );
+      }
+      const back = el(".award-duel .rb-return");
+      await click(back);
+      await page.waitForFunction(() =>
+        document.activeElement?.matches(
+          ".award-leaders button[aria-pressed=true]",
+        ),
+      );
+      const active = await choices.nth(2).boundingBox();
+      assert.ok(
+        active.y > 0 && active.y + active.height < page.viewportSize().height,
+      );
+    }
+    await click(choices.first());
+    await el(
+      ".award-leaders tbody tr:first-child button.rb-pick[aria-pressed=true]",
+    ).waitFor();
+    await checkCourse(1, true);
 
     await tab(1, "ranking");
     const ranking = el(".award-ranking");
@@ -171,15 +250,13 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     await tab(0, null);
 
     // A bookmarked date for the following season must never replace a settled winner.
-    await open("2025/2026", { awardDate: "2026-12-14" });
+    await open("2025/2026", { awardDate: archiveDay });
     await el(".award-page")
       .getByText(/Vainqueur.*2025\/2026/)
       .first()
       .waitFor();
-    assert.equal(await el(".award-page .rb-banner").count(), 2);
+    await checkCourse(1, false);
     assert.equal(await dates.count(), 0);
-    assert.equal(await trend.count(), 0);
-    assert.match(await leader.innerText(), /Lamine Yamal/);
     await save("settled");
   } finally {
     await browser.close();
