@@ -221,3 +221,11 @@ La tâche quotidienne ajoute `--report-identity-separately`. Si seuls les liens 
 4. Au retour d’une source compatible, la tâche reprend les fichiers concernés marqués `complete:identity_pending`, ainsi que les anciens fichiers concernés marqués `complete` sans version Reep. Le rapprochement des joueurs couvre aussi les matchs antérieurs à la fenêtre de 60 jours. Les statistiques et compositions historiques déjà traitées restent soumises au filtre incrémental. La tâche inscrit `complete:reep=<version>` après traitement. Vérifier les fichiers repris et les compteurs d’erreurs avant de conclure à la reprise. Une reprise des fichiers ne garantit pas la résolution de toutes les identités ambiguës.
 
 Voir le [déploiement coordonné et les deux alarmes](../infra/aws/README.md#pannadata-import-and-identity-recovery).
+
+### Mesurer les liens Opta dans Vega
+
+`python -m vega.panna --mode opta-coverage` lit le registre courant dans une seule transaction en lecture seule. La tâche Fargate accepte la surcharge `["--mode","opta-coverage"]`. La commande ne télécharge rien, ne modifie aucun lien et ne publie aucun succès de synchronisation. Les journaux ne contiennent que des compteurs.
+
+Pour chaque catégorie, le dénominateur est le nombre de clés Opta courantes du registre. Pour chaque fournisseur cible, on distingue les liens absents (`absent`), ceux qui existent mais font l’objet d’un refus, conflit ou examen (`withheld`), ceux dont au moins une extrémité est attribuée à Reep (`reep`) et les autres (`unattributed_to_reep`). Les clés retirées ne comptent pas. Une même entité peut figurer chez plusieurs fournisseurs. Ne pas additionner ces colonnes entre fournisseurs.
+
+L’absence d’attribution directe à Reep ne prouve ni l’indépendance des attributs de départ ni la précision du lien. Exclure les données biographiques provenant de Reep de toute validation indépendante. Pour une nouvelle source, vérifier séparément les joueurs, les clubs et les matchs sur des identités connues et sur des cas ambigus avant toute promotion.

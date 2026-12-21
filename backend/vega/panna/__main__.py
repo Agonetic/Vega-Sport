@@ -176,7 +176,7 @@ def main(argv=None) -> int:
             "repair-false-dob-merges", "repair-pitchapi-dup-players",
             "purge-merged-team-agg", "purge-orphan-forecasts",
             "unfreeze-unplayed-dual", "repair-zeroed-xmetrics", "repair-over11-starters",
-            "reep-audit", "reep-bridge",
+            "reep-audit", "reep-bridge", "opta-coverage",
         ),
         default="sync",
     )
@@ -260,6 +260,11 @@ def main(argv=None) -> int:
         return 1
 
     with psycopg.connect(_dsn(args.database_url), autocommit=True, **CONNECTION) as conn:
+        if args.mode == "opta-coverage":
+            from .opta_coverage import snapshot
+            print(json.dumps(snapshot(conn)), flush=True)
+            return 0
+
         if args.mode == "status":
             rows = conn.execute(
                 """SELECT release_tag, status, count(*), sum(rows_processed), sum(rows_written), max(completed_at)
