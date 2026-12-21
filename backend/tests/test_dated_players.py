@@ -1,0 +1,261 @@
+"""PostgreSQL 18 failure cases for dated appearance projection.
+
+An unbuilt match is different from a valid empty one. Stats-only players,
+lineup-only substitutes, missing minutes, keeper zeros, missing support and
+grade precision must match live appearances exactly. Corrections can move
+rows between matches. A late commit, a rollback, a direct partition write
+or a table replacement must never leave a stale match marked ready. Backfill
+must stop at its bounds, retain untouched rows and be safe under vega_calc.
+A failed page cannot block other aggregate work or starve later matches.
+Temporarily missing partitions or functions must not republish stale facts.
+Moving a preseason fixture must not be blocked by its cached lineup or a
+freshly queued lineup deletion. A moved empty match must be reassessed too.
+"""
+
+from datetime import date
+import os
+import unittest
+
+from template_base import fresh, is_disposable_local_dsn
+
+
+DSN = os.getenv("VEGA_V2_AGG_TEST_DSN")
+METRICS = """grade_z, goals, assists, xg, npxg, xgot, xa, shots, shots_on_target, touches_box,
+    chances_created, big_chances_created, passes_final_third, dribbles, touches,
+    passes_accurate, passes_attempted, duels_won, duels_lost, tackles, interceptions,
+    recoveries, clearances, defensive_actions, blocks, saves, goals_prevented, fouls,
+    was_fouled, dispossessed"""
+
+
+@unittest.skipUnless(DSN, "requires a disposable PostgreSQL 18 calculator database")
+class DatedPlayers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from vega.store import Store
+
+        if not is_disposable_local_dsn(DSN, exact=("vega_v2_agg_test", "vega_v2_dated_projection_test")):
+            raise RuntimeError("local disposable database required")
+        cls.db = fresh(DSN)
+        cls.addClassCleanup(cls.db.close)
+        x = cls.db.execute
+        for season in ("2024/2025", "2025/2026"):
+            Store(cls.db).season(season)
+        x("""INSERT INTO core.competitions(id,name) VALUES(1,'League');
+             INSERT INTO core.competition_seasons(id,competition_id,season_id) VALUES(1,1,2025),(2,1,2024);
+             INSERT INTO core.teams(id,name) VALUES(1,'East'),(2,'West');
+             INSERT INTO core.players(id,name) SELECT i,'Player '||i FROM generate_series(1,30)i;
+             INSERT INTO core.matches(id,season_id,competition_season_id,source,status,
+                                      match_date,home_team_id,away_team_id,home_score,away_score)
+               SELECT i,2025,1,'pitchapi','finished',date '2025-08-01'+(i-1),1,2,2,0
+               FROM generate_series(1,320)i;
+             INSERT INTO core.match_coverage(match_id,season_id,player_stats) VALUES(1,2025,'ok'),(2,2025,'pending');
+             INSERT INTO core.lineup_players(season_id,match_id,player_id,team_id,position_id,is_starter)
+               VALUES(2025,1,1,1,11,true),(2025,1,2,2,7,false),(2025,2,2,2,7,true);
+             INSERT INTO core.player_match_stats(season_id,match_id,player_id,team_id,minutes_played,
+                         position_id,touches,goals,assists,xg,npxg,xgot,xa,accurate_passes,accurate_passes_total,goals_prevented)
+               VALUES(2025,1,1,NULL,NULL,7,32,NULL,1,0.123456789,NULL,0.3,NULL,11,15,NULL),
+                     (2025,1,3,2,74,11,NULL,2,NULL,0.44,0.4,NULL,0.3,1,7,0.23456789),
+                     (2025,2,3,2,83,NULL,5,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+             SELECT agg.refresh_match_zeros(1);
+             UPDATE agg.match_zeros SET goals_prevented=true,goals=true WHERE season_id=2025 AND match_id=1;
+             INSERT INTO agg.power_runs(id,kind,method_version) VALUES(1,'players','fixture');
+             INSERT INTO agg.player_match_grades(season_id,match_id,player_id,award_season,role,minutes,z,first_z,run_id)
+               VALUES(2025,1,1,2025,'GK',40,0.765432198,1,1);
+             INSERT INTO core.player_match_stats(season_id,match_id,player_id,team_id,minutes_played)
+               SELECT 2025,m,p,1,45 FROM generate_series(4,320)m CROSS JOIN generate_series(1,30)p;
+             INSERT INTO core.lineup_players(season_id,match_id,player_id,team_id,is_starter)
+               SELECT 2025,m,p,1,true FROM generate_series(4,320)m CROSS JOIN generate_series(1,30)p;
+             ANALYZE core.player_match_stats;
+             ANALYZE core.lineup_players""")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.db.execute("DROP SCHEMA IF EXISTS api,ops,agg,core CASCADE")
+
+    def setUp(self):
+        self.x = self.db.execute
+        self.enterContext(self.db.transaction(force_rollback=True))
+        self.assertGreaterEqual(self.db.info.server_version, 180000)
+
+    def refresh(self, *mids):
+        self.x("SET LOCAL ROLE vega_calc")
+        self.x("SELECT agg.refresh_dated_player_facts(2025::smallint,%s::integer[])", (list(mids),))
+        self.x("RESET ROLE")
+
+    def ready(self):
+        return [r[0] for r in self.x("SELECT match_id FROM api.dated_player_ready WHERE season_id=2025 ORDER BY 1")]
+
+    def parity(self):
+        self.x("SET LOCAL ROLE vega_read")
+        source = f"""SELECT season_id,match_id,player_id,team_id,position_number,starter,minutes,{METRICS}
+                     FROM api.player_appearances WHERE season_id=2025 AND match_id=ANY(ARRAY[1,2,3])"""
+        actual = f"""SELECT a.season_id,a.match_id,player_id,team_id,position_number,starter,
+                            CASE WHEN has_stats THEN minutes WHEN m.player_stats_coverage='ok' THEN 0 END,{METRICS}
+                     FROM api.dated_player_facts a JOIN api.match_list m USING(season_id,match_id)
+                     WHERE a.season_id=2025 AND a.match_id=ANY(ARRAY[1,2,3])"""
+        self.assertEqual(self.x(f"({source} EXCEPT ALL {actual}) UNION ALL ({actual} EXCEPT ALL {source})").fetchall(), [])
+        self.x("RESET ROLE")
+
+    def test_partial_refresh_typed_parity_and_no_op(self):
+        self.assertEqual(self.ready(), [])
+        self.refresh(1, 2, 3)
+        self.assertEqual(self.ready(), [1, 2, 3])
+        self.assertEqual(self.x("SELECT count(*) FROM agg.dated_player_facts").fetchone()[0], 5)
+        self.assertEqual(self.x("""SELECT goals_prevented,goals,minutes,has_stats FROM api.dated_player_facts
+                                    WHERE match_id=1 AND player_id=1""").fetchone(), (0, 0, None, True))
+        self.parity()
+        def versions():
+            return [self.x(f"SELECT xmin::text,ctid,* FROM agg.{table} ORDER BY 3,4,5").fetchall()
+                    for table in ("dated_player_facts", "dated_player_state")]
+        before = versions()
+        self.refresh(1, 2, 3)
+        self.assertEqual(before, versions())
+        self.x("UPDATE core.match_coverage SET player_stats='ok' WHERE match_id=2")
+        self.parity()
+
+    def test_corrections_deletes_and_moved_sides(self):
+        self.refresh(1, 2, 3)
+        for stmt in (
+            "UPDATE core.player_match_stats SET touches=NULL WHERE match_id=1 AND player_id=1",
+            "UPDATE core.lineup_players_s2025 SET position_id=6 WHERE match_id=1 AND player_id=1",
+            "UPDATE agg.player_match_grades SET z=0.1 WHERE match_id=1",
+            "UPDATE agg.match_zeros SET goals=false WHERE match_id=1",
+            "DELETE FROM agg.player_match_grades WHERE match_id=1",
+            "DELETE FROM agg.match_zeros WHERE match_id=1",
+            "DELETE FROM core.lineup_players WHERE match_id=1",
+            "DELETE FROM core.player_match_stats WHERE match_id=1",
+        ):
+            self.x(stmt)
+            self.assertEqual(self.ready(), [2, 3], stmt)
+            self.refresh(1)
+            self.parity()
+        self.x("UPDATE core.player_match_stats SET match_id=3 WHERE match_id=2")
+        self.assertEqual(self.ready(), [1])
+        self.refresh(2, 3)
+        self.parity()
+
+    def test_storage_changes_and_rollback(self):
+        self.refresh(1, 2, 3)
+        for stmt in ("TRUNCATE core.lineup_players_s2025", "TRUNCATE agg.player_match_grades",
+                     "ALTER TABLE core.player_match_stats DETACH PARTITION core.player_match_stats_s2025"):
+            with self.db.transaction(force_rollback=True):
+                self.x(stmt)
+                self.assertEqual(self.ready(), [], stmt)
+            self.assertEqual(self.ready(), [1, 2, 3])
+        self.x("DELETE FROM core.matches WHERE id=1")
+        self.assertNotIn(1, self.ready())
+        self.assertFalse(self.x("SELECT 1 FROM agg.dated_player_facts WHERE match_id=1").fetchone())
+
+    def test_late_commit_survives_refresh_and_idle_calculator_drain(self):
+        from vega import calculator
+        from vega.store import connect_local
+
+        late = connect_local(DSN)
+        self.addCleanup(late.close)
+        late.execute("SET ROLE vega_collect")
+        late.execute("SET statement_timeout='2s'")
+        self.x("DELETE FROM ops.dated_player_pending")
+        self.refresh(1, 2, 3)
+        with late.transaction():
+            late.execute("UPDATE core.lineup_players SET is_starter=false WHERE match_id=2")
+            self.refresh(2)
+        self.assertEqual(self.ready(), [1, 3])
+        self.x("SET LOCAL ROLE vega_calc")
+        calculator.process_dirty(self.db, limit=1)
+        self.assertEqual(self.ready_as_calc(), [1, 2, 3])
+        self.x("RESET ROLE")
+        self.parity()
+
+    def test_temporarily_unrecognized_storage_never_republishes_old_rows(self):
+        self.refresh(1)
+        self.x("ALTER TABLE core.lineup_players_s2025 RENAME TO lineups_rotating")
+        self.x("UPDATE core.lineup_players SET is_starter=false WHERE match_id=1")
+        self.refresh(1)
+        self.x("ALTER TABLE core.lineups_rotating RENAME TO lineup_players_s2025")
+        self.assertEqual(self.ready(), [])
+        self.refresh(1)
+        self.assertFalse(self.x("SELECT starter FROM api.dated_player_facts WHERE match_id=1 AND player_id=1").fetchone()[0])
+
+    def test_move_to_another_season_with_a_cached_pre_match_lineup(self):
+        from vega.store import Store
+
+        self.x("INSERT INTO core.lineup_players(season_id, match_id, player_id, team_id) VALUES(2025,3,1,1)")
+        self.refresh(3)
+        self.x("SET LOCAL ROLE vega_collect")
+        Store(self.db)._move(3, 1, 2025, 2, 2024)
+        self.x("RESET ROLE")
+        self.assertEqual(self.x("SELECT season_id FROM core.matches WHERE id=3").fetchone(), (2024,))
+        self.assertFalse(self.x("SELECT 1 FROM api.dated_player_ready WHERE match_id=3").fetchone())
+        self.assertEqual(self.x("SELECT season_id FROM ops.dated_player_pending WHERE match_id=3").fetchall(), [(2024,)])
+        self.x("SET LOCAL ROLE vega_calc")
+        self.x("SELECT agg.refresh_dated_player_facts(2024::smallint,ARRAY[3])")
+        self.x("RESET ROLE")
+        self.assertFalse(self.x("SELECT 1 FROM api.dated_player_facts WHERE match_id=3").fetchone())
+        self.assertEqual(self.x("SELECT season_id FROM api.dated_player_ready WHERE match_id=3").fetchall(), [(2024,)])
+        Store(self.db)._move(3, 2, 2024, 1, 2025)
+        self.assertFalse(self.x("SELECT 1 FROM api.dated_player_ready WHERE match_id=3").fetchone())
+
+    def test_worker_handles_missing_migration_and_retries_failed_page_without_starvation(self):
+        from vega import calculator
+
+        self.x("DELETE FROM ops.dated_player_pending")
+        self.refresh(1, 2, 3)
+        self.x("SET LOCAL ROLE vega_calc")
+        self.x("UPDATE agg.player_match_grades SET z=0.25 WHERE match_id=1")
+        self.x("RESET ROLE")
+        with self.db.transaction(force_rollback=True):
+            self.x("DROP FUNCTION agg.refresh_dated_player_facts(smallint,integer[])")
+            self.x("SET LOCAL ROLE vega_calc")
+            self.assertEqual(calculator.process_dirty(self.db, limit=1), 0)
+        self.x("REVOKE INSERT ON agg.dated_player_facts FROM vega_calc")
+        self.x("SET LOCAL ROLE vega_calc")
+        self.assertEqual(calculator.process_dirty(self.db, limit=1), 0)
+        self.assertEqual(self.ready_as_calc(), [2, 3])
+        self.x("GRANT INSERT ON agg.dated_player_facts TO vega_calc")
+        self.x("UPDATE core.lineup_players SET is_starter=false WHERE match_id=2")
+        self.x("SET LOCAL ROLE vega_calc")
+        calculator.process_dirty(self.db, limit=1)
+        self.assertEqual(self.ready_as_calc(), [2, 3])
+        self.refresh(1)
+        self.parity()
+
+    def ready_as_calc(self):
+        self.x("RESET ROLE")
+        return self.ready()
+
+    def test_bounded_date_backfill_and_replay(self):
+        from vega.dated_players import backfill
+        self.x("SET LOCAL ROLE vega_calc")
+        def run():
+            return backfill(self.db, season=2025, since=date(2025, 8, 1), through=date(2025, 8, 3),
+                            batch_size=2, max_batches=1)
+        self.assertEqual(run()["remaining"], 1)
+        self.assertEqual(run()["remaining"], 0)
+        self.assertEqual(run()["refreshed"], 0)
+        self.assertEqual(self.ready_as_calc(), [1, 2, 3])
+        self.parity()
+        with self.assertRaises(ValueError):
+            backfill(self.db, season=2025, since=date(2025, 8, 2), through=date(2025, 8, 1))
+
+    def test_refresh_plan_is_match_scoped_and_roles_stay_separate(self):
+        self.x("SET LOCAL ROLE vega_calc")
+        self.x("SET LOCAL work_mem='4MB'")
+        plan = self.x("""EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+            SELECT * FROM agg.dated_player_input(2025::smallint,ARRAY[1,2,3])""").fetchone()[0][0]["Plan"]
+        self.assertEqual(plan["Temp Written Blocks"], 0)
+        def walk(node):
+            yield node
+            for child in node.get("Plans", []):
+                yield from walk(child)
+        seen = set()
+        for node in walk(plan):
+            relation = node.get("Relation Name", "")
+            if relation.startswith(("player_match_stats_", "lineup_players_")):
+                self.assertTrue(relation.endswith("_s2025"), relation)
+                self.assertLess(node["Actual Rows"] + node.get("Rows Removed by Filter", 0), 100)
+                seen.add(relation)
+        self.assertEqual(len(seen), 2)
+        self.x("RESET ROLE")
+        self.x("SET LOCAL ROLE vega_read")
+        self.assertFalse(self.x("SELECT has_schema_privilege('agg','USAGE')").fetchone()[0])
+        self.assertTrue(self.x("SELECT has_table_privilege('api.dated_player_ready','SELECT')").fetchone()[0])
