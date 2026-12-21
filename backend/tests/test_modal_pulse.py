@@ -1,0 +1,345 @@
+"""Private live pulse from the rolling report to the served forecast and trial dispatch.
+
+Reproduce a halftime gap where the next observation lands four seconds after
+the worker reads. A lagging detail, stale clock, incomplete xG or transient
+read must have one shared chance to recover. Never skip other games, retry a
+model, trust a regressed revision, mix fixtures, or serve expired probabilities.
+A persistent failure must leave a sanitized reason, never a payload or URL.
+"""
+
+import contextlib
+import importlib.util
+import io
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
+
+from vega import sport_stream
+
+START = datetime.fromisoformat("2026-12-20T16:28:07Z")
+KICK = "2026-12-20T15:30:00Z"
+
+
+class LivePulse(unittest.TestCase):
+    def setUp(self):
+        # Load the actual scheduled entry point without registering any Modal resources.
+        sdk = MagicMock()
+        sdk.is_local.return_value = False
+        sdk.App.return_value.function.side_effect = lambda **kw: lambda f: f
+        worker = Path(__file__).parents[1] / "tools" / "modal_sport.py"
+        spec = importlib.util.spec_from_file_location("offline_pulse", worker)
+        self.app = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, modal=sdk):
+            spec.loader.exec_module(self.app)
+        self.dispatch = sdk.Function.from_name.return_value.spawn
+        self.temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.app.base = Path(self.temp)
+        self.app.datetime = MagicMock(wraps=datetime)
+        self.now = START
+        self.app.datetime.now.side_effect = lambda tz: self.now
+        self.sleep = self.enterContext(patch("time.sleep", side_effect=self.advance))
+        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.reads = []
+        self.calls = []
+        self.app.invoke = self.infer
+        self.enterContext(patch.object(sport_stream, "fetch", side_effect=self.fetch))
+        self.games = {}
+
+    def advance(self, seconds):
+        self.now += timedelta(seconds=seconds)
+
+    def half(self, mid, rev, **updates):
+        row = {
+            "match": mid,
+            "homeTeam": "home",
+            "awayTeam": "away",
+            "kickoffAt": KICK,
+            "revision": rev,
+            "freshAt": self.now.isoformat(),
+            "suspended": False,
+            "status": "half_time",
+            "period": "first_half",
+            "minute": 45,
+            "score": {"home": 1, "away": 0},
+            "reds": {"home": 0, "away": 0},
+            "families": {"score": "live", "events": "live", "stats": "live"},
+            "stats": [{"teamId": t, "xg": 0.43} for t in ("home", "away")],
+        }
+        return {**row, **updates}
+
+    def fetch(self, path):
+        self.reads.append(path)
+        # Match the observed publication window. Both simulated endpoints change together.
+        attempt = int(self.now >= START + timedelta(seconds=5))
+        if path == "scores":
+            return {"matches": {k: v[attempt][0] for k, v in self.games.items()}}
+        result = self.games[path.split("/")[1]][attempt][1]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def infer(self, model, req):
+        self.assertEqual((model, req["mode"]), ("tacticrl", "update"))
+        data = req["input"]
+        self.calls.append(data)
+        return {
+            "output": {
+                "match_id": data["match_id"],
+                "phase": data["phase"],
+                "wdl": [0.5, 0.3, 0.2],
+                "minute": data["minute"],
+                "method": "test_clock",
+            }
+        }
+
+    def run_pulse(self):
+        rows = {
+            k: {
+                "fixture_id": k,
+                "opta_id": "o" + k,
+                "home": "home",
+                "away": "away",
+                "release": self.app.PINS,
+                "key": "key" + k,
+                "grid": [[1.0]],
+                "day": "2026-12-20",
+                "kickoff": KICK,
+                "issued": "2026-12-20T15:27:00Z",
+            }
+            for k in self.games
+        }
+        self.app.publish("rolling", {}, rows)
+        out = self.app.pulse()
+        self.assertEqual(out, self.app.read_state("pulse")["summary"])
+        if self.games:
+            self.dispatch.assert_called_once_with()
+        return out, self.app.forecasts()
+
+    def test_halftime_update_arrives_between_reads(self):
+        stale = self.half("m_a", 99, freshAt="2026-12-20T16:23:14Z")
+        lag = self.half("m_b", 98)
+        ok = self.half("m_c", 33)
+        late = self.half("m_a", 100, freshAt="2026-12-20T16:28:11Z")
+        corrected = self.half(
+            "m_b", 100, status="in_play", period="second_half", minute=46
+        )
+        self.games = {
+            "m_a": [(stale, stale), (late, late)],
+            "m_b": [(self.half("m_b", 99), lag), (corrected, corrected)],
+            "m_c": [(ok, ok), (ok, ok)],
+        }
+        summary, rows = self.run_pulse()
+        self.assertEqual(set(rows), set(self.games))
+        self.assertEqual(rows["m_a"]["revision"], 100)
+        self.assertEqual(rows["m_b"]["minute"], 46)
+        self.assertEqual(self.reads.count("scores"), 2)
+        self.assertEqual(self.reads.count("matches/m_c"), 1)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual((summary["errors"], summary["recovered"]), (0, 2))
+        self.sleep.assert_called_once()
+        self.assertLess(self.now - START, timedelta(seconds=12))
+        self.assertTrue(all("grid" not in v for v in rows.values()))
+        self.advance(181)
+        self.assertEqual(self.app.forecasts(), {})
+
+    def test_recheck_rejects_suspension_revision_rollback_and_persistent_gaps(self):
+        for k in ("m_a", "m_b", "m_c", "m_d"):
+            good = self.half(k, 100)
+            broken = dict(good, stats=[])
+            after = {
+                "m_a": dict(good, suspended=True),
+                "m_b": self.half(k, 99),
+                "m_c": broken,
+                "m_d": dict(good, status="finished"),
+            }[k]
+            self.games[k] = [(good, broken), (after, after)]
+        summary, rows = self.run_pulse()
+        self.assertFalse(rows)
+        self.assertFalse(self.calls)
+        self.assertEqual(self.reads.count("scores"), 2)
+        self.assertEqual(summary["errors"], 2)
+        self.assertEqual(summary["recovered"], 0)
+        self.sleep.assert_called_once()
+        self.assertIn("revision", self.output.getvalue())
+        self.assertIn("halftime", self.output.getvalue())
+
+    def test_transient_detail_and_score_conflict_recover_but_identity_is_final(self):
+        busy = self.enterContext(
+            HTTPError("https://private.invalid", 503, "busy", {}, io.BytesIO())
+        )
+        for k in ("m_a", "m_b", "m_c", "m_d"):
+            good = self.half(k, 99)
+            broken = {
+                "m_a": busy,
+                "m_b": dict(good, score={"home": 0, "away": 0}),
+                "m_c": dict(good, homeTeam="wrong"),
+                "m_d": dict(
+                    good, stats=[{"teamId": "home"}, {"teamId": "away", "xg": 0}]
+                ),
+            }[k]
+            newer = self.half(k, 100)
+            self.games[k] = [(good, broken), (newer, newer)]
+        summary, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a", "m_b", "m_d"})
+        self.assertEqual(self.reads.count("matches/m_c"), 1)
+        self.assertEqual(summary["errors"], 1)
+        self.assertNotIn("private.invalid", self.output.getvalue())
+        self.assertIn("fixture", self.output.getvalue())
+
+    def test_model_failure_never_replays_or_logs_payload(self):
+        good = self.half("m_a", 99)
+        self.games["m_a"] = [(good, good)] * 2
+        failure = MagicMock(side_effect=ValueError("private payload"))
+        self.app.invoke = failure
+        summary, rows = self.run_pulse()
+        self.assertFalse(rows)
+        self.assertEqual(summary["errors"], 1)
+        self.assertIn("model", self.output.getvalue())
+        self.assertNotIn("private payload", self.output.getvalue())
+        self.sleep.assert_not_called()
+        failure.assert_called_once()
+
+    def test_no_retries_for_normal_delivery_or_idle_period(self):
+        good = self.half("m_a", 99)
+        self.games["m_a"] = [(good, good)] * 2
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a"})
+        self.assertEqual(out["errors"], 0)
+        self.assertEqual(self.reads, ["scores", "matches/m_a"])
+        self.dispatch.reset_mock()
+        self.games.clear()
+        self.advance(2)
+        self.run_pulse()
+        self.assertEqual(self.reads, ["scores", "matches/m_a"])
+        self.sleep.assert_not_called()
+
+    def test_failed_shared_reread_keeps_healthy_sibling(self):
+        good = self.half("m_a", 99)
+        gap = self.half("m_b", 99, stats=[])
+        self.games = {"m_a": [(good, good)] * 2, "m_b": [(gap, gap)] * 2}
+
+        def fetch(path):
+            if path == "scores" and self.now > START:
+                raise TimeoutError("private upstream")
+            return self.fetch(path)
+
+        with patch.object(sport_stream, "fetch", side_effect=fetch):
+            out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a"})
+        self.assertEqual(out["errors"], 1)
+        self.assertEqual(len(self.calls), 1)
+        self.assertNotIn("private upstream", self.output.getvalue())
+        self.sleep.assert_called_once()
+
+    def test_freshness_still_applies_after_inference(self):
+        good = self.half(
+            "m_a", 99, freshAt=(START - timedelta(seconds=179)).isoformat()
+        )
+        self.games["m_a"] = [(good, good)] * 2
+
+        def slow(model, request):
+            self.advance(3)
+            return self.infer(model, request)
+
+        self.app.invoke = slow
+        out, rows = self.run_pulse()
+        self.assertFalse(rows)
+        self.assertEqual(self.app.read_state("pulse")["rows"], {})
+        self.assertEqual(out["errors"], 1)
+        self.assertEqual(len(self.calls), 1)
+        self.sleep.assert_not_called()
+
+    def test_initial_board_timeout_recovers_once(self):
+        good = self.half("m_a", 100)
+        self.games["m_a"] = [(good, good)] * 2
+
+        def fetch(path):
+            if path == "scores" and self.now == START:
+                raise TimeoutError("late")
+            return self.fetch(path)
+
+        with patch.object(sport_stream, "fetch", side_effect=fetch):
+            out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a"})
+        self.assertEqual(out["errors"], 0)
+        self.sleep.assert_called_once()
+
+    def test_board_can_fail_twice_but_cannot_overwrite_the_previous_report(self):
+        good = self.half("m_a", 100)
+        self.games["m_a"] = [(good, good)] * 2
+        self.app.publish("pulse", {"active": 0}, {})
+        old = self.app.read_state("pulse")
+        with (
+            patch.object(sport_stream, "fetch", side_effect=TimeoutError()) as read,
+            self.assertRaises(TimeoutError),
+        ):
+            self.run_pulse()
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(self.app.read_state("pulse"), old)
+        self.sleep.assert_called_once()
+
+    def test_revision_counter_can_restart_only_in_a_new_generation(self):
+        # The same match can be tracked again. Revision 99 from a prior
+        # generation must never outrank revision 1 in the current one.
+        for mid in ("m_a", "m_b", "m_c", "m_d"):
+            old = self.half(mid, 99, generation=40)
+            new = self.half(mid, 1, generation=41)
+            gap = dict(new, stats=[])
+            self.games[mid] = {
+                "m_a": [(old, new), (new, new)],
+                "m_b": [(new, old), (new, new)],
+                "m_c": [(new, gap), (old, old)],
+                "m_d": [(old, dict(old, stats=[])), (new, new)],
+            }[mid]
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a", "m_b", "m_d"})
+        self.assertEqual({row["revision"] for row in rows.values()}, {1})
+        self.assertEqual(self.reads.count("matches/m_a"), 1)
+        self.assertEqual(self.reads.count("matches/m_b"), 2)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual((out["recovered"], out["errors"]), (2, 1))
+
+    def test_sibling_moving_out_of_halftime_while_waiting_is_withheld(self):
+        for mid, update in {
+            "m_a": dict(status="in_play", period="second_half", minute=46),
+            "m_b": dict(score={"home": 2, "away": 0}),
+            "m_c": dict(reds={"home": 0, "away": 1}),
+            "m_d": dict(generation=41, revision=1),
+            "m_e": dict(status="finished"),
+            "m_f": {},
+        }.items():
+            first = self.half(mid, 99, generation=40)
+            later = {**first, "revision": 100, **update}
+            self.games[mid] = [(first, first), (later, later)]
+        waiting = self.half("m_retry", 20)
+        self.games["m_retry"] = [(waiting, dict(waiting, stats=[])), (waiting, waiting)]
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_retry", "m_f"})
+        self.assertEqual((out["recovered"], out["scored"]), (1, 2))
+        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len({c["match_id"] for c in self.calls}), 7)
+        self.sleep.assert_called_once()
+
+    def test_malformed_model_time_or_probability_never_reaches_the_reader(self):
+        for mid in ("m_a", "m_b", "m_c"):
+            good = self.half(mid, 7)
+            self.games[mid] = [(good, good)] * 2
+
+        def mismatched(model, req):
+            answer = self.infer(model, req)
+            if req["input"]["match_id"] == "om_a":
+                answer["output"]["minute"] = 25
+            elif req["input"]["match_id"] == "om_b":
+                answer["output"]["wdl"] = [True, 0, 0]
+            return answer
+
+        self.app.invoke = mismatched
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_c"})
+        self.assertEqual(out["errors"], 2)
+        self.assertEqual(len(self.calls), 3)
+        self.sleep.assert_not_called()
