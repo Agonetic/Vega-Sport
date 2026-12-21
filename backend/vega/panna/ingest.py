@@ -861,7 +861,9 @@ def _reconcile_players_two_pass(
     if not unlinked_and_verify_obs and not linked_bio_rows:
         return already_linked
 
-    if _in_transaction(conn):
+    # Native matching compares all candidates across the file before opening
+    # its own retryable write transaction. An existing caller owns its scope.
+    if native or _in_transaction(conn):
         global_obs = list(unlinked_and_verify_obs)
         for b in linked_bio_rows:
             global_obs.append({"player_id": b["player_id"]})
