@@ -637,7 +637,7 @@ const LAST = "9223372036854775807";
  * four times: 7 to 9 s for the home matches of every competition of 2026/2027 on
  * 11 November 2026 (239,000 rows), against the 8 s limit.
  */
-function appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired) {
+function appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage) {
   const day = `(a.date-DATE '1970-01-01')::bigint`,
     kick = `coalesce((extract(epoch FROM a.kickoff_at)*1000000)::bigint,${LAST})`;
   // Most recent first: date DESC NULLS LAST, kick-off NULLS LAST, match.
@@ -689,7 +689,7 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
 `;
   const afterPage = `list_metrics AS MATERIALIZED (
  SELECT f.season_id,f.competition_season_id,f.player_id,${[...listCounts(PLAYER_COUNT_METRICS), ...listRatios(Object.keys(ratioDefinitions)), finishing].join(",")}
- FROM facts f WHERE f.player_id=ANY(ARRAY(SELECT internal_id FROM page)) GROUP BY f.season_id,f.competition_season_id,f.player_id
+ FROM facts f WHERE ${onPage("f")} GROUP BY f.season_id,f.competition_season_id,f.player_id
 ),
 `;
   return { before, afterPage };
@@ -760,7 +760,14 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   const earlyAggFilter = (alias) => needle
     ? ` AND ${alias}.player_id=ANY(ARRAY(SELECT player_id FROM aggregates))`
     : restrictEarlyDetails ? ` AND ${alias}.player_id IN(SELECT player_id FROM aggregates)` : "";
-  const paged = (alias, early) => (early ? earlyAggFilter(alias) : ` AND ${alias}.player_id=ANY(ARRAY(SELECT internal_id FROM page))`);
+  // Whole dated comparisons can return 3,000 players. Let PostgreSQL hash the
+  // page once per semi-join instead of scanning an array for each fact row.
+  // Keep the index-friendly array probes on rollups and ordinary pages.
+  const hashPage = fromAppearances && filters.whole && (filters.from || filters.to);
+  const onPage = (alias) => hashPage
+    ? `${alias}.player_id IN (SELECT internal_id FROM page)`
+    : `${alias}.player_id=ANY(ARRAY(SELECT internal_id FROM page))`;
+  const paged = (alias, early) => (early ? earlyAggFilter(alias) : ` AND ${onPage(alias)}`);
   const edition = (alias) => `JOIN editions e ON e.competition_season_id=${alias}.competition_season_id`;
   // The most recent row of the player (prefix identity), or the most recent played one
   // (prefix latest, where he played): one candidate per edition, the first is kept.
@@ -887,7 +894,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
     `CASE WHEN ${prefix}_player_id IS NULL THEN NULL ELSE json_build_object('id',${mk}.public_id||':'||p.player_id,
      'name',p.raw_name,'image_url',p.image_url,'date',${prefix}_date,'team',${team}.name,'team_id',${team}.public_id,
      'league_id',${prefix}_league_id,'league',${prefix}_league,'position_number',${prefix}_position_number) END`;
-  const worked = fromAppearances ? appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired) : null;
+  const worked = fromAppearances ? appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage) : null;
   // For indexed rollup tables (!fromAppearances), probe player_list_{editions,teams,positions} per page player
   // via index-backed LEFT JOIN LATERAL (PERF-API-2): guarantees O(N log N) even when complex filters like
   // group=O cause the planner to underestimate `page` on whole=1 (3,000-36,000 rows), avoiding O(N^2) Nested Loops.
@@ -988,11 +995,11 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   };
   const lateAppearsSql = () => `${worked.afterPage}page_editions AS MATERIALIZED (
  SELECT r.*,e.league_id,e.league FROM ${rows.editions} r ${edition("r")}
- WHERE ${scope("r")} AND r.player_id=ANY(ARRAY(SELECT internal_id FROM page))
+ WHERE ${scope("r")} AND ${onPage("r")}
 ),
 page_teams AS MATERIALIZED (
  SELECT r.player_id,r.competition_season_id,r.team_id,r.first_order FROM ${rows.teams} r
- WHERE ${scope("r")} AND r.player_id=ANY(ARRAY(SELECT internal_id FROM page))
+ WHERE ${scope("r")} AND ${onPage("r")}
 ),
 ${detailSql(false)}${recent("latest", "latest", false)},
 team_ids AS (
