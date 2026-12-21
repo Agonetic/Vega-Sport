@@ -1,6 +1,6 @@
 import "../../../../../src/competition-selector.css";
 import "../../../../../src/research.css";
-import Page from "../../../../../src/views/NationsPage.jsx";
+import Page from "../../../../../src/server/NationsDirectoryPage.jsx";
 import { localizedPageMetadata } from "../../../../../src/i18n/server.js";
 import { renderDirectoryRoute } from "../../../../../src/server/directory-route.jsx";
 

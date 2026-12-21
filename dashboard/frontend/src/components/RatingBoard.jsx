@@ -112,6 +112,7 @@ export function useBoard(rows, scope, { size, preferred, players, remote }) {
   };
   return {
     selected,
+    select,
     size,
     detail,
     visible,
