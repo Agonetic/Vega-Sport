@@ -14,9 +14,10 @@ from .catalog import COMPETITIONS
 
 @dataclass
 class NativeHolds:
-    """Keep waiting for new evidence without overriding a human decision."""
+    """The provider key and the whole entity have separate hold policies."""
     blocked_keys: set
     blocked_entities: set
+    provider_keys: set
 
     def blocked(self, key, entity):
         return key in self.blocked_keys or entity in self.blocked_entities
@@ -25,26 +26,41 @@ class NativeHolds:
 def native_holds(conn, entity_type):
     if not conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'') IS NOT NULL").fetchone()[0]:
         return None
-    blocked_keys, blocked_entities = set(), set()
-    for key, entity in conn.execute("""
-        SELECT CASE WHEN b.provider='opta' THEN b.provider_key END,b.entity_id
-        FROM ops.identity_guard_blocks b WHERE b.entity_type=%s
-        UNION ALL SELECT provider_key,NULL FROM ops.identity_review
-          WHERE entity_type=%s AND provider='opta' AND status='ignored'
-        UNION ALL SELECT provider_key,NULL FROM ops.native_identity_conflicts
-          WHERE entity_type=%s AND provider='opta'
-        UNION ALL SELECT CASE WHEN provider='opta' THEN provider_key END,entity_id
-          FROM ops.identity_baseline_keys WHERE entity_type=%s AND withheld
-        UNION ALL SELECT NULL,p.entity_id FROM ops.identity_guard_blocks b
-          JOIN core.provider_ids p USING(entity_type,provider,provider_key) WHERE b.entity_type=%s
-        UNION ALL SELECT provider_key,NULL FROM ops.native_identity_candidates
-          WHERE entity_type=%s AND reason='contradictory_lineup'
-        """, (entity_type,) * 6):
-        if key:
+    return _identity_holds(conn, entity_type)
+
+
+# Mirror ops.identity_live_keys. Only a live guard block (including the
+# actual owner of a disputed key) can quarantine an entity. Withheld keys
+# in the baseline also include ignored aliases, so they are key-only.
+_HOLDS_SQL = """
+    SELECT b.provider,b.provider_key,b.entity_id
+    FROM ops.identity_guard_blocks b WHERE b.entity_type=%(kind)s
+    UNION ALL SELECT NULL,NULL,p.entity_id FROM ops.identity_guard_blocks b
+      JOIN core.provider_ids p USING(entity_type,provider,provider_key) WHERE b.entity_type=%(kind)s
+    UNION ALL SELECT provider,provider_key,NULL FROM ops.identity_review
+      WHERE entity_type=%(kind)s AND status='ignored'
+    UNION ALL SELECT provider,provider_key,NULL FROM ops.native_identity_conflicts
+      WHERE entity_type=%(kind)s
+    UNION ALL SELECT provider,provider_key,NULL FROM ops.identity_baseline_keys
+      WHERE entity_type=%(kind)s AND withheld
+    UNION ALL SELECT provider,provider_key,NULL FROM ops.native_identity_additions
+      WHERE entity_type=%(kind)s AND retired_at IS NOT NULL
+    UNION ALL SELECT 'opta',provider_key,NULL FROM ops.native_identity_candidates
+      WHERE entity_type=%(kind)s AND reason='contradictory_lineup'
+"""
+
+
+def _identity_holds(conn, kind):
+    """Apply identical policy during a protected sync and standalone evidence evaluation."""
+    blocked_keys, blocked_entities, provider_keys = set(), set(), set()
+    for provider, key, entity in conn.execute(_HOLDS_SQL, {"kind": kind}):
+        if provider == "opta":
             blocked_keys.add(key)
-        if entity:
+        if key:
+            provider_keys.add((provider, key))
+        if entity is not None:
             blocked_entities.add(entity)
-    return NativeHolds(blocked_keys, blocked_entities)
+    return NativeHolds(blocked_keys, blocked_entities, provider_keys)
 
 
 def native_claims(conn, kind, claims):
@@ -56,10 +72,22 @@ def native_claims(conn, kind, claims):
     if not claims:
         return {}
     rule = "pitchapi_lineup_name_shirt" if kind == "player" else "pitchapi_schedule_score_name"
+    table = sql.Identifier("players" if kind == "player" else "teams")
     with conn.transaction():
-        return dict(conn.execute("""
+        # Recheck the corroborating key at the write boundary. A refused
+        # PitchAPI key cannot authorize Opta, even on an otherwise live owner.
+        holds = _identity_holds(conn, kind)
+        claims = [row for row in claims if not holds.blocked(row[0], row[1])]
+        if not claims:
+            return {}
+        refused = [key for provider, key in holds.provider_keys if provider == "pitchapi"]
+        query = sql.SQL("""
             WITH proposals AS (
-                SELECT * FROM unnest(%s::text[],%s::integer[],%s::integer[]) r(k,e,n)
+                SELECT r.* FROM unnest(%s::text[],%s::integer[],%s::integer[]) r(k,e,n)
+                JOIN core.{} target ON target.id=r.e AND target.merged_into IS NULL
+                JOIN core.provider_ids pitch ON pitch.entity_type=%s AND pitch.entity_id=r.e
+                  AND pitch.provider='pitchapi' AND pitch.is_current
+                  AND pitch.provider_key<>ALL(%s::text[])
             ), inserted AS (
                 INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
                 SELECT %s,'opta',k,e,true FROM proposals ORDER BY e,k
@@ -69,7 +97,8 @@ def native_claims(conn, kind, claims):
             SELECT current_setting('vega.native_identity_batch')::uuid,entity_type,k,e,%s,n
             FROM inserted JOIN proposals ON provider_key=k AND entity_id=e
             RETURNING provider_key,entity_id
-            """, (*map(list,zip(*claims)),kind,rule)).fetchall())
+        """).format(table)
+        return dict(conn.execute(query, (*map(list, zip(*claims)), kind, refused, kind, rule)).fetchall())
 
 
 def hold_candidates(conn, kind, rows):
@@ -257,17 +286,15 @@ class _Binding:
     tm: str | None = None
     blocked: bool = False
     legacy: bool = False
+    pitch_held: bool = False
 
 
-def _bindings(conn, kind, keys):
+def _bindings(conn, kind, keys, *, holds=None):
     """Only current, non-merged endpoints. Preserve quarantine on either side."""
+    holds = holds or _identity_holds(conn, kind)
     table = sql.Identifier("players" if kind == "player" else "teams")
     stmt = sql.SQL("""
-        SELECT o.provider_key, o.entity_id, e.name, t.provider_key,
-               EXISTS (SELECT 1 FROM ops.provider_links l
-                       WHERE l.entity_type=o.entity_type AND l.entity_id=o.entity_id AND l.quarantined_at IS NOT NULL)
-               OR EXISTS (SELECT 1 FROM ops.reep_links r
-                          WHERE r.entity_type=o.entity_type AND r.entity_id=o.entity_id AND r.status='quarantined'),
+        SELECT o.provider_key, o.entity_id, e.name, t.provider_key, pitch.provider_key,
                EXISTS (SELECT 1 FROM ops.provider_links l WHERE l.entity_type=o.entity_type
                        AND l.entity_id=o.entity_id AND l.rule='reep_bridge' AND l.provider IN ('opta','transfermarkt'))
                OR EXISTS (SELECT 1 FROM ops.reep_links r WHERE r.entity_type=o.entity_type
@@ -276,21 +303,30 @@ def _bindings(conn, kind, keys):
         JOIN core.{} e ON e.id=o.entity_id AND e.merged_into IS NULL
         LEFT JOIN core.provider_ids t ON t.entity_type=o.entity_type AND t.entity_id=o.entity_id
               AND t.is_current AND t.provider='transfermarkt'
+        LEFT JOIN core.provider_ids pitch ON pitch.entity_type=o.entity_type AND pitch.entity_id=o.entity_id
+              AND pitch.is_current AND pitch.provider='pitchapi'
         WHERE o.entity_type=%s AND o.provider='opta' AND o.is_current AND o.provider_key=ANY(%s::text[])
     """).format(table)
-    result = {}
+    result = {key: _Binding(blocked=True) for key in keys if key in holds.blocked_keys}
     ordered = sorted(keys)
     for pos in range(0, len(ordered), 512):
-        for key, *row in conn.execute(stmt, (kind, ordered[pos:pos+512])):
-            result[key] = _Binding(*row)
+        for key, entity, name, tm, pitch, legacy in conn.execute(stmt, (kind, ordered[pos:pos+512])):
+            if holds.blocked(key, entity):
+                result[key] = _Binding(blocked=True)
+                continue
+            if ("transfermarkt", tm) in holds.provider_keys:
+                tm = None
+            result[key] = _Binding(entity, name, tm, legacy=legacy,
+                                   pitch_held=("pitchapi", pitch) in holds.provider_keys)
     return result
 
 
-def _tm_rosters(conn, stamp, scopes):
+def _tm_rosters(conn, stamp, scopes, *, holds=None):
     """Successful squad observations near the source date, never stale or absent rows."""
     by_name = defaultdict(list)
     if not scopes:
         return by_name
+    holds = holds or _identity_holds(conn, "player")
     clubs, years = zip(*sorted(scopes))
     for club, year, key, name, shirt, owner, blocked in conn.execute("""
         SELECT q.club_key, q.season_year, q.player_key, pp.name, q.shirt_number, p.entity_id,
@@ -305,6 +341,9 @@ def _tm_rosters(conn, stamp, scopes):
         LEFT JOIN ops.reep_links rl ON rl.entity_type='player' AND rl.target_provider=q.provider AND rl.target_key=q.player_key
         WHERE r.read_at BETWEEN %s AND %s AND r.error_code IS NULL AND pp.name IS NOT NULL
         """, (list(clubs), list(years), stamp-timedelta(days=30), stamp+timedelta(days=30))):
+        blocked = blocked or owner in holds.blocked_entities
+        if not blocked and ("transfermarkt", key) in holds.provider_keys:
+            continue
         by_name[club, year, normalize(name)].append((key, shirt, owner, blocked))
     return by_name
 
@@ -351,19 +390,20 @@ def roster_vetoes(conn, claims):
 
 
 def _decisions(conn, stamp, rows):
-    players = _bindings(conn, "player", {r[0] for r in rows})
+    player_holds = _identity_holds(conn, "player")
+    players = _bindings(conn, "player", {r[0] for r in rows}, holds=player_holds)
     clubs = _bindings(conn, "team", {r[1] for r in rows})
     _, lineups = _lineups(conn, stamp.date(), 4096)
     scopes = {(clubs[c].tm, year) for _, c, year, kind, _ in rows
               if kind == "club" and year and c in clubs and clubs[c].tm and not clubs[c].blocked}
-    tm = _tm_rosters(conn, stamp, scopes)
+    tm = _tm_rosters(conn, stamp, scopes, holds=player_holds)
     multiplicity = Counter((p, kind) for p, _, _, kind, _ in rows)
     provisional = {}
     claims = Counter()
     for key, club, year, kind, name in rows:
         player, team = players.get(key, _Binding()), clubs.get(club, _Binding())
         # Snapshot evidence is positive only: absence does not contradict a link.
-        shirts = lineups.get((team.entity, player.entity), set())
+        shirts = set() if team.pitch_held or player.pitch_held else lineups.get((team.entity, player.entity), set())
         target = None
         lineup_ok = bool(shirts) and not (player.legacy or team.legacy)
         tm_ok = False

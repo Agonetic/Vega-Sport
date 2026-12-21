@@ -791,16 +791,21 @@ def apply_resolved_reviews(conn, provider: str = "opta") -> int:
 
 def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) -> dict[str, int]:
     """Map every Opta competition code to a single core.competitions.id (PN-41: deterministic ranking, zero duplicates)."""
+    from .reep import load_retired_native_keys
+
+    retired = {k for provider, k in load_retired_native_keys(conn, "competition") if provider == "opta"}
     # Load ALL Opta competition mappings (including non-current aliases like Saudi_League alongside Saudi_Pro_League)
     linked: dict[str, int] = {}
     used_comp_ids: set[int] = set()
     for pkey, eid, is_cur in conn.execute(
         "SELECT provider_key, entity_id, is_current FROM core.provider_ids WHERE entity_type='competition' AND provider='opta' ORDER BY is_current DESC"
     ).fetchall():
+        if pkey in retired:
+            continue
         linked.setdefault(pkey, eid)
         if is_cur:
             used_comp_ids.add(eid)
-    missing = sorted(c for c in comp_codes if c and c not in linked)
+    missing = sorted(c for c in comp_codes if c and c not in linked and c not in retired)
     if not missing:
         return linked
 
@@ -1561,17 +1566,22 @@ def reconcile_teams(
     return linked, stats
 
 
-def _resolve_venue(conn, venue_id: str | None, venue_name: str | None, lat: float | None, lon: float | None, cache: dict[str, int]) -> int | None:
+def _resolve_venue(conn, venue_id: str | None, venue_name: str | None, lat: float | None, lon: float | None, cache: dict[str, int | None]) -> int | None:
+    from .reep import load_retired_native_keys
+
     if not venue_name:
         return None
     key = venue_id or f"name:{normalize(venue_name)}"
     if key in cache:
         return cache[key]
     found = conn.execute(
-        "SELECT entity_id FROM core.provider_ids WHERE entity_type='venue' AND provider='opta' AND provider_key=%s",
+        "SELECT entity_id, is_current FROM core.provider_ids WHERE entity_type='venue' AND provider='opta' AND provider_key=%s",
         (key,),
     ).fetchone()
     if found:
+        if not found[1] and ("opta", key) in load_retired_native_keys(conn, "venue"):
+            cache[key] = None
+            return None
         cache[key] = found[0]
         return found[0]
     by_name = conn.execute("SELECT id FROM core.venues WHERE lower(name)=lower(%s) LIMIT 1", (venue_name,)).fetchone()
@@ -1595,17 +1605,22 @@ def _resolve_venue(conn, venue_id: str | None, venue_name: str | None, lat: floa
     return vid
 
 
-def _resolve_referee(conn, ref_id: str | None, ref_name: str | None, cache: dict[str, int]) -> int | None:
+def _resolve_referee(conn, ref_id: str | None, ref_name: str | None, cache: dict[str, int | None]) -> int | None:
+    from .reep import load_retired_native_keys
+
     if not ref_name:
         return None
     key = ref_id or f"name:{normalize(ref_name)}"
     if key in cache:
         return cache[key]
     found = conn.execute(
-        "SELECT entity_id FROM core.provider_ids WHERE entity_type='referee' AND provider='opta' AND provider_key=%s",
+        "SELECT entity_id, is_current FROM core.provider_ids WHERE entity_type='referee' AND provider='opta' AND provider_key=%s",
         (key,),
     ).fetchone()
     if found:
+        if not found[1] and ("opta", key) in load_retired_native_keys(conn, "referee"):
+            cache[key] = None
+            return None
         cache[key] = found[0]
         return found[0]
     by_name = conn.execute("SELECT id FROM core.referees WHERE lower(name)=lower(%s) LIMIT 1", (ref_name,)).fetchone()
@@ -2076,12 +2091,12 @@ def reconcile_matches(
             ).fetchone()
         qual_round_cache[edition_id] = int(rid_q[0])
         return int(rid_q[0])
-    venue_cache: dict[str, int] = dict(
+    venue_cache: dict[str, int | None] = dict(
         conn.execute(
             "SELECT provider_key, entity_id FROM core.provider_ids WHERE entity_type='venue' AND provider='opta' AND is_current"
         ).fetchall()
     )
-    ref_cache: dict[str, int] = dict(
+    ref_cache: dict[str, int | None] = dict(
         conn.execute(
             "SELECT provider_key, entity_id FROM core.provider_ids WHERE entity_type='referee' AND provider='opta' AND is_current"
         ).fetchall()
@@ -3101,7 +3116,10 @@ def _mark_match_dirty(conn, match_id: int, edition_id: int, home_team_id: int | 
 
 
 def _load_opta_player_links(conn) -> tuple[dict[str, int], set[int]]:
-    """Load ALL Opta player keys (current AND historical is_current=false aliases), following core.players.merged_into (PN-46)."""
+    """Load current and historical Opta aliases, excluding explicit batch rollbacks."""
+    from .reep import load_retired_native_keys
+
+    retired = load_retired_native_keys(conn, "player")
     merged_map = dict(
         conn.execute("SELECT id, merged_into FROM core.players WHERE merged_into IS NOT NULL").fetchall()
     )
@@ -3120,7 +3138,7 @@ def _load_opta_player_links(conn) -> tuple[dict[str, int], set[int]]:
            WHERE entity_type = 'player' AND provider = 'opta'
            ORDER BY is_current DESC, updated_at DESC"""
     ):
-        if pkey not in linked:
+        if pkey not in linked and ("opta", pkey) not in retired:
             linked[pkey] = _root_pid(eid)
     return linked, set(linked.values())
 

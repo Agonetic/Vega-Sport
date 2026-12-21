@@ -20,6 +20,10 @@ For deferred or legacy fixtures and lineups, retry only identity evaluation
 once, with matching stored bytes. Rejections must preserve the pending state.
 The identity pass must leave existing bindings, team names, profiles, match
 rows and lineup facts intact, even for matches still inside the write window.
+Rolling back a native batch retains its keys for audit. Those administrative
+retirements must no longer drive legacy imports, profile enrichment, fixture
+resolution or new bridge links. Ordinary historical keys on the same player
+or club remain usable. Legacy production without migration 247 must still run.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
@@ -77,6 +81,72 @@ class NativeOptions(unittest.TestCase):
             for key, value in (("VEGA_REEP_ENABLED", "true"), ("VEGA_REEP_DIR", "release")):
                 with patch.dict(os.environ, {key: value}):
                     self.assertEqual(cli.main(SCHEDULED), 1)
+
+
+@unittest.skipUnless(DSN, "needs a disposable local PostgreSQL 18 database")
+class NativeRollback(unittest.TestCase):
+    def test_retired_batch_is_unusable_even_in_legacy_writers(self):
+        from vega.panna import ingest, reconcile, reep
+        from vega.panna.identity_guard import baseline_report, require_preserved
+
+        if not is_disposable_local_dsn(DSN):
+            raise RuntimeError("local disposable database required")
+        db = fresh(DSN)
+        self.addCleanup(db.close)
+        sql = db.execute
+        ids = {}
+        sql("SET ROLE vega_collect")
+        for kind in ("player", "team", "competition", "venue", "referee"):
+            ids[kind] = sql(f"INSERT INTO core.{kind}s(name) VALUES ('Historical name') RETURNING id").fetchone()[0]
+            sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
+                   VALUES (%s,'opta','ordinary',%s,false)""", (kind, ids[kind]))
+        self.assertTrue(baseline_report(db, create=True)["ok"])
+        batch = require_preserved(db)["batch"]
+        for kind, entity in ids.items():
+            sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                   VALUES (%s,'opta','withdrawn',%s)""", (kind, entity))
+        self.assertEqual(ingest._opta_player_map(db)["withdrawn"], ids["player"])
+        self.assertEqual(ingest._opta_team_map(db)["withdrawn"], ids["team"])
+        sql("RESET vega.native_identity_batch")
+        sql("RESET ROLE")
+        self.assertEqual(sql("SELECT ops.retire_native_batch(%s)", (batch,)).fetchone()[0], len(ids))
+        sql("SET ROLE vega_collect")
+        registry = sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider_key").fetchall()
+        with self.subTest("legacy player and team maps"):
+            self.assertEqual(ingest._opta_player_map(db), {"ordinary": ids["player"]})
+            self.assertEqual(ingest._opta_team_map(db), {"ordinary": ids["team"]})
+            self.assertEqual(reconcile._load_opta_player_links(db)[0], {"ordinary": ids["player"]})
+        with self.subTest("legacy player enrichments"):
+            names, stats = reconcile.reconcile_players_from_bios_chunked(
+                db, [{"player_id": "withdrawn", "full_name": "Historical name", "dob": date(1990, 1, 1)}], set())
+            self.assertNotIn("withdrawn", names)
+            self.assertEqual(stats["enriched"], 0)
+            self.assertEqual(sql("SELECT birth_date FROM core.players WHERE id=%s", (ids["player"],)).fetchone(), (None,))
+        with self.subTest("legacy fixture matchers"):
+            fixtures = [dict(competition="ordinary", match_date=date.today(), home_score=1, away_score=0,
+                             home_team_id="withdrawn", away_team_id=None, home_team="Historical name", away_team=None)]
+            self.assertEqual(reconcile.reconcile_teams(db, fixtures, set())[0], {"ordinary": ids["team"]})
+        with self.subTest("legacy competition and venue aliases"):
+            self.assertEqual(reconcile.reconcile_competitions(db, {"ordinary", "withdrawn"}, set()),
+                             {"ordinary": ids["competition"]})
+            for key, expected in (("ordinary", ids), ("withdrawn", {})):
+                self.assertEqual(reconcile._resolve_venue(db, key, "Historical name", None, None, {}), expected.get("venue"))
+                self.assertEqual(reconcile._resolve_referee(db, key, "Historical name", {}), expected.get("referee"))
+        with self.subTest("bridge excludes only the rejected key"):
+            guard = reep._load_entity_guard_state(db, "player")
+            self.assertNotIn(ids["player"], guard.blocked_entity_ids)
+            self.assertIn(("opta", "withdrawn"), guard.quarantined_keys)
+            self.assertNotIn(("opta", "ordinary"), guard.quarantined_keys)
+            self.assertFalse(reep.load_quarantined_reep_keys(db, "player", "pitchapi"))
+        self.assertEqual(registry, sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider_key").fetchall())
+        self.assertTrue(baseline_report(db)["ok"])
+        # A previous migration state has no native ledger and only legacy aliases.
+        sql("RESET ROLE")
+        with db.transaction(force_rollback=True):
+            sql("ALTER TABLE ops.native_identity_additions RENAME TO hidden_for_legacy_schema")
+            sql("SET LOCAL ROLE vega_collect")
+            self.assertEqual(ingest._opta_player_map(db)["ordinary"], ids["player"])
+            self.assertEqual(ingest._opta_team_map(db)["ordinary"], ids["team"])
 
 
 @unittest.skipUnless(DSN, "needs a disposable local PostgreSQL 18 database")

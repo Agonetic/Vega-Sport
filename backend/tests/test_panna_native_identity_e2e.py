@@ -345,3 +345,99 @@ class NativeRoster(unittest.TestCase):
             self.assertEqual(sql("SELECT reason FROM ops.native_identity_candidates WHERE provider_key='new'").fetchone(),
                              ("provider_disagreement",))
             self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],0)
+
+    def test_ignored_key_is_local_to_its_provider_and_alias(self):
+        # A sealed ignored alias must not suppress the other Opta/PitchAPI
+        # bindings. An ignored TM key cannot corroborate a roster observation.
+        from vega.panna.identity_guard import baseline_report
+        from vega.panna.ingest import _opta_player_map
+
+        _, pid = self.seed()
+        sql = self.db.execute
+        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
+               VALUES ('player','opta','old',%s,false)""", (pid,))
+        sql("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+               VALUES ('player','opta','old','N','AMBIGUOUS','ignored'),
+                      ('player','transfermarkt','222','N','AMBIGUOUS','ignored')""")
+        self.assertTrue(baseline_report(self.db,create=True)["ok"])
+        self.ingest(self.asset([("first","north")]))
+        with self.db.transaction():
+            sql("SET LOCAL ROLE vega_collect")
+            sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+            self.assertEqual(_opta_player_map(self.db), {"first":pid})
+            bindings = self.native._bindings(self.db,"player",{"first"})
+            self.assertEqual((bindings["first"].entity,bindings["first"].tm), (pid,None))
+            report = self.native.refresh_native_identity(self.db)
+            self.assertEqual((report["lineup_confirmed"],report["tm_confirmed"]), (1,0))
+
+    def test_retired_addition_cannot_reappear_through_historical_aliases(self):
+        # A deliberate rollback keeps the historical row. It cannot be used
+        # to write new facts or promise independent evidence after retirement.
+        from vega.panna.ingest import _opta_player_map
+        _, pid = self.seed()
+        sql = self.db.execute
+        sql("DELETE FROM core.provider_ids WHERE provider='opta' AND entity_type='player'")
+        batch = "27897dd9-bfcd-4fe9-9aa4-a956e19041c8"
+        with self.db.transaction():
+            sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+            sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                   VALUES ('player','opta','first',%s)""",(pid,))
+        self.assertEqual(sql("SELECT ops.retire_native_batch(%s)",(batch,)).fetchone()[0],1)
+        self.ingest(self.asset([("first","north")]))
+        with self.db.transaction():
+            sql("SET LOCAL ROLE vega_collect")
+            sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+            self.assertNotIn("first",_opta_player_map(self.db))
+            self.assertTrue(self.native.native_holds(self.db,"player").blocked("first",pid))
+            report = self.native.refresh_native_identity(self.db)
+            self.assertEqual((report["lineup_confirmed"],report["tm_confirmed"],report["conflicts"]), (0,0,1))
+
+    def test_held_keys_and_pending_entities_cannot_count_as_success(self):
+        # An audit outside the native writer session must honor live holds,
+        # including a review on a different key naming this player as candidate.
+        _, pid = self.seed()
+        sql = self.db.execute
+        self.ingest(self.asset([("first","north")]))
+        self.assertEqual(self.native.refresh_native_identity(self.db)["lineup_confirmed"],1)
+        for label, statement, params in [
+            ("ignored", """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                           VALUES ('player','opta','first','N','AMBIGUOUS','ignored')""",()),
+            ("review", """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,candidate_entity_ids)
+                          VALUES ('player','transfermarkt','other','N','AMBIGUOUS',ARRAY[%s])""",(pid,)),
+            ("conflict", """INSERT INTO ops.provider_link_conflicts(entity_type,provider,provider_key,entity_id,reason)
+                            VALUES ('player','transfermarkt','other',%s,'conflict')""",(pid,)),
+            ("blocked team", """INSERT INTO ops.native_identity_conflicts(entity_type,provider,provider_key,batch,proposal)
+                          VALUES ('team','opta','north',gen_random_uuid(),'{}')""",()),
+            ("lineup", """INSERT INTO ops.native_identity_candidates(entity_type,provider_key,candidate_ids,reason)
+                          VALUES ('player','first',ARRAY[%s],'contradictory_lineup')""",(pid,)),
+        ]:
+            with self.subTest(label=label), self.db.transaction(force_rollback=True):
+                sql(statement,params)
+                sql("SET LOCAL ROLE vega_collect")
+                report = self.native.refresh_native_identity(self.db)
+                self.assertEqual((report["lineup_confirmed"],report["tm_confirmed"],report["conflicts"]), (0,0,1))
+                self.assertEqual(report["linked_clubs" if label=="blocked team" else "linked_players"],0)
+
+    def test_ignored_pitch_key_cannot_supply_a_lineup_confirmation(self):
+        # A refused PitchAPI key cannot provide independent lineup proof.
+        # The independent TM route remains usable for the same player.
+        self.seed()
+        self.ingest(self.asset([("first","north")]))
+        self.db.execute("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                         VALUES ('player','pitchapi','p_AAAAAA','N','AMBIGUOUS','ignored')""")
+        report = self.native.refresh_native_identity(self.db)
+        self.assertEqual((report["lineup_confirmed"],report["tm_confirmed"]), (0,1))
+
+    def test_ignored_external_endpoint_cannot_initiate_a_new_claim(self):
+        # Granting a new Opta key would turn an ignored PitchAPI endpoint into
+        # permanent corroboration. Existing unrelated keys remain usable.
+        _, pid = self.seed()
+        sql = self.db.execute
+        sql("DELETE FROM core.provider_ids WHERE provider='opta' AND entity_type='player'")
+        sql("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+               VALUES ('player','pitchapi','p_AAAAAA','N','AMBIGUOUS','ignored')""")
+        with self.db.transaction():
+            sql("SET LOCAL ROLE vega_collect")
+            sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+            self.assertEqual(self.native.native_claims(self.db,"player",[("first",pid,1)]),{})
+            self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],0)
