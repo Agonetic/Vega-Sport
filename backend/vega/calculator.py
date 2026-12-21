@@ -11,7 +11,7 @@ import time
 from psycopg import pq, sql
 
 from .club_indicators import PAIRED, paired_columns
-from . import preview_insights
+from . import dated_players, preview_insights
 from .schema_contract import PLAYER_STATS_COLUMNS
 from .store import dirty_scope_order
 from .metric_catalog import (
@@ -818,4 +818,8 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
                 deferred_rollups[cs] = (first_seen, ts)
             elif work["full"]:
                 deferred_rollups.pop(cs, None)
+    # The appearance queue has independent invalidations (e.g. grade
+    # corrections). Drain it even without edition work, preserving the
+    # existing dirty-scope count consumed by the worker.
+    dated_players.drain(conn, limit=min(limit, 64))
     return processed
