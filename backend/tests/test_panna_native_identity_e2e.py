@@ -95,6 +95,10 @@ class NativeRoster(unittest.TestCase):
         self.assertEqual([len(x) for x in self.tracked()], [2, 4])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM core.provider_ids WHERE provider='opta'").fetchone()[0], 0)
 
+    def spelling(self, pid, name, source="pitchapi"):
+        self.db.execute("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                         VALUES ('player',%s,%s,lower(%s),'source_spelling',%s)""", (pid,name,name,source))
+
     def seed(self):
         sql = self.db.execute
         team = sql("INSERT INTO core.teams(name) VALUES ('North Town') RETURNING id").fetchone()[0]
@@ -230,6 +234,7 @@ class NativeRoster(unittest.TestCase):
         team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
         pid = sql("INSERT INTO core.players(name,birth_date) VALUES ('Alice New','2001-02-03') RETURNING id").fetchone()[0]
         sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_BBBBBB',%s)", (pid,))
+        self.spelling(pid,"Alice New")
         sql("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number) VALUES (%s,%s,%s,%s,9)",
             (self.year, mid, team, pid))
         path = _write_parquet(self.root, "opta_players.parquet", {
@@ -363,6 +368,7 @@ class NativeRoster(unittest.TestCase):
         pid = sql("INSERT INTO core.players(name) VALUES ('Alice New') RETURNING id").fetchone()[0]
         owner = sql("INSERT INTO core.players(name) VALUES ('Alice New') RETURNING id").fetchone()[0]
         sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_BBBBBB',%s)", (pid,))
+        self.spelling(pid,"Alice New")
         sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','transfermarkt','333',%s)", (owner,))
         sql("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number) VALUES (%s,%s,%s,%s,8)",
             (self.year, mid, team, pid))
@@ -524,6 +530,7 @@ class NativeRoster(unittest.TestCase):
         sql = self.db.execute
         team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
         sql("DELETE FROM core.provider_ids WHERE provider='opta' AND entity_type='player'")
+        self.spelling(pid,"Alex First")
         app = dict(player_id="candidate", player_name="Alex First", shirt_number=7,
                    vega_match_id=mid, vega_team_id=team)
 
@@ -599,3 +606,103 @@ class NativeRoster(unittest.TestCase):
                 self.assertEqual([result[k] for k in ("conflicts", "move_confirmed", "lineup_confirmed")], [0,0,1])
         self.assertEqual(sql("SELECT xmin::text,* FROM core.player_transfers").fetchall(), before)
         self.assertEqual(sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall(), original)
+
+    def test_native_player_needs_independent_spelling_even_when_name_and_shirt_are_exact(self):
+        # A display name, an Opta spelling or an unrelated PitchAPI name
+        # must not support a new key. Existing owners remain available.
+        # A second player sharing the independent alias causes abstention
+        # even if the two displayed names and shirts differ.
+        from vega.panna.reconcile import reconcile_players_for_appearances
+
+        mid, established = self.seed()
+        sql = self.db.execute
+        team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
+        pid = sql("INSERT INTO core.players(name) VALUES ('Alice New') RETURNING id").fetchone()[0]
+        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+               VALUES ('player','pitchapi','p_BBBBBB',%s)""", (pid,))
+        sql("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number) VALUES (%s,%s,%s,%s,9)",
+            (self.year,mid,team,pid))
+        app = dict(player_id="new", player_name="Alice New", shirt_number=9, vega_team_id=team, vega_match_id=mid)
+        for case in ("missing","opta","different","ambiguous","ignored","poisoned_display"):
+            with self.subTest(case=case), self.db.transaction(force_rollback=True):
+                if case == "opta":
+                    self.spelling(pid,"Alice New","opta")
+                if case == "different":
+                    self.spelling(pid,"Another Person")
+                if case in ("ambiguous","ignored","poisoned_display"):
+                    self.spelling(pid,"Alice New")
+                if case == "ambiguous":
+                    self.spelling(established,"Alice New")
+                if case == "ignored":
+                    sql("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                           VALUES ('player','pitchapi','p_BBBBBB','N','AMBIGUOUS','ignored')""")
+                if case == "poisoned_display":
+                    self.spelling(pid,"A. New")
+                    sql("UPDATE core.players SET name='Incorrect Display' WHERE id=%s", (pid,))
+                sql("SET LOCAL ROLE vega_collect")
+                sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+                ids = reconcile_players_for_appearances(self.db,[app,dict(player_id="first")],{},set())
+                self.assertEqual(ids.get("first"),established)
+                accepted = case == "poisoned_display"
+                self.assertEqual(ids.get("new"),pid if accepted else None)
+                self.assertEqual(sql("SELECT observations FROM ops.native_identity_evidence").fetchall(),
+                                 [(1,)] if accepted else [])
+                self.assertEqual(sql("""SELECT count(*) FROM core.provider_ids
+                                      WHERE entity_type='player' AND provider='opta'""").fetchone()[0],1+int(accepted))
+
+    def test_pitch_player_spellings_are_scoped_and_late_evidence_is_retryable(self):
+        # A genuine alias arriving late can admit a previously deferred claim.
+        # Two compatible names for one player still give one observation.
+        from vega.panna.reconcile import reconcile_players_for_appearances
+
+        mid, pid = self.seed()
+        sql = self.db.execute
+        sql("DELETE FROM core.provider_ids WHERE provider='opta' AND entity_type='player'")
+        team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
+        app = dict(player_id="candidate", player_name="Alex First", shirt_number=7, vega_team_id=team, vega_match_id=mid)
+        with self.db.transaction():
+            sql("SET LOCAL ROLE vega_collect")
+            sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+            self.assertNotIn("candidate",reconcile_players_for_appearances(self.db,[app],{},set()))
+            self.spelling(pid,"Alex First")
+            self.spelling(pid,"A. First")
+            self.spelling(pid,"A Different Name","opta")
+            self.assertEqual(self.native.pitch_player_spellings(self.db,[pid]), {pid:{"Alex First","A. First"}})
+            self.assertEqual(self.native.pitch_player_spellings(self.db,[]), {})
+            plan = sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+self.native.PLAYER_SPELLINGS_SQL,
+                       ([pid],)).fetchone()[0][0]["Plan"]
+            self.assertEqual(plan["Temp Written Blocks"],0)
+            self.assertEqual(plan["Actual Rows"],2)
+            def run():
+                self.assertEqual(reconcile_players_for_appearances(self.db,[app],{},set()).get("candidate"),pid)
+                return sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall()
+            self.assertEqual(run(),run())
+            self.assertEqual(sql("SELECT observations FROM ops.native_identity_evidence").fetchall(),[(1,)])
+
+    def test_conflicting_full_pitch_spellings_veto_both_live_and_masked_claims(self):
+        # Even with an exact shirt and matching alias, an incompatible full
+        # PitchAPI name on that same owner must force abstention on both paths.
+        # An abbreviated second spelling should still permit the exact name.
+        from vega.panna.native_validation import _predict_players
+        from vega.panna.reconcile import reconcile_players_for_appearances
+
+        mid, pid = self.seed()
+        sql = self.db.execute
+        sql("DELETE FROM core.provider_ids WHERE provider='opta' AND entity_type='player'")
+        team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
+        self.spelling(pid,"Alex First")
+        app = dict(player_id="candidate", player_name="Alex First", shirt_number=7, vega_team_id=team, vega_match_id=mid)
+        for alias, full, expected in (("Benjamin Other","Alex First",False), ("Benjamin Other",None,False),
+                                     ("A. First","Alex First",True)):
+            with self.subTest(alias=alias,full=full), self.db.transaction(force_rollback=True):
+                self.spelling(pid,alias)
+                sql("SET LOCAL ROLE vega_collect")
+                sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+                bios = {"candidate":dict(player_name="Alex First",full_name=full)} if full else {}
+                prediction, _ = _predict_players({"candidate":{(mid,team):("Alex First",7)}},set(),
+                    {"candidate":("Alex First",full)}, {(mid,team):[(pid,7)]},
+                    self.native.pitch_player_spellings(self.db,[pid]))
+                live = reconcile_players_for_appearances(self.db,[app],bios,set())
+                target = pid if expected else None
+                self.assertEqual((live.get("candidate"),prediction.get("candidate")),(target,target))
+                self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],int(expected))

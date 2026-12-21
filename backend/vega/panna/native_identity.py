@@ -63,6 +63,33 @@ def _identity_holds(conn, kind):
     return NativeHolds(blocked_keys, blocked_entities, provider_keys)
 
 
+PLAYER_SPELLINGS_SQL = """
+    SELECT p.entity_id, p.provider_key, n.name
+    FROM core.provider_ids p
+    JOIN core.players v ON v.id=p.entity_id AND v.merged_into IS NULL
+    JOIN core.entity_names n ON n.entity_type=p.entity_type AND n.entity_id=p.entity_id
+        AND n.source='pitchapi'
+    WHERE p.entity_type='player' AND p.provider='pitchapi' AND p.is_current
+      AND p.entity_id=ANY(%s::integer[])
+"""
+
+
+def pitch_player_spellings(conn, player_ids, *, holds=None):
+    """Independent spellings of active lineup players, shared by replay and new claims."""
+    names = defaultdict(set)
+    ids = sorted(set(player_ids))
+    if not ids:
+        return names
+    holds = holds or _identity_holds(conn, "player")
+    for pos in range(0, len(ids), 512):
+        for pid, pitch, name in conn.execute(PLAYER_SPELLINGS_SQL, (ids[pos:pos+512],)):
+            if pid in holds.blocked_entities or ("pitchapi", pitch) in holds.provider_keys:
+                continue
+            if name and name.strip():
+                names[pid].add(name.strip())
+    return names
+
+
 def native_claims(conn, kind, claims):
     """Claim mutually unique, independently corroborated links only.
 
