@@ -238,13 +238,9 @@
     margin: 0 -14px;
   }
 
-  .simTable th:first-child,
-  .simTable td:first-child {
-    padding-left: 14px;
-  }
-
-  .simTable th:last-child,
-  .simTable td:last-child {
-    padding-right: 14px;
+  .simTable :is(th, td) {
+    padding-inline: 4px;
+    white-space: normal;
+    font-size: 11px;
   }
 }

@@ -5,6 +5,7 @@
  * and collapsible full-squad expansion. Strictly displays "—" when a metric is unavailable. */
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { clubLabel } from "./HomeCommon.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { Card, Grade, PlayerAvatar, Segments } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -31,8 +32,8 @@ const pctTone = (v, hi, mid) => {
 
 function shortClub(name) {
   if (!name) return "";
-  const clean = String(name).trim();
-  return clean.length <= 12 ? clean : clean.slice(0, 11) + "…";
+  const clean = clubLabel(name).trim();
+  return clean.length <= 15 ? clean : clean.slice(0, 14) + "…";
 }
 
 export default function MatchKeyPlayers({ match, rows, season }) {
@@ -115,7 +116,7 @@ export default function MatchKeyPlayers({ match, rows, season }) {
                             <em className={s.absentTag}>{td("match.preview.absentBadge")}</em>
                           )}
                         </b>
-                        <small>{[roleLabel, row.teamName].filter(Boolean).join(" · ")}</small>
+                        <small>{[roleLabel, clubLabel(row.teamName)].filter(Boolean).join(" · ")}</small>
                       </span>
                     </Link>
                   </td>
