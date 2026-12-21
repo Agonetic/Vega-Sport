@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { loadDetails } from "../i18n/details-registry.js";
@@ -8,7 +8,14 @@ import { pluralKey } from "../i18n/engine.js";
 import { normalizeText } from "../services/format.js";
 import { supportsCompactRead } from "../services/compact-reads.js";
 import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
-import { formatMetric, useEuropePool } from "../services/club-scout.js";
+import ClubDirectoryForm from "./ClubDirectoryForm.jsx";
+import useCompactRead from "../hooks/useCompactRead.js";
+import { clubMetric, clubSummary } from "../services/club-analysis.js";
+import {
+  formatMetric,
+  useEuropePool,
+  useLeagueCohort,
+} from "../services/club-scout.js";
 import { useClubRanking } from "../services/power-ranking.js";
 import {
   Banner,
@@ -20,7 +27,7 @@ import {
   usePageSize,
 } from "./RatingBoard.jsx";
 import { BookmarkButton } from "./ResearchUI.jsx";
-import { Media, Skeleton } from "./UI.jsx";
+import { Empty, Media, Skeleton } from "./UI.jsx";
 
 const metrics = [
   "xg",
@@ -119,21 +126,118 @@ function Wheel({ club }) {
 const record = (club) =>
   [club.record.w, club.record.d, club.record.l].join("–");
 
+function directoryRow(club, catalog) {
+  const leagueId = Object.keys(club.competitionCounts).sort(
+    (a, b) => club.competitionCounts[b] - club.competitionCounts[a],
+  )[0];
+  const metric = (key) => clubMetric(club, key).value;
+  return {
+    ...club,
+    league: catalog.get(leagueId) || { name: club.league || "–" },
+    score: club.power?.score,
+    record: {
+      matches: club.matches ?? 0,
+      w: club.wins ?? 0,
+      d: club.draws ?? 0,
+      l: club.losses ?? 0,
+    },
+    values: {
+      ppm: metric("pointsPerMatch"),
+      xg: metric("xgFor"),
+      xga: metric("xgAgainst"),
+    },
+  };
+}
+
+function ClubChart({ club }) {
+  const { manifest } = useFootballData();
+  const { td, t } = useI18n();
+  const cohort = useLeagueCohort(
+    !club.centiles &&
+      club.record.matches &&
+      supportsCompactRead(manifest, "league")
+      ? club.league
+      : null,
+  );
+  const peer = club.centiles
+    ? club
+    : cohort.value?.clubs.find((c) => c.id === club.id);
+  if (!club.record.matches) return null;
+  if (peer) return <Wheel club={{ ...peer, league: club.league }} />;
+  if (cohort.status === "loading")
+    return (
+      <Skeleton
+        className="club-chart-loading"
+        lines={6}
+        label={t("ui.loading")}
+      />
+    );
+  return <p className="rb-sub">{td("club.standings.noDetailedStats")}</p>;
+}
+
+// The analysis feed has one row per club with a finished match. Both feeds
+// order by matches played, then name, so only the tail needs the fixture list.
+function useDirectoryPage(params, enabled, total, page, limit) {
+  const { refreshManifest } = useFootballData();
+  const query = {
+    ...params,
+    leagues: params.competition || "all",
+    page,
+    limit,
+    sort: "matches",
+    direction: "desc",
+  };
+  const stats = useCompactRead(
+    "clubs",
+    { ...query, analysis: 1 },
+    { enabled, refreshManifest },
+  );
+  const played = stats.value?.pagination.total;
+  const tail = enabled && played < total && page * limit > played;
+  const fixtures = useCompactRead("clubs", query, {
+    enabled: tail,
+    refreshManifest,
+  });
+  if (!enabled) return {};
+  const clubs = stats.value?.data.clubs;
+  return {
+    failure: stats.error ? stats : tail && fixtures.error ? fixtures : null,
+    clubs: tail
+      ? fixtures.value?.data.clubs.map(
+          (c) => clubs.find((row) => c.id === row.id) ?? c,
+        )
+      : clubs,
+  };
+}
+
 export default function ClubDirectoryBoard({
   search,
   country,
   competition,
-  children,
+  directory,
+  params,
+  local,
+  resetFilters,
 }) {
   const f = useFootballData(),
     { t, td, lang, details } = useI18n();
   const [all, setAll] = useState(false);
   const [sort, setSort] = useState("score");
   const [direction, setDirection] = useState(-1);
-  // Only top-flight clubs have league + UEFA cohorts. Cups, other countries and
-  // unmatched searches keep the full directory and its server-side pagination.
-  const enabled =
-    f.focus === "europe" &&
+  const [cursor, setCursor] = useState(null);
+  const [detailError, setDetailError] = useState(null);
+  useEffect(() => {
+    if (details?.["club.col.centile"] || detailError === lang) return;
+    let active = true;
+    loadDetails(lang).then((messages) => {
+      if (active && !messages?.["club.col.centile"]) setDetailError(lang);
+    });
+    return () => {
+      active = false;
+    };
+  }, [details, lang, detailError]);
+
+  const eligible =
     supportsCompactRead(f.manifest, "league") &&
     EUROPE_FOCUS.some(
       (league) =>
@@ -141,188 +245,275 @@ export default function ClubDirectoryBoard({
         (country === "all" || league.country === country) &&
         (competition === "all" || league.id === competition),
     );
-  const on = enabled && !all;
-  useEffect(() => {
-    if (!on || details) return;
-    let active = true;
-    loadDetails(lang).then((messages) => {
-      if (active && !messages?.["club.col.centile"]) setAll(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [on, details, lang]);
-  const pool = useEuropePool(on);
-  const rating = useClubRanking(on ? f.season : "");
-  const scores = new Map(rating.value?.map((c) => [c.teamId, c.score]));
-  const rows = (pool.value?.clubs || []).filter(
+  const pool = useEuropePool(eligible);
+  const top = (pool.value?.clubs || []).filter(
     (c) =>
       (country === "all" || c.league.country === country) &&
       (competition === "all" || c.league.id === competition) &&
       normalizeText(c.name).includes(search),
   );
-  const value = (c, key) =>
-    key === "score" ? scores.get(c.id) : c.values[key];
-  rows.sort((a, b) => {
-    const x = value(a, sort),
-      y = value(b, sort);
-    return (
-      (x == null) - (y == null) ||
-      (x != null && direction * (x - y)) ||
-      a.leaguePosition - b.leaguePosition
-    );
-  });
-  const ready = Boolean(details && rows.length && !rating.loading);
-  const { head, size } = usePageSize(ready);
-  const board = useBoard(
-    rows,
-    [f.season, country, competition, search, sort, direction].join("|"),
-    { size },
+  const full =
+    all ||
+    !eligible ||
+    pool.status === "error" ||
+    (pool.status === "ready" && !top.length);
+  const rating = useClubRanking(full ? "" : f.season);
+  const total = full
+    ? (local?.length ?? directory.value?.pagination.total)
+    : top.length;
+  const paged = full && !local && total > 100;
+  const scope = [
+    f.season,
+    country,
+    competition,
+    search,
+    full,
+    sort,
+    direction,
+  ].join("|");
+  const index =
+    cursor?.scope === scope && cursor.index < total ? cursor.index : 0;
+  const waiting = full && !local && (search !== params.q || total == null);
+  const [mounted, setMounted] = useState(false);
+  const { head, size: capacity } = usePageSize(mounted, 14);
+  const trackHeader = useCallback(
+    (node) => {
+      head.current = node;
+      setMounted(Boolean(node));
+    },
+    [head],
   );
+  const size = Math.min(capacity, 100);
+  const page = paged ? Math.floor(index / size) + 1 : 1;
+  const read = useDirectoryPage(
+    params,
+    Boolean(full && !local && !waiting && total),
+    total,
+    page,
+    paged ? size : 100,
+  );
+  let rows;
+  if (full) {
+    const catalog = new Map(f.manifest?.competitions?.map((c) => [c.id, c]));
+    const stats = local
+      ? local.map((c) => ({
+          ...c,
+          ...clubSummary(f.data, c.id, { competition }),
+        }))
+      : read.clubs;
+    rows = (stats || []).map((c) => directoryRow(c, catalog));
+  } else {
+    const scores = new Map(rating.value?.map((c) => [c.teamId, c.score]));
+    rows = top.map((c) => ({ ...c, score: scores.get(c.id) }));
+  }
+  const value = (c) => (sort === "score" ? c.score : c.values[sort]);
+  if (!paged)
+    rows.sort((a, b) => {
+      const x = value(a),
+        y = value(b);
+      return (
+        (x == null) - (y == null) ||
+        (x != null && direction * (x - y)) ||
+        (a.leaguePosition ?? 0) - (b.leaguePosition ?? 0)
+      );
+    });
+  const board = useBoard(rows, scope, {
+    size,
+    remote: paged
+      ? {
+          index,
+          total,
+          offset: (page - 1) * size,
+          seek: (next) => setCursor({ scope, index: next }),
+        }
+      : null,
+  });
+  // Clearing a query or a filter must not restore a previous page.
+  useEffect(() => {
+    setCursor(null);
+    board.reset();
+  }, [scope]);
   const r = board.selected;
-  if (!enabled || (pool.status === "ready" && !rows.length)) return children;
-  const fallback = all || pool.status === "error" || pool.status === "idle";
   const selector = (
     <div className="rb-pills">
       <button
-        aria-pressed={!fallback}
+        aria-pressed={!full}
         onClick={() => {
+          if (!eligible || (search && !top.length)) resetFilters();
           setAll(false);
-          pool.retry?.();
+          if (pool.status === "error") pool.retry?.();
         }}
       >
         {t("home.top7Europe")}
       </button>
-      <button aria-pressed={fallback} onClick={() => setAll(true)}>
+      <button aria-pressed={full} onClick={() => setAll(true)}>
         {t("ui.allMasculine")}
       </button>
     </div>
   );
-  if (fallback)
-    return (
-      <>
-        <div className="rb club-scope">{selector}</div>
-        {children}
-      </>
-    );
-  if (!ready)
-    return (
-      <>
-        <div className="rb club-scope">{selector}</div>
-        <Skeleton kind="table" lines={8} label={t("clubs.loadingClubs")} />
-      </>
-    );
-  const column = (key, label, klass) => (
-    <th
-      className={klass}
-      aria-sort={
-        sort !== key ? "none" : direction === 1 ? "ascending" : "descending"
-      }
-    >
-      <button
-        title={key === "score" ? label : td(`club.metric.${key}`)}
-        onClick={() => {
-          setDirection(sort === key ? -direction : key === "xga" ? 1 : -1);
-          setSort(key);
-        }}
+  const failure =
+    detailError === lang && !details?.["club.col.centile"]
+      ? { retry: () => setDetailError(null) }
+      : full && !local && (directory.error ? directory : read.failure);
+  const loading =
+    !details?.["club.col.centile"] ||
+    waiting ||
+    (full ? total && !r : pool.status !== "ready" || rating.loading);
+  const column = (key, label, klass) =>
+    paged ? (
+      <th className={klass}>{label}</th>
+    ) : (
+      <th
+        className={klass}
+        aria-sort={
+          sort !== key ? "none" : direction === 1 ? "ascending" : "descending"
+        }
       >
-        {label}
-        {sort === key ? (direction === 1 ? " ↑" : " ↓") : ""}
-      </button>
-    </th>
-  );
-  const href = f.href("/clubs/", { id: r.id });
+        <button
+          title={key === "score" ? label : td(`club.metric.${key}`)}
+          onClick={() => {
+            setDirection(sort === key ? -direction : key === "xga" ? 1 : -1);
+            setSort(key);
+          }}
+        >
+          {label}
+          {sort === key ? (direction === 1 ? " ↑" : " ↓") : ""}
+        </button>
+      </th>
+    );
+  const href = r && f.href("/clubs/", { id: r.id });
+  const ready = !failure && !loading && r;
   return (
     <div className="rb club-board">
       <div className="rb-columns">
         <Panel
-          title={t(pluralKey("clubs.clubCount", rows.length), {
-            count: rows.length,
-          })}
+          title={
+            waiting || (!full && !total)
+              ? t("nav.clubs")
+              : t(pluralKey("clubs.clubCount", total), { count: fmt(total, 0) })
+          }
           tools={selector}
         >
-          <table className="rb-table">
-            <thead ref={head}>
-              <tr>
-                <th>{t("ranking.club")}</th>
-                <th className="rb-left rb-extra">
-                  {td("club.standings.compFallback")}
-                </th>
-                <th title={td("club.standings.colPos")}>#</th>
-                <th className="rb-wide">{td("club.standings.colPlayed")}</th>
-                {column("ppm", td("club.metric.ppm"), "rb-extra")}
-                <th className="rb-extra">{td("club.style.colWdl")}</th>
-                {column("xg", "xG")}
-                {column("xga", "xGA")}
-                {column("score", t("ranking.colClubForce"))}
-              </tr>
-            </thead>
-            <tbody>
-              {board.visible.map((c) => (
-                <tr key={c.id} {...board.rowProps(c)}>
-                  <td>
-                    <button {...board.pickProps(c)}>
-                      <Media name={c.name} url={c.imageUrl} kind="club" />
-                      <span className="rb-name">
-                        {c.name}
-                        <span className="rb-phone rb-sub">{c.league.name}</span>
-                      </span>
-                    </button>
-                  </td>
-                  <td className="rb-left rb-extra">{c.league.name}</td>
-                  <td>{c.leaguePosition ?? "–"}</td>
-                  <td className="rb-wide">{c.record.matches}</td>
-                  <td className="rb-extra">{fmt(c.values.ppm, 2)}</td>
-                  <td className="rb-extra">{record(c)}</td>
-                  <td>{fmt(c.values.xg, 2)}</td>
-                  <td>{fmt(c.values.xga, 2)}</td>
-                  <td className="rb-score">{fmt(scores.get(c.id))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <PageButtons {...board} />
+          {failure ? (
+            <Empty>
+              {t("errors.dataTempUnavailable")}{" "}
+              <button onClick={failure.retry}>{t("errors.retry")}</button>
+            </Empty>
+          ) : loading ? (
+            <Skeleton kind="table" lines={8} label={t("clubs.loadingClubs")} />
+          ) : !r ? (
+            <Empty>{t("clubs.emptyFiltered")}</Empty>
+          ) : (
+            <>
+              <table className="rb-table">
+                <thead ref={trackHeader}>
+                  <tr>
+                    <th>{t("ranking.club")}</th>
+                    <th className="rb-left rb-extra">
+                      {td("club.standings.compFallback")}
+                    </th>
+                    {!full && <th title={td("club.standings.colPos")}>#</th>}
+                    <th
+                      className={full ? undefined : "rb-wide"}
+                      aria-sort={paged ? "descending" : undefined}
+                    >
+                      {td("club.standings.colPlayed")}
+                      {paged && " ↓"}
+                    </th>
+                    {column("ppm", td("club.metric.ppm"), "rb-extra")}
+                    <th className="rb-extra">{td("club.style.colWdl")}</th>
+                    {column("xg", "xG")}
+                    {column("xga", "xGA")}
+                    {column("score", t("ranking.colClubForce"))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {board.visible.map((c) => (
+                    <tr key={c.id} {...board.rowProps(c)}>
+                      <td>
+                        <button {...board.pickProps(c)}>
+                          <Media name={c.name} url={c.imageUrl} kind="club" />
+                          <span className="rb-name">
+                            {c.name}
+                            <span className="rb-phone rb-sub">
+                              {c.league.name}
+                            </span>
+                          </span>
+                        </button>
+                      </td>
+                      <td className="rb-left rb-extra">
+                        <span
+                          className="club-competition"
+                          title={c.league.name}
+                        >
+                          {c.league.name}
+                        </span>
+                      </td>
+                      {!full && <td>{c.leaguePosition ?? "–"}</td>}
+                      <td className={full ? undefined : "rb-wide"}>
+                        {c.record.matches}
+                      </td>
+                      <td className="rb-extra">{fmt(c.values.ppm, 2)}</td>
+                      <td className="rb-extra">{record(c)}</td>
+                      <td>{fmt(c.values.xg, 2)}</td>
+                      <td>{fmt(c.values.xga, 2)}</td>
+                      <td className="rb-score">{fmt(c.score)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <PageButtons {...board} />
+            </>
+          )}
         </Panel>
-        <div className="rb-detail">
-          <Panel
-            accent
-            title={td("club.perf.profile")}
-            tools={board.back}
-            detail={board.detail}
-          >
-            <Banner
-              entry={r}
-              href={href}
-              subtitle={[
-                r.league.name,
-                r.leaguePosition && "#" + r.leaguePosition,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              actions={
-                <BookmarkButton
-                  kind="clubs"
-                  id={r.id}
-                  name={r.name}
-                  imageUrl={r.imageUrl}
-                  season={f.season}
-                  compact
-                />
-              }
-            />
-            <Facts
-              items={[
-                [td("club.style.colWdl"), record(r)],
-                ["xG", fmt(r.values.xg, 2)],
-                ["xGA", fmt(r.values.xga, 2)],
-              ]}
-            />
-            <Wheel club={r} />
-            <Link className="rb-nav" href={href} prefetch={false}>
-              {td("club.perf.profile")} · {r.name} ↗
-            </Link>
-          </Panel>
-        </div>
+        {ready && (
+          <div className="rb-detail">
+            <Panel
+              accent
+              title={td("club.perf.profile")}
+              tools={board.back}
+              detail={board.detail}
+            >
+              <Banner
+                entry={r}
+                href={href}
+                subtitle={[
+                  full && competition === "all"
+                    ? t("nav.allCompetitions")
+                    : r.league.name,
+                  r.leaguePosition && "#" + r.leaguePosition,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                actions={
+                  <BookmarkButton
+                    kind="clubs"
+                    id={r.id}
+                    name={r.name}
+                    imageUrl={r.imageUrl}
+                    season={f.season}
+                    compact
+                  />
+                }
+              />
+              <Facts
+                items={[
+                  [td("club.style.colWdl"), record(r)],
+                  [t("calendar.xgRate"), fmt(r.values.xg, 2)],
+                  [t("calendar.xgaRate"), fmt(r.values.xga, 2)],
+                ]}
+              />
+              <ClubChart club={r} />
+              <ClubDirectoryForm
+                club={r}
+                competition={full ? competition : "all"}
+              />
+              <Link className="rb-nav" href={href} prefetch={false}>
+                {td("club.perf.profile")} · {r.name} ↗
+              </Link>
+            </Panel>
+          </div>
+        )}
       </div>
     </div>
   );
