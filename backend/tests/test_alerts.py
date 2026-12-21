@@ -14,6 +14,9 @@ Failure modes, and what is expected:
 - nightly Opta rows committed but Reep unavailable -> keep the 28h data heartbeat and
   report degraded identities once. No unrelated worker log, dry run, partial import or
   lapse of time may send an identity recovery. Require explicit full scheduled success;
+- during the switch to native identities, disabled Reep alone proves nothing. Require
+  the native source and matching statuses. A malformed native event must never fall
+  through to a legacy Reep success, even when its Reep field accidentally says ok;
 - a real asset failure or silent scheduler -> never count it as a data heartbeat. Keep
   launch and nonzero exit alerts. Expiry of a stop event cannot prove recovery;
 - a large inline template -> deploy.sh sends both alert stacks directly to CloudFormation
@@ -141,7 +144,7 @@ REGEX_ALLOWED = re.compile(r"^[A-Za-z0-9:_#=@/;,\-^$?\[\]{}|\\*+.]*$")
 
 
 def cw_matches(pattern, message):
-    """The template's limited syntax: %regex%, simple JSON equality clauses or quoted terms."""
+    """The template's limited syntax: %regex%, JSON equality/absence or quoted terms."""
     pattern = pattern.strip()
     if pattern.startswith("{") and pattern.endswith("}"):
         # JSON filters below use a disjunction of flat conjunctions. Reject any other grammar.
@@ -155,6 +158,10 @@ def cw_matches(pattern, message):
                 clause = clause[1:-1]
             tests = []
             for term in clause.split(" && "):
+                absent = re.fullmatch(r'\$\.(\w+) NOT EXISTS', term)
+                if absent:
+                    tests.append(absent[1] not in row)
+                    continue
                 match = re.fullmatch(r'\$\.(\w+) = ("[a-z_]+"|\d+)', term)
                 assert match, f"unsupported CloudWatch condition {term}"
                 field, value = match.groups()
@@ -728,6 +735,8 @@ class AlarmsOfGH204Test(unittest.TestCase):
             self.assertEqual(prop(block, "LogGroupName"), "/ecs/vega-v2-worker")
             self.assertIn("MetricNamespace: Vega/Worker", block)
             self.assertNotIn("DefaultValue", block)
+        for block in [heartbeat, *status]:
+            self.assertLessEqual(len(prop(block, "FilterPattern")), 1024)
         identity = alarm_named(self.alerts, "vega-v2-panna-sync-identity-degraded")
         for key, value in {
             "Condition": "PannaSync", "Namespace": "Vega/Worker", "MetricName": "PannaSyncIdentityDegraded",
@@ -759,6 +768,28 @@ class AlarmsOfGH204Test(unittest.TestCase):
         replay(json.dumps(dict(degraded, event="sync_complete")), False, [])
         replay("step=worker_summary outcome=ok", False, [])
         replay(json.dumps(scheduled, sort_keys=True, separators=(",", ":")), True, [0])
+
+        # Both Reep worker generations may emit events during the staged cutover.
+        replay(json.dumps(dict(scheduled, identity_source="reep", identity_status="ok")), True, [0])
+        replay(json.dumps(dict(degraded, identity_source="reep", identity_status="degraded")), True, [1])
+        replay(json.dumps(dict(scheduled, identity_source="reep", identity_status="degraded")), False, [])
+        native = dict(scheduled, identity_source="native", identity_status="ok", reep_status="disabled")
+        unhealthy = dict(native, status="degraded", identity_status="degraded")
+        replay(json.dumps(native), True, [0])
+        replay(json.dumps(unhealthy), True, [1])
+        replay(json.dumps(dict(unhealthy, status="partial", errors=1)), False, [1])
+        replay(json.dumps(dict(unhealthy, status="ok")), False, [1])
+        replay(json.dumps(dict(unhealthy, event="sync_complete")), False, [])
+        for invalid in (
+            dict(native, errors=1), dict(native, status="partial"), dict(native, status="degraded"),
+            dict(native, event="sync_complete"), dict(native, identity_status="unknown"),
+            dict(native, identity_source="other"), dict(native, reep_status="ok"),
+            dict(scheduled, identity_source="native"), dict(scheduled, identity_status="ok"),
+            dict(scheduled, identity_source=None), dict(scheduled, identity_status=None),
+            dict(scheduled, status="degraded"), dict(degraded, reep_status="disabled"),
+            *({k: v for k, v in native.items() if k != field} for field in native),
+        ):
+            replay(json.dumps(invalid), False, [])
 
     def test_GH348_live_ingestor_alarms_split_launch_crash_scheduler_and_freshness(self):
         # Split ECS launch vs crash rules (normal exitCode 0 excluded from crash rule!).

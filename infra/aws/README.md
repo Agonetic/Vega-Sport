@@ -399,7 +399,7 @@ Two stacks, deployed by `deploy.sh` (step 10, after the read API stack):
 | `vega-v2-daily-*` | Critical (email) | Standalone daily task failed to start, exited nonzero or completed no clean run in 28 hours | Inspect `/ecs/vega-v2-worker` and ECS stopped task reasons |
 | `vega-v2-panna-sync-launch-stops`, `vega-v2-panna-sync-crash-stops` | Critical (ALARM only) | A PannaData task failed to start or exited nonzero | Inspect ECS stopped task reasons and `asset_error` logs |
 | `vega-v2-panna-sync-missing-success` | Critical (email) | No scheduled import completed without asset errors in 28 hours | Check the daily schedule, task logs and latest `scheduled_sync_complete` |
-| `vega-v2-panna-sync-identity-degraded` | Critical (email) | The scheduled importer reported degraded identity matching | Inspect Reep availability and Opta coverage before changing the pinned release |
+| `vega-v2-panna-sync-identity-degraded` | Critical (email) | The scheduled importer reported degraded identity matching | Inspect the selected identity source and Opta coverage before changing the pinned release |
 | `vega-v2-live-read-errors`, `vega-v2-live-launch-stops`, `vega-v2-live-crash-stops`, `vega-v2-live-critical-errors`, `vega-v2-live-scheduler-*` | Critical (email) | live read Lambda errors (`>= 10` in 15 min), live ingestor launch/crash failures, critical live log outcomes, or EventBridge Scheduler errors/drops | only once `LIVE_PROVIDER` is set: check `/ecs/vega-v2-live`, `/aws/lambda/vega-v2-live-read`, and EventBridge Scheduler |
 | `vega-v2-live-stale-feed` | Warning (dashboard only) | active in-play match freshness exceeded 300 s for 5 consecutive minutes (`5/5 × 60 s`, GH #348 / #450) | check `/ecs/vega-v2-live` and live provider latency/quota on the `vega-v2` dashboard; hard live failures still page by email |
 
@@ -409,10 +409,12 @@ Silence is a failure for the probe, worker, backfill and scheduled daily and Pan
 
 The scheduled task emits a `scheduled_sync_complete` record in `/ecs/vega-v2-worker`. The two independent signals use the same result.
 
-- `Vega/Worker PannaSyncSuccess` counts zero-error data imports. A run with degraded Reep coverage still refreshes the 28-hour data heartbeat. A partial import does not. A real failure can trigger an immediate task alert followed by a stale-data alert if no successful retry completes in time.
-- `Vega/Worker PannaSyncIdentityDegraded` records 1 when Reep is degraded and 0 only after a full successful import with healthy identities. The alarm stays open through quiet periods, unrelated logs and repeated degraded runs. On a new stack it can remain in `INSUFFICIENT_DATA` until the first result.
+- `Vega/Worker PannaSyncSuccess` counts zero-error data imports. A run with degraded identity coverage still refreshes the 28-hour data heartbeat. A partial import does not. A real failure can trigger an immediate task alert followed by a stale-data alert if no successful retry completes in time.
+- `Vega/Worker PannaSyncIdentityDegraded` records 1 when the selected identity source is degraded and 0 only after a full successful import with healthy identities. The alarm stays open through quiet periods, unrelated logs and repeated degraded runs. On a new stack it can remain in `INSUFFICIENT_DATA` until the first result.
 
 Roll out the worker and alarms together with the existing schedule state, outside the daily run at 22:00 UTC. Keep the existing heartbeat metric name and namespace to retain its history. Check that the task definition emits the scheduled event and the alerts stack expects it before the next run. Roll back both components together if needed. Ordinary `sync_complete` lines, including manual checks and dry runs, do not reset either signal.
+
+During the transition the filters accept the prior Reep marker and explicit source markers. A native success requires `identity_source=native`, `identity_status=ok`, `reep_status=disabled`, `status=ok` and zero errors. Disabling Reep alone cannot clear the alarm. A failed preservation check stops the sync and triggers the task failure path. Check the [baseline and historical replay procedure](../../docs/IDENTITY_CLI.md#passage-au-registre-natif-opta) before switching the task.
 
 After rollout, verify both alarm states against the last scheduled result. Data recovery can coincide with a continuing identity incident.
 
