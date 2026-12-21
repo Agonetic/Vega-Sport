@@ -56,9 +56,16 @@ FROM (SELECT entity_type,entity_id,normalized FROM ops.identity_baseline_names
 LEFT JOIN (SELECT entity_type,entity_id,normalized FROM core.entity_names
            ORDER BY entity_type,entity_id,normalized OFFSET 0) n USING(entity_type,entity_id,normalized)
 """
+# Mirror ops.identity_live_keys on just the additions. Joining the whole view
+# here can hash the entire registry a second time. Blocked entities include
+# redirects and cross-provider disputes, while ignored aliases are key-only.
 _BATCH = """
 SELECT count(*) FILTER(WHERE a.retired_at IS NULL AND
-       (p.entity_id IS DISTINCT FROM a.entity_id OR NOT p.is_current)),
+       (p.entity_id IS DISTINCT FROM a.entity_id OR NOT p.is_current
+        OR (a.entity_type,a.entity_id) IN (SELECT entity_type,entity_id FROM ops.identity_blocked_entities)
+        OR (a.entity_type,a.provider,a.provider_key) IN (
+            SELECT entity_type,provider,provider_key FROM ops.identity_review WHERE status='ignored'
+        ))),
        count(*) FILTER(WHERE a.retired_at IS NOT NULL AND p.is_current),
        count(*) FILTER(WHERE a.retired_at IS NOT NULL),count(DISTINCT a.batch)
 FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_type,provider,provider_key)
