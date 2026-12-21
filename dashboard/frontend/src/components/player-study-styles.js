@@ -56,7 +56,7 @@ export const playerStudyStyles = `
 .ps-selected:has(a):hover{background:var(--surface-hover)}
 .ps-selected{position:relative;border:1px solid var(--ps-line);border-radius:8px;padding:8px 11px;min-height:42px}
 .ps-selected time{margin-right:auto;white-space:nowrap}
-.ps-selected strong,.ps-table button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-selected strong,.ps-table .ps-game a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ps-page :is(.ps-selected,.ps-table) .crest{width:18px;height:18px;flex:none}
 .ps-pizza>div:nth-child(2){margin:-10px auto}
 .ps-cohort{margin-top:5px;text-align:center}
@@ -117,7 +117,7 @@ export const playerStudyStyles = `
  .ps-page .ps-overview .ps-metrics>div{min-width:0;overflow-wrap:anywhere}
  .ps-table td,.ps-table th{padding:3px}
  .ps-table button{gap:4px}
- .ps-table button span{max-width:20vw}
+ .ps-table .ps-game a span{max-width:20vw}
  .ps-cols .ps-table{font-size:11px}
  .ps-chart .ps-plot{min-height:185px;margin-left:28px;margin-right:0}
  .ps-tabs{justify-content:center;min-height:62px}
@@ -133,10 +133,15 @@ export const playerStudyStyles = `
 .ps-role-history a:is([data-lead=true],:hover,:focus-visible):before{opacity:1}
 .ps-role-analysis [data-role-parts]>div{align-content:center}
 @media(min-width:640px){.ps-page .ps-role-analysis ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}}
-.ps-page .ps-selected .ps-open,.ps-match-log td button,.ps-duel{font:inherit;background:none;border:0;color:var(--ps-blue);cursor:pointer;padding:0}
+.ps-page .ps-selected .ps-open,.ps-duel{font:inherit;background:none;border:0;color:var(--ps-blue);cursor:pointer;padding:0}
 .ps-page .ps-selected .ps-open{position:relative;white-space:nowrap;min-height:32px}
-.ps-page .ps-match-log td button{color:inherit;text-align:left;border-radius:0}
-.ps-match-log tbody tr{cursor:pointer}
+.ps-game{position:relative}
+.ps-game a:after{content:"";position:absolute;inset:0}
+.ps-game a:focus-visible:after{outline:2px solid var(--ps-blue);outline-offset:-2px}
+.ps-table .ps-game a{display:flex;align-items:center;gap:8px;min-height:34px}
+.ps-game time{white-space:nowrap}
+.ps-upcoming .ps-game:hover{background:var(--ps-tint)}
+
 @media(max-width:800px){
  .ps-page .data-table.ps-metrics-table{min-width:0;width:100%;table-layout:fixed}
  .ps-page .ps-metrics-table tr>:nth-child(4){display:none}

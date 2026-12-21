@@ -76,6 +76,8 @@ try {
         .click({ timeout: 800 })
         .catch(() => {});
       await save("overview");
+      const tabs = el('[role="tab"][aria-controls="player-profile-panel"]');
+      assert.match(await tabs.nth(1).getAttribute("id"), /-games$/);
       const key = await el(".ps-selected").getAttribute("data-match");
       await click(el(".ps-open"));
       await el('.ps-reading[data-match="' + key + '"]').waitFor();
@@ -90,10 +92,44 @@ try {
       assert.equal(await el(".ps-pass-map").getAttribute("data-match"), key);
       assert.equal(await el(".ps-pass-map select").count(), 0);
       await save("games");
-      await click(el(".ps-match-log tbody tr button").nth(1));
+      // Tapping a fixture navigates. The independent selector still drives both charts.
+      await el(".ps-reading select").selectOption({ index: 1 });
       assert.notEqual(await el(".ps-reading").getAttribute("data-match"), key);
       await el(".ps-reading select").selectOption(key);
       await click(el(".ps-reading .segmented-control button").nth(1));
+      for (const [selector, kind] of [
+        [".ps-match-log tbody tr", "results"],
+        [".ps-upcoming", "upcoming"],
+      ]) {
+        const row = el(selector).first();
+        const link = row.locator("a").first();
+        const target = new URL(await link.getAttribute("href"), url);
+        const id = target.searchParams.get("id");
+        assert.match(id, /^m_/);
+        assert.equal(target.searchParams.get("tab"), kind);
+        if (kind === "results") assert.equal(id, key);
+        if (kind === "results") {
+          // Hit the date, outside the link text, to exercise the full row.
+          const cell = row.locator("td").first();
+          await cell.evaluate((n) =>
+            n.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }),
+          );
+          const box = await cell.boundingBox();
+          const pointer = mobile ? page.touchscreen : page.mouse;
+          await pointer[mobile ? "tap" : "click"](box.x + 10, box.y + box.height / 2);
+        } else await click(link);
+        await page.waitForURL((u) =>
+          /^\/matchs\/?$/.test(u.pathname) && u.searchParams.get("id") === id,
+        );
+        await el(".match-head").first().waitFor();
+        await el(".match-view-tabs [role=tab]").first().waitFor();
+        await page.screenshot({
+          path: dir + "/" + width + "-" + kind + ".jpg",
+          animations: "disabled",
+        });
+        await page.goBack();
+        await el(".ps-reading").waitFor();
+      }
       await tab("stats", ".ps-pass-yield");
       await save("stats");
       await click(el("#player-profile-panel .settings-picker button").first());

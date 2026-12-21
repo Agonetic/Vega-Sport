@@ -272,12 +272,17 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
   const role = profile?.role;
   const league = mainCompetition(profile, season);
   const positions = heldPositions(profile, td, t);
-  return { facts, nation, role, league, positions, valuation, market, injuries, absent };
+  return { facts, nation, role, league, positions, valuation, market, injuries, absent,
+    fixtures: complete ? calendar.value?.fixtures : null,
+  };
 }
 
 /** The tiles and the honours the overview shows (§ 87): provided by the profile's layout, which reads them. */
 const ScoutExtras = createContext(null);
 export const PlayerScoutExtras = ScoutExtras.Provider;
+export function usePlayerFixtures() {
+  return useContext(ScoutExtras)?.fixtures || [];
+}
 export function PlayerScoutExtrasTiles() {
   return useContext(ScoutExtras)?.tiles || null;
 }

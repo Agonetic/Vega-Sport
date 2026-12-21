@@ -108,9 +108,10 @@ const PerformanceStats = lazy(() =>
     default: PlayerPerformanceStats,
   })),
 );
-// Same tabs, order and names as mock-up C.
+// Keep match navigation next to the overview, ahead of the analytical tabs.
 const TAB_KEYS = [
   ["overview", "player.tab.overview"],
+  ["games", "player.tab.games"],
   ["stats", "player.tab.stats"],
   ["advanced", "player.tab.advanced"],
   ["physical", "player.tab.physical"],
@@ -118,7 +119,6 @@ const TAB_KEYS = [
   ["similar", "player.tab.similar"],
   ["evolution", "player.tab.evolution"],
   ["projection", "player.tab.projection"],
-  ["games", "player.tab.games"],
 ];
 // Why a player's rank in Vega's ranking is provisional (the API's provisionalReason).
 const PROVISIONAL_KEYS = {
@@ -187,6 +187,7 @@ function ProfileLayout({
     playingTime,
   });
   const extras = {
+    fixtures: data.fixtures,
     tiles: (
       <PlayerScoutTiles
         data={data}
@@ -271,7 +272,10 @@ export default function PlayerSeasonProfile({
     () => TAB_KEYS.map(([key, msgKey]) => [key, td(msgKey)]),
     [td],
   );
-  const historyTabs = useMemo(() => tabs.slice(0, 2), [tabs]);
+  const historyTabs = useMemo(
+    () => tabs.filter(([key]) => key === "overview" || key === "stats"),
+    [tabs],
+  );
   const statModes = useMemo(
     () =>
       STAT_MODE_KEYS.map(([value, msgKey]) => ({ value, label: td(msgKey) })),

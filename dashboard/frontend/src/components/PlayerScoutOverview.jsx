@@ -3,6 +3,8 @@ import React, { useMemo, useState } from "react";
 import { Segments, Skeleton, Media } from "./UI.jsx";
 import Icon from "./Icon.jsx";
 import Link from "next/link";
+import { upcomingFixtures } from "../services/fixtures.js";
+import { formatClock, useVisitorTimeZone } from "../i18n/formatters.js";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useCardFold } from "./PhoneFold.jsx";
 import {
@@ -44,6 +46,7 @@ import { seasonShort } from "../services/previous-season.js";
 import usePreviousSeason from "../hooks/usePreviousSeason.js";
 import { RankingTrigger } from "./RankingDialog.jsx";
 import {
+  usePlayerFixtures,
   PlayerScoutExtrasHonours,
   PlayerScoutExtrasTiles,
 } from "./PlayerScoutRail.jsx";
@@ -761,14 +764,7 @@ function ProductionTimeline({
     });
   const selected = games.find((g) => g.matchId === chosen) || games.at(-1);
   const href = selected?.matchId?.startsWith("m_")
-    ? f.href("/matchs/", {
-        tab: "results",
-        id: selected.matchId,
-        competition: selected.leagueId,
-        league: "",
-        season: f.season,
-        sourceSeason: selected.season || f.season,
-      })
+    ? gameHref(f, selected)
     : null;
   const max = Math.max(
     1,
@@ -909,7 +905,19 @@ function ProductionTimeline({
     </section>
   );
 }
-function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
+function gameHref(f, row) {
+  const upcoming = !row.matchId;
+  return f.href("/matchs/", {
+    tab: upcoming ? "upcoming" : "results",
+    from: upcoming ? "upcoming" : "",
+    id: row.matchId || row.id,
+    competition: row.leagueId || row.league?.id,
+    league: "",
+    sourceSeason: row.season || f.season,
+  });
+}
+function PerformanceTables({ subject, matches, onTab, chosen }) {
+  const f = useFootball();
   const { t, td, locale, lang } = useI18n();
   const index = new Map((matches || []).map((m) => [m.id, m]));
   const recent = [...subject.rows]
@@ -974,12 +982,11 @@ function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
               const g = formItem(row, index.get(row.matchId));
               const active = chosen === row.matchId;
               return (
-                <tr key={row.matchId} data-active={active}>
+                <tr className="ps-game" key={row.matchId} data-active={active}>
                   <th scope="row">
-                    <button
-                      type="button"
-                      onClick={() => onChoose(row.matchId)}
-                      aria-pressed={active}
+                    <Link
+                      prefetch={false}
+                      href={gameHref(f, row)}
                     >
                       <time>{shortDate(row.date, locale)}</time>
                       {g.opponent && (
@@ -990,7 +997,7 @@ function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
                         />
                       )}
                       <span>{g.opponent?.name || "—"}</span>
-                    </button>
+                    </Link>
                   </th>
                   <td>{fmt(row.minutes)}</td>
                   <td>{fmt(row[cols?.[0] || "goals"])}</td>
@@ -1244,7 +1251,6 @@ export default function PlayerScoutOverview({
             subject={subject}
             matches={matches}
             chosen={active}
-            onChoose={onChoose}
             onTab={onTab}
           />
         </>
@@ -1362,6 +1368,12 @@ export function PlayerGames({
   competition = "all",
 }) {
   const { t, td, lang, locale } = useI18n();
+  const f = useFootball();
+  const zone = useVisitorTimeZone();
+  const next = upcomingFixtures(usePlayerFixtures(), {
+    week: { start: "", end: "9999-12-31" },
+    now: Date.now(),
+  }).filter(({ fixture }) => competition === "all" || fixture.league?.name === competition).slice(0, 3);
   const index = useMemo(
     () => new Map((matches || []).map((match) => [match.id, match])),
     [matches],
@@ -1507,6 +1519,29 @@ export function PlayerGames({
           </table>
         </div>
       </div>
+      {next.length > 0 && (
+        <section className={s.block}>
+          <div className={s.tableHead}>
+            <h3>{td("club.upcoming.title")}</h3>
+          </div>
+          <table className="ps-table ps-upcoming">
+            <tbody>
+              {next.map(({ fixture, day, kickoff }) => (
+                <tr className="ps-game" key={fixture.id}>
+                  <th scope="row">
+                    <Link prefetch={false} href={gameHref(f, fixture)}>
+                      <time>{shortDate(day, locale)}</time>
+                      {fixture.home_team?.name} – {fixture.away_team?.name}
+                    </Link>
+                  </th>
+                  <td>{fixture.league?.name}</td>
+                  <td>{kickoff == null ? t("calendar.timeTbd") : formatClock(kickoff, locale, zone)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <div className={`${s.block} ps-game-grid`}>
         <Card
           title={td("player.games.gradeByMatch")}
@@ -1628,13 +1663,7 @@ export function PlayerGames({
                   <tr
                     key={row.matchId}
                     data-selected={row === selected}
-                    onClick={(e) => {
-                      onChoose(row.matchId);
-                      e.currentTarget
-                        .closest(".ps-page")
-                        ?.querySelector(".ps-reading")
-                        ?.scrollIntoView({ block: "center" });
-                    }}
+                    className="ps-game"
                   >
                     <td>{shortDate(row.date, locale)}</td>
                     <td>{row.league || "—"}</td>
@@ -1646,9 +1675,12 @@ export function PlayerGames({
                             : td("player.games.awayPrefix")}
                         </span>
                       )}
-                      <button type="button" aria-pressed={row === selected}>
+                      <Link
+                        prefetch={false}
+                        href={gameHref(f, row)}
+                      >
                         {other.name}
-                      </button>
+                      </Link>
                     </td>
                     <td>
                       {other.score
