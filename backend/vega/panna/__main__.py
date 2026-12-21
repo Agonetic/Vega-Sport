@@ -176,7 +176,7 @@ def _validate_native_assets(conn, scratch):
     import re
     from tempfile import TemporaryDirectory
     from . import sync
-    from .native_validation import validate_native
+    from .native_validation import capture_native_validation, validate_native
 
     report = {"event": "native_identity_validation", "read_only": True, "ok": False,
               "identity_source": "native", "inputs": {}}
@@ -205,7 +205,10 @@ def _validate_native_assets(conn, scratch):
                 conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
                 conn.execute("SET LOCAL lock_timeout='2s'")
                 conn.execute("SET LOCAL TIME ZONE 'UTC'")
-                result = validate_native(conn, **paths)
+                snapshot = capture_native_validation(conn)
+            # The verified files can take longer to scan than the server's
+            # idle-in-transaction limit. Scoring must have no live DB handle.
+            result = validate_native(snapshot, **paths)
         report.update(result)
         report["ok"] = result.get("ok") is True and result.get("status") == "ok"
     except Exception as exc:

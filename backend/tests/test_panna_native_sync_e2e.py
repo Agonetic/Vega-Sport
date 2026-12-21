@@ -223,14 +223,20 @@ class NativeSync(unittest.TestCase):
     def test_operator_masks_known_links_without_writes_or_heartbeat(self):
         # A second identity check cannot update checkpoints or clear the scheduled alarm.
         before = self.checkpoints()
-        def verify(conn, *, fixtures_path, lineups_path, bio_path):
+        snapshot = object()
+        def capture(conn):
             self.assertEqual(conn.execute("SHOW transaction_read_only").fetchone()[0], "on")
             self.assertEqual(conn.execute("SHOW transaction_isolation").fetchone()[0], "repeatable read")
+            return snapshot
+
+        def verify(evidence, *, fixtures_path, lineups_path, bio_path):
+            self.assertIs(evidence, snapshot)
             self.assertTrue(all(path.is_file() for path in (fixtures_path, lineups_path, bio_path)))
             return {"status": "ok", "ok": True, "teams": {"correct": 5}, "players": {"correct": 20}}
 
         args = ["--mode", "native-identity-validate"]
-        with patch("vega.panna.native_validation.validate_native", side_effect=verify) as run:
+        with patch("vega.panna.native_validation.capture_native_validation", side_effect=capture), \
+                patch("vega.panna.native_validation.validate_native", side_effect=verify) as run:
             self.assertEqual(self.invoke(args, collect=True), 0)
             run.assert_called_once()
         self.assertEqual(self.summary["event"], "native_identity_validation")
