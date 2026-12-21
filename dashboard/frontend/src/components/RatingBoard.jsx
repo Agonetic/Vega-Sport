@@ -1,5 +1,5 @@
 "use client";
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
@@ -18,35 +18,99 @@ export function Delta({ value, digits = 1 }) {
   );
 }
 
-export const PAGE = 12;
-// Changing a filter must reset both the page and the detail in the same render.
-export function useBoard(rows, scope, preferred = null) {
+const MIN_ROWS = 12;
+const ROW_HEIGHT = 42;
+
+// Size the page from the space around the body, never from the height of
+// the rendered rows. This also lets a resized window shrink the page again.
+export function usePageSize(hasRows) {
+  const head = useRef(null);
+  const [size, setSize] = useState(MIN_ROWS);
+  useLayoutEffect(() => {
+    const header = head.current;
+    if (!header || !hasRows) return;
+    const main = header.closest("main");
+    const footer = main.closest(".app-shell").querySelector(".site-footer");
+    const pager = header.closest(".rb-panel").querySelector(".rb-pager");
+    const measure = () => {
+      if (window.innerWidth <= 930) {
+        setSize(MIN_ROWS);
+        return;
+      }
+      const top = header.getBoundingClientRect().bottom + window.scrollY;
+      const available =
+        window.innerHeight -
+        top -
+        (footer?.offsetHeight || 0) -
+        (pager?.offsetHeight || 0) -
+        parseFloat(getComputedStyle(main).marginBottom);
+      setSize(Math.max(MIN_ROWS, Math.floor(available / ROW_HEIGHT)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const element of [
+      header,
+      footer,
+      pager,
+      main.querySelector(".power-tabs"),
+    ]) {
+      if (element) observer.observe(element);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [hasRows]);
+  return { head, size };
+}
+
+// Clubs keep their default profile. Player detail is opt-in. The optional
+// remote window maps the same pager onto server rows using absolute indexes.
+export function useBoard(rows, scope, { size, preferred, players, remote }) {
   const [choice, choose] = useState(null);
   const detail = useRef(null),
     active = useRef(null);
-  const initial = Math.max(rows.indexOf(preferred), 0);
-  const index = choice?.scope === scope ? choice.index : initial;
+  const current = choice?.scope === scope ? choice : null;
+  const total = remote?.total ?? rows.length;
+  const index =
+    remote?.index ?? current?.index ?? Math.max(rows.indexOf(preferred), 0);
   const page = Math.min(
-    Math.floor(index / PAGE),
-    Math.max(0, Math.ceil(rows.length / PAGE) - 1),
+    Math.floor(index / size),
+    Math.max(0, Math.ceil(total / size) - 1),
   );
-  const selected = rows[index] || rows[page * PAGE];
+  const offset = remote?.offset ?? 0;
+  const start = page * size - offset;
+  const visible = rows.slice(start, start + size);
+  const selected = players
+    ? visible.find((row) => row.playerId === current?.playerId)
+    : rows[index] || visible[0];
   const focus = (ref) => {
     ref.current?.focus({ preventScroll: true });
-    ref.current?.scrollIntoView({ block: "center", behavior: "instant" });
+    ref.current?.scrollIntoView({
+      block: ref === detail ? "start" : "center",
+      behavior: "instant",
+    });
   };
-  const select = (item, move = true) => {
-    const next = rows.indexOf(item);
-    if (next < 0) return;
-    choose({ scope, index: next });
-    if (move && window.matchMedia("(max-width: 930px)").matches)
+  const select = (item) => {
+    const next = offset + rows.indexOf(item);
+    remote?.seek(next);
+    choose({ scope, index: next, playerId: item.playerId });
+    if (!players && window.matchMedia("(max-width: 930px)").matches)
       requestAnimationFrame(() => focus(detail));
+  };
+  const close = () => {
+    const button = active.current;
+    choose({ scope, index });
+    requestAnimationFrame(() => button?.focus({ preventScroll: true }));
   };
   return {
     selected,
+    size,
     detail,
-    visible: rows.slice(page * PAGE, (page + 1) * PAGE),
-    select,
+    visible,
+    close,
+    reset: () => choose(null),
     rowProps: (item) => ({
       "data-selected": selected === item,
       onClick: (e) => {
@@ -57,6 +121,9 @@ export function useBoard(rows, scope, preferred = null) {
       type: "button",
       className: "rb-pick",
       "aria-pressed": selected === item,
+      "aria-expanded": players ? selected === item : undefined,
+      "aria-controls":
+        players && selected === item ? "player-ranking-detail" : undefined,
       ref: selected === item ? active : null,
       onClick: () => select(item),
     }),
@@ -71,26 +138,23 @@ export function useBoard(rows, scope, preferred = null) {
       </button>
     ),
     page,
-    total: rows.length,
-    turn: (next) => select(rows[next * PAGE], false),
+    total,
+    turn: (next) => {
+      remote?.seek(next * size);
+      choose({ scope, index: next * size });
+    },
   };
 }
 
-export function PageButtons({
-  page,
-  total,
-  turn,
-  size = PAGE,
-  offset = 0,
-  count = total,
-}) {
+export function PageButtons({ page, total, turn, size }) {
   const { t } = useI18n();
+  const pages = Math.ceil(total / size);
   if (!total) return null;
   return (
     <nav className="rb-pager" aria-label={t("ranking.pagesAria")}>
       <span aria-live="polite">
-        {fmt(offset + page * size + 1, 0)}–
-        {fmt(offset + Math.min((page + 1) * size, total), 0)} / {fmt(count, 0)}
+        {fmt(page * size + 1, 0)}–{fmt(Math.min((page + 1) * size, total), 0)} /{" "}
+        {fmt(total, 0)}
       </span>
       <button
         type="button"
@@ -100,9 +164,47 @@ export function PageButtons({
       >
         ‹
       </button>
+      {pages > 1 && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.currentTarget.elements.namedItem("page").blur();
+          }}
+        >
+          <input
+            key={page}
+            name="page"
+            inputMode="numeric"
+            enterKeyHint="go"
+            aria-label={t("ui.pageOf", { page: page + 1, total: pages })}
+            defaultValue={page + 1}
+            maxLength={String(pages).length}
+            onFocus={(event) => event.target.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.currentTarget.value = String(page + 1);
+                event.currentTarget.blur();
+              }
+            }}
+            onBlur={(event) => {
+              const next = Number(event.currentTarget.value);
+              event.currentTarget.value = String(page + 1);
+              if (
+                Number.isInteger(next) &&
+                next > 0 &&
+                next <= pages &&
+                next !== page + 1 &&
+                !event.relatedTarget?.closest(".rb-pager button")
+              )
+                turn(next - 1);
+            }}
+          />{" "}
+          / {fmt(pages, 0)}
+        </form>
+      )}
       <button
         type="button"
-        disabled={(page + 1) * size >= total}
+        disabled={page + 1 >= pages}
         aria-label={t("ui.next")}
         onClick={() => turn(page + 1)}
       >
@@ -111,6 +213,52 @@ export function PageButtons({
     </nav>
   );
 }
+
+// In narrow layouts the native dialog traps focus and covers the table
+// without displacing its rows or losing the user's scroll position.
+export function PlayerDetail({ label, close, children }) {
+  const [narrow, setNarrow] = useState(false);
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const view = window.matchMedia("(max-width: 930px)");
+    const update = () => setNarrow(view.matches);
+    update();
+    view.addEventListener("change", update);
+    return () => view.removeEventListener("change", update);
+  }, []);
+  useLayoutEffect(() => {
+    if (!narrow) return;
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, [narrow]);
+  useLayoutEffect(() => {
+    if (narrow) return;
+    const escape = (event) => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog:modal")
+      )
+        close();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [narrow, close]);
+  const Tag = narrow ? "dialog" : "aside";
+  return (
+    <Tag
+      id="player-ranking-detail"
+      aria-label={label}
+      ref={dialog}
+      className="rb-detail"
+      onCancel={close}
+    >
+      {children}
+    </Tag>
+  );
+}
+
 export function Panel({ title, tools, children, accent = false, detail }) {
   return (
     <section
@@ -194,6 +342,7 @@ export function Nearby({
   context,
   scoreLabel,
   subject,
+  limit = 5,
   render,
   select,
 }) {
@@ -203,7 +352,7 @@ export function Nearby({
   const near = rows
     .filter((r) => r !== selected && Number.isFinite(r[metric]))
     .sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b)))
-    .slice(0, 5);
+    .slice(0, limit);
   if (!near.length) return null;
   return (
     <Panel accent title={title} tools={context && <span>{context}</span>}>

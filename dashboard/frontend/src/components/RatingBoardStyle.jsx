@@ -36,7 +36,11 @@ const styles = `
 .rb .rb-table .player-avatar{flex:none;width:28px;height:28px;object-fit:cover}
 .rb .rb-pager{justify-content:flex-end;color:var(--muted);padding:10px 0;font-size:12px}
 .rb .rb-pager span{margin-right:auto}
-.rb .rb-pager button,.rb button.rb-return{border:1px solid var(--line);background:var(--tint);color:var(--ink-strong);font-size:19px;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;cursor:pointer;line-height:1}
+.rb .rb-pager button,.rb button.rb-return,.rb button.rb-close{border:1px solid var(--line);background:var(--tint);color:var(--ink-strong);font-size:19px;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;cursor:pointer;line-height:1}
+.rb .rb-pager form{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.rb .rb-pager form input{width:5.5ch;min-height:0;height:28px;border:1px solid var(--line);border-radius:8px;color:var(--ink-strong);background:var(--tint);padding:0 2px;text-align:center;font:inherit}
+.rb .rb-close svg{width:16px;height:16px}
+.rb .rb-close:hover,.rb .rb-pager button:enabled:hover{background:var(--line)}
 .rb .rb-pager button:disabled{opacity:.42;cursor:default}
 .rb .rb-hero,.rb .rb-banner{isolation:isolate;position:relative;overflow:hidden;border-radius:13px;background:linear-gradient(110deg,light-dark(#dce9f7,#233955),var(--surface) 85%);box-shadow:inset 0 0 0 1px var(--veil-line)}
 .rb .rb-banner{padding:0 16px;justify-content:space-between;min-height:92px}
@@ -68,19 +72,198 @@ const styles = `
 .power-ranking-page .rb .rb-pick{color:var(--ink-strong)}
 .power-ranking-page .rb .rb-portrait{position:relative;display:flex;flex:none;margin-right:2px}
 .power-ranking-page .rb .rb-portrait .crest{position:absolute;right:-3px;bottom:-1px;width:12px;height:12px;background:var(--surface);border-radius:50%}
-@media(min-width:761px){
- :root main.power-ranking-page{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;column-gap:18px}
- :root main.power-ranking-page>:not(.power-tabs,.page-heading){grid-column:1/-1;min-width:0}
- :root main.power-ranking-page>.page-heading{justify-content:flex-start;align-items:center}
- :root main.power-ranking-page>.page-heading>.heading-actions{margin-left:0}
- :root main.power-ranking-page>.power-tabs{margin:4px 0 18px;align-self:center}
+
+/* Power Ranking: the toolbar belongs to the table, independent from the selected profile. */
+:root main.power-ranking-page{--pill-segment-h:26px;--pill-pad:12px;--pill-text:12px;--rb-control:32px}
+:root main.power-ranking-page:has(>.power-tabs){padding-top:14px;margin-bottom:8px}
+:root main.power-ranking-page>.power-tabs{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 10px}
+:root main.power-ranking-page>.power-tabs>.power-bar{flex:none;width:fit-content}
+@media(min-width:931px){
+ /* Keep the footer at the viewport edge. Share only the remaining space between
+    full results and the matching comparison table, never inflate a short search. */
+ .page-presentation:has(>main.power-ranking-page>.rb),
+ main.power-ranking-page:has(>.rb),
+ .power-ranking-page>.rb{display:flex;flex-direction:column;flex:1 0 auto}
+ .power-ranking-page .rb .rb-columns{flex:1 0 auto;align-items:stretch}
+ .power-ranking-page .rb .rb-columns>.rb-panel,
+ .power-ranking-page .rb .rb-detail,
+ .power-ranking-page .rb .rb-detail>.rb-panel:nth-child(2){display:flex;flex-direction:column}
+ .power-ranking-page .rb .power-ranking-table[data-full=true],
+ .power-ranking-page .rb:has(.power-ranking-table[data-full=true]) .rb-detail>.rb-panel:nth-child(2):has(tbody tr:nth-child(3)),
+ .power-ranking-page .rb .rb-detail>.rb-panel:nth-child(2)>.rb-small{flex:1 0 auto}
+ .power-ranking-page .rb .rb-nav{min-height:42px}
 }
-:root .power-ranking-page .rb .power-ranking-table thead th:last-child{padding-right:10px}
-:root .power-ranking-page .rb .power-ranking-table tbody td:last-child{padding-right:10px}
-.power-ranking-page .rb>.rb-columns,.power-ranking-page .rb>.rb-phone{margin-top:12px}
-.power-ranking-page .rb-tools>.settings-picker,.power-ranking-page .rb-tools>.home-settings{max-width:49%;min-width:0}
-.power-ranking-page .rb-tools>.rb-filter{flex:1;max-width:240px}
-.power-ranking-page .rb .rb-phone .rb-banner>strong{font-size:20px;letter-spacing:-.03em}
+:root .power-ranking-page :is(.power-bar,.rb-tools) .home-settings-segment{font-size:12px;gap:6px;padding:0 10px;min-height:0}
+:root .power-ranking-page .rb .home-settings{padding:0;height:var(--rb-control)}
+:root .power-ranking-page .rb .home-settings-segment{height:var(--rb-control)}
+.power-ranking-page .rb .rb-columns{column-gap:22px}
+.power-ranking-page .rb .rb-heading{min-height:48px;gap:8px;padding:7px 0}
+.power-ranking-page .rb .rb-heading h2{font-size:14px;gap:8px}
+.power-ranking-page .rb .rb-tools{justify-content:flex-start;gap:7px;flex-wrap:nowrap;flex:1}
+.power-ranking-page .rb .rb-columns>.rb-panel>.rb-heading>h2{display:none}
+.power-ranking-page .rb .rb-tools>.settings-picker{min-width:0;max-width:52%}
+.power-ranking-page .rb .rb-tools .home-settings{max-width:100%}
+.power-ranking-page .rb .rb-tools .rb-filter{height:var(--rb-control);flex:1 1 160px;max-width:192px;gap:6px;padding-inline:11px}
+.power-ranking-page .rb .rb-tools .rb-filter input{font-size:12px;width:100%}
+.power-ranking-page .rb .rb-tools .rb-filter .icon{width:14px;height:14px}
+.power-ranking-page .rb .rb-count{font-size:11.5px}
+.power-ranking-page .rb[data-expanded=false] .rb-columns{grid-template-columns:minmax(0,1fr)}
+.power-ranking-page .rb .rb-gap{color:var(--muted)}
+.power-ranking-page .rb .rb-total .rb-up{color:inherit}
+.power-ranking-page .rb .rb-heading strong{font-weight:550;color:var(--ink-strong)}
+.power-ranking-page .rb .rb-heading .rb-inline{color:var(--muted)}
+.power-ranking-page .rb .rb-detail .rb-heading{min-height:40px}
+.power-ranking-page .rb .rb-detail>.rb-panel:first-child .rb-heading{min-height:48px}
+.power-ranking-page .rb .rb-detail>*+*{margin-top:8px}
+.power-ranking-page .rb .rb-nav{padding:6px 0 10px;color:var(--muted)}
+.power-ranking-page .rb .rb-banner{min-height:78px;border-radius:10px;padding:0 13px}
+.power-ranking-page .rb .rb-banner .rb-profile{gap:10px}
+.power-ranking-page .rb .rb-banner .rb-photo{width:69px;height:80px}
+.power-ranking-page .rb .rb-banner .rb-bio strong{font-size:clamp(17px,1.3vw,20px)}
+.power-ranking-page .rb .rb-bio small{font-size:11.5px;margin-top:4px}
+.power-ranking-page .rb .rb-banner .rb-watermark{width:42%;right:9%;opacity:.065}
+.power-ranking-page .rb-rating{display:grid;text-align:right;flex:none}
+.power-ranking-page .rb-rating strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;font-weight:600}
+.power-ranking-page .rb-rating small{font-size:11px;color:var(--muted)}
+.power-ranking-page .rb .rb-provisional{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+:root .power-ranking-page .rb .power-ranking-table :is(th,td):last-child{padding-right:10px}
+.power-ranking-page .rb-elo-value{display:grid;grid-template-columns:clamp(32px,calc(5vw - 33px),58px) 5ch;align-items:center;gap:5px;justify-content:end}
+.power-ranking-page .rb-elo-track{justify-self:end;width:100%;height:4px;background:var(--line);border-radius:3px}
+.power-ranking-page .rb-elo-track i{display:block;height:100%;border-radius:inherit;background:var(--blue)}
+.power-ranking-page .rb-context .rb-elo-track i{background:var(--mint)}
+.power-ranking-page .rb-elo-track i[data-negative=true]{background:var(--rose);margin-left:auto}
+.power-ranking-page .rb-elo-value>span:last-child{grid-column:2;justify-self:end}
+:root .power-ranking-page .rb .power-ranking-table th:has(.hint){padding-right:10px}
+.power-ranking-page .rb .rb-identity{min-width:0}
+.power-ranking-page .rb .rb-identity small{display:none}
+@media(max-width:1420px){
+ .power-ranking-page .rb .rb-identity small{display:block;color:var(--muted);font-size:10px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+.power-ranking-page .rb .rb-score-value{display:flex;align-items:center;justify-content:flex-end;gap:9px;font-weight:600;letter-spacing:-.01em}
+.power-ranking-page .rb .rb-score-track{width:clamp(44px,4.5vw,90px);height:4px;border-radius:2px;background:var(--line)}
+.power-ranking-page .rb .rb-score-track i{display:block;height:100%;border-radius:inherit;background:var(--blue)}
+.power-ranking-page .rb .power-ranking-table :is(.rb-own,.rb-context) .rb-up{color:var(--ink-strong)}
+.power-ranking-page .rb .rb-analysis{font-size:12px}
+.power-ranking-page .rb .rb-analysis h3{flex-wrap:wrap;margin:0;min-height:36px;font-size:12px;font-weight:550;display:flex;align-items:center;justify-content:space-between;column-gap:6px}
+.power-ranking-page .rb .rb-analysis small{font-size:11px;font-weight:400;color:var(--muted)}
+.power-ranking-page .rb .rb-analysis h3 small{white-space:nowrap;flex:none}
+.power-ranking-page .rb .rb-analysis h3 small>span{margin-left:6px;font-weight:600;font-size:12px}
+.rb-analysis section+section{margin-top:8px;border-top:1px solid var(--line)}
+.rb-axis{display:grid;grid-template-columns:minmax(106px,26%) minmax(0,1fr) 60px;gap:8px;align-items:center;min-height:23px}
+.rb-axis>span:last-child{text-align:right;font-size:11px;color:var(--muted)}
+.rb-axis>span:last-child>span{font-size:12px;font-weight:500}
+.rb .rb-axis .rb-up{color:var(--blue)}
+.rb-axis .rb-scale{position:relative;background:var(--tint);height:6px;border-radius:2px}
+.rb-axis .rb-scale:after{content:"";position:absolute;inset:-3px auto -3px 50%;width:1px;background:var(--muted)}
+.rb-axis .rb-scale i{position:absolute;height:100%;border-radius:0 2px 2px 0;background:var(--blue)}
+.rb-axis .rb-scale i[data-negative=true]{border-radius:2px 0 0 2px;background:var(--rose)}
+.rb-keeper dl{margin:0}
+.rb-keeper dl>div{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);height:36px}
+.rb-keeper dd{margin:0;font-weight:550}
+.rb-trend{position:relative;height:77px;color:var(--blue)}
+.rb-trend svg{display:block;width:100%;height:54px;stroke:currentColor;stroke-width:1.6}
+.rb-trend>div{position:absolute;inset-block:0;display:grid;align-items:end;justify-items:center;transform:translateX(-50%);white-space:nowrap}
+.rb-trend span{position:absolute;font-size:11px;color:var(--ink-strong);font-weight:500;line-height:1;transform:translateY(-18px)}
+.rb-trend span:after{content:"";position:absolute;height:6px;width:6px;top:15px;left:calc(50% - 3px);background:var(--blue);border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+@media(min-width:931px){
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table{
+    width:100%;table-layout:fixed;
+    --club-width:16%;--elo-width:11.5%;--score-width:11%;
+ }
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-left{width:var(--club-width)}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-role{width:13%}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-position{width:10%}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-minutes{width:7%}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th:is(.rb-own,.rb-context){width:var(--elo-width)}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-score-head{width:var(--score-width)}
+ .power-ranking-page .rb .power-ranking-table .rb-role{white-space:normal;overflow-wrap:anywhere}
+ .power-ranking-page .rb .power-ranking-table .rb-name{max-width:none}
+ .power-ranking-page .rb .power-ranking-table .rb-number{width:auto;min-width:2em}
+ .power-ranking-page .rb .power-ranking-table .rb-pick{gap:6px}
+}
+@media(min-width:931px) and (max-width:1420px){
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table{--club-width:19%;--elo-width:13.5%;--score-width:12%}
+ .power-ranking-page .rb .power-ranking-table .rb-role{display:none}
+}
+@media(max-width:1250px) and (min-width:931px){
+ .power-ranking-page .rb .rb-columns{column-gap:16px;grid-template-columns:minmax(0,1fr) minmax(328px,34%)}
+ .power-ranking-page .rb .rb-score-track,.power-ranking-page .rb-elo-track{display:none}
+ .power-ranking-page .rb-elo-value{display:block}
+ .power-ranking-page .rb .power-ranking-table th{white-space:normal;overflow-wrap:anywhere}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table{--club-width:21%;--elo-width:12%;--score-width:14%}
+}
+@media(min-width:931px){
+ :root .power-ranking-page .rb[data-kind=players][data-expanded=false] .power-ranking-table{
+    --club-width:14%;--elo-width:10%;--score-width:8.5%;
+ }
+ :root .power-ranking-page .rb[data-expanded=false] .power-ranking-table th.rb-role{width:10%}
+ :root .power-ranking-page .rb[data-expanded=false] .power-ranking-table th.rb-position{width:8%}
+ :root .power-ranking-page .rb[data-expanded=false] .power-ranking-table th.rb-minutes{width:5.5%}
+ :root .power-ranking-page .rb[data-expanded=false] .power-ranking-table th.rb-total{width:6%}
+ :root .power-ranking-page .rb[data-expanded=false] .power-ranking-table th.rb-gap{width:8.5%}
+ .power-ranking-page .rb[data-expanded=false] .power-ranking-table :is(.rb-role,.rb-position){display:table-cell}
+ .power-ranking-page .rb[data-expanded=false] .power-ranking-table .rb-identity small{display:none}
+ .power-ranking-page .rb[data-expanded=false] .power-ranking-table .rb-score{padding-right:10px}
+ .power-ranking-page .rb .power-ranking-table .rb-role{text-align:left}
+ .power-ranking-page .rb[data-expanded=false] .power-ranking-table .rb-identity .rb-name{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+ .power-ranking-page .rb[data-expanded=false] .rb-elo-value{display:grid;grid-template-columns:minmax(18px,78px) 5ch}
+ .power-ranking-page .rb[data-expanded=false] .rb-elo-track{display:block}
+}
+@media (min-width:1450px){
+ .power-ranking-page .rb .rb-table{font-size:13px}
+ .power-ranking-page .rb .rb-table th{font-size:11.5px}
+}
+@media(min-width:931px) and (max-height:860px){
+ .power-ranking-page .rb[data-kind=players] .rb-detail .rb-small tbody tr:nth-child(n+4){display:none}
+}
+@media(min-width:931px){
+ .power-ranking-page .rb .power-ranking-table .rb-portrait .crest{display:none}
+}
+@media(max-width:930px){
+ :root main.power-ranking-page{--rb-control:36px;--pill-segment-h:30px}
+ .power-ranking-page .rb .rb-tools{flex-basis:100%;order:-1}
+ :root:lang(de) .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-position{width:max(18%,70px)}
+ :root:lang(nl) .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-position{width:max(18%,62px)}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table td{height:40px}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-score-head{width:23%}
+ :root .power-ranking-page .rb[data-kind=players] .power-ranking-table th.rb-position{width:18%}
+ .power-ranking-page .rb[data-kind=players] .rb-pager{padding:7px 0}
+ .power-ranking-page .rb[data-kind=players] .rb-columns>.rb-panel>.rb-heading{min-height:44px}
+ .power-ranking-page .rb .rb-pager form input{font-size:16px;height:34px;width:50px}
+ .power-ranking-page .rb button.rb-close{height:36px;width:36px}
+ body:has(dialog#player-ranking-detail[open]){overflow:hidden}
+ .power-ranking-page dialog.rb-detail{position:fixed;inset:0 0 0 auto;margin:0;padding:0 14px max(10px,env(safe-area-inset-bottom));border:0;width:min(100%,460px);max-width:100%;height:100dvh;max-height:none;overflow-y:auto;overscroll-behavior:contain;color:inherit;background:var(--bg)}
+ .power-ranking-page dialog.rb-detail::backdrop{background:rgba(0,0,0,.4)}
+ .power-ranking-page dialog.rb-detail>.rb-panel:first-child{border-top:none}
+ .power-ranking-page dialog.rb-detail>.rb-panel:first-child>.rb-heading{position:sticky;top:0;z-index:2;background:var(--bg);flex-wrap:nowrap}
+ .power-ranking-page dialog.rb-detail .rb-heading>.rb-inline{text-align:right}
+ .power-ranking-page dialog.rb-detail .rb-close{flex:none}
+ .power-ranking-page dialog.rb-detail .rb-banner .rb-photo{width:58px;height:72px}
+ .power-ranking-page dialog.rb-detail .rb-banner .rb-bio strong{font-size:16px}
+ .power-ranking-page dialog.rb-detail .rb-rating strong{font-size:20px}
+ .power-ranking-page .rb .rb-columns>.rb-panel>.rb-heading{padding:7px 0 4px;gap:2px 8px}
+ .power-ranking-page .rb .rb-columns>.rb-panel{border-top:0}
+ .power-ranking-page .rb .rb-detail>.rb-panel:first-child{scroll-margin-top:60px}
+ .power-ranking-page .rb .rb-columns>.rb-panel>.rb-phone{margin:2px 0 8px}
+ .power-ranking-page .rb .rb-phone .rb-banner{min-height:54px;padding-inline:9px}
+ .power-ranking-page .rb .rb-phone .rb-photo{width:45px;height:54px}
+ .power-ranking-page .rb .rb-phone .rb-big{width:33px;height:33px}
+ .power-ranking-page .rb .rb-phone .rb-bio strong{font-size:15px}
+ .power-ranking-page .rb .rb-phone .rb-bio small{font-size:11px;margin-top:1px}
+ .power-ranking-page .rb .rb-phone .rb-rating strong{font-size:18px}
+ .power-ranking-page .rb .rb-phone .rb-rating small{font-size:10px}
+ .power-ranking-page .rb .rb-facts{margin:9px 0}
+ .power-ranking-page .rb .rb-facts dd{font-size:17px}
+ .power-ranking-page .rb .rb-facts .rb-inline{gap:2px;flex-wrap:wrap}
+ .power-ranking-page .rb .rb-context-club{display:grid;place-items:center;min-width:28px;min-height:28px;margin-block:-4px}
+ .power-ranking-page .rb .rb-context-club .crest{width:17px;height:17px}
+ .power-ranking-page .rb .rb-detail .rb-facts dt{font-size:11px}
+ .power-ranking-page .rb .rb-tools .rb-filter{max-width:250px}
+ .power-ranking-page .rb .rb-tools .rb-filter input{font-size:16px}
+ .power-ranking-page .rb .rb-score-track{display:none}
+ :root main.power-ranking-page>.power-tabs{margin-bottom:2px}
+}
 .rb .rb-balance{display:grid;gap:12px;margin:15px 0 20px}
 .rb .rb-balance>div{display:grid;grid-template-columns:34px minmax(0,1fr) 125px minmax(0,1fr) 34px;gap:6px;align-items:center;text-align:center}
 .rb .rb-balance span{color:var(--muted);font-size:11.5px}
@@ -94,32 +277,39 @@ const styles = `
 @media(max-width:1140px) and (min-width:931px){.rb .power-ranking-table .rb-position{display:none}}
 @media(max-width:930px){
  .power-ranking-page .rb .power-ranking-table{table-layout:fixed;width:100%}
- :root .power-ranking-page .rb .power-ranking-table tr>:last-child{width:26%}
+ :root .power-ranking-page .rb .power-ranking-table tr>.rb-score-head{width:26%}
  :root .power-ranking-page .rb .power-ranking-table tr>.rb-position{width:24%}
- :root .power-ranking-page .rb .power-ranking-table tr:has(.rb-country)>:nth-child(5){width:18%}
+ :root .power-ranking-page .rb .power-ranking-table tr>.rb-club-elo{width:18%}
  :root .power-ranking-page .rb .power-ranking-table tr>.rb-minutes{width:18%}
  .rb .power-ranking-table .rb-pick{min-width:0}
  .rb .power-ranking-table .rb-pick .rb-name{max-width:none}
  .rb .power-ranking-table .rb-pick .rb-number{width:auto;min-width:1.55em}
  .rb .power-ranking-table th{white-space:normal}
- .power-ranking-page .rb .rb-heading .rb-ranges button{font-size:12px;min-height:32px;height:32px;padding:0 10px}
  .power-ranking-page .rb .rb-tools input{width:100%}
  .power-ranking-page .rb .rb-tools input::placeholder{font-size:12px}
  .power-ranking-page .rb .rb-tools input:placeholder-shown::-webkit-search-cancel-button{display:none}
 }
 @media(max-width:640px){
- :root .power-ranking-page>.page-heading{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;margin-bottom:12px}
- :root .power-ranking-page>.page-heading>.heading-actions{display:contents}
- :root .power-ranking-page>.page-heading .power-bar{justify-self:end;width:auto}
+ :root main.power-ranking-page>.power-tabs{gap:6px;flex-wrap:wrap}
+ :root main.power-ranking-page>.power-tabs .segmented-control{width:auto;flex:1 0 auto}
+ :root main.power-ranking-page>.power-tabs .segmented-control button{padding-inline:4px;font-size:12px}
+ :root main.power-ranking-page>.power-tabs .power-bar button.home-settings-segment{padding-inline:7px;gap:4px}
  .power-ranking-page .rb .rb-heading{min-height:46px}
  .power-ranking-page .rb .rb-heading h2{font-size:13px;gap:6px}
  .power-ranking-page .rb .rb-tools{flex-wrap:nowrap}
  .power-ranking-page .rb .rb-tools .rb-filter{padding-inline:10px;gap:6px}
- .power-ranking-page .rb .rb-tools .settings-picker button{max-width:100%;font-size:12px}
+ .power-ranking-page .rb .rb-tools .settings-picker .home-settings-segment{max-width:100%;font-size:12px}
+ .power-ranking-page .rb .rb-analysis h3{font-size:11.5px}
+ .power-ranking-page .rb .rb-axis{font-size:11.5px;grid-template-columns:94px minmax(0,1fr) 58px;gap:5px}
+ .power-ranking-page .rb .rb-history h3 small{font-size:10px}
+ .power-ranking-page .rb .rb-tools .rb-filter{max-width:none}
 }
 @media(max-width:370px){
- .power-ranking-page .rb .rb-heading .rb-inline>span{display:none}
- .power-ranking-page .rb .rb-tools .rb-filter{padding-inline:7px;gap:4px}
+ .power-ranking-page .rb .rb-pager{gap:4px;font-size:11px}
+ .power-ranking-page .rb .rb-history h3{flex-wrap:wrap}
+ .power-ranking-page .rb .rb-banner .rb-photo{width:49px;height:62px}
+ .power-ranking-page .rb .rb-tools .rb-filter{padding-inline:7px;gap:4px;flex-basis:128px}
+ :root main.power-ranking-page .rb .rb-tools .home-settings-segment{padding-inline:7px;gap:4px}
  .power-ranking-page .rb .rb-tools .rb-filter input::placeholder{font-size:11px}
  .power-ranking-page .rb .rb-balance>div{grid-template-columns:27px 1fr 106px 1fr 27px;gap:4px}
  .power-ranking-page .rb .rb-balance span{font-size:10px}

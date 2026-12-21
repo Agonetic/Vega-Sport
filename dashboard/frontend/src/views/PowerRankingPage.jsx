@@ -12,6 +12,8 @@ import {
   BoardStyle,
   Panel,
   PageButtons,
+  PlayerDetail,
+  usePageSize,
   fmt,
   Delta,
   useBoard,
@@ -23,6 +25,8 @@ import SelectPill from "../components/SelectPill.jsx";
 import SeasonSelect from "../components/SeasonSelect.jsx";
 import SettingsPicker from "../components/SettingsPicker.jsx";
 import RankingSkeleton from "../components/RankingSkeleton.jsx";
+import { PowerPlayerAnalysis } from "../components/PowerPlayerAnalysis.jsx";
+import { usePlayerPower } from "../services/ballon-dor.js";
 import { NationsRankingView } from "../components/PowerRankingUI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
@@ -93,28 +97,48 @@ function useUrlState(key, fallback, allowed, fallbackFromParams) {
   return [value, set];
 }
 
+function resultGap(team) {
+  return Number.isFinite(team.results) && Number.isFinite(team.expectedResults)
+    ? team.results - team.expectedResults
+    : null;
+}
+
 function PowerTable({ season, role, players = false, roleFilter }) {
   const f = useFootballData(),
     { t, td } = useI18n(),
     l = useBoardLabels();
   const [query, search] = useState(""),
     [country, filter] = useState("all"),
-    [batch, setBatch] = useState(0);
-  // Read two published pages at a time. Search the displayed 100, keeping the full ranking accessible.
+    [anchor, seek] = useState(0);
   const clubs = useClubRanking(players ? "" : season);
-  const first = useWholeRanking(players ? season : "", {
+  // Keep the leader available for the score gap on every page. The visible
+  // ranks can straddle two API pages, even after resizing the viewport.
+  const leader = useWholeRanking(players ? season : "", { role });
+  const amount = leader.value?.total || 0;
+  const { head, size: capacity } = usePageSize(
+    players ? !!amount : !!clubs.value?.length,
+  );
+  const size = players ? Math.min(capacity, PLAYERS_PER_PAGE) : capacity;
+  const index = Math.min(anchor, Math.max(0, amount - 1));
+  const start = Math.floor(index / size) * size;
+  const offset = Math.floor(start / PLAYERS_PER_PAGE) * PLAYERS_PER_PAGE;
+  const apiPage = offset / PLAYERS_PER_PAGE + 1;
+  const later = useWholeRanking(players && offset ? season : "", {
     role,
-    page: batch * 2 + 1,
+    page: apiPage,
   });
-  const more = first.value?.total > (batch * 2 + 1) * PLAYERS_PER_PAGE;
+  const first = offset ? later : leader;
+  const more = amount > offset + PLAYERS_PER_PAGE;
   const second = useWholeRanking(players && more ? season : "", {
     role,
-    page: batch * 2 + 2,
+    page: apiPage + 1,
   });
-  const batchSize = PLAYERS_PER_PAGE * 2;
   const source = players
-    ? [...(first.value?.rows || []), ...(second.value?.rows || [])]
+    ? first.value
+      ? [...first.value.rows, ...(second.value?.rows || [])]
+      : []
     : clubs.value || [];
+  const topScore = leader.value?.rows[0]?.score;
   const countries = [
     ...new Set(source.map((r) => r.country).filter(Boolean)),
   ].sort();
@@ -128,12 +152,40 @@ function PowerTable({ season, role, players = false, roleFilter }) {
     !players &&
     f.preferencesReady &&
     powerRankingTarget(rows, f.preferences?.homeCountry);
-  const board = useBoard(
-    rows,
-    [season, role, query, country, batch].join("|"),
-    rows.find((r) => r.teamId === preferred),
-  );
+  const board = useBoard(rows, [query, country].join("|"), {
+    size,
+    players,
+    preferred: rows.find((r) => r.teamId === preferred),
+    remote: players && !needle ? { index, offset, total: amount, seek } : null,
+  });
   const r = board.selected;
+  const Detail = players ? PlayerDetail : "div";
+  // A shared Elo scale lets the two columns be compared directly. Keep it
+  // stable when searching or paging within a batch.
+  const extent = players
+    ? Math.max(
+        1,
+        ...source.flatMap((row) =>
+          [row.own, row.club].filter(Number.isFinite).map(Math.abs),
+        ),
+      )
+    : 1;
+  const contribution = (value) => (
+    <span className="rb-elo-value">
+      {Number.isFinite(value) && (
+        <span className="rb-elo-track" aria-hidden="true">
+          <i
+            data-negative={value < 0}
+            style={{ width: (Math.abs(value) / extent) * 100 + "%" }}
+          />
+        </span>
+      )}
+      <Delta value={value} />
+    </span>
+  );
+  const power = usePlayerPower(season, players ? r?.playerId : null);
+  const ownLabel = l.individual + " · Elo";
+  const contextLabel = t("ranking.context") + " · Elo";
   const entity = players ? t("home.colPlayer") : t("ranking.club");
   const score = players ? t("ranking.colScore") : t("ranking.colClubForce");
   const route = (item) =>
@@ -141,8 +193,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
       ? f.href("/joueurs/", { id: item.playerId })
       : f.href("/clubs/", { id: item.teamId });
   const resource = players ? first : clubs;
-  const amount = first.value?.total || 0;
-  const name = (item) => (
+  const name = (item, showRole = false) => (
     <>
       {players ? (
         <span className="rb-portrait">
@@ -154,111 +205,133 @@ function PowerTable({ season, role, players = false, roleFilter }) {
       ) : (
         <Media name={item.name} url={item.imageUrl} kind="club" />
       )}
-      <span className="rb-name" title={item.name}>
-        {players ? item.name : clubLabel(item.name)}
+      <span className="rb-identity">
+        <span className="rb-name" title={item.name}>
+          {players ? item.name : clubLabel(item.name)}
+        </span>
+        {showRole && <small>{positionLabelFor(item, t)}</small>}
       </span>
     </>
   );
   const record = (team) =>
     [team.wins, team.draws, team.losses].map((n) => n ?? "–").join("–");
-  const range =
-    fmt(1 + batch * batchSize, 0) +
-    "–" +
-    fmt(Math.min(amount, (batch + 1) * batchSize), 0);
+  const range = fmt(offset + 1, 0) + "–" + fmt(offset + source.length, 0);
   const label = players
-    ? t("players.filterAria") + (amount ? " · " + range : "")
+    ? t("players.filterAria") + (source.length ? " · " + range : "")
     : t("clubs.searchAria");
   const subtitle =
     r &&
     (players ? (
       <>
         <Media name={r.team} url={r.teamImageUrl} kind="club" />
-        {positionLabelFor(r, t)}
+        {[clubLabel(r.team), positionLabelFor(r, t)]
+          .filter(Boolean)
+          .join(" · ")}
       </>
     ) : (
       [r.country, fmt(r.matches, 0) + " " + t("ranking.matches").toLowerCase()]
         .filter(Boolean)
         .join(" · ")
     ));
-  const banner = (value) => (
+  const banner = (compact = false) => (
     <Banner
       entry={r}
       player={players}
       href={route(r)}
       title={players ? r.name : clubLabel(r.name)}
       subtitle={subtitle}
-      actions={<strong>{value}</strong>}
+      actions={
+        compact || players ? (
+          <span className="rb-rating">
+            <small>{score}</small>
+            <strong>{fmt(r.score)}</strong>
+          </span>
+        ) : (
+          <strong>#{r.rank}</strong>
+        )
+      }
     />
   );
   return (
-    <div className="rb">
-      <div className="rb-tools">
-        <label className="home-settings-search rb-filter">
-          <Icon name="search" />
-          <input
-            type="search"
-            aria-label={label}
-            placeholder={players ? t("directory.search") : t("ranking.club")}
-            title={label}
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-        {players ? (
-          roleFilter
-        ) : (
-          <SelectPill
-            label={t("clubs.countryAria")}
-            value={country}
-            options={[
-              { value: "all", label: t("clubs.allCountries") },
-              ...countries.map((value) => ({ value, label: value })),
-            ]}
-            onChange={filter}
-          />
-        )}
-      </div>
-      {r && <div className="rb-phone">{banner(fmt(r.score))}</div>}
+    <div
+      className="rb"
+      data-kind={players ? "players" : "clubs"}
+      data-expanded={!!r}
+    >
       <div className="rb-columns">
         <Panel
           title={players ? t("ranking.playersTitle") : t("ranking.clubsTitle")}
           tools={
-            <div className="rb-inline">
-              {players && amount > batchSize && (
-                <SelectPill
-                  className="rb-ranges"
-                  label={t("ranking.pagesAria")}
-                  value={batch}
-                  options={Array.from(
-                    { length: Math.ceil(amount / batchSize) },
-                    (_, i) => ({
-                      value: i,
-                      label:
-                        fmt(1 + i * batchSize, 0) +
-                        " – " +
-                        fmt(Math.min(amount, (i + 1) * batchSize), 0),
-                    }),
-                  )}
-                  onChange={(value) => setBatch(Number(value))}
-                />
-              )}
-              <span>
-                {players && amount > batchSize ? "/ " : ""}
-                {players ? fmt(amount, 0) : fmt(rows.length, 0)}
-              </span>
-            </div>
+            <>
+              <div className="rb-tools">
+                <label className="home-settings-search rb-filter">
+                  <Icon name="search" />
+                  <input
+                    type="search"
+                    aria-label={label}
+                    placeholder={
+                      players ? t("directory.search") : t("ranking.club")
+                    }
+                    title={label}
+                    value={query}
+                    onChange={(e) => {
+                      board.reset();
+                      search(e.target.value);
+                    }}
+                  />
+                </label>
+                {players ? (
+                  roleFilter
+                ) : (
+                  <SelectPill
+                    label={t("clubs.countryAria")}
+                    value={country}
+                    options={[
+                      { value: "all", label: t("clubs.allCountries") },
+                      ...countries.map((value) => ({ value, label: value })),
+                    ]}
+                    onChange={filter}
+                  />
+                )}
+              </div>
+              {players &&
+                needle &&
+                source.length > 0 &&
+                amount > source.length && (
+                  <span className="rb-count">{range}</span>
+                )}
+            </>
           }
         >
-          <table className="rb-table power-ranking-table">
-            <thead>
+          {!players && r && <div className="rb-phone">{banner(true)}</div>}
+          <table
+            className="rb-table power-ranking-table"
+            data-full={board.visible.length === board.size}
+          >
+            <thead ref={head}>
               <tr>
                 <th>{entity}</th>
                 {players ? (
                   <>
                     <th className="rb-left rb-wide">{t("ranking.club")}</th>
-                    <th className="rb-wide">{t("home.colPosition")}</th>
+                    {!role && (
+                      <th className="rb-wide rb-role">
+                        {t("home.colPosition")}
+                      </th>
+                    )}
                     {!role && <th className="rb-position">{l.role}</th>}
-                    <th className={role ? "rb-minutes" : "rb-wide"}>Min.</th>
+                    <th className={role ? "rb-minutes" : "rb-wide rb-minutes"}>
+                      Min.
+                    </th>
+                    <th className="rb-wide rb-own">{ownLabel}</th>
+                    <th className="rb-wide rb-context">
+                      <Term hint={t("ranking.partsHint")}>{contextLabel}</Term>
+                    </th>
+                    {!r && (
+                      <th className="rb-wide rb-total">
+                        {t("players.basisTotal")} · Elo
+                      </th>
+                    )}
                   </>
                 ) : (
                   <>
@@ -269,11 +342,16 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                       {td("club.standings.colPlayed")}
                     </th>
                     <th className="rb-extra">{td("club.style.colWdl")}</th>
-                    <th>Elo</th>
+                    <th className="rb-wide">
+                      <Term hint={t("nations.colResultsMinusExpectedHint")}>
+                        {t("nations.resultsMinusExpectedShort")}
+                      </Term>
+                    </th>
+                    <th className="rb-club-elo">Elo</th>
                     <th className="rb-wide">Δ Elo</th>
                   </>
                 )}
-                <th>
+                <th className="rb-score-head">
                   <Term
                     hint={t(
                       players
@@ -284,6 +362,11 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                     {score}
                   </Term>
                 </th>
+                {players && !r && (
+                  <th className="rb-wide rb-gap">
+                    {t("ballonDor.gapToFirst")}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -298,7 +381,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                       <span className="rb-number">
                         {role ? item.roleRank : item.rank}
                       </span>
-                      {name(item)}
+                      {name(item, players && !role)}
                       {item.provisionalReason && (
                         <span
                           title={provisionalLabelFor(item.provisionalReason, t)}
@@ -330,105 +413,177 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                           item.team || "–"
                         )}
                       </td>
-                      <td className="rb-wide">{positionLabelFor(item, t)}</td>
+                      {!role && (
+                        <td className="rb-wide rb-role">
+                          {positionLabelFor(item, t)}
+                        </td>
+                      )}
                       {!role && (
                         <td className="rb-position">
                           {item.roleRank == null ? "–" : "#" + item.roleRank}
                         </td>
                       )}
-                      <td className={role ? "rb-minutes" : "rb-wide"}>
+                      <td
+                        className={role ? "rb-minutes" : "rb-wide rb-minutes"}
+                      >
                         {fmt(item.minutes, 0)}
                       </td>
+                      <td className="rb-wide rb-own">
+                        {contribution(item.own)}
+                      </td>
+                      <td className="rb-wide rb-context">
+                        {contribution(item.club)}
+                      </td>
+                      {!r && (
+                        <td className="rb-wide rb-total">
+                          <Delta value={item.level} />
+                        </td>
+                      )}
                     </>
                   ) : (
                     <>
                       <td className="rb-country rb-wide">{item.country}</td>
                       <td className="rb-wide">{item.matches}</td>
                       <td className="rb-extra">{record(item)}</td>
-                      <td>{fmt(item.elo, 0)}</td>
+                      <td className="rb-wide">
+                        <Delta value={resultGap(item)} digits={2} />
+                      </td>
+                      <td className="rb-club-elo">{fmt(item.elo, 0)}</td>
                       <td className="rb-wide">
                         <Delta value={item.eloChange} />
                       </td>
                     </>
                   )}
-                  <td className="rb-score">{fmt(item.score)}</td>
+                  <td className="rb-score">
+                    <span className="rb-score-value">
+                      {!players && Number.isFinite(item.score) && (
+                        <span className="rb-score-track" aria-hidden="true">
+                          <i style={{ width: item.score + "%" }} />
+                        </span>
+                      )}
+                      {fmt(item.score)}
+                    </span>
+                  </td>
+                  {players && !r && (
+                    <td className="rb-wide rb-gap">
+                      {Number.isFinite(item.score) && Number.isFinite(topScore)
+                        ? fmt(item.score - topScore)
+                        : "–"}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
-          {(resource.loading || (second.loading && more)) && !rows.length ? (
-            <Skeleton kind="table" lines={8} />
+          {(resource.loading || (second.loading && more)) &&
+          !board.visible.length ? (
+            <Skeleton kind="table" lines={size} />
           ) : null}
           {resource.error || (more && second.error) ? (
             <button onClick={resource.error ? resource.retry : second.retry}>
               {t("errors.retry")}
             </button>
-          ) : !resource.loading && !rows.length && !second.loading ? (
-            <Empty>{t("ranking.noSelectionRanking")}</Empty>
+          ) : !resource.loading && !rows.length && !(more && second.loading) ? (
+            <Empty>
+              {needle || country !== "all"
+                ? t(players ? "players.emptyFiltered" : "clubs.emptyFiltered")
+                : t("ranking.noSelectionRanking")}
+            </Empty>
           ) : null}
-          <PageButtons
-            {...board}
-            offset={players && !needle ? batch * batchSize : 0}
-            count={players && !needle ? amount : rows.length}
-          />
+          <PageButtons {...board} />
         </Panel>
         {r && (
-          <div className="rb-detail">
+          <Detail
+            {...(players
+              ? { label: r.name, close: board.close }
+              : { className: "rb-detail" })}
+          >
             <Panel
               accent
-              title={l.profile}
-              detail={board.detail}
-              tools={board.back}
+              title={
+                players && role && r.rank
+                  ? l.profile +
+                    " · " +
+                    t("ranking.rank") +
+                    " #" +
+                    fmt(r.rank, 0)
+                  : l.profile
+              }
+              detail={players ? undefined : board.detail}
+              tools={
+                <div className="rb-inline">
+                  {players && r.roleRank != null && (
+                    <span>
+                      {l.role} <strong>#{fmt(r.roleRank, 0)}</strong>
+                      {power?.roleCount ? " / " + fmt(power.roleCount, 0) : ""}
+                    </span>
+                  )}
+                  {players ? (
+                    <button
+                      className="rb-close"
+                      type="button"
+                      aria-label={t("ui.close")}
+                      onClick={board.close}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  ) : (
+                    board.back
+                  )}
+                </div>
+              }
             >
-              {banner("#" + r.rank)}
-              <Facts
-                items={
-                  players
-                    ? [
-                        [score, fmt(r.score)],
-                        [l.role, r.roleRank == null ? "–" : "#" + r.roleRank],
-                        [td("club.squadTable.minutes"), fmt(r.minutes, 0)],
-                      ]
-                    : [
-                        [score, fmt(r.score)],
-                        ["Elo", fmt(r.elo, 0)],
-                        ["Δ Elo", <Delta value={r.eloChange} />],
-                      ]
-                }
-              />
+              {banner()}
               {r.provisionalReason && (
-                <small>{provisionalLabelFor(r.provisionalReason, t)}</small>
+                <small className="rb-provisional">
+                  * {provisionalLabelFor(r.provisionalReason, t)}
+                </small>
               )}
               {players ? (
-                <table className="rb-table rb-small">
-                  <tbody>
-                    <tr>
-                      <td>{t("ranking.club")}</td>
-                      <td>
-                        {r.teamId ? (
-                          <Link
-                            prefetch={false}
-                            href={f.href("/clubs/", { id: r.teamId })}
-                          >
-                            {r.team}
-                          </Link>
-                        ) : (
-                          r.team || "–"
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{l.individual} · Elo</td>
-                      <td>{fmt(r.own)}</td>
-                    </tr>
-                    <tr>
-                      <td>{t("ranking.club")} · Elo</td>
-                      <td>{fmt(r.club)}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <>
+                  <div className="rb-phone">
+                    <Facts
+                      items={[
+                        [ownLabel, <Delta value={r.own} />],
+                        [
+                          contextLabel,
+                          <span className="rb-inline">
+                            <Delta value={r.club} />
+                            {r.teamId && (
+                              <Link
+                                className="rb-context-club"
+                                href={f.href("/clubs/", { id: r.teamId })}
+                                prefetch={false}
+                                aria-label={r.team || t("ranking.club")}
+                              >
+                                <Media
+                                  name={r.team}
+                                  url={r.teamImageUrl}
+                                  kind="club"
+                                />
+                              </Link>
+                            )}
+                          </span>,
+                        ],
+                        [td("club.squadTable.minutes"), fmt(r.minutes, 0)],
+                      ]}
+                    />
+                  </div>
+                  <PowerPlayerAnalysis
+                    entry={r}
+                    season={season}
+                    power={power}
+                  />
+                </>
               ) : (
                 <>
+                  <Facts
+                    items={[
+                      [score, fmt(r.score)],
+                      ["Elo", fmt(r.elo, 0)],
+                      ["Δ Elo", <Delta value={r.eloChange} />],
+                    ]}
+                  />
                   <div className="rb-balance">
                     {[
                       [
@@ -485,6 +640,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
             <Nearby
               rows={players ? source.filter((v) => v.role === r.role) : source}
               selected={r}
+              limit={Math.max(5, board.size - (players ? 9 : 8))}
               title={l.near}
               scoreLabel={score}
               context={
@@ -510,7 +666,7 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                 {t("nav.playerRanking")} →
               </Link>
             </nav>
-          </div>
+          </Detail>
         )}
       </div>
     </div>
@@ -619,7 +775,6 @@ export default function PowerRankingPage() {
       path="/power-ranking/"
       title={t("nav.powerRanking")}
       className="power-ranking-page"
-      actions={bar}
       subnav={
         <>
           <BoardStyle />
@@ -630,6 +785,7 @@ export default function PowerRankingPage() {
               items={tabs}
               onChange={setTab}
             />
+            {bar}
           </div>
         </>
       }
