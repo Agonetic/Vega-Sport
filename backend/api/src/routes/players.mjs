@@ -993,6 +993,18 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
  LEFT JOIN api.team_keys lt ON lt.team_id=a.l_team_id LEFT JOIN api.match_keys lmk ON lmk.match_id=a.l_match_id${averages}
 )`;
   };
+  // With nested loops disabled, joining match_keys twice can read every
+  // season's matches and PitchAPI keys twice. Live appearances already join
+  // an existing match. Resolve each distinct ID on the page just once, using
+  // the same current-key / Vega fallback rule as match_keys.
+  const matchKeys = hashPage ? "page_match_keys" : "api.match_keys";
+  const pageMatchKeys = hashPage ? `page_match_keys AS MATERIALIZED (
+ SELECT match_id,api.public_id('match',match_id) AS public_id
+ FROM (
+   SELECT i.match_id FROM identities i WHERE ${onPage("i")}
+   UNION SELECT l.match_id FROM latest l
+ ) matches WHERE match_id IS NOT NULL
+), ` : "";
   const lateAppearsSql = () => `${worked.afterPage}page_editions AS MATERIALIZED (
  SELECT r.*,e.league_id,e.league FROM ${rows.editions} r ${edition("r")}
  WHERE ${scope("r")} AND ${onPage("r")}
@@ -1013,14 +1025,14 @@ team_ids AS (
 ), page_metrics AS (
  SELECT r.player_id,${rollupCounts(PLAYER_COUNT_METRICS)},${rollupRatios(Object.keys(ratioDefinitions))},${rollupFinishing}
  FROM ${rows.metrics} r WHERE ${scope("r")}${paged("r", false)} GROUP BY r.player_id
-), page_records AS (
+), ${pageMatchKeys}page_records AS (
  SELECT p.result_order,${recordSql(`json_build_object('image_url',p.image_url,'teams',${needsText ? "p.teams" : teamsSql},'leagues',${needsText ? "p.leagues" : leaguesSql},'role_code',${needsRole ? "p.role_code" : roleSql},
      'league_ids',coalesce(li.ids,'{}'::text[]),
      'team_ids',coalesce(ti.public_ids,'[]'::jsonb),
      'identity',${identityJson("i", "it", "imk")},'latest',${identityJson("l", "lt", "lmk")})`, averages)} AS record
  FROM page p
- LEFT JOIN identities i ON i.player_id=p.internal_id LEFT JOIN api.team_keys it ON it.team_id=i.team_id LEFT JOIN api.match_keys imk ON imk.match_id=i.match_id
- LEFT JOIN latest l ON l.player_id=p.internal_id LEFT JOIN api.team_keys lt ON lt.team_id=l.team_id LEFT JOIN api.match_keys lmk ON lmk.match_id=l.match_id
+ LEFT JOIN identities i ON i.player_id=p.internal_id LEFT JOIN api.team_keys it ON it.team_id=i.team_id LEFT JOIN ${matchKeys} imk ON imk.match_id=i.match_id
+ LEFT JOIN latest l ON l.player_id=p.internal_id LEFT JOIN api.team_keys lt ON lt.team_id=l.team_id LEFT JOIN ${matchKeys} lmk ON lmk.match_id=l.match_id
  ${needsText ? "" : "LEFT JOIN team_names t ON t.player_id=p.internal_id LEFT JOIN league_names le ON le.player_id=p.internal_id"}
  ${needsRole ? "" : "LEFT JOIN main_role mr ON mr.player_id=p.internal_id"} LEFT JOIN team_ids ti ON ti.player_id=p.internal_id
  LEFT JOIN league_ids li ON li.player_id=p.internal_id LEFT JOIN page_metrics a ON a.player_id=p.internal_id${averages}

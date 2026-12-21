@@ -22,6 +22,7 @@ before(async () => {
   await db.query(`
     INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date)
     SELECT 50000+i,1,2025,'pitchapi','finished',2,3,1,0,'2025-08-01' FROM generate_series(0,999) i;
+    INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('match','pitchapi','m_k00001',50000);
     INSERT INTO core.players(id,name) SELECT 50000+i, 'Player '||i FROM generate_series(0,3999) i;
     INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played,goals)
     SELECT 2025,50000+i,2,50000+((i*20+j)%4000),90,0 FROM generate_series(0,999) i,generate_series(0,19) j;
@@ -139,6 +140,8 @@ for (const [name, search] of [
 // Whole comparisons can put 3,000 IDs on a page. An array membership test
 // against each appearance then repeats a linear walk of the page. A different
 // membership plan must preserve full ordered rows, page boundaries and totals.
+// Both identity and last-played IDs must keep the PitchAPI key or Vega fallback
+// without scanning all matches twice, even on an empty page.
 test("dated comparison pages keep the same results without repeated page array scans", { skip }, async () => {
   const before = await versions();
   const url = "/api/read/players?season=2025/2026&leagues=l_3FJFUl&from=2025-08-01&minTotalMinutes=450"
@@ -152,10 +155,25 @@ test("dated comparison pages keep the same results without repeated page array s
     const params = new URL(url + "&page=" + page, "https://api.test").searchParams;
     const filters = parsePlayerRead(params);
     const editions = await resolveEditions(context.reader.read, filters.scope);
-    const original = sql.replaceAll(" IN (SELECT internal_id FROM page)", "=ANY(ARRAY(SELECT internal_id FROM page))");
+    const original = sql.replace(/page_match_keys AS MATERIALIZED \([\s\S]*?\), page_records AS \(/, "page_records AS (")
+      .replaceAll("JOIN page_match_keys ", "JOIN api.match_keys ")
+      .replaceAll(" IN (SELECT internal_id FROM page)", "=ANY(ARRAY(SELECT internal_id FROM page))");
     const { values } = playerRollupQuery(filters, params, editions, { fromAppearances: true, includePower: true });
     const expected = await context.reader.read(original, values, { plan: ["hashJoins"] });
     await equivalent(results, expected);
+    if (page === 1) {
+      assert.ok(results[0].players.some(row => row.x.identity.id.startsWith("m_k00001:")));
+      assert.ok(results[0].players.some(row => row.x.latest.id.startsWith("m_v0050001:")));
+    }
+    for (const n of nodes.filter(n => n["Relation Name"] === "matches")) {
+      assert.ok(n["Actual Rows"] * n["Actual Loops"] <= 1020, "unbounded match scan");
+    }
+    assert.doesNotMatch(sql, /JOIN api\.match_keys /);
+    const keys = nodes.find(n => n["Subplan Name"] === "CTE page_match_keys");
+    if (size) {
+      assert.equal(keys["Actual Loops"], 1);
+      assert.ok(keys["Actual Rows"] > 0 && keys["Actual Rows"] <= 200);
+    }
     assert.doesNotMatch(sql, /player_id=ANY\(ARRAY\(SELECT internal_id FROM page\)\)/);
     for (const n of nodes.filter(n => n["CTE Name"] === "facts")) {
       assert.equal(n["Actual Loops"], 1);
