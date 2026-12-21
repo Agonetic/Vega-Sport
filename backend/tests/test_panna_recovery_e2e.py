@@ -39,6 +39,9 @@ class NativeLineupRecovery(unittest.TestCase):
         sql = self.db.execute
         team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (self.mid,)).fetchone()[0]
         self.player = sql("INSERT INTO core.players(name) VALUES ('Alice New') RETURNING id").fetchone()[0]
+        sql("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+               SELECT 'player',id,name,lower(name),'source_spelling','pitchapi'
+               FROM core.players WHERE id=%s""", (self.player,))
         sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_BBBBBB',%s)",
             (self.player,))
         sql("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number) VALUES (%s,%s,%s,%s,8)",

@@ -19,14 +19,14 @@ import pyarrow.parquet as pq
 
 from ..sources import normalize
 from .catalog import parse_date, safe_smallint, safe_str
-from .native_identity import LINEUP_SQL, _identity_holds, _latest
+from .native_identity import LINEUP_SQL, _identity_holds, _latest, pitch_player_spellings
 from .native_schedule import CALENDAR_LIMIT, HISTORY_DAYS, PARENTS_PER_SEASON, historical_schedule
 from .ownership import _names_match_strict
 from .reconcile import (
     _is_abbreviated_player_name,
     _name_tokens,
     _name_keys,
-    _player_names_compatible,
+    _native_compatible_spellings,
     _valid_same_shirt,
 )
 
@@ -275,7 +275,7 @@ def _pitch(conn, matched):
             for mid, team, pid, shirt in conn.execute(LINEUP_SQL, (sid, chunk)):
                 lineups[mid, team].append((pid, shirt))
                 people.add(pid)
-    return lineups, _spellings(conn, "player", people)
+    return lineups, pitch_player_spellings(conn, people)
 
 
 def _observations(path, matched, pitch, roster):
@@ -339,16 +339,7 @@ def _predict_players(samples, duplicates, bios, pitch, names):
                     if shirt and other and shirt > 0 and other > 0:
                         veto.add(pid)
                     continue
-                compatible = [
-                    n
-                    for n in aliases
-                    if _player_names_compatible(name, n, same_shirt=True, allow_skeleton=True)
-                    and (
-                        not full
-                        or _is_abbreviated_player_name(full)
-                        or _player_names_compatible(full, n, same_shirt=False, allow_skeleton=True)
-                    )
-                ]
+                compatible = _native_compatible_spellings(name, full, aliases)
                 if not compatible:
                     veto.add(pid)
                     continue

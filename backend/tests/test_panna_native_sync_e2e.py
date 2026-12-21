@@ -32,6 +32,9 @@ once, preserve historical facts, and never acknowledge a corrupt recovery file.
 A second PitchAPI opponent must also unlock a held club with frozen fixtures.
 An unresolved current member may have no candidate row if the match itself
 was unbound when the lineup was first imported.
+A new independent spelling or removal of a conflicting Transfermarkt owner
+must enable a verified identity-only retry without changing lineup bytes.
+An unresolved conflict and unchanged successful replay must both be no-ops.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
@@ -383,7 +386,13 @@ class NativeSync(unittest.TestCase):
     def test_late_evidence_unbound_match_without_candidate(self):
         self._late_lineup(changed=False, missing_match=True)
 
-    def _late_lineup(self, *, changed, legacy=True, missing_match=False):
+    def test_corrected_roster_unlocks_unchanged_lineup_once(self):
+        self._late_lineup(changed=False, legacy=False, pending="roster")
+
+    def test_independent_spelling_unlocks_unchanged_lineup_once(self):
+        self._late_lineup(changed=False, legacy=False, pending="name")
+
+    def _late_lineup(self, *, changed, legacy=True, missing_match=False, pending=None):
         from vega.store import Store
 
         Store(self.db).season("2025/2026")
@@ -391,6 +400,22 @@ class NativeSync(unittest.TestCase):
         home = sql("INSERT INTO core.teams(name) VALUES ('Paris Saint-Germain') RETURNING id").fetchone()[0]
         away = sql("INSERT INTO core.teams(name) VALUES ('Olympique Lyonnais') RETURNING id").fetchone()[0]
         pid = sql("INSERT INTO core.players(name) VALUES ('Ousmane Dembele') RETURNING id").fetchone()[0]
+        def pitch_name():
+            sql("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                   SELECT 'player',id,name,lower(name),'source_spelling','pitchapi'
+                   FROM core.players WHERE id=%s""", (pid,))
+        if pending != "name":
+            pitch_name()
+        if pending == "roster":
+            owner = sql("INSERT INTO core.players(name) VALUES ('Different Player') RETURNING id").fetchone()[0]
+            sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                   VALUES ('team','transfermarkt','111',%s),('player','transfermarkt','222',%s)""", (home, owner))
+            sql("""INSERT INTO ops.transfermarkt_reads(kind,provider_key,priority,read_at,next_due_at)
+                   VALUES ('squad','111:2025',1,'2026-11-28',now())""")
+            sql("""INSERT INTO core.provider_squads(provider,club_key,season_year,player_key,shirt_number,read_on)
+                   VALUES ('transfermarkt','111',2025,'222',10,'2026-11-28')""")
+            sql("""INSERT INTO core.provider_players(provider,provider_key,name,read_on)
+                   VALUES ('transfermarkt','222','Ousmane Dembele','2026-11-28')""")
         cid = sql("INSERT INTO core.competitions(name) VALUES ('Ligue 1') RETURNING id").fetchone()[0]
         eid = sql("INSERT INTO core.competition_seasons(competition_id,season_id) VALUES (%s,2025) RETURNING id",
                   (cid,)).fetchone()[0]
@@ -460,6 +485,21 @@ class NativeSync(unittest.TestCase):
             self.assertEqual(self.markers, [])
             self.assertEqual(self.checkpoints(), checkpoints)
             path.write_bytes(data)
+        if pending:
+            self.assertEqual(self.invoke(collect=True), 0, self.summary)
+            self.assertEqual(self.loaded, [path.name])
+            self.assertEqual(sql(link).fetchall(), [])
+            checkpoints = self.checkpoints()
+            self.assertEqual(self.invoke(collect=True), 0, self.summary)
+            self.assertEqual(self.loaded, [])
+            self.assertEqual(self.checkpoints(), checkpoints)
+            if pending == "roster":
+                self.assertEqual(sql("""SELECT reason FROM ops.native_identity_candidates
+                                        WHERE provider_key='opta_p_1'""").fetchone(), ("provider_disagreement",))
+                # Only a spelling correction. No club change or player re-assignment.
+                sql("UPDATE core.provider_players SET name='Different Player' WHERE provider_key='222'")
+            else:
+                pitch_name()
         with patch.object(sync, "load_lineups", wraps=sync.load_lineups) as load:
             self.assertEqual(self.invoke(collect=True), 0, self.summary)
             self.assertTrue(load.call_args.kwargs["recover_identities" if changed else "identity_only"])

@@ -91,6 +91,26 @@ def _native_unbound(conn, handler):
     """, {"kind": kind}).fetchone()[0]
 
 
+def _released_roster_vetoes(conn):
+    """Wake only on a change in the verdict for a previously disputed lineup.
+
+    An agreement never grants a link here. Recheck the whole verified file,
+    unique mutual match, current holds and club evidence in the loader.
+    Historical candidates remain after acceptance. Keep their contribution
+    stable so the newly accepted owner does not itself wake other players.
+    """
+    from .native_identity import roster_vetoes
+
+    proposals = [(key, pid, 1) for key, pid in conn.execute("""
+        SELECT provider_key, candidate_ids[1]
+        FROM ops.native_identity_candidates
+        WHERE entity_type='player' AND reason='provider_disagreement'
+          AND cardinality(candidate_ids)=1
+    """)]
+    held = roster_vetoes(conn, proposals)
+    return sorted((key, pid) for key, pid, _ in proposals if key not in held)
+
+
 def _native_evidence_checkpoint(conn, handler, asset):
     """A bounded wake-up signal, never proof of ownership.
 
@@ -131,6 +151,13 @@ def _native_evidence_checkpoint(conn, handler, asset):
         results = historical_schedule(conn, datetime.now(timezone.utc).date(), spellings=spellings)
         rows.extend(sorted(set(results)))
         rows.extend((team, sorted(names)) for team, names in sorted(spellings.items()) if names)
+    else:
+        from .native_identity import pitch_player_spellings
+
+        # A shirt and appearance can predate the first independent spelling.
+        names = pitch_player_spellings(conn, {row[2] for row in rows})
+        rows.extend(("pitch", pid, sorted(forms)) for pid, forms in sorted(names.items()) if forms)
+        rows.extend(("released", key, pid) for key, pid in _released_roster_vetoes(conn))
     if not rows:
         return _NATIVE_IDENTITY
     return _NATIVE_EVIDENCE + hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()

@@ -238,6 +238,25 @@ def _player_names_compatible(
     return _tokens_match_injective(short, long, allow_skeleton=skel)
 
 
+def _native_compatible_spellings(observed, full, aliases):
+    """Only independent aliases may agree. A contrary full name vetoes the owner."""
+    def complete(name):
+        return name and not _is_abbreviated_player_name(name) and len(_name_tokens(name)) >= 2
+
+    reference = full if complete(full) else observed
+    if complete(reference) and any(
+        complete(alias) and not _player_names_compatible(reference, alias, same_shirt=False, allow_skeleton=True)
+        for alias in aliases
+    ):
+        return []
+    return [
+        alias for alias in aliases
+        if _player_names_compatible(observed, alias, same_shirt=True, allow_skeleton=True)
+        and (not full or _is_abbreviated_player_name(full)
+             or _player_names_compatible(full, alias, same_shirt=False, allow_skeleton=True))
+    ]
+
+
 def _is_weak_player_name(name_a: str, name_b: str) -> bool:
     """True when either name is a single-token mononym or carries a 1-letter initial (e.g. 'M. Sangaré')."""
     ta, tb = _name_tokens(name_a), _name_tokens(name_b)
@@ -3844,7 +3863,9 @@ def reconcile_players_for_appearances(
 ) -> dict[str, int]:
     """Resolve Opta player IDs using Stage 0 Reep proposals, non-greedy mutual-best lineup corroboration, DOB veto, coverage check, claim-before-enrich, or batched creation (PN-36/PN-46/PN-58/PN-61)."""
     from .ownership import _names_match_strict
-    from .native_identity import hold_candidates, independent_lineup_rows, native_claims, native_holds, roster_vetoes
+    from .native_identity import (
+        hold_candidates, independent_lineup_rows, native_claims, native_holds, pitch_player_spellings, roster_vetoes,
+    )
     from .reep import (
         RULE_REEP_BRIDGE,
         _has_reep_links_table,
@@ -4116,10 +4137,15 @@ def reconcile_players_for_appearances(
     match_lineups: dict[tuple[int, int], list[tuple[int, str, int | None]]] = defaultdict(list)
     match_player_teams: dict[int, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
     if native:
+        # A display name can originate in Opta. Leave the legacy name slot
+        # empty and use only independently sourced aliases for new claims.
+        actors = set()
         for mid, tid, pid, shirt in independent_lineup_rows(conn, touched_mids):
-            if pid in vega_players and vega_players[pid][0]:
-                match_lineups[mid, tid].append((pid, vega_players[pid][0], shirt))
+            if pid in vega_players:
+                actors.add(pid)
+                match_lineups[mid, tid].append((pid, "", shirt))
                 match_player_teams[mid][pid].add(tid)
+        pitch_names = pitch_player_spellings(conn, actors, holds=native)
     elif touched_mids:
         for i in range(0, len(touched_mids), 5000):
             chunk = touched_mids[i : i + 5000]
@@ -4383,12 +4409,36 @@ def reconcile_players_for_appearances(
         cand_shirt_only: Counter = Counter()
         cand_vetoed: set[int] = set()
         cand_vname: dict[int, str] = {}
+        exact_alias = set()
 
         for mt in pitch_mts:
             obs_name, shirt = mt_obs[mt]
             for vpid, vname, vshirt in match_lineups[mt]:
-                if native and (_names_match_strict(obs_name, vname) or _valid_same_shirt(shirt, vshirt)):
-                    uncertain[opid].add(vpid)
+                if native:
+                    aliases = pitch_names.get(vpid, ())
+                    same = _valid_same_shirt(shirt, vshirt)
+                    # A weaker rival still disputes the claim, even when
+                    # the other player already owns a different Opta key.
+                    if same or any(_names_match_strict(obs_name, n) for n in aliases):
+                        uncertain[opid].add(vpid)
+                    if vpid in used_vega_ids:
+                        continue
+                    cand_shared[vpid] += 1
+                    if not same:
+                        if shirt and vshirt and shirt > 0 and vshirt > 0:
+                            cand_vetoed.add(vpid)
+                        continue
+                    compatible = _native_compatible_spellings(obs_name, bio_full_name, aliases)
+                    if not compatible:
+                        cand_vetoed.add(vpid)
+                        continue
+                    # Multiple spellings in one game are a single observation.
+                    cand_same_shirt[vpid] += 1
+                    if (not _is_abbreviated_player_name(canonical_name)
+                            and len(_name_tokens(canonical_name or "")) >= 2
+                            and any(normalize(canonical_name) == normalize(n) for n in compatible)):
+                        exact_alias.add(vpid)
+                    continue
                 if vpid in used_vega_ids:
                     continue
                 cand_vname[vpid] = vname
@@ -4439,13 +4489,13 @@ def reconcile_players_for_appearances(
             sh_conf = cand_shirt_conflict.get(vpid, 0)
             sh_same = cand_same_shirt.get(vpid, 0)
             if native:
-                exact = (not _is_abbreviated_player_name(canonical_name)
-                         and len(_name_tokens(canonical_name or "")) >= 2
-                         and normalize(canonical_name) == normalize(cand_vname[vpid]))
-                if (conflicting_copy or vpid in native.blocked_entities or sh_conf or not sh_same
-                        or cand_shirt_only[vpid] or not cand_name_score[vpid] or (sh_same < 2 and not exact)
+                if (conflicting_copy or vpid in native.blocked_entities or not sh_same
+                        or (sh_same < 2 and vpid not in exact_alias) or shared_cnt * 4 < n_pitch_mts * 3
                         or any(match_player_teams[mid].get(vpid, set()) - {team} for mid, team in pitch_mts)):
                     continue
+                name_edges[opid][vpid] = sh_same
+                corroboration[opid,vpid] = sh_same
+                continue
             if sh_conf > 0 and (sh_same < 3 or (sh_conf / (sh_same + sh_conf)) > 0.20):
                 global_vetoed_pairs.add((opid, vpid))
                 continue
@@ -4467,8 +4517,6 @@ def reconcile_players_for_appearances(
                 ):
                     continue
                 name_edges[opid][vpid] = cand_name_score[vpid] + (5 if dob_eq else 0)
-                if native:
-                    corroboration[opid,vpid] = sh_same
             elif cand_shirt_only.get(vpid, 0) >= 2:
                 # Shirt-only nickname consensus (e.g. "Koke" <-> "Jorge Resurrección"): only allowed when DOB agrees
                 # OR at least one side is a mononym/nickname/abbreviated name — NEVER override two distinct incompatible full names (Astra P1 #8)!
