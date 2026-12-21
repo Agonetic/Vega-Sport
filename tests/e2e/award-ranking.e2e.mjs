@@ -300,6 +300,25 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     await click(toggle);
     assert.deepEqual(await single(2), third);
 
+    // A smaller viewport must not silently replace the first player with the leader.
+    if (width === 1440) {
+      const first = await pick(11);
+      await compare(first, second);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await el(".award-duel .rb-return").waitFor();
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      assert.deepEqual(await readBanner(primary), first);
+      assert.deepEqual(await readBanner(banners.nth(1)), second);
+      await page.setViewportSize({ width, height: 960 });
+      await click(toggle);
+      assert.deepEqual(await pick(2), third);
+    }
+
     // Replacing the primary player or publication should exit comparison mode.
     await compare(third, second);
     assert.deepEqual(await pick(0), leader);

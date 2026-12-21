@@ -739,9 +739,13 @@ function Race({
     awardCriteria(ranking[0]) && awardCriteria(ranking[1]),
   );
   const { head, size } = usePageSize(ranking.length > 0, 10);
-  const leaders = ranking.slice(0, size);
   const [opponent, setOpponent] = useState(null);
-  const board = useBoard(leaders, f.season, { size });
+  const board = useBoard(ranking, f.season, { size });
+  // Keep the selected row reachable when a resize reduces the visible top group.
+  const leaders = ranking.slice(
+    0,
+    Math.max(size, ranking.indexOf(board.selected) + 1),
+  );
   const followed = useFavourites().players;
   const title = !published
     ? t("ranking.playersTitle")
