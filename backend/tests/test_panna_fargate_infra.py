@@ -42,7 +42,12 @@ class PannaFargateInfraTest(unittest.TestCase):
         self.assertIn("RequiresCompatibilities: [FARGATE]", task)
         self.assertIn("EphemeralStorage:", task)
         self.assertIn("EntryPoint: [python, -m, vega.panna]", task)
-        self.assertIn("Command: [--mode, sync, --with-reep, --report-identity-separately, --scratch, /tmp/panna-scratch]", task)
+        # A stale task default or inherited Reep environment can silently
+        # revert the schedule or prevent the native heartbeat from running.
+        self.assertIn("Command: [--mode, sync, --native-identity, --report-identity-separately, --scratch, /tmp/panna-scratch]", task)
+        self.assertNotIn("--with-reep", task)
+        self.assertNotIn("VEGA_REEP_", task)
+        self.assertNotIn("--replay-squads", task)
         self.assertIn("V2_DATABASE_URL", task)
         self.assertIn("CollectUrlParameter", task)
         self.assertNotIn("S3", task)
