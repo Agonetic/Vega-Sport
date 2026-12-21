@@ -59,9 +59,6 @@
   flex-direction: column;
   height: 100%;
 }
-.rb .award-duel .rb-return svg {
-  transform: none;
-}
 .award-duel .rb-heading strong {
   color: var(--ink-strong);
   font-size: 14px;
@@ -114,9 +111,9 @@
   color: var(--gold);
 }
 .award-gap {
-  margin: 36px 38px 20px;
+  margin: 30px 38px 8px;
   position: relative;
-  flex: 1 0 132px;
+  flex: 1 0 92px;
   border-inline: 1px solid var(--line);
   background: repeating-linear-gradient(
     transparent 0 calc(25% - 1px),
@@ -134,7 +131,7 @@
   display: grid;
   grid-template-columns: 1fr 30% 1fr;
   gap: 12px;
-  min-height: clamp(48px, 6.6vh, 78px);
+  min-height: 40px;
   align-items: center;
   text-align: center;
   border-bottom: 1px solid var(--line);
@@ -202,9 +199,6 @@
   .award-race {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-  .award-duel {
-    grid-row: 1;
   }
   .rb .award-leaders .rb-name {
     max-width: 31vw;

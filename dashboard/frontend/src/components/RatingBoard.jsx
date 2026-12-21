@@ -399,9 +399,6 @@ export function Nearby({
     </Panel>
   );
 }
-// A single async module serves the four routes. Inlining this sheet in each route
-// would send the same rules again on every navigation.
-export const BoardStyle = React.lazy(() => import("./RatingBoardStyle.jsx"));
 
 // Short headings used only by the ranking boards.
 export function useBoardLabels() {

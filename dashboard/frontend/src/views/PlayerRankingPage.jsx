@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
 import {
   Banner,
-  BoardStyle,
   Delta,
   Panel,
   fmt,
@@ -14,7 +13,8 @@ import {
   useBoardLabels,
   usePageSize,
 } from "../components/RatingBoard.jsx";
-import archive from "../services/award-2026-12-14.json";
+import AwardPerformance from "../components/AwardPerformance.jsx";
+import Icon from "../components/Icon.jsx";
 import Link from "next/link";
 import Layout from "../components/Layout.jsx";
 import { AsyncState, Empty, Media, Segments } from "../components/UI.jsx";
@@ -399,38 +399,86 @@ function ScoreField({ ranking, pair }) {
     </figure>
   );
 }
-function Duel({ board, pair, ranking, previous, from, date, hover, title }) {
+function PlayerFocus({
+  board,
+  ranking,
+  previous,
+  from,
+  date,
+  hover,
+  title,
+  archived,
+  opponent,
+  setOpponent,
+}) {
   const { t } = useI18n(),
     l = useLabels(),
     f = useFootballData();
+  const player = board.selected;
+  const rival = ranking.find(
+    (r) => r.playerId === opponent && r.playerId !== player.playerId,
+  );
+  const pair = rival ? [player, rival] : [player];
   const old = pair.map((row) => previous?.get(row.playerId));
   const hasTrend =
     old.every((row) => Number.isFinite(row?.score)) &&
     pair.every((row) => Number.isFinite(row.score));
+  const choosing = opponent !== null;
   const criteria = pair.map(awardCriteria);
   return (
-    <div className="award-duel">
+    <div className="award-duel" data-single={!rival}>
       <Panel
         detail={board.detail}
-        title={title}
+        title={choosing ? title : t("directory.report")}
         accent
         tools={
-          <span className="rb-inline" aria-live="polite">
-            {l.gap} {hasTrend && <>{fmt(difference(...old))} → </>}
-            <strong>
-              {fmt(difference(...pair))} {t("home.points").toLocaleLowerCase()}
-            </strong>{" "}
+          <div className="rb-pills">
+            {choosing && (
+              <select
+                className="award-rival"
+                aria-label={t("directory.compare")}
+                autoFocus
+                value={rival?.playerId || ""}
+                onChange={(e) => setOpponent(e.target.value)}
+              >
+                <option value="" disabled>
+                  {t("directory.player")}…
+                </option>
+                {ranking
+                  .filter((r) => r.playerId !== player.playerId)
+                  .map((row) => (
+                    <option key={row.playerId} value={row.playerId}>
+                      #{row.rank} · {row.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+            <button
+              type="button"
+              className="award-compare"
+              aria-expanded={choosing}
+              aria-label={choosing ? t("ui.close") : t("research.compare")}
+              onClick={() => setOpponent(choosing ? null : "")}
+            >
+              {choosing ? (
+                <Icon name="close" />
+              ) : (
+                <>
+                  <Icon name="compare" /> {t("research.compare")}
+                </>
+              )}
+            </button>
             {board.back}
-          </span>
+          </div>
         }
       >
-        <div className="award-pair">
-          {pair.map((row) => (
+        <div className={rival ? "award-pair" : "award-single"}>
+          {pair.map((row, i) => (
             <Banner
               player
-              entry={row}
               key={row.playerId}
-              medal={row.rank}
+              entry={row}
+              medal={rival ? i + 1 : row.rank}
               href={f.href("/joueurs/", { id: row.playerId })}
               subtitle={
                 <>
@@ -440,20 +488,52 @@ function Duel({ board, pair, ranking, previous, from, date, hover, title }) {
                     kind="club"
                     className="crest"
                   />
-                  #{row.rank}
+                  {rival ? (
+                    "#" + row.rank
+                  ) : (
+                    <span>
+                      {row.team}
+                      <span className="rb-sub">{positionLabelFor(row, t)}</span>
+                    </span>
+                  )}
                 </>
               }
-              actions={<Score row={row} hover={hover} />}
+              actions={
+                rival ? (
+                  <Score {...{ row, hover }} />
+                ) : (
+                  <div className="award-score">
+                    <span>#{row.rank}</span>
+                    <Score {...{ row, hover }} />
+                    {hasTrend && <Delta value={difference(row, old[0])} />}
+                  </div>
+                )
+              }
             />
           ))}
         </div>
-        {hasTrend ? (
-          <Gap {...{ pair, old, from, date }} />
-        ) : (
-          <ScoreField {...{ ranking, pair }} />
-        )}
+        {rival && hasTrend && <Gap {...{ pair, old, from, date }} />}
+        {archived && <ScoreField {...{ ranking, pair }} />}
         {criteria.every(Boolean) && (
-          <Panel title={l.points}>
+          <Panel
+            title={l.points}
+            tools={
+              rival ? (
+                <span className="rb-inline" aria-live="polite">
+                  {l.gap} {hasTrend && <>{fmt(difference(...old))} → </>}
+                  <strong>
+                    {fmt(difference(...pair))}{" "}
+                    {t("home.points").toLocaleLowerCase()}
+                  </strong>
+                </span>
+              ) : (
+                <span className="rb-sub">
+                  {hasTrend && from + " → "}
+                  {date}
+                </span>
+              )
+            }
+          >
             {metrics(t, l).map(([key, label, weight]) => (
               <div key={key} className="award-weight">
                 <span>
@@ -483,6 +563,15 @@ function Duel({ board, pair, ranking, previous, from, date, hover, title }) {
               <small>{t("ballonDor.fairPlayNeutral")}</small>
             )}
           </Panel>
+        )}
+        {!archived && (
+          <AwardPerformance
+            players={pair}
+            keeper={pair.every(
+              (row) =>
+                (row.role || ROLE_BY_LABEL[row.position]) === "goalkeeper",
+            )}
+          />
         )}
       </Panel>
     </div>
@@ -532,7 +621,16 @@ function Movement({ row, before, min, max }) {
   );
 }
 
-function Race({ ranking, settled, published, previous, from, date, hover }) {
+function Race({
+  ranking,
+  archived,
+  settled,
+  published,
+  previous,
+  from,
+  date,
+  hover,
+}) {
   const { t, lang } = useI18n(),
     l = useLabels(),
     f = useFootballData();
@@ -542,7 +640,8 @@ function Race({ ranking, settled, published, previous, from, date, hover }) {
   );
   const { head, size } = usePageSize(ranking.length > 0, 10);
   const leaders = ranking.slice(0, size);
-  const board = useBoard(leaders, f.season, { size, preferred: leaders[1] });
+  const [opponent, setOpponent] = useState(null);
+  const board = useBoard(leaders, f.season, { size });
   const followed = useFavourites().players;
   const title = !published
     ? t("ranking.playersTitle")
@@ -572,7 +671,18 @@ function Race({ ranking, settled, published, previous, from, date, hover }) {
           </span>
         }
       >
-        <table className="rb-table award-leaders">
+        <table
+          className="rb-table award-leaders"
+          onClickCapture={(e) => {
+            if (
+              e.target.closest("tr[data-selected]") &&
+              !e.target.closest("a,.award-score-trigger")
+            ) {
+              setOpponent(null);
+              hover.close();
+            }
+          }}
+        >
           <thead ref={head}>
             <tr>
               <th>{t("home.colPlayer")}</th>
@@ -670,10 +780,19 @@ function Race({ ranking, settled, published, previous, from, date, hover }) {
         </table>
       </Panel>
       {compare && (
-        <Duel
-          {...{ board, ranking, previous, from, date, hover }}
+        <PlayerFocus
+          {...{
+            board,
+            ranking,
+            previous,
+            from,
+            date,
+            hover,
+            archived,
+            opponent,
+            setOpponent,
+          }}
           title={duel}
-          pair={[first, board.selected === first ? leaders[1] : board.selected]}
         />
       )}
     </div>
@@ -918,8 +1037,11 @@ function Breakouts({ entries }) {
 // This published top 30 was retained with the gallery on 14 Dec 2026.
 // /api/rankings/award?season=2026%2F2027&limit=30 has no historical query.
 // Compare by stable IDs only, within the same season and model version.
-const reference = new Map(archive.rows.map((row) => [row.playerId, row]));
-export default function PlayerRankingPage() {
+export default function PlayerRankingPage({ archive }) {
+  const reference = React.useMemo(
+    () => new Map(archive.rows.map((row) => [row.playerId, row])),
+    [archive],
+  );
   const f = useFootballData(),
     { t, locale } = useI18n(),
     l = useLabels();
@@ -979,54 +1101,51 @@ export default function PlayerRankingPage() {
       className="ranking-page award-page"
       loader={<RankingSkeleton kind="ballon" />}
       subnav={
-        <>
-          <BoardStyle />
-          <div className="award-tabs" data-secondary-nav="wrap">
-            <Segments
-              label={t("nav.playerRanking")}
-              value={view}
-              items={[
-                ["race", l.race],
-                ["ranking", l.standings],
-                ["breakouts", t("ballonDor.breakoutsTitle")],
-              ]}
-              onChange={(next) =>
-                updateParam("awardView", next === "race" ? null : next)
-              }
-            />
-            {seasons.length > 1 && (
-              <div className="home-settings">
-                <SeasonSelect
-                  bare
-                  label={t("ballonDor.seasonAria")}
-                  value={f.season}
-                  seasons={seasons.map((s) => s.id)}
-                  onChange={f.changeSeason}
-                />
-              </div>
-            )}
-            {comparable && (
-              <div className="award-dates">
-                <Segments
-                  label={l.trend}
-                  value={past ? "past" : "latest"}
-                  items={[
-                    ["past", from],
-                    ["latest", date],
-                  ]}
-                  onChange={(v) => {
-                    updateParam(
-                      "awardDate",
-                      v === "past"
-                        ? archive.method.computedAt.slice(0, 10)
-                        : null,
-                    );
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        </>
+        <div className="award-tabs" data-secondary-nav="wrap">
+          <Segments
+            label={t("nav.playerRanking")}
+            value={view}
+            items={[
+              ["race", l.race],
+              ["ranking", l.standings],
+              ["breakouts", t("ballonDor.breakoutsTitle")],
+            ]}
+            onChange={(next) =>
+              updateParam("awardView", next === "race" ? null : next)
+            }
+          />
+          {seasons.length > 1 && (
+            <div className="home-settings">
+              <SeasonSelect
+                bare
+                label={t("ballonDor.seasonAria")}
+                value={f.season}
+                seasons={seasons.map((s) => s.id)}
+                onChange={f.changeSeason}
+              />
+            </div>
+          )}
+          {comparable && (
+            <div className="award-dates">
+              <Segments
+                label={l.trend}
+                value={past ? "past" : "latest"}
+                items={[
+                  ["past", from],
+                  ["latest", date],
+                ]}
+                onChange={(v) => {
+                  updateParam(
+                    "awardDate",
+                    v === "past"
+                      ? archive.method.computedAt.slice(0, 10)
+                      : null,
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
       }
     >
       <AsyncState
@@ -1054,6 +1173,7 @@ export default function PlayerRankingPage() {
                 />
               ) : (
                 <Race
+                  archived={isPast}
                   key={season + isPast}
                   {...{ ranking, previous, published, settled, hover, from }}
                   date={isPast ? from : date}

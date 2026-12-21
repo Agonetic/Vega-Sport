@@ -88,97 +88,140 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     assert.equal(await tabs.locator("button").count(), 3);
     const choices = el(".award-leaders button.rb-pick");
     const banners = el(".award-duel .rb-banner");
-    const leader = banners.first();
-    const score = leader.locator(".award-score-trigger");
+    const primary = banners.first();
+    const score = primary.locator(".award-score-trigger");
     const plot = el(".award-gap");
     const gains = el(".award-leaders td.award-gain");
-    // The first player stays fixed. Choosing the leader compares them with #2.
-    const checkCourse = async (rival, withHistory) => {
-      await banners.nth(1).waitFor();
-      assert.equal(await el(".award-page table").count(), 1);
-      assert.equal(await banners.count(), 2);
-      const current = [];
-      for (const [i, row] of [0, rival].entries()) {
-        const banner = banners.nth(i);
-        const name = await choices.nth(row).locator(".rb-name").innerText();
-        assert.equal(await banner.locator(".rb-bio strong").innerText(), name);
-        const href = await banner.locator(".rb-profile").getAttribute("href");
-        const id = new URL(href, root).searchParams.get("id");
-        const points = await banner.locator(".award-score-trigger").innerText();
-        current.push({ id, score: Number(points.replace(",", ".")) });
+    const stats = el(".award-stats .award-lines");
+    // Keep each player's single-profile per-90 values. A stale response can
+    // otherwise populate a new comparison under the right name but wrong score.
+    const rates = new Map();
+    const readRates = () =>
+      stats
+        .locator(":scope > div:not(.award-stat-labels)")
+        .evaluateAll((rows) =>
+          rows.map((row) =>
+            Array.from(row.children, (cell) => cell.textContent),
+          ),
+        );
+    const toggle = el(".award-compare");
+    const rival = el("select.award-rival");
+    const readBanner = async (banner) => {
+      const href = await banner.locator(".rb-profile").getAttribute("href");
+      const id = new URL(href, root).searchParams.get("id");
+      const points = await banner.locator(".award-score-trigger").innerText();
+      assert.match(id, /^p_/);
+      return {
+        id,
+        name: await banner.locator(".rb-bio strong").innerText(),
+        score: Number(points.replace(",", ".")),
+      };
+    };
+    const single = async (index, state = "current") => {
+      await primary.waitFor();
+      await rival.waitFor({ state: "detached" });
+      assert.equal(await el(".award-leaders").count(), 1);
+      assert.equal(await banners.count(), 1);
+      assert.equal(await el(".award-duel .award-weight").count(), 3);
+      assert.equal(await plot.count(), 0);
+      if (state !== "archived") {
+        await stats.waitFor();
+        assert.equal(await stats.locator(".rb-name").count(), 0);
+      } else {
+        assert.equal(await el(".award-stats").count(), 0);
       }
-      const comparable =
-        withHistory && current.every(({ id }) => previous.has(id));
-      assert.equal(await plot.isVisible(), comparable);
-      if (!withHistory) {
+      if (state !== "current") {
         assert.equal(await gains.count(), 0);
-        return;
+        assert.equal(await primary.locator(".rb-up, .rb-down").count(), 0);
       }
-      const cell = el(".award-leaders tbody tr")
-        .nth(rival)
-        .locator("td.award-gain");
-      const gain = (await cell.innerText()).trim();
-      if (!comparable) {
+      const player = await readBanner(primary);
+      assert.equal(
+        player.name,
+        await choices.nth(index).locator(".rb-name").innerText(),
+      );
+      if (state === "current" && !rates.has(player.id)) {
+        const values = await readRates();
+        assert.ok(values.length);
+        rates.set(
+          player.id,
+          new Map(values.map(([key, , rate]) => [key, rate])),
+        );
+      }
+      return player;
+    };
+    const pick = async (index) => {
+      await click(choices.nth(index));
+      await el(
+        `.award-leaders tbody tr:nth-child(${index + 1}) button.rb-pick[aria-pressed=true]`,
+      ).waitFor();
+      return single(index);
+    };
+    const checkGain = async (index, first, player) => {
+      const gain = (await gains.nth(index).innerText()).trim();
+      if (!previous.has(first.id) || !previous.has(player.id)) {
         assert.match(gain, /^[-–—]$/);
         return;
       }
-      // Positive means the challenger has closed the gap since the prior publication.
-      const [a, b] = current.map(({ id, score }) => score - previous.get(id));
-      const expected = Number((b - a).toFixed(1)) || 0;
+      // The reference is always the leader, even when comparing two other players.
+      const change = ({ id, score }) => score - previous.get(id);
+      const expected = Number((change(player) - change(first)).toFixed(1)) || 0;
       assert.equal(Number(gain.replace("−", "-").replace(",", ".")), expected);
       if (expected > 0) assert.ok(gain.startsWith("+"));
+    };
+    const selectRival = async (a, b) => {
+      await rival.selectOption(b.id);
+      await banners.nth(1).waitFor();
+      assert.equal(await banners.count(), 2);
+      assert.deepEqual(await readBanner(primary), a);
+      assert.deepEqual(await readBanner(banners.nth(1)), b);
+      await stats.waitFor();
+      assert.deepEqual(await stats.locator(".rb-name").allTextContents(), [
+        a.name,
+        b.name,
+      ]);
+      for (const [label, left, right] of await readRates()) {
+        for (const [player, value] of [
+          [a, left],
+          [b, right],
+        ]) {
+          const observed = rates.get(player.id);
+          if (observed.has(label))
+            assert.equal(value, observed.get(label), player.name + " " + label);
+        }
+      }
+      assert.equal(
+        await plot.isVisible(),
+        previous.has(a.id) && previous.has(b.id),
+      );
+    };
+    const compare = async (a, b) => {
+      await click(toggle);
+      await rival.waitFor();
+      const ids = await rival
+        .locator('option[value^="p_"]')
+        .evaluateAll((options) => options.map((option) => option.value));
+      assert.equal(ids.length, 29);
+      assert.equal(new Set(ids).size, 29);
+      assert.ok(!ids.includes(a.id), "The chosen player cannot be a rival");
+      await selectRival(a, b);
     };
     await choices.nth(5).waitFor();
     const dates = el(".award-dates button");
     await dates.last().waitFor();
-    await checkCourse(1, true);
-    const latest = await leader.innerText();
+    const leader = await single(0);
     await save("race");
-
-    await click(dates.first());
-    await page.waitForURL(
-      (u) => u.searchParams.get("awardDate") === archiveDay,
-    );
-    await gains.first().waitFor({ state: "detached" });
-    await checkCourse(1, false);
-    const winner = archive.rows[0];
-    const archivedScore = winner.score.toLocaleString("fr-FR", {
-      minimumFractionDigits: 1,
-    });
-    assert.equal(
-      await leader.locator(".rb-bio strong").innerText(),
-      winner.name,
-    );
-    assert.equal(await score.innerText(), archivedScore);
-    assert.equal(await dates.first().getAttribute("aria-pressed"), "true");
-    await save("archived");
-    await click(score);
-    const bubble = el('[role="dialog"][data-pinned] .award-criteria-bubble');
-    await bubble.waitFor();
-    assert.ok((await bubble.innerText()).includes(winner.name));
-    assert.equal(await bubble.locator(".award-criteria-item").count(), 3);
-    assert.equal(
-      await bubble.locator(".award-criteria-total b").innerText(),
-      archivedScore,
-    );
-    if (mobile) await click(score);
-    else await page.keyboard.press("Escape");
-    await el(".award-criteria-bubble").waitFor({ state: "detached" });
-
-    await click(dates.last());
-    await page.waitForURL((u) => !u.searchParams.has("awardDate"));
-    await gains.first().waitFor({ state: "attached" });
-    assert.equal(await dates.last().getAttribute("aria-pressed"), "true");
-    assert.equal(await leader.innerText(), latest);
-    await click(choices.nth(2));
-    await el(
-      ".award-leaders tbody tr:nth-child(3) button.rb-pick[aria-pressed=true]",
-    ).waitFor();
-    await checkCourse(2, true);
-    assert.equal(await leader.innerText(), latest);
+    const second = await pick(1);
+    await checkGain(1, leader, second);
+    const third = await pick(2);
+    assert.notEqual(third.id, leader.id);
+    await checkGain(2, leader, third);
+    await save("selected");
+    await compare(third, second);
+    await selectRival(third, leader);
+    await selectRival(third, second);
     await save("duel");
-    // On small screens the duel precedes the field. Its return button must
-    // take us down to the player we picked, even after scrolling to the top.
+    // On small screens the profile follows the table. Its return button must
+    // bring the chosen player back into view and restore focus.
     if (width <= 930) {
       for (const banner of await banners.all()) {
         const portrait = await banner.locator(".rb-photo").boundingBox();
@@ -202,11 +245,48 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
         active.y > 0 && active.y + active.height < page.viewportSize().height,
       );
     }
-    await click(choices.first());
-    await el(
-      ".award-leaders tbody tr:first-child button.rb-pick[aria-pressed=true]",
-    ).waitFor();
-    await checkCourse(1, true);
+    await click(toggle);
+    assert.deepEqual(await single(2), third);
+
+    // Replacing the primary player or publication should exit comparison mode.
+    await compare(third, second);
+    assert.deepEqual(await pick(0), leader);
+    await compare(leader, second);
+    await click(dates.first());
+    await page.waitForURL(
+      (u) => u.searchParams.get("awardDate") === archiveDay,
+    );
+    await gains.first().waitFor({ state: "detached" });
+    await single(0, "archived");
+    const winner = archive.rows[0];
+    const archivedScore = winner.score.toLocaleString("fr-FR", {
+      minimumFractionDigits: 1,
+    });
+    assert.equal(
+      await primary.locator(".rb-bio strong").innerText(),
+      winner.name,
+    );
+    assert.equal(await score.innerText(), archivedScore);
+    assert.equal(await dates.first().getAttribute("aria-pressed"), "true");
+    await save("archived");
+    await click(score);
+    const bubble = el('[role="dialog"][data-pinned] .award-criteria-bubble');
+    await bubble.waitFor();
+    assert.ok((await bubble.innerText()).includes(winner.name));
+    assert.equal(await bubble.locator(".award-criteria-item").count(), 3);
+    assert.equal(
+      await bubble.locator(".award-criteria-total b").innerText(),
+      archivedScore,
+    );
+    if (mobile) await click(score);
+    else await page.keyboard.press("Escape");
+    await el(".award-criteria-bubble").waitFor({ state: "detached" });
+
+    await click(dates.last());
+    await page.waitForURL((u) => !u.searchParams.has("awardDate"));
+    await gains.first().waitFor({ state: "attached" });
+    assert.equal(await dates.last().getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await single(0), leader);
 
     await tab(1, "ranking");
     const ranking = el(".award-ranking");
@@ -255,7 +335,7 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
       .getByText(/Vainqueur.*2025\/2026/)
       .first()
       .waitFor();
-    await checkCourse(1, false);
+    await single(0, "settled");
     assert.equal(await dates.count(), 0);
     await save("settled");
   } finally {
