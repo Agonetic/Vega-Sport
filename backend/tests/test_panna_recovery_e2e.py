@@ -1,4 +1,4 @@
-"""PN-111..119. Real sync, CLI, Parquet verifier and PG18 checkpoints, with offline providers."""
+"""PN-111..121. Real sync, CLI, Parquet verifier and PG18 checkpoints, with offline providers."""
 from contextlib import redirect_stdout, redirect_stderr
 import io
 import json
@@ -68,7 +68,7 @@ class NightlyRecovery(unittest.TestCase):
                 self.assets.append(asset)
                 sync._set_state(self.db, asset, "ok", checkpoint=f"complete:reep={reep.REEP_RELEASE_STAMP}")
 
-    def snapshot(self, *, no_opta=False, no_team=False):
+    def snapshot(self, *, no_opta=False, omit_opta=None):
         rows = [("P", "player", "person", "transfermarkt", "spieler"),
                 ("T", "team", "team", "transfermarkt", "verein"),
                 ("M", "match", "match", "understat", "match")]
@@ -78,7 +78,7 @@ class NightlyRecovery(unittest.TestCase):
             bridges=[(rid, prov, namespace, str(i + 100), et)
                      for i, (rid, et, _, prov, namespace) in enumerate(rows)]
             + [(rid, "opta", ns, "opta" + rid.lower() + "1" * 20, et)
-               for rid, et, ns, *_ in rows if not no_opta and not (no_team and et == "team")],
+               for rid, et, ns, *_ in rows if not no_opta and et != omit_opta],
         )
 
     def invoke(self, *args):
@@ -87,8 +87,8 @@ class NightlyRecovery(unittest.TestCase):
                 redirect_stdout(buf), redirect_stderr(io.StringIO()):
             rc = cli.main(["--mode", "sync", "--with-reep", "--database-url", DSN,
                            "--scratch", str(self.root / "scratch"), "--reep-dir", str(self.root / "release"), *args])
-        events = [json.loads(line) for line in buf.getvalue().splitlines() if line.startswith("{")]
-        return rc, [r for r in events if r.get("event") == "scheduled_sync_complete"]
+        self.events = [json.loads(line) for line in buf.getvalue().splitlines() if line.startswith("{")]
+        return rc, [r for r in self.events if r.get("event") == "scheduled_sync_complete"]
 
     def test_isolated_outage_and_asset_failure(self):
         self.assertEqual(self.invoke(), (1, []))  # strict operator contract
@@ -131,6 +131,38 @@ class NightlyRecovery(unittest.TestCase):
             self.assertEqual(self.invoke(FLAG), (1, []))
             self.assets.append(asset)
 
+    def test_incomplete_external_catalog_deferred_by_release_and_resumed(self):
+        # Change one real file per release. Each successful loader should advance just its own checkpoint.
+        changed = {"opta_players.parquet": "player_id", "metadata.parquet": "fbref_id",
+                   "understat_metadata.parquet": "understat_id"}
+        for asset in self.assets:
+            if asset["name"] in changed:
+                path = _write_parquet(self.root, asset["name"], {changed[asset["name"]]: ["new-id"]})
+                asset.update(_asset_entry(asset["release_tag"], path))
+        complete = self.assets
+
+        def loaded():
+            return {name for name, in self.db.execute(
+                "SELECT asset_name FROM ops.panna_sync_state WHERE status='ok' AND rows_processed=1"
+            )}
+
+        for missing, expected in (
+            ({"opta_fixtures.parquet"}, set()),
+            ({"passing.parquet", "understat_roster.parquet"}, {"opta_players.parquet"}),
+            ({"passing.parquet"}, {"opta_players.parquet", "understat_metadata.parquet"}),
+        ):
+            self.assets = [a for a in complete if a["name"] not in missing]
+            self.assertEqual(self.invoke(FLAG), (1, []))
+            self.assertEqual(loaded(), expected, missing)
+            summary = self.events[-1]
+            self.assertEqual((summary["status"], summary["errors"]), ("partial", len(missing)))
+
+        self.assets = complete
+        rc, markers = self.invoke(FLAG)
+        self.assertEqual((rc, len(markers)), (0, 1))
+        self.assertEqual(loaded(), set(changed))
+        self.assertEqual([r["asset"] for r in self.events if r.get("event") == "asset_done"], ["metadata.parquet"])
+
     def test_scheduled_recovery_from_legacy_outage(self):
         path, digest = self.snapshot()
         for asset in self.assets:
@@ -155,9 +187,10 @@ class NightlyRecovery(unittest.TestCase):
         self.assertIsNone(self.db.execute("SELECT 1 FROM core.source_revisions WHERE source='reep'").fetchone())
 
     def test_recovery_requires_all_three_scopes_and_reverse_stage(self):
-        for no_team, fail_reverse, expected in [(True, False, "degraded"), (False, True, "degraded"),
-                                                 (False, False, "ok")]:
-            path, digest = self.snapshot(no_team=no_team)
+        for omitted, fail_reverse, expected in [("team", False, "degraded"), ("player", False, "degraded"),
+                                               ("match", False, "degraded"), (None, True, "degraded"),
+                                               (None, False, "ok")]:
+            path, digest = self.snapshot(omit_opta=omitted)
             files = reep.verify_and_prepare_reep_dir(reep_dir=path, expected_release_sha256=digest)
             with patch.object(sync, "verify_and_prepare_reep_dir", return_value=files), \
                     patch.object(sync, "stage_reverse_transfermarkt_reads",
@@ -166,6 +199,24 @@ class NightlyRecovery(unittest.TestCase):
                 rc, events = self.invoke(FLAG)
             self.assertEqual(rc, 0)
             self.assertEqual([e["reep_status"] for e in events], [expected])
+
+    def test_operator_bridge_requires_player_and_team_links_only(self):
+        for omitted in ("player", "team", "match"):
+            path, digest = self.snapshot(omit_opta=omitted)
+            files = reep.verify_and_prepare_reep_dir(reep_dir=path, expected_release_sha256=digest)
+            output = io.StringIO()
+            with patch.object(cli, "verify_and_prepare_reep_dir", return_value=files), \
+                    redirect_stdout(output), redirect_stderr(io.StringIO()):
+                rc = cli.main(["--mode", "reep-bridge", "--database-url", DSN, "--reep-dir", str(path)])
+            result = json.loads(output.getvalue())
+            attributed = self.db.execute("SELECT 1 FROM core.source_revisions WHERE source='reep'").fetchone()
+            if omitted == "match":
+                self.assertEqual((rc, result["status"]), (0, "ok"), result)
+                self.assertIsNotNone(attributed)
+            else:
+                self.assertEqual((rc, result["status"]), (1, "degraded"), result)
+                self.assertIn(f"missing_opta_coverage:{omitted}", result["error"])
+                self.assertIsNone(attributed)
 
     def test_deferred_reconciliation_sees_settled_history_without_rewriting_facts(self):
         from datetime import date, timedelta

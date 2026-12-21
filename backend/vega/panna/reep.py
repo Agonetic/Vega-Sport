@@ -2113,20 +2113,19 @@ def _build_reep_index_impl(
     return idx
 
 
-def require_opta_coverage(index: ReepIndex, *, full_sync: bool) -> None:
-    """A valid manifest can still omit Opta. Check usable links after global deduplication."""
+def require_opta_coverage(index: ReepIndex, *, required_kinds: tuple[str, ...]) -> None:
+    """Require reciprocal links for each named kind, or any usable Opta key for a narrow import or audit."""
     targets = {"team": ("transfermarkt",), "player": ("transfermarkt",), "match": ("fbref", "understat")}
     missing = []
-    for kind, providers in targets.items():
+    for kind in required_kinds or targets:
         scope = index.slices.get(kind)
         keys = scope.ext_to_rid.get("opta", {}) if scope else {}
-        if not full_sync:
-            # Narrow operator imports can legitimately contain a single entity type.
+        if not required_kinds:
             if any(index.resolve_reep_id(kind, "opta", key)[0] for key in keys):
                 return
-        elif not any(index.resolve_1to1(kind, "opta", key, provider) for key in keys for provider in providers):
+        elif not any(index.resolve_1to1(kind, "opta", key, provider) for key in keys for provider in targets[kind]):
             missing.append(kind)
-    if missing or not full_sync:
+    if missing or not required_kinds:
         raise ReepSchemaError("missing_opta_coverage:" + ",".join(missing or targets))
 
 

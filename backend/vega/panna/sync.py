@@ -383,13 +383,20 @@ def run_sync(
                 if a["name"] in only or a["release_tag"] in only or classify_asset(a["release_tag"], a["name"]) in only
             ]
 
+        errors = 0
         if scheduled:
             present = {(a["release_tag"], a["name"]) for a in assets}
-            missing = [f"{tag}/{name}" for tag, names in _REQUIRED_ASSETS.items() for name in names
+            missing = [(tag, name) for tag, names in _REQUIRED_ASSETS.items() for name in names
                        if (tag, name) not in present]
             if missing:
-                _log("catalog_incomplete", missing=sorted(missing))
-                return {"status": "partial", "reep_status": "skipped", "errors": len(missing)}
+                errors = len(missing)
+                incomplete = {tag for tag, _ in missing}
+                _log("catalog_incomplete", missing=sorted(f"{tag}/{name}" for tag, name in missing))
+                # All releases depend on Opta. FBref and Understat are independent
+                # of each other, but each must have its own complete set of files.
+                if "opta-latest" in incomplete:
+                    return {"status": "partial", "reep_status": "skipped", "errors": errors}
+                assets = [a for a in assets if a["release_tag"] not in incomplete]
 
         if scratch_dir is not None:
             scratch = Path(scratch_dir)
@@ -403,7 +410,7 @@ def run_sync(
 
         def checked_index(candidates):
             index = build_reep_index(reep_files, candidate_keys=candidates)
-            require_opta_coverage(index, full_sync=scheduled)
+            require_opta_coverage(index, required_kinds=("team", "player", "match") if scheduled else ())
             return index
 
         # Stage 0 Reep preparation strictly OUTSIDE any DB transaction; fail-soft on any error (PN-60).
@@ -465,7 +472,6 @@ def run_sync(
         processed = 0
         skipped = 0
         total_written = 0
-        errors = 0
         details = {}
 
         for asset in assets:

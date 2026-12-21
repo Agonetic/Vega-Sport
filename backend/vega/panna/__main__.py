@@ -856,7 +856,8 @@ def main(argv=None) -> int:
                 bridges_size = rf.files["bridges.parquet"].stat().st_size
                 cands = collect_db_candidate_keys(conn) if bridges_size > 20 * 1024 * 1024 else None
                 idx = build_reep_index(rf, candidate_keys=cands)
-                require_opta_coverage(idx, full_sync=args.mode == "reep-bridge" and not args.dry_run)
+                required = ("team", "player") if args.mode == "reep-bridge" and not args.dry_run else ()
+                require_opta_coverage(idx, required_kinds=required)
                 build_index_seconds = time.monotonic() - t_build0
                 if args.mode == "reep-audit":
                     report = run_reep_audit(
