@@ -447,6 +447,31 @@ def _retry_read(exc):
     return isinstance(exc, (LiveGap, TimeoutError, ConnectionError))
 
 
+def _live_version(observation):
+    """Revision counters restart when Vega begins tracking a new generation."""
+    from vega.sport_stream import LiveRejected
+
+    generation = observation.get("generation", 0)
+    revision = observation.get("revision")
+    if any(type(n) is not int or n < 0 for n in (generation, revision)):
+        raise LiveRejected("invalid_revision")
+    return generation, revision
+
+
+def _still_current(score, detail):
+    # A minute tick alone does not invalidate a fresh forecast for its stamped
+    # minute. A phase, score, card or generation change invalidates it.
+    return (
+        isinstance(score, dict)
+        and score.get("suspended") is False
+        and score.get("generation", 0) == detail.get("generation", 0)
+        and all(
+            score.get(k) == detail.get(k)
+            for k in ("match", "kickoffAt", "status", "period", "score", "reds")
+        )
+    )
+
+
 def _live_predictions(active):
     from vega.ml_modal import report_path
     from vega.sport_stream import LiveGap, LiveRejected, checked, fetch, inplay, select
@@ -454,7 +479,8 @@ def _live_predictions(active):
     # Reserve time for publication and the next two-minute tick during wider outages.
     retry_deadline = time.monotonic() + 90
     live = {}
-    pending = dict.fromkeys(active, -1)
+    accepted = {}
+    pending = dict.fromkeys(active, (-1, -1))
     errors = 0
     recovered = set()
     for attempt in (1, 2):
@@ -481,22 +507,15 @@ def _live_predictions(active):
             errors += len(pending)
             break
 
-        # Do not publish a sibling's earlier result after seeing a changed score
-        # or suspension on the second board. Never run its model twice.
-        for mid in list(live):
-            score = board.get(mid)
-            if (
-                not score
-                or score.get("suspended")
-                or score.get("status") not in ("in_play", "half_time")
-                or score.get("score") != live[mid]["score"]
-                or score.get("reds") != live[mid]["reds"]
-            ):
+        # A retry for one fixture can reveal a change in a sibling. Never
+        # replay the sibling's inference or carry halftime into the next half.
+        for mid, detail in accepted.items():
+            if not _still_current(board.get(mid), detail):
                 print("Live unavailable", mid, "board_changed")
                 del live[mid]
 
         batch, pending = pending, {}
-        for mid, revision in batch.items():
+        for mid, version in batch.items():
             if attempt == 2 and time.monotonic() >= retry_deadline:
                 print("Live unavailable", mid, "retry_deadline")
                 errors += 1
@@ -514,17 +533,15 @@ def _live_predictions(active):
                 if score["match"] != mid:
                     raise LiveRejected("fixture_mismatch")
                 row = active[mid]
-                if type(score.get("revision")) is not int or score["revision"] < 0:
-                    raise LiveRejected("invalid_revision")
-                revision = max(revision, score["revision"])
+                board_version = _live_version(score)
+                version = max(version, board_version)
                 stage = "detail"
                 detail = fetch("matches/" + mid)
-                if type(detail.get("revision")) is not int:
-                    raise LiveRejected("invalid_revision")
-                if detail["revision"] < revision:
+                detail_version = _live_version(detail)
+                if detail_version < version:
                     raise LiveGap("lagging_revision")
-                revision = detail["revision"]
-                if revision == score["revision"] and any(
+                version = detail_version
+                if detail_version == board_version and any(
                     detail.get(k) != score.get(k)
                     for k in (
                         "score",
@@ -542,7 +559,7 @@ def _live_predictions(active):
                 live[mid] = dict(
                     key=row["key"],
                     fresh=detail["freshAt"],
-                    revision=revision,
+                    revision=version[1],
                     updated=datetime.now(UTC).isoformat(),
                     phase=out["phase"],
                     minute=out["minute"],
@@ -552,6 +569,7 @@ def _live_predictions(active):
                     wdl=out["wdl"],
                     method=out["method"],
                 )
+                accepted[mid] = detail
                 if attempt == 2:
                     recovered.add(mid)
             except Exception as exc:
@@ -564,13 +582,15 @@ def _live_predictions(active):
                     mid,
                     stage,
                     reason,
+                    "generation",
+                    version[0],
                     "revision",
-                    revision,
+                    version[1],
                 )
                 if isinstance(exc, HTTPError):
                     exc.close()
                 if retry:
-                    pending[mid] = revision
+                    pending[mid] = version
                 else:
                     errors += 1
 

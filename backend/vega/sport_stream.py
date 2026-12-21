@@ -66,11 +66,15 @@ def checked(invoke, model, mode, data):
         w = out["wdl"]
         if (
             len(w) != 3
-            or not all(0 <= p <= 1 for p in w)
+            or not all(type(p) in (float, int) and 0 <= p <= 1 for p in w)
             or abs(sum(w) - 1) > 1e-8
             or out["phase"] != data["phase"]
         ):
             raise ValueError("invalid probability response")
+        if data["phase"] != "prematch" and (
+            type(out.get("minute")) is not int or out["minute"] != data["minute"]
+        ):
+            raise ValueError("invalid live clock response")
     elif out["registered"] is not False or out["completed"] != len(data["completed"]):
         raise ValueError("invalid preview response")
     return out
