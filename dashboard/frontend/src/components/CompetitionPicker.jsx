@@ -164,6 +164,7 @@ export function CompetitionPicker({
   onChange,
   label,
   summary,
+  display,
   allLabel,
   topEurope = false,
   searchable = true,
@@ -181,6 +182,7 @@ export function CompetitionPicker({
       icon="filters"
       label={label ?? t("ui.competition")}
       text={text}
+      display={display}
       disabled={disabled}
       controlId={controlId}
       value={value}
