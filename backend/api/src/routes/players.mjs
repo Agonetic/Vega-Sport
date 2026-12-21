@@ -626,13 +626,14 @@ const LAST = "9223372036854775807";
 const broadPeriod = filters => Boolean((filters.from || filters.to)
   && (filters.whole || filters.scope.leagueIds?.length > 1));
 
-// A broad comparison uses hash joins. In player_appearances the join to lineups
-// and the anti-join to stats can each hash an entire season. Feed both sides
-// exactly the selected matches once, preserving the union's one row per player
-// and match (both primary keys include season, match and player).
+// The readiness marker covers an entire match, including a match with no
+// appearances. Read it and the facts in one snapshot. A correction invalidates
+// that match, so only missing or changed matches need the four live sources.
+// Match dates, results, edition membership and bench coverage stay live.
 function datedAppearances(matches, season) {
   const input = (view) => `(SELECT * FROM api.${view}
-     WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM picked_matches)))`;
+     WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM live_matches)))`;
+  const metrics = PLAYER_COUNT_METRICS.map(snake).join(",");
   // The same blank-to-zero rules and real -> numeric -> float8 conversions as
   // api.player_appearances (196). A keeper blank depends on the lineup position.
   const zero = (name, alias = name) =>
@@ -644,10 +645,19 @@ function datedAppearances(matches, season) {
    m.home_team_id,m.away_team_id,m.home_score,m.away_score,m.player_stats_coverage
  FROM api.match_list m WHERE ${matches}
 ), dated_appearances AS (
- SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date AS date,m.kickoff_at,m.status,
-   m.home_team_id,m.away_team_id,m.home_score,m.away_score,player_id,
-   coalesce(s.team_id,l.team_id) team_id,coalesce(s.position_id,l.position_id) position_number,l.is_starter starter,
-   CASE WHEN s.player_id IS NOT NULL THEN s.minutes_played::float8 WHEN m.player_stats_coverage='ok' THEN 0 END minutes,
+ WITH ready_matches AS MATERIALIZED (
+   SELECT match_id FROM api.dated_player_ready
+   WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM picked_matches))
+ ), live_matches AS MATERIALIZED (
+   SELECT match_id FROM picked_matches EXCEPT SELECT match_id FROM ready_matches
+ ), appearances AS (
+ SELECT season_id,match_id,player_id,team_id,position_number,starter,has_stats,minutes,grade_z,${metrics}
+ FROM api.dated_player_facts
+ WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM ready_matches))
+   AND EXISTS(SELECT 1 FROM ready_matches)
+ UNION ALL
+ SELECT season_id,match_id,player_id,coalesce(s.team_id,l.team_id),coalesce(s.position_id,l.position_id),
+   l.is_starter,s.player_id IS NOT NULL,s.minutes_played::float8,
    g.z::float8 grade_z,${zero("goals")},${zero("assists")},${["xg","npxg","xgot","xa"].map(expected).join(",")},
    ${zero("total_shots","shots")},${zero("shots_on_target")},${zero("touches_opp_box","touches_box")},
    ${zero("chances_created")},${zero("big_chances_created")},${zero("passes_into_final_third","passes_final_third")},
@@ -661,9 +671,15 @@ function datedAppearances(matches, season) {
    s.fouls::float8 fouls,${zero("was_fouled")},${zero("dispossessed")}
  FROM ${input("dated_player_stats")} s
  FULL JOIN ${input("dated_player_lineups")} l USING(season_id,match_id,player_id)
- JOIN picked_matches m USING(season_id,match_id)
  LEFT JOIN ${input("dated_player_grades")} g USING(season_id,match_id,player_id)
  LEFT JOIN ${input("dated_match_zeros")} z USING(season_id,match_id)
+ WHERE EXISTS(SELECT 1 FROM live_matches)
+ )
+ SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date AS date,m.kickoff_at,m.status,
+   m.home_team_id,m.away_team_id,m.home_score,m.away_score,p.player_id,p.team_id,p.position_number,p.starter,
+   CASE WHEN p.has_stats THEN p.minutes WHEN m.player_stats_coverage='ok' THEN 0 END minutes,
+   p.grade_z,${metrics}
+ FROM appearances p JOIN picked_matches m USING(season_id,match_id)
 ), `;
 }
 

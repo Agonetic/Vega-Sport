@@ -267,5 +267,58 @@ class PannaDownloadRecoveryTest(unittest.TestCase):
             self.assertEqual(fetch.call_count, 3)
 
 
+class DatedBackfill(unittest.TestCase):
+    """The manual projection command must be narrow, resumable and silent to nightly alarms.
+
+    Never open the collector or fall through to a full sync. Invalid periods,
+    accidental identity flags, missing calculator credentials or excessive batch
+    sizes stop before connecting. A resumable partial result is not completion.
+    """
+
+    args = ["--mode", "dated-player-backfill", "--season", "2026",
+            "--since", "2026-08-01", "--through", "2026-12-21"]
+
+    def test_refuse_unscoped_or_mixed_runs_before_connect(self):
+        import os
+        from contextlib import redirect_stderr
+        from vega.panna import __main__ as cli
+        with patch.object(cli.psycopg, "connect") as connect, redirect_stderr(io.StringIO()), \
+                patch.dict(os.environ, {"V2_CALC_DATABASE_URL":"calc", "V2_DATABASE_URL":"collector"}):
+            for bad in (self.args[:2], self.args[:-2], self.args[:-1]+["2025-01-01"],
+                        self.args+["--max-batches","0"], self.args+["--batch-size","129"],
+                        self.args+["--report-identity-separately"], self.args+["--with-reep"],
+                        self.args+["--force"], self.args+["--dry-run"]):
+                with self.subTest(bad=bad):
+                    self.assertNotEqual(cli.main(bad), 0)
+            with patch.dict(os.environ, {"V2_CALC_DATABASE_URL":""}):
+                self.assertNotEqual(cli.main(self.args), 0)
+            connect.assert_not_called()
+
+    def test_resumable_backfill_uses_only_calculator_and_never_heartbeats(self):
+        import json
+        import os
+        import sys
+        from contextlib import redirect_stdout
+        from datetime import date
+        from unittest.mock import Mock
+        from vega.panna import __main__ as cli
+
+        module = Mock()
+        out = io.StringIO()
+        with patch.object(cli.psycopg, "connect") as connect, redirect_stdout(out), \
+                patch.dict(os.environ, {"V2_CALC_DATABASE_URL":"calc", "V2_DATABASE_URL":"collector"}), \
+                patch.dict(sys.modules, {"vega.dated_players":module}):
+            module.backfill.return_value = {"status":"more", "remaining":9, "refreshed":3}
+            self.assertEqual(cli.main(self.args+["--batch-size","16","--max-batches","2"]), 0)
+            module.backfill.assert_called_once_with(connect.return_value.__enter__.return_value,
+                season=2026, since=date(2026,8,1), through=date(2026,12,21), batch_size=16, max_batches=2)
+            self.assertEqual(connect.call_args.args[0], "calc")
+            self.assertTrue(connect.call_args.kwargs["autocommit"])
+            report = json.loads(out.getvalue())
+            self.assertEqual((report["event"],report["complete"],report["remaining"]),
+                             ("dated_player_backfill", False, 9))
+            self.assertNotIn("scheduled_sync_complete", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -405,6 +405,31 @@ Two stacks, deployed by `deploy.sh` (step 10, after the read API stack):
 
 Silence is a failure for the probe, worker, backfill and scheduled daily and PannaData heartbeats. The PannaData identity alarm retains its previous state between results. Other alarms treat missing data as normal. The `vega-v2` CloudWatch dashboard in us-east-2 includes the function, route errors and latency, worker services and stops, database, distribution and both severity tiers.
 
+### Dated player comparisons
+
+Migration 249 requires a quiesced deployment. The calculator prepares changed
+matches in short transactions. Reads use current source rows for any match
+that is missing, dirty or has a changed storage generation. A failed page
+stays dirty and retries after a minute. Look for `dated_player_refresh` or
+`dated_player_queue` errors in the worker logs.
+
+To prepare existing history, override the command on one deployed Panna task
+using its calculator credentials. For example, for the first half of 2026/27
+through December 21, use
+
+```text
+--mode dated-player-backfill --season 2026 --since 2026-07-01 --through 2026-12-21 --batch-size 64 --max-batches 64
+```
+
+Dates are inclusive. Limit each run to one season, at most 366 days and
+1–128 batches of 1–128 matches. Inspect the `dated_player_backfill` event.
+Repeat the same window on `status=more` after checking database health.
+Completion requires `status=ok`, `complete=true` and `remaining=0`. A replay
+without intervening corrections should report `refreshed=0`. This operation
+does not advance publication versions or report scheduled import success.
+Check both full profile and directory GET bodies on an origin miss and
+compare their contents with the source path under the same publication.
+
 ### PannaData import and identity recovery
 
 The scheduled task emits a `scheduled_sync_complete` record in `/ecs/vega-v2-worker`. The two independent signals use the same result.
