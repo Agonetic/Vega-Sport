@@ -25,7 +25,11 @@ import {
 import { apiUrl } from "../data-url.js";
 import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
 import { buildEuropePoolFromSummary } from "../../../shared/europe-pool.js";
-import { isExplicitPublication } from "./publication-change.js";
+import {
+  PUBLICATION_UNAVAILABLE,
+  isExplicitPublication,
+  notifyPublicationChanged,
+} from "./publication-change.js";
 import { publicApiFetch } from "./public-api-fetch.js";
 import {
   clubCompetitions,
@@ -395,9 +399,9 @@ function cachedSnapshot(key) {
     : { key, status: "loading", progress: hit?.progress ?? null };
 }
 
-// A failed read is tried once more on its own before the error shows; the error
-// then offers `retry`. A failed entry has already left the cache (cachedLoad).
-function useCachedState(key, start) {
+// Unless the loader manages its own retry, try once before offering manual retry.
+// A failed entry has already left the cache (cachedLoad).
+function useCachedState(key, start, autoRetry = true) {
   const [attempt, setAttempt] = useState({ key, count: 0 });
   const tries = attempt.key === key ? attempt.count : 0;
   const [state, setState] = useState(() => cachedSnapshot(key));
@@ -421,7 +425,7 @@ function useCachedState(key, start) {
       (value) => live && setState({ key, status: "ready", value }),
       (error) => {
         if (!live) return;
-        if (tries === 0) setAttempt({ key, count: 1 });
+        if (tries === 0 && autoRetry) setAttempt({ key, count: 1 });
         else
           setState({
             key,
@@ -436,7 +440,7 @@ function useCachedState(key, start) {
     };
     // `start` is derived from `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tries]);
+  }, [key, tries, autoRetry]);
   const { key: _stateKey, ...current } =
     state.key === key ? state : cachedSnapshot(key);
   return current.status === "error"
@@ -756,7 +760,9 @@ async function readEurope(path, params) {
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.data) {
     const err = new Error(
-      body?.error?.message || "Pool européen indisponible.",
+      response.status === 409
+        ? PUBLICATION_UNAVAILABLE
+        : body?.error?.message || "Pool européen indisponible.",
     );
     err.status = response.status;
     throw err;
@@ -802,7 +808,11 @@ export async function readEuropePool(
 }
 
 function europeKey({ season, generation }) {
-  return season && generation ? `${generation}|${season}|europe` : null;
+  // An explicit link must never reuse an implicit pool or levels read that
+  // recovered at a newer publication, including one still in flight.
+  return season && generation
+    ? `${generation}|${season}|europe${isExplicitPublication(generation) ? ":pinned" : ""}`
+    : null;
 }
 
 /** Cohorts of the pool; `data` is the read of readEuropePool. */
@@ -916,6 +926,8 @@ function levelsLoad(publication) {
   const key = pool ? `${pool}:levels` : null;
   const poolEntry = pool ? cache.get(pool) : null;
   if (poolEntry?.value) return poolEntry;
+  const { season, generation } = publication;
+  const explicit = isExplicitPublication(generation);
   return cachedLoad(key, async () => {
     if (poolEntry) {
       try {
@@ -924,13 +936,22 @@ function levelsLoad(publication) {
         // Fall back to the lightweight head read when the full Europe pool fails.
       }
     }
-    const { season, generation } = publication;
-    return buildEuropeLevels(
-      await readEurope("/api/clubs/europe", {
-        season,
-        ...(generation ? { generation } : {}),
-      }),
-    );
+    // Only the standalone head can recover independently. Keep the full
+    // pool's head and its competition reads on the same publication.
+    const params = { season, generation };
+    const read = () => readEurope("/api/clubs/europe", params);
+    let head;
+    try {
+      head = await read();
+    } catch (error) {
+      if (error?.status === 409) {
+        if (explicit || isExplicitPublication(generation)) throw error;
+        notifyPublicationChanged();
+        delete params.generation;
+      }
+      head = await read();
+    }
+    return buildEuropeLevels(head);
   });
 }
 
@@ -940,7 +961,7 @@ export function useEuropeLevels(enabled = true) {
   const pool = europeKey(publication);
   const poolReady = Boolean(pool && cache.get(pool)?.value);
   const key = !enabled || !pool ? null : poolReady ? pool : `${pool}:levels`;
-  return useCachedState(key, () => levelsLoad(publication));
+  return useCachedState(key, () => levelsLoad(publication), false);
 }
 
 /** Level of a club of the pool, else its Elo when it is ranked outside the pool. */

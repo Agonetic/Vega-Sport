@@ -751,6 +751,7 @@ export default function PlayerSeasonProfile({
               <PlayerLevelGroup
                 level={level}
                 onLevel={setLevel}
+                outside={europe.status === "ready" && !levelPeers}
                 state={level ? europe : { status: "ready" }}
               />
             )}

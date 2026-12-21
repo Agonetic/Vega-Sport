@@ -5,6 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import * as publications from "../dashboard/frontend/src/services/publication-change.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
@@ -236,10 +237,11 @@ function buildClubResponse(clubId, fixtures, { detail = "full", includes = new S
   };
 }
 
-function loadClubScoutEnv({ apiFetch, context }) {
+function loadClubScoutEnv({ apiFetch, context, hooks }) {
   const seenEffects = new Set();
   const ReactWithEffects = {
     ...React,
+    ...hooks,
     useEffect(fn, deps) {
       const sig = `${fn.toString().slice(0, 60)}:${JSON.stringify(deps ?? [])}`;
       if (seenEffects.has(sig)) return;
@@ -255,6 +257,7 @@ function loadClubScoutEnv({ apiFetch, context }) {
     "club-scout.js": {
       react: ReactWithEffects,
       "../hooks/FootballContext.jsx": { useFootball: () => context },
+      "./publication-change.js": publications,
       "../data-url.js": { apiUrl: (p) => p },
       "./public-api-fetch.js": network,
     },
@@ -502,6 +505,89 @@ test("useEuropeLevels falls back to /api/clubs/europe when europeLoad has not st
   assert.ok(requests.includes("/api/clubs/europe"));
 });
 
+// A stale manifest must recover once without leaking the API's pagination error.
+// A second refusal must stop, and a ?v= link must neither drop its pin nor reuse
+// the implicit read's recovered value, even if the manifest key is identical.
+function levelProbe(t, responses) {
+  const calls = [], slots = [];
+  let cursor, refreshes = 0;
+  t.after(publications.onPublicationChanged(() => refreshes++));
+  const scout = loadClubScoutEnv({
+    context: { manifest: MANIFEST, season: SEASON },
+    // Keep state across the server renderer's fresh probes: unlike a successful
+    // value, the hook's retry count and error are never stored in the shared cache.
+    hooks: {
+      useState(initial) {
+        const slot = slots[cursor++] ??= {
+          value: typeof initial === "function" ? initial() : initial,
+        };
+        return [slot.value, (value) => { slot.value = value; }];
+      },
+    },
+    apiFetch: async (url) => {
+      const { pathname, searchParams } = new URL(url, "https://api.test");
+      calls.push([pathname, searchParams.get("season"), searchParams.get("generation")]);
+      return responses.shift();
+    },
+  });
+  return {
+    calls,
+    refreshes: () => refreshes,
+    read: () => resolveHook(() => {
+      cursor = 0;
+      return scout.useEuropeLevels(true);
+    }, 20),
+  };
+}
+
+const staleLevels = () => Response.json({
+  error: { code: "PUBLICATION_CHANGED", message: "Les données ont été actualisées. Rechargez la première page." },
+}, { status: 409 });
+const levelRequest = (generation) => ["/api/clubs/europe", SEASON, generation];
+
+test("player levels recover a stale manifest once and keep explicit links isolated", async (t) => {
+  const probe = levelProbe(t, [
+    staleLevels(),
+    Response.json({ data: { season: SEASON, generation: "30209091", leagues: [], clubs: [], levels: { [CLUB]: 1720 } } }),
+    staleLevels(),
+  ]);
+  const current = await probe.read();
+  assert.equal(current.status, "ready");
+  assert.equal(current.value.levels.get(CLUB), 1720);
+  assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(null)]);
+  assert.equal(probe.refreshes(), 1);
+
+  t.after(publications.holdExplicitPublication(GENERATION));
+  const pinned = await probe.read();
+  assert.equal(pinned.status, "error");
+  assert.equal(pinned.error, publications.PUBLICATION_UNAVAILABLE);
+  assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(null), levelRequest(GENERATION)]);
+  assert.equal(probe.refreshes(), 1);
+});
+
+test("player levels stop after a failed recovery, without exposing the API's paging text", async (t) => {
+  for (const second of [staleLevels(), Response.json({}, { status: 503 })]) {
+    const probe = levelProbe(t, [staleLevels(), second]);
+    const result = await probe.read();
+    assert.equal(result.status, "error");
+    assert.doesNotMatch(result.error, /Rechargez|actualisées/);
+    assert.equal(typeof result.retry, "function");
+    assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(null)]);
+    assert.equal(probe.refreshes(), 1);
+  }
+});
+
+test("player levels keep the same generation for ordinary transient failures", async (t) => {
+  const probe = levelProbe(t, [
+    Response.json({}, { status: 503 }),
+    Response.json({ data: { season: SEASON, generation: GENERATION, leagues: [], clubs: [], levels: { [CLUB]: 1720 } } }),
+  ]);
+  const result = await probe.read();
+  assert.equal(result.status, "ready");
+  assert.deepEqual(probe.calls, [levelRequest(GENERATION), levelRequest(GENERATION)]);
+  assert.equal(probe.refreshes(), 0);
+});
+
 test("prepareEntityBootstrap seeds compact club power row so ClubHero avoids refetching /api/rankings/power", async () => {
   const { prepareEntityBootstrap } = await import(
     "../dashboard/frontend/src/server/entity-bootstrap.js"
@@ -646,18 +732,22 @@ test("PlayerLevelStatus returns null while loading (zero CLS above player hero) 
     ),
     "",
   );
-  // Error & outside-Top-7 states still render clearly.
-  assert.match(
-    renderToStaticMarkup(
-      React.createElement(PlayerLevelStatus, {
-        level: true,
-        state: { status: "error", error: "Pool indisponible" },
-        peers: null,
-        team: { name: "FC Barcelona" },
-      }),
-    ),
-    /Pool indisponible/,
+  // A terminal level error must name the actual fallback group and offer
+  // retry, never leak the API's irrelevant request to reload a first page.
+  const failed = { status: "error", error: "Rechargez la première page.", retry() {} };
+  const errorHtml = renderToStaticMarkup(
+    React.createElement(PlayerLevelStatus, {
+      level: true, state: failed, peers: null, team: { name: "FC Barcelona" },
+    }),
   );
+  assert.doesNotMatch(errorHtml, /première page/);
+  assert.match(errorHtml, /club\.ref\.unavailable/);
+  assert.match(errorHtml, /button.*errors\.retry/);
+  const pill = renderToStaticMarkup(
+    React.createElement(PlayerLevelGroup, { level: true, state: failed }),
+  );
+  assert.match(pill, /player\.rank\.allClubs/);
+  assert.doesNotMatch(pill, /comparableLevel/);
   assert.match(
     renderToStaticMarkup(
       React.createElement(PlayerLevelStatus, {
