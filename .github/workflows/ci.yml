@@ -196,6 +196,17 @@ jobs:
         working-directory: dashboard
       - name: Site tests
         run: node --test tests/*.test.mjs
+      - name: Restore Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dashboard/frontend/.next/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/bun.lock') }}-
+
+      - name: Prepare build cache on a cold runner
+        run: mkdir -p dashboard/frontend/.next/cache
+
       - name: Site build
         run: bun run build
         working-directory: dashboard

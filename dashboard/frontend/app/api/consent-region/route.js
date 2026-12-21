@@ -3,7 +3,7 @@
 // to another, and the pages stay static.
 import { consentFor } from "../../../src/services/consent.js";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export function GET(request) {
