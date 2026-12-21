@@ -753,8 +753,13 @@ class Worker:
         family = job["family"]
         try:
             if family in ("team", "player"):
-                key = self._provider_key(family, job["entity_id"])
-                profiles.record_failure(self.store, family, key, code, lease, retry=retry)
+                try:
+                    key = self._provider_key(family, job["entity_id"])
+                    profiles.record_failure(self.store, family, key, code, lease, retry=retry)
+                except StoreError as error:
+                    if str(error) != "UNRESOLVED_REFERENCE":
+                        raise
+                    profiles.finish_unlinked(self.conn, family, job["entity_id"], lease, now=self.clock())
                 return
             with self.conn.transaction():
                 if job["entity_type"] == "match":
