@@ -1,12 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Agonetic alerts in the deploy's region: the topic vega-v2-alerts and its e-mail subscription,
-  and the alarms of the read API's function, the database and the worker. The alarms on the
-  distribution and the outside probe are in alerts-edge.yaml (us-east-1, where CloudFront
-  and Route 53 metrics exist). Critical outage alarms send ALARM and OK to the topic;
-  non-critical performance/capacity warnings stay on the vega-v2 CloudWatch Dashboard with
-  zero e-mail (GH #459, enforced fail-closed in backend/tests/test_alerts.py). On 20 November
-  2026 the API refused every read for hours and no one was told (VI-33).
+  Agonetic regional API, RDS and worker alarms. Critical alarms notify vega-v2-alerts.
+  Warnings stay on the dashboard. CloudFront and Route 53 use alerts-edge.yaml in us-east-1.
 Parameters:
   AlertEmail:
     Type: String
@@ -49,12 +44,11 @@ Parameters:
     Default: 'false'
     AllowedValues: ['true', 'false']
     Description: 'true: the connections alarm counts the PannaData login vega_v2_panna (4 connections)'
-  # Track A P1-12: true while PannaScheduleState=ENABLED on worker.yaml so missing-success alerts only when scheduled.
   WatchPannaSync:
     Type: String
     Default: 'false'
     AllowedValues: ['true', 'false']
-    Description: 'true while vega-v2-panna-daily schedule is ENABLED: alerts if no successful panna-sync run completes in 24h'
+    Description: 'true while vega-v2-panna-daily schedule is ENABLED. Monitor the 28h data heartbeat and Reep coverage independently.'
 Conditions:
   HasEmail: !Not [!Equals [!Ref AlertEmail, '']]
   HasEmail2: !Not [!Equals [!Ref AlertEmail2, '']]
@@ -71,8 +65,7 @@ Resources:
       TopicName: vega-v2-alerts
       DisplayName: Agonetic alerts
       Tags: [{Key: project, Value: vega-v2}]
-  # The owner confirms it once from the e-mail AWS sends (README, Alerts); until then the
-  # topic delivers nothing.
+  # Each recipient confirms their own subscription.
   EmailSubscription:
     Type: AWS::SNS::Subscription
     Condition: HasEmail
@@ -80,7 +73,6 @@ Resources:
       TopicArn: !Ref Topic
       Protocol: email
       Endpoint: !Ref AlertEmail
-  # Each address confirms on its own, from its own e-mail.
   EmailSubscription2:
     Type: AWS::SNS::Subscription
     Condition: HasEmail2
@@ -494,9 +486,7 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref Topic]
       OKActions: [!Ref Topic]
-  # GH168 (W12) + GH450 / VI-232: p95 queue lag of score-lane jobs (now - run_after at claim), emitted via CloudWatch EMF.
-  # Single 15-minute rolling window eliminates 2/3 x 5m modulo-5 ghost echoes on brief spikes.
-  # GH #459: warning tier (CloudWatch dashboard only; worker downtime/crashes page via vega-v2-worker-down / vega-v2-worker-restarts).
+  # Score-lane lag is now - run_after at claim, emitted via CloudWatch EMF.
   ScoreLagAlarm:
     Type: AWS::CloudWatch::Alarm
     Condition: Worker
@@ -513,8 +503,7 @@ Resources:
       Threshold: 300
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
-  # GH348 (Fable P2-5, Astra P2-04): alert once per worker provider pause regardless of release outcome.
-  # GH #459: warning tier (CloudWatch dashboard only; prolonged breakage pages via daily-missing-success / live-critical-errors).
+  # Count provider pauses regardless of release outcome.
   WorkerProviderDeferralsFilter:
     Type: AWS::Logs::MetricFilter
     Condition: Worker
@@ -538,8 +527,7 @@ Resources:
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
-  # Track A OP-01 / P1-12: standalone ECS Fargate tasks (vega-v2-daily, vega-v2-panna-sync) do NOT carry
-  # group=service:vega-v2-worker; watch them directly via taskDefinitionArn prefix (launch + non-zero exit + 24h success).
+  # Standalone tasks lack a service group. Match the taskDefinitionArn prefix.
   DailyLaunchStopsRule:
     Type: AWS::Events::Rule
     Condition: Worker
@@ -667,7 +655,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref Topic]
-      OKActions: [!Ref Topic]
+      # Event expiry alone does not confirm the next launch.
   PannaSyncCrashStopsRule:
     Type: AWS::Events::Rule
     Properties:
@@ -702,13 +690,16 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref Topic]
-      OKActions: [!Ref Topic]
+      # A quiet event window cannot confirm a successful retry.
+  # Keep the existing metric and alarm names so an update preserves heartbeat history.
+  # Only the CLI emits this event after a full run. Manual and dry-run sync_complete
+  # records on the shared worker log group must never reset either alarm.
   PannaSyncMissingSuccessFilter:
     Type: AWS::Logs::MetricFilter
     Condition: PannaSync
     Properties:
       LogGroupName: /ecs/vega-v2-worker
-      FilterPattern: '%\x22event\x22:\x20?\x22sync_complete\x22.*\x22status\x22:\x20?\x22ok\x22%'
+      FilterPattern: '{ ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok") || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "degraded" && $.reep_status = "degraded") }'
       MetricTransformations:
         - {MetricNamespace: Vega/Worker, MetricName: PannaSyncSuccess, MetricValue: '1', DefaultValue: 0, Unit: Count}
   PannaSyncMissingSuccessAlarm:
@@ -716,7 +707,7 @@ Resources:
     Condition: PannaSync
     Properties:
       AlarmName: vega-v2-panna-sync-missing-success
-      AlarmDescription: No clean PannaData sync (sync_complete status=ok) completed in /ecs/vega-v2-worker over the last 28 hours while schedule is ENABLED (24h cadence + 4h jitter/runtime grace)
+      AlarmDescription: No scheduled PannaData import completed without asset errors in 28 hours. Inspect scheduled_sync_complete and asset_error in /ecs/vega-v2-worker. Identity health is tracked separately.
       Namespace: Vega/Worker
       MetricName: PannaSyncSuccess
       Statistic: Sum
@@ -726,6 +717,41 @@ Resources:
       Threshold: 1
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching
+      AlarmActions: [!Ref Topic]
+      OKActions: [!Ref Topic]
+  # Both filters write the same sparse metric. No DefaultValue here. Other worker
+  # logs must not emit a zero between daily runs and clear an ongoing incident.
+  PannaSyncIdentityDegradedFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: PannaSync
+    Properties:
+      LogGroupName: /ecs/vega-v2-worker
+      FilterPattern: '{ $.event = "scheduled_sync_complete" && $.reep_status = "degraded" }'
+      MetricTransformations:
+        - {MetricNamespace: Vega/Worker, MetricName: PannaSyncIdentityDegraded, MetricValue: '1', Unit: Count}
+  PannaSyncIdentityRecoveredFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: PannaSync
+    Properties:
+      LogGroupName: /ecs/vega-v2-worker
+      FilterPattern: '{ $.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok" }'
+      MetricTransformations:
+        - {MetricNamespace: Vega/Worker, MetricName: PannaSyncIdentityDegraded, MetricValue: '0', Unit: Count}
+  PannaSyncIdentityDegradedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: PannaSync
+    Properties:
+      AlarmName: vega-v2-panna-sync-identity-degraded
+      AlarmDescription: PannaData identity matching is degraded. Check Reep availability and Opta coverage in /ecs/vega-v2-worker. Only a successful scheduled run with healthy identities clears this alarm.
+      Namespace: Vega/Worker
+      MetricName: PannaSyncIdentityDegraded
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: ignore
       AlarmActions: [!Ref Topic]
       OKActions: [!Ref Topic]
   BackfillStopsRule:
@@ -993,7 +1019,7 @@ Resources:
           WorkerCriticalAlarms: !If [Worker, !Sub ',"${WorkerDownAlarm.Arn}","${WorkerRestartsAlarm.Arn}","${DailyLaunchStopsAlarm.Arn}","${DailyCrashStopsAlarm.Arn}","${DailyMissingSuccessAlarm.Arn}"', '']
           WorkerWarningAlarms: !If [Worker, !Sub ',"${ScoreLagAlarm.Arn}","${WorkerProviderDeferralsAlarm.Arn}"', '']
           BackfillAlarms: !If [Backfill, !Sub ',"${BackfillDownAlarm.Arn}","${BackfillRestartsAlarm.Arn}"', '']
-          PannaSyncAlarms: !If [PannaSync, !Sub ',"${PannaSyncMissingSuccessAlarm.Arn}"', '']
+          PannaSyncAlarms: !If [PannaSync, !Sub ',"${PannaSyncMissingSuccessAlarm.Arn}","${PannaSyncIdentityDegradedAlarm.Arn}"', '']
           LiveCriticalAlarms: !If [Live, !Sub ',"${LiveReadErrorsAlarm.Arn}","${LiveIngestorLaunchStopsAlarm.Arn}","${LiveIngestorCrashStopsAlarm.Arn}","${LiveCriticalErrorsAlarm.Arn}","${LiveSchedulerErrorsAlarm.Arn}","${LiveSchedulerDroppedAlarm.Arn}"', '']
           LiveWarningAlarms: !If [Live, !Sub ',"${LiveStaleFeedAlarm.Arn}"', '']
 Outputs:
