@@ -63,6 +63,29 @@ def _identity_holds(conn, kind):
     return NativeHolds(blocked_keys, blocked_entities, provider_keys)
 
 
+def pitch_team_spellings(conn, ids):
+    """PitchAPI-only candidate pool, including owners without an Opta key."""
+    holds = _identity_holds(conn, "team")
+    names = defaultdict(set)
+    ids = sorted(set(ids))
+    for pos in range(0, len(ids), 512):
+        for entity, pitch, name in conn.execute(
+            """
+            SELECT p.entity_id,p.provider_key,n.name FROM core.provider_ids p
+            JOIN core.entity_names n ON n.entity_type=p.entity_type AND n.entity_id=p.entity_id
+                AND n.source='pitchapi'
+            WHERE p.entity_type=%s AND p.provider='pitchapi' AND p.is_current
+              AND p.entity_id=ANY(%s::int[])
+              AND NOT EXISTS (SELECT 1 FROM ops.identity_blocked_entities b
+                              WHERE b.entity_type=p.entity_type AND b.entity_id=p.entity_id)
+            """,
+            ("team", ids[pos:pos+512]),
+        ):
+            if ("pitchapi", pitch) not in holds.provider_keys:
+                names[entity].add(name)
+    return names
+
+
 PLAYER_SPELLINGS_SQL = """
     SELECT p.entity_id, p.provider_key, n.name
     FROM core.provider_ids p

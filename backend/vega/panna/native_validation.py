@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 
 from ..sources import normalize
 from .catalog import parse_date, safe_smallint, safe_str
-from .native_identity import LINEUP_SQL, _identity_holds, _latest, pitch_player_spellings
+from .native_identity import LINEUP_SQL, _identity_holds, _latest, pitch_player_spellings, pitch_team_spellings
 from .native_schedule import CALENDAR_LIMIT, HISTORY_DAYS, PARENTS_PER_SEASON, historical_schedule
 from .ownership import _names_match_strict
 from .reconcile import (
@@ -95,28 +95,6 @@ def _labels(conn, kind, keys):
     return labels
 
 
-def _spellings(conn, kind, ids):
-    """PitchAPI-only candidate pool, including owners without an Opta key."""
-    holds = _identity_holds(conn, kind)
-    names = defaultdict(set)
-    for chunk in _chunks(ids):
-        for entity, pitch, name in conn.execute(
-            """
-            SELECT p.entity_id,p.provider_key,n.name FROM core.provider_ids p
-            JOIN core.entity_names n ON n.entity_type=p.entity_type AND n.entity_id=p.entity_id
-                AND n.source='pitchapi'
-            WHERE p.entity_type=%s AND p.provider='pitchapi' AND p.is_current
-              AND p.entity_id=ANY(%s::int[])
-              AND NOT EXISTS (SELECT 1 FROM ops.identity_blocked_entities b
-                              WHERE b.entity_type=p.entity_type AND b.entity_id=p.entity_id)
-            """,
-            (kind, chunk),
-        ):
-            if ("pitchapi", pitch) not in holds.provider_keys:
-                names[entity].add(name)
-    return names
-
-
 _GAMES = """
     SELECT m.id,m.match_date,m.home_team_id,m.away_team_id,m.home_score,m.away_score,
            m.source='pitchapi', p.provider_key, o.provider_key
@@ -161,7 +139,7 @@ def _games(conn, start, end, seasons, evidence):
         schedule[day, hs, vs, 1, home].add(away)
         clubs.update((home, away))
     evidence.update(schedule_conflicts=conflicts, independent_results=len(results)-conflicts)
-    names = _spellings(conn, "team", clubs)
+    names = pitch_team_spellings(conn, clubs)
     for team in clubs.intersection(calendar_names):
         names[team].update(calendar_names[team])
     return schedule, by_key, names

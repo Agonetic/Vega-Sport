@@ -520,6 +520,23 @@ class NativeSync(unittest.TestCase):
         self.assertEqual(versions(), before)
 
     def test_late_evidence_second_opponent_unchanged_fixtures(self):
+        self._late_opponent("fixture")
+
+    def test_wait_for_current_match_key_on_unchanged_fixtures(self):
+        # A match marked PitchAPI without a current key must wait.
+        self._late_opponent("match")
+
+    def test_wait_for_independent_name_on_unchanged_fixtures(self):
+        # A display spelling cannot authorize a club. A later source
+        # spelling must wake the unchanged fixture file exactly once.
+        self._late_opponent("name")
+
+    def test_wait_for_fixture_hold_release_on_unchanged_fixtures(self):
+        # A disputed match cannot vote even if its score agrees. Releasing
+        # the hold changes the evidence without changing the match row.
+        self._late_opponent("review")
+
+    def _late_opponent(self, pending):
         import pyarrow.parquet as pq
         from vega.store import Store
 
@@ -534,8 +551,25 @@ class NativeSync(unittest.TestCase):
                ('team','opta','opta_t_psg',%s),('team','pitchapi','t_AAAAAA',%s),('team','pitchapi','t_BBBBBB',%s),
                ('team','opta','west',%s),('team','pitchapi','t_CCCCCC',%s)""", (home, home, away, west, west))
         fixture = """INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,
-                     status,source,home_score,away_score) VALUES (%s,2025,%s,%s,%s,'finished','pitchapi',%s,0)"""
-        sql(fixture, (eid, date(2025, 11, 25), home, away, 2))
+                     status,source,home_score,away_score) VALUES (%s,2025,%s,%s,%s,'finished','pitchapi',%s,0)
+                     RETURNING id"""
+        key = """INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                 VALUES ('match','pitchapi',%s,%s)"""
+        spelling = """INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                      SELECT 'team',id,name,lower(name),'source_spelling','pitchapi'
+                      FROM core.teams WHERE id=%s"""
+        first = sql(fixture, (eid, date(2025, 11, 25), home, away, 2)).fetchone()[0]
+        second_args = (eid, date(2025, 11, 26), west, away, 1)
+        if pending != "fixture":
+            second = sql(fixture, second_args).fetchone()[0]
+        sql(key, ("m_AAAAAA", first))
+        if pending not in ("fixture", "match"):
+            sql(key, ("m_BBBBBB", second))
+        if pending != "name":
+            sql(spelling, (away,))
+        if pending == "review":
+            sql("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                   VALUES ('match','pitchapi','m_BBBBBB','Held','AMBIGUOUS','ignored')""")
         name = "opta_fixtures.parquet"
         rows = pq.read_table(self.assets[name]["path"]).to_pydict()
         rows["home_team_id"][1], rows["home_team"][1] = "west", "West Town"
@@ -546,7 +580,15 @@ class NativeSync(unittest.TestCase):
         self.assertEqual(sql(link).fetchall(), [])
         self.assertEqual(self.invoke(collect=True), 0)
         self.assertEqual(self.loaded, [])
-        sql(fixture, (eid, date(2025, 11, 26), west, away, 1))
+        if pending in ("fixture", "match"):
+            if pending == "fixture":
+                second = sql(fixture, second_args).fetchone()[0]
+            sql(key, ("m_BBBBBB", second))
+        elif pending == "name":
+            sql(spelling, (away,))
+        else:
+            sql("""DELETE FROM ops.identity_review WHERE entity_type='match'
+                   AND provider='pitchapi' AND provider_key='m_BBBBBB'""")
         versions = "SELECT xmin::text,* FROM core.matches ORDER BY id"
         before = sql(versions).fetchall()
         self.assertEqual(self.invoke(collect=True), 0, self.summary)
