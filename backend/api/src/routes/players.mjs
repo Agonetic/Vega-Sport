@@ -334,8 +334,8 @@ export function appearanceWhere(filters, params, values, editions, alias = "a") 
  * A list's page keeps LIMIT … OFFSET, which stops at its twenty players (0.28 s against
  * 0.32 s by rank, the same day).
  */
-function pageSql(filters, order, limit, offset) {
-  const ranked = `SELECT d.*,row_number() OVER(ORDER BY ${order}) result_order FROM filtered d`;
+function pageSql(filters, order, limit, offset, source = "filtered") {
+  const ranked = `SELECT d.*,row_number() OVER(ORDER BY ${order}) result_order FROM ${source} d`;
   return filters.whole
     ? `page AS MATERIALIZED (SELECT n.* FROM (${ranked}) n WHERE n.result_order>${offset} ORDER BY n.result_order LIMIT ${limit})`
     : `page AS MATERIALIZED (${ranked} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset})`;
@@ -446,6 +446,7 @@ function playerSelection(filters, values, nameSort) {
       ? ""
       : `\n CROSS JOIN LATERAL (SELECT ${averageMetrics},${metricValue("finishingDelta")} AS "finishingDelta") v`,
     thresholds: thresholds.join(" AND "),
+    rankingOrder: ranking?.order,
     order,
     limit: b(filters.limit),
     offset: b(filters.offset),
@@ -786,7 +787,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   const rows = fromAppearances
     ? { editions: "list_editions", teams: "list_teams", positions: "list_positions", metrics: "list_metrics" }
     : { editions: "api.player_list_editions", teams: "api.player_list_teams", positions: "api.player_list_positions", metrics: "page_editions" };
-  const { finishingRequired, earlyCounts, earlyRatios, earlyProfile, averages, thresholds, order, limit, offset } = playerSelection(
+  const { finishingRequired, earlyCounts, earlyRatios, earlyProfile, averages, thresholds, rankingOrder, order, limit, offset } = playerSelection(
     filters,
     values,
     "d.sort_name",
@@ -800,6 +801,30 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // What the thresholds read beyond the sums; everything else waits for the page.
   const needsRole = filters.positions.length > 0 || filters.groups.length > 0,
     needsText = Boolean(filters.q);
+  // The ordinary Score Vega directory needs names and public IDs only for
+  // ties. Keep the unmerged-player check in the count, but avoid fetching a
+  // photo and full identity for every qualifying player before LIMIT.
+  const scorePage = !fromAppearances && filters.ranking === "score" && !filters.whole && !filters.profiles
+    && filters.scope.leagueIds !== null && filters.minutes > 0 && !needsText && !needsRole
+    && !filters.teamIds.length && !filters.conditions.length && !filters.minTotalMinutes
+    && filters.grade === null && filters.minScore === null;
+  const playerFields = `k.public_id player_id,coalesce(nullif(k.name,''),'Joueur') name,k.name raw_name,k.image_url,
+ CASE WHEN k.name IS NULL OR k.name='' THEN 'joueur' ELSE k.search_name END sort_name`;
+  // Bind the scoped IDs as a single indexed lookup. OFFSET 0 keeps this
+  // membership check separate from the per-player score fallback.
+  const eligibleKeys = scorePage ? `
+   AND d.internal_id IN (SELECT player_id FROM api.player_keys
+     WHERE player_id=ANY(ARRAY(SELECT player_id FROM aggregates)) OFFSET 0)` : "";
+  // Include all earlier rows for absolute result_order and every player
+  // tied on the rounded score and match total at the page boundary. Only
+  // then apply the original name and public-ID order and the actual offset.
+  const scoreCandidates = scorePage ? `score_prefix AS MATERIALIZED (
+ SELECT d.* FROM filtered d ORDER BY ${rankingOrder}
+ FETCH FIRST (${limit}::bigint+${offset}::bigint) ROWS WITH TIES
+), score_candidates AS (
+ SELECT s.*, ${playerFields}
+ FROM score_prefix s JOIN api.player_keys k ON k.player_id=s.internal_id
+), ` : "";
   // Push minute thresholds into aggregates HAVING and restrict early identities/roles/names CTEs to
   // surviving players whenever minTotalMinutes, minutes, or teamIds narrows the candidate pool.
   const earlyHaving = [];
@@ -1138,9 +1163,7 @@ ${worked ? worked.before : ""}editions AS MATERIALIZED (
  GROUP BY r.player_id${earlyHaving.length ? `\n HAVING ${earlyHaving.join(" AND ")}` : ""}
 ),
 ${detailSql(true)}averages AS (
- SELECT a.player_id internal_id,k.public_id player_id,coalesce(nullif(k.name,''),'Joueur') name,k.name raw_name,k.image_url,
- -- The stored folded name (the folding of normalizedSql); 'Joueur' folds to 'joueur'.
- CASE WHEN k.name IS NULL OR k.name='' THEN 'joueur' ELSE k.search_name END sort_name,
+ SELECT a.player_id internal_id,${scorePage ? "" : `${playerFields},`}
  a.matches,CASE WHEN a.matches>0 THEN a.total_minutes/a.matches WHEN a.unknown_minutes>0 THEN NULL ELSE 0 END minutes,
  a.total_minutes,a.starts,a.known_starts,a.unknown_minutes,a.grade,a.grade_count${scored ? ",coalesce(lv.score,pp.score) vega_score" : ""}${
    earlyIdentity && !fromAppearances
@@ -1152,7 +1175,7 @@ ${detailSql(true)}averages AS (
  FROM aggregates a${
    needsRole ? "\n LEFT JOIN main_role mr ON mr.player_id=a.player_id" : ""
  }${lazyRoleFallbackJoin()}
- JOIN api.player_keys k ON k.player_id=a.player_id${
+ ${scorePage ? "" : "JOIN api.player_keys k ON k.player_id=a.player_id"}${
    scored ? playerScoreJoinSql(`${bindValue(values, editions.seasonId)}::smallint`, "a.player_id") : ""
  }${
    earlyIdentity ? "\n LEFT JOIN identities i ON i.player_id=a.player_id" : ""
@@ -1162,8 +1185,8 @@ ${detailSql(true)}averages AS (
  LEFT JOIN league_names le ON le.player_id=a.player_id LEFT JOIN api.player_search_aliases al ON al.player_id=a.player_id`
      : ""
  }
-), filtered AS MATERIALIZED (SELECT d.* FROM averages d WHERE ${thresholds}),
-${pageSql(filters, order, limit, offset)},
+), filtered AS MATERIALIZED (SELECT d.* FROM averages d WHERE ${thresholds}${eligibleKeys}),
+${scoreCandidates}${pageSql(filters, order, limit, offset, scorePage ? "score_candidates" : "filtered")},
 ${fromAppearances ? lateAppearsSql() : lateIndexedSql()}
 SELECT publication.*,(SELECT count(*)::int FROM filtered) total,
  coalesce((SELECT json_agg(p.record ORDER BY p.result_order) FROM page_records p),'[]'::json) players,
