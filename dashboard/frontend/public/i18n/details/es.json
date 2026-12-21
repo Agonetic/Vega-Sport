@@ -1659,7 +1659,7 @@
   "nation.notFound": "Esta selección no existe.",
   "nation.olderMatchesAria": "Partidos más antiguos",
   "nation.overview.majorTournaments": "Grandes torneos",
-  "nation.overview.playersText": "Minutos, goles, asistencias y xG en el torneo · club actual",
+  "nation.overview.playersText": "Última edición con estadísticas · club actual",
   "nation.overview.playersTitle": "Jugadores: {competition}",
   "nation.players.colMin": "Min",
   "nation.players.colMpHint": "Partidos jugados en el torneo.",

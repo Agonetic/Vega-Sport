@@ -1704,7 +1704,7 @@
   "nation.elo.recent": "Récent",
   "nation.elo.sinceYear": "Depuis {year}",
   "nation.overview.playersTitle": "Les joueurs : {competition}",
-  "nation.overview.playersText": "Minutes, buts, passes décisives et xG au tournoi · club actuel",
+  "nation.overview.playersText": "Dernière édition couverte · club actuel",
   "nation.overview.majorTournaments": "Grands tournois",
   "nation.matches.collectedText": "{count} matchs collectés, du plus récent au plus ancien",
   "nation.backAll": "Toutes les nations",

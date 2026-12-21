@@ -1659,7 +1659,7 @@
   "nation.notFound": "Dit nationale elftal bestaat niet.",
   "nation.olderMatchesAria": "Oudere wedstrijden",
   "nation.overview.majorTournaments": "Grote toernooien",
-  "nation.overview.playersText": "Minuten, doelpunten, assists en xG op het toernooi · huidige club",
+  "nation.overview.playersText": "Laatste editie met statistieken · huidige club",
   "nation.overview.playersTitle": "Spelers: {competition}",
   "nation.players.colMin": "Min",
   "nation.players.colMpHint": "Wedstrijden gespeeld op het toernooi.",

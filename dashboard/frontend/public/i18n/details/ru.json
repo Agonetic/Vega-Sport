@@ -1659,7 +1659,7 @@
   "nation.notFound": "Эта сборная не найдена.",
   "nation.olderMatchesAria": "Более ранние матчи",
   "nation.overview.majorTournaments": "Крупные турниры",
-  "nation.overview.playersText": "Минуты, голы, пасы и xG на турнире · текущий клуб",
+  "nation.overview.playersText": "Последний турнир со статистикой · текущий клуб",
   "nation.overview.playersTitle": "Игроки: {competition}",
   "nation.players.colMin": "Мин",
   "nation.players.colMpHint": "Матчи, сыгранные на турнире.",

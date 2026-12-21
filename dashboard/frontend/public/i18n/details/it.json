@@ -1659,7 +1659,7 @@
   "nation.notFound": "Questa nazionale non esiste.",
   "nation.olderMatchesAria": "Partite meno recenti",
   "nation.overview.majorTournaments": "Grandi tornei",
-  "nation.overview.playersText": "Minuti, gol, assist e xG nel torneo · club attuale",
+  "nation.overview.playersText": "Ultima edizione con statistiche · club attuale",
   "nation.overview.playersTitle": "Giocatori: {competition}",
   "nation.players.colMin": "Min",
   "nation.players.colMpHint": "Partite giocate nel torneo.",
