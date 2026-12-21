@@ -78,7 +78,7 @@ ZONES = {
         r"backend/sql/",
         r"backend/requirements\.txt$",
         r"backend/vega/__init__\.py$",
-        r"backend/vega/(?:calculator|dated_players|forecast|jobs|level|migrate|models|normalize|open_matchday_restore|power|rounds|scope|seasons|store|transfermarkt|worker|xg)\.py$",
+        r"backend/vega/(?:calculator|dated_players|fixture_results|forecast|jobs|level|migrate|models|normalize|open_matchday_restore|power|rounds|scope|seasons|store|transfermarkt|worker|xg)\.py$",
         r"backend/vega/sources/",
         r"backend/tests/(?:test_panna(?!_deploy\.py$|_infra\.py$|_fargate_infra\.py$)|test_reep)",
         r"backend/tests/(?:template_base|test_deploy_migrations|panna_harness|prerequisites)\.py$",
