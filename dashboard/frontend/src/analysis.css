@@ -5,23 +5,8 @@
   height: 32px;
   flex-shrink: 0;
 }
-.page-title-with-icon {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.page-title-with-icon > span {
-  min-width: 0;
-}
 
 /* Player ranking */
-.ranking-page > .page-heading {
-  display: block;
-  text-align: center;
-}
-.ranking-page .page-title {
-  justify-content: center;
-}
 .award-intro {
   display: flex;
   align-items: flex-end;
@@ -338,15 +323,6 @@ a.rank-player:hover strong {
   }
   .award-method ol {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 640px) {
-  .page-title-with-icon {
-    gap: 8px;
-  }
-  .page-title-with-icon .ballon-dor-icon {
-    width: 22px;
-    height: 28px;
   }
 }
 .sr-only {
@@ -1221,15 +1197,6 @@ select optgroup {
   background: var(--surface-subtle);
 }
 
-/* Home: one compact filter button on the title line opens the picker. */
-.page-heading:has(> .heading-actions .home-filter-button) {
-  flex-wrap: nowrap;
-  align-items: center;
-}
-.page-heading:has(> .heading-actions .home-filter-button) .page-heading-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-}
 .page-heading > .heading-actions:has(.home-filter-button) {
   flex: 0 1 auto;
   width: auto;

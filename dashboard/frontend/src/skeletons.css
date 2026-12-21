@@ -483,18 +483,6 @@
   flex-wrap: wrap;
   gap: 12px 16px;
 }
-.ranking-skeleton-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.ranking-skeleton-trophy {
-  flex: none;
-  width: 34px;
-  height: 40px;
-  border-radius: 10px;
-}
 .ranking-skeleton-bar,
 .players-skeleton-bar {
   width: 150px;

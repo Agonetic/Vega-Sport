@@ -211,7 +211,11 @@ function useCondensed(header, path) {
         );
         return;
       }
-      const heading = document.querySelector("#main h1");
+      // Index names are already in navigation. A scoreboard can still supply its
+      // own condensed match label even if the full heading is visually hidden.
+      const heading = document.querySelector(
+        "#main h1:not(.sr-only), #main h1[data-phone-title]",
+      );
       const anchorSelector = heading?.dataset.phoneAnchor;
       const anchor =
         (anchorSelector && document.querySelector(anchorSelector)) || heading;

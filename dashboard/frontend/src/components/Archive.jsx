@@ -135,16 +135,13 @@ export function ArchiveResults({
   );
 }
 
-/** The page's title, with the archives' bar on its right (§ 82, piste B). */
 export function ArchiveHeading({ children }) {
   const { t } = useI18n();
   return (
-    <div className="page-heading archive-heading">
-      <div className="page-heading-copy">
-        <h1 className="page-title">{t("nav.archives")}</h1>
-      </div>
-      {children}
-    </div>
+    <>
+      <h1 className="sr-only">{t("nav.archives")}</h1>
+      {children && <div className="page-heading archive-heading">{children}</div>}
+    </>
   );
 }
 

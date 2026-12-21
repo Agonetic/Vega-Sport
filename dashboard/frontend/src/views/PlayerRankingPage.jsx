@@ -4,7 +4,6 @@ import React, { useRef } from "react";
 import Link from "next/link";
 import Layout from "../components/Layout.jsx";
 import Icon from "../components/Icon.jsx";
-import BallonDorIcon from "../components/BallonDorIcon.jsx";
 import { Media } from "../components/UI.jsx";
 import { Term } from "../components/Hint.jsx";
 import { useHoverBubble } from "../components/HoverCard.jsx";
@@ -422,7 +421,6 @@ export default function PlayerRankingPage() {
     <Layout
       path="/classement-joueurs/"
       title={t("nav.playerRanking")}
-      titleIcon={<BallonDorIcon />}
       className="ranking-page"
       loader={<RankingSkeleton kind="ballon" />}
       actions={

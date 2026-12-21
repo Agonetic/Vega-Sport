@@ -7,7 +7,7 @@ const NAME_WIDTHS = ["46%", "38%", "52%", "34%", "44%", "40%", "50%", "36%"];
 
 /**
  * The players' directory (`player={false}`) or a player's page (`player`) while they load, in their shape since § 87
- * (piste B). The directory: the title and its bar at the right, the views' track with the search beside it, the table
+ * (piste B). The directory: filters, the views' track with the search beside it, the table
  * on a 22 px card. A player: « ← Joueurs » and the bar on one line, the head card (portrait, name, the six facts),
  * the tabs' track, the key figures and the four tiles.
  * Light on purpose: the site shell shows it before the page's code and data arrive.
@@ -58,7 +58,6 @@ export default function PlayersSkeleton({ player = false, label }) {
       ) : (
         <>
           <div className="players-skeleton-heading" aria-hidden="true">
-            <div data-skeleton-part="title">{line("min(150px, 40vw)", "1.6em")}</div>
             <span className="skeleton-line skeleton-pill players-skeleton-bar" data-skeleton-part="bar" />
           </div>
           <div className="players-skeleton-tabs-row" aria-hidden="true">
