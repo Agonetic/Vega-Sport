@@ -247,7 +247,12 @@ class NightlyRecovery(unittest.TestCase):
 
         rows = []
         asset = {"updated_at":"2025-11-29T00:00:00Z"}
-        history = SimpleNamespace(historical_schedule=lambda conn,end: rows)
+        spellings = {}
+        def historical_schedule(conn, end, **kwargs):
+            if kwargs.get("spellings") is not None:
+                kwargs["spellings"].update(spellings)
+            return rows
+        history = SimpleNamespace(historical_schedule=historical_schedule)
         with patch.dict(sys.modules, {"vega.panna.native_schedule":history}):
             def stamp():
                 return sync._native_evidence_checkpoint(self.db, "opta_fixtures", asset)
@@ -257,6 +262,13 @@ class NightlyRecovery(unittest.TestCase):
             self.assertNotEqual(before, after)
             rows.extend(reversed(rows[:]))
             self.assertEqual(stamp(), after)
+            # A spelling that was missing at first can disambiguate a
+            # calendar without changing its outcomes or the Opta release.
+            spellings[1] = {"North Town", "North"}
+            named = stamp()
+            self.assertNotEqual(named, after)
+            spellings[1] = {"North", "North Town"}
+            self.assertEqual(stamp(), named)
 
     def test_native_schedule_requires_trusted_opponent_and_no_competing_key(self):
         from datetime import date
@@ -285,7 +297,8 @@ class NightlyRecovery(unittest.TestCase):
         second = dict(fixture, match_date=date(2025, 11, 26), home_team_id="west", home_team="West Town")
         for case in ("ignored", "reep", "retired", "competing", "nameless", "same_opponent", "bad_score", "clean",
                      "held_fixture", "history", "history_one_rival", "history_unverified_name",
-                     "history_competitor", "history_score_conflict", "history_side_conflict"):
+                     "history_competitor", "history_score_conflict", "history_side_conflict",
+                     "history_calendar_spelling", "history_calendar_ambiguous"):
             with self.subTest(case=case), self.db.transaction(force_rollback=True):
                 fixtures = [fixture, second]
                 if case == "same_opponent":
@@ -319,19 +332,32 @@ class NightlyRecovery(unittest.TestCase):
                                WHERE match_date='2025-11-25'""")
                     else:
                         sql("UPDATE core.matches SET source='opta'")
-                    if case != "history_unverified_name":
+                    if case.startswith("history_calendar"):
+                        # The canonical name can have been overwritten. A raw
+                        # calendar spelling still requires a unique claimant.
+                        sql("UPDATE core.teams SET name='Other Name' WHERE id=%s", (away,))
+                        alternate = sql("INSERT INTO core.teams(name) VALUES ('Other Side') RETURNING id").fetchone()[0]
+                        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                               VALUES ('team','pitchapi','t_DDDDDD',%s)""",(alternate,))
+                    elif case != "history_unverified_name":
                         sql("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
                                VALUES ('team',%s,'South Town','south town','official','pitchapi')""", (away,))
                     meetings = [(fixture['match_date'],home,away,2,1)]*2
                     if case != "history_one_rival":
                         meetings.append((second['match_date'],west,away,2,1))
-                    mocked = patch("vega.panna.native_schedule.historical_schedule", return_value=meetings)
+                    def historical_schedule(conn, end, **kwargs):
+                        if case.startswith("history_calendar") and kwargs.get("spellings") is not None:
+                            kwargs["spellings"][away] = {"South Town"}
+                            if case == "history_calendar_ambiguous":
+                                kwargs["spellings"][alternate] = {"South Town"}
+                        return meetings
+                    mocked = patch("vega.panna.native_schedule.historical_schedule", side_effect=historical_schedule)
                     mocked.start()
                     self.addCleanup(mocked.stop)
                 sql("SET LOCAL ROLE vega_collect")
                 sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
                 mapped, _ = reconcile_teams(self.db, fixtures, set())
-                accepted = case in ("clean","history")
+                accepted = case in ("clean","history","history_calendar_spelling")
                 self.assertEqual(mapped.get("south"), away if accepted else None)
                 self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],
                                  int(accepted))

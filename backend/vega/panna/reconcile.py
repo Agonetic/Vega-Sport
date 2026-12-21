@@ -1023,6 +1023,23 @@ def reconcile_teams(
             core_to_teams[core].append((tid, forms))
 
     independent_names = defaultdict(set)
+    meetings = ()
+    if native:
+        from .native_schedule import historical_schedule
+
+        meetings = historical_schedule(conn, datetime.now(timezone.utc).date(), spellings=independent_names)
+        # A provider's own calendar spelling must participate in the whole
+        # ambiguity check, even when another feed supplied the display name.
+        for tid, spellings in independent_names.items():
+            if tid not in vega_teams:
+                continue
+            for name in sorted(spellings):
+                vega_teams[tid]["all_names"].add(name)
+                keys, core, forms = _name_keys(name)
+                for k in keys:
+                    name_to_teams[k].add(tid)
+                if core:
+                    core_to_teams[core].append((tid, forms))
     for tid, ename, source in conn.execute("SELECT entity_id, name, source FROM core.entity_names WHERE entity_type='team'"):
         if tid in vega_teams:
             if native and source == "pitchapi":
@@ -1071,9 +1088,7 @@ def reconcile_teams(
     historical = set()
     unverified_spelling = set()
     if native:
-        from .native_schedule import historical_schedule
-
-        for day, htid, atid, hs, vs in sorted(set(historical_schedule(conn, datetime.now(timezone.utc).date()))):
+        for day, htid, atid, hs, vs in sorted(set(meetings)):
             result = (htid, atid, hs, vs)
             same_fixture = {r for r in vega_matches_by_day[day] if r[:2] in ((htid, atid), (atid, htid))}
             if same_fixture - {result}:

@@ -1,8 +1,8 @@
-"""PitchAPI's earlier head-to-head meetings, independent of the current match result.
+"""PitchAPI calendar results and earlier head-to-head meetings.
 
-Only the parent fixture bounds the retrieval. The day, sides and goals must
-all come from a finished PitchAPI meeting. No Opta match-to-team lookup,
-canonical score or current team spelling supplies a vote.
+The day, sides, goals and any additional names must come from finished
+PitchAPI observations. No Opta match-to-team lookup, canonical score or
+current team spelling supplies a vote.
 """
 
 from datetime import timedelta
@@ -11,6 +11,7 @@ from .native_identity import _identity_holds
 
 HISTORY_DAYS = 540
 PARENTS_PER_SEASON = 4096
+CALENDAR_LIMIT = 32_768
 _CHUNK = 256
 
 # The calendar index (season_id, match_date, id) bounds the parent sample.
@@ -51,12 +52,71 @@ SIDE_SQL = """
 """
 
 
+# The collector stores the UTC fixture date separately from the receipt
+# timestamp. Restrict reads to whole days, ordered by the partial day index.
+CALENDAR_SQL = """
+    SELECT match_date, match_key, home_key, away_key, home_score, away_score, home_name, away_name
+    FROM ops.independent_fixture_results
+    WHERE status='finished' AND match_date BETWEEN %s AND %s
+    ORDER BY match_date DESC, match_key DESC LIMIT %s
+"""
+
+# Resolve only the bounded keys in the provider response. The parent match
+# proves that its key is live, never which teams played or what they scored.
+CALENDAR_KEYS_SQL = """
+    SELECT raw.match_key, m.id, o.provider_key, h.entity_id, a.entity_id
+    FROM unnest(%s::text[], %s::text[], %s::text[]) raw(match_key,home_key,away_key)
+    JOIN core.provider_ids p ON p.entity_type='match' AND p.provider='pitchapi'
+        AND p.provider_key=raw.match_key AND p.is_current
+    JOIN core.matches m ON m.id=p.entity_id
+    LEFT JOIN core.provider_ids o ON o.entity_type='match' AND o.provider='opta'
+        AND o.entity_id=m.id AND o.is_current
+    LEFT JOIN core.provider_ids h ON h.entity_type='team' AND h.provider='pitchapi'
+        AND h.provider_key=raw.home_key AND h.is_current
+    LEFT JOIN core.provider_ids a ON a.entity_type='team' AND a.provider='pitchapi'
+        AND a.provider_key=raw.away_key AND a.is_current
+    WHERE NOT EXISTS (SELECT 1 FROM core.match_redirects r WHERE r.old_match_id=m.id)
+"""
+
+
 def _chunks(items):
     for pos in range(0, len(items), _CHUNK):
         yield items[pos:pos + _CHUNK]
 
 
-def historical_schedule(conn, end, *, metrics=None):
+def _calendar(conn, start, end, matches, counts):
+    """Keep the original H2H fallback available during migration rollout."""
+    counts["calendar_available"] = conn.execute(
+        "SELECT to_regclass('ops.independent_fixture_results') IS NOT NULL"
+    ).fetchone()[0]
+    if not counts["calendar_available"]:
+        return
+    records = conn.execute(CALENDAR_SQL, (start, end, CALENDAR_LIMIT + 1)).fetchall()
+    if len(records) > CALENDAR_LIMIT:
+        # Never cut through a day's conflicting reports at the row limit.
+        counts["calendar_truncated"] = True
+        boundary = records[-1][0]
+        records = [r for r in records if r[0] > boundary]
+    counts["calendar_rows"] = len(records)
+    for group in _chunks(records):
+        keys = tuple(map(list, zip(*(r[1:4] for r in group))))
+        owners = {key: (mid, opta, home, away)
+                  for key, mid, opta, home, away in conn.execute(CALENDAR_KEYS_SQL, keys)}
+        for day, pitch, home_key, away_key, hs, vs, home_name, away_name in group:
+            if pitch not in owners:
+                counts["calendar_unbound_matches"] += 1
+                continue
+            mid, opta, home, away = owners[pitch]
+            if matches.blocked(opta, mid) or ("pitchapi", pitch) in matches.provider_keys:
+                counts["calendar_held_matches"] += 1
+                continue
+            if not home or not away or home == away:
+                counts["calendar_untrusted_sides"] += 1
+                continue
+            yield (day, home, away, hs, vs), (home_key, away_key, home_name, away_name)
+
+
+def historical_schedule(conn, end, *, metrics=None, spellings=None):
     """Return one uncontroversial (UTC day, home, away, home goals, away goals) per pair.
 
     Consumers count distinct anchored opponents, never meetings. A second
@@ -65,7 +125,10 @@ def historical_schedule(conn, end, *, metrics=None):
     start = end - timedelta(days=HISTORY_DAYS - 1)
     matches = _identity_holds(conn, "match")
     counts = dict(h2h_parents=0, h2h_held_parents=0, h2h_rows=0, h2h_duplicates=0,
-                  h2h_conflicts=0, h2h_untrusted_sides=0, h2h_eligible=0)
+                  h2h_conflicts=0, h2h_untrusted_sides=0, h2h_eligible=0,
+                  calendar_rows=0, calendar_truncated=False, calendar_unbound_matches=0,
+                  calendar_held_matches=0, calendar_untrusted_sides=0, calendar_duplicates=0,
+                  calendar_conflicts=0, calendar_eligible=0, calendar_named_clubs=0)
     pairs, sides = {}, set()
     for season in (end.year - 1, end.year):
         parents = []
@@ -89,7 +152,10 @@ def historical_schedule(conn, end, *, metrics=None):
                     counts["h2h_conflicts"] += 1
                     pairs[key] = None
 
-    trusted = set()
+    calendar = list(_calendar(conn, start, end, matches, counts))
+    for row, _ in calendar:
+        sides.update(row[1:3])
+    trusted = {}
     if sides:
         teams = _identity_holds(conn, "team")
         # Only consult the Opta deny list. The positive candidate set must
@@ -103,10 +169,41 @@ def historical_schedule(conn, end, *, metrics=None):
         for group in _chunks(sorted(sides)):
             for tid, pitch in conn.execute(SIDE_SQL, (group,)):
                 if tid not in withheld and ("pitchapi", pitch) not in teams.provider_keys:
-                    trusted.add(tid)
+                    trusted[tid] = pitch
+    h2h = {row for row in pairs.values() if row and row[1] in trusted and row[2] in trusted}
+    counts["h2h_untrusted_sides"] = len(pairs) - counts["h2h_conflicts"] - len(h2h)
+    aliases = {}
+    for row, (home_key, away_key, home_name, away_name) in calendar:
+        day, home, away, _, _ = row
+        if trusted.get(home) != home_key or trusted.get(away) != away_key:
+            counts["calendar_untrusted_sides"] += 1
+            continue
+        key = day, min(home,away), max(home,away)
+        if key in pairs and pairs[key] != row:
+            if pairs[key] is not None:
+                counts["calendar_conflicts"] += 1
+            pairs[key] = None
+            continue
+        if key in pairs:
+            counts["calendar_duplicates"] += 1
+        pairs[key] = row
+        aliases.setdefault(row, set()).update(((home, home_name.strip()), (away, away_name.strip())))
+
+    # Defer every name until the full schedule is known. A contradicted
+    # result cannot lend its spelling to a different successful proposal.
     rows = tuple(row for row in pairs.values() if row and row[1] in trusted and row[2] in trusted)
-    counts["h2h_eligible"] = len(rows)
-    counts["h2h_untrusted_sides"] = len(pairs) - counts["h2h_conflicts"] - len(rows)
+    named = set()
+    for row in rows:
+        counts["h2h_eligible"] += int(row in h2h)
+        if row not in aliases:
+            continue
+        counts["calendar_eligible"] += 1
+        for tid, name in aliases[row]:
+            if name:
+                named.add(tid)
+                if spellings is not None:
+                    spellings.setdefault(tid, set()).add(name)
+    counts["calendar_named_clubs"] = len(named)
     if metrics is not None:
         metrics.update(counts)
     return rows

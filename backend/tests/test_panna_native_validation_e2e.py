@@ -380,3 +380,118 @@ class NativeValidation(unittest.TestCase):
         self.assertIn((start,31001,31003,1,0),rows)
         self.assertEqual(len(set(rows)),len(rows))
         self.assertEqual(metrics["h2h_eligible"],len(rows))
+
+    def calendar_files(self):
+        # The calendar is independent even if Opta has replaced the summary
+        # and provided every visible spelling. The only approved route to an
+        # owner is the active PitchAPI key in each original calendar record.
+        self.sql("UPDATE core.matches SET source='opta'")
+        self.sql("UPDATE core.teams SET name='Poison C' WHERE id=31003")
+        self.sql("UPDATE core.entity_names SET source='opta' WHERE entity_type='team'")
+        self.sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'lineups','pitchapi')",
+                 (self.game,))
+        for old,new in (("pitch_private_m", "m_AAAAAA"), ("private_day_3", "m_BBBBBB"),
+                        ("private_day_7", "m_CCCCCC"), ("pitch_private_n", "t_AAAAAA"),
+                        ("pitch_private_s", "t_BBBBBB"), ("pitch_private_w", "t_CCCCCC")):
+            self.sql("UPDATE core.provider_ids SET provider_key=%s WHERE provider='pitchapi' AND provider_key=%s",
+                     (new,old))
+        for key, days, home, away, name, rival, hs, vs in (
+            ("m_AAAAAA", 0, "t_AAAAAA", "t_BBBBBB", "North Town", "South Town", 2, 1),
+            ("m_BBBBBB", 3, "t_AAAAAA", "t_CCCCCC", "North Town", "West Town", 1, 0),
+            ("m_CCCCCC", 7, "t_BBBBBB", "t_CCCCCC", "South Town", "West Town", 1, 0),
+        ):
+            self.sql("""INSERT INTO ops.independent_fixture_results
+                       (match_key,match_date,home_key,away_key,home_name,away_name,home_score,away_score,
+                        family,status,observed_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'league_matches','finished',now())""",
+                     (key,self.day-timedelta(days=days),home,away,name,rival,hs,vs))
+
+    def test_calendar_recovery_is_masked_with_no_export_or_writes(self):
+        from vega.panna import native_schedule as history
+
+        self.calendar_files()
+        self.seal()
+        def versions():
+            return self.sql("SELECT xmin::text,* FROM ops.independent_fixture_results ORDER BY match_key").fetchall()
+        before = versions()
+        result = self.validate()
+        self.assertEqual((result["teams"]["tested"], result["teams"]["correct"]), (3,3))
+        self.assertEqual(result["players"]["correct"],2)
+        self.assertEqual(result["club_evidence"]["calendar_eligible"],3)
+        self.assertEqual(result["club_evidence"]["calendar_named_clubs"],3)
+        for private in ("m_AAAAAA","t_BBBBBB","West Town"):
+            self.assertNotIn(private,json.dumps(result))
+        self.sql("UPDATE core.matches SET home_score=80,away_score=99,home_team_id=away_team_id,away_team_id=home_team_id")
+        self.assertEqual(self.validate()["teams"],result["teams"])
+        names = {}
+        with self.db.transaction():
+            self.sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            self.sql("SET LOCAL ROLE vega_collect")
+            self.sql("SET LOCAL TIME ZONE 'America/Los_Angeles'")
+            rows = history.historical_schedule(self.db,self.day,spellings=names)
+        self.assertEqual(len(rows),3)
+        self.assertEqual(names, {31001:{"North Town"},31002:{"South Town"},31003:{"West Town"}})
+        self.assertEqual(versions(),before)
+        plan = self.sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + history.CALENDAR_SQL,
+                        (self.day-timedelta(days=539),self.day,100)).fetchone()[0][0]["Plan"]
+        self.assertEqual(plan["Temp Written Blocks"],0)
+        self.assertEqual(plan["Actual Rows"],3)
+        owners = self.sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + history.CALENDAR_KEYS_SQL,
+                          (["m_AAAAAA"],["t_AAAAAA"],["t_BBBBBB"])).fetchone()[0][0]["Plan"]
+        self.assertEqual(owners["Temp Written Blocks"],0)
+        self.assertEqual(owners["Actual Rows"],1)
+
+    def test_calendar_never_uses_held_or_unbound_sides_or_fixture_aliases(self):
+        from vega.panna import native_schedule as history
+
+        self.calendar_files()
+        self.seal()
+        for statement in (
+            "UPDATE core.provider_ids SET is_current=false WHERE provider_key='t_CCCCCC'",
+            "UPDATE core.provider_ids SET is_current=false WHERE provider_key IN ('m_BBBBBB','m_CCCCCC')",
+            "UPDATE ops.independent_fixture_results SET away_key='t_DDDDDD' WHERE away_key='t_CCCCCC'",
+            "UPDATE ops.independent_fixture_results SET status='withdrawn' WHERE away_key='t_CCCCCC'",
+            "UPDATE ops.independent_fixture_results SET match_date=current_date-540 WHERE away_key='t_CCCCCC'",
+            "UPDATE ops.independent_fixture_results SET match_date=current_date+1 WHERE away_key='t_CCCCCC'",
+            """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                VALUES ('team','pitchapi','t_CCCCCC','N','AMBIGUOUS','ignored')""",
+            """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                VALUES ('match','pitchapi','m_BBBBBB','N','AMBIGUOUS','pending'),
+                       ('match','pitchapi','m_CCCCCC','N','AMBIGUOUS','ignored')""",
+            """INSERT INTO ops.provider_links(entity_type,provider,provider_key,entity_id,rule)
+                VALUES ('team','opta','private_w',31003,'reep_bridge')""",
+        ):
+            with self.subTest(statement=statement), self.db.transaction(force_rollback=True):
+                self.sql(statement)
+                names = {}
+                rows = history.historical_schedule(self.db,self.day,spellings=names)
+                self.assertEqual(tuple(rows),((self.day,31001,31002,2,1),))
+                self.assertNotIn(31003,names)
+                self.assertEqual(self.engine._validate(self.db, **self.paths)["teams"]["tested"],0)
+
+    def test_calendar_and_h2h_cannot_repeat_or_outvote_a_conflicting_result(self):
+        # A conflicting H2H score with the same day and participants discredits
+        # the calendar copy too, including a spelling found only in that copy.
+        from vega.panna import native_schedule as history
+
+        self.calendar_files()
+        self.sql("INSERT INTO ops.family_state(match_id,family,status) VALUES (%s,'h2h','ok')", (self.game,))
+        self.sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'h2h','pitchapi')",
+                 (self.game,))
+        self.sql("""INSERT INTO core.match_h2h_meetings
+                 (season_id,match_id,seq,kickoff_at,home_team_id,away_team_id,finished,home_score,away_score)
+                 VALUES (%s,%s,0,%s,31001,31002,true,2,1)""",
+                 (self.year,self.game,datetime.combine(self.day,datetime.min.time(),timezone.utc)))
+        self.sql("UPDATE ops.independent_fixture_results SET home_name='Rare Alias' WHERE match_key='m_AAAAAA'")
+        names = {}
+        self.assertEqual(len(history.historical_schedule(self.db,self.day,spellings=names)),3)
+        self.assertIn("Rare Alias",names[31001])
+        self.sql("UPDATE core.match_h2h_meetings SET home_score=3 WHERE season_id=%s AND match_id=%s",
+                 (self.year,self.game))
+        names = {}
+        self.assertEqual(len(history.historical_schedule(self.db,self.day,spellings=names)),2)
+        self.assertNotIn("Rare Alias",names[31001])
+        self.sql("""UPDATE ops.independent_fixture_results SET home_key='t_CCCCCC',away_key='t_AAAAAA',
+                 match_date=%s WHERE match_key='m_CCCCCC'""", (self.day-timedelta(days=3),))
+        names = {}
+        self.assertFalse(history.historical_schedule(self.db,self.day,spellings=names))
+        self.assertEqual(names,{})
