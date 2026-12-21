@@ -281,3 +281,65 @@ class LivePulse(unittest.TestCase):
         self.assertEqual(read.call_count, 2)
         self.assertEqual(self.app.read_state("pulse"), old)
         self.sleep.assert_called_once()
+
+    def test_revision_counter_can_restart_only_in_a_new_generation(self):
+        # The same match can be tracked again. Revision 99 from a prior
+        # generation must never outrank revision 1 in the current one.
+        for mid in ("m_a", "m_b", "m_c", "m_d"):
+            old = self.half(mid, 99, generation=40)
+            new = self.half(mid, 1, generation=41)
+            gap = dict(new, stats=[])
+            self.games[mid] = {
+                "m_a": [(old, new), (new, new)],
+                "m_b": [(new, old), (new, new)],
+                "m_c": [(new, gap), (old, old)],
+                "m_d": [(old, dict(old, stats=[])), (new, new)],
+            }[mid]
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a", "m_b", "m_d"})
+        self.assertEqual({row["revision"] for row in rows.values()}, {1})
+        self.assertEqual(self.reads.count("matches/m_a"), 1)
+        self.assertEqual(self.reads.count("matches/m_b"), 2)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual((out["recovered"], out["errors"]), (2, 1))
+
+    def test_sibling_moving_out_of_halftime_while_waiting_is_withheld(self):
+        for mid, update in {
+            "m_a": dict(status="in_play", period="second_half", minute=46),
+            "m_b": dict(score={"home": 2, "away": 0}),
+            "m_c": dict(reds={"home": 0, "away": 1}),
+            "m_d": dict(generation=41, revision=1),
+            "m_e": dict(status="finished"),
+            "m_f": {},
+        }.items():
+            first = self.half(mid, 99, generation=40)
+            later = {**first, "revision": 100, **update}
+            self.games[mid] = [(first, first), (later, later)]
+        waiting = self.half("m_retry", 20)
+        self.games["m_retry"] = [(waiting, dict(waiting, stats=[])), (waiting, waiting)]
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_retry", "m_f"})
+        self.assertEqual((out["recovered"], out["scored"]), (1, 2))
+        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len({c["match_id"] for c in self.calls}), 7)
+        self.sleep.assert_called_once()
+
+    def test_malformed_model_time_or_probability_never_reaches_the_reader(self):
+        for mid in ("m_a", "m_b", "m_c"):
+            good = self.half(mid, 7)
+            self.games[mid] = [(good, good)] * 2
+
+        def mismatched(model, req):
+            answer = self.infer(model, req)
+            if req["input"]["match_id"] == "om_a":
+                answer["output"]["minute"] = 25
+            elif req["input"]["match_id"] == "om_b":
+                answer["output"]["wdl"] = [True, 0, 0]
+            return answer
+
+        self.app.invoke = mismatched
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_c"})
+        self.assertEqual(out["errors"], 2)
+        self.assertEqual(len(self.calls), 3)
+        self.sleep.assert_not_called()
