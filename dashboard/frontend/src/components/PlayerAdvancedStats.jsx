@@ -28,11 +28,10 @@ import { RankingTrigger } from "./RankingDialog.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useGlossary } from "../i18n/glossary-client.js";
 import { formatOrdinal } from "../i18n/engine.js";
-import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
+import { localizeMetricLabel } from "../i18n/domain.js";
 import {
   formatLocalizedNumber,
   formatShortIsoDate,
-  localizePeerGroup,
   localizePlayerFamily,
   localizeRoleProfile,
 } from "../i18n/details-client.js";
@@ -47,7 +46,6 @@ const UNIT_KEYS = [
   ["per90", "player.mode.per90"],
   ["total", "player.mode.total"],
 ];
-const MINUTES = [450, 900, 1350, 1800];
 
 const localizedMetricLabel = (key, t) => {
   const definition = SCOUT_METRICS[key];
@@ -457,39 +455,33 @@ function Distribution({ sections, metrics }) {
   if (sort === "asc") rows.sort((a, b) => a.percentile - b.percentile);
   return (
     <>
-      <div className={s.toolbar}>
-        <Segments
+      <div className={s.toolbar + " ps-dist-tools"}>
+        <SelectPill
           label={td("player.adv.familyAria")}
           value={family}
           onChange={setFamily}
-          items={[
-            ["all", td("player.adv.all")],
-            ...sections.map((section) => [
-              section.id,
-              localizePlayerFamily(
+          options={[
+            { value: "all", label: td("player.adv.all") },
+            ...sections.map((section) => ({
+              value: section.id,
+              label: localizePlayerFamily(
                 section.id || section.title,
                 td,
                 section.title,
               ),
-            ]),
+            })),
           ]}
         />
-        <div
-          className={s.control}
-          style={{ display: "flex", gap: 8, alignItems: "center" }}
-        >
-          <span>{td("player.adv.sort")}</span>
-          <SelectPill
-            label={td("player.adv.sort")}
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: "family", label: td("player.adv.sortFamily") },
-              { value: "desc", label: td("player.adv.sortDesc") },
-              { value: "asc", label: td("player.adv.sortAsc") },
-            ]}
-          />
-        </div>
+        <SelectPill
+          label={td("player.adv.sort")}
+          value={sort}
+          onChange={setSort}
+          options={[
+            { value: "family", label: td("player.adv.sortFamily") },
+            { value: "desc", label: td("player.adv.sortDesc") },
+            { value: "asc", label: td("player.adv.sortAsc") },
+          ]}
+        />
       </div>
       <section className={s.panel}>
         <div className={s.distRows}>
@@ -519,10 +511,10 @@ export default function PlayerAdvancedStats({
   profile,
   cohorts,
   minMinutes,
-  onMinMinutes,
+  sample,
   ready = true,
 }) {
-  const { t, td, locale } = useI18n();
+  const { td, locale } = useI18n();
   const [view, setView] = useState("synthesis");
   const [unit, setUnit] = useState("per90");
   const role = profile.role;
@@ -547,79 +539,8 @@ export default function PlayerAdvancedStats({
   const peers = cohort?.profiles.length || 0;
   const enoughMinutes = profile.minutes >= minMinutes;
   const enoughPeers = peers >= cohorts.minPeers;
-  const peersLabel = role?.peers ? localizePeerGroup(role, td) : "";
   return (
     <section className={s.advanced} aria-label={td("player.adv.aria")}>
-      <div className={s.panelHead}>
-        <div>
-          <h2>{td("player.tab.advanced")}</h2>
-          <p>{td("player.adv.lead")}</p>
-        </div>
-      </div>
-      <div
-        className={s.context}
-        role="group"
-        aria-label={td("player.adv.refAria")}
-      >
-        <div className={s.control}>
-          {td("player.adv.evalPos")}
-          <strong>
-            {role?.label
-              ? localizePositionBucket(role.label, t)
-              : td("player.posPitch.unknown")}
-          </strong>
-        </div>
-        <div className={s.control}>
-          <span>{td("player.cohort.minMinutes")}</span>
-          <SelectPill
-            label={td("player.cohort.minMinutes")}
-            value={minMinutes}
-            onChange={(value) => onMinMinutes(Number(value))}
-            options={[...new Set([...MINUTES, minMinutes])]
-              .sort((a, b) => a - b)
-              .map((value) => ({
-                value,
-                label: `${value} min`,
-              }))}
-          />
-        </div>
-        {view === "telemetry" && (
-          <div className={s.control}>
-            {td("player.adv.unit")}
-            <Segments
-              label={td("player.adv.unitAria")}
-              value={unit}
-              onChange={setUnit}
-              items={UNIT_KEYS.map(([id, key]) => [id, td(key)])}
-            />
-          </div>
-        )}
-        <div className={s.sample}>
-          <span>
-            {ready ? (
-              <>
-                {td("player.adv.samplePrefix")}
-                <b>
-                  {td("player.adv.samplePlayers", {
-                    count: formatLocalizedNumber(peers, 0, locale),
-                  })}
-                </b>
-              </>
-            ) : (
-              td("player.adv.sampleLoading")
-            )}
-            {peersLabel ? ` · ${peersLabel}` : ""}
-            {td("player.adv.minSuffix", {
-              min: formatLocalizedNumber(minMinutes, 0, locale),
-            })}
-          </span>
-          <span className={s.scale}>
-            P0
-            <i />
-            P100
-          </span>
-        </div>
-      </div>
       {!ready ? (
         <Skeleton label={td("player.adv.loadingCohort")} lines={2} />
       ) : !role ? (
@@ -647,6 +568,15 @@ export default function PlayerAdvancedStats({
               onChange={setView}
               items={VIEW_KEYS.map(([id, key]) => [id, td(key)])}
             />
+            {sample}
+            {view === "telemetry" && (
+              <Segments
+                label={td("player.adv.unitAria")}
+                value={unit}
+                onChange={setUnit}
+                items={UNIT_KEYS.map(([id, key]) => [id, td(key)])}
+              />
+            )}
             <ToneLegend />
           </div>
           {view === "synthesis" && (

@@ -137,6 +137,17 @@ export const playerStudyStyles = `
 .ps-page .ps-selected .ps-open{position:relative;white-space:nowrap;min-height:32px}
 .ps-page .ps-match-log td button{color:inherit;text-align:left;border-radius:0}
 .ps-match-log tbody tr{cursor:pointer}
+@media(max-width:800px){
+ .ps-page .data-table.ps-metrics-table{min-width:0;width:100%;table-layout:fixed}
+ .ps-page .ps-metrics-table tr>:nth-child(4){display:none}
+ :root .ps-page table.ps-metrics-table :is(td,th){font-size:11px;padding:7px 2px;white-space:normal;overflow-wrap:anywhere}
+ .ps-page .ps-metrics-table th:first-child{width:31%}
+ .ps-page .ps-metrics-table button{white-space:normal;text-align:left}
+}
+@media(max-width:374px){
+ :root .ps-page table.ps-metrics-table thead th{padding-inline:1px;font-size:10px}
+ .ps-page .ps-metrics-table td:last-child span{display:block}
+}
 .ps-page .data-table tr[data-selected=true],.ps-match-log tbody tr:hover{background:var(--ps-tint)}
 .ps-match-log tbody tr[data-selected=true] td:first-child{box-shadow:inset 2px 0 var(--ps-blue)}
 .ps-page .ps-game-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}
@@ -155,6 +166,7 @@ export const playerStudyStyles = `
 .ps-page .ps-step{color:inherit;background:none;border:0;padding:0;width:100%;text-align:left;cursor:pointer;display:grid;grid-template-columns:auto 72px 1fr auto;align-items:center;gap:8px;min-height:56px;border-bottom:1px solid var(--ps-line);font-size:12px}
 .ps-step[aria-pressed=true],.ps-zones button[aria-pressed=true]{background:color-mix(in srgb,var(--ps-blue) 16%,transparent)}
 .ps-page .ps-step[aria-pressed=true]{color:var(--ps-blue)}
+.ps-page .ps-duel{display:inline-block;margin-bottom:16px}
 .ps-pass-map .ps-cols{margin-top:16px;align-items:center}
 .ps-zones{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr)}
 .ps-zones button{border:1px solid var(--ps-line);border-radius:0;background:none;cursor:pointer}
@@ -167,7 +179,7 @@ export const playerStudyStyles = `
  .ps-month-end{display:none}
  .ps-key{gap:4px 10px}
  .ps-chart .ps-key{min-height:28px}
- .ps-page .ps-adv-tabs .segmented-control,.ps-page .ps-reading .segmented-control{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+ .ps-page .ps-adv-tabs .segmented-control:has(button:nth-child(3)),.ps-page .ps-reading .segmented-control{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
  .ps-page :is(.ps-reading,.ps-adv-tabs) .segmented-control button{font-size:11.5px;line-height:1.15;padding:4px;min-width:0;height:auto;white-space:normal}
  .ps-page .ps-selected .ps-open{font-size:11px}
  .ps-page .ps-selected svg{display:none}

@@ -7,7 +7,6 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import {
   formatDayMonthIso,
   formatLocalizedNumber,
-  localizePlayerFamily,
   localizePlayerMetricShort,
 } from "../i18n/details-client.js";
 import { localizePositionBucket } from "../i18n/domain.js";
@@ -17,7 +16,7 @@ import {
   MIN_SEASON_MINUTES,
   seasonMetric,
 } from "../services/season-player.js";
-import { Segments, Skeleton } from "./UI.jsx";
+import { Skeleton } from "./UI.jsx";
 import SelectPill from "./SelectPill.jsx";
 import s from "./PlayerScout.module.css";
 
@@ -206,7 +205,7 @@ export function RestComparison({ rows, group, games, threshold }) {
       <style>{styles}</style>
       <div className={s.panelTitle}>
         <h3>{fr ? "Intervalle entre matchs" : "Days between games"}</h3>
-        <p>{fr ? "Titularisations" : "Starts"}</p>
+        <p>{fr ? "Titularisations · par 90 min" : "Starts · per 90"}</p>
       </div>
       {(leagues.length > 1 || labels.length > 1) && (
         <div className="psc-controls" style={{ marginTop: 8 }}>
@@ -253,8 +252,8 @@ export function RestComparison({ rows, group, games, threshold }) {
       />
       <small className="psc-note">
         {fr
-          ? "Depuis la dernière apparition observée, toutes compétitions confondues. Cet intervalle ne mesure pas la fatigue."
-          : "Since the previous recorded appearance in any competition. This does not measure fatigue."}
+          ? "Jours depuis le dernier match joué dans la sélection, entrées en jeu comprises."
+          : "Days since the last appearance in the selection, including substitute appearances."}
       </small>
     </section>
   );
@@ -268,7 +267,6 @@ export default function PlayerContextCompare({ profile }) {
   const index = new Map((f.data?.matches || []).map((m) => [m.id, m]));
   const { rows } = profile;
   const [mode, setMode] = useState("league");
-  const [family, setFamily] = useState(null);
   const [pair, setPair] = useState([]);
   const [cut, setCut] = useState("");
   const leagues = competitions(rows);
@@ -300,7 +298,7 @@ export default function PlayerContextCompare({ profile }) {
         : group === "M"
           ? ["progression", "creation", "defending"]
           : ["creation", "finishing"];
-  const metric = tabs.includes(family) ? family : tabs[0];
+  const keys = [...new Set(tabs.flatMap((tab) => families[tab]))];
   const options = dates.slice(0, -1);
   const pivot = options.includes(cut)
     ? cut
@@ -324,26 +322,19 @@ export default function PlayerContextCompare({ profile }) {
       ]
     : [left, right].map((c) => rows.filter((r) => leagueKey(r) === c.value));
   return (
-    <section className={s.block + " ps-context"}>
+    <section className={s.panel + " ps-context"}>
       <style>{styles}</style>
-      <div className="psc-controls">
+      <div className={s.panelTitle + " psc-controls"}>
+        <h3>{fr ? "Rendement selon le contexte" : "Performance by context"}</h3>
         {choices.length > 1 ? (
-          <Segments
+          <SelectPill
             label={fr ? "Comparer par" : "Compare by"}
             value={score ? "score" : byPeriod ? "period" : "league"}
-            items={choices}
+            options={choices.map(([value, label]) => ({ value, label }))}
             onChange={setMode}
           />
         ) : (
           <strong>{choices[0][1]}</strong>
-        )}
-        {!score && (
-          <Segments
-            label={td("player.filter.aria")}
-            value={metric}
-            onChange={setFamily}
-            items={tabs.map((k) => [k, localizePlayerFamily(k, td)])}
-          />
         )}
       </div>
       {score ? (
@@ -389,7 +380,7 @@ export default function PlayerContextCompare({ profile }) {
           <RateTable
             titles={names.map((v, i) => (i ? "B" : "A") + " · " + v)}
             samples={samples}
-            keys={families[metric]}
+            keys={keys}
           />
           <details className="ps-chain" style={{ marginTop: 12 }}>
             <summary>

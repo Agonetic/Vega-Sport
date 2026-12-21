@@ -268,7 +268,7 @@ export default function MatchReading({
       <table className="ps-table">
         <thead>
           <tr>
-            <th>{fr ? "Actions" : "Actions"}</th>
+            <th>Actions</th>
             <th>{fr ? "Match" : "Game"}</th>
             <th>
               {fr ? "Habituel" : "Usual"} · {row.minutes}′
@@ -322,18 +322,12 @@ export default function MatchReading({
 }
 
 // Match-local action value includes the change on failed attempts. It is
-// independent of the league models above and is never presented as xT.
-export function PlayerPassOrigins({ profile, matches, chosen, onChoose }) {
+// independent of league models and is never presented as xT.
+export function PlayerPassOrigins({ profile, row, match }) {
   const { lang, locale } = useI18n(),
     fr = lang === "fr";
   const [open, setOpen] = useState(false),
     [zone, pick] = useState(null);
-  const index = new Map((matches || []).map((m) => [m.id, m]));
-  const rows = profile.rows
-    .filter((r) => index.get(r.matchId)?.status === "finished")
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const row = rows.find((r) => r.matchId === chosen) || rows[0];
-  const match = index.get(row?.matchId);
   const { data, loading } = useMatchSection(match, "advanced/actions", open);
   if (!match) return null;
   const passes = passOrigins(
@@ -351,25 +345,13 @@ export function PlayerPassOrigins({ profile, matches, chosen, onChoose }) {
   const ok = list.filter((p) => p.complete).length;
   return (
     <details
-      className="ps-chain ps-pass-map ps-reading"
+      className="ps-chain ps-pass-map"
+      data-match={row.matchId}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary>{fr ? "Passes par zone de départ" : "Passes by origin"}</summary>
       {open && (
         <>
-          <MatchSelect
-            rows={rows}
-            row={row}
-            onChoose={(id) => {
-              onChoose(id);
-              pick(null);
-            }}
-            opponent={(r) =>
-              index.get(r.matchId)[
-                teamSide(index.get(r.matchId), r) === "home" ? "away" : "home"
-              ]
-            }
-          />
           {passes.length ? (
             <div className="ps-cols">
               <div style={{ position: "relative" }}>
@@ -430,10 +412,15 @@ export function PlayerPassOrigins({ profile, matches, chosen, onChoose }) {
                 </div>
                 <div className="ps-key">
                   <span>
-                    {ok} {fr ? "réussies" : "completed"}
+                    {ok} {fr ? (ok > 1 ? "réussies" : "réussie") : "completed"}
                   </span>
                   <span>
-                    {list.length - ok} {fr ? "manquées" : "missed"}
+                    {list.length - ok}{" "}
+                    {fr
+                      ? list.length - ok > 1
+                        ? "manquées"
+                        : "manquée"
+                      : "missed"}
                   </span>
                 </div>
                 <table className="ps-table">

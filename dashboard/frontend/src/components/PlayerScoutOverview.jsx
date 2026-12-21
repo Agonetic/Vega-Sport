@@ -16,10 +16,7 @@ import {
 } from "../services/scouting.js";
 import { normalizeText } from "../services/format.js";
 import { stripFor } from "../services/player-match-reading.js";
-const PlayerContextCompare = React.lazy(
-  () => import("./PlayerContextCompare.jsx"),
-);
-import MatchReading from "./PlayerMatchReading.jsx";
+import MatchReading, { PlayerPassOrigins } from "./PlayerMatchReading.jsx";
 import {
   aggregateSeason,
   contributionRate,
@@ -1414,7 +1411,13 @@ export function PlayerGames({
       ? formatLocalizedNumber(row[key], decimals, locale)
       : "—";
   const competitions = [
-    ...new Set(profile.rows.map((row) => row.league).filter(Boolean)),
+    ...new Set(
+      profile.rows
+        .map((row) => row.league)
+        .filter(
+          (name) => name && (competition === "all" || name === competition),
+        ),
+    ),
   ]
     .map((name) => ({
       name,
@@ -1577,6 +1580,14 @@ export function PlayerGames({
           nameOf={nameOf}
         />
       </div>
+      {index.get(selected?.matchId)?.status === "finished" && (
+        <PlayerPassOrigins
+          key={selected.matchId}
+          match={index.get(selected.matchId)}
+          row={selected}
+          profile={profile}
+        />
+      )}
       <div className={`${s.block} ${s.tableCard} ps-match-log`}>
         <div className="table-scroll">
           <table className="data-table">
@@ -1682,12 +1693,6 @@ export function PlayerGames({
   );
 }
 
-const MODE_LABEL_KEYS = {
-  total: "player.mode.totalCol",
-  per90: "player.mode.per90Col",
-  perMatch: "player.mode.perMatchCol",
-};
-
 /** Version C statistics: one table per family with value, median, a
  *  percentile bar, the percentile and the rank in the position cohort. */
 export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
@@ -1781,7 +1786,7 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
             )}
             <div className={s.tableCard}>
               <div className="table-scroll">
-                <table className="data-table">
+                <table className="data-table ps-metrics-table">
                   <thead>
                     <tr>
                       <th>
@@ -1789,30 +1794,14 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                           {td("player.stats.colIndicator")}
                         </Term>
                       </th>
-                      <th className={s.num}>
-                        {td(MODE_LABEL_KEYS[mode] || "player.mode.totalCol")}
-                      </th>
-                      <th className={s.num}>
-                        {mode === "per90" ? (
-                          <Term label="Médiane / 90">
-                            {td("player.stats.colMedian90")}
-                          </Term>
-                        ) : (
-                          (lang === "fr" ? "Médiane" : "Median") +
-                          " · " +
-                          td(MODE_LABEL_KEYS[mode])
-                        )}
-                      </th>
+                      <th className={s.num}>{td("player.chart.value")}</th>
+                      <th className={s.num}>{td("player.chart.median")}</th>
                       <th>
                         <Term label="Position dans la cohorte">
                           {td("player.stats.colCohortPos")}
                         </Term>
                       </th>
-                      <th className={s.num}>
-                        <Term label="Centile">
-                          {td("player.chart.percentile")}
-                        </Term>
-                      </th>
+                      <th className={s.num}>{td("player.chart.percentile")}</th>
                       <th className={s.num}>
                         <Term label="Rang">{td("player.chart.rank")}</Term>
                       </th>
@@ -1931,7 +1920,7 @@ const COMPARE_VIEW_KEYS = [
 
 /** Version C comparison: automatic comparisons, up to two peers from the
  *  position cohort, then a radar or a side-by-side table. */
-export function PlayerScoutCompare({ profile, cohorts, ready }) {
+export function PlayerScoutCompare({ profile, cohorts, ready, sample }) {
   const f = useFootball();
   const { t, td, locale, lang } = useI18n();
   const group = profile.role?.group;
@@ -1942,9 +1931,13 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
   );
   const [chosen, setChosen] = useState(null);
   const [autoId, setAutoId] = useState(null);
-  const [view, setView] = useState("context");
+  const [view, setView] = useState("radar");
   const [search, setSearch] = useState("");
-  const keys = (PIZZA_KEYS[group] || PIZZA_KEYS.O).filter(
+  const axes =
+    view === "radar"
+      ? PIZZA_KEYS[group] || PIZZA_KEYS.O
+      : scoutFamilies(group).flatMap((family) => family.keys);
+  const keys = axes.filter(
     (key) => advancedMetric(profile, key, cohorts) != null,
   );
   const percentiles = (player) =>
@@ -2014,7 +2007,7 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
   const ids = selected.map((item) => item.id);
   const needle = normalizeText(search).trim();
   const matches =
-    needle.length >= 2
+    needle.length >= 1
       ? peers
           .filter(
             (item) =>
@@ -2033,6 +2026,7 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
         minutes: formatLocalizedNumber(profile.minutes, 0, locale),
       }),
       values: base,
+      source: profile,
     },
     ...(auto
       ? [
@@ -2041,6 +2035,7 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
             name: auto.name,
             sub: auto.detail,
             values: auto.values,
+            source: auto.id === "previous" ? before?.profile : null,
             dashed: auto.dashed,
             onRemove: () => setAutoId(null),
           },
@@ -2054,6 +2049,7 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
         minutes: formatLocalizedNumber(player.minutes, 0, locale),
       }),
       values: percentiles(player),
+      source: player,
       onRemove: () => setChosen(ids.filter((value) => value !== player.id)),
     })),
   ].map((column, index) => ({ ...column, color: SERIES[index] }));
@@ -2073,66 +2069,21 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
       label={td("player.scompare.viewAria")}
       value={view}
       onChange={setView}
-      items={[
-        ["context", lang === "fr" ? "Contextes" : "Contexts"],
-        ...COMPARE_VIEW_KEYS.map(([id, key]) => [id, td(key)]),
-      ]}
+      items={COMPARE_VIEW_KEYS.map(([id, key]) => [id, td(key)])}
     />
   );
-  if (view === "context")
-    return (
-      <div className={s.overview}>
-        <div className={s.viewSwitch}>{switcher}</div>
-        <React.Suspense fallback={<Skeleton lines={2} />}>
-          {" "}
-          <PlayerContextCompare key={profile.id} profile={profile} />
-        </React.Suspense>
-      </div>
-    );
   if (!ready) return <Skeleton label={td("player.loadingPeers")} lines={2} />;
   return (
     <div className={s.overview}>
       <div className={s.viewSwitch}>
         {switcher}
-        <p>
-          {view === "radar"
-            ? td("player.scompare.radarDesc")
-            : td("player.scompare.tableDesc", {
-                count: formatLocalizedNumber(peers.length, 0, locale),
-                peers: peersLabel,
-              })}
-        </p>
+        {sample}
       </div>
-      <section className={s.block}>
-        <div className={s.sectionHead}>
-          <div>
-            <h2>{td("player.scompare.autoTitle")}</h2>
-            <p>{td("player.scompare.autoSub")}</p>
-          </div>
-        </div>
-        <div className={s.autoGrid}>
-          {autos.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className={s.autoButton}
-              aria-pressed={autoId === item.id}
-              onClick={() => setAutoId(autoId === item.id ? null : item.id)}
-            >
-              <span>{item.label}</span>
-              <small>{item.detail}</small>
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className={s.block}>
-        <div className={s.sectionHead}>
-          <div>
-            <h2>{td("player.scompare.comparedTitle")}</h2>
-            <p>{td("player.scompare.upToThree")}</p>
-          </div>
-        </div>
-        <div className={s.slots}>
+      <section
+        className={s.block}
+        aria-label={td("player.scompare.comparedTitle")}
+      >
+        <div className={s.lineup}>
           {columns.map((column) => (
             <div
               className={s.slot}
@@ -2170,46 +2121,43 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
                 />
               </label>
               <div className={s.quickPicks}>
-                {(matches.length
-                  ? matches
-                  : suggestions.filter((item) => !ids.includes(item.id))
-                )
-                  .slice(0, 5)
-                  .map((item) => (
+                {!needle &&
+                  !auto &&
+                  autos.map((item) => (
                     <button
                       type="button"
                       key={item.id}
-                      onClick={() => {
-                        setChosen([...ids, item.id]);
-                        setSearch("");
-                      }}
+                      title={item.detail}
+                      onClick={() => setAutoId(item.id)}
                     >
-                      {item.name}
+                      {item.label}
                     </button>
                   ))}
+                {needle.length > 0 &&
+                  !matches.length &&
+                  td("club.search.noResults")}
+                {(needle
+                  ? matches
+                  : suggestions
+                      .filter((item) => !ids.includes(item.id))
+                      .slice(0, auto ? 3 : 1)
+                ).map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => {
+                      setChosen([...ids, item.id]);
+                      setSearch("");
+                    }}
+                  >
+                    {item.name}
+                  </button>
+                ))}
               </div>
-              {!matches.length && needle.length < 2 && (
-                <p className={s.note}>{td("player.scompare.suggested")}</p>
-              )}
             </div>
           )}
         </div>
       </section>
-      {selected[0] && (
-        <Link
-          className="ps-duel"
-          prefetch={false}
-          href={f.href("/joueurs/", {
-            duel: [profile.id, ...ids].join(","),
-            id: "",
-            playerView: "",
-          })}
-        >
-          {lang === "fr" ? "Comparaison détaillée" : "Detailed comparison"} ·{" "}
-          {selected.map((p) => p.name).join(", ")} →
-        </Link>
-      )}
-      <PlayerSwap player={profile} others={selected} />
       {keys.length < 3 ? (
         <p className={`${s.block} ${s.note}`}>
           {td("player.scompare.notEnough")}
@@ -2243,6 +2191,21 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
       ) : (
         <SideBySide profile={profile} cohorts={cohorts} columns={columns} />
       )}
+      {selected[0] && (
+        <Link
+          className="ps-duel"
+          prefetch={false}
+          href={f.href("/joueurs/", {
+            duel: [profile.id, ...ids].join(","),
+            id: "",
+            playerView: "",
+          })}
+        >
+          {lang === "fr" ? "Comparaison détaillée" : "Detailed comparison"} ·{" "}
+          {selected.map((p) => p.name).join(", ")} →
+        </Link>
+      )}
+      <PlayerSwap player={profile} others={selected} />
     </div>
   );
 }
@@ -2258,7 +2221,7 @@ function PercentileTable({ columns, keys }) {
   return (
     <div className={`${s.tableCard} ${s.fillTable}`}>
       <div className="table-scroll">
-        <table className="data-table" style={{ minWidth: 420 }}>
+        <table className="data-table ps-percentiles">
           <thead>
             <tr>
               <th>
@@ -2322,8 +2285,11 @@ function SideBySide({ profile, cohorts, columns }) {
       ),
     }))
     .filter((family) => family.keys.length);
+  const shared = families
+    .flatMap((f) => f.keys)
+    .filter((key) => columns.every((c) => c.values[key] != null));
   const averages = columns.map((column) => {
-    const known = Object.values(column.values).filter((v) => v != null);
+    const known = shared.map((k) => column.values[k]);
     return known.length
       ? Math.round(known.reduce((sum, v) => sum + v, 0) / known.length)
       : null;
@@ -2332,12 +2298,12 @@ function SideBySide({ profile, cohorts, columns }) {
   return (
     <section className={`${s.block} ${s.tableCard}`}>
       <div className="table-scroll">
-        <table className="data-table">
+        <table className="data-table ps-percentiles">
           <thead>
             <tr>
               <th>
                 <Term label="Indicateur">
-                  {td("player.stats.colIndicator")}
+                  {td("player.mode.per90Col")} · {td("player.stats.colPosPct")}
                 </Term>
               </th>
               {columns.map((column) => (
@@ -2348,7 +2314,6 @@ function SideBySide({ profile, cohorts, columns }) {
                 >
                   <div className={s.compareHead}>
                     <strong>{column.name}</strong>
-                    <small>{column.sub}</small>
                     <i />
                   </div>
                 </th>
@@ -2379,10 +2344,16 @@ function SideBySide({ profile, cohorts, columns }) {
                     {values.map((value, index) => (
                       <td key={columns[index].id} className={s.num}>
                         <span className={s.compareCell}>
-                          {index === 0 && own && (
+                          {value != null && own && (
                             <small>
                               {formatLocalizedNumber(
-                                own.value,
+                                columns[index].source
+                                  ? seasonMetric(
+                                      columns[index].source,
+                                      key,
+                                      "per90",
+                                    ).value
+                                  : own.dist[2],
                                 own.decimals,
                                 locale,
                                 {
