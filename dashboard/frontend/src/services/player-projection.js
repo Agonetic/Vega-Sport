@@ -1,7 +1,7 @@
-/* Where a player fits: his Vega index against the regulars at his position
+/* Where a player fits: his role index against the regulars at his position
  * in every club of a league.
  *
- * Index: the rail's « Indice Vega », the best role index of each player,
+ * Index: the same role for everyone, or each player's best in overview mode,
  * ranked against every player of the same position group in the cohort read
  * (Top 7 Europe + UEFA by default).
  * Squad level: minutes-weighted index of the club's regulars at that
@@ -24,7 +24,7 @@ export const TIERS = [
   { id: "unknown", label: "Effectif non mesurable" },
 ];
 
-/** Best role index of a profile, as shown in the identity rail. */
+/** Best role index, distinct from the published season score. */
 export function vegaIndex(profile, cohorts) {
   const best = roleAssessments(profile, cohorts).find(
     (role) => role.value != null,
@@ -70,10 +70,24 @@ const clubOf = (peer) => peer.latest?.teamId || peer.teamIds?.at(-1) || null;
  * The clubs of one championship sorted into tiers, each with its players at
  * the position and the player's place among them.
  */
-export function levelCompatibility({ profile, cohorts, clubs, teamId }) {
+export function levelCompatibility({
+  profile,
+  cohorts,
+  clubs,
+  teamId,
+  roleId,
+}) {
   const group = profile.role?.group;
   const peers = cohorts.groups.get(group)?.profiles || [];
-  const own = vegaIndex(profile, cohorts);
+  const evaluate = (player) => {
+    if (!roleId) return vegaIndex(player, cohorts);
+    return (
+      roleAssessments(player, cohorts).find(
+        (role) => role.id === roleId && role.value != null,
+      ) ?? null
+    );
+  };
+  const own = evaluate(profile);
   const value = own?.value ?? null;
 
   const byClub = new Map();
@@ -87,12 +101,13 @@ export function levelCompatibility({ profile, cohorts, clubs, teamId }) {
   const rows = clubs
     .filter((club) => club.id !== teamId)
     .map((club) => {
-      const squad = (byClub.get(club.id) || [])
+      const members = byClub.get(club.id) || [];
+      const squad = members
         .map((peer) => ({
           id: peer.id,
           name: peer.name,
           minutes: peer.minutes,
-          index: vegaIndex(peer, cohorts),
+          index: evaluate(peer),
         }))
         .filter((row) => row.index)
         .sort((a, b) => b.minutes - a.minutes);
@@ -110,6 +125,7 @@ export function levelCompatibility({ profile, cohorts, clubs, teamId }) {
         name: club.name,
         imageUrl: club.imageUrl,
         squad,
+        missing: members.length - squad.length,
         regulars: new Set(regulars.map((row) => row.id)),
         level,
         gap,
@@ -146,4 +162,58 @@ export function levelCompatibility({ profile, cohorts, clubs, teamId }) {
       clubs: rows.filter((club) => club.tier === tier.id),
     })).filter((tier) => tier.clubs.length || tier.id !== "unknown"),
   };
+}
+
+// Use the same regulars and minutes weights as the club-level index,
+// including for the mean of the players' individual passing percentages.
+export function roleComparison(own, club) {
+  const regulars = club.squad.filter((p) => club.regulars.has(p.id));
+  if (!own?.parts || !regulars.length) return null;
+  const distance = (p) =>
+    own.parts.reduce(
+      (d, part, i) => d + Math.abs(part.score - p.index.parts[i].score),
+      0,
+    );
+  const closest = regulars.reduce((a, b) =>
+    distance(a) <= distance(b) ? a : b,
+  );
+  const minutes = regulars.reduce((sum, p) => sum + p.minutes, 0);
+  const parts = own.parts.map((part, i) => {
+    const average =
+      regulars.reduce((sum, p) => sum + p.index.parts[i].value * p.minutes, 0) /
+      minutes;
+    return {
+      key: part.key,
+      player: part.value,
+      rival: closest.index.parts[i].value,
+      average,
+    };
+  });
+  // A complementary profile must supply a relative strength the player
+  // lacks and have a relative weakness on another axis of the same role.
+  const complement = regulars
+    .filter((p) => p.id !== closest.id)
+    .flatMap((p) => {
+      const gaps = own.parts
+        .map((part, i) => ({
+          key: part.key,
+          gap: p.index.parts[i].score - part.score,
+        }))
+        .sort((a, b) => b.gap - a.gap);
+      const strength = gaps[0],
+        weakness = gaps.at(-1);
+      const margin = Math.min(strength.gap, -weakness.gap);
+      return margin > LEVEL_MARGIN
+        ? [
+            {
+              name: p.name,
+              strength: strength.key,
+              weakness: weakness.key,
+              margin,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.margin - a.margin)[0];
+  return { closest, parts, complement };
 }
