@@ -11,8 +11,8 @@
 # cache runs them again (a comment is in no layer's cache key: GH158-g); a Deploy that leaves it reuses them.
 
 # The build context as BuildKit sends it (this file's .dockerignore applied): what the image is made of. Built only when
-# asked (--target context --output type=local), never part of the image.
-FROM scratch AS context
+# asked (--target build-inputs --output type=local), never part of the image.
+FROM scratch AS build-inputs
 COPY . /
 
 # python:3.14-slim (3.14.10, Debian trixie) of 24 November 2026, by digest: a new base is a new identity.

@@ -156,8 +156,10 @@ test("PERF-ACC-2: session executes in 1 post-lock CTE (<=4 SQL incl. BEGIN/lock/
   await store.handle({ command: "session", accountId: raceId });
   const eraserPool = createPool(DSN, { role: "vega_account" });
   const eraser = await eraserPool.connect();
+  let transactionOpen = false;
   try {
     await eraser.query("BEGIN");
+    transactionOpen = true;
     await eraser.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 38))", [raceId]);
     await eraser.query("DELETE FROM account.accounts WHERE account_id = $1", [raceId]);
     await eraser.query("INSERT INTO account.erasures (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [raceId]);
@@ -166,6 +168,7 @@ test("PERF-ACC-2: session executes in 1 post-lock CTE (<=4 SQL incl. BEGIN/lock/
     const sessionPromise = store.handle({ command: "session", accountId: raceId });
     await new Promise((r) => setTimeout(r, 80));
     await eraser.query("COMMIT");
+    transactionOpen = false;
 
     const raceRes = await sessionPromise;
     assert.equal(raceRes.ok, false, `concurrent session must refuse erased account, got ${JSON.stringify(raceRes)}`);
@@ -173,7 +176,7 @@ test("PERF-ACC-2: session executes in 1 post-lock CTE (<=4 SQL incl. BEGIN/lock/
     const surviving = (await db.query("SELECT count(*)::int AS n FROM account.accounts WHERE account_id = $1", [raceId])).rows[0].n;
     assert.equal(surviving, 0, "erased GDPR account must NEVER be resurrected in account.accounts");
   } finally {
-    await eraser.query("ROLLBACK").catch(() => {});
+    if (transactionOpen) await eraser.query("ROLLBACK").catch(() => {});
     eraser.release();
     await eraserPool.end();
   }
