@@ -208,7 +208,11 @@ class StatementStatisticsTest(unittest.TestCase):
             cls.db.execute(f"REVOKE ALL ON ops.schema_migrations FROM {ADMIN}")
             cls.db.execute(f"REVOKE ALL ON SCHEMA ops FROM {ADMIN}")
             for role in ("collect", "calc", "read"):
-                if cls.db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (f"vega_v2_{role}",)).fetchone():
+                if cls.db.execute(
+                    "SELECT 1 FROM pg_auth_members WHERE roleid = to_regrole(%s) "
+                    "AND member = to_regrole(%s) AND grantor = to_regrole(%s)",
+                    (f"vega_{role}", f"vega_v2_{role}", ADMIN),
+                ).fetchone():
                     cls.db.execute(f"REVOKE vega_{role} FROM vega_v2_{role} GRANTED BY {ADMIN}")
             cls.db.execute(f"DROP ROLE {ADMIN}")
 

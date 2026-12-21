@@ -11,7 +11,7 @@ One program, run under the names `aws`, `docker`, `python3`, `node` and `npm` (b
   runs the real `python -m vega.migrate` of the image's own tree on FAKE_STATE's database, or a scripted exit code),
   SSM parameters with versions, S3 objects with conditional writes (If-None-Match, If-Match: 412). Errors are the CLI's
   (`An error occurred (<Code>) when calling the <Operation> operation: …`, exit 254). `denied` lists refusals.
-- docker: `build --target context --output type=local` runs the real Docker (BuildKit's context, FAKE_DOCKER_REAL);
+- docker: `build --target build-inputs --output type=local` runs the real Docker (BuildKit's context, FAKE_DOCKER_REAL);
   `build -t …` keeps a copy of the built tree as the image; `push` puts it in ECR; `login` reads its token.
 - python3: infra/aws/package_api.py writes a stand-in package; the other infra scripts run with the real Python.
 - node: the real Node for infra/aws/*.mjs when FAKE_NODE_REAL is set, else a run that passed; npm: nothing.
@@ -89,7 +89,7 @@ _SHIM_CACHE = None
 
 # Minimal POSIX C99 client shim: forwards aws/npm/gh and non-BuildKit docker calls over a Unix domain socket to the
 # in-process Python daemon (~0.4 ms/call vs ~50 ms Python interpreter startup x ~180 calls per deploy.sh run).
-# Calls that may exec real binaries (python3, node, docker build --target context, aws ecs run-task) exec Python directly.
+# Calls that may exec real binaries (python3, node, docker build --target build-inputs, aws ecs run-task) exec Python directly.
 _SHIM_C = r'''
 #include <errno.h>
 #include <stdint.h>
@@ -157,7 +157,7 @@ int main(int argc, char **argv) {
     }
     if (strcmp(tool, "docker") == 0 && argc >= 2 && strcmp(argv[1], "build") == 0) {
         for (int i = 2; i + 1 < argc; i++) {
-            if (strcmp(argv[i], "--target") == 0 && strcmp(argv[i + 1], "context") == 0) {
+            if (strcmp(argv[i], "--target") == 0 && strcmp(argv[i + 1], "build-inputs") == 0) {
                 exec_python(tool, argc, argv);
             }
         }
@@ -1157,7 +1157,7 @@ def docker(argv):
             print("Error response from daemon: login attempt failed", file=sys.stderr)
             sys.exit(1)
         return
-    if argv[:1] == ["build"] and "--target" in argv and argv[argv.index("--target") + 1] == "context":
+    if argv[:1] == ["build"] and "--target" in argv and argv[argv.index("--target") + 1] == "build-inputs":
         real = os.environ.get("FAKE_DOCKER_REAL")
         if real:
             os.execv(real, [real, *argv])

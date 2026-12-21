@@ -455,7 +455,8 @@ class MainBaseTest(unittest.TestCase):
             )
         cls.sha_a, cls.sha_b, cls.sha_head = cls.shas
         fake = cls.bin / "gh"
-        fake.write_text(f"#!{sys.executable}\n{FAKE_GH}")
+        # A shebang cannot safely embed a virtual environment path with spaces.
+        fake.write_text(f"#!/usr/bin/env python3\n{FAKE_GH}")
         fake.chmod(0o755)
 
     @classmethod

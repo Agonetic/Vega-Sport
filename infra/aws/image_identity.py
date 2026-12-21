@@ -3,7 +3,7 @@
     python3 infra/aws/image_identity.py [--platform linux/arm64] [--manifest <file>]
 
 Run from the root of a clean export (deploy.sh). BuildKit exports the build context exactly as it sends it to a build
-of backend/Dockerfile (`--target context`: that Dockerfile's own .dockerignore applied by Docker, no parser of ours);
+of backend/Dockerfile (`--target build-inputs`: that Dockerfile's own .dockerignore applied by Docker, no parser of ours);
 the identity is the SHA-256 of a manifest: the identity's version, the platform, the SHA-256 of the Dockerfile and of
 its .dockerignore, then one line per entry of the context, sorted by path: its type (f file, l link, d directory), its
 mode, the SHA-256 of its contents (a link: its target) and its path. Printed: 64 hexadecimal characters, the tag of
@@ -37,10 +37,10 @@ def digest(path):
 
 def context(root, platform, dest):
     """The build context, as BuildKit sends it, exported to `dest`."""
-    command = ["docker", "build", "--platform", platform, "-f", str(DOCKERFILE), "--target", "context", "--output", f"type=local,dest={dest}", "."]
+    command = ["docker", "build", "--platform", platform, "-f", str(DOCKERFILE), "--target", "build-inputs", "--output", f"type=local,dest={dest}", "."]
     done = subprocess.run(command, cwd=root, capture_output=True, text=True, env={**os.environ, "DOCKER_BUILDKIT": "1"})
     if done.returncode:
-        raise RuntimeError("the build context could not be exported (docker build --target context): " + (done.stderr or done.stdout).strip()[-800:])
+        raise RuntimeError("the build context could not be exported (docker build --target build-inputs): " + (done.stderr or done.stdout).strip()[-800:])
 
 
 def manifest(root, platform, tree):

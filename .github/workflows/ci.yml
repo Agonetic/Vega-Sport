@@ -99,6 +99,7 @@ jobs:
           POSTGRES_PASSWORD: v2-ci-only
           POSTGRES_DB: postgres
           POSTGRES_INITDB_ARGS: >-
+            --auth-local=peer --auth-host=scram-sha-256
             -c shared_preload_libraries=pg_stat_statements
             -c fsync=off
             -c full_page_writes=off
@@ -106,7 +107,7 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --tmpfs /var/lib/postgresql:rw,size=2g
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "PGPASSWORD=$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U postgres -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PYTHONPATH: backend
     steps:
@@ -196,6 +197,17 @@ jobs:
         working-directory: dashboard
       - name: Site tests
         run: node --test tests/*.test.mjs
+      - name: Restore Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dashboard/frontend/.next/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/bun.lock') }}-
+
+      - name: Prepare build cache on a cold runner
+        run: mkdir -p dashboard/frontend/.next/cache
+
       - name: Site build
         run: bun run build
         working-directory: dashboard
