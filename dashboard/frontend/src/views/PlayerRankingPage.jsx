@@ -24,7 +24,7 @@ import SeasonSelect from "../components/SeasonSelect.jsx";
 import RankingSkeleton from "../components/RankingSkeleton.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useFavourites from "../hooks/useFavourites.js";
-import { number } from "../services/format.js";
+import { number, normalizeText } from "../services/format.js";
 import {
   awardCriteria,
   isAwardSeasonSettled,
@@ -399,6 +399,118 @@ function ScoreField({ ranking, pair }) {
     </figure>
   );
 }
+
+// Search the publication itself, so a player outside the visible leaders
+// can be picked without switching the first player or the season.
+function RivalSearch({ ranking, player, rival, onPick, toggle }) {
+  const { t } = useI18n();
+  const id = React.useId();
+  const list = React.useRef(null);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const open = query !== null;
+  const terms = normalizeText(query).trim().split(/\s+/);
+  const matches = ranking.filter((row) => {
+    if (row.playerId === player.playerId) return false;
+    const text = normalizeText([row.name, row.team].join(" "));
+    return terms.every((term) => text.includes(term));
+  });
+  const active = matches[index];
+  const edit = (value) => {
+    setIndex(0);
+    if (list.current) list.current.scrollTop = 0;
+    setQuery(value);
+  };
+  const dismiss = () => {
+    edit(null);
+    // Keep focus on the comparison controls for subsequent keyboard actions.
+    toggle.current?.focus({ preventScroll: true });
+  };
+  const pick = (row) => {
+    onPick(row.playerId);
+    dismiss();
+  };
+  const keyDown = (e) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      dismiss();
+    } else if (e.key === "Enter" && open && active) {
+      pick(active);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!open) edit("");
+      else if (matches.length) {
+        const next =
+          (index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
+          matches.length;
+        setIndex(next);
+        list.current.children[next].scrollIntoView({ block: "nearest" });
+      }
+    } else return;
+    e.preventDefault();
+  };
+  return (
+    <div className="award-search">
+      <Icon name="search" />
+      <input
+        autoFocus
+        type="search"
+        role="combobox"
+        className="award-rival"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={t("directory.compare") + " · " + t("directory.search")}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-autocomplete="list"
+        aria-activedescendant={open && active ? id + index : undefined}
+        placeholder={t("directory.search")}
+        value={query ?? rival?.name ?? ""}
+        onChange={(e) => edit(e.target.value)}
+        onFocus={() => edit("")}
+        onBlur={() => edit(null)}
+        onKeyDown={keyDown}
+      />
+      {open && (
+        <div className="award-options" onMouseDown={(e) => e.preventDefault()}>
+          <div
+            role="listbox"
+            ref={list}
+            id={id}
+            aria-label={t("directory.player")}
+          >
+            {matches.map((row, i) => (
+              <div
+                role="option"
+                key={row.playerId}
+                data-player-id={row.playerId}
+                id={id + i}
+                aria-selected={i === index}
+                onClick={() => pick(row)}
+              >
+                <span>#{row.rank}</span>
+                <Media
+                  name={row.name}
+                  url={row.imageUrl}
+                  kind="player"
+                  className="player-avatar"
+                />
+                <span>
+                  <strong>{row.name}</strong>
+                  <small>{row.team}</small>
+                </span>
+                <b>{fmt(row.score)}</b>
+              </div>
+            ))}
+          </div>
+          {!matches.length && (
+            <div role="status">{t("players.emptyFiltered")}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlayerFocus({
   board,
   ranking,
@@ -423,6 +535,7 @@ function PlayerFocus({
   const hasTrend =
     old.every((row) => Number.isFinite(row?.score)) &&
     pair.every((row) => Number.isFinite(row.score));
+  const toggle = React.useRef(null);
   const choosing = opponent !== null;
   const criteria = pair.map(awardCriteria);
   return (
@@ -434,27 +547,14 @@ function PlayerFocus({
         tools={
           <div className="rb-pills">
             {choosing && (
-              <select
-                className="award-rival"
-                aria-label={t("directory.compare")}
-                autoFocus
-                value={rival?.playerId || ""}
-                onChange={(e) => setOpponent(e.target.value)}
-              >
-                <option value="" disabled>
-                  {t("directory.player")}…
-                </option>
-                {ranking
-                  .filter((r) => r.playerId !== player.playerId)
-                  .map((row) => (
-                    <option key={row.playerId} value={row.playerId}>
-                      #{row.rank} · {row.name}
-                    </option>
-                  ))}
-              </select>
+              <RivalSearch
+                {...{ ranking, player, rival, toggle }}
+                onPick={setOpponent}
+              />
             )}
             <button
               type="button"
+              ref={toggle}
               className="award-compare"
               aria-expanded={choosing}
               aria-label={choosing ? t("ui.close") : t("research.compare")}

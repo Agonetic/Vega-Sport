@@ -105,7 +105,10 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
           ),
         );
     const toggle = el(".award-compare");
-    const rival = el("select.award-rival");
+    const rival = el('input.award-rival[role="combobox"]');
+    const options = el('.award-duel [role="option"][data-player-id]');
+    const queryFor = (text) =>
+      text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
     const readBanner = async (banner) => {
       const href = await banner.locator(".rb-profile").getAttribute("href");
       const id = new URL(href, root).searchParams.get("id");
@@ -168,8 +171,23 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
       assert.equal(Number(gain.replace("−", "-").replace(",", ".")), expected);
       if (expected > 0) assert.ok(gain.startsWith("+"));
     };
-    const selectRival = async (a, b) => {
-      await rival.selectOption(b.id);
+    const selectRival = async (a, b, { keyboard, club } = {}) => {
+      // Reopen the current comparison and replace its rival without closing it.
+      await click(rival);
+      await rival.fill(queryFor(club || b.name));
+      const option = el(
+        `.award-duel [role="option"][data-player-id="${b.id}"]`,
+      );
+      await option.waitFor();
+      assert.ok((await options.count()) < 29, "Unfiltered rival search");
+      if (keyboard) {
+        assert.equal(await options.count(), 1);
+        await rival.press("ArrowDown");
+        await rival.press("Enter");
+      } else {
+        await click(option);
+      }
+      await options.first().waitFor({ state: "hidden" });
       await banners.nth(1).waitFor();
       assert.equal(await banners.count(), 2);
       assert.deepEqual(await readBanner(primary), a);
@@ -194,15 +212,33 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
         previous.has(a.id) && previous.has(b.id),
       );
     };
-    const compare = async (a, b) => {
+    const compare = async (a, b, checkEmpty = false) => {
       await click(toggle);
       await rival.waitFor();
-      const ids = await rival
-        .locator('option[value^="p_"]')
-        .evaluateAll((options) => options.map((option) => option.value));
+      assert.ok(await rival.getAttribute("placeholder"));
+      assert.equal(await rival.inputValue(), "");
+      await click(rival);
+      // Global form rules must not put typed names underneath the magnifier.
+      const icon = await el(".award-search > svg").boundingBox();
+      const textLeft = await rival.evaluate(
+        (input) =>
+          input.getBoundingClientRect().left +
+          parseFloat(getComputedStyle(input).paddingLeft),
+      );
+      assert.ok(textLeft >= icon.x + icon.width + 3);
+      await options.nth(28).waitFor({ state: "attached" });
+      const ids = await options.evaluateAll((items) =>
+        items.map((item) => item.dataset.playerId),
+      );
       assert.equal(ids.length, 29);
       assert.equal(new Set(ids).size, 29);
       assert.ok(!ids.includes(a.id), "The chosen player cannot be a rival");
+      if (checkEmpty) {
+        await rival.fill("zz-no-such-footballer-zz");
+        await options.first().waitFor({ state: "detached" });
+        assert.equal(await banners.count(), 1);
+        assert.deepEqual(await readBanner(primary), a);
+      }
       await selectRival(a, b);
     };
     await choices.nth(5).waitFor();
@@ -228,9 +264,13 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
         assert.ok(heights.some((r) => !r.note && r.height < 30));
     }
     await save("selected");
-    await compare(third, second);
-    await selectRival(third, leader);
-    await selectRival(third, second);
+    await compare(third, second, true);
+    await selectRival(third, leader, { keyboard: true });
+    const club = await el(".award-leaders td.award-club .rb-name")
+      .nth(1)
+      .textContent();
+    assert.ok(club);
+    await selectRival(third, second, { club });
     await save("duel");
     // On small screens the profile follows the table. Its return button must
     // bring the chosen player back into view and restore focus.

@@ -11,11 +11,31 @@ export default function AwardProfileStyle() {
 
 const styles = `
 .award-duel .rb-heading .rb-pills{flex-wrap:nowrap;max-width:100%}
-.award-duel .rb-pills .award-compare,.award-rival{background:var(--tint);display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:22px;height:30px;font:inherit;color:var(--ink-strong);padding:0 12px;cursor:pointer}
+.award-duel .rb-pills .award-compare,.award-duel .award-search input.award-rival{background:var(--tint);display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:22px;height:30px;font:inherit;color:var(--ink-strong);padding:0 12px;cursor:pointer}
 .award-duel .award-compare svg{height:15px;width:15px}
 .award-duel .rb-pills .award-compare[aria-expanded=true]{width:30px;flex:none;padding:0}
-.award-duel select.award-rival{max-width:min(45vw,190px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:12px;padding-right:24px}
-.award-duel .award-compare:hover,.award-rival:hover{background:var(--line)}
+.award-search{position:relative;width:min(48vw,216px);min-width:0}
+.award-search>svg{position:absolute;inset:8px auto auto 10px;width:14px;height:14px;pointer-events:none;color:var(--muted)}
+.award-duel .award-search input.award-rival{width:100%;min-height:30px;appearance:none;padding:0 10px 0 30px;cursor:text;outline-offset:1px;text-overflow:ellipsis}
+.award-rival::placeholder{color:var(--muted)}
+.award-duel .award-search input.award-rival:focus{outline:1px solid var(--blue)}
+.award-rival:not(:focus)::-webkit-search-cancel-button{display:none}
+.award-options{position:absolute;top:calc(100% + 6px);right:0;width:min(300px,calc(100vw - 106px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0002;z-index:5;overflow:hidden}
+.award-options [role=listbox]{max-height:min(272px,38dvh);overscroll-behavior:contain;overflow-y:auto}
+.award-options [role=option]{display:grid;grid-template-columns:26px 26px minmax(0,1fr) auto;align-items:center;gap:7px;padding:5px 10px;min-height:45px;cursor:pointer}
+.award-options [role=option]+[role=option]{border-top:1px solid var(--line)}
+.award-options [aria-selected=true]{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.award-options [role=option]:hover{background:var(--tint)}
+.award-options .player-avatar{width:26px;height:26px}
+.award-options strong,.award-options small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.award-options strong,.award-options b{font-weight:550;color:var(--ink-strong)}
+.award-options small,.award-options [role=option]>span:first-child{font-size:11px;color:var(--muted)}
+.award-options [role=status]{padding:14px}
+@media(max-width:600px){
+ .award-options{right:-68px;width:calc(100vw - 30px)}
+ .award-rival::placeholder{font-size:13px}
+}
+.award-duel .award-compare:hover{background:var(--line)}
 .rb .award-single .rb-banner{padding:0 14px 0 6px;border-radius:10px}
 .award-single .rb-profile{gap:10px}
 .award-single .rb-banner .rb-profile .rb-photo{width:88px;height:100px;border:0}
