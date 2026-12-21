@@ -14,6 +14,25 @@ const [, , root = "http://127.0.0.1:3293", dir = "dashboard/outputs/award12"] =
   process.argv;
 await mkdir(dir, { recursive: true });
 
+// Keep rank and score assertions independent of the day's top 30. Doué was
+// #30 in the archive and has since dropped out of the default suggestions.
+const award = async (path, params) => {
+  const url = new URL("/api/rankings/award" + path, root);
+  url.search = new URLSearchParams({ season: archive.season, ...params });
+  const response = await fetch(url);
+  assert.ok(response.ok, `HTTP ${response.status} for ${url}`);
+  return response.json();
+};
+const [{ rows: nextPage }, { player: eddy }] = await Promise.all([
+  award("", { page: "2", limit: "30" }),
+  award("/player", { player: "p_1AxAmL" }),
+]);
+const archivedDoue = archive.rows.find((row) => row.playerId === "p_4bGFWS");
+const outside =
+  nextPage.find((row) => row.playerId === archivedDoue.playerId) ||
+  nextPage.find((row) => row.rank > 30 && row.name.includes(" "));
+assert.ok(outside?.rank > 30, "Need a published player outside the top 30");
+
 for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
   const mobile = width < 700;
   const engine = mobile ? "webkit" : "chromium";
@@ -30,6 +49,12 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     await page
       .context()
       .addCookies([{ name: "vega.lang", value: "fr", url: root }]);
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "vega.consent.v1",
+        JSON.stringify({ measurement: false, at: new Date().toISOString() }),
+      );
+    });
     const el = (selector) => page.locator(selector);
     const click = (node) => (mobile ? node.tap() : node.click());
     const open = async (season, params = {}) => {
@@ -80,10 +105,6 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     };
 
     await open(archive.season);
-    await el(".consent button")
-      .last()
-      .click({ timeout: 2700 })
-      .catch(() => {});
     await el(".award-tabs .home-settings-segment").first().waitFor();
     assert.equal(await tabs.locator("button").count(), 3);
     const choices = el(".award-leaders button.rb-pick");
@@ -171,39 +192,54 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
       assert.equal(Number(gain.replace("−", "-").replace(",", ".")), expected);
       if (expected > 0) assert.ok(gain.startsWith("+"));
     };
-    const selectRival = async (a, b, { keyboard, club } = {}) => {
+    const expectNoResults = async (query) => {
+      await rival.fill(query);
+      await el('.award-options [role="status"]')
+        .filter({ hasText: /Aucun/i })
+        .waitFor();
+      assert.equal(await options.count(), 0);
+    };
+    const selectRival = async (a, b, { keyboard, club, query } = {}) => {
       // Reopen the current comparison and replace its rival without closing it.
       await click(rival);
-      await rival.fill(queryFor(club || b.name));
+      await rival.fill(query || queryFor(club || b.name));
       const option = el(
         `.award-duel [role="option"][data-player-id="${b.id}"]`,
       );
       await option.waitFor();
-      assert.ok((await options.count()) < 29, "Unfiltered rival search");
+      assert.ok((await option.innerText()).includes(b.name));
       if (keyboard) {
-        assert.equal(await options.count(), 1);
+        // Results can continue arriving from the directory. Return to the top hit.
         await rival.press("ArrowDown");
+        await rival.press("ArrowUp");
+        assert.equal(await option.getAttribute("aria-selected"), "true");
         await rival.press("Enter");
       } else {
         await click(option);
       }
       await options.first().waitFor({ state: "hidden" });
-      await banners.nth(1).waitFor();
+      await banners.nth(1).locator(`a[href*="${b.id}"]`).waitFor();
       assert.equal(await banners.count(), 2);
+      assert.notEqual(a.id, b.id);
       assert.deepEqual(await readBanner(primary), a);
       assert.deepEqual(await readBanner(banners.nth(1)), b);
-      await stats.waitFor();
+      await stats.locator(".rb-name").filter({ hasText: b.name }).waitFor();
       assert.deepEqual(await stats.locator(".rb-name").allTextContents(), [
         a.name,
         b.name,
       ]);
-      for (const [label, left, right] of await readRates()) {
+      const values = await readRates();
+      assert.ok(
+        values.some(([, , right]) => /\d+,\d{2}/.test(right)),
+        "Missing rival per-90 data",
+      );
+      for (const [label, left, right] of values) {
         for (const [player, value] of [
           [a, left],
           [b, right],
         ]) {
           const observed = rates.get(player.id);
-          if (observed.has(label))
+          if (observed?.has(label))
             assert.equal(value, observed.get(label), player.name + " " + label);
         }
       }
@@ -234,8 +270,7 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
       assert.equal(new Set(ids).size, 29);
       assert.ok(!ids.includes(a.id), "The chosen player cannot be a rival");
       if (checkEmpty) {
-        await rival.fill("zz-no-such-footballer-zz");
-        await options.first().waitFor({ state: "detached" });
+        await expectNoResults("zz-no-such-footballer-zz");
         assert.equal(await banners.count(), 1);
         assert.deepEqual(await readBanner(primary), a);
       }
@@ -266,6 +301,48 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     await save("selected");
     await compare(third, second, true);
     await selectRival(third, leader, { keyboard: true });
+    await selectRival(
+      third,
+      {
+        id: outside.playerId,
+        name: outside.name,
+        score: outside.score,
+      },
+      {
+        query:
+          outside.playerId === archivedDoue.playerId ? "doue" : outside.name,
+      },
+    );
+    const rank = banners.nth(1).locator(".rb-bio small");
+    assert.ok((await rank.innerText()).includes("#" + outside.rank));
+    const weights = await el(
+      ".award-duel .award-weight > div:last-child > span:first-child",
+    ).allTextContents();
+    assert.equal(weights.length, 3);
+    for (const [i, [value, weight]] of [
+      [outside.individualScore, 60],
+      [outside.collectiveScore, 30],
+      [outside.fairPlayScore, 10],
+    ].entries()) {
+      const points = ((value * weight) / 100).toLocaleString("fr-FR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      assert.ok(
+        weights[i].startsWith(points),
+        `Expected ${points}, got ${weights[i]}`,
+      );
+    }
+    await save("outside-top-30");
+    if (eddy.rank == null) {
+      await selectRival(
+        third,
+        { id: "p_1AxAmL", name: "Eddy Doué", score: eddy.score },
+        { query: "doue" },
+      );
+      assert.match(await banners.nth(1).innerText(), /Non classé/i);
+      await save("unranked");
+    }
     const club = await el(".award-leaders td.award-club .rb-name")
       .nth(1)
       .textContent();
@@ -353,6 +430,26 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     else await page.keyboard.press("Escape");
     await el(".award-criteria-bubble").waitFor({ state: "detached" });
 
+    // Both names are searchable, but only Désiré has points in the archive.
+    await click(toggle);
+    await rival.fill("doue");
+    const eddyHit = el('.award-options [data-player-id="p_1AxAmL"]');
+    await eddyHit.waitFor();
+    assert.equal(
+      await options.first().getAttribute("data-player-id"),
+      archivedDoue.playerId,
+    );
+    await click(eddyHit);
+    await stats.locator(".rb-name").filter({ hasText: "Eddy Doué" }).waitFor();
+    assert.equal(
+      await banners.nth(1).locator(".award-score-trigger").count(),
+      0,
+    );
+    assert.equal(await el(".award-weight").count(), 0);
+    assert.equal(await score.innerText(), archivedScore);
+    assert.match(await el(".award-stats .rb-heading").innerText(), /< 14\/12/);
+    await save("archived-directory");
+    await click(toggle);
     await click(dates.last());
     await page.waitForURL((u) => !u.searchParams.has("awardDate"));
     await gains.first().waitFor({ state: "attached" });

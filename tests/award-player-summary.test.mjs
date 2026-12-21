@@ -19,6 +19,28 @@ const game = (n, extra = {}) => ({
 });
 const summarize = (rows) => awardPlayerSummary(rows, id, season);
 
+// Archive snapshots were published overnight. A game on the publication
+// date or without a reliable date cannot count toward either player's rates.
+test("An archived comparison only uses games prior to the snapshot day", () => {
+  const rows = [
+    game(1, { goals: 1 }),
+    game(2, { goals: 3 }),
+    game(3, { goals: 4 }),
+    game(4, { date: null }),
+    game(5, { date: "" }),
+    game(6, { date: "0" }),
+  ];
+  const data = awardPlayerSummary(rows, id, season, "2026-10-02");
+  assert.equal(data.count, 1);
+  assert.equal(data.minutes, 90);
+  assert.equal(data.metric("goals").rate, 1);
+  assert.deepEqual(
+    data.recent.map((g) => g.matchId),
+    ["m_1"],
+  );
+  assert.equal(summarize(rows).count, 6);
+});
+
 test("Award profile counts only the selected player's unique minutes and sorts the last five by date", () => {
   const data = summarize([
     game(2),

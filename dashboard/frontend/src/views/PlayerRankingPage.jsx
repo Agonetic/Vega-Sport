@@ -23,6 +23,10 @@ import { useHoverBubble } from "../components/HoverCard.jsx";
 import SeasonSelect from "../components/SeasonSelect.jsx";
 import RankingSkeleton from "../components/RankingSkeleton.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import {
+  useRivalDirectory,
+  useRivalScore,
+} from "../hooks/useAwardComparison.js";
 import useFavourites from "../hooks/useFavourites.js";
 import { number, normalizeText } from "../services/format.js";
 import {
@@ -67,7 +71,7 @@ function Cell({ href, className, children, ...props }) {
 }
 
 function AwardCriteriaCard({ entry, criteria }) {
-  const { t } = useI18n();
+  const { t, td } = useI18n();
   const rows = [
     {
       key: "individual",
@@ -97,7 +101,7 @@ function AwardCriteriaCard({ entry, criteria }) {
       <div className="award-criteria-head">
         <div>
           <span className="award-criteria-meta">
-            #{entry.rank}
+            {entry.rank ? "#" + entry.rank : td("player.stats.unranked")}
             {entry.team ? ` · ${entry.team}` : ""}
           </span>
           <strong>{entry.name}</strong>
@@ -400,23 +404,35 @@ function ScoreField({ ranking, pair }) {
   );
 }
 
-// Search the publication itself, so a player outside the visible leaders
-// can be picked without switching the first player or the season.
+// Keep the published suggestions first, followed by distinct directory hits.
 function RivalSearch({ ranking, player, rival, onPick, toggle }) {
   const { t } = useI18n();
+  const { season } = useFootballData();
   const id = React.useId();
   const list = React.useRef(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const open = query !== null;
-  const terms = normalizeText(query).trim().split(/\s+/);
+  const q = normalizeText(query).trim().replace(/\s+/g, " ");
+  const directory = useRivalDirectory(season, q);
+  const terms = q.split(" ");
   const matches = ranking.filter((row) => {
     if (row.playerId === player.playerId) return false;
     const text = normalizeText([row.name, row.team].join(" "));
     return terms.every((term) => text.includes(term));
   });
+  const seen = new Set([
+    player.playerId,
+    ...matches.map((row) => row.playerId),
+  ]);
+  for (const row of directory.found) {
+    if (seen.has(row.playerId)) continue;
+    seen.add(row.playerId);
+    matches.push(ranking.find((r) => r.playerId === row.playerId) ?? row);
+  }
   const active = matches[index];
   const edit = (value) => {
+    directory.reset();
     setIndex(0);
     if (list.current) list.current.scrollTop = 0;
     setQuery(value);
@@ -426,8 +442,18 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
     // Keep focus on the comparison controls for subsequent keyboard actions.
     toggle.current?.focus({ preventScroll: true });
   };
-  const pick = (row) => {
-    onPick(row.playerId);
+  const pick = ({
+    playerId,
+    name,
+    imageUrl,
+    position,
+    team,
+    teamImageUrl,
+    crests,
+  }) => {
+    // A refresh may move the selected player out of the top 30. Always
+    // resolve their points from the active publication, never from this pick.
+    onPick({ playerId, name, imageUrl, position, team, teamImageUrl, crests });
     dismiss();
   };
   const keyDown = (e) => {
@@ -443,6 +469,7 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
           (index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
           matches.length;
         setIndex(next);
+        if (next === matches.length - 1) directory.next();
         list.current.children[next].scrollIntoView({ block: "nearest" });
       }
     } else return;
@@ -457,6 +484,7 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
         role="combobox"
         className="award-rival"
         autoComplete="off"
+        maxLength={100}
         spellCheck={false}
         aria-label={t("directory.compare") + " · " + t("directory.search")}
         aria-expanded={open}
@@ -477,6 +505,11 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
             ref={list}
             id={id}
             aria-label={t("directory.player")}
+            aria-busy={directory.busy}
+            onScroll={({ currentTarget: el }) => {
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 90)
+                directory.next();
+            }}
           >
             {matches.map((row, i) => (
               <div
@@ -487,7 +520,18 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
                 aria-selected={i === index}
                 onClick={() => pick(row)}
               >
-                <span>#{row.rank}</span>
+                <span>
+                  {row.rank ? (
+                    "#" + row.rank
+                  ) : (
+                    <Media
+                      name={row.team}
+                      url={row.teamImageUrl}
+                      kind="club"
+                      className="crest"
+                    />
+                  )}
+                </span>
                 <Media
                   name={row.name}
                   url={row.imageUrl}
@@ -498,12 +542,23 @@ function RivalSearch({ ranking, player, rival, onPick, toggle }) {
                   <strong>{row.name}</strong>
                   <small>{row.team}</small>
                 </span>
-                <b>{fmt(row.score)}</b>
+                <b>{Number.isFinite(row.score) && fmt(row.score)}</b>
               </div>
             ))}
           </div>
-          {!matches.length && (
-            <div role="status">{t("players.emptyFiltered")}</div>
+          {directory.failed ? (
+            <div role="alert">
+              {t("errors.dataTempUnavailable")}{" "}
+              <button type="button" onClick={directory.retry}>
+                {t("errors.retry")}
+              </button>
+            </div>
+          ) : (
+            !matches.length && (
+              <div role="status">
+                {t(directory.busy ? "ui.loading" : "players.emptyFiltered")}
+              </div>
+            )
           )}
         </div>
       )}
@@ -523,18 +578,31 @@ function PlayerFocus({
   opponent,
   setOpponent,
 }) {
-  const { t } = useI18n(),
+  const { t, td } = useI18n(),
     l = useLabels(),
     f = useFootballData();
   const player = board.selected;
-  const rival = ranking.find(
-    (r) => r.playerId === opponent && r.playerId !== player.playerId,
+  const selected = opponent?.playerId !== player.playerId ? opponent : null;
+  const nominee = ranking.find((r) => r.playerId === selected?.playerId);
+  const external = !nominee && selected;
+  // Only 30 scores were saved. Never fill gaps in the archive with today's points.
+  const score = useRivalScore(
+    f.season,
+    ranking[0].awardMethod,
+    !archived && external,
   );
+  const rival =
+    nominee ||
+    (external && {
+      ...external,
+      ...score.value,
+      teamImageUrl:
+        external.crests?.get(score.value?.teamId) ?? external.teamImageUrl,
+    });
   const pair = rival ? [player, rival] : [player];
   const old = pair.map((row) => previous?.get(row.playerId));
-  const hasTrend =
-    old.every((row) => Number.isFinite(row?.score)) &&
-    pair.every((row) => Number.isFinite(row.score));
+  const hasScores = pair.every((row) => Number.isFinite(row.score));
+  const hasTrend = hasScores && old.every((row) => Number.isFinite(row?.score));
   const toggle = React.useRef(null);
   const choosing = opponent !== null;
   const criteria = pair.map(awardCriteria);
@@ -589,7 +657,17 @@ function PlayerFocus({
                     className="crest"
                   />
                   {rival ? (
-                    "#" + row.rank
+                    row.rank ? (
+                      "#" + row.rank
+                    ) : archived ? (
+                      "–"
+                    ) : score.loading ? (
+                      "…"
+                    ) : score.error ? (
+                      "–"
+                    ) : (
+                      td("player.stats.unranked")
+                    )
                   ) : (
                     <span>
                       {row.team}
@@ -600,7 +678,7 @@ function PlayerFocus({
               }
               actions={
                 rival ? (
-                  <Score {...{ row, hover }} />
+                  Number.isFinite(row.score) && <Score {...{ row, hover }} />
                 ) : (
                   <div className="award-score">
                     <span>#{row.rank}</span>
@@ -612,9 +690,17 @@ function PlayerFocus({
             />
           ))}
         </div>
+        {external && score.error && (
+          <div className="rb-pills" role="alert">
+            {t("errors.dataTempUnavailable")}
+            <button type="button" onClick={score.retry}>
+              {t("errors.retry")}
+            </button>
+          </div>
+        )}
         {rival && hasTrend && <Gap {...{ pair, old, from, date }} />}
-        {archived && <ScoreField {...{ ranking, pair }} />}
-        {criteria.every(Boolean) && (
+        {archived && !external && <ScoreField {...{ ranking, pair }} />}
+        {hasScores && criteria.every(Boolean) && (
           <Panel
             title={l.points}
             tools={
@@ -664,8 +750,9 @@ function PlayerFocus({
             )}
           </Panel>
         )}
-        {!archived && (
+        {(!archived || external) && (
           <AwardPerformance
+            before={archived || undefined}
             players={pair}
             keeper={pair.every(
               (row) =>
@@ -1277,7 +1364,7 @@ export default function PlayerRankingPage({ archive }) {
                 />
               ) : (
                 <Race
-                  archived={isPast}
+                  archived={isPast && archive.method.computedAt.slice(0, 10)}
                   key={season + isPast}
                   {...{ ranking, previous, published, settled, hover, from }}
                   date={isPast ? from : date}

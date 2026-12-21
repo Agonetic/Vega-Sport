@@ -1,11 +1,12 @@
 // Season totals are distinct from award points. Every per-90 uses only
 // the minutes for which that particular metric was actually observed.
-export function awardPlayerSummary(appearances, playerId, season) {
+export function awardPlayerSummary(appearances, playerId, season, before) {
   const games = new Map();
   for (const a of appearances) {
     if (
       a.playerId !== playerId ||
       a.season !== season ||
+      (before && (!/^\d{4}-\d{2}-\d{2}$/.test(a.date) || a.date >= before)) ||
       !a.matchId ||
       !Number.isFinite(a.minutes) ||
       a.minutes <= 0

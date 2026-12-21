@@ -16,11 +16,11 @@ import { Media } from "./UI.jsx";
 import { KeeperShots, RoleAxes } from "./PowerPlayerAnalysis.jsx";
 import { Panel, fmt } from "./RatingBoard.jsx";
 
-function useSeason(f, player) {
+function useSeason(f, player, before) {
   const season = f.season,
     generation = compactGeneration(f.manifest);
   return useResource(
-    `award-stats:${season}:${player}:${generation}`,
+    `award-stats:${season}:${player}:${generation}:${before || ""}`,
     async ({ signal }) => {
       const { pages } = await readCompactPages(
         "player",
@@ -38,6 +38,7 @@ function useSeason(f, player) {
         pages.flatMap((p) => p.appearances || []),
         player,
         season,
+        before,
       );
       const matches = new Map(
         pages.flatMap((p) => p.matches || []).map((m) => [m.id, m]),
@@ -246,12 +247,12 @@ function Lines({ players, summary, keeper }) {
   );
 }
 
-export default function AwardPerformance({ players, keeper }) {
-  const { t } = useI18n(),
+export default function AwardPerformance({ players, keeper, before }) {
+  const { t, locale } = useI18n(),
     f = useFootballData();
   const [a, b] = players;
-  const first = useSeason(f, a.playerId),
-    second = useSeason(f, b?.playerId);
+  const first = useSeason(f, a.playerId, before),
+    second = useSeason(f, b?.playerId, before);
   const resources = b ? [first, second] : [first],
     failed = resources.find((r) => r.error);
   const data = first.value;
@@ -273,6 +274,8 @@ export default function AwardPerformance({ players, keeper }) {
                 {fmt(data.count, 0)} {t("ranking.matches").toLocaleLowerCase()}{" "}
                 · {fmt(data.minutes, 0)} min
               </>
+            ) : before ? (
+              f.season + " · < " + formatDayMonthIso(before, locale)
             ) : (
               f.season
             )}

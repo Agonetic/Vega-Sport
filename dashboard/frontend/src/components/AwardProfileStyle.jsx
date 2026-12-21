@@ -30,7 +30,8 @@ const styles = `
 .award-options strong,.award-options small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .award-options strong,.award-options b{font-weight:550;color:var(--ink-strong)}
 .award-options small,.award-options [role=option]>span:first-child{font-size:11px;color:var(--muted)}
-.award-options [role=status]{padding:14px}
+.award-options .crest{width:18px;height:18px;vertical-align:middle}
+.award-options [role=status],.award-options [role=alert]{padding:14px}
 @media(max-width:600px){
  .award-options{right:-68px;width:calc(100vw - 30px)}
  .award-rival::placeholder{font-size:13px}
