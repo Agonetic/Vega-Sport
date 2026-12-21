@@ -153,24 +153,39 @@ def prematch(m, state, pins, invoke, prior, clock):
     )
 
 
+class LiveRejected(ValueError):
+    """Fixed diagnostic codes only. Do not copy upstream data into error messages."""
+
+
+class LiveGap(LiveRejected):
+    """An incomplete or lagging observation that a fresh read may resolve."""
+
+
 def inplay(row, live, now):
     if (row["fixture_id"], row["home"], row["away"]) != (
         live["match"],
         live["homeTeam"],
         live["awayTeam"],
     ):
-        raise ValueError("live fixture mismatch")
+        raise LiveRejected("fixture_mismatch")
     start = datetime.fromisoformat(row["kickoff"])
-    fresh = datetime.fromisoformat(live["freshAt"])
     if (
         start != datetime.fromisoformat(live["kickoffAt"])
-        or live["suspended"]
-        or live["families"].get("score") != "live"
-        or not datetime.fromisoformat(row["issued"]) < start <= fresh <= now
-        or now - fresh > MAX_AGE
+        or not datetime.fromisoformat(row["issued"]) < start <= now
         or now - start > timedelta(hours=3)
     ):
-        raise ValueError("stale or suspended match")
+        raise LiveRejected("invalid_kickoff")
+    if live["suspended"] or live["status"] not in ("in_play", "half_time"):
+        raise LiveRejected("inactive")
+    if live["families"].get("score") != "live":
+        raise LiveRejected("non_live_score")
+    if not live.get("freshAt"):
+        raise LiveGap("missing_timestamp")
+    fresh = datetime.fromisoformat(live["freshAt"])
+    if fresh < start or now - fresh > MAX_AGE:
+        raise LiveGap("stale_observation")
+    if fresh > now:
+        raise LiveGap("future_timestamp")
     phase = live["period"]
     base = dict(
         match_id=row["opta_id"],
@@ -178,22 +193,36 @@ def inplay(row, live, now):
         home=live["score"]["home"],
         away=live["score"]["away"],
     )
+    if any(type(n) is not int or not 0 <= n < 17 for n in (base["home"], base["away"])):
+        raise LiveGap("invalid_score")
+    if phase is None:
+        raise LiveGap("missing_period")
     if live["status"] == "in_play" and phase in ("first_half", "second_half"):
-        return dict(base, phase=phase, minute=live["minute"])
+        low, high = (0, 45) if phase == "first_half" else (45, 90)
+        minute = live.get("minute")
+        if type(minute) is not int or not low <= minute <= high:
+            raise LiveGap("invalid_clock")
+        return dict(base, phase=phase, minute=minute)
+    if live["status"] != "half_time" or phase != "first_half":
+        raise LiveRejected("unsupported_phase")
     if (
-        live["status"] != "half_time"
-        or phase != "first_half"
-        or live["families"].get("stats") != "live"
+        live["families"].get("stats") != "live"
         or live["families"].get("events") != "live"
-        or len(live["stats"]) != 2
+        or len(live.get("stats") or []) != 2
     ):
-        raise ValueError("unsupported phase or incomplete halftime")
-    xg = {r["teamId"]: r["xg"] for r in live["stats"]}
+        raise LiveGap("incomplete_halftime")
+    xg = {r["teamId"]: r.get("xg") for r in live["stats"]}
     if set(xg) != {row["home"], row["away"]} or any(
         type(x) not in (int, float) or not math.isfinite(x) or x < 0
         for x in xg.values()
     ):
-        raise ValueError("incomplete team statistics")
+        raise LiveGap("invalid_halftime_xg")
+    cards = live.get("reds") or {}
+    if any(
+        type(cards.get(side)) is not int or not 0 <= cards[side] < 20
+        for side in ("home", "away")
+    ):
+        raise LiveGap("incomplete_halftime_cards")
     return dict(
         base,
         phase="half_time",

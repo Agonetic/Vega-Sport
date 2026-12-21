@@ -10,7 +10,6 @@ A persistent failure must leave a sanitized reason, never a payload or URL.
 import contextlib
 import importlib.util
 import io
-import json
 import sys
 import tempfile
 import unittest
@@ -274,9 +273,11 @@ class LivePulse(unittest.TestCase):
         self.games["m_a"] = [(good, good)] * 2
         self.app.publish("pulse", {"active": 0}, {})
         old = self.app.read_state("pulse")
-        with patch.object(sport_stream, "fetch", side_effect=TimeoutError()) as read:
-            with self.assertRaises(TimeoutError):
-                self.run_pulse()
+        with (
+            patch.object(sport_stream, "fetch", side_effect=TimeoutError()) as read,
+            self.assertRaises(TimeoutError),
+        ):
+            self.run_pulse()
         self.assertEqual(read.call_count, 2)
         self.assertEqual(self.app.read_state("pulse"), old)
         self.sleep.assert_called_once()

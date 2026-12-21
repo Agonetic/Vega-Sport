@@ -2,10 +2,12 @@
 
 import json
 import os
+import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 import modal
 
@@ -423,6 +425,170 @@ def roll():
     return publish("rolling", summary, rows)
 
 
+# One shared pause covers the observed 4 s publication lag and 2 s live cache.
+# A retry must fetch BOTH resources, and may only score previously unscored games.
+LIVE_RETRY_SECONDS = 8
+
+
+def _retry_read(exc):
+    from vega.sport_stream import LiveGap
+
+    if isinstance(exc, HTTPError):
+        # The live API can explicitly request a one-second wait during a revision race.
+        wait = (exc.headers or {}).get("Retry-After", "0")
+        return (
+            exc.code in (408, 500, 502, 503, 504)
+            and wait.isdecimal()
+            and len(wait) < 4
+            and int(wait) <= LIVE_RETRY_SECONDS
+        )
+    if isinstance(exc, URLError):
+        exc = exc.reason
+    return isinstance(exc, (LiveGap, TimeoutError, ConnectionError))
+
+
+def _live_predictions(active):
+    from vega.ml_modal import report_path
+    from vega.sport_stream import LiveGap, LiveRejected, checked, fetch, inplay, select
+
+    # Reserve time for publication and the next two-minute tick during wider outages.
+    retry_deadline = time.monotonic() + 90
+    live = {}
+    pending = dict.fromkeys(active, -1)
+    errors = 0
+    recovered = set()
+    for attempt in (1, 2):
+        if not pending:
+            break
+        if attempt == 2:
+            if time.monotonic() + LIVE_RETRY_SECONDS >= retry_deadline:
+                print("Live retry deadline", len(pending))
+                errors += len(pending)
+                break
+            time.sleep(LIVE_RETRY_SECONDS)
+        try:
+            board = fetch("scores")["matches"]
+        except Exception as exc:
+            print("Live board unavailable", type(exc).__name__, "attempt", attempt)
+            if attempt == 1 and _retry_read(exc):
+                if isinstance(exc, HTTPError):
+                    exc.close()
+                continue
+            # A total board outage must still fail loudly. A failed second
+            # board read must not discard other matches scored on the first.
+            if not live:
+                raise
+            errors += len(pending)
+            break
+
+        # Do not publish a sibling's earlier result after seeing a changed score
+        # or suspension on the second board. Never run its model twice.
+        for mid in list(live):
+            score = board.get(mid)
+            if (
+                not score
+                or score.get("suspended")
+                or score.get("status") not in ("in_play", "half_time")
+                or score.get("score") != live[mid]["score"]
+                or score.get("reds") != live[mid]["reds"]
+            ):
+                print("Live unavailable", mid, "board_changed")
+                del live[mid]
+
+        batch, pending = pending, {}
+        for mid, revision in batch.items():
+            if attempt == 2 and time.monotonic() >= retry_deadline:
+                print("Live unavailable", mid, "retry_deadline")
+                errors += 1
+                continue
+            stage = "board"
+            try:
+                score = board.get(mid)
+                if (
+                    not score
+                    or score["status"] not in ("in_play", "half_time")
+                    or score["suspended"]
+                ):
+                    continue
+                report_path(base, mid)
+                if score["match"] != mid:
+                    raise LiveRejected("fixture_mismatch")
+                row = active[mid]
+                if type(score.get("revision")) is not int or score["revision"] < 0:
+                    raise LiveRejected("invalid_revision")
+                revision = max(revision, score["revision"])
+                stage = "detail"
+                detail = fetch("matches/" + mid)
+                if type(detail.get("revision")) is not int:
+                    raise LiveRejected("invalid_revision")
+                if detail["revision"] < revision:
+                    raise LiveGap("lagging_revision")
+                revision = detail["revision"]
+                if revision == score["revision"] and any(
+                    detail.get(k) != score.get(k)
+                    for k in (
+                        "score",
+                        "status",
+                        "period",
+                        "reds",
+                        "minute",
+                        "minuteAdded",
+                    )
+                ):
+                    raise LiveGap("conflicting_revision")
+                data = inplay(row, detail, datetime.now(UTC))
+                stage = "model"
+                out = checked(invoke, "tacticrl", "update", data)
+                live[mid] = dict(
+                    key=row["key"],
+                    fresh=detail["freshAt"],
+                    revision=revision,
+                    updated=datetime.now(UTC).isoformat(),
+                    phase=out["phase"],
+                    minute=out["minute"],
+                    score=detail["score"],
+                    reds=detail.get("reds"),
+                    added=detail.get("minuteAdded"),
+                    wdl=out["wdl"],
+                    method=out["method"],
+                )
+                if attempt == 2:
+                    recovered.add(mid)
+            except Exception as exc:
+                reason = (
+                    str(exc) if isinstance(exc, LiveRejected) else type(exc).__name__
+                )
+                retry = attempt == 1 and stage != "model" and _retry_read(exc)
+                print(
+                    "Live retry" if retry else "Live unavailable",
+                    mid,
+                    stage,
+                    reason,
+                    "revision",
+                    revision,
+                )
+                if isinstance(exc, HTTPError):
+                    exc.close()
+                if retry:
+                    pending[mid] = revision
+                else:
+                    errors += 1
+
+    # The model call or a sibling's retry can consume the remaining freshness.
+    now = datetime.now(UTC)
+    for mid in list(live):
+        if select(active[mid], live[mid], now) is None:
+            print("Live unavailable", mid, "expired_before_publish")
+            errors += 1
+            del live[mid]
+    return live, dict(
+        active=len(active),
+        scored=len(live),
+        errors=errors,
+        recovered=len(recovered.intersection(live)),
+    )
+
+
 @app.function(
     image=image,
     volumes={str(base): reports},
@@ -432,8 +598,7 @@ def roll():
     timeout=180,
 )
 def pulse():
-    from vega.ml_modal import report_path
-    from vega.sport_stream import checked, fetch, inplay, trial_due
+    from vega.sport_stream import trial_due
 
     now = datetime.now(UTC)
     rows = read_state("rolling").get("rows", {})
@@ -445,48 +610,8 @@ def pulse():
         <= now - datetime.fromisoformat(r["kickoff"])
         < timedelta(hours=3)
     }
-    live = {}
-    errors = 0
-    board = fetch("scores")["matches"] if active else {}
-    for mid, r in active.items():
-        score = board.get(mid)
-        if (
-            not score
-            or score["status"] not in ("in_play", "half_time")
-            or score["suspended"]
-        ):
-            continue
-        try:
-            report_path(base, mid)
-            detail = fetch("matches/" + mid)
-            if detail["revision"] < score["revision"] or (
-                detail["revision"] == score["revision"]
-                and any(
-                    detail[k] != score[k] for k in ("score", "status", "period", "reds")
-                )
-            ):
-                raise ValueError("lagging detail")
-            data = inplay(r, detail, datetime.now(UTC))
-            out = checked(invoke, "tacticrl", "update", data)
-            live[mid] = dict(
-                key=r["key"],
-                fresh=detail["freshAt"],
-                revision=detail["revision"],
-                updated=datetime.now(UTC).isoformat(),
-                phase=out["phase"],
-                minute=out["minute"],
-                score=detail["score"],
-                reds=detail.get("reds"),
-                added=detail.get("minuteAdded"),
-                wdl=out["wdl"],
-                method=out["method"],
-            )
-        except Exception as exc:
-            print("Live unavailable", mid, type(exc).__name__)
-            errors += 1
-    result = publish(
-        "pulse", dict(active=len(active), scored=len(live), errors=errors), live
-    )
+    live, stats = _live_predictions(active)
+    result = publish("pulse", stats, live)
     if trial_due(now, rows.values()):
         try:
             modal.Function.from_name(
