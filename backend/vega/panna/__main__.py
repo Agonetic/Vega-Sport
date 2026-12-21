@@ -1,8 +1,7 @@
 """CLI entry point for PannaData ingestion and identity operations.
 
 Run `--mode identity-baseline` before the first native sync and
-`--mode identity-verify` to check protection. `--mode native-identity-audit`
-and `--mode native-identity-replay --since YYYY-MM-DD --through YYYY-MM-DD`
+`--mode identity-verify` to check protection. `--mode native-identity-audit`, `--mode native-identity-validate` and `--mode native-identity-replay --since YYYY-MM-DD --through YYYY-MM-DD`
 are read-only. Only `--verify-public-history` on a manual replay consults public
 player endpoints. `--mode sync --native-identity --replay-squads` loads just the
 current roster. Only a scheduled full sync may report separate alarms.
@@ -172,6 +171,49 @@ def _resolve_recent_days(cli_recent_days: int | None, *, mode: str, force: bool)
     return val if val > 0 else None
 
 
+def _validate_native_assets(conn, scratch):
+    """Pin one verified catalog and release the network before opening the read snapshot."""
+    import re
+    from tempfile import TemporaryDirectory
+    from . import sync
+    from .native_validation import validate_native
+
+    report = {"event": "native_identity_validation", "read_only": True, "ok": False,
+              "identity_source": "native", "inputs": {}}
+    try:
+        token = os.environ.get("GITHUB_TOKEN")
+        files = {"opta_fixtures.parquet": "fixtures_path", "opta_lineups.parquet": "lineups_path",
+                 "opta_players.parquet": "bio_path"}
+        assets = [a for a in sync.discover_github_assets(token=token, releases=("opta-latest",))
+                  if a["release_tag"] == "opta-latest" and a["name"] in files]
+        if len(assets) != len(files) or {a["name"] for a in assets} != set(files):
+            raise sync.PannaIntegrityError("incomplete or duplicate input")
+        if scratch:
+            Path(scratch).mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=scratch) as root:
+            paths = {}
+            for asset in assets:
+                expected = str(asset.get("sha256") or "").lower().removeprefix("sha256:")
+                if not re.fullmatch("[0-9a-f]{64}", expected) or int(asset.get("size") or 0) <= 0:
+                    raise sync.PannaIntegrityError("missing input digest or size")
+                path, _, digest, size = sync._materialize_ephemeral(asset, Path(root), token=token)
+                if digest != expected or size != asset["size"]:
+                    raise sync.PannaIntegrityError("input mismatch")
+                paths[files[asset["name"]]] = path
+                report["inputs"][asset["name"]] = dict(sha256=digest, size=size, updated_at=asset.get("updated_at"))
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                conn.execute("SET LOCAL lock_timeout='2s'")
+                conn.execute("SET LOCAL TIME ZONE 'UTC'")
+                result = validate_native(conn, **paths)
+        report.update(result)
+        report["ok"] = result.get("ok") is True and result.get("status") == "ok"
+    except Exception as exc:
+        # Never publish provider handles, the exception text or a signed download URL.
+        report.update(ok=False, status="failed", error_code=type(exc).__name__)
+    return report
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Native PannaData (blocs A+B+C+D) sync into Vega RDS.")
     parser.add_argument(
@@ -187,7 +229,7 @@ def main(argv=None) -> int:
             "purge-merged-team-agg", "purge-orphan-forecasts",
             "unfreeze-unplayed-dual", "repair-zeroed-xmetrics", "repair-over11-starters",
             "reep-audit", "reep-bridge", "opta-coverage",
-            "identity-baseline", "identity-verify", "native-identity-audit", "native-identity-replay",
+            "identity-baseline", "identity-verify", "native-identity-audit", "native-identity-validate", "native-identity-replay",
         ),
         default="sync",
     )
@@ -257,7 +299,7 @@ def main(argv=None) -> int:
     env_reep_dir = (os.environ.get("VEGA_REEP_DIR") or "").strip()
     env_reep_enabled = (os.environ.get("VEGA_REEP_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
     env_no_reverse_tm = (os.environ.get("VEGA_REEP_NO_REVERSE_TM") or "").strip().lower() in ("1", "true", "yes", "on")
-    native_operator = args.mode in ("identity-baseline", "identity-verify", "native-identity-audit", "native-identity-replay")
+    native_operator = args.mode in ("identity-baseline", "identity-verify", "native-identity-audit", "native-identity-validate", "native-identity-replay")
     if (native_operator or args.native_identity) and (
         args.with_reep or args.reep_dir is not None or args.replay_external or args.no_reverse_tm
         or args.only or args.dry_run or args.force
@@ -303,6 +345,11 @@ def main(argv=None) -> int:
         return 1
 
     with psycopg.connect(_dsn(args.database_url), autocommit=True, **CONNECTION) as conn:
+        if args.mode == "native-identity-validate":
+            report = _validate_native_assets(conn, args.scratch)
+            print(json.dumps(report, default=str), flush=True)
+            return 0 if report["ok"] else 1
+
         if args.mode in ("identity-baseline", "identity-verify"):
             from .identity_guard import baseline_report
 

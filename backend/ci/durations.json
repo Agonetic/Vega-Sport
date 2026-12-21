@@ -237,6 +237,7 @@
 "test_panna_infra": 1.2,
 "test_panna_native_identity_e2e": 5.7,
 "test_panna_native_sync_e2e": 8.8,
+"test_panna_native_validation_e2e": 4.3,
 "test_panna_opta_coverage_e2e": 0.7,
 "test_panna_phase3_and_track3_e2e": 2.8,
 "test_panna_phase3_outfield_gk_and_uefa_qualifying": 1.2,
