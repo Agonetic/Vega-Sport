@@ -20,7 +20,7 @@ try {
       isMobile: mobile,
       hasTouch: mobile,
       locale: "fr",
-      colorScheme: "dark",
+      colorScheme: process.env.THEME || "light",
     });
     const errors = [],
       states = {};
@@ -40,6 +40,7 @@ try {
     };
     const save = async (name) => {
       await page.evaluate(() => document.fonts.ready);
+      await page.mouse.move(1, 1);
       await page.evaluate(() =>
         window.scrollTo({ top: 0, behavior: "instant" }),
       );
@@ -78,31 +79,38 @@ try {
       const key = await el(".ps-selected").getAttribute("data-match");
       await click(el(".ps-open"));
       await el('.ps-reading[data-match="' + key + '"]').waitFor();
-      await click(el(".ps-chain summary"));
+      await click(el(".ps-reading .ps-chain summary"));
       await el(".ps-events time").first().waitFor();
       await click(el(".ps-step").first());
       await el(".ps-chain p[aria-live]").waitFor();
+      // One selected fixture drives both the action sequence and origin map.
+      await click(el(".ps-pass-map summary"));
+      await click(el(".ps-zones button:enabled").first());
+      await el(".ps-zones [aria-pressed=true]").waitFor();
+      assert.equal(await el(".ps-pass-map").getAttribute("data-match"), key);
+      assert.equal(await el(".ps-pass-map select").count(), 0);
       await save("games");
       await click(el(".ps-match-log tbody tr button").nth(1));
       assert.notEqual(await el(".ps-reading").getAttribute("data-match"), key);
       await el(".ps-reading select").selectOption(key);
       await click(el(".ps-reading .segmented-control button").nth(1));
       await tab("stats", ".ps-pass-yield");
+      await save("stats");
+      await click(el("#player-profile-panel .settings-picker button").first());
+      await click(el('[data-pane="stat-unit"] button[data-value="total"]'));
+      await el('#player-profile-panel button[data-value="total"]').waitFor();
+      const clipped = () =>
+        el(".ps-metrics-table,.ps-percentiles").evaluateAll((tables) =>
+          tables.some(
+            (table) => table.scrollWidth > table.parentElement.clientWidth + 1,
+          ),
+        );
+      assert.equal(await clipped(), false);
+      await save("totals");
+      await click(el(".ps-stat-views button").nth(1));
       await el(".ps-shots-split").scrollIntoViewIfNeeded();
       await el(".ps-shot-compare").waitFor();
-      await save("stats");
-      await click(
-        el("#player-profile-panel .segmented-control")
-          .first()
-          .locator("button")
-          .first(),
-      );
-      await el(".data-table thead")
-        .first()
-        .getByText(/Médiane ·/)
-        .first()
-        .waitFor();
-      await save("totals");
+      await save("maps");
       const penalty = el('.ps-shot-breakdown [data-situation="penalty"]');
       await click(penalty);
       assert.equal(await penalty.getAttribute("aria-pressed"), "true");
@@ -112,37 +120,100 @@ try {
       await click(modes.nth(2));
       await click(el("button.ps-shot-line").first());
       await save("trend");
+      await click(el(".ps-stat-views button").last());
+      await el(".ps-context .psc-table").waitFor();
+      await el(".ps-splits .data-table").waitFor();
+      await save("contexts");
+      const dimension = async (value) => {
+        await click(el(".psc-controls button").first());
+        await click(el('.select-pill-list button[data-value="' + value + '"]'));
+        await el(".psc-table").waitFor();
+      };
+      await dimension("period");
+      await save("period");
+      await dimension("score");
+      await save("score");
       await tab("advanced", '[data-role-index="creation"]');
       await click(el('[data-axis="creation"]'));
       await el('[data-role-parts="creation"]').waitFor();
       await el(".ps-action-models").waitFor();
-      await click(el(".ps-pass-map summary"));
-      await el(".ps-zones button:enabled").first().waitFor();
-      await click(el(".ps-zones button:enabled").first());
-      await el(".ps-zones [aria-pressed=true]").waitFor();
+      assert.equal(await el(".ps-pass-map").count(), 0);
+      assert.doesNotMatch(
+        await el("#player-profile-panel").innerText(),
+        /Poste évalué/,
+      );
+      assert.doesNotMatch(
+        await el("body").innerText(),
+        /Rechargez la première page|90 min\/match/,
+      );
       await save("advanced");
+      await click(el('.player-bar button[data-value="450"]'));
+      await el('input[name="minimum"]').fill("530");
+      await click(el('[data-pane="minutes"] button[type=submit]'));
+      await el('.player-bar button[data-value="530"]').waitFor();
+      await el("[data-role-index]").first().waitFor();
+      await click(el(".ps-adv-tabs button").nth(2));
+      await el(".ps-dist-tools").waitFor();
+      await save("distribution");
+      await click(el('.player-bar button[data-value="530"]'));
+      await click(
+        el('[data-pane="minutes"] button').filter({ hasText: /^450/ }),
+      );
+      await el('.player-bar button[data-value="450"]').waitFor();
       await tab("physical", ".ps-context .psc-table");
       await save("physical");
+      if (width >= 1100) {
+        const bottom = async (s) =>
+          el(s).evaluate((node) => node.getBoundingClientRect().bottom);
+        const gap =
+          (await bottom(".ps-context")) -
+          (await bottom('svg[data-chart="minutes"]'));
+        assert.ok(
+          Math.abs(gap) <= 24,
+          "Calendar and table misaligned by " + gap,
+        );
+      }
       await click(el(".ps-context .psc-controls button").first());
       await click(
         el(".select-pill-list button").filter({ hasText: "LaLiga" }).first(),
       );
       await save("rest-liga");
-      await tab("compare", ".ps-context .psc-table");
-      await el(".psc-controls button")
-        .filter({ hasText: "Périodes" })
-        .waitFor();
-      await save("compare");
-      await click(el(".psc-controls button").filter({ hasText: "Périodes" }));
-      await el(".psc-table").waitFor();
-      await click(el(".psc-controls button").filter({ hasText: /^Score$/ }));
-      await el(".psc-table").waitFor();
-      await save("score");
+      // The period stays visible and can be reset on every scoped tab.
+      const period = el(".player-bar > button");
+      await click(period);
+      await el("input[type=date]").first().fill("2026-10-01");
+      await page.keyboard.press("Escape");
+      await el(".player-bar > button[data-active]").waitFor();
+      await tab("stats", ".ps-pass-yield");
+      await el(".player-bar > button[data-active]").waitFor();
+      await click(period);
       await click(
-        el("#player-profile-panel .segmented-control button")
-          .filter({ hasText: /^Radar$/ })
-          .first(),
+        el('.player-top [role="dialog"] button').filter({
+          hasText: "Toute la saison",
+        }),
       );
+      await page.keyboard.press("Escape");
+      await el(".player-bar > button[data-active]").waitFor({
+        state: "detached",
+      });
+      await el(".ps-pass-yield").first().waitFor();
+      await tab("compare", "a.ps-duel");
+      assert.equal(await el(".ps-context").count(), 0);
+      await save("compare");
+      await click(
+        el("#player-profile-panel button").filter({ hasText: /^Côte à côte$/ }),
+      );
+      await save("side");
+      assert.equal(await clipped(), false);
+      const addMedian = page
+        .getByText("Joueur médian", { exact: true })
+        .first();
+      await click(addMedian);
+      await el(".ps-percentiles thead")
+        .getByText(/médian/)
+        .first()
+        .waitFor();
+      assert.equal(await clipped(), false);
       await el("a.ps-duel").waitFor();
       assert.ok((await el("a.ps-duel").getAttribute("href")).includes("duel="));
       await tab("similar", ".ps-peers .ps-table");
