@@ -2,18 +2,18 @@
 
 Production runs PostgreSQL 18 on AWS RDS **`db.t4g.medium`** (2 vCPU, 4 GB RAM, ~2 GB OS page cache, gp3/EBS burst balance). A single unscoped scan, temp-file spill, or no-op write storm can evict the working set, drain `EBSByteBalance%`, and trigger Read API `503` timeouts (`statement_timeout = 8000ms`, `work_mem`: `read=4MB`, `collect=16MB`, `calc=32MB`).
 
-Run **`python3 backend/ci/db_guardrails.py`** (also enforced on every PR in CI job `Static lint and repo hygiene`) before opening or updating any PR that touches SQL, worker code, or Read API routes.
+Run checks from the Vega-Sport root. The static checker accepts additional search paths. Follow the stricter M3 rule below for new functions and changes. Before opening or updating a PR that touches SQL, worker code or Read API routes, rerun the guardrail check in section 4. CI enforces it in `Static lint and repo hygiene`.
 
 ---
 
 ## 1. SQL Migrations (`backend/sql/`, `backend/account/sql/`, `backend/panna/sql/`)
 
 - **Immutable history**: Never edit an already-deployed migration file (checksums are verified by `ops.schema_migrations` / `*.applied`). Always add a new numbered migration.
-- **Lock timeout required (`M1`)**: Every new migration containing DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `REINDEX`) MUST declare `SET LOCAL lock_timeout = '3s';` (or `SET lock_timeout`) before its first DDL statement.
+- **Lock timeout (`M1`)**  Every new migration containing DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `REINDEX`) MUST declare `SET LOCAL lock_timeout = '3s';` before its first DDL statement. Use this exact setting even when the checker accepts alternatives.
 - **Strict `-- vega:online` contract (`M2`)**:
-  - Only mark a migration `-- vega:online` if it is 100% additive and acquires **zero blocking locks on pre-existing tables** (e.g. `CREATE OR REPLACE VIEW/FUNCTION`, `GRANT`/`REVOKE`, or creating brand-new tables + indexes on those new tables only, using triggers instead of `REFERENCES` foreign keys onto live `core.*` tables).
-  - If a migration runs `ALTER TABLE`, `CREATE INDEX` (without `CONCURRENTLY`), `DROP TABLE`, `TRUNCATE`, or adds a `REFERENCES` FK targeting a pre-existing table, **omit `-- vega:online`** so `deploy.sh` quiesces the worker and backfill cleanly before applying it.
-- **`SECURITY DEFINER` hygiene (`M3`)**: Every `SECURITY DEFINER` function MUST declare `SET search_path = pg_catalog` (or an explicit safe `search_path`) AND include `REVOKE ALL ON FUNCTION ... FROM PUBLIC;` + explicit `GRANT EXECUTE ... TO <role>;`.
+  - Only mark a migration `-- vega:online` if it is 100% additive and acquires **zero blocking locks on pre-existing tables or indexes** (e.g. `CREATE OR REPLACE VIEW/FUNCTION`, `GRANT`/`REVOKE`, or creating brand-new tables + indexes on those new tables only, using triggers instead of `REFERENCES` foreign keys onto live `core.*` tables).
+  - For `ALTER TABLE`, `CREATE INDEX`, `DROP TABLE`, `TRUNCATE` or a `REFERENCES` FK on a pre-existing table, **omit `-- vega:online`** so `deploy.sh` quiesces the worker and backfill cleanly before applying it.
+- **`SECURITY DEFINER` hygiene (`M3`)**: Every `SECURITY DEFINER` function MUST declare `SET search_path = pg_catalog` AND include `REVOKE ALL ON FUNCTION ... FROM PUBLIC;` + explicit `GRANT EXECUTE ... TO <role>;`.
 - **No optimization fences in `api.*` views (`M4`)**: Never put `WITH ... AS MATERIALIZED` inside `CREATE [OR REPLACE] VIEW api.*` over partitioned `core.*` tables — PostgreSQL cannot push caller `season_id` predicates past a materialized CTE (see `222_perf_and_role_fixes.sql` / `api.keeper_shot_totals`).
 - **Split-role boundary (`M5`)**: Never `GRANT SELECT ON core.* TO vega_read`. Public Read API reads go strictly through `api.*` views or `SECURITY DEFINER` functions with `SET search_path = pg_catalog`. Any non-`IMMUTABLE` helper function invoked by an `api.*` view that reads `core.*`/`agg.*`/`ops.*` MUST be `SECURITY DEFINER` with `EXECUTE` granted to `vega_read` (verified automatically by `test_db_guardrails.py`).
 
