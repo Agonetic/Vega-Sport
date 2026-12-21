@@ -12,6 +12,9 @@ promote a player. A partial Opta lineup must leave independent evidence
 available for retry. A complete, corrected file may resolve the claim.
 Independent head-to-head results can corroborate an Opta-owned schedule
 only with two distinct rivals and a PitchAPI name. Held fixtures cannot vote.
+The full-file native player comparison must leave PostgreSQL idle outside
+a transaction. A write retry must roll back all earlier claims and see a
+new veto without re-running inference. A caller-owned transaction stays open.
 """
 from contextlib import redirect_stdout, redirect_stderr
 import io
@@ -75,6 +78,67 @@ class NativeLineupRecovery(unittest.TestCase):
         self.assertEqual(self.load([8]), (2,2))
         self.assertEqual(sql("SELECT entity_id FROM core.provider_ids WHERE provider_key='new'").fetchall(), [(self.player,)])
         self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_additions").fetchone()[0],1)
+
+    def test_native_inference_outside_transaction_final_claim_and_holds_retry_together(self):
+        import psycopg
+        from psycopg.pq import TransactionStatus
+        from vega.panna import native_identity, reconcile
+
+        sql = self.db.execute
+        sql("SET ROLE vega_collect")
+        observed, vetoes, writes = [], [], []
+        timeouts = "SELECT current_setting('idle_in_transaction_session_timeout'), current_setting('statement_timeout')"
+        original = sql(timeouts).fetchone()
+        compare = reconcile._native_compatible_spellings
+        veto = native_identity.roster_vetoes
+        hold = native_identity.hold_candidates
+
+        def comparing(*args):
+            observed.append(self.db.info.transaction_status)
+            return compare(*args)
+
+        def checking(conn, claims):
+            vetoes.append(conn.info.transaction_status)
+            self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0], 0)
+            return veto(conn, claims)
+
+        def writing(conn, kind, candidates):
+            writes.append(conn.info.transaction_status)
+            hold(conn, kind, candidates)
+            if len(writes) == 1:
+                self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0], 1)
+                # The owner's independent key enters review after inference.
+                # The final ownership check must run again on retry.
+                with psycopg.connect(DSN, autocommit=True) as other:
+                    other.execute("""INSERT INTO ops.identity_review
+                          (entity_type,provider,provider_key,provider_name,reason,status)
+                          VALUES ('player','pitchapi','p_BBBBBB','N','AMBIGUOUS','ignored')""")
+                raise psycopg.errors.SerializationFailure("retry native writes")
+
+        with patch.object(reconcile, "_native_compatible_spellings", comparing), \
+                patch.object(native_identity, "roster_vetoes", checking), \
+                patch.object(native_identity, "hold_candidates", writing):
+            self.assertEqual(self.load([8]), (2,0))
+        self.assertEqual(observed, [TransactionStatus.IDLE])
+        self.assertEqual(vetoes, [TransactionStatus.INTRANS]*2)
+        self.assertEqual(writes, vetoes)
+        self.assertEqual(self.db.info.transaction_status, TransactionStatus.IDLE)
+        self.assertEqual(sql(timeouts).fetchone(), original)
+        self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone(), (0,))
+        self.assertIsNone(sql("SELECT 1 FROM core.provider_ids WHERE provider_key='new'").fetchone())
+        self.assertEqual(sql("SELECT reason FROM ops.native_identity_candidates WHERE provider_key='new'").fetchone(),
+                         ("unconfirmed_lineup",))
+
+    def test_caller_owned_transaction_keeps_control_of_native_claims(self):
+        from psycopg.pq import TransactionStatus
+
+        sql = self.db.execute
+        with self.db.transaction(force_rollback=True):
+            self.assertEqual(self.load([8]), (2,2))
+            self.assertEqual(self.db.info.transaction_status, TransactionStatus.INTRANS)
+            self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone(), (1,))
+        self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone(), (0,))
+        self.assertIsNone(sql("SELECT 1 FROM core.provider_ids WHERE provider_key='new'").fetchone())
 
 
 class ReepDownloadRecovery(unittest.TestCase):

@@ -706,3 +706,27 @@ class NativeRoster(unittest.TestCase):
                 target = pid if expected else None
                 self.assertEqual((live.get("candidate"),prediction.get("candidate")),(target,target))
                 self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],int(expected))
+
+    def test_native_contradiction_deferred_until_all_comparisons_succeed(self):
+        # A conflicting established link must not commit an early hold if
+        # another player's inference fails. A file with only that conflict
+        # must still persist its hold, without removing the existing key.
+        from unittest.mock import patch
+        from vega.panna import reconcile
+
+        mid, pid = self.seed()
+        sql = self.db.execute
+        team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
+        self.spelling(pid,"Alex First")
+        known = dict(player_id="first", player_name="Alex First", shirt_number=8, vega_team_id=team, vega_match_id=mid)
+        other = dict(known, player_id="second", shirt_number=7)
+        sql("SET ROLE vega_collect")
+        sql("SET vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+        with patch("vega.panna.native_identity.pitch_player_spellings", side_effect=ValueError("inference failed")):
+            with self.assertRaisesRegex(ValueError, "inference failed"):
+                reconcile.reconcile_players_for_appearances(self.db, [known,other], {}, set())
+        self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_candidates").fetchone(), (0,))
+        self.assertNotIn("first",reconcile.reconcile_players_for_appearances(self.db, [known], {}, set()))
+        self.assertEqual(sql("SELECT provider_key,reason FROM ops.native_identity_candidates").fetchall(),
+                         [("first","contradictory_lineup")])
+        self.assertEqual(sql("SELECT entity_id FROM core.provider_ids WHERE provider_key='first'").fetchone(), (pid,))

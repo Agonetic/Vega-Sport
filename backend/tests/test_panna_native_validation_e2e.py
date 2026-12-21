@@ -4,7 +4,10 @@ The validator must detect a deliberately swapped answer without training on
 it. A poisoned snapshot, aliases from Opta, or TM roster matches cannot
 rescue a prediction. A held key, stale baseline, Reep owner, ambiguous
 positive shirt, or Opta-owned lineup cannot be credited. No writes or
-personal identifiers may escape the repeatable-read operator transaction.
+personal identifiers may escape the operator. Holding PostgreSQL open while
+processing a large file exhausts the production idle-in-transaction timeout.
+Capture all evidence and labels in one read-only snapshot. Parse and compare
+outside it. Mutations committed during scoring must affect only the next run.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -13,6 +16,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from template_base import fresh, is_disposable_local_dsn
 from test_pannadata_native_e2e import _write_parquet
@@ -150,11 +154,50 @@ class NativeValidation(unittest.TestCase):
         with self.db.transaction():
             self.sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             self.sql("SET LOCAL ROLE vega_collect")
-            report = self.engine.validate_native(self.db, **self.paths)
+            snapshot = self.engine.capture_native_validation(self.db)
+        report = self.engine.validate_native(snapshot, **self.paths)
         payload = json.dumps(report)
         for private in ("private_", "Alice", "31001", "41001", "North Town"):
             self.assertNotIn(private, payload)
         return report
+
+    def test_operator_never_holds_the_snapshot_during_files_or_predictions(self):
+        from vega.panna import __main__ as cli, sync
+        from test_pannadata_native_e2e import _asset_entry
+
+        self.seal()
+        assets = [_asset_entry("opta-latest", path) for path in self.paths.values()]
+        original = self.engine._records
+        predictions = self.engine._predict_players
+        labels = self.engine._labels
+        states = []
+
+        def capture(conn, kind, keys):
+            states.append((kind, self.sql("SHOW transaction_read_only").fetchone()[0],
+                           self.sql("SHOW transaction_isolation").fetchone()[0]))
+            return labels(conn, kind, keys)
+
+        def inspect(*args):
+            states.append(("records", self.db.info.transaction_status.name))
+            yield from original(*args)
+
+        def predict(*args):
+            states.append(("predict", self.db.info.transaction_status.name))
+            if self.db.info.transaction_status.name == "IDLE":
+                # The fixed snapshot must still score the frozen predictions.
+                self.sql("UPDATE core.entity_names SET source='opta' WHERE entity_type='player'")
+            return predictions(*args)
+
+        with patch.object(sync, "discover_github_assets", return_value=assets), \
+                patch.object(self.engine, "_records", side_effect=inspect), \
+                patch.object(self.engine, "_predict_players", side_effect=predict), \
+                patch.object(self.engine, "_labels", side_effect=capture):
+            report = cli._validate_native_assets(self.db, str(self.root / "operator"))
+        self.assertTrue(report["ok"], report.get("error_code"))
+        self.assertEqual(states, [("team", "on", "repeatable read"), ("player", "on", "repeatable read"),
+                                  *[("records","IDLE")]*3, ("predict", "IDLE")])
+        self.assertEqual(report["players"]["correct"], 2)
+        self.assertEqual(self.validate()["players"]["correct"], 0)
 
     def test_masked_labels_unchanged_under_poisoned_derived_ids_and_swapped_inputs_fail(self):
         self.seal()
@@ -203,11 +246,11 @@ class NativeValidation(unittest.TestCase):
             with self.subTest(statement=statement), self.db.transaction(force_rollback=True):
                 self.sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
                 self.sql(statement)
-                self.assertEqual(self.engine._validate(self.db, **self.paths)["players"]["correct"], 0)
+                self.assertEqual(self.engine.validate_native(self.engine._snapshot(self.db), **self.paths)["players"]["correct"], 0)
 
     def test_requires_readonly_and_scoped_plan(self):
         with self.assertRaises(ValueError):
-            self.engine.validate_native(self.db, **self.paths)
+            self.engine.capture_native_validation(self.db)
         self.assertGreaterEqual(self.db.info.server_version, 180000)
         plan = self.sql(
             "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + self.engine.LINEUP_SQL, (self.year, [self.game])
@@ -330,7 +373,7 @@ class NativeValidation(unittest.TestCase):
         ):
             with self.subTest(statement=statement), self.db.transaction(force_rollback=True):
                 self.sql(statement)
-                self.assertEqual(self.engine._validate(self.db, **self.paths)["teams"]["tested"],0)
+                self.assertEqual(self.engine.validate_native(self.engine._snapshot(self.db), **self.paths)["teams"]["tested"],0)
 
     def test_contradictions_are_vetoed_before_counting_distinct_rivals(self):
         self.historical_files()
@@ -466,7 +509,7 @@ class NativeValidation(unittest.TestCase):
                 rows = history.historical_schedule(self.db,self.day,spellings=names)
                 self.assertEqual(tuple(rows),((self.day,31001,31002,2,1),))
                 self.assertNotIn(31003,names)
-                self.assertEqual(self.engine._validate(self.db, **self.paths)["teams"]["tested"],0)
+                self.assertEqual(self.engine.validate_native(self.engine._snapshot(self.db), **self.paths)["teams"]["tested"],0)
 
     def test_calendar_and_h2h_cannot_repeat_or_outvote_a_conflicting_result(self):
         # A conflicting H2H score with the same day and participants discredits

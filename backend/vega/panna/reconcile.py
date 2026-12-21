@@ -3951,6 +3951,7 @@ def reconcile_players_for_appearances(
 
     reep_unverified_opids = load_unverified_reep_opta_players(conn)
     reep_unverified_skip_enrich: set[str] = set()
+    native_contradictions = []
     if linked_apps_by_opid:
         linked_check_mids = sorted({
             a["vega_match_id"]
@@ -4051,7 +4052,8 @@ def reconcile_players_for_appearances(
                 if opid not in reep_active_opids and vpid in has_opta_hist:
                     continue
                 if native:
-                    hold_candidates(conn, "player", [(opid, [vpid], "contradictory_lineup")])
+                    # Keep early contradictions atomic with the late claims.
+                    native_contradictions.append((opid, [vpid], "contradictory_lineup"))
                     linked.pop(opid, None)
                     quarantined_reep_opids.add(opid)
                     continue
@@ -4129,7 +4131,28 @@ def reconcile_players_for_appearances(
                 )
                 enriched_pids.add(opid)
 
+    def publish_native(claims, possible):
+        # No writes or open transaction during the whole-file comparison.
+        # Re-read roster conflicts and live ownership on each write attempt.
+        def write():
+            contested = roster_vetoes(conn, claims)
+            accepted = native_claims(conn, "player", [row for row in claims if row[0] not in contested])
+            hold_candidates(conn, "player", native_contradictions + [
+                (k,ids,"provider_disagreement" if k in contested else "unconfirmed_lineup")
+                for k,ids in possible.items() if k not in accepted
+            ])
+            return accepted
+
+        accepted = write() if _in_transaction(conn) else _run_tx_with_retry(
+            conn, write, label="reconcile_players_appearances",
+        )
+        linked.update(accepted)
+        used_vega_ids.update(accepted.values())
+        return linked
+
     if not by_opta_pid:
+        if native_contradictions:
+            return publish_native([], {})
         return linked
 
     # Fetch existing active core.lineup_players on the matched Vega matches touched by unlinked players
@@ -4596,15 +4619,7 @@ def reconcile_players_for_appearances(
         counts = Counter(pid for targets in possible.values() for pid in targets)
         claims = [(k,pid,corroboration[k,pid]) for k,edges in name_edges.items() for pid in edges
                   if possible[k] == {pid} and counts[pid] == 1]
-        contested = roster_vetoes(conn, claims)
-        accepted = native_claims(conn, "player", [row for row in claims if row[0] not in contested])
-        linked.update(accepted)
-        used_vega_ids.update(accepted.values())
-        hold_candidates(conn, "player", [
-            (k,ids,"provider_disagreement" if k in contested else "unconfirmed_lineup")
-            for k,ids in possible.items() if k not in accepted
-        ])
-        return linked
+        return publish_native(claims, possible)
 
     # Pass 2a: Name+lineup mutual-best assignment (order-independent!)
     _assign_mutual_best(name_edges, record_ties=True)

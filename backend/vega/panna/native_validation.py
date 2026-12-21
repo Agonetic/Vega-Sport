@@ -13,7 +13,8 @@ No Transfermarkt membership, biography date or derived squad ID is a label.
 """
 
 from collections import Counter, defaultdict
-from datetime import timedelta, timezone
+from dataclasses import dataclass
+from datetime import date, timedelta, timezone
 
 import pyarrow.parquet as pq
 
@@ -264,9 +265,9 @@ def _fixtures(path, start, end, clubs, references, schedule, games, names, evide
     return seen, (selected, ambiguous), matched
 
 
-def _pitch(conn, matched):
+def _pitch(conn, games):
     ids = defaultdict(set)
-    for sid, mid, _ in matched.values():
+    for sid, mid, *_ in games.values():
         ids[sid].add(mid)
     lineups = defaultdict(list)
     people = set()
@@ -379,7 +380,23 @@ def _score(cohort, seen, chosen, ambiguous, labels):
     )
 
 
-def _validate(conn, *, fixtures_path, lineups_path, bio_path):
+@dataclass(frozen=True, repr=False)
+class _Snapshot:
+    """Worker memory only. Never log the evidence or pass labels to player inference."""
+    report: dict
+    end: date
+    clubs: set
+    players: set
+    anchors: dict
+    schedule: dict
+    games: dict
+    names: dict
+    lineups: dict
+    actors: dict
+    player_labels: dict
+
+
+def _snapshot(conn):
     report = dict(
         ok=False,
         status="insufficient_evidence",
@@ -414,36 +431,53 @@ def _validate(conn, *, fixtures_path, lineups_path, bio_path):
     # Only the club comparison uses older meetings. The player anchors in
     # games are still selected from the original 90-day fixture window.
     schedule, games, names = _games(conn, start, end, seasons, evidence)
+    # Read only bounded candidate fixtures. The verified Opta file will
+    # subsequently narrow this set to exact two-sided fixture matches.
+    lineups, actors = _pitch(conn, games)
+    return _Snapshot(report, end, clubs, players, anchors, schedule, games, names, lineups, actors,
+                     _labels(conn, "player", players))
+
+
+def capture_native_validation(conn):
+    """Capture a consistent view of the independent evidence and the answer key."""
+    if conn.execute(
+        "SELECT current_setting('transaction_read_only'),current_setting('transaction_isolation')"
+    ).fetchone() != ("on", "repeatable read"):
+        raise ValueError("NATIVE_VALIDATION_REQUIRES_READONLY_SNAPSHOT")
+    return _snapshot(conn)
+
+
+def validate_native(snapshot, *, fixtures_path, lineups_path, bio_path):
+    """Evaluate the three verified files after releasing the read snapshot."""
+    if isinstance(snapshot, dict):  # missing baseline or incomplete inputs
+        return snapshot
+    evidence = snapshot.report["club_evidence"].copy()
+    report = {**snapshot.report, "club_evidence": evidence}
+    end, clubs, players = snapshot.end, snapshot.clubs, snapshot.players
     seen, (chosen, ambiguous), matched = _fixtures(
         fixtures_path, end - timedelta(days=HISTORY_DAYS - 1), end,
-        clubs, anchors, schedule, games, names, evidence
+        clubs, snapshot.anchors, snapshot.schedule, snapshot.games, snapshot.names, evidence
     )
-    report["teams"] = _score(clubs, seen, chosen, ambiguous, anchors)
-    pitch, actors = _pitch(conn, matched)
+    report["teams"] = _score(clubs, seen, chosen, ambiguous, snapshot.anchors)
+    eligible = {mid for _, mid, _ in matched.values()}
+    pitch = {pair: rows for pair, rows in snapshot.lineups.items() if pair[0] in eligible}
+    people = {pid for rows in pitch.values() for pid, _ in rows}
+    actors = {pid: forms for pid, forms in snapshot.actors.items() if pid in people}
     report.update(
         anchored_fixtures=len(matched),
         independent_lineups=len({m for m, _ in pitch}),
         snapshot_day=end.isoformat(),
         pitch_named_players=len(actors),
-        pitch_named_clubs=len(names),
+        pitch_named_clubs=len(snapshot.names),
     )
     samples, conflicts = _observations(lineups_path, matched, pitch, players)
     bios = _bios(bio_path, samples)
     predictions, ambiguous = _predict_players(samples, conflicts, bios, pitch, actors)
     # Reveal player labels only after the predictions have been frozen.
-    report["players"] = _score(players, set(samples), predictions, ambiguous, _labels(conn, "player", players))
+    report["players"] = _score(players, set(samples), predictions, ambiguous, snapshot.player_labels)
     outcomes = (report["teams"], report["players"])
     if any(r["wrong"] for r in outcomes):
         report.update(status="mismatch")
     elif all(r["tested"] > 0 for r in outcomes):
         report.update(ok=True, status="ok")
     return report
-
-
-def validate_native(conn, *, fixtures_path, lineups_path, bio_path):
-    """Caller verifies all three asset digests and opens one read-only snapshot."""
-    if conn.execute(
-        "SELECT current_setting('transaction_read_only'),current_setting('transaction_isolation')"
-    ).fetchone() != ("on", "repeatable read"):
-        raise ValueError("NATIVE_VALIDATION_REQUIRES_READONLY_SNAPSHOT")
-    return _validate(conn, fixtures_path=fixtures_path, lineups_path=lineups_path, bio_path=bio_path)
