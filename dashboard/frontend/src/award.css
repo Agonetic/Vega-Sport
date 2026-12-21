@@ -25,8 +25,11 @@
 .award-page .rb > * + * {
   margin-top: 14px;
 }
-.award-page .rb .rb-pair {
-  gap: 14px 22px;
+.award-race {
+  --gold: light-dark(#a1670d, #e3b273);
+  display: grid;
+  grid-template-columns: minmax(0, 1.52fr) minmax(350px, 1fr);
+  gap: 22px;
 }
 .award-page .rb .rb-heading {
   min-height: 44px;
@@ -35,35 +38,219 @@
   font-size: 14px;
   gap: 8px;
 }
-.award-page .rb .rb-banner {
-  border-radius: 11px;
-  min-height: 0;
+.rb .award-leaders .rb-name {
+  max-width: 10vw;
 }
-.award-page .rb .rb-banner .rb-photo {
-  width: clamp(74px, 7vw, 100px);
-  height: clamp(86px, 8vw, 114px);
+.rb .rb-table.award-leaders .award-movement {
+  width: 24%;
+  padding-inline: 14px;
 }
-.award-page .rb .rb-banner .rb-bio strong {
-  font-size: clamp(17px, 1.4vw, 21px);
+.award-leaders .award-movement .rb-nav {
+  padding: 0;
 }
-.award-page .rb .rb-banner .rb-bio small {
-  margin-top: 4px;
+.award-axis {
+  display: block;
 }
-.award-total {
-  text-align: right;
+.award-duel {
+  min-width: 0;
+}
+.award-duel > .rb-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.rb .award-duel .rb-return svg {
+  transform: none;
+}
+.award-duel .rb-heading strong {
+  color: var(--ink-strong);
+  font-size: 14px;
+}
+.award-pair {
   display: grid;
-  line-height: 1.2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
-.award-total strong {
-  font-size: 22px;
-  letter-spacing: -0.03em;
+.rb .award-pair .rb-banner {
+  padding: 0;
+  border-radius: 10px;
+  min-height: clamp(100px, 13vh, 144px);
+}
+.rb .award-pair .rb-profile {
+  padding-bottom: 36px;
+  gap: 8px;
+}
+.award-page .rb .award-pair .rb-photo {
+  width: 38%;
+  height: clamp(94px, 12vh, 138px);
+  border: none;
+  margin-bottom: -36px;
+}
+.award-pair .rb-photo img {
+  object-fit: cover;
+  object-position: top;
+}
+.rb .award-pair .rb-bio strong {
+  font-size: clamp(14px, 1.15vw, 19px);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rb .award-pair .rb-bio small {
+  font-size: 11px;
+  margin-top: 3px;
+}
+.award-page .award-pair .award-score-trigger {
+  position: absolute;
+  bottom: 5px;
+  left: calc(38% + 8px);
+  font-size: 21px;
   font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--blue);
 }
-.award-total small,
-.award-weights small,
-.award-period {
+.award-page .award-pair .rb-banner:first-child .award-score-trigger {
+  color: var(--gold);
+}
+.award-gap {
+  margin: 36px 38px 20px;
+  position: relative;
+  flex: 1 0 132px;
+  border-inline: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    transparent 0 calc(25% - 1px),
+    var(--tint) 0 25%
+  );
+}
+.award-gap > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.award-weight {
+  display: grid;
+  grid-template-columns: 1fr 30% 1fr;
+  gap: 12px;
+  min-height: clamp(48px, 6.6vh, 78px);
+  align-items: center;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.award-weight small {
+  display: block;
   color: var(--muted);
   font-size: 11px;
+}
+.award-weight div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.award-weight > span:first-child {
+  grid-column: 2;
+  grid-row: 1;
+}
+.award-weight div + div {
+  flex-direction: row-reverse;
+}
+.award-weight div small {
+  margin-top: 3px;
+}
+.award-field {
+  margin: 0 0 30px;
+  flex: 1 0 140px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  color: var(--muted);
+}
+.award-field > div {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.award-field > div > div {
+  flex: 1;
+  position: relative;
+}
+.award-field small {
+  position: absolute;
+  top: 100%;
+  margin-top: 4px;
+}
+.award-weight .award-track {
+  flex: 1;
+}
+.award-weight div:first-of-type i {
+  margin-left: auto;
+  background: var(--gold);
+}
+@media (max-width: 1300px) {
+  .rb .award-leaders .award-club .rb-name {
+    display: none;
+  }
+}
+@media (max-width: 1090px) {
+  .award-leaders .award-movement {
+    display: none;
+  }
+}
+@media (max-width: 930px) {
+  .award-race {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .award-duel {
+    grid-row: 1;
+  }
+  .rb .award-leaders .rb-name {
+    max-width: 31vw;
+  }
+  .award-gap {
+    flex-basis: 100px;
+    margin-block: 32px 10px;
+  }
+  .award-weight {
+    min-height: 38px;
+    gap: 6px;
+  }
+  .rb .award-pair .rb-banner {
+    min-height: 86px;
+  }
+  .award-page .rb .award-pair .rb-photo {
+    height: 82px;
+  }
+}
+@media (max-width: 560px) {
+  .award-leaders .award-club,
+  .award-leaders:has(.award-gain) .award-distance {
+    display: none;
+  }
+  .award-weight {
+    grid-template-columns: 1fr 34% 1fr;
+    font-size: 11px;
+  }
+  .rb .award-pair .rb-bio strong {
+    font-size: 13px;
+  }
+  .rb .award-pair .award-score-trigger {
+    font-size: 18px;
+    bottom: 1px;
+  }
+  .rb .rb-table.award-leaders :is(td, th) {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 380px) {
+  .rb .award-leaders .rb-name {
+    max-width: 26vw;
+  }
+  .rb .award-leaders .player-avatar {
+    display: none;
+  }
 }
 .award-page .rb td.rb-score {
   font-weight: 550;
@@ -76,82 +263,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.rb .award-changes th.award-axis {
-  text-align: center;
-  width: 40%;
-}
-span.award-axis {
-  display: block;
-  height: 1px;
-  background: var(--line);
-  position: relative;
-}
-span.award-axis:after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -6px;
-  height: 13px;
-  width: 1px;
-  background: var(--muted);
-}
-.award-axis i {
-  position: absolute;
-  height: 2px;
-  left: 50%;
-  color: var(--mint);
-  background: currentColor;
-}
-.award-axis i:after {
-  content: "";
-  position: absolute;
-  top: -2px;
-  right: -3px;
-  border-radius: 50%;
-  height: 6px;
-  width: 6px;
-  background: currentColor;
-}
-.award-axis i[data-negative="true"] {
-  color: var(--rose);
-  transform: rotate(180deg);
-  transform-origin: left center;
-}
-.award-weights {
-  display: grid;
-  gap: 14px 24px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.award-weights section {
-  min-width: 0;
-}
-.award-weights h3 {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 550;
-  margin: 0 0 4px;
-  padding: 7px;
-  background: var(--tint);
-}
-.award-weights section > div {
-  display: grid;
-  grid-template-columns: 36% 1fr 76px;
-  gap: 8px;
-  align-items: center;
-  padding: 0 6px;
-  min-height: 35px;
-  border-bottom: 1px solid var(--line);
-}
-.award-weights section > div > span:first-child {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.award-weights b {
-  font-weight: 500;
-  text-align: right;
-}
 .award-track {
   display: block;
   background: var(--tint);
@@ -163,9 +274,6 @@ span.award-axis:after {
   display: block;
   height: 100%;
   background: var(--blue);
-}
-.award-weights section > div + div i {
-  background: light-dark(#a1670d, #e3b273);
 }
 .award-scroll {
   overflow: auto;
@@ -197,28 +305,7 @@ span.award-axis:after {
 .award-page .rb .award-breakouts .rb-sub {
   margin-left: 31px;
 }
-@media (min-width: 931px) {
-  .award-page .rb .award-leaders .rb-name {
-    max-width: 11vw;
-  }
-}
 @media (max-width: 930px) {
-  .award-page .rb .award-weights {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  .award-page .rb .award-podium {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .award-page .rb .award-podium .rb-photo {
-    width: 60px;
-    height: 74px;
-  }
-  .award-period {
-    display: block;
-    margin-top: 8px;
-  }
   .award-page .rb .award-ranking :is(th, td):first-child {
     position: sticky;
     left: 0;
@@ -241,13 +328,6 @@ span.award-axis:after {
     flex: auto;
     padding-inline: 5px;
   }
-  .award-page .rb .award-podium {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .award-page .rb .award-podium .rb-photo {
-    width: 62px;
-    height: 72px;
-  }
   .award-page .rb .award-club .rb-name {
     display: none;
   }
@@ -257,31 +337,12 @@ span.award-axis:after {
   .award-page .rb .award-ranking .rb-name {
     max-width: 27vw;
   }
-  .award-page .rb .award-leaders .rb-name,
   .award-page .rb .award-breakouts .rb-name {
     max-width: 33vw;
-  }
-  .award-page .rb .award-duel .rb-heading > .rb-inline {
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-  }
-  .award-duel .rb-return {
-    margin-left: auto;
-  }
-  .award-page .rb .rb-bio small {
-    font-size: 11px;
-  }
-  .award-page .award-total strong {
-    font-size: 19px;
   }
 }
 .award-page .rb .award-breakouts td {
   height: 50px;
-}
-@media (min-width: 931px) and (max-width: 1110px) {
-  .award-page .rb .award-panels .award-club .rb-name {
-    display: none;
-  }
 }
 .award-sample {
   margin-top: 12px;
