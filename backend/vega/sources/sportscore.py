@@ -26,7 +26,7 @@ the table still qualifies, including a fresh organiser proof for a short Swedish
 """
 
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import timedelta, timezone
 import json
 import re
 import unicodedata
@@ -85,7 +85,7 @@ LEAGUES = {
     "l_3xwVF2": "greek-super-league",
     "l_3yVUAO": "usl-championship",
     "l_3zsMpo": "austrian-bundesliga",
-    "l_45VZuL": "argentine-division-1",
+    "l_45VZuL": "argentina-division-1",
     "l_47077Y": "german-3liga",
     "l_49KZaB": "netherlands-eerste-divisie",
     "l_49Zmno": "danish-superliga",
@@ -95,7 +95,7 @@ LEAGUES = {
     "l_4H43wr": "netherlands-eredivisie",
     "l_4MPd7x": "australia-a-league",
     "l_4MU9Yh": "slovak-nike-liga",
-    "l_4QexZg": "portuguese-primera-liga",
+    "l_4QexZg": "portuguese-primeria-liga",
     "l_4V6jPs": "brazilian-campeonato-paulista-a1",
     "l_4WFCIZ": "english-premier-league",
 }
@@ -356,6 +356,54 @@ def _verify_clausura_rows(matches, teams, ap_rows, cl_rows):
     return best >= min_cl_hits
 
 
+def _argentina_phases(tables, matches, teams, year):
+    """Prove both groups of each half and the annual standings independently of widget order.
+
+    The LPF format has 15 clubs per group, 14 opponents in the group and two inter-zone
+    fixtures. The 240 return fixtures reverse venues. Some matches lack a round label.
+    Preserve the original duplicates on any failed proof so check() rejects the snapshot.
+    """
+    annual = next(rows for _, group, rows in tables if not group)
+    roster = {teams[r["name"]] for r in annual}
+    if len(roster) != 30 or any(ts is None for ts, *_ in matches):
+        return tables
+    by_half = defaultdict(list)
+    for match in matches:
+        ts = match[0].astimezone(timezone.utc)
+        if ts.year == year:
+            by_half["apertura" if ts.month <= 6 else "clausura"].append(match)
+
+    totals, games = {}, {}
+    for stage in ("apertura", "clausura"):
+        half = by_half[stage]
+        if len(half) < 240 or (len(half) > 240 and half[239][0] == half[240][0]):
+            return tables
+        regular = half[:240]
+        games[stage] = {(h, a) for _, h, a, _, _ in regular}
+        if len(games[stage]) != 240 or Counter(t for pair in games[stage] for t in pair) != dict.fromkeys(roster, 16):
+            return tables
+        totals[stage] = _tally_matches(regular, dict.fromkeys(roster, 16))
+    if games["apertura"] != {(a, h) for h, a in games["clausura"]}:
+        return tables
+    totals["regular"] = {t: tuple(a + b for a, b in zip(totals["apertura"][t], totals["clausura"][t])) for t in roster}
+    resolved, groups = [], {}
+    for _, group, rows in tables:
+        clubs = {teams[r["name"]] for r in rows}
+        if group:
+            if len(clubs) != 15 or not clubs <= roster or groups.setdefault(group, clubs) != clubs:
+                return tables
+            opponents = {frozenset((h, a)) for h, a in games["apertura"] if h in clubs and a in clubs and h != a}
+            if len(opponents) != 105:
+                return tables
+        stages = ("apertura", "clausura") if group else ("regular",)
+        proven = [s for s in stages if all(tuple(r[k] for k in (*RESULTS, "points")) == totals[s][teams[r["name"]]]
+                                           for r in rows)]
+        if len(proven) != 1:
+            return tables
+        resolved.append((proven[0], group, rows))
+    return resolved if set.union(*groups.values()) == roster else tables
+
+
 def resolve_phases(tables, *, conn=None, edition=None, teams=None):
     """Resolve provable multi-phase split or Apertura/Clausura tables into [(stage, group, rows)].
 
@@ -531,6 +579,14 @@ REVIEWED_SPELLINGS = {
     ("t_3idn4G", "oncecaldassa"): ("Deportiva Once Caldas",),
     ("t_4OJwSC", "clubindependientesantafe"): ("Independiente Santa Fe",),
     ("t_4aSn3l", "clubatleticonacionalsa"): ("Atletico Nacional Medellin",),
+    # Verified against both sets of 16 results and the annual totals, Liga Profesional 2026.
+    ("t_0rGDE4", "clubdegimnasiayesgrimalaplata"): ("Gimnasia La Plata",),
+    ("t_1g5yTJ", "cagimnasiayesgrimademendoza"): ("Gimnasia y Esgrima de Mendoza",),
+    ("t_1dhmUh", "aaestudiantesderiocuarto"): ("Estudiantes Rio Cuarto",),
+    ("t_1HsET8", "clubestudiantesdelaplata"): ("Estudiantes La Plata",),
+    # Liga Portugal. Both aliases have the same provider keys in the 19 November snapshot.
+    ("t_1TAfIz", "sportingclubedeportugal"): ("Sporting CP",),
+    ("t_1r1ant", "rioavefc"): ("Rio Ave",),
 }
 BRANDED_RESERVES = {"celtafortuna": "reserve-b"}
 AGE_GROUP = re.compile(r"\b(?:u(?:nder)?|sub)[ -]*(\d{1,2})s?\b")
@@ -959,8 +1015,11 @@ def _first_observation(conn, key, edition, season, native_label, kind, name, cou
         playoff_tables = [roster for (st, _), roster in proposed.items() if st == "playoffs"]
         # Split/Cuadrangulares rounds may carry core.rounds.stage = 'group' (GH #440 P1 #5): allow when
         # playoff_tables are present and every group-stage club belongs to the league roster.
+        grouped_halves = key == "l_45VZuL" and all(
+            {st for st, group in proposed if group == str(i)} == {"apertura", "clausura"} for i in (1, 2)
+        )
         domestic_league = _is_league(kind, name, country) and (
-            not phases["group"] or (bool(playoff_tables) and phases["group"].issubset(expected))
+            not phases["group"] or ((playoff_tables or grouped_halves) and phases["group"].issubset(expected))
         )
         if not (domestic_league and base_tables and all(roster == expected for roster in base_tables)):
             raise SourceError("UNVERIFIED_TABLE", f"edition {edition}: the multi-phase table does not cover the league roster")
@@ -1199,7 +1258,8 @@ def _needs_fresh_proof(state):
 def repeat(conn, edition, stored, observed, counted, now, verify=None, fetched_proof=False):
     """The same table seen again (§2.2): nothing written unless the observation time may move."""
     def renew(teams):
-        conn.execute(f"UPDATE core.standings_official SET as_of = %s WHERE {OWN}", (now, edition))
+        conn.execute(f"UPDATE core.standings_official SET as_of = %s WHERE {OWN} AND as_of IS DISTINCT FROM %s",
+                     (now, edition, now))
         for team in sorted(teams):
             conn.execute(f"UPDATE core.standings_official SET basis = %s::smallint[] WHERE {OWN} AND team_id = %s",
                          (list(counted.get(team, NO_RESULT)), edition, team))
@@ -1227,11 +1287,14 @@ def _current_edition(conn, key):
     ).fetchone()
 
 
-def _qualified(conn, edition, tables, gender, now, verify):
+def _qualified(conn, edition, tables, gender, now, verify, *, argentina_year=None):
     """(teams, resolved tables, fresh rows, counted results, whether a proof was fetched) of the response
     against the native base as it is now: the names' teams, phase resolution, and kicked-off/counted checks."""
     teams = link(conn, edition, tables, gender)
-    resolved = resolve_phases(tables, conn=conn, edition=edition, teams=teams)
+    if argentina_year is not None:
+        resolved = _argentina_phases(tables, _edition_finished_matches(conn, edition), teams, argentina_year)
+    else:
+        resolved = resolve_phases(tables, conn=conn, edition=edition, teams=teams)
     check(resolved)
     keep_groups = len(resolved) > 1  # one single-phase table is stored without its name, as before
     fresh = {
@@ -1283,7 +1346,11 @@ def run(conn, get, scope, now):
     edition, season, native_label, year, kind, name, country = current
     raw_tables = parse(get(URL + "?" + urlencode({"sport": "football", "slug": slug})), slug)
     tables = resolve_phases(raw_tables)
-    if not _needs_db_phase_resolution(tables):
+    argentina_year = None
+    if (key == "l_45VZuL" and native_label == str(year)
+            and Counter(group for _, group, _ in tables) == {None: 1, "Group 1": 2, "Group 2": 2}):
+        argentina_year = year
+    elif not _needs_db_phase_resolution(tables):
         check(tables)
     gender = _gender(name) or "men"
 
@@ -1292,7 +1359,8 @@ def run(conn, get, scope, now):
             return None
         return lambda fresh: partial(_prove_allsvenskan, conn, fetch, edition, year, fresh, now)
 
-    teams, resolved, fresh, counted, fetched_proof = _qualified(conn, edition, tables, gender, now, organiser(get))
+    teams, resolved, fresh, counted, fetched_proof = _qualified(
+        conn, edition, tables, gender, now, organiser(get), argentina_year=argentina_year)
     # A repeat that moves its observation time on a fresh organiser proof gets it now, outside the publication lock
     # (FAILURE_MODES.md §35, 35v): no provider is called under it.
     online = organiser(get)
@@ -1314,7 +1382,7 @@ def run(conn, get, scope, now):
     # The native base may have changed since the qualification (a club's result, a member): the response is qualified
     # again under the lock, as published, with no provider call (FAILURE_MODES.md §35, 35t).
     offline = organiser(_no_provider_call)
-    teams, resolved, fresh, counted, _ = _qualified(conn, edition, tables, gender, now, offline)
+    teams, resolved, fresh, counted, _ = _qualified(conn, edition, tables, gender, now, offline, argentina_year=argentina_year)
     verify = offline and offline(fresh)
     stored, observed = _stored_rows(conn, edition, now)
     placeholders = _placeholder_teams(conn, edition)
