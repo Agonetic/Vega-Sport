@@ -225,28 +225,55 @@ def _lineups(conn, as_of, limit):
         """, (sid, as_of - timedelta(days=60), as_of, limit))]
     evidence = defaultdict(set)
     games = set()
-    for offset in range(0, len(ids), 256):
-        for mid, tid, pid, shirt in conn.execute(LINEUP_SQL, (sid, ids[offset:offset+256])):
-            games.add(mid)
-            evidence[tid, pid].add(shirt)
+    for mid, tid, pid, shirt in independent_lineup_rows(conn, ids):
+        games.add(mid)
+        evidence[tid, pid].add(shirt)
     return len(games), evidence
 
 
+# Scope provider lookups to each touched fixture and its two sides, before
+# loading partitioned lineup data. A disputed side cannot vouch for a player.
+LINEUP_ANCHORS_SQL = """
+    SELECT m.id, m.season_id, t.id AS team_id, mo.provider_key AS match_opta,
+           mp.provider_key AS match_pitch, ot.provider_key AS team_opta, pt.provider_key AS team_pitch
+    FROM core.matches m
+    JOIN core.provider_ids mo ON mo.entity_type='match' AND mo.entity_id=m.id
+        AND mo.provider='opta' AND mo.is_current
+    JOIN core.provider_ids mp ON mp.entity_type='match' AND mp.entity_id=m.id
+        AND mp.provider='pitchapi' AND mp.is_current
+    JOIN core.teams t ON t.id IN (m.home_team_id,m.away_team_id) AND t.merged_into IS NULL
+    JOIN core.provider_ids ot ON ot.entity_type='team' AND ot.entity_id=t.id
+        AND ot.provider='opta' AND ot.is_current
+    JOIN core.provider_ids pt ON pt.entity_type='team' AND pt.entity_id=t.id
+        AND pt.provider='pitchapi' AND pt.is_current
+    WHERE m.id=ANY(%s::integer[]) AND m.status='finished'
+      AND NOT EXISTS (SELECT 1 FROM core.match_redirects r WHERE r.old_match_id=m.id)
+      AND NOT EXISTS (SELECT 1 FROM ops.provider_links l WHERE l.entity_type='team'
+                      AND l.entity_id=t.id AND l.rule='reep_bridge' AND l.provider IN ('opta','transfermarkt'))
+      AND NOT EXISTS (SELECT 1 FROM ops.reep_links r WHERE r.entity_type='team'
+                      AND r.entity_id=t.id AND r.status='active')
+"""
+
+
 def independent_lineup_rows(conn, touched):
-    """Fetch only external lineup rows on matched and independently bound fixtures."""
+    """Require live keys for both the fixture and the player's side, even in audits."""
+    if not touched or not conn.execute("SELECT to_regclass('ops.identity_guard_blocks') IS NOT NULL").fetchone()[0]:
+        return
+    matches = _identity_holds(conn, "match")
+    teams = _identity_holds(conn, "team")
     for pos in range(0, len(touched), 512):
-        batches = defaultdict(list)
-        for mid, sid in conn.execute("""
-            SELECT m.id, m.season_id FROM core.matches m
-            WHERE m.id=ANY(%s::integer[]) AND m.status='finished'
-              AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
-                          AND p.entity_id=m.id AND p.provider='pitchapi' AND p.is_current)
-              AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
-                          AND p.entity_id=m.id AND p.provider='opta' AND p.is_current)
-        """, (touched[pos:pos+512],)):
-            batches[sid].append(mid)
+        batches = defaultdict(set)
+        sides = set()
+        for mid, sid, tid, mo, mp, ot, pt in conn.execute(LINEUP_ANCHORS_SQL, (touched[pos:pos+512],)):
+            if (matches.blocked(mo, mid) or ("pitchapi", mp) in matches.provider_keys
+                    or teams.blocked(ot, tid) or ("pitchapi", pt) in teams.provider_keys):
+                continue
+            batches[sid].add(mid)
+            sides.add((mid, tid))
         for sid, ids in batches.items():
-            yield from conn.execute(LINEUP_SQL, (sid, ids))
+            for row in conn.execute(LINEUP_SQL, (sid, sorted(ids))):
+                if row[:2] in sides:
+                    yield row
 
 
 def native_identity_health(conn):
@@ -391,7 +418,7 @@ def roster_vetoes(conn, claims):
 
 ARRIVALS_SQL = """
 WITH bounds AS (SELECT %s::int[] AS players, %s::text[] AS keys, %s::timestamptz AS stamp, %s::date AS day)
-SELECT p.id,t.to_team_id,t.to_provider_club,t.source_key,t.kind,t.from_provider_club
+SELECT p.id,destination.id,t.to_provider_club,t.source_key,t.kind,t.from_provider_club
 FROM bounds b CROSS JOIN LATERAL unnest(b.players,b.keys) AS p(id,tm)
 JOIN ops.transfermarkt_reads r ON r.kind='transfers' AND r.provider_key=p.tm
   AND r.read_at BETWEEN b.stamp-interval '30 days' AND b.stamp+interval '30 days'
@@ -403,10 +430,13 @@ CROSS JOIN LATERAL (
       AND NOT m.pending AND m.absent_since IS NULL
     ORDER BY m.transfer_date DESC FETCH FIRST ROW WITH TIES
 ) t
+LEFT JOIN core.provider_ids d ON d.entity_type='team' AND d.provider='transfermarkt'
+    AND d.provider_key=t.to_provider_club AND d.entity_id=t.to_team_id AND d.is_current
+LEFT JOIN core.teams destination ON destination.id=d.entity_id AND destination.merged_into IS NULL
 """
 
 
-def _arrivals(conn, stamp, players):
+def _arrivals(conn, stamp, players, team_holds):
     """Use only the last unique completed move. Never infer a departure from absence."""
     owners = [(p.entity, p.tm) for p in players.values() if p.tm and not p.blocked and not p.legacy]
     moves = defaultdict(list)
@@ -416,15 +446,19 @@ def _arrivals(conn, stamp, players):
                 ARRIVALS_SQL, (list(ids), list(keys), stamp, stamp.date())):
             # A later departure, unknown destination or a same-day ambiguity
             # invalidates an earlier positive. Filter only after ranking.
-            moves[pid].append((team, club) if source_key and kind and club and club != former else None)
+            valid = (team is not None and team not in team_holds.blocked_entities
+                     and ("transfermarkt", club) not in team_holds.provider_keys
+                     and source_key and kind and club and club != former)
+            moves[pid].append((team, club) if valid else None)
     return {pid: records[0] for pid, records in moves.items() if len(records) == 1 and records[0]}
 
 
 def _decisions(conn, stamp, rows):
     player_holds = _identity_holds(conn, "player")
     players = _bindings(conn, "player", {r[0] for r in rows}, holds=player_holds)
-    clubs = _bindings(conn, "team", {r[1] for r in rows})
-    arrivals = _arrivals(conn, stamp, players)
+    team_holds = _identity_holds(conn, "team")
+    clubs = _bindings(conn, "team", {r[1] for r in rows}, holds=team_holds)
+    arrivals = _arrivals(conn, stamp, players, team_holds)
     _, lineups = _lineups(conn, stamp.date(), 4096)
     scopes = {(clubs[c].tm, year) for _, c, year, kind, _ in rows
               if kind == "club" and year and c in clubs and clubs[c].tm and not clubs[c].blocked}
@@ -456,8 +490,13 @@ def _decisions(conn, stamp, rows):
                 issue = "shirt_disagreement"
             elif name and not (player.legacy or team.legacy):
                 tm_ok = bool(player.entity and player.tm == target and owner == player.entity)
-        moved = (kind == "club" and team.entity is not None and team.tm is not None and not team.legacy
-                 and arrivals.get(player.entity) == (team.entity, team.tm))
+        # A previous appearance and stale squad can both survive a completed
+        # move. Preserve those facts but withhold the conflicting club claim.
+        arrival = arrivals.get(player.entity) if kind == "club" else None
+        if not issue and arrival and team.entity is not None and arrival[0] != team.entity:
+            issue = "completed_move_elsewhere"
+        moved = (team.entity is not None and team.tm is not None and not team.legacy
+                 and arrival == (team.entity, team.tm))
         provisional[key, club] = (player.entity, team.entity, target, issue, lineup_ok, tm_ok, moved)
 
     for (key, club), (pid, tid, target, issue, lineup, tm_match, moved) in provisional.items():

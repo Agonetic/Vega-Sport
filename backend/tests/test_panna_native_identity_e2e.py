@@ -157,7 +157,23 @@ class NativeRoster(unittest.TestCase):
         mid, _ = self.seed()
         self.ingest(self.asset([("first", "north")]))
         self.assertGreaterEqual(self.db.info.server_version, 180000)
-        for query, params in ((self.native.LINEUP_SQL, (self.year,[mid])),
+        # On an unheld fixture the anchor selector preserves the exact set
+        # of eligible games from the former dual-key selector.
+        baseline = """
+            SELECT m.id, m.season_id FROM core.matches m
+            WHERE m.id=ANY(%s::integer[]) AND m.status='finished'
+              AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
+                          AND p.entity_id=m.id AND p.provider='pitchapi' AND p.is_current)
+              AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='match'
+                          AND p.entity_id=m.id AND p.provider='opta' AND p.is_current)
+        """
+        parity = f"""WITH old AS ({baseline}), eligible AS (
+            SELECT DISTINCT id,season_id FROM ({self.native.LINEUP_ANCHORS_SQL}) sides
+        ) (SELECT * FROM old EXCEPT ALL SELECT * FROM eligible)
+           UNION ALL (SELECT * FROM eligible EXCEPT ALL SELECT * FROM old)"""
+        self.assertEqual(self.db.execute(parity, ([mid], [mid])).fetchall(), [])
+        for query, params in ((self.native.LINEUP_ANCHORS_SQL, ([mid],)),
+                              (self.native.LINEUP_SQL, (self.year,[mid])),
                               (self.native.ROSTER_SQL, (self.now,))):
             plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query, params).fetchone()[0][0]["Plan"]
             self.assertEqual(plan["Temp Written Blocks"], 0)
@@ -166,6 +182,8 @@ class NativeRoster(unittest.TestCase):
                 for child in node.get("Plans", []):
                     yield from walk(child)
             for node in walk(plan):
+                if query == self.native.LINEUP_ANCHORS_SQL and node.get("Relation Name") == "matches":
+                    self.assertLessEqual(node["Actual Rows"], 1)
                 relation = node.get("Relation Name", "")
                 if relation.startswith("lineup_players_"):
                     self.assertTrue(relation.endswith(str(self.year)), relation)
@@ -496,3 +514,88 @@ class NativeRoster(unittest.TestCase):
         plan=sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+self.native.ARRIVALS_SQL,
                  ([pid], ["222"], self.now, self.now.date())).fetchone()[0][0]["Plan"]
         self.assertEqual(plan["Temp Written Blocks"],0)
+
+    def test_disputed_match_and_team_anchors_cannot_underwrite_player_claims(self):
+        # Even an exact name and shirt cannot revive a held match or side.
+        # An unrelated alias must not suppress a valid side or its later retry.
+        from vega.panna.reconcile import reconcile_players_for_appearances
+
+        mid, pid = self.seed()
+        sql = self.db.execute
+        team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
+        sql("DELETE FROM core.provider_ids WHERE provider='opta' AND entity_type='player'")
+        app = dict(player_id="candidate", player_name="Alex First", shirt_number=7,
+                   vega_match_id=mid, vega_team_id=team)
+
+        for kind, provider, key, status in (
+            ("match", "pitchapi", "m_AAAAAA", "ignored"),
+            ("match", "opta", "game", "pending"),
+            ("team", "pitchapi", "t_AAAAAA", "ignored"),
+            ("team", "opta", "north", "ignored"),
+            ("team", "opta", "north", "retired"),
+            ("team", "opta", "alternative", "pending"),
+            ("team", "opta", "alternative", "ignored"),
+        ):
+            with self.subTest(key=key, status=status), self.db.transaction(force_rollback=True):
+                if status == "retired":
+                    sql("UPDATE core.provider_ids SET is_current=false WHERE entity_type='team' AND provider='opta'")
+                else:
+                    sql("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,
+                           reason,status,candidate_entity_ids) VALUES (%s,%s,%s,'N','AMBIGUOUS',%s,%s)""",
+                        (kind, provider, key, status, [team] if key == "alternative" else []))
+                sql("SET LOCAL ROLE vega_collect")
+                sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+                ids = reconcile_players_for_appearances(self.db, [app], {}, set())
+                expected = int(key == "alternative" and status == "ignored")
+                self.assertEqual(ids.get("candidate"), pid if expected else None)
+                self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0], expected)
+                self.assertEqual(self.native.native_identity_health(self.db)["recent_lineup_matches"], expected)
+                self.assertEqual(sql("""SELECT count(*) FROM core.provider_ids
+                                      WHERE entity_type='player' AND provider='opta'""").fetchone()[0], expected)
+
+    def test_later_completed_move_conflicts_with_stale_club_evidence_only(self):
+        # A completed A -> B move contradicts stale A squad and shirt evidence.
+        # A call-up may coexist. Neither missing links nor a missing transfer
+        # can invent a completed departure, destination or provider claim.
+        mid, pid = self.seed()
+        sql = self.db.execute
+        away = sql("SELECT away_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
+        sql("UPDATE core.matches SET match_date=current_date-10 WHERE id=%s", (mid,))
+        sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('team','transfermarkt','456',%s)",
+            (away,))
+        sql("""INSERT INTO ops.transfermarkt_reads(kind,provider_key,priority,read_at,next_due_at)
+               VALUES ('transfers','222',1,now(),now())""")
+        sql("""INSERT INTO core.player_transfers(player_id,transfer_date,source_key,from_provider_club,
+               to_provider_club,to_team_id,kind,pending,source,as_of)
+               VALUES (%s,current_date-2,'move','111','456',%s,'loan',false,'transfermarkt',current_date)""", (pid, away))
+        self.ingest(self.asset([("first","north")]))
+        original = sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall()
+        before = sql("SELECT xmin::text,* FROM core.player_transfers").fetchall()
+        self.assertEqual(sql("SELECT count(*) FROM core.lineup_players").fetchone(), (1,))
+        sql("SET ROLE vega_collect")
+        report = self.native.refresh_native_identity(self.db)
+        self.assertEqual([report[k] for k in ("conflicts","lineup_confirmed","tm_confirmed","move_confirmed")], [1,0,0,0])
+        self.assertEqual(sql("SELECT decision,reason FROM ops.native_squad_memberships").fetchone(),
+                         ("conflict", "completed_move_elsewhere"))
+        tracked = self.tracked()
+        self.assertEqual(self.native.refresh_native_identity(self.db), report)
+        self.assertEqual(self.tracked(), tracked)
+        sql("RESET ROLE")
+        for mutation in (
+            "UPDATE core.player_transfers SET pending=true",
+            "UPDATE core.player_transfers SET absent_since=current_date",
+            "UPDATE core.player_transfers SET to_team_id=NULL",
+            "UPDATE core.player_transfers SET to_provider_club=NULL",
+            "UPDATE core.player_transfers SET transfer_date=current_date+1",
+            "UPDATE core.provider_ids SET is_current=false WHERE provider_key='456'",
+            """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+               VALUES ('team','transfermarkt','456','N','AMBIGUOUS','ignored')""",
+            "UPDATE ops.transfermarkt_reads SET error_code='FAIL'",
+            "UPDATE ops.native_squad_memberships SET membership_type='national'",
+        ):
+            with self.subTest(mutation=mutation), self.db.transaction(force_rollback=True):
+                sql(mutation)
+                result = self.native.refresh_native_identity(self.db)
+                self.assertEqual([result[k] for k in ("conflicts", "move_confirmed", "lineup_confirmed")], [0,0,1])
+        self.assertEqual(sql("SELECT xmin::text,* FROM core.player_transfers").fetchall(), before)
+        self.assertEqual(sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall(), original)

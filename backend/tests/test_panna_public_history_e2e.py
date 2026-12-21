@@ -6,6 +6,8 @@ owner on both sides, a current club and an accepted, non-withdrawn move.
 A missing baseline, reassignment, alias loss or a pending snapshot must never
 produce a positive proof. Redirects, stale transfers and wrong public IDs fail
 closed without printing private keys or holding a transaction during HTTP.
+Unrelated registry keys must not be joined or spilled while selecting two
+examples. Query cancellation must identify the failed stage without SQL.
 """
 from datetime import date
 import io
@@ -142,6 +144,39 @@ class PublicHistory(unittest.TestCase):
                   UPDATE core.player_transfers SET absent_since='2025-08-03'""")
         self.run_check("no_evidence")
         self.assertEqual(self.calls, [])
+
+    def test_scoped_sample_plan_at_registry_scale(self):
+        from vega.panna.public_history import _POOL
+        self.x("""RESET ROLE;
+            INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+              SELECT 'player','opta','outside-'||i,i FROM generate_series(80001,160000) i;
+            ANALYZE core.provider_ids;
+            SET ROLE vega_collect""")
+        baseline_report(self.db, create=True)
+        self.x("RESET ROLE; ANALYZE ops.identity_baseline_keys; SET ROLE vega_collect; SET work_mem='4MB'")
+        args = ('2025-08-04Z',date(2025,7,1),date(2025,8,2))
+        plan = self.x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+_POOL,args).fetchone()[0][0]["Plan"]
+        self.assertEqual(plan["Actual Rows"],2)
+        self.assertEqual(plan["Temp Written Blocks"],0)
+        todo = [plan]
+        while todo:
+            p = todo.pop()
+            todo.extend(p.get("Plans", []))
+            if p.get("Relation Name") in {"provider_ids","identity_baseline_keys"}:
+                work = (p["Actual Rows"] + p.get("Rows Removed by Filter",0))*p["Actual Loops"]
+                self.assertLess(work,4096,(p["Relation Name"], p["Node Type"]))
+        self.run_check("verified")
+
+    def test_failed_sample_reports_only_stage_and_sqlstate(self):
+        self.x("""RESET ROLE;
+            CREATE FUNCTION pg_temp.cancel_sample() RETURNS int LANGUAGE plpgsql AS
+            $$ BEGIN RAISE EXCEPTION 'private_secret' USING ERRCODE='57014'; END $$;
+            SET ROLE vega_collect""")
+        with patch("vega.panna.public_history._POOL", "SELECT pg_temp.cancel_sample(), %s::timestamptz, %s::date, %s::date"):
+            report = self.run_check("failed")
+        self.assertEqual(report["sqlstate"], "57014")
+        self.assertEqual(report["stage"], "pool")
+        self.assertNotIn("private_secret",str(report))
 
     def test_no_alias_or_owner_drift(self):
         baseline_report(self.db, create=True)

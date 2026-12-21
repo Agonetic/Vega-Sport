@@ -1022,8 +1022,11 @@ def reconcile_teams(
         if core:
             core_to_teams[core].append((tid, forms))
 
-    for tid, ename in conn.execute("SELECT entity_id, name FROM core.entity_names WHERE entity_type='team'"):
+    independent_names = defaultdict(set)
+    for tid, ename, source in conn.execute("SELECT entity_id, name, source FROM core.entity_names WHERE entity_type='team'"):
         if tid in vega_teams:
+            if native and source == "pitchapi":
+                independent_names[tid].add(ename)
             vega_teams[tid]["all_names"].add(ename)
             keys, core, forms = _name_keys(ename)
             for k in keys:
@@ -1037,6 +1040,16 @@ def reconcile_teams(
     vega_team_matches_by_day: dict[int, dict[date, list[tuple[bool, int, int | None, int | None]]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    excluded_matches = set()
+    if native:
+        held = native_holds(conn, "match")
+        excluded_matches.update(held.blocked_entities)
+        refused = [(p,k) for p,k in held.provider_keys if p in ("pitchapi","opta")]
+        if refused:
+            excluded_matches.update(mid for mid, in conn.execute(
+                """SELECT p.entity_id FROM unnest(%s::core.provider[],%s::text[]) r(provider,key)
+                   JOIN core.provider_ids p ON p.entity_type='match' AND p.provider=r.provider
+                    AND p.provider_key=r.key AND p.is_current""", tuple(map(list,zip(*refused)))))
     for mday, htid, atid, hs, as_ in conn.execute(
         """SELECT m.match_date,
                   coalesce(th.merged_into, m.home_team_id),
@@ -1046,14 +1059,30 @@ def reconcile_teams(
            LEFT JOIN core.teams th ON th.id = m.home_team_id
            LEFT JOIN core.teams ta ON ta.id = m.away_team_id
            WHERE m.season_id >= 2021 AND m.match_date IS NOT NULL
-             AND (NOT %s OR (m.source='pitchapi' AND m.status='finished'
-                            AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL))""", (native is not None,)
+             AND (NOT %s OR (m.source='pitchapi' AND m.status='finished' AND m.id<>ALL(%s::int[])
+                            AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL))""",
+        (native is not None, sorted(excluded_matches))
     ):
         if htid and atid:
             vega_matches_by_day[mday].append((htid, atid, hs, as_))
             vega_team_matches_by_day[htid][mday].append((True, atid, hs, as_))
             vega_team_matches_by_day[atid][mday].append((False, htid, hs, as_))
 
+    historical = set()
+    unverified_spelling = set()
+    if native:
+        from .native_schedule import historical_schedule
+
+        for day, htid, atid, hs, vs in sorted(set(historical_schedule(conn, datetime.now(timezone.utc).date()))):
+            result = (htid, atid, hs, vs)
+            same_fixture = {r for r in vega_matches_by_day[day] if r[:2] in ((htid, atid), (atid, htid))}
+            if same_fixture - {result}:
+                # Disagreement with an independent calendar disqualifies
+                # both scorelines. Never select whichever one matches Opta.
+                vega_matches_by_day[day] = [r for r in vega_matches_by_day[day] if r not in same_fixture]
+            elif not same_fixture:
+                historical.add((day, result))
+                vega_matches_by_day[day].append(result)
     pitch_bound = {
         direct if native else root
         for root, direct in conn.execute(
@@ -1222,6 +1251,12 @@ def reconcile_teams(
                         if native:
                             if (cand_self, cand_opp) in seen_opponents:
                                 continue
+                            if (mday, (vm_h, vm_a, vm_hs, vm_as)) in historical:
+                                # An unnamed rival still disputes a proposal.
+                                # Only a PitchAPI spelling may confirm it.
+                                name = traits[opta_tid]["name"]
+                                if not name or not any(_names_compatible(name,n) for n in independent_names[cand_self]):
+                                    unverified_spelling.add((opta_tid, cand_self))
                             seen_opponents.add((cand_self, cand_opp))
                         votes[cand_self] += 1
         return votes
@@ -1338,7 +1373,8 @@ def reconcile_teams(
             votes_by_key[key] = votes
             if len(votes) == 1 and len(names) == 1 and set(votes) == names:
                 target = next(iter(names))
-                if votes[target] >= 2 and target in pitch_bound and target not in native.blocked_entities:
+                if (votes[target] >= 2 and target in pitch_bound and target not in native.blocked_entities
+                        and (key, target) not in unverified_spelling):
                     proposals[key] = target
         counts = Counter(target for targets in possible.values() for target in targets)
         claims = [(k,t,votes_by_key[k][t]) for k,t in proposals.items() if counts[t] == 1]
@@ -4311,11 +4347,15 @@ def reconcile_players_for_appearances(
 
         # Deduplicate appearances per (match_id, team_id)
         mt_obs: dict[tuple[int, int], tuple[str, int | None]] = {}
+        conflicting_copy = False
         for r in rows:
             mid, tid = r.get("vega_match_id"), r.get("vega_team_id")
-            if not mid or not tid or (mid, tid) in mt_obs:
+            if not mid or not tid:
                 continue
-            mt_obs[(mid, tid)] = (r.get("player_name") or canonical_name or "", r.get("shirt_number"))
+            observation = (r.get("player_name") or canonical_name or "", r.get("shirt_number"))
+            if native and (r.get("conflicting_copy") or mt_obs.get((mid, tid), observation) != observation):
+                conflicting_copy = True
+            mt_obs.setdefault((mid, tid), observation)
 
         pitch_mts = [mt for mt in mt_obs if mt in match_lineups]
         if not pitch_mts:
@@ -4387,7 +4427,7 @@ def reconcile_players_for_appearances(
                 exact = (not _is_abbreviated_player_name(canonical_name)
                          and len(_name_tokens(canonical_name or "")) >= 2
                          and normalize(canonical_name) == normalize(cand_vname[vpid]))
-                if (vpid in native.blocked_entities or sh_conf or not sh_same
+                if (conflicting_copy or vpid in native.blocked_entities or sh_conf or not sh_same
                         or cand_shirt_only[vpid] or not cand_name_score[vpid] or (sh_same < 2 and not exact)
                         or any(match_player_teams[mid].get(vpid, set()) - {team} for mid, team in pitch_mts)):
                     continue

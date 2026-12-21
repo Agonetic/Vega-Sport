@@ -684,6 +684,7 @@ def _reconcile_players_two_pass(
     *,
     reep_index=None,
     unlinked_only: bool = False,
+    protected_lineups: dict[int, set[str | None]] | None = None,
 ) -> dict[str, int]:
     """Pass 1 global player reconciliation across ALL matches in a Parquet file before writing rows (PN-36/PN-61).
 
@@ -692,6 +693,7 @@ def _reconcile_players_two_pass(
     """
     from .reep import load_quarantined_reep_keys, load_unverified_reep_opta_players
 
+    native = conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'') IS NOT NULL").fetchone()[0]
     already_linked = _opta_player_map(conn)
     quarantined_opids = load_quarantined_reep_keys(conn, "player", "opta")
 
@@ -786,6 +788,12 @@ def _reconcile_players_two_pass(
             if not omid or omid not in match_map:
                 continue
             opid = safe_str(cols["player_id"][i]) if "player_id" in cols else None
+            if native and protected_lineups is not None and match_map[omid][0] in pitch_mids:
+                # Provenance belongs to the whole fixture. Record missing
+                # keys across ALL batches before writing even its first row.
+                tid = team_map.get(safe_str(cols["team_id"][i]) or "") if has_team else None
+                if not tid or opid not in already_linked:
+                    protected_lineups[match_map[omid][0]].add(opid if tid else None)
             if not opid or opid in quarantined_opids:
                 continue
             if opid in already_linked:
@@ -822,6 +830,12 @@ def _reconcile_players_two_pass(
             }
             if vmid in pitch_mids or (reep_index is not None and vmid in reep_verify_pitch_mids):
                 bucket = unlinked_obs[opid]
+                if native:
+                    prior = next((r for r in bucket if r["vega_match_id"] == vmid), None)
+                    if prior is not None:
+                        if any(prior[k] != obs[k] for k in ("vega_team_id", "player_name", "shirt_number")):
+                            prior["conflicting_copy"] = True
+                        continue
                 if len(bucket) < 25:
                     bucket.append(obs)
             elif opid not in unlinked_fallback:
@@ -903,8 +917,13 @@ def load_lineups(
     team_map = _opta_team_map(conn)
     pf = pq.ParquetFile(path)
     # PN-36: Global Pass 1 reconciles all players across all competitions before writing any lineup row.
+    protected = defaultdict(set)
     pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
-                                       team_map, bio_map, country_cache, reep_index=reep_index)
+                                       team_map, bio_map, country_cache, reep_index=reep_index,
+                                       protected_lineups=protected)
+    incomplete = {mid for mid, keys in protected.items() if any(key not in pmap for key in keys)}
+    if incomplete:
+        match_map = {key: pair for key, pair in match_map.items() if pair[0] not in incomplete}
     # Zero-downtime deploy guard (Fable P2 #7): only write opta_player_key if Migration 197 has been applied!
     has_opta_player_key = bool(
         conn.execute(

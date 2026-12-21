@@ -7,6 +7,11 @@ current key nor abort unrelated fixtures. Legacy alias imports still work.
 An ignored opponent key or competing club must invalidate a schedule claim.
 A changed pending file must still evaluate settled appearances for identity,
 without rewriting their facts or creating uncorroborated players.
+Conflicting copies of one shirt in separate Parquet batches must never
+promote a player. A partial Opta lineup must leave independent evidence
+available for retry. A complete, corrected file may resolve the claim.
+Independent head-to-head results can corroborate an Opta-owned schedule
+only with two distinct rivals and a PitchAPI name. Held fixtures cannot vote.
 """
 from contextlib import redirect_stdout, redirect_stderr
 import io
@@ -23,6 +28,50 @@ from vega.panna import __main__ as cli, catalog, reep, sync
 
 DSN = os.getenv("VEGA_V2_PANNADATA_E2E_DSN")
 FLAG = "--report-identity-separately"
+
+
+@unittest.skipUnless(DSN, "requires a disposable PostgreSQL 18 Panna database")
+class NativeLineupRecovery(unittest.TestCase):
+    def setUp(self):
+        from test_panna_native_identity_e2e import NativeRoster
+        NativeRoster.setUp(self)
+        self.mid, _ = NativeRoster.seed(self)
+        sql = self.db.execute
+        team = sql("SELECT home_team_id FROM core.matches WHERE id=%s", (self.mid,)).fetchone()[0]
+        self.player = sql("INSERT INTO core.players(name) VALUES ('Alice New') RETURNING id").fetchone()[0]
+        sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_BBBBBB',%s)",
+            (self.player,))
+        sql("INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number) VALUES (%s,%s,%s,%s,8)",
+            (self.year,self.mid,team,self.player))
+        sql("SET vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+
+    def load(self, shirts):
+        from vega.panna import ingest
+        n = len(shirts) + 1
+        path = _write_parquet(self.root, "lineups.parquet", {
+            "match_id": ["game"]*n, "team_id": ["north"]*n, "team_position": ["home"]*n,
+            "player_id": ["first"]+["new"]*len(shirts), "player_name": ["Alex First"]+["Alice New"]*len(shirts),
+            "shirt_number": [7]+shirts, "is_starter": [True]*n,
+        })
+        with patch.object(ingest, "BATCH_SIZE", 1):
+            return ingest.load_lineups(self.db, path, {}, set())
+
+    def test_conflicting_duplicates_abstain_in_both_orders(self):
+        for shirts in ([8,9], [9,8], [8]*25+[9]):
+            with self.subTest(shirts=shirts), self.db.transaction(force_rollback=True):
+                self.load(shirts)
+                self.assertIsNone(self.db.execute("SELECT entity_id FROM core.provider_ids WHERE provider_key='new'").fetchone())
+                self.assertEqual(self.db.execute("SELECT count(*) FROM ops.native_identity_additions").fetchone()[0],0)
+
+    def test_partial_file_preserves_independent_lineup_for_late_claim(self):
+        sql = self.db.execute
+        before = sql("SELECT xmin::text,* FROM core.lineup_players ORDER BY player_id").fetchall()
+        self.assertEqual(self.load([None]), (2,0))
+        self.assertEqual(sql("SELECT xmin::text,* FROM core.lineup_players ORDER BY player_id").fetchall(), before)
+        self.assertIsNone(sql("SELECT 1 FROM ops.family_provenance WHERE family='lineups' AND provider='opta'").fetchone())
+        self.assertEqual(self.load([8]), (2,2))
+        self.assertEqual(sql("SELECT entity_id FROM core.provider_ids WHERE provider_key='new'").fetchall(), [(self.player,)])
+        self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_additions").fetchone()[0],1)
 
 
 class ReepDownloadRecovery(unittest.TestCase):
@@ -189,6 +238,26 @@ class NightlyRecovery(unittest.TestCase):
         self.assertEqual({key: current for key, _, current, _ in sql(query)},
                          {"Saudi_League": False, "Saudi_Pro_League": True})
 
+    def test_historical_result_wakes_waiting_clubs_only_once(self):
+        # A fresh historical result can arrive while Opta's digest is unchanged.
+        # Duplicate copies or a changed ordering must not pay for another pass.
+        from datetime import date
+        import sys
+        from types import SimpleNamespace
+
+        rows = []
+        asset = {"updated_at":"2025-11-29T00:00:00Z"}
+        history = SimpleNamespace(historical_schedule=lambda conn,end: rows)
+        with patch.dict(sys.modules, {"vega.panna.native_schedule":history}):
+            def stamp():
+                return sync._native_evidence_checkpoint(self.db, "opta_fixtures", asset)
+            before = stamp()
+            rows.extend([(date(2025,9,10),1,2,0,1), (date(2025,9,11),1,3,1,1)])
+            after = stamp()
+            self.assertNotEqual(before, after)
+            rows.extend(reversed(rows[:]))
+            self.assertEqual(stamp(), after)
+
     def test_native_schedule_requires_trusted_opponent_and_no_competing_key(self):
         from datetime import date
         from vega.panna.reconcile import reconcile_teams
@@ -214,7 +283,9 @@ class NightlyRecovery(unittest.TestCase):
         fixture = dict(competition="EPL", match_date=date(2025, 11, 25), home_team_id="north",
                        away_team_id="south", home_team="North Town", away_team="South Town", home_score=2, away_score=1)
         second = dict(fixture, match_date=date(2025, 11, 26), home_team_id="west", home_team="West Town")
-        for case in ("ignored", "reep", "retired", "competing", "nameless", "same_opponent", "bad_score", "clean"):
+        for case in ("ignored", "reep", "retired", "competing", "nameless", "same_opponent", "bad_score", "clean",
+                     "held_fixture", "history", "history_one_rival", "history_unverified_name",
+                     "history_competitor", "history_score_conflict", "history_side_conflict"):
             with self.subTest(case=case), self.db.transaction(force_rollback=True):
                 fixtures = [fixture, second]
                 if case == "same_opponent":
@@ -231,16 +302,41 @@ class NightlyRecovery(unittest.TestCase):
                     sql("UPDATE core.provider_ids SET is_current=false WHERE provider_key='north'")
                 if case == "competing":
                     fixtures.append(dict(fixture, away_team_id="another", away_score=None))
-                if case == "nameless":
+                if case in ("nameless","history_competitor"):
                     # A second key with the exact fixture remains a rival even
                     # if the provider omitted its name in this release.
                     fixtures.append(dict(fixture, away_team_id="another", away_team=None))
+                if case == "held_fixture":
+                    sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                           SELECT 'match','pitchapi','m_ZZZZZZ',id FROM core.matches WHERE match_date='2025-11-25';
+                           INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                           VALUES ('match','pitchapi','m_ZZZZZZ','Held','AMBIGUOUS','ignored')""")
+                if case.startswith("history"):
+                    if case == "history_score_conflict":
+                        sql("UPDATE core.matches SET away_score=0 WHERE match_date='2025-11-25'")
+                    elif case == "history_side_conflict":
+                        sql("""UPDATE core.matches SET home_team_id=away_team_id,away_team_id=home_team_id
+                               WHERE match_date='2025-11-25'""")
+                    else:
+                        sql("UPDATE core.matches SET source='opta'")
+                    if case != "history_unverified_name":
+                        sql("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                               VALUES ('team',%s,'South Town','south town','official','pitchapi')""", (away,))
+                    meetings = [(fixture['match_date'],home,away,2,1)]*2
+                    if case != "history_one_rival":
+                        meetings.append((second['match_date'],west,away,2,1))
+                    mocked = patch("vega.panna.native_schedule.historical_schedule", return_value=meetings)
+                    mocked.start()
+                    self.addCleanup(mocked.stop)
                 sql("SET LOCAL ROLE vega_collect")
                 sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
                 mapped, _ = reconcile_teams(self.db, fixtures, set())
-                self.assertEqual(mapped.get("south"), away if case == "clean" else None)
+                accepted = case in ("clean","history")
+                self.assertEqual(mapped.get("south"), away if accepted else None)
                 self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],
-                                 int(case == "clean"))
+                                 int(accepted))
+                if case.startswith("history"):
+                    mocked.stop()
 
     def test_native_changed_pending_files_recover_identities_without_replacing_history(self):
         import pyarrow.parquet as pq

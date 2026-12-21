@@ -244,3 +244,139 @@ class NativeValidation(unittest.TestCase):
         result = self.validate()
         self.assertEqual((result["teams"]["tested"], result["players"]["correct"]),(0,2))
         self.assertFalse(result["ok"])
+
+    def historical_files(self):
+        # The parent fixture stores Opta data. Only PitchAPI's independent
+        # earlier meetings can identify these sides, including the last day
+        # of the 540-day interval. Old meetings must not widen player replay.
+        self.sql("UPDATE core.matches SET source='opta'")
+        self.sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'lineups','pitchapi')",
+                 (self.game,))
+        self.parents = dict(self.sql("""SELECT provider_key,entity_id FROM core.provider_ids
+            WHERE entity_type='match' AND provider='pitchapi'""").fetchall())
+        self.nw = self.parents["private_day_3"]
+        self.sw = self.parents["private_day_7"]
+        self.sql("UPDATE core.matches SET match_date=%s WHERE id=%s", (self.day-timedelta(days=539), self.nw))
+        self.sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                    VALUES ('match','opta','private_m2',%s)""", (self.nw,))
+        for parent in (self.game, self.nw, self.sw):
+            self.sql("INSERT INTO ops.family_state(match_id,family,status) VALUES (%s,'h2h','ok')", (parent,))
+            self.sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'h2h','pitchapi')",
+                     (parent,))
+        for parent, seq, days, home, away, hs, vs in (
+            (self.game, 0, 174, 31001, 31002, 2, 1),
+            (self.game, 1, 174, 31001, 31002, 2, 1),  # duplicate observation
+            (self.game, 2, 150, 31001, 31002, 2, 1),  # another game, same opponent
+            (self.nw, 0, 539, 31001, 31003, 1, 0),
+            (self.sw, 0, 182, 31002, 31003, 1, 0),
+            (self.sw, 1, 540, 31002, 31003, 1, 0),    # outside window
+            (self.sw, 2, -1, 31002, 31003, 1, 0),     # future report
+            (self.sw, 3, 10, 31002, 31002, 1, 0),     # invalid self-opponent
+        ):
+            self.sql("""INSERT INTO core.match_h2h_meetings
+                     (season_id,match_id,seq,kickoff_at,home_team_id,away_team_id,finished,home_score,away_score)
+                     VALUES (%s,%s,%s,%s,%s,%s,true,%s,%s)""",
+                     (self.year,parent,seq,datetime.combine(self.day-timedelta(days=days),
+                      datetime.min.time(), timezone.utc).replace(hour=23),home,away,hs,vs))
+        self.paths["fixtures_path"] = _write_parquet(self.root, "opta_fixtures.parquet", {
+            "match_id": ["private_m","blind_1","blind_2","private_m2","blind_3"],
+            "match_date": [self.day-timedelta(days=d) for d in (0,174,150,539,182)],
+            "home_team_id": ["private_n"]*4 + ["private_s"],
+            "away_team_id": ["private_s"]*3 + ["private_w"]*2,
+            "home_score": [2,2,2,1,1], "away_score": [1,1,1,0,0],
+            "home_team": ["North Town"]*4 + ["South Town"],
+            "away_team": ["South Town"]*3 + ["West Town"]*2,
+        })
+
+    def test_blind_historical_meetings_recover_clubs_but_leave_player_window_intact(self):
+        self.historical_files()
+        self.seal()
+        def versions():
+            return self.sql("""SELECT xmin::text,* FROM core.match_h2h_meetings
+                                WHERE season_id=%s AND match_id=ANY(%s) ORDER BY match_id,seq""",
+                            (self.year,[self.game,self.nw,self.sw])).fetchall()
+        before = versions()
+        result = self.validate()
+        self.assertEqual((result["teams"]["correct"], result["teams"]["wrong"]), (2,0))
+        self.assertEqual((result["players"]["correct"], result["anchored_fixtures"]), (2,1))
+        self.assertEqual((result["limits"]["lookback_days"],result["limits"]["club_lookback_days"]), (90,540))
+        self.assertEqual(result["club_evidence"]["h2h_eligible"],4)
+        self.assertEqual(result["club_evidence"]["h2h_duplicates"],1)
+        self.assertEqual(result["club_evidence"]["two_opponents_and_name"],2)
+        self.assertEqual(self.validate(), result)
+        self.assertEqual(versions(),before)
+        # Changes to canonical Opta scores cannot supply or remove a vote.
+        self.sql("UPDATE core.matches SET home_score=77,away_score=88")
+        self.assertEqual(self.validate()["teams"], result["teams"])
+
+    def test_repeated_opponents_held_or_legacy_keys_and_non_pitch_provenance_abstain(self):
+        self.historical_files()
+        self.seal()
+        self.assertEqual(self.validate()["teams"]["correct"], 2)
+        for statement in (
+            "UPDATE ops.family_provenance SET provider='opta' WHERE family='h2h'",
+            "DELETE FROM ops.family_provenance WHERE family='h2h'",
+            "UPDATE ops.family_state SET status='unavailable' WHERE family='h2h'",
+            "UPDATE core.provider_ids SET is_current=false WHERE provider_key='pitch_private_w'",
+            "UPDATE core.provider_ids SET is_current=false WHERE provider_key='pitch_private_m'",
+            """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                VALUES ('match','pitchapi','pitch_private_m','N','AMBIGUOUS','ignored')""",
+            """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                VALUES ('team','pitchapi','pitch_private_w','N','AMBIGUOUS','ignored')""",
+            """INSERT INTO ops.provider_links(entity_type,provider,provider_key,entity_id,rule)
+                VALUES ('team','opta','private_w',31003,'reep_bridge')""",
+            "UPDATE core.entity_names SET source='opta' WHERE entity_type='team'",
+            "UPDATE core.match_h2h_meetings SET finished=false WHERE away_team_id=31003",
+        ):
+            with self.subTest(statement=statement), self.db.transaction(force_rollback=True):
+                self.sql(statement)
+                self.assertEqual(self.engine._validate(self.db, **self.paths)["teams"]["tested"],0)
+
+    def test_contradictions_are_vetoed_before_counting_distinct_rivals(self):
+        self.historical_files()
+        self.seal()
+        self.sql("""INSERT INTO core.match_h2h_meetings
+            (season_id,match_id,seq,kickoff_at,home_team_id,away_team_id,finished,home_score,away_score)
+            SELECT season_id,match_id,seq+20,kickoff_at,home_team_id,away_team_id,true,5,0
+            FROM core.match_h2h_meetings WHERE season_id=%s AND match_id=ANY(%s) AND seq=0""",
+            (self.year,[self.nw,self.sw]))
+        result = self.validate()
+        self.assertEqual(result["teams"]["tested"],0)
+        self.assertEqual(result["club_evidence"]["h2h_conflicts"],2)
+        self.assertEqual(result["club_evidence"]["h2h_eligible"],2)
+        self.assertEqual(result["players"]["correct"],2)
+
+    def test_meeting_queries_are_bounded_and_prune_other_seasons(self):
+        self.historical_files()
+        from vega.panna import native_schedule as history
+
+        def walk(node):
+            yield node
+            for child in node.get("Plans", []):
+                yield from walk(child)
+
+        def plan(query, args):
+            return self.sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query, args).fetchone()[0][0]["Plan"]
+        start = self.day - timedelta(days=539)
+        for query,args in (
+            (history.PARENT_SQL,(self.year,start,self.day,4096)),
+            (history.MEETING_SQL,(self.year,[self.game,self.nw,self.sw],start,self.day)),
+            (history.SIDE_SQL,([31001,31002,31003],)),
+        ):
+            root = plan(query,args)
+            self.assertEqual(root["Temp Written Blocks"],0)
+            self.assertLessEqual(root["Actual Rows"],8)
+            for node in walk(root):
+                name = node.get("Relation Name", "")
+                if name.startswith("match_h2h_meetings"):
+                    self.assertTrue(name.endswith(str(self.year)),name)
+                    self.assertLessEqual(node["Actual Rows"],8)
+        metrics = {}
+        with self.db.transaction():
+            self.sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            self.sql("SET LOCAL ROLE vega_collect")
+            rows = tuple(history.historical_schedule(self.db,self.day,metrics=metrics))
+        self.assertEqual(len(rows),4)
+        self.assertIn((start,31001,31003,1,0),rows)
+        self.assertEqual(len(set(rows)),len(rows))
+        self.assertEqual(metrics["h2h_eligible"],len(rows))

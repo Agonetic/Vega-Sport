@@ -36,41 +36,57 @@ WITH roster AS (
            t.transfer_date, t.kind::text AS kind, t.from_team_id
     FROM roster r
     JOIN core.teams c ON c.id=r.team_id AND c.is_national IS NOT TRUE
-    JOIN core.provider_ids actor ON actor.entity_type='player' AND actor.entity_id=r.player_id
-        AND actor.provider='pitchapi' AND actor.is_current AND actor.provider_key ~ '^p_[A-Za-z0-9]{6}$'
-    JOIN core.provider_ids club ON club.entity_type='team' AND club.entity_id=r.team_id
-        AND club.provider='pitchapi' AND club.is_current
     LEFT JOIN moves t ON t.player_id=r.player_id
     WHERE r.clubs=1 AND r.decision IN ('confirmed','unresolved') AND r.player_id IS NOT NULL
       AND (t.player_id IS NULL OR (t.moves=1 AND t.to_team_id=r.team_id AND t.from_team_id<>r.team_id
            AND t.source_key IS NOT NULL AND t.from_provider_club<>t.to_provider_club
            AND t.kind IN ('transfer','free')))
-), sample AS MATERIALIZED (
+), ranked AS (
     SELECT *,row_number() OVER (PARTITION BY transfer_date IS NULL,confirmed ORDER BY player_id DESC) AS n
     FROM candidates
+), sample AS MATERIALIZED (
+    SELECT * FROM ranked WHERE n<=128
+), requested AS MATERIALIZED (
+    SELECT 'player'::core.entity_type AS entity_type,player_id AS entity_id FROM sample
+    UNION SELECT 'team',team_id FROM sample
+    UNION SELECT 'team',from_team_id FROM sample WHERE from_team_id IS NOT NULL
+), held AS MATERIALIZED (
+    SELECT entity_type,entity_id FROM ops.identity_blocked_entities
 ), owners AS MATERIALIZED (
-    SELECT k.* FROM ops.identity_live_keys k
-    JOIN ops.identity_baseline_keys b USING (entity_type,provider,provider_key,entity_id)
-    WHERE k.is_current AND b.is_current AND NOT k.withheld AND NOT b.withheld
-      AND ((k.entity_type='player' AND k.entity_id IN (SELECT player_id FROM sample WHERE n<=128))
-        OR (k.entity_type='team' AND k.entity_id IN (
-            SELECT team_id FROM sample WHERE n<=128 UNION SELECT from_team_id FROM sample WHERE n<=128)))
+    -- Probe only the sampled owners and their exact baseline keys.
+    -- Resolve each provider once, before combining the different endpoints.
+    SELECT r.entity_type,r.entity_id,
+           max(k.provider_key) FILTER (WHERE k.provider='pitchapi') AS pitch,
+           max(k.provider_key) FILTER (WHERE k.provider='opta') AS opta,
+           max(k.provider_key) FILTER (WHERE k.provider='transfermarkt') AS tm
+    FROM requested r
+    CROSS JOIN LATERAL (
+        SELECT p.provider,p.provider_key FROM core.provider_ids p
+        WHERE p.entity_type=r.entity_type AND p.entity_id=r.entity_id AND p.is_current
+          AND p.provider IN ('pitchapi','opta','transfermarkt')
+        OFFSET 0
+    ) k
+    CROSS JOIN LATERAL (
+        SELECT 1 FROM ops.identity_baseline_keys b
+        WHERE b.entity_type=r.entity_type AND b.provider=k.provider AND b.provider_key=k.provider_key
+          AND b.entity_id=r.entity_id AND b.is_current AND NOT b.withheld
+        LIMIT 1
+    ) approved
+    WHERE (r.entity_type,r.entity_id) NOT IN (SELECT * FROM held)
+      AND NOT EXISTS (SELECT 1 FROM ops.identity_review i WHERE i.status='ignored'
+                      AND i.entity_type=r.entity_type AND i.provider=k.provider AND i.provider_key=k.provider_key)
+    GROUP BY r.entity_type,r.entity_id
 )
 SELECT s.player_id,s.team_id,s.confirmed,s.transfer_date,s.kind,s.from_team_id,
-       p.provider_key AS actor,c.provider_key AS club,old.provider_key AS former
+       p.pitch AS actor,c.pitch AS club,old.pitch AS former
 FROM sample s
-JOIN owners opt ON opt.entity_type='player' AND opt.provider='opta'
-    AND opt.entity_id=s.player_id AND opt.provider_key=s.player_key
-JOIN owners team ON team.entity_type='team' AND team.provider='opta'
-    AND team.entity_id=s.team_id AND team.provider_key=s.club_key
-JOIN owners p ON p.entity_type='player' AND p.provider='pitchapi' AND p.entity_id=s.player_id
-JOIN owners c ON c.entity_type='team' AND c.provider='pitchapi' AND c.entity_id=s.team_id
-LEFT JOIN owners old ON old.entity_type='team' AND old.provider='pitchapi' AND old.entity_id=s.from_team_id
-LEFT JOIN owners tm ON tm.entity_type='player' AND tm.provider='transfermarkt' AND tm.entity_id=s.player_id
-WHERE s.n<=128
-  AND (s.transfer_date IS NULL OR (old.entity_id IS NOT NULL AND EXISTS (
+JOIN owners p ON p.entity_type='player' AND p.entity_id=s.player_id AND p.opta=s.player_key
+JOIN owners c ON c.entity_type='team' AND c.entity_id=s.team_id AND c.opta=s.club_key
+LEFT JOIN owners old ON old.entity_type='team' AND old.entity_id=s.from_team_id
+WHERE p.pitch ~ '^p_[A-Za-z0-9]{6}$' AND c.pitch IS NOT NULL
+  AND (s.transfer_date IS NULL OR (old.pitch IS NOT NULL AND EXISTS (
        SELECT 1 FROM ops.transfermarkt_reads WHERE kind='transfers'
-         AND provider_key=tm.provider_key AND read_at IS NOT NULL)))
+         AND provider_key=p.tm AND read_at IS NOT NULL)))
   AND NOT EXISTS (
        SELECT 1 FROM ops.identity_baseline_names b
        LEFT JOIN core.entity_names a USING(entity_type,entity_id,normalized)
@@ -103,8 +119,9 @@ ORDER BY m.match_date NULLS FIRST, m.match_id
 """
 
 
-def _examples(conn, since, through):
+def _examples(conn, since, through, report):
     with conn.cursor(row_factory=namedtuple_row) as cur:
+        report["stage"] = "snapshot"
         stamp = cur.execute("""
             SELECT observed_at, evaluated_at, (observed_at AT TIME ZONE 'UTC')::date AS day
             FROM ops.native_squad_snapshots ORDER BY observed_at DESC LIMIT 1
@@ -112,9 +129,11 @@ def _examples(conn, since, through):
         if not stamp or not stamp.evaluated_at or stamp.day < since:
             return {}
         end = min(through, stamp.day)
+        report["stage"] = "pool"
         pool = cur.execute(_POOL, (stamp.observed_at, since, end)).fetchall()
         if not pool:
             return {}
+        report["stage"] = "appearances"
         history = defaultdict(list)
         players = [r.player_id for r in pool]
         for sid, season in cur.execute("SELECT id,label FROM core.seasons ORDER BY id").fetchall():
@@ -204,9 +223,11 @@ def verify_public_history(conn, *, since: date, through: date):
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             conn.execute("SET LOCAL lock_timeout='2s'")
             conn.execute("SET LOCAL statement_timeout='15s'")
-            examples = _examples(conn, since, min(through, datetime.now(timezone.utc).date()))
-    except DatabaseError:
-        return {**report, "status": "failed", "ok": False, "reason": "history_selection_failed"}
+            examples = _examples(conn, since, min(through, datetime.now(timezone.utc).date()), report)
+    except DatabaseError as exc:
+        return {**report, "status": "failed", "ok": False, "reason": "history_selection_failed",
+                "sqlstate": exc.sqlstate}
+    report.pop("stage", None)
     for kind in ("newcomer", "transfer"):
         if kind not in examples:
             report[kind] = {"status": "no_evidence"}
