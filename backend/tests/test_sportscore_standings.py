@@ -151,7 +151,11 @@ class SportScoreWriterQualificationTest(SportScoreDatabase):
         self.assert_refused(replace(START, 0, team="Aster City U21", pts=10), 12, "UNMATCHED_TEAMS")
 
     def test_reviewed_spellings_stay_bound_to_their_canonical_identities(self):
+        # A cold edition lacks previously learned aliases. The Portuguese abbreviations
+        # have no four-letter distinctive token. Require the exact reviewed key and name.
         cases = (
+            ("t_1TAfIz", "Sporting Clube de Portugal", "Sporting CP", None),
+            ("t_1r1ant", "Rio Ave FC", "Rio Ave", None),
             ("t_1ekXAt", "Gent U23", "Gent B", "Gent"),
             ("t_48QCy0", "Genk U23", "Jong Genk", "Genk"),
             ("t_4YXkkv", "Celta Fortuna", "Celta Vigo B", "Celta Vigo"),

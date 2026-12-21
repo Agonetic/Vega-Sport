@@ -1,9 +1,12 @@
 """PannaData GitHub Releases catalog, season windowing (2021/22+), and column contracts."""
 
 from datetime import date, datetime, timezone
+from http.client import IncompleteRead
 import json
 import math
 import re
+import time
+import urllib.error
 import urllib.request
 
 from ..seasons import sporting_season
@@ -679,6 +682,30 @@ def asset_sort_key(asset: dict) -> tuple[int, str]:
     return (999, name)
 
 
+def is_transient_download_error(exc: Exception) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (408, 429, 500, 502, 503, 504)
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    return isinstance(exc, (TimeoutError, ConnectionError, IncompleteRead))
+
+
+def retry_download(read):
+    """Retry a whole idempotent GET. File validation and local errors remain terminal."""
+    for attempt in range(3):
+        try:
+            return read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, IncompleteRead) as exc:
+            if not is_transient_download_error(exc) or attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+
+def _read_release(req):
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def discover_github_assets(token: str | None = None, releases: tuple[str, ...] = ("opta-latest", "fbref-latest", "understat-latest")) -> list[dict]:
     """Fetch release metadata from GitHub API and return A+B+C+D assets in dependency order."""
     headers = {"User-Agent": "vega-sport-panna-sync", "Accept": "application/vnd.github+json"}
@@ -688,8 +715,7 @@ def discover_github_assets(token: str | None = None, releases: tuple[str, ...] =
     for tag in releases:
         url = f"{GITHUB_API}/repos/{REPO}/releases/tags/{tag}"
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            rel = json.loads(resp.read().decode("utf-8"))
+        rel = retry_download(lambda: _read_release(req))
         for a in rel.get("assets", []):
             name = a.get("name", "")
             if classify_asset(tag, name) is None:

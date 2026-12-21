@@ -995,13 +995,19 @@ async function profileAnswer(read, path, params, now = Date.now) {
       validateParams(params, ["season"]);
       const season = params.get("season");
       if (!/^\d{4}\/\d{4}$/.test(season || "")) reject(400, "Paramètre invalide.");
+      // The year prunes partitions at plan time. Check the full label and resolve
+      // the team once, outside the four edge / action branches of the view.
       const pairs = await read(
-        `SELECT least(e.from_player_id, e.to_player_id) AS a, greatest(e.from_player_id, e.to_player_id) AS b, sum(e.passes)::int AS passes
+        `WITH club AS MATERIALIZED (
+           SELECT api.internal_id('team',$1) AS team_key FROM api.season_keys
+           WHERE season=$2 AND season_id=$3::smallint
+         )
+         SELECT least(e.from_player_id, e.to_player_id) AS a, greatest(e.from_player_id, e.to_player_id) AS b, sum(e.passes)::int AS passes
          FROM api.team_pass_edges e
-         WHERE e.season_id=(SELECT k.season_id FROM api.season_keys k WHERE k.season=$2) AND e.team_key=api.internal_id('team',$1)
+         WHERE e.season_id=$3::smallint AND e.team_key=(SELECT team_key FROM club)
            AND e.from_player_id <> e.to_player_id
          GROUP BY 1, 2`,
-        [passing[1], season],
+        [passing[1], season, Number(season.slice(0, 4))],
       );
       const { triangle, pair } = passingTriangle(pairs);
       if (!pair) reject(404, "Donnée indisponible.");

@@ -7,10 +7,17 @@ worker.
 
 Failure modes, and what is expected:
 - an alarm that notifies no one -> fail-closed severity tiering (GH #459): every critical
-  alarm across alerts.yaml and alerts-edge.yaml sends ALARM and OK to the stack's own topic
+  alarm across alerts.yaml and alerts-edge.yaml sends ALARM to the stack's own topic
   `vega-v2-alerts`, and only the explicit WARNING_DASHBOARD_ONLY_ALARMS set omits SNS
   actions (zero email) while remaining wired into the vega-v2 CloudWatch Dashboard's
   Warning widget;
+- nightly Opta rows committed but Reep unavailable -> keep the 28h data heartbeat and
+  report degraded identities once. No unrelated worker log, dry run, partial import or
+  lapse of time may send an identity recovery. Require explicit full scheduled success;
+- a real asset failure or silent scheduler -> never count it as a data heartbeat. Keep
+  launch and nonzero exit alerts. Expiry of a stop event cannot prove recovery;
+- a large inline template -> deploy.sh sends both alert stacks directly to CloudFormation
+  without an S3 upload. Keep each below the 51,200-byte TemplateBody limit;
 - an alarm on a CloudFront or Route 53 metric outside us-east-1 (those metrics exist only
   there, and an alarm notifies only a topic of its own region) -> they live in
   alerts-edge.yaml, which deploy.sh deploys with --region us-east-1, with its own topic;
@@ -81,6 +88,12 @@ WARNING_DASHBOARD_ONLY_ALARMS = frozenset({
     "vega-v2-worker-provider-deferrals",
     "vega-v2-live-stale-feed",
 })
+# A quiet event window only says that no *other* task stopped. The 28h data
+# heartbeat and explicit identity results own recovery notifications.
+EVENT_ONLY_ALARMS = frozenset({
+    "vega-v2-panna-sync-launch-stops",
+    "vega-v2-panna-sync-crash-stops",
+})
 
 
 def text(path):
@@ -128,8 +141,26 @@ REGEX_ALLOWED = re.compile(r"^[A-Za-z0-9:_#=@/;,\-^$?\[\]{}|\\*+.]*$")
 
 
 def cw_matches(pattern, message):
-    """The two kinds of pattern the alerts use: one %regex%, or quoted terms (all must occur)."""
+    """The template's limited syntax: %regex%, simple JSON equality clauses or quoted terms."""
     pattern = pattern.strip()
+    if pattern.startswith("{") and pattern.endswith("}"):
+        # JSON filters below use a disjunction of flat conjunctions. Reject any other grammar.
+        try:
+            row = json.loads(message)
+        except ValueError:
+            return False
+        matches = []
+        for clause in pattern[1:-1].strip().split(" || "):
+            if clause.startswith("(") and clause.endswith(")"):
+                clause = clause[1:-1]
+            tests = []
+            for term in clause.split(" && "):
+                match = re.fullmatch(r'\$\.(\w+) = ("[a-z_]+"|\d+)', term)
+                assert match, f"unsupported CloudWatch condition {term}"
+                field, value = match.groups()
+                tests.append(row.get(field) == json.loads(value))
+            matches.append(all(tests))
+        return any(matches)
     if pattern.startswith("%") and pattern.endswith("%"):
         body = pattern[1:-1]
         assert REGEX_ALLOWED.match(body), f"character outside the documented regex set in {body!r}"
@@ -290,7 +321,11 @@ class AlertsTest(unittest.TestCase):
         self.assertTrue(self.alerts, "infra/aws/alerts.yaml is missing")
         self.assertTrue(self.edge, "infra/aws/alerts-edge.yaml is missing")
 
-    def test_every_alarm_notifies_its_topic_of_alarm_and_ok(self):
+    def test_alert_templates_fit_inline_cloudformation_limit(self):
+        for path in (ALERTS, EDGE):
+            self.assertLessEqual(path.stat().st_size, 51_200, path.name)
+
+    def test_every_alarm_notifies_its_topic_of_alarm_and_verified_recovery(self):
         # GH #459 (FM-ST-1 & FM-ST-2): fail-closed severity tiering. Every alarm defaults to critical
         # (ALARM + OK to vega-v2-alerts); only the explicit WARNING_DASHBOARD_ONLY_ALARMS set omits SNS
         # actions and stays on the vega-v2 CloudWatch Dashboard.
@@ -307,7 +342,7 @@ class AlertsTest(unittest.TestCase):
                         seen_warning.add(alarm_name)
                     else:
                         self.assertEqual(prop(block, "AlarmActions"), "[!Ref Topic]")
-                        self.assertEqual(prop(block, "OKActions"), "[!Ref Topic]")
+                        self.assertEqual(prop(block, "OKActions"), None if alarm_name in EVENT_ONLY_ALARMS else "[!Ref Topic]")
         self.assertEqual(seen_warning, WARNING_DASHBOARD_ONLY_ALARMS, "stale or missing warning alarm name in allowlist")
         for body in (self.alerts, self.edge):
             topic = resources(body)["Topic"][1]
@@ -385,7 +420,7 @@ class AlertsTest(unittest.TestCase):
             }[key]
             self.assertIn(value, expected, key)
         filters = [b for kind, b in resources(self.alerts).values() if kind == "AWS::Logs::MetricFilter"]
-        self.assertEqual(len(filters), 6)
+        self.assertEqual(len(filters), 8)
         self.assertEqual({prop(block, "LogGroupName") for block in filters}, {log_group, live_log_group, worker_log_group})
         self.assertIn("{Name: FunctionName, Value: " + function + "}", self.alerts)
 
@@ -458,7 +493,10 @@ class AlertsTest(unittest.TestCase):
         for body in (self.alerts, self.edge):
             for alarm, block in alarms(body).items():
                 with self.subTest(alarm=alarm):
-                    self.assertIn(prop(block, "TreatMissingData"), {"notBreaching", "breaching"})
+                    if prop(block, "AlarmName") == "vega-v2-panna-sync-identity-degraded":
+                        self.assertEqual(prop(block, "TreatMissingData"), "ignore")
+                    else:
+                        self.assertIn(prop(block, "TreatMissingData"), {"notBreaching", "breaching"})
                     if prop(block, "TreatMissingData") == "breaching":
                         self.assertIn(
                             prop(block, "AlarmName"),
@@ -569,6 +607,7 @@ class AlarmsOfGH204Test(unittest.TestCase):
         for needle in ("WorkerDownAlarm.Arn", "WorkerRestartsAlarm.Arn", "ScoreLagAlarm.Arn", "WorkerProviderDeferralsAlarm.Arn",
                        "DailyLaunchStopsAlarm.Arn", "DailyCrashStopsAlarm.Arn", "DailyMissingSuccessAlarm.Arn",
                        "PannaSyncLaunchStopsAlarm.Arn", "PannaSyncCrashStopsAlarm.Arn", "PannaSyncMissingSuccessAlarm.Arn",
+                       "PannaSyncIdentityDegradedAlarm.Arn",
                        "BackfillDownAlarm.Arn", "BackfillRestartsAlarm.Arn",
                        "LiveReadErrorsAlarm.Arn", "LiveIngestorLaunchStopsAlarm.Arn", "LiveIngestorCrashStopsAlarm.Arn",
                        "LiveCriticalErrorsAlarm.Arn", "LiveSchedulerErrorsAlarm.Arn", "LiveSchedulerDroppedAlarm.Arn", "LiveStaleFeedAlarm.Arn",
@@ -592,7 +631,7 @@ class AlarmsOfGH204Test(unittest.TestCase):
                             "WorkerCriticalAlarms": worker_crit_sub if w_on else "",
                             "WorkerWarningAlarms": worker_warn_sub if w_on else "",
                             "BackfillAlarms": ',"arn:b-down","arn:b-rest"' if b_on else "",
-                            "PannaSyncAlarms": ',"arn:p-miss"' if ps_on else "",
+                            "PannaSyncAlarms": ',"arn:p-miss","arn:p-identity"' if ps_on else "",
                             "LiveCriticalAlarms": live_crit_sub if lv_on else "",
                             "LiveWarningAlarms": live_warn_sub if lv_on else "",
                         }
@@ -603,7 +642,7 @@ class AlarmsOfGH204Test(unittest.TestCase):
                         self.assertEqual(set(alarm_widgets), {"Critical alarms (email)", "Warning alarms (dashboard only)"})
                         crit = alarm_widgets["Critical alarms (email)"]
                         warn = alarm_widgets["Warning alarms (dashboard only)"]
-                        expected_crit = 13 + (5 if w_on else 0) + (2 if b_on else 0) + (1 if ps_on else 0) + (6 if lv_on else 0)
+                        expected_crit = 13 + (5 if w_on else 0) + (2 if b_on else 0) + (2 if ps_on else 0) + (6 if lv_on else 0)
                         expected_warn = 6 + (2 if w_on else 0) + (1 if lv_on else 0)
                         self.assertEqual(len(crit), expected_crit)
                         self.assertEqual(len(warn), expected_warn)
@@ -665,7 +704,7 @@ class AlarmsOfGH204Test(unittest.TestCase):
         self.assertFalse(cw_matches(daily_pat, "step=daily_once ms=4210 outcome=partial_error"))
         self.assertFalse(cw_matches(daily_pat, "step=daily_once ms=0 outcome=skipped_locked"))
         self.assertFalse(cw_matches(daily_pat, "step=daily_once ms=10 outcome=stopped"))
-        self.assertTrue(cw_matches(panna_pat, '{"event": "sync_complete", "at": "2026-12-02T16:12:00+00:00", "status": "ok", "errors": 0}'))
+        self.assertTrue(cw_matches(panna_pat, '{"event":"scheduled_sync_complete","status":"ok","reep_status":"ok","errors":0}'))
         self.assertFalse(cw_matches(panna_pat, '{"event": "sync_complete", "at": "2026-12-02T16:12:00+00:00", "status": "partial", "errors": 1}'))
         self.assertFalse(cw_matches(panna_pat, '{"event": "sync_start", "status": "ok"}'))
         # deploy.sh wires WatchPannaSync to alerts.yaml conditionally (panna_sync_on array) without perturbing default deploys.
@@ -674,6 +713,52 @@ class AlarmsOfGH204Test(unittest.TestCase):
         self.assertIn('panna_sync_on=(WatchPannaSync="$watch_panna_sync")', self.deploy)
         alerts_call = one(r"(stack vega-v2-alerts alerts\.yaml [^\n]*\n[^\n]*)", self.deploy, "alerts stack deployed")
         self.assertIn('${panna_sync_on[@]+"${panna_sync_on[@]}"}', alerts_call)
+
+    def test_panna_data_and_identity_results_are_independent(self):
+        # Replay the 16–20 December sequence plus a verified recovery. Only actual scheduled
+        # completions may write either signal. A partial task with Reep down can still page.
+        blocks = resources(self.alerts)
+        heartbeat = blocks["PannaSyncMissingSuccessFilter"][1]
+        self.assertIn("MetricNamespace: Vega/Worker, MetricName: PannaSyncSuccess, MetricValue: '1', DefaultValue: 0", heartbeat)
+        self.assertEqual(prop(heartbeat, "Condition"), "PannaSync")
+        status = [b for kind, b in blocks.values() if kind == "AWS::Logs::MetricFilter" and "MetricName: PannaSyncIdentityDegraded," in b]
+        self.assertEqual(len(status), 2)
+        for block in status:
+            self.assertEqual(prop(block, "Condition"), "PannaSync")
+            self.assertEqual(prop(block, "LogGroupName"), "/ecs/vega-v2-worker")
+            self.assertIn("MetricNamespace: Vega/Worker", block)
+            self.assertNotIn("DefaultValue", block)
+        identity = alarm_named(self.alerts, "vega-v2-panna-sync-identity-degraded")
+        for key, value in {
+            "Condition": "PannaSync", "Namespace": "Vega/Worker", "MetricName": "PannaSyncIdentityDegraded",
+            "Statistic": "Maximum", "Period": "60", "EvaluationPeriods": "1", "Threshold": "1",
+            "ComparisonOperator": "GreaterThanOrEqualToThreshold", "TreatMissingData": "ignore",
+        }.items():
+            self.assertEqual(prop(identity, key), value, key)
+        self.assertIn("PannaSyncIdentityDegradedAlarm.Arn", prop(blocks["Dashboard"][1], "PannaSyncAlarms"))
+
+        def replay(line, data_ok, identity_values):
+            with self.subTest(line=line):
+                self.assertEqual(cw_matches(prop(heartbeat, "FilterPattern"), line), data_ok)
+                emitted = [int(one(r"MetricValue: '([01])'", b, "identity value")) for b in status
+                           if cw_matches(prop(b, "FilterPattern"), line)]
+                self.assertEqual(emitted, identity_values)
+
+        scheduled = {"event": "scheduled_sync_complete", "status": "ok", "reep_status": "ok", "errors": 0}
+        degraded = dict(scheduled, status="degraded", reep_status="degraded")
+        partial = dict(scheduled, status="partial", errors=1)
+        replay(json.dumps(partial), False, [])
+        replay(json.dumps(scheduled), True, [0])
+        replay(json.dumps(degraded), True, [1])
+        replay(json.dumps(dict(degraded, errors=1)), False, [1])
+        replay(json.dumps(dict(partial, reep_status="degraded")), False, [1])
+        replay(json.dumps(dict(scheduled, errors=1)), False, [])
+        replay(json.dumps(dict(scheduled, status="locked")), False, [])
+        replay(json.dumps(dict(scheduled, reep_status="disabled")), False, [])
+        replay(json.dumps(dict(scheduled, event="sync_complete")), False, [])
+        replay(json.dumps(dict(degraded, event="sync_complete")), False, [])
+        replay("step=worker_summary outcome=ok", False, [])
+        replay(json.dumps(scheduled, sort_keys=True, separators=(",", ":")), True, [0])
 
     def test_GH348_live_ingestor_alarms_split_launch_crash_scheduler_and_freshness(self):
         # Split ECS launch vs crash rules (normal exitCode 0 excluded from crash rule!).
@@ -1091,8 +1176,8 @@ class SeverityTieringTest(unittest.TestCase):
                 self.assertEqual(prop(block, "TreatMissingData"), "notBreaching")
                 self.assertIn("dashboard only", prop(block, "AlarmDescription").lower())
 
-    def test_GH459_b_critical_alarms_keep_alarm_and_ok_email_actions_fail_closed(self):
-        # FM-ST-2: all 29 critical alarms (27 in alerts.yaml incl. EBS byte/IO balance + 2 in alerts-edge.yaml) send ALARM + OK to Topic.
+    def test_GH459_b_critical_alarms_keep_email_actions_fail_closed(self):
+        # FM-ST-2: all critical alarms send ALARM. Only two event windows omit OK.
         critical_main = [
             prop(block, "AlarmName")
             for block in alarms(self.alerts).values()
@@ -1100,14 +1185,15 @@ class SeverityTieringTest(unittest.TestCase):
         ]
         critical_edge = [prop(block, "AlarmName") for block in alarms(self.edge).values()]
         self.assertEqual(len(WARNING_DASHBOARD_ONLY_ALARMS), 9)
-        self.assertEqual(len(critical_main), 27)
+        self.assertEqual(len(critical_main), 28)
+        self.assertTrue(EVENT_ONLY_ALARMS <= set(critical_main))
         self.assertEqual(len(critical_edge), 2)
         for body, names in ((self.alerts, critical_main), (self.edge, critical_edge)):
             for name in names:
                 with self.subTest(alarm=name):
                     block = alarm_named(body, name)
                     self.assertEqual(prop(block, "AlarmActions"), "[!Ref Topic]")
-                    self.assertEqual(prop(block, "OKActions"), "[!Ref Topic]")
+                    self.assertEqual(prop(block, "OKActions"), None if name in EVENT_ONLY_ALARMS else "[!Ref Topic]")
 
     def test_GH459_c_heartbeats_and_edge_alarms_are_never_warning_only(self):
         # FM-ST-3: all breaching heartbeat alarms and all us-east-1 edge alarms must remain critical.

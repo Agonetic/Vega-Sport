@@ -43,7 +43,7 @@ export const SPORTSCORE_LEAGUES = Object.freeze({
   l_3xwVF2: "greek-super-league",
   l_3yVUAO: "usl-championship",
   l_3zsMpo: "austrian-bundesliga",
-  l_45VZuL: "argentine-division-1",
+  l_45VZuL: "argentina-division-1",
   l_47077Y: "german-3liga",
   l_49KZaB: "netherlands-eerste-divisie",
   l_49Zmno: "danish-superliga",
@@ -53,7 +53,7 @@ export const SPORTSCORE_LEAGUES = Object.freeze({
   l_4H43wr: "netherlands-eredivisie",
   l_4MPd7x: "australia-a-league",
   l_4MU9Yh: "slovak-nike-liga",
-  l_4QexZg: "portuguese-primera-liga",
+  l_4QexZg: "portuguese-primeria-liga",
   l_4V6jPs: "brazilian-campeonato-paulista-a1",
   l_4WFCIZ: "english-premier-league",
 });

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import hashlib
+from http.client import IncompleteRead
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,10 @@ import time
 import urllib.request
 import uuid
 
-from .catalog import asset_sort_key, classify_asset, discover_github_assets
+from .catalog import (
+    FBREF_ASSETS, OPTA_CORE_ASSETS, UNDERSTAT_ASSETS, asset_sort_key, classify_asset,
+    discover_github_assets, retry_download,
+)
 from .ingest import (
     _drain_shots_agg_pending,
     load_events,
@@ -35,6 +39,7 @@ from .reep import (
     build_reep_index,
     collect_db_candidate_keys,
     record_reep_attribution,
+    require_opta_coverage,
     stage_reverse_transfermarkt_reads,
     promote_staged_reverse_transfermarkt,
     generate_stub_merge_reviews,
@@ -47,6 +52,17 @@ def _log(event: str, **fields):
 
 
 _HEX_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_IDENTITY_HANDLERS = {"opta_fixtures", "opta_lineups", "opta_player_stats"}
+_IDENTITY_PENDING = "complete:identity_pending"
+_REQUIRED_ASSETS = {
+    "opta-latest": OPTA_CORE_ASSETS,
+    "fbref-latest": FBREF_ASSETS,
+    "understat-latest": UNDERSTAT_ASSETS,
+}
+
+
+def _uses_identity(tag: str, handler: str | None) -> bool:
+    return handler in _IDENTITY_HANDLERS or tag in ("fbref-latest", "understat-latest")
 
 
 class PannaIntegrityError(RuntimeError):
@@ -118,18 +134,26 @@ def _materialize_ephemeral(
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
-    h = hashlib.sha256()
-    bytes_written = 0
-    try:
+
+    def download():
+        h = hashlib.sha256()
+        bytes_written = 0
         with urllib.request.urlopen(req, timeout=180) as resp, part_path.open("wb") as out:
             while True:
                 chunk = resp.read(1024 * 1024)
                 if not chunk:
+                    # HTTPResponse.read(n) can signal EOF without raising on a short body.
+                    remaining = getattr(resp, "length", None)
+                    if remaining:
+                        raise IncompleteRead(b"", remaining)
                     break
                 out.write(chunk)
                 h.update(chunk)
                 bytes_written += len(chunk)
-        actual_sha = h.hexdigest()
+        return h.hexdigest(), bytes_written
+
+    try:
+        actual_sha, bytes_written = retry_download(download)
         if expected_size is not None and int(expected_size) > 0 and bytes_written != int(expected_size):
             raise PannaIntegrityError(f"SIZE_MISMATCH:{asset.get('name')}:expected={expected_size},actual={bytes_written}")
         if expected_sha and actual_sha != expected_sha:
@@ -219,12 +243,19 @@ def _asset_is_current(
     *,
     reep_stamp: str | None = None,
     replay_external: bool = False,
+    scheduled: bool = False,
 ) -> bool:
     row = conn.execute(
         "SELECT status, asset_sha256, asset_updated_at, checkpoint FROM ops.panna_sync_state WHERE release_tag=%s AND asset_name=%s",
         (release_tag, name),
     ).fetchone()
     if not row or row[0] != "ok":
+        return False
+    if reep_stamp and row[3] == _IDENTITY_PENDING:
+        return False
+    # Older tasks recorded plain "complete" during an outage. A verified replay
+    # replaces that checkpoint with the release stamp and is therefore one-shot.
+    if scheduled and reep_stamp and row[3] == "complete" and _uses_identity(release_tag, classify_asset(release_tag, name)):
         return False
     # PN-62 / P1-5: Allow targeted replay of frozen FBref/Understat assets when a newer Reep pin unlocks skipped rows.
     # Parse exact token (avoiding substring prefix collisions like reep=2026-11-23.1 matching reep=2026-11-23.10!).
@@ -312,6 +343,7 @@ def run_sync(
     replay_external: bool = False,
     reep_reverse_tm: bool = False,
     recent_days: int | None = None,
+    scheduled: bool = False,
 ) -> dict:
     """Discover (or consume) A+B+C+D PannaData assets and sync them incrementally into core.*."""
     t0 = time.monotonic()
@@ -351,6 +383,21 @@ def run_sync(
                 if a["name"] in only or a["release_tag"] in only or classify_asset(a["release_tag"], a["name"]) in only
             ]
 
+        errors = 0
+        if scheduled:
+            present = {(a["release_tag"], a["name"]) for a in assets}
+            missing = [(tag, name) for tag, names in _REQUIRED_ASSETS.items() for name in names
+                       if (tag, name) not in present]
+            if missing:
+                errors = len(missing)
+                incomplete = {tag for tag, _ in missing}
+                _log("catalog_incomplete", missing=sorted(f"{tag}/{name}" for tag, name in missing))
+                # All releases depend on Opta. FBref and Understat are independent
+                # of each other, but each must have its own complete set of files.
+                if "opta-latest" in incomplete:
+                    return {"status": "partial", "reep_status": "skipped", "errors": errors}
+                assets = [a for a in assets if a["release_tag"] not in incomplete]
+
         if scratch_dir is not None:
             scratch = Path(scratch_dir)
         else:
@@ -360,6 +407,11 @@ def run_sync(
         season_cache = {r[0] for r in conn.execute("SELECT id FROM core.seasons")}
         bio_map: dict[str, dict] = {}
         players_bio_asset = next((a for a in assets if classify_asset(a["release_tag"], a["name"]) == "opta_players"), None)
+
+        def checked_index(candidates):
+            index = build_reep_index(reep_files, candidate_keys=candidates)
+            require_opta_coverage(index, required_kinds=("team", "player", "match") if scheduled else ())
+            return index
 
         # Stage 0 Reep preparation strictly OUTSIDE any DB transaction; fail-soft on any error (PN-60).
         if use_reep:
@@ -376,16 +428,17 @@ def run_sync(
                 bridges_size = reep_files.files["bridges.parquet"].stat().st_size
                 if bridges_size > 20 * 1024 * 1024:
                     cands = collect_db_candidate_keys(conn)
-                    reep_index = build_reep_index(reep_files, candidate_keys=cands)
+                    reep_index = checked_index(cands)
                     reep_projected = True
                 else:
-                    reep_index = build_reep_index(reep_files, candidate_keys=None)
+                    reep_index = checked_index(None)
                 if not dry_run:
                     record_reep_attribution(conn, reep_files)
             except Exception as exc:
                 _record_reep_load_state("degraded", error=f"{type(exc).__name__}: {str(exc)[:200]}")
                 _log("reep_load_warn", detail=str(exc)[:300])
                 reep_index = None
+                reep_projected = False
 
         def _ensure_bio_map():
             nonlocal bio_map, players_bio_asset
@@ -405,6 +458,8 @@ def run_sync(
             except PannaIntegrityError:
                 raise
             except Exception as exc:
+                if scheduled:
+                    raise
                 _log("bio_preload_warn", detail=str(exc)[:300])
             finally:
                 if p_del and p_path is not None:
@@ -417,7 +472,6 @@ def run_sync(
         processed = 0
         skipped = 0
         total_written = 0
-        errors = 0
         details = {}
 
         for asset in assets:
@@ -435,6 +489,7 @@ def run_sync(
                 asset.get("updated_at"),
                 reep_stamp=(reep_index.stamp if reep_index is not None else None),
                 replay_external=replay_external,
+                scheduled=scheduled,
             ):
                 skipped += 1
                 continue
@@ -446,13 +501,17 @@ def run_sync(
             # earlier assets started in the prior run).
             prev_row = (
                 conn.execute(
-                    "SELECT status FROM ops.panna_sync_state WHERE release_tag=%s AND asset_name=%s",
+                    "SELECT status, checkpoint FROM ops.panna_sync_state WHERE release_tag=%s AND asset_name=%s",
                     (tag, name),
                 ).fetchone()
                 if (eff_recent_days is not None and not dry_run)
                 else None
             )
             asset_recent_days = eff_recent_days if (eff_recent_days is not None and prev_row and prev_row[0] == "ok") else None
+            recover_identities = bool(
+                asset_recent_days and reep_index is not None
+                and (prev_row[1] == _IDENTITY_PENDING or (scheduled and prev_row[1] == "complete"))
+            )
             asset_cutoff = sync_started_at
 
             _log("asset_start", release=tag, asset=name, handler=handler, dry_run=dry_run)
@@ -481,9 +540,12 @@ def run_sync(
                 if reep_projected and opta_keys_added and reep_files is not None and tag in ("fbref-latest", "understat-latest"):
                     try:
                         cands = collect_db_candidate_keys(conn)
-                        reep_index = build_reep_index(reep_files, candidate_keys=cands)
+                        reep_index = checked_index(cands)
                         opta_keys_added = False
                     except Exception as exc:
+                        _record_reep_load_state("degraded", error=f"{type(exc).__name__}: {str(exc)[:200]}")
+                        reep_projected = False
+                        reep_index = None
                         _log("reep_refresh_warn", detail=str(exc)[:300])
 
                 if handler == "opta_fixtures":
@@ -508,6 +570,7 @@ def run_sync(
                         bio_map,
                         country_cache,
                         reep_index=reep_index,
+                        recover_identities=recover_identities,
                         recent_days=asset_recent_days,
                         sync_started_at=asset_cutoff,
                     )
@@ -536,6 +599,7 @@ def run_sync(
                         bio_map,
                         country_cache,
                         reep_index=reep_index,
+                        recover_identities=recover_identities,
                         recent_days=asset_recent_days,
                         sync_started_at=asset_cutoff,
                     )
@@ -557,6 +621,8 @@ def run_sync(
 
                 if not dry_run:
                     ckpt = f"complete:reep={reep_index.stamp}" if reep_index is not None else "complete"
+                    if use_reep and reep_index is None and _uses_identity(tag, handler):
+                        ckpt = _IDENTITY_PENDING
                     _set_state(conn, verified_asset, "ok", rows_processed=r_proc, rows_written=r_writ, checkpoint=ckpt)
                 processed += 1
                 total_written += r_writ
@@ -581,12 +647,13 @@ def run_sync(
             try:
                 if reep_projected and opta_keys_added and reep_files is not None:
                     cands = collect_db_candidate_keys(conn)
-                    reep_index = build_reep_index(reep_files, candidate_keys=cands)
+                    reep_index = checked_index(cands)
                     opta_keys_added = False
                 details["reep_reverse_tm_staged"] = stage_reverse_transfermarkt_reads(conn, reep_index)
                 details["reep_reverse_tm_promoted"] = promote_staged_reverse_transfermarkt(conn, reep_index)
                 details["reep_stub_merge_reviews"] = generate_stub_merge_reviews(conn, reep_index)
             except Exception as exc:
+                _record_reep_load_state("degraded", error=f"{type(exc).__name__}: {str(exc)[:200]}")
                 _log("reep_reverse_tm_warn", detail=str(exc)[:300])
 
         sync_status = "ok" if errors == 0 else "partial"

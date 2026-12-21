@@ -837,17 +837,21 @@ def load_lineups(
     country_cache: set[str],
     *,
     reep_index=None,
+    recover_identities: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
 ) -> tuple[int, int]:
     match_map = _opta_effective_match_map(conn)
+    # PN-119. A deferred identity can predate the write window. Pass 2 stays incremental.
+    identity_matches = match_map if recover_identities else None
     skip_mids = _settled_skip_mids_by_provenance(conn, recent_days, "lineups", sync_started_at=sync_started_at)
     if skip_mids:
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
     team_map = _opta_team_map(conn)
     pf = pq.ParquetFile(path)
     # PN-36: Global Pass 1 reconciles all players across all competitions before writing any lineup row.
-    pmap = _reconcile_players_two_pass(conn, pf, match_map, team_map, bio_map, country_cache, reep_index=reep_index)
+    pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
+                                       team_map, bio_map, country_cache, reep_index=reep_index)
     # Zero-downtime deploy guard (Fable P2 #7): only write opta_player_key if Migration 197 has been applied!
     has_opta_player_key = bool(
         conn.execute(
@@ -2812,10 +2816,13 @@ def load_player_stats(
     country_cache: set[str],
     *,
     reep_index=None,
+    recover_identities: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
 ) -> tuple[int, int]:
     match_map = _opta_effective_match_map(conn)
+    # Same identity scope as load_lineups. Keep settled facts out of the write pass.
+    identity_matches = match_map if recover_identities else None
     skip_mids = _settled_skip_mids_by_provenance(conn, recent_days, "player_stats", sync_started_at=sync_started_at)
     if skip_mids:
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
@@ -2851,7 +2858,8 @@ def load_player_stats(
     ]
 
     # PN-36: Global Pass 1 reconciles all players across all competitions before writing any stat row.
-    pmap = _reconcile_players_two_pass(conn, pf, match_map, team_map, bio_map, country_cache, reep_index=reep_index)
+    pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
+                                       team_map, bio_map, country_cache, reep_index=reep_index)
     # Include both PitchAPI-annotated GKs (core.players.position_id) and Opta-only GKs who started at slot 11.
     gk_player_ids = {
         int(r[0])
