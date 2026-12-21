@@ -12,6 +12,9 @@ promote a player. A partial Opta lineup must leave independent evidence
 available for retry. A complete, corrected file may resolve the claim.
 Independent head-to-head results can corroborate an Opta-owned schedule
 only with two distinct rivals and a PitchAPI name. Held fixtures cannot vote.
+Two direct results cannot use an arbitrary display name, an Opta-only alias,
+a missing or retired match key, or one of two conflicting scores or sides.
+Identical duplicates are harmless, and rejected claims remain retryable.
 The full-file native player comparison must leave PostgreSQL idle outside
 a transaction. A write retry must roll back all earlier claims and see a
 new veto without re-running inference. A caller-owned transaction stays open.
@@ -359,15 +362,37 @@ class NightlyRecovery(unittest.TestCase):
                ('team','opta','north',%s),('team','pitchapi','t_AAAAAA',%s),('team','pitchapi','t_BBBBBB',%s),
                ('team','opta','west',%s),('team','pitchapi','t_CCCCCC',%s)""",
             (home, home, away, west, west))
+        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+               SELECT 'match','pitchapi','m_ZZZZ'||to_char(match_date,'DD'),id FROM core.matches""")
         fixture = dict(competition="EPL", match_date=date(2025, 11, 25), home_team_id="north",
                        away_team_id="south", home_team="North Town", away_team="South Town", home_score=2, away_score=1)
         second = dict(fixture, match_date=date(2025, 11, 26), home_team_id="west", home_team="West Town")
         for case in ("ignored", "reep", "retired", "competing", "nameless", "same_opponent", "bad_score", "clean",
+                     "display_only", "opta_only", "missing_key", "retired_key", "held_opta_fixture",
+                     "direct_score_conflict", "direct_side_conflict", "direct_duplicate", "direct_spelling",
                      "held_fixture", "history", "history_one_rival", "history_unverified_name",
                      "history_competitor", "history_score_conflict", "history_side_conflict",
                      "history_calendar_spelling", "history_calendar_ambiguous"):
             with self.subTest(case=case), self.db.transaction(force_rollback=True):
                 fixtures = [fixture, second]
+                if not case.startswith("history") and case != "display_only":
+                    sql("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                           VALUES ('team',%s,'South Town','south town','official',%s)""",
+                        (away, "opta" if case == "opta_only" else "pitchapi"))
+                if case in ("direct_spelling","opta_only"):
+                    sql("UPDATE core.teams SET name='Different Display' WHERE id=%s", (away,))
+                if case == "missing_key":
+                    sql("DELETE FROM core.provider_ids WHERE provider_key='m_ZZZZ25'")
+                if case == "retired_key":
+                    sql("UPDATE core.provider_ids SET is_current=false WHERE provider_key='m_ZZZZ25'")
+                if case in ("direct_score_conflict","direct_side_conflict","direct_duplicate"):
+                    h,a = (away,home) if case == "direct_side_conflict" else (home,away)
+                    extra = sql("""INSERT INTO core.matches(competition_season_id,season_id,match_date,
+                                home_team_id,away_team_id,status,source,home_score,away_score)
+                                VALUES (%s,2025,'2025-11-25',%s,%s,'finished','pitchapi',2,%s) RETURNING id""",
+                                (eid,h,a,0 if case == "direct_score_conflict" else 1)).fetchone()[0]
+                    sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                           VALUES ('match','pitchapi','m_DUPL25',%s)""", (extra,))
                 if case == "same_opponent":
                     fixtures[1] = dict(fixture, match_date=date(2025, 11, 27))
                 if case == "bad_score":
@@ -387,10 +412,13 @@ class NightlyRecovery(unittest.TestCase):
                     # if the provider omitted its name in this release.
                     fixtures.append(dict(fixture, away_team_id="another", away_team=None))
                 if case == "held_fixture":
+                    sql("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                           VALUES ('match','pitchapi','m_ZZZZ25','Held','AMBIGUOUS','ignored')""")
+                if case == "held_opta_fixture":
                     sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
-                           SELECT 'match','pitchapi','m_ZZZZZZ',id FROM core.matches WHERE match_date='2025-11-25';
+                           SELECT 'match','opta','ignored_match',id FROM core.matches WHERE match_date='2025-11-25';
                            INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
-                           VALUES ('match','pitchapi','m_ZZZZZZ','Held','AMBIGUOUS','ignored')""")
+                           VALUES ('match','opta','ignored_match','Held','AMBIGUOUS','ignored')""")
                 if case.startswith("history"):
                     if case == "history_score_conflict":
                         sql("UPDATE core.matches SET away_score=0 WHERE match_date='2025-11-25'")
@@ -424,7 +452,7 @@ class NightlyRecovery(unittest.TestCase):
                 sql("SET LOCAL ROLE vega_collect")
                 sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
                 mapped, _ = reconcile_teams(self.db, fixtures, set())
-                accepted = case in ("clean","history","history_calendar_spelling")
+                accepted = case in ("clean","history","history_calendar_spelling","direct_spelling","direct_duplicate")
                 self.assertEqual(mapped.get("south"), away if accepted else None)
                 self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],
                                  int(accepted))
