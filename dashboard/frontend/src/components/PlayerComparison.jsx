@@ -981,7 +981,7 @@ export default function PlayerComparison({ onClose, ids }) {
             >
               <Icon name="back" />
             </button>
-            <h1>{title}</h1>
+            <h1 className="sr-only">{title}</h1>
             <small>{season}</small>
             {options}
           </div>

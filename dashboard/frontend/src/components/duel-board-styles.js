@@ -7,7 +7,6 @@ export const duelStyles = `
 .pc-note,
 .pc-legend {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pc-top {min-height:54px;padding:4px 0 12px}
-.pc-top h1 {font-size:clamp(18px, 1.65vw, 24px);letter-spacing:-0.04em;margin:0;font-weight:600;line-height:1.2}
 .pc-top small,
 .pc-note,
 .pc-legend,
@@ -219,7 +218,6 @@ export const duelStyles = `
   .pc-banner small,
   .pc-tally {font-size:11px}
   .pc-top {gap:5px;min-height:48px}
-  .pc-top h1 {font-size:17px}
   .pc-top button:first-child {padding:0 4px;min-width:32px}
   .pc-top small {display:none}
   .pc-board {font-size:12px}
@@ -248,17 +246,10 @@ export const duelStyles = `
 }
 
 .pc-duel .pc-top {flex-wrap:nowrap}
-.pc-duel .pc-top h1 {font-size:clamp(16px, 1.65vw, 24px)}
 @media (max-width: 700px) {
-  .pc-duel .pc-top h1 {
-    font-size: 18px;
-  }
   .pc-banner .pc-watermark {opacity:0.08}
 }
 @media (max-width: 365px) {
-  .pc-duel .pc-top h1 {
-    font-size: 16px;
-  }
   .pc-action span {display:none}
   .pc-action {padding:0 10px}
   .pc-banner {grid-template-columns:65px minmax(0, 1fr) auto;gap:8px;padding:0 9px}

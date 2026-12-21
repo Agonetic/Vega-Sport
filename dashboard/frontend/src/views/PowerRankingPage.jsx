@@ -1,24 +1,36 @@
 "use client";
 import "../players-pills.css";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Layout from "../components/Layout.jsx";
-import { Card, Media, Pager, Segments } from "../components/UI.jsx";
+import { Empty, Media, Skeleton, Segments } from "../components/UI.jsx";
+import {
+  Banner,
+  Facts,
+  Nearby,
+  BoardStyle,
+  Panel,
+  PageButtons,
+  PlayerDetail,
+  usePageSize,
+  fmt,
+  Delta,
+  useBoard,
+  useBoardLabels,
+} from "../components/RatingBoard.jsx";
+import { clubLabel } from "../components/HomeCommon.jsx";
+import Icon from "../components/Icon.jsx";
+import SelectPill from "../components/SelectPill.jsx";
 import SeasonSelect from "../components/SeasonSelect.jsx";
 import SettingsPicker from "../components/SettingsPicker.jsx";
 import RankingSkeleton from "../components/RankingSkeleton.jsx";
-import {
-  NationsRankingView,
-  RankingScore,
-  RankingSkeletonRows,
-  RankingTopThree,
-  deltaClass,
-  signedNumber,
-} from "../components/PowerRankingUI.jsx";
+import { PowerPlayerAnalysis } from "../components/PowerPlayerAnalysis.jsx";
+import { usePlayerPower } from "../services/ballon-dor.js";
+import { NationsRankingView } from "../components/PowerRankingUI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
-import { number } from "../services/format.js";
+import { number, normalizeText } from "../services/format.js";
 import {
   PLAYERS_PER_PAGE,
   PROVISIONAL_SHORT,
@@ -77,311 +89,587 @@ function useUrlState(key, fallback, allowed, fallbackFromParams) {
     const effectiveFallback = fallbackFromParams
       ? fallbackFromParams(url.searchParams)
       : fallback;
-    if (next === fallback && effectiveFallback === fallback) url.searchParams.delete(key);
+    if (next === fallback && effectiveFallback === fallback)
+      url.searchParams.delete(key);
     else url.searchParams.set(key, next);
     window.history.replaceState(null, "", url.pathname + url.search);
   };
   return [value, set];
 }
 
-function PlayersTab({ season, role }) {
-  const f = useFootballData();
-  const { t, locale } = useI18n();
-  const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [role]);
-  const resource = useWholeRanking(season, { page, role });
-  const body = resource.value;
-  const pages = body ? Math.max(1, Math.ceil(body.total / PLAYERS_PER_PAGE)) : 1;
-  // The first page opens on its first three, on cards; the table goes on from the fourth.
-  const top =
-    page === 1 && !resource.loading && !resource.error && body?.rows?.length > 3
-      ? body.rows.slice(0, 3)
-      : null;
-  const tableRows = top ? body.rows.slice(3) : body?.rows;
-  const head = (
-    <thead>
-      <tr>
-        <th scope="col" className="is-num">
-          <Term label="Rang">{t("ranking.rank")}</Term>
-        </th>
-        <th scope="col">
-          <Term label="Joueur">{t("home.colPlayer")}</Term>
-        </th>
-        <th scope="col">
-          <Term label="Poste">{t("home.colPosition")}</Term>
-        </th>
-        <th scope="col">
-          <Term label="Club">{t("ranking.club")}</Term>
-        </th>
-        <th scope="col" className="power-score-head is-num">
-          <Term hint={t("ranking.playerScoreHint")}>{t("ranking.colScore")}</Term>
-        </th>
-      </tr>
-    </thead>
-  );
-  const rank = (r) => number(role ? r.roleRank : r.rank, 0, locale);
-  const countLabel = body
-    ? t("ranking.playersCount", {
-        count: number(body.total, 0, locale),
-        roleSuffix: role ? t("ranking.atThisPosition") : "",
-      })
+function resultGap(team) {
+  return Number.isFinite(team.results) && Number.isFinite(team.expectedResults)
+    ? team.results - team.expectedResults
     : null;
-  return (
-    <>
-      {top && (
-        <RankingTopThree rows={top} label={t("ranking.topThreePlayersAria")}>
-          {(r) => (
-            <>
-              <Link
-                className="power-top3-who"
-                href={f.href("/joueurs/", { id: r.playerId })}
-                prefetch={false}
-              >
-                <Media
-                  name={r.name}
-                  url={r.imageUrl}
-                  kind="player"
-                  size={48}
-                  className="player-avatar"
-                />
-                <span>
-                  <strong>{r.name}</strong>
-                  <small>
-                    {r.teamImageUrl && (
-                      <Media name={r.team} url={r.teamImageUrl} kind="club" size={16} />
-                    )}
-                    <span className="power-top3-sub">
-                      {r.team || "—"} · {positionLabelFor(r, t)}
-                    </span>
-                  </small>
-                  {r.provisionalReason && (
-                    <em className="power-top3-provisional" title={t("ranking.provisionalRank")}>
-                      {provisionalLabelFor(r.provisionalReason, t)}
-                    </em>
-                  )}
-                </span>
-              </Link>
-              <RankingScore value={r.score} digits={1} highThreshold={90} />
-            </>
-          )}
-        </RankingTopThree>
-      )}
-      <Card
-        title={t("ranking.playersTitle")}
-        action={countLabel ? <span className="power-card-count">{countLabel}</span> : null}
-      >
-        <div className="table-scroll">
-          <table className="data-table power-ranking-table">
-            {head}
-            <tbody>
-              {resource.loading ? (
-                <RankingSkeletonRows columns={5} />
-              ) : resource.error ? (
-                <tr>
-                  <td colSpan={5}>
-                    {resource.error}{" "}
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={resource.retry}
-                    >
-                      {t("errors.retry")}
-                    </button>
-                  </td>
-                </tr>
-              ) : !body?.rows?.length ? (
-                <tr>
-                  <td colSpan={5}>{t("ranking.noSelectionRanking")}</td>
-                </tr>
-              ) : (
-                tableRows.map((r) => (
-                  <tr key={r.playerId}>
-                    <td className="power-rank is-num">{rank(r)}</td>
-                    <td>
-                      <Link
-                        className="power-ranking-name"
-                        href={f.href("/joueurs/", { id: r.playerId })}
-                        prefetch={false}
-                      >
-                        <Media
-                          name={r.name}
-                          url={r.imageUrl}
-                          kind="player"
-                          size={28}
-                          className="player-avatar"
-                        />
-                        <span>
-                          <strong>{r.name}</strong>
-                          {r.provisionalReason && (
-                            <small title={t("ranking.provisionalRank")}>
-                              {provisionalLabelFor(r.provisionalReason, t)}
-                            </small>
-                          )}
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="power-muted">{positionLabelFor(r, t)}</td>
-                    <td className="power-club">
-                      {r.teamId ? (
-                        <Link href={f.href("/clubs/", { id: r.teamId })} prefetch={false}>
-                          <Media name={r.team} url={r.teamImageUrl} kind="club" size={20} />
-                          {r.team}
-                        </Link>
-                      ) : (
-                        <>
-                          <Media name={r.team || ""} url={r.teamImageUrl} kind="club" size={20} />
-                          {r.team || "—"}
-                        </>
-                      )}
-                    </td>
-                    <td className="is-num">
-                      <RankingScore value={r.score} digits={1} highThreshold={90} />
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={page} total={pages} onChange={setPage} label={t("ranking.pagesAria")} />
-      </Card>
-    </>
-  );
 }
 
-function ClubsTab({ season }) {
-  const f = useFootballData();
-  const { t, locale } = useI18n();
-  const resource = useClubRanking(season);
-  // Effect 12: the table opens at the visitor's country's first club (scrolled to it, nothing added); never
-  // after the visitor scrolled, nor with an anchor in the address.
-  const scrolled = useRef(false);
-  useEffect(() => {
-    if (scrolled.current || !f.preferencesReady || !resource.value?.length) return;
-    scrolled.current = true;
-    const target = powerRankingTarget(resource.value, f.preferences?.homeCountry);
-    if (!target || window.location.hash || window.scrollY > 0) return;
-    document
-      .querySelector(`.power-ranking-page [data-team-id="${target}"]`)
-      ?.scrollIntoView({ block: "center" });
-  }, [f.preferencesReady, f.preferences?.homeCountry, resource.value]);
-  const top = resource.value?.length > 3 ? resource.value.slice(0, 3) : null;
-  const countLabel = resource.value?.length
-    ? t("ranking.clubsCount", { count: number(resource.value.length, 0, locale) })
-    : null;
-  return (
-    <>
-      {top && (
-        <RankingTopThree
-          rows={top}
-          label={t("ranking.topThreeClubsAria")}
-          keyFor={(r) => r.teamId}
-          teamIdFor={(r) => r.teamId}
-        >
-          {(r) => (
-            <>
-              <Link
-                className="power-top3-who"
-                href={f.href("/clubs/", { id: r.teamId })}
-                prefetch={false}
-              >
-                <Media name={r.name} url={r.imageUrl} kind="club" size={48} />
-                <span>
-                  <strong>{r.name}</strong>
-                  <small>
-                    <span className="power-top3-sub">
-                      <span className="power-mono">{r.country || "—"}</span> · Elo{" "}
-                      {number(r.elo, 0, locale)}
-                    </span>
-                  </small>
-                </span>
-              </Link>
-              <RankingScore
-                value={r.score}
-                digits={0}
-                highThreshold={90}
-                title={t("ranking.clubScoreTitle")}
-              />
-            </>
-          )}
-        </RankingTopThree>
+function PowerTable({ season, role, players = false, roleFilter }) {
+  const f = useFootballData(),
+    { t, td } = useI18n(),
+    l = useBoardLabels();
+  const [query, search] = useState(""),
+    [country, filter] = useState("all"),
+    [anchor, seek] = useState(0);
+  const clubs = useClubRanking(players ? "" : season);
+  // Keep the leader available for the score gap on every page. The visible
+  // ranks can straddle two API pages, even after resizing the viewport.
+  const leader = useWholeRanking(players ? season : "", { role });
+  const amount = leader.value?.total || 0;
+  const { head, size: capacity } = usePageSize(
+    players ? !!amount : !!clubs.value?.length,
+  );
+  const size = players ? Math.min(capacity, PLAYERS_PER_PAGE) : capacity;
+  const index = Math.min(anchor, Math.max(0, amount - 1));
+  const start = Math.floor(index / size) * size;
+  const offset = Math.floor(start / PLAYERS_PER_PAGE) * PLAYERS_PER_PAGE;
+  const apiPage = offset / PLAYERS_PER_PAGE + 1;
+  const later = useWholeRanking(players && offset ? season : "", {
+    role,
+    page: apiPage,
+  });
+  const first = offset ? later : leader;
+  const more = amount > offset + PLAYERS_PER_PAGE;
+  const second = useWholeRanking(players && more ? season : "", {
+    role,
+    page: apiPage + 1,
+  });
+  const source = players
+    ? first.value
+      ? [...first.value.rows, ...(second.value?.rows || [])]
+      : []
+    : clubs.value || [];
+  const topScore = leader.value?.rows[0]?.score;
+  const countries = [
+    ...new Set(source.map((r) => r.country).filter(Boolean)),
+  ].sort();
+  const needle = normalizeText(query.trim());
+  const rows = source.filter(
+    (r) =>
+      (country === "all" || country === r.country) &&
+      normalizeText([r.name, r.team, r.country].join(" ")).includes(needle),
+  );
+  const preferred =
+    !players &&
+    f.preferencesReady &&
+    powerRankingTarget(rows, f.preferences?.homeCountry);
+  const board = useBoard(rows, [query, country].join("|"), {
+    size,
+    players,
+    preferred: rows.find((r) => r.teamId === preferred),
+    remote: players && !needle ? { index, offset, total: amount, seek } : null,
+  });
+  const r = board.selected;
+  const Detail = players ? PlayerDetail : "div";
+  // A shared Elo scale lets the two columns be compared directly. Keep it
+  // stable when searching or paging within a batch.
+  const extent = players
+    ? Math.max(
+        1,
+        ...source.flatMap((row) =>
+          [row.own, row.club].filter(Number.isFinite).map(Math.abs),
+        ),
+      )
+    : 1;
+  const contribution = (value) => (
+    <span className="rb-elo-value">
+      {Number.isFinite(value) && (
+        <span className="rb-elo-track" aria-hidden="true">
+          <i
+            data-negative={value < 0}
+            style={{ width: (Math.abs(value) / extent) * 100 + "%" }}
+          />
+        </span>
       )}
-      <Card
-        title={t("ranking.clubsTitle")}
-        action={countLabel ? <span className="power-card-count">{countLabel}</span> : null}
-      >
-        <div className="table-scroll">
-          <table className="data-table power-ranking-table">
-            <thead>
+      <Delta value={value} />
+    </span>
+  );
+  const power = usePlayerPower(season, players ? r?.playerId : null);
+  const ownLabel = l.individual + " · Elo";
+  const contextLabel = t("ranking.context") + " · Elo";
+  const entity = players ? t("home.colPlayer") : t("ranking.club");
+  const score = players ? t("ranking.colScore") : t("ranking.colClubForce");
+  const route = (item) =>
+    players
+      ? f.href("/joueurs/", { id: item.playerId })
+      : f.href("/clubs/", { id: item.teamId });
+  const resource = players ? first : clubs;
+  const name = (item, showRole = false) => (
+    <>
+      {players ? (
+        <span className="rb-portrait">
+          <Media name={item.name} url={item.imageUrl} kind="player" />
+          {item.teamImageUrl && (
+            <Media name={item.team} url={item.teamImageUrl} kind="club" />
+          )}
+        </span>
+      ) : (
+        <Media name={item.name} url={item.imageUrl} kind="club" />
+      )}
+      <span className="rb-identity">
+        <span className="rb-name" title={item.name}>
+          {players ? item.name : clubLabel(item.name)}
+        </span>
+        {showRole && <small>{positionLabelFor(item, t)}</small>}
+      </span>
+    </>
+  );
+  const record = (team) =>
+    [team.wins, team.draws, team.losses].map((n) => n ?? "–").join("–");
+  const range = fmt(offset + 1, 0) + "–" + fmt(offset + source.length, 0);
+  const label = players
+    ? t("players.filterAria") + (source.length ? " · " + range : "")
+    : t("clubs.searchAria");
+  const subtitle =
+    r &&
+    (players ? (
+      <>
+        <Media name={r.team} url={r.teamImageUrl} kind="club" />
+        {[clubLabel(r.team), positionLabelFor(r, t)]
+          .filter(Boolean)
+          .join(" · ")}
+      </>
+    ) : (
+      [r.country, fmt(r.matches, 0) + " " + t("ranking.matches").toLowerCase()]
+        .filter(Boolean)
+        .join(" · ")
+    ));
+  const banner = (compact = false) => (
+    <Banner
+      entry={r}
+      player={players}
+      href={route(r)}
+      title={players ? r.name : clubLabel(r.name)}
+      subtitle={subtitle}
+      actions={
+        compact || players ? (
+          <span className="rb-rating">
+            <small>{score}</small>
+            <strong>{fmt(r.score)}</strong>
+          </span>
+        ) : (
+          <strong>#{r.rank}</strong>
+        )
+      }
+    />
+  );
+  return (
+    <div
+      className="rb"
+      data-kind={players ? "players" : "clubs"}
+      data-expanded={!!r}
+    >
+      <div className="rb-columns">
+        <Panel
+          title={players ? t("ranking.playersTitle") : t("ranking.clubsTitle")}
+          tools={
+            <>
+              <div className="rb-tools">
+                <label className="home-settings-search rb-filter">
+                  <Icon name="search" />
+                  <input
+                    type="search"
+                    aria-label={label}
+                    placeholder={
+                      players ? t("directory.search") : t("ranking.club")
+                    }
+                    title={label}
+                    value={query}
+                    onChange={(e) => {
+                      board.reset();
+                      search(e.target.value);
+                    }}
+                  />
+                </label>
+                {players ? (
+                  roleFilter
+                ) : (
+                  <SelectPill
+                    label={t("clubs.countryAria")}
+                    value={country}
+                    options={[
+                      { value: "all", label: t("clubs.allCountries") },
+                      ...countries.map((value) => ({ value, label: value })),
+                    ]}
+                    onChange={filter}
+                  />
+                )}
+              </div>
+              {players &&
+                needle &&
+                source.length > 0 &&
+                amount > source.length && (
+                  <span className="rb-count">{range}</span>
+                )}
+            </>
+          }
+        >
+          {!players && r && <div className="rb-phone">{banner(true)}</div>}
+          <table
+            className="rb-table power-ranking-table"
+            data-full={board.visible.length === board.size}
+          >
+            <thead ref={head}>
               <tr>
-                <th scope="col" className="is-num">
-                  <Term label="Rang">{t("ranking.rank")}</Term>
+                <th>{entity}</th>
+                {players ? (
+                  <>
+                    <th className="rb-left rb-wide">{t("ranking.club")}</th>
+                    {!role && (
+                      <th className="rb-wide rb-role">
+                        {t("home.colPosition")}
+                      </th>
+                    )}
+                    {!role && <th className="rb-position">{l.role}</th>}
+                    <th className={role ? "rb-minutes" : "rb-wide rb-minutes"}>
+                      Min.
+                    </th>
+                    <th className="rb-wide rb-own">{ownLabel}</th>
+                    <th className="rb-wide rb-context">
+                      <Term hint={t("ranking.partsHint")}>{contextLabel}</Term>
+                    </th>
+                    {!r && (
+                      <th className="rb-wide rb-total">
+                        {t("players.basisTotal")} · Elo
+                      </th>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <th className="rb-country rb-wide">
+                      {t("ranking.country")}
+                    </th>
+                    <th className="rb-wide">
+                      {td("club.standings.colPlayed")}
+                    </th>
+                    <th className="rb-extra">{td("club.style.colWdl")}</th>
+                    <th className="rb-wide">
+                      <Term hint={t("nations.colResultsMinusExpectedHint")}>
+                        {t("nations.resultsMinusExpectedShort")}
+                      </Term>
+                    </th>
+                    <th className="rb-club-elo">Elo</th>
+                    <th className="rb-wide">Δ Elo</th>
+                  </>
+                )}
+                <th className="rb-score-head">
+                  <Term
+                    hint={t(
+                      players
+                        ? "ranking.playerScoreHint"
+                        : "ranking.clubScoreHint",
+                    )}
+                  >
+                    {score}
+                  </Term>
                 </th>
-                <th scope="col">
-                  <Term label="Club">{t("ranking.club")}</Term>
-                </th>
-                <th scope="col">
-                  <Term label="Pays">{t("ranking.country")}</Term>
-                </th>
-                <th scope="col" className="is-num">
-                  <Term hint={t("ranking.clubScoreHint")}>{t("ranking.colClubForce")}</Term>
-                </th>
-                <th scope="col" className="is-num">
-                  <Term label="Elo">Elo</Term>
-                </th>
-                <th scope="col" className="is-num">
-                  <Term label="Variation">{t("ranking.variation")}</Term>
-                </th>
-                <th scope="col" className="is-num">
-                  <Term label="Matchs">{t("ranking.matches")}</Term>
-                </th>
+                {players && !r && (
+                  <th className="rb-wide rb-gap">
+                    {t("ballonDor.gapToFirst")}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
-              {resource.loading ? (
-                <RankingSkeletonRows columns={7} />
-              ) : !resource.value?.length ? (
-                <tr>
-                  <td colSpan={7}>{resource.error || t("ranking.noSeasonRanking")}</td>
-                </tr>
-              ) : (
-                (top ? resource.value.slice(3) : resource.value).map((r) => (
-                  <tr key={r.teamId} data-team-id={r.teamId}>
-                    <td className="power-rank is-num">{number(r.rank, 0, locale)}</td>
-                    <td>
-                      <Link
-                        className="power-ranking-name"
-                        href={f.href("/clubs/", { id: r.teamId })}
-                        prefetch={false}
+              {board.visible.map((item) => (
+                <tr
+                  key={item.playerId || item.teamId}
+                  data-team-id={item.teamId}
+                  {...board.rowProps(item)}
+                >
+                  <td className="power-rank">
+                    <button {...board.pickProps(item)}>
+                      <span className="rb-number">
+                        {role ? item.roleRank : item.rank}
+                      </span>
+                      {name(item, players && !role)}
+                      {item.provisionalReason && (
+                        <span
+                          title={provisionalLabelFor(item.provisionalReason, t)}
+                        >
+                          *
+                        </span>
+                      )}
+                    </button>
+                  </td>
+                  {players ? (
+                    <>
+                      <td className="rb-wide rb-left">
+                        {item.teamId ? (
+                          <Link
+                            prefetch={false}
+                            className="rb-inline"
+                            href={f.href("/clubs/", { id: item.teamId })}
+                          >
+                            <Media
+                              name={item.team}
+                              url={item.teamImageUrl}
+                              kind="club"
+                            />
+                            <span className="rb-name">
+                              {clubLabel(item.team)}
+                            </span>
+                          </Link>
+                        ) : (
+                          item.team || "–"
+                        )}
+                      </td>
+                      {!role && (
+                        <td className="rb-wide rb-role">
+                          {positionLabelFor(item, t)}
+                        </td>
+                      )}
+                      {!role && (
+                        <td className="rb-position">
+                          {item.roleRank == null ? "–" : "#" + item.roleRank}
+                        </td>
+                      )}
+                      <td
+                        className={role ? "rb-minutes" : "rb-wide rb-minutes"}
                       >
-                        <Media name={r.name} url={r.imageUrl} kind="club" size={24} />
-                        <strong>{r.name}</strong>
-                      </Link>
+                        {fmt(item.minutes, 0)}
+                      </td>
+                      <td className="rb-wide rb-own">
+                        {contribution(item.own)}
+                      </td>
+                      <td className="rb-wide rb-context">
+                        {contribution(item.club)}
+                      </td>
+                      {!r && (
+                        <td className="rb-wide rb-total">
+                          <Delta value={item.level} />
+                        </td>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <td className="rb-country rb-wide">{item.country}</td>
+                      <td className="rb-wide">{item.matches}</td>
+                      <td className="rb-extra">{record(item)}</td>
+                      <td className="rb-wide">
+                        <Delta value={resultGap(item)} digits={2} />
+                      </td>
+                      <td className="rb-club-elo">{fmt(item.elo, 0)}</td>
+                      <td className="rb-wide">
+                        <Delta value={item.eloChange} />
+                      </td>
+                    </>
+                  )}
+                  <td className="rb-score">
+                    <span className="rb-score-value">
+                      {!players && Number.isFinite(item.score) && (
+                        <span className="rb-score-track" aria-hidden="true">
+                          <i style={{ width: item.score + "%" }} />
+                        </span>
+                      )}
+                      {fmt(item.score)}
+                    </span>
+                  </td>
+                  {players && !r && (
+                    <td className="rb-wide rb-gap">
+                      {Number.isFinite(item.score) && Number.isFinite(topScore)
+                        ? fmt(item.score - topScore)
+                        : "–"}
                     </td>
-                    <td>
-                      <span className="power-mono">{r.country || "—"}</span>
-                    </td>
-                    <td className="is-num">
-                      <RankingScore
-                        value={r.score}
-                        digits={0}
-                        highThreshold={90}
-                        title={t("ranking.clubScoreTitle")}
-                      />
-                    </td>
-                    <td className="is-num">{number(r.elo, 0, locale)}</td>
-                    <td className={`is-num ${deltaClass(r.eloChange)}`}>
-                      {signedNumber(r.eloChange, 0, locale)}
-                    </td>
-                    <td className="is-num power-muted">{number(r.matches, 0, locale)}</td>
-                  </tr>
-                ))
-              )}
+                  )}
+                </tr>
+              ))}
             </tbody>
           </table>
-        </div>
-      </Card>
-    </>
+          {(resource.loading || (second.loading && more)) &&
+          !board.visible.length ? (
+            <Skeleton kind="table" lines={size} />
+          ) : null}
+          {resource.error || (more && second.error) ? (
+            <button onClick={resource.error ? resource.retry : second.retry}>
+              {t("errors.retry")}
+            </button>
+          ) : !resource.loading && !rows.length && !(more && second.loading) ? (
+            <Empty>
+              {needle || country !== "all"
+                ? t(players ? "players.emptyFiltered" : "clubs.emptyFiltered")
+                : t("ranking.noSelectionRanking")}
+            </Empty>
+          ) : null}
+          <PageButtons {...board} />
+        </Panel>
+        {r && (
+          <Detail
+            {...(players
+              ? { label: r.name, close: board.close }
+              : { className: "rb-detail" })}
+          >
+            <Panel
+              accent
+              title={
+                players && role && r.rank
+                  ? l.profile +
+                    " · " +
+                    t("ranking.rank") +
+                    " #" +
+                    fmt(r.rank, 0)
+                  : l.profile
+              }
+              detail={players ? undefined : board.detail}
+              tools={
+                <div className="rb-inline">
+                  {players && r.roleRank != null && (
+                    <span>
+                      {l.role} <strong>#{fmt(r.roleRank, 0)}</strong>
+                      {power?.roleCount ? " / " + fmt(power.roleCount, 0) : ""}
+                    </span>
+                  )}
+                  {players ? (
+                    <button
+                      className="rb-close"
+                      type="button"
+                      aria-label={t("ui.close")}
+                      onClick={board.close}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  ) : (
+                    board.back
+                  )}
+                </div>
+              }
+            >
+              {banner()}
+              {r.provisionalReason && (
+                <small className="rb-provisional">
+                  * {provisionalLabelFor(r.provisionalReason, t)}
+                </small>
+              )}
+              {players ? (
+                <>
+                  <div className="rb-phone">
+                    <Facts
+                      items={[
+                        [ownLabel, <Delta value={r.own} />],
+                        [
+                          contextLabel,
+                          <span className="rb-inline">
+                            <Delta value={r.club} />
+                            {r.teamId && (
+                              <Link
+                                className="rb-context-club"
+                                href={f.href("/clubs/", { id: r.teamId })}
+                                prefetch={false}
+                                aria-label={r.team || t("ranking.club")}
+                              >
+                                <Media
+                                  name={r.team}
+                                  url={r.teamImageUrl}
+                                  kind="club"
+                                />
+                              </Link>
+                            )}
+                          </span>,
+                        ],
+                        [td("club.squadTable.minutes"), fmt(r.minutes, 0)],
+                      ]}
+                    />
+                  </div>
+                  <PowerPlayerAnalysis
+                    entry={r}
+                    season={season}
+                    power={power}
+                  />
+                </>
+              ) : (
+                <>
+                  <Facts
+                    items={[
+                      [score, fmt(r.score)],
+                      ["Elo", fmt(r.elo, 0)],
+                      ["Δ Elo", <Delta value={r.eloChange} />],
+                    ]}
+                  />
+                  <div className="rb-balance">
+                    {[
+                      [
+                        r.wins,
+                        t("filters.result.win"),
+                        t("filters.result.loss"),
+                        r.losses,
+                        0,
+                      ],
+                      [r.results, l.result, l.expected, r.expectedResults, 1],
+                    ].map(([left, firstLabel, secondLabel, right, digits]) => (
+                      <div key={firstLabel}>
+                        <b>{fmt(left, digits)}</b>
+                        <meter
+                          min={0}
+                          max={r.matches || 1}
+                          value={left || 0}
+                          aria-label={firstLabel}
+                        />
+                        <span>
+                          {firstLabel} / {secondLabel.toLowerCase()}
+                        </span>
+                        <meter
+                          min={0}
+                          max={r.matches || 1}
+                          value={right || 0}
+                          aria-label={secondLabel}
+                        />
+                        <b>{fmt(right, digits)}</b>
+                      </div>
+                    ))}
+                  </div>
+                  <table className="rb-table rb-small">
+                    <thead>
+                      <tr>
+                        {[l.start, l.low, l.peak, l.current].map((label) => (
+                          <th key={label}>{label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        {[r.eloStart, r.eloLow, r.eloPeak, r.elo].map(
+                          (v, i) => (
+                            <td key={i}>{fmt(v)}</td>
+                          ),
+                        )}
+                      </tr>
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </Panel>
+            <Nearby
+              rows={players ? source.filter((v) => v.role === r.role) : source}
+              selected={r}
+              limit={Math.max(5, board.size - (players ? 9 : 8))}
+              title={l.near}
+              scoreLabel={score}
+              context={
+                players
+                  ? [td("player.scompare.samePosition"), range].join(" · ")
+                  : td("club.backAllClubs")
+              }
+              subject={entity}
+              render={(item) => (
+                <Link className="rb-inline" prefetch={false} href={route(item)}>
+                  {name(item)}
+                </Link>
+              )}
+            />
+            <nav className="rb-nav">
+              <Link
+                href={f.href(players ? "/joueurs/" : "/clubs/")}
+                prefetch={false}
+              >
+                {players ? t("directory.title") : td("club.backAllClubs")} →
+              </Link>
+              <Link href={f.href("/classement-joueurs/")} prefetch={false}>
+                {t("nav.playerRanking")} →
+              </Link>
+            </nav>
+          </Detail>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -398,7 +686,9 @@ function NationsTab({ season }) {
     : null;
   return (
     <NationsRankingView
+      key={season}
       rows={rankedRows}
+      paged
       ranked
       showTop3
       loading={nations.loading && !data}
@@ -411,7 +701,8 @@ function NationsTab({ season }) {
   );
 }
 
-const DEFAULT_TAB_FROM_PARAMS = (params) => (params.get("role") ? "players" : "clubs");
+const DEFAULT_TAB_FROM_PARAMS = (params) =>
+  params.get("role") ? "players" : "clubs";
 
 export default function PowerRankingPage() {
   const f = useFootballData(),
@@ -423,7 +714,11 @@ export default function PowerRankingPage() {
     ["clubs", "players", "nations"],
     DEFAULT_TAB_FROM_PARAMS,
   );
-  const [role, setRole] = useUrlState("role", "", RANKING_ROLES.map(([id]) => id));
+  const [role, setRole] = useUrlState(
+    "role",
+    "",
+    RANKING_ROLES.map(([id]) => id),
+  );
   const roleEntry = RANKING_ROLES.find(([id]) => id === role);
   const roleLabel = roleLabelFor(role, roleEntry?.[1], t);
   const tabs = [
@@ -431,47 +726,48 @@ export default function PowerRankingPage() {
     ["players", t("nav.players")],
     ["nations", t("nav.nations")],
   ];
-  // The bar on the title's line (§ 87): the season, and the position for the players.
-  const bar = (seasons.length > 1 || tab === "players") && (
-    <div className="home-settings power-bar">
-      {seasons.length > 1 && (
-        <SeasonSelect
-          bare
-          label={t("home.seasonLabel")}
-          value={f.season}
-          seasons={seasons.map((s) => s.id)}
-          onChange={f.changeSeason}
-        />
-      )}
-      {tab === "players" && (
-        <SettingsPicker
-          pane="role"
-          icon="players"
-          label={t("home.colPosition")}
-          text={roleLabel}
-          value={role}
-          bare
+  // Keep the position filter with the player search.
+  const roleFilter = (
+    <SettingsPicker
+      pane="role"
+      icon="players"
+      label={t("home.colPosition")}
+      text={roleLabel}
+      value={role}
+    >
+      {(close) => (
+        <div
+          className="home-settings-seasons"
+          role="group"
+          aria-label={t("home.colPosition")}
         >
-          {(close) => (
-            <div className="home-settings-seasons" role="group" aria-label={t("home.colPosition")}>
-              {RANKING_ROLES.map(([id, label]) => (
-                <button
-                  key={id || "all"}
-                  type="button"
-                  className="home-settings-season"
-                  aria-pressed={id === role}
-                  onClick={() => {
-                    setRole(id);
-                    close();
-                  }}
-                >
-                  {roleLabelFor(id, label, t)}
-                </button>
-              ))}
-            </div>
-          )}
-        </SettingsPicker>
+          {RANKING_ROLES.map(([id, label]) => (
+            <button
+              key={id || "all"}
+              type="button"
+              className="home-settings-season"
+              aria-pressed={id === role}
+              onClick={() => {
+                setRole(id);
+                close();
+              }}
+            >
+              {roleLabelFor(id, label, t)}
+            </button>
+          ))}
+        </div>
       )}
+    </SettingsPicker>
+  );
+  const bar = seasons.length > 1 && (
+    <div className="home-settings power-bar">
+      <SeasonSelect
+        bare
+        label={t("home.seasonLabel")}
+        value={f.season}
+        seasons={seasons.map((s) => s.id)}
+        onChange={f.changeSeason}
+      />
     </div>
   );
   return (
@@ -479,18 +775,34 @@ export default function PowerRankingPage() {
       path="/power-ranking/"
       title={t("nav.powerRanking")}
       className="power-ranking-page"
-      actions={bar}
+      subnav={
+        <>
+          <BoardStyle />
+          <div className="power-tabs" data-secondary-nav="wrap">
+            <Segments
+              label={t("home.rankingLabel")}
+              value={tab}
+              items={tabs}
+              onChange={setTab}
+            />
+            {bar}
+          </div>
+        </>
+      }
       loader={<RankingSkeleton kind="power" />}
     >
-      <div className="power-tabs" data-secondary-nav="wrap">
-        <Segments label={t("home.rankingLabel")} value={tab} items={tabs} onChange={setTab} />
-      </div>
       {tab === "players" ? (
-        <PlayersTab season={f.season} role={role} />
+        <PowerTable
+          players
+          key={tab + f.season + role}
+          roleFilter={roleFilter}
+          season={f.season}
+          role={role}
+        />
       ) : tab === "nations" ? (
         <NationsTab season={f.season} />
       ) : (
-        <ClubsTab season={f.season} />
+        <PowerTable key={tab + f.season} season={f.season} />
       )}
     </Layout>
   );

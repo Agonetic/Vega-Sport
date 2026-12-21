@@ -5,12 +5,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 const line = (width, height) => <span className="skeleton-line" aria-hidden="true" style={{ width, height }} />;
 const NAME_WIDTHS = ["46%", "38%", "52%", "34%", "44%", "40%", "50%", "36%"];
 
-/**
- * The Ballon d'Or (`kind="ballon"`) and the Power Ranking (`kind="power"`) while they load, in their shape since § 87
- * (piste B): the title at the left and its bar at the right, then « la une » (the leader's wide card, the second and
- * the third stacked) or the views' track and the first three's cards, then the ranking on a 22 px card of the veil.
- * Light on purpose: the site shell shows it before the page's code and data arrive.
- */
+/** Reserve space for the filters and ranking while their data arrives. */
 export default function RankingSkeleton({ kind = "ballon", label }) {
   const { t } = useI18n();
   const text = label ?? t("skeleton.ranking");
@@ -19,10 +14,6 @@ export default function RankingSkeleton({ kind = "ballon", label }) {
     <div className={`ranking-skeleton ranking-skeleton--${kind}`} role="status" aria-busy="true" data-page-loading="">
       <span className="sr-only">{text}</span>
       <div className="ranking-skeleton-heading" aria-hidden="true">
-        <div className="ranking-skeleton-title" data-skeleton-part="title">
-          {ballon && <span className="skeleton-line ranking-skeleton-trophy" />}
-          {line(ballon ? "min(290px, 60vw)" : "min(200px, 50vw)", "1.6em")}
-        </div>
         <span
           className={`skeleton-line skeleton-pill ranking-skeleton-bar${ballon ? "" : " is-wide"}`}
           data-skeleton-part="bar"

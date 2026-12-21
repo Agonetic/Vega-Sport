@@ -437,19 +437,6 @@ img[data-page-image-deferred] {
   letter-spacing: -0.024em;
   line-height: 1.15;
 }
-.page-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.page-context > span + span {
-  padding-left: 12px;
-  border-left: 1px solid var(--border-strong);
-}
 .page-progress {
   display: inline-flex;
   align-items: center;
@@ -662,8 +649,32 @@ input[type="date"] {
   content-visibility: visible;
   height: 66px;
 }
-.club-directory-grid {
-  align-content: start;
+/* Keep the 24-club page dense on wide screens without enlarging filtered lists. */
+@media (min-width: 931px) {
+  .page-presentation:has(> main > .club-directory-grid),
+  main.workspace:has(> .club-directory-grid) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+  main.workspace:has(> .club-directory-grid) {
+    margin-bottom: 10px;
+  }
+  main .competition-grid.club-directory-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .club-directory-grid:has(> :nth-child(24)) {
+    flex: 1 0 auto;
+    grid-auto-rows: minmax(66px, 1fr);
+  }
+  .club-directory-grid:has(> :nth-child(24)) > .competition-card {
+    height: auto;
+  }
+}
+@media (min-width: 1192px) and (max-height: 925px) {
+  main .competition-grid.club-directory-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 @media (max-width: 900px) {
   .club-directory-toolbar {

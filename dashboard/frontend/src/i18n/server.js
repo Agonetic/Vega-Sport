@@ -26,7 +26,7 @@ export async function localizedPageMetadata(titleKey, canonical, fallbackTitle, 
   try {
     const messages = await loadServerMessages(lang);
     return {
-      title: translate(messages, titleKey),
+      title: translate(messages, titleKey, undefined, lang),
       alternates: { canonical },
     };
   } catch {

@@ -813,7 +813,7 @@ function OverviewContent({
       <>
         {bare && (
           <div className="home-toolbar">
-            <h1 className="page-title">{t("nav.home")}</h1>
+            <h1 className="sr-only">{t("nav.home")}</h1>
             <div className="home-toolbar-filters">
               <HomeSettings f={f} />
             </div>

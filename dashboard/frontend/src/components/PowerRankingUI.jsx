@@ -6,7 +6,7 @@
  */
 import React from "react";
 import Link from "next/link";
-import { Card, Media, NearbyImage } from "./UI.jsx";
+import { Card, Media, NearbyImage, Pager, Segments } from "./UI.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { Term } from "./Hint.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
@@ -46,8 +46,14 @@ export function RankingSkeletonRows({ count = 12, columns = 5 }) {
   return Array.from({ length: count }, (_, i) => (
     <tr key={i} aria-hidden="true">
       {Array.from({ length: columns }, (_, j) => (
-        <td key={j} className={j === 0 || j === columns - 1 ? "is-num" : undefined}>
-          <span className="skeleton-line" style={{ width: j === 1 ? "70%" : "45%" }} />
+        <td
+          key={j}
+          className={j === 0 || j === columns - 1 ? "is-num" : undefined}
+        >
+          <span
+            className="skeleton-line"
+            style={{ width: j === 1 ? "70%" : "45%" }}
+          />
         </td>
       ))}
     </tr>
@@ -132,6 +138,7 @@ export function NationsRankingView({
   rows = [],
   ranked = true,
   showTop3 = true,
+  paged = false,
   loading = false,
   error = null,
   emptyMessage = "",
@@ -145,7 +152,12 @@ export function NationsRankingView({
     showTop3 && ranked && !loading && !error && rows.length > 3
       ? rows.slice(0, 3)
       : null;
-  const tableRows = top ? rows.slice(3) : rows;
+  const [index, setIndex] = React.useState(1);
+  const [columns, setColumns] = React.useState("elo");
+  const items = top ? rows.slice(3) : rows;
+  const pages = Math.ceil(items.length / 15);
+  const page = Math.min(index, pages || 1);
+  const tableRows = paged ? items.slice((page - 1) * 15, page * 15) : items;
   const colSpan = ranked ? 7 : 4;
 
   return (
@@ -191,12 +203,49 @@ export function NationsRankingView({
           }}
         </RankingTopThree>
       )}
+      <style href="vega-nation-ranking" precedence="rating">{`
+        :root .power-nations :is(.segmented-control,.short) { display: none }
+        @media (max-width: 930px) {
+          :root .power-nations :is(.card-title,.long),
+          .power-nations[data-columns=elo] tr > :nth-child(n+5),
+          .power-nations[data-columns=record] tr > :is(:nth-child(3),:nth-child(4)) { display: none }
+          :root .power-nations .card-actions { width: 100%; justify-content: space-between }
+          :root .power-nations .segmented-control { display: flex }
+          :root .power-nations .short { display: inline }
+          :root .power-nations .card-body { padding: 4px 0 }
+          :root .power-nations .power-ranking-table { min-width: 0; font-size: 12px }
+          :root .power-nations .power-ranking-table :is(thead,tbody) tr > :is(th,td) { padding: 0 3px; height: 42px }
+          :root .power-nations .power-ranking-table thead tr th { height: 32px; font-size: clamp(10px, 3vw, 11px); vertical-align: middle }
+          :root .power-nations .power-ranking-table thead tr th:has(.hint) { padding-right: 9px }
+          :root .power-nations .power-ranking-table tr > :nth-child(2) { width: 100% }
+          :root .power-nations .power-ranking-name { gap: 5px; display: flex; min-height: 40px }
+          :root .power-nations .power-ranking-table .power-ranking-name strong { font-weight: 500; white-space: normal; overflow-wrap: anywhere; max-width: none }
+          :root .power-nations .power-ranking-table .power-score { min-width: 0; font-size: inherit; padding-inline: 6px }
+          :root .power-nations .power-ranking-table .power-record b { min-width: 17px; padding: 0 2px }
+        }
+      `}</style>
       <Card
+        className={paged && ranked ? "power-nations" : ""}
+        data-columns={columns}
+        aria-label={title}
         title={title}
         action={
-          countLabel ? (
-            <span className="power-card-count">{countLabel}</span>
-          ) : null
+          <>
+            {paged && ranked && (
+              <Segments
+                label={title}
+                value={columns}
+                items={[
+                  ["elo", t("nations.colElo")],
+                  ["record", t("nations.recordShort")],
+                ]}
+                onChange={setColumns}
+              />
+            )}
+            {countLabel && (
+              <span className="power-card-count">{countLabel}</span>
+            )}
+          </>
         }
       >
         <div className="table-scroll">
@@ -219,8 +268,17 @@ export function NationsRankingView({
                         {t("nations.colEvolution")}
                       </Term>
                     </th>
-                    <th scope="col" className="is-num">
-                      {t("ranking.matches")}
+                    <th
+                      scope="col"
+                      className="is-num"
+                      aria-label={t("ranking.matches")}
+                    >
+                      <span className="long">{t("ranking.matches")}</span>
+                      {paged && (
+                        <span className="short">
+                          {t("competitions.colPlayed")}
+                        </span>
+                      )}
                     </th>
                     <th scope="col" className="is-num">
                       <Term hint={t("nations.colRecord")}>
@@ -294,7 +352,10 @@ export function NationsRankingView({
                           {index < 16 ? (
                             <NationCrest nation={n} />
                           ) : (
-                            <NearbyImage className="power-nation-flag" size={24}>
+                            <NearbyImage
+                              className="power-nation-flag"
+                              size={24}
+                            >
                               <NationCrest nation={n} />
                             </NearbyImage>
                           )}
@@ -349,6 +410,14 @@ export function NationsRankingView({
             </tbody>
           </table>
         </div>
+        {paged && !loading && !error && (
+          <Pager
+            page={page}
+            total={pages}
+            onChange={setIndex}
+            label={t("ranking.pagesAria")}
+          />
+        )}
       </Card>
     </>
   );

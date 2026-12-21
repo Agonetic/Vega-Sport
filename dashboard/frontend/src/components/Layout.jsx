@@ -486,7 +486,7 @@ export function Filters({
 export default function Layout({
   path,
   title,
-  titleIcon,
+  showTitle = false,
   filters = false,
   filterKind = "performances",
   hideHeading = false,
@@ -518,34 +518,19 @@ export default function Layout({
       <div className="app-shell">
         <SiteHeader path={path} href={f.navigationHref || f.href} />
         <PageWorkspace key={path} className={className} loader={loader}>
-          {!hideHeading && (
+          {!hideHeading && !showTitle && <h1 className="sr-only">{title}</h1>}
+          <SectionSegments path={path} href={f.navigationHref || f.href} />
+          {!hideHeading && (showTitle || actions || f.partial) && (
             <div className="page-heading">
-              <div className="page-heading-copy">
-                <h1
-                  className={`page-title${titleIcon ? " page-title-with-icon" : ""}`}
-                >
-                  {titleIcon ? (
-                    <>
-                      {titleIcon}
-                      <span>{title}</span>
-                    </>
-                  ) : (
-                    title
-                  )}
-                </h1>
-                {f.partial && (
-                  <p className="page-context">
-                    <span className="page-progress" role="status">
-                      {t("filters.partialLoading")}
-                    </span>
-                  </p>
-                )}
-              </div>
+              {showTitle && <h1 className="page-title">{title}</h1>}
+              {f.partial && (
+                <span className="page-progress" role="status">
+                  {t("filters.partialLoading")}
+                </span>
+              )}
               {actions && <div className="heading-actions">{actions}</div>}
             </div>
           )}
-          {/* Phones: the section's pages as segments (GH #422). */}
-          <SectionSegments path={path} href={f.navigationHref || f.href} />
           {subnav}
           {filters && <Filters kind={filterKind} />}
           {filters && filterKind === "performances" && <PlayerSearchResults />}
