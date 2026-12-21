@@ -1,5 +1,6 @@
 "use client";
 
+import { RestComparison } from "./PlayerContextCompare.jsx";
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 /* The « Physique » tab: his match load of the season (every player: minutes, starts, rest
  * between matches, the last four weeks) and, where his competition is tracked
@@ -197,7 +198,7 @@ function Zones({ block }) {
   );
 }
 
-function MatchLoad({ load }) {
+function MatchLoad({ load, rows, group }) {
   const { t, td, locale } = useI18n();
   const heading = useId();
   if (!load) return <p className={s.note}>{td("player.phys.noLoad")}</p>;
@@ -268,55 +269,82 @@ function MatchLoad({ load }) {
         ))}
       </div>
       {load.games.length >= 2 && (
-        <section className={s.panel} aria-labelledby={heading}>
-          <div className={s.panelTitle}>
-            <h3 id={heading}>
-              <Term label="Minutes par match">{td("player.phys.minutesByMatch")}</Term>
-            </h3>
-            <Legend
-              items={[
-                ["swatchColumn", td("player.phys.starter")],
-                ["swatchColumnOff", td("player.phys.sub")],
-                ["swatchRest", td("player.phys.shortRestLegend", { days: SHORT_REST_DAYS })],
-              ]}
-            />
-          </div>
-          <div className={s.panelBody}>
-            <CalendarColumns
-              games={load.games.map((game) => ({ ...game, value: game.minutes }))}
-              tickLabel={(v) => (v ? `${v}′` : "0")}
-              shortRest={SHORT_REST_DAYS}
-              windowDays={LOAD_WINDOW_DAYS}
-              ariaLabel={td("player.phys.calAria")}
-              tip={(game) => (
-                <TipBody
-                  title={`${game.league || t("metrics.periodShort.All")} · ${formatDayMonthIso(game.date, locale)}`}
-                  rows={[
-                    [t("report.minutes"), formatLocalizedNumber(game.minutes, 0, locale)],
-                    [
-                      td("player.phys.starter"),
-                      game.starter == null
-                        ? "—"
-                        : game.starter
-                          ? td("player.phys.yes")
-                          : td("player.phys.no"),
-                    ],
-                    [
-                      td("player.phys.restBefore"),
-                      game.rest == null ? "—" : formatDays(game.rest),
-                    ],
-                  ]}
-                />
-              )}
-            />
-          </div>
-        </section>
+        <div
+          className={
+            load.games.some((g) => g.starter && g.rest > 0)
+              ? s.grid2
+              : undefined
+          }
+        >
+          <section className={s.panel} aria-labelledby={heading}>
+            <div className={s.panelTitle}>
+              <h3 id={heading}>
+                <Term label="Minutes par match">
+                  {td("player.phys.minutesByMatch")}
+                </Term>
+              </h3>
+              <Legend
+                items={[
+                  ["swatchColumn", td("player.phys.starter")],
+                  ["swatchColumnOff", td("player.phys.sub")],
+                  [
+                    "swatchRest",
+                    td("player.phys.shortRestLegend", {
+                      days: SHORT_REST_DAYS,
+                    }),
+                  ],
+                ]}
+              />
+            </div>
+            <div className={s.panelBody}>
+              <CalendarColumns
+                games={load.games.map((game) => ({
+                  ...game,
+                  value: game.minutes,
+                }))}
+                tickLabel={(v) => (v ? `${v}′` : "0")}
+                shortRest={SHORT_REST_DAYS}
+                windowDays={LOAD_WINDOW_DAYS}
+                ariaLabel={td("player.phys.calAria")}
+                tip={(game) => (
+                  <TipBody
+                    title={`${game.league || t("metrics.periodShort.All")} · ${formatDayMonthIso(game.date, locale)}`}
+                    rows={[
+                      [
+                        t("report.minutes"),
+                        formatLocalizedNumber(game.minutes, 0, locale),
+                      ],
+                      [
+                        td("player.phys.starter"),
+                        game.starter == null
+                          ? "—"
+                          : game.starter
+                            ? td("player.phys.yes")
+                            : td("player.phys.no"),
+                      ],
+                      [
+                        td("player.phys.restBefore"),
+                        game.rest == null ? "—" : formatDays(game.rest),
+                      ],
+                    ]}
+                  />
+                )}
+              />
+            </div>
+          </section>
+          <RestComparison
+            rows={rows}
+            group={group}
+            games={load.games}
+            threshold={SHORT_REST_DAYS}
+          />
+        </div>
       )}
     </>
   );
 }
 
-export default function PlayerPhysical({ id, season, rows }) {
+export default function PlayerPhysical({ id, season, rows, group }) {
   const { td, locale } = useI18n();
   const physical = usePlayerPhysical(id, season);
   const load = useMemo(() => matchLoad(rows), [rows]);
@@ -381,7 +409,7 @@ export default function PlayerPhysical({ id, season, rows }) {
             </p>
           </div>
         </div>
-        <MatchLoad load={load} />
+        <MatchLoad load={load} rows={rows} group={group} />
       </div>
     </>
   );

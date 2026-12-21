@@ -28,15 +28,8 @@ import {
   aggregateSeason,
   aggregateSeasonPlayers,
   MIN_SEASON_MINUTES,
-  seasonMetric,
 } from "../services/season-player.js";
-import {
-  buildCohorts,
-  displayMetricPercentile,
-  rankMetric,
-  SCOUT_METRICS,
-} from "../services/scouting.js";
-import { number } from "../services/format.js";
+import { buildCohorts } from "../services/scouting.js";
 import { Segments, Skeleton } from "./UI.jsx";
 import {
   BookmarkButton,
@@ -66,8 +59,9 @@ import PlayerScoutOverview, {
 const PlayerScoutCareer = lazy(() => import("./PlayerScoutCareer.jsx"));
 const PlayerPhysical = lazy(() => import("./PlayerPhysical.jsx"));
 import PlayerPresenceCard from "./PlayerPresenceCard.jsx";
+import { PlayerPassOrigins } from "./PlayerMatchReading.jsx";
 import PlayerPassPartners from "./PlayerPassPartners.jsx";
-const PlayerNeighbours = lazy(() => import("./PlayerNeighbours.jsx"));
+
 import PlayerHalves from "./PlayerHalves.jsx";
 import PlayerReturn from "./PlayerReturn.jsx";
 const PlayerActionValues = lazy(() => import("./PlayerActionValues.jsx"));
@@ -77,7 +71,7 @@ import scout from "./PlayerScout.module.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import MessiGoats from "./MessiGoats.jsx";
 import { levelPeerClubs, useEuropeLevels } from "../services/club-scout.js";
-import { RankingProvider, RankingTrigger } from "./RankingDialog.jsx";
+import { RankingProvider } from "./RankingDialog.jsx";
 import {
   PlayerLevelGroup,
   PlayerLevelStatus,
@@ -95,9 +89,7 @@ import {
   loadSummaryIdentity,
   resolvePlayerIdentity,
 } from "../services/player-identity.js";
-import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { localizeMetricLabel } from "../i18n/domain.js";
 import {
   formatLocalizedNumber,
   localizeBreakoutSignal,
@@ -169,90 +161,6 @@ function profileTeam(rows, teams, season, includeSelection = false) {
   return selection;
 }
 
-export function PlayerMetricTable({ profile, keys, mode, cohorts }) {
-  const { t, td, locale } = useI18n();
-  return (
-    <div className="table-scroll">
-      <table className="data-table research-player-metrics">
-        <caption className="sr-only">{td("player.stats.tableCaption")}</caption>
-        <thead>
-          <tr>
-            <th>
-              <Term label="Indicateur">{td("player.stats.colIndicator")}</Term>
-            </th>
-            <th>
-              {mode === "total"
-                ? td("player.mode.totalCol")
-                : mode === "per90"
-                  ? td("player.mode.per90Col")
-                  : td("player.mode.perMatchCol")}
-            </th>
-            <th>
-              <Term label="Matchs renseignés">
-                {td("player.stats.colRecorded")}
-              </Term>
-            </th>
-            <th>
-              <Term label="Médiane / 90 ou %">
-                {td("player.stats.colMedian90Pct")}
-              </Term>
-            </th>
-            <th>
-              <Term label="Centile au poste">
-                {td("player.stats.colPosPct")}
-              </Term>
-            </th>
-            <th>
-              <Term label="Pairs">{td("player.stats.colPeers")}</Term>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => {
-            const value = seasonMetric(profile, key, mode),
-              rank = rankMetric(profile, key, cohorts);
-            return (
-              <tr key={key} data-metric={key}>
-                <th scope="row">
-                  <RankingTrigger target={{ type: "metric", key }}>
-                    {localizeMetricLabel(key, t, SCOUT_METRICS[key].label)}
-                  </RankingTrigger>
-                  <MetricInfo
-                    metric={key}
-                    observed={value.count}
-                    total={profile.matches}
-                  />
-                </th>
-                <td>
-                  {formatLocalizedNumber(
-                    value.value,
-                    mode === "total" && !SCOUT_METRICS[key].ratio
-                      ? SCOUT_METRICS[key].decimals || 0
-                      : 2,
-                    locale,
-                    { unit: SCOUT_METRICS[key].unit || "" },
-                  )}
-                </td>
-                <td>
-                  {value.count} / {profile.matches}
-                </td>
-                <td>{formatLocalizedNumber(rank.median, 2, locale)}</td>
-                <td>
-                  {formatLocalizedNumber(
-                    displayMetricPercentile(key, rank.percentile),
-                    0,
-                    locale,
-                  )}
-                </td>
-                <td>{rank.peers || "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 /** The player's page (§ 87, piste B): « ← Joueurs » and the bar of choices on the title's line, the head card across
  *  the page (no identity column any more), then the tabbed analysis; the tiles and the honours go to the overview. */
 function ProfileLayout({
@@ -313,7 +221,9 @@ function ProfileLayout({
         />
       )}
       <div className="player-page-stack ps-page">
-        <style href="vega-player-report" precedence="profile">{playerStudyStyles}</style>
+        <style href="vega-player-report" precedence="profile">
+          {playerStudyStyles}
+        </style>
         <div className="player-top">
           {backHref && (
             <BackLink
@@ -355,7 +265,7 @@ export default function PlayerSeasonProfile({
   summaryProfile,
   scopeRows,
   profiles: allProfiles,
-  comparisonsReady = true,
+  comparisonsReady: cohortReady = true,
   onNeedComparisons,
   onCohortHints,
   radarComparison,
@@ -441,16 +351,20 @@ export default function PlayerSeasonProfile({
     () => allProfiles || aggregateSeasonPlayers(scopeRows),
     [allProfiles, scopeRows],
   );
-  const [mode, setMode] = useState("total"),
+  const [mode, setMode] = useState("per90"),
     [minMinutes, setMinMinutes] = useState(450);
   const requestedView = params?.get("playerView");
   const view = TAB_KEYS.some(([key]) => key === requestedView)
     ? requestedView
     : "overview";
   const [overviewScope, setOverviewScope] = useState(null);
+  const [matchChoice, setMatchChoice] = useState(null);
   const scopeKey = `${id}:${f.season}`;
+  const selectedMatch = matchChoice?.scope === scopeKey ? matchChoice.id : null;
+  const chooseMatch = (id) => setMatchChoice({ scope: scopeKey, id });
+  const canSplit = view === "overview" || view === "games";
   const competition =
-    view === "overview" &&
+    canSplit &&
     overviewScope?.key === scopeKey &&
     profile.rows.some((row) => row.league === overviewScope.competition)
       ? overviewScope.competition
@@ -517,6 +431,8 @@ export default function PlayerSeasonProfile({
   const waitingLevel = Boolean(
     cohortView && level && team && europe.status === "loading",
   );
+  // Do not briefly rank against all clubs while the selected level loads.
+  const comparisonsReady = cohortReady && !waitingLevel;
   const hintsKey = `${id}:${f.season}:${view}`;
   useEffect(() => {
     onCohortHints?.({
@@ -555,7 +471,7 @@ export default function PlayerSeasonProfile({
   const change = (next) => {
     const url = new URL(window.location.href);
     url.searchParams.set("playerView", next);
-    if (next !== "overview") setOverviewScope(null);
+
     if (next === "stats") {
       url.searchParams.delete("performanceCompetition");
       url.searchParams.delete("performanceSeason");
@@ -681,6 +597,8 @@ export default function PlayerSeasonProfile({
       fixtures={f.data?.fixtures}
       comparisonRef={comparisonRef}
       onTab={change}
+      chosen={selectedMatch}
+      onChoose={chooseMatch}
       competition={competition}
     />
   );
@@ -741,10 +659,16 @@ export default function PlayerSeasonProfile({
   const cohortControls = (
     <div className="research-context">
       <span>
-        {td("player.cohort.summary", {
-          count: formatLocalizedNumber(cohort?.profiles.length || 0, 0, locale),
-          min: formatLocalizedNumber(minMinutes, 0, locale),
-        })}
+        {!comparisonsReady
+          ? td("player.loadingPeers")
+          : td("player.cohort.summary", {
+              count: formatLocalizedNumber(
+                cohort?.profiles.length || 0,
+                0,
+                locale,
+              ),
+              min: formatLocalizedNumber(minMinutes, 0, locale),
+            })}
       </span>
       <label>
         {td("player.cohort.minMinutes")}
@@ -774,6 +698,9 @@ export default function PlayerSeasonProfile({
   const games = (
     <PlayerGames
       profile={profile}
+      chosen={selectedMatch}
+      onChoose={chooseMatch}
+      competition={competition}
       logRows={logProfile.rows}
       matches={f.data?.matches}
     />
@@ -803,10 +730,9 @@ export default function PlayerSeasonProfile({
     <PlayerProfileFilters
       period={!UNFILTERED_VIEWS.has(view)}
       after={
-        (view === "overview" && competitions.length > 1) ||
-        COHORT_VIEWS.has(view) ? (
+        (canSplit && competitions.length > 1) || COHORT_VIEWS.has(view) ? (
           <>
-            {view === "overview" && competitions.length > 1 && (
+            {canSplit && competitions.length > 1 && (
               <FilterGroup>
                 <CompetitionPicker
                   bare
@@ -814,9 +740,10 @@ export default function PlayerSeasonProfile({
                   onChange={(value) =>
                     setOverviewScope({ key: scopeKey, competition: value })
                   }
-                  competitions={competitions
-                    .slice(0, 4)
-                    .map((name) => ({ id: name, name }))}
+                  competitions={competitions.map((name) => ({
+                    id: name,
+                    name,
+                  }))}
                 />
               </FilterGroup>
             )}
@@ -916,6 +843,13 @@ export default function PlayerSeasonProfile({
                     ready={comparisonsReady}
                   />
                   <PlayerActionValues id={id} />
+                  <PlayerPassOrigins
+                    key={id}
+                    profile={profile}
+                    chosen={selectedMatch}
+                    onChoose={chooseMatch}
+                    matches={f.data?.matches}
+                  />
                 </>
               )}
               {view === "stats" && (
@@ -948,7 +882,9 @@ export default function PlayerSeasonProfile({
                     mode={mode}
                     ready={comparisonsReady}
                   />
-                  <div className={`${scout.block} ${scout.grid2}`}>
+                  <div
+                    className={`${scout.block} ${scout.grid2} ps-shots-split`}
+                  >
                     <section className={scout.card} ref={shotsRef}>
                       {deferredShots && !shotDetails.value ? (
                         shotDetails.error ? (
@@ -971,6 +907,7 @@ export default function PlayerSeasonProfile({
                             key={id}
                             title={td("player.stats.shotMapTitle")}
                             shots={shots}
+                            rows={profile.rows}
                             legacyPitchApi={
                               f.manifest?.storage === "aws-relational"
                             }
@@ -997,11 +934,6 @@ export default function PlayerSeasonProfile({
                   </div>
                 </>
               )}
-              {view === "similar" && (
-                <div className={scout.block}>
-                  <PlayerNeighbours id={id} />
-                </div>
-              )}
               {view === "similar" &&
                 (comparisonsReady ? (
                   <Similarity profile={profile} cohorts={cohorts} />
@@ -1018,7 +950,12 @@ export default function PlayerSeasonProfile({
                 />
               )}
               {view === "physical" && (
-                <PlayerPhysical id={id} season={f.season} rows={profile.rows} />
+                <PlayerPhysical
+                  id={id}
+                  season={f.season}
+                  group={profile.role?.group}
+                  rows={profile.rows}
+                />
               )}
               {view === "projection" && (
                 <Projection

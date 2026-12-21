@@ -7,6 +7,7 @@ import { useFootball } from "../hooks/FootballContext.jsx";
 import { useCardFold } from "./PhoneFold.jsx";
 import {
   advancedMetric,
+  median,
   cohortTraits,
   rankMetric,
   roleAssessments,
@@ -14,7 +15,11 @@ import {
   similarPlayers,
 } from "../services/scouting.js";
 import { normalizeText } from "../services/format.js";
-import { percentile } from "../services/player-profile.js";
+import { stripFor } from "../services/player-match-reading.js";
+const PlayerContextCompare = React.lazy(
+  () => import("./PlayerContextCompare.jsx"),
+);
+import MatchReading from "./PlayerMatchReading.jsx";
 import {
   aggregateSeason,
   contributionRate,
@@ -195,6 +200,30 @@ const metricHint = (key, glossary, lang) =>
   explain(label(key), glossary) ||
   (lang === "fr" ? SCOUT_METRICS[key]?.description : null) ||
   null;
+const metricName = (k, t, td, fr) =>
+  k === "xgotFaced"
+    ? fr
+      ? "xGOT subis"
+      : "xGOT faced"
+    : k === "goalsConceded"
+      ? t("metrics.src.goalsConceded")
+      : k === "saves"
+        ? t("metrics.saves")
+        : k === "goalsPrevented"
+          ? t("metrics.goalsPrevented")
+          : localizedLabel(k, t, td);
+const isFraction = (k) => !!SCOUT_METRICS[k]?.decimals || k === "xgotFaced";
+function appearanceMetric(profile, key, mode) {
+  if (key !== "goalsConceded" && key !== "xgotFaced")
+    return seasonMetric(profile, key, mode);
+  const rows = profile.rows.filter((r) => Number.isFinite(r[key]));
+  const mins = rows.reduce((v, r) => v + r.minutes, 0);
+  const total = rows.reduce((v, r) => v + r[key], 0);
+  return {
+    count: rows.length,
+    value: mins ? (mode === "per90" ? (total * 90) / mins : total) : null,
+  };
+}
 const observed = (value) => (Number.isFinite(value) ? value : "—");
 const goalsAndAssists = (row) =>
   `${observed(row.goals)} / ${observed(row.assists)}`;
@@ -240,10 +269,10 @@ function Pending({ ready, children }) {
 
 /** The season's six figures, for every competition or the one picked in the bar. */
 function SeasonKpis({ subject, season, mode }) {
-  const { t, td, locale } = useI18n();
+  const { t, td, locale, lang } = useI18n();
   const rate = contributionRate(subject);
   const stat = (key, title, relative) => {
-    const current = seasonMetric(subject, key, mode);
+    const current = appearanceMetric(subject, key, mode);
     const expected = relative && seasonMetric(subject, relative, mode);
     const comparable =
       current.count === subject.matches &&
@@ -264,12 +293,12 @@ function SeasonKpis({ subject, season, mode }) {
             (relative === "xg" ? "xG" : "xA")
           : null;
     return [
-      SCOUT_METRICS[key].label,
+      SCOUT_METRICS[key]?.label || title,
       title,
       current.count
         ? formatLocalizedNumber(
             current.value,
-            mode === "total" && relative ? 0 : 2,
+            mode === "total" && !isFraction(key) ? 0 : 2,
             locale,
           )
         : "—",
@@ -301,10 +330,19 @@ function SeasonKpis({ subject, season, mode }) {
           })
         : null,
     ],
-    stat("goals", t("home.goals"), "xg"),
-    stat("xg", "xG"),
-    stat("assists", t("metrics.assists"), "xa"),
-    stat("xa", "xA"),
+    ...stripFor(subject.role?.group).map((k) =>
+      stat(
+        k,
+        k === "goals"
+          ? t("home.goals")
+          : k === "assists"
+            ? t("metrics.assists")
+            : k === "xa"
+              ? "xA"
+              : metricName(k, t, td, lang === "fr"),
+        k === "goals" ? "xg" : k === "assists" ? "xa" : null,
+      ),
+    ),
   ];
   return (
     <section
@@ -319,12 +357,15 @@ function SeasonKpis({ subject, season, mode }) {
             </span>
             <strong>{value}</strong>
             {note && <small>{note}</small>}
-            {title === "xA" && rate && (
-              <small title={td("player.overview.minPerContrib")}>
-                {formatLocalizedNumber(rate.minutes, 0, locale)}′ /{" "}
-                {td("player.games.colGoalsShort")} + {td("player.games.colAst")}
-              </small>
-            )}
+            {title === "xA" &&
+              rate &&
+              stripFor(subject.role?.group).includes("goals") && (
+                <small title={td("player.overview.minPerContrib")}>
+                  {formatLocalizedNumber(rate.minutes, 0, locale)}′ /{" "}
+                  {td("player.games.colGoalsShort")} +{" "}
+                  {td("player.games.colAst")}
+                </small>
+              )}
           </div>
         ))}
       </div>
@@ -643,16 +684,48 @@ function ProductionTimeline({
   mode,
   actual,
   onActual,
+  onTab,
   chosen,
   onChoose,
 }) {
-  const { t, td, locale } = useI18n();
+  const { t, td, locale, lang } = useI18n();
   const index = new Map((matches || []).map((m) => [m.id, m]));
   const f = useFootball();
-  const keys = actual ? ["goals", "assists"] : ["xg", "xa"];
-  const labels = actual
-    ? [t("home.goals"), t("metrics.assists")]
-    : ["xG", "xA"];
+  const group = subject.role?.group;
+  const fr = lang === "fr";
+  const pair = {
+    G: [
+      ["saves", "goalsConceded"],
+      ["xgotFaced", "goalsPrevented"],
+      fr ? "Gardien" : "Goalkeeping",
+      fr ? "Arrêts" : "Saves",
+      "xGOT",
+    ],
+    D: [
+      ["duelsWon", "interceptions"],
+      ["recoveries", "clearances"],
+      fr ? "Défense" : "Defence",
+      fr ? "Duels" : "Duels",
+      fr ? "Reprises" : "Recoveries",
+    ],
+    M: [
+      ["passesFinalThird", "chancesCreated"],
+      ["recoveries", "duelsWon"],
+      fr ? "Milieu" : "Midfield",
+      fr ? "Création" : "Creation",
+      fr ? "Défense" : "Defence",
+    ],
+  }[group];
+  const keys = pair
+    ? pair[+actual]
+    : actual
+      ? ["goals", "assists"]
+      : ["xg", "xa"];
+  const labels = pair
+    ? keys.map((k) => metricName(k, t, td, fr))
+    : actual
+      ? [t("home.goals"), t("metrics.assists")]
+      : ["xG", "xA"];
   const games = [...subject.rows]
     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
     .slice(-22)
@@ -667,9 +740,13 @@ function ProductionTimeline({
               : null
           : null,
       );
-      const numbers = values.map((v) =>
+      const numbers = values.map((v, i) =>
         Number.isFinite(v)
-          ? formatLocalizedNumber(v, actual && mode === "total" ? 0 : 2, locale)
+          ? formatLocalizedNumber(
+              v,
+              !isFraction(keys[i]) && mode === "total" ? 0 : 2,
+              locale,
+            )
           : "—",
       );
       return {
@@ -701,18 +778,24 @@ function ProductionTimeline({
     ...games.flatMap((g) => g.values.filter(Number.isFinite)),
   );
   const step = max <= 2 ? 0.5 : Math.ceil(max / 4);
-  const scale = Math.ceil(max / step) * step;
+  const floor =
+    Math.floor(
+      Math.min(0, ...games.flatMap((g) => g.values.filter(Number.isFinite))) /
+        step,
+    ) * step;
+  const scale = Math.ceil(max / step) * step - floor;
+  const baseline = (-floor / scale) * 100;
   return (
     <section className="ps-chart">
       <div className="ps-heading">
-        <h3>{td("player.family.creation")}</h3>
+        <h3>{pair?.[2] || td("player.family.creation")}</h3>
         <Segments
           label={td("player.stats.modeAria")}
           value={actual}
           onChange={onActual}
           items={[
-            [false, "xG · xA"],
-            [true, td("club.leagueTable.actual")],
+            [false, pair?.[3] || "xG · xA"],
+            [true, pair?.[4] || td("club.leagueTable.actual")],
           ]}
         />
       </div>
@@ -736,8 +819,8 @@ function ProductionTimeline({
                 style={{ bottom: (100 * i * step) / scale + "%" }}
               >
                 {formatLocalizedNumber(
-                  i * step,
-                  Number.isInteger(i * step) ? 0 : 1,
+                  floor + i * step,
+                  Number.isInteger(floor + i * step) ? 0 : 1,
                   locale,
                 )}
               </span>
@@ -759,7 +842,13 @@ function ProductionTimeline({
                       key={j}
                       className={v === null ? "ps-absent" : ""}
                       style={{
-                        height: (v === null ? 0 : (100 * v) / scale) + "%",
+                        height:
+                          (v === null ? 0 : (100 * Math.abs(v)) / scale) + "%",
+                        position: "relative",
+                        bottom:
+                          baseline -
+                          (v < 0 ? (100 * Math.abs(v)) / scale : 0) +
+                          "%",
                       }}
                     />
                   ))}
@@ -807,6 +896,16 @@ function ProductionTimeline({
               </b>
             ))}
             {href && <Icon name="arrow" />}
+            <button
+              type="button"
+              className="ps-open"
+              onClick={() => {
+                onChoose(selected.matchId);
+                onTab("games");
+              }}
+            >
+              {td("player.tab.games")} →
+            </button>
           </div>
         </>
       )}
@@ -814,26 +913,34 @@ function ProductionTimeline({
   );
 }
 function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
-  const { t, td, locale } = useI18n();
+  const { t, td, locale, lang } = useI18n();
   const index = new Map((matches || []).map((m) => [m.id, m]));
   const recent = [...subject.rows]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
     .slice(0, 7);
-  const keys =
-    subject.role?.group === "G"
-      ? PIZZA_KEYS.G
-      : [
-          "goals",
-          "xg",
-          "assists",
-          "xa",
-          "shots",
-          "shotsOnTarget",
-          "chancesCreated",
-          "dribbles",
-          "touchesBox",
-          "duelsWon",
-        ];
+  const role = subject.role?.group;
+  const cols =
+    role === "G"
+      ? ["saves", "goalsConceded"]
+      : role === "D"
+        ? ["duelsWon", "interceptions"]
+        : role === "M"
+          ? ["passesFinalThird", "chancesCreated"]
+          : null;
+  const keys = cols
+    ? PIZZA_KEYS[role]
+    : [
+        "goals",
+        "xg",
+        "assists",
+        "xa",
+        "shots",
+        "shotsOnTarget",
+        "chancesCreated",
+        "dribbles",
+        "touchesBox",
+        "duelsWon",
+      ];
   const fmt = (v, n = 0) =>
     Number.isFinite(v) ? formatLocalizedNumber(v, n, locale) : "—";
   return (
@@ -851,8 +958,12 @@ function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
               {[
                 td("player.games.colOpponent"),
                 td("player.games.colMin"),
-                td("player.games.colGoalsShort"),
-                td("player.games.colAst"),
+                ...(cols
+                  ? cols.map((k) => metricName(k, t, td, lang === "fr"))
+                  : [
+                      td("player.games.colGoalsShort"),
+                      td("player.games.colAst"),
+                    ]),
                 td("player.cmp.gradeShort"),
               ].map((label) => (
                 <th key={label} scope="col">
@@ -885,8 +996,8 @@ function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
                     </button>
                   </th>
                   <td>{fmt(row.minutes)}</td>
-                  <td>{fmt(row.goals)}</td>
-                  <td>{fmt(row.assists)}</td>
+                  <td>{fmt(row[cols?.[0] || "goals"])}</td>
+                  <td>{fmt(row[cols?.[1] || "assists"])}</td>
                   <td>{fmt(matchGrade10(row.grade), 1)}</td>
                 </tr>
               );
@@ -921,8 +1032,20 @@ function PerformanceTables({ subject, matches, onTab, chosen, onChoose }) {
                   })}
                 >
                   <th scope="row">{localizedLabel(key, t, td)}</th>
-                  <td>{fmt(all.value, SCOUT_METRICS[key]?.decimals || 0)}</td>
-                  <td>{fmt(seasonMetric(subject, key, "per90").value, 2)}</td>
+                  {SCOUT_METRICS[key]?.ratio ? (
+                    <td colSpan={2}>
+                      {all.value == null ? "—" : fmt(all.value, 1) + " %"}
+                    </td>
+                  ) : (
+                    <>
+                      <td>
+                        {fmt(all.value, SCOUT_METRICS[key]?.decimals || 0)}
+                      </td>
+                      <td>
+                        {fmt(seasonMetric(subject, key, "per90").value, 2)}
+                      </td>
+                    </>
+                  )}
                 </tr>
               );
             })}
@@ -944,6 +1067,8 @@ export default function PlayerScoutOverview({
   comparisonRef,
   onTab,
   competition = "all",
+  chosen,
+  onChoose,
 }) {
   const { t, td, locale } = useI18n();
   const matches = useMemo(
@@ -1015,7 +1140,7 @@ export default function PlayerScoutOverview({
   const [detail, setDetail] = useState("performance");
   const [mode, setMode] = useState("total");
   const [actual, setActual] = useState(false);
-  const [chosen, onChoose] = useState(null);
+
   const subject = useMemo(
     () =>
       competition === "all"
@@ -1056,6 +1181,7 @@ export default function PlayerScoutOverview({
           matches={matches}
           actual={actual}
           onActual={setActual}
+          onTab={onTab}
           chosen={active}
           onChoose={onChoose}
         />
@@ -1230,15 +1356,37 @@ const gradeShade = (grade) => [10, 30, 50, 70, 90][gradeTone(grade) - 1];
  * The Matchs tab. « Par compétition » sums the profile's (finished) matches; the period's table and
  * its grade plot list `logRows`, every played observation (VI-23 stage 6, §15).
  */
-export function PlayerGames({ profile, matches, logRows = profile.rows }) {
+export function PlayerGames({
+  profile,
+  matches,
+  logRows = profile.rows,
+  chosen,
+  onChoose,
+  competition = "all",
+}) {
   const { t, td, lang, locale } = useI18n();
   const index = useMemo(
     () => new Map((matches || []).map((match) => [match.id, match])),
     [matches],
   );
-  const rows = [...logRows].sort((a, b) =>
-    String(b.date || "").localeCompare(String(a.date || "")),
-  );
+  const rows = logRows
+    .filter((r) => competition === "all" || r.league === competition)
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const selected = rows.find((r) => r.matchId === chosen) || rows[0];
+  const group = profile.role?.group;
+  const attack = !["M", "D", "G"].includes(group);
+  const cols = attack ? ["goals", "assists", "xg", "xa"] : stripFor(group);
+  const logCols = [
+    ...cols,
+    ...(attack ? ["shots", "dribbles"] : ["passesAccurate", "touches"]),
+  ];
+  const nameOf = (k) => metricName(k, t, td, lang === "fr");
+  const headers = (keys) =>
+    keys.map((k) => (
+      <th key={k} className={s.num}>
+        <Term label={label(k)}>{nameOf(k)}</Term>
+      </th>
+    ));
   const rated = [...rows].reverse().filter((row) => Number.isFinite(row.grade));
   const average = seasonGrade(rated).grade ?? 50;
   const opponent = (row) => {
@@ -1277,7 +1425,7 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
     }))
     .sort((a, b) => b.split.minutes - a.split.minutes);
   const sum = (split, key, decimals = 0) => {
-    const metric = seasonMetric(split, key, "total");
+    const metric = appearanceMetric(split, key, "total");
     return metric.count
       ? formatLocalizedNumber(metric.value, decimals, locale)
       : "—";
@@ -1303,23 +1451,14 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
                 <th className={s.num}>
                   <Term label="Min">{td("player.games.colMin")}</Term>
                 </th>
-                <th className={s.num}>
-                  <Term label="Buts">{t("home.goals")}</Term>
-                </th>
-                <th className={s.num}>
-                  <Term label="PD">{td("player.games.colAst")}</Term>
-                </th>
-                <th className={s.num}>
-                  <Term>xG</Term>
-                </th>
-                <th className={s.num}>
-                  <Term>xA</Term>
-                </th>
-                <th className={s.num}>
-                  <Term label="Min / B+PD">
-                    {td("player.games.colMinPerGA")}
-                  </Term>
-                </th>
+                {headers(cols)}
+                {attack && (
+                  <th className={s.num}>
+                    <Term label="Min / B+PD">
+                      {td("player.games.colMinPerGA")}
+                    </Term>
+                  </th>
+                )}
                 <th className={s.num}>
                   <Term label="Note /10">{t("common.matchGrade")}</Term>
                 </th>
@@ -1329,7 +1468,7 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
               {competitions.map(({ name, split }) => {
                 const rate = contributionRate(split);
                 return (
-                  <tr key={name}>
+                  <tr key={name} data-selected={competition === name}>
                     <th scope="row">{name}</th>
                     <td className={s.num}>
                       {formatLocalizedNumber(split.matches, 0, locale)}
@@ -1337,15 +1476,18 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
                     <td className={s.num}>
                       {formatLocalizedNumber(split.minutes, 0, locale)}
                     </td>
-                    <td className={s.num}>{sum(split, "goals")}</td>
-                    <td className={s.num}>{sum(split, "assists")}</td>
-                    <td className={s.num}>{sum(split, "xg", 2)}</td>
-                    <td className={s.num}>{sum(split, "xa", 2)}</td>
-                    <td className={s.num}>
-                      {rate
-                        ? `${formatLocalizedNumber(rate.minutes, 0, locale)}′`
-                        : "—"}
-                    </td>
+                    {cols.map((k) => (
+                      <td key={k} className={s.num}>
+                        {sum(split, k, isFraction(k) ? 2 : 0)}
+                      </td>
+                    ))}
+                    {attack && (
+                      <td className={s.num}>
+                        {rate
+                          ? formatLocalizedNumber(rate.minutes, 0, locale) + "′"
+                          : "—"}
+                      </td>
+                    )}
                     <td className={s.num}>
                       {split.grade == null
                         ? "—"
@@ -1362,7 +1504,7 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
           </table>
         </div>
       </div>
-      <div className={s.block}>
+      <div className={`${s.block} ps-game-grid`}>
         <Card
           title={td("player.games.gradeByMatch")}
           term="Note par match"
@@ -1370,8 +1512,10 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
         >
           {rated.length >= 2 ? (
             <LineChart
-              width={900}
-              height={200}
+              width={580}
+              height={240}
+              onPick={(point) => onChoose(point.row.matchId)}
+              selected={rated.indexOf(selected)}
               points={rated.map((row) => ({
                 x: shortDate(row.date, locale),
                 y: matchGrade10(row.grade),
@@ -1379,7 +1523,7 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
               }))}
               domain={[0, 10]}
               ticks={[2, 4, 6, 8, 10]}
-              labelEvery={Math.max(1, Math.ceil(rated.length / 15))}
+              labelEvery={Math.max(1, Math.ceil(rated.length / 7))}
               reference={{
                 y: matchGrade10(average),
                 label: td("player.games.avgLabel", {
@@ -1408,8 +1552,10 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
                       ),
                     ],
                     [
-                      td("player.games.goalsAstTip"),
-                      goalsAndAssists(point.row),
+                      attack ? td("player.games.goalsAstTip") : nameOf(cols[0]),
+                      attack
+                        ? goalsAndAssists(point.row)
+                        : observed(point.row[cols[0]]),
                     ],
                   ]}
                 />
@@ -1419,8 +1565,19 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
             <p className={s.note}>{td("player.overview.notEnoughGraded")}</p>
           )}
         </Card>
+        <MatchReading
+          key={profile.id}
+          row={selected}
+          group={group}
+          profile={profile}
+          match={index.get(selected?.matchId)}
+          rows={rows}
+          onChoose={onChoose}
+          opponent={opponent}
+          nameOf={nameOf}
+        />
       </div>
-      <div className={`${s.block} ${s.tableCard}`}>
+      <div className={`${s.block} ${s.tableCard} ps-match-log`}>
         <div className="table-scroll">
           <table className="data-table">
             <caption className="sr-only">
@@ -1447,24 +1604,7 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
                 <th className={s.num}>
                   <Term label="Min">{td("player.games.colMin")}</Term>
                 </th>
-                <th className={s.num}>
-                  <Term label="B">{td("player.games.colGoalsShort")}</Term>
-                </th>
-                <th className={s.num}>
-                  <Term label="PD">{td("player.games.colAst")}</Term>
-                </th>
-                <th className={s.num}>
-                  <Term>xG</Term>
-                </th>
-                <th className={s.num}>
-                  <Term>xA</Term>
-                </th>
-                <th className={s.num}>
-                  <Term label="Tirs">{t("metrics.shots")}</Term>
-                </th>
-                <th className={s.num}>
-                  <Term label="Dribbles">{td("player.games.colDribbles")}</Term>
-                </th>
+                {headers(logCols)}
                 <th className={s.num}>
                   <Term label="Note /10">{t("common.matchGrade")}</Term>
                 </th>
@@ -1474,7 +1614,17 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
               {rows.map((row) => {
                 const other = opponent(row);
                 return (
-                  <tr key={row.matchId}>
+                  <tr
+                    key={row.matchId}
+                    data-selected={row === selected}
+                    onClick={(e) => {
+                      onChoose(row.matchId);
+                      e.currentTarget
+                        .closest(".ps-page")
+                        ?.querySelector(".ps-reading")
+                        ?.scrollIntoView({ block: "center" });
+                    }}
+                  >
                     <td>{shortDate(row.date, locale)}</td>
                     <td>{row.league || "—"}</td>
                     <td>
@@ -1485,7 +1635,9 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
                             : td("player.games.awayPrefix")}
                         </span>
                       )}
-                      {other.name}
+                      <button type="button" aria-pressed={row === selected}>
+                        {other.name}
+                      </button>
                     </td>
                     <td>
                       {other.score
@@ -1493,12 +1645,11 @@ export function PlayerGames({ profile, matches, logRows = profile.rows }) {
                         : "—"}
                     </td>
                     <td className={s.num}>{row.minutes}′</td>
-                    <td className={s.num}>{cell(row, "goals")}</td>
-                    <td className={s.num}>{cell(row, "assists")}</td>
-                    <td className={s.num}>{cell(row, "xg", 2)}</td>
-                    <td className={s.num}>{cell(row, "xa", 2)}</td>
-                    <td className={s.num}>{cell(row, "shots")}</td>
-                    <td className={s.num}>{cell(row, "dribbles")}</td>
+                    {logCols.map((k) => (
+                      <td className={s.num} key={k}>
+                        {cell(row, k, isFraction(k) ? 2 : 0)}
+                      </td>
+                    ))}
                     <td className={s.num}>
                       {Number.isFinite(row.grade) ? (
                         <PercentileBadge
@@ -1544,11 +1695,37 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
   const glossary = useGlossary(lang);
   const group = profile.role?.group;
   const sections = scoutFamilies(group);
+  const sameUnit = (key, metric) =>
+    mode === "per90" || metric.unit
+      ? metric.dist[2]
+      : median(
+          (cohorts.groups.get(group)?.profiles || []).map((peer) => {
+            const v = seasonMetric(peer, key, mode);
+            return v.count === peer.matches && v.minutes === peer.minutes
+              ? v.value
+              : null;
+          }),
+        );
+  const passes = profile.rows.filter(
+    (r) =>
+      r.minutes > 0 &&
+      Number.isFinite(r.passesAttempted) &&
+      Number.isFinite(r.xa),
+  );
+  const sum = (k) => passes.reduce((v, r) => v + r[k], 0);
+  const volume = sum("passesAttempted");
   if (!ready) return <Skeleton label={td("player.loadingPeers")} lines={2} />;
   return (
     <div className={s.overview}>
       <div className={s.block}>
         <ToneLegend />
+        {mode !== "per90" && (
+          <p className={s.note}>
+            {lang === "fr"
+              ? "Centiles et rangs calculés par 90 minutes, sauf taux de réussite."
+              : "Percentiles and ranks use per 90 values except for success rates."}
+          </p>
+        )}
       </div>
       {sections.map((section) => {
         const rows = section.keys.filter((key) => SCOUT_METRICS[key]);
@@ -1571,6 +1748,37 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                   : td("player.stats.avgPercentile", { value: average })}
               </p>
             </div>
+            {section.id === "creation" && volume > 0 && (
+              <div className="ps-pass-yield">
+                <span>
+                  <b>
+                    {formatLocalizedNumber(
+                      (volume * 90) / sum("minutes"),
+                      1,
+                      locale,
+                    )}
+                  </b>{" "}
+                  {lang === "fr"
+                    ? "passes tentées / 90"
+                    : "attempted passes / 90"}
+                </span>
+                <span>
+                  <b>
+                    {formatLocalizedNumber(
+                      (sum("xa") * 100) / volume,
+                      2,
+                      locale,
+                    )}
+                  </b>{" "}
+                  xA / 100 {lang === "fr" ? "tentatives" : "attempts"}
+                </span>
+                <small>
+                  {formatLocalizedNumber(sum("xa"), 2, locale)} xA · {volume}{" "}
+                  {lang === "fr" ? "passes sur" : "passes in"} {passes.length}/
+                  {profile.matches} {td("player.tab.games").toLowerCase()}
+                </small>
+              </div>
+            )}
             <div className={s.tableCard}>
               <div className="table-scroll">
                 <table className="data-table">
@@ -1585,9 +1793,15 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                         {td(MODE_LABEL_KEYS[mode] || "player.mode.totalCol")}
                       </th>
                       <th className={s.num}>
-                        <Term label="Médiane / 90">
-                          {td("player.stats.colMedian90")}
-                        </Term>
+                        {mode === "per90" ? (
+                          <Term label="Médiane / 90">
+                            {td("player.stats.colMedian90")}
+                          </Term>
+                        ) : (
+                          (lang === "fr" ? "Médiane" : "Median") +
+                          " · " +
+                          td(MODE_LABEL_KEYS[mode])
+                        )}
                       </th>
                       <th>
                         <Term label="Position dans la cohorte">
@@ -1608,6 +1822,7 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                     {rows.map((key) => {
                       const definition = SCOUT_METRICS[key];
                       const metric = advancedMetric(profile, key, cohorts);
+                      const baseline = metric ? sameUnit(key, metric) : null;
                       const value = seasonMetric(profile, key, mode).value;
                       const displayLabel = localizedLabel(key, t, td);
                       const decimals =
@@ -1645,10 +1860,12 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                             className={s.num}
                             style={{ color: "var(--muted)" }}
                           >
-                            {metric
+                            {Number.isFinite(baseline)
                               ? formatLocalizedNumber(
-                                  metric.dist[2],
-                                  metric.decimals,
+                                  baseline,
+                                  mode === "per90"
+                                    ? metric.decimals
+                                    : Math.max(1, decimals),
                                   locale,
                                   {
                                     unit: metric.unit,
@@ -1715,7 +1932,8 @@ const COMPARE_VIEW_KEYS = [
 /** Version C comparison: automatic comparisons, up to two peers from the
  *  position cohort, then a radar or a side-by-side table. */
 export function PlayerScoutCompare({ profile, cohorts, ready }) {
-  const { t, td, locale } = useI18n();
+  const f = useFootball();
+  const { t, td, locale, lang } = useI18n();
   const group = profile.role?.group;
   const peers = cohorts.groups.get(group)?.profiles || [];
   const suggestions = useMemo(
@@ -1724,7 +1942,7 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
   );
   const [chosen, setChosen] = useState(null);
   const [autoId, setAutoId] = useState(null);
-  const [view, setView] = useState("radar");
+  const [view, setView] = useState("context");
   const [search, setSearch] = useState("");
   const keys = (PIZZA_KEYS[group] || PIZZA_KEYS.O).filter(
     (key) => advancedMetric(profile, key, cohorts) != null,
@@ -1748,38 +1966,6 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
       advancedMetric(player, key, pool)?.percentile ?? null,
   });
   const before = previous.result;
-  // Second competition by minutes: the player's own season there.
-  const competition = useMemo(() => {
-    const minutes = new Map();
-    for (const row of profile.rows)
-      if (row.league)
-        minutes.set(row.league, (minutes.get(row.league) || 0) + row.minutes);
-    const name = [...minutes].sort((a, b) => b[1] - a[1])[1]?.[0];
-    if (!name) return null;
-    const split = aggregateSeason(
-      profile.rows.filter((row) => row.league === name),
-      profile.id,
-    );
-    const pool = (key) => cohorts.groups.get(group)?.distributions[key];
-    // A single competition rarely reaches the cohort's minutes floor: rank
-    // its per-90 values directly against the same distribution.
-    const values = Object.fromEntries(
-      keys.map((key) => {
-        const metric = seasonMetric(split, key, "per90");
-        const values = pool(key);
-        if (
-          !values?.length ||
-          metric.value == null ||
-          metric.count !== split.matches
-        )
-          return [key, null];
-        const p = percentile(values, metric.value);
-        return [key, SCOUT_METRICS[key].lowerIsBetter ? 100 - p : p];
-      }),
-    );
-    return { name, profile: split, values };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, cohorts, group, keys.join()]);
   const peersLabel = localizePeerGroup(profile.role, td);
   const autos = [
     previous.season && {
@@ -1817,20 +2003,6 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
       name: td("player.scompare.medianPosName"),
       dashed: true,
       values: Object.fromEntries(keys.map((key) => [key, 50])),
-    },
-    competition && {
-      id: "competition",
-      label: td("player.scompare.seasonInComp", { comp: competition.name }),
-      detail: td("player.scompare.compDetail", {
-        matches: formatLocalizedNumber(competition.profile.matches, 0, locale),
-        minutes: formatLocalizedNumber(competition.profile.minutes, 0, locale),
-        suffix:
-          competition.profile.minutes < cohorts.minMinutes
-            ? td("player.scompare.smallSample")
-            : "",
-      }),
-      name: `${profile.name} · ${competition.name}`,
-      values: competition.values,
     },
   ].filter(Boolean);
   const auto = autos.find((item) => item.id === autoId);
@@ -1896,16 +2068,32 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
     dashed: column.dashed,
     values: Object.fromEntries(shared.map((key) => [key, column.values[key]])),
   }));
+  const switcher = (
+    <Segments
+      label={td("player.scompare.viewAria")}
+      value={view}
+      onChange={setView}
+      items={[
+        ["context", lang === "fr" ? "Contextes" : "Contexts"],
+        ...COMPARE_VIEW_KEYS.map(([id, key]) => [id, td(key)]),
+      ]}
+    />
+  );
+  if (view === "context")
+    return (
+      <div className={s.overview}>
+        <div className={s.viewSwitch}>{switcher}</div>
+        <React.Suspense fallback={<Skeleton lines={2} />}>
+          {" "}
+          <PlayerContextCompare key={profile.id} profile={profile} />
+        </React.Suspense>
+      </div>
+    );
   if (!ready) return <Skeleton label={td("player.loadingPeers")} lines={2} />;
   return (
     <div className={s.overview}>
       <div className={s.viewSwitch}>
-        <Segments
-          label={td("player.scompare.viewAria")}
-          value={view}
-          onChange={setView}
-          items={COMPARE_VIEW_KEYS.map(([id, key]) => [id, td(key)])}
-        />
+        {switcher}
         <p>
           {view === "radar"
             ? td("player.scompare.radarDesc")
@@ -2007,6 +2195,20 @@ export function PlayerScoutCompare({ profile, cohorts, ready }) {
           )}
         </div>
       </section>
+      {selected[0] && (
+        <Link
+          className="ps-duel"
+          prefetch={false}
+          href={f.href("/joueurs/", {
+            duel: [profile.id, ...ids].join(","),
+            id: "",
+            playerView: "",
+          })}
+        >
+          {lang === "fr" ? "Comparaison détaillée" : "Detailed comparison"} ·{" "}
+          {selected.map((p) => p.name).join(", ")} →
+        </Link>
+      )}
       <PlayerSwap player={profile} others={selected} />
       {keys.length < 3 ? (
         <p className={`${s.block} ${s.note}`}>
