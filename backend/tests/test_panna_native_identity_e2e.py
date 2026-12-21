@@ -238,6 +238,8 @@ class NativeRoster(unittest.TestCase):
                                   WHERE provider_key='new'""").fetchone(), ("pitchapi_lineup_name_shirt", 1))
 
     def test_native_club_name_alone_is_held_and_schedule_evidence_retries(self):
+        # A duplicate feed row or another fixture with the same opponent
+        # must not substitute for a second independently linked opponent.
         from vega.panna.reconcile import reconcile_teams
 
         mid, _ = self.seed()
@@ -245,6 +247,13 @@ class NativeRoster(unittest.TestCase):
         away = sql("SELECT away_team_id FROM core.matches WHERE id=%s", (mid,)).fetchone()[0]
         sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('team','pitchapi','t_BBBBBB',%s)",
             (away,))
+        west = sql("INSERT INTO core.teams(name) VALUES ('West Town') RETURNING id").fetchone()[0]
+        sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+               VALUES ('team','pitchapi','t_CCCCCC',%s),('team','opta','west',%s)""", (west, west))
+        sql("""INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,
+                   status,source,home_score,away_score)
+               SELECT competition_season_id,season_id,match_date-1,%s,away_team_id,'finished','pitchapi',2,1
+               FROM core.matches WHERE id=%s""", (west, mid))
         fixture = dict(competition="EPL", match_date=self.now.date()-timedelta(days=10), home_team_id="north",
                        away_team_id="south", home_team="North Town", away_team="South Town", home_score=2, away_score=1)
         with self.db.transaction():
@@ -252,10 +261,13 @@ class NativeRoster(unittest.TestCase):
             first, _ = reconcile_teams(self.db, [fixture], set())
             self.assertNotIn("south", first)
             self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_candidates WHERE provider_key='south'").fetchone()[0], 1)
-            valid, _ = reconcile_teams(self.db, [dict(fixture,match_date=self.now.date())], set())
+            north = dict(fixture, match_date=self.now.date())
+            self.assertNotIn("south", reconcile_teams(self.db, [north, north], set())[0])
+            second = dict(fixture, match_date=self.now.date()-timedelta(days=1), home_team_id="west", home_team="West Town")
+            valid, _ = reconcile_teams(self.db, [north, second], set())
             self.assertEqual(valid["south"], away)
             self.assertEqual(sql("SELECT rule,observations FROM ops.native_identity_evidence WHERE provider_key='south'").fetchone(),
-                             ("pitchapi_schedule_score_name", 1))
+                             ("pitchapi_schedule_score_name", 2))
 
     def test_native_guards_pre_debut_duplicate_creation_and_withheld_entities(self):
         # A player with only a pending roster candidate, a single namesake,
@@ -441,3 +453,46 @@ class NativeRoster(unittest.TestCase):
             sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
             self.assertEqual(self.native.native_claims(self.db,"player",[("first",pid,1)]),{})
             self.assertEqual(sql("SELECT count(*) FROM ops.native_identity_evidence").fetchone()[0],0)
+
+    def test_completed_move_supports_current_membership_without_reassigning_a_key(self):
+        # The completed arrival can predate the first game and squad refresh.
+        # A later exit, same-day ambiguity, stale read, missing or pending transfer cannot.
+        _, pid = self.seed()
+        sql = self.db.execute
+        team = sql("SELECT id FROM core.teams WHERE name='North Town'").fetchone()[0]
+        sql("UPDATE core.provider_squads SET absent_since=current_date")
+        sql("DELETE FROM core.lineup_players")
+        sql("""INSERT INTO ops.transfermarkt_reads(kind,provider_key,priority,read_at,next_due_at)
+               VALUES ('transfers','222',1,now(),now())""")
+        move = """INSERT INTO core.player_transfers(player_id,transfer_date,source_key,from_provider_club,
+                  to_provider_club,to_team_id,kind,pending,source,as_of)
+                  VALUES (%s,current_date-2,'move','456','111',%s,'transfer',false,'transfermarkt',current_date)"""
+        sql(move, (pid, team))
+        original = sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall()
+        self.ingest(self.asset([("first","north")]))
+        for kind in ("loan","loan_return","transfer","free","internal"):
+            sql("UPDATE core.player_transfers SET kind=%s", (kind,))
+            sql("SET ROLE vega_collect")
+            evidence = self.native.refresh_native_identity(self.db)
+            self.assertEqual((evidence["move_confirmed"], evidence["lineup_confirmed"]), (1,0))
+            before = self.tracked()
+            self.assertEqual(self.native.refresh_native_identity(self.db), evidence)
+            self.assertEqual(before, self.tracked())
+            sql("RESET ROLE")
+        for mutation in (
+            "UPDATE core.player_transfers SET pending=true",
+            "UPDATE core.player_transfers SET transfer_date=current_date+1",
+            "UPDATE core.player_transfers SET absent_since=current_date",
+            "UPDATE core.player_transfers SET to_provider_club='other'",
+            "UPDATE ops.transfermarkt_reads SET read_at=now()-interval '31 days'",
+            "UPDATE ops.transfermarkt_reads SET error_code='FAIL'",
+            move.replace("'move'","'another'").replace("'111'","'777'").replace("%s",str(pid),1).replace("%s","NULL"),
+            move.replace("'move'","'later'").replace("'111'","'777'").replace("date-2","date-1").replace("%s",str(pid),1).replace("%s","NULL"),
+        ):
+            with self.subTest(case=mutation), self.db.transaction(force_rollback=True):
+                sql(mutation)
+                self.assertEqual(self.native.refresh_native_identity(self.db)["move_confirmed"], 0)
+        self.assertEqual(sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall(), original)
+        plan=sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+self.native.ARRIVALS_SQL,
+                 ([pid], ["222"], self.now, self.now.date())).fetchone()[0][0]["Plan"]
+        self.assertEqual(plan["Temp Written Blocks"],0)

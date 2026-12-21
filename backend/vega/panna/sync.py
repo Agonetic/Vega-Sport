@@ -57,6 +57,7 @@ _IDENTITY_PENDING = "complete:identity_pending"
 _NATIVE_SQUADS = "complete:native_squads=v1"
 _NATIVE_IDENTITY = "complete:native_identity=v1"
 _NATIVE_DEFERRED = {"opta_fixtures", "opta_lineups"}
+_NATIVE_PREREQUISITES = _IDENTITY_HANDLERS | {"opta_players", "squads"}
 _REQUIRED_ASSETS = {
     "opta-latest": OPTA_CORE_ASSETS,
     "fbref-latest": FBREF_ASSETS,
@@ -542,6 +543,8 @@ def run_sync(
                 )
                 p_path, p_del = mat[0], mat[1]
                 _, _, bio_map = read_players_bio_map(p_path, **bio_options)
+                if native_identity and not bio_map:
+                    raise PannaIntegrityError("NATIVE_PLAYERS_EMPTY")
             except PannaIntegrityError:
                 raise
             except Exception as exc:
@@ -611,10 +614,13 @@ def run_sync(
                 else None
             )
             asset_recent_days = eff_recent_days if (eff_recent_days is not None and prev_row and prev_row[0] == "ok") else None
-            recover_identities = bool(
-                asset_recent_days and reep_index is not None
-                and (prev_row[1] == _IDENTITY_PENDING or (scheduled and prev_row[1] == "complete"))
-            )
+            # A changed pending file still needs the old identity evidence.
+            # The second pass remains limited to unsettled facts. Plain stats
+            # checkpoints are normal after a native import, not a replay flag.
+            recover_identities = False
+            if asset_recent_days and (native_identity or reep_index is not None):
+                recover_plain = native_reconcile if native_identity else scheduled
+                recover_identities = prev_row[1] == _IDENTITY_PENDING or (recover_plain and prev_row[1] == "complete")
             asset_cutoff = sync_started_at
 
             _log("asset_start", release=tag, asset=name, handler=handler, dry_run=dry_run, identity_only=identity_only)
@@ -669,11 +675,11 @@ def run_sync(
                     r_proc, r_writ = 0, 0
                 elif handler == "opta_players":
                     r_proc, r_writ, bio_map = load_players_bio(conn, local_path, country_cache, **bio_options)
+                    if native_identity and not bio_map:
+                        raise PannaIntegrityError("NATIVE_PLAYERS_EMPTY")
                     opta_keys_added = True
                 elif native_squads:
                     _ensure_bio_map()
-                    if not bio_map:
-                        raise PannaIntegrityError("NATIVE_PLAYERS_EMPTY")
                     squad_asset = verified_asset
                     r_proc, r_writ = load_squads(conn, local_path, country_cache, season_cache,
                                                  verified_asset=verified_asset, bio_map=bio_map)
@@ -759,7 +765,9 @@ def run_sync(
                     except Exception:
                         pass
                 _log("asset_error", release=tag, asset=name, error_code=err_code, detail=str(exc)[:300])
-                if conn.closed:
+                # Downstream assets commit independently. Keep their checkpoints
+                # retryable instead of claiming keys or facts from a stale roster.
+                if conn.closed or (native_identity and handler in _NATIVE_PREREQUISITES):
                     break
             finally:
                 if should_delete and local_path is not None:
