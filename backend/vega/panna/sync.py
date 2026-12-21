@@ -187,7 +187,7 @@ def _native_guard_ok(conn, *, stage: str) -> bool:
     counts = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
               "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions", "baseline_decisions",
               "decisions_changed", "baseline_names", "names_lost", "batch_losses", "batch_reactivated",
-              "retired", "batches", "held_proposals", "duplicates")
+              "run_additions", "retired", "batches", "held_proposals", "duplicates")
     try:
         report = require_preserved(conn)
     except Exception as exc:

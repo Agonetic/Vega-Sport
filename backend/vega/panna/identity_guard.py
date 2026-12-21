@@ -93,8 +93,21 @@ def baseline_report(conn, *, create=False, inventory=True):
         result["baseline_names"], result["names_lost"] = conn.execute(_NAMES).fetchone()
         result["batch_losses"], result["batch_reactivated"], result["retired"], result["batches"] = (
             conn.execute(_BATCH).fetchone())
+        # batch_additions covers every run since the seal. Count this job
+        # separately in the same snapshot, including on an unchanged replay.
+        result["run_additions"] = conn.execute("""
+            SELECT count(*) FROM ops.native_identity_additions
+            WHERE batch=nullif(current_setting('vega.native_identity_batch',true),'')::uuid
+        """).fetchone()[0]
         result["held_proposals"] = conn.execute("SELECT count(*) FROM ops.native_identity_conflicts").fetchone()[0]
         if inventory:
+            result["native_inventory"] = [
+                {"kind": kind, "provider": provider, "added": added, "retired": retired}
+                for kind, provider, added, retired in conn.execute("""
+                    SELECT entity_type::text,provider::text,count(*),count(retired_at)
+                    FROM ops.native_identity_additions
+                    GROUP BY entity_type,provider ORDER BY 1,2
+                """)]
             result["by_kind"] = {k: {"total": n, "current": c, "withheld": w} for k, n, c, w in conn.execute(
                 """SELECT entity_type::text,count(*),count(*) FILTER(WHERE is_current),
                           count(*) FILTER(WHERE withheld AND is_current) FROM ops.identity_baseline_keys GROUP BY entity_type""")}

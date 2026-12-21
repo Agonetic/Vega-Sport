@@ -149,9 +149,20 @@ class Preservation(unittest.TestCase):
 
         original = versions()
         self.assertEqual(len(original), 1)
+        # A new session must distinguish its own writes from the cumulative
+        # registry. Neither the batch UUID nor a provider key belongs in inventory.
+        check = baseline_report(self.db)
+        self.assertEqual(check["native_inventory"], [
+            {"kind": "player", "provider": "opta", "added": 1, "retired": 0}])
+        self.assertNotIn(batch, json.dumps(check))
+        self.assertNotIn("private_", json.dumps(check))
+        with psycopg.connect(DSN, autocommit=True) as concurrent:
+            later = require_preserved(concurrent)
+            self.assertEqual((later["batch_additions"], later["run_additions"]), (1, 0))
         for _ in range(2):
             report = require_preserved(self.db)
             self.assertEqual((report["batch"], report["batch_losses"]), (batch, 0))
+            self.assertEqual(report["run_additions"], 1)
         self.assertEqual(versions(), original)
         with psycopg.connect(DSN, autocommit=True) as other:
             other.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
@@ -186,6 +197,8 @@ class Preservation(unittest.TestCase):
             other.execute(hold)
             retired = baseline_report(self.db)
             self.assertEqual((retired["retired"], retired["batch_losses"], retired["ok"]), (1, 0, True))
+            self.assertEqual(retired["native_inventory"], [
+                {"kind": "player", "provider": "opta", "added": 1, "retired": 1}])
 
     def test_timezone_and_refreshed_review_text_are_not_decisions(self):
         # A new upstream spelling or note can arrive before a human changes the decision.

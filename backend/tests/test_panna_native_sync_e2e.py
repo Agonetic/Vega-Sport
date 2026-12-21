@@ -283,6 +283,9 @@ class NativeSync(unittest.TestCase):
         self.assertEqual([r["stage"] for r in checks], ["before", "after"])
         self.assertTrue(checks[0]["batch"])
         self.assertEqual(checks[0]["batch"], checks[1]["batch"])
+        # The global inventory may include other days. This job starts empty.
+        self.assertEqual(checks[0]["run_additions"], 0)
+        self.assertEqual(checks[1]["run_additions"], checks[1]["batch_additions"] - checks[0]["batch_additions"])
         for check in checks:
             self.assertEqual((check["baseline_keys"], check["missing"], check["reassigned"]), (1, 0, 0))
             self.assertNotIn("baseline_id", check)
