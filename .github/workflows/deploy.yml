@@ -197,6 +197,10 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "dir=" >> "$GITHUB_OUTPUT"
           fi
+      # Older CI-green commits predate the helper and still own their original login flow.
+      - name: Prepare the worker registry credential helper
+        if: inputs.components != 'api' && inputs.components != 'alerts' && hashFiles('infra/aws/ci/prepare_ecr.sh') != ''
+        run: bash infra/aws/ci/prepare_ecr.sh
       # Skip Docker Buildx + GHA cache runtime on api/alerts deploys that never build a worker image (DEP-W2-2).
       - if: inputs.components != 'api' && inputs.components != 'alerts'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

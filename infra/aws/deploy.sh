@@ -200,6 +200,20 @@ logins_revision() {
   ssm_versions "$@"
   LOGINS_SHA=$(printf 'account=%s\npanna=%s\n%s' "$acc" "$pan" "$SSM_VERSIONS" | sha256)
 }
+# Fail before modifying a service if the runner cannot obtain a token. Docker fetches
+# its own token from the same helper on demand, without writing a password to disk.
+registry_login() {
+  if [ -n "${VEGA_ECR_REGISTRY:-}" ]; then
+    if [ "$VEGA_ECR_REGISTRY" != "$REGISTRY" ]; then
+      echo "deploy: the worker registry does not match the Docker credential helper" >&2
+      return 1
+    fi
+    printf '%s\n' "$REGISTRY" | docker-credential-ecr-login get >/dev/null
+  else
+    # Workstations keep their Docker keychain and existing CLI profile.
+    aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+  fi
+}
 [ "${VEGA_V2_SOURCE_HELPERS:-}" = 1 ] && return 0
 ACCOUNT=361769570630
 REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
@@ -799,7 +813,7 @@ push_image() {
   if call ecr describe-images --repository-name vega-v2-worker --image-ids imageTag="$IMAGE" --query 'imageDetails[0].imageDigest' --output text; then
     echo "worker image $IMAGE: in the registry, reused (no build, no push)"
   elif [ "$AWS_CODE" = ImageNotFoundException ]; then
-    aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+    registry_login
     if use_buildx_cache; then
       docker buildx build --platform linux/arm64 -f backend/Dockerfile \
         --cache-from "$DEPLOY_BUILDX_CACHE" --cache-to "$DEPLOY_BUILDX_CACHE,mode=max" \
@@ -1117,7 +1131,7 @@ if [ "$COMPONENTS" = worker ]; then
   push_image
   echo "== W2. Migration files of the candidate and of the deployed images (ImageTag $CUR_IMAGE, TaskImageTag $TASK_IMAGE)"
   if [ "$IMAGE" != "$CUR_IMAGE" ] || [ "$IMAGE" != "$TASK_IMAGE" ]; then
-    aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+    registry_login
   fi
   code=0
   python3 infra/aws/migration_manifest.py --registry "$REGISTRY" --candidate "$IMAGE" ImageTag="$CUR_IMAGE" TaskImageTag="$TASK_IMAGE" || code=$?
