@@ -5,6 +5,12 @@ a conflict on a different provider must not hide an accepted key, rejected
 proposals must leave the registry unchanged, and retry must not move the baseline.
 Only new batch claims may be retired by an administrator. A missing baseline or
 a concurrent change must stop promotion without printing provider IDs.
+An active native addition can retain its current provider key and owner yet
+disappear behind a later review, quarantine or redirect. Count each lost key
+once, including when its owner had no baseline key. An ignored sibling alias
+is key-specific. A deliberately retired addition must not trigger a loss.
+Repeated checks must not rewrite registry or batch rows, or scan the registry
+a second time just to verify a small set of native additions.
 """
 import json
 import os
@@ -125,6 +131,75 @@ class Preservation(unittest.TestCase):
         self.assertEqual(report["hidden"], 1)
         self.assertFalse(report["ok"])
 
+    def test_native_addition_stays_usable_until_retired(self):
+        from vega.panna.native_identity import native_claims
+
+        baseline_report(self.db, create=True)
+        # A player first observed after sealing has no key in the original snapshot.
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','pitchapi','private_pitch',71003)""")
+        batch = require_preserved(self.db)["batch"]
+        claim = [("private_added", 71003, 2)]
+        self.assertEqual(native_claims(self.db, "player", claim), {"private_added": 71003})
+
+        def versions():
+            return self.x("""SELECT a.xmin::text,a.recorded_at,p.xmin::text,p.updated_at
+                             FROM ops.native_identity_additions a JOIN core.provider_ids p
+                             USING(entity_type,provider,provider_key)""").fetchall()
+
+        original = versions()
+        self.assertEqual(len(original), 1)
+        # A new session must distinguish its own writes from the cumulative
+        # registry. Neither the batch UUID nor a provider key belongs in inventory.
+        check = baseline_report(self.db)
+        self.assertEqual(check["native_inventory"], [
+            {"kind": "player", "provider": "opta", "added": 1, "retired": 0}])
+        self.assertNotIn(batch, json.dumps(check))
+        self.assertNotIn("private_", json.dumps(check))
+        with psycopg.connect(DSN, autocommit=True) as concurrent:
+            later = require_preserved(concurrent)
+            self.assertEqual((later["batch_additions"], later["run_additions"]), (1, 0))
+        for _ in range(2):
+            report = require_preserved(self.db)
+            self.assertEqual((report["batch"], report["batch_losses"]), (batch, 0))
+            self.assertEqual(report["run_additions"], 1)
+        self.assertEqual(versions(), original)
+        with psycopg.connect(DSN, autocommit=True) as other:
+            other.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
+                             VALUES ('player','opta','private_sibling',71003,false);
+                             INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                             VALUES ('player','opta','private_sibling','N','AMBIGUOUS','ignored')""")
+            self.assertTrue(baseline_report(self.db)["ok"])
+            hold = """INSERT INTO ops.provider_link_conflicts(entity_type,provider,provider_key,entity_id,reason)
+                      VALUES ('player','transfermarkt','private_dispute',71003,'conflict')"""
+            for reason, apply, undo in (
+                ("quarantine", hold, "DELETE FROM ops.provider_link_conflicts WHERE entity_id=71003"),
+                ("ignored", """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                               VALUES ('player','opta','private_added','N','AMBIGUOUS','ignored')""",
+                 "DELETE FROM ops.identity_review WHERE provider_key='private_added'"),
+                ("pending", """INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,candidate_entity_ids)
+                               VALUES ('player','opta','private_question','N','AMBIGUOUS',ARRAY[71003])""",
+                 "DELETE FROM ops.identity_review WHERE provider_key='private_question'"),
+                ("redirect", "UPDATE core.players SET merged_into=71001 WHERE id=71003",
+                 "UPDATE core.players SET merged_into=NULL WHERE id=71003"),
+            ):
+                with self.subTest(reason=reason):
+                    other.execute(apply)
+                    try:
+                        check = baseline_report(self.db)
+                        self.assertEqual((check["hidden"], check["batch_losses"], check["ok"]), (0, 1, False))
+                        with self.assertRaises(RuntimeError):
+                            require_preserved(self.db)
+                    finally:
+                        other.execute(undo)
+                    self.assertTrue(baseline_report(self.db)["ok"])
+            self.assertEqual(other.execute("SELECT ops.retire_native_batch(%s)", (batch,)).fetchone()[0], 1)
+            other.execute(hold)
+            retired = baseline_report(self.db)
+            self.assertEqual((retired["retired"], retired["batch_losses"], retired["ok"]), (1, 0, True))
+            self.assertEqual(retired["native_inventory"], [
+                {"kind": "player", "provider": "opta", "added": 1, "retired": 1}])
+
     def test_timezone_and_refreshed_review_text_are_not_decisions(self):
         # A new upstream spelling or note can arrive before a human changes the decision.
         self.x("SET TIME ZONE 'America/New_York'")
@@ -163,7 +238,7 @@ class Preservation(unittest.TestCase):
 
     def test_registry_checks_stream_under_collector_memory_limit(self):
         # Force batches on a naive hash join. The two sides have matching primary keys.
-        from vega.panna.identity_guard import _KEYS, _DECISIONS, _NAMES
+        from vega.panna.identity_guard import _BATCH, _KEYS, _DECISIONS, _NAMES
         self.x("RESET ROLE")
         self.x("SET work_mem='2MB'")
         self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
@@ -173,11 +248,31 @@ class Preservation(unittest.TestCase):
                   INSERT INTO ops.provider_links(entity_type,provider,provider_key,entity_id,rule)
                   SELECT 'player','opta','key-'||i,i,'accepted' FROM generate_series(80001,100000) i""")
         self.assertTrue(baseline_report(self.db, create=True)["ok"])
+        require_preserved(self.db)
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  SELECT 'player','opta','after-'||i,i FROM generate_series(170001,170128) i""")
         for table in ('core.entity_names','core.provider_ids','ops.provider_links',
-                      'ops.identity_baseline_keys','ops.identity_baseline_names','ops.identity_baseline_decisions'):
+                      'ops.native_identity_additions','ops.identity_baseline_keys',
+                      'ops.identity_baseline_names','ops.identity_baseline_decisions'):
             self.x('ANALYZE ' + table)
         self.x("SET ROLE vega_collect")
-        for statement in (_KEYS, _DECISIONS, _NAMES):
+        previous = """SELECT count(*) FILTER(WHERE a.retired_at IS NULL AND
+                         (p.entity_id IS DISTINCT FROM a.entity_id OR NOT p.is_current)),
+                         count(*) FILTER(WHERE a.retired_at IS NOT NULL AND p.is_current),
+                         count(*) FILTER(WHERE a.retired_at IS NOT NULL),count(DISTINCT a.batch)
+                      FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p
+                      USING(entity_type,provider,provider_key)"""
+        diff = self.x(f"""WITH a AS ({_BATCH}), b AS ({previous})
+                          (TABLE a EXCEPT ALL TABLE b) UNION ALL (TABLE b EXCEPT ALL TABLE a)""")
+        self.assertEqual(diff.fetchall(), [])
+        for statement in (_KEYS, _DECISIONS, _NAMES, _BATCH):
             with self.subTest(query=statement[:42]):
                 plan = self.x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement).fetchone()[0][0]["Plan"]
                 self.assertEqual(plan["Temp Written Blocks"], 0)
+                if statement == _BATCH:
+                    def scans(node):
+                        if node.get("Relation Name") == "provider_ids":
+                            yield (node["Actual Rows"] + node.get("Rows Removed by Filter", 0)) * node["Actual Loops"]
+                        for child in node.get("Plans", []):
+                            yield from scans(child)
+                    self.assertLessEqual(sum(scans(plan)), 256)

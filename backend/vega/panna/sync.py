@@ -127,13 +127,11 @@ def _native_evidence_checkpoint(conn, handler, asset):
     rows = []
     for sid in (season, season - 1):
         if handler == "opta_fixtures":
-            rows.extend(conn.execute("""
-                SELECT id,match_date,home_team_id,away_team_id,home_score,away_score
-                FROM core.matches WHERE season_id=%s::smallint AND status='finished'
-                  AND source='pitchapi' AND home_score IS NOT NULL AND away_score IS NOT NULL
-                  AND match_date IS NOT NULL
-                ORDER BY match_date DESC,id DESC LIMIT 512
-            """, (sid,)))
+            from .reconcile import direct_pitch_results
+
+            # A new current key or a released hold may make an old score
+            # admissible even when the match row itself did not change.
+            rows.extend(direct_pitch_results(conn, sid, limit=512))
         else:
             ids = [row[0] for row in conn.execute("""
                 SELECT m.id FROM core.matches m WHERE m.season_id=%s::smallint AND m.status='finished'
@@ -146,9 +144,15 @@ def _native_evidence_checkpoint(conn, handler, asset):
             """, (sid,))]
             rows.extend(sorted(independent_lineup_rows(conn, ids)))
     if handler == "opta_fixtures":
+        from .native_identity import pitch_team_spellings
         from .native_schedule import historical_schedule
+
         spellings = {}
         results = historical_schedule(conn, datetime.now(timezone.utc).date(), spellings=spellings)
+        sides = {side for row in rows for side in row[2:4]}
+        sides.update(side for row in results for side in row[1:3])
+        for team, names in pitch_team_spellings(conn, sides).items():
+            spellings.setdefault(team, set()).update(names)
         rows.extend(sorted(set(results)))
         rows.extend((team, sorted(names)) for team, names in sorted(spellings.items()) if names)
     else:
@@ -183,7 +187,7 @@ def _native_guard_ok(conn, *, stage: str) -> bool:
     counts = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
               "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions", "baseline_decisions",
               "decisions_changed", "baseline_names", "names_lost", "batch_losses", "batch_reactivated",
-              "retired", "batches", "held_proposals", "duplicates")
+              "run_additions", "retired", "batches", "held_proposals", "duplicates")
     try:
         report = require_preserved(conn)
     except Exception as exc:

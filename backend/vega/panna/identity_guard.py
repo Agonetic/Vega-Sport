@@ -56,9 +56,16 @@ FROM (SELECT entity_type,entity_id,normalized FROM ops.identity_baseline_names
 LEFT JOIN (SELECT entity_type,entity_id,normalized FROM core.entity_names
            ORDER BY entity_type,entity_id,normalized OFFSET 0) n USING(entity_type,entity_id,normalized)
 """
+# Mirror ops.identity_live_keys on just the additions. Joining the whole view
+# here can hash the entire registry a second time. Blocked entities include
+# redirects and cross-provider disputes, while ignored aliases are key-only.
 _BATCH = """
 SELECT count(*) FILTER(WHERE a.retired_at IS NULL AND
-       (p.entity_id IS DISTINCT FROM a.entity_id OR NOT p.is_current)),
+       (p.entity_id IS DISTINCT FROM a.entity_id OR NOT p.is_current
+        OR (a.entity_type,a.entity_id) IN (SELECT entity_type,entity_id FROM ops.identity_blocked_entities)
+        OR (a.entity_type,a.provider,a.provider_key) IN (
+            SELECT entity_type,provider,provider_key FROM ops.identity_review WHERE status='ignored'
+        ))),
        count(*) FILTER(WHERE a.retired_at IS NOT NULL AND p.is_current),
        count(*) FILTER(WHERE a.retired_at IS NOT NULL),count(DISTINCT a.batch)
 FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_type,provider,provider_key)
@@ -86,8 +93,21 @@ def baseline_report(conn, *, create=False, inventory=True):
         result["baseline_names"], result["names_lost"] = conn.execute(_NAMES).fetchone()
         result["batch_losses"], result["batch_reactivated"], result["retired"], result["batches"] = (
             conn.execute(_BATCH).fetchone())
+        # batch_additions covers every run since the seal. Count this job
+        # separately in the same snapshot, including on an unchanged replay.
+        result["run_additions"] = conn.execute("""
+            SELECT count(*) FROM ops.native_identity_additions
+            WHERE batch=nullif(current_setting('vega.native_identity_batch',true),'')::uuid
+        """).fetchone()[0]
         result["held_proposals"] = conn.execute("SELECT count(*) FROM ops.native_identity_conflicts").fetchone()[0]
         if inventory:
+            result["native_inventory"] = [
+                {"kind": kind, "provider": provider, "added": added, "retired": retired}
+                for kind, provider, added, retired in conn.execute("""
+                    SELECT entity_type::text,provider::text,count(*),count(retired_at)
+                    FROM ops.native_identity_additions
+                    GROUP BY entity_type,provider ORDER BY 1,2
+                """)]
             result["by_kind"] = {k: {"total": n, "current": c, "withheld": w} for k, n, c, w in conn.execute(
                 """SELECT entity_type::text,count(*),count(*) FILTER(WHERE is_current),
                           count(*) FILTER(WHERE withheld AND is_current) FROM ops.identity_baseline_keys GROUP BY entity_type""")}

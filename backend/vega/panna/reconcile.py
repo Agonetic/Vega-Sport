@@ -929,6 +929,44 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
     return linked
 
 
+_DIRECT_PITCH_RESULTS_SQL = """
+    SELECT m.id, m.match_date, m.home_team_id, m.away_team_id, m.home_score, m.away_score,
+           p.provider_key, o.provider_key
+    FROM core.matches m
+    JOIN core.provider_ids p ON p.entity_type='match' AND p.entity_id=m.id
+        AND p.provider='pitchapi' AND p.is_current
+    LEFT JOIN core.provider_ids o ON o.entity_type='match' AND o.entity_id=m.id
+        AND o.provider='opta' AND o.is_current
+    WHERE m.season_id=%(season)s::smallint AND m.source='pitchapi' AND m.status='finished'
+      AND m.match_date IS NOT NULL AND m.home_team_id<>m.away_team_id
+      AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+      AND (%(days)s::date[] IS NULL OR m.match_date=ANY(%(days)s::date[]))
+      AND NOT EXISTS (SELECT 1 FROM core.match_redirects r WHERE r.old_match_id=m.id)
+    ORDER BY m.match_date DESC,m.id DESC LIMIT %(limit)s
+"""
+
+
+def direct_pitch_results(conn, season, *, limit=None, days=None, holds=None):
+    """Unheld direct observations. Only the retry signal can sample recent rows.
+
+    Voting requests every result on the selected days, including conflicting
+    ones, so neither the row order nor a partial day can choose a winner.
+    """
+    from .native_identity import _identity_holds
+
+    if days is None and limit is None:
+        raise ValueError("A direct schedule read requires days or a row limit")
+    if days is not None and not days:
+        return []
+    holds = holds or _identity_holds(conn, "match")
+    params = dict(season=season, days=sorted(days) if days is not None else None, limit=limit)
+    return [
+        (mid, day, home, away, hs, vs)
+        for mid, day, home, away, hs, vs, pitch, opta in conn.execute(_DIRECT_PITCH_RESULTS_SQL, params)
+        if not holds.blocked(opta, mid) and ("pitchapi", pitch) not in holds.provider_keys
+    ]
+
+
 def reconcile_teams(
     conn,
     fixtures: list[dict],
@@ -1076,47 +1114,41 @@ def reconcile_teams(
     vega_team_matches_by_day: dict[int, dict[date, list[tuple[bool, int, int | None, int | None]]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    excluded_matches = set()
     if native:
+        # A calendar-year competition and a season crossing New Year can
+        # both play on the same UTC day. Preserve both sides of any dispute.
+        days = defaultdict(set)
+        for key in unlinked:
+            for day, _, opp, _, hs, vs in team_schedule[key]:
+                if opp in linked and hs is not None and vs is not None:
+                    for season in (day.year - 1, day.year):
+                        if season >= 2021:
+                            days[season].add(day)
         held = native_holds(conn, "match")
-        excluded_matches.update(held.blocked_entities)
-        refused = [(p,k) for p,k in held.provider_keys if p in ("pitchapi","opta")]
-        if refused:
-            excluded_matches.update(mid for mid, in conn.execute(
-                """SELECT p.entity_id FROM unnest(%s::core.provider[],%s::text[]) r(provider,key)
-                   JOIN core.provider_ids p ON p.entity_type='match' AND p.provider=r.provider
-                    AND p.provider_key=r.key AND p.is_current""", tuple(map(list,zip(*refused)))))
-    for mday, htid, atid, hs, as_ in conn.execute(
-        """SELECT m.match_date,
-                  coalesce(th.merged_into, m.home_team_id),
-                  coalesce(ta.merged_into, m.away_team_id),
-                  m.home_score, m.away_score
-           FROM core.matches m
-           LEFT JOIN core.teams th ON th.id = m.home_team_id
-           LEFT JOIN core.teams ta ON ta.id = m.away_team_id
-           WHERE m.season_id >= 2021 AND m.match_date IS NOT NULL
-             AND (NOT %s OR (m.source='pitchapi' AND m.status='finished' AND m.id<>ALL(%s::int[])
-                            AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL))""",
-        (native is not None, sorted(excluded_matches))
-    ):
-        if htid and atid:
-            vega_matches_by_day[mday].append((htid, atid, hs, as_))
-            vega_team_matches_by_day[htid][mday].append((True, atid, hs, as_))
-            vega_team_matches_by_day[atid][mday].append((False, htid, hs, as_))
-
-    historical = set()
-    unverified_spelling = set()
-    if native:
-        for day, htid, atid, hs, vs in sorted(set(meetings)):
-            result = (htid, atid, hs, vs)
-            same_fixture = {r for r in vega_matches_by_day[day] if r[:2] in ((htid, atid), (atid, htid))}
-            if same_fixture - {result}:
-                # Disagreement with an independent calendar disqualifies
-                # both scorelines. Never select whichever one matches Opta.
-                vega_matches_by_day[day] = [r for r in vega_matches_by_day[day] if r not in same_fixture]
-            elif not same_fixture:
-                historical.add((day, result))
-                vega_matches_by_day[day].append(result)
+        results = defaultdict(set)
+        for day, home, away, hs, vs in meetings:
+            results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
+        for season, selected in days.items():
+            for _, day, home, away, hs, vs in direct_pitch_results(conn, season, days=selected, holds=held):
+                results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
+        for (day, _, _), pairs in results.items():
+            if len(pairs) == 1:
+                vega_matches_by_day[day].append(next(iter(pairs)))
+    else:
+        for mday, htid, atid, hs, as_ in conn.execute(
+            """SELECT m.match_date,
+                      coalesce(th.merged_into, m.home_team_id),
+                      coalesce(ta.merged_into, m.away_team_id),
+                      m.home_score, m.away_score
+               FROM core.matches m
+               LEFT JOIN core.teams th ON th.id = m.home_team_id
+               LEFT JOIN core.teams ta ON ta.id = m.away_team_id
+               WHERE m.season_id >= 2021 AND m.match_date IS NOT NULL"""
+        ):
+            if htid and atid:
+                vega_matches_by_day[mday].append((htid, atid, hs, as_))
+                vega_team_matches_by_day[htid][mday].append((True, atid, hs, as_))
+                vega_team_matches_by_day[atid][mday].append((False, htid, hs, as_))
     pitch_bound = {
         direct if native else root
         for root, direct in conn.execute(
@@ -1285,12 +1317,6 @@ def reconcile_teams(
                         if native:
                             if (cand_self, cand_opp) in seen_opponents:
                                 continue
-                            if (mday, (vm_h, vm_a, vm_hs, vm_as)) in historical:
-                                # An unnamed rival still disputes a proposal.
-                                # Only a PitchAPI spelling may confirm it.
-                                name = traits[opta_tid]["name"]
-                                if not name or not any(_names_compatible(name,n) for n in independent_names[cand_self]):
-                                    unverified_spelling.add((opta_tid, cand_self))
                             seen_opponents.add((cand_self, cand_opp))
                         votes[cand_self] += 1
         return votes
@@ -1407,8 +1433,10 @@ def reconcile_teams(
             votes_by_key[key] = votes
             if len(votes) == 1 and len(names) == 1 and set(votes) == names:
                 target = next(iter(names))
+                # All names can dispute a claim. Only a PitchAPI spelling
+                # may confirm it, for both direct and historical results.
                 if (votes[target] >= 2 and target in pitch_bound and target not in native.blocked_entities
-                        and (key, target) not in unverified_spelling):
+                        and tr["name"] and any(_names_compatible(tr["name"], n) for n in independent_names[target])):
                     proposals[key] = target
         counts = Counter(target for targets in possible.values() for target in targets)
         claims = [(k,t,votes_by_key[k][t]) for k,t in proposals.items() if counts[t] == 1]
