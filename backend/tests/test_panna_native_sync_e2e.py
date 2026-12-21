@@ -24,6 +24,8 @@ Rolling back a native batch retains its keys for audit. Those administrative
 retirements must no longer drive legacy imports, profile enrichment, fixture
 resolution or new bridge links. Ordinary historical keys on the same player
 or club remain usable. Legacy production without migration 247 must still run.
+A validation command must verify all three assets before evaluating predictions.
+Run validation read-only and fail a mismatch without changing checkpoints or emitting a heartbeat.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
@@ -208,6 +210,47 @@ class NativeSync(unittest.TestCase):
 
     def checkpoints(self):
         return dict(self.db.execute("SELECT asset_name,xmin::text FROM ops.panna_sync_state"))
+
+    def test_operator_masks_known_links_without_writes_or_heartbeat(self):
+        # A second identity check cannot update checkpoints or clear the scheduled alarm.
+        before = self.checkpoints()
+        def verify(conn, *, fixtures_path, lineups_path, bio_path):
+            self.assertEqual(conn.execute("SHOW transaction_read_only").fetchone()[0], "on")
+            self.assertEqual(conn.execute("SHOW transaction_isolation").fetchone()[0], "repeatable read")
+            self.assertTrue(all(path.is_file() for path in (fixtures_path, lineups_path, bio_path)))
+            return {"status": "ok", "ok": True, "teams": {"correct": 5}, "players": {"correct": 20}}
+
+        args = ["--mode", "native-identity-validate"]
+        with patch("vega.panna.native_validation.validate_native", side_effect=verify) as run:
+            self.assertEqual(self.invoke(args, collect=True), 0)
+            run.assert_called_once()
+        self.assertEqual(self.summary["event"], "native_identity_validation")
+        self.assertTrue(self.summary["read_only"])
+        self.assertTrue(self.summary["ok"])
+        self.assertEqual(set(self.summary["inputs"]), {"opta_fixtures.parquet", "opta_lineups.parquet", "opta_players.parquet"})
+        self.assertEqual((self.loaded, self.markers), ([], []))
+        with patch("vega.panna.native_validation.validate_native", return_value={"status": "mismatch", "ok": False}):
+            self.assertEqual(self.invoke(args, collect=True), 1)
+        self.assertFalse(self.summary["ok"])
+        self.assertEqual(self.checkpoints(), before)
+
+    def test_operator_validation_requires_complete_and_verified_inputs(self):
+        # Truncation, missing catalog entries or invalid bytes cannot produce a precision score.
+        before = self.checkpoints()
+        name = "opta_lineups.parquet"
+        original = self.assets[name]
+        for modified in (None, {**original, "sha256": None}, {**original, "sha256": "0"*64}):
+            if modified is None:
+                self.assets.pop(name)
+            else:
+                self.assets[name] = modified
+            with patch("vega.panna.native_validation.validate_native") as check:
+                self.assertEqual(self.invoke(["--mode", "native-identity-validate"], collect=True), 1)
+                check.assert_not_called()
+            self.assertFalse(self.summary["ok"])
+            self.assertEqual(self.markers, [])
+            self.assertNotIn(str(self.root), json.dumps(self.summary))
+        self.assertEqual(self.checkpoints(), before)
 
     def test_missing_baseline_blocks_import(self):
         before = self.checkpoints()

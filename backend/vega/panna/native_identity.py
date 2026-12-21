@@ -253,7 +253,7 @@ def native_identity_health(conn):
     """Aggregate-only audit, including independent evidence before the first snapshot."""
     report = dict(status="missing", schema_ready=_ready(conn), observed_at=None,
                   memberships=0, clubs=0, linked_players=0, linked_clubs=0,
-                  lineup_confirmed=0, tm_confirmed=0, candidates=0, conflicts=0, unresolved=0)
+                  lineup_confirmed=0, tm_confirmed=0, move_confirmed=0, candidates=0, conflicts=0, unresolved=0)
     today, registry = conn.execute("""SELECT current_date,
         EXISTS (SELECT 1 FROM core.provider_ids WHERE entity_type='player' AND provider='opta' AND is_current)
         AND EXISTS (SELECT 1 FROM core.provider_ids WHERE entity_type='player' AND provider='pitchapi' AND is_current)
@@ -270,12 +270,12 @@ def native_identity_health(conn):
         SELECT count(*), count(*) FILTER (WHERE decision='pending'),
                count(DISTINCT player_id), count(DISTINCT team_id),
                count(*) FILTER (WHERE lineup_confirmed), count(*) FILTER (WHERE tm_confirmed),
-               count(*) FILTER (WHERE decision='candidate'), count(*) FILTER (WHERE decision='conflict'),
+               count(*) FILTER (WHERE reason='completed_move'), count(*) FILTER (WHERE decision='candidate'), count(*) FILTER (WHERE decision='conflict'),
                count(*) FILTER (WHERE decision='unresolved')
         FROM ops.native_squad_memberships WHERE observed_at=%s""", (stamp,)).fetchone()
     if counts[:2] == (total, 0):
         report.update(status="ok", **dict(zip(("linked_players", "linked_clubs", "lineup_confirmed",
-                     "tm_confirmed", "candidates", "conflicts", "unresolved"), counts[2:])))
+                     "tm_confirmed", "move_confirmed", "candidates", "conflicts", "unresolved"), counts[2:])))
     return report
 
 
@@ -389,10 +389,42 @@ def roster_vetoes(conn, claims):
     return contested
 
 
+ARRIVALS_SQL = """
+WITH bounds AS (SELECT %s::int[] AS players, %s::text[] AS keys, %s::timestamptz AS stamp, %s::date AS day)
+SELECT p.id,t.to_team_id,t.to_provider_club,t.source_key,t.kind,t.from_provider_club
+FROM bounds b CROSS JOIN LATERAL unnest(b.players,b.keys) AS p(id,tm)
+JOIN ops.transfermarkt_reads r ON r.kind='transfers' AND r.provider_key=p.tm
+  AND r.read_at BETWEEN b.stamp-interval '30 days' AND b.stamp+interval '30 days'
+  AND r.error_code IS NULL
+CROSS JOIN LATERAL (
+    SELECT * FROM core.player_transfers m
+    WHERE m.player_id=p.id AND m.source='transfermarkt'
+      AND m.transfer_date BETWEEN b.day-90 AND least(b.day,current_date)
+      AND NOT m.pending AND m.absent_since IS NULL
+    ORDER BY m.transfer_date DESC FETCH FIRST ROW WITH TIES
+) t
+"""
+
+
+def _arrivals(conn, stamp, players):
+    """Use only the last unique completed move. Never infer a departure from absence."""
+    owners = [(p.entity, p.tm) for p in players.values() if p.tm and not p.blocked and not p.legacy]
+    moves = defaultdict(list)
+    for start in range(0, len(owners), 512):
+        ids, keys = zip(*owners[start:start+512])
+        for pid, team, club, source_key, kind, former in conn.execute(
+                ARRIVALS_SQL, (list(ids), list(keys), stamp, stamp.date())):
+            # A later departure, unknown destination or a same-day ambiguity
+            # invalidates an earlier positive. Filter only after ranking.
+            moves[pid].append((team, club) if source_key and kind and club and club != former else None)
+    return {pid: records[0] for pid, records in moves.items() if len(records) == 1 and records[0]}
+
+
 def _decisions(conn, stamp, rows):
     player_holds = _identity_holds(conn, "player")
     players = _bindings(conn, "player", {r[0] for r in rows}, holds=player_holds)
     clubs = _bindings(conn, "team", {r[1] for r in rows})
+    arrivals = _arrivals(conn, stamp, players)
     _, lineups = _lineups(conn, stamp.date(), 4096)
     scopes = {(clubs[c].tm, year) for _, c, year, kind, _ in rows
               if kind == "club" and year and c in clubs and clubs[c].tm and not clubs[c].blocked}
@@ -424,13 +456,17 @@ def _decisions(conn, stamp, rows):
                 issue = "shirt_disagreement"
             elif name and not (player.legacy or team.legacy):
                 tm_ok = bool(player.entity and player.tm == target and owner == player.entity)
-        provisional[key, club] = (player.entity, team.entity, target, issue, lineup_ok, tm_ok)
+        moved = (kind == "club" and team.entity is not None and team.tm is not None and not team.legacy
+                 and arrivals.get(player.entity) == (team.entity, team.tm))
+        provisional[key, club] = (player.entity, team.entity, target, issue, lineup_ok, tm_ok, moved)
 
-    for (key, club), (pid, tid, target, issue, lineup, tm_match) in provisional.items():
+    for (key, club), (pid, tid, target, issue, lineup, tm_match, moved) in provisional.items():
         if target and claims[target] != 1:
             issue = "competing_claims"
         if issue:
             decision, reason, lineup, tm_match = "conflict", issue, False, False
+        elif moved:
+            decision, reason, tm_match = "confirmed", "completed_move", True
         elif target and not tm_match:
             decision, reason = "candidate", "roster_name"
         elif lineup or tm_match:

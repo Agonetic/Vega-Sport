@@ -791,6 +791,7 @@ def apply_resolved_reviews(conn, provider: str = "opta") -> int:
 
 def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) -> dict[str, int]:
     """Map every Opta competition code to a single core.competitions.id (PN-41: deterministic ranking, zero duplicates)."""
+    from .native_identity import native_holds
     from .reep import load_retired_native_keys
 
     retired = {k for provider, k in load_retired_native_keys(conn, "competition") if provider == "opta"}
@@ -809,6 +810,7 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
     if not missing:
         return linked
 
+    native = native_holds(conn, "competition")
     existing = conn.execute(
         "SELECT id, name, country_code, kind::text FROM core.competitions ORDER BY id"
     ).fetchall()
@@ -839,6 +841,8 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
         comp_index.append((cid, cname, names, ccountry, ckind))
 
     for code in missing:
+        if native and code in native.blocked_keys:
+            continue
         name, country, kind, tier, cal_year, _is_nat, aliases = competition_meta(code)
         target_names = {normalize(name), normalize(code.replace("_", " "))} | {normalize(a) for a in aliases}
         target_womens = bool(_WOMENS_COMP_RE.search(code) or _WOMENS_COMP_RE.search(name))
@@ -878,6 +882,12 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
             unused_hits.sort(reverse=True)
             cid = unused_hits[0][4]
         elif alias_hits:
+            if native:
+                # The native ledger accepts current additions only. A review
+                # with candidates is captured privately by the guard trigger.
+                record_review(conn, "competition", "opta", code, name,
+                              [hit[4] for hit in alias_hits], "COMPETITION_ALIAS")
+                continue
             alias_hits.sort(reverse=True)
             cid = alias_hits[0][4]
             is_current_link = False
@@ -910,7 +920,7 @@ def reconcile_teams(
 ) -> tuple[dict[str, int], dict]:
     """Reconcile all Opta team IDs in `fixtures` against core.teams (PN-35, PN-42, PN-58: Stage 0 + schedule-first & anti-hijack)."""
     from .reep import is_womens_text, load_quarantined_reep_keys, team_age_band_from_names
-    from .native_identity import hold_candidates, native_claims, native_holds
+    from .native_identity import _bindings, hold_candidates, native_claims, native_holds
 
     native = native_holds(conn, "team")
     if not dry_run and native is None:
@@ -982,7 +992,9 @@ def reconcile_teams(
 
     stats = {"already_linked": 0, "newly_linked": 0, "auto_created": 0, "ambiguous": 0, "ignored": 0}
     unlinked = []
-    for opta_tid in sorted(team_names):
+    # Nameless keys cannot win a native claim but can still dispute a fixture.
+    team_keys = team_names.keys() | team_schedule.keys() if native else team_names.keys()
+    for opta_tid in sorted(team_keys):
         if opta_tid in quarantined_reep_tids:
             stats["ambiguous"] += 1
         elif opta_tid in linked:
@@ -1043,14 +1055,23 @@ def reconcile_teams(
             vega_team_matches_by_day[atid][mday].append((False, htid, hs, as_))
 
     pitch_bound = {
-        r[0]
-        for r in conn.execute(
-            """SELECT coalesce(t.merged_into, p.entity_id)
+        direct if native else root
+        for root, direct in conn.execute(
+            """SELECT coalesce(t.merged_into, p.entity_id), p.entity_id
                FROM core.provider_ids p
                LEFT JOIN core.teams t ON t.id = p.entity_id
                WHERE p.entity_type='team' AND p.provider='pitchapi' AND p.is_current"""
         )
     }
+    if native:
+        # A historical alias can still read facts, but only current, independent
+        # endpoints can corroborate an unbound team on the other side.
+        opponents = {opp for key in unlinked for _, _, opp, *_ in team_schedule[key] if opp in linked}
+        trusted_opponents = {
+            key for key, binding in _bindings(conn, "team", opponents, holds=native).items()
+            if binding.entity == linked[key] and binding.entity in pitch_bound
+            and not (binding.blocked or binding.legacy or binding.pitch_held)
+        }
     tier3_team_ids = {
         r[0]
         for r in conn.execute(
@@ -1166,9 +1187,10 @@ def reconcile_teams(
         age_band: str | None = None,
     ) -> Counter:
         votes: Counter = Counter()
+        seen_opponents = set()
         for mday, is_home, opp_id, opp_name, hs, as_ in team_schedule[opta_tid]:
             opp_linked = linked.get(opp_id) if opp_id else None
-            if native and (hs is None or as_ is None or opp_linked not in pitch_bound):
+            if native and (hs is None or as_ is None or opp_id not in trusted_opponents):
                 continue
             for delta in ((0,) if native else (0, -1, 1, -2, 2)):
                 for vm_h, vm_a, vm_hs, vm_as in vega_matches_by_day.get(mday + timedelta(days=delta), ()):
@@ -1197,6 +1219,10 @@ def reconcile_teams(
                     elif opp_name and cand_opp in vega_teams:
                         opp_ok = any(_names_compatible(opp_name, vn) for vn in vega_teams[cand_opp]["all_names"])
                     if opp_ok:
+                        if native:
+                            if (cand_self, cand_opp) in seen_opponents:
+                                continue
+                            seen_opponents.add((cand_self, cand_opp))
                         votes[cand_self] += 1
         return votes
 
@@ -1250,7 +1276,7 @@ def reconcile_teams(
     # Precompute traits & competition priority for every unlinked Opta team (PN-42)
     traits: dict[str, dict] = {}
     for opta_tid in unlinked:
-        canonical_name = team_names[opta_tid].most_common(1)[0][0]
+        canonical_name = team_names[opta_tid].most_common(1)[0][0] if team_names[opta_tid] else ""
         comps = team_comps[opta_tid]
         country, is_nat = _infer_team_traits(opta_tid, canonical_name)
         is_youth = _is_youth_name(canonical_name)
@@ -1312,9 +1338,9 @@ def reconcile_teams(
             votes_by_key[key] = votes
             if len(votes) == 1 and len(names) == 1 and set(votes) == names:
                 target = next(iter(names))
-                if target in pitch_bound and target not in native.blocked_entities:
+                if votes[target] >= 2 and target in pitch_bound and target not in native.blocked_entities:
                     proposals[key] = target
-        counts = Counter(proposals.values())
+        counts = Counter(target for targets in possible.values() for target in targets)
         claims = [(k,t,votes_by_key[k][t]) for k,t in proposals.items() if counts[t] == 1]
         accepted = {k:t for k,t,_ in claims} if dry_run else native_claims(conn, "team", claims)
         linked.update(accepted)
