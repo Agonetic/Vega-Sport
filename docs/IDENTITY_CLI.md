@@ -21,7 +21,9 @@ Toutes les commandes de mutation :
 | `--mode repair-match-pairs` | Fusionner chirurgicalement une liste explicite de doublons de matchs audités `--pair <dup_mid>:<canon_mid>` (préserve mi-temps, alias `is_current=false`, redirections et prévisions) | Oui (`--dry-run` dispo) |
 | `--mode rotate-team-key` | Réparer une rotation d'identifiant club en cours de saison chez le même fournisseur (fusionne le doublon club, consolide les matchs 1-à-1 en doublon, promeut la clé active tout en gardant l'ancienne en alias + purge `agg.*`) | Oui (`--dry-run` dispo) |
 | `--mode reep-audit` | Auditer en lecture seule la précision Reep v1 (4 seuils `>= 99,5 %`) et la RAM ARM64 | Non (lecture seule) |
-| `--mode sync --with-reep` | Lancer une synchronisation manuelle complète. Le code de sortie vaut 1 si Reep est dégradé. | Oui (`--dry-run` dispo) |
+| `--mode sync --native-identity` | Synchroniser les données et le registre Vega. Le mode manuel renvoie 1 en cas de dégradation. | Oui, sans `--dry-run` |
+| `--mode identity-verify` | Comparer les propriétaires, les décisions et la disponibilité des clés avec la référence initiale. | Non |
+| `--mode sync --with-reep` | Ancien mode manuel réservé aux interventions sur une version Reep validée. | Oui (`--dry-run` disponible) |
 
 ---
 
@@ -209,16 +211,22 @@ AWS_PROFILE=statarena aws logs get-log-events \
   `["--mode","repair-match-pairs","--pair","806003:804730","--pair","804754:38846","--dry-run"]`
 - **Rotation de clé club en cours de saison (`--dry-run` d'abord, ex. Serie B Italia `LR Vicenza` 813 / `Vicenza` 13539)** :
   `["--mode","rotate-team-key","--canon-id","813","--dup-id","13539","--provider","pitchapi","--dry-run"]`
-- Pour une **synchronisation manuelle complète**, utiliser `["--mode","sync","--with-reep","--scratch","/tmp/panna-scratch"]`. Sans surcharge, ECS reprend la commande quotidienne et publie le résultat dans les alarmes de production.
+- Pour une **synchronisation manuelle complète**, utiliser `["--mode","sync","--native-identity","--scratch","/tmp/panna-scratch"]`. Sans surcharge, ECS reprend la commande quotidienne et publie le résultat dans les alarmes de production.
 
-### Quand Reep ne fournit plus les identifiants Opta
+### Contrôler la synchronisation quotidienne
 
-La tâche quotidienne ajoute `--report-identity-separately`. Si seuls les liens Reep sont indisponibles, elle termine avec le code 0 et publie `scheduled_sync_complete` avec `status=degraded` et `reep_status=degraded`. Les fichiers ont été traités ou contrôlés comme inchangés. Le rapprochement natif continue. L’alarme d’identité reste ouverte. Un échec de fichier conserve le code 1. Une exécution bloquée par le verrou ne publie aucun succès.
+La tâche quotidienne utilise le registre Vega sans télécharger Reep. Elle ajoute `--report-identity-separately`. Vérifier les deux événements `native_identity_guard` du même lot et la ligne `scheduled_sync_complete`. Une exécution saine indique `identity_source=native`, `reep_status=disabled`, `status=ok`, `identity_status=ok` et `errors=0`. Une importation complète avec des preuves insuffisantes signale `degraded` et déclenche l’alarme d’identité. Un échec de fichier ou de préservation renvoie 1. Une exécution bloquée par le verrou ne publie aucun succès.
+
+Comparer `run_additions` pour ce lot, `batch_additions` pour tous les lots depuis la référence et `concurrent_additions` pour les autres traitements. La commande `--mode identity-verify` répartit les ajouts et retraits volontaires par source et type dans `native_inventory`. Contrôler séparément `held_proposals`. Une proposition écartée conserve le lien déjà accepté.
+
+Un match direct doit avoir une clé PitchAPI active et sans litige. Les résultats contradictoires pour les mêmes clubs à la même date sont exclus. Un nom indépendant et deux adversaires distincts sont nécessaires. Pour les joueurs, une inscription à l’effectif peut ouvrir un dossier avant la première apparition. La validation attend des preuves indépendantes. Les nouvelles observations peuvent réactiver un dossier sans rejouer les statistiques.
+
+### Diagnostic manuel de l’ancien rapprochement Reep
 
 1. Vérifier `reep_load_warn`, `reep_refresh_warn` et `reep_reverse_tm_warn` dans les journaux. Un HTTP 404 permanent sur le manifeste nécessite de vérifier la disponibilité de la version épinglée. Les erreurs temporaires font l’objet de trois tentatives au maximum.
 2. Pour une copie autorisée de la version épinglée, lancer `python -m vega.panna --mode reep-audit --reep-dir /chemin/vers/la-version` avec la connexion de collecte sur une base de contrôle. Le répertoire doit contenir `release.json` et les quatre Parquet d’origine. Vega vérifie l’empreinte SHA-256 du manifeste et celle de chaque fichier.
 3. Pour évaluer une nouvelle version, utiliser `--mode reep-audit --latest` en lecture seule. Contrôler les quatre seuils de précision de 99,5 % sur des identités indépendantes et la couverture réelle. La tâche exige des correspondances Opta réciproques avec Transfermarkt pour les équipes et les joueurs et avec FBref ou Understat pour les matchs. Un audit partiel peut servir au diagnostic. Ne changer la version et l’empreinte dans `reep.py` qu’après validation des trois catégories. Le sélecteur `latest` est interdit en écriture.
-4. Au retour d’une source compatible, la tâche reprend les fichiers concernés marqués `complete:identity_pending`, ainsi que les anciens fichiers concernés marqués `complete` sans version Reep. Le rapprochement des joueurs couvre aussi les matchs antérieurs à la fenêtre de 60 jours. Les statistiques et compositions historiques déjà traitées restent soumises au filtre incrémental. La tâche inscrit `complete:reep=<version>` après traitement. Vérifier les fichiers repris et les compteurs d’erreurs avant de conclure à la reprise. Une reprise des fichiers ne garantit pas la résolution de toutes les identités ambiguës.
+4. Le mode natif reprend les rencontres et compositions en attente (`complete:identity_pending` ou ancien `complete`) après vérification des empreintes. Il recherche aussi les identités sur des rencontres antérieures à la fenêtre de 60 jours. Les statistiques historiques stabilisées restent soumises au filtre incrémental. Seul l’ancien mode Reep inscrit une version `complete:reep=<version>`.
 
 Voir le [déploiement coordonné et les deux alarmes](../infra/aws/README.md#pannadata-import-and-identity-recovery).
 

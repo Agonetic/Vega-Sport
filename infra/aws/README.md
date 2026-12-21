@@ -432,7 +432,7 @@ compare their contents with the source path under the same publication.
 
 ### PannaData import and identity recovery
 
-The scheduled task emits a `scheduled_sync_complete` record in `/ecs/vega-v2-worker`. The two independent signals use the same result.
+The daily EventBridge task uses `--native-identity --report-identity-separately`. It reads the Vega registry without a Reep download. It emits a `scheduled_sync_complete` record in `/ecs/vega-v2-worker`. The two independent signals use the same result.
 
 - `Vega/Worker PannaSyncSuccess` counts zero-error data imports. A run with degraded identity coverage still refreshes the 28-hour data heartbeat. A partial import does not. A real failure can trigger an immediate task alert followed by a stale-data alert if no successful retry completes in time.
 - `Vega/Worker PannaSyncIdentityDegraded` records 1 when the selected identity source is degraded and 0 only after a full successful import with healthy identities. The alarm stays open through quiet periods, unrelated logs and repeated degraded runs. On a new stack it can remain in `INSUFFICIENT_DATA` until the first result.
@@ -441,7 +441,9 @@ Roll out the worker and alarms together with the existing schedule state, outsid
 
 During the transition the filters accept the prior Reep marker and explicit source markers. A native success requires `identity_source=native`, `identity_status=ok`, `reep_status=disabled`, `status=ok` and zero errors. Disabling Reep alone cannot clear the alarm. A failed preservation check stops the sync and triggers the task failure path. Check the [baseline and historical replay procedure](../../docs/IDENTITY_CLI.md#passage-au-registre-natif-opta) before switching the task.
 
-After rollout, verify both alarm states against the last scheduled result. Data recovery can coincide with a continuing identity incident.
+For a manual rehearsal, override the task with `--mode sync --native-identity --scratch /tmp/panna-scratch` and omit the scheduled reporting flag. Compare both `native_identity_guard` events for the same batch. Check `run_additions` for new writes, `batch_additions` for the cumulative total and `concurrent_additions` for other collectors. A held proposal must leave the accepted owner and its availability intact.
+
+After rollout, check the deployed EventBridge target, then verify both alarm states against the real scheduled result. Run `--mode identity-verify` against the original baseline. Keep the seal and investigate any regression before retrying. Data recovery can coincide with a continuing identity incident.
 
 ```sh
 aws logs filter-log-events --profile statarena --region us-east-2 \
