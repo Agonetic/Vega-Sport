@@ -54,8 +54,11 @@ try {
         const nodes = document.querySelectorAll(
           [
             "html",
-            ".ps-page",
+            // The crest header and scrollable tab bar are intentionally full bleed.
+            ".ps-page .ps-overview",
             ".ps-page [role=tab]",
+            ".ps-page .player-top .home-settings-segment",
+            ".ps-page .player-top .home-settings-segment span",
             ".ps-identity h1",
             ".ps-overview .segmented-control button",
             ".ps-trend",
@@ -146,11 +149,31 @@ try {
       assert.equal(totals.length, 6);
       await shot("main");
 
+      const period = el(".player-top .player-bar > button[aria-controls]");
+      await activate(period);
+      const dates = el('.player-top .player-bar + [role="dialog"]');
+      await dates.waitFor();
+      assert.equal(await dates.locator('input[type="date"]').count(), 2);
+      const panel = await dates.evaluate((n) => ({
+        background: getComputedStyle(n).backgroundColor,
+        fits:
+          n.getBoundingClientRect().left >= 0 &&
+          n.getBoundingClientRect().right <= innerWidth,
+      }));
+      assert.ok(panel.fits);
+      assert.doesNotMatch(panel.background, /transparent|rgba\(.*?, 0\)$/);
+      await shot("period");
+      await activate(period);
+      await dates.waitFor({ state: "hidden" });
+
       const previous = await current.getAttribute("data-match");
       const selection = bar.nth((await bar.count()) - 3);
       const match = await selection.getAttribute("data-match");
       assert.notEqual(match, previous);
       await activate(selection);
+      await el('.ps-selected[data-match="' + match + '"]').waitFor();
+      // Crossing another bar on the way to the link must not change its target.
+      if (!mobile) await bar.nth(1).hover();
       assert.equal(await current.getAttribute("data-match"), match);
       assert.equal(await selection.getAttribute("aria-pressed"), "true");
       const keys = el(".ps-key span");
@@ -176,6 +199,9 @@ try {
       await page.waitForURL(
         (u) => u.searchParams.get("playerView") === "games",
       );
+      await el(
+        '[aria-controls="player-profile-panel"][id$="-games"][aria-selected="true"]',
+      ).waitFor();
       await el("#player-profile-panel table").first().waitFor();
       assert.equal(await tab("games").getAttribute("aria-selected"), "true");
       await shot("games");
@@ -193,6 +219,7 @@ try {
         run.player,
       );
       await activate(selection);
+      await el('.ps-selected[data-match="' + match + '"]').waitFor();
       const link = el(".ps-selected[href], .ps-selected a[href]").first();
       run.match = new URL(await link.getAttribute("href"), source).href;
       assert.equal(new URL(run.match).searchParams.get("id"), match);

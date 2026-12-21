@@ -26,20 +26,18 @@ export function PlayerLevelGroup({ level, onLevel, state }) {
     [false, td("player.rank.allClubs")],
   ];
   const loading = Boolean(level && state?.status === "loading");
+  const choice = level ? td("player.rank.comparableLevel") : td("player.rank.allClubs");
+  const text = loading ? td("club.ref.loadingEurope") : td("player.rank.compareToText", {choice});
   return (
     <SettingsPicker
       pane="level"
       icon="compare"
       label={td("player.rank.compareTo")}
-      text={
-        loading
-          ? td("club.ref.loadingEurope")
-          : td("player.rank.compareToText", {
-              choice: level
-                ? td("player.rank.comparableLevel")
-                : td("player.rank.allClubs"),
-            })
-      }
+      text={text}
+      display={loading ? text : <>
+        <span className="ps-level-wide">{text}</span>
+        <span className="ps-level-short">{choice}</span>
+      </>}
       value={String(level)}
       bare
     >

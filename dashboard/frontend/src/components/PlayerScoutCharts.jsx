@@ -280,7 +280,8 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW, label 
             inside ? end - 15 : Math.min(end + 14, r1 - 2),
             mid,
           );
-          const [tx, ty] = polar(c, c, r1 + 20, mid);
+          const flank = size < 500 && Math.abs(Math.cos(mid)) > 0.9;
+          const [tx, ty] = polar(c, c, r1 + (flank ? 10 : 20), mid);
           const content = (
             <TipBody
               title={item.label}
@@ -351,7 +352,7 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW, label 
                 x={tx}
                 y={ty}
                 angle={mid}
-                lines={wrap(item.label)}
+                lines={wrap(item.label, flank ? 10 : 14)}
                 className={s.axisTextStrong}
               />
             </g>

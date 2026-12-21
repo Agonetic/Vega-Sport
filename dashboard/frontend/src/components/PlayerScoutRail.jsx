@@ -309,8 +309,10 @@ export default function PlayerScoutRail({
   return (
     <header className={`card player-head ${s.head}`} aria-label={td("player.rail.identityAria")} {...more.fold}>
       {showIdentity && (
-        <div className={s.identity}>
-          <div className={s.portrait}>
+        <div className={s.identity + " ps-identity"}>
+          {team?.imageUrl && <span className="ps-crest" aria-hidden="true"><Media name={team.name} url={team.imageUrl} initials={false}/></span>}
+          <span className="ps-outline" aria-hidden="true">{identity.name.split(" ").at(-1)}</span>
+          <div className={s.portrait + " ps-photo"}>
             <Media
               name={identity.name}
               url={identity.imageUrl}
@@ -318,11 +320,7 @@ export default function PlayerScoutRail({
               className="player-avatar season-player-portrait"
               priority
             />
-            {team?.imageUrl && (
-              <span className={s.portraitCrest} title={team.name}>
-                <Media name={team.name} url={team.imageUrl} />
-              </span>
-            )}
+
           </div>
           <div className={s.who}>
             <h1 className="player-profile-name">{identity.name}</h1>

@@ -2,6 +2,7 @@
 import "../season-profile.css";
 import "../player-profile-redesign.css";
 
+import { playerStudyStyles } from "./player-study-styles.js";
 import TopBarDetailActions from "./TopBarDetailActions.jsx";
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 import { playerRecordResource } from "../services/player-prefetch.js";
@@ -311,7 +312,8 @@ function ProfileLayout({
           actions={stripActions}
         />
       )}
-      <div className="player-page-stack">
+      <div className="player-page-stack ps-page">
+        <style href="vega-player-report" precedence="profile">{playerStudyStyles}</style>
         <div className="player-top">
           {backHref && (
             <BackLink
@@ -676,6 +678,7 @@ export default function PlayerSeasonProfile({
       ready={comparisonsReady}
       season={f.season}
       matches={f.data?.matches}
+      fixtures={f.data?.fixtures}
       comparisonRef={comparisonRef}
       onTab={change}
       competition={competition}
