@@ -1,11 +1,10 @@
-/* « Comparer les joueurs » (PlayerComparison.jsx, mock-up validated 20 Nov 2026): the players'
-   cards, one row of settings, the pentagon beside « Qui mène », then the table. Each player keeps
-   his colour (ResearchCharts COLORS) everywhere. Phone: cards and settings scroll sideways. */
+/* Season comparison, report and player-specific settings. */
 .dialog {
   width: min(1180px, calc(100vw - 32px));
 }
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
 }
@@ -348,32 +347,85 @@
   border-radius: 1px;
   background: var(--muted);
 }
-.footer {
-  display: flex;
-  justify-content: flex-end;
-}
 
-@media (max-width: 640px) {
-  .cards {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: 82%;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
+.body[data-duel-settings] {
+  gap: 0;
+}
+.toolbarEnd {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.dialog :global(.modal-custom-header) {
+  padding-right: 16px;
+  gap: 8px;
+}
+.dialog :global(.modal-custom-header h2) {
+  margin-right: auto;
+  min-width: 0;
+}
+.dialog :global(.modal-custom-header .modal-close) {
+  margin: 0;
+  position: static;
+  flex: none;
+}
+@media (max-width: 700px) {
+  .body .cards {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .card {
-    scroll-snap-align: start;
-  }
-  .toolbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .toolbarEnd {
-    margin-left: 0;
+  .body .picks {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   }
   .overview {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.body[data-duel-settings] .cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.body[data-duel-settings] .card {
+  padding: 12px 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+}
+.body[data-duel-settings] .card::before {
+  display: none;
+}
+.body[data-duel-settings] .facts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.body[data-duel-settings] .facts div {
+  display: flex;
+  gap: 4px;
+  padding: 0;
+  background: none;
+}
+.body[data-duel-settings] .facts :is(dd, dt) {
+  font-size: 11px;
+}
+.body[data-duel-settings] .toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.body[data-duel-settings] .toolbarEnd {
+  margin: 0;
+  justify-content: space-between;
+}
+.body[data-duel-settings] .minutes input {
+  width: 78px;
+  font-size: 16px;
+  appearance: textfield;
+}
+.body[data-duel-settings] .minutes input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+.body[data-duel-settings] .toolbarEnd :global(.button) {
+  width: 100%;
 }
