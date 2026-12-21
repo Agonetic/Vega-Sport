@@ -648,11 +648,23 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
   // The finishing gap's own support, by the names of api.player_list_editions (128).
   const finishing = finishingProjectionFor("f", { quote: false, played: true });
   const early = [...listCounts(earlyCounts), ...listRatios(earlyRatios), ...(finishingRequired ? [finishing] : [])];
+  // A date on matches alone does not constrain the stats, lineup or anti-join
+  // inputs of player_appearances. Bind the match in both UNION ALL branches.
+  // match_list includes archives and cups as well as native competitions.
+  const where = appearanceWhere(filters, params, values, editions);
+  const dateScope = filters.from || filters.to
+    ? ` AND a.match_id=ANY(ARRAY(
+   SELECT m.match_id FROM api.match_list m
+   WHERE ${idScopeWhere("m", filters.scope, editions, values)} AND m.status='finished'${
+        filters.from ? ` AND m.match_date>=${bindValue(values, filters.from)}::date` : ""
+      }${filters.to ? ` AND m.match_date<=${bindValue(values, filters.to)}::date` : ""}
+ ))`
+    : "";
   const before = `facts AS MATERIALIZED (
  SELECT a.season_id,a.competition_season_id,a.match_id,a.player_id,a.team_id,a.position_number,a.starter,a.minutes,a.grade_z,
  ${PLAYER_COUNT_METRICS.map((key) => `a.${snake(key)}`).join(",")},
  ${day} AS day,${kick} AS kick,ARRAY[coalesce(${day},${LAST}),${kick},a.match_id::bigint] AS ord
- FROM api.player_appearances a WHERE ${appearanceWhere(filters, params, values, editions)}
+ FROM api.player_appearances a WHERE ${where}${dateScope}
 ), list_editions AS MATERIALIZED (
  SELECT x.*,${unpack("i", "identity")},${unpack("l", "latest")} FROM (
    SELECT f.season_id,f.competition_season_id,f.player_id,
@@ -735,8 +747,19 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
     earlyHaving.push(
       `sum(r.matches)::int>0 AND ${comparisonNumberSql("sum(r.total_minutes)::float8/nullif(sum(r.matches)::int,0)")}>=${comparisonNumberSql(bindValue(values, filters.minutes))}`,
     );
-  const restrictEarlyDetails = earlyHaving.length > 0 || Boolean(filters.teamIds?.length);
-  const earlyAggFilter = (alias) => (restrictEarlyDetails ? ` AND ${alias}.player_id IN(SELECT player_id FROM aggregates)` : "");
+  // The document joins fields with spaces and lists with " · ". Its longest
+  // token must occur within one field. Include every possible fallback identity
+  // team and let the original full-document predicate make the final decision.
+  // For selected leagues, keep using the edition index first. A global name
+  // lookup would then read unrelated profiles even on a four-player request.
+  const token = !fromAppearances && needsText && filters.scope.leagueIds === null
+    ? likeText(filters.q).split(/[ ·]+/).sort((a, b) => b.length - a.length)[0]
+    : "";
+  const needle = token ? bindValue(values, `%${token}%`) : null;
+  const restrictEarlyDetails = earlyHaving.length > 0 || Boolean(filters.teamIds?.length) || Boolean(needle);
+  const earlyAggFilter = (alias) => needle
+    ? ` AND ${alias}.player_id=ANY(ARRAY(SELECT player_id FROM aggregates))`
+    : restrictEarlyDetails ? ` AND ${alias}.player_id IN(SELECT player_id FROM aggregates)` : "";
   const paged = (alias, early) => (early ? earlyAggFilter(alias) : ` AND ${alias}.player_id=ANY(ARRAY(SELECT internal_id FROM page))`);
   const edition = (alias) => `JOIN editions e ON e.competition_season_id=${alias}.competition_season_id`;
   // The most recent row of the player (prefix identity), or the most recent played one
@@ -1005,15 +1028,30 @@ team_ids AS (
 `
     : "";
   const teamFilterWhere = filters.teamIds?.length ? " AND r.player_id IN(SELECT player_id FROM team_filter)" : "";
+  const searchCtes = needle
+    ? `matching_teams AS MATERIALIZED (
+ SELECT team_id FROM api.team_keys WHERE search_name LIKE ${needle}
+), candidates AS (
+ SELECT player_id FROM api.player_keys WHERE search_name LIKE ${needle} OR ('joueur' LIKE ${needle} AND (name IS NULL OR name=''))
+ UNION ALL SELECT player_id FROM api.player_search_aliases WHERE ${normalizedSql("search_aliases")} LIKE ${needle}
+ UNION ALL SELECT r.player_id FROM api.player_list_teams r
+ WHERE ${scope("r")} AND r.team_id IN (SELECT team_id FROM matching_teams)
+ UNION ALL SELECT r.player_id FROM api.player_list_editions r
+ WHERE ${scope("r")} AND (r.identity_team_id IN (SELECT team_id FROM matching_teams)
+   OR r.competition_season_id IN (SELECT competition_season_id FROM editions WHERE ${normalizedSql("league")} LIKE ${needle}))
+),
+`
+    : "";
+  const candidateFilter = needle ? " AND r.player_id=ANY(ARRAY(SELECT DISTINCT player_id FROM candidates))" : "";
   const sql = `/*vega:v2:players:${fromAppearances ? "appearances" : "rollup"}*/
 WITH publication AS MATERIALIZED (${publication}),
 ${worked ? worked.before : ""}editions AS MATERIALIZED (
  SELECT e.competition_season_id,e.league_id,e.league FROM api.edition_keys e WHERE ${scope("e")}
-), ${teamFilterCte}aggregates AS${restrictEarlyDetails ? " MATERIALIZED" : ""} (
+), ${teamFilterCte}${searchCtes}aggregates AS${restrictEarlyDetails ? " MATERIALIZED" : ""} (
  SELECT r.player_id,sum(r.matches)::int matches,sum(r.total_minutes)::float8 total_minutes,
  sum(r.unknown_matches)::int unknown_minutes,sum(r.starts)::int starts,sum(r.known_starts)::int known_starts,
  ${seasonGradeSql("sum(r.grade_zm)", "sum(r.grade_minutes)")} grade,coalesce(sum(r.grade_count),0)::int grade_count${earlyAggregates ? `,\n${earlyAggregates}` : ""}
- FROM ${rows.editions} r WHERE ${scope("r")}${teamFilterWhere}${generation}
+ FROM ${rows.editions} r WHERE ${scope("r")}${teamFilterWhere}${candidateFilter}${generation}
  GROUP BY r.player_id${earlyHaving.length ? `\n HAVING ${earlyHaving.join(" AND ")}` : ""}
 ),
 ${detailSql(true)}averages AS (
@@ -1233,7 +1271,7 @@ export async function selectionVersion(read, editions, now) {
  *   appearances (playerReadQuery), with the usual plan.
  * - A venue, a result, a role or a period over a whole scope: the season's rows are
  *   worked out from the appearances (appearanceRows) and read as the calculator's are.
- *   The statement is planned without nested loops (db.mjs, PLANNER_SETTINGS.hashJoins):
+ *   Broad selections are planned without nested loops (db.mjs, PLANNER_SETTINGS.hashJoins):
  *   the planner expects one row from each table it has just computed and would compare
  *   them row by row.
  */
@@ -1252,6 +1290,9 @@ function readSelection(read, filters, params, editions, { includePower = false }
     return read(sql, values);
   }
   const { sql, values } = playerRollupQuery(filters, params, editions, { fromAppearances: true, includePower });
+  // For a dated page in selected editions, allow the match-key index probes
+  // on the lineup and the missing-statistics anti-join inside player_appearances.
+  if ((filters.from || filters.to) && !filters.whole && filters.scope.leagueIds !== null) return read(sql, values);
   return read(sql, values, { plan: ["hashJoins"] });
 }
 
