@@ -20,6 +20,7 @@ import pyarrow.parquet as pq
 from ..sources import normalize
 from .catalog import parse_date, safe_smallint, safe_str
 from .native_identity import LINEUP_SQL, _identity_holds, _latest
+from .native_schedule import HISTORY_DAYS, PARENTS_PER_SEASON, historical_schedule
 from .ownership import _names_match_strict
 from .reconcile import (
     _is_abbreviated_player_name,
@@ -36,6 +37,8 @@ _MAX_OBSERVATIONS = 300_000
 _BATCH = 8192
 _LIMITS = dict(
     lookback_days=_DAYS,
+    club_lookback_days=HISTORY_DAYS,
+    h2h_parents_per_season=PARENTS_PER_SEASON,
     fixtures_per_season=_MAX_GAMES,
     memberships=_MAX_MEMBERS,
     observations=_MAX_OBSERVATIONS,
@@ -127,22 +130,34 @@ _GAMES = """
 """
 
 
-def _games(conn, start, end, seasons):
+def _games(conn, start, end, seasons, evidence):
     holds = _identity_holds(conn, "match")
     schedule = defaultdict(set)
     by_key, clubs = {}, set()
+    # Do not let a conflicting direct observation and H2H meeting both vote.
+    results = defaultdict(set)
+    for day, home, away, hs, vs in historical_schedule(conn, end, metrics=evidence):
+        results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
     for season in sorted(seasons):
         for mid, day, home, away, hs, vs, independent, pitch, key in conn.execute(
             _GAMES, (season, start, end, _MAX_GAMES)
         ):
             if holds.blocked(key, mid) or ("pitchapi", pitch) in holds.provider_keys:
                 continue
-            if independent:
-                schedule[day, hs, vs, 0, away].add(home)
-                schedule[day, hs, vs, 1, home].add(away)
-                clubs.update((home, away))
+            if independent and home and away and home != away:
+                results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
             if key:
                 by_key[key] = (season, mid, day, home, away, hs, vs)
+    conflicts = 0
+    for (day, _, _), pairs in results.items():
+        if len(pairs) != 1:
+            conflicts += 1
+            continue
+        home, away, hs, vs = next(iter(pairs))
+        schedule[day, hs, vs, 0, away].add(home)
+        schedule[day, hs, vs, 1, home].add(away)
+        clubs.update((home, away))
+    evidence.update(schedule_conflicts=conflicts, independent_results=len(results)-conflicts)
     return schedule, by_key, _spellings(conn, "team", clubs)
 
 
@@ -158,7 +173,7 @@ def _unique(options):
     return selected, ambiguous
 
 
-def _fixtures(path, start, end, clubs, references, schedule, games, names):
+def _fixtures(path, start, end, clubs, references, schedule, games, names, evidence):
     # The reference read for a vote is exclusively the opponent. In
     # particular there is no lookup from the raw fixture ID to a team vote.
     votes, matched, seen = defaultdict(set), {}, set()
@@ -209,6 +224,7 @@ def _fixtures(path, start, end, clubs, references, schedule, games, names):
             if game and game[2:] == (day, references.get(home), references.get(away), hs, vs):
                 matched[source] = (game[0], game[1], {home: game[3], away: game[4]})
     proposals, ambiguous, contenders = {}, set(), Counter()
+    compatible_names = 0
     for key in seen:
         candidates = votes[key]
         if not raw_names[key]:
@@ -224,6 +240,7 @@ def _fixtures(path, start, end, clubs, references, schedule, games, names):
         )
         # Count even a weak rival claim. Repeated matches or repeated rows
         # against a single opponent do not independently corroborate a club.
+        compatible_names += int(bool(compatible & candidates))
         contenders.update(compatible | candidates)
         if len(compatible) > 1 or len(candidates) > 1:
             ambiguous.add(key)
@@ -233,6 +250,12 @@ def _fixtures(path, start, end, clubs, references, schedule, games, names):
                 proposals[key] = target
     ambiguous.update(key for key,target in proposals.items() if contenders[target] > 1)
     selected = {key:target for key,target in proposals.items() if key not in ambiguous}
+    evidence.update(
+        clubs_with_votes=sum(bool(v) for v in votes.values()),
+        distinct_opponent_votes=sum(len(v) for v in opponents.values()),
+        clubs_with_compatible_vote=compatible_names,
+        two_opponents_and_name=len(proposals),
+    )
     return seen, (selected, ambiguous), matched
 
 
@@ -391,9 +414,13 @@ def _validate(conn, *, fixtures_path, lineups_path, bio_path):
             clubs.add(club)
             seasons.add(sid)
     anchors = _labels(conn, "team", clubs)
-    schedule, games, names = _games(conn, start, end, seasons)
+    evidence = report["club_evidence"] = {}
+    # Only the club comparison uses older meetings. The player anchors in
+    # games are still selected from the original 90-day fixture window.
+    schedule, games, names = _games(conn, start, end, seasons, evidence)
     seen, (chosen, ambiguous), matched = _fixtures(
-        fixtures_path, start, end, clubs, anchors, schedule, games, names
+        fixtures_path, end - timedelta(days=HISTORY_DAYS - 1), end,
+        clubs, anchors, schedule, games, names, evidence
     )
     report["teams"] = _score(clubs, seen, chosen, ambiguous, anchors)
     pitch, actors = _pitch(conn, matched)
