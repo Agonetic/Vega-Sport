@@ -231,10 +231,7 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
   if (time?.percentage != null) {
     timeFact.value = formatLocalizedNumber(time.percentage, 1, locale, { unit: "%" });
     const minutes = `${formatLocalizedNumber(time.minutes, 0, locale)} / ${formatLocalizedNumber(time.totalMinutes, 0, locale)} ${lang === "ru" ? "мин" : "min"}`;
-    timeFact.note =
-      timeTeam.id === team?.id
-        ? td("player.bio.perMatch90", { minutes })
-        : td("player.bio.teamPerMatch90", { team: timeTeam.name, minutes });
+    timeFact.note = timeTeam.id === team?.id ? minutes : `${timeTeam.name} · ${minutes}`;
     timeFact.title = td("player.bio.finishedMatches", {
       team: timeTeam.name,
       count: formatLocalizedNumber(time.matches, 0, locale),
@@ -275,12 +272,17 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
   const role = profile?.role;
   const league = mainCompetition(profile, season);
   const positions = heldPositions(profile, td, t);
-  return { facts, nation, role, league, positions, valuation, market, injuries, absent };
+  return { facts, nation, role, league, positions, valuation, market, injuries, absent,
+    fixtures: complete ? calendar.value?.fixtures : null,
+  };
 }
 
 /** The tiles and the honours the overview shows (§ 87): provided by the profile's layout, which reads them. */
 const ScoutExtras = createContext(null);
 export const PlayerScoutExtras = ScoutExtras.Provider;
+export function usePlayerFixtures() {
+  return useContext(ScoutExtras)?.fixtures || [];
+}
 export function PlayerScoutExtrasTiles() {
   return useContext(ScoutExtras)?.tiles || null;
 }
@@ -309,8 +311,10 @@ export default function PlayerScoutRail({
   return (
     <header className={`card player-head ${s.head}`} aria-label={td("player.rail.identityAria")} {...more.fold}>
       {showIdentity && (
-        <div className={s.identity}>
-          <div className={s.portrait}>
+        <div className={s.identity + " ps-identity"}>
+          {team?.imageUrl && <span className="ps-crest" aria-hidden="true"><Media name={team.name} url={team.imageUrl} initials={false}/></span>}
+          <span className="ps-outline" aria-hidden="true">{identity.name.split(" ").at(-1)}</span>
+          <div className={s.portrait + " ps-photo"}>
             <Media
               name={identity.name}
               url={identity.imageUrl}
@@ -318,11 +322,7 @@ export default function PlayerScoutRail({
               className="player-avatar season-player-portrait"
               priority
             />
-            {team?.imageUrl && (
-              <span className={s.portraitCrest} title={team.name}>
-                <Media name={team.name} url={team.imageUrl} />
-              </span>
-            )}
+
           </div>
           <div className={s.who}>
             <h1 className="player-profile-name">{identity.name}</h1>

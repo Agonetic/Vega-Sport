@@ -1,9 +1,12 @@
 "use client";
 import React, { useId } from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { number } from "../services/format.js";
-import { ACTION_MIN_MINUTES, actionRows, usePlayerActions } from "../services/player-actions.js";
-import { PercentileBadge, PercentileBar } from "./PlayerScoutCharts.jsx";
+import {
+  ACTION_MIN_MINUTES,
+  actionRows,
+  usePlayerActions,
+} from "../services/player-actions.js";
+import { PercentileBadge } from "./PlayerScoutCharts.jsx";
 import { Hint } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
@@ -18,18 +21,37 @@ export default function PlayerActionValues({ id }) {
   const heading = useId();
   const table = actionRows(usePlayerActions(f.season, id));
   if (!table) return null;
-  const posText = table.position ? ` (${localizePositionBucket(table.position, t).toLowerCase()})` : "";
+  const scale = Math.max(
+    0.001,
+    ...table.rows.flatMap((row) =>
+      row.parts ? Object.values(row.parts).map(Math.abs) : [],
+    ),
+  );
+  const signed = (value) =>
+    formatLocalizedNumber(value, 2, locale, { signed: true });
+  const posText = table.position
+    ? ` (${localizePositionBucket(table.position, t).toLowerCase()})`
+    : "";
   const cohort = td(pluralKey("player.actions.cohort", table.peers), {
     count: formatLocalizedNumber(table.peers, 0, locale),
     pos: posText,
   });
   return (
-    <section className={s.panel} aria-labelledby={heading}>
+    <section
+      className={s.panel + " ps-action-models"}
+      aria-labelledby={heading}
+    >
       <div className={s.panelTitle}>
-        <h3 id={heading}>{td("player.actions.title")}</h3>
+        <h3 id={heading}>
+          {td("player.actions.title")}
+          {table.minutes != null &&
+            " · " + formatLocalizedNumber(table.minutes, 0, locale) + " min"}
+        </h3>
         <p>
           {td("player.actions.sub", {
-            comp: table.competition ? td("player.actions.inComp", { comp: table.competition }) : "",
+            comp: table.competition
+              ? td("player.actions.inComp", { comp: table.competition })
+              : "",
             cohort,
             min: ACTION_MIN_MINUTES,
           })}
@@ -37,14 +59,26 @@ export default function PlayerActionValues({ id }) {
       </div>
       <div className={s.distRows}>
         {table.rows.map((row) => {
-          const rowLabel = row.key === "pv" ? td("player.actions.pvLabel") : row.key === "xt" ? td("player.actions.xtLabel") : row.label;
-          const rowHint = row.key === "pv" ? td("player.actions.pvHint") : row.key === "xt" ? td("player.actions.xtHint") : row.hint;
+          const rowLabel =
+            row.key === "pv"
+              ? td("player.actions.pvLabel")
+              : row.key === "xt"
+                ? td("player.actions.xtLabel")
+                : row.label;
+          const rowHint =
+            row.key === "pv"
+              ? td("player.actions.pvHint")
+              : row.key === "xt"
+                ? td("player.actions.xtHint")
+                : lang === "en"
+                  ? "How his actions change the chances of scoring and conceding"
+                  : row.hint;
           return (
             <div className={s.distRow} key={row.key}>
               <div className={s.distLabel}>
                 <strong>
                   {rowLabel}
-                  <Hint text={rowHint} label={row.label} />
+                  {row.parts && <Hint text={rowHint} label={rowLabel} />}
                 </strong>
                 <small>
                   {row.rank
@@ -52,18 +86,75 @@ export default function PlayerActionValues({ id }) {
                         rank: formatOrdinal(row.rank, lang),
                         total: table.peers,
                       })
-                    : rowHint}
-                  {row.parts
-                    ? td("player.actions.offDef", {
-                        off: formatLocalizedNumber(row.parts.offensive, 2, locale, { signed: true }),
-                        def: formatLocalizedNumber(row.parts.defensive, 2, locale, { signed: true }),
-                      })
-                    : ""}
+                    : null}
                 </small>
               </div>
-              <div>{row.percentile != null && <PercentileBar value={row.percentile} />}</div>
-              <span className={s.distValue}>{formatLocalizedNumber(row.value, 2, locale)}</span>
-              {row.percentile != null ? <PercentileBadge value={row.percentile} /> : <span />}
+              <div
+                className={s.note}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {row.parts
+                  ? [row.parts.offensive, row.parts.defensive].map(
+                      (value, index) => (
+                        <div
+                          key={index}
+                          style={{
+                            display: "grid",
+                            alignItems: "center",
+                            gridTemplateColumns: "108px 1fr 54px",
+                            gap: 6,
+                            paddingBlock: 3,
+                          }}
+                        >
+                          {index
+                            ? td("match.stat.vaepDef")
+                            : td("match.stat.vaepOff")}
+                          <span
+                            style={{
+                              position: "relative",
+                              background: "var(--ps-tint)",
+                              height: 5,
+                            }}
+                          >
+                            <i
+                              style={{
+                                position: "absolute",
+                                left: "50%",
+                                height: 11,
+                                top: -3,
+                                borderLeft: "1px solid var(--muted)",
+                              }}
+                            />
+                            <i
+                              style={{
+                                position: "absolute",
+                                height: 5,
+                                left:
+                                  50 + (50 * Math.min(0, value)) / scale + "%",
+                                width: (50 * Math.abs(value)) / scale + "%",
+                                background:
+                                  value < 0
+                                    ? "var(--ps-gold)"
+                                    : "var(--ps-blue)",
+                              }}
+                            />
+                          </span>
+                          <b
+                            style={{ textAlign: "right", color: "var(--ink)" }}
+                          >
+                            {signed(value)}
+                          </b>
+                        </div>
+                      ),
+                    )
+                  : rowHint}
+              </div>
+              <span className={s.distValue}>{signed(row.value)}</span>
+              {row.percentile != null ? (
+                <PercentileBadge value={row.percentile} />
+              ) : (
+                <span />
+              )}
             </div>
           );
         })}

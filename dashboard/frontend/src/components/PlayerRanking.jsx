@@ -19,28 +19,27 @@ import s from "./PlayerRanking.module.css";
 
 /** « Comparer à » in the player's bar: peers from clubs of a comparable level, or
  *  from every club. A segment of the bar's track (§ 87) whose menu holds the two pills. */
-export function PlayerLevelGroup({ level, onLevel, state }) {
+export function PlayerLevelGroup({ level, onLevel, state, outside }) {
   const { td } = useI18n();
   const choices = [
     [true, td("player.rank.comparableLevel")],
     [false, td("player.rank.allClubs")],
   ];
   const loading = Boolean(level && state?.status === "loading");
+  const comparable = level && !outside && state?.status !== "error";
+  const choice = comparable ? td("player.rank.comparableLevel") : td("player.rank.allClubs");
+  const text = loading ? td("club.ref.loadingEurope") : td("player.rank.compareToText", {choice});
   return (
     <SettingsPicker
       pane="level"
       icon="compare"
       label={td("player.rank.compareTo")}
-      text={
-        loading
-          ? td("club.ref.loadingEurope")
-          : td("player.rank.compareToText", {
-              choice: level
-                ? td("player.rank.comparableLevel")
-                : td("player.rank.allClubs"),
-            })
-      }
-      value={String(level)}
+      text={text}
+      display={loading ? text : <>
+        <span className="ps-level-wide">{text}</span>
+        <span className="ps-level-short">{choice}</span>
+      </>}
+      value={String(comparable)}
       bare
     >
       {(close) => (
@@ -54,8 +53,9 @@ export function PlayerLevelGroup({ level, onLevel, state }) {
               key={String(value)}
               type="button"
               className="home-settings-season"
-              aria-pressed={level === value}
+              aria-pressed={comparable === value}
               onClick={() => {
+                if (value) state?.retry?.();
                 onLevel(value);
                 close();
               }}
@@ -73,10 +73,11 @@ export function PlayerLevelGroup({ level, onLevel, state }) {
  *  Loading is shown inline inside `PlayerLevelGroup` so nothing shifts above the hero.
  *  `peers` is levelPeerClubs()'s result, null when the club is outside the European pool. */
 export function PlayerLevelStatus({ level, state, peers, team }) {
-  const { td } = useI18n();
+  const { td, t } = useI18n();
   const outside = level && state.status === "ready" && !peers;
   if (
     !level ||
+    state.status === "idle" ||
     state.status === "loading" ||
     (state.status === "ready" && !outside)
   )
@@ -84,7 +85,12 @@ export function PlayerLevelStatus({ level, state, peers, team }) {
   return (
     <p className={s.summary} role="status">
       {state.status === "error"
-        ? state.error
+        ? <>
+            {td("club.ref.unavailable")} · {td("player.rank.allClubs")}{" "}
+            <button type="button" className="button button-ghost" onClick={state.retry}>
+              {t("errors.retry")}
+            </button>
+          </>
         : td("player.rank.outsideTop7", {
             team: team?.name || td("player.rank.hisClub"),
           })}

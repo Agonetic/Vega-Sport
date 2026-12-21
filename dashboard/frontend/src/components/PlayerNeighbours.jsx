@@ -1,65 +1,156 @@
 "use client";
-import React, { useId } from "react";
+import React from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { neighbourRows, usePlayerNeighbours } from "../services/player-neighbours.js";
+import { SCOUT_METRICS } from "../services/scouting.js";
 import { Media } from "./UI.jsx";
+import { BookmarkButton, ComparePlayerButton } from "./ResearchUI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { localizePositionBucket } from "../i18n/domain.js";
+import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
-import s from "./PlayerScout.module.css";
+import scout from "./PlayerScout.module.css";
 
-/** The players whose season reads the most like this one's, on every statistic at once. */
-export default function PlayerNeighbours({ id }) {
+export default function PlayerNeighbours({
+  profile,
+  cohorts,
+  active,
+  answer,
+  posCol,
+  globalCol,
+}) {
   const f = useFootballData();
-  const { t, td, locale } = useI18n();
-  const heading = useId();
-  const answer = usePlayerNeighbours(f.season, id);
-  const rows = neighbourRows(answer);
-  if (!rows.length) return null;
-  const rawById = new Map((answer?.similar || []).map((p) => [p.id, p]));
+  const { t, td, lang, locale } = useI18n();
+  const fr = lang === "fr";
+  const { who, local, raw, club } = active;
+  const name = localizePositionBucket(
+    who.role?.label || raw?.position || "",
+    t,
+  );
+  const fmt = (v, n = 0) =>
+    Number.isFinite(v) ? formatLocalizedNumber(v, n, locale) : "—";
+  const gap = local?.parts.at(-1);
+  const metric = (k) => localizeMetricLabel(k, t, SCOUT_METRICS[k].label);
+  const format = (k, v) => fmt(v, 2) + (SCOUT_METRICS[k].ratio ? " %" : "");
   return (
-    <section className={s.card} aria-labelledby={heading}>
-      <div className={s.cardHead}>
-        <div>
-          <h3 id={heading}>{td("player.neighbours.title")}</h3>
-          <p>
-            {td("player.neighbours.sub", {
-              count: formatLocalizedNumber(answer.compared, 0, locale),
-            })}
-          </p>
+    <section>
+      <div className="ps-heading">
+        <h3>{td("player.tab.similar")}</h3>
+        <div className="research-toolbar">
+          <ComparePlayerButton compact profile={who} season={f.season} />
+          <BookmarkButton
+            kind="players"
+            id={who.id}
+            name={who.name}
+            imageUrl={who.imageUrl}
+            season={f.season}
+            compact
+          />
         </div>
       </div>
-      <ol className={s.partners}>
-        {rows.map((player) => {
-          const raw = rawById.get(player.id);
-          const ctx = raw
-            ? [
-                raw.team?.name,
-                raw.position ? localizePositionBucket(raw.position, t) : null,
-                Number.isFinite(raw.score)
-                  ? td("player.neighbours.indexTag", { score: Math.round(raw.score) })
+      <div className="ps-peer-focus" aria-live="polite">
+        <div className={scout.similarHead}>
+          <Media name={who.name} url={who.imageUrl} className="player-avatar" />
+          <Link
+            prefetch={false}
+            className={scout.similarName}
+            href={f.href("/joueurs/", {
+              id: who.id,
+              q: "",
+              gmin: "",
+              smin: "",
+              stats: "",
+              minutes: "1",
+              playerView: "overview",
+              ...(local ? {} : { league: "" }),
+            })}
+          >
+            <strong>{who.name} ↗</strong>
+            <small>
+              {[
+                club,
+                name,
+                who.leagues?.join(", "),
+                Number.isFinite(raw?.score)
+                  ? (fr ? "Indice de saison " : "Season index ") +
+                    fmt(raw.score)
                   : null,
               ]
                 .filter(Boolean)
-                .join(" · ")
-            : player.context;
-          return (
-            <li key={player.id}>
-              <Link prefetch={false} href={f.href("/joueurs/", { id: player.id, season: f.season, league: "", q: "" })}>
-                <Media name={player.name} url={player.imageUrl} className="player-avatar" />
-                <span className={s.partnerText}>
-                  <strong>{player.name}</strong>
-                  {ctx && <small>{ctx}</small>}
+                .join(" · ")}
+            </small>
+          </Link>
+        </div>
+        {local ? (
+          <>
+            <div className={scout.similarMeta}>
+              <span>
+                {posCol} · {fmt(who.minutes)} min
+              </span>
+              {Number.isFinite(raw?.minutes) && raw.minutes !== who.minutes && (
+                <span>
+                  {globalCol} · {fmt(raw.minutes)} min
                 </span>
-                {player.similarity !== null && (
-                  <b title={td("player.neighbours.scoreTitle")}>{player.similarity}</b>
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ol>
+              )}
+              <span>
+                {local.parts.length} {td("player.sim.sharedMetrics")}
+              </span>
+            </div>
+            <div className={scout.tags}>
+              {fr ? "Plus proches" : "Closest"} ·{" "}
+              {local.parts
+                .slice(0, Math.min(2, local.parts.length - 1))
+                .map((p) => (
+                  <span key={p.key}>{metric(p.key)}</span>
+                ))}
+            </div>
+            <table className="ps-table">
+              <thead>
+                <tr>
+                  <th>{td("player.mode.per90Col")}</th>
+                  <th>{profile.name}</th>
+                  <th>{who.name}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ...local.parts.slice(0, Math.min(2, local.parts.length - 1)),
+                  gap,
+                ].map((p) => (
+                  <tr key={p.key}>
+                    <th scope="row">{metric(p.key)}</th>
+                    <td>{format(p.key, p.target)}</td>
+                    <td>{format(p.key, p.other)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <small>
+              {fr ? "Écart principal" : "Largest gap"} · {metric(gap.key)}
+            </small>
+          </>
+        ) : (
+          <small>
+            {fr
+              ? "Profil global uniquement · comparaison au poste indisponible"
+              : "Overall match only · position comparison unavailable"}
+          </small>
+        )}
+        <div className={scout.note}>
+          {answer?.similar?.length > 0 && (
+            <div>
+              {globalCol} ·{" "}
+              {td("player.neighbours.sub", { count: fmt(answer.compared) })}
+            </div>
+          )}
+          <div>
+            {posCol} ·{" "}
+            {td("player.sim.sub", {
+              role: localizePositionBucket(profile.role?.label || "", t),
+              min: cohorts.minMinutes,
+            })}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

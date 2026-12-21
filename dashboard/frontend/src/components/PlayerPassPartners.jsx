@@ -12,7 +12,7 @@ import s from "./PlayerScout.module.css";
 /** The team-mates a player exchanged the most passes with over the season. */
 export default function PlayerPassPartners({ id }) {
   const f = useFootballData();
-  const { td, locale } = useI18n();
+  const { td, locale, lang } = useI18n();
   const heading = useId();
   const rows = partnerRows(usePassPartners(f.season, id));
   if (!rows.length) return null;
@@ -21,7 +21,7 @@ export default function PlayerPassPartners({ id }) {
       <div className={s.cardHead}>
         <div>
           <h3 id={heading}>{td("player.partners.title")}</h3>
-          <p>{td("player.partners.sub")}</p>
+          <p>{lang==="fr"?"Saison complète · ":lang==="en"?"Full season · ":""}{td("player.partners.sub")}</p>
         </div>
       </div>
       <ol className={s.partners}>

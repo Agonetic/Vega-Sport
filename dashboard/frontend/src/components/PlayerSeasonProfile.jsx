@@ -2,6 +2,7 @@
 import "../season-profile.css";
 import "../player-profile-redesign.css";
 
+import { playerStudyStyles } from "./player-study-styles.js";
 import TopBarDetailActions from "./TopBarDetailActions.jsx";
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 import { playerRecordResource } from "../services/player-prefetch.js";
@@ -27,15 +28,8 @@ import {
   aggregateSeason,
   aggregateSeasonPlayers,
   MIN_SEASON_MINUTES,
-  seasonMetric,
 } from "../services/season-player.js";
-import {
-  buildCohorts,
-  displayMetricPercentile,
-  rankMetric,
-  SCOUT_METRICS,
-} from "../services/scouting.js";
-import { number } from "../services/format.js";
+import { buildCohorts } from "../services/scouting.js";
 import { Segments, Skeleton } from "./UI.jsx";
 import {
   BookmarkButton,
@@ -64,9 +58,11 @@ import PlayerScoutOverview, {
 } from "./PlayerScoutOverview.jsx";
 const PlayerScoutCareer = lazy(() => import("./PlayerScoutCareer.jsx"));
 const PlayerPhysical = lazy(() => import("./PlayerPhysical.jsx"));
+import SettingsPicker from "./SettingsPicker.jsx";
 import PlayerPresenceCard from "./PlayerPresenceCard.jsx";
+const PlayerContextCompare = lazy(() => import("./PlayerContextCompare.jsx"));
 import PlayerPassPartners from "./PlayerPassPartners.jsx";
-const PlayerNeighbours = lazy(() => import("./PlayerNeighbours.jsx"));
+
 import PlayerHalves from "./PlayerHalves.jsx";
 import PlayerReturn from "./PlayerReturn.jsx";
 const PlayerActionValues = lazy(() => import("./PlayerActionValues.jsx"));
@@ -76,7 +72,7 @@ import scout from "./PlayerScout.module.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import MessiGoats from "./MessiGoats.jsx";
 import { levelPeerClubs, useEuropeLevels } from "../services/club-scout.js";
-import { RankingProvider, RankingTrigger } from "./RankingDialog.jsx";
+import { RankingProvider } from "./RankingDialog.jsx";
 import {
   PlayerLevelGroup,
   PlayerLevelStatus,
@@ -94,9 +90,7 @@ import {
   loadSummaryIdentity,
   resolvePlayerIdentity,
 } from "../services/player-identity.js";
-import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { localizeMetricLabel } from "../i18n/domain.js";
 import {
   formatLocalizedNumber,
   localizeBreakoutSignal,
@@ -114,9 +108,10 @@ const PerformanceStats = lazy(() =>
     default: PlayerPerformanceStats,
   })),
 );
-// Same tabs, order and names as mock-up C.
+// Keep match navigation next to the overview, ahead of the analytical tabs.
 const TAB_KEYS = [
   ["overview", "player.tab.overview"],
+  ["games", "player.tab.games"],
   ["stats", "player.tab.stats"],
   ["advanced", "player.tab.advanced"],
   ["physical", "player.tab.physical"],
@@ -124,15 +119,7 @@ const TAB_KEYS = [
   ["similar", "player.tab.similar"],
   ["evolution", "player.tab.evolution"],
   ["projection", "player.tab.projection"],
-  ["games", "player.tab.games"],
 ];
-// Tabs whose content ignores the competition and date filters.
-const UNFILTERED_VIEWS = new Set([
-  "stats",
-  "evolution",
-  "physical",
-  "projection",
-]);
 // Why a player's rank in Vega's ranking is provisional (the API's provisionalReason).
 const PROVISIONAL_KEYS = {
   minutes: "player.provisional.minutes",
@@ -168,90 +155,6 @@ function profileTeam(rows, teams, season, includeSelection = false) {
   return selection;
 }
 
-export function PlayerMetricTable({ profile, keys, mode, cohorts }) {
-  const { t, td, locale } = useI18n();
-  return (
-    <div className="table-scroll">
-      <table className="data-table research-player-metrics">
-        <caption className="sr-only">{td("player.stats.tableCaption")}</caption>
-        <thead>
-          <tr>
-            <th>
-              <Term label="Indicateur">{td("player.stats.colIndicator")}</Term>
-            </th>
-            <th>
-              {mode === "total"
-                ? td("player.mode.totalCol")
-                : mode === "per90"
-                  ? td("player.mode.per90Col")
-                  : td("player.mode.perMatchCol")}
-            </th>
-            <th>
-              <Term label="Matchs renseignés">
-                {td("player.stats.colRecorded")}
-              </Term>
-            </th>
-            <th>
-              <Term label="Médiane / 90 ou %">
-                {td("player.stats.colMedian90Pct")}
-              </Term>
-            </th>
-            <th>
-              <Term label="Centile au poste">
-                {td("player.stats.colPosPct")}
-              </Term>
-            </th>
-            <th>
-              <Term label="Pairs">{td("player.stats.colPeers")}</Term>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => {
-            const value = seasonMetric(profile, key, mode),
-              rank = rankMetric(profile, key, cohorts);
-            return (
-              <tr key={key} data-metric={key}>
-                <th scope="row">
-                  <RankingTrigger target={{ type: "metric", key }}>
-                    {localizeMetricLabel(key, t, SCOUT_METRICS[key].label)}
-                  </RankingTrigger>
-                  <MetricInfo
-                    metric={key}
-                    observed={value.count}
-                    total={profile.matches}
-                  />
-                </th>
-                <td>
-                  {formatLocalizedNumber(
-                    value.value,
-                    mode === "total" && !SCOUT_METRICS[key].ratio
-                      ? SCOUT_METRICS[key].decimals || 0
-                      : 2,
-                    locale,
-                    { unit: SCOUT_METRICS[key].unit || "" },
-                  )}
-                </td>
-                <td>
-                  {value.count} / {profile.matches}
-                </td>
-                <td>{formatLocalizedNumber(rank.median, 2, locale)}</td>
-                <td>
-                  {formatLocalizedNumber(
-                    displayMetricPercentile(key, rank.percentile),
-                    0,
-                    locale,
-                  )}
-                </td>
-                <td>{rank.peers || "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 /** The player's page (§ 87, piste B): « ← Joueurs » and the bar of choices on the title's line, the head card across
  *  the page (no identity column any more), then the tabbed analysis; the tiles and the honours go to the overview. */
 function ProfileLayout({
@@ -284,6 +187,7 @@ function ProfileLayout({
     playingTime,
   });
   const extras = {
+    fixtures: data.fixtures,
     tiles: (
       <PlayerScoutTiles
         data={data}
@@ -311,7 +215,10 @@ function ProfileLayout({
           actions={stripActions}
         />
       )}
-      <div className="player-page-stack">
+      <div className="player-page-stack ps-page">
+        <style href="vega-player-report" precedence="profile">
+          {playerStudyStyles}
+        </style>
         <div className="player-top">
           {backHref && (
             <BackLink
@@ -353,21 +260,25 @@ export default function PlayerSeasonProfile({
   summaryProfile,
   scopeRows,
   profiles: allProfiles,
-  comparisonsReady = true,
+  comparisonsReady: cohortReady = true,
   onNeedComparisons,
   onCohortHints,
   radarComparison,
 }) {
   const f = useFootballData(),
-    { t, td, locale } = useI18n(),
+    { t, td, locale, lang } = useI18n(),
     params = useStaticQuery(useSearchParams());
   const tabs = useMemo(
     () => TAB_KEYS.map(([key, msgKey]) => [key, td(msgKey)]),
     [td],
   );
-  const historyTabs = useMemo(() => tabs.slice(0, 2), [tabs]);
+  const historyTabs = useMemo(
+    () => tabs.filter(([key]) => key === "overview" || key === "stats"),
+    [tabs],
+  );
   const statModes = useMemo(
-    () => STAT_MODE_KEYS.map(([key, msgKey]) => [key, td(msgKey)]),
+    () =>
+      STAT_MODE_KEYS.map(([value, msgKey]) => ({ value, label: td(msgKey) })),
     [td],
   );
   // Every played observation, whatever the match's status: the match log (VI-23 stage 6, §15).
@@ -439,16 +350,21 @@ export default function PlayerSeasonProfile({
     () => allProfiles || aggregateSeasonPlayers(scopeRows),
     [allProfiles, scopeRows],
   );
-  const [mode, setMode] = useState("total"),
+  const [statsPane, setStatsPane] = useState("metrics");
+  const [mode, setMode] = useState("per90"),
     [minMinutes, setMinMinutes] = useState(450);
   const requestedView = params?.get("playerView");
   const view = TAB_KEYS.some(([key]) => key === requestedView)
     ? requestedView
     : "overview";
   const [overviewScope, setOverviewScope] = useState(null);
+  const [matchChoice, setMatchChoice] = useState(null);
   const scopeKey = `${id}:${f.season}`;
+  const selectedMatch = matchChoice?.scope === scopeKey ? matchChoice.id : null;
+  const chooseMatch = (id) => setMatchChoice({ scope: scopeKey, id });
+  const canSplit = view === "overview" || view === "games";
   const competition =
-    view === "overview" &&
+    canSplit &&
     overviewScope?.key === scopeKey &&
     profile.rows.some((row) => row.league === overviewScope.competition)
       ? overviewScope.competition
@@ -492,7 +408,9 @@ export default function PlayerSeasonProfile({
     view === "overview" ? MIN_SEASON_MINUTES : minMinutes;
   // Peers restricted to the clubs closest to the player's club in level.
   const [level, setLevel] = useState(true);
-  const europe = useEuropeLevels(level);
+  const splitStats = view === "stats" && statsPane !== "metrics";
+  const cohortView = COHORT_VIEWS.has(view) && !splitStats;
+  const europe = useEuropeLevels(level && cohortView);
   const levelPeers = useMemo(
     () =>
       level && europe.status === "ready" && team
@@ -502,7 +420,6 @@ export default function PlayerSeasonProfile({
   );
   // GH #394 SP-7: narrow server cohort query to the active minTotalMinutes & levelPeers clubs
   // on COHORT_VIEWS only (Projection needs every Top 7 club, not just levelPeers).
-  const cohortView = COHORT_VIEWS.has(view);
   const cohortTeamIds = useMemo(
     () =>
       cohortView && level && levelPeers ? [...levelPeers.ids].sort() : null,
@@ -513,8 +430,10 @@ export default function PlayerSeasonProfile({
       ? MIN_SEASON_MINUTES
       : Math.min(MIN_SEASON_MINUTES, comparisonMinutes);
   const waitingLevel = Boolean(
-    cohortView && level && team && europe.status === "loading",
+    splitStats || (cohortView && level && team && europe.status === "loading"),
   );
+  // Do not briefly rank against all clubs while the selected level loads.
+  const comparisonsReady = cohortReady && !waitingLevel;
   const hintsKey = `${id}:${f.season}:${view}`;
   useEffect(() => {
     onCohortHints?.({
@@ -553,8 +472,9 @@ export default function PlayerSeasonProfile({
   const change = (next) => {
     const url = new URL(window.location.href);
     url.searchParams.set("playerView", next);
-    if (next !== "overview") setOverviewScope(null);
+
     if (next === "stats") {
+      setStatsPane("metrics");
       url.searchParams.delete("performanceCompetition");
       url.searchParams.delete("performanceSeason");
     }
@@ -590,10 +510,11 @@ export default function PlayerSeasonProfile({
   const performanceSeason = params?.get("performanceSeason");
   const showCurrentShots =
     view === "stats" &&
+    statsPane === "maps" &&
     (performanceSeason == null || performanceSeason === f.season);
   const [comparisonRef, comparisonVisible] = useVisibleIntent(
     `${id}:${f.season}:${view}`,
-    ["overview", "stats"].includes(view),
+    view === "overview" || (view === "stats" && !splitStats),
   );
   useEffect(() => {
     if (comparisonVisible) onNeedComparisons?.();
@@ -676,8 +597,11 @@ export default function PlayerSeasonProfile({
       ready={comparisonsReady}
       season={f.season}
       matches={f.data?.matches}
+      fixtures={f.data?.fixtures}
       comparisonRef={comparisonRef}
       onTab={change}
+      chosen={selectedMatch}
+      onChoose={chooseMatch}
       competition={competition}
     />
   );
@@ -700,7 +624,7 @@ export default function PlayerSeasonProfile({
           playingTime={playingTime}
           honours={honours}
           onTab={change}
-          bar={historyView === "overview" ? <PlayerProfileFilters /> : null}
+          bar={<PlayerProfileFilters />}
         >
           <ResearchTabs
             animated
@@ -735,31 +659,21 @@ export default function PlayerSeasonProfile({
       </article>
     );
   }
-  const cohortControls = (
-    <div className="research-context">
-      <span>
-        {td("player.cohort.summary", {
-          count: formatLocalizedNumber(cohort?.profiles.length || 0, 0, locale),
-          min: formatLocalizedNumber(minMinutes, 0, locale),
-        })}
-      </span>
-      <label>
-        {td("player.cohort.minMinutes")}
-        <input
-          type="number"
-          aria-label={td("player.cohort.minMinutesAria")}
-          min="0"
-          max="9000"
-          step="90"
-          value={minMinutes}
-          onChange={(e) =>
-            setMinMinutes(
-              Math.max(0, Math.min(9000, Number(e.target.value) || 0)),
-            )
-          }
-        />
-      </label>
-    </div>
+  const sample = (
+    <span className={scout.context}>
+      {!comparisonsReady
+        ? td("player.loadingPeers")
+        : td("player.adv.samplePlayers", {
+            count: formatLocalizedNumber(
+              cohort?.profiles.length || 0,
+              0,
+              locale,
+            ),
+          }) +
+          (profile.role?.peers
+            ? " · " + localizePeerGroup(profile.role, td)
+            : "")}
+    </span>
   );
   // The actions name the resolved identity: a summary without a finished match is « Joueur ».
   const actionProfile = {
@@ -771,6 +685,9 @@ export default function PlayerSeasonProfile({
   const games = (
     <PlayerGames
       profile={profile}
+      chosen={selectedMatch}
+      onChoose={chooseMatch}
+      competition={competition}
       logRows={logProfile.rows}
       matches={f.data?.matches}
     />
@@ -798,12 +715,11 @@ export default function PlayerSeasonProfile({
   // The player's bar on the title's line, beside « ← Joueurs » (§ 87: never a second line under the tabs).
   const profileBar = (
     <PlayerProfileFilters
-      period={!UNFILTERED_VIEWS.has(view)}
+      period={view !== "evolution"}
       after={
-        (view === "overview" && competitions.length > 1) ||
-        COHORT_VIEWS.has(view) ? (
+        (canSplit && competitions.length > 1) || cohortView ? (
           <>
-            {view === "overview" && competitions.length > 1 && (
+            {canSplit && competitions.length > 1 && (
               <FilterGroup>
                 <CompetitionPicker
                   bare
@@ -811,24 +727,78 @@ export default function PlayerSeasonProfile({
                   onChange={(value) =>
                     setOverviewScope({ key: scopeKey, competition: value })
                   }
-                  competitions={competitions
-                    .slice(0, 4)
-                    .map((name) => ({ id: name, name }))}
+                  competitions={competitions.map((name) => ({
+                    id: name,
+                    name,
+                  }))}
                 />
               </FilterGroup>
             )}
-            {COHORT_VIEWS.has(view) && (
+            {cohortView && (
               <PlayerLevelGroup
                 level={level}
                 onLevel={setLevel}
+                outside={europe.status === "ready" && !levelPeers}
                 state={level ? europe : { status: "ready" }}
               />
+            )}
+            {cohortView && view !== "overview" && (
+              <SettingsPicker
+                bare
+                pane="minutes"
+                label={td("player.cohort.minMinutes")}
+                text={minMinutes + "+ min"}
+                value={minMinutes}
+              >
+                {(close) => (
+                  <form
+                    className="home-settings-seasons"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setMinMinutes(
+                        event.currentTarget.elements.minimum.valueAsNumber,
+                      );
+                      close();
+                    }}
+                  >
+                    {[0, 270, 450, 900, 1350, 1800].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        className="home-settings-season"
+                        aria-pressed={n === minMinutes}
+                        onClick={() => {
+                          setMinMinutes(n);
+                          close();
+                        }}
+                      >
+                        {n}+ min
+                      </button>
+                    ))}
+                    <label className={scout.custom}>
+                      {td("player.cohort.minMinutes")}
+                      <input
+                        name="minimum"
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        max="9000"
+                        required
+                        defaultValue={minMinutes}
+                      />
+                      <button type="submit" className="home-settings-action">
+                        OK
+                      </button>
+                    </label>
+                  </form>
+                )}
+              </SettingsPicker>
             )}
           </>
         ) : null
       }
       status={
-        COHORT_VIEWS.has(view) && (
+        cohortView && (
           <PlayerLevelStatus
             level={level}
             state={level ? europe : { status: "ready" }}
@@ -893,7 +863,7 @@ export default function PlayerSeasonProfile({
             role="tabpanel"
             aria-label={tabs.find(([key]) => key === view)[1]}
           >
-            {view === "similar" && cohortControls}
+            {view === "similar" && sample}
             <Suspense
               fallback={
                 <Skeleton
@@ -909,95 +879,119 @@ export default function PlayerSeasonProfile({
                     profile={profile}
                     cohorts={cohorts}
                     minMinutes={minMinutes}
-                    onMinMinutes={setMinMinutes}
+                    sample={sample}
                     ready={comparisonsReady}
                   />
                   <PlayerActionValues id={id} />
+                  <PlayerPassPartners id={id} />
                 </>
               )}
               {view === "stats" && (
                 <>
-                  <div className={scout.overview} ref={comparisonRef}>
-                    <div className={scout.sectionHead}>
-                      <div>
-                        <h2>{td("player.stats.heading")}</h2>
-                        <p>
-                          {td("player.stats.lead", {
-                            peers: localizePeerGroup(profile.role, td),
-                            season: f.season,
-                          })}
-                        </p>
-                      </div>
-                      <div className="research-toolbar">
-                        <Segments
-                          label={td("player.stats.modeAria")}
-                          value={mode}
-                          onChange={setMode}
-                          items={statModes}
-                        />
-                      </div>
+                  <div className={scout.viewSwitch} ref={comparisonRef}>
+                    <div className="ps-stat-views ps-adv-tabs">
+                      <Segments
+                        label={td("player.tab.stats")}
+                        value={statsPane}
+                        onChange={setStatsPane}
+                        items={[
+                          [
+                            "metrics",
+                            lang === "fr" ? "Indicateurs" : "Metrics",
+                          ],
+                          [
+                            "maps",
+                            lang === "fr" ? "Tirs et zones" : "Shots & zones",
+                          ],
+                          ["context", lang === "fr" ? "Contextes" : "Contexts"],
+                        ]}
+                      />
                     </div>
+                    {statsPane === "metrics" && sample}
+                    {statsPane === "metrics" && (
+                      <SettingsPicker
+                        pane="stat-unit"
+                        label={td("player.stats.modeAria")}
+                        text={statModes.find((m) => m.value === mode).label}
+                        value={mode}
+                      >
+                        {(close) => (
+                          <div className="home-settings-seasons">
+                            {statModes.map(({ value, label }) => (
+                              <button
+                                type="button"
+                                className="home-settings-season"
+                                key={value}
+                                data-value={value}
+                                aria-pressed={mode === value}
+                                onClick={() => {
+                                  setMode(value);
+                                  close();
+                                }}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </SettingsPicker>
+                    )}
                   </div>
-                  {cohortControls}
-                  <PlayerScoutStats
-                    profile={profile}
-                    cohorts={cohorts}
-                    mode={mode}
-                    ready={comparisonsReady}
-                  />
-                  <div className={`${scout.block} ${scout.grid2}`}>
-                    <section className={scout.card} ref={shotsRef}>
-                      {deferredShots && !shotDetails.value ? (
-                        shotDetails.error ? (
-                          <p role="alert">
-                            {shotDetails.error}{" "}
-                            <button onClick={shotDetails.retry}>
-                              {t("errors.retry")}
-                            </button>
-                          </p>
-                        ) : (
-                          <Skeleton
-                            data-page-loading=""
-                            label={td("player.loadingShots")}
-                            lines={2}
-                          />
-                        )
-                      ) : (
-                        <Suspense fallback={historyLoading}>
-                          <SeasonShots
-                            key={id}
-                            title={td("player.stats.shotMapTitle")}
-                            shots={shots}
-                            legacyPitchApi={
-                              f.manifest?.storage === "aws-relational"
-                            }
-                          />
-                        </Suspense>
-                      )}
-                    </section>
-                    <PlayerPresenceCard id={id} rows={rows} />
-                  </div>
-                  <div className={scout.block}>
-                    <PlayerReturn id={id} />
-                  </div>
-                  <div className={scout.block}>
-                    <PlayerFaced
-                      id={id}
-                      enabled={profile.role?.group === "G"}
+                  {statsPane === "metrics" ? (
+                    <PlayerScoutStats
+                      profile={profile}
+                      cohorts={cohorts}
+                      mode={mode}
+                      ready={comparisonsReady}
                     />
-                  </div>
-                  <div className={scout.block}>
-                    <PlayerPassPartners id={id} />
-                  </div>
-                  <div className={scout.block}>
-                    <PlayerHalves id={id} />
-                  </div>
+                  ) : statsPane === "context" ? (
+                    <div className={scout.grid2 + " ps-splits"}>
+                      <PlayerContextCompare key={scopeKey} profile={profile} />
+                      <PlayerHalves id={id} />
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        className={`${scout.block} ${scout.grid2} ps-shots-split`}
+                      >
+                        <section className={scout.card} ref={shotsRef}>
+                          {deferredShots && !shotDetails.value ? (
+                            shotDetails.error ? (
+                              <p role="alert">
+                                {shotDetails.error}{" "}
+                                <button onClick={shotDetails.retry}>
+                                  {t("errors.retry")}
+                                </button>
+                              </p>
+                            ) : (
+                              <Skeleton
+                                data-page-loading=""
+                                label={td("player.loadingShots")}
+                                lines={2}
+                              />
+                            )
+                          ) : (
+                            <Suspense fallback={historyLoading}>
+                              <SeasonShots
+                                key={id}
+                                title={td("player.stats.shotMapTitle")}
+                                shots={shots}
+                                rows={profile.rows}
+                                legacyPitchApi={
+                                  f.manifest?.storage === "aws-relational"
+                                }
+                              />
+                            </Suspense>
+                          )}
+                        </section>
+                        <PlayerPresenceCard id={id} rows={rows} />
+                      </div>
+                      {profile.role?.group === "G" && (
+                        <PlayerFaced id={id} enabled />
+                      )}
+                    </>
+                  )}
                 </>
-              )}
-              {view === "similar" && (
-                <div className={scout.block}>
-                  <PlayerNeighbours id={id} />
-                </div>
               )}
               {view === "similar" &&
                 (comparisonsReady ? (
@@ -1015,7 +1009,15 @@ export default function PlayerSeasonProfile({
                 />
               )}
               {view === "physical" && (
-                <PlayerPhysical id={id} season={f.season} rows={profile.rows} />
+                <>
+                  <PlayerReturn id={id} />
+                  <PlayerPhysical
+                    id={id}
+                    season={f.season}
+                    group={profile.role?.group}
+                    rows={profile.rows}
+                  />
+                </>
               )}
               {view === "projection" && (
                 <Projection
@@ -1028,6 +1030,7 @@ export default function PlayerSeasonProfile({
               {view === "games" && games}
               {view === "compare" && (
                 <PlayerScoutCompare
+                  sample={sample}
                   profile={profile}
                   cohorts={cohorts}
                   ready={comparisonsReady}
