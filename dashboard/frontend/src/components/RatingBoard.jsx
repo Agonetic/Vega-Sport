@@ -23,18 +23,19 @@ const ROW_HEIGHT = 42;
 
 // Size the page from the space around the body, never from the height of
 // the rendered rows. This also lets a resized window shrink the page again.
-export function usePageSize(hasRows) {
+export function usePageSize(hasRows, minimum = MIN_ROWS, below) {
   const head = useRef(null);
-  const [size, setSize] = useState(MIN_ROWS);
+  const [size, setSize] = useState(minimum);
   useLayoutEffect(() => {
     const header = head.current;
     if (!header || !hasRows) return;
     const main = header.closest("main");
     const footer = main.closest(".app-shell").querySelector(".site-footer");
     const pager = header.closest(".rb-panel").querySelector(".rb-pager");
+    const extra = below?.current;
     const measure = () => {
       if (window.innerWidth <= 930) {
-        setSize(MIN_ROWS);
+        setSize(minimum);
         return;
       }
       const top = header.getBoundingClientRect().bottom + window.scrollY;
@@ -43,8 +44,11 @@ export function usePageSize(hasRows) {
         top -
         (footer?.offsetHeight || 0) -
         (pager?.offsetHeight || 0) -
+        (extra
+          ? extra.offsetHeight + parseFloat(getComputedStyle(extra).marginTop)
+          : 0) -
         parseFloat(getComputedStyle(main).marginBottom);
-      setSize(Math.max(MIN_ROWS, Math.floor(available / ROW_HEIGHT)));
+      setSize(Math.max(minimum, Math.floor(available / ROW_HEIGHT)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -52,7 +56,9 @@ export function usePageSize(hasRows) {
       header,
       footer,
       pager,
-      main.querySelector(".power-tabs"),
+      extra,
+      main.querySelector(".power-tabs, .award-tabs"),
+      main.querySelector(".award-podium"),
     ]) {
       if (element) observer.observe(element);
     }
@@ -61,7 +67,7 @@ export function usePageSize(hasRows) {
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [hasRows]);
+  }, [hasRows, minimum, below]);
   return { head, size };
 }
 
@@ -393,9 +399,6 @@ export function Nearby({
     </Panel>
   );
 }
-// A single async module serves the four routes. Inlining this sheet in each route
-// would send the same rules again on every navigation.
-export const BoardStyle = React.lazy(() => import("./RatingBoardStyle.jsx"));
 
 // Short headings used only by the ranking boards.
 export function useBoardLabels() {

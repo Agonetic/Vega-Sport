@@ -16,7 +16,7 @@ const AXES = [
 
 // Only chart the role used for this rank. The most-played role this season
 // need not be the one selected by the rolling two-season model.
-function RoleAxes({ position }) {
+export function RoleAxes({ position }) {
   const { t, td } = useI18n();
   const values = position?.talents;
   const axes = AXES.filter(([key]) => Number.isFinite(values?.[key]));
@@ -58,7 +58,7 @@ function RoleAxes({ position }) {
 }
 
 // Outfield axes do not apply to keepers. Report only the shots actually covered by xGOT.
-function KeeperShots({ season, id }) {
+export function KeeperShots({ season, id }) {
   const { t, td } = useI18n();
   const data = usePlayerFaced(season, id);
   if (!data?.shots || !Number.isFinite(data.xgot)) return null;

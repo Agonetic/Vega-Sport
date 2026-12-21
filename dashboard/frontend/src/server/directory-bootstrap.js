@@ -1,6 +1,7 @@
 // Server-side ISR bootstrap for strategic directory & ranking pages (OPT-3A).
 // Seeds exact client `useResource` keys so cold SSR HTML paints real content without loading skeletons,
 // while failing gracefully to `null` during offline builds or transient API outages.
+import { awardRows } from "../services/award-rows.js";
 import { PAGE_SIZE } from "../services/directory-report.js";
 import { API_ORIGIN } from "../api-origin.js";
 import { edgeKeyHeaders } from "./api-edge-key.js";
@@ -242,7 +243,7 @@ export async function prepareDirectoryBootstrap(
             ]);
           }
           const awardBody = rawAward?.rows
-            ? { rows: rawAward.rows.map((row) => ({ ...row, rankingSource: "award" })) }
+            ? { rows: awardRows(rawAward) }
             : await quiet(
                 fetchJson(
                   "/api/rankings/level?" +

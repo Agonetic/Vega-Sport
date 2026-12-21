@@ -9,7 +9,6 @@ import {
   Banner,
   Facts,
   Nearby,
-  BoardStyle,
   Panel,
   PageButtons,
   PlayerDetail,
@@ -776,18 +775,15 @@ export default function PowerRankingPage() {
       title={t("nav.powerRanking")}
       className="power-ranking-page"
       subnav={
-        <>
-          <BoardStyle />
-          <div className="power-tabs" data-secondary-nav="wrap">
-            <Segments
-              label={t("home.rankingLabel")}
-              value={tab}
-              items={tabs}
-              onChange={setTab}
-            />
-            {bar}
-          </div>
-        </>
+        <div className="power-tabs" data-secondary-nav="wrap">
+          <Segments
+            label={t("home.rankingLabel")}
+            value={tab}
+            items={tabs}
+            onChange={setTab}
+          />
+          {bar}
+        </div>
       }
       loader={<RankingSkeleton kind="power" />}
     >

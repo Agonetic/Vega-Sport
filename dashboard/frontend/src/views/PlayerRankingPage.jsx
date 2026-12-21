@@ -1,23 +1,36 @@
 "use client";
 import "../players-pills.css";
-import React, { useRef } from "react";
+import "../award.css";
+import React, { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useStaticQuery } from "../hooks/useStaticRender.js";
+import {
+  Banner,
+  Delta,
+  Panel,
+  fmt,
+  useBoard,
+  useBoardLabels,
+  usePageSize,
+} from "../components/RatingBoard.jsx";
+import AwardPerformance from "../components/AwardPerformance.jsx";
+import Icon from "../components/Icon.jsx";
 import Link from "next/link";
 import Layout from "../components/Layout.jsx";
-import Icon from "../components/Icon.jsx";
-import { Media } from "../components/UI.jsx";
+import { AsyncState, Empty, Media, Segments } from "../components/UI.jsx";
 import { Term } from "../components/Hint.jsx";
 import { useHoverBubble } from "../components/HoverCard.jsx";
 import SeasonSelect from "../components/SeasonSelect.jsx";
 import RankingSkeleton from "../components/RankingSkeleton.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useFavourites from "../hooks/useFavourites.js";
-import { number } from "../services/format.js";
+import { number, normalizeText } from "../services/format.js";
 import {
   awardCriteria,
   isAwardSeasonSettled,
   isPublishedAwardRanking,
-  useBallonDorRanking,
-  useBreakouts,
+  useAwardResource,
+  useBreakoutResource,
 } from "../services/ballon-dor.js";
 import { ROLE_LABEL } from "../services/power-ranking.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -33,41 +46,6 @@ function positionLabelFor(entry, t) {
   return translated === key ? entry?.position || "" : translated;
 }
 
-// « La une » (§ 87, piste B): the leader first on a wide card, the second and the third stacked beside it.
-const PODIUM = [
-  { rank: 1, medal: "gold" },
-  { rank: 2, medal: "silver" },
-  { rank: 3, medal: "bronze" },
-];
-const STEP_KEYS = [
-  ["ballonDor.step1Title", "ballonDor.step1Text"],
-  ["ballonDor.step2Title", "ballonDor.step2Text"],
-  ["ballonDor.step3Title", "ballonDor.step3Text"],
-  ["ballonDor.step4Title", "ballonDor.step4Text"],
-];
-// Varied placeholder widths, so empty rows read as names rather than bars.
-const WIDTHS = [62, 48, 71, 55, 66, 44, 58, 69, 51, 63, 46, 60, 53, 67];
-const width = (rank, offset = 0) =>
-  `${WIDTHS[(rank * 3 + offset) % WIDTHS.length]}%`;
-
-function Bar({ w }) {
-  return <span className="rank-bar" style={{ width: w }} aria-hidden="true" />;
-}
-function Avatar({ entry, className, priority = false }) {
-  return entry ? (
-    <Media
-      name={entry.name}
-      url={entry.imageUrl}
-      className={`player-avatar ${className}`}
-      priority={priority}
-    />
-  ) : (
-    <span className={`${className} rank-avatar-empty`} aria-hidden="true">
-      <Icon name="players" />
-    </span>
-  );
-}
-
 // The ranking's players and clubs open their own pages, on the ranking's season.
 function useEntryLinks(entry) {
   const f = useFootballData();
@@ -78,7 +56,7 @@ function useEntryLinks(entry) {
 }
 function Cell({ href, className, children, ...props }) {
   return href ? (
-    <Link className={className} href={href} prefetch={false}>
+    <Link className={className} href={href} prefetch={false} {...props}>
       {children}
     </Link>
   ) : (
@@ -145,10 +123,12 @@ function AwardCriteriaCard({ entry, criteria }) {
             <div className="award-criteria-track" aria-hidden="true">
               <i
                 className={`award-criteria-fill is-${row.tone}`}
-                style={{ width: `${Math.max(4, Math.min(100, row.value))}%` }}
+                style={{ width: `${Math.max(0, Math.min(100, row.value))}%` }}
               />
             </div>
-            {row.note && <span className="award-criteria-note">{row.note}</span>}
+            {row.note && (
+              <span className="award-criteria-note">{row.note}</span>
+            )}
           </div>
         ))}
       </div>
@@ -156,325 +136,1158 @@ function AwardCriteriaCard({ entry, criteria }) {
   );
 }
 
-function PodiumPlace({ rank, medal, entry, second, season, settled, publishedAward, hover }) {
+const labels = {
+  fr: ["Course", "Évolution du score", "Titulaires", "Points par critère"],
+  en: ["Race", "Score change", "Regulars", "Points by criterion"],
+  de: ["Rennen", "Punktetrend", "Stammspieler", "Punkte je Kriterium"],
+  it: ["Corsa", "Variazione del punteggio", "Titolari", "Punti per criterio"],
+  es: [
+    "Carrera",
+    "Evolución de la puntuación",
+    "Titulares",
+    "Puntos por criterio",
+  ],
+  nl: ["Race", "Scoreverloop", "Basisspelers", "Punten per criterium"],
+  pt: ["Corrida", "Variação da pontuação", "Titulares", "Pontos por critério"],
+  ru: ["Гонка", "Изменение баллов", "Основные игроки", "Баллы по критериям"],
+};
+function useLabels() {
+  const { lang } = useI18n();
+  const [race, trend, regulars, points] = labels[lang] || labels.en;
+  return { ...useBoardLabels(), race, trend, regulars, points };
+}
+
+function metrics(t, l) {
+  return [
+    ["individualScore", l.individual, 60],
+    ["collectiveScore", l.team, 30],
+    ["fairPlayScore", t("ballonDor.criterionFairPlay"), 10],
+  ];
+}
+
+function Score({ row, hover }) {
   const { t } = useI18n();
-  const scoreRef = useRef(null);
-  const links = useEntryLinks(entry),
-    // Effect 6: a favourite player keeps the standings' highlight of saved clubs.
-    followed = useFavourites().players.has(entry?.playerId),
-    criteria = awardCriteria(entry);
-  const openBubble = () => {
-    if (criteria && hover && scoreRef.current) {
-      hover.show(scoreRef.current, <AwardCriteriaCard entry={entry} criteria={criteria} />);
-    }
-  };
-  const pinBubble = () => {
-    if (criteria && hover && scoreRef.current) {
-      hover.pin(scoreRef.current, <AwardCriteriaCard entry={entry} criteria={criteria} />);
-    }
-  };
+  const criteria = awardCriteria(row);
+  if (!criteria) return fmt(row.score);
+  const card = <AwardCriteriaCard entry={row} criteria={criteria} />;
+  const show = (e) => hover.show(e.currentTarget, card);
   return (
-    <li
-      className={`card podium-place podium-${medal}${criteria ? " has-criteria" : ""}`}
-      data-followed={followed || undefined}
-      value={rank}
-      onMouseEnter={criteria ? openBubble : undefined}
-      onMouseLeave={criteria ? hover?.hide : undefined}
+    <button
+      type="button"
+      className="award-score-trigger"
+      onMouseEnter={show}
+      onMouseLeave={hover.hide}
+      onFocus={show}
+      onBlur={hover.hide}
+      onClick={(e) => hover.pin(e.currentTarget, card)}
       aria-label={
-        entry
-          ? t("ballonDor.rankEntryAria", { rank, name: entry.name, team: entry.team })
-          : t("ballonDor.rankRevealAria", { rank })
+        t("ballonDor.criteriaAria", { name: row.name }) + " · " + fmt(row.score)
       }
     >
-      <span className="podium-rank" aria-hidden="true">
-        {rank}
-      </span>
-      {links.player ? (
-        <Link
-          className="podium-photo"
-          href={links.player}
-          prefetch={false}
-          tabIndex={-1}
-          aria-hidden="true"
-        >
-          <Avatar entry={entry} className="podium-avatar" priority={rank === 1} />
-        </Link>
-      ) : (
-        <Avatar entry={entry} className="podium-avatar" priority={rank === 1} />
-      )}
-      <div className="podium-identity">
-        {rank === 1 && (!settled || publishedAward) && (
-          <span className={`podium-kicker${settled ? " is-settled" : ""}`}>
-            {settled
-              ? t("ballonDor.seasonWinner", { season })
-              : t("ballonDor.leadingRace")}
-          </span>
-        )}
-        {entry ? (
-          <>
-            <strong>
-              <Cell href={links.player}>{entry.name}</Cell>
-            </strong>
-            <span>
-              <Cell href={links.club}>{entry.team}</Cell> · {positionLabelFor(entry, t)}
-            </span>
-          </>
-        ) : (
-          <>
-            <strong>{t("ballonDor.toBeRevealed")}</strong>
-            <span>{t("ballonDor.clubPositionPlaceholder")}</span>
-          </>
-        )}
-      </div>
-      <div className="podium-score">
-        <span>
-          <Term hint={t("ballonDor.seasonScoreHint")}>{t("ballonDor.seasonScore")}</Term>
-        </span>
-        {criteria ? (
-          <button
-            ref={scoreRef}
-            type="button"
-            className="award-score-trigger"
-            aria-label={t("ballonDor.criteriaAria", { name: entry.name })}
-            onFocus={openBubble}
-            onBlur={hover?.hide}
-            onClick={pinBubble}
-          >
-            <b>{number(entry.score, 1)}</b>
-          </button>
-        ) : (
-          <b>{entry ? number(entry.score, 1) : "—"}</b>
-        )}
-      </div>
-      {rank === 1 && entry && second && entry.score != null && second.score != null && (
-        <p className="podium-lead">
-          <b>+{number(entry.score - second.score, 1)}</b> {t("ballonDor.leadOver", { name: second.name })}
-        </p>
-      )}
-    </li>
+      {fmt(row.score)}
+    </button>
   );
 }
 
-function RankRow({ rank, entry, leader, hover }) {
-  const { t } = useI18n();
-  const scoreRef = useRef(null);
-  const links = useEntryLinks(entry),
-    followed = useFavourites().players.has(entry?.playerId),
-    criteria = hover ? awardCriteria(entry) : null;
-  const openBubble = () => {
-    if (criteria && hover && scoreRef.current) {
-      hover.show(scoreRef.current, <AwardCriteriaCard entry={entry} criteria={criteria} />);
-    }
-  };
-  const pinBubble = () => {
-    if (criteria && hover && scoreRef.current) {
-      hover.pin(scoreRef.current, <AwardCriteriaCard entry={entry} criteria={criteria} />);
-    }
-  };
-  return (
-    <li
-      className={`rank-row${criteria ? " has-criteria" : ""}`}
-      data-followed={followed || undefined}
-      value={rank}
-      onMouseEnter={criteria ? openBubble : undefined}
-      onMouseLeave={criteria ? hover?.hide : undefined}
-      aria-label={
-        entry
-          ? t("ballonDor.rankEntryAria", { rank, name: entry.name, team: entry.team })
-          : t("ballonDor.rankUpcomingAria", { rank })
-      }
-    >
-      <span className="rank-number" aria-hidden="true">
-        {String(rank).padStart(2, "0")}
+function Identity({ row, board }) {
+  const { player } = useEntryLinks(row);
+  const content = (
+    <>
+      <span className="rb-number">{row.rank}</span>
+      <Media
+        name={row.name}
+        url={row.imageUrl}
+        kind="player"
+        className="player-avatar"
+      />
+      <span className="rb-name" title={row.name}>
+        {row.name}
       </span>
-      <Cell
-        className="rank-player"
-        href={links.player}
-        aria-hidden={!entry}
+    </>
+  );
+  return board ? (
+    <button {...board.pickProps(row)}>{content}</button>
+  ) : (
+    <Cell href={player} className="rb-inline">
+      {content}
+    </Cell>
+  );
+}
+
+function Club({ row }) {
+  const { club } = useEntryLinks(row);
+  return (
+    <Cell
+      className="rb-inline"
+      href={club}
+      title={row.team}
+      aria-label={row.team}
+    >
+      <Media
+        name={row.team}
+        url={row.teamImageUrl}
+        kind="club"
+        className="crest"
+      />
+      <span className="rb-name">{row.team}</span>
+    </Cell>
+  );
+}
+
+// Compare the published points, never a reconstructed total of rounded components.
+function difference(row, baseline, key = "score") {
+  return Number.isFinite(row[key]) && Number.isFinite(baseline?.[key])
+    ? Number((row[key] - baseline[key]).toFixed(2))
+    : null;
+}
+
+const raceLabels = {
+  fr: [
+    "Duel",
+    "Pts repris",
+    "Points gagnés ou perdus sur le leader actuel entre les deux publications.",
+  ],
+  en: [
+    "Head to head",
+    "Gain",
+    "Points gained or lost on the current leader between updates.",
+  ],
+  de: [
+    "Duell",
+    "Aufgeholt",
+    "Punktgewinn oder -verlust gegenüber dem aktuellen Spitzenreiter seit der letzten Ausgabe.",
+  ],
+  it: [
+    "Confronto",
+    "Recupero",
+    "Punti guadagnati o persi sul primo in classifica tra i due aggiornamenti.",
+  ],
+  es: [
+    "Duelo",
+    "Recorte",
+    "Puntos ganados o perdidos frente al líder actual entre las dos publicaciones.",
+  ],
+  nl: [
+    "Duel",
+    "Winst",
+    "Punten gewonnen of verloren op de huidige leider tussen de twee updates.",
+  ],
+  pt: [
+    "Duelo",
+    "Ganho",
+    "Pontos ganhos ou perdidos para o líder atual entre as duas atualizações.",
+  ],
+  ru: [
+    "Дуэль",
+    "К лидеру",
+    "Сколько очков отыграно или потеряно относительно нынешнего лидера между публикациями.",
+  ],
+};
+
+// Both ends of the slope compare the same pair, even after a change of leader.
+function Gap({ pair, old, from, date }) {
+  const values = [old, pair].map((rows) => rows.map((row) => row.score));
+  const high = Math.max(...values.flat());
+  const span = Math.max(1, high - Math.min(...values.flat()));
+  const y = (value) => 12 + (76 * (high - value)) / span;
+  return (
+    <div className="award-gap">
+      <svg
+        role="img"
+        aria-label={pair
+          .map(
+            (row, j) =>
+              row.name + " " + fmt(old[j].score) + " → " + fmt(row.score),
+          )
+          .join(", ")}
       >
-        <Avatar entry={entry} className="rank-avatar" />
-        {entry ? <strong>{entry.name}</strong> : <Bar w={width(rank)} />}
-      </Cell>
-      <span className="rank-position" aria-hidden={!entry}>
-        {entry ? positionLabelFor(entry, t) : <Bar w={width(rank, 1)} />}
-      </span>
-      <Cell className="rank-club" href={links.club} aria-hidden={!entry}>
-        {entry ? (
-          <>
-            <Media name={entry.team} url={entry.teamImageUrl} />
-            {entry.team}
-          </>
-        ) : (
-          <Bar w={width(rank, 2)} />
-        )}
-      </Cell>
-      {leader !== undefined && (
-        // The row's place between the leader (full) and the 30th (a fifth); nothing read aloud, the score says it.
-        <span className="rank-gap" aria-hidden="true">
-          <i style={{ width: entry && leader ? `${Math.max(4, Math.min(100, 100 - (leader.score - entry.score) * leader.scale))}%` : 0 }} />
-        </span>
-      )}
-      {criteria ? (
-        <button
-          ref={scoreRef}
-          type="button"
-          className="rank-score award-score-trigger"
-          aria-label={t("ballonDor.criteriaAria", { name: entry.name })}
-          onFocus={openBubble}
-          onBlur={hover?.hide}
-          onClick={pinBubble}
-        >
-          {number(entry.score, 1)}
-        </button>
-      ) : (
-        <span className="rank-score" aria-hidden={!entry}>
-          {entry ? number(entry.score, 1) : <Bar w="70%" />}
-        </span>
-      )}
-    </li>
-  );
-}
-
-function RankColumn({ from, to, ranking, hover }) {
-  const { t } = useI18n();
-  // The gauge spans the race: full at the leader's score, a fifth at the 30th's.
-  const first = ranking?.find((e) => e.rank === 1)?.score,
-    last = ranking?.reduce((low, e) => (e.score != null && e.score < low ? e.score : low), Infinity),
-    leader = first != null && Number.isFinite(last) ? { score: first, scale: first > last ? 80 / (first - last) : 0 } : null;
-  return (
-    <div className="rank-column rank-column--gauged">
-      <div className="rank-head">
-        <span>{t("ranking.rank")}</span>
-        <span>{t("home.colPlayer")}</span>
-        <span>{t("home.colPosition")}</span>
-        <span>{t("ranking.club")}</span>
-        <span>{t("ballonDor.gapToFirst")}</span>
-        <span>
-          <Term hint={t("ballonDor.seasonScoreHint")}>{t("ballonDor.colSeasonScore")}</Term>
-        </span>
-      </div>
-      <ol className="rank-list" start={from} role="list">
-        {Array.from({ length: to - from + 1 }, (_, i) => from + i).map(
-          (rank) => (
-            <RankRow
-              key={rank}
-              rank={rank}
-              entry={ranking?.find((e) => e.rank === rank)}
-              leader={leader}
-              hover={hover}
-            />
-          ),
-        )}
-      </ol>
-    </div>
-  );
-}
-
-// The breakouts take the ranking's rows; their last column is a share of the regulars.
-function BreakoutColumn({ entries, from }) {
-  const { t } = useI18n();
-  return (
-    <div className="rank-column">
-      <div className="rank-head" aria-hidden="true">
-        <span>{t("ranking.rank")}</span>
-        <span>{t("home.colPlayer")}</span>
-        <span>{t("home.colPosition")}</span>
-        <span>{t("ranking.club")}</span>
-        <span title={t("ballonDor.breakoutsColTitle")}>{t("ballonDor.breakoutsCol")}</span>
-      </div>
-      <ol className="rank-list" start={from} role="list">
-        {entries.map((entry) => (
-          <RankRow key={entry.playerId} rank={entry.rank} entry={entry} />
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polygon
+            points={[
+              [0, 0],
+              [1, 0],
+              [1, 1],
+              [0, 1],
+            ]
+              .map(([i, j]) => [i * 100, y(values[i][j])].join(","))
+              .join(" ")}
+            fill="var(--tint)"
+          />
+        </svg>
+        {[from, date].map((day, i) => (
+          <text
+            key={i}
+            x={i ? "100%" : 0}
+            y="-10"
+            textAnchor="middle"
+            fill="var(--muted)"
+            fontSize="11"
+          >
+            {day}
+          </text>
         ))}
-      </ol>
+        {pair.map((row, j) => {
+          const color = j ? "var(--blue)" : "var(--gold)";
+          return (
+            <g key={row.playerId} fill={color}>
+              <line
+                x2="100%"
+                y1={y(old[j].score) + "%"}
+                y2={y(row.score) + "%"}
+                stroke={color}
+                strokeWidth="2"
+              />
+              {values.map((scores, i) => {
+                const x = i ? "100%" : 0,
+                  cy = y(scores[j]) + "%";
+                // Separate the endpoint labels if the two rivals cross or tie.
+                const close = Math.abs(y(scores[0]) - y(scores[1])) < 16;
+                const upper =
+                  j === 0 ? scores[0] >= scores[1] : scores[1] > scores[0];
+                return (
+                  <g key={i}>
+                    <circle cx={x} cy={cy} r="3.5" />
+                    <text
+                      x={x}
+                      y={cy}
+                      dx={i ? 9 : -9}
+                      dy={close ? (upper ? -4 : 12) : 4}
+                      textAnchor={i ? "start" : "end"}
+                    >
+                      {fmt(scores[j])}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
 
-function Breakouts({ season }) {
+// A single publication can show the field by rank but has no time series.
+function ScoreField({ ranking, pair }) {
   const { t } = useI18n();
-  const entries = useBreakouts(season);
-  if (!entries?.length) return null;
-  const shown = entries.slice(0, 20),
-    half = Math.ceil(shown.length / 2);
+  const ceiling = Math.max(1, ranking[0].score);
   return (
-    <section className="rank-board" aria-labelledby="breakouts-title">
-      <h2 id="breakouts-title">{t("ballonDor.breakoutsTitle")}</h2>
-      <p className="standings-note">{t("ballonDor.breakoutsNote")}</p>
-      <div className="rank-columns">
-        <BreakoutColumn entries={shown.slice(0, half)} from={1} />
-        {shown.length > half && <BreakoutColumn entries={shown.slice(half)} from={half + 1} />}
+    <figure className="award-field">
+      <figcaption className="rb-nav">
+        <span>{t("ranking.rank")}</span>
+        <span>{t("ballonDor.colSeasonScore")}</span>
+      </figcaption>
+      <div>
+        {ranking.map((row, i) => (
+          <div
+            key={row.playerId}
+            title={row.name + " · " + fmt(row.score)}
+            style={{
+              height: (row.score / ceiling) * 100 + "%",
+              background:
+                row === pair[0]
+                  ? "var(--gold)"
+                  : row === pair[1]
+                    ? "var(--blue)"
+                    : "var(--line)",
+            }}
+          >
+            {(i === 0 || row.rank % 5 === 0) && <small>{row.rank}</small>}
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+// Search the publication itself, so a player outside the visible leaders
+// can be picked without switching the first player or the season.
+function RivalSearch({ ranking, player, rival, onPick, toggle }) {
+  const { t } = useI18n();
+  const id = React.useId();
+  const list = React.useRef(null);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const open = query !== null;
+  const terms = normalizeText(query).trim().split(/\s+/);
+  const matches = ranking.filter((row) => {
+    if (row.playerId === player.playerId) return false;
+    const text = normalizeText([row.name, row.team].join(" "));
+    return terms.every((term) => text.includes(term));
+  });
+  const active = matches[index];
+  const edit = (value) => {
+    setIndex(0);
+    if (list.current) list.current.scrollTop = 0;
+    setQuery(value);
+  };
+  const dismiss = () => {
+    edit(null);
+    // Keep focus on the comparison controls for subsequent keyboard actions.
+    toggle.current?.focus({ preventScroll: true });
+  };
+  const pick = (row) => {
+    onPick(row.playerId);
+    dismiss();
+  };
+  const keyDown = (e) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      dismiss();
+    } else if (e.key === "Enter" && open && active) {
+      pick(active);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!open) edit("");
+      else if (matches.length) {
+        const next =
+          (index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
+          matches.length;
+        setIndex(next);
+        list.current.children[next].scrollIntoView({ block: "nearest" });
+      }
+    } else return;
+    e.preventDefault();
+  };
+  return (
+    <div className="award-search">
+      <Icon name="search" />
+      <input
+        autoFocus
+        type="search"
+        role="combobox"
+        className="award-rival"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={t("directory.compare") + " · " + t("directory.search")}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-autocomplete="list"
+        aria-activedescendant={open && active ? id + index : undefined}
+        placeholder={t("directory.search")}
+        value={query ?? rival?.name ?? ""}
+        onChange={(e) => edit(e.target.value)}
+        onFocus={() => edit("")}
+        onBlur={() => edit(null)}
+        onKeyDown={keyDown}
+      />
+      {open && (
+        <div className="award-options" onMouseDown={(e) => e.preventDefault()}>
+          <div
+            role="listbox"
+            ref={list}
+            id={id}
+            aria-label={t("directory.player")}
+          >
+            {matches.map((row, i) => (
+              <div
+                role="option"
+                key={row.playerId}
+                data-player-id={row.playerId}
+                id={id + i}
+                aria-selected={i === index}
+                onClick={() => pick(row)}
+              >
+                <span>#{row.rank}</span>
+                <Media
+                  name={row.name}
+                  url={row.imageUrl}
+                  kind="player"
+                  className="player-avatar"
+                />
+                <span>
+                  <strong>{row.name}</strong>
+                  <small>{row.team}</small>
+                </span>
+                <b>{fmt(row.score)}</b>
+              </div>
+            ))}
+          </div>
+          {!matches.length && (
+            <div role="status">{t("players.emptyFiltered")}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlayerFocus({
+  board,
+  ranking,
+  previous,
+  from,
+  date,
+  hover,
+  title,
+  archived,
+  opponent,
+  setOpponent,
+}) {
+  const { t } = useI18n(),
+    l = useLabels(),
+    f = useFootballData();
+  const player = board.selected;
+  const rival = ranking.find(
+    (r) => r.playerId === opponent && r.playerId !== player.playerId,
+  );
+  const pair = rival ? [player, rival] : [player];
+  const old = pair.map((row) => previous?.get(row.playerId));
+  const hasTrend =
+    old.every((row) => Number.isFinite(row?.score)) &&
+    pair.every((row) => Number.isFinite(row.score));
+  const toggle = React.useRef(null);
+  const choosing = opponent !== null;
+  const criteria = pair.map(awardCriteria);
+  return (
+    <div className="award-duel" data-single={!rival}>
+      <Panel
+        detail={board.detail}
+        title={choosing ? title : t("directory.report")}
+        accent
+        tools={
+          <div className="rb-pills">
+            {choosing && (
+              <RivalSearch
+                {...{ ranking, player, rival, toggle }}
+                onPick={setOpponent}
+              />
+            )}
+            <button
+              type="button"
+              ref={toggle}
+              className="award-compare"
+              aria-expanded={choosing}
+              aria-label={choosing ? t("ui.close") : t("research.compare")}
+              onClick={() => setOpponent(choosing ? null : "")}
+            >
+              {choosing ? (
+                <Icon name="close" />
+              ) : (
+                <>
+                  <Icon name="compare" /> {t("research.compare")}
+                </>
+              )}
+            </button>
+            {board.back}
+          </div>
+        }
+      >
+        <div className={rival ? "award-pair" : "award-single"}>
+          {pair.map((row, i) => (
+            <Banner
+              player
+              key={row.playerId}
+              entry={row}
+              medal={rival ? i + 1 : row.rank}
+              href={f.href("/joueurs/", { id: row.playerId })}
+              subtitle={
+                <>
+                  <Media
+                    name={row.team}
+                    url={row.teamImageUrl}
+                    kind="club"
+                    className="crest"
+                  />
+                  {rival ? (
+                    "#" + row.rank
+                  ) : (
+                    <span>
+                      {row.team}
+                      <span className="rb-sub">{positionLabelFor(row, t)}</span>
+                    </span>
+                  )}
+                </>
+              }
+              actions={
+                rival ? (
+                  <Score {...{ row, hover }} />
+                ) : (
+                  <div className="award-score">
+                    <span>#{row.rank}</span>
+                    <Score {...{ row, hover }} />
+                    {hasTrend && <Delta value={difference(row, old[0])} />}
+                  </div>
+                )
+              }
+            />
+          ))}
+        </div>
+        {rival && hasTrend && <Gap {...{ pair, old, from, date }} />}
+        {archived && <ScoreField {...{ ranking, pair }} />}
+        {criteria.every(Boolean) && (
+          <Panel
+            title={l.points}
+            tools={
+              rival ? (
+                <span className="rb-inline" aria-live="polite">
+                  {l.gap} {hasTrend && <>{fmt(difference(...old))} → </>}
+                  <strong>
+                    {fmt(difference(...pair))}{" "}
+                    {t("home.points").toLocaleLowerCase()}
+                  </strong>
+                </span>
+              ) : (
+                <span className="rb-sub">
+                  {hasTrend && from + " → "}
+                  {date}
+                </span>
+              )
+            }
+          >
+            {metrics(t, l).map(([key, label, weight]) => (
+              <div key={key} className="award-weight">
+                <span>
+                  {label} <small>{weight} %</small>
+                </span>
+                {pair.map((row, i) => {
+                  const delta = difference(row, old[i], key);
+                  return (
+                    <div key={row.playerId}>
+                      <span>
+                        {fmt((row[key] * weight) / 100, 2)}
+                        {hasTrend && delta != null && (
+                          <small>
+                            <Delta value={(delta * weight) / 100} digits={2} />
+                          </small>
+                        )}
+                      </span>
+                      <span className="award-track" aria-hidden="true">
+                        <i style={{ width: row[key] + "%" }} />
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            {criteria.some((c) => !c.fairPlayCovered) && (
+              <small>{t("ballonDor.fairPlayNeutral")}</small>
+            )}
+          </Panel>
+        )}
+        {!archived && (
+          <AwardPerformance
+            players={pair}
+            keeper={pair.every(
+              (row) =>
+                (row.role || ROLE_BY_LABEL[row.position]) === "goalkeeper",
+            )}
+          />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// Every row uses the same range. The open marker is the previous publication.
+function Movement({ row, before, min, max }) {
+  const x = (value) => ((value - min) * 100) / (max - min) + "%";
+  const delta = difference(row, before);
+  const color =
+    delta > 0 ? "var(--mint)" : delta < 0 ? "var(--rose)" : "var(--muted)";
+  return (
+    <svg className="award-axis" width="100%" height="24">
+      <title>
+        {before ? fmt(before.score) + " → " + fmt(row.score) : fmt(row.score)}
+      </title>
+      <line x2="100%" y1="12" y2="12" stroke="var(--line)" />
+      <line
+        x1="50%"
+        x2="50%"
+        y2="100%"
+        strokeDasharray="2 2"
+        stroke="var(--line)"
+      />
+      {Boolean(delta) && (
+        <>
+          <line
+            x1={x(before.score)}
+            x2={x(row.score)}
+            y1="12"
+            y2="12"
+            stroke={color}
+            strokeWidth="3"
+          />
+          <circle
+            cx={x(before.score)}
+            cy="12"
+            r="3"
+            stroke={color}
+            fill="var(--bg)"
+          />
+        </>
+      )}
+      <circle cx={x(row.score)} cy="12" r="3.5" fill={color} />
+    </svg>
+  );
+}
+
+function Race({
+  ranking,
+  archived,
+  settled,
+  published,
+  previous,
+  from,
+  date,
+  hover,
+}) {
+  const { t, lang } = useI18n(),
+    l = useLabels(),
+    f = useFootballData();
+  const [duel, gain, hint] = raceLabels[lang] || raceLabels.en;
+  const compare = Boolean(
+    awardCriteria(ranking[0]) && awardCriteria(ranking[1]),
+  );
+  const { head, size } = usePageSize(ranking.length > 0, 10);
+  const [opponent, setOpponent] = useState(null);
+  const board = useBoard(ranking, f.season, { size });
+  // Keep the selected row reachable when a resize reduces the visible top group.
+  const leaders = ranking.slice(
+    0,
+    Math.max(size, ranking.indexOf(board.selected) + 1),
+  );
+  const followed = useFavourites().players;
+  const title = !published
+    ? t("ranking.playersTitle")
+    : settled
+      ? t("ballonDor.seasonWinner", { season: f.season })
+      : t("ballonDor.leadingRace");
+  const first = leaders[0];
+  const change = difference(first, previous?.get(first.playerId));
+  const scores = leaders
+    .flatMap((row) => [row.score, previous?.get(row.playerId)?.score])
+    .filter(Number.isFinite);
+  const min = Math.floor(Math.min(...scores) / 5) * 5,
+    max = Math.max(min + 5, Math.ceil(Math.max(...scores) / 5) * 5);
+
+  const details = compare && !previous ? metrics(t, l) : [];
+  return (
+    <div className={compare ? "award-race" : ""}>
+      <Panel
+        title={title}
+        tools={
+          <span className="rb-inline">
+            {previous && <span>○ {from}</span>}
+            <span>
+              {previous && "● "}
+              {date}
+            </span>
+          </span>
+        }
+      >
+        <table
+          className="rb-table award-leaders"
+          onClickCapture={(e) => {
+            if (
+              e.target.closest("tr[data-selected]") &&
+              !e.target.closest("a,.award-score-trigger")
+            ) {
+              setOpponent(null);
+              hover.close();
+            }
+          }}
+        >
+          <thead ref={head}>
+            <tr>
+              <th>{t("home.colPlayer")}</th>
+              {previous && <th title={t("ranking.rank")}>Δ #</th>}
+              <th className="rb-left award-club">{t("ranking.club")}</th>
+              {details.map(([key, label]) => (
+                <th className="rb-wide" key={key}>
+                  {label}
+                </th>
+              ))}
+              {previous && (
+                <th className="award-movement">
+                  <span className="rb-nav">
+                    <span>{min}</span>
+                    {fmt((min + max) / 2, (min + max) % 2)}
+                    <span>{max}</span>
+                  </span>
+                </th>
+              )}
+              <th>{published ? t("home.points") : t("ranking.colScore")}</th>
+              {previous && <th>Δ {t("home.points")}</th>}
+              <th className="award-distance" title={t("ballonDor.gapToFirst")}>
+                {l.gap}
+              </th>
+              {previous && (
+                <th>
+                  <Term hint={hint}>{gain}</Term>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {leaders.map((row) => {
+              const before = previous?.get(row.playerId);
+              const delta = difference(row, before);
+              return (
+                <tr
+                  key={row.playerId}
+                  {...(compare && board.rowProps(row))}
+                  data-followed={followed.has(row.playerId)}
+                >
+                  <td>
+                    <Identity row={row} board={compare && board} />
+                  </td>
+                  {previous && (
+                    <td>
+                      {!before ? (
+                        "–"
+                      ) : row.rank === before.rank ? (
+                        <span className="rb-sub">·</span>
+                      ) : (
+                        <Delta value={before.rank - row.rank} digits={0} />
+                      )}
+                    </td>
+                  )}
+                  <td className="rb-left award-club">
+                    <Club row={row} />
+                  </td>
+                  {details.map(([key]) => (
+                    <td className="rb-wide" key={key}>
+                      {fmt(row[key])}
+                    </td>
+                  ))}
+                  {previous && (
+                    <td className="award-movement">
+                      <Movement {...{ row, before, min, max }} />
+                    </td>
+                  )}
+                  <td className="rb-score">
+                    <Score row={row} hover={hover} />
+                  </td>
+                  {previous && (
+                    <td>
+                      <Delta value={delta} />
+                    </td>
+                  )}
+                  <td className="award-distance">
+                    {row === first ? "–" : fmt(difference(row, first))}
+                  </td>
+                  {previous && (
+                    <td className="award-gain">
+                      <Delta
+                        value={
+                          row !== first && delta != null && change != null
+                            ? delta - change
+                            : null
+                        }
+                      />
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Panel>
+      {compare && (
+        <PlayerFocus
+          {...{
+            board,
+            ranking,
+            previous,
+            from,
+            date,
+            hover,
+            archived,
+            opponent,
+            setOpponent,
+          }}
+          title={duel}
+        />
+      )}
+    </div>
+  );
+}
+
+function Standings({ ranking, previous, published, hover }) {
+  const { t } = useI18n(),
+    l = useLabels();
+  const followed = useFavourites().players;
+  const [sort, setSort] = useState({ key: "score", direction: -1 });
+  const columns = [
+    ["score", t(published ? "ballonDor.colSeasonScore" : "ranking.colScore")],
+    ...(previous ? [["change", "Δ " + t("home.points")]] : []),
+    ...(awardCriteria(ranking[0]) ? metrics(t, l) : []),
+  ];
+  const by = columns.some(([key]) => key === sort.key)
+    ? sort
+    : { key: "score", direction: -1 };
+  const value = (row, key) =>
+    key === "change" ? difference(row, previous.get(row.playerId)) : row[key];
+  const sorted = [...ranking].sort((a, b) => {
+    const x = value(a, by.key),
+      y = value(b, by.key);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return by.direction * (x - y) || a.rank - b.rank;
+  });
+  return (
+    <div
+      className="award-scroll"
+      tabIndex={0}
+      role="region"
+      aria-label={t("ranking.playersTitle")}
+    >
+      <table className="rb-table award-ranking" data-change={!!previous}>
+        <thead>
+          <tr>
+            <th>{t("home.colPlayer")}</th>
+            <th className="rb-left">{t("ranking.club")}</th>
+            <th className="rb-left rb-wide">{t("home.colPosition")}</th>
+            {columns.map(([key, label, weight]) => (
+              <th
+                key={key}
+                aria-sort={
+                  by.key !== key
+                    ? "none"
+                    : by.direction === 1
+                      ? "ascending"
+                      : "descending"
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSort({
+                      key,
+                      direction: by.key === key ? -by.direction : -1,
+                    })
+                  }
+                >
+                  {label}
+                  {weight && " · " + weight + " %"}
+                  {by.key === key && (by.direction === 1 ? " ↑" : " ↓")}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((row) => (
+            <tr key={row.playerId} data-followed={followed.has(row.playerId)}>
+              <td>
+                <Identity row={row} />
+              </td>
+              <td className="rb-left award-club">
+                <Club row={row} />
+              </td>
+              <td className="rb-left rb-wide">{positionLabelFor(row, t)}</td>
+              {columns.map(([key]) => (
+                <td key={key} className={key === by.key ? "rb-score" : ""}>
+                  {key === "score" ? (
+                    <Score row={row} hover={hover} />
+                  ) : key === "change" ? (
+                    <Delta value={value(row, key)} />
+                  ) : (
+                    <>
+                      {key === "fairPlayScore" &&
+                        row.fairPlayCovered === false && (
+                          <Term
+                            label={t("ballonDor.criterionFairPlay")}
+                            hint={t("ballonDor.fairPlayNeutral")}
+                          >
+                            *
+                          </Term>
+                        )}
+                      {fmt(row[key])}
+                      <span className="award-track" aria-hidden="true">
+                        <i style={{ width: row[key] + "%" }} />
+                      </span>
+                    </>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// The same percentile can be based on very different amounts of playing time.
+function BreakoutPlot({ entries, active, pick }) {
+  const { t } = useI18n();
+  const players = entries.filter(
+    (row) => Number.isFinite(row.minutes) && Number.isFinite(row.percentile),
+  );
+  if (players.length < 2) return null;
+  const minutes = players.map((row) => row.minutes);
+  const from = Math.max(0, Math.floor((Math.min(...minutes) - 45) / 180) * 180);
+  const step = Math.max(
+    90,
+    Math.ceil((Math.max(...minutes) - from + 45) / 360) * 90,
+  );
+  const low = Math.max(
+    0,
+    Math.floor((Math.min(...players.map((row) => row.percentile)) - 1) / 5) * 5,
+  );
+  const high = Math.min(
+    100,
+    Math.ceil((Math.max(...players.map((row) => row.percentile)) + 1) / 5) * 5,
+  );
+  const y = (value) => (100 * (high - value)) / (high - low) + "%";
+  const x = (value) => (100 * (value - from)) / (4 * step) + "%";
+  return (
+    <section className="award-sample">
+      <div className="rb-heading">
+        <h2>
+          {t("directory.percentiles")} · {t("home.minutesPlayed")}
+        </h2>
+        <span aria-live="polite">
+          {active.name} · {fmt(active.minutes, 0)} min ·{" "}
+          {fmt(active.percentile)} %
+        </span>
+      </div>
+      <div className="award-plot">
+        {Array.from(
+          { length: Math.floor((high - low) / 5) + 1 },
+          (_, i) => low + i * 5,
+        ).map((value) => (
+          <div key={value} style={{ top: y(value) }}>
+            <span>{value} %</span>
+          </div>
+        ))}
+        {[0, 1, 2, 3, 4].map((i) => (
+          <small key={i} style={{ left: x(from + step * i) }}>
+            {fmt(from + step * i, 0)} min
+          </small>
+        ))}
+        {players.map((row) => (
+          <button
+            key={row.playerId}
+            type="button"
+            aria-label={row.name}
+            aria-pressed={row === active}
+            title={row.name}
+            onFocus={() => pick(row)}
+            onClick={() => pick(row)}
+            style={{ left: x(row.minutes), top: y(row.percentile) }}
+          >
+            {row.rank}
+          </button>
+        ))}
       </div>
     </section>
   );
 }
 
-export default function PlayerRankingPage() {
+function Breakouts({ entries }) {
+  const { t } = useI18n(),
+    l = useLabels();
+  const followed = useFavourites().players;
+  const [picked, setPicked] = useState(null);
+  const active = entries.find((row) => row.playerId === picked) || entries[0];
+  const pick = (row) => setPicked(row.playerId);
+  return (
+    <section className="award-breakouts" aria-labelledby="breakouts-title">
+      <div className="rb-heading">
+        <h2 id="breakouts-title">
+          <Term hint={t("ballonDor.breakoutsNote")}>
+            {t("ballonDor.breakoutsTitle")}
+          </Term>
+        </h2>
+        <span>{t("ballonDor.breakoutsColTitle")}</span>
+      </div>
+      <table className="rb-table">
+        <thead>
+          <tr>
+            <th>{t("home.colPlayer")}</th>
+            <th className="rb-left">{t("ranking.club")}</th>
+            <th className="rb-wide rb-left">{t("home.colPosition")}</th>
+            <th>{t("report.minutes")}</th>
+            <th className="rb-wide">{l.regulars}</th>
+            <th>{t("ballonDor.breakoutsCol")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((row) => (
+            <tr
+              key={row.playerId}
+              data-followed={followed.has(row.playerId)}
+              data-selected={active === row}
+              onClick={() => pick(row)}
+            >
+              <td>
+                <Identity row={row} />
+                <span className="rb-phone rb-sub">
+                  {positionLabelFor(row, t)}
+                </span>
+              </td>
+              <td className="rb-left award-club">
+                <Club row={row} />
+              </td>
+              <td className="rb-wide rb-left">{positionLabelFor(row, t)}</td>
+              <td>{fmt(row.minutes, 0)}</td>
+              <td className="rb-wide">{fmt(row.regulars, 0)}</td>
+              <td className="rb-score">
+                {fmt(row.percentile)} %
+                <span className="award-track" aria-hidden="true">
+                  <i style={{ width: row.percentile + "%" }} />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <BreakoutPlot {...{ entries, active, pick }} />
+    </section>
+  );
+}
+
+// This published top 30 was retained with the gallery on 14 Dec 2026.
+// /api/rankings/award?season=2026%2F2027&limit=30 has no historical query.
+// Compare by stable IDs only, within the same season and model version.
+export default function PlayerRankingPage({ archive }) {
+  const reference = React.useMemo(
+    () => new Map(archive.rows.map((row) => [row.playerId, row])),
+    [archive],
+  );
   const f = useFootballData(),
-    { t } = useI18n(),
-    seasons = f.manifest?.seasons || [],
-    settled = isAwardSeasonSettled(f.season, seasons, f.manifest?.defaultSeason),
-    ranking = useBallonDorRanking(f.season),
-    publishedAward = isPublishedAwardRanking(ranking),
-    hover = useHoverBubble({ width: 310, interactive: true });
+    { t, locale } = useI18n(),
+    l = useLabels();
+  const seasons = f.manifest?.seasons || [];
+  const settled = isAwardSeasonSettled(
+    f.season,
+    seasons,
+    f.manifest?.defaultSeason,
+  );
+  const params = useStaticQuery(useSearchParams());
+  const requested = params.get("awardView");
+  const view = ["ranking", "breakouts"].includes(requested)
+    ? requested
+    : "race";
+  const award = useAwardResource(f.season),
+    breakouts = useBreakoutResource(f.season);
+
+  const season = f.season,
+    rows = award.value;
+  const hover = useHoverBubble({ width: 310, interactive: true });
+  const past =
+    params.get("awardDate") === archive.method.computedAt.slice(0, 10);
+  const published = isPublishedAwardRanking(rows);
+  const method = rows?.[0]?.awardMethod;
+  const comparable =
+    view !== "breakouts" &&
+    published &&
+    !settled &&
+    season === archive.season &&
+    method?.version === archive.method.version &&
+    Number.isFinite(Date.parse(method.computedAt)) &&
+    method.computedAt?.slice(0, 10) > archive.method.computedAt.slice(0, 10);
+  const isPast = comparable && past;
+  const ranking = isPast ? archive.rows : rows;
+  const previous = comparable && !past ? reference : null;
+  const formatter = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+  const date =
+    method?.computedAt && Number.isFinite(Date.parse(method.computedAt))
+      ? formatter.format(new Date(method.computedAt))
+      : "";
+  const from = formatter.format(new Date(archive.method.computedAt));
+  const updateParam = (key, next) => {
+    hover.close();
+    const url = new URL(window.location.href);
+    if (!next) url.searchParams.delete(key);
+    else url.searchParams.set(key, next);
+    window.history.replaceState(null, "", url);
+  };
   return (
     <Layout
       path="/classement-joueurs/"
       title={t("nav.playerRanking")}
-      className="ranking-page"
+      className="ranking-page award-page"
       loader={<RankingSkeleton kind="ballon" />}
-      actions={
-        seasons.length > 1 && (
-          <SeasonSelect
-            label={t("ballonDor.seasonAria")}
-            className="award-season"
-            value={f.season}
-            seasons={seasons.map((s) => s.id)}
-            onChange={f.changeSeason}
+      subnav={
+        <div className="award-tabs" data-secondary-nav="wrap">
+          <Segments
+            label={t("nav.playerRanking")}
+            value={view}
+            items={[
+              ["race", l.race],
+              ["ranking", l.standings],
+              ["breakouts", t("ballonDor.breakoutsTitle")],
+            ]}
+            onChange={(next) =>
+              updateParam("awardView", next === "race" ? null : next)
+            }
           />
-        )
+          {seasons.length > 1 && (
+            <div className="home-settings">
+              <SeasonSelect
+                bare
+                label={t("ballonDor.seasonAria")}
+                value={f.season}
+                seasons={seasons.map((s) => s.id)}
+                onChange={f.changeSeason}
+              />
+            </div>
+          )}
+          {comparable && (
+            <div className="award-dates">
+              <Segments
+                label={l.trend}
+                value={past ? "past" : "latest"}
+                items={[
+                  ["past", from],
+                  ["latest", date],
+                ]}
+                onChange={(v) => {
+                  updateParam(
+                    "awardDate",
+                    v === "past"
+                      ? archive.method.computedAt.slice(0, 10)
+                      : null,
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
       }
     >
-      <ol className="podium" role="list" aria-label={t("ballonDor.podiumAria")}>
-        {PODIUM.map((place) => (
-          <PodiumPlace
-            key={place.rank}
-            {...place}
-            entry={ranking?.find((e) => e.rank === place.rank)}
-            second={place.rank === 1 ? ranking?.find((e) => e.rank === 2) : undefined}
-            season={f.season}
-            settled={settled}
-            publishedAward={publishedAward}
-            hover={hover}
-          />
-        ))}
-      </ol>
-
-      <section className="rank-board" aria-label={t("ballonDor.ranks4to30")}>
-        <h2>{t("ballonDor.ranks4to30")}</h2>
-        <div className="rank-columns">
-          <RankColumn from={4} to={17} ranking={ranking} hover={hover} />
-          <RankColumn from={18} to={30} ranking={ranking} hover={hover} />
-        </div>
-      </section>
-      {hover.bubble}
-
-      <Breakouts season={f.season} />
-
-      <section className="award-method" aria-labelledby="award-method-title">
-        <h2 id="award-method-title">{t("ballonDor.methodTitle")}</h2>
-        <ol role="list">
-          {STEP_KEYS.map(([titleKey, textKey], index) => (
-            <li key={titleKey}>
-              <span className="award-step" aria-hidden="true">
-                {index + 1}
-              </span>
-              <strong>{t(titleKey)}</strong>
-              <p>{t(textKey)}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <AsyncState
+        resource={view === "breakouts" ? breakouts : award}
+        loading={<RankingSkeleton kind="ballon" />}
+      >
+        {(rows) =>
+          !rows?.length ? (
+            <Empty />
+          ) : view === "breakouts" ? (
+            <div className="rb">
+              <Breakouts entries={rows} />
+            </div>
+          ) : (
+            <div className="rb">
+              {!published && (
+                <span className="rb-sub">
+                  {t("ranking.playersFallbackNote")}
+                </span>
+              )}
+              {view === "ranking" ? (
+                <Standings
+                  key={season + isPast}
+                  {...{ ranking, previous, published, hover }}
+                />
+              ) : (
+                <Race
+                  archived={isPast}
+                  key={season + isPast}
+                  {...{ ranking, previous, published, settled, hover, from }}
+                  date={isPast ? from : date}
+                />
+              )}
+              {hover.bubble}
+            </div>
+          )
+        }
+      </AsyncState>
     </Layout>
   );
 }

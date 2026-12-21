@@ -7,6 +7,7 @@
  */
 import { normalizePlayerLevel, playerLevelKey } from "./player-resources.js";
 import { useResource, json } from "./resources.js";
+import { awardRows } from "./award-rows.js";
 import { archiveSeason } from "./home-insights.js";
 
 /**
@@ -61,11 +62,15 @@ const tagRankingRows = (rows, rankingSource) =>
 const isNotFound = (error) => error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "");
 
 export function useBallonDorRanking(season, enabled = true) {
-  const resource = useResource(
+  return useAwardResource(season, enabled).value ?? null;
+}
+
+export function useAwardResource(season, enabled = true) {
+  return useResource(
     `power-ranking:players:${season || "none"}`,
     () =>
       json("/api/rankings/award?" + new URLSearchParams({ season, limit: "30" }))
-        .then((body) => tagRankingRows(body.rows, "award"))
+        .then(awardRows)
         // Before the season's award race is published (HTTP 404), fall back to the top-30 level ranking.
         .catch((error) => {
           if (!isNotFound(error)) return Promise.reject(error);
@@ -75,7 +80,6 @@ export function useBallonDorRanking(season, enabled = true) {
         }),
     Boolean(season) && enabled,
   );
-  return resource.value ?? null;
 }
 
 /**
@@ -120,7 +124,11 @@ export function vegaParts(power) {
  * the regulars the player is ahead of; null for a season without a run.
  */
 export function useBreakouts(season) {
-  const resource = useResource(
+  return useBreakoutResource(season).value ?? null;
+}
+
+export function useBreakoutResource(season) {
+  return useResource(
     `power-ranking:breakouts:${season || "none"}`,
     () =>
       json("/api/rankings/breakouts?" + new URLSearchParams({ season }))
@@ -128,7 +136,6 @@ export function useBreakouts(season) {
         .catch((error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error))),
     Boolean(season),
   );
-  return resource.value ?? null;
 }
 
 export function breakoutEntries(body) {

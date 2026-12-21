@@ -2456,15 +2456,13 @@ th[aria-sort="descending"] .sort-indicator {
 .standings-table tr[data-followed="true"] th:nth-child(2),
 .home-scorers-list li[data-followed="true"],
 .home-dumbbells li[data-followed="true"],
-.rank-row[data-followed="true"],
-.podium-place[data-followed="true"] {
+.award-page tr[data-followed="true"] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 .standings-table tr[data-followed="true"] .standings-team span,
 .home-scorers-list li[data-followed="true"] strong,
 .home-dumbbells li[data-followed="true"] strong,
-.rank-row[data-followed="true"] .rank-player,
-.podium-place[data-followed="true"] .podium-identity strong {
+.award-page tr[data-followed="true"] .rb-name {
   color: var(--ink-strong);
   font-weight: 650;
 }
