@@ -54,6 +54,9 @@ def _log(event: str, **fields):
 _HEX_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _IDENTITY_HANDLERS = {"opta_fixtures", "opta_lineups", "opta_player_stats"}
 _IDENTITY_PENDING = "complete:identity_pending"
+_NATIVE_SQUADS = "complete:native_squads=v1"
+_NATIVE_IDENTITY = "complete:native_identity=v1"
+_NATIVE_DEFERRED = {"opta_fixtures", "opta_lineups"}
 _REQUIRED_ASSETS = {
     "opta-latest": OPTA_CORE_ASSETS,
     "fbref-latest": FBREF_ASSETS,
@@ -63,6 +66,59 @@ _REQUIRED_ASSETS = {
 
 def _uses_identity(tag: str, handler: str | None) -> bool:
     return handler in _IDENTITY_HANDLERS or tag in ("fbref-latest", "understat-latest")
+
+
+def native_health_status(evidence: dict) -> str:
+    """Require a complete snapshot and an independent signal before clearing the alarm."""
+    def positive(field):
+        value = evidence.get(field)
+        return type(value) is int and value > 0
+
+    if (evidence.get("status") == "ok" and evidence.get("schema_ready") is True
+            and evidence.get("registry_ready") is True and evidence.get("observed_at")
+            and all(positive(k) for k in ("memberships", "clubs", "linked_players", "linked_clubs"))
+            and (positive("lineup_confirmed") or positive("tm_confirmed"))):
+        return "ok"
+    return "degraded"
+
+
+def _native_guard_ok(conn, *, stage: str) -> bool:
+    from .identity_guard import require_preserved
+
+    counts = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
+              "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions", "baseline_decisions",
+              "decisions_changed", "baseline_names", "names_lost", "batch_losses", "batch_reactivated",
+              "retired", "batches", "held_proposals", "duplicates")
+    try:
+        report = require_preserved(conn)
+    except Exception as exc:
+        report = getattr(exc, "report", {})
+        reason = report.get("reason")
+        if reason not in ("baseline_missing", "identity_constraints_missing"):
+            reason = "baseline_changed" if report else "verification_failed"
+        _log("native_identity_guard_failed", stage=stage, reason=reason, error_code=type(exc).__name__,
+             **{k: report[k] for k in counts if k in report})
+        return False
+    _log("native_identity_guard", stage=stage, batch=report["batch"],
+         **{k: report[k] for k in counts if k in report})
+    return True
+
+
+def _native_evidence(conn, squad_asset: dict) -> dict:
+    """Re-evaluate independent evidence on unchanged nights as well as after a new import."""
+    from .native_identity import refresh_native_identity
+
+    try:
+        with conn.transaction():
+            evidence = refresh_native_identity(conn)
+            if not _asset_is_current(conn, squad_asset["release_tag"], squad_asset["name"],
+                                     squad_asset.get("sha256"), squad_asset.get("updated_at"),
+                                     native_squads=True):
+                return {"status": "snapshot_mismatch"}
+            return evidence or {"status": "missing"}
+    except Exception as exc:
+        _log("native_identity_warn", error_code=type(exc).__name__)
+        return {"status": "error", "error_code": type(exc).__name__}
 
 
 class PannaIntegrityError(RuntimeError):
@@ -244,6 +300,7 @@ def _asset_is_current(
     reep_stamp: str | None = None,
     replay_external: bool = False,
     scheduled: bool = False,
+    native_squads: bool = False,
 ) -> bool:
     row = conn.execute(
         "SELECT status, asset_sha256, asset_updated_at, checkpoint FROM ops.panna_sync_state WHERE release_tag=%s AND asset_name=%s",
@@ -251,6 +308,15 @@ def _asset_is_current(
     ).fetchone()
     if not row or row[0] != "ok":
         return False
+    if native_squads:
+        # A plain or Reep checkpoint cannot vouch for a dated membership
+        # snapshot. Require both the checkpoint and the same latest snapshot.
+        from .native_identity import needs_native_squads
+
+        if row[3] != _NATIVE_SQUADS or not row[1]:
+            return False
+        if needs_native_squads(conn, {"updated_at": updated_at, "sha256": sha256 or row[1]}):
+            return False
     if reep_stamp and row[3] == _IDENTITY_PENDING:
         return False
     # Older tasks recorded plain "complete" during an outage. A verified replay
@@ -344,17 +410,27 @@ def run_sync(
     reep_reverse_tm: bool = False,
     recent_days: int | None = None,
     scheduled: bool = False,
+    native_identity: bool = False,
+    replay_squads: bool = False,
 ) -> dict:
     """Discover (or consume) A+B+C+D PannaData assets and sync them incrementally into core.*."""
     t0 = time.monotonic()
     env_reep_dir = os.environ.get("VEGA_REEP_DIR")
     eff_reep_dir = Path(reep_dir) if reep_dir is not None else (Path(env_reep_dir) if env_reep_dir else None)
     use_reep = bool(with_reep or eff_reep_dir is not None or os.environ.get("VEGA_REEP_ENABLED") == "1")
+    if native_identity and (use_reep or replay_external or reep_reverse_tm or only or dry_run or force
+                            or os.environ.get("VEGA_REEP_ENABLED", "").strip().lower() in ("true", "yes", "on")):
+        raise ValueError("Native identity requires a full sync without Reep or a targeted squads replay")
+    if replay_squads and (not native_identity or scheduled):
+        raise ValueError("Squad replay requires a manual native identity sync")
+    identity_source = "native" if native_identity else ("reep" if use_reep else "disabled")
     # Advisory lock prevents overlapping Fargate tasks on the same RDS
     got_lock = conn.execute("SELECT pg_try_advisory_lock(hashtextextended('vega_v2_panna_sync', 0))").fetchone()[0]
     if not got_lock:
         return {
             "status": "locked",
+            "identity_source": identity_source,
+            "identity_status": "locked",
             "reep_status": ("locked" if use_reep else "disabled"),
             "assets_processed": 0,
             "assets_skipped": 0,
@@ -372,8 +448,12 @@ def run_sync(
     eff_recent_days = int(recent_days) if (recent_days is not None and int(recent_days) > 0 and not force) else None
     sync_started_at = conn.execute("SELECT now()").fetchone()[0] if eff_recent_days is not None else None
     try:
+        if native_identity and not _native_guard_ok(conn, stage="before"):
+            return {"status": "partial", "identity_source": "native", "identity_status": "blocked",
+                    "reep_status": "disabled", "errors": 1}
         if assets is None:
-            assets = discover_github_assets(token=eff_token)
+            assets = (discover_github_assets(token=eff_token, releases=("opta-latest",))
+                      if replay_squads else discover_github_assets(token=eff_token))
         else:
             assets = sorted([a for a in assets if classify_asset(a["release_tag"], a["name"]) is not None], key=asset_sort_key)
 
@@ -384,9 +464,11 @@ def run_sync(
             ]
 
         errors = 0
-        if scheduled:
+        players_bio_asset = next((a for a in assets if classify_asset(a["release_tag"], a["name"]) == "opta_players"), None)
+        if scheduled or native_identity:
+            required = {"opta-latest": ("squads.parquet", "opta_players.parquet")} if replay_squads else _REQUIRED_ASSETS
             present = {(a["release_tag"], a["name"]) for a in assets}
-            missing = [(tag, name) for tag, names in _REQUIRED_ASSETS.items() for name in names
+            missing = [(tag, name) for tag, names in required.items() for name in names
                        if (tag, name) not in present]
             if missing:
                 errors = len(missing)
@@ -395,8 +477,13 @@ def run_sync(
                 # All releases depend on Opta. FBref and Understat are independent
                 # of each other, but each must have its own complete set of files.
                 if "opta-latest" in incomplete:
-                    return {"status": "partial", "reep_status": "skipped", "errors": errors}
+                    return {"status": "partial", "identity_source": identity_source, "identity_status": "skipped",
+                            "reep_status": "disabled" if native_identity else "skipped", "errors": errors}
                 assets = [a for a in assets if a["release_tag"] not in incomplete]
+        if replay_squads:
+            # Player names are a verified read-only input. Never touch the
+            # profile checkpoint, settled match facts or unrelated releases.
+            assets = [a for a in assets if classify_asset(a["release_tag"], a["name"]) == "squads"]
 
         if scratch_dir is not None:
             scratch = Path(scratch_dir)
@@ -406,7 +493,7 @@ def run_sync(
         country_cache = {r[0] for r in conn.execute("SELECT code FROM core.countries")}
         season_cache = {r[0] for r in conn.execute("SELECT id FROM core.seasons")}
         bio_map: dict[str, dict] = {}
-        players_bio_asset = next((a for a in assets if classify_asset(a["release_tag"], a["name"]) == "opta_players"), None)
+        bio_options = {"native_identity": True} if native_identity else {}
 
         def checked_index(candidates):
             index = build_reep_index(reep_files, candidate_keys=candidates)
@@ -454,11 +541,11 @@ def run_sync(
                     allow_refresh=discovered_from_github,
                 )
                 p_path, p_del = mat[0], mat[1]
-                _, _, bio_map = read_players_bio_map(p_path)
+                _, _, bio_map = read_players_bio_map(p_path, **bio_options)
             except PannaIntegrityError:
                 raise
             except Exception as exc:
-                if scheduled:
+                if scheduled or native_identity:
                     raise
                 _log("bio_preload_warn", detail=str(exc)[:300])
             finally:
@@ -466,13 +553,14 @@ def run_sync(
                     p_path.unlink(missing_ok=True)
 
         # P1-4: Drain any pending _shots_agg_pending entries at startup BEFORE skipping unchanged assets!
-        if not dry_run:
+        if not dry_run and not replay_squads:
             _drain_shots_agg_pending(conn, calc_conn=calc_conn)
 
         processed = 0
         skipped = 0
         total_written = 0
         details = {}
+        squad_asset = None
 
         for asset in assets:
             tag = asset["release_tag"]
@@ -481,7 +569,12 @@ def run_sync(
             if handler is None:
                 continue
 
-            if not dry_run and not force and _asset_is_current(
+            native_squads = native_identity and handler == "squads"
+            native_reconcile = native_identity and handler in _NATIVE_DEFERRED
+            identity_only = False
+            if native_squads:
+                squad_asset = asset
+            if not dry_run and not force and not replay_squads and _asset_is_current(
                 conn,
                 tag,
                 name,
@@ -490,9 +583,19 @@ def run_sync(
                 reep_stamp=(reep_index.stamp if reep_index is not None else None),
                 replay_external=replay_external,
                 scheduled=scheduled,
+                native_squads=native_squads,
             ):
-                skipped += 1
-                continue
+                if native_reconcile:
+                    prior = conn.execute(
+                        """SELECT checkpoint, asset_sha256 FROM ops.panna_sync_state
+                           WHERE release_tag=%s AND asset_name=%s AND status='ok'""", (tag, name)
+                    ).fetchone()
+                    # Plain checkpoints predate explicit deferral. Confirm
+                    # those bytes once without a second import of the facts.
+                    identity_only = bool(prior and prior[0] in (_IDENTITY_PENDING, "complete"))
+                if not identity_only:
+                    skipped += 1
+                    continue
 
             # Only enable incremental skipping for assets whose previous import completed cleanly ('ok');
             # retries after a crashed/errored run (or brand-new assets) reload fully. Always compare
@@ -514,8 +617,10 @@ def run_sync(
             )
             asset_cutoff = sync_started_at
 
-            _log("asset_start", release=tag, asset=name, handler=handler, dry_run=dry_run)
-            if not dry_run:
+            _log("asset_start", release=tag, asset=name, handler=handler, dry_run=dry_run, identity_only=identity_only)
+            # Keep the original successful checkpoint until deferred evidence
+            # commits. Otherwise a failed attempt would trigger a full reload.
+            if not dry_run and not identity_only:
                 _set_state(conn, asset, "running")
 
             local_path = None
@@ -526,9 +631,13 @@ def run_sync(
                     asset,
                     scratch,
                     token=eff_token,
-                    allow_refresh=discovered_from_github,
+                    allow_refresh=discovered_from_github and not identity_only,
                 )
                 local_path, should_delete = mat[0], mat[1]
+                if identity_only:
+                    expected = (prior[1] or "").strip().lower().removeprefix("sha256:")
+                    if not _HEX_SHA256_RE.fullmatch(expected) or len(mat) < 4 or mat[2] != expected:
+                        raise PannaIntegrityError("NATIVE_PENDING_DIGEST_MISMATCH")
                 verified_asset = asset
                 if len(mat) >= 4:
                     raw_sha = (asset.get("sha256") or "").strip().lower().removeprefix("sha256:")
@@ -551,15 +660,23 @@ def run_sync(
                 if handler == "opta_fixtures":
                     r_proc, r_writ, info = load_fixtures(
                         conn, local_path, country_cache, season_cache, dry_run=dry_run, reep_index=reep_index,
-                        verified_asset=verified_asset if discovered_from_github else None,
+                        verified_asset=verified_asset if discovered_from_github and not identity_only else None,
+                        identity_only=identity_only,
                     )
                     details[name] = info
                     opta_keys_added = True
                 elif dry_run:
                     r_proc, r_writ = 0, 0
                 elif handler == "opta_players":
-                    r_proc, r_writ, bio_map = load_players_bio(conn, local_path, country_cache)
+                    r_proc, r_writ, bio_map = load_players_bio(conn, local_path, country_cache, **bio_options)
                     opta_keys_added = True
+                elif native_squads:
+                    _ensure_bio_map()
+                    if not bio_map:
+                        raise PannaIntegrityError("NATIVE_PLAYERS_EMPTY")
+                    squad_asset = verified_asset
+                    r_proc, r_writ = load_squads(conn, local_path, country_cache, season_cache,
+                                                 verified_asset=verified_asset, bio_map=bio_map)
                 elif handler == "squads":
                     r_proc, r_writ = load_squads(conn, local_path, country_cache, season_cache)
                 elif handler == "opta_lineups":
@@ -571,6 +688,7 @@ def run_sync(
                         country_cache,
                         reep_index=reep_index,
                         recover_identities=recover_identities,
+                        identity_only=identity_only,
                         recent_days=asset_recent_days,
                         sync_started_at=asset_cutoff,
                     )
@@ -623,6 +741,10 @@ def run_sync(
                     ckpt = f"complete:reep={reep_index.stamp}" if reep_index is not None else "complete"
                     if use_reep and reep_index is None and _uses_identity(tag, handler):
                         ckpt = _IDENTITY_PENDING
+                    if native_squads:
+                        ckpt = _NATIVE_SQUADS
+                    elif native_reconcile:
+                        ckpt = _NATIVE_IDENTITY
                     _set_state(conn, verified_asset, "ok", rows_processed=r_proc, rows_written=r_writ, checkpoint=ckpt)
                 processed += 1
                 total_written += r_writ
@@ -631,7 +753,7 @@ def run_sync(
             except Exception as exc:
                 errors += 1
                 err_code = type(exc).__name__.upper()[:60]
-                if not dry_run and not conn.closed:
+                if not dry_run and not identity_only and not conn.closed:
                     try:
                         _set_state(conn, asset, "error", error_code=err_code, error_detail=str(exc))
                     except Exception:
@@ -670,8 +792,25 @@ def run_sync(
                 reep_error = load_state.get("error") or ("reep_index_unavailable" if reep_index is None else None)
                 if sync_status == "ok":
                     sync_status = "degraded"
+        identity_status = reep_status
+        evidence = {}
+        if native_identity:
+            identity_status = "skipped"
+            if not errors and squad_asset:
+                evidence = _native_evidence(conn, squad_asset)
+                identity_status = native_health_status(evidence)
+            # The preservation check owns an independent read-only transaction.
+            # No scheduled marker can be emitted until it has passed.
+            if not _native_guard_ok(conn, stage="after"):
+                identity_status = "blocked"
+                errors += 1
+                sync_status = "partial"
+            elif not errors and identity_status != "ok":
+                sync_status = "degraded"
         summary = {
             "status": sync_status,
+            "identity_source": identity_source,
+            "identity_status": identity_status,
             "reep_status": reep_status,
             "assets_processed": processed,
             "assets_skipped": skipped,
@@ -683,6 +822,8 @@ def run_sync(
         }
         if reep_error is not None:
             summary["reep_error"] = reep_error
+        if native_identity:
+            summary["identity_evidence"] = evidence
         _log("sync_complete", **{k: v for k, v in summary.items() if k != "details"})
         return summary
     finally:
@@ -695,3 +836,5 @@ def run_sync(
                 conn.execute("SELECT pg_advisory_unlock(hashtextextended('vega_v2_panna_sync', 0))")
             except Exception:
                 pass
+            if native_identity:
+                conn.execute("RESET vega.native_identity_batch")

@@ -621,6 +621,52 @@ const listRatios = (keys) =>
 // A date or a kick-off that is not known comes last.
 const LAST = "9223372036854775807";
 
+// LIMIT is applied after eligibility. Even a small directory page can span
+// many leagues. Keep the existing single-edition plan for narrow windows.
+const broadPeriod = filters => Boolean((filters.from || filters.to)
+  && (filters.whole || filters.scope.leagueIds?.length > 1));
+
+// A broad comparison uses hash joins. In player_appearances the join to lineups
+// and the anti-join to stats can each hash an entire season. Feed both sides
+// exactly the selected matches once, preserving the union's one row per player
+// and match (both primary keys include season, match and player).
+function datedAppearances(matches, season) {
+  const input = (view) => `(SELECT * FROM api.${view}
+     WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM picked_matches)))`;
+  // The same blank-to-zero rules and real -> numeric -> float8 conversions as
+  // api.player_appearances (196). A keeper blank depends on the lineup position.
+  const zero = (name, alias = name) =>
+    `coalesce(s.${name},CASE WHEN s.touches IS NOT NULL AND z.${name} THEN 0 END)::float8 AS ${alias}`;
+  const expected = (name) =>
+    `coalesce(s.${name},CASE WHEN s.touches IS NOT NULL AND z.${name} THEN 0::real END)::numeric::float8 AS ${name}`;
+  return `picked_matches AS MATERIALIZED (
+ SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date,m.kickoff_at,m.status,
+   m.home_team_id,m.away_team_id,m.home_score,m.away_score,m.player_stats_coverage
+ FROM api.match_list m WHERE ${matches}
+), dated_appearances AS (
+ SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date AS date,m.kickoff_at,m.status,
+   m.home_team_id,m.away_team_id,m.home_score,m.away_score,player_id,
+   coalesce(s.team_id,l.team_id) team_id,coalesce(s.position_id,l.position_id) position_number,l.is_starter starter,
+   CASE WHEN s.player_id IS NOT NULL THEN s.minutes_played::float8 WHEN m.player_stats_coverage='ok' THEN 0 END minutes,
+   g.z::float8 grade_z,${zero("goals")},${zero("assists")},${["xg","npxg","xgot","xa"].map(expected).join(",")},
+   ${zero("total_shots","shots")},${zero("shots_on_target")},${zero("touches_opp_box","touches_box")},
+   ${zero("chances_created")},${zero("big_chances_created")},${zero("passes_into_final_third","passes_final_third")},
+   ${zero("dribbles_succeeded","dribbles")},s.touches::float8 touches,
+   s.accurate_passes::float8 passes_accurate,s.accurate_passes_total::float8 passes_attempted,
+   ${zero("duels_won")},${zero("duels_lost")},s.tackles::float8 tackles,s.interceptions::float8 interceptions,
+   s.recoveries::float8 recoveries,s.clearances::float8 clearances,s.defensive_actions::float8 defensive_actions,
+   ${zero("shot_blocks","blocks")},s.saves::float8 saves,
+   coalesce(s.goals_prevented,CASE WHEN s.touches IS NOT NULL AND l.position_id=11 AND coalesce(s.saves,0)=0
+     AND coalesce(s.goals_conceded,0)=0 AND z.goals_prevented THEN 0::real END)::numeric::float8 goals_prevented,
+   s.fouls::float8 fouls,${zero("was_fouled")},${zero("dispossessed")}
+ FROM ${input("dated_player_stats")} s
+ FULL JOIN ${input("dated_player_lineups")} l USING(season_id,match_id,player_id)
+ JOIN picked_matches m USING(season_id,match_id)
+ LEFT JOIN ${input("dated_player_grades")} g USING(season_id,match_id,player_id)
+ LEFT JOIN ${input("dated_match_zeros")} z USING(season_id,match_id)
+), `;
+}
+
 /**
  * The season's rows of a request that filters appearances, worked out from them in one
  * read: the columns of api.player_list_editions, _teams and _positions (060) that
@@ -652,19 +698,20 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
   // inputs of player_appearances. Bind the match in both UNION ALL branches.
   // match_list includes archives and cups as well as native competitions.
   const where = appearanceWhere(filters, params, values, editions);
-  const dateScope = filters.from || filters.to
-    ? ` AND a.match_id=ANY(ARRAY(
-   SELECT m.match_id FROM api.match_list m
-   WHERE ${idScopeWhere("m", filters.scope, editions, values)} AND m.status='finished'${
-        filters.from ? ` AND m.match_date>=${bindValue(values, filters.from)}::date` : ""
-      }${filters.to ? ` AND m.match_date<=${bindValue(values, filters.to)}::date` : ""}
- ))`
-    : "";
-  const before = `facts AS MATERIALIZED (
+  const dated = filters.from || filters.to;
+  const season = dated ? `${bindValue(values, editions.seasonId)}::smallint` : null;
+  const matches = dated ? `m.season_id=${season} AND m.status='finished'${
+    filters.scope.leagueIds !== null ? ` AND m.competition_season_id=ANY(${bindValue(values, editions.ids)}::int[])` : ""
+  }${filters.from ? ` AND m.match_date>=${bindValue(values, filters.from)}::date` : ""}${
+    filters.to ? ` AND m.match_date<=${bindValue(values, filters.to)}::date` : ""
+  }` : "";
+  const scoped = broadPeriod(filters);
+  const dateScope = dated && !scoped ? ` AND a.match_id=ANY(ARRAY(SELECT m.match_id FROM api.match_list m WHERE ${matches}))` : "";
+  const before = `${scoped ? datedAppearances(matches, season) : ""}facts AS MATERIALIZED (
  SELECT a.season_id,a.competition_season_id,a.match_id,a.player_id,a.team_id,a.position_number,a.starter,a.minutes,a.grade_z,
  ${PLAYER_COUNT_METRICS.map((key) => `a.${snake(key)}`).join(",")},
  ${day} AS day,${kick} AS kick,ARRAY[coalesce(${day},${LAST}),${kick},a.match_id::bigint] AS ord
- FROM api.player_appearances a WHERE ${where}${dateScope}
+ FROM ${scoped ? "dated_appearances" : "api.player_appearances"} a WHERE ${where}${dateScope}
 ), list_editions AS MATERIALIZED (
  SELECT x.*,${unpack("i", "identity")},${unpack("l", "latest")} FROM (
    SELECT f.season_id,f.competition_season_id,f.player_id,
@@ -763,7 +810,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // Whole dated comparisons can return 3,000 players. Let PostgreSQL hash the
   // page once per semi-join instead of scanning an array for each fact row.
   // Keep the index-friendly array probes on rollups and ordinary pages.
-  const hashPage = fromAppearances && filters.whole && (filters.from || filters.to);
+  const hashPage = fromAppearances && broadPeriod(filters);
   const onPage = (alias) => hashPage
     ? `${alias}.player_id IN (SELECT internal_id FROM page)`
     : `${alias}.player_id=ANY(ARRAY(SELECT internal_id FROM page))`;
@@ -1311,7 +1358,7 @@ function readSelection(read, filters, params, editions, { includePower = false }
   const { sql, values } = playerRollupQuery(filters, params, editions, { fromAppearances: true, includePower });
   // For a dated page in selected editions, allow the match-key index probes
   // on the lineup and the missing-statistics anti-join inside player_appearances.
-  if ((filters.from || filters.to) && !filters.whole && filters.scope.leagueIds !== null) return read(sql, values);
+  if ((filters.from || filters.to) && !broadPeriod(filters) && filters.scope.leagueIds !== null) return read(sql, values);
   return read(sql, values, { plan: ["hashJoins"] });
 }
 

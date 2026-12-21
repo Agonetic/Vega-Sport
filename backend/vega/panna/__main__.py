@@ -1,6 +1,16 @@
-"""CLI entry point: python -m vega.panna [--mode sync|backfill|identity|dry-run|status|review|resolve-item|entity-alias|unhijack-team|resolve-reviews|reep-audit|reep-bridge]."""
+"""CLI entry point for PannaData ingestion and identity operations.
+
+Run `--mode identity-baseline` before the first native sync and
+`--mode identity-verify` to check protection. `--mode native-identity-audit`
+and `--mode native-identity-replay --since YYYY-MM-DD --through YYYY-MM-DD`
+are read-only. Only `--verify-public-history` on a manual replay consults public
+player endpoints. `--mode sync --native-identity --replay-squads` loads just the
+current roster. Only a scheduled full sync may report separate alarms.
+"""
 
 import argparse
+from contextlib import nullcontext
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -50,7 +60,7 @@ from .reep import (
     run_reep_bridge,
     verify_and_prepare_reep_dir,
 )
-from .sync import run_sync
+from .sync import native_health_status, run_sync
 
 
 def _dsn(arg: str | None) -> str:
@@ -177,10 +187,14 @@ def main(argv=None) -> int:
             "purge-merged-team-agg", "purge-orphan-forecasts",
             "unfreeze-unplayed-dual", "repair-zeroed-xmetrics", "repair-over11-starters",
             "reep-audit", "reep-bridge", "opta-coverage",
+            "identity-baseline", "identity-verify", "native-identity-audit", "native-identity-replay",
         ),
         default="sync",
     )
-    parser.add_argument("--since", default="2026-11-30T10:00:00Z", help="ISO timestamp cutoff for unmerge-false-positives")
+    parser.add_argument("--since", help="ISO cutoff for unmerge-false-positives or first date for native-identity-replay")
+    parser.add_argument("--through", help="Last inclusive date for native-identity-replay, up to 366 days")
+    parser.add_argument("--verify-public-history", action="store_true",
+                        help="Check public player history endpoints during a manual native-identity-replay")
     parser.add_argument("--database-url", default=None)
     parser.add_argument("--calc-database-url", default=None)
     parser.add_argument("--scratch", default=None)
@@ -193,6 +207,8 @@ def main(argv=None) -> int:
     parser.add_argument("--reep-dir", default=None, help="Local directory holding verified Reep v1 parquet files and release.json")
     parser.add_argument("--latest", action="store_true", help="Inspect unpinned upstream latest.json (ONLY valid with read-only --mode reep-audit)")
     parser.add_argument("--with-reep", action="store_true", help="Enable Stage 0 Reep v1 deterministic bridge during sync/backfill/identity")
+    parser.add_argument("--native-identity", action="store_true", help="Use protected native Opta identity evidence during sync")
+    parser.add_argument("--replay-squads", action="store_true", help="Manually reload only squads with --native-identity")
     parser.add_argument("--report-identity-separately", action="store_true",
                         help="Scheduled full sync only. Report asset and identity outcomes independently to CloudWatch.")
     parser.add_argument("--replay-external", action="store_true", help="Replay frozen FBref/Understat assets when the pinned Reep release updates")
@@ -238,11 +254,38 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     scheduled = args.report_identity_separately
-    if scheduled and (
-        args.mode != "sync" or not args.with_reep or args.only or args.dry_run or args.force or args.no_reverse_tm
-        or os.environ.get("VEGA_REEP_NO_REVERSE_TM", "").strip().lower() in ("1", "true", "yes", "on")
+    env_reep_dir = (os.environ.get("VEGA_REEP_DIR") or "").strip()
+    env_reep_enabled = (os.environ.get("VEGA_REEP_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+    env_no_reverse_tm = (os.environ.get("VEGA_REEP_NO_REVERSE_TM") or "").strip().lower() in ("1", "true", "yes", "on")
+    native_operator = args.mode in ("identity-baseline", "identity-verify", "native-identity-audit", "native-identity-replay")
+    if (native_operator or args.native_identity) and (
+        args.with_reep or args.reep_dir is not None or args.replay_external or args.no_reverse_tm
+        or args.only or args.dry_run or args.force
     ):
-        print("--report-identity-separately requires a full --mode sync --with-reep run", file=sys.stderr)
+        print("Native identity operations cannot use Reep, --only, --dry-run or --force", file=sys.stderr)
+        return 1
+    if args.native_identity and (args.mode != "sync" or env_reep_dir or env_reep_enabled):
+        print("--native-identity requires --mode sync with Reep disabled", file=sys.stderr)
+        return 1
+    if args.replay_squads and (not args.native_identity or scheduled):
+        print("--replay-squads requires a manual --mode sync --native-identity run", file=sys.stderr)
+        return 1
+    if scheduled and (
+        args.mode != "sync" or not (args.with_reep or args.native_identity)
+        or args.only or args.dry_run or args.force or args.no_reverse_tm or (args.with_reep and env_no_reverse_tm)
+    ):
+        print("--report-identity-separately requires a full sync with --with-reep or --native-identity", file=sys.stderr)
+        return 1
+    if args.mode == "native-identity-replay":
+        try:
+            since, through = date.fromisoformat(args.since or ""), date.fromisoformat(args.through or "")
+            if not 0 <= (through - since).days < 366:
+                raise ValueError
+        except ValueError:
+            print("Provide --since and --through as ISO dates spanning 1 to 366 days inclusive", file=sys.stderr)
+            return 1
+    elif args.through is not None or args.verify_public_history:
+        print("--through and --verify-public-history require --mode native-identity-replay", file=sys.stderr)
         return 1
 
     if args.mode == "opta-f9":
@@ -260,6 +303,46 @@ def main(argv=None) -> int:
         return 1
 
     with psycopg.connect(_dsn(args.database_url), autocommit=True, **CONNECTION) as conn:
+        if args.mode in ("identity-baseline", "identity-verify"):
+            from .identity_guard import baseline_report
+
+            report = baseline_report(conn, create=args.mode == "identity-baseline")
+            print(json.dumps(report, default=str), flush=True)
+            return 0 if report["ok"] else 1
+
+        if args.mode in ("native-identity-audit", "native-identity-replay"):
+            from .native_identity import native_identity_health, native_identity_replay
+
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                conn.execute("SET LOCAL lock_timeout = '2s'")
+                if args.mode == "native-identity-replay":
+                    report = {"event": "native_identity_replay", "read_only": True, "identity_source": "native",
+                              "since": since.isoformat(), "through": through.isoformat(), "status": "ok",
+                              "verify_public_history": args.verify_public_history,
+                              "evidence": native_identity_replay(conn, since=since, through=through)}
+                else:
+                    evidence = native_identity_health(conn)
+                    report = {"event": "native_identity_audit", "read_only": True, "identity_source": "native",
+                              "identity_status": native_health_status(evidence), "evidence": evidence}
+            if args.verify_public_history:
+                # End the database snapshot before making any HTTP requests.
+                from .public_history import verify_public_history
+
+                public = verify_public_history(conn, since=since, through=through)
+                report["public_history"] = public
+                report["status"] = public.get("status", "failed")
+                if report["status"] == "verified" and public.get("ok") is not True:
+                    report["status"] = "failed"
+            elif args.mode == "native-identity-audit":
+                from .opta_coverage import snapshot
+
+                report["registry"] = snapshot(conn)["entities"]
+            print(json.dumps(report, default=str), flush=True)
+            if args.verify_public_history and report["status"] not in ("verified", "no_evidence"):
+                return 1
+            return 0
+
         if args.mode == "opta-coverage":
             from .opta_coverage import snapshot
             print(json.dumps(snapshot(conn)), flush=True)
@@ -827,7 +910,8 @@ def main(argv=None) -> int:
                         op_path = None
             try:
                 summary = unmerge_incompatible_merges(
-                    conn, since=args.since, dry_run=args.dry_run, opta_players_path=op_path,
+                    conn, since=args.since if args.since is not None else "2026-11-30T10:00:00Z",
+                    dry_run=args.dry_run, opta_players_path=op_path,
                 )
             finally:
                 if cleanup_op and op_path is not None:
@@ -836,10 +920,6 @@ def main(argv=None) -> int:
                     tmp_op_dir.cleanup()
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary.get("status", "ok") == "ok" else 1
-
-        env_reep_dir = (os.environ.get("VEGA_REEP_DIR") or "").strip()
-        env_reep_enabled = (os.environ.get("VEGA_REEP_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
-        env_no_reverse_tm = (os.environ.get("VEGA_REEP_NO_REVERSE_TM") or "").strip().lower() in ("1", "true", "yes", "on")
 
         if args.mode in ("reep-audit", "reep-bridge"):
             rf = None
@@ -916,25 +996,10 @@ def main(argv=None) -> int:
         eff_force = args.force or (args.mode == "backfill")
         eff_recent_days = _resolve_recent_days(args.recent_days, mode=args.mode, force=eff_force)
         calc_url_sync = args.calc_database_url or os.environ.get("V2_CALC_DATABASE_URL")
-        if calc_url_sync:
-            with _LazyCalcConn(calc_url_sync) as sync_calc_conn:
-                result = run_sync(
-                    conn,
-                    calc_conn=sync_calc_conn,
-                    scratch_dir=Path(args.scratch) if args.scratch else None,
-                    only=only,
-                    force=eff_force,
-                    dry_run=args.dry_run or (args.mode == "dry-run"),
-                    with_reep=eff_with_reep,
-                    reep_dir=eff_reep_dir,
-                    replay_external=args.replay_external,
-                    reep_reverse_tm=eff_reverse_tm,
-                    recent_days=eff_recent_days,
-                    scheduled=scheduled,
-                )
-        else:
+        with (_LazyCalcConn(calc_url_sync) if calc_url_sync else nullcontext()) as sync_calc_conn:
             result = run_sync(
                 conn,
+                calc_conn=sync_calc_conn,
                 scratch_dir=Path(args.scratch) if args.scratch else None,
                 only=only,
                 force=eff_force,
@@ -945,6 +1010,8 @@ def main(argv=None) -> int:
                 reep_reverse_tm=eff_reverse_tm,
                 recent_days=eff_recent_days,
                 scheduled=scheduled,
+                native_identity=args.native_identity,
+                replay_squads=args.replay_squads,
             )
         if isinstance(result, dict):
             if eff_with_reep:
@@ -969,19 +1036,27 @@ def main(argv=None) -> int:
                     result["reep_status"] = "degraded"
                     if result.get("status") == "ok":
                         result["status"] = "degraded"
+                result["identity_source"] = "reep"
+                result["identity_status"] = result["reep_status"]
             else:
                 result.setdefault("reep_status", "disabled")
         print(json.dumps(result, default=str), flush=True)
         if scheduled:
             if result.get("status") == "locked":
                 return 0  # No import took place, so never refresh either alarm.
-            if (result.get("errors") != 0
-                    or (result.get("status"), result.get("reep_status")) not in (("ok", "ok"), ("degraded", "degraded"))
+            if (result.get("errors") != 0 or result.get("status") not in ("ok", "degraded")
+                    or result.get("identity_source") != ("native" if args.native_identity else "reep")
+                    or result.get("identity_status") != result["status"]
+                    or result.get("reep_status") != ("disabled" if args.native_identity else result["status"])
+                    or (args.native_identity and native_health_status(result.get("identity_evidence") or {}) != result["status"])
                     or result.get("assets_processed", 0) + result.get("assets_skipped", 0) <= 0):
                 return 1
             print(json.dumps({"event": "scheduled_sync_complete", "status": result["status"],
+                              "identity_source": result["identity_source"], "identity_status": result["identity_status"],
                               "reep_status": result["reep_status"], "errors": 0}), flush=True)
             return 0
+        if args.native_identity and result.get("status") != "ok":
+            return 1
         if result.get("errors", 0) != 0:
             return 1
         if eff_with_reep and (result.get("status") == "degraded" or result.get("reep_status") == "degraded"):

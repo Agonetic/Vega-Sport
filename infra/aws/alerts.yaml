@@ -690,16 +690,12 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref Topic]
-      # A quiet event window cannot confirm a successful retry.
-  # Keep the existing metric and alarm names so an update preserves heartbeat history.
-  # Only the CLI emits this event after a full run. Manual and dry-run sync_complete
-  # records on the shared worker log group must never reset either alarm.
   PannaSyncMissingSuccessFilter:
     Type: AWS::Logs::MetricFilter
     Condition: PannaSync
     Properties:
       LogGroupName: /ecs/vega-v2-worker
-      FilterPattern: '{ ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok") || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "degraded" && $.reep_status = "degraded") }'
+      FilterPattern: '{ ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.identity_source = "native" && $.identity_status = "ok" && $.reep_status = "disabled") || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "degraded" && $.identity_source = "native" && $.identity_status = "degraded" && $.reep_status = "disabled") || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok" && $.identity_source NOT EXISTS && $.identity_status NOT EXISTS) || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok" && $.identity_source = "reep" && $.identity_status = "ok") || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "degraded" && $.reep_status = "degraded" && $.identity_source NOT EXISTS && $.identity_status NOT EXISTS) || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "degraded" && $.reep_status = "degraded" && $.identity_source = "reep" && $.identity_status = "degraded") }'
       MetricTransformations:
         - {MetricNamespace: Vega/Worker, MetricName: PannaSyncSuccess, MetricValue: '1', DefaultValue: 0, Unit: Count}
   PannaSyncMissingSuccessAlarm:
@@ -719,14 +715,12 @@ Resources:
       TreatMissingData: breaching
       AlarmActions: [!Ref Topic]
       OKActions: [!Ref Topic]
-  # Both filters write the same sparse metric. No DefaultValue here. Other worker
-  # logs must not emit a zero between daily runs and clear an ongoing incident.
   PannaSyncIdentityDegradedFilter:
     Type: AWS::Logs::MetricFilter
     Condition: PannaSync
     Properties:
       LogGroupName: /ecs/vega-v2-worker
-      FilterPattern: '{ $.event = "scheduled_sync_complete" && $.reep_status = "degraded" }'
+      FilterPattern: '{ ($.event = "scheduled_sync_complete" && $.identity_source = "native" && $.identity_status = "degraded" && $.reep_status = "disabled") || ($.event = "scheduled_sync_complete" && $.reep_status = "degraded") }'
       MetricTransformations:
         - {MetricNamespace: Vega/Worker, MetricName: PannaSyncIdentityDegraded, MetricValue: '1', Unit: Count}
   PannaSyncIdentityRecoveredFilter:
@@ -734,7 +728,7 @@ Resources:
     Condition: PannaSync
     Properties:
       LogGroupName: /ecs/vega-v2-worker
-      FilterPattern: '{ $.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok" }'
+      FilterPattern: '{ ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.identity_source = "native" && $.identity_status = "ok" && $.reep_status = "disabled") || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok" && $.identity_source NOT EXISTS && $.identity_status NOT EXISTS) || ($.event = "scheduled_sync_complete" && $.errors = 0 && $.status = "ok" && $.reep_status = "ok" && $.identity_source = "reep" && $.identity_status = "ok") }'
       MetricTransformations:
         - {MetricNamespace: Vega/Worker, MetricName: PannaSyncIdentityDegraded, MetricValue: '0', Unit: Count}
   PannaSyncIdentityDegradedAlarm:
@@ -742,7 +736,7 @@ Resources:
     Condition: PannaSync
     Properties:
       AlarmName: vega-v2-panna-sync-identity-degraded
-      AlarmDescription: PannaData identity matching is degraded. Check Reep availability and Opta coverage in /ecs/vega-v2-worker. Only a successful scheduled run with healthy identities clears this alarm.
+      AlarmDescription: Check PannaData native identity coverage or legacy Reep failures in /ecs/vega-v2-worker. Only a healthy scheduled run clears this alarm.
       Namespace: Vega/Worker
       MetricName: PannaSyncIdentityDegraded
       Statistic: Maximum

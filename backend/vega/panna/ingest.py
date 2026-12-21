@@ -210,6 +210,9 @@ def _lock_and_verify_current_opta_matches(conn, pairs: set[tuple[str, int]]) -> 
 def _opta_team_map(conn) -> dict[str, int]:
     from .reep import load_quarantined_reep_keys
 
+    from .native_identity import native_holds
+
+    native = native_holds(conn, "team")
     quarantined = load_quarantined_reep_keys(conn, "team", "opta")
     merged = dict(conn.execute("SELECT id, merged_into FROM core.teams WHERE merged_into IS NOT NULL").fetchall())
     out: dict[str, int] = {}
@@ -226,13 +229,17 @@ def _opta_team_map(conn) -> dict[str, int]:
             while tid in merged and tid not in seen:
                 seen.add(tid)
                 tid = merged[tid]
-            out[pkey] = tid
+            if not native or not native.blocked(pkey, tid):
+                out[pkey] = tid
     return out
 
 
 def _opta_player_map(conn) -> dict[str, int]:
     from .reep import load_quarantined_reep_keys
 
+    from .native_identity import native_holds
+
+    native = native_holds(conn, "player")
     quarantined = load_quarantined_reep_keys(conn, "player", "opta")
     merged = dict(conn.execute("SELECT id, merged_into FROM core.players WHERE merged_into IS NOT NULL").fetchall())
     out: dict[str, int] = {}
@@ -249,7 +256,8 @@ def _opta_player_map(conn) -> dict[str, int]:
             while pid in merged and pid not in seen:
                 seen.add(pid)
                 pid = merged[pid]
-            out[pkey] = pid
+            if not native or not native.blocked(pkey, pid):
+                out[pkey] = pid
     return out
 
 
@@ -444,6 +452,11 @@ def _resolve_coach(conn, raw_official: str | None, cache: dict[str, int]) -> int
 # BLOC A: Fixtures, Players Bio, Squads
 # ---------------------------------------------------------------------------
 
+def _require_native_batch(conn):
+    if not conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'')").fetchone()[0]:
+        raise ValueError("NATIVE_IDENTITY_GUARD_REQUIRED")
+
+
 def load_fixtures(
     conn,
     path: Path,
@@ -453,6 +466,7 @@ def load_fixtures(
     dry_run: bool = False,
     reep_index=None,
     verified_asset=None,
+    identity_only: bool = False,
 ) -> tuple[int, int, dict]:
     pf = pq.ParquetFile(path)
     eligible = []
@@ -507,6 +521,13 @@ def load_fixtures(
             })
 
     comp_codes = {fx["competition"] for fx in eligible if fx["competition"]}
+    if identity_only:
+        # A deferred checkpoint already owns the complete fixture import.
+        # Only unbound team keys can benefit from schedule evidence here.
+        _require_native_batch(conn)
+        with conn.transaction():
+            _, team_stats = reconcile_teams(conn, eligible, country_cache)
+        return total_rows, team_stats["newly_linked"], {"identity_only": True, "teams": team_stats}
     if dry_run:
         with conn.transaction():
             conn.execute("SET TRANSACTION READ ONLY")
@@ -545,7 +566,7 @@ def load_fixtures(
     return total_rows, written, {"eligible_fixtures": len(eligible), "teams": team_stats, "matches": match_stats}
 
 
-def read_players_bio_map(path: Path) -> tuple[int, list[dict], dict[str, dict]]:
+def read_players_bio_map(path: Path, *, native_identity: bool = False) -> tuple[int, list[dict], dict[str, dict]]:
     """Read opta_players.parquet into (total_rows, bio_rows, bio_map) without mutating RDS."""
     pf = pq.ParquetFile(path)
     bio_rows = []
@@ -577,18 +598,29 @@ def read_players_bio_map(path: Path) -> tuple[int, list[dict], dict[str, dict]]:
                 "country_code": normalize_country_code(cols["nationality"][i]) if "nationality" in cols else None,
                 "height_cm": safe_smallint(cols[h_col][i]) if h_col else None,
             }
+            # The public profile builder fills DOB, nationality and height from
+            # legacy Reep. None may independently establish a native identity.
+            if native_identity:
+                entry.update(dob=None, country_code=None, height_cm=None)
             bio_rows.append(entry)
             bio_map[pid] = entry
     return total_rows, bio_rows, bio_map
 
 
-def load_players_bio(conn, path: Path, country_cache: set[str]) -> tuple[int, int, dict[str, dict]]:
-    total_rows, bio_rows, bio_map = read_players_bio_map(path)
+def load_players_bio(conn, path: Path, country_cache: set[str], *, native_identity: bool = False) -> tuple[int, int, dict[str, dict]]:
+    total_rows, bio_rows, bio_map = read_players_bio_map(path, native_identity=native_identity)
+    if native_identity:
+        # Names support independent lineup and roster checks. No global
+        # name/DOB pre-link, and no rewrite of an existing profile here.
+        return total_rows, 0, bio_map
     _, stats = reconcile_players_from_bios_chunked(conn, bio_rows, country_cache)
     return total_rows, stats["enriched"] + stats["linked_by_dob"], bio_map
 
 
-def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int]) -> tuple[int, int]:
+def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int], *,
+                verified_asset: dict | None = None, bio_map: dict | None = None) -> tuple[int, int]:
+    from .native_identity import persist_squads
+
     pf = pq.ParquetFile(path)
     team_map = _opta_team_map(conn)
     comp_map = dict(
@@ -596,6 +628,7 @@ def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int
     )
     total_rows = 0
     pairs: set[tuple[int, int, int]] = set()
+    members = []
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
         cols = batch.to_pydict()
         n = batch.num_rows
@@ -605,12 +638,19 @@ def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int
             season_raw = safe_str(cols["season"][i]) if "season" in cols else None
             tid_raw = safe_str(cols["team_id"][i]) if "team_id" in cols else None
             sid = resolve_season_id(league, season_raw)
+            if verified_asset is not None:
+                # Preserve raw keys before filtering by the known club/edition.
+                pid = safe_str(cols["player_id"][i]) if "player_id" in cols else None
+                bio = (bio_map or {}).get(pid, {})
+                members.append((pid, tid_raw, league, season_raw, sid, bio.get("full_name") or bio.get("player_name")))
             if sid is None or not tid_raw or tid_raw not in team_map or league not in comp_map:
                 continue
             pairs.add((team_map[tid_raw], comp_map[league], sid))
     written = 0
-    if pairs:
-        with conn.transaction():
+    with conn.transaction():
+        if verified_asset is not None:
+            written = persist_squads(conn, path, verified_asset, members)
+        if pairs:
             editions = {
                 (cid, sid): eid
                 for eid, cid, sid in conn.execute("SELECT id, competition_id, season_id FROM core.competition_seasons")
@@ -622,11 +662,11 @@ def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int
                 if ed:
                     ts_pairs.append((tid, ed))
             if ts_pairs:
-                conn.execute(
+                result = conn.execute(
                     "INSERT INTO core.team_seasons(team_id, competition_season_id) SELECT * FROM unnest(%s::integer[], %s::integer[]) ON CONFLICT DO NOTHING",
                     ([p[0] for p in ts_pairs], [p[1] for p in ts_pairs]),
                 )
-                written = len(ts_pairs)
+                written += result.rowcount if verified_asset is not None else len(ts_pairs)
     return total_rows, written
 
 
@@ -643,6 +683,7 @@ def _reconcile_players_two_pass(
     country_cache: set[str],
     *,
     reep_index=None,
+    unlinked_only: bool = False,
 ) -> dict[str, int]:
     """Pass 1 global player reconciliation across ALL matches in a Parquet file before writing rows (PN-36/PN-61).
 
@@ -656,7 +697,7 @@ def _reconcile_players_two_pass(
 
     # PN-61 / P0-2: Identify active Stage 0 Reep Opta player links not yet PitchAPI-lineup verified so we NEVER strip
     # their (vega_match_id, vega_team_id, shirt_number) observations before verification on a PitchAPI match!
-    reep_unverified_opids = load_unverified_reep_opta_players(conn)
+    reep_unverified_opids = set() if unlinked_only else load_unverified_reep_opta_players(conn)
 
     # For general unlinked player reconciliation (excludes matches already marked opta-owned)
     pitch_mids = {
@@ -748,6 +789,8 @@ def _reconcile_players_two_pass(
             if not opid or opid in quarantined_opids:
                 continue
             if opid in already_linked:
+                if unlinked_only:
+                    continue
                 if opid in reep_unverified_opids:
                     vtid = team_map.get(safe_str(cols["team_id"][i]) or "") if has_team else None
                     vmid, _sid = match_map[omid]
@@ -794,7 +837,8 @@ def _reconcile_players_two_pass(
         unlinked_and_verify_obs.extend(rows)
 
     linked_bio_rows: list[dict] = []
-    if bio_map:
+    from .native_identity import native_holds
+    if bio_map and native_holds(conn, "player") is None:
         for opid in sorted(linked_seen):
             if opid in bio_map and opid not in reep_verify_obs:
                 b = bio_map[opid]
@@ -838,10 +882,19 @@ def load_lineups(
     *,
     reep_index=None,
     recover_identities: bool = False,
+    identity_only: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
 ) -> tuple[int, int]:
     match_map = _opta_effective_match_map(conn)
+    if identity_only:
+        # No enrichment of existing players and no second pass over lineup
+        # facts, including matches inside the normal incremental window.
+        _require_native_batch(conn)
+        pf = pq.ParquetFile(path)
+        _reconcile_players_two_pass(conn, pf, match_map, _opta_team_map(conn), bio_map, country_cache,
+                                    unlinked_only=True)
+        return pf.metadata.num_rows, 0
     # PN-119. A deferred identity can predate the write window. Pass 2 stays incremental.
     identity_matches = match_map if recover_identities else None
     skip_mids = _settled_skip_mids_by_provenance(conn, recent_days, "lineups", sync_started_at=sync_started_at)
