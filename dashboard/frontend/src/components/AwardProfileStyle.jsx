@@ -31,7 +31,7 @@ const styles = `
 .award-duel[data-single=true] .award-track i{margin-left:0;background:var(--blue)}
 .award-stats{flex:1;display:flex;flex-direction:column}
 .award-stats>.rb-panel{border:0;display:flex;flex-direction:column;flex:1}
-.award-lines{display:grid;flex:1;grid-auto-rows:minmax(24px,1fr);grid-template-columns:minmax(0,1fr)}
+.award-lines{display:grid;flex:1;grid-auto-rows:minmax(24px,auto);grid-template-columns:minmax(0,1fr)}
 .award-lines>div{display:grid;align-items:center;grid-template-columns:1.75fr repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);padding:2px 6px;gap:6px;min-width:0}
 .award-lines>div>span+span{text-align:right}
 .award-lines .award-stat-labels{background:var(--tint);font-size:11px;color:var(--muted)}

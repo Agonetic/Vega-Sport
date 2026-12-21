@@ -215,6 +215,18 @@ for (const width of (process.env.WIDTHS || "1440,390").split(",").map(Number)) {
     const third = await pick(2);
     assert.notEqual(third.id, leader.id);
     await checkGain(2, leader, third);
+    if (mobile) {
+      // A coverage note under xG must not stretch every other row, pushing
+      // the positional axes below the floating navigation on a phone.
+      const heights = await stats.locator('[role="row"]').evaluateAll((rows) =>
+        rows.map((r) => ({
+          note: Boolean(r.querySelector("small")),
+          height: r.getBoundingClientRect().height,
+        })),
+      );
+      if (heights.some((r) => r.note))
+        assert.ok(heights.some((r) => !r.note && r.height < 30));
+    }
     await save("selected");
     await compare(third, second);
     await selectRival(third, leader);
