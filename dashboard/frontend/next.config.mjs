@@ -134,7 +134,7 @@ const config = {
   experimental: {
     staleTimes: { dynamic: 240 },
     // Let smaller shared modules stay in their own chunks across lazy-loaded pages.
-    turbopackChunking: { minChunkSize: 30_000 },
+    turbopackChunking: { minChunkSize: 24_000 },
   },
   devIndicators: false,
   outputFileTracingRoot: path.resolve(directory, "../.."),
