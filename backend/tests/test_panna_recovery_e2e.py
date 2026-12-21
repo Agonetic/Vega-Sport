@@ -96,6 +96,7 @@ class NightlyRecovery(unittest.TestCase):
         self.assertEqual((rc, len(events)), (0, 1))
         self.assertEqual((events[0]["status"], events[0]["reep_status"], events[0]["errors"]),
                          ("degraded", "degraded", 0))
+        self.assertEqual((events[0]["identity_source"], events[0]["identity_status"]), ("reep", "degraded"))
         self.assets[0]["sha256"] = "0" * 64
         rc, events = self.invoke(FLAG)
         self.assertEqual(rc, 1)

@@ -2312,8 +2312,18 @@ def load_reep_created_keys(conn, entity_type: str) -> set[tuple[str, str]]:
     return out
 
 
+def load_retired_native_keys(conn, entity_type: str) -> set[tuple[str, str]]:
+    """Only explicit batch rollbacks are unusable. Historical aliases remain valid."""
+    if not conn.execute("SELECT to_regclass('ops.native_identity_additions') IS NOT NULL").fetchone()[0]:
+        return set()
+    return set(conn.execute(
+        """SELECT provider::text, provider_key FROM ops.native_identity_additions
+           WHERE entity_type=%s AND retired_at IS NOT NULL""", (entity_type,)
+    ))
+
+
 def load_quarantined_reep_keys(conn, entity_type: str, target_provider: str) -> set[str]:
-    """Return target_keys quarantined in ops.reep_links, ops.provider_links, OR pending REEP_% hard-veto reviews (P0-1)."""
+    """Return quarantines, pending REEP hard vetoes and explicit administrative rollbacks."""
     out: set[str] = {
         r[0]
         for r in conn.execute(
@@ -2337,6 +2347,7 @@ def load_quarantined_reep_keys(conn, entity_type: str, target_provider: str) -> 
         (entity_type, target_provider),
     ):
         out.add(k)
+    out.update(key for provider, key in load_retired_native_keys(conn, entity_type) if provider == target_provider)
     return out
 
 
@@ -2482,6 +2493,9 @@ def _load_entity_guard_state(conn, entity_type: str) -> _EntityGuardState:
             if (prov, pkey) in bad_keys:
                 blocked_eids.add(eid)
 
+    # A rejected addition blocks this key alone. Do not propagate it to
+    # other, independently accepted keys of the same owner.
+    q_keys.update(load_retired_native_keys(conn, entity_type))
     return _EntityGuardState(
         blocked_entity_ids=blocked_eids,
         quarantined_keys=q_keys,
