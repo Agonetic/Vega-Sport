@@ -194,19 +194,22 @@ const roleDefinitions = {
   AM: { label: "Milieu offensif", group: "O", peers: "milieux offensifs et attaquants", positionId: 81 },
   A: { label: "Attaquant", group: "O", peers: "milieux offensifs et attaquants", positionId: 91 },
 };
-const countProjectionFor = (keys) =>
+const fractionalMetrics = new Set(["xg", "npxg", "xgot", "xa", "goalsPrevented"]);
+const integerMetrics = PLAYER_COUNT_METRICS.filter(key => !fractionalMetrics.has(key));
+const datedTotals = filters => filters.match === "all" && Boolean(filters.from || filters.to);
+const countProjectionFor = (keys, decimal = false) =>
   keys
     .flatMap((key) => {
       const column = `p.${snake(key)}`,
-        valid = finiteSql(column);
+        valid = finiteSql(column),
+        exact = decimal && fractionalMetrics.has(key);
       return [
-        `sum(${column}) FILTER(WHERE ${valid}) AS "${key}_sum"`,
+        `sum(${column}${exact ? "::numeric" : ""}) FILTER(WHERE ${valid})${exact ? "::float8" : ""} AS "${key}_sum"`,
         `count(*) FILTER(WHERE ${valid})::int AS "${key}_count"`,
         `sum(p.minutes) FILTER(WHERE ${valid}) AS "${key}_minutes"`,
       ];
     })
     .join(",\n");
-const countProjection = countProjectionFor(PLAYER_COUNT_METRICS);
 const ratioDefinitions = {
   passAccuracy: {
     numerator: "p.passes_accurate",
@@ -239,15 +242,21 @@ const ratioProjection = ratioProjectionFor(Object.keys(ratioDefinitions));
  * « Maladroits » count the goals and the xG of that sample too. The ordinary totals keep theirs.
  */
 export const FINISHING = ["finishing_sum", "finishing_count", "finishing_minutes", "finishing_goals", "finishing_xg"];
-const finishingProjectionFor = (a, { quote = true, played = false } = {}) => {
-  const valid = `${played ? `${a}.minutes>0 AND ` : ""}${finiteSql(`${a}.goals`)} AND ${finiteSql(`${a}.xg`)}`,
-    name = (key) => (quote ? `"${key}"` : key);
+const finishingProjectionFor = (a, { byEdition = false, decimal = false } = {}) => {
+  const valid = `${byEdition ? `${a}.minutes>0 AND ` : ""}${finiteSql(`${a}.goals`)} AND ${finiteSql(`${a}.xg`)}`,
+    name = (key) => (byEdition ? key : `"${key}"`);
+  const goals = `sum(${a}.goals) FILTER(WHERE ${valid})`;
+  const xg = `sum(${a}.xg${decimal ? "::numeric" : ""}) FILTER(WHERE ${valid})`;
+  // Both totals use the same support. Reuse those two aggregates for
+  // the exact gap instead of accumulating per-match subtraction errors.
+  const gap = decimal ? `(${goals})::numeric - ${xg}` : `sum(${a}.goals-${a}.xg) FILTER(WHERE ${valid})`;
+  const total = expression => decimal && !byEdition ? `(${expression})::float8` : expression;
   return [
-    `sum(${a}.goals-${a}.xg) FILTER(WHERE ${valid}) AS ${name("finishing_sum")}`,
+    `${total(gap)} AS ${name("finishing_sum")}`,
     `count(*) FILTER(WHERE ${valid})::int AS ${name("finishing_count")}`,
     `sum(${a}.minutes) FILTER(WHERE ${valid}) AS ${name("finishing_minutes")}`,
-    `sum(${a}.goals) FILTER(WHERE ${valid}) AS ${name("finishing_goals")}`,
-    `sum(${a}.xg) FILTER(WHERE ${valid}) AS ${name("finishing_xg")}`,
+    `${goals} AS ${name("finishing_goals")}`,
+    `${total(xg)} AS ${name("finishing_xg")}`,
   ].join(",\n");
 };
 const rollupFinishing = `sum(r.finishing_sum)::float8 AS "finishing_sum",sum(r.finishing_count)::int AS "finishing_count",
@@ -499,7 +508,9 @@ export function playerReadQuery(filters, params, editions, { includePower = fals
     values,
     normalizedSql("d.name"),
   );
-  const earlyAggregates = [countProjectionFor(earlyCounts), ratioProjectionFor(earlyRatios), finishingRequired ? finishingProjectionFor("p") : ""]
+  const decimal = datedTotals(filters);
+  const finishing = finishingProjectionFor("p", { decimal });
+  const earlyAggregates = [countProjectionFor(earlyCounts, decimal), ratioProjectionFor(earlyRatios), finishingRequired ? finishing : ""]
     .filter(Boolean)
     .join(",\n");
   // The Vega score of the season, read for ranking, sorting or filtering (smin) by it.
@@ -572,7 +583,7 @@ source AS MATERIALIZED (
 ), filtered AS MATERIALIZED (SELECT d.* FROM averages d WHERE ${thresholds}${teamThreshold}),
 ${pageSql(filters, order, limit, offset)},
 page_metrics AS (
- SELECT p.player_id,${countProjection},${ratioProjection},${finishingProjectionFor("p")}
+ SELECT p.player_id,${countProjectionFor(PLAYER_COUNT_METRICS, decimal)},${ratioProjection},${finishing}
  FROM api.player_appearances p
  -- The played rows of the page's players: the same filters as source, minutes > 0
  -- (re-applied rather than joined to the played CTE; the page's players are given as
@@ -598,12 +609,15 @@ FROM publication`;
 
 // The sums of api.player_list_editions (060) for the rows `f` of one player and edition:
 // a metric over his played matches that give it, how many do, and their minutes.
-const listCounts = (keys) =>
+// Live and projected scans can visit the same matches in different orders.
+// Keep fractional sums decimal through both GROUP BY stages. rollupCounts
+// converts the final value to float8 once, before the existing comparisons.
+const listCounts = (keys, decimal) =>
   keys.flatMap((key) => {
     const column = `f.${snake(key)}`,
       valid = `f.minutes>0 AND ${finiteSql(column)}`;
     return [
-      `sum(${column}) FILTER(WHERE ${valid}) ${snake(key)}_sum`,
+      `sum(${column}${decimal && fractionalMetrics.has(key) ? "::numeric" : ""}) FILTER(WHERE ${valid}) ${snake(key)}_sum`,
       `count(*) FILTER(WHERE ${valid})::int ${snake(key)}_count`,
       `sum(f.minutes) FILTER(WHERE ${valid}) ${snake(key)}_minutes`,
     ];
@@ -710,13 +724,13 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
    CASE WHEN x.${key}[1]<>${LAST} THEN DATE '1970-01-01'+(-x.${key}[1])::int END ${prefix}_date,nullif(x.${key}[2],${LAST}) ${prefix}_kickoff,
    nullif(x.${key}[4],-1)::int ${prefix}_team_id,nullif(x.${key}[5],-1)::int ${prefix}_position`;
   // The finishing gap's own support, by the names of api.player_list_editions (128).
-  const finishing = finishingProjectionFor("f", { quote: false, played: true });
-  const early = [...listCounts(earlyCounts), ...listRatios(earlyRatios), ...(finishingRequired ? [finishing] : [])];
+  const dated = Boolean(filters.from || filters.to);
+  const finishing = finishingProjectionFor("f", { byEdition: true, decimal: dated });
+  const early = [...listCounts(earlyCounts, dated), ...listRatios(earlyRatios), ...(finishingRequired ? [finishing] : [])];
   // A date on matches alone does not constrain the stats, lineup or anti-join
   // inputs of player_appearances. Bind the match in both UNION ALL branches.
   // match_list includes archives and cups as well as native competitions.
   const where = appearanceWhere(filters, params, values, editions);
-  const dated = filters.from || filters.to;
   const season = dated ? `${bindValue(values, editions.seasonId)}::smallint` : null;
   const matches = dated ? `m.season_id=${season} AND m.status='finished'${
     filters.scope.leagueIds !== null ? ` AND m.competition_season_id=ANY(${bindValue(values, editions.ids)}::int[])` : ""
@@ -752,12 +766,22 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
  GROUP BY f.season_id,f.competition_season_id,f.player_id,f.position_number
 ),
 `;
-  const afterPage = `list_metrics AS MATERIALIZED (
- SELECT f.season_id,f.competition_season_id,f.player_id,${[...listCounts(PLAYER_COUNT_METRICS), ...listRatios(Object.keys(ratioDefinitions)), finishing].join(",")}
+  const afterPage = dated ? "" : `list_metrics AS MATERIALIZED (
+ SELECT f.season_id,f.competition_season_id,f.player_id,${[...listCounts(PLAYER_COUNT_METRICS, dated), ...listRatios(Object.keys(ratioDefinitions)), finishing].join(",")}
  FROM facts f WHERE ${onPage("f")} GROUP BY f.season_id,f.competition_season_id,f.player_id
 ),
 `;
-  return { before, afterPage };
+  // The page already has all its scoped facts. Sum across editions directly,
+  // keeping numeric and integer accumulators in separate, bounded hash tables.
+  // A single wide aggregate for 3,000 players spills at 4 MB work_mem.
+  const pageTotals = columns => `SELECT p.player_id,${columns}
+   FROM facts p WHERE p.minutes>0 AND ${onPage("p")} GROUP BY p.player_id`;
+  const totals = dated ? `SELECT * FROM (
+   ${pageTotals(countProjectionFor(integerMetrics) + "," + ratioProjection)}
+ ) counts JOIN (
+   ${pageTotals(countProjectionFor([...fractionalMetrics], true) + "," + finishingProjectionFor("p", { decimal: true }))}
+ ) fractions USING(player_id)` : null;
+  return { before, afterPage, totals };
 }
 
 /** A request the season's rows answer: no filter on which appearances count. */
@@ -1112,8 +1136,8 @@ team_ids AS (
  SELECT r.player_id,array_agg(DISTINCT r.league_id) ids FROM page_editions r
  WHERE r.matches>0 GROUP BY r.player_id
 ), page_metrics AS (
- SELECT r.player_id,${rollupCounts(PLAYER_COUNT_METRICS)},${rollupRatios(Object.keys(ratioDefinitions))},${rollupFinishing}
- FROM ${rows.metrics} r WHERE ${scope("r")}${paged("r", false)} GROUP BY r.player_id
+ ${worked.totals ?? `SELECT r.player_id,${rollupCounts(PLAYER_COUNT_METRICS)},${rollupRatios(Object.keys(ratioDefinitions))},${rollupFinishing}
+ FROM ${rows.metrics} r WHERE ${scope("r")}${paged("r", false)} GROUP BY r.player_id`}
 ), ${pageMatchKeys}page_records AS (
  SELECT p.result_order,${recordSql(`json_build_object('image_url',p.image_url,'teams',${needsText ? "p.teams" : teamsSql},'leagues',${needsText ? "p.leagues" : leaguesSql},'role_code',${needsRole ? "p.role_code" : roleSql},
      'league_ids',coalesce(li.ids,'{}'::text[]),
@@ -1398,7 +1422,16 @@ function readSelection(read, filters, params, editions, { includePower = false }
   return read(sql, values, { plan: ["hashJoins"] });
 }
 
+const datedSumKey = filters => datedTotals(filters) ? "decimal-sums" : null;
+
 function selectionGate(req, params, filters, version, ttl) {
+  // Retire validators for dated sums only. The scope version still pins
+  // every selection of the same editions, regardless of its filters.
+  const key = datedSumKey(filters);
+  if (key) {
+    params = new URLSearchParams(params);
+    params.set("shape", key);
+  }
   if (!filters.profiles) return versionGate(req, params, version, { ttl });
   if (filters.pin && filters.pin !== version) reject(409, "Les données ont été actualisées. Rechargez la première page.");
   const signature = [[...params].sort(([a], [b]) => a.localeCompare(b)), version];
@@ -1425,7 +1458,7 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
         if (unchanged) return unchanged;
       }
     } else {
-      const validated = await readValidator(req, params, filters.scope, read, { ttl });
+      const validated = await readValidator(req, params, filters.scope, read, { ttl, periodKey: datedSumKey(filters) });
       if (validated) return validated;
       editions = await resolveEditions(read, filters.scope);
     }
@@ -1465,6 +1498,7 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
         // 3,000; compressed by the transport (about a sixth), within its 6 MB.
         maxBytes: filters.whole ? 16 * 1024 * 1024 : 1024 * 1024,
         ttl,
+        periodKey: datedSumKey(filters),
         ...(gate && { version: gate.version, etag: gate.etag }),
       },
     );
