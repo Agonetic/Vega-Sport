@@ -753,8 +753,13 @@ class Worker:
         family = job["family"]
         try:
             if family in ("team", "player"):
-                key = self._provider_key(family, job["entity_id"])
-                profiles.record_failure(self.store, family, key, code, lease, retry=retry)
+                try:
+                    key = profiles.current_key(self.conn, family, job["entity_id"])
+                    profiles.record_failure(self.store, family, key, code, lease, retry=retry)
+                except StoreError as error:
+                    if str(error) != "UNRESOLVED_REFERENCE":
+                        raise
+                    profiles.finish_unlinked(self.conn, family, job["entity_id"], lease, now=self.clock())
                 return
             with self.conn.transaction():
                 if job["entity_type"] == "match":
@@ -1618,14 +1623,23 @@ class Worker:
 
     def profile(self, job):
         kind = job["family"]
-        key = self._provider_key(kind, job["entity_id"])
+        key = profiles.current_key(self.conn, kind, job["entity_id"])
         result = self.fetch(kind, "/" + kind + "s/" + key, job=job)
-        if result.coverage == "unavailable":
-            # No profile under the plan in use (pitchapi.py): an answer, not a failure.
-            profiles.record_unavailable(self.store, kind, key, (job["id"], job["lease_token"]))
-            return
-        batch = normalize_family(kind, result.data)
-        profiles.save_profile(self.store, kind, key, batch, (job["id"], job["lease_token"]))
+        lease = (job["id"], job["lease_token"])
+        # Never hold locks across HTTP. A merge or rotation may have happened
+        # while the provider was answering, even for an unavailable profile.
+        with self.conn.transaction():
+            if profiles.current_key(self.conn, kind, job["entity_id"], lock=True) != key:
+                self._own(job)
+                now = self.clock()
+                if not release(self.conn, *lease, now=now, run_after=now, code="PROFILE_KEY_CHANGED"):
+                    raise LeaseLost("lease lost")
+                return
+            if result.coverage == "unavailable":
+                profiles.record_unavailable(self.store, kind, key, lease)
+                return
+            batch = normalize_family(kind, result.data)
+            profiles.save_profile(self.store, kind, key, batch, lease)
 
     def summary(self, job):
         mid = job["entity_id"]

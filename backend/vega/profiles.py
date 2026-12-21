@@ -118,6 +118,44 @@ def save_profile(store, kind, provider_key, batch, lease=None, *, now=None):
     return entity_id
 
 
+def current_key(conn, kind, entity_id, *, lock=False):
+    """Only the live owner may use a key. Aliases are for resolving historical reads."""
+    _valid(kind, entity_id)
+    table = "teams" if kind == "team" else "players"
+    row = conn.execute(
+        f"""SELECT p.provider_key FROM core.{table} e
+            JOIN core.provider_ids p ON p.entity_id=e.id AND p.entity_type=%s
+            WHERE e.id=%s AND e.merged_into IS NULL AND p.provider='pitchapi' AND p.is_current"""
+        + (" FOR UPDATE OF e,p" if lock else ""),
+        (kind, entity_id),
+    ).fetchone()
+    if not row:
+        raise StoreError("UNRESOLVED_REFERENCE")
+    return row[0]
+
+
+def finish_unlinked(conn, kind, entity_id, lease, *, now):
+    """Settle a leased profile job whose provider key can no longer be resolved."""
+    _valid(kind, entity_id)
+    if not lease:
+        raise StoreError("LEASE_LOST")
+    table = "teams" if kind == "team" else "players"
+    with conn.transaction():
+        _lock_lease(conn, kind, entity_id, lease)
+        # A merge may have moved the key to another entity. Never write a
+        # profile outcome to that survivor on behalf of the original job.
+        active = conn.execute(
+            "SELECT 1 FROM core." + table + " WHERE id=%s AND merged_into IS NULL",
+            (entity_id,),
+        ).fetchone()
+        if active:
+            # Keep the error visible. The planner retries failed jobs after
+            # a day, so a restored key can be used without manual intervention.
+            fail(conn, *lease, "UNRESOLVED_REFERENCE", now=now, retry=False)
+        else:
+            ack(conn, *lease, now=now)
+
+
 def record_failure(store, kind, provider_key, code, lease=None, *, now=None, retry=True):
     if (
         kind not in KINDS
@@ -173,7 +211,21 @@ def enqueue_due(conn, *, now=None, limit=100):
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
         raise StoreError("INVALID_PROFILE_LIMIT")
     rows = conn.execute(
-        "SELECT entity_type::text,entity_id FROM ops.reference_state WHERE provider='pitchapi' AND next_due IS NOT NULL AND next_due<=%s ORDER BY next_due,entity_type,entity_id FOR UPDATE SKIP LOCKED LIMIT %s",
+        """SELECT r.entity_type::text,r.entity_id FROM ops.reference_state r
+           WHERE r.provider='pitchapi' AND r.next_due<=%s
+             AND EXISTS (SELECT 1 FROM core.provider_ids p
+                         WHERE p.entity_type=r.entity_type AND p.entity_id=r.entity_id
+                           AND p.provider=r.provider AND p.is_current)
+             AND CASE WHEN r.entity_type='team'
+                      THEN EXISTS (SELECT 1 FROM core.teams t WHERE t.id=r.entity_id AND t.merged_into IS NULL)
+                      ELSE EXISTS (SELECT 1 FROM core.players p WHERE p.id=r.entity_id AND p.merged_into IS NULL)
+                 END
+             AND NOT EXISTS (SELECT 1 FROM ops.fetch_jobs j
+                             WHERE j.family=CASE WHEN r.entity_type='team' THEN 'team'::ops.fetch_family
+                                                 ELSE 'player'::ops.fetch_family END
+                               AND j.entity_type=r.entity_type AND j.entity_id=r.entity_id
+                               AND j.state<>'done')
+           ORDER BY r.next_due,r.entity_type,r.entity_id FOR UPDATE OF r SKIP LOCKED LIMIT %s""",
         (instant, limit),
     ).fetchall()
     jobs = []
