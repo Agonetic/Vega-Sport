@@ -69,3 +69,8 @@ CREATE TABLE ops.native_identity_evidence (
 );
 REVOKE ALL ON ops.native_identity_evidence FROM PUBLIC;
 GRANT SELECT, INSERT ON ops.native_identity_evidence TO vega_collect;
+
+CREATE TRIGGER archive_removed_entity_id
+  BEFORE INSERT OR UPDATE OF entity_type, entity_id ON ops.native_identity_evidence
+  FOR EACH ROW WHEN (NEW.entity_type::text = 'match')
+  EXECUTE FUNCTION ops.reject_removed_archive_reference('match', 'entity_id');

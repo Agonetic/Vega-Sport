@@ -10,8 +10,11 @@ CREATE TABLE ops.identity_baseline (
 CREATE TABLE ops.identity_baseline_keys (
     entity_type core.entity_type NOT NULL, provider core.provider NOT NULL, provider_key text NOT NULL,
     entity_id integer NOT NULL, is_current boolean NOT NULL, withheld boolean NOT NULL,
+    redirected boolean NOT NULL,
     PRIMARY KEY (entity_type, provider, provider_key)
 );
+CREATE INDEX identity_baseline_held ON ops.identity_baseline_keys(entity_type,provider,provider_key,entity_id)
+    WHERE withheld;
 CREATE TABLE ops.identity_baseline_names (LIKE core.entity_names INCLUDING DEFAULTS);
 ALTER TABLE ops.identity_baseline_names ADD PRIMARY KEY (entity_type,entity_id,normalized);
 CREATE TABLE ops.identity_baseline_decisions (
@@ -39,18 +42,24 @@ CREATE VIEW ops.identity_guard_blocks AS
   UNION ALL SELECT entity_type,provider,provider_key,resolved_entity_id FROM ops.identity_review WHERE status='pending'
   UNION ALL SELECT entity_type,provider,provider_key,unnest(candidate_entity_ids) FROM ops.identity_review WHERE status='pending';
 
-CREATE VIEW ops.identity_live_keys AS
+CREATE VIEW ops.identity_blocked_entities AS
 WITH blocks AS MATERIALIZED (SELECT * FROM ops.identity_guard_blocks),
 blocked AS (
   SELECT entity_type,entity_id FROM blocks WHERE entity_id IS NOT NULL
   UNION SELECT k.entity_type,k.entity_id FROM core.provider_ids k JOIN blocks USING(entity_type,provider,provider_key)
-  UNION SELECT 'player',id FROM core.players WHERE merged_into IS NOT NULL
+  ), redirects AS (
+  SELECT 'player'::core.entity_type entity_type,id entity_id FROM core.players WHERE merged_into IS NOT NULL
   UNION SELECT 'team',id FROM core.teams WHERE merged_into IS NOT NULL
   UNION SELECT 'match',old_match_id FROM core.match_redirects
 )
+SELECT entity_type,entity_id,r.entity_id IS NOT NULL AS redirected
+FROM blocked FULL JOIN redirects r USING(entity_type,entity_id);
+
+CREATE VIEW ops.identity_live_keys AS
 SELECT k.entity_type,k.provider,k.provider_key,k.entity_id,k.is_current,
-       b.entity_id IS NOT NULL OR r.provider_key IS NOT NULL AS withheld
-FROM core.provider_ids k LEFT JOIN blocked b USING(entity_type,entity_id)
+       b.entity_id IS NOT NULL OR r.provider_key IS NOT NULL AS withheld,
+       coalesce(b.redirected,false) AS redirected
+FROM core.provider_ids k LEFT JOIN ops.identity_blocked_entities b USING(entity_type,entity_id)
 LEFT JOIN ops.identity_review r ON r.entity_type=k.entity_type AND r.provider=k.provider
     AND r.provider_key=k.provider_key AND r.status='ignored';
 
@@ -61,7 +70,7 @@ CREATE VIEW ops.identity_live_decisions AS
    FROM ops.provider_links p
  UNION ALL SELECT 'conflict', ARRAY[entity_type::text,provider::text,provider_key,entity_id::text], to_jsonb(c)
    FROM ops.provider_link_conflicts c
- UNION ALL SELECT 'review', ARRAY[entity_type::text,provider::text,provider_key], to_jsonb(r)-'updated_at'
+ UNION ALL SELECT 'review', ARRAY[entity_type::text,provider::text,provider_key], to_jsonb(r)-'updated_at'-'context'-'provider_name'
    FROM ops.identity_review r
  UNION ALL SELECT 'reep', ARRAY[entity_type::text,target_provider::text,target_key], to_jsonb(l)-'updated_at'
    FROM ops.reep_links l
@@ -78,6 +87,7 @@ BEGIN
     IF current_setting('transaction_isolation') NOT IN ('repeatable read','serializable') THEN
         RAISE EXCEPTION 'identity capture requires a consistent transaction';
     END IF;
+    SET LOCAL TIME ZONE 'UTC';
     INSERT INTO ops.identity_baseline(singleton) VALUES(true) ON CONFLICT DO NOTHING;
     IF NOT FOUND THEN RETURN; END IF;
     INSERT INTO ops.identity_baseline_keys SELECT * FROM ops.identity_live_keys;
@@ -204,7 +214,10 @@ BEGIN
         LEFT JOIN ops.identity_baseline_keys b USING(entity_type,provider,provider_key)
         LEFT JOIN ops.provider_links l USING(entity_type,provider,provider_key)
         LEFT JOIN ops.identity_review r USING(entity_type,provider,provider_key)
-        WHERE a.batch=selected AND a.retired_at IS NULL AND (p.entity_id IS DISTINCT FROM a.entity_id
+        LEFT JOIN ops.provider_link_conflicts c USING(entity_type,provider,provider_key)
+        LEFT JOIN ops.reep_links x ON (x.entity_type,x.target_provider,x.target_key)=(a.entity_type,a.provider,a.provider_key)
+        WHERE a.batch=selected AND a.retired_at IS NULL AND (c.entity_id IS NOT NULL OR x.entity_id IS NOT NULL
+            OR p.entity_id IS DISTINCT FROM a.entity_id
             OR NOT p.is_current OR b.entity_id IS NOT NULL OR l.entity_id IS NOT NULL OR r.id IS NOT NULL)
     ) THEN RAISE EXCEPTION 'native batch needs manual review'; END IF;
     UPDATE core.provider_ids p SET is_current=false, updated_at=now()
@@ -222,8 +235,23 @@ REVOKE ALL ON FUNCTION ops.retire_native_batch(uuid) FROM PUBLIC;
 
 REVOKE ALL ON ops.identity_baseline,ops.identity_baseline_keys,ops.identity_baseline_names,
     ops.identity_baseline_decisions,ops.identity_live_keys,ops.identity_live_decisions,
-    ops.identity_guard_blocks,ops.native_identity_additions,ops.native_identity_conflicts
+    ops.identity_blocked_entities,ops.identity_guard_blocks,ops.native_identity_additions,ops.native_identity_conflicts
     FROM PUBLIC,vega_read,vega_calc,vega_collect;
 GRANT SELECT ON ops.identity_baseline,ops.identity_baseline_keys,ops.identity_baseline_names,
     ops.identity_baseline_decisions,ops.identity_live_keys,ops.identity_live_decisions,
-    ops.identity_guard_blocks,ops.native_identity_additions,ops.native_identity_conflicts TO vega_collect;
+    ops.identity_blocked_entities,ops.identity_guard_blocks,ops.native_identity_additions,ops.native_identity_conflicts TO vega_collect;
+
+CREATE TRIGGER archive_removed_entity_id
+  BEFORE INSERT OR UPDATE OF entity_type, entity_id ON ops.identity_baseline_keys
+  FOR EACH ROW WHEN (NEW.entity_type::text = 'match')
+  EXECUTE FUNCTION ops.reject_removed_archive_reference('match', 'entity_id');
+
+CREATE TRIGGER archive_removed_entity_id
+  BEFORE INSERT OR UPDATE OF entity_type, entity_id ON ops.identity_baseline_names
+  FOR EACH ROW WHEN (NEW.entity_type::text = 'match')
+  EXECUTE FUNCTION ops.reject_removed_archive_reference('match', 'entity_id');
+
+CREATE TRIGGER archive_removed_entity_id
+  BEFORE INSERT OR UPDATE OF entity_type, entity_id ON ops.native_identity_additions
+  FOR EACH ROW WHEN (NEW.entity_type::text = 'match')
+  EXECUTE FUNCTION ops.reject_removed_archive_reference('match', 'entity_id');

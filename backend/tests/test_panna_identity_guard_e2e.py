@@ -124,3 +124,60 @@ class Preservation(unittest.TestCase):
         report = baseline_report(self.db, create=False)
         self.assertEqual(report["hidden"], 1)
         self.assertFalse(report["ok"])
+
+    def test_timezone_and_refreshed_review_text_are_not_decisions(self):
+        # A new upstream spelling or note can arrive before a human changes the decision.
+        self.x("SET TIME ZONE 'America/New_York'")
+        baseline_report(self.db, create=True)
+        self.x("SET TIME ZONE 'Europe/Paris'")
+        self.x("UPDATE ops.identity_review SET context='new observation',provider_name='new spelling'")
+        self.assertTrue(baseline_report(self.db)["ok"])
+        self.x("UPDATE ops.identity_review SET status='pending'")
+        self.assertFalse(baseline_report(self.db)["ok"])
+
+    def test_merge_of_a_historical_only_owner_changes_public_identity_even_if_already_held(self):
+        self.x("DELETE FROM core.provider_ids WHERE provider_key='private_current'")
+        self.x("UPDATE ops.identity_review SET provider_key='private_old'")
+        baseline_report(self.db, create=True)
+        self.x("UPDATE core.players SET merged_into=71003 WHERE id=71001")
+        self.assertFalse(baseline_report(self.db)["ok"])
+
+    def test_batch_rollback_refuses_later_independent_conflict_or_reep_decision(self):
+        baseline_report(self.db, create=True)
+        batch = require_preserved(self.db)["batch"]
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','opta','private_new',71003)""")
+        self.x("RESET vega.native_identity_batch")
+        self.x("RESET ROLE")
+        for extra in (
+            """INSERT INTO ops.provider_link_conflicts(entity_type,provider,provider_key,entity_id,reason)
+               VALUES ('player','opta','private_new',71002,'conflict')""",
+            """INSERT INTO ops.reep_links(entity_type,target_provider,target_key,entity_id,reep_id,release_stamp,
+               release_sha256,direction,anchor_tier,anchor_provider,anchor_key)
+               VALUES ('player','opta','private_new',71003,'r2','s',repeat('1',64),'forward','tier0a','opta','input')"""
+        ):
+            with self.subTest(extra=extra), self.db.transaction(force_rollback=True):
+                self.x(extra)
+                with self.assertRaises(psycopg.errors.RaiseException), self.db.transaction():
+                    self.x("SELECT ops.retire_native_batch(%s)", (batch,))
+
+    def test_registry_checks_stream_under_collector_memory_limit(self):
+        # Force batches on a naive hash join. The two sides have matching primary keys.
+        from vega.panna.identity_guard import _KEYS, _DECISIONS, _NAMES
+        self.x("RESET ROLE")
+        self.x("SET work_mem='2MB'")
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  SELECT 'player','opta','key-'||i,i FROM generate_series(80001,160000) i;
+                  INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                  SELECT 'player',i,'Name','name','alias','opta' FROM generate_series(80001,160000) i;
+                  INSERT INTO ops.provider_links(entity_type,provider,provider_key,entity_id,rule)
+                  SELECT 'player','opta','key-'||i,i,'accepted' FROM generate_series(80001,100000) i""")
+        self.assertTrue(baseline_report(self.db, create=True)["ok"])
+        for table in ('core.entity_names','core.provider_ids','ops.provider_links',
+                      'ops.identity_baseline_keys','ops.identity_baseline_names','ops.identity_baseline_decisions'):
+            self.x('ANALYZE ' + table)
+        self.x("SET ROLE vega_collect")
+        for statement in (_KEYS, _DECISIONS, _NAMES):
+            with self.subTest(query=statement[:42]):
+                plan = self.x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement).fetchone()[0][0]["Plan"]
+                self.assertEqual(plan["Temp Written Blocks"], 0)

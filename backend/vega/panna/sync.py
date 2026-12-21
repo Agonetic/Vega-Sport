@@ -86,7 +86,7 @@ def _native_guard_ok(conn, *, stage: str) -> bool:
     from .identity_guard import require_preserved
 
     counts = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
-              "hidden", "unblocked", "batch_additions", "concurrent_additions", "baseline_decisions",
+              "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions", "baseline_decisions",
               "decisions_changed", "baseline_names", "names_lost", "batch_losses", "batch_reactivated",
               "retired", "batches", "held_proposals", "duplicates")
     try:

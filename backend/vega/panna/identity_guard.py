@@ -11,29 +11,50 @@ SELECT count(*)=2 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
 """
 
 _KEYS = """
-SELECT count(*) FILTER(WHERE b.entity_id IS NOT NULL),
- count(*) FILTER(WHERE k.entity_id IS NOT NULL),
- count(*) FILTER(WHERE k.entity_id IS NULL),
- count(*) FILTER(WHERE b.entity_id<>k.entity_id),
- count(*) FILTER(WHERE b.is_current AND NOT k.is_current),
- count(*) FILTER(WHERE NOT b.is_current AND k.is_current),
- count(*) FILTER(WHERE b.is_current AND NOT b.withheld AND k.withheld),
- count(*) FILTER(WHERE b.is_current AND b.withheld AND NOT k.withheld),
- count(*) FILTER(WHERE b.entity_id IS NULL AND a.batch IS NOT NULL),
- count(*) FILTER(WHERE b.entity_id IS NULL AND a.batch IS NULL)
-FROM ops.identity_baseline_keys b FULL JOIN ops.identity_live_keys k USING(entity_type,provider,provider_key)
-LEFT JOIN ops.native_identity_additions a ON (a.entity_type,a.provider,a.provider_key,a.entity_id)
-    =(k.entity_type,k.provider,k.provider_key,k.entity_id)
+WITH held AS MATERIALIZED (SELECT * FROM ops.identity_blocked_entities)
+SELECT count(original),count(owner),
+ count(*) FILTER(WHERE owner IS NULL),
+ count(*) FILTER(WHERE original<>owner),
+ count(*) FILTER(WHERE was_current AND NOT is_current),
+ count(*) FILTER(WHERE NOT was_current AND is_current),
+ count(*) FILTER(WHERE was_current AND NOT withheld AND blocked),
+ count(*) FILTER(WHERE was_current AND withheld AND NOT blocked),
+ count(*) FILTER(WHERE original IS NOT NULL AND redirected IS DISTINCT FROM merged),
+ count(*) FILTER(WHERE original IS NULL AND registered),
+ count(*) FILTER(WHERE original IS NULL AND NOT registered)
+FROM (
+ SELECT b.entity_id AS original,k.entity_id AS owner,b.is_current AS was_current,k.is_current,
+        b.withheld,b.redirected,
+        (k.entity_type,k.entity_id) IN (SELECT entity_type,entity_id FROM held)
+         OR (k.entity_type,k.provider,k.provider_key) IN (
+            SELECT entity_type,provider,provider_key FROM ops.identity_review WHERE status='ignored'
+         ) AS blocked,
+        (k.entity_type,k.entity_id) IN (SELECT entity_type,entity_id FROM held WHERE redirected) AS merged,
+        CASE WHEN b.entity_id IS NULL THEN (k.entity_type,k.provider,k.provider_key,k.entity_id) IN (
+            SELECT entity_type,provider,provider_key,entity_id FROM ops.native_identity_additions
+        ) END AS registered
+ FROM (SELECT * FROM ops.identity_baseline_keys ORDER BY entity_type,provider,provider_key OFFSET 0) b
+ FULL JOIN (SELECT * FROM core.provider_ids ORDER BY entity_type,provider,provider_key OFFSET 0) k
+    USING(entity_type,provider,provider_key)
+ OFFSET 0
+) keys
 """
 _FIELDS = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
-           "hidden", "unblocked", "batch_additions", "concurrent_additions")
+           "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions")
 _DECISIONS = """
-SELECT count(*), count(*) FILTER(WHERE d.decision IS DISTINCT FROM b.decision)
-FROM ops.identity_baseline_decisions b LEFT JOIN ops.identity_live_decisions d USING(family,k)
+SELECT n, n - (
+  SELECT count(*) FROM ops.identity_live_decisions d
+  JOIN LATERAL (
+    SELECT decision FROM ops.identity_baseline_decisions b WHERE b.family=d.family AND b.k=d.k LIMIT 1
+  ) original ON original.decision=d.decision
+) FROM (SELECT count(*) n FROM ops.identity_baseline_decisions) snapshot
 """
 _NAMES = """
 SELECT count(*),count(*) FILTER(WHERE n.entity_id IS NULL)
-FROM ops.identity_baseline_names b LEFT JOIN core.entity_names n USING(entity_type,entity_id,normalized)
+FROM (SELECT entity_type,entity_id,normalized FROM ops.identity_baseline_names
+      ORDER BY entity_type,entity_id,normalized OFFSET 0) b
+LEFT JOIN (SELECT entity_type,entity_id,normalized FROM core.entity_names
+           ORDER BY entity_type,entity_id,normalized OFFSET 0) n USING(entity_type,entity_id,normalized)
 """
 _BATCH = """
 SELECT count(*) FILTER(WHERE a.retired_at IS NULL AND
@@ -44,13 +65,14 @@ FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_
 """
 
 
-def baseline_report(conn, *, create=False):
+def baseline_report(conn, *, create=False, inventory=True):
     """Seal once with a single consistent DB snapshot. No refresh or replacement."""
     result = {"event": "identity_baseline" if create else "identity_verify", "version": 1, "ok": False}
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ" if create else
                      "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         conn.execute("SET LOCAL lock_timeout='2s'")
+        conn.execute("SET LOCAL TIME ZONE 'UTC'")
         if not conn.execute(_INDEXES).fetchone()[0]:
             return {**result, "reason": "identity_constraints_missing"}
         if create:
@@ -65,13 +87,14 @@ def baseline_report(conn, *, create=False):
         result["batch_losses"], result["batch_reactivated"], result["retired"], result["batches"] = (
             conn.execute(_BATCH).fetchone())
         result["held_proposals"] = conn.execute("SELECT count(*) FROM ops.native_identity_conflicts").fetchone()[0]
-        result["by_kind"] = {k: {"total": n, "current": c, "withheld": w} for k, n, c, w in conn.execute(
-            """SELECT entity_type::text,count(*),count(*) FILTER(WHERE is_current),
-                      count(*) FILTER(WHERE withheld AND is_current) FROM ops.identity_baseline_keys GROUP BY entity_type""")}
-        result["ledger"] = dict(conn.execute(
-            "SELECT family,count(*) FROM ops.identity_baseline_decisions GROUP BY family"))
+        if inventory:
+            result["by_kind"] = {k: {"total": n, "current": c, "withheld": w} for k, n, c, w in conn.execute(
+                """SELECT entity_type::text,count(*),count(*) FILTER(WHERE is_current),
+                          count(*) FILTER(WHERE withheld AND is_current) FROM ops.identity_baseline_keys GROUP BY entity_type""")}
+            result["ledger"] = dict(conn.execute(
+                "SELECT family,count(*) FROM ops.identity_baseline_decisions GROUP BY family"))
         result["ok"] = not any(result[k] for k in (
-            "missing", "reassigned", "demoted", "reactivated", "hidden", "unblocked", "decisions_changed",
+            "missing", "reassigned", "demoted", "reactivated", "hidden", "unblocked", "redirects_changed", "decisions_changed",
             "names_lost", "batch_losses", "batch_reactivated"))
         return result
 
@@ -84,7 +107,7 @@ class IdentityChanged(RuntimeError):
 
 def require_preserved(conn):
     """Check before and after the sync. Keep the same batch across commits."""
-    report = baseline_report(conn)
+    report = baseline_report(conn, inventory=False)
     if not report["ok"]:
         raise IdentityChanged(report)
     current = conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'')").fetchone()[0]
