@@ -7,8 +7,12 @@
 // read the whole live match exactly once. Corrections can move a match across
 // date boundaries or change a player's eligibility, even before recalculation.
 // A fully ready scope must not open the underlying live player tables.
+// Float sums depend on scan order. A whole selection can have the same version
+// and player IDs as its short pages, but disagree on xG, xA and finishing.
+// Require exact decimal totals before/after a correction and across editions.
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import pg from "pg";
 import { context, skip, get } from "./context.mjs";
@@ -105,23 +109,11 @@ async function compare(query, label, { liveMatches = 800 } = {}) {
   if (label && process.env.VEGA_PLAN_DIR) await explain(legacy, "former");
   const actual = await execute(sql);
   const expected = await execute(legacy);
-  if (label?.endsWith("ordinary") || query === cohort || query.startsWith(cohort + "&")) {
-    await exactRows(actual, expected, query);
-  } else {
-    // The correction fixture has 1.2 + 0.4 + 0.3. A different addition order
-    // can move the last bit of those sums. Check every input exactly, then allow
-    // that bit only on the three affected output fields, never on order or IDs.
+  if (!(label?.endsWith("ordinary") || query === cohort || query.startsWith(cohort + "&"))) {
     const facts = q => execute(q.slice(0, q.lastIndexOf("SELECT publication.*")) + "SELECT * FROM facts");
     await exactRows(await facts(sql), await facts(legacy), query);
-    for (const [i, row] of actual[0].players.entries()) {
-      for (const key of ["xg_sum", "finishing_xg", "finishing_sum"]) {
-        const a = row.a?.[key], b = expected[0].players[i].a?.[key];
-        if (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-15)
-          row.a[key] = b;
-      }
-    }
-    await exactRows(actual, expected, query);
   }
+  await exactRows(actual, expected, query);
   if (label) {
     const root = await explain(sql, "current");
     assert.ok(sql !== legacy, "expected a scoped alternative to the union and anti-join");
@@ -265,4 +257,103 @@ test("period reads preserve nulls, lineup coverage, position and fresh correctio
   await db.query(`INSERT INTO core.lineup_players(season_id,match_id,player_id,team_id,position_id,is_starter)
     VALUES (2025,4,104,2,81,false)`);
   assert.equal((await compare(day)).total, 1);
+});
+
+test("dated fractional totals agree exactly across short, whole and corrected reads", { skip }, async () => {
+  // One league has 320 players in four pages. Five games in the same edition
+  // are intentionally inexact in binary. Leave the other nine leagues alone.
+  const matches = Array.from({ length: 80 }, (_, i) => 50009 + 10 * i);
+  await db.query(`
+    UPDATE core.player_match_stats s SET xg=f.xg,npxg=f.xg,xgot=f.xg,xa=f.xg,goals_prevented=-f.xg
+      FROM (VALUES (0,1.2),(1,0.4),(2,0.3),(3,0),(4,0)) f(day,xg)
+      WHERE s.season_id=2025 AND s.match_id=ANY($1::int[]) AND (s.match_id-50000)/160=f.day`, [matches]);
+  await db.query(`UPDATE agg.player_match_grades SET z=(match_id-50000)/160 * 0.07 - 0.15
+    WHERE season_id=2025 AND match_id=ANY($1::int[])`, [matches]);
+  const path = "/api/read/players?" + cohort.replace(leagues, "l_v0000109").replace("&whole=1", "");
+  const read = async url => {
+    const { response, body } = await get(url);
+    assert.equal(response.status, 200);
+    return body;
+  };
+  const verify = async (detail, corrected) => {
+    const query = path + detail;
+    const whole = await read(query + "&whole=1");
+    assert.equal(whole.pagination.total, 320);
+    const pages = [];
+    for (let page = 1; page <= 4; page++) {
+      const part = await read(query + "&page=" + page + "&v=" + whole.meta.version);
+      assert.deepEqual(part.meta, whole.meta);
+      assert.deepEqual(part.data.teams, whole.data.teams);
+      pages.push(...part.data.players);
+    }
+    await exactRows([{ players: pages }], [{ players: whole.data.players }], query);
+    for (const p of pages) {
+      const changed = corrected && p.id === "p_v0050180";
+      const { stats } = p.profile;
+      const sum = changed ? 2.2 : 1.9;
+      assert.equal(stats.xg.sum, sum);
+      for (const key of ["npxg", "xgot", "xa"]) assert.equal(stats[key].sum, 1.9);
+      assert.equal(stats.goalsPrevented.sum, -1.9);
+      assert.equal(stats.finishing.xg, sum);
+      assert.equal(stats.finishing.sum, changed ? 2.8 : 3.1);
+      if (!detail) {
+        assert.equal(p.xg, sum);
+        assert.equal(p.finishingDelta, stats.finishing.sum);
+      }
+    }
+    return pages;
+  };
+  const both = async corrected => {
+    const profiles = await verify("&detail=profile", corrected);
+    const records = await verify("", corrected);
+    assert.deepEqual(records.map(({ id, profile }) => ({ id, profile })), profiles);
+    return profiles;
+  };
+  const live = await both(false);
+  await refresh(matches);
+  assert.deepEqual(await both(false), live);
+  await db.query(`UPDATE core.player_match_stats SET xg=1.5
+    WHERE season_id=2025 AND match_id=50009 AND player_id=50180`);
+  const mixed = await both(true);
+  assert.notDeepEqual(mixed, live);
+  await refresh([50009]);
+  assert.deepEqual(await both(true), mixed);
+});
+
+test("fractional support and ranking survive the second sum across editions", { skip }, async () => {
+  await db.query(`
+    INSERT INTO core.players(id,name) VALUES (49997,'Crossover');
+    INSERT INTO core.player_match_stats(season_id,match_id,player_id,team_id,minutes_played,position_id,goals,xg,xa)
+    SELECT 2025,50000+i,49997,2,90,91,CASE WHEN i<4 THEN 1 END,xg,xg
+      FROM (VALUES (0,1.2),(1,0.4),(2,0.3),(3,0),(4,0.2)) v(i,xg)`);
+  await refresh([50000,50001,50002,50003,50004]);
+  const query = cohort.replace("sort=name", "sort=finishingDelta") + "&q=Crossover&stats=xg:2.1";
+  for (const detail of ["", "&detail=profile"]) {
+    const { body, response } = await get("/api/read/players?" + query + detail);
+    assert.equal(response.status, 200);
+    assert.equal(body.pagination.total, 1);
+    const [player] = body.data.players;
+    assert.equal(player.profile.stats.xa.sum, 2.1);
+    assert.equal(player.profile.stats.xg.sum, 2.1);
+    assert.deepEqual(player.profile.stats.finishing, { sum: 2.1, count: 4, minutes: 360, goals: 4, xg: 1.9 });
+  }
+});
+
+// An origin revalidation must retire cached binary sums, without changing
+// unrelated selections or the version shared by pages in the same scope.
+test("only date-filtered totals retire the prior validator", { skip }, async () => {
+  for (const detail of ["", "&detail=profile"]) {
+    const base = "/api/read/players?season=2025/2026&leagues=l_3FJFUl" + detail;
+    const undated = await get(base);
+    for (const filter of ["", "&from=2025-08-01"]) {
+      const url = base + filter;
+      const { response, body } = await get(url);
+      assert.equal(body.meta.version, undated.body.meta.version);
+      const params = [...new URL(url, "https://api.test").searchParams].sort(([a],[b]) => a.localeCompare(b));
+      const prior = [...(detail ? [] : ["/api/read/players"]), params, body.meta.version];
+      const tag = `W/"${detail ? "players-profile" : "versioned"}-${createHash("sha256").update(JSON.stringify(prior)).digest("hex")}"`;
+      assert.equal((await get(url, { "if-none-match": tag })).response.status, filter ? 200 : 304);
+      assert.equal((await get(url, { "if-none-match": response.headers.get("etag") })).response.status, 304);
+    }
+  }
 });
