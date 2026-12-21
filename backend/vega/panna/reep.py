@@ -35,7 +35,7 @@ import pyarrow.parquet as pq
 
 from ..open_matchday_restore import IDS as _OMD_PROTECTED_IDS
 from ..sources import normalize
-from .catalog import normalize_country_code
+from .catalog import is_transient_download_error, normalize_country_code
 
 # ---------------------------------------------------------------------------
 # Pinned Supply Chain & Attribution Constants (PN-60, PN-62, F16, F18)
@@ -827,6 +827,8 @@ def _read_bounded_bytes(url: str, *, max_bytes: int, deadline: float, fetcher, m
             raise
         except Exception as exc:
             last_exc = exc
+            if not is_transient_download_error(exc):
+                break
             if attempt + 1 < max_retries:
                 sleep_s = min(0.5 * (2 ** attempt) + random.uniform(0, 0.25), max(0.0, deadline - time.monotonic()))
                 if sleep_s > 0:
@@ -885,6 +887,8 @@ def _download_verified_file(
         except Exception as exc:
             part.unlink(missing_ok=True)
             last_exc = exc
+            if not is_transient_download_error(exc):
+                break
             if attempt + 1 < max_retries:
                 sleep_s = min(0.5 * (2 ** attempt) + random.uniform(0, 0.25), max(0.0, deadline - time.monotonic()))
                 if sleep_s > 0:
@@ -2107,6 +2111,23 @@ def _build_reep_index_impl(
 
     gc.collect()
     return idx
+
+
+def require_opta_coverage(index: ReepIndex, *, full_sync: bool) -> None:
+    """A valid manifest can still omit Opta. Check usable links after global deduplication."""
+    targets = {"team": ("transfermarkt",), "player": ("transfermarkt",), "match": ("fbref", "understat")}
+    missing = []
+    for kind, providers in targets.items():
+        scope = index.slices.get(kind)
+        keys = scope.ext_to_rid.get("opta", {}) if scope else {}
+        if not full_sync:
+            # Narrow operator imports can legitimately contain a single entity type.
+            if any(index.resolve_reep_id(kind, "opta", key)[0] for key in keys):
+                return
+        elif not any(index.resolve_1to1(kind, "opta", key, provider) for key in keys for provider in providers):
+            missing.append(kind)
+    if missing or not full_sync:
+        raise ReepSchemaError("missing_opta_coverage:" + ",".join(missing or targets))
 
 
 def collect_db_candidate_keys(

@@ -21,7 +21,7 @@ Toutes les commandes de mutation :
 | `--mode repair-match-pairs` | Fusionner chirurgicalement une liste explicite de doublons de matchs audités `--pair <dup_mid>:<canon_mid>` (préserve mi-temps, alias `is_current=false`, redirections et prévisions) | Oui (`--dry-run` dispo) |
 | `--mode rotate-team-key` | Réparer une rotation d'identifiant club en cours de saison chez le même fournisseur (fusionne le doublon club, consolide les matchs 1-à-1 en doublon, promeut la clé active tout en gardant l'ancienne en alias + purge `agg.*`) | Oui (`--dry-run` dispo) |
 | `--mode reep-audit` | Auditer en lecture seule la précision Reep v1 (4 seuils `>= 99,5 %`) et la RAM ARM64 | Non (lecture seule) |
-| `--mode sync --with-reep` | Lancer une synchronisation complète PannaData + pont Reep v1 (commande par défaut quotidienne sur Fargate) | Oui (`--dry-run` dispo) |
+| `--mode sync --with-reep` | Lancer une synchronisation manuelle complète. Le code de sortie vaut 1 si Reep est dégradé. | Oui (`--dry-run` dispo) |
 
 ---
 
@@ -209,5 +209,15 @@ AWS_PROFILE=statarena aws logs get-log-events \
   `["--mode","repair-match-pairs","--pair","806003:804730","--pair","804754:38846","--dry-run"]`
 - **Rotation de clé club en cours de saison (`--dry-run` d'abord, ex. Serie B Italia `LR Vicenza` 813 / `Vicenza` 13539)** :
   `["--mode","rotate-team-key","--canon-id","813","--dup-id","13539","--provider","pitchapi","--dry-run"]`
-- **Synchronisation PannaData + Reep complète (commande par défaut, aucun `--overrides` nécessaire)** :
-  omettre `--overrides` sur `aws ecs run-task`.
+- Pour une **synchronisation manuelle complète**, utiliser `["--mode","sync","--with-reep","--scratch","/tmp/panna-scratch"]`. Sans surcharge, ECS reprend la commande quotidienne et publie le résultat dans les alarmes de production.
+
+### Quand Reep ne fournit plus les identifiants Opta
+
+La tâche quotidienne ajoute `--report-identity-separately`. Si seuls les liens Reep sont indisponibles, elle termine avec le code 0 et publie `scheduled_sync_complete` avec `status=degraded` et `reep_status=degraded`. Les fichiers ont été traités ou contrôlés comme inchangés. Le rapprochement natif continue. L’alarme d’identité reste ouverte. Un échec de fichier conserve le code 1. Une exécution bloquée par le verrou ne publie aucun succès.
+
+1. Vérifier `reep_load_warn`, `reep_refresh_warn` et `reep_reverse_tm_warn` dans les journaux. Un HTTP 404 permanent sur le manifeste nécessite de vérifier la disponibilité de la version épinglée. Les erreurs temporaires font l’objet de trois tentatives au maximum.
+2. Pour une copie autorisée de la version épinglée, lancer `python -m vega.panna --mode reep-audit --reep-dir /chemin/vers/la-version` avec la connexion de collecte sur une base de contrôle. Le répertoire doit contenir `release.json` et les quatre Parquet d’origine. Vega vérifie l’empreinte SHA-256 du manifeste et celle de chaque fichier.
+3. Pour évaluer une nouvelle version, utiliser `--mode reep-audit --latest` en lecture seule. Contrôler les quatre seuils de précision de 99,5 % sur des identités indépendantes et la couverture réelle. La tâche exige des correspondances Opta réciproques avec Transfermarkt pour les équipes et les joueurs et avec FBref ou Understat pour les matchs. Un audit partiel peut servir au diagnostic. Ne changer la version et l’empreinte dans `reep.py` qu’après validation des trois catégories. Le sélecteur `latest` est interdit en écriture.
+4. Au retour d’une source compatible, la tâche reprend les fichiers concernés marqués `complete:identity_pending`, ainsi que les anciens fichiers concernés marqués `complete` sans version Reep. Le rapprochement des joueurs couvre aussi les matchs antérieurs à la fenêtre de 60 jours. Les statistiques et compositions historiques déjà traitées restent soumises au filtre incrémental. La tâche inscrit `complete:reep=<version>` après traitement. Vérifier les fichiers repris et les compteurs d’erreurs avant de conclure à la reprise. Une reprise des fichiers ne garantit pas la résolution de toutes les identités ambiguës.
+
+Voir le [déploiement coordonné et les deux alarmes](../infra/aws/README.md#pannadata-import-and-identity-recovery).

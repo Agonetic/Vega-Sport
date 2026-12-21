@@ -44,6 +44,7 @@ from .reep import (
     build_reep_index,
     collect_db_candidate_keys,
     get_last_reep_load_state,
+    require_opta_coverage,
     reset_last_reep_load_state,
     run_reep_audit,
     run_reep_bridge,
@@ -192,6 +193,8 @@ def main(argv=None) -> int:
     parser.add_argument("--reep-dir", default=None, help="Local directory holding verified Reep v1 parquet files and release.json")
     parser.add_argument("--latest", action="store_true", help="Inspect unpinned upstream latest.json (ONLY valid with read-only --mode reep-audit)")
     parser.add_argument("--with-reep", action="store_true", help="Enable Stage 0 Reep v1 deterministic bridge during sync/backfill/identity")
+    parser.add_argument("--report-identity-separately", action="store_true",
+                        help="Scheduled full sync only. Report asset and identity outcomes independently to CloudWatch.")
     parser.add_argument("--replay-external", action="store_true", help="Replay frozen FBref/Understat assets when the pinned Reep release updates")
     parser.add_argument("--no-reverse-tm", action="store_true", help="Skip Phase 2 staged reverse Transfermarkt queueing/promotion in --mode reep-bridge")
     parser.add_argument("--tm-max-players", type=int, default=2000, help="Daily cap on priority-9 staged reverse TM player profile reads")
@@ -233,6 +236,14 @@ def main(argv=None) -> int:
     parser.add_argument("--allow-loser-forecasts", action="store_true", help="Transfer/deduplicate retained loser forecast logs before merging in --mode repair-match-pairs or --mode rotate-team-key")
     parser.add_argument("--keep-canon-key", action="store_true", help="Keep --canon-id's current provider key instead of promoting --dup-id's key in --mode rotate-team-key")
     args = parser.parse_args(argv)
+
+    scheduled = args.report_identity_separately
+    if scheduled and (
+        args.mode != "sync" or not args.with_reep or args.only or args.dry_run or args.force or args.no_reverse_tm
+        or os.environ.get("VEGA_REEP_NO_REVERSE_TM", "").strip().lower() in ("1", "true", "yes", "on")
+    ):
+        print("--report-identity-separately requires a full --mode sync --with-reep run", file=sys.stderr)
+        return 1
 
     if args.mode == "opta-f9":
         # Pipe the dedicated publisher's complete JSON response on stdin.
@@ -845,6 +856,7 @@ def main(argv=None) -> int:
                 bridges_size = rf.files["bridges.parquet"].stat().st_size
                 cands = collect_db_candidate_keys(conn) if bridges_size > 20 * 1024 * 1024 else None
                 idx = build_reep_index(rf, candidate_keys=cands)
+                require_opta_coverage(idx, full_sync=args.mode == "reep-bridge" and not args.dry_run)
                 build_index_seconds = time.monotonic() - t_build0
                 if args.mode == "reep-audit":
                     report = run_reep_audit(
@@ -912,6 +924,7 @@ def main(argv=None) -> int:
                     replay_external=args.replay_external,
                     reep_reverse_tm=eff_reverse_tm,
                     recent_days=eff_recent_days,
+                    scheduled=scheduled,
                 )
         else:
             result = run_sync(
@@ -925,6 +938,7 @@ def main(argv=None) -> int:
                 replay_external=args.replay_external,
                 reep_reverse_tm=eff_reverse_tm,
                 recent_days=eff_recent_days,
+                scheduled=scheduled,
             )
         if isinstance(result, dict):
             if eff_with_reep:
@@ -951,7 +965,17 @@ def main(argv=None) -> int:
                         result["status"] = "degraded"
             else:
                 result.setdefault("reep_status", "disabled")
-        print(json.dumps(result, default=str))
+        print(json.dumps(result, default=str), flush=True)
+        if scheduled:
+            if result.get("status") == "locked":
+                return 0  # No import took place, so never refresh either alarm.
+            if (result.get("errors") != 0
+                    or (result.get("status"), result.get("reep_status")) not in (("ok", "ok"), ("degraded", "degraded"))
+                    or result.get("assets_processed", 0) + result.get("assets_skipped", 0) <= 0):
+                return 1
+            print(json.dumps({"event": "scheduled_sync_complete", "status": result["status"],
+                              "reep_status": result["reep_status"], "errors": 0}), flush=True)
+            return 0
         if result.get("errors", 0) != 0:
             return 1
         if eff_with_reep and (result.get("status") == "degraded" or result.get("reep_status") == "degraded"):

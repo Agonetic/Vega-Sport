@@ -365,7 +365,7 @@ It runs the saved queries `vega-v2/api-cache-by-family`, `vega-v2/api-latency-by
 
 On 20 November 2026 the API refused every read for hours (VI-33) and no one was told: the database's three alarms notified no one. Since GH #459, alarms are split into two fail-closed tiers enforced by `backend/tests/test_alerts.py`:
 
-- **Critical (email `ALARM` + `OK`)**: 27 outage, hard-error, storage/memory/CPU/connection, and heartbeat alarms across `alerts.yaml` (25) and `alerts-edge.yaml` (2) notify the region's `vega-v2-alerts` SNS topic on both `ALARM` and return to `OK`. Every newly added alarm defaults to Critical so an outage alarm can never silently notify no one.
+- **Critical alarms** send `ALARM` and `OK` to the regional `vega-v2-alerts` SNS topic. Two exceptions send only `ALARM` because the expiry of a PannaData launch or crash event cannot prove that the task recovered. Every new alarm defaults to Critical.
 - **Warning (CloudWatch dashboard only, zero email)**: 9 non-critical performance, capacity, and diagnostic alarms in `alerts.yaml` (`vega-v2-api-p95`, `vega-v2-api-route-5xx`, `vega-v2-api-copies`, `vega-v2-db-high-swap`, `vega-v2-db-cpu-credits`, `vega-v2-db-cpu-surplus`, `vega-v2-worker-score-lag`, `vega-v2-worker-provider-deferrals`, `vega-v2-live-stale-feed`) omit SNS actions and appear in the dedicated **Warning alarms (dashboard only)** widget on the `vega-v2` CloudWatch Dashboard.
 
 `backend/tests/test_alerts.py` fails when a critical alarm loses its SNS action, a warning alarm sends email or leaves the dashboard, a threshold leaves the number it comes from, a name no longer matches the stack that creates it, or a filter pattern no longer recognises the line the handler writes.
@@ -396,11 +396,34 @@ Two stacks, deployed by `deploy.sh` (step 10, after the read API stack):
 | `vega-v2-api-route-5xx` (GH204) | Warning (dashboard only) | one route answered 10 errors (5xx) or more over a trailing 15-minute window (`1/1 × 900 s`, Contributor Insights rule `vega-v2-api-route-5xx`, GH #450) | diagnostic per-route Contributor Insights view on the dashboard; global 5xx outages page via `vega-v2-api-5xx` and `vega-v2-api-edge-5xx` |
 | `vega-v2-worker-restarts`, `vega-v2-backfill-restarts` (GH204) | Critical (email) | a task of the service stopped by its container or failed to start 3 times or more in 30 minutes (EventBridge rules `vega-v2-*-stops`); a deploy, a lowered count, a hand stop are not counted | `aws ecs describe-services --cluster vega-v2 --services <service>` (events, stopped reason), its log; absent while the service is meant to be off |
 | `vega-v2-backfill-down` (GH204) | Critical (email) | no task of `vega-v2-backfill` for 15 minutes while the Deploy set it to 1 | as the worker's; absent once `BACKFILL_DESIRED_COUNT=0` |
-| `vega-v2-daily-*`, `vega-v2-panna-sync-*` | Critical (email) | standalone daily or PannaData sync task failed to start, exited non-zero, or completed no clean run in 28 hours | inspect `/ecs/vega-v2-worker` and ECS stopped task reasons |
+| `vega-v2-daily-*` | Critical (email) | Standalone daily task failed to start, exited nonzero or completed no clean run in 28 hours | Inspect `/ecs/vega-v2-worker` and ECS stopped task reasons |
+| `vega-v2-panna-sync-launch-stops`, `vega-v2-panna-sync-crash-stops` | Critical (ALARM only) | A PannaData task failed to start or exited nonzero | Inspect ECS stopped task reasons and `asset_error` logs |
+| `vega-v2-panna-sync-missing-success` | Critical (email) | No scheduled import completed without asset errors in 28 hours | Check the daily schedule, task logs and latest `scheduled_sync_complete` |
+| `vega-v2-panna-sync-identity-degraded` | Critical (email) | The scheduled importer reported degraded identity matching | Inspect Reep availability and Opta coverage before changing the pinned release |
 | `vega-v2-live-read-errors`, `vega-v2-live-launch-stops`, `vega-v2-live-crash-stops`, `vega-v2-live-critical-errors`, `vega-v2-live-scheduler-*` | Critical (email) | live read Lambda errors (`>= 10` in 15 min), live ingestor launch/crash failures, critical live log outcomes, or EventBridge Scheduler errors/drops | only once `LIVE_PROVIDER` is set: check `/ecs/vega-v2-live`, `/aws/lambda/vega-v2-live-read`, and EventBridge Scheduler |
 | `vega-v2-live-stale-feed` | Warning (dashboard only) | active in-play match freshness exceeded 300 s for 5 consecutive minutes (`5/5 × 60 s`, GH #348 / #450) | check `/ecs/vega-v2-live` and live provider latency/quota on the `vega-v2` dashboard; hard live failures still page by email |
 
-Missing data counts as normal (no request, no alarm), except for the probe, the worker, the backfill, and the scheduled daily/Panna sync heartbeats meant to run, whose silence is the failure. The dashboard `vega-v2` (CloudWatch, us-east-2) shows what they watch on one page: the function, the routes in 5xx and each route's p95, the services and their abnormal stops, the base, the distribution (us-east-1), and two alarm status widgets (**Critical alarms (email)** and **Warning alarms (dashboard only)**). Counts, not rates, on the function: a single error at night among three requests rings nothing; the probe sees an outage without traffic.
+Silence is a failure for the probe, worker, backfill and scheduled daily and PannaData heartbeats. The PannaData identity alarm retains its previous state between results. Other alarms treat missing data as normal. The `vega-v2` CloudWatch dashboard in us-east-2 includes the function, route errors and latency, worker services and stops, database, distribution and both severity tiers.
+
+### PannaData import and identity recovery
+
+The scheduled task emits a `scheduled_sync_complete` record in `/ecs/vega-v2-worker`. The two independent signals use the same result.
+
+- `Vega/Worker PannaSyncSuccess` counts zero-error data imports. A run with degraded Reep coverage still refreshes the 28-hour data heartbeat. A partial import does not. A real failure can trigger an immediate task alert followed by a stale-data alert if no successful retry completes in time.
+- `Vega/Worker PannaSyncIdentityDegraded` records 1 when Reep is degraded and 0 only after a full successful import with healthy identities. The alarm stays open through quiet periods, unrelated logs and repeated degraded runs. On a new stack it can remain in `INSUFFICIENT_DATA` until the first result.
+
+Roll out the worker and alarms together with the existing schedule state, outside the daily run at 22:00 UTC. Keep the existing heartbeat metric name and namespace to retain its history. Check that the task definition emits the scheduled event and the alerts stack expects it before the next run. Roll back both components together if needed. Ordinary `sync_complete` lines, including manual checks and dry runs, do not reset either signal.
+
+After rollout, verify both alarm states against the last scheduled result. Data recovery can coincide with a continuing identity incident.
+
+```sh
+aws logs filter-log-events --profile statarena --region us-east-2 \
+  --log-group-name /ecs/vega-v2-worker --log-stream-name-prefix panna-sync/ \
+  --start-time "$(python3 -c 'import time; print(int((time.time() - 48*3600)*1000))')" \
+  --filter-pattern '{ $.event = "scheduled_sync_complete" }' --query 'events[].message'
+aws cloudwatch describe-alarms --profile statarena --region us-east-2 \
+  --alarm-name-prefix vega-v2-panna-sync- --query 'MetricAlarms[].[AlarmName,StateValue,StateReason]'
+```
 
 ### The address
 
