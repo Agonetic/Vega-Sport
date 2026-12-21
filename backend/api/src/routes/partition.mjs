@@ -96,14 +96,23 @@ async function scoutingRoutes(req, params, read) {
   };
   const playerKeys = keyed(players, known.players),
     teamKeys = keyed(teams, known.teams);
+  // Scouting spans every season. Both stats and lineup keys imply membership,
+  // including unused substitutes. Collapse their overlap to editions before
+  // looking up labels, without testing each lineup against stats a second time.
+  // Only club routes exclude cups and archives, as api.fixtures does.
   const [r] = await read(
-    `SELECT (SELECT coalesce(json_agg(r ORDER BY r.key,r.season,r.league_id),'[]'::json) FROM (
-          SELECT DISTINCT a.player_id AS key,e.season,e.league_id FROM api.player_appearances a
-          JOIN api.edition_keys e ON e.competition_season_id=a.competition_season_id
-          WHERE a.player_id=ANY($1::int[])) r) players,
+    `WITH represented AS MATERIALIZED (
+       SELECT DISTINCT a.player_id,a.season_id,a.competition_season_id
+       FROM api.player_match_keys a WHERE a.player_id=ANY($1::int[])
+     )
+     SELECT CASE WHEN cardinality($1::int[])=0 THEN '[]'::json ELSE
+       (SELECT coalesce(json_agg(r ORDER BY r.key,r.season,r.league_id),'[]'::json) FROM (
+          SELECT DISTINCT a.player_id AS key,e.season,e.league_id FROM represented a
+          JOIN api.edition_keys e USING(season_id,competition_season_id)) r) END players,
+       CASE WHEN cardinality($2::int[])=0 THEN '[]'::json ELSE
        (SELECT coalesce(json_agg(r ORDER BY r.key,r.season,r.league_id),'[]'::json) FROM (
           SELECT x.home_internal_id AS key,x.season,x.league_id FROM api.fixtures x WHERE x.home_internal_id=ANY($2::int[])
-          UNION SELECT x.away_internal_id,x.season,x.league_id FROM api.fixtures x WHERE x.away_internal_id=ANY($2::int[])) r) teams`,
+          UNION SELECT x.away_internal_id,x.season,x.league_id FROM api.fixtures x WHERE x.away_internal_id=ANY($2::int[])) r) END teams`,
     [[...playerKeys.keys()], [...teamKeys.keys()]],
   );
   // In the order of the requested ids, fanning out to every alias that resolved to a root.
