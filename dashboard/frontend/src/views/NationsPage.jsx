@@ -33,7 +33,7 @@ export default function NationsPage() {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("nations.searchPlaceholder")}
+          placeholder={t("nations.colTeam")}
           aria-label={t("nations.searchPlaceholder")}
         />
       </label>
@@ -54,15 +54,18 @@ export default function NationsPage() {
       path="/nations/"
       title={t("nav.nations")}
       hideHeading={Boolean(id)}
-      className={id ? "team-page nation-page" : "power-ranking-page nations-index-page"}
-      actions={indexActions}
+      className={id ? "team-page nation-page" : "nations-index-page"}
       performanceComparison={false}
       loader={id ? <NationSkeleton /> : <RankingSkeleton kind="power" />}
     >
       {id ? (
         <NationProfile key={id} id={id} />
       ) : (
-        <NationIndex query={query} onQueryChange={setQuery} />
+        <NationIndex
+          query={query}
+          onQueryChange={setQuery}
+          actions={indexActions}
+        />
       )}
     </Layout>
   );
