@@ -1278,6 +1278,43 @@ class WorkerTest(unittest.TestCase):
         x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('team','pitchapi','t_cccccc',901)")
         self.assertEqual(len(enqueue_due(self.db, now=self.now)), 1)
 
+    # A merge may leave a current alias on the old entity, or rebind the key
+    # during the HTTP call. Neither path may refresh the survivor under an old lease.
+    def test_profile_dangling_current_alias_on_merged_player(self):
+        from vega.profiles import enqueue_due
+
+        x = self.db.execute
+        x("INSERT INTO core.players(id,name) VALUES (901,'Old'),(902,'Survivor')")
+        x("UPDATE core.players SET merged_into=902 WHERE id=901")
+        x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_aaaaaa',901)")
+        x("INSERT INTO ops.reference_state(provider,entity_type,entity_id,next_due) VALUES ('pitchapi','player',901,%s)", (self.now,))
+        job = enqueue(self.db, "reference", "player", entity_type="player", entity_id=901, run_after=self.now)
+        self.worker.lanes = ("reference",)
+        self.assertTrue(self.worker.step())
+        self.assertEqual(self.api.calls, [])
+        self.assertEqual(x("SELECT state::text FROM ops.fetch_jobs WHERE id=%s", (job,)).fetchone(), ("done",))
+        self.assertEqual(enqueue_due(self.db, now=self.now), [])
+        self.assertEqual(x("SELECT entity_id,status::text FROM ops.reference_state").fetchall(), [(901, "pending")])
+
+    def test_profile_key_reassigned_while_waiting_for_provider(self):
+        x = self.db.execute
+        x("INSERT INTO core.players(id,name) VALUES (901,'Old'),(902,'Survivor')")
+        x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('player','pitchapi','p_aaaaaa',901)")
+        job = enqueue(self.db, "reference", "player", entity_type="player", entity_id=901, run_after=self.now)
+
+        def transfer(request, timeout):
+            x("UPDATE core.provider_ids SET entity_id=902 WHERE provider_key='p_aaaaaa'")
+            x("UPDATE core.players SET merged_into=902 WHERE id=901")
+            return self.api(request, timeout)
+
+        self.worker.client._transport = transfer
+        self.worker.lanes = ("reference",)
+        self.assertTrue(self.worker.step())
+        self.assertEqual(self.api.calls, ["/players/p_aaaaaa"])
+        self.assertEqual(x("SELECT state::text FROM ops.fetch_jobs WHERE id=%s", (job,)).fetchone(), ("done",))
+        self.assertEqual(x("SELECT name FROM core.players WHERE id=902").fetchone(), ("Survivor",))
+        self.assertEqual(x("SELECT count(*) FROM ops.reference_state").fetchone(), (0,))
+
     def test_a_refused_profile_logs_the_provider_s_reason_as_a_category(self):
         # The provider answers 403 with a sentence: the log keeps its category only.
         def refuse(request, timeout):

@@ -118,6 +118,22 @@ def save_profile(store, kind, provider_key, batch, lease=None, *, now=None):
     return entity_id
 
 
+def current_key(conn, kind, entity_id, *, lock=False):
+    """Only the live owner may use a key. Aliases are for resolving historical reads."""
+    _valid(kind, entity_id)
+    table = "teams" if kind == "team" else "players"
+    row = conn.execute(
+        f"""SELECT p.provider_key FROM core.{table} e
+            JOIN core.provider_ids p ON p.entity_id=e.id AND p.entity_type=%s
+            WHERE e.id=%s AND e.merged_into IS NULL AND p.provider='pitchapi' AND p.is_current"""
+        + (" FOR UPDATE OF e,p" if lock else ""),
+        (kind, entity_id),
+    ).fetchone()
+    if not row:
+        raise StoreError("UNRESOLVED_REFERENCE")
+    return row[0]
+
+
 def finish_unlinked(conn, kind, entity_id, lease, *, now):
     """Settle a leased profile job whose provider key can no longer be resolved."""
     _valid(kind, entity_id)
@@ -200,6 +216,10 @@ def enqueue_due(conn, *, now=None, limit=100):
              AND EXISTS (SELECT 1 FROM core.provider_ids p
                          WHERE p.entity_type=r.entity_type AND p.entity_id=r.entity_id
                            AND p.provider=r.provider AND p.is_current)
+             AND CASE WHEN r.entity_type='team'
+                      THEN EXISTS (SELECT 1 FROM core.teams t WHERE t.id=r.entity_id AND t.merged_into IS NULL)
+                      ELSE EXISTS (SELECT 1 FROM core.players p WHERE p.id=r.entity_id AND p.merged_into IS NULL)
+                 END
              AND NOT EXISTS (SELECT 1 FROM ops.fetch_jobs j
                              WHERE j.family=CASE WHEN r.entity_type='team' THEN 'team'::ops.fetch_family
                                                  ELSE 'player'::ops.fetch_family END
