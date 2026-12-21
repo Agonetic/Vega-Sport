@@ -4,6 +4,8 @@ import {
   shotOutcome,
   shotPosition,
   strikeQuality,
+  shotSituation,
+  matchedShotGames,
 } from "../dashboard/frontend/src/services/season-shots.js";
 test("outcomes require observed evidence", () => {
   assert.equal(shotOutcome({ isGoal: true }), "But");
@@ -11,6 +13,45 @@ test("outcomes require observed evidence", () => {
   assert.equal(shotOutcome({ type: "MissedShots" }), "Non cadré");
   assert.equal(shotOutcome({ isBlocked: true }), "Bloqué");
   assert.equal(shotOutcome({ isOnTarget: false }), "Résultat inconnu");
+  assert.equal(shotOutcome({ type: "miss" }), "Non cadré");
+  assert.equal(shotOutcome({ type: "post" }), "Poteau");
+  assert.equal(shotOutcome({ type: "saved", isBlocked: true }), "Bloqué");
+});
+// Both source spellings occur. Unclassified shots must never inflate open play.
+test("situation retains penalties, restarts and unknown shots", () => {
+  assert.equal(shotSituation("Penalty"), "penalty");
+  assert.equal(shotSituation("regular_play"), "regularPlay");
+  assert.equal(shotSituation("FromCorner"), "corner");
+  assert.equal(shotSituation(null), "other");
+  assert.equal(shotSituation("unrecognised"), "other");
+});
+// Equal counts across a season can hide missed/extra events on opposite dates.
+// Compare the two xG series only on games with all values and equal shot counts.
+test("paired totals retain genuine zeros and ignore own goals and missing data", () => {
+  const rows = [
+    { matchId: "a", shots: 1, xg: 0.3 },
+    { matchId: "b", shots: 0, xg: 0 },
+    { matchId: "c", shots: 1, xg: 0.1 },
+    { matchId: "d", shots: 1, xg: 0.1 },
+    { matchId: "e", shots: 1, xg: null },
+    { matchId: "f", shots: 1, xg: 0.1 },
+  ];
+  const shots = [
+    { matchId: "a", xg: 0.19 },
+    { matchId: "a", xg: 0.22, isOwnGoal: true },
+    { matchId: "d", xg: null },
+    { matchId: "e", xg: 0.4 },
+    { matchId: "f", xg: 0.4 },
+    { matchId: "f", xg: 0.1 },
+  ];
+  const games = matchedShotGames(rows, shots);
+  assert.deepEqual(
+    games.map((g) => [g.matchId, g.xg, g.mapXg]),
+    [
+      ["a", 0.3, 0.19],
+      ["b", 0, 0],
+    ],
+  );
 });
 test("distance uses only an identified attack direction and pitch", () => {
   assert.equal(shotPosition({ x: 94, y: 34 }).distance, null);
@@ -54,6 +95,9 @@ test("what the strikes add to the chances: xGOT minus xG over the shots fully kn
   assert.equal(Math.round(quality.value * 100) / 100, -0.1);
   assert.deepEqual([quality.shots, quality.onTarget], [5, 2]);
   assert.equal(strikeQuality([]), null);
-  assert.equal(strikeQuality([{ xg: 0.4, xgot: null, isOnTarget: true }]), null);
+  assert.equal(
+    strikeQuality([{ xg: 0.4, xgot: null, isOnTarget: true }]),
+    null,
+  );
   assert.equal(strikeQuality(null), null);
 });
