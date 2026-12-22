@@ -80,7 +80,9 @@ runs the same day. The same request over 2025/2026, whose facts are not projecte
 
 ## Reproduce
 
-`seed.sql` then `seed_rollups.sql` on a migrated empty base, then:
+The scripts (`seed.sql`, `seed_rollups.sql`, `bench.mjs`, `compare.mjs`) and both runs' raw results stay beside this file on the
+machine that made them: `.gitignore` keeps only the Markdown of an audit. `seed.sql` then `seed_rollups.sql` on a migrated empty
+base, then:
 
 ```sh
 TIMEOUT_MS=8000 RUNS=5 node bench.mjs <main's tree> before out
