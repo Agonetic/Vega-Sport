@@ -750,8 +750,8 @@ class NativeRoster(unittest.TestCase):
                 sql("SET LOCAL ROLE vega_collect")
                 sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
                 bios = {"candidate":dict(player_name="Alex First",full_name=full)} if full else {}
-                prediction, _ = _predict_players({"candidate":{(mid,team):("Alex First",7)}},set(),
-                    {"candidate":("Alex First",full)}, {(mid,team):[(pid,7)]},
+                prediction, _ = _predict_players({"candidate":{(mid,team):("Alex First",7,None)}},set(),
+                    {"candidate":("Alex First",full)}, {(mid,team):[(pid,7,None)]},
                     self.native.pitch_player_spellings(self.db,[pid]))
                 live = reconcile_players_for_appearances(self.db,[app],bios,set())
                 target = pid if expected else None
