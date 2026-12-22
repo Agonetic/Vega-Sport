@@ -71,6 +71,7 @@ try {
     };
     try {
       await page.goto(base + fixture);
+      await page.locator('[data-preview-target="style"]').click();
       await plan.locator('[data-phase="attack"] article').first().waitFor();
       await plan.locator('[data-phase="defence"] article').first().waitFor();
       await plan.locator("[data-opposition-threat] a").waitFor();
