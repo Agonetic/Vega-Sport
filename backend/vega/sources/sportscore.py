@@ -356,6 +356,59 @@ def _verify_clausura_rows(matches, teams, ap_rows, cl_rows):
     return best >= min_cl_hits
 
 
+# Reviewed 2026 Liga Profesional widget rows, bound to the current PitchAPI
+# club key and canonical name. This roster is only evidence for these five
+# tables. It must not teach aliases to the general resolver.
+ARGENTINA_2026_ROSTER = {
+    ("t_3XuEvf", "aaargentinosjuniors"): "Argentinos Juniors",
+    ("t_1dhmUh", "aaestudiantesderiocuarto"): "Estudiantes Rio Cuarto",
+    ("t_2rD0OF", "caaldosivi"): "Aldosivi Mar del Plata",
+    ("t_0bW0AU", "cabanfield"): "CA Banfield",
+    ("t_3FROV0", "cabarracascentral"): "CA Barracas Central",
+    ("t_2Ba0sx", "cabelgrano"): "Belgrano",
+    ("t_0otcXZ", "cabocajuniors"): "Boca Juniors",
+    ("t_2M7cot", "cacentralcordoba"): "Central Cordoba SDE",
+    ("t_1g5yTJ", "cagimnasiayesgrimademendoza"): "Gimnasia y Esgrima de Mendoza",
+    ("t_2qXAzu", "cahuracan"): "CA Huracan",
+    ("t_1XZg6T", "caindependiente"): "CA Independiente",
+    ("t_0rsFNq", "calanus"): "Club Atlético Lanús",
+    ("t_3mLGSt", "canewellsoldboys"): "Club Atlético Newell's Old Boys",
+    ("t_2Swqmw", "caplatense"): "CA Platense",
+    ("t_1Fzy5s", "cariverplate"): "River Plate",
+    ("t_1rEb7t", "carosariocentral"): "CA Rosario Central",
+    ("t_1QqhS7", "casanlorenzodealmagro"): "CA San Lorenzo",
+    ("t_3qkV0m", "casarmiento"): "Sarmiento Junin",
+    ("t_02LuKO", "catalleres"): "Talleres Cordoba",
+    ("t_1L8FaD", "catigre"): "Club Atletico Tigre",
+    ("t_45vTPl", "catucuman"): "Atletico Tucuman",
+    ("t_0oa5Fc", "caunion"): "Club Atlético Unión",
+    ("t_2eRs85", "cavelezsarsfield"): "Velez Sarsfield",
+    ("t_3TbOfu", "cdriestra"): "Deportivo Riestra",
+    ("t_0SmVI4", "csindependienterivadavia"): "Independiente Rivadavia",
+    ("t_1DVMAZ", "csddefensayjusticia"): "Defensa Y Justicia",
+    ("t_1HsET8", "clubestudiantesdelaplata"): "Estudiantes La Plata",
+    ("t_0rGDE4", "clubdegimnasiayesgrimalaplata"): "Gimnasia La Plata",
+    ("t_2rXlDo", "institutoaccordoba"): "Instituto de Córdoba",
+    ("t_2RmaMX", "racingclub"): "Racing Club de Avellaneda",
+}
+
+
+def _reviewed_argentina_teams(conn, edition, tables):
+    """Require a complete bijection. The caller must still prove all 90 rows against results."""
+    members = conn.execute(
+        """SELECT t.id, t.name, p.provider_key
+           FROM core.team_seasons ts JOIN core.teams t ON t.id=ts.team_id
+           LEFT JOIN core.provider_ids p ON p.entity_type='team' AND p.provider='pitchapi'
+                AND p.entity_id=t.id AND p.is_current
+           WHERE ts.competition_season_id=%s""", (edition,)
+    ).fetchall()
+    matched = {ARGENTINA_2026_ROSTER.get((key, normalize(name))): team for team, name, key in members}
+    wanted = {row["name"] for _, _, rows in tables for row in rows}
+    if len(members) == len(matched) == 30 and None not in matched and wanted == matched.keys():
+        return matched
+    return None
+
+
 def _argentina_phases(tables, matches, teams, year):
     """Prove both groups of each half and the annual standings independently of widget order.
 
@@ -1290,7 +1343,16 @@ def _current_edition(conn, key):
 def _qualified(conn, edition, tables, gender, now, verify, *, argentina_year=None):
     """(teams, resolved tables, fresh rows, counted results, whether a proof was fetched) of the response
     against the native base as it is now: the names' teams, phase resolution, and kicked-off/counted checks."""
-    teams = link(conn, edition, tables, gender)
+    scoped = False
+    try:
+        teams = link(conn, edition, tables, gender)
+    except SourceError as error:
+        if error.code != "UNMATCHED_TEAMS" or argentina_year != 2026 or gender != "men":
+            raise
+        teams = _reviewed_argentina_teams(conn, edition, tables)
+        if teams is None:
+            raise
+        scoped = True
     if argentina_year is not None:
         resolved = _argentina_phases(tables, _edition_finished_matches(conn, edition), teams, argentina_year)
     else:
@@ -1304,7 +1366,7 @@ def _qualified(conn, edition, tables, gender, now, verify, *, argentina_year=Non
     }
     counted = {team: tuple(results) for team, results in conn.execute(
         "SELECT team_id, results FROM core.table_results(%s)", (edition,)).fetchall()}
-    return teams, resolved, fresh, counted, qualify(conn, edition, fresh, counted, now, verify and verify(fresh))
+    return teams, resolved, fresh, counted, qualify(conn, edition, fresh, counted, now, verify and verify(fresh)), scoped
 
 
 def _stored_rows(conn, edition, now):
@@ -1359,7 +1421,7 @@ def run(conn, get, scope, now):
             return None
         return lambda fresh: partial(_prove_allsvenskan, conn, fetch, edition, year, fresh, now)
 
-    teams, resolved, fresh, counted, fetched_proof = _qualified(
+    teams, resolved, fresh, counted, fetched_proof, _ = _qualified(
         conn, edition, tables, gender, now, organiser(get), argentina_year=argentina_year)
     # A repeat that moves its observation time on a fresh organiser proof gets it now, outside the publication lock
     # (FAILURE_MODES.md §35, 35v): no provider is called under it.
@@ -1382,7 +1444,7 @@ def run(conn, get, scope, now):
     # The native base may have changed since the qualification (a club's result, a member): the response is qualified
     # again under the lock, as published, with no provider call (FAILURE_MODES.md §35, 35t).
     offline = organiser(_no_provider_call)
-    teams, resolved, fresh, counted, _ = _qualified(conn, edition, tables, gender, now, offline, argentina_year=argentina_year)
+    teams, resolved, fresh, counted, _, scoped = _qualified(conn, edition, tables, gender, now, offline, argentina_year=argentina_year)
     verify = offline and offline(fresh)
     stored, observed = _stored_rows(conn, edition, now)
     placeholders = _placeholder_teams(conn, edition)
@@ -1404,6 +1466,13 @@ def run(conn, get, scope, now):
                 VALUES (%s, %s, %s, %s, {', '.join(['%s'] * len(FIELDS))}, %s::smallint[], 'sportscore', %s)""",
             (edition, stage, group, team, *(row[f] for f in FIELDS), list(counted.get(team, NO_RESULT)), now),
         )
+    if not scoped:
+        _store_spellings(conn, resolved, teams)
+    _publish(conn, edition)
+    return len(fresh), 0
+
+
+def _store_spellings(conn, resolved, teams):
     for _, _, rows in resolved:
         for row in rows:
             conn.execute(
@@ -1411,5 +1480,3 @@ def run(conn, get, scope, now):
                    VALUES ('team', %s, %s, %s, 'source_spelling', 'sportscore') ON CONFLICT DO NOTHING""",
                 (teams[row["name"]], row["name"], normalize(row["name"]) or row["name"].lower()),
             )
-    _publish(conn, edition)
-    return len(fresh), 0
