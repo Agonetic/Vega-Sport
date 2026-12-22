@@ -14,6 +14,10 @@
   provider key and canonical name. Do not assign a remaining club by elimination.
 - FM-PH-11: An exact replay at the same observation time must preserve every row version.
   A later confirmed observation must still renew freshness.
+- FM-PH-12: A historical alias shared between two clubs may block the generic resolver.
+  A complete reviewed roster bound to current keys and canonical names can support a table
+  only with the full fixture proof. Leave aliases alone. Missing ownership, a changed
+  canonical name, a colliding label or a changed score must still block that path.
 Written strictly BEFORE implementation per AGENTS.md testing discipline.
 """
 
@@ -522,7 +526,36 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
                 return sportscore.run(collect, lambda _: dict(sport="football",
                     competition_slug=sportscore.LEAGUES[key], tables=body), f"standings:{key}", observed_at)
 
-        self.assertEqual(run(tables), (90, 0))
+        # A previous cross-club spelling must never be reassigned to fix a table.
+        # Supply reviewed identities for this entire synthetic edition.
+        with self.db.transaction():
+            for i in range(len(reviewed), len(ids)):
+                self.db.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                                   VALUES ('team','pitchapi',%s,%s)""", (f"t_AS{i:04}", ids[i]))
+            self.db.execute("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                               VALUES ('team',%s,%s,%s,'source_spelling','sportscore')""",
+                            (ids[1], names[0], sources.normalize(names[0])))
+        approved = {(k, sources.normalize(team)): label for k, team, label in reviewed}
+        approved.update({(f"t_AS{i:04}", sources.normalize(names[i])): names[i] for i in range(len(reviewed), len(ids))})
+        with patch.object(sportscore, "ARGENTINA_2026_ROSTER", approved, create=True):
+            self.db.execute("UPDATE core.provider_ids SET is_current=false WHERE entity_type='team' AND entity_id=%s", (ids[-1],))
+            with self.assertRaises(SourceError):
+                run(tables)
+            self.db.execute("UPDATE core.provider_ids SET is_current=true WHERE entity_type='team' AND entity_id=%s", (ids[-1],))
+            self.db.execute("UPDATE core.teams SET name='Replaced' WHERE id=%s", (ids[-1],))
+            with self.assertRaises(SourceError):
+                run(tables)
+            self.db.execute("UPDATE core.teams SET name=%s WHERE id=%s", (names[-1], ids[-1]))
+            with patch.dict(approved, {next(iter(approved)): names[-1]}):
+                with self.assertRaises(SourceError):
+                    run(tables)
+            with self.assertRaises(SourceError):
+                run(tables[:2] + [table("", 25)] + tables[3:])
+            self.assertEqual(run(tables), (90, 0))
+            self.assertEqual(run(tables), (0, 0))
+            self.assertEqual(self.db.execute("""SELECT entity_id,name FROM core.entity_names
+                WHERE entity_type='team' AND entity_id=ANY(%s)""", (ids,)).fetchall(), [(ids[1], names[0])])
+        self.db.execute("DELETE FROM core.entity_names WHERE entity_type='team' AND entity_id=%s", (ids[1],))
         [answer] = http(DSN, [f"/api/standings?competition={key}"])
         self.assertEqual(answer["status"], 200)
         self.assertEqual([(t["stage"], t["name"], len(t["rows"]), t["rows"][0]["goalsFor"])
