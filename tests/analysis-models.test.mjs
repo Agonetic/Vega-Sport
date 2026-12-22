@@ -437,3 +437,31 @@ test("simulated odds are moved onto the published ones", () => {
   const same = { now: 0.5, win: 0.6, draw: 0.45, loss: 0.4 };
   assert.deepEqual(anchored(same, null), same);
 });
+
+// A club in the Conference League showed « analysis.stakes.title.playoff » as a heading: the
+// text is chosen by the goal's key, so each goal needs its own.
+test("every goal a club can play for has its texts", async () => {
+  const { default: texts } = await import(
+    "../dashboard/frontend/public/i18n/details/fr.json",
+    { with: { type: "json" } }
+  );
+  const spread = (size, from) =>
+    Array.from({ length: size }, (_, i) =>
+      i === from || i === from + 1 ? 0.5 : 0,
+    );
+  const phase = Array.from({ length: 36 }, (_, i) =>
+    i < 8 ? "ko" : i < 24 ? "ko-po" : null,
+  );
+  const goals = [
+    stakeOf(spread(20, 0), []),
+    stakeOf(spread(20, 3), []),
+    stakeOf(spread(20, 1), [null, "promotion", null]),
+    stakeOf(spread(4, 2), [null, null, null, "relegation"]),
+    stakeOf(spread(36, 7), phase),
+    stakeOf(spread(36, 23), phase),
+  ].map((goal) => goal.key);
+  assert.equal(new Set(goals).size, 6, goals.join());
+  for (const key of goals)
+    for (const name of [`analysis.goal.${key}`, `analysis.stakes.title.${key}`])
+      assert.ok(texts[name], name);
+});

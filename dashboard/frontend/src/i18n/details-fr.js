@@ -3228,6 +3228,10 @@ const detailsFr = {
   "match.preview.tablePosShort": "Classement",
   "match.preview.xposDumbbellTip":
     "{team} · {tablePos} au classement · {xpos} aux xPts",
+  "analysis.line.goal": "Gardien",
+  "analysis.line.defence": "Défense",
+  "analysis.line.midfield": "Milieu",
+  "analysis.line.attack": "Attaque",
   "analysis.goal.title": "titre",
   "analysis.goal.top4": "top 4",
   "analysis.goal.promotion": "montée",
@@ -3337,6 +3341,10 @@ const detailsFr = {
   "analysis.stakes.gap":
     "Écart entre victoire et défaite, en points de pourcentage",
   "analysis.stakes.now": "{share} aujourd’hui",
+  "analysis.stakes.title.direct":
+    "Ce que chaque match change pour les 8 premières places",
+  "analysis.stakes.title.playoff":
+    "Ce que chaque match change pour les 24 premières places",
   "analysis.player.age": "Son niveau selon l’âge",
   "analysis.player.years": "{age} ans",
   "analysis.player.compareCurve": "Comparer la trajectoire",
@@ -3367,9 +3375,5 @@ const detailsFr = {
     "point de note par 100 Elo d’adversaire : aucun effet net de la force adverse",
   "analysis.player.findOwn":
     "de son niveau vient de son propre jeu, le reste de son club",
-  "analysis.line.goal": "Gardien",
-  "analysis.line.defence": "Défense",
-  "analysis.line.midfield": "Milieu",
-  "analysis.line.attack": "Attaque",
 };
 export default detailsFr;

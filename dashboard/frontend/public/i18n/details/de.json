@@ -3003,5 +3003,7 @@
   "analysis.line.attack": "Angriff",
   "analysis.goal.direct": "Top 8",
   "analysis.goal.playoff": "Top 24",
-  "analysis.day.openGoals": "Offene Spiele, torreiche Spiele"
+  "analysis.day.openGoals": "Offene Spiele, torreiche Spiele",
+  "analysis.stakes.title.direct": "Was jedes Spiel für die Top 8 ändert",
+  "analysis.stakes.title.playoff": "Was jedes Spiel für die Top 24 ändert"
 }

@@ -3003,5 +3003,7 @@
   "analysis.line.attack": "Attaque",
   "analysis.goal.direct": "8 premiers",
   "analysis.goal.playoff": "24 premiers",
-  "analysis.day.openGoals": "Matchs ouverts, matchs à buts"
+  "analysis.day.openGoals": "Matchs ouverts, matchs à buts",
+  "analysis.stakes.title.direct": "Ce que chaque match change pour les 8 premières places",
+  "analysis.stakes.title.playoff": "Ce que chaque match change pour les 24 premières places"
 }
