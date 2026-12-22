@@ -427,6 +427,12 @@ def roll():
 # One shared pause covers the observed 4 s publication lag and 2 s live cache.
 # A retry must fetch BOTH resources, and may only score previously unscored games.
 LIVE_RETRY_SECONDS = 8
+# The pulse runs every two minutes. A longer silence is a gap of its own.
+LATE_PULSE = timedelta(minutes=5)
+GAP_AGE = timedelta(days=30)
+GAP_ENTRIES = 60
+# A match in one of these states before the silence was not waiting for a forecast.
+IDLE = {("board", "not_live"), ("board", "absent")}
 
 
 def _retry_read(exc):
@@ -471,7 +477,69 @@ def _still_current(score, detail):
     )
 
 
-def _live_predictions(active):
+def _reason(exc):
+    """A stable cause without any payload or URL."""
+    from vega.sport_stream import LiveRejected
+
+    if isinstance(exc, LiveRejected):
+        return str(exc)
+    return type(exc).__name__ + (f"_{exc.code}" if isinstance(exc, HTTPError) else "")
+
+
+def _log_gaps(active, live, gaps, now):
+    """Keep why each started match has no forecast, after the next pulse replaces the report.
+
+    The log holds changes only: a repeated cause adds nothing. This function has one
+    writer, the pulse. It must never stop a forecast, so a broken log starts again.
+    """
+    from vega.ml_modal import save
+
+    try:
+        try:
+            log = read_state("gaps")["rows"]
+            log = {
+                mid: row
+                for mid, row in log.items()
+                if now - datetime.fromisoformat(row["kickoff"]) < GAP_AGE
+                and all(e["at"] and e["stage"] and e["reason"] for e in row["log"])
+            }
+        except (ValueError, KeyError, TypeError, AttributeError):
+            log = {}
+        try:
+            last = datetime.fromisoformat(read_state("pulse")["summary"]["utc"])
+        except (ValueError, KeyError, TypeError):
+            last = now
+        changed = False
+        for mid, row in active.items():
+            entries = log.setdefault(mid, dict(kickoff=row["kickoff"], log=[]))["log"]
+            before = (entries[-1]["stage"], entries[-1]["reason"]) if entries else None
+            fresh = []
+            # The worker itself did not run. Matches that had already ended need no entry.
+            if now - last > LATE_PULSE and before not in IDLE:
+                start = max(last, datetime.fromisoformat(row["kickoff"]))
+                if now - start > LATE_PULSE:
+                    fresh.append(
+                        dict(at=start.isoformat(), stage="worker", reason="late_pulse")
+                    )
+            gap = (
+                dict(stage="live", reason="scored")
+                if mid in live
+                else gaps.get(mid, dict(stage="board", reason="unknown"))
+            )
+            if fresh or before != (gap["stage"], gap["reason"]):
+                fresh.append(dict(at=now.isoformat(), **gap))
+            if fresh:
+                entries += fresh
+                del entries[:-GAP_ENTRIES]
+                changed = True
+        if changed:
+            save(base / "gaps.json", dict(rows=log))
+    except Exception as exc:
+        print("Live gap log unavailable", type(exc).__name__)
+
+
+def _live_predictions(active, gaps):
+    """Return the forecasts. Fill gaps with the cause for every other active match."""
     from vega.ml_modal import report_path
     from vega.sport_stream import LiveGap, LiveRejected, checked, fetch, inplay, select
 
@@ -479,6 +547,13 @@ def _live_predictions(active):
     retry_deadline = time.monotonic() + 90
     live = {}
     accepted = {}
+
+    def miss(mid, stage, reason, seen=None):
+        gaps[mid] = dict(stage=stage, reason=reason)
+        for k, kind in (("revision", int), ("minute", int), ("status", str)):
+            value = (seen or {}).get(k)
+            gaps[mid][k] = value if type(value) is kind else None
+
     pending = dict.fromkeys(active, (-1, -1))
     errors = 0
     recovered = set()
@@ -488,6 +563,7 @@ def _live_predictions(active):
         if attempt == 2:
             if time.monotonic() + LIVE_RETRY_SECONDS >= retry_deadline:
                 print("Live retry deadline", len(pending))
+                # Each match keeps the cause of its first attempt.
                 errors += len(pending)
                 break
             time.sleep(LIVE_RETRY_SECONDS)
@@ -495,6 +571,8 @@ def _live_predictions(active):
             board = fetch("scores")["matches"]
         except Exception as exc:
             print("Live board unavailable", type(exc).__name__, "attempt", attempt)
+            for mid in pending:
+                gaps.setdefault(mid, dict(stage="board", reason=_reason(exc)))
             if attempt == 1 and _retry_read(exc):
                 if isinstance(exc, HTTPError):
                     exc.close()
@@ -511,6 +589,7 @@ def _live_predictions(active):
         for mid, detail in accepted.items():
             if not _still_current(board.get(mid), detail):
                 print("Live unavailable", mid, "board_changed")
+                miss(mid, "board", "board_changed", board.get(mid))
                 del live[mid]
 
         batch, pending = pending, {}
@@ -520,13 +599,17 @@ def _live_predictions(active):
                 errors += 1
                 continue
             stage = "board"
+            score = detail = None
             try:
                 score = board.get(mid)
-                if (
-                    not score
-                    or score["status"] not in ("in_play", "half_time")
-                    or score["suspended"]
-                ):
+                if not score:
+                    miss(mid, stage, "absent")
+                    continue
+                if score["status"] not in ("in_play", "half_time"):
+                    miss(mid, stage, "not_live", score)
+                    continue
+                if score["suspended"]:
+                    miss(mid, stage, "suspended", score)
                     continue
                 report_path(base, mid)
                 if score["match"] != mid:
@@ -572,9 +655,8 @@ def _live_predictions(active):
                 if attempt == 2:
                     recovered.add(mid)
             except Exception as exc:
-                reason = (
-                    str(exc) if isinstance(exc, LiveRejected) else type(exc).__name__
-                )
+                reason = _reason(exc)
+                miss(mid, stage, reason, detail or score)
                 retry = attempt == 1 and stage != "model" and _retry_read(exc)
                 print(
                     "Live retry" if retry else "Live unavailable",
@@ -598,6 +680,7 @@ def _live_predictions(active):
     for mid in list(live):
         if select(active[mid], live[mid], now) is None:
             print("Live unavailable", mid, "expired_before_publish")
+            miss(mid, "publish", "expired", live[mid])
             errors += 1
             del live[mid]
         elif live[mid]["minute"] in (45, 90):
@@ -644,7 +727,15 @@ def pulse():
         if r["release"] == PINS
         and earliest <= datetime.fromisoformat(r["kickoff"]) <= now
     }
-    live, stats = _live_predictions(active)
+    gaps = {}
+    try:
+        live, stats = _live_predictions(active, gaps)
+    except Exception:
+        # Nothing is published, but the cause of this empty pulse must survive.
+        _log_gaps(active, {}, gaps, now)
+        reports.commit()
+        raise
+    _log_gaps(active, live, gaps, now)
     # Also collect the first empty pulse after a delayed fixture so the last
     # live row clears promptly when the scoreboard reports full time.
     was_live = bool(read_state("pulse").get("rows")) if not live else False
@@ -687,3 +778,12 @@ def forecasts():
 @app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
 def prediction(match_id: str):
     return current().get(match_id)
+
+
+@app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
+def gaps(match_id: str | None = None):
+    """Why a started match had no live forecast, oldest change first."""
+    rows = read_state("gaps").get("rows", {})
+    if match_id is not None:
+        return rows.get(match_id, {}).get("log", [])
+    return rows

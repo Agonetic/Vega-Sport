@@ -5,6 +5,12 @@ the worker reads. A lagging detail, stale clock, incomplete xG or transient
 read must have one shared chance to recover. Never skip other games, retry a
 model, trust a regressed revision, mix fixtures, or serve expired probabilities.
 A persistent failure must leave a sanitized reason, never a payload or URL.
+
+Every started match without a forecast must also leave its cause after the next
+pulse replaces the report. Absent from the board, not live, suspended, rejected,
+failed in the model, a total outage and a worker that did not run all count.
+A repeated cause must not grow the log. A flapping match and old matches must
+stay bounded. A broken log must never stop a forecast.
 """
 
 import contextlib
@@ -118,6 +124,115 @@ class LivePulse(unittest.TestCase):
         if self.games:
             self.dispatch.assert_called_once_with()
         return out, self.app.forecasts()
+
+    def causes(self, mid):
+        return [(e["stage"], e["reason"]) for e in self.app.gaps(mid)]
+
+    def test_every_started_match_without_a_forecast_keeps_its_cause(self):
+        good = {k: self.half(k, 100) for k in ("m_a", "m_b", "m_c", "m_d", "m_e", "m_f")}
+        after = {
+            "m_a": good["m_a"],
+            "m_b": None,
+            "m_c": dict(good["m_c"], suspended=True),
+            "m_d": dict(good["m_d"], status="finished", minute=90),
+            "m_e": dict(good["m_e"], stats=[]),
+            "m_f": dict(good["m_f"], homeTeam="private wrong team"),
+        }
+        self.games = {k: [(v, v)] * 2 for k, v in after.items()}
+        _, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a"})
+        expected = {
+            "m_a": [("live", "scored")],
+            "m_b": [("board", "absent")],
+            "m_c": [("board", "suspended")],
+            "m_d": [("board", "not_live")],
+            "m_e": [("detail", "incomplete_halftime")],
+            "m_f": [("detail", "fixture_mismatch")],
+        }
+        self.assertEqual({k: self.causes(k) for k in self.games}, expected)
+        entry = self.app.gaps("m_d")[0]
+        self.assertEqual((entry["status"], entry["minute"], entry["revision"]), ("finished", 90, 100))
+        # The same causes add nothing. The next report replaces only the pulse.
+        self.dispatch.reset_mock()
+        self.now = START + timedelta(minutes=2)
+        self.games = {
+            k: [(dict(v, freshAt=self.now.isoformat()),) * 2 if v else (None, None)] * 2
+            for k, v in after.items()
+        }
+        self.run_pulse()
+        self.assertEqual({k: self.causes(k) for k in self.games}, expected)
+        self.dispatch.reset_mock()
+        self.now = START + timedelta(minutes=4)
+        self.games = {k: [(self.half(k, 101),) * 2] * 2 for k in after}
+        self.run_pulse()
+        self.assertEqual(self.causes("m_a"), expected["m_a"])
+        self.assertEqual(self.causes("m_e"), [*expected["m_e"], ("live", "scored")])
+        self.assertNotIn("private", str(self.app.gaps()))
+
+    def test_model_failure_and_late_expiry_keep_their_cause(self):
+        good = self.half("m_a", 99)
+        old = self.half("m_b", 99, freshAt=(START - timedelta(seconds=179)).isoformat())
+        self.games = {"m_a": [(good, good)] * 2, "m_b": [(old, old)] * 2}
+
+        def slow(model, request):
+            if request["input"]["match_id"] == "om_a":
+                raise ValueError("private payload")
+            self.advance(3)
+            return self.infer(model, request)
+
+        self.app.invoke = slow
+        self.run_pulse()
+        self.assertEqual(self.causes("m_a"), [("model", "ValueError")])
+        self.assertEqual(self.causes("m_b"), [("publish", "expired")])
+
+    def test_an_outage_and_a_missed_run_keep_their_cause(self):
+        good = self.half("m_a", 100)
+        self.games["m_a"] = [(good, good)] * 2
+        self.run_pulse()
+        with (
+            patch.object(sport_stream, "fetch", side_effect=TimeoutError("private")),
+            self.assertRaises(TimeoutError),
+        ):
+            self.app.pulse()
+        self.assertEqual(self.causes("m_a"), [("live", "scored"), ("board", "TimeoutError")])
+        self.dispatch.reset_mock()
+        self.now = START + timedelta(minutes=12)
+        good = self.half("m_a", 101)
+        self.games["m_a"] = [(good, good)] * 2
+        self.run_pulse()
+        self.assertEqual(
+            self.causes("m_a")[2:], [("worker", "late_pulse"), ("live", "scored")]
+        )
+        # The gap starts at the last published pulse, not when the worker came back.
+        late = self.app.gaps("m_a")[2]
+        self.assertLess(datetime.fromisoformat(late["at"]), START + timedelta(minutes=1))
+
+    def test_the_cause_log_is_bounded_and_never_blocks_a_forecast(self):
+        for i in range(140):
+            self.dispatch.reset_mock()
+            self.now = START + timedelta(seconds=2 * i)
+            row = self.half("m_a", 100 + i, suspended=bool(i % 2))
+            self.games = {"m_a": [(row, row)] * 2}
+            self.run_pulse()
+        self.assertEqual(len(self.causes("m_a")), 60)
+        self.assertEqual(self.causes("m_a")[-1], ("board", "suspended"))
+        path = self.app.base / "gaps.json"
+        self.now = START + timedelta(minutes=5)
+        for broken in ("{", "[]", '{"rows": {"m_a": 3}}'):
+            with self.subTest(broken):
+                path.write_text(broken)
+                self.dispatch.reset_mock()
+                row = self.half("m_a", 300)
+                self.games = {"m_a": [(row, row)] * 2}
+                _, rows = self.run_pulse()
+                self.assertEqual(set(rows), {"m_a"})
+                self.assertEqual(self.causes("m_a"), [("live", "scored")])
+        # Another match, 31 days later. The first one leaves the log.
+        self.now = START + timedelta(days=31)
+        self.app.publish("rolling", {}, {})
+        self.app._log_gaps({"m_b": {"kickoff": self.now.isoformat()}}, {}, {}, self.now)
+        self.assertEqual(self.causes("m_a"), [])
+        self.assertEqual(self.causes("m_b"), [("board", "unknown")])
 
     def test_halftime_update_arrives_between_reads(self):
         stale = self.half("m_a", 99, freshAt="2026-12-20T16:23:14Z")
