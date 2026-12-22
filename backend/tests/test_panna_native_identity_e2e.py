@@ -176,7 +176,9 @@ class NativeRoster(unittest.TestCase):
         ) (SELECT * FROM old EXCEPT ALL SELECT * FROM eligible)
            UNION ALL (SELECT * FROM eligible EXCEPT ALL SELECT * FROM old)"""
         self.assertEqual(self.db.execute(parity, ([mid], [mid])).fetchall(), [])
+        # Minutes never read another season or spill while checking a claim.
         for query, params in ((self.native.LINEUP_ANCHORS_SQL, ([mid],)),
+                              (self.native.INDEPENDENT_MINUTES_SQL, (self.year,[mid])),
                               (self.native.LINEUP_SQL, (self.year,[mid])),
                               (self.native.ROSTER_SQL, (self.now,))):
             plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query, params).fetchone()[0][0]["Plan"]
@@ -189,7 +191,7 @@ class NativeRoster(unittest.TestCase):
                 if query == self.native.LINEUP_ANCHORS_SQL and node.get("Relation Name") == "matches":
                     self.assertLessEqual(node["Actual Rows"], 1)
                 relation = node.get("Relation Name", "")
-                if relation.startswith("lineup_players_"):
+                if relation.startswith(("lineup_players_", "player_match_stats_")):
                     self.assertTrue(relation.endswith(str(self.year)), relation)
                     self.assertLessEqual(node["Actual Rows"], 1)
 
@@ -748,8 +750,8 @@ class NativeRoster(unittest.TestCase):
                 sql("SET LOCAL ROLE vega_collect")
                 sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
                 bios = {"candidate":dict(player_name="Alex First",full_name=full)} if full else {}
-                prediction, _ = _predict_players({"candidate":{(mid,team):("Alex First",7)}},set(),
-                    {"candidate":("Alex First",full)}, {(mid,team):[(pid,7)]},
+                prediction, _ = _predict_players({"candidate":{(mid,team):("Alex First",7,None)}},set(),
+                    {"candidate":("Alex First",full)}, {(mid,team):[(pid,7,None)]},
                     self.native.pitch_player_spellings(self.db,[pid]))
                 live = reconcile_players_for_appearances(self.db,[app],bios,set())
                 target = pid if expected else None
