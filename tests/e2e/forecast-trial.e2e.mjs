@@ -167,6 +167,9 @@ try {
     });
     await page.goto(base + "/lab");
     await page.getByText("TacticRL", { exact: true }).first().waitFor();
+    // Pin the fixture. The default selection advances to the next kickoff
+    // when the last live match finishes.
+    await page.locator("[data-fixture]").first().click();
     await layout("simulated-halftime");
     const detail = page.locator("[data-detail]");
     // Only the intercepted response changes. Exercise the normal visibility refresh
