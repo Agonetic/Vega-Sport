@@ -86,7 +86,13 @@ export function StatRow({ match, stat: s }) {
     </div>
   );
 }
-export function StatRows({ match, stats, possession = null, groups = null, wide = false }) {
+export function StatRows({
+  match,
+  stats,
+  possession = null,
+  groups = null,
+  wide = false,
+}) {
   const { td } = useI18n();
   if (!groups) {
     return (

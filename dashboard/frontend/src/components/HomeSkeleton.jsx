@@ -34,10 +34,7 @@ const lines = (count, widths = [88, 74, 81, 66]) =>
  * and the player of the week, the title race and what comes next. `toolbar` false: the page shows its own toolbar
  * (still usable to change the season or the competitions while the week loads) and the skeleton starts at the strip.
  */
-export default function HomeSkeleton({
-  label,
-  toolbar = true,
-}) {
+export default function HomeSkeleton({ label, toolbar = true }) {
   const { t } = useI18n();
   const text = label ?? t("skeleton.home");
   return (

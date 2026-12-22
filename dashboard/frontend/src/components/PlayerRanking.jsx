@@ -27,18 +27,28 @@ export function PlayerLevelGroup({ level, onLevel, state, outside }) {
   ];
   const loading = Boolean(level && state?.status === "loading");
   const comparable = level && !outside && state?.status !== "error";
-  const choice = comparable ? td("player.rank.comparableLevel") : td("player.rank.allClubs");
-  const text = loading ? td("club.ref.loadingEurope") : td("player.rank.compareToText", {choice});
+  const choice = comparable
+    ? td("player.rank.comparableLevel")
+    : td("player.rank.allClubs");
+  const text = loading
+    ? td("club.ref.loadingEurope")
+    : td("player.rank.compareToText", { choice });
   return (
     <SettingsPicker
       pane="level"
       icon="compare"
       label={td("player.rank.compareTo")}
       text={text}
-      display={loading ? text : <>
-        <span className="ps-level-wide">{text}</span>
-        <span className="ps-level-short">{choice}</span>
-      </>}
+      display={
+        loading ? (
+          text
+        ) : (
+          <>
+            <span className="ps-level-wide">{text}</span>
+            <span className="ps-level-short">{choice}</span>
+          </>
+        )
+      }
       value={String(comparable)}
       bare
     >
@@ -84,16 +94,22 @@ export function PlayerLevelStatus({ level, state, peers, team }) {
     return null;
   return (
     <p className={s.summary} role="status">
-      {state.status === "error"
-        ? <>
-            {td("club.ref.unavailable")} · {td("player.rank.allClubs")}{" "}
-            <button type="button" className="button button-ghost" onClick={state.retry}>
-              {t("errors.retry")}
-            </button>
-          </>
-        : td("player.rank.outsideTop7", {
-            team: team?.name || td("player.rank.hisClub"),
-          })}
+      {state.status === "error" ? (
+        <>
+          {td("club.ref.unavailable")} · {td("player.rank.allClubs")}{" "}
+          <button
+            type="button"
+            className="button button-ghost"
+            onClick={state.retry}
+          >
+            {t("errors.retry")}
+          </button>
+        </>
+      ) : (
+        td("player.rank.outsideTop7", {
+          team: team?.name || td("player.rank.hisClub"),
+        })
+      )}
     </p>
   );
 }

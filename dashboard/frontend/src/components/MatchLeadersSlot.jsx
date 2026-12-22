@@ -29,7 +29,13 @@ export default function MatchLeadersSlot({ match }) {
   const grades = useResourceState(gradesKey(match.id));
   const open = useHoldWindow(match.id, PLACE_HOLD_MS);
   if (!(expectsLeaders(match) && open && anyPending(players, grades)))
-    return <MatchLeaders match={match} playerData={players.data} grades={matchGrades} />;
+    return (
+      <MatchLeaders
+        match={match}
+        playerData={players.data}
+        grades={matchGrades}
+      />
+    );
   return (
     <div
       className={`${s.leaders} match-leaders-strip`}

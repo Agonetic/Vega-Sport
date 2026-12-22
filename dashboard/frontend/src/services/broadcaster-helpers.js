@@ -143,7 +143,12 @@ export function normalizeBroadcastCountry(code) {
 /** True when a match is upcoming or live and therefore eligible for TV broadcast info. */
 export function isBroadcastEligibleMatch(
   match,
-  { upcoming = false, running = false, inPlayNoCore = false, isFinishedStatus = false } = {},
+  {
+    upcoming = false,
+    running = false,
+    inPlayNoCore = false,
+    isFinishedStatus = false,
+  } = {},
 ) {
   if (!match || isFinishedStatus) return false;
   if (upcoming || running || inPlayNoCore) return true;

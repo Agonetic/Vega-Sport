@@ -13,7 +13,11 @@ async function readDetailJson(code) {
   const candidates = [
     path.join(process.cwd(), "public/i18n/details", `${code}.json`),
     path.join(process.cwd(), "frontend/public/i18n/details", `${code}.json`),
-    path.join(process.cwd(), "dashboard/frontend/public/i18n/details", `${code}.json`),
+    path.join(
+      process.cwd(),
+      "dashboard/frontend/public/i18n/details",
+      `${code}.json`,
+    ),
     path.resolve(MODULE_DIR, "../../public/i18n/details", `${code}.json`),
   ];
   for (const candidate of candidates) {

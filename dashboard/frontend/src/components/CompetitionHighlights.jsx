@@ -13,19 +13,37 @@ import {
   recentResultCapacity,
 } from "../services/competition-highlights.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatClock, formatLocalizedDate, useVisitorTimeZone } from "../i18n/formatters.js";
+import {
+  formatClock,
+  formatLocalizedDate,
+  useVisitorTimeZone,
+} from "../i18n/formatters.js";
 
 function HighlightMatch({ match, competition, season, upcoming }) {
   const f = useFootballData();
   const { td, locale } = useI18n();
   const timeZone = useVisitorTimeZone();
   const kickoff = highlightKickoff(match);
-  const dateValue = kickoff !== null ? new Date(kickoff).toISOString() : validDay(match.date) ? match.date : "";
+  const dateValue =
+    kickoff !== null
+      ? new Date(kickoff).toISOString()
+      : validDay(match.date)
+        ? match.date
+        : "";
   const label = dateValue
-    ? formatLocalizedDate(dateValue, locale, { day: "numeric", month: "short", year: "numeric", timeZone })
+    ? formatLocalizedDate(dateValue, locale, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone,
+      })
     : td("comp.highlights.dateTbd");
-  const hour = upcoming && kickoff !== null ? formatClock(kickoff, locale, timeZone) : null;
-  const home = highlightTeam(match, "home"), away = highlightTeam(match, "away");
+  const hour =
+    upcoming && kickoff !== null
+      ? formatClock(kickoff, locale, timeZone)
+      : null;
+  const home = highlightTeam(match, "home"),
+    away = highlightTeam(match, "away");
   return (
     <Link
       className="competition-highlight-match"
@@ -37,14 +55,22 @@ function HighlightMatch({ match, competition, season, upcoming }) {
         sourceSeason: match.season || season,
       })}
     >
-      <time dateTime={dateValue || undefined} className="competition-highlight-date">
-        {label}{hour ? " · " + hour : ""}
+      <time
+        dateTime={dateValue || undefined}
+        className="competition-highlight-date"
+      >
+        {label}
+        {hour ? " · " + hour : ""}
       </time>
       {[home, away].map((team, index) => (
         <span key={index} className="competition-highlight-team">
           <Media name={team.name} url={team.image_url || team.imageUrl} />
           <span className="competition-highlight-name">{team.name}</span>
-          {!upcoming && <strong>{highlightScore(match, index === 0 ? "home" : "away")}</strong>}
+          {!upcoming && (
+            <strong>
+              {highlightScore(match, index === 0 ? "home" : "away")}
+            </strong>
+          )}
         </span>
       ))}
     </Link>
@@ -57,25 +83,43 @@ function HighlightMatch({ match, competition, season, upcoming }) {
 function tableHeight(card) {
   const height = card.getBoundingClientRect().height;
   const veil = card.querySelector(".competition-standings");
-  const first = veil?.firstElementChild, last = veil?.lastElementChild;
+  const first = veil?.firstElementChild,
+    last = veil?.lastElementChild;
   if (!first || !last) return height;
   const style = window.getComputedStyle(veil);
-  const content = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top
-    + (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+  const content =
+    last.getBoundingClientRect().bottom -
+    first.getBoundingClientRect().top +
+    (Number.parseFloat(style.paddingTop) || 0) +
+    (Number.parseFloat(style.paddingBottom) || 0);
   return height - Math.max(0, veil.getBoundingClientRect().height - content);
 }
 
 // A result row's own height: on /competitions the rows share the card's rest (§ 82d), so their box is taller than
 // their content and would shrink the count at each measure.
 function rowHeight(row) {
-  const first = row.firstElementChild, last = row.lastElementChild;
+  const first = row.firstElementChild,
+    last = row.lastElementChild;
   if (!first || !last) return row.getBoundingClientRect().height;
   const style = window.getComputedStyle(row);
-  return last.getBoundingClientRect().bottom - first.getBoundingClientRect().top
-    + ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"].reduce((sum, key) => sum + (Number.parseFloat(style[key]) || 0), 0);
+  return (
+    last.getBoundingClientRect().bottom -
+    first.getBoundingClientRect().top +
+    [
+      "paddingTop",
+      "paddingBottom",
+      "borderTopWidth",
+      "borderBottomWidth",
+    ].reduce((sum, key) => sum + (Number.parseFloat(style[key]) || 0), 0)
+  );
 }
 
-export default function CompetitionHighlights({ matches, competition, season, onShowMatches }) {
+export default function CompetitionHighlights({
+  matches,
+  competition,
+  season,
+  onShowMatches,
+}) {
   const { t, td } = useI18n();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -94,7 +138,9 @@ export default function CompetitionHighlights({ matches, competition, season, on
   const recent = allRecent.slice(0, recentLimit);
   useEffect(() => {
     const aside = highlightsRef.current;
-    const standings = aside?.closest(".competition-detail-layout--overview")?.querySelector(".competition-detail");
+    const standings = aside
+      ?.closest(".competition-detail-layout--overview")
+      ?.querySelector(".competition-detail");
     const nextCard = aside?.querySelector(".competition-highlights-upcoming");
     const resultsCard = aside?.querySelector(".competition-highlights-results");
     const header = resultsCard?.querySelector(".card-header");
@@ -118,38 +164,110 @@ export default function CompetitionHighlights({ matches, competition, season, on
       // A short table (18 clubs, or fewer): fewer next matches before the column runs past it.
       const nextRow = nextCard.querySelector(".competition-highlight-match");
       const upcomingLimit = upcomingLimitFor({
-        sizes, shown: nextCard.querySelectorAll(".competition-highlight-match").length,
-        upcomingRow: nextRow?.getBoundingClientRect().height, available: upcomingCount,
+        sizes,
+        shown: nextCard.querySelectorAll(".competition-highlight-match").length,
+        upcomingRow: nextRow?.getBoundingClientRect().height,
+        available: upcomingCount,
       });
-      if (upcomingLimit !== null) setUpcomingLimit((previous) => previous === upcomingLimit ? previous : upcomingLimit);
+      if (upcomingLimit !== null)
+        setUpcomingLimit((previous) =>
+          previous === upcomingLimit ? previous : upcomingLimit,
+        );
       const limit = recentResultCapacity(sizes);
-      setRecentLimit((previous) => previous === limit ? previous : limit);
+      setRecentLimit((previous) => (previous === limit ? previous : limit));
     };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(standings);
-    const table = standings.querySelector(".competition-standings")?.firstElementChild;
+    const table = standings.querySelector(
+      ".competition-standings",
+    )?.firstElementChild;
     if (table) observer?.observe(table);
     observer?.observe(nextCard);
     observer?.observe(header);
     window.addEventListener("resize", update);
     update();
-    return () => { observer?.disconnect(); window.removeEventListener("resize", update); };
-  }, [competition.id, season, matches, upcoming.length, upcomingCount, upcomingLimit]);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [
+    competition.id,
+    season,
+    matches,
+    upcoming.length,
+    upcomingCount,
+    upcomingLimit,
+  ]);
   return (
-    <aside ref={highlightsRef} className="competition-highlights" aria-label={td("match.competitionMatchesAria")}>
-      <Card title={t("report.nextMatches")} className="competition-highlights-card competition-highlights-upcoming" action={
-        <button type="button" className="competition-highlights-more" onClick={() => onShowMatches("not_started")}>{td("comp.highlights.seeAll")}</button>
-      }>
-        {upcoming.length ? <>
-          {upcoming.some((match) => highlightKickoff(match) !== null) && <p className="competition-highlights-caption">{td("comp.highlights.parisHours")}</p>}
-          {upcoming.map((match) => <HighlightMatch key={match.id} match={match} competition={competition} season={season} upcoming />)}
-        </> : <p className="competition-highlights-empty">{td("comp.highlights.noUpcoming")}</p>}
+    <aside
+      ref={highlightsRef}
+      className="competition-highlights"
+      aria-label={td("match.competitionMatchesAria")}
+    >
+      <Card
+        title={t("report.nextMatches")}
+        className="competition-highlights-card competition-highlights-upcoming"
+        action={
+          <button
+            type="button"
+            className="competition-highlights-more"
+            onClick={() => onShowMatches("not_started")}
+          >
+            {td("comp.highlights.seeAll")}
+          </button>
+        }
+      >
+        {upcoming.length ? (
+          <>
+            {upcoming.some((match) => highlightKickoff(match) !== null) && (
+              <p className="competition-highlights-caption">
+                {td("comp.highlights.parisHours")}
+              </p>
+            )}
+            {upcoming.map((match) => (
+              <HighlightMatch
+                key={match.id}
+                match={match}
+                competition={competition}
+                season={season}
+                upcoming
+              />
+            ))}
+          </>
+        ) : (
+          <p className="competition-highlights-empty">
+            {td("comp.highlights.noUpcoming")}
+          </p>
+        )}
       </Card>
-      <Card title={td("comp.highlights.recentResults")} className="competition-highlights-card competition-highlights-results" action={
-        <button type="button" className="competition-highlights-more" onClick={() => onShowMatches("finished")}>{td("comp.highlights.seeAll")}</button>
-      }>
-        {recent.length ? recent.map((match) => <HighlightMatch key={match.id} match={match} competition={competition} season={season} />)
-          : <p className="competition-highlights-empty">{td("comp.highlights.noResults")}</p>}
+      <Card
+        title={td("comp.highlights.recentResults")}
+        className="competition-highlights-card competition-highlights-results"
+        action={
+          <button
+            type="button"
+            className="competition-highlights-more"
+            onClick={() => onShowMatches("finished")}
+          >
+            {td("comp.highlights.seeAll")}
+          </button>
+        }
+      >
+        {recent.length ? (
+          recent.map((match) => (
+            <HighlightMatch
+              key={match.id}
+              match={match}
+              competition={competition}
+              season={season}
+            />
+          ))
+        ) : (
+          <p className="competition-highlights-empty">
+            {td("comp.highlights.noResults")}
+          </p>
+        )}
       </Card>
     </aside>
   );

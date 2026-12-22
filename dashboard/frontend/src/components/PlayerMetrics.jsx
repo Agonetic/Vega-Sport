@@ -22,7 +22,9 @@ const PERIOD_SHORT_KEYS = {
 export const periodLabel = (period, t = translateActive) =>
   PERIOD_KEYS[period] ? t(PERIOD_KEYS[period]) : period;
 export const periodShort = (period, t = translateActive) =>
-  PERIOD_SHORT_KEYS[period] ? t(PERIOD_SHORT_KEYS[period]) : periodLabel(period, t);
+  PERIOD_SHORT_KEYS[period]
+    ? t(PERIOD_SHORT_KEYS[period])
+    : periodLabel(period, t);
 
 const GROUP_KEYS = {
   top_stats: "metrics.group.top_stats",
@@ -101,7 +103,8 @@ const decimalsOf = (stat) =>
     ? 2
     : 0;
 function display(stat, showMissing, t) {
-  if (stat?.value == null) return { text: showMissing ? t("metrics.missing") : "—", missing: true };
+  if (stat?.value == null)
+    return { text: showMissing ? t("metrics.missing") : "—", missing: true };
   if (stat.total != null && isNumber(stat.value) && isNumber(stat.total))
     return {
       text: `${number(stat.value, decimalsOf(stat))}/${number(stat.total, decimalsOf({ value: stat.total }))}`,
@@ -125,12 +128,16 @@ const DETAIL_ROWS = [
 function withMissingRows(groups) {
   const stats = groups.flatMap((group) => Object.values(group.stats || {}));
   // The keeper layout has different shot and duel measures.
-  if (stats.some(({ key }) => key === "saves" || key === "goals_conceded")) return groups;
-  const byGroup = new Map(groups.map((group) => [group.key, { ...group, stats: { ...group.stats } }]));
+  if (stats.some(({ key }) => key === "saves" || key === "goals_conceded"))
+    return groups;
+  const byGroup = new Map(
+    groups.map((group) => [group.key, { ...group, stats: { ...group.stats } }]),
+  );
   const keys = new Set(stats.map(({ key }) => key));
   for (const [groupKey, label, key] of DETAIL_ROWS) {
     if (keys.has(key)) continue;
-    if (!byGroup.has(groupKey)) byGroup.set(groupKey, { key: groupKey, stats: {} });
+    if (!byGroup.has(groupKey))
+      byGroup.set(groupKey, { key: groupKey, stats: {} });
     byGroup.get(groupKey).stats[label] = { key, stat: { value: null } };
   }
   return [...byGroup.values()];
@@ -149,18 +156,18 @@ export default function PlayerMetrics({ row, showMissing = false }) {
         if (!entries.length) return null;
         return (
           <section key={`${group.key}:${index}`}>
-            <h3>{GROUP_KEYS[group.key] ? t(GROUP_KEYS[group.key]) : group.title || group.key}</h3>
+            <h3>
+              {GROUP_KEYS[group.key]
+                ? t(GROUP_KEYS[group.key])
+                : group.title || group.key}
+            </h3>
             <dl className="performance-stat-list">
               {entries.map(([label, item]) => {
                 const value = display(item.stat, showMissing, t);
                 return (
                   <div key={label} data-metric-key={item.key || label}>
                     <dt>{LABEL_KEYS[label] ? t(LABEL_KEYS[label]) : label}</dt>
-                    <dd
-                      className={
-                        value.missing ? "missing-value" : undefined
-                      }
-                    >
+                    <dd className={value.missing ? "missing-value" : undefined}>
                       {value.text}
                       {value.detail && <small>{value.detail}</small>}
                     </dd>

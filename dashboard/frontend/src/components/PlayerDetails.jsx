@@ -58,8 +58,14 @@ const PROFILE_LABEL_TO_KEY = Object.fromEntries(
 function localizeProfileMetric(key, fallback, t, td, short = false) {
   if (key === "minutes") return t("report.minutes");
   if (key === "grade") return t("common.matchGrade");
-  if (key === "xg") return short ? td("player.metricShort.xg") : td("player.metricShort.xgFull");
-  if (key === "xa") return short ? td("player.metricShort.xa") : td("player.metricShort.xaFull");
+  if (key === "xg")
+    return short
+      ? td("player.metricShort.xg")
+      : td("player.metricShort.xgFull");
+  if (key === "xa")
+    return short
+      ? td("player.metricShort.xa")
+      : td("player.metricShort.xaFull");
   if (key === "duelRate") return td("player.metricShort.duelRateFull");
   if (key === "touchesBox") return td("player.metricShort.touchesBox");
   return localizeMetricLabel(key, t, fallback);
@@ -140,15 +146,23 @@ export function PlayerDialog() {
     const state = f.deferredPerformance;
     if (state.loading)
       return (
-        <Modal title={td("player.dialog.title")} onClose={() => f.setPlayer(null)}>
+        <Modal
+          title={td("player.dialog.title")}
+          onClose={() => f.setPlayer(null)}
+        >
           <Skeleton label={td("player.dialog.loading")} lines={2} />
         </Modal>
       );
     return (
-      <Modal title={td("player.dialog.title")} onClose={() => f.setPlayer(null)}>
+      <Modal
+        title={td("player.dialog.title")}
+        onClose={() => f.setPlayer(null)}
+      >
         <div role="alert">
           {state.error || td("player.dialog.unavailable")}
-          {state.error && <button onClick={state.retry}>{t("errors.retry")}</button>}
+          {state.error && (
+            <button onClick={state.retry}>{t("errors.retry")}</button>
+          )}
         </div>
       </Modal>
     );
@@ -200,7 +214,9 @@ export function PlayerDialog() {
                 </span>
                 {line && <span>{localizePositionBucket(line.label, t)}</span>}
                 {row.shirtNumber && (
-                  <span>{td("player.dialog.shirtNo", { num: row.shirtNumber })}</span>
+                  <span>
+                    {td("player.dialog.shirtNo", { num: row.shirtNumber })}
+                  </span>
                 )}
               </p>
             </div>
@@ -209,7 +225,9 @@ export function PlayerDialog() {
                 className={`pc-rating${row.grade >= GRADE_HIGH ? " is-high" : row.grade < GRADE_LOW ? " is-low" : ""}`}
                 title={td("player.dialog.gradeTitle")}
               >
-                <strong>{formatLocalizedNumber(matchGrade10(row.grade), 1, locale)}</strong>
+                <strong>
+                  {formatLocalizedNumber(matchGrade10(row.grade), 1, locale)}
+                </strong>
                 <span>{t("common.matchGrade")}</span>
                 {rank && rank.total > 1 && (
                   <small>
@@ -255,7 +273,10 @@ export function PlayerDialog() {
               <span className="pc-fixture-role">
                 {role}
                 {isNumber(row.minutes) && (
-                  <b>{formatLocalizedNumber(row.minutes, 0, locale)} {lang === "ru" ? "мин" : "min"}</b>
+                  <b>
+                    {formatLocalizedNumber(row.minutes, 0, locale)}{" "}
+                    {lang === "ru" ? "мин" : "min"}
+                  </b>
                 )}
               </span>
             </div>
@@ -274,7 +295,8 @@ export function PlayerDialog() {
               : td("player.dialog.comparePlayer")}
           </button>
           <div className="performance-links">
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               className={`button ${onMatchPage(row.matchId) ? "button-primary" : "button-ghost"}`}
               href={f.href("/joueurs/", { id: row.playerId, q: "" })}
               onClick={close}
@@ -282,7 +304,8 @@ export function PlayerDialog() {
               {td("player.dialog.playerProfile")}
             </Link>
             {!onMatchPage(row.matchId) && (
-              <Link prefetch={false}
+              <Link
+                prefetch={false}
                 className="button button-primary"
                 href={f.href("/matchs/", { id: row.matchId })}
                 onClick={close}
@@ -369,7 +392,9 @@ export function PlayerDialog() {
                     list: profile.missing
                       .map((label) => {
                         const k = PROFILE_LABEL_TO_KEY[label];
-                        return k ? localizeProfileMetric(k, label, t, td) : label;
+                        return k
+                          ? localizeProfileMetric(k, label, t, td)
+                          : label;
                       })
                       .join(", "),
                   })}
@@ -432,7 +457,11 @@ export function Comparison() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th><Term label="Indicateur">{td("player.stats.colIndicator")}</Term></th>
+                  <th>
+                    <Term label="Indicateur">
+                      {td("player.stats.colIndicator")}
+                    </Term>
+                  </th>
                   {rows.map((r) => (
                     <th key={r.id}>
                       {r.name}

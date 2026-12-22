@@ -55,7 +55,10 @@ export default function PlayerPositionPitch({ positions = [] }) {
                   style={{ left: `${position.x}%`, top: `${position.y}%` }}
                 >
                   <span className={styles.markerLabel}>
-                    {localizePositionCode(position.shortLabel || position.key, td)}
+                    {localizePositionCode(
+                      position.shortLabel || position.key,
+                      td,
+                    )}
                   </span>
                   <strong>
                     <ObservedValue
@@ -77,10 +80,20 @@ export default function PlayerPositionPitch({ positions = [] }) {
               <table aria-label={td("player.posPitch.tableAria")}>
                 <thead>
                   <tr>
-                    <th scope="col"><Term label="Poste">{td("player.bio.position")}</Term></th>
-                    <th scope="col"><Term label="Matchs">{td("player.tab.games")}</Term></th>
-                    <th scope="col"><Term label="Buts">{t("metrics.goals")}</Term></th>
-                    <th scope="col"><Term label="Passes déc.">{td("player.recent.tile.assistsShort")}</Term></th>
+                    <th scope="col">
+                      <Term label="Poste">{td("player.bio.position")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Matchs">{td("player.tab.games")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Buts">{t("metrics.goals")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Passes déc.">
+                        {td("player.recent.tile.assistsShort")}
+                      </Term>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -93,7 +106,9 @@ export default function PlayerPositionPitch({ positions = [] }) {
                             : localizePositionBucket(position.label, t)}
                         </span>
                       </th>
-                      <td>{formatLocalizedNumber(position.matches, 0, locale)}</td>
+                      <td>
+                        {formatLocalizedNumber(position.matches, 0, locale)}
+                      </td>
                       <td>
                         <ObservedValue
                           {...position.goals}
@@ -114,9 +129,7 @@ export default function PlayerPositionPitch({ positions = [] }) {
           </div>
         </div>
       ) : (
-        <p className={styles.empty}>
-          {td("player.posPitch.empty")}
-        </p>
+        <p className={styles.empty}>{td("player.posPitch.empty")}</p>
       )}
     </section>
   );

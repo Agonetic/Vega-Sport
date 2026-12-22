@@ -21,20 +21,43 @@ export default function PlayerPassPartners({ id }) {
       <div className={s.cardHead}>
         <div>
           <h3 id={heading}>{td("player.partners.title")}</h3>
-          <p>{lang==="fr"?"Saison complète · ":lang==="en"?"Full season · ":""}{td("player.partners.sub")}</p>
+          <p>
+            {lang === "fr"
+              ? "Saison complète · "
+              : lang === "en"
+                ? "Full season · "
+                : ""}
+            {td("player.partners.sub")}
+          </p>
         </div>
       </div>
       <ol className={s.partners}>
         {rows.map((partner) => (
           <li key={partner.id}>
-            <Link prefetch={false} href={f.href("/joueurs/", { id: partner.id, season: f.season, league: "", q: "" })}>
-              <Media name={partner.name} url={partner.image_url} className="player-avatar" />
+            <Link
+              prefetch={false}
+              href={f.href("/joueurs/", {
+                id: partner.id,
+                season: f.season,
+                league: "",
+                q: "",
+              })}
+            >
+              <Media
+                name={partner.name}
+                url={partner.image_url}
+                className="player-avatar"
+              />
               <span className={s.partnerText}>
                 <strong>{partner.name}</strong>
                 <small>
                   {td(pluralKey("player.partners.detail", partner.matches), {
                     given: formatLocalizedNumber(partner.given, 0, locale),
-                    received: formatLocalizedNumber(partner.received, 0, locale),
+                    received: formatLocalizedNumber(
+                      partner.received,
+                      0,
+                      locale,
+                    ),
                     matches: formatLocalizedNumber(partner.matches, 0, locale),
                   })}
                 </small>

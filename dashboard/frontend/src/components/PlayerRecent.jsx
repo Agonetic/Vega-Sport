@@ -6,7 +6,13 @@ import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useResource } from "../services/resources.js";
 import { readCompact } from "../services/compact-reads.js";
-import { LINE_LABEL, readRecent, recentForm, recentKey, recentParams } from "../services/player-recent.js";
+import {
+  LINE_LABEL,
+  readRecent,
+  recentForm,
+  recentKey,
+  recentParams,
+} from "../services/player-recent.js";
 import { GRADE_HIGH } from "../services/grades.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
@@ -18,20 +24,41 @@ import {
 } from "../i18n/details-client.js";
 import s from "./MatchTabs.module.css";
 
-const tone = (grade) => (grade == null ? "" : grade >= GRADE_HIGH ? s.gradeHigh : grade < 45 ? s.gradeLow : "");
+const tone = (grade) =>
+  grade == null
+    ? ""
+    : grade >= GRADE_HIGH
+      ? s.gradeHigh
+      : grade < 45
+        ? s.gradeLow
+        : "";
 
-export default function PlayerRecent({ playerId, name, matchId, positionId, season, replaces = null }) {
+export default function PlayerRecent({
+  playerId,
+  name,
+  matchId,
+  positionId,
+  season,
+  replaces = null,
+}) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
   const whole = (value) => formatLocalizedNumber(Math.round(value), 0, locale);
   const params = recentParams(f.manifest, playerId, season);
   const read = useResource(
     recentKey(params, matchId),
-    ({ signal } = {}) => readRecent((page, options) => readCompact("player", page, options), params, { matchId, signal }),
+    ({ signal } = {}) =>
+      readRecent(
+        (page, options) => readCompact("player", page, options),
+        params,
+        { matchId, signal },
+      ),
     Boolean(playerId && season),
   );
   const value = read.value;
-  const form = value ? recentForm(value.data || value, { playerId, matchId, positionId }) : null;
+  const form = value
+    ? recentForm(value.data || value, { playerId, matchId, positionId })
+    : null;
   const label = LINE_LABEL[form?.line]
     ? localizePositionBucket(LINE_LABEL[form.line], t)
     : td("player.chart.player");
@@ -41,7 +68,10 @@ export default function PlayerRecent({ playerId, name, matchId, positionId, seas
       <p className={s.bubbleHead}>
         <span>{name}</span>
         {form?.grade != null && (
-          <span className={`${s.grade} ${tone(form.grade)}`} title={td("player.recent.avgTitle")}>
+          <span
+            className={`${s.grade} ${tone(form.grade)}`}
+            title={td("player.recent.avgTitle")}
+          >
             {whole(form.grade)}
           </span>
         )}
@@ -58,7 +88,9 @@ export default function PlayerRecent({ playerId, name, matchId, positionId, seas
         </p>
       ) : (
         <p className={s.bubbleNote}>
-          {read.error ? td("player.recent.unavailable") : td("player.recent.loading")}
+          {read.error
+            ? td("player.recent.unavailable")
+            : td("player.recent.loading")}
         </p>
       )}
       {replaces}
@@ -69,7 +101,9 @@ export default function PlayerRecent({ playerId, name, matchId, positionId, seas
               <small>{formatDayMonthIso(m.date, locale)}</small>
               <span className={s.recentComp}>{m.competition}</span>
               <span className={s.recentMinutes}>{m.minutes}′</span>
-              <b className={`${s.recentGrade} ${tone(m.grade)}`}>{m.grade == null ? "–" : whole(m.grade)}</b>
+              <b className={`${s.recentGrade} ${tone(m.grade)}`}>
+                {m.grade == null ? "–" : whole(m.grade)}
+              </b>
             </li>
           ))}
         </ul>
@@ -84,7 +118,11 @@ export default function PlayerRecent({ playerId, name, matchId, positionId, seas
           ))}
         </dl>
       )}
-      <Link className={s.recentLink} href={f.href("/joueurs/", { id: playerId, season, league: "", q: "" })} prefetch={false}>
+      <Link
+        className={s.recentLink}
+        href={f.href("/joueurs/", { id: playerId, season, league: "", q: "" })}
+        prefetch={false}
+      >
         {td("player.recent.seeProfile")}
       </Link>
     </div>

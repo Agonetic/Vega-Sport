@@ -8,7 +8,12 @@ export const dynamic = "force-static";
 export const revalidate = 300;
 
 export async function generateMetadata({ params }) {
-  return localizedPageMetadata("nav.nations", "/nations", "Nations", (await params)?.lang);
+  return localizedPageMetadata(
+    "nav.nations",
+    "/nations",
+    "Nations",
+    (await params)?.lang,
+  );
 }
 
 export default function NationsRoute() {

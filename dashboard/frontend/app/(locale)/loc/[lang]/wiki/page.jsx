@@ -1,5 +1,8 @@
 import WikiPage, { wikiMetadata } from "../../../../../src/views/WikiPage.jsx";
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "../../../../../src/i18n/config.js";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+} from "../../../../../src/i18n/config.js";
 
 export const revalidate = 3600;
 

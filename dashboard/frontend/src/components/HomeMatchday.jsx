@@ -822,11 +822,7 @@ function ShotMap({ points, active, onActive, onPin, hover }) {
             stroke={`var(--${shown.side})`}
             strokeWidth={shown.goal ? 0.8 : 0.6}
             strokeDasharray={
-              shown.isDeflected
-                ? "0.9 0.9"
-                : shown.goal
-                  ? undefined
-                  : "1.4 1"
+              shown.isDeflected ? "0.9 0.9" : shown.goal ? undefined : "1.4 1"
             }
             strokeLinecap="round"
             opacity={shown.measured ? 1 : 0.45}

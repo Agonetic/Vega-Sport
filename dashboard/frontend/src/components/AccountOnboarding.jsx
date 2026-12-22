@@ -9,7 +9,9 @@ import { accountSyncOn } from "../services/account-switch.js";
 import { shouldShowOnboarding } from "../services/account-onboarding.js";
 import { publicPathname } from "../services/route-data.js";
 
-const AccountOnboardingDialog = lazy(() => import("./AccountOnboardingDialog.jsx"));
+const AccountOnboardingDialog = lazy(
+  () => import("./AccountOnboardingDialog.jsx"),
+);
 
 export default function AccountOnboarding() {
   const account = useAccount();

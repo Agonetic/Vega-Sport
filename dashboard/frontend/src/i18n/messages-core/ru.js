@@ -1,7 +1,8 @@
 // Core UI messages (ru) — loaded on global shell & public pages (OPT-5B).
 export default {
   "meta.title": "Vega Sport — Футбольная аналитика",
-  "meta.description": "Vega Sport: футбольная статистика, анализ матчей, игроков и турниров.",
+  "meta.description":
+    "Vega Sport: футбольная статистика, анализ матчей, игроков и турниров.",
   "nav.home": "Обзор",
   "nav.homeShort": "Главная",
   "nav.competitions": "Турниры",
@@ -42,7 +43,8 @@ export default {
   "footer.cookies": "Настройки cookie",
   "footer.language": "Язык",
   "consent.title": "Аналитика посещаемости",
-  "consent.body": "Vega Sport измеряет посещаемость и скорость страниц с помощью Vercel.",
+  "consent.body":
+    "Vega Sport измеряет посещаемость и скорость страниц с помощью Vercel.",
   "consent.privacy": "Конфиденциальность",
   "consent.accept": "Принять",
   "consent.refuse": "Отклонить",
@@ -102,7 +104,8 @@ export default {
   "home.latestWeek": "Последняя игровая неделя",
   "home.currentWeek": "Текущая неделя",
   "home.emptyArchived": "Нет завершённых матчей для этой выборки.",
-  "home.emptyCurrent": "На этой неделе нет завершённых матчей для этой выборки.",
+  "home.emptyCurrent":
+    "На этой неделе нет завершённых матчей для этой выборки.",
   "home.viewCurrentSeason": "Перейти к текущему сезону",
   "home.noMatchesWeek": "На этой неделе пока нет завершённых матчей.",
   "home.noEligibleGrade": "За этот период нет оценок (минимум 60 мин).",
@@ -120,8 +123,10 @@ export default {
   "home.tickerResultsAndUpcoming": "Результаты и ближайшие матчи {range}",
   "home.tickerResults": "Результаты {range}",
   "home.viewMatchAria": "Открыть {home} – {away}",
-  "home.preMatchForecastAria": "Прогноз до матча: {home} {homePct}%, ничья {drawPct}%, {away} {awayPct}%",
-  "home.liveForecastAria": "Вероятности в прямом эфире: {home} {homePct}%, ничья {drawPct}%, {away} {awayPct}%",
+  "home.preMatchForecastAria":
+    "Прогноз до матча: {home} {homePct}%, ничья {drawPct}%, {away} {awayPct}%",
+  "home.liveForecastAria":
+    "Вероятности в прямом эфире: {home} {homePct}%, ничья {drawPct}%, {away} {awayPct}%",
   "home.motwKicker": "Матч недели",
   "home.scoreAria": "Счёт {home}:{away}, открыть матч",
   "home.matchDetailToggle": "Подробности матча",
@@ -171,10 +176,14 @@ export default {
   "home.statSaves": "Сейвы",
   "home.bestMatchGrade": "Лучшая оценка матча",
   "home.fullMatchAnalysis": "Полный разбор матча",
-  "home.verdictUpsetDraw": "{leader} создал {leaderXg} xG против {otherXg}, но довольствовался ничьей.",
-  "home.verdictUpsetLoss": "{leader} создал {leaderXg} xG против {otherXg}, но уступил.",
-  "home.verdictDominated": "{leader} доминировал по моментам: {leaderXg} xG против {otherXg}.",
-  "home.verdictBalanced": "Равный матч по моментам: {homeXg} xG против {awayXg}.",
+  "home.verdictUpsetDraw":
+    "{leader} создал {leaderXg} xG против {otherXg}, но довольствовался ничьей.",
+  "home.verdictUpsetLoss":
+    "{leader} создал {leaderXg} xG против {otherXg}, но уступил.",
+  "home.verdictDominated":
+    "{leader} доминировал по моментам: {leaderXg} xG против {otherXg}.",
+  "home.verdictBalanced":
+    "Равный матч по моментам: {homeXg} xG против {awayXg}.",
   "home.numberKicker": "Цифра недели",
   "home.numberGoalMargin": "разница мячей:",
   "home.numberInCompetition": "в {competition}",
@@ -209,7 +218,8 @@ export default {
   "home.finishingWasteful": "Расточительные",
   "home.finishingClinicalTitle": "Забивают больше ожидаемого",
   "home.finishingWastefulTitle": "Должны забивать больше",
-  "home.finishingLead": "Забитые голы (●) в сравнении с ожидаемыми (○ xG) в сезоне.",
+  "home.finishingLead":
+    "Забитые голы (●) в сравнении с ожидаемыми (○ xG) в сезоне.",
   "home.seasonScorersTitle": "Бомбардиры сезона",
   "home.seasonAssistersTitle": "Ассистенты сезона",
   "home.rankingLabel": "Рейтинг",
@@ -252,14 +262,18 @@ export default {
   "home.bdoChipClosed": "Золотой мяч Vega · после четвертьфиналов",
   "home.bdoTitleOpen": "Сезонный рейтинг Vega",
   "home.bdoTitleClosed": "Рейтинг ещё не опубликован",
-  "home.bdoDescBase": "Каждый игрок оценивается относительно ожиданий на своей позиции, матч за матчем.",
-  "home.bdoDescOpen": "Четвертьфиналы Лиги чемпионов завершены: гонка появится здесь, как только рейтинг будет рассчитан.",
-  "home.bdoDescClosed": "Гонка откроется сразу после ответных матчей четвертьфинала Лиги чемпионов.",
+  "home.bdoDescBase":
+    "Каждый игрок оценивается относительно ожиданий на своей позиции, матч за матчем.",
+  "home.bdoDescOpen":
+    "Четвертьфиналы Лиги чемпионов завершены: гонка появится здесь, как только рейтинг будет рассчитан.",
+  "home.bdoDescClosed":
+    "Гонка откроется сразу после ответных матчей четвертьфинала Лиги чемпионов.",
   "home.bdoLeading": "Лидеры гонки:",
   "home.bdoPodiumPending": "Подиум скоро откроется",
   "home.bdoRaceChip": "Гонка открыта",
   "home.bdoRaceTitle": "Гонка за Золотой мяч",
-  "home.bdoRaceDesc": "Четвертьфиналы Лиги чемпионов позади: впереди финишная прямая. Сезонный рейтинг Vega.",
+  "home.bdoRaceDesc":
+    "Четвертьфиналы Лиги чемпионов позади: впереди финишная прямая. Сезонный рейтинг Vega.",
   "home.colPlayer": "Игрок",
   "home.colPosition": "Позиция",
   "home.colScore": "Баллы",
@@ -306,15 +320,21 @@ export default {
   "ranking.clubsCount": "{count} клубов",
   "ranking.playersCount": "{count} игроков{roleSuffix}",
   "ranking.nationsCount": "{count} сборных",
-  "ranking.playersRankedCount": "{count} игроков в рейтинге{roleSuffix} · предварительные места помечены с причиной",
+  "ranking.playersRankedCount":
+    "{count} игроков в рейтинге{roleSuffix} · предварительные места помечены с причиной",
   "ranking.atThisPosition": " на этой позиции",
-  "ranking.playersFallbackNote": "Все игроки, выходившие на поле в этом сезоне, по рейтингу Vega",
-  "ranking.clubsNote": "Сила каждого клуба по рейтингу Elo за все матчи; изменение указано за сезон. Балл из 100 показывает шанс обыграть средний клуб высших лиг на нейтральном поле (ничья считается за половину).",
-  "ranking.playerScoreHint": "Рейтинг Vega из 100: вклад игрока с поправкой на уровень лиги. В начале сезона прошлый сезон ещё немного учитывается.",
+  "ranking.playersFallbackNote":
+    "Все игроки, выходившие на поле в этом сезоне, по рейтингу Vega",
+  "ranking.clubsNote":
+    "Сила каждого клуба по рейтингу Elo за все матчи; изменение указано за сезон. Балл из 100 показывает шанс обыграть средний клуб высших лиг на нейтральном поле (ничья считается за половину).",
+  "ranking.playerScoreHint":
+    "Рейтинг Vega из 100: вклад игрока с поправкой на уровень лиги. В начале сезона прошлый сезон ещё немного учитывается.",
   "ranking.context": "Контекст",
-  "ranking.partsHint": "Личный вклад и контекст клуба в баллах Эло. Сумма переводится в Score Vega по шкале от 0 до 100.",
+  "ranking.partsHint":
+    "Личный вклад и контекст клуба в баллах Эло. Сумма переводится в Score Vega по шкале от 0 до 100.",
   "ranking.roleGap": "Отклонение от среднего по позиции",
-  "ranking.roleHint": "В стандартных отклонениях (σ) от ориентира по позиции. Минуты на этой позиции за выбранный сезон.",
+  "ranking.roleHint":
+    "В стандартных отклонениях (σ) от ориентира по позиции. Минуты на этой позиции за выбранный сезон.",
   "ranking.clubScoreHint": "Сила клуба (Elo), приведённая к шкале 100.",
   "ranking.clubScoreTitle": "Рейтинг клуба из 100",
   "ranking.provisionalRank": "Предварительное место",
@@ -357,7 +377,8 @@ export default {
   "ballonDor.toBeRevealed": "Скоро откроется",
   "ballonDor.clubPositionPlaceholder": "Клуб · позиция",
   "ballonDor.seasonScore": "Баллы за сезон",
-  "ballonDor.seasonScoreHint": "Только этот сезон: индивидуальная игра, командные успехи и топ-матчи.",
+  "ballonDor.seasonScoreHint":
+    "Только этот сезон: индивидуальная игра, командные успехи и топ-матчи.",
   "ballonDor.leadOver": "впереди {name}",
   "ballonDor.rankEntryAria": "Место {rank}: {name}, {team}",
   "ballonDor.rankRevealAria": "Место {rank}, скоро откроется",
@@ -366,17 +387,23 @@ export default {
   "ballonDor.gapToFirst": "Отставание от 1-го",
   "ballonDor.breakoutsTitle": "Открытия сезона",
   "ballonDor.breakoutsCol": "Выше",
-  "ballonDor.breakoutsColTitle": "Доля основных игроков на позиции, которых он опережает в пересчёте на 90 минут",
-  "ballonDor.breakoutsNote": "Игроки младше 23 лет, пока не набравшие минут для основного рейтинга и ранее не проводившие полный сезон в основе, но уже опережающие большинство игроков основы на своей позиции за 90 минут. «Выше»: доля этих игроков (в %). Учитываются только игроки с известной датой рождения.",
+  "ballonDor.breakoutsColTitle":
+    "Доля основных игроков на позиции, которых он опережает в пересчёте на 90 минут",
+  "ballonDor.breakoutsNote":
+    "Игроки младше 23 лет, пока не набравшие минут для основного рейтинга и ранее не проводившие полный сезон в основе, но уже опережающие большинство игроков основы на своей позиции за 90 минут. «Выше»: доля этих игроков (в %). Учитываются только игроки с известной датой рождения.",
   "ballonDor.methodTitle": "Как строится рейтинг",
   "ballonDor.step1Title": "Каждый матч",
-  "ballonDor.step1Text": "Игра футболиста сравнивается с ожиданиями для его позиции в конкретном матче. Статусные встречи весят больше: Лига чемпионов, плей-офф, чемпионат мира.",
+  "ballonDor.step1Text":
+    "Игра футболиста сравнивается с ожиданиями для его позиции в конкретном матче. Статусные встречи весят больше: Лига чемпионов, плей-офф, чемпионат мира.",
   "ballonDor.step2Title": "По компонентам",
-  "ballonDor.step2Text": "Завершение, созидание, продвижение, оборона и сохранение мяча с весами под позицию.",
+  "ballonDor.step2Text":
+    "Завершение, созидание, продвижение, оборона и сохранение мяча с весами под позицию.",
   "ballonDor.step3Title": "За сезон",
-  "ballonDor.step3Text": "С 1 августа по 31 июля: суммарный вклад и уровень за 90 минут, плюс сила клуба на единой шкале чемпионатов.",
+  "ballonDor.step3Text":
+    "С 1 августа по 31 июля: суммарный вклад и уровень за 90 минут, плюс сила клуба на единой шкале чемпионатов.",
   "ballonDor.step4Title": "Между позициями",
-  "ballonDor.step4Text": "Каждый игрок оценивается относительно среднего уровня своей позиции; в итог попадают 30 лучших из клубов высших дивизионов.",
+  "ballonDor.step4Text":
+    "Каждый игрок оценивается относительно среднего уровня своей позиции; в итог попадают 30 лучших из клубов высших дивизионов.",
   "calendar.fixtures": "Матчи",
   "calendar.matchCentre": "Матч-центр",
   "calendar.leagueForm": "Форма в лиге",
@@ -430,15 +457,19 @@ export default {
   "calendar.finishedCount_other": "{count} завершено",
   "calendar.parisTime": "время Парижа",
   "calendar.parisTimeCap": "Время Парижа",
-  "calendar.tooManyMatches": "В этот день слишком много матчей для полного списка: выберите турнир или найдите клуб.",
+  "calendar.tooManyMatches":
+    "В этот день слишком много матчей для полного списка: выберите турнир или найдите клуб.",
   "calendar.upcomingThisWeek": "Ближайшие на этой неделе",
   "calendar.upcomingMatches": "Предстоящие матчи",
   "calendar.onThisPage": " на этой странице",
   "calendar.allUpcoming": "Все предстоящие матчи",
   "calendar.emptyPage": "На этой странице нет предстоящих матчей.",
-  "calendar.emptySeasonWeek": "В этом сезоне на выбранной неделе нет предстоящих матчей.",
-  "calendar.emptyScopedWeek": "На этой неделе нет предстоящих матчей для ваших турниров и фильтров.",
-  "calendar.emptyFilteredWeek": "На этой неделе нет предстоящих матчей по этим фильтрам.",
+  "calendar.emptySeasonWeek":
+    "В этом сезоне на выбранной неделе нет предстоящих матчей.",
+  "calendar.emptyScopedWeek":
+    "На этой неделе нет предстоящих матчей для ваших турниров и фильтров.",
+  "calendar.emptyFilteredWeek":
+    "На этой неделе нет предстоящих матчей по этим фильтрам.",
   "calendar.moreOnNextPage": "Другие матчи могут быть на следующей странице.",
   "calendar.currentSeason": "Текущий сезон",
   "competitions.myCompetitions": "Мои турниры",
@@ -465,8 +496,10 @@ export default {
   "competitions.noFinishedSeason": "В этом сезоне нет завершённых матчей.",
   "competitions.noMatchesCollected": "Матчи не собраны.",
   "competitions.legendToggle": "Легенда таблицы",
-  "competitions.legendObserved": "Цвета: турнир, в котором клуб выступал в следующем сезоне.",
-  "competitions.legendUefa": "Еврокубковые места по таблице коэффициентов УЕФА ({rank}{perf}{prov}), без учёта победителей кубков.",
+  "competitions.legendObserved":
+    "Цвета: турнир, в котором клуб выступал в следующем сезоне.",
+  "competitions.legendUefa":
+    "Еврокубковые места по таблице коэффициентов УЕФА ({rank}{perf}{prov}), без учёта победителей кубков.",
   "competitions.legendPerfSpot": ", дополнительное место УЕФА",
   "competitions.legendProvisional": ", предварительно",
   "competitions.zone.cl": "Лига чемпионов",
@@ -480,13 +513,16 @@ export default {
   "competitions.zone.relegation": "Вылет",
   "competitions.zone.ko": "Прямой выход в 1/8",
   "competitions.zone.ko-po": "Стыковые матчи",
-  "competitions.complexFormat": "Формат этого турнира не позволяет рассчитать таблицу только по счёту.",
-  "competitions.noResultsForStandings": "Нет завершённых результатов для расчёта таблицы.",
+  "competitions.complexFormat":
+    "Формат этого турнира не позволяет рассчитать таблицу только по счёту.",
+  "competitions.noResultsForStandings":
+    "Нет завершённых результатов для расчёта таблицы.",
   "competitions.matchesCounted": "Учтено матчей: {count}",
   "competitions.lastMatchOn": " · последний матч {date}",
   "competitions.standingsRegionAria": "Таблица турнира",
   "competitions.standingsNamedAria": "Таблица: {name}",
-  "competitions.standingsDerivedCaption": "Таблица рассчитана по доступным результатам",
+  "competitions.standingsDerivedCaption":
+    "Таблица рассчитана по доступным результатам",
   "competitions.standingsNamedCaption": "Таблица: {name}",
   "competitions.tableIndex": "Таблица {index}",
   "competitions.colPts": "О",
@@ -497,8 +533,10 @@ export default {
   "competitions.colGF": "ЗМ",
   "competitions.colGA": "ПМ",
   "competitions.colGD": "РМ",
-  "competitions.derivedDisclaimer": "Таблица рассчитана по доступным результатам. Снятие очков и часть дополнительных показателей не учитываются.",
-  "competitions.excludedMatches": " Исключено завершённых матчей без корректного счёта: {count}.",
+  "competitions.derivedDisclaimer":
+    "Таблица рассчитана по доступным результатам. Снятие очков и часть дополнительных показателей не учитываются.",
+  "competitions.excludedMatches":
+    " Исключено завершённых матчей без корректного счёта: {count}.",
   "competitions.loadingStandings": "Загрузка таблицы…",
   "competitions.unnamedPhases": "Названия некоторых стадий не указаны.",
   "competitions.phaseAria": "Этап таблицы",
@@ -515,7 +553,8 @@ export default {
   "competitions.splitGroup.group": "Группа {name}",
   "competitions.standingsTempUnavailable": "Таблица временно недоступна.",
   "competitions.noSeasonStandings": "Для этого сезона таблица недоступна.",
-  "competitions.standingsUnavailableNow": "Таблица этого турнира сейчас недоступна.",
+  "competitions.standingsUnavailableNow":
+    "Таблица этого турнира сейчас недоступна.",
   "clubs.explore": "Обзор",
   "clubs.myClubs": "Избранное",
   "clubs.viewAria": "Раздел клубов",
@@ -598,7 +637,8 @@ export default {
   "players.compareAndSave": "Сравнить и сохранить",
   "players.compareAria": "Сравнить {name}",
   "players.matchesRecorded": "Учтено матчей: {observed} / {total}",
-  "players.scoreTitle": "Сезонный балл Vega из 100: весь сезон, объём, качество матчей и уровень клуба",
+  "players.scoreTitle":
+    "Сезонный балл Vega из 100: весь сезон, объём, качество матчей и уровень клуба",
   "players.gradeTitle": "Средняя оценка за матч из 10",
   "players.emptyFiltered": "Нет игроков по этим фильтрам.",
   "players.paginationAria": "Страницы игроков",
@@ -622,12 +662,14 @@ export default {
   "nations.worldRankingTitle": "Мировой рейтинг",
   "nations.recordShort": "Баланс",
   "nations.resultsMinusExpectedShort": "Итог − ожид.",
-  "nations.colResultsMinusExpectedHint": "Набранные очки (1 за победу, ½ за ничью) минус ожидания модели Elo до каждого матча.",
+  "nations.colResultsMinusExpectedHint":
+    "Набранные очки (1 за победу, ½ за ничью) минус ожидания модели Elo до каждого матча.",
   "nations.colLastMatch": "Последний матч",
   "nations.emptySaved": "Нет сохранённых сборных.",
   "nations.emptyFiltered": "Ни одна сборная не найдена.",
   "archives.coverageLimits": "Ограничения покрытия",
-  "archives.coverageText": "Покрытие зависит от турнира и может быть неполным; в архивах нет xG. Голы сопоставляются с результатами по именам, датам и счёту, поэтому возможны неточности. Тип гола (автогол или пенальти) не гарантируется.",
+  "archives.coverageText":
+    "Покрытие зависит от турнира и может быть неполным; в архивах нет xG. Голы сопоставляются с результатами по именам, датам и счёту, поэтому возможны неточности. Тип гола (автогол или пенальти) не гарантируется.",
   "archives.emptySelection": "Нет матчей для этой выборки.",
   "archives.unverifiedDate": "Дата не подтверждена",
   "archives.goalsAria": "Голы матча {home} – {away}",
@@ -753,7 +795,8 @@ export default {
   "filters.removeMinutesAria": "Убрать фильтр игрового времени",
   "filters.removeFilterAria": "Убрать фильтр {label}",
   "filters.removeMatchFilter": "Убрать фильтр матча",
-  "filters.partialLoading": "Показаны Топ-7 + УЕФА, остальные турниры загружаются…",
+  "filters.partialLoading":
+    "Показаны Топ-7 + УЕФА, остальные турниры загружаются…",
   "filters.advanced": "Расширенные фильтры",
   "filters.position": "Позиция",
   "filters.status": "Статус",
@@ -804,12 +847,15 @@ export default {
   "research.definitionAria": "Описание: {label}",
   "research.calculation": "Расчёт",
   "research.calcRatio": "Отношение наблюдаемых сумм",
-  "research.calcAggregate": "Сумма, среднее или значение за 90 наблюдаемых минут",
+  "research.calcAggregate":
+    "Сумма, среднее или значение за 90 наблюдаемых минут",
   "research.coverage": "Охват",
   "research.coverageMatches": "{observed} / {total} матчей",
   "research.percentiles": "Перцентили",
-  "research.percentilesRankable": "Та же позиция, минимум минут и наличие статистики во всех сыгранных матчах. При равенстве используется медианный ранг.",
-  "research.percentilesUnrankable": "Не рассчитаны: пропуски данных не позволяют построить надёжное распределение.",
+  "research.percentilesRankable":
+    "Та же позиция, минимум минут и наличие статистики во всех сыгранных матчах. При равенстве используется медианный ранг.",
+  "research.percentilesUnrankable":
+    "Не рассчитаны: пропуски данных не позволяют построить надёжное распределение.",
   "research.indicators": "Показатели",
   "research.avgMinutes": "Средние минуты",
   "research.removeFavoriteAria": "Убрать {name} из избранного",
@@ -844,7 +890,8 @@ export default {
   "report.titleNamed": "Отчёт · {title}",
   "report.notFound": "Такого отчёта не существует.",
   "report.tempUnavailable": "Отчёт временно недоступен.",
-  "report.openFromProfile": "Откройте отчёт со страницы игрока, клуба или матча.",
+  "report.openFromProfile":
+    "Откройте отчёт со страницы игрока, клуба или матча.",
   "report.loading": "Загрузка отчёта…",
   "report.unavailable": "Отчёт недоступен.",
   "report.backToProfile": "Назад к профилю",
@@ -852,14 +899,16 @@ export default {
   "report.threadTab": "Для X · 6 карточек",
   "report.technicalTab": "Техническая версия",
   "report.threadCard": "Тред",
-  "report.threadNote": "Шесть изображений 1080 × 1350 в порядке треда. Сопроводительный текст приведён ниже.",
+  "report.threadNote":
+    "Шесть изображений 1080 × 1350 в порядке треда. Сопроводительный текст приведён ниже.",
   "report.copied": "Текст скопирован",
   "report.copyText": "Копировать текст",
   "report.downloadAll": "Скачать всё",
   "report.imageAlt": "{title}, изображение {index} из 6",
   "report.download": "Скачать",
   "report.printPdf": "Печать или сохранить в PDF",
-  "report.generatedFooter": "Отчёт сформирован {date}. Оценки и баллы: методика описана в разделе «Данные и методика».",
+  "report.generatedFooter":
+    "Отчёт сформирован {date}. Оценки и баллы: методика описана в разделе «Данные и методика».",
   "report.foot.right": "правая",
   "report.foot.left": "левая",
   "report.foot.both": "обе",
@@ -870,7 +919,8 @@ export default {
   "report.strongFoot": "Рабочая нога",
   "report.contract": "Контракт",
   "report.vegaScore": "Score Vega",
-  "report.vegaScoreLine": "{score} / 100 · {rank} · {roleRank} на позиции из {roleCount}{provisional}",
+  "report.vegaScoreLine":
+    "{score} / 100 · {rank} · {roleRank} на позиции из {roleCount}{provisional}",
   "report.provisionalSuffix": " (предварительно)",
   "report.seasonGrade": "Оценка / матч",
   "report.seasonGradeLine": "{grade} / 10 по {graded} оценённым матчам",
@@ -901,10 +951,12 @@ export default {
   "report.valueCol": "Сумма",
   "report.theClub": "Клуб",
   "report.leagueCol": "Лига",
-  "report.clubPowerLine": "{score} / 100 · {rank} из {of} · Elo {elo} ({change})",
+  "report.clubPowerLine":
+    "{score} / 100 · {rank} из {of} · Elo {elo} ({change})",
   "report.outsideTop200": "Вне топ-200",
   "report.recordCol": "Баланс",
-  "report.clubRecordLine": "{matches} матчей · {wins} В, {draws} Н, {losses} П · {points} очк.",
+  "report.clubRecordLine":
+    "{matches} матчей · {wins} В, {draws} Н, {losses} П · {points} очк.",
   "report.clubGoalsLine": "{forGoals} забито, {againstGoals} пропущено",
   "report.clubXgLine": "{xgFor} за, {xgAgainst} против",
   "report.resultCol": "Исход",
@@ -913,7 +965,8 @@ export default {
   "report.thePlayers": "Состав",
   "report.seasonGradeCol": "Оценка сезона",
   "report.endOfSeasonProjection": "Прогноз на конец сезона",
-  "report.projectionNote": "После {played} матчей: {points} очк., {position}. Прогноз очков: {projected}.",
+  "report.projectionNote":
+    "После {played} матчей: {points} очк., {position}. Прогноз очков: {projected}.",
   "report.placeOddsCaption": "Шансы по местам",
   "report.placeCol": "Место",
   "report.chanceCol": "Шанс",
@@ -935,7 +988,8 @@ export default {
   "legal.toc": "Содержание",
   "notFound.sparkLogoAria": "Зажечь искру логотипа Vega",
   "notFound.title": "Серия пенальти",
-  "notFound.lead": "Эта страница в офсайде. У вас {shots} ударов, чтобы переиграть вратаря.",
+  "notFound.lead":
+    "Эта страница в офсайде. У вас {shots} ударов, чтобы переиграть вратаря.",
   "notFound.goalAria": "Ворота для серии пенальти",
   "notFound.call.goal": "Гол!",
   "notFound.call.saved": "Сейв!",
@@ -954,7 +1008,8 @@ export default {
   "notFound.shotProgress": "Удар {current} из {shots}",
   "notFound.yourTurn": "Ваш удар.",
   "notFound.replay": "Сыграть ещё",
-  "notFound.help": "Нажмите на ворота, чтобы пробить. С клавиатуры: стрелки для прицела, Enter для удара.",
+  "notFound.help":
+    "Нажмите на ворота, чтобы пробить. С клавиатуры: стрелки для прицела, Enter для удара.",
   "csv.exportUnavailable": "Экспорт недоступен: {message}",
   "csv.playersFilename": "vega-players.csv",
   "csv.performancesFilename": "vega-performances.csv",
@@ -962,24 +1017,30 @@ export default {
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
   "account.plan.free": "Бесплатный",
-  "account.unsavedWarning": "Не удалось сохранить последние изменения в аккаунте.",
+  "account.unsavedWarning":
+    "Не удалось сохранить последние изменения в аккаунте.",
   "account.cancel": "Отмена",
   "account.signOutAnyway": "Всё равно выйти",
   "research.defaultList": "Моя подборка",
-  "research.storageUnavailable": "Локальное хранилище недоступно. Ваши поиски сохранятся в этой вкладке.",
+  "research.storageUnavailable":
+    "Локальное хранилище недоступно. Ваши поиски сохранятся в этой вкладке.",
   "research.compareMax4": "В сравнении уже выбрано четыре игрока или сезона.",
   "research.closeAlert": "Закрыть уведомление",
   "research.loadingComparison": "Загрузка сравнения…",
-  "errors.perfCompUnavailable": "Выступления в этом турнире недоступны за этот сезон.",
+  "errors.perfCompUnavailable":
+    "Выступления в этом турнире недоступны за этот сезон.",
   "errors.compareMax3": "Сравнение ограничено 3 матчами.",
   "errors.dataUnavailableHttp": "Данные недоступны (HTTP {status})",
   "errors.dataTempUnavailable": "Данные временно недоступны.",
-  "errors.tooManyRequests": "Слишком много запросов. Повторите попытку через мгновение.",
+  "errors.tooManyRequests":
+    "Слишком много запросов. Повторите попытку через мгновение.",
   "errors.euroPoolUnavailable": "Европейская выборка недоступна.",
   "errors.accountServerUnreachable": "Сервер аккаунтов не отвечает.",
   "ui.loadingSeason": "Загрузка сезона…",
-  "research.metricDesc.passAccuracy": "100 × точные передачи / всего передач по тем же наблюдениям.",
-  "research.metricDesc.duelRate": "100 × выигранные единоборства / (выигранные + проигранные) по тем же наблюдениям.",
+  "research.metricDesc.passAccuracy":
+    "100 × точные передачи / всего передач по тем же наблюдениям.",
+  "research.metricDesc.duelRate":
+    "100 × выигранные единоборства / (выигранные + проигранные) по тем же наблюдениям.",
   "skeleton.matches": "Загрузка матчей…",
   "skeleton.calendar": "Загрузка календаря…",
   "skeleton.club": "Загрузка клуба…",
@@ -1003,7 +1064,8 @@ export default {
   "ballonDor.colSeasonScore": "Сезон",
   "feedback.trigger": "Что-то выглядит неверно? Сообщите нам",
   "feedback.title": "Отправить отзыв",
-  "feedback.subtitle": "Нам важно знать, что вам понравилось и как мы можем улучшить продукт.",
+  "feedback.subtitle":
+    "Нам важно знать, что вам понравилось и как мы можем улучшить продукт.",
   "feedback.prefill": "Страница: {page}\n\nЧто выглядит неверно: ",
   "feedback.textareaAria": "Текст отзыва",
   "feedback.moodAria": "Оцените впечатления",
@@ -1013,10 +1075,13 @@ export default {
   "feedback.submit": "Отправить",
   "feedback.submitting": "Отправка…",
   "feedback.sentTitle": "Спасибо за ваш отзыв",
-  "feedback.sentBody": "Ваше сообщение отправлено нашей команде по электронной почте.",
+  "feedback.sentBody":
+    "Ваше сообщение отправлено нашей команде по электронной почте.",
   "feedback.errorGeneric": "Не удалось отправить отзыв. Попробуйте ещё раз.",
-  "feedback.errorRateLimit": "Слишком много сообщений за короткое время. Подождите несколько минут.",
-  "feedback.errorUnavailable": "Отправка отзывов по электронной почте временно недоступна.",
+  "feedback.errorRateLimit":
+    "Слишком много сообщений за короткое время. Подождите несколько минут.",
+  "feedback.errorUnavailable":
+    "Отправка отзывов по электронной почте временно недоступна.",
   "account.fantasy.filterMySquad": "Мой Фэнтези",
   "fantasyClub.loading": "Расчёт показателей Фэнтези…",
   "broadcast.title": "Где смотреть",
@@ -1040,5 +1105,5 @@ export default {
   "broadcast.note.wednesdayTopPick": "Главный матч среды",
   "broadcast.note.singleMatch": "Полный матч",
   "broadcast.note.konferenz": "Конференция",
-  "broadcast.otherCountries": "Доступно в других странах"
+  "broadcast.otherCountries": "Доступно в других странах",
 };

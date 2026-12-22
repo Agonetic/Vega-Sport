@@ -61,7 +61,8 @@ export default function useCompactRead(
       previous.current = { scope, list, value: resource.value };
   }, [enabled, resource.value, scope, list]);
   const unsettled =
-    resource.error === PUBLICATION_UNAVAILABLE && previous.current?.list === list;
+    resource.error === PUBLICATION_UNAVAILABLE &&
+    previous.current?.list === list;
   if (
     enabled &&
     !resource.value &&

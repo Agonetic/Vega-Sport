@@ -1,14 +1,20 @@
 import { readPages } from "../season_data.js";
 import { apiUrl } from "../data-url.js";
 import { readFixturePage } from "./match-pages.js";
-import { PUBLICATION_UNAVAILABLE, isExplicitPublication, notifyPublicationChanged } from "./publication-change.js";
+import {
+  PUBLICATION_UNAVAILABLE,
+  isExplicitPublication,
+  notifyPublicationChanged,
+} from "./publication-change.js";
 import { publicApiFetch } from "./public-api-fetch.js";
 import { createResourceCache } from "./resource-cache.js";
 import { parisDay, shiftDay } from "./fixtures.js";
 
 /** Normalize hyphenated dual-year native seasons (e.g. "2026-2027") to the Read API's slash contract ("2026/2027"). */
 export const normalizeFixtureSeason = (season) =>
-  typeof season === "string" ? season.trim().replace(/^(\d{4})-(\d{4})$/, "$1/$2") : season;
+  typeof season === "string"
+    ? season.trim().replace(/^(\d{4})-(\d{4})$/, "$1/$2")
+    : season;
 
 /** Overview cards need a few results and upcoming games, not a season calendar.
  *  Past/archived seasons skip `status=upcoming` (no upcoming matches exist). */
@@ -16,7 +22,11 @@ export async function competitionFixturePreview(
   { league, season, generation, now = Date.now(), archived = false },
   { signal, fetcher = fetch } = {},
 ) {
-  const common = { league, season: normalizeFixtureSeason(season), limit: "30" };
+  const common = {
+    league,
+    season: normalizeFixtureSeason(season),
+    limit: "30",
+  };
   const read = (held) =>
     archived
       ? Promise.all([
@@ -70,16 +80,23 @@ export async function competitionFixturePreview(
 // leaving cancels it.
 const seasons = createResourceCache({ maxEntries: 24 });
 const SEASON_UNSERVED = Symbol("season read unserved");
-const otherPublication = () => Object.assign(new Error(PUBLICATION_UNAVAILABLE), { code: "PUBLICATION_CHANGED" });
+const otherPublication = () =>
+  Object.assign(new Error(PUBLICATION_UNAVAILABLE), {
+    code: "PUBLICATION_CHANGED",
+  });
 
 // Edition-versioned compact nav season read (GH #394 SP-5): omits generation= so
 // CloudFront & browsers reuse 304s across unrelated global publication bumps.
 async function readSeasonNav(league, season, signal) {
   const response = await publicApiFetch(
-    apiUrl("/api/fixtures/season?" + new URLSearchParams({ league, season, detail: "nav" })),
+    apiUrl(
+      "/api/fixtures/season?" +
+        new URLSearchParams({ league, season, detail: "nav" }),
+    ),
     { signal },
   );
-  if ([400, 404, 405, 413, 501].includes(response.status)) return SEASON_UNSERVED;
+  if ([400, 404, 405, 413, 501].includes(response.status))
+    return SEASON_UNSERVED;
   if (response.status === 409) throw otherPublication();
   if (!response.ok)
     throw new Error("Données indisponibles (HTTP " + response.status + ").");
@@ -93,11 +110,15 @@ async function readSeasonNav(league, season, signal) {
 // (an edge holding an older one) is never kept under the one asked.
 async function readSeason(league, season, generation, signal) {
   const response = await publicApiFetch(
-    apiUrl("/api/fixtures/season?" + new URLSearchParams({ league, season, generation })),
+    apiUrl(
+      "/api/fixtures/season?" +
+        new URLSearchParams({ league, season, generation }),
+    ),
     { signal },
   );
   // A season longer than the read takes (413), invalid season format (400), or an API without it: fall back cleanly.
-  if ([400, 404, 405, 413, 501].includes(response.status)) return SEASON_UNSERVED;
+  if ([400, 404, 405, 413, 501].includes(response.status))
+    return SEASON_UNSERVED;
   if (response.status === 409) throw otherPublication();
   if (!response.ok)
     throw new Error("Données indisponibles (HTTP " + response.status + ").");
@@ -157,10 +178,21 @@ export async function completeFixtures(
       tell();
     }
   }
-  if (!pages && !day && league && season && held && manifest.capabilities?.seasonFixtures === true) {
+  if (
+    !pages &&
+    !day &&
+    league &&
+    season &&
+    held &&
+    manifest.capabilities?.seasonFixtures === true
+  ) {
     const key = `season-fixtures:${held}:${league}:${season}`;
     try {
-      const read = await seasons.read(key, ({ signal: shared }) => readSeason(league, season, held, shared), { signal });
+      const read = await seasons.read(
+        key,
+        ({ signal: shared }) => readSeason(league, season, held, shared),
+        { signal },
+      );
       if (read !== SEASON_UNSERVED) pages = read;
       else seasons.forget(key);
     } catch (error) {

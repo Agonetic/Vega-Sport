@@ -23,8 +23,7 @@ export const privacy = {
   intro: (
     <>
       Cette page explique quelles données le site Vega Sport (
-      <a href={SITE_URL}>{SITE_URL}</a>)
-      traite, et comment vous pouvez agir.
+      <a href={SITE_URL}>{SITE_URL}</a>) traite, et comment vous pouvez agir.
     </>
   ),
   // The other legal pages, linked in the banner.
@@ -109,8 +108,7 @@ export const privacy = {
           <ul>
             <li>
               <strong>Vos choix restent dans votre navigateur</strong> (thème,
-              langue, compétitions suivies, pays, « Ma sélection », recherches
-              :{" "}
+              langue, compétitions suivies, pays, « Ma sélection », recherches :{" "}
               <Ref to="cookies" />
               ). Un cookie en reprend une partie pour afficher l'accueil
               directement avec eux.
@@ -403,12 +401,7 @@ export const privacy = {
                 "Vos choix pour l'accueil, dont vos favoris",
                 "1 an",
               ],
-              [
-                <code>vega.lang</code>,
-                "Cookie",
-                "Langue d'affichage",
-                "1 an",
-              ],
+              [<code>vega.lang</code>, "Cookie", "Langue d'affichage", "1 an"],
               [
                 <code>vega.lang.ask</code>,
                 "Cookie",
@@ -524,8 +517,7 @@ export const privacy = {
                 <>
                   <code>vega.preselect.v1</code>,{" "}
                   <code>statarena:page-seasons:v1</code>,{" "}
-                  <code>vega:back-labels</code>,{" "}
-                  <code>vega:tabs</code>
+                  <code>vega:back-labels</code>, <code>vega:tabs</code>
                 </>,
                 "Stockage de session",
                 "Filtres, saisons, pages visitées, onglet en cours",
@@ -545,8 +537,8 @@ export const privacy = {
           />
           <p>
             <strong>Le bandeau « Mesure d'audience ».</strong> Si vous êtes en
-            Europe, ou si votre position est inconnue, un bandeau vous propose
-            « Accepter » ou « Refuser » la mesure d'audience et de performance.
+            Europe, ou si votre position est inconnue, un bandeau vous propose «
+            Accepter » ou « Refuser » la mesure d'audience et de performance.
             Tant que vous n'avez pas accepté, Vercel Web Analytics et Speed
             Insights ne sont pas chargés. Sans choix de votre part, rien n'est
             mesuré et le bandeau revient à la page suivante. Votre choix, accord

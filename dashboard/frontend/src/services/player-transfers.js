@@ -10,27 +10,46 @@ import { activeLocale } from "../i18n/engine.js";
 
 export const playerTransfersKey = (id) => `player-transfers:${id}`;
 
-const missing = (error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error));
+const missing = (error) =>
+  /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
 
 export function loadPlayerTransfers(id, { signal } = {}) {
   return json(`/api/players/${encodeURIComponent(id)}/transfers`, { signal })
     .then((body) =>
-      Array.isArray(body?.data?.transfers) ? body.data.transfers : Promise.reject(new Error("Transferts indisponibles.")),
+      Array.isArray(body?.data?.transfers)
+        ? body.data.transfers
+        : Promise.reject(new Error("Transferts indisponibles.")),
     )
     .catch(missing);
 }
 
 const time = (date) => Date.parse(`${date}T00:00:00Z`);
 // A move inside a club is kept only as the promotion to its first team (career-moves.js).
-const KINDS = { transfer: "Transfert", free: "Transfert libre", loan: "Prêt", loan_return: "Retour de prêt", internal: "Équipe première", estimate: "Estimation" };
-const NOTES = { free: "Libre", loan: "Prêt", loan_return: "Retour de prêt", internal: "Équipe première" };
+const KINDS = {
+  transfer: "Transfert",
+  free: "Transfert libre",
+  loan: "Prêt",
+  loan_return: "Retour de prêt",
+  internal: "Équipe première",
+  estimate: "Estimation",
+};
+const NOTES = {
+  free: "Libre",
+  loan: "Prêt",
+  loan_return: "Retour de prêt",
+  internal: "Équipe première",
+};
 
 const monthYearFormats = new Map();
 const formatMonthYear = (date) => {
   const loc = activeLocale();
   let fmt = monthYearFormats.get(loc);
   if (!fmt) {
-    fmt = new Intl.DateTimeFormat(loc, { month: "short", year: "numeric", timeZone: "UTC" });
+    fmt = new Intl.DateTimeFormat(loc, {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
     monthYearFormats.set(loc, fmt);
   }
   return fmt.format(date);
@@ -41,12 +60,17 @@ const monthYear = { format: formatMonthYear };
 export function moveTip(move) {
   return {
     title: move.from ? `${move.from.name} → ${move.club.name}` : move.club.name,
-    rows: [[KINDS[move.kind] || "Arrivée", marketDate(move.date)], ...(move.feeEur ? [["Montant", marketValue(move.feeEur)]] : [])],
+    rows: [
+      [KINDS[move.kind] || "Arrivée", marketDate(move.date)],
+      ...(move.feeEur ? [["Montant", marketValue(move.feeEur)]] : []),
+    ],
   };
 }
 
 /** The line under a listed club's name: the month, then the fee or the kind of move. */
 export function moveNote(move) {
   const detail = move.feeEur ? marketValue(move.feeEur) : NOTES[move.kind];
-  return [monthYear.format(time(move.date)), detail].filter(Boolean).join(" · ");
+  return [monthYear.format(time(move.date)), detail]
+    .filter(Boolean)
+    .join(" · ");
 }

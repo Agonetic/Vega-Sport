@@ -171,12 +171,7 @@ export default function WikiExplorer({
   // Keyboard shortcut: press `/` outside form controls to focus wiki search.
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (
-        event.key !== "/" ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      ) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
       const target = event.target;
@@ -423,7 +418,9 @@ export default function WikiExplorer({
               onClick={() => handleCategoryClick("all")}
             >
               <span>{copy.allCategories}</span>
-              <span className="wiki-pill-count">{countsByCategory.all ?? 0}</span>
+              <span className="wiki-pill-count">
+                {countsByCategory.all ?? 0}
+              </span>
             </button>
             {categories.map((cat) => {
               const count = countsByCategory[cat.id] || 0;

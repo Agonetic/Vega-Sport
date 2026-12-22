@@ -11,6 +11,17 @@ once, including when its owner had no baseline key. An ignored sibling alias
 is key-specific. A deliberately retired addition must not trigger a loss.
 Repeated checks must not rewrite registry or batch rows, or scan the registry
 a second time just to verify a small set of native additions.
+
+Approved corrections (written before the implementation):
+- An operator retires, removes or moves a wrong Opta key with the supported commands. The next
+  imports must continue, on every later run, without editing the sealed baseline.
+- The approval covers the exact owner and status that the command wrote. Any later change without
+  a command must stop the import again. So must the same change made without a command.
+- A dry run or a rolled back command approves nothing. No role can write an approval by hand.
+- A removed wrong key must not come back through the import. The Opta file still lists it, so the
+  import must skip it instead of failing on the refused link. An operator links it to its real owner.
+- A key that this import added can be corrected the same way.
+- Another job may later merge the approved owner. The key follows the merge.
 """
 import json
 import os
@@ -18,6 +29,8 @@ import unittest
 
 import psycopg
 from template_base import fresh, is_disposable_local_dsn
+from vega.panna import identity_guard as guard
+from vega.panna.identity_cli import manage_entity_alias
 from vega.panna.identity_guard import baseline_report, require_preserved
 
 DSN = os.getenv("VEGA_V2_PANNADATA_E2E_DSN")
@@ -104,6 +117,189 @@ class Preservation(unittest.TestCase):
             dict(kind="player", provider="opta", current=True, owner_exists=True, replacement=True, count=1),
             dict(kind="player", provider="transfermarkt", current=True, owner_exists=False, replacement=False, count=1),
         ])
+
+    def test_routine_calendar_updates_do_not_stop_native_identity_imports(self):
+        # A public calendar file names a match by its date and teams. Moving or
+        # withdrawing a fixture is the normal daily job, so the seal must stay
+        # valid. Losing an Opta or PitchAPI match key is still reported.
+        from datetime import datetime, timezone
+        from vega.sources import open_matchday
+
+        def publish(*fixtures):
+            now = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+            with self.db.transaction():
+                open_matchday.save(self.db, "POR_2_segunda-liga", "Segunda Liga", "2026/2027", [], [
+                    dict(date=day, home=home, away=away, gw="15") for day, home, away in fixtures], now)
+
+        shared = ("2026-12-20", "Shared", "Match")
+        stays = ("2026-12-23", "Gamma", "Delta")
+        find = "SELECT entity_id FROM core.provider_ids WHERE provider='open_matchday' AND provider_key LIKE %s"
+        publish(shared, ("2026-12-22", "Alpha", "Beta"), stays)
+        match, = self.x(find, ("%2026-12-22|Alpha|Beta",)).fetchone()
+        # The writer refuses to move a match that another provider also names.
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  SELECT 'match',p::core.provider,'private_'||p,id FROM unnest(ARRAY['opta','pitchapi']) p,
+                  LATERAL (SELECT entity_id id FROM core.provider_ids WHERE provider_key LIKE '%|Shared|Match') m""")
+        sealed = baseline_report(self.db, create=True)
+        self.assertTrue(sealed["ok"])
+
+        publish(shared, ("2027-02-10", "Alpha", "Beta"), stays)
+        self.assertEqual(self.x(find, ("%2027-02-10|Alpha|Beta",)).fetchone(), (match,))
+        moved = baseline_report(self.db)
+        self.assertEqual((moved["ok"], moved["missing"]), (True, 0))
+        publish(shared, ("2027-02-10", "Alpha", "Beta"))
+        # The sealed copy of its key must not keep a withdrawn fixture on the site.
+        self.assertEqual(self.x("SELECT count(*) FROM core.matches WHERE home_team_name='Gamma'").fetchone(), (0,))
+        self.assertIsNone(self.x(find, ("%|Gamma|Delta",)).fetchone())
+        withdrawn = baseline_report(self.db)
+        self.assertEqual((withdrawn["ok"], withdrawn["missing"]), (True, 0))
+        self.assertEqual(withdrawn["baseline_keys"], sealed["baseline_keys"] - 1)
+        require_preserved(self.db)
+        self.x("SELECT set_config('vega.native_identity_batch','',false)")
+
+        for key in ("private_opta", "private_pitchapi"):
+            with self.subTest(key=key), self.db.transaction(force_rollback=True):
+                self.x("DELETE FROM core.provider_ids WHERE provider_key=%s", (key,))
+                self.assertEqual(self.x(guard._KEYS).fetchone()[2], 1)
+
+    def test_import_continues_after_other_jobs_and_stops_on_opta_loss(self):
+        # One moved fixture, Wikidata change, Transfermarkt dispute or merge used
+        # to stop every later import: the one-time seal has no supported renewal.
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','wikidata','Q1',71001)""")
+        baseline_report(self.db, create=True)
+
+        def after(sql):
+            with self.db.transaction(force_rollback=True):
+                self.x(sql)
+                keys = dict(zip(guard._FIELDS, self.x(guard._KEYS).fetchone(), strict=True))
+                return keys, keys["opta_keys_lost"]
+
+        for name, sql in dict(
+            wikidata="UPDATE core.provider_ids SET is_current=false WHERE provider_key='Q1'",
+            dispute="UPDATE ops.provider_links SET quarantined_at=now() WHERE entity_id=71002",
+            opta_owner_dispute="""INSERT INTO ops.provider_link_conflicts(entity_type,provider,provider_key,entity_id,reason)
+                                  VALUES ('player','transfermarkt','private_other',71001,'conflict')""",
+            merge="""UPDATE core.players SET merged_into=71003 WHERE id=71001;
+                     UPDATE core.provider_ids SET entity_id=71003 WHERE entity_id=71001""",
+        ).items():
+            with self.subTest(ordinary=name):
+                self.assertEqual(after(sql)[1], 0)
+        for name, sql in dict(
+            deleted="DELETE FROM core.provider_ids WHERE provider_key='private_current'",
+            moved="UPDATE core.provider_ids SET entity_id=71003 WHERE provider_key='private_current'",
+            retired="UPDATE core.provider_ids SET is_current=false WHERE provider_key='private_current'",
+        ).items():
+            with self.subTest(loss=name):
+                self.assertEqual(after(sql)[1], 1)
+
+        # The same rule through the real entry point, on committed changes.
+        self.x("UPDATE core.provider_ids SET is_current=false WHERE provider_key='Q1'")
+        report = require_preserved(self.db)
+        self.assertEqual((report["ok"], report["drift"], report["demoted"]), (False, True, 1))
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','opta','private_added',71003)""")
+        with psycopg.connect(DSN, autocommit=True) as other:
+            other.execute("UPDATE core.provider_ids SET entity_id=71002 WHERE provider_key='private_added'")
+        with self.assertRaises(RuntimeError) as stopped:
+            require_preserved(self.db)
+        self.assertEqual(stopped.exception.report["batch_keys_lost"], 1)
+
+    def alias(self, target, **changes):
+        return manage_entity_alias(self.db, entity_type="player", target_id=target, **changes)
+
+    def lost(self):
+        return dict(zip(guard._FIELDS, self.x(guard._KEYS).fetchone(), strict=True))["opta_keys_lost"]
+
+    def test_an_approved_correction_is_the_new_expected_state(self):
+        baseline_report(self.db, create=True)
+        self.alias(71001, set_provider_ids=["opta:private_new"], dry_run=True)
+        self.assertEqual(self.x("SELECT count(*) FROM ops.identity_corrections").fetchone()[0], 0)
+        self.alias(71001, set_provider_ids=["opta:private_new"])
+        self.assertEqual(self.x("""SELECT provider_key,entity_id,is_current,actor FROM ops.identity_corrections
+                                   ORDER BY id""").fetchall(),
+                         [("private_current", 71001, False, "entity-alias"), ("private_new", 71001, True, "entity-alias")])
+        for _ in range(2):
+            report = require_preserved(self.db)
+            self.assertEqual((report["opta_keys_lost"], report["demoted"], report["corrected"]), (0, 0, 1))
+            self.x("RESET vega.native_identity_batch")
+        self.assertNotIn("private_", json.dumps(report))
+        for name, sql in dict(
+            reactivated="""UPDATE core.provider_ids SET is_current=false WHERE provider_key='private_new';
+                           UPDATE core.provider_ids SET is_current=true WHERE provider_key='private_current'""",
+            moved="UPDATE core.provider_ids SET entity_id=71003 WHERE provider_key='private_current'",
+            deleted="DELETE FROM core.provider_ids WHERE provider_key='private_current'",
+        ).items():
+            with self.subTest(unapproved=name), self.db.transaction(force_rollback=True):
+                self.x(sql)
+                # The sealed state itself is no longer the approved one.
+                self.assertEqual(self.lost(), 1)
+
+    def test_a_removed_wrong_key_can_move_to_its_real_owner_and_follow_a_merge(self):
+        baseline_report(self.db, create=True)
+        self.alias(71001, replace_wrong_keys=["opta:private_current"])
+        report = require_preserved(self.db)
+        self.assertEqual((report["opta_keys_lost"], report["missing"], report["corrected"]), (0, 0, 1))
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                      VALUES ('player','opta','private_current',71001)""")
+        self.x("RESET vega.native_identity_batch")
+        self.alias(71002, set_provider_ids=["opta:private_current"])
+        report = require_preserved(self.db)
+        self.assertEqual((report["opta_keys_lost"], report["reassigned"], report["corrected"]), (0, 0, 1))
+        self.x("RESET vega.native_identity_batch")
+        self.x("""UPDATE core.players SET merged_into=71003 WHERE id=71002;
+                  UPDATE core.provider_ids SET entity_id=71003 WHERE entity_id=71002""")
+        self.assertEqual(self.lost(), 0)
+        self.x("UPDATE core.provider_ids SET entity_id=71001 WHERE provider_key='private_current'")
+        self.assertEqual(self.lost(), 1)
+
+    def test_the_import_skips_a_removed_key_that_the_file_still_lists(self):
+        from vega.panna.native_identity import native_claims, native_holds
+
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','pitchapi','p_AAAAAA',71001),('player','pitchapi','p_BBBBBB',71003)""")
+        baseline_report(self.db, create=True)
+        self.alias(71001, replace_wrong_keys=["opta:private_current"])
+        require_preserved(self.db)
+        self.assertTrue(native_holds(self.db, "player").blocked("private_current", 71001))
+        claimed = native_claims(self.db, "player", [("private_current", 71001, 3), ("private_right", 71003, 3)])
+        self.assertEqual(claimed, {"private_right": 71003})
+        self.x("RESET vega.native_identity_batch")
+        self.assertEqual(require_preserved(self.db)["opta_keys_lost"], 0)
+
+    def test_a_key_added_by_the_import_can_be_corrected(self):
+        baseline_report(self.db, create=True)
+        require_preserved(self.db)
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','opta','private_added',71003)""")
+        self.x("RESET vega.native_identity_batch")
+        with self.db.transaction(force_rollback=True):
+            self.x("UPDATE core.provider_ids SET is_current=false WHERE provider_key='private_added'")
+            self.assertEqual(self.x(guard._BATCH_KEYS).fetchone()[0], 1)
+        self.alias(71003, set_provider_ids=["opta:private_right"])
+        self.assertEqual(self.x(guard._BATCH_KEYS).fetchone()[0], 0)
+        self.assertEqual(require_preserved(self.db)["batch_keys_lost"], 0)
+
+    def test_an_approval_cannot_be_written_by_hand_or_survive_a_rollback(self):
+        baseline_report(self.db, create=True)
+        for sql in (
+            """INSERT INTO ops.identity_corrections(entity_type,provider,provider_key,entity_id,is_current,actor)
+               VALUES ('player','opta','private_current',71003,true,'me')""",
+            "DELETE FROM ops.identity_corrections",
+            "UPDATE ops.identity_corrections SET entity_id=71003",
+        ):
+            with self.subTest(sql=sql[:6]), self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                self.x(sql)
+        with self.db.transaction(force_rollback=True):
+            self.alias(71001, set_provider_ids=["opta:private_new"])
+        self.assertEqual(self.x("SELECT count(*) FROM ops.identity_corrections").fetchone()[0], 0)
+        # The approval ends with the command's transaction.
+        self.alias(71001, set_provider_ids=["opta:private_new"])
+        self.x("UPDATE core.provider_ids SET entity_id=71003 WHERE provider_key='private_current'")
+        self.assertEqual(self.x("SELECT count(*) FROM ops.identity_corrections").fetchone()[0], 2)
+        with self.assertRaises(RuntimeError):
+            require_preserved(self.db)
 
     def test_guard_rejects_rewrites_preserves_batch_and_never_promotes_conflicts(self):
         baseline_report(self.db, create=True)
@@ -206,8 +402,10 @@ class Preservation(unittest.TestCase):
                     try:
                         check = baseline_report(self.db)
                         self.assertEqual((check["hidden"], check["batch_losses"], check["ok"]), (0, 1, False))
-                        with self.assertRaises(RuntimeError):
-                            require_preserved(self.db)
+                        # The audit reports it. The key itself is intact, so the
+                        # import continues and withholds only this entity.
+                        kept = require_preserved(self.db)
+                        self.assertEqual((kept["batch_keys_lost"], kept["drift"]), (0, True))
                     finally:
                         other.execute(undo)
                     self.assertTrue(baseline_report(self.db)["ok"])

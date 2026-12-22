@@ -66,7 +66,9 @@ export function ArchiveResults({
       <div className="archive-days archive-results">
         {days.map((day, index) => (
           <section key={`${day.date}:${index}`} className="archive-day">
-            <h2 className="archive-day-date">{formatDate ? formatDate(day.date) : date(day.date)}</h2>
+            <h2 className="archive-day-date">
+              {formatDate ? formatDate(day.date) : date(day.date)}
+            </h2>
             <div className="archive-day-rows">
               {day.matches.map((match) => {
                 const open = Boolean(
@@ -104,7 +106,10 @@ export function ArchiveResults({
                           href={matchHref(match)}
                           prefetch={false}
                           onClick={(event) => event.stopPropagation()}
-                          aria-label={t("archives.goalsAria", { home: match.team1, away: match.team2 })}
+                          aria-label={t("archives.goalsAria", {
+                            home: match.team1,
+                            away: match.team2,
+                          })}
                         >
                           {score}
                         </Link>
@@ -140,7 +145,9 @@ export function ArchiveHeading({ children }) {
   return (
     <>
       <h1 className="sr-only">{t("nav.archives")}</h1>
-      {children && <div className="page-heading archive-heading">{children}</div>}
+      {children && (
+        <div className="page-heading archive-heading">{children}</div>
+      )}
     </>
   );
 }
@@ -326,7 +333,11 @@ function SeasonArchive({
             ) : (
               <Card title={t("archives.matchNotFound")}>
                 <Empty>{t("archives.noArchivedGoals")}</Empty>
-                <Link prefetch={false} className="inline-link" href={hrefWith({ m: null })}>
+                <Link
+                  prefetch={false}
+                  className="inline-link"
+                  href={hrefWith({ m: null })}
+                >
                   ← {t("archives.backToArchives")}
                 </Link>
               </Card>

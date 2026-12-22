@@ -6,7 +6,15 @@
  * plus Best Rank, Bench Regret, Transfer Hits, and Chips usage pills.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronsUp, Crown, Loader2, Shuffle, Zap } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronsUp,
+  Crown,
+  Loader2,
+  Shuffle,
+  Zap,
+} from "lucide-react";
 import { number } from "../../services/format.js";
 
 const CHIP_ICONS = {
@@ -24,7 +32,12 @@ function formatCompactRank(r) {
   return String(r);
 }
 
-export default function FantasyHistoryPane({ summary, loading = false, isPulselive = false, t }) {
+export default function FantasyHistoryPane({
+  summary,
+  loading = false,
+  isPulselive = false,
+  t,
+}) {
   const gradId = useId();
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(640);
@@ -89,9 +102,15 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
   const xFor = (i) => pad.left + (rounds.length > 1 ? i * stepX : plotW / 2);
 
   // Inverted log-scale Y for overall rank (#1 at top!)
-  const validRanks = rounds.map((r) => r.overallRank).filter((v) => v != null && v > 0);
-  const minLog = validRanks.length ? Math.log10(Math.max(1, Math.min(...validRanks) * 0.7)) : 0;
-  const maxLog = validRanks.length ? Math.log10(Math.max(10, Math.max(...validRanks) * 1.25)) : 6;
+  const validRanks = rounds
+    .map((r) => r.overallRank)
+    .filter((v) => v != null && v > 0);
+  const minLog = validRanks.length
+    ? Math.log10(Math.max(1, Math.min(...validRanks) * 0.7))
+    : 0;
+  const maxLog = validRanks.length
+    ? Math.log10(Math.max(10, Math.max(...validRanks) * 1.25))
+    : 6;
   const logSpan = Math.max(0.4, maxLog - minLog);
   const yForRank = (rank) => {
     if (!rank || rank <= 0) return pad.top + plotH;
@@ -100,13 +119,26 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
   };
 
   // Stacked bars for GW points + Bench points
-  const maxStack = Math.max(10, ...rounds.map((r) => (r.points || 0) + (r.benchPoints || 0)));
-  const barW = Math.max(6, Math.min(26, (plotW / Math.max(1, rounds.length)) * 0.65));
+  const maxStack = Math.max(
+    10,
+    ...rounds.map((r) => (r.points || 0) + (r.benchPoints || 0)),
+  );
+  const barW = Math.max(
+    6,
+    Math.min(26, (plotW / Math.max(1, rounds.length)) * 0.65),
+  );
 
   const rankPts = rounds
-    .map((r, i) => (r.overallRank ? { i, x: xFor(i), y: yForRank(r.overallRank), r } : null))
+    .map((r, i) =>
+      r.overallRank ? { i, x: xFor(i), y: yForRank(r.overallRank), r } : null,
+    )
     .filter(Boolean);
-  const linePath = rankPts.map((pt, idx) => `${idx === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" ");
+  const linePath = rankPts
+    .map(
+      (pt, idx) =>
+        `${idx === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`,
+    )
+    .join(" ");
   const areaPath =
     rankPts.length > 1
       ? `${linePath} L${rankPts[rankPts.length - 1].x.toFixed(1)},${(pad.top + plotH).toFixed(1)} L${rankPts[0].x.toFixed(1)},${(pad.top + plotH).toFixed(1)} Z`
@@ -114,11 +146,14 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
 
   const yTicks = [0, 0.33, 0.66, 1].map((frac) => ({
     y: pad.top + frac * plotH,
-    rankLabel: formatCompactRank(Math.round(Math.pow(10, minLog + frac * logSpan))),
+    rankLabel: formatCompactRank(
+      Math.round(Math.pow(10, minLog + frac * logSpan)),
+    ),
     ptsLabel: String(Math.round(maxStack * (1 - frac))),
   }));
 
-  const hovered = activeIdx >= 0 && activeIdx < rounds.length ? rounds[activeIdx] : null;
+  const hovered =
+    activeIdx >= 0 && activeIdx < rounds.length ? rounds[activeIdx] : null;
   const prevHovered = activeIdx > 0 ? rounds[activeIdx - 1] : null;
   const rankDelta =
     hovered?.overallRank && prevHovered?.overallRank
@@ -128,7 +163,10 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
   const tipY = hovered
     ? mode === "rank"
       ? yForRank(hovered.overallRank)
-      : pad.top + plotH - (((hovered.points || 0) + (hovered.benchPoints || 0)) / maxStack) * plotH
+      : pad.top +
+        plotH -
+        (((hovered.points || 0) + (hovered.benchPoints || 0)) / maxStack) *
+          plotH
     : 0;
 
   return (
@@ -137,31 +175,47 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
       <div className="fc-stats">
         <div className="fc-stat">
           <span className="fc-label">{t("fantasyClub.history.bestRank")}</span>
-          <b>{summary.bestRank != null ? `#${summary.bestRank.toLocaleString()}` : "—"}</b>
+          <b>
+            {summary.bestRank != null
+              ? `#${summary.bestRank.toLocaleString()}`
+              : "—"}
+          </b>
           <small>{summary.bestRankGw ? `GW${summary.bestRankGw}` : "—"}</small>
         </div>
         <div className="fc-stat">
-          <span className="fc-label">{t("fantasyClub.history.benchRegret")}</span>
+          <span className="fc-label">
+            {t("fantasyClub.history.benchRegret")}
+          </span>
           <b>
             <span className="fc-num" data-tone="warn">
               {summary.totalBenchPoints}
             </span>
           </b>
           <small>
-            {t("fantasyClub.history.avgGw")}: {summary.avgPoints != null ? number(summary.avgPoints, 1) : "—"}
+            {t("fantasyClub.history.avgGw")}:{" "}
+            {summary.avgPoints != null ? number(summary.avgPoints, 1) : "—"}
           </small>
         </div>
         <div className="fc-stat">
-          <span className="fc-label">{t("fantasyClub.history.transferHits")}</span>
+          <span className="fc-label">
+            {t("fantasyClub.history.transferHits")}
+          </span>
           <b>
-            <span className="fc-num" data-tone={summary.totalTransferHits > 0 ? "neg" : undefined}>
-              {summary.totalTransferHits > 0 ? `−${summary.totalTransferHits}` : "0"}
+            <span
+              className="fc-num"
+              data-tone={summary.totalTransferHits > 0 ? "neg" : undefined}
+            >
+              {summary.totalTransferHits > 0
+                ? `−${summary.totalTransferHits}`
+                : "0"}
             </span>
           </b>
           <small>pts</small>
         </div>
         <div className="fc-stat">
-          <span className="fc-label">{t("fantasyClub.history.chipsTitle")}</span>
+          <span className="fc-label">
+            {t("fantasyClub.history.chipsTitle")}
+          </span>
           <div className="fc-pills">
             {summary.chipStates.map((chip) => {
               const Icon = CHIP_ICONS[chip.id] || Zap;
@@ -229,8 +283,18 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
 
             {yTicks.map((tk, i) => (
               <g key={i}>
-                <line className="fc-chart__grid" x1={pad.left} x2={pad.left + plotW} y1={tk.y} y2={tk.y} />
-                <text className="fc-chart__axis" x={pad.left + plotW + 6} y={tk.y + 3}>
+                <line
+                  className="fc-chart__grid"
+                  x1={pad.left}
+                  x2={pad.left + plotW}
+                  y1={tk.y}
+                  y2={tk.y}
+                />
+                <text
+                  className="fc-chart__axis"
+                  x={pad.left + plotW + 6}
+                  y={tk.y + 3}
+                >
                   {mode === "rank" ? tk.rankLabel : tk.ptsLabel}
                 </text>
               </g>
@@ -248,7 +312,11 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
                       cx={pt.x}
                       cy={pt.y}
                       r={activeIdx === pt.i ? 5 : isBest ? 4.5 : 3}
-                      className={isBest ? "fc-chart__pt fc-chart__pt--best" : "fc-chart__pt"}
+                      className={
+                        isBest
+                          ? "fc-chart__pt fc-chart__pt--best"
+                          : "fc-chart__pt"
+                      }
                     />
                   );
                 })}
@@ -300,7 +368,10 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
               const cx = xFor(i);
               const hitW = rounds.length > 1 ? stepX : plotW;
               const showLabel =
-                rounds.length <= 12 || i === 0 || i === rounds.length - 1 || i % Math.ceil(rounds.length / 8) === 0;
+                rounds.length <= 12 ||
+                i === 0 ||
+                i === rounds.length - 1 ||
+                i % Math.ceil(rounds.length / 8) === 0;
               return (
                 <g key={r.gameweek}>
                   {showLabel && (
@@ -324,8 +395,10 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
                     onMouseEnter={() => setActiveIdx(i)}
                     onFocus={() => setActiveIdx(i)}
                     onKeyDown={(e) => {
-                      if (e.key === "ArrowRight") setActiveIdx(Math.min(rounds.length - 1, i + 1));
-                      if (e.key === "ArrowLeft") setActiveIdx(Math.max(0, i - 1));
+                      if (e.key === "ArrowRight")
+                        setActiveIdx(Math.min(rounds.length - 1, i + 1));
+                      if (e.key === "ArrowLeft")
+                        setActiveIdx(Math.max(0, i - 1));
                     }}
                   />
                 </g>
@@ -341,14 +414,20 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
               <span className="fc-label">GW{hovered.gameweek}</span>
               <span>{t("fantasyClub.history.rankMode")}</span>
               <b>
-                {hovered.overallRank ? `#${hovered.overallRank.toLocaleString()}` : "—"}
+                {hovered.overallRank
+                  ? `#${hovered.overallRank.toLocaleString()}`
+                  : "—"}
                 {rankDelta != null && rankDelta !== 0 && (
                   <span
                     className="fc-num"
                     data-tone={rankDelta > 0 ? "pos" : "neg"}
                     style={{ marginLeft: 5 }}
                   >
-                    {rankDelta > 0 ? <ArrowUp size={10} /> : <ArrowDown size={10} />}
+                    {rankDelta > 0 ? (
+                      <ArrowUp size={10} />
+                    ) : (
+                      <ArrowDown size={10} />
+                    )}
                   </span>
                 )}
               </b>
@@ -359,7 +438,9 @@ export default function FantasyHistoryPane({ summary, loading = false, isPulseli
               {hovered.transfersCost > 0 && (
                 <>
                   <span>{t("fantasyClub.history.transferHits")}</span>
-                  <b className="fc-num" data-tone="neg">−{hovered.transfersCost}</b>
+                  <b className="fc-num" data-tone="neg">
+                    −{hovered.transfersCost}
+                  </b>
                 </>
               )}
             </div>

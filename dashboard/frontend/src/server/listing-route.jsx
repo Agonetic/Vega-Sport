@@ -1,7 +1,12 @@
 import { cache } from "react";
 import Providers from "../../app/providers.jsx";
 import { prepareDirectoryBootstrap } from "./directory-bootstrap.js";
-import { listingCanonical, listingDetails, listingMetadata, listingName } from "./seo-listing.js";
+import {
+  listingCanonical,
+  listingDetails,
+  listingMetadata,
+  listingName,
+} from "./seo-listing.js";
 import { DEFAULT_LANGUAGE, normalizeLanguage } from "../i18n/config.js";
 import { loadServerDetails } from "../i18n/details-server.js";
 
@@ -33,7 +38,13 @@ export async function buildListingMetadata(kind, params) {
   const bootstrap = id ? await loadBootstrap(kind) : null;
   return {
     metadata: id
-      ? listingMetadata(kind, id, listingName(kind, id, bootstrap), lang, listingDetails(kind, id, bootstrap, lang))
+      ? listingMetadata(
+          kind,
+          id,
+          listingName(kind, id, bootstrap),
+          lang,
+          listingDetails(kind, id, bootstrap, lang),
+        )
       : null,
     canonical: listingCanonical(kind, id, bootstrap),
     lang,

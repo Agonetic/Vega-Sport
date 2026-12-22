@@ -10,8 +10,14 @@ import s from "./PlayerScout.module.css";
 export default function PlayerSwap({ player, others }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
-  const answers = usePlayerSwaps(f.season, player.id, others.map((other) => other.id));
-  const lines = (answers || []).map((ans) => localizeSwapLine(ans, td, t, locale)).filter(Boolean);
+  const answers = usePlayerSwaps(
+    f.season,
+    player.id,
+    others.map((other) => other.id),
+  );
+  const lines = (answers || [])
+    .map((ans) => localizeSwapLine(ans, td, t, locale))
+    .filter(Boolean);
   if (!lines.length) return null;
   const club = lines.find((line) => line.club)?.club || null;
   const estimated = lines.some((line) => line.estimate);

@@ -142,7 +142,9 @@ def _native_evidence_checkpoint(conn, handler, asset):
                               AND o.entity_id=m.id AND o.provider='opta' AND o.is_current)
                 ORDER BY m.match_date DESC,m.id DESC LIMIT 512
             """, (sid,))]
-            rows.extend(sorted(independent_lineup_rows(conn, ids)))
+            for mid, team, player, shirt, played in sorted(independent_lineup_rows(conn, ids, with_minutes=True)):
+                # Preserve the old fingerprint where minutes are unavailable.
+                rows.append((mid, team, player, shirt) if played is None else (mid, team, player, shirt, played))
     if handler == "opta_fixtures":
         from .native_identity import pitch_team_spellings
         from .native_schedule import historical_schedule
@@ -187,7 +189,8 @@ def _native_guard_ok(conn, *, stage: str) -> bool:
     counts = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
               "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions", "baseline_decisions",
               "decisions_changed", "baseline_names", "names_lost", "batch_losses", "batch_reactivated",
-              "run_additions", "retired", "batches", "held_proposals", "duplicates")
+              "run_additions", "retired", "batches", "held_proposals", "duplicates",
+              "opta_keys_lost", "batch_keys_lost", "drift")
     try:
         report = require_preserved(conn)
     except Exception as exc:

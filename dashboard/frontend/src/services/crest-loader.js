@@ -40,8 +40,12 @@ function extractCanvasColours(source, width, height, documentImpl) {
   }
 }
 
-function loadImageColours(src, { crossOrigin = null, ImageImpl, documentImpl }) {
-  if (!src || typeof ImageImpl !== "function") return Promise.resolve({ ok: false });
+function loadImageColours(
+  src,
+  { crossOrigin = null, ImageImpl, documentImpl },
+) {
+  if (!src || typeof ImageImpl !== "function")
+    return Promise.resolve({ ok: false });
   return new Promise((resolve) => {
     const image = new ImageImpl();
     // crossOrigin MUST be assigned before src so the browser sends an Origin header on the fetch.

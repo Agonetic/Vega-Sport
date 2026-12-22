@@ -42,17 +42,26 @@ export function cleanSquadPlayer(raw) {
   if (!raw || typeof raw !== "object") return null;
   const name = shortText(raw.name || raw.vegaPlayerName || raw.webName, 90);
   if (!name) return null;
-  const vegaPlayerId = typeof raw.vegaPlayerId === "string" && PLAYER_ID_RE.test(raw.vegaPlayerId)
-    ? raw.vegaPlayerId
-    : "";
-  const vegaTeamId = typeof raw.vegaTeamId === "string" && TEAM_ID_RE.test(raw.vegaTeamId)
-    ? raw.vegaTeamId
-    : "";
-  const vegaImageUrl = typeof raw.vegaImageUrl === "string" && HTTPS_RE.test(raw.vegaImageUrl)
-    ? raw.vegaImageUrl.slice(0, 1000)
-    : "";
-  const pos = typeof raw.position === "string" ? raw.position.trim().toUpperCase().slice(0, 1) : "";
-  const numOrNull = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  const vegaPlayerId =
+    typeof raw.vegaPlayerId === "string" && PLAYER_ID_RE.test(raw.vegaPlayerId)
+      ? raw.vegaPlayerId
+      : "";
+  const vegaTeamId =
+    typeof raw.vegaTeamId === "string" && TEAM_ID_RE.test(raw.vegaTeamId)
+      ? raw.vegaTeamId
+      : "";
+  const vegaImageUrl =
+    typeof raw.vegaImageUrl === "string" && HTTPS_RE.test(raw.vegaImageUrl)
+      ? raw.vegaImageUrl.slice(0, 1000)
+      : "";
+  const pos =
+    typeof raw.position === "string"
+      ? raw.position.trim().toUpperCase().slice(0, 1)
+      : "";
+  const numOrNull = (v) =>
+    v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
+      ? Number(v)
+      : null;
   return {
     externalId: shortText(String(raw.externalId ?? ""), 48),
     name,
@@ -66,7 +75,9 @@ export function cleanSquadPlayer(raw) {
     officialForm: numOrNull(raw.officialForm),
     price: numOrNull(raw.price),
     ownership: numOrNull(raw.ownership),
-    availability: ["a", "d", "i", "s", "u"].includes(raw.availability) ? raw.availability : "a",
+    availability: ["a", "d", "i", "s", "u"].includes(raw.availability)
+      ? raw.availability
+      : "a",
     chanceOfPlaying: numOrNull(raw.chanceOfPlaying),
     news: shortText(raw.news, 140),
     vegaPlayerId,
@@ -80,7 +91,8 @@ export function cleanSquadPlayer(raw) {
 /** Normalises one synced fantasy squad object, or null if invalid. */
 export function cleanFantasySquad(providerId, raw) {
   const provider = FANTASY_BY_ID[providerId];
-  if (!provider || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!provider || !raw || typeof raw !== "object" || Array.isArray(raw))
+    return null;
   const teamId = shortText(String(raw.teamId ?? ""), 96);
   if (!teamId) return null;
   const players = [];
@@ -88,14 +100,21 @@ export function cleanFantasySquad(providerId, raw) {
   for (const item of Array.isArray(raw.players) ? raw.players : []) {
     const clean = cleanSquadPlayer(item);
     if (!clean) continue;
-    const dedupeKey = clean.vegaPlayerId || `${clean.externalId}:${clean.name.toLowerCase()}`;
+    const dedupeKey =
+      clean.vegaPlayerId || `${clean.externalId}:${clean.name.toLowerCase()}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
     players.push(clean);
     if (players.length >= MAX_SQUAD_PLAYERS) break;
   }
-  const intOrNull = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : null);
-  const numOrNull = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  const intOrNull = (v) =>
+    v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
+      ? Math.trunc(Number(v))
+      : null;
+  const numOrNull = (v) =>
+    v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
+      ? Number(v)
+      : null;
   const leagues = (Array.isArray(raw.leagues) ? raw.leagues : [])
     .slice(0, 25)
     .map((l) => {
@@ -147,11 +166,15 @@ export function cleanFantasySquad(providerId, raw) {
     eventPoints: numOrNull(raw.eventPoints),
     eventRank: intOrNull(raw.eventRank),
     nextGameweek: intOrNull(raw.nextGameweek),
-    nextDeadline: typeof raw.nextDeadline === "string" ? raw.nextDeadline.slice(0, 40) : "",
+    nextDeadline:
+      typeof raw.nextDeadline === "string" ? raw.nextDeadline.slice(0, 40) : "",
     leagues,
     standings: standings?.length ? standings : null,
     syncMode: raw.syncMode === "live_api" ? "live_api" : provider.syncMode,
-    syncedAt: typeof raw.syncedAt === "string" && raw.syncedAt ? raw.syncedAt.slice(0, 40) : "",
+    syncedAt:
+      typeof raw.syncedAt === "string" && raw.syncedAt
+        ? raw.syncedAt.slice(0, 40)
+        : "",
     players,
   };
 }
@@ -194,7 +217,12 @@ export function buildWatchlistEntries(squad, season = "") {
  * the dedicated fantasy watchlist (`fantasy-<providerId>`) inside ResearchContext's data.
  * Pure: returns a cleaned Research object safe for storage & Account API sync.
  */
-export function syncSquadToResearchLists(researchData, providerId, squad, season = "") {
+export function syncSquadToResearchLists(
+  researchData,
+  providerId,
+  squad,
+  season = "",
+) {
   const base = cleanResearch(researchData);
   const provider = FANTASY_BY_ID[providerId];
   if (!provider) return base;
@@ -205,14 +233,21 @@ export function syncSquadToResearchLists(researchData, providerId, squad, season
   if (!squad || entries.length === 0) {
     nextLists = base.lists.filter((list) => list.id !== listId);
   } else {
-    const listObj = { id: listId, name: fantasyListName(provider, squad), entries };
+    const listObj = {
+      id: listId,
+      name: fantasyListName(provider, squad),
+      entries,
+    };
     const exists = base.lists.some((list) => list.id === listId);
     nextLists = exists
       ? base.lists.map((list) => (list.id === listId ? listObj : list))
       : [...base.lists, listObj];
   }
-  if (!nextLists.length) nextLists = [{ id: "main", name: "Ma sélection", entries: [] }];
-  const activeList = nextLists.some((l) => l.id === base.activeList) ? base.activeList : nextLists[0].id;
+  if (!nextLists.length)
+    nextLists = [{ id: "main", name: "Ma sélection", entries: [] }];
+  const activeList = nextLists.some((l) => l.id === base.activeList)
+    ? base.activeList
+    : nextLists[0].id;
   return cleanResearch({ ...base, lists: nextLists, activeList });
 }
 
@@ -221,23 +256,31 @@ export function syncSquadToResearchLists(researchData, providerId, squad, season
  * watchlist's name or matched player IDs (avoids redundant AWS Account API writes when
  * an auto-refresh only updates points/ranks with an unchanged roster).
  */
-export function fantasyWatchlistChanged(researchData, providerId, squad, season = "") {
+export function fantasyWatchlistChanged(
+  researchData,
+  providerId,
+  squad,
+  season = "",
+) {
   const provider = FANTASY_BY_ID[providerId];
   if (!provider || !squad) return false;
   const entries = buildWatchlistEntries(squad, season);
   if (!entries.length) return false;
   const listId = fantasyListId(providerId);
-  const existing = (Array.isArray(researchData?.lists) ? researchData.lists : []).find(
-    (list) => list?.id === listId,
-  );
+  const existing = (
+    Array.isArray(researchData?.lists) ? researchData.lists : []
+  ).find((list) => list?.id === listId);
   if (!existing) return true;
   if (existing.name !== fantasyListName(provider, squad)) return true;
-  const prevEntries = (Array.isArray(existing.entries) ? existing.entries : []).filter(
-    (e) => e?.kind === "players" && e.id,
-  );
+  const prevEntries = (
+    Array.isArray(existing.entries) ? existing.entries : []
+  ).filter((e) => e?.kind === "players" && e.id);
   if (prevEntries.length !== entries.length) return true;
   for (let i = 0; i < entries.length; i += 1) {
-    if (prevEntries[i].id !== entries[i].id || prevEntries[i].name !== entries[i].name) {
+    if (
+      prevEntries[i].id !== entries[i].id ||
+      prevEntries[i].name !== entries[i].name
+    ) {
       return true;
     }
   }
@@ -271,7 +314,11 @@ export function staleLiveFantasyTargets(
 
     const attemptKey = `${providerId}:${teamId}`;
     const lastAttempt = attemptedAt?.[attemptKey];
-    if (typeof lastAttempt === "number" && Number.isFinite(lastAttempt) && now - lastAttempt < retryMs) {
+    if (
+      typeof lastAttempt === "number" &&
+      Number.isFinite(lastAttempt) &&
+      now - lastAttempt < retryMs
+    ) {
       continue;
     }
 
@@ -340,8 +387,10 @@ export function buildFantasyIndex(squads = {}, researchLists = []) {
     }
     if (matchedInSquad > 0) {
       activeSquadCount += 1;
-      if (provider.leagueId && provider.id !== "fantrax") leagueIdsSet.add(provider.leagueId);
-      if (provider.syncMode !== "live_api" || provider.id === "fantrax") allSingleLeagueLive = false;
+      if (provider.leagueId && provider.id !== "fantrax")
+        leagueIdsSet.add(provider.leagueId);
+      if (provider.syncMode !== "live_api" || provider.id === "fantrax")
+        allSingleLeagueLive = false;
     }
     for (const [teamId, names] of perTeam.entries()) {
       const list = teamBadges.get(teamId) || [];
@@ -363,7 +412,8 @@ export function buildFantasyIndex(squads = {}, researchLists = []) {
     const provider = FANTASY_BY_ID[providerId];
     let addedFromList = false;
     for (const entry of Array.isArray(list.entries) ? list.entries : []) {
-      if (entry?.kind !== "players" || !PLAYER_ID_RE.test(entry.id || "")) continue;
+      if (entry?.kind !== "players" || !PLAYER_ID_RE.test(entry.id || ""))
+        continue;
       const before = seenProviderPlayer.size;
       pushPlayerBadge(entry.id, {
         providerId,
@@ -378,7 +428,8 @@ export function buildFantasyIndex(squads = {}, researchLists = []) {
     }
     if (addedFromList && !squads?.[providerId]?.players?.length) {
       activeSquadCount += 1;
-      if (provider.leagueId && provider.id !== "fantrax") leagueIdsSet.add(provider.leagueId);
+      if (provider.leagueId && provider.id !== "fantrax")
+        leagueIdsSet.add(provider.leagueId);
       allSingleLeagueLive = false;
     }
   }
@@ -391,7 +442,11 @@ export function buildFantasyIndex(squads = {}, researchLists = []) {
     playerIds,
     teamIds,
     leagueIds,
-    hasSingleLeagueLive: activeSquadCount > 0 && allSingleLeagueLive && teamIds.length > 0 && leagueIds.length > 0,
+    hasSingleLeagueLive:
+      activeSquadCount > 0 &&
+      allSingleLeagueLive &&
+      teamIds.length > 0 &&
+      leagueIds.length > 0,
     activeSquadCount,
   };
 }
@@ -409,18 +464,24 @@ export function writeFantasySquads(squads, { emit = true } = {}) {
   const clean = cleanFantasySquads(squads);
   const hasAny = Object.keys(clean).length > 0;
   try {
-    if (hasAny) window.localStorage.setItem(FANTASY_SQUADS_KEY, JSON.stringify(clean));
+    if (hasAny)
+      window.localStorage.setItem(FANTASY_SQUADS_KEY, JSON.stringify(clean));
     else window.localStorage.removeItem(FANTASY_SQUADS_KEY);
   } catch {}
   if (emit && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(FANTASY_SQUADS_EVENT, { detail: clean }));
+    window.dispatchEvent(
+      new CustomEvent(FANTASY_SQUADS_EVENT, { detail: clean }),
+    );
   }
   return clean;
 }
 
 /** Lightweight zero-credential bookmarklet generator (avoids bundling analytics into /compte). */
 export function buildBookmarkletCode(origin, providerId = "mpg") {
-  const safeOrigin = String(origin || "https://vegasport.app").replace(/\/+$/, "");
+  const safeOrigin = String(origin || "https://vegasport.app").replace(
+    /\/+$/,
+    "",
+  );
   const safeProvider = /^[a-z0-9_]+$/i.test(providerId) ? providerId : "mpg";
   const script = `(function(){var s=(window.getSelection&&String(window.getSelection()).trim())||'';var out=[];if(s){out=s.split(/[\\r\\n,;]+/)}else{var sel='[class*="player-name"],[class*="playerName"],[class*="PlayerName"],[data-testid*="player"],.pitch .name,.lineup .name,td[class*="player"],.roster-player-name';document.querySelectorAll(sel).forEach(function(el){var t=(el.innerText||el.textContent||'').trim().split('\\n')[0];if(t&&t.length>=2&&t.length<=42&&!/^\\d+$/.test(t))out.push(t);});}var seen={},clean=[];out.forEach(function(n){var k=n.trim().toLowerCase();if(k.length>=2&&!seen[k]&&clean.length<25){seen[k]=1;clean.push(n.trim());}});if(!clean.length){alert('Select your squad names on the page first, then click Send to Vega Fantasy.');return;}window.open(${JSON.stringify(safeOrigin)}+'/compte?fantasyImport=${safeProvider}&roster='+encodeURIComponent(clean.join('\\n'))+'#fantasy','_blank');})();`;
   return `javascript:${script}`;

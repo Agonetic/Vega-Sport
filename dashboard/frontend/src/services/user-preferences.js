@@ -78,14 +78,16 @@ export const LIMITS = Object.freeze({
   favourites: 100,
 });
 
-const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const isObject = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const LEAGUE = /^l_[A-Za-z0-9]+$/;
 const COUNTRY = /^(?:[A-Z]{3}|none)$/;
 const SEASON = /^\d{4}\/\d{4}$/;
 const COMPETITION = /^[A-Za-z0-9_-]{1,80}$/;
 const THEMES = ["light", "dark", "system"];
 const PRIORITIES = Object.values(HOME_PRIORITIES);
-const pick = (value, pattern) => (typeof value === "string" && pattern.test(value) ? value : null);
+const pick = (value, pattern) =>
+  typeof value === "string" && pattern.test(value) ? value : null;
 const list = (value) => (Array.isArray(value) ? value : []);
 
 function research(value) {
@@ -109,15 +111,30 @@ export function cleanNotificationPrefs(raw) {
   if (!hasAny) return null;
   return {
     matchReports: {
-      push: typeof mr?.push === "boolean" ? mr.push : DEFAULT_NOTIFICATION_PREFS.matchReports.push,
-      email: typeof mr?.email === "boolean" ? mr.email : DEFAULT_NOTIFICATION_PREFS.matchReports.email,
+      push:
+        typeof mr?.push === "boolean"
+          ? mr.push
+          : DEFAULT_NOTIFICATION_PREFS.matchReports.push,
+      email:
+        typeof mr?.email === "boolean"
+          ? mr.email
+          : DEFAULT_NOTIFICATION_PREFS.matchReports.email,
     },
     fantasyDeadline: {
-      push: typeof fd?.push === "boolean" ? fd.push : DEFAULT_NOTIFICATION_PREFS.fantasyDeadline.push,
-      email: typeof fd?.email === "boolean" ? fd.email : DEFAULT_NOTIFICATION_PREFS.fantasyDeadline.email,
+      push:
+        typeof fd?.push === "boolean"
+          ? fd.push
+          : DEFAULT_NOTIFICATION_PREFS.fantasyDeadline.push,
+      email:
+        typeof fd?.email === "boolean"
+          ? fd.email
+          : DEFAULT_NOTIFICATION_PREFS.fantasyDeadline.email,
     },
     newsletter: {
-      email: typeof nl?.email === "boolean" ? nl.email : DEFAULT_NOTIFICATION_PREFS.newsletter.email,
+      email:
+        typeof nl?.email === "boolean"
+          ? nl.email
+          : DEFAULT_NOTIFICATION_PREFS.newsletter.email,
     },
   };
 }
@@ -138,7 +155,9 @@ function canonical(value) {
     focus: c.focus === "all" ? "all" : "europe",
     theme: THEMES.includes(c.theme) ? c.theme : null,
     language: normalizeLanguage(c.language),
-    leagues: [...new Set(list(c.leagues).filter((id) => pick(id, LEAGUE)))].slice(0, LIMITS.leagues),
+    leagues: [
+      ...new Set(list(c.leagues).filter((id) => pick(id, LEAGUE))),
+    ].slice(0, LIMITS.leagues),
     country: pick(c.country, COUNTRY),
     homePriority: PRIORITIES.includes(c.homePriority) ? c.homePriority : null,
     defaultSeason: pick(c.defaultSeason, SEASON),
@@ -158,12 +177,21 @@ function canonical(value) {
 /** The account's value → a contract, or an Error: not an object, or not version 1. */
 export function validateContract(value) {
   if (!isObject(value)) throw new Error("Préférences non reconnues.");
-  if (value.v !== CONTRACT_VERSION) throw new Error(`Version de préférences non reconnue : ${value.v}.`);
+  if (value.v !== CONTRACT_VERSION)
+    throw new Error(`Version de préférences non reconnue : ${value.v}.`);
   return canonical(value);
 }
 
 /** The site's stores → the contract. Never throws: a damaged store gives its « not chosen » values. */
-export function toContract({ preferences, research: stored, theme, language, competition, fantasy, notifications } = {}) {
+export function toContract({
+  preferences,
+  research: stored,
+  theme,
+  language,
+  competition,
+  fantasy,
+  notifications,
+} = {}) {
   const p = isObject(preferences) ? preferences : {};
   const r = isObject(stored) ? stored : {};
   return canonical({
@@ -220,7 +248,13 @@ export function fromContract(contract) {
 export function favouritesOf(contract) {
   const entries = list(contract?.lists).flatMap((l) => list(l?.entries));
   const of = (kind) =>
-    [...new Set(entries.filter((e) => e?.kind === kind && typeof e.id === "string").map((e) => e.id))]
+    [
+      ...new Set(
+        entries
+          .filter((e) => e?.kind === kind && typeof e.id === "string")
+          .map((e) => e.id),
+      ),
+    ]
       .sort()
       .slice(0, LIMITS.favourites);
   return { clubs: of("clubs"), players: of("players") };
@@ -261,9 +295,15 @@ export function createPreferencesSync({
   clearTimer = (id) => clearTimeout(id),
   report = () => {},
 }) {
-  let adapter = null, generation = 0, timer = null;
+  let adapter = null,
+    generation = 0,
+    timer = null;
   let phase = "idle"; // idle | loading | ready | stopped
-  let pending = false, saving = false, again = false, failed = false, last = null;
+  let pending = false,
+    saving = false,
+    again = false,
+    failed = false,
+    last = null;
 
   const tell = (current, error) => {
     safely(report, error);
@@ -278,7 +318,8 @@ export function createPreferencesSync({
     timer = setTimer(() => ((timer = null), flush()), delay);
   };
   function load() {
-    const run = generation, current = adapter;
+    const run = generation,
+      current = adapter;
     phase = "loading";
     Promise.resolve()
       .then(() => current.load())
@@ -300,7 +341,7 @@ export function createPreferencesSync({
             } catch {}
           }
           phase = "ready";
-          if (pending) (pending = false), schedule();
+          if (pending) ((pending = false), schedule());
         },
         () => {
           if (run === generation) phase = "idle";
@@ -323,7 +364,8 @@ export function createPreferencesSync({
     const next = { ...contract };
     if (local)
       for (const key of Object.keys(next))
-        if (JSON.stringify(local[key]) !== JSON.stringify(sent[key])) next[key] = local[key];
+        if (JSON.stringify(local[key]) !== JSON.stringify(sent[key]))
+          next[key] = local[key];
     last = JSON.stringify(contract);
     safely(write, next);
     return true;
@@ -343,7 +385,8 @@ export function createPreferencesSync({
     if (value == null) return;
     const json = JSON.stringify(value);
     if (json === last && !failed) return;
-    const run = generation, current = adapter;
+    const run = generation,
+      current = adapter;
     saving = true;
     let applied = false;
     Promise.resolve()
@@ -351,7 +394,7 @@ export function createPreferencesSync({
       .then(
         (answer) => {
           if (run !== generation) return;
-          (last = json), (failed = false);
+          ((last = json), (failed = false));
           if (answer != null) applied = reapply(answer, value, current);
         },
         () => run === generation && (failed = true),
@@ -360,8 +403,8 @@ export function createPreferencesSync({
         if (run !== generation) return;
         saving = false;
         // After a re-applied contract the stores update first: the next save waits for the debounce.
-        if (applied) (again = false), schedule();
-        else if (again) (again = false), flush();
+        if (applied) ((again = false), schedule());
+        else if (again) ((again = false), flush());
       });
   }
   return {
@@ -369,13 +412,20 @@ export function createPreferencesSync({
     setAdapter(next) {
       cancel();
       generation++;
-      adapter = next && typeof next.load === "function" && typeof next.save === "function" ? next : null;
-      (phase = "idle"), (pending = saving = again = failed = false), (last = null);
+      adapter =
+        next &&
+        typeof next.load === "function" &&
+        typeof next.save === "function"
+          ? next
+          : null;
+      ((phase = "idle"),
+        (pending = saving = again = failed = false),
+        (last = null));
       if (adapter) load();
     },
     changed() {
       if (!adapter || phase === "stopped") return;
-      if (phase === "idle") (pending = true), load();
+      if (phase === "idle") ((pending = true), load());
       else if (phase === "loading") pending = true;
       else schedule();
     },
@@ -389,7 +439,8 @@ function safely(fn, value) {
 }
 
 // The site's one controller. PreferencesSync.jsx connects the stores; VI-38 sets the adapter.
-let bridge = null, waiting = null;
+let bridge = null,
+  waiting = null;
 const site = createPreferencesSync({
   read: () => (bridge ? bridge.read() : null),
   write: (contract) => (bridge ? bridge.write(contract) : (waiting = contract)),
@@ -447,7 +498,9 @@ export function clearPreferences({ keep = ["theme"] } = {}) {
   const next = canonical({});
   try {
     const now = bridge.read();
-    if (now) for (const key of list(keep)) if (key !== "v" && Object.hasOwn(next, key)) next[key] = now[key];
+    if (now)
+      for (const key of list(keep))
+        if (key !== "v" && Object.hasOwn(next, key)) next[key] = now[key];
     bridge.write(canonical(next));
   } catch {
     return false;

@@ -11,7 +11,17 @@ import { formMatches, profileCount, SEASON_MINUTES } from "./match-preview.js";
 import { isNumber } from "./format.js";
 import { gradeOf, matchGrade10 } from "./grades.js";
 
-export const MATCHUP_SLOTS = ["LW", "CF", "RW", "CAM", "CDM", "CM", "LB", "CB", "RB"];
+export const MATCHUP_SLOTS = [
+  "LW",
+  "CF",
+  "RW",
+  "CAM",
+  "CDM",
+  "CM",
+  "LB",
+  "CB",
+  "RB",
+];
 export const MATCHUP_LANES = [
   { key: "left", x: 86, slots: ["LW", "CAM", "LB"] },
   { key: "centre", x: 230, slots: ["CF", "CDM", "CB"] },
@@ -31,7 +41,10 @@ export function useMatchPreviewInsights(matchId, enabled = true) {
     on,
   );
   if (!on) return { loading: false, value: null };
-  return { loading: Boolean(resource.loading && resource.value === undefined), value: resource.value ?? null };
+  return {
+    loading: Boolean(resource.loading && resource.value === undefined),
+    value: resource.value ?? null,
+  };
 }
 
 /** Last-6 goals vs xG clinical delta for a club (returns null delta if fewer than 4 of the 6 have xG). */
@@ -52,7 +65,11 @@ export function lastSixSummary(club) {
   // When only a subset has xG, restrict goals to the same xG-covered subset so delta is apples-to-apples.
   let coveredGoals = goals;
   if (hasXg && xgCount < rows.length) {
-    coveredGoals = rows.reduce((acc, r) => (isNumber(r.xgFor) && isNumber(r.scoreFor) ? acc + r.scoreFor : acc), 0);
+    coveredGoals = rows.reduce(
+      (acc, r) =>
+        isNumber(r.xgFor) && isNumber(r.scoreFor) ? acc + r.scoreFor : acc,
+      0,
+    );
   }
   return {
     matches: rows.length,
@@ -69,11 +86,17 @@ export function topAbsentStars(clubs, absents, limit = 2) {
   for (const side of ["home", "away"]) {
     const rows = absents[side]?.view?.rows || [];
     if (!rows.length || !clubs[side]) continue;
-    const profiles = new Map(clubSquad(clubs.value.data, clubs[side]).profiles.map((p) => [p.id, p]));
+    const profiles = new Map(
+      clubSquad(clubs.value.data, clubs[side]).profiles.map((p) => [p.id, p]),
+    );
     for (const a of rows) {
       const p = profiles.get(a.player.id);
       if (!p || !(p.minutes >= SEASON_MINUTES)) continue;
-      const rankScore = isNumber(p.score) ? p.score : isNumber(p.grade) ? p.grade * 10 : -1;
+      const rankScore = isNumber(p.score)
+        ? p.score
+        : isNumber(p.grade)
+          ? p.grade * 10
+          : -1;
       if (rankScore < 0) continue;
       found.push({
         side,
@@ -97,7 +120,12 @@ export function verdictSummary(reading, homeName, awayName, clubs, absents) {
   const f = reading.forecast;
   const maxWin = Math.max(f.home, f.away);
   const gap = Math.abs(f.home - f.away);
-  const confidence = maxWin >= 0.62 && gap >= 0.24 ? "high" : maxWin >= 0.45 && gap >= 0.1 ? "medium" : "low";
+  const confidence =
+    maxWin >= 0.62 && gap >= 0.24
+      ? "high"
+      : maxWin >= 0.45 && gap >= 0.1
+        ? "medium"
+        : "low";
   let verdictKey = "even";
   let favSide = f.home >= f.away ? "home" : "away";
   if (gap < 0.06) {
@@ -107,10 +135,13 @@ export function verdictSummary(reading, homeName, awayName, clubs, absents) {
   } else {
     verdictKey = f.away >= 0.62 ? "awayStrong" : "awayEdge";
   }
-  const xgEdge = Number(Math.abs((f.homeGoals || 0) - (f.awayGoals || 0)).toFixed(2));
+  const xgEdge = Number(
+    Math.abs((f.homeGoals || 0) - (f.awayGoals || 0)).toFixed(2),
+  );
   const xgFavSide = (f.homeGoals || 0) >= (f.awayGoals || 0) ? "home" : "away";
   const missingStars = topAbsentStars(clubs, absents, 2);
-  const sampleMatches = (clubs?.home?.matches || 0) + (clubs?.away?.matches || 0);
+  const sampleMatches =
+    (clubs?.home?.matches || 0) + (clubs?.away?.matches || 0);
   return {
     confidence,
     verdictKey,
@@ -134,21 +165,40 @@ export function computeMatchupModel(matchup, dir = "home", metric = "gi") {
   const oppDef = matchup.defensive[attSide];
   if (!att || !def) return null;
 
-  const activeMetric = matchup.availableMetrics?.includes(metric) ? metric : matchup.availableMetrics?.[0] || "gi";
+  const activeMetric = matchup.availableMetrics?.includes(metric)
+    ? metric
+    : matchup.availableMetrics?.[0] || "gi";
   const defMap = def[activeMetric];
   const oppDefMap = oppDef?.[activeMetric] || defMap;
   if (!defMap) return null;
 
-  const values = Object.fromEntries(MATCHUP_SLOTS.map((slot) => [slot, isNumber(defMap[slot]) ? defMap[slot] : 0]));
-  const oppValues = Object.fromEntries(MATCHUP_SLOTS.map((slot) => [slot, isNumber(oppDefMap[slot]) ? oppDefMap[slot] : 0]));
+  const values = Object.fromEntries(
+    MATCHUP_SLOTS.map((slot) => [
+      slot,
+      isNumber(defMap[slot]) ? defMap[slot] : 0,
+    ]),
+  );
+  const oppValues = Object.fromEntries(
+    MATCHUP_SLOTS.map((slot) => [
+      slot,
+      isNumber(oppDefMap[slot]) ? oppDefMap[slot] : 0,
+    ]),
+  );
   const max = Math.max(0, ...Object.values(values));
   const globalMax = Math.max(max, ...Object.values(oppValues));
-  const shares = [att.channels.left.share, att.channels.centre.share, att.channels.right.share];
+  const shares = [
+    att.channels.left.share,
+    att.channels.centre.share,
+    att.channels.right.share,
+  ];
   const maxShare = Math.max(1, ...shares);
 
   const lanes = MATCHUP_LANES.map((lane, index) => {
     const ch = att.channels[lane.key];
-    const weighted = lane.slots.reduce((acc, slot, j) => acc + values[slot] * ROW_WEIGHTS[j], 0);
+    const weighted = lane.slots.reduce(
+      (acc, slot, j) => acc + values[slot] * ROW_WEIGHTS[j],
+      0,
+    );
     const vuln = globalMax > 0 ? weighted / globalMax : 0;
     const status = vuln >= 0.55 ? "open" : vuln < 0.3 ? "lock" : "mid";
     const underused = status === "open" && ch.share < 25;
@@ -163,7 +213,12 @@ export function computeMatchupModel(matchup, dir = "home", metric = "gi") {
     };
   });
 
-  const classify = (v) => (max > 0 && v > 0 && v >= 0.55 * max ? "hot" : max === 0 || v <= 0.12 * max ? "lock" : "mod");
+  const classify = (v) =>
+    max > 0 && v > 0 && v >= 0.55 * max
+      ? "hot"
+      : max === 0 || v <= 0.12 * max
+        ? "lock"
+        : "mod";
   const top3 = MATCHUP_SLOTS.map((slot, i) => ({
     slot,
     value: values[slot],
@@ -173,7 +228,10 @@ export function computeMatchupModel(matchup, dir = "home", metric = "gi") {
     .sort((a, b) => b.value - a.value || a.index - b.index)
     .slice(0, 3);
 
-  const primaryLane = lanes.reduce((best, l) => (l.share > best.share ? l : best), lanes[0]);
+  const primaryLane = lanes.reduce(
+    (best, l) => (l.share > best.share ? l : best),
+    lanes[0],
+  );
   const aligned = top3[0]?.laneKey === primaryLane.key;
 
   return {
@@ -194,7 +252,12 @@ export function computeMatchupModel(matchup, dir = "home", metric = "gi") {
   };
 }
 
-const rowGrade = (row) => (isNumber(row?.grade) ? row.grade : isNumber(row?.gradeZ) ? gradeOf(row.gradeZ) : null);
+const rowGrade = (row) =>
+  isNumber(row?.grade)
+    ? row.grade
+    : isNumber(row?.gradeZ)
+      ? gradeOf(row.gradeZ)
+      : null;
 
 /**
  * Assemble the enriched Key Players rows for both clubs, merging season Score Vega (/100),
@@ -206,7 +269,8 @@ export function keyPlayerRows(match, clubs, absents, insights) {
   const data = clubs.value.data;
   const apiPlayers = insights?.players || {};
   const lookupApi = (side, id) =>
-    apiPlayers[`${side}:${id}`] || (apiPlayers[id]?.side === side ? apiPlayers[id] : null);
+    apiPlayers[`${side}:${id}`] ||
+    (apiPlayers[id]?.side === side ? apiPlayers[id] : null);
   const absentMap = new Map();
   for (const side of ["home", "away"]) {
     for (const a of absents?.[side]?.view?.rows || []) {
@@ -216,8 +280,14 @@ export function keyPlayerRows(match, clubs, absents, insights) {
 
   // Last 5 finished match IDs per club (oldest -> newest) for aligned 5-bar sparklines
   const last5IdsBySide = {
-    home: (clubs.home?.forms || []).slice(0, 5).reverse().map((f) => f.match.id),
-    away: (clubs.away?.forms || []).slice(0, 5).reverse().map((f) => f.match.id),
+    home: (clubs.home?.forms || [])
+      .slice(0, 5)
+      .reverse()
+      .map((f) => f.match.id),
+    away: (clubs.away?.forms || [])
+      .slice(0, 5)
+      .reverse()
+      .map((f) => f.match.id),
   };
 
   // Index per-match appearance grades by (teamId, playerId, matchId)
@@ -225,7 +295,10 @@ export function keyPlayerRows(match, clubs, absents, insights) {
   for (const row of data?.appearances || []) {
     const g = rowGrade(row);
     if (g == null) continue;
-    appGrade.set(`${row.teamId}:${row.playerId}:${row.matchId}`, matchGrade10(g));
+    appGrade.set(
+      `${row.teamId}:${row.playerId}:${row.matchId}`,
+      matchGrade10(g),
+    );
   }
 
   const rows = [];
@@ -238,7 +311,12 @@ export function keyPlayerRows(match, clubs, absents, insights) {
 
     // Club rank by Score Vega (/100) among active (non-departed) squad members
     const ranked = [...squad]
-      .filter((p) => !lookupApi(side, p.id)?.departed && p.minutes >= SEASON_MINUTES && isNumber(p.score))
+      .filter(
+        (p) =>
+          !lookupApi(side, p.id)?.departed &&
+          p.minutes >= SEASON_MINUTES &&
+          isNumber(p.score),
+      )
       .sort((a, b) => b.score - a.score);
     const rankById = new Map(ranked.map((p, i) => [p.id, i + 1]));
 
@@ -248,7 +326,9 @@ export function keyPlayerRows(match, clubs, absents, insights) {
       if (api?.departed) continue;
       const absence = absentMap.get(`${side}:${p.id}`) || null;
       const absent = Boolean(absence) || api?.probableRole === "absent";
-      const last5 = last5Ids.map((mid) => appGrade.get(`${club.id}:${p.id}:${mid}`) ?? null);
+      const last5 = last5Ids.map(
+        (mid) => appGrade.get(`${club.id}:${p.id}:${mid}`) ?? null,
+      );
 
       const xgStat = p.stats?.xg;
       const xaStat = p.stats?.xa;
@@ -259,7 +339,12 @@ export function keyPlayerRows(match, clubs, absents, insights) {
         isNumber(xaStat.sum) &&
         xgStat.minutes >= 90 &&
         xaStat.minutes >= 90
-          ? Number(((xgStat.sum * 90) / xgStat.minutes + (xaStat.sum * 90) / xaStat.minutes).toFixed(2))
+          ? Number(
+              (
+                (xgStat.sum * 90) / xgStat.minutes +
+                (xaStat.sum * 90) / xaStat.minutes
+              ).toFixed(2),
+            )
           : null;
       const xgiPer90 = isNumber(api?.xgiPer90) ? api.xgiPer90 : fallbackXgi90;
       const minsPct = isNumber(api?.minsPct)
@@ -268,8 +353,16 @@ export function keyPlayerRows(match, clubs, absents, insights) {
           ? Math.min(100, Math.round((p.minutes / (teamMatches * 90)) * 100))
           : null;
 
-      const toScorePct = absent ? null : isNumber(api?.toScorePct) ? api.toScorePct : null;
-      const assistPct = absent ? null : isNumber(api?.assistPct) ? api.assistPct : null;
+      const toScorePct = absent
+        ? null
+        : isNumber(api?.toScorePct)
+          ? api.toScorePct
+          : null;
+      const assistPct = absent
+        ? null
+        : isNumber(api?.assistPct)
+          ? api.assistPct
+          : null;
       const rotation = absent ? null : api?.rotation || null;
       const vsOpponent = api?.vsOpponent || null;
       const positionLabel =

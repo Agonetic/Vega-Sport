@@ -2,7 +2,6 @@
    The brand's own voice on these screens: the logo's typeface for the one title and the monogram, its round point,
    night and ivory for the main action. Everything else stays on the tokens of theme.css. */
 
-
 /* The logo's point after a word: 0.26 of the capital's height, set on the baseline. */
 .brand-dot {
   display: inline-block;
@@ -191,7 +190,8 @@ a.signin-submit:hover,
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 .signin-code [aria-invalid="true"] ~ span,
-.signin-field input:not([type="checkbox"]):not([type="radio"])[aria-invalid="true"] {
+.signin-field
+  input:not([type="checkbox"]):not([type="radio"])[aria-invalid="true"] {
   border-color: var(--danger);
 }
 .signin-secret {

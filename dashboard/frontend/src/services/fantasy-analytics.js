@@ -12,7 +12,13 @@
  */
 import { rulesetForProvider, scoreFantasyPlayer } from "./fantasy-scoring.js";
 
-const TERMINAL_STATUSES = new Set(["finished", "postponed", "canceled", "abandoned", "awarded"]);
+const TERMINAL_STATUSES = new Set([
+  "finished",
+  "postponed",
+  "canceled",
+  "abandoned",
+  "awarded",
+]);
 const HOME_ELO_BONUS = 65;
 
 /** Normalises names for cross-matching Pulselive market entries against Vega Read API rows. */
@@ -39,7 +45,7 @@ const MARKET_CLUB_ALIASES = {
   "west ham": "west",
   "crystal palace": "crystal",
   "aston villa": "aston",
-  "leeds": "leeds",
+  leeds: "leeds",
 };
 
 function normClubHead(clubName) {
@@ -81,9 +87,12 @@ export function buildMarketIndex(marketPlayers) {
       const last = parts[parts.length - 1] || "";
       const tail2 = parts.length >= 2 ? parts.slice(-2).join(" ") : "";
       if (club) {
-        if (tail2 && byWebClub.has(`${tail2}|${club}`)) return byWebClub.get(`${tail2}|${club}`);
-        if (last && byWebClub.has(`${last}|${club}`)) return byWebClub.get(`${last}|${club}`);
-        if (last && bySurnameClub.has(`${last}|${club}`)) return bySurnameClub.get(`${last}|${club}`);
+        if (tail2 && byWebClub.has(`${tail2}|${club}`))
+          return byWebClub.get(`${tail2}|${club}`);
+        if (last && byWebClub.has(`${last}|${club}`))
+          return byWebClub.get(`${last}|${club}`);
+        if (last && bySurnameClub.has(`${last}|${club}`))
+          return bySurnameClub.get(`${last}|${club}`);
       }
       if (tail2 && byWeb.get(tail2)) return byWeb.get(tail2);
       if (last && byWeb.get(last)) return byWeb.get(last);
@@ -95,8 +104,10 @@ export function buildMarketIndex(marketPlayers) {
 // ── #1 Rival Spy & Mini-League Head-to-Head ───────────────────────────────────
 
 function playerMatchKey(p) {
-  if (p?.externalId && !String(p.externalId).startsWith("manual-")) return `ext:${p.externalId}`;
-  if (p?.vegaPlayerId || p?.playerId) return `vega:${p.vegaPlayerId || p.playerId}`;
+  if (p?.externalId && !String(p.externalId).startsWith("manual-"))
+    return `ext:${p.externalId}`;
+  if (p?.vegaPlayerId || p?.playerId)
+    return `vega:${p.vegaPlayerId || p.playerId}`;
   return `name:${marketKey(p?.name || p?.webName)}`;
 }
 
@@ -105,14 +116,26 @@ function playerMatchKey(p) {
  * separates shared template players, user's differentials, rival's differentials,
  * captaincy matchup, and projected xPts edge.
  */
-export function compareRivalSquads(mySquad, rivalSquad, { providerId = "fpl", rowsById = new Map() } = {}) {
+export function compareRivalSquads(
+  mySquad,
+  rivalSquad,
+  { providerId = "fpl", rowsById = new Map() } = {},
+) {
   const ruleset = rulesetForProvider(providerId);
   const myPlayers = (mySquad?.players || []).map((p) => {
-    const scored = scoreFantasyPlayer(providerId, p, p.vegaPlayerId ? rowsById.get(p.vegaPlayerId) || null : null);
+    const scored = scoreFantasyPlayer(
+      providerId,
+      p,
+      p.vegaPlayerId ? rowsById.get(p.vegaPlayerId) || null : null,
+    );
     return { ...p, ...scored, _key: playerMatchKey(p) };
   });
   const rivalPlayers = (rivalSquad?.players || []).map((p) => {
-    const scored = scoreFantasyPlayer(providerId, p, p.vegaPlayerId ? rowsById.get(p.vegaPlayerId) || null : null);
+    const scored = scoreFantasyPlayer(
+      providerId,
+      p,
+      p.vegaPlayerId ? rowsById.get(p.vegaPlayerId) || null : null,
+    );
     return { ...p, ...scored, _key: playerMatchKey(p) };
   });
 
@@ -127,19 +150,33 @@ export function compareRivalSquads(mySquad, rivalSquad, { providerId = "fpl", ro
   const shared = myPool.filter((p) => rivalKeys.has(p._key));
   const myDifferentials = myPool
     .filter((p) => !rivalKeys.has(p._key))
-    .sort((a, b) => (b.effectiveExpected ?? b.officialPoints ?? -1) - (a.effectiveExpected ?? a.officialPoints ?? -1));
+    .sort(
+      (a, b) =>
+        (b.effectiveExpected ?? b.officialPoints ?? -1) -
+        (a.effectiveExpected ?? a.officialPoints ?? -1),
+    );
   const rivalDifferentials = rivalPool
     .filter((p) => !myKeys.has(p._key))
-    .sort((a, b) => (b.effectiveExpected ?? b.officialPoints ?? -1) - (a.effectiveExpected ?? a.officialPoints ?? -1));
+    .sort(
+      (a, b) =>
+        (b.effectiveExpected ?? b.officialPoints ?? -1) -
+        (a.effectiveExpected ?? a.officialPoints ?? -1),
+    );
 
   const myCaptain = myPool.find((p) => p.isCaptain) || null;
   const rivalCaptain = rivalPool.find((p) => p.isCaptain) || null;
-  const sameCaptain = Boolean(myCaptain && rivalCaptain && myCaptain._key === rivalCaptain._key);
+  const sameCaptain = Boolean(
+    myCaptain && rivalCaptain && myCaptain._key === rivalCaptain._key,
+  );
 
-  const sumExp = (list) => list.reduce((acc, p) => acc + (p.effectiveExpected ?? 0), 0);
+  const sumExp = (list) =>
+    list.reduce((acc, p) => acc + (p.effectiveExpected ?? 0), 0);
   const hasAnyExpected =
-    myPool.some((p) => p.effectiveExpected != null) && rivalPool.some((p) => p.effectiveExpected != null);
-  const projectedEdge = hasAnyExpected ? sumExp(myPool) - sumExp(rivalPool) : null;
+    myPool.some((p) => p.effectiveExpected != null) &&
+    rivalPool.some((p) => p.effectiveExpected != null);
+  const projectedEdge = hasAnyExpected
+    ? sumExp(myPool) - sumExp(rivalPool)
+    : null;
 
   const pointsGap =
     mySquad?.totalPoints != null && rivalSquad?.totalPoints != null
@@ -180,7 +217,11 @@ export function summarizeFantasyHistory(history) {
     return {
       rounds: [],
       chips: [],
-      chipStates: STANDARD_CHIPS.map((id) => ({ id, used: false, gameweek: null })),
+      chipStates: STANDARD_CHIPS.map((id) => ({
+        id,
+        used: false,
+        gameweek: null,
+      })),
       bestRank: null,
       bestRankGw: null,
       worstRank: null,
@@ -257,7 +298,8 @@ export function computeEloFdr(teamElo, oppElo, isHome, forecastWinProb = null) {
   let winProb = forecastWinProb;
   if (winProb == null || !Number.isFinite(winProb)) {
     if (Number.isFinite(teamElo) && Number.isFinite(oppElo)) {
-      const diff = oppElo - (teamElo + (isHome ? HOME_ELO_BONUS : -HOME_ELO_BONUS));
+      const diff =
+        oppElo - (teamElo + (isHome ? HOME_ELO_BONUS : -HOME_ELO_BONUS));
       winProb = 1 / (1 + Math.pow(10, diff / 400));
     } else {
       return { fdr: 3, winProb: 0.45 };
@@ -284,7 +326,11 @@ function shortClubCode(name) {
 }
 
 /** Extracts the next `count` upcoming fixtures for each teamId with Vega Elo FDR ratings. */
-export function buildClubFixtureMatrix(fixtures, clubEloByTeamId = new Map(), { now = Date.now(), count = 5 } = {}) {
+export function buildClubFixtureMatrix(
+  fixtures,
+  clubEloByTeamId = new Map(),
+  { now = Date.now(), count = 5 } = {},
+) {
   const byTeam = new Map();
   const upcoming = (Array.isArray(fixtures) ? fixtures : [])
     .filter((m) => {
@@ -335,13 +381,28 @@ export function buildClubFixtureMatrix(fixtures, clubEloByTeamId = new Map(), { 
 }
 
 function fdrMultiplier(fdr, position, isHome) {
-  const base = fdr === 1 ? 1.24 : fdr === 2 ? 1.11 : fdr === 3 ? 1.0 : fdr === 4 ? 0.88 : 0.76;
-  const defSwing = (position === "G" || position === "D") && fdr <= 2 ? 1.05 : 1.0;
+  const base =
+    fdr === 1
+      ? 1.24
+      : fdr === 2
+        ? 1.11
+        : fdr === 3
+          ? 1.0
+          : fdr === 4
+            ? 0.88
+            : 0.76;
+  const defSwing =
+    (position === "G" || position === "D") && fdr <= 2 ? 1.05 : 1.0;
   return base * defSwing * (isHome ? 1.04 : 0.97);
 }
 
 function availabilityFactor(player) {
-  if (player.availability === "i" || player.availability === "s" || player.availability === "u") return 0.15;
+  if (
+    player.availability === "i" ||
+    player.availability === "s" ||
+    player.availability === "u"
+  )
+    return 0.15;
   if (player.chanceOfPlaying != null && player.chanceOfPlaying < 100) {
     return Math.max(0.2, player.chanceOfPlaying / 100);
   }
@@ -368,12 +429,16 @@ export function buildGameweekPlanner({
   now = Date.now(),
 } = {}) {
   const ruleset = rulesetForProvider(providerId);
-  const matrixByTeam = buildClubFixtureMatrix(fixtures, clubEloByTeamId, { now, count: 5 });
+  const matrixByTeam = buildClubFixtureMatrix(fixtures, clubEloByTeamId, {
+    now,
+    count: 5,
+  });
   const marketIndex = buildMarketIndex(marketPlayers);
 
   const squadTeamByPlayerId = new Map();
   for (const sp of squad?.players || []) {
-    if (sp.vegaPlayerId && sp.vegaTeamId) squadTeamByPlayerId.set(sp.vegaPlayerId, sp.vegaTeamId);
+    if (sp.vegaPlayerId && sp.vegaTeamId)
+      squadTeamByPlayerId.set(sp.vegaPlayerId, sp.vegaTeamId);
   }
 
   const rows = evaluatedPlayers.map((p) => {
@@ -386,16 +451,30 @@ export function buildGameweekPlanner({
     const mkt = marketIndex.lookup(p.name, p.clubName);
     const ownership = p.ownership ?? mkt?.ownership ?? null;
     const price = p.price ?? mkt?.price ?? null;
-    const availability = p.availability && p.availability !== "a" ? p.availability : mkt?.availability || "a";
-    const chanceOfPlaying = p.chanceOfPlaying ?? mkt?.chanceOfPlaying ?? (availability === "a" ? 100 : null);
+    const availability =
+      p.availability && p.availability !== "a"
+        ? p.availability
+        : mkt?.availability || "a";
+    const chanceOfPlaying =
+      p.chanceOfPlaying ??
+      mkt?.chanceOfPlaying ??
+      (availability === "a" ? 100 : null);
     const news = p.news || mkt?.news || "";
 
-    const baseXpts = p.expectedPerMatch ?? p.perMatch ?? (p.officialForm ?? null);
-    const avail = availabilityFactor({ availability, chanceOfPlaying, lowMinutesRisk: p.lowMinutesRisk });
-    const fxMult = nextFx ? fdrMultiplier(nextFx.fdr, p.position, nextFx.isHome) : 1.0;
+    const baseXpts = p.expectedPerMatch ?? p.perMatch ?? p.officialForm ?? null;
+    const avail = availabilityFactor({
+      availability,
+      chanceOfPlaying,
+      lowMinutesRisk: p.lowMinutesRisk,
+    });
+    const fxMult = nextFx
+      ? fdrMultiplier(nextFx.fdr, p.position, nextFx.isHome)
+      : 1.0;
     const nextGwProjected = baseXpts != null ? baseXpts * fxMult * avail : null;
     const hasFlag =
-      availability !== "a" || (chanceOfPlaying != null && chanceOfPlaying < 75) || p.lowMinutesRisk;
+      availability !== "a" ||
+      (chanceOfPlaying != null && chanceOfPlaying < 75) ||
+      p.lowMinutesRisk;
 
     return {
       ...p,
@@ -414,7 +493,12 @@ export function buildGameweekPlanner({
   });
 
   // Top 3 captain candidates (exclude goalkeepers unless no outfielders have projections)
-  const capPool = rows.filter((r) => r.nextGwProjected != null && r.availability !== "i" && r.availability !== "s");
+  const capPool = rows.filter(
+    (r) =>
+      r.nextGwProjected != null &&
+      r.availability !== "i" &&
+      r.availability !== "s",
+  );
   const outfieldCap = capPool.filter((r) => r.position !== "G");
   const captainPicks = (outfieldCap.length ? outfieldCap : capPool)
     .sort((a, b) => (b.nextGwProjected ?? -1) - (a.nextGwProjected ?? -1))
@@ -422,14 +506,19 @@ export function buildGameweekPlanner({
     .map((p, idx) => ({
       rank: idx + 1,
       ...p,
-      captainProjected: p.nextGwProjected != null ? p.nextGwProjected * ruleset.captainMultiplier : null,
+      captainProjected:
+        p.nextGwProjected != null
+          ? p.nextGwProjected * ruleset.captainMultiplier
+          : null,
       isDifferential: p.ownership != null && p.ownership <= 15,
     }));
 
   // Optimal bench order (outfield bench sorted by nextGwProjected desc)
   const benchRows = rows.filter((r) => r.isBench);
   const benchOrder = [
-    ...benchRows.filter((r) => r.position !== "G").sort((a, b) => (b.nextGwProjected ?? -1) - (a.nextGwProjected ?? -1)),
+    ...benchRows
+      .filter((r) => r.position !== "G")
+      .sort((a, b) => (b.nextGwProjected ?? -1) - (a.nextGwProjected ?? -1)),
     ...benchRows.filter((r) => r.position === "G"),
   ];
 
@@ -442,15 +531,33 @@ export function buildGameweekPlanner({
   for (const row of Array.isArray(cohortRows) ? cohortRows : []) {
     const pid = row.playerId || row.id;
     if (!pid || ownedIds.has(pid)) continue;
-    const scored = scoreFantasyPlayer(providerId, { vegaPlayerId: pid, name: row.name, clubName: row.team }, row);
-    if (!scored.hasStats || scored.matches < 3 || scored.expectedPerMatch == null) continue;
+    const scored = scoreFantasyPlayer(
+      providerId,
+      { vegaPlayerId: pid, name: row.name, clubName: row.team },
+      row,
+    );
+    if (
+      !scored.hasStats ||
+      scored.matches < 3 ||
+      scored.expectedPerMatch == null
+    )
+      continue;
     const mkt = marketIndex.lookup(scored.name, scored.clubName);
     const ownership = mkt?.ownership ?? null;
-    if (marketPlayers.length > 0 && (ownership == null || ownership > 15)) continue;
-    if (mkt && (mkt.availability === "i" || mkt.availability === "s" || mkt.availability === "u")) continue;
+    if (marketPlayers.length > 0 && (ownership == null || ownership > 15))
+      continue;
+    if (
+      mkt &&
+      (mkt.availability === "i" ||
+        mkt.availability === "s" ||
+        mkt.availability === "u")
+    )
+      continue;
     const teamId = row.teamId || row.profile?.teamId || "";
     const nextFx = teamId ? matrixByTeam.get(teamId) || [] : [];
-    const avgFdr = nextFx.length ? nextFx.reduce((s, f) => s + f.fdr, 0) / nextFx.length : null;
+    const avgFdr = nextFx.length
+      ? nextFx.reduce((s, f) => s + f.fdr, 0) / nextFx.length
+      : null;
     const price = mkt?.price ?? null;
     differentials.push({
       ...scored,
@@ -462,7 +569,9 @@ export function buildGameweekPlanner({
       nextFixture: nextFx[0] || null,
     });
   }
-  differentials.sort((a, b) => (b.expectedPerMatch ?? 0) - (a.expectedPerMatch ?? 0));
+  differentials.sort(
+    (a, b) => (b.expectedPerMatch ?? 0) - (a.expectedPerMatch ?? 0),
+  );
 
   return {
     ruleset,
@@ -495,20 +604,40 @@ export function findTransferUpgrades({
 } = {}) {
   if (!outgoingPlayer) return [];
   const targetPos = outgoingPlayer.position || "";
-  const matrixByTeam = buildClubFixtureMatrix(fixtures, clubEloByTeamId, { now, count: 4 });
+  const matrixByTeam = buildClubFixtureMatrix(fixtures, clubEloByTeamId, {
+    now,
+    count: 4,
+  });
   const marketIndex = buildMarketIndex(marketPlayers);
-  const outExpected = outgoingPlayer.expectedPerMatch ?? outgoingPlayer.perMatch ?? 0;
+  const outExpected =
+    outgoingPlayer.expectedPerMatch ?? outgoingPlayer.perMatch ?? 0;
 
   const candidates = [];
   for (const row of Array.isArray(cohortRows) ? cohortRows : []) {
     const pid = row.playerId || row.id;
-    if (!pid || pid === outgoingPlayer.playerId || squadPlayerIds.has(pid)) continue;
-    const scored = scoreFantasyPlayer(providerId, { vegaPlayerId: pid, name: row.name, clubName: row.team }, row);
-    if (!scored.hasStats || scored.matches < 2 || scored.expectedPerMatch == null) continue;
+    if (!pid || pid === outgoingPlayer.playerId || squadPlayerIds.has(pid))
+      continue;
+    const scored = scoreFantasyPlayer(
+      providerId,
+      { vegaPlayerId: pid, name: row.name, clubName: row.team },
+      row,
+    );
+    if (
+      !scored.hasStats ||
+      scored.matches < 2 ||
+      scored.expectedPerMatch == null
+    )
+      continue;
     if (targetPos && scored.position && scored.position !== targetPos) continue;
 
     const mkt = marketIndex.lookup(scored.name, scored.clubName);
-    if (mkt && (mkt.availability === "i" || mkt.availability === "s" || mkt.availability === "u")) continue;
+    if (
+      mkt &&
+      (mkt.availability === "i" ||
+        mkt.availability === "s" ||
+        mkt.availability === "u")
+    )
+      continue;
     const price = mkt?.price ?? null;
     if (maxPrice != null && price != null && price > maxPrice) continue;
 
@@ -519,7 +648,8 @@ export function findTransferUpgrades({
       : null;
     const fdrBonus = avgFdr != null ? (3 - avgFdr) * 0.25 : 0;
     const xPtsDelta = scored.expectedPerMatch - outExpected;
-    const rankScore = scored.expectedPerMatch + fdrBonus + (scored.avgMinutes >= 70 ? 0.25 : 0);
+    const rankScore =
+      scored.expectedPerMatch + fdrBonus + (scored.avgMinutes >= 70 ? 0.25 : 0);
 
     candidates.push({
       ...scored,
@@ -546,7 +676,12 @@ const GOAL_PTS_BY_POS = { G: 10, D: 6, M: 5, F: 4 };
  * Fallback real-time matchday points estimator for non-Pulselive leagues (MPG, LaLiga,
  * Biwenger, MLS, Bundesliga, Kickbase, Fantacalcio, Cartola, Fantrax) using Vega's live fixtures & scores.
  */
-export function estimateLiveFantasyFromVega({ providerId, squad, fixtures = [], liveScores = {} } = {}) {
+export function estimateLiveFantasyFromVega({
+  providerId,
+  squad,
+  fixtures = [],
+  liveScores = {},
+} = {}) {
   const ruleset = rulesetForProvider(providerId);
   const byTeam = new Map();
   for (const fx of Array.isArray(fixtures) ? fixtures : []) {
@@ -607,15 +742,24 @@ export function estimateLiveFantasyFromVega({ providerId, squad, fixtures = [], 
       for (const ev of fx.events) {
         if (ev.cancelled) continue;
         if (ev.type === "goal" && ev.playerId === p.vegaPlayerId) goals += 1;
-        if (ev.type === "goal" && ev.assistPlayerId === p.vegaPlayerId) assists += 1;
-        if (ev.type === "yellow_card" && ev.playerId === p.vegaPlayerId) yellowCards += 1;
-        if (ev.type === "red_card" && ev.playerId === p.vegaPlayerId) redCards += 1;
+        if (ev.type === "goal" && ev.assistPlayerId === p.vegaPlayerId)
+          assists += 1;
+        if (ev.type === "yellow_card" && ev.playerId === p.vegaPlayerId)
+          yellowCards += 1;
+        if (ev.type === "red_card" && ev.playerId === p.vegaPlayerId)
+          redCards += 1;
       }
     }
 
     const pos = p.position || "M";
     const mins = state === "upcoming" ? 0 : fx?.minute || 0;
-    const cleanSheets = state !== "upcoming" && mins >= 60 && (fx?.goalsAgainst ?? 1) === 0 && (pos === "G" || pos === "D" || pos === "M") ? 1 : 0;
+    const cleanSheets =
+      state !== "upcoming" &&
+      mins >= 60 &&
+      (fx?.goalsAgainst ?? 1) === 0 &&
+      (pos === "G" || pos === "D" || pos === "M")
+        ? 1
+        : 0;
     let rawPts = 0;
     if (state !== "upcoming") {
       const appPts = mins >= 60 ? 2 : mins > 0 ? 1 : 0;
@@ -629,7 +773,11 @@ export function estimateLiveFantasyFromVega({ providerId, squad, fixtures = [], 
         redCards * 3;
     }
 
-    const multiplier = p.isBench ? 0 : p.isCaptain ? ruleset.captainMultiplier : 1;
+    const multiplier = p.isBench
+      ? 0
+      : p.isCaptain
+        ? ruleset.captainMultiplier
+        : 1;
     const effectivePoints = rawPts * multiplier;
     if (!p.isBench) {
       liveTotal += effectivePoints;
@@ -688,8 +836,13 @@ export function estimateLiveFantasyFromVega({ providerId, squad, fixtures = [], 
 }
 
 /** Compact live fantasy goal/card pill for `/matchs` fixture rows when a user's fantasy players score live. */
-export function fixtureLiveFantasySummary(liveData, squadPlayerIds, playersById = new Map()) {
-  if (!liveData || !Array.isArray(liveData.events) || !squadPlayerIds?.size) return null;
+export function fixtureLiveFantasySummary(
+  liveData,
+  squadPlayerIds,
+  playersById = new Map(),
+) {
+  if (!liveData || !Array.isArray(liveData.events) || !squadPlayerIds?.size)
+    return null;
   let goals = 0;
   let assists = 0;
   let reds = 0;
@@ -701,10 +854,18 @@ export function fixtureLiveFantasySummary(liveData, squadPlayerIds, playersById 
       const nm = playersById.get(ev.playerId)?.webName || ev.playerName || "";
       if (nm && !scorers.includes(nm)) scorers.push(nm);
     }
-    if (ev.type === "goal" && ev.assistPlayerId && squadPlayerIds.has(ev.assistPlayerId)) {
+    if (
+      ev.type === "goal" &&
+      ev.assistPlayerId &&
+      squadPlayerIds.has(ev.assistPlayerId)
+    ) {
       assists += 1;
     }
-    if (ev.type === "red_card" && ev.playerId && squadPlayerIds.has(ev.playerId)) {
+    if (
+      ev.type === "red_card" &&
+      ev.playerId &&
+      squadPlayerIds.has(ev.playerId)
+    ) {
       reds += 1;
     }
   }
@@ -713,7 +874,10 @@ export function fixtureLiveFantasySummary(liveData, squadPlayerIds, playersById 
 }
 
 // ── #6 1-Click Private League Importer (re-exported from fantasy-squads.js) ──
-export { buildBookmarkletCode, parseImportedRosterParam } from "./fantasy-squads.js";
+export {
+  buildBookmarkletCode,
+  parseImportedRosterParam,
+} from "./fantasy-squads.js";
 
 // ── #7 Pre-Deadline Alerts & Countdown ────────────────────────────────────────
 
@@ -724,7 +888,15 @@ export function formatDeadlineCountdown(deadlineIso, now = Date.now()) {
   if (!Number.isFinite(target)) return null;
   const diffMs = target - now;
   if (diffMs <= 0) {
-    return { locked: true, urgent: false, days: 0, hours: 0, minutes: 0, totalHours: 0, iso: deadlineIso };
+    return {
+      locked: true,
+      urgent: false,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      totalHours: 0,
+      iso: deadlineIso,
+    };
   }
   const totalMinutes = Math.floor(diffMs / 60_000);
   const days = Math.floor(totalMinutes / (60 * 24));
@@ -743,12 +915,17 @@ export function formatDeadlineCountdown(deadlineIso, now = Date.now()) {
 }
 
 /** Computes the Pre-Deadline Readiness Strip state (countdown + XI flags + top captain). */
-export function computeDeadlineReadiness(squad, planner, { now = Date.now() } = {}) {
+export function computeDeadlineReadiness(
+  squad,
+  planner,
+  { now = Date.now() } = {},
+) {
   const countdown = formatDeadlineCountdown(squad?.nextDeadline, now);
   const flags = planner?.starterFlags || [];
   const topCaptain = planner?.captainPicks?.[0] || null;
   return {
-    nextGameweek: squad?.nextGameweek ?? (squad?.gameweek ? squad.gameweek + 1 : null),
+    nextGameweek:
+      squad?.nextGameweek ?? (squad?.gameweek ? squad.gameweek + 1 : null),
     countdown,
     flagCount: flags.length,
     flags: flags.slice(0, 4),

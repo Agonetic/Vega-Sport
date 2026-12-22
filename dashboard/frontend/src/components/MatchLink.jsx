@@ -12,7 +12,11 @@ import { Media } from "./UI.jsx";
 import MatchForecastBar from "./MatchForecastBar.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
-import { formatClock, formatShortDate, formatLocalizedDate } from "../i18n/formatters.js";
+import {
+  formatClock,
+  formatShortDate,
+  formatLocalizedDate,
+} from "../i18n/formatters.js";
 import { localizeCountry } from "../i18n/countries.js";
 const OFF_KEYS = {
   postponed: "calendar.postponed",
@@ -51,10 +55,14 @@ export function MatchLink({
     Number.isFinite(m.home?.score) && Number.isFinite(m.away?.score);
   const activeLive = Boolean(liveTick?.tone && m.status !== "finished");
   const isLiveOver = Boolean(activeLive && liveTick.isOver);
-  const isLiveAbandoned = Boolean(activeLive && liveTick.tone === "over" && !isLiveOver);
+  const isLiveAbandoned = Boolean(
+    activeLive && liveTick.tone === "over" && !isLiveOver,
+  );
   const isUpcomingRow = m.status === "not_started" && !activeLive;
   const offLabel =
-    !activeLive && !hasCoreScore && OFF_KEYS[m.status] ? t(OFF_KEYS[m.status]) : null;
+    !activeLive && !hasCoreScore && OFF_KEYS[m.status]
+      ? t(OFF_KEYS[m.status])
+      : null;
   const linkable = Boolean(
     m.id &&
     !match.fixtureIdentityUncertain &&
@@ -98,9 +106,13 @@ export function MatchLink({
                 ? kickoff
                 : t("calendar.upcoming")
               : `${number(m.home?.score)} – ${number(m.away?.score)}`;
-  const showXg = leagueLayout && m.status === "finished" &&
-    Number.isFinite(match.xg_home) && match.xg_home>=0 &&
-    Number.isFinite(match.xg_away) && match.xg_away>=0;
+  const showXg =
+    leagueLayout &&
+    m.status === "finished" &&
+    Number.isFinite(match.xg_home) &&
+    match.xg_home >= 0 &&
+    Number.isFinite(match.xg_away) &&
+    match.xg_away >= 0;
   const rowForecast = isUpcomingRow
     ? match.forecast
     : activeLive && !isLiveOver && !isLiveAbandoned && liveOdds?.isLive
@@ -131,8 +143,14 @@ export function MatchLink({
     >
       <span className="match-date">
         {leagueLayout
-          ? formatLocalizedDate(Number.isFinite(kickoffTime) ? kickoffValue : m.date,locale)
-          : formatShortDate(Number.isFinite(kickoffTime) ? kickoffValue : m.date, locale)}
+          ? formatLocalizedDate(
+              Number.isFinite(kickoffTime) ? kickoffValue : m.date,
+              locale,
+            )
+          : formatShortDate(
+              Number.isFinite(kickoffTime) ? kickoffValue : m.date,
+              locale,
+            )}
       </span>
       <span className="match-teams">
         <span className="team-name home-team">
@@ -146,11 +164,17 @@ export function MatchLink({
         </span>
         {showXg && (
           <span className="ls-game-xg">
-            <span>{number(match.xg_home, 2)}</span><span>xG</span><span>{number(match.xg_away, 2)}</span>
+            <span>{number(match.xg_home, 2)}</span>
+            <span>xG</span>
+            <span>{number(match.xg_away, 2)}</span>
           </span>
         )}
         {rowForecast && (
-          <MatchForecastBar home={teamName(m.home)} away={teamName(m.away)} forecast={rowForecast} />
+          <MatchForecastBar
+            home={teamName(m.home)}
+            away={teamName(m.away)}
+            forecast={rowForecast}
+          />
         )}
       </span>
       <span className="match-league">

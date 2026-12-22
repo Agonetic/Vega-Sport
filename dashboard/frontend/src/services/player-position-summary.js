@@ -24,7 +24,11 @@ export function playerPositionSummary(history, id) {
     const role = positionOf(row);
     const label = role?.label || "Poste inconnu";
     const lineCode = canonicalPositionLine(role);
-    const line = (lineCode && LINES[lineCode]) || { key: "unknown", shortLabel: "—", y: null };
+    const line = (lineCode && LINES[lineCode]) || {
+      key: "unknown",
+      shortLabel: "—",
+      y: null,
+    };
     if (!groups.has(line.key))
       groups.set(line.key, { label, ...line, rows: [] });
     groups.get(line.key).rows.push(row);

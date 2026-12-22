@@ -3,7 +3,10 @@ import Page from "../../../../../../src/views/OverviewPage.jsx";
 import Providers from "../../../../../providers.jsx";
 import { prepareHomeBootstrap } from "../../../../../../src/server/home-bootstrap.js";
 import { safeJsonLd, websiteJsonLd } from "../../../../../../src/server/seo.js";
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "../../../../../../src/i18n/config.js";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+} from "../../../../../../src/i18n/config.js";
 import { loadMessages, translate } from "../../../../../../src/i18n/engine.js";
 
 // ISR-cached default home shell per (lang, visitor country): zero cookies()/headers() bailout.
@@ -41,17 +44,15 @@ export default async function HomeStaticPage({ params }) {
       ? upperCountry
       : null;
   const search = new URLSearchParams();
-  if (rawFocus === "europe" || rawFocus === "all") search.set("focus", rawFocus);
-  if (/^\d{4}-\d{4}$/.test(rawSeason)) search.set("season", rawSeason.replace("-", "/"));
+  if (rawFocus === "europe" || rawFocus === "all")
+    search.set("focus", rawFocus);
+  if (/^\d{4}-\d{4}$/.test(rawSeason))
+    search.set("season", rawSeason.replace("-", "/"));
   let bootstrap = null;
   try {
-    bootstrap = await prepareHomeBootstrap(
-      search,
-      null,
-      undefined,
-      undefined,
-      { country },
-    );
+    bootstrap = await prepareHomeBootstrap(search, null, undefined, undefined, {
+      country,
+    });
   } catch {
     // Ordinary client reader retains its visible retry/error behavior.
   }
@@ -59,7 +60,9 @@ export default async function HomeStaticPage({ params }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(websiteJsonLd(resolved?.lang)) }}
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd(websiteJsonLd(resolved?.lang)),
+        }}
       />
       <Providers home bootstrap={bootstrap}>
         <Page />

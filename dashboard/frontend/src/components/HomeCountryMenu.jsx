@@ -34,7 +34,9 @@ export default function HomeCountryMenu({
       if (!code) return fallback || "";
       if (lang === "fr") return fallback || homeCountryName(code);
       const localized = localizeCountry(code, lang);
-      return localized && localized !== code ? localized : fallback || homeCountryName(code);
+      return localized && localized !== code
+        ? localized
+        : fallback || homeCountryName(code);
     },
     name = country
       ? countryDisplay(country)

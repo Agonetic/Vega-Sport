@@ -70,7 +70,11 @@ export function SeasonChoices({ options, value, onChange, label }) {
   );
   if (!groups)
     return (
-      <div className="home-settings-seasons" role="group" aria-label={resolvedLabel}>
+      <div
+        className="home-settings-seasons"
+        role="group"
+        aria-label={resolvedLabel}
+      >
         {options.map(pill)}
       </div>
     );

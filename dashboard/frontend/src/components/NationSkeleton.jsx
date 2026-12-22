@@ -33,7 +33,11 @@ export default function NationSkeleton({ label }) {
         <TeamHeroSkeleton />
       </div>
       <TeamSkeletonTabs widths={[128, 84, 92, 130]} />
-      <div className="team-skeleton-cards" aria-hidden="true" data-skeleton-part="main">
+      <div
+        className="team-skeleton-cards"
+        aria-hidden="true"
+        data-skeleton-part="main"
+      >
         <div className={s.skeletonGrid}>
           <div className={`team-skeleton-card ${s.skeletonCard}`}>
             {line("36%", "1.2em")}

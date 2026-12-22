@@ -16,7 +16,8 @@ function hsl(r, g, b) {
   r /= 255;
   g /= 255;
   b /= 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b);
   const l = (max + min) / 2;
   const d = max - min;
   if (!d) return { h: 0, s: 0, l };
@@ -40,7 +41,13 @@ export const hueDistance = (a, b) => {
  */
 export function crestColours(data) {
   if (!data?.length) return [];
-  const bins = Array.from({ length: BINS }, () => ({ n: 0, x: 0, y: 0, s: 0, l: 0 }));
+  const bins = Array.from({ length: BINS }, () => ({
+    n: 0,
+    x: 0,
+    y: 0,
+    s: 0,
+    l: 0,
+  }));
   let opaque = 0;
   for (let i = 0; i + 3 < data.length; i += 4) {
     if (data[i + 3] < 200) continue;
@@ -62,7 +69,8 @@ export function crestColours(data) {
     const parts = [bins[(i + BINS - 1) % BINS], bin, bins[(i + 1) % BINS]];
     const n = parts.reduce((sum, p) => sum + p.n, 0);
     if (!n) return null;
-    const x = parts.reduce((sum, p) => sum + p.x, 0), y = parts.reduce((sum, p) => sum + p.y, 0);
+    const x = parts.reduce((sum, p) => sum + p.x, 0),
+      y = parts.reduce((sum, p) => sum + p.y, 0);
     return {
       n,
       h: ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360,
@@ -75,7 +83,8 @@ export function crestColours(data) {
     .sort((a, b) => b.n - a.n);
   const out = [];
   for (const c of ranked) {
-    if (out.every((o) => hueDistance(o.h, c.h) >= MIN_SPREAD)) out.push({ h: c.h, s: c.s, l: c.l });
+    if (out.every((o) => hueDistance(o.h, c.h) >= MIN_SPREAD))
+      out.push({ h: c.h, s: c.s, l: c.l });
     if (out.length === 2) break;
   }
   return out;
@@ -87,7 +96,8 @@ const clamp = (value, [low, high]) => Math.min(high, Math.max(low, value));
 /** A crest colour as the page's colour, its lightness set for each theme. */
 function themed({ h, s, l }) {
   const sat = round(clamp(s * 100, [45, 85]));
-  const shade = (range) => `hsl(${round(h)} ${sat}% ${round(clamp(l * 100, range))}%)`;
+  const shade = (range) =>
+    `hsl(${round(h)} ${sat}% ${round(clamp(l * 100, range))}%)`;
   return `light-dark(${shade(LIGHT)}, ${shade(DARK)})`;
 }
 

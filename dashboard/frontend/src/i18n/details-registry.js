@@ -71,7 +71,9 @@ export async function loadDetails(lang) {
     return fallbackDetails || {};
   }
   if (inflight.has(code)) return inflight.get(code);
-  const promise = fetch(`/i18n/details/${code}.json`, { credentials: "same-origin" })
+  const promise = fetch(`/i18n/details/${code}.json`, {
+    credentials: "same-origin",
+  })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
       if (data && typeof data === "object") {
@@ -96,6 +98,8 @@ export function translateDetailFrom(details, key, vars) {
   const raw = details?.[key] ?? fallbackDetails?.[key] ?? key;
   if (!vars || typeof raw !== "string") return raw;
   return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name) =>
-    vars[name] === undefined || vars[name] === null ? match : String(vars[name]),
+    vars[name] === undefined || vars[name] === null
+      ? match
+      : String(vars[name]),
   );
 }

@@ -9,5 +9,7 @@
 const KEY = /^[A-Za-z0-9_-]{32,128}$/;
 export function edgeKeyHeaders(env = process.env) {
   const key = env.VEGA_API_EDGE_KEY;
-  return typeof key === "string" && KEY.test(key) ? { "X-Vega-Edge-Key": key } : {};
+  return typeof key === "string" && KEY.test(key)
+    ? { "X-Vega-Edge-Key": key }
+    : {};
 }

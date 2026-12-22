@@ -183,7 +183,8 @@ export async function prepareHomeBootstrap(
       const scopeValue = compactScope(ids);
       if (isDefaultEurope && scopeValue) lastDefaultEuropeScope = scopeValue;
       const generation = compactGeneration(manifest);
-      const versionedHome = manifest.capabilities?.versionedReads?.home === true;
+      const versionedHome =
+        manifest.capabilities?.versionedReads?.home === true;
       const versionedLocal =
         manifest.capabilities?.versionedReads?.["home-local"] === true;
       const params = {
@@ -249,7 +250,7 @@ export async function prepareHomeBootstrap(
         ? Boolean(summary?.data && summary.meta?.generation != null)
         : Boolean(
             summary?.data &&
-              String(summary.meta?.generation) === String(generation),
+            String(summary.meta?.generation) === String(generation),
           );
       if (!summaryValid) return result;
       if (versionedHome && generation && summary.meta)
@@ -270,7 +271,7 @@ export async function prepareHomeBootstrap(
         ? Boolean(local?.data && local.meta?.generation != null)
         : Boolean(
             local?.data &&
-              String(local.meta?.generation) === String(generation),
+            String(local.meta?.generation) === String(generation),
           );
       if (localValid) {
         if (versionedLocal && generation && local.meta)

@@ -8,7 +8,13 @@
  *     · Live Matchday (#5) · Season History & Bench Regret (#2) · Mini-Leagues & Rival Spy (#1)
  */
 import "../fantasy-club.css";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -93,20 +99,28 @@ function formatMetricCell(player, key) {
   if (key === "goalsAssists") return `${player.goals} + ${player.assists}`;
   if (key === "xgi") return number(player.xgi, 2);
   if (key === "avgMinutes") return `${Math.round(player.avgMinutes)}′`;
-  if (key === "grade10") return player.grade10 != null ? number(player.grade10, 1) : "—";
+  if (key === "grade10")
+    return player.grade10 != null ? number(player.grade10, 1) : "—";
   return number(player[key] ?? 0, 0);
 }
 
 function formatPrimaryScore(value, ruleset) {
   if (value == null) return "—";
-  if (ruleset.id === "kickbase_actions") return Math.round(value).toLocaleString();
-  if (ruleset.id === "mpg_notes" || ruleset.id === "fantavoto") return number(value, 2);
+  if (ruleset.id === "kickbase_actions")
+    return Math.round(value).toLocaleString();
+  if (ruleset.id === "mpg_notes" || ruleset.id === "fantavoto")
+    return number(value, 2);
   return number(value, 1);
 }
 
 function formatDelta(delta, ruleset) {
   if (delta == null) return null;
-  const digits = ruleset.id === "kickbase_actions" ? 0 : ruleset.id === "mpg_notes" || ruleset.id === "fantavoto" ? 2 : 1;
+  const digits =
+    ruleset.id === "kickbase_actions"
+      ? 0
+      : ruleset.id === "mpg_notes" || ruleset.id === "fantavoto"
+        ? 2
+        : 1;
   const sign = delta > 0 ? "+" : "";
   return `${sign}${number(delta, digits)}`;
 }
@@ -114,8 +128,10 @@ function formatDelta(delta, ruleset) {
 function formatCountdownText(cd, lang) {
   if (!cd || cd.locked) return "";
   const dUnit = lang === "fr" ? "j" : lang === "de" ? "T" : "d";
-  if (cd.days > 0) return `${cd.days}${dUnit} ${cd.hours}h ${String(cd.minutes).padStart(2, "0")}m`;
-  if (cd.hours > 0) return `${cd.hours}h ${String(cd.minutes).padStart(2, "0")}m`;
+  if (cd.days > 0)
+    return `${cd.days}${dUnit} ${cd.hours}h ${String(cd.minutes).padStart(2, "0")}m`;
+  if (cd.hours > 0)
+    return `${cd.hours}h ${String(cd.minutes).padStart(2, "0")}m`;
   return `${Math.max(1, cd.minutes)}m`;
 }
 
@@ -130,7 +146,9 @@ function useAvailableFantasyTeams(squads, researchLists) {
     for (const list of Array.isArray(researchLists) ? researchLists : []) {
       const providerId = fantasyProviderFromListId(list?.id);
       if (!providerId || byId.has(providerId)) continue;
-      const entries = (list.entries || []).filter((e) => e?.kind === "players" && e.id);
+      const entries = (list.entries || []).filter(
+        (e) => e?.kind === "players" && e.id,
+      );
       if (!entries.length) continue;
       byId.set(providerId, {
         providerId,
@@ -182,8 +200,12 @@ export default function FantasyClubDashboard() {
 
   // Tab state (persisted in URL via replaceState for deep links)
   const urlTab = params.get("fantasyTab");
-  const [activeTab, setActiveTab] = useState(() => (TAB_IDS.includes(urlTab) ? urlTab : "squad"));
-  const [mountedTabs, setMountedTabs] = useState(() => new Set([TAB_IDS.includes(urlTab) ? urlTab : "squad"]));
+  const [activeTab, setActiveTab] = useState(() =>
+    TAB_IDS.includes(urlTab) ? urlTab : "squad",
+  );
+  const [mountedTabs, setMountedTabs] = useState(
+    () => new Set([TAB_IDS.includes(urlTab) ? urlTab : "squad"]),
+  );
   const [flagsOnly, setFlagsOnly] = useState(false);
   const [upgradeTargetId, setUpgradeTargetId] = useState("");
   const [clockNow, setClockNow] = useState(() => Date.now());
@@ -202,7 +224,8 @@ export default function FantasyClubDashboard() {
   }, []);
 
   const active = useMemo(
-    () => teams.find((item) => item.providerId === selectedId) || teams[0] || null,
+    () =>
+      teams.find((item) => item.providerId === selectedId) || teams[0] || null,
     [teams, selectedId],
   );
 
@@ -213,7 +236,8 @@ export default function FantasyClubDashboard() {
   }, []);
 
   async function handleRefreshLive() {
-    if (!active || active.provider.syncMode !== "live_api" || refreshing) return;
+    if (!active || active.provider.syncMode !== "live_api" || refreshing)
+      return;
     setRefreshing(true);
     try {
       const res = await syncFantasyProvider({
@@ -233,13 +257,18 @@ export default function FantasyClubDashboard() {
   // 1. Fetch Vega stats for the active Fantasy team's clubs/league in one bounded query.
   const activeTeamIds = useMemo(() => {
     if (!active) return [];
-    return [...new Set(active.squad.players.map((p) => p.vegaTeamId).filter(Boolean))].sort();
+    return [
+      ...new Set(active.squad.players.map((p) => p.vegaTeamId).filter(Boolean)),
+    ].sort();
   }, [active]);
 
   const hasPublishedLeague = useMemo(() => {
-    if (!active?.provider?.leagueId || active.provider.id === "fantrax") return false;
+    if (!active?.provider?.leagueId || active.provider.id === "fantrax")
+      return false;
     const published = new Set(
-      f.manifest?.seasons?.find((s) => s.id === f.season)?.chunks?.map((c) => c.leagueId) || [],
+      f.manifest?.seasons
+        ?.find((s) => s.id === f.season)
+        ?.chunks?.map((c) => c.leagueId) || [],
     );
     return !published.size || published.has(active.provider.leagueId);
   }, [active, f.manifest, f.season]);
@@ -247,7 +276,11 @@ export default function FantasyClubDashboard() {
   const queryParams = useMemo(() => {
     if (!active) return null;
     const provider = active.provider;
-    if (provider.syncMode === "live_api" && hasPublishedLeague && activeTeamIds.length > 0) {
+    if (
+      provider.syncMode === "live_api" &&
+      hasPublishedLeague &&
+      activeTeamIds.length > 0
+    ) {
       return {
         season: f.season,
         leagues: provider.leagueId,
@@ -310,13 +343,19 @@ export default function FantasyClubDashboard() {
   }, [statsRead.value, queryParams?.detail]);
 
   const report = useMemo(
-    () => (active ? evaluateFantasyClub(active.providerId, active.squad, rowsById) : null),
+    () =>
+      active
+        ? evaluateFantasyClub(active.providerId, active.squad, rowsById)
+        : null,
     [active, rowsById],
   );
 
   // 2. Load club Elo & season fixtures for Pre-Deadline Strip (#7), Planner (#3), Upgrade Finder (#4), and Live (#5)
   const needsPlannerOrUpgrade = Boolean(
-    active && (mountedTabs.has("planner") || mountedTabs.has("live") || Boolean(upgradeTargetId)),
+    active &&
+    (mountedTabs.has("planner") ||
+      mountedTabs.has("live") ||
+      Boolean(upgradeTargetId)),
   );
   const clubRankingRes = useClubRanking(active ? f.season : "");
   const clubEloByTeamId = useMemo(() => {
@@ -327,18 +366,25 @@ export default function FantasyClubDashboard() {
     return map;
   }, [clubRankingRes.value]);
 
-  const leagueIdForFixtures = hasPublishedLeague ? active?.provider?.leagueId || "" : "";
+  const leagueIdForFixtures = hasPublishedLeague
+    ? active?.provider?.leagueId || ""
+    : "";
   const fixturesRes = useResource(
     `fantasy-fixtures:${leagueIdForFixtures}:${f.season || ""}`,
     () =>
       fetchApiJson(
         "/api/fixtures/season?" +
-          new URLSearchParams({ league: leagueIdForFixtures, season: f.season || "", detail: "nav" }),
+          new URLSearchParams({
+            league: leagueIdForFixtures,
+            season: f.season || "",
+            detail: "nav",
+          }),
       ).catch(() => null),
     Boolean(active && leagueIdForFixtures && f.season),
   );
   const seasonFixtures = useMemo(() => {
-    const fromSeason = fixturesRes.value?.matches || fixturesRes.value?.data?.matches || [];
+    const fromSeason =
+      fixturesRes.value?.matches || fixturesRes.value?.data?.matches || [];
     if (fromSeason.length) return fromSeason;
     return f.data?.fixtures || [];
   }, [fixturesRes.value, f.data?.fixtures]);
@@ -362,8 +408,8 @@ export default function FantasyClubDashboard() {
     {
       enabled: Boolean(
         f.compactMode &&
-          leagueIdForFixtures &&
-          (mountedTabs.has("planner") || Boolean(upgradeTargetId)),
+        leagueIdForFixtures &&
+        (mountedTabs.has("planner") || Boolean(upgradeTargetId)),
       ),
       refreshManifest: f.refreshManifest,
       clock: compactGeneration(f.manifest),
@@ -397,15 +443,24 @@ export default function FantasyClubDashboard() {
   }, [isPulselive, active?.providerId, needsPlannerOrUpgrade]);
 
   // #2 Season History (Pulselive)
-  const [historyState, setHistoryState] = useState({ key: "", loading: false, data: null });
+  const [historyState, setHistoryState] = useState({
+    key: "",
+    loading: false,
+    data: null,
+  });
   useEffect(() => {
-    if (!isPulselive || !active?.squad?.teamId || !mountedTabs.has("history")) return undefined;
+    if (!isPulselive || !active?.squad?.teamId || !mountedTabs.has("history"))
+      return undefined;
     const key = `${active.providerId}:${active.squad.teamId}`;
     if (historyState.key === key && historyState.data) return undefined;
     let alive = true;
     setHistoryState({ key, loading: true, data: null });
-    fetchFantasyHistory({ providerId: active.providerId, teamId: active.squad.teamId }).then((res) => {
-      if (alive) setHistoryState({ key, loading: false, data: res.ok ? res : null });
+    fetchFantasyHistory({
+      providerId: active.providerId,
+      teamId: active.squad.teamId,
+    }).then((res) => {
+      if (alive)
+        setHistoryState({ key, loading: false, data: res.ok ? res : null });
     });
     return () => {
       alive = false;
@@ -414,16 +469,25 @@ export default function FantasyClubDashboard() {
   }, [isPulselive, active?.providerId, active?.squad?.teamId, mountedTabs]);
 
   const historySummary = useMemo(
-    () => (historyState.data ? summarizeFantasyHistory(historyState.data) : null),
+    () =>
+      historyState.data ? summarizeFantasyHistory(historyState.data) : null,
     [historyState.data],
   );
 
   // #5 Live Matchday (Pulselive official live API, or Vega live scores fallback)
-  const [liveApiState, setLiveApiState] = useState({ key: "", loading: false, data: null });
+  const [liveApiState, setLiveApiState] = useState({
+    key: "",
+    loading: false,
+    data: null,
+  });
   const loadPulseliveLive = useCallback(() => {
     if (!isPulselive || !active?.squad?.teamId) return;
     const key = `${active.providerId}:${active.squad.teamId}:${active.squad.gameweek || ""}`;
-    setLiveApiState((prev) => ({ key, loading: true, data: prev.key === key ? prev.data : null }));
+    setLiveApiState((prev) => ({
+      key,
+      loading: true,
+      data: prev.key === key ? prev.data : null,
+    }));
     fetchFantasyLive({
       providerId: active.providerId,
       teamId: active.squad.teamId,
@@ -431,7 +495,12 @@ export default function FantasyClubDashboard() {
     }).then((res) => {
       setLiveApiState({ key, loading: false, data: res.ok ? res : null });
     });
-  }, [isPulselive, active?.providerId, active?.squad?.teamId, active?.squad?.gameweek]);
+  }, [
+    isPulselive,
+    active?.providerId,
+    active?.squad?.teamId,
+    active?.squad?.gameweek,
+  ]);
 
   useEffect(() => {
     if (isPulselive && mountedTabs.has("live")) {
@@ -440,7 +509,8 @@ export default function FantasyClubDashboard() {
   }, [isPulselive, mountedTabs, loadPulseliveLive]);
 
   const liveFixtureIds = useMemo(() => {
-    if (isPulselive || !mountedTabs.has("live") || !activeTeamIds.length) return [];
+    if (isPulselive || !mountedTabs.has("live") || !activeTeamIds.length)
+      return [];
     const teamSet = new Set(activeTeamIds);
     return seasonFixtures
       .filter((fx) => {
@@ -452,7 +522,10 @@ export default function FantasyClubDashboard() {
       .map((fx) => fx.id)
       .filter(Boolean);
   }, [isPulselive, mountedTabs, activeTeamIds, seasonFixtures]);
-  const vegaLiveScores = useLiveScores(liveFixtureIds, !isPulselive && mountedTabs.has("live") && liveFixtureIds.length > 0);
+  const vegaLiveScores = useLiveScores(
+    liveFixtureIds,
+    !isPulselive && mountedTabs.has("live") && liveFixtureIds.length > 0,
+  );
 
   const liveMatchdayData = useMemo(() => {
     if (!active) return null;
@@ -486,20 +559,39 @@ export default function FantasyClubDashboard() {
       marketPlayers,
       now: clockNow,
     });
-  }, [report, active, seasonFixtures, clubEloByTeamId, cohortRows, marketPlayers, clockNow]);
+  }, [
+    report,
+    active,
+    seasonFixtures,
+    clubEloByTeamId,
+    cohortRows,
+    marketPlayers,
+    clockNow,
+  ]);
 
   const readiness = useMemo(
-    () => (active ? computeDeadlineReadiness(active.squad, planner, { now: clockNow }) : null),
+    () =>
+      active
+        ? computeDeadlineReadiness(active.squad, planner, { now: clockNow })
+        : null,
     [active, planner, clockNow],
   );
 
   // #4 Transfer Upgrade Candidates for the currently expanded player row
   const squadPlayerIds = useMemo(
-    () => new Set((active?.squad?.players || []).map((p) => p.vegaPlayerId).filter(Boolean)),
+    () =>
+      new Set(
+        (active?.squad?.players || [])
+          .map((p) => p.vegaPlayerId)
+          .filter(Boolean),
+      ),
     [active],
   );
   const outgoingPlayer = useMemo(
-    () => (upgradeTargetId && report ? report.players.find((p) => p.playerId === upgradeTargetId) || null : null),
+    () =>
+      upgradeTargetId && report
+        ? report.players.find((p) => p.playerId === upgradeTargetId) || null
+        : null,
     [upgradeTargetId, report],
   );
   const upgradeCandidates = useMemo(() => {
@@ -514,22 +606,44 @@ export default function FantasyClubDashboard() {
       marketPlayers,
       now: clockNow,
     });
-  }, [outgoingPlayer, active, cohortRows, squadPlayerIds, seasonFixtures, clubEloByTeamId, marketPlayers, clockNow]);
+  }, [
+    outgoingPlayer,
+    active,
+    cohortRows,
+    squadPlayerIds,
+    seasonFixtures,
+    clubEloByTeamId,
+    marketPlayers,
+    clockNow,
+  ]);
 
   const visiblePlayers = useMemo(() => {
     if (!report) return [];
     let list = report.players;
     if (filterLine === "starters") list = list.filter((p) => !p.isBench);
     else if (filterLine === "bench") list = list.filter((p) => p.isBench);
-    else if (["G", "D", "M", "F"].includes(filterLine)) list = list.filter((p) => p.position === filterLine);
+    else if (["G", "D", "M", "F"].includes(filterLine))
+      list = list.filter((p) => p.position === filterLine);
 
     return [...list].sort((a, b) => {
-      if (sortBy === "xpts") return (b.expectedPerMatch ?? -Infinity) - (a.expectedPerMatch ?? -Infinity);
-      if (sortBy === "grade") return (b.grade10 ?? -Infinity) - (a.grade10 ?? -Infinity);
-      if (sortBy === "score") return (b.vegaScore ?? -Infinity) - (a.vegaScore ?? -Infinity);
-      if (sortBy === "official") return (b.officialPoints ?? -Infinity) - (a.officialPoints ?? -Infinity);
-      if (filterLine === "all" && a.isBench !== b.isBench) return a.isBench ? 1 : -1;
-      return (b.effectivePerMatch ?? b.perMatch ?? -Infinity) - (a.effectivePerMatch ?? a.perMatch ?? -Infinity);
+      if (sortBy === "xpts")
+        return (
+          (b.expectedPerMatch ?? -Infinity) - (a.expectedPerMatch ?? -Infinity)
+        );
+      if (sortBy === "grade")
+        return (b.grade10 ?? -Infinity) - (a.grade10 ?? -Infinity);
+      if (sortBy === "score")
+        return (b.vegaScore ?? -Infinity) - (a.vegaScore ?? -Infinity);
+      if (sortBy === "official")
+        return (
+          (b.officialPoints ?? -Infinity) - (a.officialPoints ?? -Infinity)
+        );
+      if (filterLine === "all" && a.isBench !== b.isBench)
+        return a.isBench ? 1 : -1;
+      return (
+        (b.effectivePerMatch ?? b.perMatch ?? -Infinity) -
+        (a.effectivePerMatch ?? a.perMatch ?? -Infinity)
+      );
     });
   }, [report, filterLine, sortBy]);
 
@@ -539,24 +653,47 @@ export default function FantasyClubDashboard() {
         <div className="fc-root">
           <section className="fc-panel fantasy-club-empty">
             <Empty>{t("fantasyClub.empty")}</Empty>
-            <Link prefetch={false} href="/compte#fantasy" className="fc-btn fc-btn--accent">
+            <Link
+              prefetch={false}
+              href="/compte#fantasy"
+              className="fc-btn fc-btn--accent"
+            >
               {t("fantasyClub.connectCta")}
             </Link>
           </section>
         </div>
-        <PageFeedback entityType="fantasy" entityName="Fantasy" fallbackPath="/clubs?clubsView=fantasy" />
+        <PageFeedback
+          entityType="fantasy"
+          entityName="Fantasy"
+          fallbackPath="/clubs?clubsView=fantasy"
+        />
       </>
     );
   }
 
-  const { provider, ruleset, squad, summary, lines, mvp, duePlayer, rotationRisks } = report;
+  const {
+    provider,
+    ruleset,
+    squad,
+    summary,
+    lines,
+    mvp,
+    duePlayer,
+    rotationRisks,
+  } = report;
   const flag = countryFlag(provider.country);
   const hasOfficialPts = report.players.some((p) => p.officialPoints != null);
   const hasBench = report.players.some((p) => p.isBench);
   const maxLinePts = Math.max(1, ...lines.map((l) => l.avgPts || 0));
-  const tableColCount = 5 + (hasOfficialPts ? 1 : 0) + ruleset.extraMetrics.length + (leagueIdForFixtures ? 1 : 0);
+  const tableColCount =
+    5 +
+    (hasOfficialPts ? 1 : 0) +
+    ruleset.extraMetrics.length +
+    (leagueIdForFixtures ? 1 : 0);
 
-  const cdText = readiness?.countdown ? formatCountdownText(readiness.countdown, lang) : "";
+  const cdText = readiness?.countdown
+    ? formatCountdownText(readiness.countdown, lang)
+    : "";
   const stripTone =
     readiness?.flagCount > 0 && readiness?.countdown?.urgent
       ? "neg"
@@ -564,7 +701,9 @@ export default function FantasyClubDashboard() {
         ? "warn"
         : "pos";
   const showPlannerCountdown =
-    readiness?.countdown && !readiness.countdown.locked && readiness.countdown.totalHours <= 24;
+    readiness?.countdown &&
+    !readiness.countdown.locked &&
+    readiness.countdown.totalHours <= 24;
   const isAnyLive = Boolean(liveMatchdayData?.isLive);
 
   const tabs = [
@@ -578,7 +717,8 @@ export default function FantasyClubDashboard() {
   const onTabKeyDown = (e, idx) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
-    const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    const nextIdx =
+      (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
     selectTab(tabs[nextIdx].id);
     tabRefs.current[nextIdx]?.focus();
   };
@@ -588,7 +728,11 @@ export default function FantasyClubDashboard() {
       <div className="fc-root fantasy-club-wrap">
         {/* Switcher across multiple linked countries/leagues */}
         {teams.length > 1 && (
-          <div className="fantasy-club-switcher" role="tablist" aria-label={t("fantasyClub.teamsAria")}>
+          <div
+            className="fantasy-club-switcher"
+            role="tablist"
+            aria-label={t("fantasyClub.teamsAria")}
+          >
             {teams.map((item) => {
               const fCode = countryFlag(item.provider.country);
               const isSelected = item.providerId === active.providerId;
@@ -647,12 +791,22 @@ export default function FantasyClubDashboard() {
                 <div className="fantasy-club-sub">
                   {squad.managerName && <span>{squad.managerName}</span>}
                   {squad.gameweek != null && (
-                    <span>{t("account.fantasy.gameweekShort", { gw: squad.gameweek })}</span>
+                    <span>
+                      {t("account.fantasy.gameweekShort", {
+                        gw: squad.gameweek,
+                      })}
+                    </span>
                   )}
                   {squad.totalPoints != null && (
-                    <strong>{t("account.fantasy.pointsShort", { pts: squad.totalPoints.toLocaleString() })}</strong>
+                    <strong>
+                      {t("account.fantasy.pointsShort", {
+                        pts: squad.totalPoints.toLocaleString(),
+                      })}
+                    </strong>
                   )}
-                  {squad.overallRank != null && <span>#{squad.overallRank.toLocaleString()}</span>}
+                  {squad.overallRank != null && (
+                    <span>#{squad.overallRank.toLocaleString()}</span>
+                  )}
                   <span>
                     {t("fantasyClub.evaluatedCount", {
                       evaluated: report.withStatsCount,
@@ -671,7 +825,12 @@ export default function FantasyClubDashboard() {
                   onClick={handleRefreshLive}
                   disabled={refreshing}
                 >
-                  <RefreshCw size={14} strokeWidth={1.9} className={refreshing ? "account-spin" : undefined} aria-hidden="true" />
+                  <RefreshCw
+                    size={14}
+                    strokeWidth={1.9}
+                    className={refreshing ? "account-spin" : undefined}
+                    aria-hidden="true"
+                  />
                   <span>{t("account.fantasy.refreshAction")}</span>
                 </button>
               )}
@@ -679,7 +838,11 @@ export default function FantasyClubDashboard() {
                 <Settings2 size={14} strokeWidth={1.9} aria-hidden="true" />
                 <span>{t("fantasyClub.manageAction")}</span>
               </Link>
-              <Link prefetch={false} href={f.href("/joueurs/", { playersView: "lists" })} className="fc-btn">
+              <Link
+                prefetch={false}
+                href={f.href("/joueurs/", { playersView: "lists" })}
+                className="fc-btn"
+              >
                 <span>{t("account.fantasy.openWatchlist")}</span>
                 <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
               </Link>
@@ -707,14 +870,18 @@ export default function FantasyClubDashboard() {
                 {summary.teamPerf != null && <small>{ruleset.unit}</small>}
               </dd>
               <span className="fantasy-club-kpi-note">
-                {t("fantasyClub.startersBasis", { count: report.startersCount || report.withStatsCount })}
+                {t("fantasyClub.startersBasis", {
+                  count: report.startersCount || report.withStatsCount,
+                })}
               </span>
             </div>
 
             <div className="fc-fig">
               <dt>{t("fantasyClub.kpiExpected")}</dt>
               <dd>
-                <strong>{formatPrimaryScore(summary.teamExpected, ruleset)}</strong>
+                <strong>
+                  {formatPrimaryScore(summary.teamExpected, ruleset)}
+                </strong>
                 {summary.teamDelta != null && (
                   <span
                     className="fc-pill fc-pill--mono"
@@ -737,23 +904,38 @@ export default function FantasyClubDashboard() {
             <div className="fc-fig">
               <dt>{t("fantasyClub.kpiGrade")}</dt>
               <dd>
-                <strong>{summary.avgGrade10 != null ? number(summary.avgGrade10, 2) : "—"}</strong>
+                <strong>
+                  {summary.avgGrade10 != null
+                    ? number(summary.avgGrade10, 2)
+                    : "—"}
+                </strong>
                 {summary.avgGrade10 != null && <small>/10</small>}
               </dd>
-              <span className="fantasy-club-kpi-note">{t("fantasyClub.kpiGradeHint")}</span>
+              <span className="fantasy-club-kpi-note">
+                {t("fantasyClub.kpiGradeHint")}
+              </span>
             </div>
 
             <div className="fc-fig">
               <dt>{t("fantasyClub.kpiVegaScore")}</dt>
               <dd>
                 {summary.avgVegaScore != null ? (
-                  <Grade value={summary.avgVegaScore} title={t("players.scoreTitle")} />
+                  <Grade
+                    value={summary.avgVegaScore}
+                    title={t("players.scoreTitle")}
+                  />
                 ) : (
-                  <strong>{summary.avgMins != null ? `${Math.round(summary.avgMins)}′` : "—"}</strong>
+                  <strong>
+                    {summary.avgMins != null
+                      ? `${Math.round(summary.avgMins)}′`
+                      : "—"}
+                  </strong>
                 )}
               </dd>
               <span className="fantasy-club-kpi-note">
-                {summary.avgVegaScore != null ? t("fantasyClub.kpiVegaScoreHint") : t("fantasyClub.kpiAvgMinHint")}
+                {summary.avgVegaScore != null
+                  ? t("fantasyClub.kpiVegaScoreHint")
+                  : t("fantasyClub.kpiAvgMinHint")}
               </span>
             </div>
 
@@ -764,7 +946,9 @@ export default function FantasyClubDashboard() {
                   {summary.totalGoals}G · {summary.totalAssists}A
                 </strong>
               </dd>
-              <span className="fantasy-club-kpi-note">xG + xA : {number(summary.totalXgi, 1)}</span>
+              <span className="fantasy-club-kpi-note">
+                xG + xA : {number(summary.totalXgi, 1)}
+              </span>
             </div>
           </dl>
         </section>
@@ -775,11 +959,16 @@ export default function FantasyClubDashboard() {
             <Timer size={16} aria-hidden="true" />
             {readiness.countdown ? (
               readiness.countdown.locked ? (
-                <span className="fc-clock">{t("fantasyClub.deadline.locked")}</span>
+                <span className="fc-clock">
+                  {t("fantasyClub.deadline.locked")}
+                </span>
               ) : (
                 <span>
                   <span className="fc-muted">
-                    {t("fantasyClub.deadline.nextLock", { gw: readiness.nextGameweek || "?", time: "" }).trim()}{" "}
+                    {t("fantasyClub.deadline.nextLock", {
+                      gw: readiness.nextGameweek || "?",
+                      time: "",
+                    }).trim()}{" "}
                   </span>
                   <time className="fc-clock" dateTime={readiness.countdown.iso}>
                     {cdText}
@@ -789,7 +978,9 @@ export default function FantasyClubDashboard() {
             ) : (
               <span className="fc-muted">
                 {provider.shortName}
-                {squad.gameweek != null ? ` · ${t("account.fantasy.gameweekShort", { gw: squad.gameweek })}` : ""}
+                {squad.gameweek != null
+                  ? ` · ${t("account.fantasy.gameweekShort", { gw: squad.gameweek })}`
+                  : ""}
               </span>
             )}
 
@@ -806,7 +997,11 @@ export default function FantasyClubDashboard() {
                 }}
               >
                 <AlertTriangle size={12} aria-hidden="true" />
-                <span>{t("fantasyClub.deadline.flags", { count: readiness.flagCount })}</span>
+                <span>
+                  {t("fantasyClub.deadline.flags", {
+                    count: readiness.flagCount,
+                  })}
+                </span>
               </button>
             ) : (
               <span className="fc-pill" data-tone="pos">
@@ -839,7 +1034,11 @@ export default function FantasyClubDashboard() {
               </>
             )}
 
-            <Link prefetch={false} href="/compte#notifications" className="fc-btn fc-btn--sm fc-end">
+            <Link
+              prefetch={false}
+              href="/compte#notifications"
+              className="fc-btn fc-btn--sm fc-end"
+            >
               <BellRing size={12} aria-hidden="true" />
               <span>{t("fantasyClub.deadline.alertsLink")}</span>
             </Link>
@@ -847,7 +1046,12 @@ export default function FantasyClubDashboard() {
         )}
 
         {/* Sticky 5-Tab Workspace Navigation */}
-        <div className="fc-tabs" data-secondary-nav="" role="tablist" aria-label={t("fantasyClub.tabsAria")}>
+        <div
+          className="fc-tabs"
+          data-secondary-nav=""
+          role="tablist"
+          aria-label={t("fantasyClub.tabsAria")}
+        >
           {tabs.map((tab, idx) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.id;
@@ -893,16 +1097,31 @@ export default function FantasyClubDashboard() {
               {/* Line-by-line strength & Smart insights */}
               <div className="fantasy-club-insights">
                 <section className="fc-panel fantasy-club-lines">
-                  <h3 className="fantasy-club-block-title">{t("fantasyClub.linesTitle")}</h3>
+                  <h3 className="fantasy-club-block-title">
+                    {t("fantasyClub.linesTitle")}
+                  </h3>
                   <ul className="fantasy-club-line-list">
                     {lines.map((line) => {
-                      const pct = line.avgPts != null ? Math.min(100, Math.round((line.avgPts / maxLinePts) * 100)) : 0;
+                      const pct =
+                        line.avgPts != null
+                          ? Math.min(
+                              100,
+                              Math.round((line.avgPts / maxLinePts) * 100),
+                            )
+                          : 0;
                       return (
                         <li key={line.pos} className="fantasy-club-line-row">
-                          <span className="fantasy-club-pos-tag" data-pos={line.pos}>
-                            {t(`positions.${line.pos === "F" ? "A" : line.pos}`)}
+                          <span
+                            className="fantasy-club-pos-tag"
+                            data-pos={line.pos}
+                          >
+                            {t(
+                              `positions.${line.pos === "F" ? "A" : line.pos}`,
+                            )}
                           </span>
-                          <span className="fantasy-club-line-count">{line.count}</span>
+                          <span className="fantasy-club-line-count">
+                            {line.count}
+                          </span>
                           <span className="fantasy-club-bar" aria-hidden="true">
                             <span style={{ width: `${pct}%` }} />
                           </span>
@@ -911,7 +1130,9 @@ export default function FantasyClubDashboard() {
                             {line.avgPts != null ? ` ${ruleset.unit}` : ""}
                           </strong>
                           <small className="fantasy-club-line-meta">
-                            {line.avgGrade10 != null ? `${number(line.avgGrade10, 1)}/10` : "—"}
+                            {line.avgGrade10 != null
+                              ? `${number(line.avgGrade10, 1)}/10`
+                              : "—"}
                           </small>
                         </li>
                       );
@@ -920,7 +1141,9 @@ export default function FantasyClubDashboard() {
                 </section>
 
                 <section className="fc-panel fantasy-club-callouts">
-                  <h3 className="fantasy-club-block-title">{t("fantasyClub.insightsTitle")}</h3>
+                  <h3 className="fantasy-club-block-title">
+                    {t("fantasyClub.insightsTitle")}
+                  </h3>
                   <ul className="fantasy-club-callout-list">
                     {mvp && (
                       <li className="fantasy-club-callout is-mvp">
@@ -928,10 +1151,14 @@ export default function FantasyClubDashboard() {
                         <div>
                           <strong>{t("fantasyClub.mvpLabel")}</strong>
                           <p>
-                            <Link prefetch={false} href={f.href("/joueurs/", { id: mvp.playerId })}>
+                            <Link
+                              prefetch={false}
+                              href={f.href("/joueurs/", { id: mvp.playerId })}
+                            >
                               {mvp.name}
                             </Link>{" "}
-                            · {formatPrimaryScore(mvp.perMatch, ruleset)} {ruleset.unit} ({mvp.goals}G, {mvp.assists}A)
+                            · {formatPrimaryScore(mvp.perMatch, ruleset)}{" "}
+                            {ruleset.unit} ({mvp.goals}G, {mvp.assists}A)
                           </p>
                         </div>
                       </li>
@@ -942,13 +1169,24 @@ export default function FantasyClubDashboard() {
                         <div>
                           <strong>{t("fantasyClub.upsideLabel")}</strong>
                           <p>
-                            <Link prefetch={false} href={f.href("/joueurs/", { id: duePlayer.playerId })}>
+                            <Link
+                              prefetch={false}
+                              href={f.href("/joueurs/", {
+                                id: duePlayer.playerId,
+                              })}
+                            >
                               {duePlayer.name}
                             </Link>{" "}
                             ·{" "}
                             {t("fantasyClub.upsideCopy", {
-                              actual: formatPrimaryScore(duePlayer.perMatch, ruleset),
-                              expected: formatPrimaryScore(duePlayer.expectedPerMatch, ruleset),
+                              actual: formatPrimaryScore(
+                                duePlayer.perMatch,
+                                ruleset,
+                              ),
+                              expected: formatPrimaryScore(
+                                duePlayer.expectedPerMatch,
+                                ruleset,
+                              ),
                               unit: ruleset.unit,
                             })}
                           </p>
@@ -957,13 +1195,20 @@ export default function FantasyClubDashboard() {
                     )}
                     {rotationRisks.length > 0 && (
                       <li className="fantasy-club-callout is-warn">
-                        <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" />
+                        <AlertTriangle
+                          size={15}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
                         <div>
                           <strong>{t("fantasyClub.rotationLabel")}</strong>
                           <p>
                             {rotationRisks
                               .slice(0, 3)
-                              .map((p) => `${p.name} (${Math.round(p.avgMinutes)}′)`)
+                              .map(
+                                (p) =>
+                                  `${p.name} (${Math.round(p.avgMinutes)}′)`,
+                              )
                               .join(", ")}
                           </p>
                         </div>
@@ -981,7 +1226,11 @@ export default function FantasyClubDashboard() {
               {/* Squad Performance Table + Inline Feature #4 Upgrade Finder */}
               <section className="fc-panel fantasy-club-table-card">
                 <div className="fantasy-club-table-head">
-                  <div className="segmented-control" role="group" aria-label={t("fantasyClub.filterRoleAria")}>
+                  <div
+                    className="segmented-control"
+                    role="group"
+                    aria-label={t("fantasyClub.filterRoleAria")}
+                  >
                     {[
                       ["all", t("fantasyClub.filterAll")],
                       ...(hasBench
@@ -1006,12 +1255,18 @@ export default function FantasyClubDashboard() {
                     ))}
                   </div>
 
-                  <div className="segmented-control" role="group" aria-label={t("fantasyClub.sortAria")}>
+                  <div
+                    className="segmented-control"
+                    role="group"
+                    aria-label={t("fantasyClub.sortAria")}
+                  >
                     {[
                       ["perf", t("fantasyClub.sortLeague")],
                       ["xpts", t("fantasyClub.sortExpected")],
                       ["grade", t("fantasyClub.colGrade")],
-                      ...(hasOfficialPts ? [["official", t("fantasyClub.colOfficial")]] : []),
+                      ...(hasOfficialPts
+                        ? [["official", t("fantasyClub.colOfficial")]]
+                        : []),
                       ["score", t("players.colVegaScore")],
                     ].map(([key, label]) => (
                       <button
@@ -1033,7 +1288,9 @@ export default function FantasyClubDashboard() {
                         <th scope="col">{t("home.colPlayer")}</th>
                         <th scope="col">{t("fantasyClub.colLeaguePerf")}</th>
                         <th scope="col">{t("fantasyClub.colExpected")}</th>
-                        {hasOfficialPts && <th scope="col">{t("fantasyClub.colOfficial")}</th>}
+                        {hasOfficialPts && (
+                          <th scope="col">{t("fantasyClub.colOfficial")}</th>
+                        )}
                         {ruleset.extraMetrics.map((mKey) => (
                           <th scope="col" key={mKey}>
                             {t(METRIC_LABELS[mKey])}
@@ -1042,14 +1299,19 @@ export default function FantasyClubDashboard() {
                         <th scope="col">{t("fantasyClub.colGrade")}</th>
                         <th scope="col">{t("players.colVegaScore")}</th>
                         {leagueIdForFixtures && (
-                          <th scope="col" aria-label={t("fantasyClub.upgrade.action")} />
+                          <th
+                            scope="col"
+                            aria-label={t("fantasyClub.upgrade.action")}
+                          />
                         )}
                       </tr>
                     </thead>
                     <tbody>
                       {visiblePlayers.map((p, idx) => {
                         const rowKey = p.playerId || `${p.name}-${idx}`;
-                        const isUpgradeOpen = Boolean(p.playerId && upgradeTargetId === p.playerId);
+                        const isUpgradeOpen = Boolean(
+                          p.playerId && upgradeTargetId === p.playerId,
+                        );
                         return (
                           <React.Fragment key={rowKey}>
                             <tr
@@ -1062,15 +1324,28 @@ export default function FantasyClubDashboard() {
                                   <Link
                                     prefetch={false}
                                     className="table-player"
-                                    href={f.href("/joueurs/", { id: p.playerId, q: "" })}
+                                    href={f.href("/joueurs/", {
+                                      id: p.playerId,
+                                      q: "",
+                                    })}
                                   >
-                                    <Media name={p.name} url={p.imageUrl} className="player-avatar" />
+                                    <Media
+                                      name={p.name}
+                                      url={p.imageUrl}
+                                      className="player-avatar"
+                                    />
                                     <span className="player-copy">
                                       <strong className="player-name">
                                         {p.name}
                                         {p.isCaptain && (
-                                          <span className="fantasy-badge" data-captain="true">
-                                            C{ruleset.captainMultiplier > 1 ? ` ×${ruleset.captainMultiplier}` : ""}
+                                          <span
+                                            className="fantasy-badge"
+                                            data-captain="true"
+                                          >
+                                            C
+                                            {ruleset.captainMultiplier > 1
+                                              ? ` ×${ruleset.captainMultiplier}`
+                                              : ""}
                                           </span>
                                         )}
                                         {p.isBench && (
@@ -1080,15 +1355,24 @@ export default function FantasyClubDashboard() {
                                         )}
                                       </strong>
                                       <span className="player-meta">
-                                        {p.position ? t(`positions.${p.position === "F" ? "A" : p.position}`) : "—"} · {p.clubName || "—"}
-                                        {p.matches > 0 ? ` · ${p.matches}M (${Math.round(p.avgMinutes)}′)` : ""}
+                                        {p.position
+                                          ? t(
+                                              `positions.${p.position === "F" ? "A" : p.position}`,
+                                            )
+                                          : "—"}{" "}
+                                        · {p.clubName || "—"}
+                                        {p.matches > 0
+                                          ? ` · ${p.matches}M (${Math.round(p.avgMinutes)}′)`
+                                          : ""}
                                         {p.lowMinutesRisk ? " ⚠" : ""}
                                       </span>
                                     </span>
                                   </Link>
                                 ) : (
                                   <span className="player-copy">
-                                    <strong className="player-name">{p.name}</strong>
+                                    <strong className="player-name">
+                                      {p.name}
+                                    </strong>
                                     <span className="player-meta">
                                       {p.position} · {p.clubName || "—"}
                                     </span>
@@ -1096,16 +1380,27 @@ export default function FantasyClubDashboard() {
                                 )}
                               </td>
                               <td className="fantasy-club-num-strong">
-                                {formatPrimaryScore(p.effectivePerMatch, ruleset)}
-                                {p.effectivePerMatch != null && <small> {ruleset.unit}</small>}
+                                {formatPrimaryScore(
+                                  p.effectivePerMatch,
+                                  ruleset,
+                                )}
+                                {p.effectivePerMatch != null && (
+                                  <small> {ruleset.unit}</small>
+                                )}
                               </td>
                               <td>
-                                {formatPrimaryScore(p.effectiveExpected, ruleset)}
-                                {p.expectedDelta != null && Math.abs(p.expectedDelta) >= 0.2 && (
-                                  <span className={`fantasy-club-delta ${p.expectedDelta >= 0 ? "is-pos" : "is-neg"}`}>
-                                    {formatDelta(p.expectedDelta, ruleset)}
-                                  </span>
+                                {formatPrimaryScore(
+                                  p.effectiveExpected,
+                                  ruleset,
                                 )}
+                                {p.expectedDelta != null &&
+                                  Math.abs(p.expectedDelta) >= 0.2 && (
+                                    <span
+                                      className={`fantasy-club-delta ${p.expectedDelta >= 0 ? "is-pos" : "is-neg"}`}
+                                    >
+                                      {formatDelta(p.expectedDelta, ruleset)}
+                                    </span>
+                                  )}
                               </td>
                               {hasOfficialPts && (
                                 <td>
@@ -1113,7 +1408,10 @@ export default function FantasyClubDashboard() {
                                     <span>
                                       <strong>{p.officialPoints}</strong>
                                       {p.price != null && (
-                                        <small className="fantasy-club-price"> · {number(p.price, 1)}</small>
+                                        <small className="fantasy-club-price">
+                                          {" "}
+                                          · {number(p.price, 1)}
+                                        </small>
                                       )}
                                     </span>
                                   ) : (
@@ -1124,10 +1422,15 @@ export default function FantasyClubDashboard() {
                               {ruleset.extraMetrics.map((mKey) => (
                                 <td key={mKey}>{formatMetricCell(p, mKey)}</td>
                               ))}
-                              <td>{p.grade10 != null ? number(p.grade10, 1) : "—"}</td>
+                              <td>
+                                {p.grade10 != null ? number(p.grade10, 1) : "—"}
+                              </td>
                               <td>
                                 {p.vegaScore != null ? (
-                                  <Grade value={p.vegaScore} title={t("players.scoreTitle")} />
+                                  <Grade
+                                    value={p.vegaScore}
+                                    title={t("players.scoreTitle")}
+                                  />
                                 ) : (
                                   "—"
                                 )}
@@ -1140,11 +1443,18 @@ export default function FantasyClubDashboard() {
                                       className="fc-btn fc-btn--sm fc-reveal"
                                       aria-expanded={isUpgradeOpen}
                                       onClick={() =>
-                                        setUpgradeTargetId((cur) => (cur === p.playerId ? "" : p.playerId))
+                                        setUpgradeTargetId((cur) =>
+                                          cur === p.playerId ? "" : p.playerId,
+                                        )
                                       }
                                     >
-                                      <ArrowLeftRight size={12} aria-hidden="true" />
-                                      <span className="fc-hide-sm">{t("fantasyClub.upgrade.action")}</span>
+                                      <ArrowLeftRight
+                                        size={12}
+                                        aria-hidden="true"
+                                      />
+                                      <span className="fc-hide-sm">
+                                        {t("fantasyClub.upgrade.action")}
+                                      </span>
                                     </button>
                                   )}
                                 </td>
@@ -1155,7 +1465,9 @@ export default function FantasyClubDashboard() {
                               <FantasyUpgradeDrawer
                                 outgoing={p}
                                 upgrades={upgradeCandidates}
-                                loading={cohortRead.loading && !cohortRows.length}
+                                loading={
+                                  cohortRead.loading && !cohortRows.length
+                                }
                                 ruleset={ruleset}
                                 colSpan={tableColCount}
                                 href={f.href}

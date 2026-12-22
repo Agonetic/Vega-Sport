@@ -12,7 +12,14 @@ import { pluralKey } from "../i18n/engine.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
 import s from "./PlayerMatch.module.css";
 
-const CARDS = { yellowcard: "yellow", yellow_card: "yellow", secondyellow: "red", second_yellow: "red", redcard: "red", red_card: "red" };
+const CARDS = {
+  yellowcard: "yellow",
+  yellow_card: "yellow",
+  secondyellow: "red",
+  second_yellow: "red",
+  redcard: "red",
+  red_card: "red",
+};
 
 /** His moments of the match, in order: goals, cards, the minute he came on or went off. */
 export function playerMoments(events, playerId, td, t) {
@@ -27,10 +34,16 @@ export function playerMoments(events, playerId, td, t) {
         at,
         kind: e.is_own_goal ? "own" : "goal",
         text: e.is_own_goal
-          ? (td ? td("match.live.ownGoal") : "But contre son camp")
+          ? td
+            ? td("match.live.ownGoal")
+            : "But contre son camp"
           : e.is_penalty
-            ? (td ? td("match.live.penaltyGoal") : "But sur penalty")
-            : (t ? t("common.goal") : "But"),
+            ? td
+              ? td("match.live.penaltyGoal")
+              : "But sur penalty"
+            : t
+              ? t("common.goal")
+              : "But",
       });
     else if (CARDS[e.event_type] && e.player?.id === playerId)
       out.push({
@@ -39,8 +52,12 @@ export function playerMoments(events, playerId, td, t) {
         kind: CARDS[e.event_type],
         text:
           CARDS[e.event_type] === "yellow"
-            ? (td ? td("match.yellowCard") : "Carton jaune")
-            : (td ? td("match.redCard") : "Carton rouge"),
+            ? td
+              ? td("match.yellowCard")
+              : "Carton jaune"
+            : td
+              ? td("match.redCard")
+              : "Carton rouge",
       });
     else if (e.event_type === "substitution" && e.player?.id === playerId)
       out.push({
@@ -48,17 +65,28 @@ export function playerMoments(events, playerId, td, t) {
         at,
         kind: "off",
         text: e.sub_in_player?.name
-          ? (td ? td("player.matchSec.subOffBy", { name: e.sub_in_player.name }) : `Remplacé par ${e.sub_in_player.name}`)
-          : (td ? td("player.matchSec.subOff") : "Remplacé"),
+          ? td
+            ? td("player.matchSec.subOffBy", { name: e.sub_in_player.name })
+            : `Remplacé par ${e.sub_in_player.name}`
+          : td
+            ? td("player.matchSec.subOff")
+            : "Remplacé",
       });
-    else if (e.event_type === "substitution" && e.sub_in_player?.id === playerId)
+    else if (
+      e.event_type === "substitution" &&
+      e.sub_in_player?.id === playerId
+    )
       out.push({
         minute,
         at,
         kind: "on",
         text: e.player?.name
-          ? (td ? td("player.matchSec.subOnFor", { name: e.player.name }) : `Entré à la place de ${e.player.name}`)
-          : (td ? td("player.dialog.subIn") : "Entré en jeu"),
+          ? td
+            ? td("player.matchSec.subOnFor", { name: e.player.name })
+            : `Entré à la place de ${e.player.name}`
+          : td
+            ? td("player.dialog.subIn")
+            : "Entré en jeu",
       });
   }
   return out.sort((a, b) => (a.minute ?? 0) - (b.minute ?? 0));
@@ -73,18 +101,34 @@ function Moments({ events, row }) {
     [events, row.playerId, td, t],
   );
   const lastMinute = Math.max(90, ...(events || []).map((e) => e.minute || 0));
-  const on = moments.find((m) => m.kind === "on")?.minute ?? (row.starter === false ? null : 0);
+  const on =
+    moments.find((m) => m.kind === "on")?.minute ??
+    (row.starter === false ? null : 0);
   const sentOff = moments.find((m) => m.kind === "red")?.minute;
-  const off = moments.find((m) => m.kind === "off")?.minute ?? sentOff ?? lastMinute;
+  const off =
+    moments.find((m) => m.kind === "off")?.minute ?? sentOff ?? lastMinute;
   const pct = (m) => `${Math.min(100, Math.max(0, (100 * m) / lastMinute))}%`;
   const assists = row.assists > 0 ? row.assists : 0;
   return (
-    <section className={s.moments} aria-label={td("player.matchSec.momentsAria")}>
+    <section
+      className={s.moments}
+      aria-label={td("player.matchSec.momentsAria")}
+    >
       <div className={s.timeline}>
-        {on != null && <i className={s.played} style={{ left: pct(on), width: `calc(${pct(off)} - ${pct(on)})` }} />}
+        {on != null && (
+          <i
+            className={s.played}
+            style={{ left: pct(on), width: `calc(${pct(off)} - ${pct(on)})` }}
+          />
+        )}
         <i className={s.half} />
         {moments.map((m, i) => (
-          <span key={i} className={`${s.mark} ${s[m.kind] || ""}`} style={{ left: pct(m.minute ?? 0) }} title={`${m.at} ${m.text}`}>
+          <span
+            key={i}
+            className={`${s.mark} ${s[m.kind] || ""}`}
+            style={{ left: pct(m.minute ?? 0) }}
+            title={`${m.at} ${m.text}`}
+          >
             {ICON[m.kind] || <b />}
           </span>
         ))}
@@ -98,7 +142,9 @@ function Moments({ events, row }) {
         <ul className={s.momentList}>
           {moments.map((m, i) => (
             <li key={i}>
-              <span className={`${s.icon} ${s[m.kind] || ""}`}>{ICON[m.kind] || <b />}</span>
+              <span className={`${s.icon} ${s[m.kind] || ""}`}>
+                {ICON[m.kind] || <b />}
+              </span>
               <b>{m.at}</b>
               {m.text}
             </li>
@@ -121,8 +167,14 @@ function Moments({ events, row }) {
 function ShotPitch({ shots, side }) {
   const { td, locale } = useI18n();
   const color = side === "away" ? "var(--away)" : "var(--home)";
-  const depth = Math.min(52.5, Math.max(30, 105 - Math.min(...shots.map((shot) => shot.x)) + 5));
-  const at = (shot) => ({ cx: 68 - Math.min(68, Math.max(0, shot.y)), cy: Math.min(depth, Math.max(0, 105 - shot.x)) });
+  const depth = Math.min(
+    52.5,
+    Math.max(30, 105 - Math.min(...shots.map((shot) => shot.x)) + 5),
+  );
+  const at = (shot) => ({
+    cx: 68 - Math.min(68, Math.max(0, shot.y)),
+    cy: Math.min(depth, Math.max(0, 105 - shot.x)),
+  });
   const shotsCount = td(pluralKey("player.matchSec.shot", shots.length), {
     count: formatLocalizedNumber(shots.length, 0, locale),
   });
@@ -138,7 +190,12 @@ function ShotPitch({ shots, side }) {
       <rect x="24.85" y="0" width="18.3" height="5.5" className={s.line} />
       <rect x="30.34" y="-2" width="7.32" height="2" className={s.line} />
       <path d="M 26.7 16.5 A 9.15 9.15 0 0 0 41.3 16.5" className={s.line} />
-      {depth >= 52.5 && <path d="M 24.85 52.5 A 9.15 9.15 0 0 1 43.15 52.5" className={s.line} />}
+      {depth >= 52.5 && (
+        <path
+          d="M 24.85 52.5 A 9.15 9.15 0 0 1 43.15 52.5"
+          className={s.line}
+        />
+      )}
       {shots.map((shot) => {
         const r = 0.9 + Math.sqrt(Math.max(0, shot.xg || 0)) * 3.2;
         return (
@@ -164,7 +221,9 @@ function ShotPitch({ shots, side }) {
 function Shots({ shots, side }) {
   const { t, td, locale } = useI18n();
   const xg = shots.reduce((acc, shot) => acc + (shot.xg || 0), 0);
-  const onTarget = shots.filter((shot) => shot.isOnTarget || shot.isGoal).length;
+  const onTarget = shots.filter(
+    (shot) => shot.isOnTarget || shot.isGoal,
+  ).length;
   const goals = shots.filter((shot) => shot.isGoal).length;
   return (
     <section className={s.block}>
@@ -211,23 +270,44 @@ function Zone({ map }) {
         })}
         className={s.zonePitch}
       >
-        <path d="M 304 30 H 354 M 344 22 L 354 30 L 344 38" className={s.arrow} aria-hidden="true" />
+        <path
+          d="M 304 30 H 354 M 344 22 L 354 30 L 344 38"
+          className={s.arrow}
+          aria-hidden="true"
+        />
       </ZonePitch>
     </section>
   );
 }
 
 export default function PlayerMatchSections({ match, row }) {
-  const subject = useMemo(() => ({ id: match?.id || row.matchId }), [match?.id, row.matchId]);
+  const subject = useMemo(
+    () => ({ id: match?.id || row.matchId }),
+    [match?.id, row.matchId],
+  );
   const events = useMatchSection(subject, "events");
   const shotsFamily = useMatchSection(subject, "shots");
   const heat = useMatchSection(subject, "heatmaps");
   const shots = useMemo(
-    () => (shotsFamily.data ? normalizeShots(shotsFamily.data).filter((shot) => shot.playerId === row.playerId && !shot.isOwnGoal && Number.isFinite(shot.x) && Number.isFinite(shot.y)) : []),
+    () =>
+      shotsFamily.data
+        ? normalizeShots(shotsFamily.data).filter(
+            (shot) =>
+              shot.playerId === row.playerId &&
+              !shot.isOwnGoal &&
+              Number.isFinite(shot.x) &&
+              Number.isFinite(shot.y),
+          )
+        : [],
     [shotsFamily.data, row.playerId],
   );
-  const zone = (heat.data?.players || []).find((p) => p.player?.id === row.playerId && p.cells?.length);
-  const side = match?.away?.id && row.teamId === match.away.id ? "away" : zone?.side || "home";
+  const zone = (heat.data?.players || []).find(
+    (p) => p.player?.id === row.playerId && p.cells?.length,
+  );
+  const side =
+    match?.away?.id && row.teamId === match.away.id
+      ? "away"
+      : zone?.side || "home";
   if (!events.data?.events && !shots.length && !zone) return null;
   // Shots and zone side by side under his moments; one of them alone sits beside them.
   const both = shots.length > 0 && zone;

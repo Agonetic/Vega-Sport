@@ -238,7 +238,13 @@
 /* Beyond the scale: the bar runs out of the lane. */
 .bar[data-beyond] {
   width: 100% !important;
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 0 100%);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 6px) 0,
+    100% 50%,
+    calc(100% - 6px) 100%,
+    0 100%
+  );
 }
 .cards {
   display: inline-flex;

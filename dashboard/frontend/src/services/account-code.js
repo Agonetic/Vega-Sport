@@ -8,11 +8,14 @@ export const RESEND_WAIT_SECONDS = 30;
 
 /** What a person typed or pasted → its ASCII digits, six at most (R3). */
 export function cleanCode(text) {
-  return String(text ?? "").replace(/[^0-9]/g, "").slice(0, CODE_LENGTH);
+  return String(text ?? "")
+    .replace(/[^0-9]/g, "")
+    .slice(0, CODE_LENGTH);
 }
 
 /** A cleaned field value that can be sent. */
-export const codeReady = (code) => typeof code === "string" && new RegExp(`^[0-9]{${CODE_LENGTH}}$`).test(code);
+export const codeReady = (code) =>
+  typeof code === "string" && new RegExp(`^[0-9]{${CODE_LENGTH}}$`).test(code);
 
 /** A sign-up answer with a user and no session token: the address must be confirmed first (R1). */
 export function needsConfirmation(answer) {
@@ -22,8 +25,11 @@ export function needsConfirmation(answer) {
 
 /** The refusal of a sign-in whose address was never confirmed (R2); a bare 403 is not one. */
 export function isUnverified(error) {
-  const raw = error?.error && typeof error.error === "object" ? error.error : {};
-  return [raw.code, error?.code].some((code) => code === "EMAIL_NOT_VERIFIED" || code === "email_not_confirmed");
+  const raw =
+    error?.error && typeof error.error === "object" ? error.error : {};
+  return [raw.code, error?.code].some(
+    (code) => code === "EMAIL_NOT_VERIFIED" || code === "email_not_confirmed",
+  );
 }
 
 const statusOf = (error) => Number(error?.error?.status ?? error?.status) || 0;

@@ -19,7 +19,8 @@ const DAY = 86400000;
 const parse = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);
 const known = (iso) => Boolean(iso) && Number.isFinite(parse(iso));
 const today = () => new Date().toISOString().slice(0, 10);
-const missing = (error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error));
+const missing = (error) =>
+  /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
 const key = (id) => `team-absences:${id || "none"}`;
 const load = (id) => () =>
   json(`/api/teams/${encodeURIComponent(id)}/absences`)
@@ -38,7 +39,10 @@ export function useTeamAbsences(id) {
 export function useMatchAbsences(id, enabled = true) {
   return useResource(
     `match-absences:${id || "none"}`,
-    () => json(`/api/matches/${encodeURIComponent(id)}/absences`).then((body) => body?.data ?? null).catch(missing),
+    () =>
+      json(`/api/matches/${encodeURIComponent(id)}/absences`)
+        .then((body) => body?.data ?? null)
+        .catch(missing),
     Boolean(id) && enabled,
   );
 }
@@ -50,16 +54,21 @@ export function primeTeamAbsences(id) {
 
 /** « injury », « illness », « suspension » or « unknown » (an absence the source did not class). */
 export const absenceKind = (absence) =>
-  ["injury", "illness", "suspension"].includes(absence?.kind) ? absence.kind : "unknown";
+  ["injury", "illness", "suspension"].includes(absence?.kind)
+    ? absence.kind
+    : "unknown";
 
 /** The reason in French; an absence the source did not class is not called an injury. */
-export const absenceReason = (absence) => absenceLabel(absence?.label, absence?.kind);
+export const absenceReason = (absence) =>
+  absenceLabel(absence?.label, absence?.kind);
 
 /** The player's role as the site names it; a key it does not know, or none, is « Poste non renseigné ». */
-export const absenceRole = (absence) => ROLE_LABEL[absence?.player?.role] || "Poste non renseigné";
+export const absenceRole = (absence) =>
+  ROLE_LABEL[absence?.player?.role] || "Poste non renseigné";
 
 /** A suspension's competition: its name, else its code while it is not linked; null without one. */
-export const absenceCompetition = (absence) => absence?.competition?.name || absence?.competition?.code || null;
+export const absenceCompetition = (absence) =>
+  absence?.competition?.name || absence?.competition?.code || null;
 
 const dayMonthFormats = new Map();
 const dayMonthYearFormats = new Map();
@@ -73,13 +82,32 @@ const cachedFmt = (map, opts) => {
   }
   return fmt;
 };
-const dayMonth = { format: (d) => cachedFmt(dayMonthFormats, { day: "numeric", month: "short", timeZone: "UTC" }).format(d) };
-const dayMonthYear = { format: (d) => cachedFmt(dayMonthYearFormats, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d) };
+const dayMonth = {
+  format: (d) =>
+    cachedFmt(dayMonthFormats, {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(d),
+};
+const dayMonthYear = {
+  format: (d) =>
+    cachedFmt(dayMonthYearFormats, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(d),
+};
 /** « 21 oct. », with its year when it is not the year of `asOf`. */
 export function absenceDate(iso, asOf) {
   if (!iso) return null;
   const value = new Date(parse(iso));
-  return (asOf && String(asOf).slice(0, 4) === String(iso).slice(0, 4) ? dayMonth : dayMonthYear).format(value);
+  return (
+    asOf && String(asOf).slice(0, 4) === String(iso).slice(0, 4)
+      ? dayMonth
+      : dayMonthYear
+  ).format(value);
 }
 
 /** « dans 9 j », « dans 27 sem. »; null when the day has passed or is unknown. */
@@ -98,8 +126,13 @@ export function returnDistance(iso, asOf) {
  */
 export function absenceApplies(absence, match) {
   if (absenceKind(absence) === "suspension")
-    return Boolean(absence.competition?.id && match?.competitionId && absence.competition.id === match.competitionId)
-      && absence.matchesRemaining !== 0;
+    return (
+      Boolean(
+        absence.competition?.id &&
+        match?.competitionId &&
+        absence.competition.id === match.competitionId,
+      ) && absence.matchesRemaining !== 0
+    );
   if (!absence.expectedReturn) return true;
   const kickoff = Date.parse(match?.kickoff || "");
   return !Number.isFinite(kickoff) || parse(absence.expectedReturn) > kickoff;
@@ -121,23 +154,42 @@ const order = (absence) => {
 export function absenceView(answer, { match = null, suspensions = true } = {}) {
   if (!answer || !Array.isArray(answer.absences)) return null;
   const rows = answer.absences
-    .filter((a) => a?.player?.id && (suspensions || absenceKind(a) !== "suspension") && (!match || absenceApplies(a, match)))
+    .filter(
+      (a) =>
+        a?.player?.id &&
+        (suspensions || absenceKind(a) !== "suspension") &&
+        (!match || absenceApplies(a, match)),
+    )
     .sort((a, b) => {
       const [x, y] = [order(a), order(b)];
       return x[0] - y[0] || x[1] - y[1];
     })
-    .map((a, i) => ({ ...a, key: `${a.player.id}:${a.kind ?? "unknown"}:${a.start ?? ""}:${a.label ?? ""}:${i}` }));
+    .map((a, i) => ({
+      ...a,
+      key: `${a.player.id}:${a.kind ?? "unknown"}:${a.start ?? ""}:${a.label ?? ""}:${i}`,
+    }));
   const byPlayer = new Map();
-  for (const a of rows) if (!byPlayer.has(a.player.id)) byPlayer.set(a.player.id, a);
-  const players = Number.isFinite(answer.squad?.players) ? answer.squad.players : null;
+  for (const a of rows)
+    if (!byPlayer.has(a.player.id)) byPlayer.set(a.player.id, a);
+  const players = Number.isFinite(answer.squad?.players)
+    ? answer.squad.players
+    : null;
   const read = Number.isFinite(answer.squad?.read) ? answer.squad.read : null;
   // No read date (no player's suspensions read yet): the latest read of the absences shown, else today (UTC).
-  const reads = rows.map((a) => a.readAt).filter(known).sort();
+  const reads = rows
+    .map((a) => a.readAt)
+    .filter(known)
+    .sort();
   return {
-    asOf: known(answer.asOf) ? answer.asOf : reads.at(-1)?.slice(0, 10) ?? today(),
+    asOf: known(answer.asOf)
+      ? answer.asOf
+      : (reads.at(-1)?.slice(0, 10) ?? today()),
     rows,
     byPlayer,
-    squad: players != null && read != null ? { players, read: Math.min(read, players) } : null,
+    squad:
+      players != null && read != null
+        ? { players, read: Math.min(read, players) }
+        : null,
   };
 }
 
@@ -147,17 +199,28 @@ export function absenceView(answer, { match = null, suspensions = true } = {}) {
  */
 export function absenceScale(rows, asOf) {
   const start = parse(known(asOf) ? asOf : today());
-  const latest = Math.max(start + 42 * DAY, ...rows.filter((a) => known(a.expectedReturn)).map((a) => parse(a.expectedReturn)));
+  const latest = Math.max(
+    start + 42 * DAY,
+    ...rows
+      .filter((a) => known(a.expectedReturn))
+      .map((a) => parse(a.expectedReturn)),
+  );
   const last = new Date(latest);
   let end = Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1);
   const cap = new Date(start);
   end = Math.min(end, Date.UTC(cap.getUTCFullYear(), cap.getUTCMonth() + 9, 1));
   const span = end - start;
   const ticks = [];
-  for (let d = new Date(start); ; ) {
+  for (let d = new Date(start); ;) {
     const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
     if (next >= end) break;
-    ticks.push({ at: (next - start) / span, label: cachedFmt(shortMonthFormats, { month: "short", timeZone: "UTC" }).format(new Date(next)) });
+    ticks.push({
+      at: (next - start) / span,
+      label: cachedFmt(shortMonthFormats, {
+        month: "short",
+        timeZone: "UTC",
+      }).format(new Date(next)),
+    });
     d = new Date(next);
   }
   return {
@@ -175,7 +238,9 @@ export function absenceTitle(absence, asOf) {
     const n = absence.matchesRemaining;
     const competition = absenceCompetition(absence);
     const where = competition ? ` en ${competition}` : "";
-    return n ? `${reason} · ${n} match${n > 1 ? "s" : ""} à purger${where}` : `${reason}${where}`;
+    return n
+      ? `${reason} · ${n} match${n > 1 ? "s" : ""} à purger${where}`
+      : `${reason}${where}`;
   }
   return absence.expectedReturn
     ? `${reason} · retour prévu le ${absenceDate(absence.expectedReturn, asOf)}`

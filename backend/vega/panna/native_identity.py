@@ -32,6 +32,7 @@ def native_holds(conn, entity_type):
 # Mirror ops.identity_live_keys. Only a live guard block (including the
 # actual owner of a disputed key) can quarantine an entity. Withheld keys
 # in the baseline also include ignored aliases, so they are key-only.
+# An operator removed a wrong key: only a supported command may link it again.
 _HOLDS_SQL = """
     SELECT b.provider,b.provider_key,b.entity_id
     FROM ops.identity_guard_blocks b WHERE b.entity_type=%(kind)s
@@ -45,6 +46,8 @@ _HOLDS_SQL = """
       WHERE entity_type=%(kind)s AND withheld
     UNION ALL SELECT provider,provider_key,NULL FROM ops.native_identity_additions
       WHERE entity_type=%(kind)s AND retired_at IS NOT NULL
+    UNION ALL SELECT provider,provider_key,NULL FROM ops.identity_corrected_keys
+      WHERE entity_type=%(kind)s AND entity_id IS NULL
     UNION ALL SELECT 'opta',provider_key,NULL FROM ops.native_identity_candidates
       WHERE entity_type=%(kind)s AND reason='contradictory_lineup'
 """
@@ -305,7 +308,18 @@ LINEUP_ANCHORS_SQL = """
 """
 
 
-def independent_lineup_rows(conn, touched):
+INDEPENDENT_MINUTES_SQL = """
+SELECT p.match_id,p.team_id,p.player_id,p.minutes_played>0
+FROM core.player_match_stats p
+JOIN core.matches m ON m.id=p.match_id AND m.season_id=p.season_id
+JOIN ops.family_state f ON f.match_id=p.match_id AND f.family='player_stats' AND f.status='ok'
+LEFT JOIN ops.family_provenance fp ON fp.match_id=p.match_id AND fp.family='player_stats'
+WHERE p.season_id=%s::smallint AND p.match_id=ANY(%s::integer[]) AND p.minutes_played>=0
+  AND (fp.provider='pitchapi' OR (fp.provider IS NULL AND m.source='pitchapi'))
+"""
+
+
+def independent_lineup_rows(conn, touched, *, with_minutes=False):
     """Require live keys for both the fixture and the player's side, even in audits."""
     if not touched or not conn.execute("SELECT to_regclass('ops.identity_guard_blocks') IS NOT NULL").fetchone()[0]:
         return
@@ -321,9 +335,12 @@ def independent_lineup_rows(conn, touched):
             batches[sid].add(mid)
             sides.add((mid, tid))
         for sid, ids in batches.items():
+            # Compare participation only. Feeds can count stoppage time differently.
+            minutes = {r[:3]: r[3] for r in conn.execute(
+                INDEPENDENT_MINUTES_SQL, (sid, sorted(ids)))} if with_minutes else {}
             for row in conn.execute(LINEUP_SQL, (sid, sorted(ids))):
                 if row[:2] in sides:
-                    yield row
+                    yield (*row, minutes.get(row[:3])) if with_minutes else row
 
 
 def native_identity_health(conn):
@@ -442,19 +459,32 @@ def roster_vetoes(conn, claims):
         """, (latest[0], list(proposed))).fetchall()
     if not rows:
         return set()
-    clubs = _bindings(conn, "team", {c for _,c,_,_ in rows})
+    team_holds = _identity_holds(conn, "team")
+    player_holds = _identity_holds(conn, "player")
+    clubs = _bindings(conn, "team", {c for _,c,_,_ in rows}, holds=team_holds)
     scopes = {(clubs[c].tm, year) for _,c,year,_ in rows if year and c in clubs and clubs[c].tm}
-    tm = _tm_rosters(conn, latest[0], scopes)
-    owned = dict(conn.execute("""
-        SELECT entity_id,provider_key FROM core.provider_ids WHERE entity_type='player'
-            AND provider='transfermarkt' AND is_current AND entity_id=ANY(%s::integer[])
-        """, (list(proposed.values()),)).fetchall())
+    tm = _tm_rosters(conn, latest[0], scopes, holds=player_holds)
+    owners = conn.execute("""
+        SELECT p.entity_id,p.provider_key,
+               EXISTS (SELECT 1 FROM ops.provider_links l WHERE l.entity_type='player'
+                       AND l.entity_id=p.entity_id AND l.rule='reep_bridge' AND l.provider IN ('opta','transfermarkt'))
+               OR EXISTS (SELECT 1 FROM ops.reep_links r WHERE r.entity_type='player'
+                          AND r.entity_id=p.entity_id AND r.status='active')
+        FROM core.provider_ids p WHERE p.entity_type='player' AND p.provider='transfermarkt'
+            AND p.is_current AND p.entity_id=ANY(%s::integer[])
+        """, (list(proposed.values()),)).fetchall()
+    owned = {pid: key for pid, key, legacy in owners}
+    independent = {pid: _Binding(entity=pid, tm=key) for pid, key, legacy in owners
+                   if not legacy and pid not in player_holds.blocked_entities
+                   and ("transfermarkt", key) not in player_holds.provider_keys}
+    arrivals = _arrivals(conn, latest[0], independent, team_holds)
     contested = {key for key, n in Counter(k for k,_,_,_ in rows).items() if n > 1}
     matches = defaultdict(set)
     for key,club,year,name in rows:
         team = clubs.get(club, _Binding())
         targets = tm.get((team.tm, year, normalize(name or "")), [])
-        if team.blocked or len(targets) > 1:
+        arrival = arrivals.get(proposed[key])
+        if team.blocked or len(targets) > 1 or (arrival and arrival[0] != team.entity):
             contested.add(key)
         for target, _, owner, blocked in targets:
             matches[target].add(key)

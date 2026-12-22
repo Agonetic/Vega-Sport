@@ -35,6 +35,12 @@ was unbound when the lineup was first imported.
 A new independent spelling or removal of a conflicting Transfermarkt owner
 must enable a verified identity-only retry without changing lineup bytes.
 An unresolved conflict and unchanged successful replay must both be no-ops.
+A completed move to a different club before the dated squad or a conflict
+between a full appearance and zero independent minutes must block admission
+before the first write. Correcting only that evidence must wake the unchanged
+file once. Future moves and Opta-sourced minutes cannot decide a claim.
+A second, less complete stats file cannot promote a held lineup candidate
+or replace independent minutes before a correction.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
@@ -401,7 +407,16 @@ class NativeSync(unittest.TestCase):
     def test_independent_spelling_unlocks_unchanged_lineup_once(self):
         self._late_lineup(changed=False, legacy=False, pending="name")
 
-    def _late_lineup(self, *, changed, legacy=True, missing_match=False, pending=None):
+    def test_completed_transfer_veto_retries_after_date_correction(self):
+        self._late_lineup(changed=False, legacy=False, pending="transfer")
+
+    def test_minutes_disagreement_retries_after_independent_correction(self):
+        self._late_lineup(changed=False, legacy=False, pending="minutes")
+
+    def test_opta_minutes_cannot_dispute_an_independent_lineup(self):
+        self._late_lineup(changed=False, legacy=False, opta_minutes=True)
+
+    def _late_lineup(self, *, changed, legacy=True, missing_match=False, pending=None, opta_minutes=False):
         from vega.store import Store
 
         Store(self.db).season("2025/2026")
@@ -415,6 +430,16 @@ class NativeSync(unittest.TestCase):
                    FROM core.players WHERE id=%s""", (pid,))
         if pending != "name":
             pitch_name()
+        if pending == "transfer":
+            sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                   VALUES ('team','transfermarkt','111',%s),('player','transfermarkt','222',%s),
+                          ('team','transfermarkt','333',%s)""", (home, pid, away))
+            sql("""INSERT INTO ops.transfermarkt_reads(kind,provider_key,priority,read_at,next_due_at)
+                   VALUES ('transfers','222',1,'2026-11-28',now())""")
+            sql("""INSERT INTO core.player_transfers(player_id,transfer_date,source_key,from_provider_club,
+                   to_provider_club,to_team_id,kind,pending,source,as_of)
+                   VALUES (%s,'2026-11-25','move','111','333',%s,'transfer',false,'transfermarkt','2026-11-28')""",
+                (pid, away))
         if pending == "roster":
             owner = sql("INSERT INTO core.players(name) VALUES ('Different Player') RETURNING id").fetchone()[0]
             sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
@@ -459,6 +484,12 @@ class NativeSync(unittest.TestCase):
         sql("INSERT INTO ops.family_state(match_id,family,status) VALUES (%s,'lineups','ok')", (mid,))
         sql("""INSERT INTO core.lineup_players(season_id,match_id,team_id,player_id,shirt_number)
                VALUES (2025,%s,%s,%s,10)""", (mid, home, pid))
+        if pending == "minutes" or opta_minutes:
+            sql("INSERT INTO ops.family_state(match_id,family,status) VALUES (%s,'player_stats','ok')", (mid,))
+            sql("""INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played)
+                   VALUES (2025,%s,%s,%s,0)""", (mid, home, pid))
+            if opta_minutes:
+                sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'player_stats','opta')", (mid,))
 
         # A changed release can take ownership of an unsettled PitchAPI lineup.
         # It must leave an already settled Opta match in the same file alone.
@@ -498,6 +529,29 @@ class NativeSync(unittest.TestCase):
             self.assertEqual(self.invoke(collect=True), 0, self.summary)
             self.assertEqual(self.loaded, [path.name])
             self.assertEqual(sql(link).fetchall(), [])
+            if pending == "minutes":
+                # The stats pass may omit the disputed player but contain a
+                # teammate. Do not lose independent family provenance.
+                from vega.panna import ingest
+                from vega.panna.identity_guard import require_preserved
+
+                peer = sql("INSERT INTO core.players(name) VALUES ('Teammate') RETURNING id").fetchone()[0]
+                sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                       VALUES ('player','opta','teammate',%s)""", (peer,))
+                before = versions()
+                stats = _write_parquet(self.root, "stats.parquet", {
+                    "match_id": ["m_hist_loaded"] * 2, "player_id": ["opta_p_1","teammate"],
+                    "team_id": ["opta_t_psg"] * 2, "player_name": ["Ousmane Dembele","Teammate"],
+                    "shirt_number": [10, 11], "minsPlayed": [90, 90]})
+                require_preserved(self.db)
+                try:
+                    with patch.object(ingest, "_reconcile_players_two_pass",
+                                      side_effect=AssertionError("stats must not independently authorize a native claim")):
+                        self.assertEqual(ingest.load_player_stats(self.db, stats, {}, set()), (2, 0))
+                finally:
+                    sql("RESET vega.native_identity_batch")
+                self.assertEqual(sql(link).fetchall(), [])
+                self.assertEqual(sql("SELECT minutes_played FROM core.player_match_stats WHERE match_id=%s", (mid,)).fetchall(), [(0,)])
             checkpoints = self.checkpoints()
             self.assertEqual(self.invoke(collect=True), 0, self.summary)
             self.assertEqual(self.loaded, [])
@@ -507,6 +561,12 @@ class NativeSync(unittest.TestCase):
                                         WHERE provider_key='opta_p_1'""").fetchone(), ("provider_disagreement",))
                 # Only a spelling correction. No club change or player re-assignment.
                 sql("UPDATE core.provider_players SET name='Different Player' WHERE provider_key='222'")
+            elif pending == "transfer":
+                self.assertEqual(sql("""SELECT reason FROM ops.native_identity_candidates
+                                        WHERE provider_key='opta_p_1'""").fetchone(), ("provider_disagreement",))
+                sql("UPDATE core.player_transfers SET transfer_date='2026-12-01' WHERE player_id=%s", (pid,))
+            elif pending == "minutes":
+                sql("UPDATE core.player_match_stats SET minutes_played=90 WHERE match_id=%s", (mid,))
             else:
                 pitch_name()
         with patch.object(sync, "load_lineups", wraps=sync.load_lineups) as load:

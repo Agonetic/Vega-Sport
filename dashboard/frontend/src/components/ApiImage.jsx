@@ -15,7 +15,10 @@ export default function ApiImage({
   ...props
 }) {
   const directUrl = src ? safeResolvedMedia(src) : "";
-  const [visibilityRef, visible] = useImageIntent(src, Boolean(src) && !directUrl && !priority);
+  const [visibilityRef, visible] = useImageIntent(
+    src,
+    Boolean(src) && !directUrl && !priority,
+  );
   const ready = priority || Boolean(directUrl) || visible;
   const imageRef = useRef(null);
   const requestRef = useRef(null);

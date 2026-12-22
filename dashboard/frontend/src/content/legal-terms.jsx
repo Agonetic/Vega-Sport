@@ -50,9 +50,7 @@ export const terms = {
         <>
           <p>
             Ces conditions s'appliquent au site Vega Sport (
-            <a href={SITE_URL}>
-              {SITE_URL}
-            </a>
+            <a href={SITE_URL}>{SITE_URL}</a>
             ).
           </p>
           <p>
@@ -63,7 +61,10 @@ export const terms = {
           <p>
             En utilisant le site, vous acceptez ces conditions. La façon dont
             vos données sont traitées est décrite dans la page «{" "}
-            <Link prefetch={false} href="/confidentialite">Confidentialité</Link> ».
+            <Link prefetch={false} href="/confidentialite">
+              Confidentialité
+            </Link>{" "}
+            ».
           </p>
         </>
       ),

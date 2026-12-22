@@ -14,8 +14,18 @@ export default function AccountPage() {
   const page = useAccountPage();
   const { t } = useI18n();
   return (
-    <Layout path="/compte" title={t("account.title")} hideHeading performanceComparison={false} className="account-page">
-      {!page.ready ? <Skeleton label={t("account.loading")} lines={4} /> : <AccountLetter page={page} />}
+    <Layout
+      path="/compte"
+      title={t("account.title")}
+      hideHeading
+      performanceComparison={false}
+      className="account-page"
+    >
+      {!page.ready ? (
+        <Skeleton label={t("account.loading")} lines={4} />
+      ) : (
+        <AccountLetter page={page} />
+      )}
     </Layout>
   );
 }

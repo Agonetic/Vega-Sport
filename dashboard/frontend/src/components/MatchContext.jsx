@@ -143,7 +143,8 @@ function TeamForm({ club, match, side }) {
               form.side === "home" ? form.match.away : form.match.home;
             return (
               <li key={form.match.id}>
-                <Link prefetch={false}
+                <Link
+                  prefetch={false}
                   href={f.href("/matchs/", {
                     tab: "results",
                     id: form.match.id,
@@ -152,9 +153,13 @@ function TeamForm({ club, match, side }) {
                   })}
                   title={`${localizeResultWord(form.result, t)} · ${form.match.league || ""}`}
                 >
-                  <span className="context-date">{formatShortDate(form.match.date, locale)}</span>
+                  <span className="context-date">
+                    {formatShortDate(form.match.date, locale)}
+                  </span>
                   <span className="context-venue">
-                    {form.side === "home" ? td("match.homeShort") : td("match.awayShort")}
+                    {form.side === "home"
+                      ? td("match.homeShort")
+                      : td("match.awayShort")}
                   </span>
                   <span className="context-opponent">
                     <Media name={opponent.name} url={opponent.imageUrl} />
@@ -224,19 +229,37 @@ export function seasonStatRows(home, away) {
 }
 function Kickoff({ match, point }) {
   const { t, td } = useI18n();
-  const sides = ["home","draw","away"];
-  if (point?.minute !== 0 || !sides.every(side => Number.isFinite(point[side]) && point[side] >= 0 && point[side] <= 1)) return null;
+  const sides = ["home", "draw", "away"];
+  if (
+    point?.minute !== 0 ||
+    !sides.every(
+      (side) =>
+        Number.isFinite(point[side]) && point[side] >= 0 && point[side] <= 1,
+    )
+  )
+    return null;
   if (Math.abs(point.home + point.draw + point.away - 1) > 0.02) return null;
   const shares = shareTriplet(point.home, point.draw, point.away);
   return (
     <section className="ms-kickoff">
-      <h3>{td("match.review.outcomes")} · {td("match.live.kickoff")}</h3>
-      <div>{sides.map(side => (
-        <span key={side}>{side === "draw" ? t("filters.result.draw") : clubLabel(match[side].name)}
-          <b>{shares[side]}</b>
-        </span>
-      ))}</div>
-      <div aria-hidden="true">{sides.map(side => <i key={side} style={{flex: point[side]}} />)}</div>
+      <h3>
+        {td("match.review.outcomes")} · {td("match.live.kickoff")}
+      </h3>
+      <div>
+        {sides.map((side) => (
+          <span key={side}>
+            {side === "draw"
+              ? t("filters.result.draw")
+              : clubLabel(match[side].name)}
+            <b>{shares[side]}</b>
+          </span>
+        ))}
+      </div>
+      <div aria-hidden="true">
+        {sides.map((side) => (
+          <i key={side} style={{ flex: point[side] }} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -246,8 +269,14 @@ function Content({ match, value, kickoff }) {
   const { t, td, locale } = useI18n();
   const rawHome = clubSummary(value.data, match.home.id, { before: match }),
     rawAway = clubSummary(value.data, match.away.id, { before: match });
-  const home = rawHome.name === "Club" && match.home?.name ? { ...rawHome, name: match.home.name } : rawHome,
-    away = rawAway.name === "Club" && match.away?.name ? { ...rawAway, name: match.away.name } : rawAway;
+  const home =
+      rawHome.name === "Club" && match.home?.name
+        ? { ...rawHome, name: match.home.name }
+        : rawHome,
+    away =
+      rawAway.name === "Club" && match.away?.name
+        ? { ...rawAway, name: match.away.name }
+        : rawAway;
   const h2h = value.fixtures
     .filter(
       (m) =>
@@ -265,7 +294,10 @@ function Content({ match, value, kickoff }) {
   for (const m of h2h)
     if (m.home.score === m.away.score) h2hRecord.draws++;
     else h2hRecord[m.home.score > m.away.score ? m.home.id : m.away.id]++;
-  const h2hNote = localizeHeadToHeadNote(headToHeadNote(h2h, match.home, match.away), td);
+  const h2hNote = localizeHeadToHeadNote(
+    headToHeadNote(h2h, match.home, match.away),
+    td,
+  );
   const stats = seasonStatRows(home, away);
   const players = [home, away].map((club) =>
     clubSquad(value.data, club)
@@ -275,7 +307,11 @@ function Content({ match, value, kickoff }) {
   return (
     <div className="match-context">
       <div className="research-context">
-        <strong>{td("match.beforeDate", { date: formatShortDate(match.timeUtc || match.date, locale) })}</strong>
+        <strong>
+          {td("match.beforeDate", {
+            date: formatShortDate(match.timeUtc || match.date, locale),
+          })}
+        </strong>
         <span>{td("match.contextBanner", { season: value.season })}</span>
       </div>
       <Kickoff match={match} point={kickoff} />
@@ -301,8 +337,9 @@ function Content({ match, value, kickoff }) {
             title={td("match.prevMeetings")}
             action={
               <span className="data-source-tag">
-                {match.home.name} {h2hRecord[match.home.id]} · {td("match.drawsPlural")}{" "}
-                {h2hRecord.draws} · {match.away.name} {h2hRecord[match.away.id]}
+                {match.home.name} {h2hRecord[match.home.id]} ·{" "}
+                {td("match.drawsPlural")} {h2hRecord.draws} · {match.away.name}{" "}
+                {h2hRecord[match.away.id]}
               </span>
             }
           >
@@ -314,7 +351,10 @@ function Content({ match, value, kickoff }) {
             </div>
           </Card>
         )}
-        <Card title={td("match.mostUsedPlayers")} className={h2h.length ? "" : "match-overview-wide"}>
+        <Card
+          title={td("match.mostUsedPlayers")}
+          className={h2h.length ? "" : "match-overview-wide"}
+        >
           <div className="context-players">
             {[home, away].map((club, i) => (
               <section key={club.id}>
@@ -323,7 +363,8 @@ function Content({ match, value, kickoff }) {
                   <ol>
                     {players[i].map((player) => (
                       <li key={player.id}>
-                        <Link prefetch={false}
+                        <Link
+                          prefetch={false}
                           href={f.href("/joueurs/", {
                             id: player.id,
                             season: value.season,
@@ -338,7 +379,11 @@ function Content({ match, value, kickoff }) {
                           />
                           <span>
                             <strong>{player.name}</strong>
-                            <small>{player.role?.label ? localizePositionBucket(player.role.label, t) : t("home.colPlayer")}</small>
+                            <small>
+                              {player.role?.label
+                                ? localizePositionBucket(player.role.label, t)
+                                : t("home.colPlayer")}
+                            </small>
                           </span>
                           <b>{number(player.minutes)} min</b>
                         </Link>

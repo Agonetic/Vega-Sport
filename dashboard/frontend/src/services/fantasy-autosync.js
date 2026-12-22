@@ -49,7 +49,9 @@ function recordAttempt(attemptKey, ts) {
     // Keep sessionStorage map tiny (prune entries > 24h old).
     const cutoff = ts - 24 * 60 * 60 * 1000;
     const pruned = Object.fromEntries(
-      Object.entries(current).filter(([, v]) => typeof v === "number" && v >= cutoff),
+      Object.entries(current).filter(
+        ([, v]) => typeof v === "number" && v >= cutoff,
+      ),
     );
     window.sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(pruned));
   } catch {}
@@ -100,7 +102,8 @@ export async function runFantasyAutoSync({
       attemptedAt: getAttempts(),
     });
     const stillNeeded = liveTargets.find(
-      (item) => item.providerId === target.providerId && item.teamId === target.teamId,
+      (item) =>
+        item.providerId === target.providerId && item.teamId === target.teamId,
     );
     if (!stillNeeded) {
       skipped.push(target.providerId);
@@ -124,7 +127,10 @@ export async function runFantasyAutoSync({
 
       // Guard against the user disconnecting or changing teamId while the fetch was in flight.
       const latestLinks = readLinks();
-      if (!latestLinks || latestLinks[stillNeeded.providerId] !== stillNeeded.teamId) {
+      if (
+        !latestLinks ||
+        latestLinks[stillNeeded.providerId] !== stillNeeded.teamId
+      ) {
         skipped.push(stillNeeded.providerId);
         continue;
       }
@@ -144,12 +150,26 @@ export async function runFantasyAutoSync({
       // Only push a watchlist update (and AWS preferences sync) when the squad's matched
       // player list or team name actually changed, avoiding redundant Account API writes.
       if (typeof updateResearch === "function") {
-        const currentResearch = typeof getResearchData === "function" ? getResearchData() : null;
-        if (fantasyWatchlistChanged(currentResearch, stillNeeded.providerId, clean, season)) {
+        const currentResearch =
+          typeof getResearchData === "function" ? getResearchData() : null;
+        if (
+          fantasyWatchlistChanged(
+            currentResearch,
+            stillNeeded.providerId,
+            clean,
+            season,
+          )
+        ) {
           updateResearch((prev) =>
-            syncSquadToResearchLists(prev, stillNeeded.providerId, clean, season),
+            syncSquadToResearchLists(
+              prev,
+              stillNeeded.providerId,
+              clean,
+              season,
+            ),
           );
-          if (typeof onWatchlistUpdated === "function") onWatchlistUpdated(stillNeeded.providerId);
+          if (typeof onWatchlistUpdated === "function")
+            onWatchlistUpdated(stillNeeded.providerId);
         }
       }
 

@@ -2563,6 +2563,21 @@ def retry_standings(argv):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--restore-fixture-date", metavar="DIGEST", help="restore one reviewed fixture key after a historic date change")
+    if any(arg.startswith("--restore-fixture-date") for arg in argv):
+        from .sources.fixture_identity import restore_date
+
+        status = "error"
+        try:
+            if (len(argv) == 2 and argv[0] == "--restore-fixture-date" and len(argv[1]) == 64
+                    and all(c in "0123456789abcdef" for c in argv[1])):
+                with connect(os.environ["V2_DATABASE_URL"]) as conn:
+                    if try_acquire_daily_lock(conn):
+                        status = restore_date(conn, argv[1])
+        except Exception:
+            status = "error"
+        print(json.dumps({"event": "fixture_date_restore", "status": status}), flush=True)
+        return 1 if status == "error" else 0
     parser.add_argument("--retry-standings", metavar="SCOPE", help="retry one failed, due SportScore table or sportscore_ids")
     if any(arg.startswith("--retry-standings") for arg in argv):
         try:

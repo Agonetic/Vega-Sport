@@ -237,7 +237,12 @@ export function cleanResearch(value) {
       ]);
       for (const [key, raw] of new URLSearchParams(text(view.query, 4000)))
         if (allowed.has(key))
-          query.set(key, key === "leagues" ? playerLeagueIds(raw).join(",") : raw.slice(0, 400));
+          query.set(
+            key,
+            key === "leagues"
+              ? playerLeagueIds(raw).join(",")
+              : raw.slice(0, 400),
+          );
       return [
         {
           id: text(view.id, 80),

@@ -8,7 +8,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 
 const PAGE_TITLE_KEYS = Object.freeze({
   "Vue d’ensemble": "nav.home",
-  "Compétitions": "nav.competitions",
+  Compétitions: "nav.competitions",
   Archives: "nav.archives",
   Clubs: "nav.clubs",
   Nations: "nav.nations",
@@ -95,7 +95,8 @@ export default function BackLink({
       </button>
     );
   return (
-    <Link prefetch={false}
+    <Link
+      prefetch={false}
       href={href}
       className={className}
       onClick={onClick}

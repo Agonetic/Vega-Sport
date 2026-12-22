@@ -984,10 +984,7 @@ function PerformanceTables({ subject, matches, onTab, chosen }) {
               return (
                 <tr className="ps-game" key={row.matchId} data-active={active}>
                   <th scope="row">
-                    <Link
-                      prefetch={false}
-                      href={gameHref(f, row)}
-                    >
+                    <Link prefetch={false} href={gameHref(f, row)}>
                       <time>{shortDate(row.date, locale)}</time>
                       {g.opponent && (
                         <Media
@@ -1373,7 +1370,12 @@ export function PlayerGames({
   const next = upcomingFixtures(usePlayerFixtures(), {
     week: { start: "", end: "9999-12-31" },
     now: Date.now(),
-  }).filter(({ fixture }) => competition === "all" || fixture.league?.name === competition).slice(0, 3);
+  })
+    .filter(
+      ({ fixture }) =>
+        competition === "all" || fixture.league?.name === competition,
+    )
+    .slice(0, 3);
   const index = useMemo(
     () => new Map((matches || []).map((match) => [match.id, match])),
     [matches],
@@ -1535,7 +1537,11 @@ export function PlayerGames({
                     </Link>
                   </th>
                   <td>{fixture.league?.name}</td>
-                  <td>{kickoff == null ? t("calendar.timeTbd") : formatClock(kickoff, locale, zone)}</td>
+                  <td>
+                    {kickoff == null
+                      ? t("calendar.timeTbd")
+                      : formatClock(kickoff, locale, zone)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -1675,10 +1681,7 @@ export function PlayerGames({
                             : td("player.games.awayPrefix")}
                         </span>
                       )}
-                      <Link
-                        prefetch={false}
-                        href={gameHref(f, row)}
-                      >
+                      <Link prefetch={false} href={gameHref(f, row)}>
                         {other.name}
                       </Link>
                     </td>

@@ -113,7 +113,9 @@ export async function loadPlayerCompetitionFixtures(
             (Array.isArray(list) ? list : [])
               .map((player) => player?.player_id)
               .filter(
-                (id) => typeof id === "string" && /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id),
+                (id) =>
+                  typeof id === "string" &&
+                  /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id),
               );
           const starters = valid(side.starters),
             subs = valid(side.subs);

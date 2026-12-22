@@ -116,7 +116,10 @@ export function createResourceCache({
     seed(key, value, { updatedAt = now(), force = false } = {}) {
       const item = entry(key);
       // A navigation already in flight owns its result; hydration cannot replace it unless forced.
-      if (!force && (item.pending || (item.hasValue && item.updatedAt >= updatedAt)))
+      if (
+        !force &&
+        (item.pending || (item.hasValue && item.updatedAt >= updatedAt))
+      )
         return;
       item.hasValue = true;
       item.updatedAt = Math.max(updatedAt, item.updatedAt);

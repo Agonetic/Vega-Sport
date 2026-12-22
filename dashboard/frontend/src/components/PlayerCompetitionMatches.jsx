@@ -124,10 +124,12 @@ export default function PlayerCompetitionMatches({
       ),
     [groups, matches, suppliedSections],
   );
-  if (!sections.length)
-    return <p>{td("player.compMatches.empty")}</p>;
+  if (!sections.length) return <p>{td("player.compMatches.empty")}</p>;
   return (
-    <section className={styles.matches} aria-label={td("player.compMatches.aria")}>
+    <section
+      className={styles.matches}
+      aria-label={td("player.compMatches.aria")}
+    >
       <div className={styles.controls}>
         <h3>{td("player.compMatches.title")}</h3>
         <Segments
@@ -143,7 +145,10 @@ export default function PlayerCompetitionMatches({
       {sections.map(({ group, entry, rows }) => {
         const national = isNationalTeamCompetition(entry.competition.id);
         const teamName = national
-          ? localizeCountry(nationalTeamName(group.team.name, group.season), lang)
+          ? localizeCountry(
+              nationalTeamName(group.team.name, group.season),
+              lang,
+            )
           : group.team.name;
         return (
           <section key={`${group.key}:${entry.key}`} className={styles.section}>
@@ -174,29 +179,56 @@ export default function PlayerCompetitionMatches({
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col"><Term label="Date">{t("report.dateCol")}</Term></th>
-                    <th scope="col"><Term label="Domicile">{t("filters.venue.home")}</Term></th>
-                    <th scope="col"><Term label="Score">{t("report.scoreCol")}</Term></th>
-                    <th scope="col"><Term label="Extérieur">{t("filters.venue.away")}</Term></th>
+                    <th scope="col">
+                      <Term label="Date">{t("report.dateCol")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Domicile">{t("filters.venue.home")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Score">{t("report.scoreCol")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Extérieur">{t("filters.venue.away")}</Term>
+                    </th>
                     {suppliedSections && (
                       <th scope="col">
-                        <Term label="Participation">{td("player.compMatches.colParticipation")}</Term>
+                        <Term label="Participation">
+                          {td("player.compMatches.colParticipation")}
+                        </Term>
                       </th>
                     )}
-                    <th scope="col"><Term label="Poste">{t("home.colPosition")}</Term></th>
-                    <th scope="col"><Term label="Buts">{t("home.goals")}</Term></th>
-                    <th scope="col"><Term label="Passes déc.">{t("home.assistsShort")}</Term></th>
-                    <th scope="col"><Term label="Min.">{td("player.games.colMin")}</Term></th>
+                    <th scope="col">
+                      <Term label="Poste">{t("home.colPosition")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Buts">{t("home.goals")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Passes déc.">{t("home.assistsShort")}</Term>
+                    </th>
+                    <th scope="col">
+                      <Term label="Min.">{td("player.games.colMin")}</Term>
+                    </th>
                     {DISCIPLINE_COLUMNS.map(([key, color]) => (
                       <th scope="col" key={key}>
-                        <CardHeading color={color} text={td(`player.compMatches.${key}`)} />
+                        <CardHeading
+                          color={color}
+                          text={td(`player.compMatches.${key}`)}
+                        />
                       </th>
                     ))}
                     {view === "detailed" && (
                       <>
-                        <th scope="col"><Term>xG</Term></th>
-                        <th scope="col"><Term>xA</Term></th>
-                        <th scope="col"><Term label="Note /10">{t("common.matchGrade")}</Term></th>
+                        <th scope="col">
+                          <Term>xG</Term>
+                        </th>
+                        <th scope="col">
+                          <Term>xA</Term>
+                        </th>
+                        <th scope="col">
+                          <Term label="Note /10">{t("common.matchGrade")}</Term>
+                        </th>
                       </>
                     )}
                   </tr>
@@ -208,7 +240,9 @@ export default function PlayerCompetitionMatches({
                     const pos = positionOf(row);
                     return (
                       <tr key={matchId} data-participation={status}>
-                        <td>{formatShortIsoDate(match?.date || row?.date, locale)}</td>
+                        <td>
+                          {formatShortIsoDate(match?.date || row?.date, locale)}
+                        </td>
                         <td>
                           <Team
                             team={match?.home}
@@ -228,21 +262,39 @@ export default function PlayerCompetitionMatches({
                         </td>
                         {suppliedSections && (
                           <td className={styles.participation}>
-                            {localizeParticipationStatus(status, td, statusLabel)}
+                            {localizeParticipationStatus(
+                              status,
+                              td,
+                              statusLabel,
+                            )}
                           </td>
                         )}
-                        <td>{pos ? localizePositionBucket(pos.label, t) : "—"}</td>
+                        <td>
+                          {pos ? localizePositionBucket(pos.label, t) : "—"}
+                        </td>
                         <td>{formatLocalizedNumber(row?.goals, 0, locale)}</td>
-                        <td>{formatLocalizedNumber(row?.assists, 0, locale)}</td>
-                        <td>{formatLocalizedNumber(row?.minutes, 0, locale)}</td>
+                        <td>
+                          {formatLocalizedNumber(row?.assists, 0, locale)}
+                        </td>
+                        <td>
+                          {formatLocalizedNumber(row?.minutes, 0, locale)}
+                        </td>
                         {DISCIPLINE_COLUMNS.map(([key]) => (
-                          <td key={key}>{formatLocalizedNumber(cards?.[key], 0, locale)}</td>
+                          <td key={key}>
+                            {formatLocalizedNumber(cards?.[key], 0, locale)}
+                          </td>
                         ))}
                         {view === "detailed" && (
                           <>
                             <td>{formatLocalizedNumber(row?.xg, 2, locale)}</td>
                             <td>{formatLocalizedNumber(row?.xa, 2, locale)}</td>
-                            <td>{formatLocalizedNumber(matchGrade10(row?.grade), 1, locale)}</td>
+                            <td>
+                              {formatLocalizedNumber(
+                                matchGrade10(row?.grade),
+                                1,
+                                locale,
+                              )}
+                            </td>
                           </>
                         )}
                       </tr>

@@ -186,13 +186,20 @@ export function browserHomeBootstrapMatches(
     ...s,
     preferences: {
       ...s.preferences,
-      onboardingComplete: s.preferences.focus === "all" && s.preferences.onboardingComplete === true,
+      onboardingComplete:
+        s.preferences.focus === "all" &&
+        s.preferences.onboardingComplete === true,
     },
     season,
   });
   return (
     JSON.stringify(effective(actual, selected)) ===
-    JSON.stringify(effective(expected, bootstrapState?.season || manifest.defaultSeason || ""))
+    JSON.stringify(
+      effective(
+        expected,
+        bootstrapState?.season || manifest.defaultSeason || "",
+      ),
+    )
   );
 }
 function guardHomeBootstrap(normalize, read) {
@@ -224,9 +231,11 @@ function guardHomeBootstrap(normalize, read) {
     }
     if (!current.clientOnly) {
       current.preferences.onboardingComplete =
-        current.preferences.focus === "all" && current.preferences.onboardingComplete === true;
+        current.preferences.focus === "all" &&
+        current.preferences.onboardingComplete === true;
       expected.preferences.onboardingComplete =
-        expected.preferences.focus === "all" && expected.preferences.onboardingComplete === true;
+        expected.preferences.focus === "all" &&
+        expected.preferences.onboardingComplete === true;
     }
     if (
       current.clientOnly ||

@@ -137,7 +137,9 @@ html[data-consent="open"] body {
    open, the Sommaire ends above it and scrolls inside its own box; it takes its full height back after the choice. */
 @media (min-width: 961px) {
   html[data-consent="open"] .legal-toc {
-    max-height: calc(100vh - var(--legal-anchor) - var(--consent-h, 0px) - 24px - 24px - 16px);
+    max-height: calc(
+      100vh - var(--legal-anchor) - var(--consent-h, 0px) - 24px - 24px - 16px
+    );
   }
 }
 

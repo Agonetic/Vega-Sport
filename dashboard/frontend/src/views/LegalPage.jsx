@@ -26,7 +26,9 @@ import { SITE_URL as SITE } from "../brand-config.js";
 export function legalMetadata(page, lang = DEFAULT_LANGUAGE) {
   const localized = legalPageCopy(page.path, lang);
   const title = localized ? localized.title : frenchText(page.title),
-    description = localized ? localized.description : frenchText(page.description);
+    description = localized
+      ? localized.description
+      : frenchText(page.description);
   return {
     title,
     description,
@@ -99,7 +101,8 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
                 </time>
               </span>
               {page.siblings.map((sibling) => (
-                <Link prefetch={false}
+                <Link
+                  prefetch={false}
                   key={sibling.path}
                   className="legal-sibling"
                   href={sibling.path}

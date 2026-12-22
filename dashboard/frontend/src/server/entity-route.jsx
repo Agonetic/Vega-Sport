@@ -9,8 +9,12 @@ import { DEFAULT_LANGUAGE, normalizeLanguage } from "../i18n/config.js";
 const first = (value) => (Array.isArray(value) ? value[0] : value) || "";
 
 function splitEntitySegment(segment) {
-  const [rawId = "", rawSeason = ""] = decodeURIComponent(segment || "").split("~");
-  const season = /^\d{4}-\d{4}$/.test(rawSeason) ? rawSeason.replace("-", "/") : "";
+  const [rawId = "", rawSeason = ""] = decodeURIComponent(segment || "").split(
+    "~",
+  );
+  const season = /^\d{4}-\d{4}$/.test(rawSeason)
+    ? rawSeason.replace("-", "/")
+    : "";
   return { rawId, season };
 }
 
@@ -41,12 +45,21 @@ export async function buildDynamicEntityMetadata(kind, params, searchParams) {
   const lang = normalizeLanguage(resolved?.lang) || DEFAULT_LANGUAGE;
   const id = resolveEntityId(kind, first(values?.id));
   const bootstrap = id
-    ? await loadEntityBootstrap(kind, id, first(values?.season), first(values?.v))
+    ? await loadEntityBootstrap(
+        kind,
+        id,
+        first(values?.season),
+        first(values?.v),
+      )
     : null;
   return entityMetadata(kind, id, bootstrap?.entityReady || null, lang);
 }
 
-export async function renderEntityRoute(kind, Page, { lang, id, season = "", v = "", isStatic = false }) {
+export async function renderEntityRoute(
+  kind,
+  Page,
+  { lang, id, season = "", v = "", isStatic = false },
+) {
   const safeLang = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
   const parsed = splitEntitySegment(id);
   const safeId = resolveEntityId(kind, parsed.rawId);
@@ -58,15 +71,19 @@ export async function renderEntityRoute(kind, Page, { lang, id, season = "", v =
   const ld = entityJsonLd(kind, safeId, bootstrap?.entityReady || null);
   // Only the id and season belong to the cached route. A tab or date filter
   // from the request that regenerated the page must not be served to later visits.
-  const staticQuery = isStatic && safeId
-    ? new URLSearchParams({ id: safeId, ...(safeSeason ? { season: safeSeason } : {}) }).toString()
-    : "";
+  const staticQuery =
+    isStatic && safeId
+      ? new URLSearchParams({
+          id: safeId,
+          ...(safeSeason ? { season: safeSeason } : {}),
+        }).toString()
+      : "";
   const content = (
     <Providers
       scoped
       entity={Boolean(parsed.rawId)}
       bootstrap={bootstrap}
-      renderedAt={isStatic ? bootstrap?.createdAt ?? Date.now() : null}
+      renderedAt={isStatic ? (bootstrap?.createdAt ?? Date.now()) : null}
       staticQuery={staticQuery}
     >
       <Page />

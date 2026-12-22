@@ -11,13 +11,27 @@
   all corroborated by the edition. Ignore payload order and knockout results. A wrong total, an ambiguous
   phase, a missing team or an incorrect local score must leave the accepted rows untouched.
 - FM-PH-10: Separate the two Estudiantes and the two Gimnasia clubs using the exact reviewed
-  provider key and canonical name. Do not assign a remaining club by elimination.
+  provider key. Do not assign a remaining club by elimination.
 - FM-PH-11: An exact replay at the same observation time must preserve every row version.
   A later confirmed observation must still renew freshness.
 - FM-PH-12: A historical alias shared between two clubs may block the generic resolver.
-  A complete reviewed roster bound to current keys and canonical names can support a table
-  only with the full fixture proof. Leave aliases alone. Missing ownership, a changed
-  canonical name, a colliding label or a changed score must still block that path.
+  Reviewed names bound to current keys can support a table only with the full fixture proof.
+  Leave aliases alone. Missing ownership, a colliding label or a changed score must still block
+  that path. A changed canonical name must not: see FM-PH-14 and FM-PH-16.
+- FM-PH-13: PitchAPI registers two clubs with no fixture beside the 30 that play. They must not
+  block the reviewed roster or its first publication. One fixture of any status, even canceled,
+  makes such a club a participant and must still block it.
+- FM-PH-14: The next Argentine season keeps 28 clubs and promotes two. Nobody edits the code. The kept clubs
+  link by their PitchAPI key, even after a rename. The promoted clubs link by their own names. A name that
+  designates no club refuses the table and is reported. A reviewed name never goes to another club.
+- FM-PH-15: The groups must follow the season, not only its end: one table per group during the Apertura, an
+  empty Clausura between the halves, two partial halves, knockout matches in between. A table behind Vega's
+  results is dated by its own matches. A table ahead of them waits.
+- FM-PH-16: A key that PitchAPI gives to another club must fail on the results, not on the name.
+- FM-PH-17: Two clubs exchanged between the groups keep correct rows. The fixtures must expose them. Too few
+  matches to tell the groups apart must wait.
+- FM-PH-18: The UEFA league phases return every season with 36 clubs and 8 or 6 fixtures each. Admit any
+  edition whose own schedule shows that format. Refuse any other count, whatever the season.
 Written strictly BEFORE implementation per AGENTS.md testing discipline.
 """
 
@@ -478,7 +492,10 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
             ("t_1dhmUh", "AA Estudiantes de Río Cuarto", "Estudiantes Rio Cuarto"),
             ("t_1HsET8", "Club Estudiantes de La Plata", "Estudiantes La Plata"),
         ]
-        self.addCleanup(self._cleanup_comp, comp, [edition], ids)
+        # Two extra registrations, absent from all fixtures, must not break
+        # the reviewed roster. Even an unplayed game for one is a conflict.
+        extras = [944930, 944931]
+        self.addCleanup(self._cleanup_comp, comp, [edition], ids + extras)
         with self.db.transaction():
             self.db.execute("INSERT INTO core.countries(code) VALUES ('ARG') ON CONFLICT DO NOTHING")
             self.db.execute("INSERT INTO core.competitions(id,name,kind,country_code) VALUES (%s,'Liga Profesional','league','ARG')", (comp,))
@@ -535,17 +552,25 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
             self.db.execute("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
                                VALUES ('team',%s,%s,%s,'source_spelling','sportscore')""",
                             (ids[1], names[0], sources.normalize(names[0])))
-        approved = {(k, sources.normalize(team)): label for k, team, label in reviewed}
-        approved.update({(f"t_AS{i:04}", sources.normalize(names[i])): names[i] for i in range(len(reviewed), len(ids))})
-        with patch.object(sportscore, "ARGENTINA_2026_ROSTER", approved, create=True):
+        approved = {k: label for k, _, label in reviewed}
+        approved.update({f"t_AS{i:04}": names[i] for i in range(len(reviewed), len(ids))})
+        with patch.object(sportscore, "ARGENTINA_CLUBS", approved):
+            for tid in extras:
+                self.db.execute("INSERT INTO core.teams(id,name) VALUES (%s,%s)", (tid, f"Extra {tid}"))
+                self.db.execute("INSERT INTO core.team_seasons(competition_season_id,team_id) VALUES (%s,%s)", (edition,tid))
+            for status in ("postponed", "canceled", "not_started"):
+                with self.subTest(status=status):
+                    self.db.execute("""INSERT INTO core.matches(competition_season_id,season_id,match_date,status,
+                                       home_team_id,away_team_id,source) VALUES (%s,2026,'2026-12-01',%s,%s,%s,'pitchapi')""",
+                                    (edition, status, extras[0], ids[0]))
+                    with self.assertRaises(SourceError):
+                        run(tables)
+                    self.db.execute("DELETE FROM core.matches WHERE competition_season_id=%s AND home_team_id=%s",
+                                    (edition, extras[0]))
             self.db.execute("UPDATE core.provider_ids SET is_current=false WHERE entity_type='team' AND entity_id=%s", (ids[-1],))
             with self.assertRaises(SourceError):
                 run(tables)
             self.db.execute("UPDATE core.provider_ids SET is_current=true WHERE entity_type='team' AND entity_id=%s", (ids[-1],))
-            self.db.execute("UPDATE core.teams SET name='Replaced' WHERE id=%s", (ids[-1],))
-            with self.assertRaises(SourceError):
-                run(tables)
-            self.db.execute("UPDATE core.teams SET name=%s WHERE id=%s", (names[-1], ids[-1]))
             with patch.dict(approved, {next(iter(approved)): names[-1]}):
                 with self.assertRaises(SourceError):
                     run(tables)
@@ -553,6 +578,8 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
                 run(tables[:2] + [table("", 25)] + tables[3:])
             self.assertEqual(run(tables), (90, 0))
             self.assertEqual(run(tables), (0, 0))
+            self.assertEqual(self.db.execute("SELECT count(*) FROM core.team_seasons WHERE competition_season_id=%s",
+                                             (edition,)).fetchone()[0], 32)
             self.assertEqual(self.db.execute("""SELECT entity_id,name FROM core.entity_names
                 WHERE entity_type='team' AND entity_id=ANY(%s)""", (ids,)).fetchall(), [(ids[1], names[0])])
         self.db.execute("DELETE FROM core.entity_names WHERE entity_type='team' AND entity_id=%s", (ids[1],))
@@ -581,6 +608,191 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT count(*) FROM core.standings_official WHERE competition_season_id=%s AND as_of=%s",
             (edition, later)).fetchone()[0], 90)
+
+    ARGENTINA = "l_45VZuL"
+    PROMOTED = [("t_PRm001", "CA Atlanta", "Atlanta"), ("t_PRm002", "CA San Martín de Tucumán", "San Martin de Tucuman")]
+
+    def _argentine_season(self, year=2027):
+        """30 clubs, 16 rounds per half (15 inside the groups with one interzonal match, then a full interzonal
+        round), knockouts after each half. Scores differ by club, so an exchanged club never matches."""
+        from vega.store import Store
+
+        comp, edition = 94410, 944100
+        ids = list(range(945100, 945130))
+        self.addCleanup(self._cleanup_comp, comp, [edition], ids)
+        kept = sorted(sportscore.ARGENTINA_CLUBS.items())[:28]
+        clubs = [(key, f"Registered name {i}", label) for i, (key, label) in enumerate(kept)] + self.PROMOTED
+        self.names = [label for _, _, label in clubs]
+        with self.db.transaction():
+            Store(self.db).season(f"{year}/{year + 1}")
+            x = self.db.execute
+            x("INSERT INTO core.countries(code) VALUES ('ARG') ON CONFLICT DO NOTHING")
+            x("INSERT INTO core.competitions(id,name,kind,country_code) VALUES (%s,'Liga Profesional','league','ARG')", (comp,))
+            x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('competition','pitchapi',%s,%s)",
+              (self.ARGENTINA, comp))
+            x("""INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current)
+                 VALUES (%s,%s,%s,%s,true)""", (edition, comp, year, str(year)))
+            for tid, (key, canonical, _) in zip(ids, clubs):
+                x("INSERT INTO core.teams(id,name,country_code) VALUES (%s,%s,'ARG')", (tid, canonical))
+                x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('team','pitchapi',%s,%s)", (key, tid))
+                x("INSERT INTO core.team_seasons(competition_season_id,team_id) VALUES (%s,%s)", (edition, tid))
+        rounds = [[(base + (r + k) % 15, base + (r - k) % 15) for base in (0, 15) for k in range(1, 8)] + [(r, 15 + r)]
+                  for r in range(15)] + [[(i, 15 + (i + 1) % 15) for i in range(15)]]
+        self.games = []  # (half, round, kickoff, home, away, home goals, away goals)
+        for half, start in enumerate((datetime(year, 1, 22, 20, tzinfo=timezone.utc), datetime(year, 7, 20, 20, tzinfo=timezone.utc))):
+            for r, pairs in enumerate([*rounds, [(0, 16), (1, 15)]]):  # the last entry is the knockout
+                for h, a in pairs:
+                    if half:
+                        h, a = a, h
+                    self.games.append((half, r, start + timedelta(weeks=r), h, a, (h * 7 + a * 3 + r + half) % 4, (h + a * 5 + 2 * r) % 3))
+        self.db.cursor().executemany(
+            """INSERT INTO core.matches(id,competition_season_id,season_id,match_date,kickoff_at,status,home_team_id,away_team_id,source)
+               VALUES (%s,%s,%s,%s,%s,'not_started',%s,%s,'pitchapi')""",
+            [(9460000 + i, edition, year, g[2].date(), g[2], ids[g[3]], ids[g[4]]) for i, g in enumerate(self.games)])
+        return edition, ids
+
+    def _play(self, edition, until):
+        """Finish every match up to (half, round). Return the instant after it."""
+        done = [(g[5], g[6], 9460000 + i) for i, g in enumerate(self.games) if g[:2] <= until]
+        self.db.cursor().executemany("UPDATE core.matches SET status='finished',home_score=%s,away_score=%s WHERE id=%s", done)
+        return max(g[2] for g in self.games if g[:2] <= until) + timedelta(days=1)
+
+    def _tables(self, until, *, empty_clausura=False, swap=None):
+        """The widget after (half, round): no knockout, both groups of each started half, the annual table."""
+        def rows(clubs, halves):
+            out = []
+            for c in clubs:
+                w = d = l = gf = ga = 0
+                for half, r, _, h, a, hs, as_ in self.games:
+                    if r > 15 or half not in halves or (half, r) > until or c not in (h, a):
+                        continue
+                    f, g = (hs, as_) if c == h else (as_, hs)
+                    w, d, l, gf, ga = w + (f > g), d + (f == g), l + (f < g), gf + f, ga + g
+                out.append(dict(team=self.names[c], p=w + d + l, w=w, d=d, l=l, gf=gf, ga=ga, pts=3 * w + d))
+            out.sort(key=lambda row: (-row["pts"], row["ga"] - row["gf"], -row["gf"], row["team"]))
+            return [dict(row, pos=i) for i, row in enumerate(out, 1)]
+
+        groups = [list(range(15)), list(range(15, 30))]
+        if swap is not None:
+            groups[0][swap], groups[1][swap] = groups[1][swap], groups[0][swap]
+        halves = [1, 0] if until[0] or empty_clausura else [0]
+        tables = [{"group": f"Group {g}", "rows": rows(clubs, {half})} for half in halves for g, clubs in enumerate(groups, 1)]
+        return tables + [{"group": "", "rows": rows(range(30), {0, 1})}]
+
+    def _observe(self, tables, at, key=None):
+        from vega.store import connect_local
+
+        key = key or self.ARGENTINA
+        with connect_local(DSN) as collect, collect.transaction():
+            collect.execute("SET LOCAL ROLE vega_collect")
+            return sportscore.run(collect, lambda _: dict(sport="football", competition_slug=sportscore.LEAGUES[key], tables=tables),
+                                  f"standings:{key}", at)
+
+    def _stages(self, edition):
+        return self.db.execute("""SELECT stage::text, coalesce(group_name,''), count(*), max(played) FROM core.standings_official
+                                  WHERE competition_season_id=%s GROUP BY 1,2 ORDER BY 1,2""", (edition,)).fetchall()
+
+    def test_fm_ph_14_a_new_argentine_season_needs_no_code_change(self):
+        edition, ids = self._argentine_season()
+        now = self._play(edition, (1, 16))
+        tables = self._tables((1, 15))
+        self.assertEqual(self._observe(tables, now), (90, 0))
+        self.assertEqual(self._stages(edition), [("apertura", "Group 1", 15, 16), ("apertura", "Group 2", 15, 16),
+                                                 ("clausura", "Group 1", 15, 16), ("clausura", "Group 2", 15, 16), ("regular", "", 30, 32)])
+        owners = dict(self.db.execute("SELECT team_id, points FROM core.standings_official WHERE competition_season_id=%s AND stage='regular'",
+                                      (edition,)).fetchall())
+        self.assertEqual(owners, {ids[self.names.index(r["team"])]: r["pts"] for r in tables[-1]["rows"]})
+        before = self.db.execute("SELECT xmin::text FROM core.standings_official WHERE competition_season_id=%s ORDER BY 1", (edition,)).fetchall()
+        # A promoted club whose name designates no registered club.
+        self.names[29] = "Quilmes"
+        with self.assertRaises(SourceError) as refused:
+            self._observe(self._tables((1, 15)), now + timedelta(hours=3))
+        self.assertEqual(refused.exception.code, "UNMATCHED_TEAMS")
+        self.assertIn("Quilmes", refused.exception.detail)
+        self.names[29] = self.PROMOTED[1][2]
+        # A reviewed name whose own club left the edition goes to nobody else.
+        self.db.execute("UPDATE core.provider_ids SET is_current=false WHERE entity_type='team' AND entity_id=%s", (ids[0],))
+        self.db.execute("UPDATE core.teams SET name=%s WHERE id=%s", (self.names[0], ids[29]))
+        with self.assertRaises(SourceError):
+            self._observe(self._tables((1, 15)), now + timedelta(hours=6))
+        self.assertEqual(before, self.db.execute(
+            "SELECT xmin::text FROM core.standings_official WHERE competition_season_id=%s ORDER BY 1", (edition,)).fetchall())
+
+    def test_fm_ph_15_argentine_groups_follow_the_whole_season(self):
+        edition, _ = self._argentine_season()
+        half = [("apertura", "Group 1", 15), ("apertura", "Group 2", 15), ("regular", "", 30)]
+        both = half[:2] + [("clausura", "Group 1", 15), ("clausura", "Group 2", 15)] + half[2:]
+        at = self._play(edition, (0, 1))
+        with self.assertRaises(SourceError):  # two matches cannot show the groups
+            self._observe(self._tables((0, 1)), at)
+        self.assertEqual(self._stages(edition), [])
+        for label, played, shown, expected in (
+            ("early Apertura", (0, 5), (0, 5), half),
+            ("the table is one round behind", (0, 9), (0, 8), half),
+            ("after the knockouts", (0, 16), (0, 15), half),
+            ("empty Clausura", (0, 16), "empty", both),
+            ("first Clausura round", (1, 0), (1, 0), both),
+            ("mid Clausura", (1, 7), (1, 7), both),
+            ("end", (1, 16), (1, 15), both),
+        ):
+            with self.subTest(label):
+                at = self._play(edition, played) + timedelta(hours=3 if shown == "empty" else 0)
+                tables = self._tables((0, 15), empty_clausura=True) if shown == "empty" else self._tables(shown)
+                self._observe(tables, at)
+                self.assertEqual([row[:3] for row in self._stages(edition)], expected)
+        with self.assertRaises(SourceError):
+            self._play(edition, (1, 16))
+            self.db.execute("UPDATE core.matches SET status='not_started',home_score=NULL,away_score=NULL WHERE id=%s",
+                            (9460000 + next(i for i, g in enumerate(self.games) if g[:2] == (1, 15)),))
+            self._observe(self._tables((1, 15)), at + timedelta(hours=3))
+
+    def test_fm_ph_16_17_results_and_fixtures_expose_an_exchanged_club(self):
+        edition, ids = self._argentine_season()
+        now = self._play(edition, (1, 16))
+        with self.assertRaises(SourceError) as refused:
+            self._observe(self._tables((1, 15), swap=3), now)
+        self.assertEqual(refused.exception.code, "DUPLICATE_GROUP")
+        a, b = [self.db.execute("SELECT provider_key FROM core.provider_ids WHERE entity_type='team' AND entity_id=%s", (t,)).fetchone()[0]
+                for t in ids[:2]]
+        for key, owner in (("t_swap00", ids[0]), (a, ids[1]), (b, ids[0])):
+            self.db.execute("UPDATE core.provider_ids SET provider_key=%s WHERE entity_type='team' AND entity_id=%s", (key, owner))
+        with self.assertRaises(SourceError) as refused:
+            self._observe(self._tables((1, 15)), now)
+        self.assertEqual(refused.exception.code, "DUPLICATE_GROUP")
+        self.assertEqual(self._stages(edition), [])
+
+    def test_fm_ph_18_uefa_league_phase_is_admitted_by_its_own_schedule(self):
+        from vega.store import Store
+
+        for n, (key, steps, admitted) in enumerate((("l_0bfbkO", 4, True), ("l_2WZ2tt", 3, True), ("l_38d9HA", 3, False))):
+            comp, edition, ids = 94420 + n, 944200 + n, list(range(945200 + 40 * n, 945236 + 40 * n))
+            self.addCleanup(self._cleanup_comp, comp, [edition], ids)
+            with self.subTest(key), self.db.transaction():
+                Store(self.db).season("2027/2028")
+                x = self.db.execute
+                x("INSERT INTO core.countries(code) VALUES ('INT-2') ON CONFLICT DO NOTHING")
+                x("INSERT INTO core.competitions(id,name,kind,country_code) VALUES (%s,%s,'cup','INT-2')", (comp, f"UEFA {n}"))
+                x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('competition','pitchapi',%s,%s)", (key, comp))
+                x("""INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current)
+                     VALUES (%s,%s,2027,'2027/2028',true)""", (edition, comp))
+                for i, tid in enumerate(ids):
+                    x("INSERT INTO core.teams(id,name) VALUES (%s,%s)", (tid, f"Side{i:02} Town"))
+                    x("INSERT INTO core.team_seasons(competition_season_id,team_id) VALUES (%s,%s)", (edition, tid))
+                for i, tid in enumerate(ids):
+                    for step in range(1, steps + 1):
+                        day = datetime(2027, 9, 1, 20, tzinfo=timezone.utc) + timedelta(weeks=2 * step)
+                        x("""INSERT INTO core.matches(competition_season_id,season_id,match_date,kickoff_at,status,home_team_id,away_team_id,
+                               home_score,away_score,source) VALUES (%s,2027,%s,%s,%s,%s,%s,%s,%s,'pitchapi')""",
+                          (edition, day.date(), day, "finished" if step == 1 else "not_started", tid, ids[(i + step) % 36],
+                           *((1, 0) if step == 1 else (None, None))))
+            tables = [{"group": "", "rows": [dict(team=f"Side{i:02} Town", pos=i + 1, p=2, w=1, d=0, l=1, gf=1, ga=1, pts=3) for i in range(36)]}]
+            with self.subTest(key):
+                if admitted:
+                    self.assertEqual(self._observe(tables, datetime(2027, 9, 17, tzinfo=timezone.utc), key), (36, 0))
+                else:
+                    with self.assertRaises(SourceError) as refused:
+                        self._observe(tables, datetime(2027, 9, 17, tzinfo=timezone.utc), key)
+                    self.assertEqual(refused.exception.code, "UNVERIFIED_TABLE")
 
     def test_fm_ph_6_rank_conflict_inside_stage_withheld(self):
         """A rank conflict inside ONE (stage, group_name) must still be withheld by api.standings_rank_conflicts()."""

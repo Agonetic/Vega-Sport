@@ -23,4 +23,5 @@ export function clearHint(storage) {
   } catch {}
 }
 /** Whether to ask for the session now: always when forced (/connexion, a sign-in), else only with the hint. */
-export const shouldReadSession = ({ storage, force = false }) => force || hasHint(storage);
+export const shouldReadSession = ({ storage, force = false }) =>
+  force || hasHint(storage);

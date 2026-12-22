@@ -70,9 +70,14 @@ export default function PlayerProfileFilters({
   // caller that brings its own choices (`children`, the history's statistics) keeps them as they are.
   const track = children === undefined;
   return (
-    <div className={`${styles.bar}${track ? ` ${styles.onTitle}` : ""}`} ref={barRef}>
+    <div
+      className={`${styles.bar}${track ? ` ${styles.onTitle}` : ""}`}
+      ref={barRef}
+    >
       <div
-        className={track ? `home-settings player-bar ${styles.track}` : styles.filters}
+        className={
+          track ? `home-settings player-bar ${styles.track}` : styles.filters
+        }
         role="group"
         aria-label={td("player.filter.aria")}
       >
@@ -89,14 +94,20 @@ export default function PlayerProfileFilters({
           <button
             ref={buttonRef}
             type="button"
-            className={track ? `home-settings-segment ${styles.period}` : styles.pill}
+            className={
+              track ? `home-settings-segment ${styles.period}` : styles.pill
+            }
             aria-expanded={open}
             aria-controls={panelId}
             data-active={Boolean(from || to) || undefined}
             onClick={toggle}
           >
             <span>{td("player.filter.period")}</span>
-            <b>{from || to ? `${fmtDate(from)} – ${fmtDate(to)}` : td("player.filter.fullSeason")}</b>
+            <b>
+              {from || to
+                ? `${fmtDate(from)} – ${fmtDate(to)}`
+                : td("player.filter.fullSeason")}
+            </b>
             <Icon name="chevron" className="home-settings-chevron" />
           </button>
         )}

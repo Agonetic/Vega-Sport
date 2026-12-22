@@ -136,7 +136,11 @@ def _guard_dependents(conn, provider, ids, stat_columns):
     """{match id: what holds it} of the withdrawn matches (locked by _claim) that must stay: another authority's
     statistics, a parent field no snapshot writes, or anything else naming the match but an ordinary forecast."""
     held = {}
-    owned = ["core.provider_ids.entity_id", *LAPSING]
+    # The sealed registry is a frozen copy of provider_ids, not another authority. _claim already refused a match
+    # that any other provider names. Counting the copy would keep every withdrawn fixture on the site forever.
+    # The same goes for the record of an approved key correction (251).
+    owned = ["core.provider_ids.entity_id", "ops.identity_baseline_keys.entity_id",
+             "ops.identity_corrections.entity_id", *LAPSING]
     season_by_match = {}
     for match, season_id, *values in conn.execute(
             f"SELECT id, season_id, {', '.join(PARENT_FIELDS)} FROM core.matches WHERE id = ANY(%s) ORDER BY id", (ids,)).fetchall():
@@ -176,10 +180,16 @@ def _guard_dependents(conn, provider, ids, stat_columns):
 
 
 def rekey(conn, provider, found, old, new):
-    """Give a stored match the key its source now writes for it: its one current key `old`, renamed `new` in place.
+    """Use the source's new locator. A sealed fixture retains its canonical key.
     The parent, its id and every row naming it stay. Claimed as a change: SNAPSHOT_CHANGED when the parent or its
     keys changed since the read. Returns its stored() entry under `new`."""
     _claim(conn, provider, {found["id"]: (found, old)})
+    if conn.execute("SELECT 1 FROM ops.identity_baseline").fetchone():
+        if provider != "open_matchday":
+            raise SourceError("SNAPSHOT_CHANGED", "renumbering a registered fixture requires review")
+        from .fixture_identity import add_date
+
+        return add_date(conn, found, new)
     renamed = conn.execute(
         """UPDATE core.provider_ids SET provider_key=%s, updated_at=now()
            WHERE entity_type='match' AND provider=%s AND provider_key=%s AND entity_id=%s AND is_current""",

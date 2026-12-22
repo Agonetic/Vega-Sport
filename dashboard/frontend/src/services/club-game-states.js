@@ -44,7 +44,9 @@ export function gameStates(rows, clubId) {
   };
   for (const row of rows) {
     const rawGoals = (row.match.shots || [])
-      .filter((s) => (s.isGoal || s.isOwnGoal) && !SHOOTOUT_PERIODS.has(s.period))
+      .filter(
+        (s) => (s.isGoal || s.isOwnGoal) && !SHOOTOUT_PERIODS.has(s.period),
+      )
       .map((s) => {
         const rawMinute = num(s.minute);
         const added = Math.max(0, num(s.minuteAdded) || 0);
@@ -111,7 +113,12 @@ export function gameStates(rows, clubId) {
       out.halfMatches++;
       let pause = 0;
       for (const goal of goals) {
-        const half = goal.half === "first_half" ? out.halves.first : goal.half === "second_half" ? out.halves.second : null;
+        const half =
+          goal.half === "first_half"
+            ? out.halves.first
+            : goal.half === "second_half"
+              ? out.halves.second
+              : null;
         if (half) half[goal.mine ? "gf" : "ga"]++;
         if (goal.half === "first_half") pause += goal.mine ? 1 : -1;
       }
@@ -131,8 +138,10 @@ export function gameStates(rows, clubId) {
       if (diff > 0) led = true;
       if (diff < 0) trailed = true;
     }
-    out.minutes[diff > 0 ? "lead" : diff < 0 ? "behind" : "level"] +=
-      Math.max(0, end - last);
+    out.minutes[diff > 0 ? "lead" : diff < 0 ? "behind" : "level"] += Math.max(
+      0,
+      end - last,
+    );
     if (!goals.length) out.goalless++;
     else {
       const bucket = goals[0].mine ? out.scoredFirst : out.concededFirst;

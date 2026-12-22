@@ -32,16 +32,24 @@ export default function useFantasySquads() {
   }, []);
 
   const lists = research?.data?.lists;
-  const index = useMemo(() => buildFantasyIndex(squads, lists), [squads, lists]);
+  const index = useMemo(
+    () => buildFantasyIndex(squads, lists),
+    [squads, lists],
+  );
 
   const saveSquad = useCallback(
     (providerId, rawSquad, season = "") => {
       const clean = cleanFantasySquad(providerId, rawSquad);
       if (!clean) return null;
-      const next = writeFantasySquads({ ...readFantasySquads(), [providerId]: clean });
+      const next = writeFantasySquads({
+        ...readFantasySquads(),
+        [providerId]: clean,
+      });
       setSquads(next);
       if (research?.update) {
-        research.update((prev) => syncSquadToResearchLists(prev, providerId, clean, season));
+        research.update((prev) =>
+          syncSquadToResearchLists(prev, providerId, clean, season),
+        );
       }
       preferencesChanged();
       return clean;
@@ -56,7 +64,9 @@ export default function useFantasySquads() {
       const next = writeFantasySquads(current);
       setSquads(next);
       if (research?.update) {
-        research.update((prev) => syncSquadToResearchLists(prev, providerId, null));
+        research.update((prev) =>
+          syncSquadToResearchLists(prev, providerId, null),
+        );
       }
       preferencesChanged();
     },

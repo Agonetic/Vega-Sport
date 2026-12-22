@@ -23,7 +23,8 @@ export async function cupWorkerSnapshot(
   const paths = cup ? cupPaths(cup, season) : null;
   if (paths) fallbackUrl = paths.edition;
   const path = apiUrl(
-    paths?.snapshot ?? "/api/cup-snapshot?" + new URLSearchParams({ kind, competition, season }),
+    paths?.snapshot ??
+      "/api/cup-snapshot?" + new URLSearchParams({ kind, competition, season }),
   );
   async function read(url) {
     const response = await publicApiFetch(url, { signal });
@@ -70,7 +71,9 @@ export async function cupWorkerSnapshot(
           name: String(match.round_name),
           playoff: match.has_playoff === true,
         };
-    const editionArtwork = saved?.editionArtwork ?? matches.find((row) => row.season === String(season))?.editionArtwork;
+    const editionArtwork =
+      saved?.editionArtwork ??
+      matches.find((row) => row.season === String(season))?.editionArtwork;
     return { ...saved, matches, rounds, editionArtwork };
   }
   const value = fresh || saved;

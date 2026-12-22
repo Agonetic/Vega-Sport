@@ -27,7 +27,8 @@ export function competitionDirectory(catalog, seasons) {
           countries.set(item.id, item.country);
       }
       const league = chunk.competitions?.find((item) => item.id === id);
-      const years = league?.seasons || chunk.meta?.catalogSeasons || chunk.meta?.seasons;
+      const years =
+        league?.seasons || chunk.meta?.catalogSeasons || chunk.meta?.seasons;
       if (!years?.length) continue;
       if (!editions.has(id)) editions.set(id, new Set());
       for (const year of years) editions.get(id).add(year);
@@ -36,7 +37,9 @@ export function competitionDirectory(catalog, seasons) {
   return catalog.map((item) => ({
     ...item,
     country: countries.get(item.id) || item.country,
-    seasons: mergeCompetitionSeasons(item.seasons || [], [...(editions.get(item.id) || [])]),
+    seasons: mergeCompetitionSeasons(item.seasons || [], [
+      ...(editions.get(item.id) || []),
+    ]),
   }));
 }
 
@@ -176,7 +179,19 @@ const LEAGUE_ORDER = {
 export function isTopFlight(competition, catalog = []) {
   if (!competition || competition.source || competition.cupWorker) return false;
   const country = competitionCountry(competition);
-  if (!country || ["UEFA", "INT", "INT-2", "FIFA", "CONMEBOL", "CONCACAF", "CAF", "AFC"].includes(country))
+  if (
+    !country ||
+    [
+      "UEFA",
+      "INT",
+      "INT-2",
+      "FIFA",
+      "CONMEBOL",
+      "CONCACAF",
+      "CAF",
+      "AFC",
+    ].includes(country)
+  )
     return false;
   const pyramid = LEAGUE_ORDER[country];
   if (pyramid)

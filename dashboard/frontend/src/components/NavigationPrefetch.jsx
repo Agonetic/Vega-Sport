@@ -71,7 +71,8 @@ export default function NavigationPrefetch() {
       const entry = timers.get(link);
       if (!entry) return;
       clearTimeout(entry.timer);
-      if (clickedLink !== link && entry.intent) scheduler.cancel(entry.intent.key);
+      if (clickedLink !== link && entry.intent)
+        scheduler.cancel(entry.intent.key);
       timers.delete(link);
     };
     const onPointerDown = (event) => {

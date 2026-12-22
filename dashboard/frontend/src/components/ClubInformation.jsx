@@ -12,7 +12,11 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
  * what its identity column held: the squad's figures (`squad`) to the facts,
  * the competitions played (`competitions`, a node) above the UEFA ranking.
  */
-export default function ClubInformation({ dossier, squad = [], competitions = null }) {
+export default function ClubInformation({
+  dossier,
+  squad = [],
+  competitions = null,
+}) {
   const f = useFootballData();
   const { td } = useI18n();
   const [ref, visible] = useVisibleIntent(`${dossier.id}:${f.season}`);

@@ -18,7 +18,10 @@ import {
   EMPTY_RESEARCH,
   RESEARCH_KEY,
 } from "../services/research-storage.js";
-import { createBrowserStateStore, useBrowserState } from "../services/browser-state.js";
+import {
+  createBrowserStateStore,
+  useBrowserState,
+} from "../services/browser-state.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 const ComparisonDialog = lazy(
   () => import("../components/PlayerComparison.jsx"),
@@ -35,13 +38,31 @@ export function ResearchProvider({ children, initialState }) {
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
-  const serverData = useMemo(() => initialState ? {
-    ...EMPTY_RESEARCH,
-    lists: [{ id: "main", name: "Ma sélection", entries: [
-      ...(initialState.personalTeams || []).map((id) => ({ kind: "clubs", id })),
-      ...(initialState.personalPlayers || []).map((id) => ({ kind: "players", id })),
-    ] }],
-  } : EMPTY_RESEARCH, [initialState]);
+  const serverData = useMemo(
+    () =>
+      initialState
+        ? {
+            ...EMPTY_RESEARCH,
+            lists: [
+              {
+                id: "main",
+                name: "Ma sélection",
+                entries: [
+                  ...(initialState.personalTeams || []).map((id) => ({
+                    kind: "clubs",
+                    id,
+                  })),
+                  ...(initialState.personalPlayers || []).map((id) => ({
+                    kind: "players",
+                    id,
+                  })),
+                ],
+              },
+            ],
+          }
+        : EMPTY_RESEARCH,
+    [initialState],
+  );
   const [data, setData, ready] = useBrowserState(researchStore, serverData);
   const [message, setMessage] = useState("");
   const [comparing, setComparing] = useState(false);
@@ -54,7 +75,8 @@ export function ResearchProvider({ children, initialState }) {
     [setData],
   );
   const currentList = useMemo(
-    () => data.lists.find((list) => list.id === data.activeList) || data.lists[0],
+    () =>
+      data.lists.find((list) => list.id === data.activeList) || data.lists[0],
     [data.lists, data.activeList],
   );
   const toggleFavorite = useCallback(
@@ -87,7 +109,9 @@ export function ResearchProvider({ children, initialState }) {
       const entry = cleanEntry({ ...value, kind: "players" });
       if (!entry?.season) return;
       const key = comparisonKey(entry);
-      const exists = data.comparison.some((item) => comparisonKey(item) === key);
+      const exists = data.comparison.some(
+        (item) => comparisonKey(item) === key,
+      );
       if (!exists && data.comparison.length >= 4) {
         setMessage(tRef.current("research.compareMax4"));
         return;
@@ -112,9 +136,7 @@ export function ResearchProvider({ children, initialState }) {
   );
   const isFavorite = useCallback(
     (kind, id) =>
-      currentList.entries.some(
-        (item) => item.kind === kind && item.id === id,
-      ),
+      currentList.entries.some((item) => item.kind === kind && item.id === id),
     [currentList],
   );
   const isComparing = useCallback(
@@ -174,9 +196,7 @@ export function ResearchProvider({ children, initialState }) {
       )}
       {comparing && (
         <Suspense
-          fallback={
-            <Skeleton label={t("research.loadingComparison")} />
-          }
+          fallback={<Skeleton label={t("research.loadingComparison")} />}
         >
           <ComparisonDialog onClose={() => setComparing(false)} />
         </Suspense>

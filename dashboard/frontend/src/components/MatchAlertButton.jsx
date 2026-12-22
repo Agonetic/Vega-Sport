@@ -32,7 +32,8 @@ export default function MatchAlertButton({ match }) {
   useEffect(() => {
     if (!open) return undefined;
     const onPointer = (event) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target)) setOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(event.target))
+        setOpen(false);
     };
     const onKey = (event) => {
       if (event.key === "Escape") setOpen(false);
@@ -52,7 +53,9 @@ export default function MatchAlertButton({ match }) {
   const homeName = match.home?.name || "";
   const awayName = match.away?.name || "";
   const kickoffDay = match.date ? formatShortDate(match.date, locale) : "";
-  const kickoffClock = timedKickoff ? formatClock(match.timeUtc || match.time_utc, locale) : "";
+  const kickoffClock = timedKickoff
+    ? formatClock(match.timeUtc || match.time_utc, locale)
+    : "";
   const kickoffLabel = [kickoffDay, kickoffClock].filter(Boolean).join(" · ");
 
   const toggle = (key) => {
@@ -63,8 +66,16 @@ export default function MatchAlertButton({ match }) {
   const handleAddToCalendar = () => {
     const alarms = [];
     if (timedKickoff) {
-      if (prefs.lineups) alarms.push({ minutesBefore: 60, label: td("match.preview.alertLineups") });
-      if (prefs.kickoff) alarms.push({ minutesBefore: 15, label: td("match.preview.alertKickoff") });
+      if (prefs.lineups)
+        alarms.push({
+          minutesBefore: 60,
+          label: td("match.preview.alertLineups"),
+        });
+      if (prefs.kickoff)
+        alarms.push({
+          minutesBefore: 15,
+          label: td("match.preview.alertKickoff"),
+        });
     }
     const ok = downloadMatchIcs(match, {
       alarms,
@@ -74,7 +85,9 @@ export default function MatchAlertButton({ match }) {
     const saved = saveMatchAlert(match.id, { ...prefs, added: true });
     setPrefs(saved);
     setFeedback(
-      timedKickoff ? td("match.preview.alertIcsReady") : td("match.preview.alertIcsDateOnlyReady"),
+      timedKickoff
+        ? td("match.preview.alertIcsReady")
+        : td("match.preview.alertIcsDateOnlyReady"),
     );
   };
 
@@ -85,8 +98,18 @@ export default function MatchAlertButton({ match }) {
   };
 
   const rows = [
-    ["lineups", td("match.preview.alertLineups"), td("match.preview.alertLineupsSub")],
-    ["kickoff", td("match.preview.alertKickoff"), kickoffLabel ? `${kickoffLabel} · −15 min` : td("match.preview.alertKickoffSub")],
+    [
+      "lineups",
+      td("match.preview.alertLineups"),
+      td("match.preview.alertLineupsSub"),
+    ],
+    [
+      "kickoff",
+      td("match.preview.alertKickoff"),
+      kickoffLabel
+        ? `${kickoffLabel} · −15 min`
+        : td("match.preview.alertKickoffSub"),
+    ],
   ];
 
   return (
@@ -101,11 +124,20 @@ export default function MatchAlertButton({ match }) {
         <span className={s.star} aria-hidden="true">
           {prefs.added ? "★" : "☆"}
         </span>
-        <span>{prefs.added ? td("match.preview.alertActive") : td("match.preview.alertMe")}</span>
+        <span>
+          {prefs.added
+            ? td("match.preview.alertActive")
+            : td("match.preview.alertMe")}
+        </span>
       </button>
 
       {open && (
-        <div id={popId} className={s.popover} role="dialog" aria-label={td("match.preview.alertTitle")}>
+        <div
+          id={popId}
+          className={s.popover}
+          role="dialog"
+          aria-label={td("match.preview.alertTitle")}
+        >
           <header className={s.head}>
             <h4>{td("match.preview.alertTitle")}</h4>
             <p>
@@ -146,11 +178,21 @@ export default function MatchAlertButton({ match }) {
               onClick={handleAddToCalendar}
               title={td("match.preview.alertIcsTitle")}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
                 <rect x="3" y="5" width="18" height="16" rx="3" />
                 <path d="M3 10h18M8 3v4M16 3v4" />
               </svg>
-              {prefs.added ? td("match.preview.alertUpdate") : td("match.preview.alertEnable")}
+              {prefs.added
+                ? td("match.preview.alertUpdate")
+                : td("match.preview.alertEnable")}
             </button>
           </div>
 

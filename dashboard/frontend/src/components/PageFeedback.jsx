@@ -121,7 +121,12 @@ export default function PageFeedback({
         payload = await response.json();
       } catch {}
       if (seqRef.current !== seq) return;
-      if (response.ok && payload?.ok && typeof payload.id === "string" && payload.id.trim()) {
+      if (
+        response.ok &&
+        payload?.ok &&
+        typeof payload.id === "string" &&
+        payload.id.trim()
+      ) {
         setSent(true);
       } else {
         setError(t(errorKeyForCode(payload?.error?.code)));

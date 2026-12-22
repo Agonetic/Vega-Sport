@@ -1,7 +1,8 @@
 // Core UI messages (en) — loaded on global shell & public pages (OPT-5B).
 export default {
   "meta.title": "Vega Sport — Sports Analytics",
-  "meta.description": "Vega Sport: football statistics, match analysis, players, and competitions.",
+  "meta.description":
+    "Vega Sport: football statistics, match analysis, players, and competitions.",
   "nav.home": "Overview",
   "nav.homeShort": "Home",
   "nav.competitions": "Competitions",
@@ -102,10 +103,12 @@ export default {
   "home.latestWeek": "Latest matchweek",
   "home.currentWeek": "This week",
   "home.emptyArchived": "No finished matches for this selection.",
-  "home.emptyCurrent": "No finished matches available this week for this selection.",
+  "home.emptyCurrent":
+    "No finished matches available this week for this selection.",
   "home.viewCurrentSeason": "View current season",
   "home.noMatchesWeek": "No finished matches available for this week.",
-  "home.noEligibleGrade": "No eligible grades available for this period (60 min minimum).",
+  "home.noEligibleGrade":
+    "No eligible grades available for this period (60 min minimum).",
   "home.settingsAria": "Page settings",
   "home.seasonLabel": "Season",
   "home.seasonAria": "Season: {season}",
@@ -120,8 +123,10 @@ export default {
   "home.tickerResultsAndUpcoming": "Results and upcoming matches {range}",
   "home.tickerResults": "Results {range}",
   "home.viewMatchAria": "View {home} – {away}",
-  "home.preMatchForecastAria": "Pre-match forecast: {home} {homePct}%, draw {drawPct}%, {away} {awayPct}%",
-  "home.liveForecastAria": "Live probabilities: {home} {homePct}%, draw {drawPct}%, {away} {awayPct}%",
+  "home.preMatchForecastAria":
+    "Pre-match forecast: {home} {homePct}%, draw {drawPct}%, {away} {awayPct}%",
+  "home.liveForecastAria":
+    "Live probabilities: {home} {homePct}%, draw {drawPct}%, {away} {awayPct}%",
   "home.motwKicker": "Match of the week",
   "home.scoreAria": "Score {home} to {away}, view match",
   "home.matchDetailToggle": "Match details",
@@ -171,9 +176,12 @@ export default {
   "home.statSaves": "Saves",
   "home.bestMatchGrade": "Highest match grade",
   "home.fullMatchAnalysis": "Full match analysis",
-  "home.verdictUpsetDraw": "{leader} created {leaderXg} xG to {otherXg}, yet settled for a draw.",
-  "home.verdictUpsetLoss": "{leader} created {leaderXg} xG to {otherXg}, yet lost.",
-  "home.verdictDominated": "{leader} dominated the chances: {leaderXg} xG to {otherXg}.",
+  "home.verdictUpsetDraw":
+    "{leader} created {leaderXg} xG to {otherXg}, yet settled for a draw.",
+  "home.verdictUpsetLoss":
+    "{leader} created {leaderXg} xG to {otherXg}, yet lost.",
+  "home.verdictDominated":
+    "{leader} dominated the chances: {leaderXg} xG to {otherXg}.",
   "home.verdictBalanced": "Even match on chances: {homeXg} xG to {awayXg}.",
   "home.numberKicker": "Number of the week",
   "home.numberGoalMargin": "goal margin:",
@@ -209,7 +217,8 @@ export default {
   "home.finishingWasteful": "Wasteful",
   "home.finishingClinicalTitle": "Scoring above expectation",
   "home.finishingWastefulTitle": "Expected to score more",
-  "home.finishingLead": "Goals scored (●) compared to expected goals (○ xG) this season.",
+  "home.finishingLead":
+    "Goals scored (●) compared to expected goals (○ xG) this season.",
   "home.seasonScorersTitle": "Season top scorers",
   "home.seasonAssistersTitle": "Season top assisters",
   "home.rankingLabel": "Ranking",
@@ -219,7 +228,8 @@ export default {
   "home.noMatchThisWeek": "No match this week",
   "home.titleRaceKicker": "Title race",
   "home.titleRaceHeading": "Who is pulling away?",
-  "home.titleRaceAria": "Cumulative points for the top {count} after {played} matchdays",
+  "home.titleRaceAria":
+    "Cumulative points for the top {count} after {played} matchdays",
   "home.fullStandings": "Full standings",
   "home.leagueLabel": "League",
   "home.levelOnPoints": "Level on points",
@@ -252,14 +262,18 @@ export default {
   "home.bdoChipClosed": "Vega Ballon d’Or · after the quarter-finals",
   "home.bdoTitleOpen": "Vega Season Ranking",
   "home.bdoTitleClosed": "The ranking is not published yet",
-  "home.bdoDescBase": "Every player is measured against positional expectations, match by match.",
-  "home.bdoDescOpen": "The Champions League quarter-finals are complete: the race appears here as soon as the ranking is computed.",
-  "home.bdoDescClosed": "The race opens here right after the Champions League quarter-final second legs.",
+  "home.bdoDescBase":
+    "Every player is measured against positional expectations, match by match.",
+  "home.bdoDescOpen":
+    "The Champions League quarter-finals are complete: the race appears here as soon as the ranking is computed.",
+  "home.bdoDescClosed":
+    "The race opens here right after the Champions League quarter-final second legs.",
   "home.bdoLeading": "Leading the race:",
   "home.bdoPodiumPending": "Podium to be revealed",
   "home.bdoRaceChip": "The race is on",
   "home.bdoRaceTitle": "The Ballon d’Or race",
-  "home.bdoRaceDesc": "The Champions League quarter-finals are over: time for the final stretch. Here is the Vega Season Ranking.",
+  "home.bdoRaceDesc":
+    "The Champions League quarter-finals are over: time for the final stretch. Here is the Vega Season Ranking.",
   "home.colPlayer": "Player",
   "home.colPosition": "Position",
   "home.colScore": "Score",
@@ -306,15 +320,21 @@ export default {
   "ranking.clubsCount": "{count} clubs",
   "ranking.playersCount": "{count} players{roleSuffix}",
   "ranking.nationsCount": "{count} teams",
-  "ranking.playersRankedCount": "{count} ranked players{roleSuffix} · provisional ranks are marked with their reason",
+  "ranking.playersRankedCount":
+    "{count} ranked players{roleSuffix} · provisional ranks are marked with their reason",
   "ranking.atThisPosition": " in this role",
-  "ranking.playersFallbackNote": "Every player who played this season, ranked by their Vega score",
-  "ranking.clubsNote": "Strength of each club measured by Elo across all matches; change covers the season. The score out of 100 is its chance of beating an average top-flight club on neutral ground, counting a draw as half.",
-  "ranking.playerScoreHint": "Vega score out of 100: player contribution adjusted for competition strength. Early in the season, the previous season still carries some weight.",
+  "ranking.playersFallbackNote":
+    "Every player who played this season, ranked by their Vega score",
+  "ranking.clubsNote":
+    "Strength of each club measured by Elo across all matches; change covers the season. The score out of 100 is its chance of beating an average top-flight club on neutral ground, counting a draw as half.",
+  "ranking.playerScoreHint":
+    "Vega score out of 100: player contribution adjusted for competition strength. Early in the season, the previous season still carries some weight.",
   "ranking.context": "Context",
-  "ranking.partsHint": "Individual contribution and club context in Elo points. Their sum is converted to a Vega Score out of 100.",
+  "ranking.partsHint":
+    "Individual contribution and club context in Elo points. Their sum is converted to a Vega Score out of 100.",
   "ranking.roleGap": "Difference from position average",
-  "ranking.roleHint": "Standard deviations (σ) from the position benchmark. Minutes are for this role this season.",
+  "ranking.roleHint":
+    "Standard deviations (σ) from the position benchmark. Minutes are for this role this season.",
   "ranking.clubScoreHint": "Club strength (Elo) scaled out of 100.",
   "ranking.clubScoreTitle": "Club score out of 100",
   "ranking.provisionalRank": "Provisional rank",
@@ -357,7 +377,8 @@ export default {
   "ballonDor.toBeRevealed": "To be revealed",
   "ballonDor.clubPositionPlaceholder": "Club · position",
   "ballonDor.seasonScore": "Season score",
-  "ballonDor.seasonScoreHint": "This season alone: individual output, team success, and big matches.",
+  "ballonDor.seasonScoreHint":
+    "This season alone: individual output, team success, and big matches.",
   "ballonDor.leadOver": "ahead of {name}",
   "ballonDor.rankEntryAria": "Rank {rank}: {name}, {team}",
   "ballonDor.rankRevealAria": "Rank {rank}, to be revealed",
@@ -366,17 +387,23 @@ export default {
   "ballonDor.gapToFirst": "Gap to 1st",
   "ballonDor.breakoutsTitle": "Breakouts",
   "ballonDor.breakoutsCol": "Ahead",
-  "ballonDor.breakoutsColTitle": "Share of regular starters in their position outperformed per 90 minutes",
-  "ballonDor.breakoutsNote": "Players under 23 who have not yet played enough to qualify for the main ranking, never full-season starters before, whose per-90 output already beats most starters in their position. “Ahead”: the percentage of those starters they outperform. Only players with a known birth date appear.",
+  "ballonDor.breakoutsColTitle":
+    "Share of regular starters in their position outperformed per 90 minutes",
+  "ballonDor.breakoutsNote":
+    "Players under 23 who have not yet played enough to qualify for the main ranking, never full-season starters before, whose per-90 output already beats most starters in their position. “Ahead”: the percentage of those starters they outperform. Only players with a known birth date appear.",
   "ballonDor.methodTitle": "How the ranking is built",
   "ballonDor.step1Title": "Every match",
-  "ballonDor.step1Text": "Each player’s display is compared to positional expectations in that match. High-stakes games weigh more: Champions League, knockout ties, World Cup.",
+  "ballonDor.step1Text":
+    "Each player’s display is compared to positional expectations in that match. High-stakes games weigh more: Champions League, knockout ties, World Cup.",
   "ballonDor.step2Title": "By pillars",
-  "ballonDor.step2Text": "Finishing, chance creation, progression, defending and ball retention, weighted by position.",
+  "ballonDor.step2Text":
+    "Finishing, chance creation, progression, defending and ball retention, weighted by position.",
   "ballonDor.step3Title": "Over the season",
-  "ballonDor.step3Text": "From August 1 to July 31: cumulative impact and per-90 level, plus club strength measured on a cross-league scale.",
+  "ballonDor.step3Text":
+    "From August 1 to July 31: cumulative impact and per-90 level, plus club strength measured on a cross-league scale.",
   "ballonDor.step4Title": "Across positions",
-  "ballonDor.step4Text": "Each player is benchmarked against their position average; the top 30 from top-flight clubs are brought together.",
+  "ballonDor.step4Text":
+    "Each player is benchmarked against their position average; the top 30 from top-flight clubs are brought together.",
   "calendar.fixtures": "Fixtures",
   "calendar.matchCentre": "Match centre",
   "calendar.leagueForm": "League form",
@@ -430,15 +457,19 @@ export default {
   "calendar.finishedCount_other": "{count} finished",
   "calendar.parisTime": "Paris time",
   "calendar.parisTimeCap": "Paris time",
-  "calendar.tooManyMatches": "This day has too many matches to show all at once: pick a competition or search for a club.",
+  "calendar.tooManyMatches":
+    "This day has too many matches to show all at once: pick a competition or search for a club.",
   "calendar.upcomingThisWeek": "Upcoming this week",
   "calendar.upcomingMatches": "Upcoming matches",
   "calendar.onThisPage": " on this page",
   "calendar.allUpcoming": "All upcoming matches",
   "calendar.emptyPage": "No upcoming matches on this page.",
-  "calendar.emptySeasonWeek": "No upcoming matches in this season for this week.",
-  "calendar.emptyScopedWeek": "No upcoming matches this week for your competitions and filters.",
-  "calendar.emptyFilteredWeek": "No upcoming matches this week for these filters.",
+  "calendar.emptySeasonWeek":
+    "No upcoming matches in this season for this week.",
+  "calendar.emptyScopedWeek":
+    "No upcoming matches this week for your competitions and filters.",
+  "calendar.emptyFilteredWeek":
+    "No upcoming matches this week for these filters.",
   "calendar.moreOnNextPage": "More fixtures may appear on the next page.",
   "calendar.currentSeason": "Current season",
   "competitions.myCompetitions": "My competitions",
@@ -462,11 +493,14 @@ export default {
   "competitions.orderRecentFirst": "Most recent results first",
   "competitions.orderUpcomingFirst": "Next fixtures first",
   "competitions.orderMixed": "Recent results, then upcoming fixtures",
-  "competitions.noFinishedSeason": "No finished matches available for this season.",
+  "competitions.noFinishedSeason":
+    "No finished matches available for this season.",
   "competitions.noMatchesCollected": "No matches collected.",
   "competitions.legendToggle": "Standings legend",
-  "competitions.legendObserved": "Colors: the competition each club played the following season.",
-  "competitions.legendUefa": "European spots based on UEFA association ranking ({rank}{perf}{prov}), excluding cup winners.",
+  "competitions.legendObserved":
+    "Colors: the competition each club played the following season.",
+  "competitions.legendUefa":
+    "European spots based on UEFA association ranking ({rank}{perf}{prov}), excluding cup winners.",
   "competitions.legendPerfSpot": ", European Performance Spot",
   "competitions.legendProvisional": ", provisional",
   "competitions.zone.cl": "Champions League",
@@ -480,13 +514,16 @@ export default {
   "competitions.zone.relegation": "Relegation",
   "competitions.zone.ko": "Round of 16 direct",
   "competitions.zone.ko-po": "Play-offs",
-  "competitions.complexFormat": "This competition format does not allow computing standings from scores alone.",
-  "competitions.noResultsForStandings": "No finished results available to compute standings.",
+  "competitions.complexFormat":
+    "This competition format does not allow computing standings from scores alone.",
+  "competitions.noResultsForStandings":
+    "No finished results available to compute standings.",
   "competitions.matchesCounted": "{count} matches counted",
   "competitions.lastMatchOn": " · last match on {date}",
   "competitions.standingsRegionAria": "Competition standings",
   "competitions.standingsNamedAria": "Standings {name}",
-  "competitions.standingsDerivedCaption": "Standings computed from available results",
+  "competitions.standingsDerivedCaption":
+    "Standings computed from available results",
   "competitions.standingsNamedCaption": "Standings: {name}",
   "competitions.tableIndex": "Table {index}",
   "competitions.colPts": "Pts",
@@ -497,8 +534,10 @@ export default {
   "competitions.colGF": "GF",
   "competitions.colGA": "GA",
   "competitions.colGD": "GD",
-  "competitions.derivedDisclaimer": "Standings computed from available results. Point deductions and some tie-breakers are not included.",
-  "competitions.excludedMatches": " {count} finished match(es) without usable scores were excluded.",
+  "competitions.derivedDisclaimer":
+    "Standings computed from available results. Point deductions and some tie-breakers are not included.",
+  "competitions.excludedMatches":
+    " {count} finished match(es) without usable scores were excluded.",
   "competitions.loadingStandings": "Loading standings…",
   "competitions.unnamedPhases": "Some stage names are not specified.",
   "competitions.phaseAria": "Standings phase",
@@ -513,9 +552,12 @@ export default {
   "competitions.splitGroup.relegationPlayoffs": "Relegation group",
   "competitions.splitGroup.europePlayoffs": "Europe group",
   "competitions.splitGroup.group": "Group {name}",
-  "competitions.standingsTempUnavailable": "Standings are temporarily unavailable.",
-  "competitions.noSeasonStandings": "No standings are available for this season.",
-  "competitions.standingsUnavailableNow": "Standings are currently unavailable for this competition.",
+  "competitions.standingsTempUnavailable":
+    "Standings are temporarily unavailable.",
+  "competitions.noSeasonStandings":
+    "No standings are available for this season.",
+  "competitions.standingsUnavailableNow":
+    "Standings are currently unavailable for this competition.",
   "clubs.explore": "Explore",
   "clubs.myClubs": "Favourites",
   "clubs.viewAria": "Clubs view",
@@ -598,7 +640,8 @@ export default {
   "players.compareAndSave": "Compare and save",
   "players.compareAria": "Compare {name}",
   "players.matchesRecorded": "{observed} / {total} matches recorded",
-  "players.scoreTitle": "Season Vega Score out of 100: full season impact, volume, per-match quality and club strength",
+  "players.scoreTitle":
+    "Season Vega Score out of 100: full season impact, volume, per-match quality and club strength",
   "players.gradeTitle": "Average match rating out of 10",
   "players.emptyFiltered": "No players match these filters.",
   "players.paginationAria": "Player pagination",
@@ -622,12 +665,14 @@ export default {
   "nations.worldRankingTitle": "World ranking",
   "nations.recordShort": "Record",
   "nations.resultsMinusExpectedShort": "Res. − exp.",
-  "nations.colResultsMinusExpectedHint": "Result points (1 for a win, ½ for a draw) minus what Elo expected before each match.",
+  "nations.colResultsMinusExpectedHint":
+    "Result points (1 for a win, ½ for a draw) minus what Elo expected before each match.",
   "nations.colLastMatch": "Last match",
   "nations.emptySaved": "No saved national teams.",
   "nations.emptyFiltered": "No matching national teams.",
   "archives.coverageLimits": "Coverage limits",
-  "archives.coverageText": "Coverage varies by competition and may be partial; these archives do not contain xG. Goal events are matched to results by names, dates and scores, so a match may occasionally be incorrect. Goal types such as own goals or penalties are not guaranteed.",
+  "archives.coverageText":
+    "Coverage varies by competition and may be partial; these archives do not contain xG. Goal events are matched to results by names, dates and scores, so a match may occasionally be incorrect. Goal types such as own goals or penalties are not guaranteed.",
   "archives.emptySelection": "No matches for this selection.",
   "archives.unverifiedDate": "Unverified date",
   "archives.goalsAria": "Goals of {home} – {away}",
@@ -804,12 +849,15 @@ export default {
   "research.definitionAria": "Definition of {label}",
   "research.calculation": "Calculation",
   "research.calcRatio": "Ratio of observed totals",
-  "research.calcAggregate": "Total, average or per-90 value across observed matches",
+  "research.calcAggregate":
+    "Total, average or per-90 value across observed matches",
   "research.coverage": "Coverage",
   "research.coverageMatches": "{observed} / {total} matches",
   "research.percentiles": "Percentiles",
-  "research.percentilesRankable": "Same position, minimum minutes played, and statistic recorded for all matches played. Ties share the median rank.",
-  "research.percentilesUnrankable": "Not computed: missing values prevent a reliable distribution.",
+  "research.percentilesRankable":
+    "Same position, minimum minutes played, and statistic recorded for all matches played. Ties share the median rank.",
+  "research.percentilesUnrankable":
+    "Not computed: missing values prevent a reliable distribution.",
   "research.indicators": "Metrics",
   "research.avgMinutes": "Average minutes",
   "research.removeFavoriteAria": "Remove {name} from favourites",
@@ -852,14 +900,16 @@ export default {
   "report.threadTab": "For X · 6 images",
   "report.technicalTab": "Technical view",
   "report.threadCard": "The thread",
-  "report.threadNote": "Six 1080 × 1350 images in thread order. The accompanying text is below.",
+  "report.threadNote":
+    "Six 1080 × 1350 images in thread order. The accompanying text is below.",
   "report.copied": "Text copied",
   "report.copyText": "Copy text",
   "report.downloadAll": "Download all",
   "report.imageAlt": "{title}, image {index} of 6",
   "report.download": "Download",
   "report.printPdf": "Print or save as PDF",
-  "report.generatedFooter": "Report generated on {date}. Grades and scores: methodology described in “Data & methodology”.",
+  "report.generatedFooter":
+    "Report generated on {date}. Grades and scores: methodology described in “Data & methodology”.",
   "report.foot.right": "right",
   "report.foot.left": "left",
   "report.foot.both": "both",
@@ -870,7 +920,8 @@ export default {
   "report.strongFoot": "Preferred foot",
   "report.contract": "Contract",
   "report.vegaScore": "Vega Score",
-  "report.vegaScoreLine": "{score} / 100 · {rank} · {roleRank} in role out of {roleCount}{provisional}",
+  "report.vegaScoreLine":
+    "{score} / 100 · {rank} · {roleRank} in role out of {roleCount}{provisional}",
   "report.provisionalSuffix": " (provisional)",
   "report.seasonGrade": "Rating / match",
   "report.seasonGradeLine": "{grade} / 10 across {graded} rated matches",
@@ -901,10 +952,12 @@ export default {
   "report.valueCol": "Value",
   "report.theClub": "The club",
   "report.leagueCol": "League",
-  "report.clubPowerLine": "{score} / 100 · {rank} of {of} · Elo {elo} ({change})",
+  "report.clubPowerLine":
+    "{score} / 100 · {rank} of {of} · Elo {elo} ({change})",
   "report.outsideTop200": "Outside top 200",
   "report.recordCol": "Record",
-  "report.clubRecordLine": "{matches} matches · {wins} W, {draws} D, {losses} L · {points} pts",
+  "report.clubRecordLine":
+    "{matches} matches · {wins} W, {draws} D, {losses} L · {points} pts",
   "report.clubGoalsLine": "{forGoals} scored, {againstGoals} conceded",
   "report.clubXgLine": "{xgFor} for, {xgAgainst} against",
   "report.resultCol": "Result",
@@ -913,7 +966,8 @@ export default {
   "report.thePlayers": "The squad",
   "report.seasonGradeCol": "Season grade",
   "report.endOfSeasonProjection": "End-of-season projection",
-  "report.projectionNote": "After {played} matches: {points} points, {position}. Projected points: {projected}.",
+  "report.projectionNote":
+    "After {played} matches: {points} points, {position}. Projected points: {projected}.",
   "report.placeOddsCaption": "Position odds",
   "report.placeCol": "Place",
   "report.chanceCol": "Chance",
@@ -935,7 +989,8 @@ export default {
   "legal.toc": "Contents",
   "notFound.sparkLogoAria": "Sparkle the Vega logo",
   "notFound.title": "Penalty shoot-out",
-  "notFound.lead": "This page is offside. You have {shots} shots to beat the keeper.",
+  "notFound.lead":
+    "This page is offside. You have {shots} shots to beat the keeper.",
   "notFound.goalAria": "Penalty shoot-out goal",
   "notFound.call.goal": "Goal!",
   "notFound.call.saved": "Saved!",
@@ -954,7 +1009,8 @@ export default {
   "notFound.shotProgress": "Shot {current} of {shots}",
   "notFound.yourTurn": "Your turn to shoot.",
   "notFound.replay": "Play again",
-  "notFound.help": "Click or tap the goal to shoot. Keyboard: arrow keys to aim, Enter to shoot.",
+  "notFound.help":
+    "Click or tap the goal to shoot. Keyboard: arrow keys to aim, Enter to shoot.",
   "csv.exportUnavailable": "Export unavailable: {message}",
   "csv.playersFilename": "vega-players.csv",
   "csv.performancesFilename": "vega-performances.csv",
@@ -962,24 +1018,31 @@ export default {
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
   "account.plan.free": "Free",
-  "account.unsavedWarning": "Your latest changes could not be saved to your account.",
+  "account.unsavedWarning":
+    "Your latest changes could not be saved to your account.",
   "account.cancel": "Cancel",
   "account.signOutAnyway": "Sign out anyway",
   "research.defaultList": "My selection",
-  "research.storageUnavailable": "Local storage is unavailable. Your searches remain usable in this tab.",
-  "research.compareMax4": "The comparison already contains four players or seasons.",
+  "research.storageUnavailable":
+    "Local storage is unavailable. Your searches remain usable in this tab.",
+  "research.compareMax4":
+    "The comparison already contains four players or seasons.",
   "research.closeAlert": "Close alert",
   "research.loadingComparison": "Loading comparison…",
-  "errors.perfCompUnavailable": "Performances for this competition are not available for this season.",
+  "errors.perfCompUnavailable":
+    "Performances for this competition are not available for this season.",
   "errors.compareMax3": "Comparison is limited to 3 performances.",
   "errors.dataUnavailableHttp": "Data unavailable (HTTP {status})",
   "errors.dataTempUnavailable": "Data temporarily unavailable.",
-  "errors.tooManyRequests": "Too many pending requests. Please try again shortly.",
+  "errors.tooManyRequests":
+    "Too many pending requests. Please try again shortly.",
   "errors.euroPoolUnavailable": "European pool unavailable.",
   "errors.accountServerUnreachable": "The account server is not responding.",
   "ui.loadingSeason": "Loading season…",
-  "research.metricDesc.passAccuracy": "100 × accurate passes / attempted passes across the same observed matches.",
-  "research.metricDesc.duelRate": "100 × duels won / (duels won + lost) across the same observed matches.",
+  "research.metricDesc.passAccuracy":
+    "100 × accurate passes / attempted passes across the same observed matches.",
+  "research.metricDesc.duelRate":
+    "100 × duels won / (duels won + lost) across the same observed matches.",
   "skeleton.matches": "Loading matches…",
   "skeleton.calendar": "Loading calendar…",
   "skeleton.club": "Loading club…",
@@ -1003,7 +1066,8 @@ export default {
   "ballonDor.colSeasonScore": "Season score",
   "feedback.trigger": "Something look wrong? Tell us",
   "feedback.title": "Send feedback",
-  "feedback.subtitle": "We'd love to hear what went well or how we can improve the product.",
+  "feedback.subtitle":
+    "We'd love to hear what went well or how we can improve the product.",
   "feedback.prefill": "Page: {page}\n\nWhat looks wrong: ",
   "feedback.textareaAria": "Feedback message",
   "feedback.moodAria": "How was your experience?",
@@ -1015,8 +1079,10 @@ export default {
   "feedback.sentTitle": "Thanks for your feedback",
   "feedback.sentBody": "Your message has been emailed to our team.",
   "feedback.errorGeneric": "Could not send your feedback. Please try again.",
-  "feedback.errorRateLimit": "Too many messages sent recently. Please wait a few minutes.",
-  "feedback.errorUnavailable": "Feedback email delivery is temporarily unavailable.",
+  "feedback.errorRateLimit":
+    "Too many messages sent recently. Please wait a few minutes.",
+  "feedback.errorUnavailable":
+    "Feedback email delivery is temporarily unavailable.",
   "account.fantasy.filterMySquad": "My Fantasy",
   "fantasyClub.loading": "Computing Fantasy performance…",
   "broadcast.title": "Where to watch",
@@ -1027,7 +1093,8 @@ export default {
   "broadcast.autoCountry": "Automatic ({country})",
   "broadcast.noResults": "No country found.",
   "broadcast.unavailable": "No official broadcaster listed in {country}.",
-  "broadcast.precision.match": "Confirmed broadcaster for this match ({country})",
+  "broadcast.precision.match":
+    "Confirmed broadcaster for this match ({country})",
   "broadcast.precision.exclusive": "Official broadcaster in {country}",
   "broadcast.precision.slot": "Based on kickoff slot in {country}",
   "broadcast.precision.competition": "Competition broadcasters in {country}",
@@ -1040,5 +1107,5 @@ export default {
   "broadcast.note.wednesdayTopPick": "Wednesday top pick",
   "broadcast.note.singleMatch": "Full match",
   "broadcast.note.konferenz": "Konferenz",
-  "broadcast.otherCountries": "Available in other countries"
+  "broadcast.otherCountries": "Available in other countries",
 };

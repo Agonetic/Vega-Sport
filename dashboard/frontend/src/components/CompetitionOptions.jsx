@@ -26,11 +26,13 @@ export function useCompetitionOptionGroups(
     };
   });
   if (lang !== "fr") {
-    const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+    const collator = new Intl.Collator(locale, {
+      sensitivity: "base",
+      numeric: true,
+    });
     groups.sort(
       (a, b) =>
-        collator.compare(a.label, b.label) ||
-        collator.compare(a.key, b.key),
+        collator.compare(a.label, b.label) || collator.compare(a.key, b.key),
     );
   }
   return groups;

@@ -7,7 +7,11 @@
 import { useMemo } from "react";
 import { useFootball } from "./FootballContext.jsx";
 import useCompactRead from "./useCompactRead.js";
-import { cohortGroupParams, compactGeneration, playerReadParams } from "../services/compact-reads.js";
+import {
+  cohortGroupParams,
+  compactGeneration,
+  playerReadParams,
+} from "../services/compact-reads.js";
 import { buildCohorts } from "../services/scouting.js";
 import { previousSeason } from "../services/previous-season.js";
 
@@ -16,13 +20,26 @@ import { previousSeason } from "../services/previous-season.js";
  * giving one: null while nothing is asked, else the read's state and, once read, his
  * profile of that season (absent: he was not in that group there).
  */
-export default function usePreviousSeason({ profile, group, keys, minMinutes, enabled, percentileOf }) {
+export default function usePreviousSeason({
+  profile,
+  group,
+  keys,
+  minMinutes,
+  enabled,
+  percentileOf,
+}) {
   const f = useFootball();
-  const season = previousSeason(f.season, (f.manifest?.seasons || []).map((item) => item.id));
+  const season = previousSeason(
+    f.season,
+    (f.manifest?.seasons || []).map((item) => item.id),
+  );
   const params = useMemo(() => {
     if (!season) return null;
     const context = Object.assign(Object.create(f), { season });
-    return { ...playerReadParams(context, { cohort: true, limit: 100 }), ...cohortGroupParams(f.manifest, group) };
+    return {
+      ...playerReadParams(context, { cohort: true, limit: 100 }),
+      ...cohortGroupParams(f.manifest, group),
+    };
   }, [season, f, group]);
   const read = useCompactRead("players", params || {}, {
     enabled: Boolean(enabled && params),
@@ -41,7 +58,9 @@ export default function usePreviousSeason({ profile, group, keys, minMinutes, en
     return {
       profile: own,
       enough: own.minutes >= minMinutes,
-      values: Object.fromEntries(keys.map((key) => [key, percentileOf(own, key, cohorts)])),
+      values: Object.fromEntries(
+        keys.map((key) => [key, percentileOf(own, key, cohorts)]),
+      ),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, profile.id, minMinutes, keys.join()]);

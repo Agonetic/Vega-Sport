@@ -49,10 +49,15 @@ export function slimBootstrapManifest(
   manifest,
   { activeSeason = "", keepClubCountries = false, preserveClubIds = [] } = {},
 ) {
-  if (!manifest || typeof manifest !== "object" || !Array.isArray(manifest.seasons)) {
+  if (
+    !manifest ||
+    typeof manifest !== "object" ||
+    !Array.isArray(manifest.seasons)
+  ) {
     return manifest;
   }
-  const targetSeason = activeSeason || manifest.defaultSeason || manifest.seasons[0]?.id || "";
+  const targetSeason =
+    activeSeason || manifest.defaultSeason || manifest.seasons[0]?.id || "";
   const seasons = manifest.seasons.map((season) => {
     if (!season || typeof season !== "object") return season;
     const chunks = Array.isArray(season.chunks)
@@ -64,7 +69,11 @@ export function slimBootstrapManifest(
   });
 
   let clubCountries = manifest.clubCountries;
-  if (!keepClubCountries && clubCountries && typeof clubCountries === "object") {
+  if (
+    !keepClubCountries &&
+    clubCountries &&
+    typeof clubCountries === "object"
+  ) {
     const kept = {};
     if (Array.isArray(preserveClubIds)) {
       for (const id of preserveClubIds) {

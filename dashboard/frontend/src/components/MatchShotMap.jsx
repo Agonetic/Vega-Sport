@@ -24,19 +24,38 @@ import { localizePeriodLabel } from "../i18n/details-client.js";
 export { SHOT_PERIODS, shotPeriods, shotsOf } from "../services/match-shots.js";
 
 const SIDE_COLOR = { home: "var(--home)", away: "var(--away)" };
-const sideOf = (match, shot) => (shot.teamId === match.away.id ? "away" : "home");
+const sideOf = (match, shot) =>
+  shot.teamId === match.away.id ? "away" : "home";
 const LINE = "light-dark(#d0d0d2, #3d3d3f)";
 
 // The pitch at 6 units a metre (105 × 68 m), a margin around it.
-const M = 6, PAD = 12, W = 105 * M + 2 * PAD, H = 68 * M + 2 * PAD;
-const px = (x) => PAD + x * M, py = (y) => PAD + y * M;
+const M = 6,
+  PAD = 12,
+  W = 105 * M + 2 * PAD,
+  H = 68 * M + 2 * PAD;
+const px = (x) => PAD + x * M,
+  py = (y) => PAD + y * M;
 
 function PitchLines() {
-  const box = (x, w, h) => <rect x={px(x)} y={py(34 - h / 2)} width={w * M} height={h * M} />;
+  const box = (x, w, h) => (
+    <rect x={px(x)} y={py(34 - h / 2)} width={w * M} height={h * M} />
+  );
   return (
     <g fill="none" stroke={LINE} strokeWidth="1.2">
-      <rect x={px(0)} y={py(0)} width={105 * M} height={68 * M} fill="light-dark(#ebebed, #18181a)" />
-      <line data-halfway="" x1={px(52.5)} x2={px(52.5)} y1={py(0)} y2={py(68)} />
+      <rect
+        x={px(0)}
+        y={py(0)}
+        width={105 * M}
+        height={68 * M}
+        fill="light-dark(#ebebed, #18181a)"
+      />
+      <line
+        data-halfway=""
+        x1={px(52.5)}
+        x2={px(52.5)}
+        y1={py(0)}
+        y2={py(68)}
+      />
       <circle cx={px(52.5)} cy={py(34)} r={9.15 * M} />
       {box(0, 16.5, 40.32)}
       {box(105 - 16.5, 16.5, 40.32)}
@@ -49,7 +68,18 @@ function PitchLines() {
 }
 
 /** One shot, sized by its xG: a goal filled, a shot on target half filled, another in outline. */
-function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data, onActive }) {
+function Shot({
+  match,
+  shot,
+  x,
+  y,
+  r,
+  onPlayer,
+  bubble,
+  label,
+  data,
+  onActive,
+}) {
   const { t, td } = useI18n();
   const id = eventId(match, shot);
   const color = SIDE_COLOR[sideOf(match, shot)];
@@ -70,7 +100,9 @@ function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data, onActive })
         cy={y}
         r={r}
         fill={color}
-        fillOpacity={shot.isGoal ? 0.95 : shot.isOnTarget && !shot.isBlocked ? 0.35 : 0}
+        fillOpacity={
+          shot.isGoal ? 0.95 : shot.isOnTarget && !shot.isBlocked ? 0.35 : 0
+        }
         stroke={color}
         strokeWidth={shot.isGoal ? 2 : 1.5}
         role={id ? "button" : "img"}
@@ -90,7 +122,13 @@ function Shot({ match, shot, x, y, r, onPlayer, bubble, label, data, onActive })
         }}
       />
       {label && (
-        <text x={x} y={y + 4} textAnchor="middle" className="match-shot-kick-number" pointerEvents="none">
+        <text
+          x={x}
+          y={y + 4}
+          textAnchor="middle"
+          className="match-shot-kick-number"
+          pointerEvents="none"
+        >
           {label}
         </text>
       )}
@@ -106,13 +144,21 @@ function ShotPitch({ match, shots, onPlayer }) {
   const bubble = useHoverBubble({ width: 240 });
   const [activeShot, setActiveShot] = useState(null);
   const located = shots.filter((s) => isNumber(s.x) && isNumber(s.y));
-  if (!located.length) return <Empty>{td("match.shotCoordsUnavailable")}</Empty>;
+  if (!located.length)
+    return <Empty>{td("match.shotCoordsUnavailable")}</Empty>;
   // Goals last, so a goal is never hidden under a miss.
-  const order = [...located].sort((a, b) => Number(a.isGoal) - Number(b.isGoal) || (b.xg ?? 0) - (a.xg ?? 0));
+  const order = [...located].sort(
+    (a, b) => Number(a.isGoal) - Number(b.isGoal) || (b.xg ?? 0) - (a.xg ?? 0),
+  );
   const activeSide = activeShot ? sideOf(match, activeShot) : null;
   const activeFlip = (x, y) =>
-    onPitch(activeSide === "home" ? 105 - x : x, activeSide === "home" ? y : 68 - y);
-  const activeGeom = activeShot ? shotTrajectoryPath(activeShot, { flip: activeFlip }) : null;
+    onPitch(
+      activeSide === "home" ? 105 - x : x,
+      activeSide === "home" ? y : 68 - y,
+    );
+  const activeGeom = activeShot
+    ? shotTrajectoryPath(activeShot, { flip: activeFlip })
+    : null;
   return (
     <>
       <svg
@@ -120,7 +166,10 @@ function ShotPitch({ match, shots, onPlayer }) {
         data-chart="match-shot-map"
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={td("match.shotPitchAria", { home: match.home.name, away: match.away.name })}
+        aria-label={td("match.shotPitchAria", {
+          home: match.home.name,
+          away: match.away.name,
+        })}
         onMouseLeave={() => setActiveShot(null)}
       >
         <PitchLines />
@@ -132,7 +181,11 @@ function ShotPitch({ match, shots, onPlayer }) {
             stroke={SIDE_COLOR[activeSide]}
             strokeWidth={activeShot.isGoal ? 2.6 : 2}
             strokeDasharray={
-              activeGeom.isDeflected ? "4 4" : activeShot.isGoal ? undefined : "7 5"
+              activeGeom.isDeflected
+                ? "4 4"
+                : activeShot.isGoal
+                  ? undefined
+                  : "7 5"
             }
             strokeLinecap="round"
             opacity={activeGeom.measured ? 0.95 : 0.45}
@@ -168,8 +221,13 @@ function ShotPitch({ match, shots, onPlayer }) {
 }
 
 // The goal seen from the pitch: 7.32 m between the posts (y 30.34 to 37.66), the bar at 2.44 m, at 60 units a metre.
-const G = 60, GY0 = 26.4, GY1 = 41.6, GZ = 3.4, GPAD = 16;
-const GW = (GY1 - GY0) * G + 2 * GPAD, GH = GZ * G + 2 * GPAD;
+const G = 60,
+  GY0 = 26.4,
+  GY1 = 41.6,
+  GZ = 3.4,
+  GPAD = 16;
+const GW = (GY1 - GY0) * G + 2 * GPAD,
+  GH = GZ * G + 2 * GPAD;
 // Facing the goal the pitch's y runs from right (small) to left (large).
 const gx = (y) => GPAD + (GY1 - Math.min(GY1, Math.max(GY0, y))) * G;
 const gz = (z) => GPAD + (GZ - Math.min(GZ, Math.max(0, z))) * G;
@@ -179,19 +237,52 @@ function GoalMouth({ match, kicks, onPlayer }) {
   const { td } = useI18n();
   const bubble = useHoverBubble({ width: 240 });
   // Where each kick crossed the line, in either spelling (§ 63.7).
-  const placed = kicks.map((k) => ({ kick: k, goal: shotGoal(k) })).filter((p) => p.goal);
+  const placed = kicks
+    .map((k) => ({ kick: k, goal: shotGoal(k) }))
+    .filter((p) => p.goal);
   if (!kicks.length) return <Empty>{td("match.noShootoutTeam")}</Empty>;
   return (
     <>
-      <svg className="match-goal-mouth" data-chart="goal-mouth" viewBox={`0 0 ${GW} ${GH}`} role="img" aria-label={td("match.goalMouthAria")}>
-        <line x1={GPAD / 2} x2={GW - GPAD / 2} y1={gz(0)} y2={gz(0)} stroke={LINE} strokeWidth="2" />
-        <rect x={gx(37.66)} y={gz(2.44)} width={7.32 * G} height={2.44 * G} fill="light-dark(#ebebed, #18181a)" />
+      <svg
+        className="match-goal-mouth"
+        data-chart="goal-mouth"
+        viewBox={`0 0 ${GW} ${GH}`}
+        role="img"
+        aria-label={td("match.goalMouthAria")}
+      >
+        <line
+          x1={GPAD / 2}
+          x2={GW - GPAD / 2}
+          y1={gz(0)}
+          y2={gz(0)}
+          stroke={LINE}
+          strokeWidth="2"
+        />
+        <rect
+          x={gx(37.66)}
+          y={gz(2.44)}
+          width={7.32 * G}
+          height={2.44 * G}
+          fill="light-dark(#ebebed, #18181a)"
+        />
         <g stroke="light-dark(#e2e2e4, #2a2a2d)" strokeWidth="1">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <line key={"v" + i} x1={gx(37.66 - (i * 7.32) / 7)} x2={gx(37.66 - (i * 7.32) / 7)} y1={gz(2.44)} y2={gz(0)} />
+            <line
+              key={"v" + i}
+              x1={gx(37.66 - (i * 7.32) / 7)}
+              x2={gx(37.66 - (i * 7.32) / 7)}
+              y1={gz(2.44)}
+              y2={gz(0)}
+            />
           ))}
           {[1, 2].map((i) => (
-            <line key={"h" + i} x1={gx(37.66)} x2={gx(30.34)} y1={gz((i * 2.44) / 3)} y2={gz((i * 2.44) / 3)} />
+            <line
+              key={"h" + i}
+              x1={gx(37.66)}
+              x2={gx(30.34)}
+              y1={gz((i * 2.44) / 3)}
+              y2={gz((i * 2.44) / 3)}
+            />
           ))}
         </g>
         <path
@@ -232,14 +323,21 @@ export default function MatchShotMap({ match, initialPeriod = "all" }) {
         <Empty>{td("match.shotsUnavailable")}</Empty>
       </Card>
     );
-  const periods = shotPeriods(match.shots).map(([key, label]) => [key, localizePeriodLabel(key, t, td) || label]);
+  const periods = shotPeriods(match.shots).map(([key, label]) => [
+    key,
+    localizePeriodLabel(key, t, td) || label,
+  ]);
   const current = periods.some(([key]) => key === period) ? period : "all";
   const shootout = current === SHOOTOUT;
   // The kicks keep their order (1, 2, 3…), whichever team is shown.
-  const kicks = shootout ? shotsOf(match.shots, SHOOTOUT).map((k, i) => ({ ...k, order: i + 1 })) : [];
+  const kicks = shootout
+    ? shotsOf(match.shots, SHOOTOUT).map((k, i) => ({ ...k, order: i + 1 }))
+    : [];
   const shown = shootout
     ? kicks.filter((k) => team === "all" || k.teamId === team)
-    : shotsOf(match.shots, current).sort((a, b) => (a.minute ?? Infinity) - (b.minute ?? Infinity));
+    : shotsOf(match.shots, current).sort(
+        (a, b) => (a.minute ?? Infinity) - (b.minute ?? Infinity),
+      );
   const openPlayer = (id) => f.setPlayer(id);
   return (
     <Card
@@ -289,15 +387,27 @@ export default function MatchShotMap({ match, initialPeriod = "all" }) {
       <div className="match-shot-legend">
         {shootout ? (
           <>
-            <span><i className="is-goal" /> {td("match.kickConverted")}</span>
-            <span><i className="is-on" /> {td("match.kickSaved")}</span>
-            <span><i /> {td("match.kickMissedCap")}</span>
+            <span>
+              <i className="is-goal" /> {td("match.kickConverted")}
+            </span>
+            <span>
+              <i className="is-on" /> {td("match.kickSaved")}
+            </span>
+            <span>
+              <i /> {td("match.kickMissedCap")}
+            </span>
           </>
         ) : (
           <>
-            <span><i className="is-goal" /> {t("common.goal")}</span>
-            <span><i className="is-on" /> {td("match.shotsOnShort")}</span>
-            <span><i /> {td("match.shotsOffShort")}</span>
+            <span>
+              <i className="is-goal" /> {t("common.goal")}
+            </span>
+            <span>
+              <i className="is-on" /> {td("match.shotsOnShort")}
+            </span>
+            <span>
+              <i /> {td("match.shotsOffShort")}
+            </span>
             <span>{td("match.sizeXg")}</span>
           </>
         )}

@@ -12,7 +12,10 @@ import s from "./PlayerScout.module.css";
 
 export function PlayStyleCard({ id, season }) {
   const { t, td, locale } = useI18n();
-  const [ref, visible] = useVisibleIntent(`play-style:${id}:${season}`, Boolean(id && season));
+  const [ref, visible] = useVisibleIntent(
+    `play-style:${id}:${season}`,
+    Boolean(id && season),
+  );
   const style = usePlayerStyle(id, season, visible);
   const { lines } = localizeStyleReadings(style.value, td, locale);
   return (

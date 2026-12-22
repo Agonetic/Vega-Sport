@@ -7,7 +7,8 @@ export default function useBoxWidth(fallback) {
   const [width, setWidth] = useState(fallback);
   useEffect(() => {
     if (!node) return undefined;
-    const read = () => node.clientWidth && setWidth(Math.round(node.clientWidth));
+    const read = () =>
+      node.clientWidth && setWidth(Math.round(node.clientWidth));
     read();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(read);

@@ -76,7 +76,10 @@ export function parseAdvanced(params) {
     venue: option(params.get("venue"), VENUES),
     result: option(params.get("result"), RESULTS),
     grade: Number.isFinite(grade) ? grade : null,
-    minScore: Number.isFinite(minScore) && minScore >= 0 && minScore <= 100 ? minScore : null,
+    minScore:
+      Number.isFinite(minScore) && minScore >= 0 && minScore <= 100
+        ? minScore
+        : null,
     from: day(params.get("from")),
     to: day(params.get("to")),
     conditions: (params.get("stats") || "")
@@ -120,7 +123,10 @@ export function countAdvanced(advanced = EMPTY_ADVANCED) {
 
 /** Canonical 5-line code ("G" | "D" | "M" | "AM" | "A") independent of display language (#111 Lot 0). */
 export function canonicalPositionLine(value) {
-  const raw = typeof value === "object" && value !== null ? value.code || value.label : value;
+  const raw =
+    typeof value === "object" && value !== null
+      ? value.code || value.label
+      : value;
   if (typeof raw !== "string") return null;
   switch (raw.trim()) {
     case "G":

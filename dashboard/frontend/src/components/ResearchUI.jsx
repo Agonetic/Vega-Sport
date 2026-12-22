@@ -16,7 +16,10 @@ import { Empty, Media, Modal } from "./UI.jsx";
 import PageFeedback from "./PageFeedback.jsx";
 import Icon from "./Icon.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { localizeMetricDescription, localizeMetricLabel } from "../i18n/domain.js";
+import {
+  localizeMetricDescription,
+  localizeMetricLabel,
+} from "../i18n/domain.js";
 import { useGlossary } from "../i18n/glossary-client.js";
 
 /**
@@ -163,7 +166,13 @@ export function MetricInfo({ metric, observed, total }) {
   const definition = SCOUT_METRICS[metric];
   if (!definition) return null;
   const label = localizeMetricLabel(metric, t, definition.label);
-  const description = localizeMetricDescription(metric, definition, t, glossary, lang);
+  const description = localizeMetricDescription(
+    metric,
+    definition,
+    t,
+    glossary,
+    lang,
+  );
   return (
     <>
       <button
@@ -212,12 +221,7 @@ export function MetricInfo({ metric, observed, total }) {
   );
 }
 
-export function MetricPicker({
-  label,
-  value,
-  onChange,
-  includeMeta = false,
-}) {
+export function MetricPicker({ label, value, onChange, includeMeta = false }) {
   const { t } = useI18n();
   const resolvedLabel = label ?? t("research.indicators");
   const [open, setOpen] = useState(false);
@@ -294,7 +298,8 @@ export function BookmarkButton({
     >
       <Icon name="bookmark" />
       {/* « Favoris », not « Enregistrer » (hugo, 27 Nov 2026, § 86). */}
-      {!compact && (selected ? t("research.inFavorites") : t("research.favorites"))}
+      {!compact &&
+        (selected ? t("research.inFavorites") : t("research.favorites"))}
     </button>
   );
 }
@@ -317,7 +322,8 @@ export function ComparePlayerButton({ profile, season, compact = false }) {
       onClick={() => research.toggleComparison(entry)}
     >
       <Icon name="compare" />
-      {!compact && (selected ? t("research.inComparison") : t("research.compare"))}
+      {!compact &&
+        (selected ? t("research.inComparison") : t("research.compare"))}
     </button>
   );
 }
@@ -386,7 +392,10 @@ export function SavedViews() {
         {t("research.searches")}
       </button>
       {open && (
-        <Modal title={t("research.savedSearches")} onClose={() => setOpen(false)}>
+        <Modal
+          title={t("research.savedSearches")}
+          onClose={() => setOpen(false)}
+        >
           <form
             className="research-inline-form"
             onSubmit={(event) => {
@@ -436,7 +445,9 @@ export function SavedViews() {
                 </button>
                 <button
                   className="icon-button"
-                  aria-label={t("research.deleteSearchAria", { name: view.name })}
+                  aria-label={t("research.deleteSearchAria", {
+                    name: view.name,
+                  })}
                   onClick={() =>
                     r.update((previous) => ({
                       ...previous,
@@ -451,7 +462,9 @@ export function SavedViews() {
               </li>
             ))}
           </ul>
-          {!r.data.views.length && <Empty>{t("research.noSavedSearches")}</Empty>}
+          {!r.data.views.length && (
+            <Empty>{t("research.noSavedSearches")}</Empty>
+          )}
         </Modal>
       )}
     </>
@@ -484,9 +497,15 @@ export function ResearchLists({ kind = "players" }) {
           : "research.emptyMatches";
   const emptyCta =
     kind === "clubs"
-      ? { href: f.href("/clubs/", { clubsView: "explore" }), label: t("clubs.explore") }
+      ? {
+          href: f.href("/clubs/", { clubsView: "explore" }),
+          label: t("clubs.explore"),
+        }
       : kind === "players"
-        ? { href: f.href("/joueurs/", { playersView: "table" }), label: t("players.performancesTab") }
+        ? {
+            href: f.href("/joueurs/", { playersView: "table" }),
+            label: t("players.performancesTab"),
+          }
         : null;
   const route =
     kind === "players"
@@ -513,7 +532,9 @@ export function ResearchLists({ kind = "players" }) {
           aria-label={t("research.activeListAria")}
         >
           {visibleLists.map((list) => {
-            const count = list.entries.filter((item) => item.kind === kind).length;
+            const count = list.entries.filter(
+              (item) => item.kind === kind,
+            ).length;
             const active = list.id === selectedList.id;
             return (
               <button
@@ -702,8 +723,7 @@ export function ReportButton({ title, context, children }) {
                   <strong>Vega</strong>
                   <p>{context}</p>
                   <small>
-                    {new Date().toLocaleDateString(locale)} ·{" "}
-                    {SCOUTING_VERSION}
+                    {new Date().toLocaleDateString(locale)} · {SCOUTING_VERSION}
                   </small>
                 </header>
                 {children}

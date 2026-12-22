@@ -17,11 +17,22 @@ export default function useOppositionClub(id, before = null) {
   const resource = useActorRead(
     f.manifest,
     "club",
-    actorReadParams(f.manifest, "club", { id, season, preview, include: preview ? "appearances" : "" }),
-    { enabled: Boolean(id && season && compact), refreshManifest: f.refreshManifest },
+    actorReadParams(f.manifest, "club", {
+      id,
+      season,
+      preview,
+      include: preview ? "appearances" : "",
+    }),
+    {
+      enabled: Boolean(id && season && compact),
+      refreshManifest: f.refreshManifest,
+    },
   );
   const data = compact ? resource.value : f.data;
-  const club = useMemo(() => (id && data ? clubSummary(data, id, { before }) : null), [data, id, before]);
+  const club = useMemo(
+    () => (id && data ? clubSummary(data, id, { before }) : null),
+    [data, id, before],
+  );
   return {
     ...resource,
     club,

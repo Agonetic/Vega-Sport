@@ -61,7 +61,13 @@ export async function generateMetadata({ params }) {
     description,
     manifest: "/manifest.webmanifest",
     icons: {
-      icon: [{ url: "/branding/agonetic/favicon.svg", type: "image/svg+xml", sizes: "any" }],
+      icon: [
+        {
+          url: "/branding/agonetic/favicon.svg",
+          type: "image/svg+xml",
+          sizes: "any",
+        },
+      ],
       apple: [{ url: "/apple-touch-icon.png?v=6", sizes: "180x180" }],
     },
     openGraph: {
@@ -106,7 +112,8 @@ export default async function LocaleRootLayout({ params, children }) {
   const lang = normalizeLanguage(raw) || DEFAULT_LANGUAGE;
   // Omit initialMessages on FR (already bundled client-side in I18nProvider) and pass ONLY
   // core global messages for non-FR locales (route-only extra & detail packs stay off root HTML).
-  const initialMessages = lang === "fr" ? undefined : await loadServerCoreMessages(lang);
+  const initialMessages =
+    lang === "fr" ? undefined : await loadServerCoreMessages(lang);
   return (
     <html lang={lang} data-theme="dark" suppressHydrationWarning>
       <head>

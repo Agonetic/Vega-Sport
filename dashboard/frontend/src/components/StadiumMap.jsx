@@ -147,9 +147,7 @@ export default function StadiumMap({ name, coordinates }) {
         role="region"
         aria-label={td("stadium.map.aria", { name })}
       />
-      {status === "loading" && (
-        <Skeleton label={td("stadium.map.loading")} />
-      )}
+      {status === "loading" && <Skeleton label={td("stadium.map.loading")} />}
       {status === "error" && (
         <div className="stadium-map-state" role="status">
           {td("stadium.map.error")}{" "}

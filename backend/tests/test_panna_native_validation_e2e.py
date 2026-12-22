@@ -136,6 +136,7 @@ class NativeValidation(unittest.TestCase):
                     "player_id": keys,
                     "player_name": names,
                     "shirt_number": list(shirts),
+                    "minutes_played": [90, 90],
                 },
             ),
             bio_path=_write_parquet(
@@ -211,6 +212,17 @@ class NativeValidation(unittest.TestCase):
         self.assertEqual((wrong["status"], wrong["players"]["wrong"]), ("mismatch", 2))
         self.assertFalse(wrong["ok"])
         self.assertEqual(before, self.sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY 2,3,4").fetchall())
+
+    def test_disputed_participation_is_not_counted_as_an_independent_success(self):
+        # A player with zero independent minutes must be withheld when the file
+        # says they played. Ignore disputed minutes attributed to Opta itself.
+        self.seal()
+        self.sql("INSERT INTO ops.family_state(match_id,family,status) VALUES (%s,'player_stats','ok')", (self.game,))
+        self.sql("""INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played)
+                   VALUES (%s,%s,31001,41001,0)""", (self.year, self.game))
+        self.assertEqual(self.validate()["players"]["tested"], 1)
+        self.sql("INSERT INTO ops.family_provenance(match_id,family,provider) VALUES (%s,'player_stats','opta')", (self.game,))
+        self.assertEqual(self.validate()["players"]["tested"], 2)
 
     def test_ambiguity_and_missing_shirt_abstain(self):
         self.seal()

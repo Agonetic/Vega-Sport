@@ -90,7 +90,8 @@ function StadiumPlans({ plans }) {
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            {td("stadium.openLarge")} <span aria-hidden="true">↗</span>
+                            {td("stadium.openLarge")}{" "}
+                            <span aria-hidden="true">↗</span>
                           </a>
                         </div>
                       </div>
@@ -116,7 +117,9 @@ function StadiumPlans({ plans }) {
                       href={plan.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={td("stadium.openNewTabAria", { title: plan.title })}
+                      aria-label={td("stadium.openNewTabAria", {
+                        title: plan.title,
+                      })}
                     >
                       <span className="stadium-plan-format">{plan.format}</span>
                       <span className="stadium-plan-copy">
@@ -165,7 +168,9 @@ export default function StadiumDialog({ name, id, clubId, onClose }) {
                       ? td("club.facts.notSpecifiedFem")
                       : formatNumber(stadium.capacity)}
                   </strong>
-                  {stadium.capacity != null && <span>{td("stadium.seats")}</span>}
+                  {stadium.capacity != null && (
+                    <span>{td("stadium.seats")}</span>
+                  )}
                   {stadium.capacityAsOf && (
                     <small>
                       {td("stadium.asOfDate", {
@@ -185,7 +190,9 @@ export default function StadiumDialog({ name, id, clubId, onClose }) {
                   </div>
                 </dl>
               </div>
-              <p className="stadium-capacity-note">{td("stadium.capacityNote")}</p>
+              <p className="stadium-capacity-note">
+                {td("stadium.capacityNote")}
+              </p>
               <section className="stadium-location">
                 <div className="stadium-location-heading">
                   <div>
@@ -196,7 +203,9 @@ export default function StadiumDialog({ name, id, clubId, onClose }) {
                 {stadium.coordinates ? (
                   <>
                     <StadiumMap name={name} coordinates={stadium.coordinates} />
-                    <p className="stadium-map-note">{td("stadium.volumesNote")}</p>
+                    <p className="stadium-map-note">
+                      {td("stadium.volumesNote")}
+                    </p>
                   </>
                 ) : (
                   <p className="stadium-map-empty">{td("stadium.noCoords")}</p>

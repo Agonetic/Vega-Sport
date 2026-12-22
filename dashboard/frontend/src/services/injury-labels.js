@@ -60,7 +60,8 @@ const EXACT = {
   "torn cruciate ligament": "Rupture du ligament croisé",
   "cruciate ligament injury": "Lésion du ligament croisé",
   "cruciate ligament surgery": "Opération du ligament croisé",
-  "partial damage to the cruciate ligament": "Lésion partielle du ligament croisé",
+  "partial damage to the cruciate ligament":
+    "Lésion partielle du ligament croisé",
   "partial cruciate ligament tear": "Rupture partielle du ligament croisé",
   "syndesmosis ligament tear": "Rupture de la syndesmose",
   "syndesmotic ligament tear": "Rupture de la syndesmose",
@@ -89,7 +90,8 @@ const EXACT = {
   "inflammation of pubic bone": "Pubalgie",
   "pubic bone irritation": "Pubalgie",
   pubalgia: "Pubalgie",
-  "inflammation of ligaments in the knee": "Inflammation des ligaments du genou",
+  "inflammation of ligaments in the knee":
+    "Inflammation des ligaments du genou",
   "tibial head contusion": "Contusion du plateau tibial",
   "lung contusion": "Contusion pulmonaire",
   "dental surgery": "Opération dentaire",
@@ -132,8 +134,16 @@ const PARTS = [
   [["jaw"], "à la mâchoire", "de la mâchoire"],
   [["neck"], "au cou", "du cou"],
   [["rib", "ribs"], "aux côtes", "des côtes"],
-  [["achilles tendon", "achilles"], "au tendon d’Achille", "du tendon d’Achille"],
-  [["abdominal", "abdominal muscles", "abdominal muscle", "abdomen"], "aux abdominaux", "des abdominaux"],
+  [
+    ["achilles tendon", "achilles"],
+    "au tendon d’Achille",
+    "du tendon d’Achille",
+  ],
+  [
+    ["abdominal", "abdominal muscles", "abdominal muscle", "abdomen"],
+    "aux abdominaux",
+    "des abdominaux",
+  ],
   [["pelvis", "pelvic"], "au bassin", "du bassin"],
   [["leg", "lower leg"], "à la jambe", "de la jambe"],
   [["arm", "forearm"], "au bras", "du bras"],
@@ -149,8 +159,12 @@ const PARTS = [
   [["skull"], "au crâne", "du crâne"],
 ];
 
-const PART = new Map(PARTS.flatMap(([names, at, of]) => names.map((name) => [name, { at, of }])));
-const NAMES = [...PART.keys()].sort((a, b) => b.length - a.length).map((name) => name.replace(/ /g, "\\s+"));
+const PART = new Map(
+  PARTS.flatMap(([names, at, of]) => names.map((name) => [name, { at, of }])),
+);
+const NAMES = [...PART.keys()]
+  .sort((a, b) => b.length - a.length)
+  .map((name) => name.replace(/ /g, "\\s+"));
 const P = `(${NAMES.join("|")})`;
 
 // What happened, then where: « {at} » or « {of} » is the body part.
@@ -182,7 +196,10 @@ const BY_KIND = { illness: "Maladie", suspension: "Suspension" };
 
 /** The label's own French words, or null when it names nothing known. */
 function knownLabel(label) {
-  const key = String(label || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const key = String(label || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
   if (EXACT[key]) return EXACT[key];
   for (const [pattern, text] of RULES) {
     const match = key.match(pattern);
@@ -202,6 +219,7 @@ export function injuryLabel(label, kind) {
 /** An absence's reason: as injuryLabel for an injury, an illness or a suspension; an episode the source did not
  *  class keeps its label's own words, else « Motif non précisé », never « Blessure ». */
 export function absenceLabel(label, kind) {
-  if (["injury", "illness", "suspension"].includes(kind)) return injuryLabel(label, kind);
+  if (["injury", "illness", "suspension"].includes(kind))
+    return injuryLabel(label, kind);
   return knownLabel(label) || "Motif non précisé";
 }

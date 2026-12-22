@@ -40,7 +40,9 @@ export default function PerformanceContext({
   const leagues = entries(leagueIds, data?.competitions || [], league);
   return (
     <span className="performance-context">
-      {position && position !== "—" && <span>{localizePositionBucket(position, t)}</span>}
+      {position && position !== "—" && (
+        <span>{localizePositionBucket(position, t)}</span>
+      )}
       {[...teams, ...leagues].map((item, index) => (
         <span
           className="performance-context-item"
