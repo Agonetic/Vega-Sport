@@ -10,8 +10,23 @@ SELECT count(*)=2 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
    AND (i.indisprimary OR (c.relname='provider_ids_current' AND i.indpred IS NOT NULL))
 """
 
-_KEYS = """
-WITH held AS MATERIALIZED (SELECT * FROM ops.identity_blocked_entities)
+# These public calendars name a match by a date and two teams. When the source
+# withdraws a fixture, the daily job deletes the match and this key together
+# (sources/snapshot.py), and only if no other provider names the match. That is
+# not a lost identity. A renamed key on a match that still exists is reported.
+_WITHDRAWN = """(b.entity_type='match'
+  AND b.provider IN ('open_matchday','openfootball','openligadb','international_results')
+  AND NOT EXISTS (SELECT 1 FROM core.matches m WHERE m.id=b.entity_id))"""
+
+# A recorded merge moves the keys of the old entity to the surviving one.
+_MERGES = """
+ SELECT 'player'::core.entity_type,id,merged_into FROM core.players WHERE merged_into IS NOT NULL
+ UNION ALL SELECT 'team',id,merged_into FROM core.teams WHERE merged_into IS NOT NULL
+ UNION ALL SELECT 'match',old_match_id,match_id FROM core.match_redirects
+"""
+
+_KEYS = f"""
+WITH held AS MATERIALIZED (SELECT * FROM ops.identity_blocked_entities), merges AS ({_MERGES})
 SELECT count(original),count(owner),
  count(*) FILTER(WHERE owner IS NULL),
  count(*) FILTER(WHERE original<>owner),
@@ -21,9 +36,11 @@ SELECT count(original),count(owner),
  count(*) FILTER(WHERE was_current AND withheld AND NOT blocked),
  count(*) FILTER(WHERE original IS NOT NULL AND owner IS NOT NULL AND redirected IS DISTINCT FROM merged),
  count(*) FILTER(WHERE original IS NULL AND registered),
- count(*) FILTER(WHERE original IS NULL AND NOT registered)
+ count(*) FILTER(WHERE original IS NULL AND NOT registered),
+ count(*) FILTER(WHERE original IS NOT NULL AND provider='opta' AND
+   (owner IS NULL OR was_current<>is_current OR (original<>owner AND NOT followed_merge)))
 FROM (
- SELECT b.entity_id AS original,k.entity_id AS owner,b.is_current AS was_current,k.is_current,
+ SELECT provider,b.entity_id AS original,k.entity_id AS owner,b.is_current AS was_current,k.is_current,
         b.withheld,b.redirected,
         (k.entity_type,k.entity_id) IN (SELECT entity_type,entity_id FROM held)
          OR (k.entity_type,k.provider,k.provider_key) IN (
@@ -32,15 +49,19 @@ FROM (
         (k.entity_type,k.entity_id) IN (SELECT entity_type,entity_id FROM held WHERE redirected) AS merged,
         CASE WHEN b.entity_id IS NULL THEN (k.entity_type,k.provider,k.provider_key,k.entity_id) IN (
             SELECT entity_type,provider,provider_key,entity_id FROM ops.native_identity_additions
-        ) END AS registered
- FROM (SELECT * FROM ops.identity_baseline_keys ORDER BY entity_type,provider,provider_key OFFSET 0) b
+        ) END AS registered,
+        CASE WHEN b.entity_id<>k.entity_id THEN
+            (k.entity_type,b.entity_id,k.entity_id) IN (SELECT * FROM merges) END AS followed_merge
+ FROM (SELECT * FROM ops.identity_baseline_keys b
+       WHERE NOT {_WITHDRAWN} ORDER BY entity_type,provider,provider_key OFFSET 0) b
  FULL JOIN (SELECT * FROM core.provider_ids ORDER BY entity_type,provider,provider_key OFFSET 0) k
     USING(entity_type,provider,provider_key)
  OFFSET 0
 ) keys
 """
 _FIELDS = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
-           "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions")
+           "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions",
+           "opta_keys_lost")
 _DECISIONS = """
 SELECT n, n - (
   SELECT count(*) FROM ops.identity_live_decisions d
@@ -71,14 +92,22 @@ SELECT count(*) FILTER(WHERE a.retired_at IS NULL AND
 FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_type,provider,provider_key)
 """
 
+# The bindings this import wrote, whatever their entity's later quarantine or merge.
+_BATCH_KEYS = f"""
+SELECT count(*) FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_type,provider,provider_key)
+WHERE p.entity_id IS NULL OR p.is_current<>(a.retired_at IS NULL)
+   OR (p.entity_id<>a.entity_id AND (a.entity_type,a.entity_id,p.entity_id) NOT IN (SELECT * FROM ({_MERGES}) merges))
+"""
+
 
 # Run only for failed operator audits. A missing row is already a failure. A
 # NULL key on the right of a join cannot establish a second, changed redirect.
-_MISSING = """
+_MISSING = f"""
 WITH absent AS MATERIALIZED (
  SELECT b.entity_type,b.provider,b.entity_id,b.is_current
  FROM ops.identity_baseline_keys b
- WHERE NOT EXISTS (SELECT 1 FROM core.provider_ids p
+ WHERE NOT {_WITHDRAWN}
+   AND NOT EXISTS (SELECT 1 FROM core.provider_ids p
      WHERE (p.entity_type,p.provider,p.provider_key)=(b.entity_type,b.provider,b.provider_key))
  ORDER BY b.entity_type,b.provider,b.provider_key LIMIT 100
 )
@@ -159,17 +188,27 @@ def check_snapshot(conn, *, create=False, inventory=False):
 
 class IdentityChanged(RuntimeError):
     def __init__(self, report):
-        super().__init__("identity baseline missing or changed; native identity publication stopped")
+        super().__init__("Opta identity registry missing or changed; native identity publication stopped")
         self.report = report
 
 
 def require_preserved(conn):
-    """Check before and after the sync. Keep the same batch across commits."""
+    """Check before and after the sync. Keep the same batch across commits.
+
+    Stop only when Opta bindings themselves are no longer what we sealed or
+    wrote. Everything else in the audit (a new Wikidata key, a Transfermarkt
+    dispute, a merge) is ordinary work by other jobs. The session triggers stop
+    this import from rewriting it, and native_holds withholds the entities in
+    question one by one. Report that drift without losing a night of data.
+    """
     report = baseline_report(conn, inventory=False)
-    if not report["ok"]:
+    if "opta_keys_lost" not in report:
+        raise IdentityChanged(report)
+    report["batch_keys_lost"] = conn.execute(_BATCH_KEYS).fetchone()[0]
+    if report["opta_keys_lost"] or report["batch_keys_lost"]:
         raise IdentityChanged(report)
     current = conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'')").fetchone()[0]
     if not current:
         current = str(uuid4())
         conn.execute("SELECT set_config('vega.native_identity_batch',%s,false)", (current,))
-    return {**report, "batch": current}
+    return {**report, "batch": current, "drift": not report["ok"]}

@@ -18,6 +18,7 @@ import unittest
 
 import psycopg
 from template_base import fresh, is_disposable_local_dsn
+from vega.panna import identity_guard as guard
 from vega.panna.identity_guard import baseline_report, require_preserved
 
 DSN = os.getenv("VEGA_V2_PANNADATA_E2E_DSN")
@@ -104,6 +105,93 @@ class Preservation(unittest.TestCase):
             dict(kind="player", provider="opta", current=True, owner_exists=True, replacement=True, count=1),
             dict(kind="player", provider="transfermarkt", current=True, owner_exists=False, replacement=False, count=1),
         ])
+
+    def test_routine_calendar_updates_do_not_stop_native_identity_imports(self):
+        # A public calendar file names a match by its date and teams. Moving or
+        # withdrawing a fixture is the normal daily job, so the seal must stay
+        # valid. Losing an Opta or PitchAPI match key is still reported.
+        from datetime import datetime, timezone
+        from vega.sources import open_matchday
+
+        def publish(*fixtures):
+            now = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+            with self.db.transaction():
+                open_matchday.save(self.db, "POR_2_segunda-liga", "Segunda Liga", "2026/2027", [], [
+                    dict(date=day, home=home, away=away, gw="15") for day, home, away in fixtures], now)
+
+        shared = ("2026-12-20", "Shared", "Match")
+        stays = ("2026-12-23", "Gamma", "Delta")
+        find = "SELECT entity_id FROM core.provider_ids WHERE provider='open_matchday' AND provider_key LIKE %s"
+        publish(shared, ("2026-12-22", "Alpha", "Beta"), stays)
+        match, = self.x(find, ("%2026-12-22|Alpha|Beta",)).fetchone()
+        # The writer refuses to move a match that another provider also names.
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  SELECT 'match',p::core.provider,'private_'||p,id FROM unnest(ARRAY['opta','pitchapi']) p,
+                  LATERAL (SELECT entity_id id FROM core.provider_ids WHERE provider_key LIKE '%|Shared|Match') m""")
+        sealed = baseline_report(self.db, create=True)
+        self.assertTrue(sealed["ok"])
+
+        publish(shared, ("2027-02-10", "Alpha", "Beta"), stays)
+        self.assertEqual(self.x(find, ("%2027-02-10|Alpha|Beta",)).fetchone(), (match,))
+        moved = baseline_report(self.db)
+        self.assertEqual((moved["ok"], moved["missing"]), (True, 0))
+        publish(shared, ("2027-02-10", "Alpha", "Beta"))
+        # The sealed copy of its key must not keep a withdrawn fixture on the site.
+        self.assertEqual(self.x("SELECT count(*) FROM core.matches WHERE home_team_name='Gamma'").fetchone(), (0,))
+        self.assertIsNone(self.x(find, ("%|Gamma|Delta",)).fetchone())
+        withdrawn = baseline_report(self.db)
+        self.assertEqual((withdrawn["ok"], withdrawn["missing"]), (True, 0))
+        self.assertEqual(withdrawn["baseline_keys"], sealed["baseline_keys"] - 1)
+        require_preserved(self.db)
+        self.x("SELECT set_config('vega.native_identity_batch','',false)")
+
+        for key in ("private_opta", "private_pitchapi"):
+            with self.subTest(key=key), self.db.transaction(force_rollback=True):
+                self.x("DELETE FROM core.provider_ids WHERE provider_key=%s", (key,))
+                self.assertEqual(self.x(guard._KEYS).fetchone()[2], 1)
+
+    def test_import_continues_after_other_jobs_and_stops_on_opta_loss(self):
+        # One moved fixture, Wikidata change, Transfermarkt dispute or merge used
+        # to stop every later import: the one-time seal has no supported renewal.
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','wikidata','Q1',71001)""")
+        baseline_report(self.db, create=True)
+
+        def after(sql):
+            with self.db.transaction(force_rollback=True):
+                self.x(sql)
+                keys = dict(zip(guard._FIELDS, self.x(guard._KEYS).fetchone(), strict=True))
+                return keys, keys["opta_keys_lost"]
+
+        for name, sql in dict(
+            wikidata="UPDATE core.provider_ids SET is_current=false WHERE provider_key='Q1'",
+            dispute="UPDATE ops.provider_links SET quarantined_at=now() WHERE entity_id=71002",
+            opta_owner_dispute="""INSERT INTO ops.provider_link_conflicts(entity_type,provider,provider_key,entity_id,reason)
+                                  VALUES ('player','transfermarkt','private_other',71001,'conflict')""",
+            merge="""UPDATE core.players SET merged_into=71003 WHERE id=71001;
+                     UPDATE core.provider_ids SET entity_id=71003 WHERE entity_id=71001""",
+        ).items():
+            with self.subTest(ordinary=name):
+                self.assertEqual(after(sql)[1], 0)
+        for name, sql in dict(
+            deleted="DELETE FROM core.provider_ids WHERE provider_key='private_current'",
+            moved="UPDATE core.provider_ids SET entity_id=71003 WHERE provider_key='private_current'",
+            retired="UPDATE core.provider_ids SET is_current=false WHERE provider_key='private_current'",
+        ).items():
+            with self.subTest(loss=name):
+                self.assertEqual(after(sql)[1], 1)
+
+        # The same rule through the real entry point, on committed changes.
+        self.x("UPDATE core.provider_ids SET is_current=false WHERE provider_key='Q1'")
+        report = require_preserved(self.db)
+        self.assertEqual((report["ok"], report["drift"], report["demoted"]), (False, True, 1))
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','opta','private_added',71003)""")
+        with psycopg.connect(DSN, autocommit=True) as other:
+            other.execute("UPDATE core.provider_ids SET entity_id=71002 WHERE provider_key='private_added'")
+        with self.assertRaises(RuntimeError) as stopped:
+            require_preserved(self.db)
+        self.assertEqual(stopped.exception.report["batch_keys_lost"], 1)
 
     def test_guard_rejects_rewrites_preserves_batch_and_never_promotes_conflicts(self):
         baseline_report(self.db, create=True)
@@ -206,8 +294,10 @@ class Preservation(unittest.TestCase):
                     try:
                         check = baseline_report(self.db)
                         self.assertEqual((check["hidden"], check["batch_losses"], check["ok"]), (0, 1, False))
-                        with self.assertRaises(RuntimeError):
-                            require_preserved(self.db)
+                        # The audit reports it. The key itself is intact, so the
+                        # import continues and withholds only this entity.
+                        kept = require_preserved(self.db)
+                        self.assertEqual((kept["batch_keys_lost"], kept["drift"]), (0, True))
                     finally:
                         other.execute(undo)
                     self.assertTrue(baseline_report(self.db)["ok"])
