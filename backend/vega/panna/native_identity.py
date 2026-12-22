@@ -32,6 +32,7 @@ def native_holds(conn, entity_type):
 # Mirror ops.identity_live_keys. Only a live guard block (including the
 # actual owner of a disputed key) can quarantine an entity. Withheld keys
 # in the baseline also include ignored aliases, so they are key-only.
+# An operator removed a wrong key: only a supported command may link it again.
 _HOLDS_SQL = """
     SELECT b.provider,b.provider_key,b.entity_id
     FROM ops.identity_guard_blocks b WHERE b.entity_type=%(kind)s
@@ -45,6 +46,8 @@ _HOLDS_SQL = """
       WHERE entity_type=%(kind)s AND withheld
     UNION ALL SELECT provider,provider_key,NULL FROM ops.native_identity_additions
       WHERE entity_type=%(kind)s AND retired_at IS NOT NULL
+    UNION ALL SELECT provider,provider_key,NULL FROM ops.identity_corrected_keys
+      WHERE entity_type=%(kind)s AND entity_id IS NULL
     UNION ALL SELECT 'opta',provider_key,NULL FROM ops.native_identity_candidates
       WHERE entity_type=%(kind)s AND reason='contradictory_lineup'
 """

@@ -18,7 +18,8 @@ Approved corrections (written before the implementation):
 - The approval covers the exact owner and status that the command wrote. Any later change without
   a command must stop the import again. So must the same change made without a command.
 - A dry run or a rolled back command approves nothing. No role can write an approval by hand.
-- A removed wrong key must not come back through the import.
+- A removed wrong key must not come back through the import. The Opta file still lists it, so the
+  import must skip it instead of failing on the refused link. An operator links it to its real owner.
 - A key that this import added can be corrected the same way.
 - Another job may later merge the approved owner. The key follows the merge.
 """
@@ -252,6 +253,20 @@ class Preservation(unittest.TestCase):
         self.assertEqual(self.lost(), 0)
         self.x("UPDATE core.provider_ids SET entity_id=71001 WHERE provider_key='private_current'")
         self.assertEqual(self.lost(), 1)
+
+    def test_the_import_skips_a_removed_key_that_the_file_still_lists(self):
+        from vega.panna.native_identity import native_claims, native_holds
+
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','pitchapi','p_AAAAAA',71001),('player','pitchapi','p_BBBBBB',71003)""")
+        baseline_report(self.db, create=True)
+        self.alias(71001, replace_wrong_keys=["opta:private_current"])
+        require_preserved(self.db)
+        self.assertTrue(native_holds(self.db, "player").blocked("private_current", 71001))
+        claimed = native_claims(self.db, "player", [("private_current", 71001, 3), ("private_right", 71003, 3)])
+        self.assertEqual(claimed, {"private_right": 71003})
+        self.x("RESET vega.native_identity_batch")
+        self.assertEqual(require_preserved(self.db)["opta_keys_lost"], 0)
 
     def test_a_key_added_by_the_import_can_be_corrected(self):
         baseline_report(self.db, create=True)
