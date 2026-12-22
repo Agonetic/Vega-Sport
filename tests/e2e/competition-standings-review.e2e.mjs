@@ -112,7 +112,13 @@ try {
         .evaluateAll((buttons) =>
           buttons.map((b) => b.getBoundingClientRect().top),
         );
-      assert.equal(new Set(positions).size, 1);
+      const compact = width <= 650 && positions.length > 4;
+      assert.equal(new Set(positions).size, compact ? 2 : 1);
+      if (compact) {
+        assert.equal(positions[0], positions[2]);
+        assert.equal(positions[3], positions.at(-1));
+        assert.ok(positions[3] > positions[2]);
+      }
       assert.ok(await nav.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
     };
     await activeTab("standings");
