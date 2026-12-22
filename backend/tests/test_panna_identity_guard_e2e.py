@@ -87,6 +87,24 @@ class Preservation(unittest.TestCase):
         self.assertGreaterEqual(check["decisions_changed"], 3)
         self.assertEqual(check["duplicates"], 0)
 
+    def test_missing_key_inventory_distinguishes_renames_without_exporting_owners(self):
+        # A missing key alone cannot be counted a second time as a new redirect.
+        # Classify a replacement on a surviving owner separately from orphaned keys.
+        self.x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                  VALUES ('player','transfermarkt','private_orphan',87009)""")
+        self.assertTrue(baseline_report(self.db, create=True)["ok"])
+        self.x("DELETE FROM core.provider_ids WHERE provider_key='private_orphan'")
+        self.x("UPDATE core.provider_ids SET provider_key='private_changed' WHERE provider_key='private_current'")
+        report = baseline_report(self.db)
+        self.assertFalse(report["ok"])
+        self.assertEqual((report["missing"], report["redirects_changed"]), (2, 0))
+        self.assertNotIn("private_", json.dumps(report))
+        self.assertNotIn("71001", json.dumps(report["missing_inventory"]))
+        self.assertEqual(report["missing_inventory"], [
+            dict(kind="player", provider="opta", current=True, owner_exists=True, replacement=True, count=1),
+            dict(kind="player", provider="transfermarkt", current=True, owner_exists=False, replacement=False, count=1),
+        ])
+
     def test_guard_rejects_rewrites_preserves_batch_and_never_promotes_conflicts(self):
         baseline_report(self.db, create=True)
         require_preserved(self.db)

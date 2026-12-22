@@ -19,7 +19,7 @@ SELECT count(original),count(owner),
  count(*) FILTER(WHERE NOT was_current AND is_current),
  count(*) FILTER(WHERE was_current AND NOT withheld AND blocked),
  count(*) FILTER(WHERE was_current AND withheld AND NOT blocked),
- count(*) FILTER(WHERE original IS NOT NULL AND redirected IS DISTINCT FROM merged),
+ count(*) FILTER(WHERE original IS NOT NULL AND owner IS NOT NULL AND redirected IS DISTINCT FROM merged),
  count(*) FILTER(WHERE original IS NULL AND registered),
  count(*) FILTER(WHERE original IS NULL AND NOT registered)
 FROM (
@@ -72,6 +72,33 @@ FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_
 """
 
 
+# Run only for failed operator audits. A missing row is already a failure. A
+# NULL key on the right of a join cannot establish a second, changed redirect.
+_MISSING = """
+WITH absent AS MATERIALIZED (
+ SELECT b.entity_type,b.provider,b.entity_id,b.is_current
+ FROM ops.identity_baseline_keys b
+ WHERE NOT EXISTS (SELECT 1 FROM core.provider_ids p
+     WHERE (p.entity_type,p.provider,p.provider_key)=(b.entity_type,b.provider,b.provider_key))
+ ORDER BY b.entity_type,b.provider,b.provider_key LIMIT 100
+)
+SELECT b.entity_type::text,b.provider::text,b.is_current,
+ CASE b.entity_type
+   WHEN 'competition' THEN EXISTS (SELECT 1 FROM core.competitions WHERE id=b.entity_id)
+   WHEN 'match' THEN EXISTS (SELECT 1 FROM core.matches WHERE id=b.entity_id)
+   WHEN 'player' THEN EXISTS (SELECT 1 FROM core.players WHERE id=b.entity_id)
+   WHEN 'team' THEN EXISTS (SELECT 1 FROM core.teams WHERE id=b.entity_id)
+   WHEN 'coach' THEN EXISTS (SELECT 1 FROM core.coaches WHERE id=b.entity_id)
+   WHEN 'venue' THEN EXISTS (SELECT 1 FROM core.venues WHERE id=b.entity_id)
+   WHEN 'referee' THEN EXISTS (SELECT 1 FROM core.referees WHERE id=b.entity_id)
+   WHEN 'asset' THEN EXISTS (SELECT 1 FROM core.assets WHERE id=b.entity_id)
+ END,
+ EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type=b.entity_type
+         AND p.entity_id=b.entity_id AND p.provider=b.provider AND p.is_current), count(*)
+FROM absent b GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5
+"""
+
+
 def baseline_report(conn, *, create=False, inventory=True):
     """Seal once with a single consistent DB snapshot. No refresh or replacement."""
     result = {"event": "identity_baseline" if create else "identity_verify", "version": 1, "ok": False}
@@ -101,6 +128,12 @@ def baseline_report(conn, *, create=False, inventory=True):
         """).fetchone()[0]
         result["held_proposals"] = conn.execute("SELECT count(*) FROM ops.native_identity_conflicts").fetchone()[0]
         if inventory:
+            if result["missing"]:
+                result["missing_inventory"] = [
+                    dict(kind=kind, provider=provider, current=current, owner_exists=owner, replacement=replacement, count=n)
+                    for kind, provider, current, owner, replacement, n in conn.execute(_MISSING)
+                ]
+                result["missing_inventory_complete"] = result["missing"] <= 100
             result["native_inventory"] = [
                 {"kind": kind, "provider": provider, "added": added, "retired": retired}
                 for kind, provider, added, retired in conn.execute("""
