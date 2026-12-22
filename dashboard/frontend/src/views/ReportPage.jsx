@@ -16,7 +16,10 @@ import {
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
 import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
-import { localizeReportSlideTitle, localizeReportThread } from "../i18n/details-client.js";
+import {
+  localizeReportSlideTitle,
+  localizeReportThread,
+} from "../i18n/details-client.js";
 
 /** The report of a player, a club or a match (/rapport/?id=…): six images for a thread on X,
  * and the technical version, every figure in full, to print. */
@@ -57,18 +60,16 @@ export default function ReportPage() {
     <Layout
       path="/rapport/"
       showTitle={Boolean(report)}
-      title={report ? t("report.titleNamed", { title: report.title }) : t("report.title")}
+      title={
+        report
+          ? t("report.titleNamed", { title: report.title })
+          : t("report.title")
+      }
     >
       {!id ? (
-        <p className="notice">
-          {t("report.openFromProfile")}
-        </p>
+        <p className="notice">{t("report.openFromProfile")}</p>
       ) : resource.loading ? (
-        <Skeleton
-          data-page-loading=""
-          label={t("report.loading")}
-          lines={6}
-        />
+        <Skeleton data-page-loading="" label={t("report.loading")} lines={6} />
       ) : resource.error || !report ? (
         <p role="alert" className="notice notice-warning">
           {resource.error || t("report.unavailable")}
@@ -108,7 +109,9 @@ function Thread({ report, season, lang }) {
   const text = localizeReportThread(report, td, lang, locale);
   const urls = [1, 2, 3, 4, 5, 6].map((n) => {
     const base = reportImageUrl(report.id, n, season);
-    return lang && lang !== "fr" ? `${base}&lang=${encodeURIComponent(lang)}` : base;
+    return lang && lang !== "fr"
+      ? `${base}&lang=${encodeURIComponent(lang)}`
+      : base;
   });
   const all = () =>
     urls.forEach((url, i) => {
@@ -120,9 +123,7 @@ function Thread({ report, season, lang }) {
   return (
     <>
       <Card title={t("report.threadCard")}>
-        <p className="card-note">
-          {t("report.threadNote")}
-        </p>
+        <p className="card-note">{t("report.threadNote")}</p>
         <textarea className="report-text" readOnly value={text} rows={4} />
         <div className="report-actions">
           <button
@@ -140,27 +141,32 @@ function Thread({ report, season, lang }) {
       </Card>
       <div className="report-images">
         {urls.map((url, i) => {
-          const slideTitle = localizeReportSlideTitle(report.kind, i, td, REPORT_TITLES[report.kind][i]);
+          const slideTitle = localizeReportSlideTitle(
+            report.kind,
+            i,
+            td,
+            REPORT_TITLES[report.kind][i],
+          );
           return (
-          <figure key={url} className="report-image">
-            <img
-              src={url}
-              alt={t("report.imageAlt", { title: slideTitle, index: i + 1 })}
-              loading={i < 2 ? "eager" : "lazy"}
-              width={1080}
-              height={1350}
-            />
-            <figcaption>
-              <span>{`${i + 1}. ${slideTitle}`}</span>
-              <a
-                className="inline-link"
-                href={url}
-                download={`${reportSlug(report)}-${i + 1}.png`}
-              >
-                {t("report.download")}
-              </a>
-            </figcaption>
-          </figure>
+            <figure key={url} className="report-image">
+              <img
+                src={url}
+                alt={t("report.imageAlt", { title: slideTitle, index: i + 1 })}
+                loading={i < 2 ? "eager" : "lazy"}
+                width={1080}
+                height={1350}
+              />
+              <figcaption>
+                <span>{`${i + 1}. ${slideTitle}`}</span>
+                <a
+                  className="inline-link"
+                  href={url}
+                  download={`${reportSlug(report)}-${i + 1}.png`}
+                >
+                  {t("report.download")}
+                </a>
+              </figcaption>
+            </figure>
           );
         })}
       </div>
@@ -247,10 +253,24 @@ function PlayerTechnical({ r }) {
           caption={tr("report.identity")}
           head={["", ""]}
           rows={[
-            [tr("ranking.club"), p.team ? `${p.team.name} (${p.team.league || ""})` : "—"],
-            [tr("home.colPosition"), p.position ? localizePositionBucket(p.position, tr) : "—"],
-            [tr("report.age"), p.age == null ? "—" : tr("report.ageYears", { age: p.age, birthDate: p.birthDate })],
-            [tr("report.height"), p.heightCm ? `${p.heightCm} ${lang === "ru" ? "см" : "cm"}` : "—"],
+            [
+              tr("ranking.club"),
+              p.team ? `${p.team.name} (${p.team.league || ""})` : "—",
+            ],
+            [
+              tr("home.colPosition"),
+              p.position ? localizePositionBucket(p.position, tr) : "—",
+            ],
+            [
+              tr("report.age"),
+              p.age == null
+                ? "—"
+                : tr("report.ageYears", { age: p.age, birthDate: p.birthDate }),
+            ],
+            [
+              tr("report.height"),
+              p.heightCm ? `${p.heightCm} ${lang === "ru" ? "см" : "cm"}` : "—",
+            ],
             [tr("report.strongFoot"), footLabel],
             [tr("report.contract"), p.contractUntil || "—"],
             [
@@ -262,14 +282,19 @@ function PlayerTechnical({ r }) {
                     rank: formatOrdinal(r.power.rank, lang),
                     roleRank: formatOrdinal(r.power.roleRank, lang),
                     roleCount: fmt(r.power.roleCount),
-                    provisional: r.power.provisional ? tr("report.provisionalSuffix") : "",
+                    provisional: r.power.provisional
+                      ? tr("report.provisionalSuffix")
+                      : "",
                   }),
             ],
             [
               tr("report.seasonGrade"),
               s.grade == null
                 ? "—"
-                : tr("report.seasonGradeLine", { grade: fmt(matchGrade10(s.grade), 1), graded: s.graded }),
+                : tr("report.seasonGradeLine", {
+                    grade: fmt(matchGrade10(s.grade), 1),
+                    graded: s.graded,
+                  }),
             ],
           ]}
         />
@@ -277,13 +302,13 @@ function PlayerTechnical({ r }) {
       <Card title={tr("report.seasonAllComps", { season: r.season })}>
         <Table
           caption={tr("report.seasonStatsCaption")}
-          head={[tr("report.statCol"), tr("players.basisTotal"), tr("players.basisPer90")]}
+          head={[
+            tr("report.statCol"),
+            tr("players.basisTotal"),
+            tr("players.basisPer90"),
+          ]}
           rows={[
-            [
-              tr("report.matchesStarts"),
-              `${s.matches} (${s.starts})`,
-              "",
-            ],
+            [tr("report.matchesStarts"), `${s.matches} (${s.starts})`, ""],
             [tr("report.minutes"), fmt(s.minutes), ""],
             stat("goals"),
             stat("assists"),
@@ -309,7 +334,11 @@ function PlayerTechnical({ r }) {
         <Card title={tr("report.profileByPhase")}>
           <Table
             caption={tr("report.profileCaption")}
-            head={[tr("report.phaseCol"), tr("report.rolePercentileCol"), tr("report.contributionCol")]}
+            head={[
+              tr("report.phaseCol"),
+              tr("report.rolePercentileCol"),
+              tr("report.contributionCol"),
+            ]}
             rows={r.power.blocks.map((b) => [
               b.label,
               fmt(b.percentile, 1),
@@ -410,10 +439,19 @@ function ClubTechnical({ r }) {
                 points: rec.points,
               }),
             ],
-            [t("metrics.goals"), t("report.clubGoalsLine", { forGoals: rec.goalsFor, againstGoals: rec.goalsAgainst })],
+            [
+              t("metrics.goals"),
+              t("report.clubGoalsLine", {
+                forGoals: rec.goalsFor,
+                againstGoals: rec.goalsAgainst,
+              }),
+            ],
             [
               "xG",
-              t("report.clubXgLine", { xgFor: fmt(rec.xgFor, 1), xgAgainst: fmt(rec.xgAgainst, 1) }),
+              t("report.clubXgLine", {
+                xgFor: fmt(rec.xgFor, 1),
+                xgAgainst: fmt(rec.xgAgainst, 1),
+              }),
             ],
           ]}
         />
@@ -526,7 +564,10 @@ function MatchTechnical({ r }) {
           rows={[
             [
               t("ui.competition"),
-              [m.league, m.round ? t("report.roundWord", { round: m.round }) : null]
+              [
+                m.league,
+                m.round ? t("report.roundWord", { round: m.round }) : null,
+              ]
                 .filter(Boolean)
                 .join(" · ") || "—",
             ],
@@ -578,7 +619,11 @@ function MatchTechnical({ r }) {
             p.minutes,
             p.goals,
             p.assists,
-            p.grade == null ? "—" : <Grade value={matchGradeForDisplay(p)} scale={10} />,
+            p.grade == null ? (
+              "—"
+            ) : (
+              <Grade value={matchGradeForDisplay(p)} scale={10} />
+            ),
           ])}
         />
       </Card>
@@ -586,7 +631,12 @@ function MatchTechnical({ r }) {
         <Card title={t("report.winProbTitle")}>
           <Table
             caption={t("report.winProbCaption")}
-            head={[t("report.minuteCol"), m.home.name, t("filters.result.draw"), m.away.name]}
+            head={[
+              t("report.minuteCol"),
+              m.home.name,
+              t("filters.result.draw"),
+              m.away.name,
+            ]}
             rows={minutes.map((p) => [
               formatOrdinal(p.minute, lang),
               pct(p.home * 100),

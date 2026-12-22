@@ -12,7 +12,11 @@ import { holdResource } from "./resources.js";
 import { playerInjuriesResource } from "./player-availability.js";
 import { playerPowerResource } from "./ballon-dor.js";
 import { playerHonoursResource } from "./player-honours.js";
-import { loadPlayerMarketValues, playerMarketValuesKey, servesMarketValues } from "./player-market-values.js";
+import {
+  loadPlayerMarketValues,
+  playerMarketValuesKey,
+  servesMarketValues,
+} from "./player-market-values.js";
 import { playerRoutes } from "./scouting-history.js";
 
 /** The player's published record (/api/players/{id}, as FootballDataClient.request reads it): null for a player the API
@@ -20,18 +24,25 @@ import { playerRoutes } from "./scouting-history.js";
 export const playerRecordResource = (id) => [
   playerRecordKey(id),
   async ({ signal } = {}) => {
-    const response = await publicApiFetch(apiUrl(`/api/pitchapi/players/${encodeURIComponent(id)}`), { headers: { Accept: "application/json" }, signal });
+    const response = await publicApiFetch(
+      apiUrl(`/api/pitchapi/players/${encodeURIComponent(id)}`),
+      { headers: { Accept: "application/json" }, signal },
+    );
     if (response.status === 404) return null;
     let body;
     try {
       body = await response.json();
     } catch {
-      const error = new Error("La connexion aux données est momentanément indisponible.");
+      const error = new Error(
+        "La connexion aux données est momentanément indisponible.",
+      );
       error.status = response.status;
       throw error;
     }
     if (!response.ok || body.error) {
-      const error = new Error(body.error?.message || "Les données ne sont pas disponibles.");
+      const error = new Error(
+        body.error?.message || "Les données ne sont pas disponibles.",
+      );
       error.code = body.error?.code;
       error.status = response.status;
       throw error;
@@ -50,15 +61,24 @@ const KEEP_FAILURE_MS = 10_000;
 export function prefetchPlayerPage(f, id) {
   if (!PLAYER.test(id || "") || !f?.manifest) return () => {};
   const held = [];
-  const hold = ([key, loader]) => held.push(holdResource(key, loader, { keepError: KEEP_FAILURE_MS }));
+  const hold = ([key, loader]) =>
+    held.push(holdResource(key, loader, { keepError: KEEP_FAILURE_MS }));
   hold(playerRecordResource(id));
   hold(playerInjuriesResource(id));
   hold(playerHonoursResource(id));
   if (f.season) hold(playerPowerResource(f.season, id));
-  if (servesMarketValues(f.manifest)) hold([playerMarketValuesKey(id), ({ signal }) => loadPlayerMarketValues(id, { signal })]);
+  if (servesMarketValues(f.manifest))
+    hold([
+      playerMarketValuesKey(id),
+      ({ signal }) => loadPlayerMarketValues(id, { signal }),
+    ]);
   // The seasons' routes have their own shared cache (scouting-history.js): held while its read runs, or the page stays.
   const routes = new AbortController();
-  quiet(playerRoutes(f.manifest, { players: [id] }, fetch, { signal: routes.signal }));
+  quiet(
+    playerRoutes(f.manifest, { players: [id] }, fetch, {
+      signal: routes.signal,
+    }),
+  );
   let holding = true;
   return () => {
     if (!holding) return;

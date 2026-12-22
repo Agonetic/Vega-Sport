@@ -21,7 +21,14 @@ import useMatchPlayerStats from "../hooks/useMatchPlayerStats.js";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { useMatchGrades } from "../services/match-grades.js";
 import {
-  LINEUPS_WATCH, lineupSides, lineupView, lineupsWatched, playerRows, probableImages, probableView, probableWanted,
+  LINEUPS_WATCH,
+  lineupSides,
+  lineupView,
+  lineupsWatched,
+  playerRows,
+  probableImages,
+  probableView,
+  probableWanted,
 } from "../services/match-tabs.js";
 import { liveEventsToLineupEvents } from "../services/match-live.js";
 import { number } from "../services/format.js";
@@ -33,13 +40,42 @@ import s from "./MatchTabs.module.css";
 import o from "./MatchPlayerOpen.module.css";
 
 // A surname's particle stays with it: « Théo Le Bris » → « Le Bris », « Kevin De Bruyne » → « De Bruyne ».
-const PARTICLES = new Set(["de", "da", "di", "do", "dos", "du", "del", "der", "van", "von", "le", "la", "ter", "ten", "el", "al", "ben"]);
+const PARTICLES = new Set([
+  "de",
+  "da",
+  "di",
+  "do",
+  "dos",
+  "du",
+  "del",
+  "der",
+  "van",
+  "von",
+  "le",
+  "la",
+  "ter",
+  "ten",
+  "el",
+  "al",
+  "ben",
+]);
 const shortName = (name) => {
-  const parts = String(name || "").trim().split(/\s+/);
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/);
   if (parts.length < 2 || parts.at(-1).length <= 2) return name;
-  return parts.length > 2 && PARTICLES.has(parts.at(-2).toLowerCase()) ? parts.slice(-2).join(" ") : parts.at(-1);
+  return parts.length > 2 && PARTICLES.has(parts.at(-2).toLowerCase())
+    ? parts.slice(-2).join(" ")
+    : parts.at(-1);
 };
-const gradeTone = (grade) => (grade == null ? "" : grade >= GRADE_HIGH ? s.gradeHigh : grade < 45 ? s.gradeLow : "");
+const gradeTone = (grade) =>
+  grade == null
+    ? ""
+    : grade >= GRADE_HIGH
+      ? s.gradeHigh
+      : grade < 45
+        ? s.gradeLow
+        : "";
 
 const STATE_KEYS = {
   official: "match.lineupOfficial",
@@ -49,7 +85,10 @@ const STATE_KEYS = {
 function BasisLine({ basis }) {
   const { td, locale } = useI18n();
   if (!basis?.lineups) return null;
-  const span = basis.from && basis.to ? ` · ${formatShortIsoDate(basis.from, locale)} – ${formatShortIsoDate(basis.to, locale)}` : "";
+  const span =
+    basis.from && basis.to
+      ? ` · ${formatShortIsoDate(basis.from, locale)} – ${formatShortIsoDate(basis.to, locale)}`
+      : "";
   return (
     <p className={s.bubbleNote}>
       {td("match.probableBasis", { count: basis.lineups, span })}
@@ -64,9 +103,11 @@ function SideState({ data, bubble }) {
     data.state === "probable" && data.basis
       ? {
           tabIndex: 0,
-          onMouseEnter: (event) => bubble.show(event.currentTarget, <BasisLine basis={data.basis} />),
+          onMouseEnter: (event) =>
+            bubble.show(event.currentTarget, <BasisLine basis={data.basis} />),
           onMouseLeave: bubble.hide,
-          onFocus: (event) => bubble.show(event.currentTarget, <BasisLine basis={data.basis} />),
+          onFocus: (event) =>
+            bubble.show(event.currentTarget, <BasisLine basis={data.basis} />),
           onBlur: bubble.hide,
         }
       : {};
@@ -85,13 +126,26 @@ function SidesHead({ match, sides, bubble }) {
       {["home", "away"].map((side) => {
         const team = match[side];
         return (
-          <div key={side} className={s.sideHead} data-side={side} data-lineup-state={sides[side]?.state || "none"}>
+          <div
+            key={side}
+            className={s.sideHead}
+            data-side={side}
+            data-lineup-state={sides[side]?.state || "none"}
+          >
             <ClubCrest club={team} size={28} />
             <span className={s.sideName}>
               <strong>{team.name}</strong>
-              {sides[side]?.formation && <span className={s.sideFormation}>{sides[side].formation}</span>}
+              {sides[side]?.formation && (
+                <span className={s.sideFormation}>{sides[side].formation}</span>
+              )}
             </span>
-            {sides[side] ? <SideState data={sides[side]} bubble={bubble} /> : <span className={s.sideState} data-state="none">{td("match.notSpecifiedFem")}</span>}
+            {sides[side] ? (
+              <SideState data={sides[side]} bubble={bubble} />
+            ) : (
+              <span className={s.sideState} data-state="none">
+                {td("match.notSpecifiedFem")}
+              </span>
+            )}
           </div>
         );
       })}
@@ -114,16 +168,24 @@ function useStanding() {
 
 /** Where a starter stands, in % of the pitch box: his side attacks to the right (or up). */
 function spot(p, side, standing) {
-  const depth = 3 + p.x * 46, across = 8 + p.y * 84;
+  const depth = 3 + p.x * 46,
+    across = 8 + p.y * 84;
   if (standing)
-    return side === "home" ? { left: across, top: 100 - depth } : { left: 100 - across, top: depth };
-  return side === "home" ? { left: depth, top: across } : { left: 100 - depth, top: 100 - across };
+    return side === "home"
+      ? { left: across, top: 100 - depth }
+      : { left: 100 - across, top: depth };
+  return side === "home"
+    ? { left: depth, top: across }
+    : { left: 100 - depth, top: 100 - across };
 }
 
 /** A probable starter: how often he started in the basis, whom he replaces. */
 function ProbableNotes({ p, basis }) {
   const { td } = useI18n();
-  const starts = p.share != null && basis?.lineups ? Math.round(p.share * basis.lineups) : null;
+  const starts =
+    p.share != null && basis?.lineups
+      ? Math.round(p.share * basis.lineups)
+      : null;
   if (starts == null && !p.replaces) return null;
   return (
     <>
@@ -154,87 +216,160 @@ function ProbableLine({ p, basis }) {
 function PlayerLine({ p, row }) {
   const { t, td, lang } = useI18n();
   const facts = [
-    p.minutes != null && `${number(p.minutes)} ${lang === "ru" ? "мин" : "min"}`,
-    p.goals.length && `${t(pluralKey("common.goal", p.goals.length), { count: p.goals.length })} (${p.goals.map((m) => `${m}′`).join(", ")})`,
-    row?.assists > 0 && t(pluralKey("common.assistShort", row.assists), { count: row.assists }),
+    p.minutes != null &&
+      `${number(p.minutes)} ${lang === "ru" ? "мин" : "min"}`,
+    p.goals.length &&
+      `${t(pluralKey("common.goal", p.goals.length), { count: p.goals.length })} (${p.goals.map((m) => `${m}′`).join(", ")})`,
+    row?.assists > 0 &&
+      t(pluralKey("common.assistShort", row.assists), { count: row.assists }),
     row?.xg != null && `${number(row.xg, 2)} xG`,
-    row?.passes != null && row?.passesTotal && `${row.passes}/${row.passesTotal} ${td("match.passes").toLowerCase()}`,
-    row?.duelsWon != null && td(pluralKey("match.duelsWonCount", row.duelsWon), { count: row.duelsWon }),
-    row?.saves != null && td(pluralKey("match.savesCount", row.saves), { count: row.saves }),
+    row?.passes != null &&
+      row?.passesTotal &&
+      `${row.passes}/${row.passesTotal} ${td("match.passes").toLowerCase()}`,
+    row?.duelsWon != null &&
+      td(pluralKey("match.duelsWonCount", row.duelsWon), {
+        count: row.duelsWon,
+      }),
+    row?.saves != null &&
+      td(pluralKey("match.savesCount", row.saves), { count: row.saves }),
   ].filter(Boolean);
   return (
     <>
       <p className={s.bubbleHead}>
         {p.name}
-        {p.grade != null && <span className={`${s.grade} ${gradeTone(p.grade)}`}>{number(matchGrade10(p.grade), 1)}</span>}
+        {p.grade != null && (
+          <span className={`${s.grade} ${gradeTone(p.grade)}`}>
+            {number(matchGrade10(p.grade), 1)}
+          </span>
+        )}
       </p>
       <p className={s.bubbleNote}>{facts.join(" · ") || td("match.noStat")}</p>
       {p.cards.map((c, i) => (
         <p key={i} className={s.bubbleNote}>
-          <i className={`${s.cardIcon} ${c.kind === "yellow" ? s.yellow : s.red}`} /> {c.minute}′
+          <i
+            className={`${s.cardIcon} ${c.kind === "yellow" ? s.yellow : s.red}`}
+          />{" "}
+          {c.minute}′
         </p>
       ))}
       {p.off && (
         <p className={s.bubbleNote}>
           ▼ {td("match.subOffAt", { minute: p.off.minute })}
-          {p.off.by?.name ? ` ${td("match.subOffBy", { name: p.off.by.name })}` : ""}
+          {p.off.by?.name
+            ? ` ${td("match.subOffBy", { name: p.off.by.name })}`
+            : ""}
         </p>
       )}
       {p.on && (
         <p className={s.bubbleNote}>
           ▲ {td("match.subOnAt", { minute: p.on.minute })}
-          {p.on.for?.name ? ` ${td("match.subOnFor", { name: p.on.for.name })}` : ""}
+          {p.on.for?.name
+            ? ` ${td("match.subOnFor", { name: p.on.for.name })}`
+            : ""}
         </p>
       )}
     </>
   );
 }
 
-function Marker({ p, metric, side, standing, bubble, row, basis, onOpen, recent, fantasyBadges }) {
+function Marker({
+  p,
+  metric,
+  side,
+  standing,
+  bubble,
+  row,
+  basis,
+  onOpen,
+  recent,
+  fantasyBadges,
+}) {
   const { t, td } = useI18n();
   const at = spot(p, side, standing);
   const value = metric === "grade" ? null : row?.[metric];
-  const metricLabel = metric === "passes" ? t("metrics.passesAccurate") : metric === "xg" ? "xG" : "xA";
-  const displayed = Number.isFinite(value) ? number(value, metric === "passes" ? 0 : 2) : null;
+  const metricLabel =
+    metric === "passes"
+      ? t("metrics.passesAccurate")
+      : metric === "xg"
+        ? "xG"
+        : "xA";
+  const displayed = Number.isFinite(value)
+    ? number(value, metric === "passes" ? 0 : 2)
+    : null;
   // Before the kick-off: his last five matches and a link to his page (FAILURE_MODES § 71).
-  const line = recent && p.id ? (
-    <PlayerRecent
-      playerId={p.id}
-      name={p.name}
-      matchId={recent.matchId}
-      season={recent.season}
-      positionId={p.positionId}
-      replaces={p.probable ? <ProbableNotes p={p} basis={basis} /> : null}
-    />
-  ) : p.probable ? (
-    <ProbableLine p={p} basis={basis} />
-  ) : (
-    <PlayerLine p={p} row={row} />
-  );
+  const line =
+    recent && p.id ? (
+      <PlayerRecent
+        playerId={p.id}
+        name={p.name}
+        matchId={recent.matchId}
+        season={recent.season}
+        positionId={p.positionId}
+        replaces={p.probable ? <ProbableNotes p={p} basis={basis} /> : null}
+      />
+    ) : p.probable ? (
+      <ProbableLine p={p} basis={basis} />
+    ) : (
+      <PlayerLine p={p} row={row} />
+    );
   const body = (
     <>
       <span className={s.markerPhoto}>
-        <Media name={p.name} url={p.imageUrl} className={`player-avatar ${s.markerAvatar} ${side === "home" ? s.homeRing : s.awayRing}`} />
+        <Media
+          name={p.name}
+          url={p.imageUrl}
+          className={`player-avatar ${s.markerAvatar} ${side === "home" ? s.homeRing : s.awayRing}`}
+        />
         {p.shirt && <span className={s.markerNumber}>{p.shirt}</span>}
         {fantasyBadges?.length > 0 && (
-          <span className="fantasy-marker-pill" title={fantasyBadges.map((b) => b.shortName).join(", ")}>
+          <span
+            className="fantasy-marker-pill"
+            title={fantasyBadges.map((b) => b.shortName).join(", ")}
+          >
             {fantasyBadges[0].badgeLabel}
           </span>
         )}
         {displayed && (
-          <span className={s.markerGrade} data-player-metric={metric}>{displayed}</span>
+          <span className={s.markerGrade} data-player-metric={metric}>
+            {displayed}
+          </span>
         )}
-        {metric === "grade" && p.grade != null && <span className={`${s.markerGrade} ${gradeTone(p.grade)}`}>{number(matchGrade10(p.grade), 1)}</span>}
+        {metric === "grade" && p.grade != null && (
+          <span className={`${s.markerGrade} ${gradeTone(p.grade)}`}>
+            {number(matchGrade10(p.grade), 1)}
+          </span>
+        )}
       </span>
       <span className={s.markerName}>
         {shortName(p.name)}
         {p.captain ? " ©" : ""}
       </span>
-      {(p.goals.length > 0 || p.ownGoals.length > 0 || p.cards.length > 0 || p.off) && (
+      {(p.goals.length > 0 ||
+        p.ownGoals.length > 0 ||
+        p.cards.length > 0 ||
+        p.off) && (
         <span className={s.markerTags}>
-          {p.goals.map((m) => <span key={`g${m}`} title={td("match.goalAt", { minute: m })}>⚽</span>)}
-          {p.ownGoals.map((m) => <span key={`o${m}`} title={td("match.ownGoalAt", { minute: m })} className={s.ownGoal}>⚽</span>)}
-          {p.cards.map((c, i) => <i key={i} className={`${s.cardIcon} ${c.kind === "yellow" ? s.yellow : s.red}`} title={`${c.minute}′`} />)}
+          {p.goals.map((m) => (
+            <span key={`g${m}`} title={td("match.goalAt", { minute: m })}>
+              ⚽
+            </span>
+          ))}
+          {p.ownGoals.map((m) => (
+            <span
+              key={`o${m}`}
+              title={td("match.ownGoalAt", { minute: m })}
+              className={s.ownGoal}
+            >
+              ⚽
+            </span>
+          ))}
+          {p.cards.map((c, i) => (
+            <i
+              key={i}
+              className={`${s.cardIcon} ${c.kind === "yellow" ? s.yellow : s.red}`}
+              title={`${c.minute}′`}
+            />
+          ))}
           {p.off && <span className={s.off}>▼ {p.off.minute}′</span>}
         </span>
       )}
@@ -265,7 +400,11 @@ function Marker({ p, metric, side, standing, bubble, row, basis, onOpen, recent,
       {body}
     </button>
   ) : (
-    <span className={`${s.marker} ${p.probable ? s.probable : ""}`} style={style} data-marker={p.probable ? "probable" : "lineup"}>
+    <span
+      className={`${s.marker} ${p.probable ? s.probable : ""}`}
+      style={style}
+      data-marker={p.probable ? "probable" : "lineup"}
+    >
       {body}
     </span>
   );
@@ -273,7 +412,12 @@ function Marker({ p, metric, side, standing, bubble, row, basis, onOpen, recent,
 
 function PitchLines({ standing }) {
   return standing ? (
-    <svg className={s.pitchLines} viewBox="0 0 68 105" preserveAspectRatio="none" aria-hidden="true">
+    <svg
+      className={s.pitchLines}
+      viewBox="0 0 68 105"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <rect x=".5" y=".5" width="67" height="104" />
       <line x1=".5" y1="52.5" x2="67.5" y2="52.5" />
       <circle cx="34" cy="52.5" r="9" />
@@ -281,7 +425,12 @@ function PitchLines({ standing }) {
       <rect x="14" y="88.5" width="40" height="16" />
     </svg>
   ) : (
-    <svg className={s.pitchLines} viewBox="0 0 105 68" preserveAspectRatio="none" aria-hidden="true">
+    <svg
+      className={s.pitchLines}
+      viewBox="0 0 105 68"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <rect x=".5" y=".5" width="104" height="67" />
       <line x1="52.5" y1=".5" x2="52.5" y2="67.5" />
       <circle cx="52.5" cy="34" r="9" />
@@ -300,13 +449,23 @@ function BenchChips({ players, onOpen, hrefOf, badgesForPlayer }) {
         // Before the kick-off a substitute opens his page: the match has no performance yet (§ 71).
         if (p.id && hrefOf)
           return (
-            <Link key={p.id} className={`${o.open} ${o.chip}`} href={hrefOf(p.id)} prefetch={false}>
+            <Link
+              key={p.id}
+              className={`${o.open} ${o.chip}`}
+              href={hrefOf(p.id)}
+              prefetch={false}
+            >
               {text}
               <FantasyBadges badges={fBadges} compact />
             </Link>
           );
         return p.id ? (
-          <button type="button" key={p.id} className={`${o.open} ${o.chip}`} onClick={() => onOpen(p.id)}>
+          <button
+            type="button"
+            key={p.id}
+            className={`${o.open} ${o.chip}`}
+            onClick={() => onOpen(p.id)}
+          >
             {text}
             <FantasyBadges badges={fBadges} compact />
           </button>
@@ -320,29 +479,62 @@ function BenchChips({ players, onOpen, hrefOf, badgesForPlayer }) {
   );
 }
 
-function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPlayer }) {
+function SideBench({
+  side,
+  team,
+  data,
+  before,
+  asOf,
+  onOpen,
+  hrefOf,
+  badgesForPlayer,
+}) {
   const { td } = useI18n();
-  if (!data) return <p className={o.none}>{td("match.lineupMissing", { team: team?.name || side })}</p>;
+  if (!data)
+    return (
+      <p className={o.none}>
+        {td("match.lineupMissing", { team: team?.name || side })}
+      </p>
+    );
   const head = (
     <div className={o.benchHead}>
-      <Media name={team?.name} url={data.team?.image_url || team?.imageUrl} size={20} kind="club" />
+      <Media
+        name={team?.name}
+        url={data.team?.image_url || team?.imageUrl}
+        size={20}
+        kind="club"
+      />
       <h3>{team?.name}</h3>
-      {data.formation && <strong>{before ? data.formation : formation(data.formation)}</strong>}
+      {data.formation && (
+        <strong>{before ? data.formation : formation(data.formation)}</strong>
+      )}
     </div>
   );
   // Our probable XI: its absents in place of the bench.
   if (data.state === "probable")
     return (
-      <section className={`${o.bench} ${side === "away" ? o.away : ""}`} aria-label={td("match.absentsOfAria", { team: team?.name || side })} data-lineup-state="probable">
+      <section
+        className={`${o.bench} ${side === "away" ? o.away : ""}`}
+        aria-label={td("match.absentsOfAria", { team: team?.name || side })}
+        data-lineup-state="probable"
+      >
         {head}
         <p className={o.label}>{td("match.absents")}</p>
-        {data.absent.length ? <AbsentRows rows={data.absent} asOf={asOf} /> : <p className={o.none}>{td("match.noAbsent")}</p>}
+        {data.absent.length ? (
+          <AbsentRows rows={data.absent} asOf={asOf} />
+        ) : (
+          <p className={o.none}>{td("match.noAbsent")}</p>
+        )}
       </section>
     );
   // Before the kick-off: the substitutes, nobody has come on yet.
   if (before)
     return (
-      <section className={`${o.bench} ${side === "away" ? o.away : ""}`} aria-label={td("match.benchOfAria", { team: team?.name || side })} data-lineup-state={data.state}>
+      <section
+        className={`${o.bench} ${side === "away" ? o.away : ""}`}
+        aria-label={td("match.benchOfAria", { team: team?.name || side })}
+        data-lineup-state={data.state}
+      >
         {head}
         {data.coach && (
           <p className={o.coach}>
@@ -350,15 +542,30 @@ function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPl
           </p>
         )}
         <p className={o.label}>{td("match.subs")}</p>
-        {data.bench.length ? <BenchChips players={data.bench} onOpen={onOpen} hrefOf={hrefOf} badgesForPlayer={badgesForPlayer} /> : <p className={o.none}>{td("match.notSpecifiedPlural")}</p>}
+        {data.bench.length ? (
+          <BenchChips
+            players={data.bench}
+            onOpen={onOpen}
+            hrefOf={hrefOf}
+            badgesForPlayer={badgesForPlayer}
+          />
+        ) : (
+          <p className={o.none}>{td("match.notSpecifiedPlural")}</p>
+        )}
       </section>
     );
   return (
-    <section className={`${o.bench} ${side === "away" ? o.away : ""}`} aria-label={td("match.benchOfAria", { team: team?.name || side })}>
+    <section
+      className={`${o.bench} ${side === "away" ? o.away : ""}`}
+      aria-label={td("match.benchOfAria", { team: team?.name || side })}
+    >
       {head}
       <p className={o.coach}>
-        {td("match.coach")} : <b>{data.coach || td("match.notSpecifiedMasc")}</b>
-        {data.confirmed === false ? ` · ${td("match.lineupForecast").toLowerCase()}` : ""}
+        {td("match.coach")} :{" "}
+        <b>{data.coach || td("match.notSpecifiedMasc")}</b>
+        {data.confirmed === false
+          ? ` · ${td("match.lineupForecast").toLowerCase()}`
+          : ""}
       </p>
       <p className={o.label}>{td("match.enteredPlay")}</p>
       {data.entered.length ? (
@@ -366,19 +573,36 @@ function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPl
           const content = (
             <>
               <span className={o.subMinute}>▲ {p.on.minute}′</span>
-              <Media name={p.name} url={p.imageUrl} className={`player-avatar ${o.avatar}`} />
+              <Media
+                name={p.name}
+                url={p.imageUrl}
+                className={`player-avatar ${o.avatar}`}
+              />
               <span className={o.who}>
                 <span className={o.name}>
                   {p.name}
                   <FantasyBadges badges={badgesForPlayer?.(p.id)} compact />
                 </span>
-                <small>{td("match.forPlayer", { name: p.on.for?.name || "—" })}</small>
+                <small>
+                  {td("match.forPlayer", { name: p.on.for?.name || "—" })}
+                </small>
               </span>
-              {p.grade != null ? <span className={`${s.grade} ${gradeTone(p.grade)}`}>{number(matchGrade10(p.grade), 1)}</span> : <span />}
+              {p.grade != null ? (
+                <span className={`${s.grade} ${gradeTone(p.grade)}`}>
+                  {number(matchGrade10(p.grade), 1)}
+                </span>
+              ) : (
+                <span />
+              )}
             </>
           );
           return p.id ? (
-            <button type="button" className={`${o.open} ${o.sub}`} key={p.id} onClick={() => onOpen(p.id)}>
+            <button
+              type="button"
+              className={`${o.open} ${o.sub}`}
+              key={p.id}
+              onClick={() => onOpen(p.id)}
+            >
               {content}
             </button>
           ) : (
@@ -393,7 +617,11 @@ function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPl
       {data.bench.length > 0 && (
         <>
           <p className={o.label}>{td("match.unusedBench")}</p>
-          <BenchChips players={data.bench} onOpen={onOpen} badgesForPlayer={badgesForPlayer} />
+          <BenchChips
+            players={data.bench}
+            onOpen={onOpen}
+            badgesForPlayer={badgesForPlayer}
+          />
         </>
       )}
     </section>
@@ -402,11 +630,19 @@ function SideBench({ side, team, data, before, asOf, onOpen, hrefOf, badgesForPl
 
 function formation(value) {
   const lines = String(value).split("");
-  return /^\d{3,5}$/.test(value) && lines.reduce((sum,n) => sum + Number(n),0) === 10
-    ? lines.join("-") : value;
+  return /^\d{3,5}$/.test(value) &&
+    lines.reduce((sum, n) => sum + Number(n), 0) === 10
+    ? lines.join("-")
+    : value;
 }
 
-export default function MatchLineups({ match, before, now, live = null, metrics = false }) {
+export default function MatchLineups({
+  match,
+  before,
+  now,
+  live = null,
+  metrics = false,
+}) {
   const [choice, setChoice] = useState("grade");
   const f = useFootballData();
   const fantasy = useFantasySquads();
@@ -414,13 +650,19 @@ export default function MatchLineups({ match, before, now, live = null, metrics 
   const lineupsSeen = useRef(null);
   // Watched until both sides are official, from 90 min before the kick-off to 30 min after it.
   const watch = lineupsWatched(match, lineupsSeen.current, now);
-  const lineups = useMatchSection(match, "lineups", true, { every: watch ? LINEUPS_WATCH.every : 0 });
+  const lineups = useMatchSection(match, "lineups", true, {
+    every: watch ? LINEUPS_WATCH.every : 0,
+  });
   if (lineups.data) lineupsSeen.current = lineups.data;
   const settled = useRef(false);
   if (lineups.data || lineups.error) settled.current = true;
   // Ours only while a side lacks the provider's eleven; a 404 or a failed read leaves the other states.
   const wanted = probableWanted(before, lineups.data);
-  const probable = useMatchSection(match, "lineups/probable", settled.current && wanted);
+  const probable = useMatchSection(
+    match,
+    "lineups/probable",
+    settled.current && wanted,
+  );
   // PL-76 / P2-17 / P2-18: while live before core collection, synthesize lineup events from live.events
   // instead of issuing guaranteed-404 requests to /events, /players, or /api/rankings/match; keep
   // players/grades gated until core finishes or both events+stats have handed over, and honor an
@@ -439,9 +681,17 @@ export default function MatchLineups({ match, before, now, live = null, metrics 
   const players = useMatchPlayerStats(match, readCorePlayerPost);
   const grades = useMatchGrades(match.id, readCorePlayerPost);
   const standing = useStanding();
-  const bubble = useHoverBubble({ width: before ? 300 : 280, interactive: before });
-  const recent = before ? { matchId: match.id, season: match.season || f.season } : null;
-  const playerHref = before ? (id) => f.href("/joueurs/", { id, season: recent.season, league: "", q: "" }) : null;
+  const bubble = useHoverBubble({
+    width: before ? 300 : 280,
+    interactive: before,
+  });
+  const recent = before
+    ? { matchId: match.id, season: match.season || f.season }
+    : null;
+  const playerHref = before
+    ? (id) =>
+        f.href("/joueurs/", { id, season: recent.season, league: "", q: "" })
+    : null;
   const rows = useMemo(() => playerRows(players.data), [players.data]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const images = useMemo(() => probableImages(probable.data), [probable.data]);
@@ -453,51 +703,103 @@ export default function MatchLineups({ match, before, now, live = null, metrics 
     () => lineupView(lineups.data, effectiveEvents, rows, grades, images),
     [lineups.data, effectiveEvents, rows, grades, images],
   );
-  const sides = useMemo(() => lineupSides(view, probableView(probable.data)), [view, probable.data]);
+  const sides = useMemo(
+    () => lineupSides(view, probableView(probable.data)),
+    [view, probable.data],
+  );
   if (!settled.current || (wanted && probable.loading && !probable.data))
     return <Skeleton label={td("match.loadingLineups")} lines={4} />;
-  if (!sides.home && !sides.away) return <Empty>{td("match.lineupsEmpty")}</Empty>;
+  if (!sides.home && !sides.away)
+    return <Empty>{td("match.lineupsEmpty")}</Empty>;
   const open = (id) => f.setPlayer(`${match.id}:${id}`);
   const asOf = probable.data?.computedAt?.slice(0, 10) || null;
-  const fields = !metrics ? [] : [
-    ["grade", td("match.review.grade")], ["xg","xG"], ["xa","xA"], ["passes",t("metrics.passesAccurate")],
-  ].filter(([key]) => Object.values(sides).some(side => side?.starters?.some(p =>
-    Number.isFinite(key === "grade" ? p.grade : byId.get(p.id)?.[key]))));
-  const metric = fields.some(([key]) => key === choice) ? choice : fields[0]?.[0] || "grade";
+  const fields = !metrics
+    ? []
+    : [
+        ["grade", td("match.review.grade")],
+        ["xg", "xG"],
+        ["xa", "xA"],
+        ["passes", t("metrics.passesAccurate")],
+      ].filter(([key]) =>
+        Object.values(sides).some((side) =>
+          side?.starters?.some((p) =>
+            Number.isFinite(key === "grade" ? p.grade : byId.get(p.id)?.[key]),
+          ),
+        ),
+      );
+  const metric = fields.some(([key]) => key === choice)
+    ? choice
+    : fields[0]?.[0] || "grade";
   const happened = ["home", "away"].some((side) =>
-    (sides[side]?.starters || []).some((p) => p.goals.length || p.ownGoals.length || p.cards.length || p.off),
+    (sides[side]?.starters || []).some(
+      (p) => p.goals.length || p.ownGoals.length || p.cards.length || p.off,
+    ),
   );
   return (
-    <section className={`card ${s.panel}`} data-lineups={before ? "before" : "played"}>
+    <section
+      className={`card ${s.panel}`}
+      data-lineups={before ? "before" : "played"}
+    >
       {before && <SidesHead match={match} sides={sides} bubble={bubble} />}
       <div className={o.lineups}>
         <div className={o.pitchCol}>
           {!before && (
             <div className={s.lineupHead} data-formation="">
               <div className={s.lineupSide} data-side="home">
-                <h3>{metrics ? clubLabel(match.home.name) : match.home.name}</h3>
-                {sides.home?.formation && <span className={s.sideFormation}>{formation(sides.home.formation)}</span>}
+                <h3>
+                  {metrics ? clubLabel(match.home.name) : match.home.name}
+                </h3>
+                {sides.home?.formation && (
+                  <span className={s.sideFormation}>
+                    {formation(sides.home.formation)}
+                  </span>
+                )}
               </div>
               {happened && (
                 <div className={s.legend}>
                   <span>⚽ {td("match.legendGoal")}</span>
                   <span>
-                    <i className={`${s.cardIcon} ${s.yellow}`} /> {td("match.legendCard")}
+                    <i className={`${s.cardIcon} ${s.yellow}`} />{" "}
+                    {td("match.legendCard")}
                   </span>
                   <span className={s.off}>▼ {td("match.legendSubOff")}</span>
                 </div>
               )}
               <div className={s.lineupSide} data-side="away">
-                <h3>{metrics ? clubLabel(match.away.name) : match.away.name}</h3>
-                {sides.away?.formation && <span className={s.sideFormation}>{formation(sides.away.formation)}</span>}
+                <h3>
+                  {metrics ? clubLabel(match.away.name) : match.away.name}
+                </h3>
+                {sides.away?.formation && (
+                  <span className={s.sideFormation}>
+                    {formation(sides.away.formation)}
+                  </span>
+                )}
               </div>
             </div>
           )}
-          {metrics && fields.length > 1 && <div className="ms-lineup-metrics" role="group" aria-label={td("match.network.pitch")}>
-            {fields.map(([key,label]) => <button key={key} type="button" data-lineup-metric={key} aria-pressed={metric === key}
-              onClick={() => setChoice(key)}>{label}</button>)}
-          </div>}
-          <div className={`${s.pitch} ${standing ? s.pitchStanding : ""}`} data-lineup-pitch="">
+          {metrics && fields.length > 1 && (
+            <div
+              className="ms-lineup-metrics"
+              role="group"
+              aria-label={td("match.network.pitch")}
+            >
+              {fields.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-lineup-metric={key}
+                  aria-pressed={metric === key}
+                  onClick={() => setChoice(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className={`${s.pitch} ${standing ? s.pitchStanding : ""}`}
+            data-lineup-pitch=""
+          >
             <PitchLines standing={standing} />
             {["home", "away"].flatMap((side) =>
               (sides[side]?.starters || [])
@@ -521,8 +823,26 @@ export default function MatchLineups({ match, before, now, live = null, metrics 
           </div>
         </div>
         <div className={o.benches}>
-          <SideBench side="home" team={match.home} data={sides.home} before={before} asOf={asOf} onOpen={open} hrefOf={playerHref} badgesForPlayer={fantasy.badgesForPlayer} />
-          <SideBench side="away" team={match.away} data={sides.away} before={before} asOf={asOf} onOpen={open} hrefOf={playerHref} badgesForPlayer={fantasy.badgesForPlayer} />
+          <SideBench
+            side="home"
+            team={match.home}
+            data={sides.home}
+            before={before}
+            asOf={asOf}
+            onOpen={open}
+            hrefOf={playerHref}
+            badgesForPlayer={fantasy.badgesForPlayer}
+          />
+          <SideBench
+            side="away"
+            team={match.away}
+            data={sides.away}
+            before={before}
+            asOf={asOf}
+            onOpen={open}
+            hrefOf={playerHref}
+            badgesForPlayer={fantasy.badgesForPlayer}
+          />
         </div>
       </div>
       {bubble.bubble}

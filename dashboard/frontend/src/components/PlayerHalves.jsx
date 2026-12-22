@@ -41,24 +41,42 @@ export default function PlayerHalves({ id }) {
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col"><Term label="Statistique">{td("player.halves.colStat")}</Term></th>
-              <th scope="col"><Term label="1re mi-temps">{td("player.halves.colFirst")}</Term></th>
-              <th scope="col"><Term label="2e mi-temps">{td("player.halves.colSecond")}</Term></th>
+              <th scope="col">
+                <Term label="Statistique">{td("player.halves.colStat")}</Term>
+              </th>
+              <th scope="col">
+                <Term label="1re mi-temps">{td("player.halves.colFirst")}</Term>
+              </th>
+              <th scope="col">
+                <Term label="2e mi-temps">{td("player.halves.colSecond")}</Term>
+              </th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <th scope="row"><Term label="Minutes jouées">{td("player.halves.minutesPlayed")}</Term></th>
+              <th scope="row">
+                <Term label="Minutes jouées">
+                  {td("player.halves.minutesPlayed")}
+                </Term>
+              </th>
               <td>{formatLocalizedNumber(table.minutes[0], 0, locale)}</td>
               <td>{formatLocalizedNumber(table.minutes[1], 0, locale)}</td>
             </tr>
             {table.rows.map((row) => (
               <tr key={row.key}>
                 <th scope="row">
-                  {localizeMetricLabel(HALF_KEY_TO_METRIC[row.key] || row.key, t, row.label)}
+                  {localizeMetricLabel(
+                    HALF_KEY_TO_METRIC[row.key] || row.key,
+                    t,
+                    row.label,
+                  )}
                 </th>
-                <td>{formatLocalizedNumber(row.first, row.decimals, locale)}</td>
-                <td>{formatLocalizedNumber(row.second, row.decimals, locale)}</td>
+                <td>
+                  {formatLocalizedNumber(row.first, row.decimals, locale)}
+                </td>
+                <td>
+                  {formatLocalizedNumber(row.second, row.decimals, locale)}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -17,6 +17,10 @@ export async function GET(request) {
   const providerId = url.searchParams.get("providerId") || "";
   const leagueId = url.searchParams.get("leagueId") || "";
   const kind = url.searchParams.get("kind") === "h2h" ? "h2h" : "classic";
-  const result = await fetchFantasyLeagueStandings({ providerId, leagueId, kind });
+  const result = await fetchFantasyLeagueStandings({
+    providerId,
+    leagueId,
+    kind,
+  });
   return jsonReply(result, result.ok ? 200 : result.status || 400);
 }

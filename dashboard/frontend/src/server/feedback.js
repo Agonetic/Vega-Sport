@@ -139,14 +139,18 @@ export function resolveFromEmail(raw) {
   const value = typeof raw === "string" ? raw.trim() : "";
   const address = DISPLAY_EMAIL.exec(value)?.[1] ?? value;
   // Resend's test domain only delivers to the account owner.
-  return SIMPLE_EMAIL.test(address) && !/@resend\.dev$/i.test(address) ? value : null;
+  return SIMPLE_EMAIL.test(address) && !/@resend\.dev$/i.test(address)
+    ? value
+    : null;
 }
 
 function delivery(env) {
   const apiKey = (env.RESEND_API_KEY || "").trim();
   const recipients = parseRecipients(env.FEEDBACK_TO_EMAILS);
   const from = resolveFromEmail(env.FEEDBACK_FROM_EMAIL);
-  return apiKey && recipients.length && from ? { apiKey, recipients, from } : null;
+  return apiKey && recipients.length && from
+    ? { apiKey, recipients, from }
+    : null;
 }
 
 export const feedbackConfigured = (env = process.env) => Boolean(delivery(env));
@@ -538,8 +542,14 @@ export async function handleFeedbackRequest(
     resendBody = responseText ? JSON.parse(responseText) : null;
   } catch {}
 
-  if (!response.ok || typeof resendBody?.id !== "string" || !resendBody.id.trim()) {
-    console.error("[feedback] no email confirmation", { status: response.status });
+  if (
+    !response.ok ||
+    typeof resendBody?.id !== "string" ||
+    !resendBody.id.trim()
+  ) {
+    console.error("[feedback] no email confirmation", {
+      status: response.status,
+    });
     recordMetric("feedback.submitted", 1, {
       outcome: "provider_error",
       entity_type: entityTag,

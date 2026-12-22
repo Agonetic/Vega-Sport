@@ -10,4 +10,5 @@ export function previousSeason(season, seasons = []) {
 }
 
 /** « 2024/25 ». */
-export const seasonShort = (season) => (season ? season.replace(/^(\d{4})\/\d{2}(\d{2})$/, "$1/$2") : "");
+export const seasonShort = (season) =>
+  season ? season.replace(/^(\d{4})\/\d{2}(\d{2})$/, "$1/$2") : "";

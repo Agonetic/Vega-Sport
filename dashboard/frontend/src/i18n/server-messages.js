@@ -16,7 +16,12 @@ async function readPackJson(kind, code) {
   const candidates = [
     path.join(process.cwd(), "public/i18n", kind, `${code}.json`),
     path.join(process.cwd(), "frontend/public/i18n", kind, `${code}.json`),
-    path.join(process.cwd(), "dashboard/frontend/public/i18n", kind, `${code}.json`),
+    path.join(
+      process.cwd(),
+      "dashboard/frontend/public/i18n",
+      kind,
+      `${code}.json`,
+    ),
     path.resolve(MODULE_DIR, "../../public/i18n", kind, `${code}.json`),
   ];
   for (const candidate of candidates) {

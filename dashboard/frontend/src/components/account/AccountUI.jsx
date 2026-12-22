@@ -16,7 +16,10 @@ export function SectionHead({ id, title, action }) {
 /** The soft square that carries a row's icon (`tone`: accent, ok, danger). */
 export function IconTile({ icon: Icon, tone, size = 17 }) {
   return (
-    <span className={`account-tile${tone ? ` is-${tone}` : ""}`} aria-hidden="true">
+    <span
+      className={`account-tile${tone ? ` is-${tone}` : ""}`}
+      aria-hidden="true"
+    >
       <Icon size={size} strokeWidth={1.7} />
     </span>
   );
@@ -29,7 +32,12 @@ const SPARK_RAYS = Array.from({ length: 12 }, (_, index) => {
   const outer = index % 3 === 0 ? 10.2 : index % 2 ? 8 : 9.1;
   const inner = 2.6;
   const at = (radius, fn) => Number((12 + radius * fn(angle)).toFixed(2));
-  return { x1: at(inner, Math.cos), y1: at(inner, Math.sin), x2: at(outer, Math.cos), y2: at(outer, Math.sin) };
+  return {
+    x1: at(inner, Math.cos),
+    y1: at(inner, Math.sin),
+    x2: at(outer, Math.cos),
+    y2: at(outer, Math.sin),
+  };
 });
 
 function ClaudeMark() {
@@ -47,10 +55,24 @@ function ClaudeMark() {
 /** ChatGPT's knot, drawn as six petals turning around the centre. */
 function ChatGptMark() {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" focusable="false">
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      focusable="false"
+    >
       <g stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round">
         {[0, 60, 120, 180, 240, 300].map((angle) => (
-          <rect key={angle} x="9.15" y="2.6" width="5.7" height="11.2" rx="2.85" transform={`rotate(${angle} 12 12)`} />
+          <rect
+            key={angle}
+            x="9.15"
+            y="2.6"
+            width="5.7"
+            height="11.2"
+            rx="2.85"
+            transform={`rotate(${angle} 12 12)`}
+          />
         ))}
       </g>
     </svg>
@@ -60,7 +82,10 @@ function ChatGptMark() {
 /** The assistant's mark on its tile. */
 export function AssistantMark({ id }) {
   return (
-    <span className={`account-tile account-mark account-mark-${id}`} aria-hidden="true">
+    <span
+      className={`account-tile account-mark account-mark-${id}`}
+      aria-hidden="true"
+    >
       {id === "claude" ? <ClaudeMark /> : <ChatGptMark />}
     </span>
   );

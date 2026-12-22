@@ -49,12 +49,25 @@ function matchNations(list, text, lang, t) {
     .map((n) => {
       const french = nationName(n.name);
       const display = lang === "fr" ? french : localizeCountry(french, lang);
-      const names = [normalizeText(display), normalizeText(french), normalizeText(n.name)];
-      const at = Math.min(...names.map((name) => (name.includes(needle) ? (name.startsWith(needle) ? 0 : 1) : 9)));
+      const names = [
+        normalizeText(display),
+        normalizeText(french),
+        normalizeText(n.name),
+      ];
+      const at = Math.min(
+        ...names.map((name) =>
+          name.includes(needle) ? (name.startsWith(needle) ? 0 : 1) : 9,
+        ),
+      );
       return { n, display, at };
     })
     .filter((x) => x.at < 9)
-    .sort((a, b) => a.at - b.at || (a.n.ranking?.rank ?? 999) - (b.n.ranking?.rank ?? 999) || a.display.localeCompare(b.display))
+    .sort(
+      (a, b) =>
+        a.at - b.at ||
+        (a.n.ranking?.rank ?? 999) - (b.n.ranking?.rank ?? 999) ||
+        a.display.localeCompare(b.display),
+    )
     .slice(0, NATION_LIMIT)
     .map(({ n, display }) => ({
       kind: "nations",
@@ -63,7 +76,10 @@ function matchNations(list, text, lang, t) {
       imageUrl: n.imageUrl,
       meta: n.ranking
         ? t("search.nationRankMeta", {
-            ordinal: lang === "fr" && n.ranking.rank === 1 ? "1re" : formatOrdinal(n.ranking.rank, lang),
+            ordinal:
+              lang === "fr" && n.ranking.rank === 1
+                ? "1re"
+                : formatOrdinal(n.ranking.rank, lang),
           })
         : t("search.nationalTeam"),
     }));
@@ -189,7 +205,8 @@ export default function GlobalSearch({
   const loading =
     open &&
     needle.length >= 2 &&
-    (legacyCups.loading || (remote ? !ready || remoteResult.loading : legacySearch.loading));
+    (legacyCups.loading ||
+      (remote ? !ready || remoteResult.loading : legacySearch.loading));
   const searchError = remote ? currentRemote?.error : legacySearch.error;
   // Defer /api/nations until the visitor actually types >= 2 chars so focusing the search bar
   // does not fire an uncached nations request.
@@ -202,12 +219,24 @@ export default function GlobalSearch({
     const withNations = (r) => ({
       ...r,
       nations: nationResults,
-      order: (r.order || []).flatMap((kind) => (kind === "clubs" ? ["clubs", "nations"] : [kind])),
+      order: (r.order || []).flatMap((kind) =>
+        kind === "clubs" ? ["clubs", "nations"] : [kind],
+      ),
       total: (r.total || 0) + nationResults.length,
     });
     if (!remote) return withNations(localResults);
-    const players = liftFavouriteResults("players", currentRemote?.value?.players || [], deferred, favourites.players),
-      clubs = liftFavouriteResults("clubs", currentRemote?.value?.clubs || [], deferred, favourites.clubs),
+    const players = liftFavouriteResults(
+        "players",
+        currentRemote?.value?.players || [],
+        deferred,
+        favourites.players,
+      ),
+      clubs = liftFavouriteResults(
+        "clubs",
+        currentRemote?.value?.clubs || [],
+        deferred,
+        favourites.clubs,
+      ),
       competitions = localResults.competitions || [];
     return withNations({
       ...localResults,
@@ -218,7 +247,14 @@ export default function GlobalSearch({
       clubsCount: undefined,
       total: players.length + clubs.length + competitions.length,
     });
-  }, [remote, localResults, currentRemote?.value, nationResults, deferred, favourites]);
+  }, [
+    remote,
+    localResults,
+    currentRemote?.value,
+    nationResults,
+    deferred,
+    favourites,
+  ]);
   const options = useMemo(
     () => results.order.flatMap((kind) => results[kind] || []),
     [results],
@@ -420,7 +456,9 @@ export default function GlobalSearch({
                   <div
                     className="global-search-group"
                     role="group"
-                    aria-label={t(`search.group.${kind}`) || SEARCH_LABELS[kind]}
+                    aria-label={
+                      t(`search.group.${kind}`) || SEARCH_LABELS[kind]
+                    }
                     key={kind}
                   >
                     <p className="global-search-heading" aria-hidden="true">
@@ -496,7 +534,9 @@ export default function GlobalSearch({
                 >
                   {remote
                     ? t("search.viewAllPlayers")
-                    : t("search.viewCountPlayers", { count: number(results.playersCount) })}
+                    : t("search.viewCountPlayers", {
+                        count: number(results.playersCount),
+                      })}
                   <Icon name="arrow" />
                 </Link>
               )}

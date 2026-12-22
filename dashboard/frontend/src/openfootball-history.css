@@ -48,7 +48,6 @@
   }
 }
 
-
 .historical-score-note {
   display: block;
   color: var(--muted);
@@ -79,7 +78,6 @@
 .archive-results td.archive-score a:focus-visible {
   text-decoration: underline;
 }
-
 
 .archive-match-title {
   display: flex;

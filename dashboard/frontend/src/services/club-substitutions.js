@@ -12,7 +12,8 @@ const plural = (count, one, many) => `${count} ${count < 2 ? one : many}`;
 export function substituteLine(player) {
   const parts = [
     player.goals > 0 && plural(player.goals, "but", "buts"),
-    player.assists > 0 && plural(player.assists, "passe décisive", "passes décisives"),
+    player.assists > 0 &&
+      plural(player.assists, "passe décisive", "passes décisives"),
   ].filter(Boolean);
   return `${player.name} (${parts.join(", ")} en ${plural(player.entries, "entrée", "entrées")})`;
 }
@@ -27,7 +28,11 @@ export function changeFacts(impact) {
       value: impact.pointsThen,
       note: `si chaque score en était resté là · ${plural(impact.matches, "match", "matchs")}`,
     },
-    { label: "Points à la fin", value: impact.points, note: `${signed(impact.gained)} après les changements` },
+    {
+      label: "Points à la fin",
+      value: impact.points,
+      note: `${signed(impact.gained)} après les changements`,
+    },
     {
       label: "Mené au premier changement",
       value: impact.behind.matches,
@@ -45,13 +50,23 @@ export function changeFacts(impact) {
 
 /** A club's changes of a season: null without any, undefined while they load. */
 export function useClubSubstitutions(season, id) {
-  const enabled = Boolean(/^\d{4}\/\d{4}$/.test(season || "") && /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""));
+  const enabled = Boolean(
+    /^\d{4}\/\d{4}$/.test(season || "") &&
+    /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
+  );
   const resource = useResource(
     `club-substitutions:${season || "none"}:${id || "none"}`,
     () =>
-      json(`/api/teams/${encodeURIComponent(id)}/substitutions?` + new URLSearchParams({ season }))
+      json(
+        `/api/teams/${encodeURIComponent(id)}/substitutions?` +
+          new URLSearchParams({ season }),
+      )
         .then((body) => body.data || null)
-        .catch((error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error))),
+        .catch((error) =>
+          /\bHTTP 404\b/.test(error?.message || "")
+            ? null
+            : Promise.reject(error),
+        ),
     enabled,
   );
   if (!enabled || resource.error) return null;

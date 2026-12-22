@@ -4,7 +4,8 @@
 import { useEffect, useLayoutEffect } from "react";
 import { restoreTheme } from "../services/local-preferences.js";
 
-const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+const useIsoLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export default function ThemeRecovery() {
   useIsoLayoutEffect(() => {

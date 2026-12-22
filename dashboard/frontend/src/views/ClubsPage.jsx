@@ -62,7 +62,13 @@ const EMPTY_FIXTURES = [];
 // The bootstrap directory also supplies the initial opposition suggestions.
 const DIRECTORY_PAGE_SIZE = 24;
 
-function ClubsViewSwitch({ activeView = "explore", savedFirst = false, hasFantasy = false, sticky = true, href }) {
+function ClubsViewSwitch({
+  activeView = "explore",
+  savedFirst = false,
+  hasFantasy = false,
+  sticky = true,
+  href,
+}) {
   const { t } = useI18n();
   const tabs = [
     ["explore", t("clubs.explore"), activeView === "explore"],
@@ -71,7 +77,11 @@ function ClubsViewSwitch({ activeView = "explore", savedFirst = false, hasFantas
   if (savedFirst) tabs.reverse();
   tabs.push(["opposition", t("research.compare"), activeView === "opposition"]);
   if (hasFantasy) {
-    tabs.push(["fantasy", t("account.fantasy.filterMySquad"), activeView === "fantasy"]);
+    tabs.push([
+      "fantasy",
+      t("account.fantasy.filterMySquad"),
+      activeView === "fantasy",
+    ]);
   }
   return (
     <nav
@@ -129,7 +139,7 @@ export default function ClubsPage() {
     hasSavedClubs = useHasSaved("clubs"),
     hasFantasy = useFantasySquads().hasFantasyPlayers;
   const opposition = !id && params.get("clubsView") === "opposition";
-  const clubId = key => {
+  const clubId = (key) => {
     const value = params.get(key);
     return /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(value || "") ? value : null;
   };
@@ -169,7 +179,12 @@ export default function ClubsPage() {
       !fantasyView &&
       (params.get("clubsView") === "saved" ||
         (!params.get("clubsView") && hasSavedClubs)),
-    directoryView = !id && !savedView && !fantasyView && !fromStandings && !(opposition && teamA && teamB),
+    directoryView =
+      !id &&
+      !savedView &&
+      !fantasyView &&
+      !fromStandings &&
+      !(opposition && teamA && teamB),
     generation = compactGeneration(f.manifest),
     versionedClubs =
       !isExplicitPublication(generation) &&
@@ -178,7 +193,9 @@ export default function ClubsPage() {
     bootstrap = useResourceBootstrap(),
     clubsParams = {
       season: f.season,
-      leagues: opposition ? compactScope(directoryScopeIds(f.manifest, f.season, f.focus)) : "all",
+      leagues: opposition
+        ? compactScope(directoryScopeIds(f.manifest, f.season, f.focus))
+        : "all",
       generation,
       ...(versionedClubs ? { versioned: 1 } : {}),
       q: remoteQuery,
@@ -418,8 +435,17 @@ export default function ClubsPage() {
         )
       ) : opposition ? (
         <>
-          <ClubsViewSwitch activeView="opposition" savedFirst={hasSavedClubs} hasFantasy={hasFantasy} href={f.href} />
-          <Suspense fallback={<Skeleton label={t("research.loadingComparison")} lines={6} />}>
+          <ClubsViewSwitch
+            activeView="opposition"
+            savedFirst={hasSavedClubs}
+            hasFantasy={hasFantasy}
+            href={f.href}
+          />
+          <Suspense
+            fallback={
+              <Skeleton label={t("research.loadingComparison")} lines={6} />
+            }
+          >
             <ClubOpposition
               teamA={teamA}
               teamB={teamB}
@@ -430,19 +456,44 @@ export default function ClubsPage() {
         </>
       ) : fantasyView ? (
         <>
-          <ClubsViewSwitch activeView="fantasy" savedFirst={hasSavedClubs} hasFantasy sticky={false} href={f.href} />
-          <Suspense fallback={<Skeleton data-page-loading="" kind="table" lines={8} label={t("fantasyClub.loading")} />}>
+          <ClubsViewSwitch
+            activeView="fantasy"
+            savedFirst={hasSavedClubs}
+            hasFantasy
+            sticky={false}
+            href={f.href}
+          />
+          <Suspense
+            fallback={
+              <Skeleton
+                data-page-loading=""
+                kind="table"
+                lines={8}
+                label={t("fantasyClub.loading")}
+              />
+            }
+          >
             <FantasyClubDashboard />
           </Suspense>
         </>
       ) : savedView ? (
         <>
-          <ClubsViewSwitch activeView="saved" savedFirst={hasSavedClubs} hasFantasy={hasFantasy} href={f.href} />
+          <ClubsViewSwitch
+            activeView="saved"
+            savedFirst={hasSavedClubs}
+            hasFantasy={hasFantasy}
+            href={f.href}
+          />
           <ResearchLists kind="clubs" />
         </>
       ) : (
         <>
-          <ClubsViewSwitch activeView="explore" savedFirst={hasSavedClubs} hasFantasy={hasFantasy} href={f.href} />
+          <ClubsViewSwitch
+            activeView="explore"
+            savedFirst={hasSavedClubs}
+            hasFantasy={hasFantasy}
+            href={f.href}
+          />
           <div className="clubs-toolbar club-directory-toolbar">
             <div className="home-settings-search club-directory-search">
               <Icon name="search" />
@@ -493,7 +544,9 @@ export default function ClubsPage() {
               <CompetitionPicker
                 label={t("clubs.competitionAria")}
                 display={
-                  activeCompetitionId === "all" ? t("ui.competition") : undefined
+                  activeCompetitionId === "all"
+                    ? t("ui.competition")
+                    : undefined
                 }
                 competitions={competitions}
                 value={activeCompetitionId}

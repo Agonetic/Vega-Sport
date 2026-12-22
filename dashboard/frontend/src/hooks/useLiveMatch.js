@@ -24,7 +24,8 @@ const RETRY_MS = 2_000,
   MAX_PENDING = 100,
   PROBE_CAP_MS = 1_800;
 
-const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+const visible = () =>
+  typeof document === "undefined" || document.visibilityState !== "hidden";
 const isTerminalSettled = (doc, scoreOnly = false) => {
   if (!doc) return false;
   const f = doc.families;
@@ -44,14 +45,35 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
     if (!wanted || !liveConfigured(cfg)) return null;
     const opts = { origin: cfg.origin };
     return onlyScore
-      ? (typeof peekLiveScore === "function" ? peekLiveScore(matchId, opts) : null)
-      : (typeof peekLiveMatch === "function" ? peekLiveMatch(matchId, opts) : null);
+      ? typeof peekLiveScore === "function"
+        ? peekLiveScore(matchId, opts)
+        : null
+      : typeof peekLiveMatch === "function"
+        ? peekLiveMatch(matchId, opts)
+        : null;
   };
-  const [config, setConfig] = useState(() => (wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null));
-  const [state, setState] = useState(() => readSeed(id, wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null));
+  const [config, setConfig] = useState(() =>
+    wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null,
+  );
+  const [state, setState] = useState(() =>
+    readSeed(
+      id,
+      wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null,
+    ),
+  );
   // Deterministic across SSR & cold hydration (no window check): both initialize settling=true when wanted
   // and unseeded, avoiding SSR/client hydration mismatch; capped by PROBE_CAP_MS in effect below.
-  const [settling, setSettling] = useState(() => Boolean(wanted && !readSeed(id, wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null)));
+  const [settling, setSettling] = useState(() =>
+    Boolean(
+      wanted &&
+      !readSeed(
+        id,
+        wanted && typeof peekLiveConfig === "function"
+          ? peekLiveConfig()
+          : null,
+      ),
+    ),
+  );
   useEffect(() => {
     if (!wanted || !settling) return undefined;
     const cap = setTimeout(() => setSettling(false), PROBE_CAP_MS);
@@ -60,7 +82,12 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
   const current = useRef(state);
   const refreshConfigRef = useRef(null);
   const refusedConfigRef = useRef(null);
-  const settled = Boolean(state && state.match === id && !state._scoreOnlySeed && isTerminalSettled(state, onlyScore));
+  const settled = Boolean(
+    state &&
+    state.match === id &&
+    !state._scoreOnlySeed &&
+    isTerminalSettled(state, onlyScore),
+  );
   useEffect(() => {
     if (!wanted) {
       setSettling(false);
@@ -82,7 +109,11 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       return loadLiveConfig().then((settings) => {
         if (!live || seq !== checkSeq) return settings;
         const sig = settings ? JSON.stringify(settings) : null;
-        if (refusedConfigRef.current && (!liveConfigured(settings) || JSON.stringify(refusedConfigRef.current) !== sig)) {
+        if (
+          refusedConfigRef.current &&
+          (!liveConfigured(settings) ||
+            JSON.stringify(refusedConfigRef.current) !== sig)
+        ) {
           refusedConfigRef.current = null;
         }
         setConfig((old) => (JSON.stringify(old) === sig ? old : settings));
@@ -136,7 +167,9 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       if (!base || pending.size === 0) return { state: base, gapRev: 0 };
       let next = base;
       let gapRev = 0;
-      const ordered = [...pending.values()].sort((a, b) => (a.revision ?? 0) - (b.revision ?? 0));
+      const ordered = [...pending.values()].sort(
+        (a, b) => (a.revision ?? 0) - (b.revision ?? 0),
+      );
       for (const msg of ordered) {
         const rev = msg.revision ?? 0;
         if (rev <= (next.revision ?? 0)) {
@@ -168,10 +201,21 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
     };
     let handoffScoreRev = 0;
     let handoffFallback = null;
-    const isSettled = (doc) => Boolean(doc && !doc._scoreOnlySeed && isTerminalSettled(doc, onlyScore) && handoffScoreRev === 0);
+    const isSettled = (doc) =>
+      Boolean(
+        doc &&
+        !doc._scoreOnlySeed &&
+        isTerminalSettled(doc, onlyScore) &&
+        handoffScoreRev === 0,
+      );
     const set = (next) => {
       current.current = next;
-      if (!onlyScore && next && !next._scoreOnlySeed && typeof rememberLiveMatch === "function") {
+      if (
+        !onlyScore &&
+        next &&
+        !next._scoreOnlySeed &&
+        typeof rememberLiveMatch === "function"
+      ) {
         rememberLiveMatch(next, { origin: config?.origin });
       }
       setState(next);
@@ -188,7 +232,11 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       inFlightCount += 1;
       const fetchDoc = async () => {
         if (onlyScore && typeof readLiveScores === "function") {
-          const batch = await readLiveScores({ config, signal, force: atLeast > 0 });
+          const batch = await readLiveScores({
+            config,
+            signal,
+            force: atLeast > 0,
+          });
           if (batch !== null) return batch.matches?.[id] ?? null;
         }
         return readLive(id, { config, signal });
@@ -199,14 +247,18 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           if (!live || run !== activeRun) return;
           setSettling(false);
           if (body === null && seq !== loadSeq) return;
-          if (handoffScoreRev > 0 && body && (body.revision ?? 0) >= handoffScoreRev) {
+          if (
+            handoffScoreRev > 0 &&
+            body &&
+            (body.revision ?? 0) >= handoffScoreRev
+          ) {
             handoffScoreRev = 0;
             handoffFallback = null;
           }
           const genAdvanced = Boolean(
             Number.isFinite(body?.generation) &&
-              Number.isFinite(current.current?.generation) &&
-              body.generation > current.current.generation,
+            Number.isFinite(current.current?.generation) &&
+            body.generation > current.current.generation,
           );
           if (genAdvanced) {
             pending.clear();
@@ -218,9 +270,14 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           const gapRev = replayed.gapRev;
           if (gapRev > 0) wantedRev = Math.max(wantedRev, gapRev);
           if (next !== current.current) set(next);
-          if (!live || run !== activeRun || seq !== loadSeq || isSettled(next)) return;
+          if (!live || run !== activeRun || seq !== loadSeq || isSettled(next))
+            return;
           const rev = next?.revision ?? 0;
-          const needed = Math.max(genAdvanced ? 0 : target, wantedRev, handoffScoreRev);
+          const needed = Math.max(
+            genAdvanced ? 0 : target,
+            wantedRev,
+            handoffScoreRev,
+          );
           if (target === 0 && gapRev > rev) {
             load(needed, 1);
             return;
@@ -228,7 +285,9 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           if (!next && pending.size > 0) {
             if (attempt < RETRIES) {
               const maxPending = Math.max(...pending.keys());
-              scheduleRetry(RETRY_MS, "gap", () => load(Math.max(needed, maxPending), attempt + 1));
+              scheduleRetry(RETRY_MS, "gap", () =>
+                load(Math.max(needed, maxPending), attempt + 1),
+              );
             } else wantedRev = 0;
             return;
           }
@@ -239,7 +298,8 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           }
           if (next && (stillSeed || rev < needed || handoffScoreRev > 0)) {
             if (attempt < RETRIES) {
-              const delay = handoffScoreRev > 0 ? Math.max(RETRY_MS, 2_500) : RETRY_MS;
+              const delay =
+                handoffScoreRev > 0 ? Math.max(RETRY_MS, 2_500) : RETRY_MS;
               scheduleRetry(delay, "gap", () => load(needed, attempt + 1));
             } else {
               wantedRev = 0;
@@ -255,9 +315,13 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
           if (!live || run !== activeRun || seq !== loadSeq) return;
           setSettling(false);
           if (err?.status === 503 && attempt < RETRIES) {
-            scheduleRetry(err.retryAfterMs ?? RETRY_MS, "503", () => load(Math.max(target, wantedRev), attempt + 1));
+            scheduleRetry(err.retryAfterMs ?? RETRY_MS, "503", () =>
+              load(Math.max(target, wantedRev), attempt + 1),
+            );
           } else if (handoffScoreRev > 0 && attempt < RETRIES) {
-            scheduleRetry(Math.max(RETRY_MS, 2_500), "gap", () => load(Math.max(target, handoffScoreRev), attempt + 1));
+            scheduleRetry(Math.max(RETRY_MS, 2_500), "gap", () =>
+              load(Math.max(target, handoffScoreRev), attempt + 1),
+            );
           } else {
             wantedRev = 0;
             const fb = handoffFallback;
@@ -268,7 +332,13 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
         });
     };
     const onMessage = (message) => {
-      if (!live || !message || message.match !== id || isSettled(current.current)) return;
+      if (
+        !live ||
+        !message ||
+        message.match !== id ||
+        isSettled(current.current)
+      )
+        return;
       if (current.current === null) {
         bufferMessage(message);
         if (typeof message.revision === "number") {
@@ -308,7 +378,8 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
         if (!live || isSettled(next)) return;
         if (replayed.gapRev > (next.revision ?? 0)) {
           wantedRev = Math.max(wantedRev, replayed.gapRev);
-          if (retryKind !== "503" && retry === null && inFlightCount === 0) load(wantedRev, 1);
+          if (retryKind !== "503" && retry === null && inFlightCount === 0)
+            load(wantedRev, 1);
         }
       }
     };
@@ -326,7 +397,10 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
       inFlightCount = 0;
       wantedRev = 0;
       runController = new AbortController();
-      load(current.current?._scoreOnlySeed ? (current.current.revision ?? 0) : 0, 1);
+      load(
+        current.current?._scoreOnlySeed ? (current.current.revision ?? 0) : 0,
+        1,
+      );
       timer = setInterval(() => load(), REFRESH_MS);
       unsubscribe = subscribeLive(id, onMessage, {
         config,
@@ -351,11 +425,13 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
     };
     const onVisibility = () => (visible() ? start() : stop());
     if (visible()) start();
-    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", onVisibility);
     return () => {
       live = false;
       stop();
-      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [id, active, config, onlyScore]);
   const data = active && state?.match === id ? state : null;

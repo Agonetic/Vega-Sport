@@ -127,7 +127,7 @@ html[data-theme="light"] {
 /* Ligue 1, the Premier League and the Champions League are drawn in black: light on the dark page. */
 html[data-theme="dark"]
   .competitions-page
-  :is(.edition-title,.ls-title):is(
+  :is(.edition-title, .ls-title):is(
     [data-league="l_3FJFUl"],
     [data-league="l_4WFCIZ"],
     [data-league="l_0bfbkO"]

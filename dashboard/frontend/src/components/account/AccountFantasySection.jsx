@@ -40,8 +40,14 @@ import {
   filterFantasyProviders,
   orderedSecondaryFantasyProviders,
 } from "../../services/fantasy-leagues.js";
-import { buildBookmarkletCode, parseImportedRosterParam } from "../../services/fantasy-squads.js";
-import { resolveFantasyRoster, searchCartolaTeams } from "../../services/fantasy-client.js";
+import {
+  buildBookmarkletCode,
+  parseImportedRosterParam,
+} from "../../services/fantasy-squads.js";
+import {
+  resolveFantasyRoster,
+  searchCartolaTeams,
+} from "../../services/fantasy-client.js";
 import { searchIdentities } from "../../services/global-search-client.js";
 import { countryFlag } from "../../services/home-country.js";
 import { localizeCountry } from "../../i18n/countries.js";
@@ -64,10 +70,15 @@ function Feedback({ error, saved, children }) {
   );
 }
 
-function localizeSyncError(code, t, fallbackKey = "account.fantasy.syncFailed") {
+function localizeSyncError(
+  code,
+  t,
+  fallbackKey = "account.fantasy.syncFailed",
+) {
   if (code === "INVALID_ID") return t("account.fantasy.invalidId");
   if (code === "TEAM_NOT_FOUND") return t("account.fantasy.teamNotFound");
-  if (code === "PICKS_UNAVAILABLE") return t("account.fantasy.picksUnavailable");
+  if (code === "PICKS_UNAVAILABLE")
+    return t("account.fantasy.picksUnavailable");
   if (code === "EMPTY_ROSTER") return t("account.fantasy.pasteEmpty");
   return t(fallbackKey);
 }
@@ -75,15 +86,28 @@ function localizeSyncError(code, t, fallbackKey = "account.fantasy.syncFailed") 
 function CountryBadge({ code, featured = false }) {
   const flag = countryFlag(code);
   return (
-    <span className={`account-league-code${featured ? " is-featured" : ""}`} aria-hidden="true">
-      {flag && <NationalFlag code={flag} name={code} className="account-league-flag" />}
+    <span
+      className={`account-league-code${featured ? " is-featured" : ""}`}
+      aria-hidden="true"
+    >
+      {flag && (
+        <NationalFlag code={flag} name={code} className="account-league-flag" />
+      )}
       <span>{code}</span>
     </span>
   );
 }
 
 /** Synced squad summary & player chip strip shown under any linked & populated fantasy team. */
-function SyncedSquadPanel({ provider, squad, f, syncing, onRefresh, onEdit, t }) {
+function SyncedSquadPanel({
+  provider,
+  squad,
+  f,
+  syncing,
+  onRefresh,
+  onEdit,
+  t,
+}) {
   const [expanded, setExpanded] = useState(false);
   if (!squad || !squad.players?.length) return null;
   const matched = squad.players.filter((p) => p.matched);
@@ -98,10 +122,16 @@ function SyncedSquadPanel({ provider, squad, f, syncing, onRefresh, onEdit, t })
           <span className="account-squad-stats">
             {squad.managerName && <span>{squad.managerName}</span>}
             {squad.gameweek != null && (
-              <span>{t("account.fantasy.gameweekShort", { gw: squad.gameweek })}</span>
+              <span>
+                {t("account.fantasy.gameweekShort", { gw: squad.gameweek })}
+              </span>
             )}
             {squad.totalPoints != null && (
-              <span>{t("account.fantasy.pointsShort", { pts: squad.totalPoints.toLocaleString() })}</span>
+              <span>
+                {t("account.fantasy.pointsShort", {
+                  pts: squad.totalPoints.toLocaleString(),
+                })}
+              </span>
             )}
             {squad.overallRank != null && (
               <span>#{squad.overallRank.toLocaleString()}</span>
@@ -132,7 +162,11 @@ function SyncedSquadPanel({ provider, squad, f, syncing, onRefresh, onEdit, t })
             </button>
           )}
           {onEdit && (
-            <button type="button" className="account-btn-outline account-btn-sm" onClick={onEdit}>
+            <button
+              type="button"
+              className="account-btn-outline account-btn-sm"
+              onClick={onEdit}
+            >
               <Users size={13} strokeWidth={2} aria-hidden="true" />
               <span>{t("account.fantasy.editSquadAction")}</span>
             </button>
@@ -165,11 +199,28 @@ function SyncedSquadPanel({ provider, squad, f, syncing, onRefresh, onEdit, t })
           const content = (
             <>
               {p.vegaImageUrl && (
-                <Media name={label} url={p.vegaImageUrl} kind="player" size={20} className="account-squad-avatar" />
+                <Media
+                  name={label}
+                  url={p.vegaImageUrl}
+                  kind="player"
+                  size={20}
+                  className="account-squad-avatar"
+                />
               )}
               <span className="account-squad-player-name">{label}</span>
-              {p.isCaptain && <span className="account-squad-cap" title={t("account.fantasy.captainLabel")}>C</span>}
-              {p.isBench && <span className="account-squad-bench">{t("account.fantasy.benchShort")}</span>}
+              {p.isCaptain && (
+                <span
+                  className="account-squad-cap"
+                  title={t("account.fantasy.captainLabel")}
+                >
+                  C
+                </span>
+              )}
+              {p.isBench && (
+                <span className="account-squad-bench">
+                  {t("account.fantasy.benchShort")}
+                </span>
+              )}
             </>
           );
           return (
@@ -181,7 +232,10 @@ function SyncedSquadPanel({ provider, squad, f, syncing, onRefresh, onEdit, t })
               title={p.clubName || undefined}
             >
               {p.vegaPlayerId ? (
-                <Link prefetch={false} href={f.href("/joueurs/", { id: p.vegaPlayerId })}>
+                <Link
+                  prefetch={false}
+                  href={f.href("/joueurs/", { id: p.vegaPlayerId })}
+                >
                   {content}
                 </Link>
               ) : (
@@ -218,11 +272,22 @@ function SyncedSquadPanel({ provider, squad, f, syncing, onRefresh, onEdit, t })
 }
 
 /** Inline Search + Paste Squad Builder for non-public-API countries (USA MLS, France MPG, Spain LaLiga, etc.). */
-function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, onClose, t }) {
+function SquadImportBuilder({
+  provider,
+  teamId,
+  existingSquad,
+  season,
+  onSave,
+  onClose,
+  t,
+}) {
   const [tab, setTab] = useState("search");
   const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
   const bookmarkletHref = useMemo(() => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://vegasport.app";
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://vegasport.app";
     return buildBookmarkletCode(origin, provider.id);
   }, [provider.id]);
   const [players, setPlayers] = useState(() => existingSquad?.players || []);
@@ -246,7 +311,9 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await searchIdentities(q, season || "2026/2027", { signal: controller.signal });
+        const res = await searchIdentities(q, season || "2026/2027", {
+          signal: controller.signal,
+        });
         if (active) setSearchResults(res.players || []);
       } catch {
         if (active) setSearchResults([]);
@@ -294,7 +361,10 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
 
   function toggleCaptain(index) {
     setPlayers((prev) =>
-      prev.map((p, i) => ({ ...p, isCaptain: i === index ? !p.isCaptain : false })),
+      prev.map((p, i) => ({
+        ...p,
+        isCaptain: i === index ? !p.isCaptain : false,
+      })),
     );
   }
 
@@ -324,7 +394,8 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
         const next = [...prev];
         for (const p of matched) {
           if (next.length >= 30) break;
-          if (!next.some((x) => x.vegaPlayerId === p.vegaPlayerId)) next.push(p);
+          if (!next.some((x) => x.vegaPlayerId === p.vegaPlayerId))
+            next.push(p);
         }
         return next;
       });
@@ -353,7 +424,9 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
       setImporting(false);
       if (res.ok && Array.isArray(res.players)) {
         const teamByPlayerId = new Map(
-          res.players.filter((p) => p.vegaPlayerId && p.vegaTeamId).map((p) => [p.vegaPlayerId, p.vegaTeamId]),
+          res.players
+            .filter((p) => p.vegaPlayerId && p.vegaTeamId)
+            .map((p) => [p.vegaPlayerId, p.vegaTeamId]),
         );
         finalPlayers = players.map((p) => ({
           ...p,
@@ -399,7 +472,11 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
             <span>{t("account.fantasy.tabBookmarklet")}</span>
           </button>
         </div>
-        <button type="button" className="account-btn-ghost account-btn-sm" onClick={onClose}>
+        <button
+          type="button"
+          className="account-btn-ghost account-btn-sm"
+          onClick={onClose}
+        >
           <X size={14} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
@@ -415,7 +492,13 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
               placeholder={t("account.fantasy.searchPlayerPlaceholder")}
               autoComplete="off"
             />
-            {searching && <Loader2 size={14} className="account-input-icon account-spin" aria-hidden="true" />}
+            {searching && (
+              <Loader2
+                size={14}
+                className="account-input-icon account-spin"
+                aria-hidden="true"
+              />
+            )}
           </div>
           {searchResults.length > 0 && (
             <ul className="account-builder-results">
@@ -429,13 +512,22 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
                       disabled={added}
                       onClick={() => addPickedPlayer(cand)}
                     >
-                      <Media name={cand.name} url={cand.imageUrl} kind="player" size={24} />
+                      <Media
+                        name={cand.name}
+                        url={cand.imageUrl}
+                        kind="player"
+                        size={24}
+                      />
                       <span className="account-builder-result-copy">
                         <strong>{cand.name}</strong>
                         {cand.meta && <small>{cand.meta}</small>}
                       </span>
                       <span className="account-builder-add">
-                        {added ? <Check size={13} strokeWidth={2.4} /> : <Plus size={14} strokeWidth={2} />}
+                        {added ? (
+                          <Check size={13} strokeWidth={2.4} />
+                        ) : (
+                          <Plus size={14} strokeWidth={2} />
+                        )}
                       </span>
                     </button>
                   </li>
@@ -454,14 +546,22 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
             placeholder={t("account.fantasy.pastePlaceholder")}
           />
           <div className="account-builder-paste-bar">
-            <span className="account-hint">{t("account.fantasy.pasteHint")}</span>
+            <span className="account-hint">
+              {t("account.fantasy.pasteHint")}
+            </span>
             <button
               type="button"
               className="account-btn-outline account-btn-sm"
               onClick={handlePasteImport}
               disabled={importing || !pasteText.trim()}
             >
-              {importing && <Loader2 size={13} className="account-spin" aria-hidden="true" />}
+              {importing && (
+                <Loader2
+                  size={13}
+                  className="account-spin"
+                  aria-hidden="true"
+                />
+              )}
               <span>{t("account.fantasy.importAction")}</span>
             </button>
           </div>
@@ -479,15 +579,20 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
               <Bookmark size={14} aria-hidden="true" />
               <span>{t("account.fantasy.bookmarkletBtn")}</span>
             </a>
-            <span className="fc-muted">{t("account.fantasy.bookmarkletTitle")}</span>
+            <span className="fc-muted">
+              {t("account.fantasy.bookmarkletTitle")}
+            </span>
             <button
               type="button"
               className="fc-btn fc-btn--sm fc-end"
               onClick={() => {
-                navigator.clipboard?.writeText(bookmarkletHref).then(() => {
-                  setCopiedBookmarklet(true);
-                  window.setTimeout(() => setCopiedBookmarklet(false), 2200);
-                }).catch(() => {});
+                navigator.clipboard
+                  ?.writeText(bookmarkletHref)
+                  .then(() => {
+                    setCopiedBookmarklet(true);
+                    window.setTimeout(() => setCopiedBookmarklet(false), 2200);
+                  })
+                  .catch(() => {});
               }}
             >
               <Copy size={12} aria-hidden="true" />
@@ -500,7 +605,16 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
           </div>
           <p className="account-hint">{t("account.fantasy.bookmarkletDesc")}</p>
           <div className="fc-pills">
-            {["MPG", "LaLiga Fantasy", "Biwenger", "Kickbase", "Bundesliga", "Fantacalcio", "MLS", "UCL"].map((s) => (
+            {[
+              "MPG",
+              "LaLiga Fantasy",
+              "Biwenger",
+              "Kickbase",
+              "Bundesliga",
+              "Fantacalcio",
+              "MLS",
+              "UCL",
+            ].map((s) => (
               <span key={s} className="fc-pill">
                 {s}
               </span>
@@ -527,7 +641,11 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
       {players.length > 0 && (
         <ul className="account-squad-chips account-builder-chips">
           {players.map((p, idx) => (
-            <li key={p.vegaPlayerId || `${p.name}-${idx}`} className="account-squad-chip is-editable" data-matched="true">
+            <li
+              key={p.vegaPlayerId || `${p.name}-${idx}`}
+              className="account-squad-chip is-editable"
+              data-matched="true"
+            >
               <button
                 type="button"
                 className={`account-cap-toggle${p.isCaptain ? " is-captain" : ""}`}
@@ -536,11 +654,15 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
               >
                 C
               </button>
-              <span className="account-squad-player-name">{p.vegaPlayerName || p.name}</span>
+              <span className="account-squad-player-name">
+                {p.vegaPlayerName || p.name}
+              </span>
               <button
                 type="button"
                 className="account-chip-remove"
-                aria-label={t("account.fantasy.removePlayerAria", { name: p.vegaPlayerName || p.name })}
+                aria-label={t("account.fantasy.removePlayerAria", {
+                  name: p.vegaPlayerName || p.name,
+                })}
                 onClick={() => removePlayer(idx)}
               >
                 <X size={12} strokeWidth={2.2} />
@@ -552,10 +674,17 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
 
       <div className="account-builder-foot">
         <span className="account-hint">
-          {t("account.fantasy.selectedCount", { count: players.length, max: 30 })}
+          {t("account.fantasy.selectedCount", {
+            count: players.length,
+            max: 30,
+          })}
         </span>
         <div className="account-builder-actions">
-          <button type="button" className="account-btn-ghost account-btn-sm" onClick={onClose}>
+          <button
+            type="button"
+            className="account-btn-ghost account-btn-sm"
+            onClick={onClose}
+          >
             {t("account.cancel")}
           </button>
           <button
@@ -564,7 +693,9 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
             onClick={handleSaveSquad}
             disabled={importing || !players.length}
           >
-            {importing && <Loader2 size={13} className="account-spin" aria-hidden="true" />}
+            {importing && (
+              <Loader2 size={13} className="account-spin" aria-hidden="true" />
+            )}
             <span>{t("account.fantasy.saveSquadAction")}</span>
           </button>
         </div>
@@ -573,7 +704,15 @@ function SquadImportBuilder({ provider, teamId, existingSquad, season, onSave, o
   );
 }
 
-function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) {
+function FantasyProviderRow({
+  provider,
+  linkedId,
+  squad,
+  fantasy,
+  f,
+  lang,
+  t,
+}) {
   const [draft, setDraft] = useState(linkedId || "");
   const [error, setError] = useState("");
   const [savedMsg, setSavedMsg] = useState("");
@@ -658,7 +797,9 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
   async function handleFantraxPick() {
     if (!fantraxTeamId) return;
     setError("");
-    const res = await fantasy.syncLive(provider.id, draft, { subTeamId: fantraxTeamId });
+    const res = await fantasy.syncLive(provider.id, draft, {
+      subTeamId: fantraxTeamId,
+    });
     if (!res.ok) {
       setError(localizeSyncError(res.code, t));
       return;
@@ -702,7 +843,9 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
           {squad?.players?.length ? (
             <span className="account-pill account-pill-ok">
               <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-              {t("account.fantasy.playersBadge", { count: squad.players.length })}
+              {t("account.fantasy.playersBadge", {
+                count: squad.players.length,
+              })}
             </span>
           ) : linkedId ? (
             <span className="account-pill account-pill-ok">
@@ -710,9 +853,13 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
               {t("account.fantasy.linkedBadge")}
             </span>
           ) : isLive ? (
-            <span className="account-pill account-pill-accent">{t("account.fantasy.syncReadyBadge")}</span>
+            <span className="account-pill account-pill-accent">
+              {t("account.fantasy.syncReadyBadge")}
+            </span>
           ) : (
-            <span className="account-pill account-pill-muted">{t("account.fantasy.squadImportBadge")}</span>
+            <span className="account-pill account-pill-muted">
+              {t("account.fantasy.squadImportBadge")}
+            </span>
           )}
           <a
             href={provider.officialUrl}
@@ -725,7 +872,8 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
           </a>
         </div>
         <p className="account-hint">
-          {provider.name} · {provider.competition} · {localizeCountry(provider.country, lang)}
+          {provider.name} · {provider.competition} ·{" "}
+          {localizeCountry(provider.country, lang)}
         </p>
       </div>
 
@@ -741,18 +889,28 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
             setError("");
             setSavedMsg("");
           }}
-          placeholder={t("account.fantasy.teamPlaceholder", { example: provider.placeholder })}
+          placeholder={t("account.fantasy.teamPlaceholder", {
+            example: provider.placeholder,
+          })}
           aria-invalid={error ? "true" : undefined}
           autoComplete="off"
           spellCheck="false"
         />
         <button
           type="submit"
-          className={isLive ? "account-button account-btn-sm" : "account-btn-outline account-btn-sm"}
+          className={
+            isLive
+              ? "account-button account-btn-sm"
+              : "account-btn-outline account-btn-sm"
+          }
           disabled={syncing || !draft.trim() || (!isLive && !dirty)}
         >
-          {syncing && <Loader2 size={13} className="account-spin" aria-hidden="true" />}
-          <span>{isLive ? t("account.fantasy.syncAction") : t("account.save")}</span>
+          {syncing && (
+            <Loader2 size={13} className="account-spin" aria-hidden="true" />
+          )}
+          <span>
+            {isLive ? t("account.fantasy.syncAction") : t("account.save")}
+          </span>
         </button>
         {!isLive && (
           <button
@@ -801,7 +959,13 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
                 onChange={(e) => setCartolaQuery(e.target.value)}
                 placeholder={t("account.fantasy.cartolaSearchPlaceholder")}
               />
-              {cartolaBusy && <Loader2 size={14} className="account-spin" aria-hidden="true" />}
+              {cartolaBusy && (
+                <Loader2
+                  size={14}
+                  className="account-spin"
+                  aria-hidden="true"
+                />
+              )}
               {cartolaHits.length > 0 && (
                 <ul className="account-builder-results">
                   {cartolaHits.map((hit) => (
@@ -900,14 +1064,21 @@ function FantasyProviderRow({ provider, linkedId, squad, fantasy, f, lang, t }) 
             onClose={() => setBuilderOpen(false)}
             onSave={(pickedPlayers) => {
               const id = linkedId || draft.trim() || `${provider.id}-xi`;
-              const out = fantasy.saveManualSquad(provider.id, id, pickedPlayers, {
-                teamName: linkedId || draft.trim() || provider.shortName,
-              });
+              const out = fantasy.saveManualSquad(
+                provider.id,
+                id,
+                pickedPlayers,
+                {
+                  teamName: linkedId || draft.trim() || provider.shortName,
+                },
+              );
               if (out.ok) {
                 setDraft(out.id);
                 setBuilderOpen(false);
                 setSavedMsg(
-                  t("account.fantasy.squadSavedSummary", { count: pickedPlayers.length }),
+                  t("account.fantasy.squadSavedSummary", {
+                    count: pickedPlayers.length,
+                  }),
                 );
               } else {
                 setError(t("account.fantasy.invalidId"));
@@ -943,7 +1114,9 @@ export default function AccountFantasySection({ page }) {
       }),
     [f.preferences.homeCountry, lang, fantasy.links],
   );
-  const linkedSecondaryCount = secondaryProviders.filter((p) => Boolean(fantasy.links[p.id])).length;
+  const linkedSecondaryCount = secondaryProviders.filter((p) =>
+    Boolean(fantasy.links[p.id]),
+  ).length;
 
   const [region, setRegion] = useState("all");
   const [query, setQuery] = useState("");
@@ -955,26 +1128,47 @@ export default function AccountFantasySection({ page }) {
     const sp = new URLSearchParams(window.location.search);
     const providerId = sp.get("fantasyImport") || "";
     const rawRoster = parseImportedRosterParam(sp.get("roster") || "");
-    if (!providerId || !FANTASY_BY_ID[providerId] || !rawRoster) return undefined;
+    if (!providerId || !FANTASY_BY_ID[providerId] || !rawRoster)
+      return undefined;
     const lineCount = rawRoster.split("\n").filter(Boolean).length;
     setImportBanner({ providerId, count: lineCount, done: false, matched: 0 });
     // Clean URL params immediately so reloads do not re-trigger import
     sp.delete("fantasyImport");
     sp.delete("roster");
     const nextSearch = sp.toString();
-    window.history.replaceState(null, "", window.location.pathname + (nextSearch ? `?${nextSearch}` : "") + "#fantasy");
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname +
+        (nextSearch ? `?${nextSearch}` : "") +
+        "#fantasy",
+    );
 
     let alive = true;
-    resolveFantasyRoster({ providerId, text: rawRoster, season: f.season || "2026/2027" }).then((res) => {
+    resolveFantasyRoster({
+      providerId,
+      text: rawRoster,
+      season: f.season || "2026/2027",
+    }).then((res) => {
       if (!alive) return;
       if (res.ok && Array.isArray(res.players)) {
         const matched = res.players.filter((p) => p.matched);
         if (matched.length > 0) {
-          fantasy.saveManualSquad(providerId, FANTASY_BY_ID[providerId].shortName, matched, {
-            teamName: FANTASY_BY_ID[providerId].shortName,
-          });
+          fantasy.saveManualSquad(
+            providerId,
+            FANTASY_BY_ID[providerId].shortName,
+            matched,
+            {
+              teamName: FANTASY_BY_ID[providerId].shortName,
+            },
+          );
         }
-        setImportBanner({ providerId, count: lineCount, done: true, matched: matched.length });
+        setImportBanner({
+          providerId,
+          count: lineCount,
+          done: true,
+          matched: matched.length,
+        });
       } else {
         setImportBanner(null);
       }
@@ -1001,9 +1195,10 @@ export default function AccountFantasySection({ page }) {
   );
 
   // Keep linked teams and active search results immediately available.
-  const visibleSecondary = showAll || query.trim() || region !== "all"
-    ? filtered
-    : filtered.filter((provider, i) => i < 5 || fantasy.links[provider.id]);
+  const visibleSecondary =
+    showAll || query.trim() || region !== "all"
+      ? filtered
+      : filtered.filter((provider, i) => i < 5 || fantasy.links[provider.id]);
   const remaining = filtered.length - visibleSecondary.length;
 
   async function submitFpl(event) {
@@ -1012,7 +1207,9 @@ export default function AccountFantasySection({ page }) {
     setFplSavedMsg("");
     const result = await fantasy.syncLive("fpl", fplDraft);
     if (!result.ok) {
-      setFplError(localizeSyncError(result.code, t, "account.fantasy.fplInvalid"));
+      setFplError(
+        localizeSyncError(result.code, t, "account.fantasy.fplInvalid"),
+      );
       return;
     }
     setFplDraft(result.id);
@@ -1049,14 +1246,23 @@ export default function AccountFantasySection({ page }) {
           <CircleCheck size={16} aria-hidden="true" />
           <span>
             {importBanner.done
-              ? `${FANTASY_BY_ID[importBanner.providerId]?.shortName} · ${t("account.fantasy.syncedSummary", {
-                  matched: importBanner.matched,
-                  total: importBanner.count,
-                })}`
-              : t("account.fantasy.importBanner", { count: importBanner.count })}
+              ? `${FANTASY_BY_ID[importBanner.providerId]?.shortName} · ${t(
+                  "account.fantasy.syncedSummary",
+                  {
+                    matched: importBanner.matched,
+                    total: importBanner.count,
+                  },
+                )}`
+              : t("account.fantasy.importBanner", {
+                  count: importBanner.count,
+                })}
           </span>
           {importBanner.done && (
-            <Link prefetch={false} href={f.href("/clubs/", { clubsView: "fantasy" })} className="fc-btn fc-btn--sm fc-end">
+            <Link
+              prefetch={false}
+              href={f.href("/clubs/", { clubsView: "fantasy" })}
+              className="fc-btn fc-btn--sm fc-end"
+            >
               <span>{t("fantasyClub.analyzeClub")}</span>
             </Link>
           )}
@@ -1070,7 +1276,10 @@ export default function AccountFantasySection({ page }) {
           </button>
         </div>
       )}
-      <section className="account-section" aria-labelledby="account-sec-fantasy">
+      <section
+        className="account-section"
+        aria-labelledby="account-sec-fantasy"
+      >
         <SectionHead
           id="account-sec-fantasy"
           title={t("account.fantasy.sectionTitle")}
@@ -1082,24 +1291,38 @@ export default function AccountFantasySection({ page }) {
               <div className="account-field-meta">
                 <div className="account-fantasy-title">
                   <CountryBadge code={fpl.country} featured />
-                  <label htmlFor="account-fpl-id" className="account-field-label">
+                  <label
+                    htmlFor="account-fpl-id"
+                    className="account-field-label"
+                  >
                     {t("account.fantasy.fplTitle")}
                   </label>
                   {linkedFpl ? (
                     <span className="account-pill account-pill-ok">
-                      <Check size={12} strokeWidth={2.4} aria-hidden="true" />#{linkedFpl}
+                      <Check size={12} strokeWidth={2.4} aria-hidden="true" />#
+                      {linkedFpl}
                     </span>
                   ) : (
                     <span className="account-pill account-pill-accent">
-                      <Sparkles size={11} strokeWidth={2.2} aria-hidden="true" />
+                      <Sparkles
+                        size={11}
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
                       {t("account.fantasy.syncReadyBadge")}
                     </span>
                   )}
                 </div>
-                <p className="account-hint">{t("account.fantasy.fplDescription")}</p>
+                <p className="account-hint">
+                  {t("account.fantasy.fplDescription")}
+                </p>
               </div>
               <div className="account-field-control account-fantasy-control">
-                <form className="account-inline-form" onSubmit={submitFpl} noValidate>
+                <form
+                  className="account-inline-form"
+                  onSubmit={submitFpl}
+                  noValidate
+                >
                   <input
                     id="account-fpl-id"
                     name="fplId"
@@ -1107,7 +1330,9 @@ export default function AccountFantasySection({ page }) {
                     inputMode="numeric"
                     className="account-input"
                     value={fplDraft}
-                    placeholder={t("account.fantasy.fplPlaceholder", { example: fpl.placeholder })}
+                    placeholder={t("account.fantasy.fplPlaceholder", {
+                      example: fpl.placeholder,
+                    })}
                     aria-invalid={fplError ? "true" : undefined}
                     autoComplete="off"
                     spellCheck="false"
@@ -1122,8 +1347,18 @@ export default function AccountFantasySection({ page }) {
                     className="account-button"
                     disabled={fplSyncing || !fplDraft.trim()}
                   >
-                    {fplSyncing && <Loader2 size={14} className="account-spin" aria-hidden="true" />}
-                    <span>{fplSyncing ? t("account.fantasy.syncingAction") : t("account.fantasy.syncAction")}</span>
+                    {fplSyncing && (
+                      <Loader2
+                        size={14}
+                        className="account-spin"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>
+                      {fplSyncing
+                        ? t("account.fantasy.syncingAction")
+                        : t("account.fantasy.syncAction")}
+                    </span>
                   </button>
                   {linkedFpl && (
                     <button
@@ -1175,22 +1410,33 @@ export default function AccountFantasySection({ page }) {
       </section>
 
       {/* Worldwide Fantasy Leagues Hub (USA, France, Spain, Germany, Italy, Portugal, Brazil, etc.) */}
-      <section className="account-section" aria-labelledby="account-sec-other-leagues">
+      <section
+        className="account-section"
+        aria-labelledby="account-sec-other-leagues"
+      >
         <SectionHead
           id="account-sec-other-leagues"
           title={t("account.fantasy.otherLeaguesTitle")}
           action={
             linkedSecondaryCount > 0 ? (
-              <span className="account-pill account-pill-ok">{linkedSecondaryCount}</span>
+              <span className="account-pill account-pill-ok">
+                {linkedSecondaryCount}
+              </span>
             ) : (
-              <span className="account-pill account-pill-muted">{secondaryProviders.length}</span>
+              <span className="account-pill account-pill-muted">
+                {secondaryProviders.length}
+              </span>
             )
           }
         />
         <div className="account-card">
           <div id="account-other-leagues" className="account-leagues-hub">
             <div className="account-leagues-toolbar">
-              <div className="account-choice account-region-tabs" role="group" aria-label={t("account.fantasy.regionsAria")}>
+              <div
+                className="account-choice account-region-tabs"
+                role="group"
+                aria-label={t("account.fantasy.regionsAria")}
+              >
                 {FANTASY_REGIONS.map((key) => (
                   <button
                     key={key}
@@ -1211,7 +1457,12 @@ export default function AccountFantasySection({ page }) {
                   placeholder={t("account.fantasy.searchLeaguesPlaceholder")}
                   aria-label={t("account.fantasy.searchLeaguesPlaceholder")}
                 />
-                <Search className="account-input-icon" size={14} strokeWidth={1.8} aria-hidden="true" />
+                <Search
+                  className="account-input-icon"
+                  size={14}
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
               </div>
             </div>
 
@@ -1231,11 +1482,19 @@ export default function AccountFantasySection({ page }) {
                 ))}
               </ul>
             ) : (
-              <p className="account-leagues-empty account-hint">{t("account.fantasy.noLeaguesFound")}</p>
+              <p className="account-leagues-empty account-hint">
+                {t("account.fantasy.noLeaguesFound")}
+              </p>
             )}
             {remaining > 0 && (
-              <button type="button" className="account-btn-outline account-show-leagues" onClick={() => setShowAll(true)}>
-                {t(pluralKey("account.showMore", remaining), { count: remaining })}
+              <button
+                type="button"
+                className="account-btn-outline account-show-leagues"
+                onClick={() => setShowAll(true)}
+              >
+                {t(pluralKey("account.showMore", remaining), {
+                  count: remaining,
+                })}
               </button>
             )}
           </div>

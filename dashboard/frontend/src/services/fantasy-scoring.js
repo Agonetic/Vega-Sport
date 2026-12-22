@@ -60,7 +60,14 @@ export const FANTASY_RULESETS = Object.freeze({
     unit: "pts",
     captainMultiplier: 2,
     aggregateMode: "sum", // sum XI pts per gameweek
-    criteriaKeys: ["appearance", "posGoal", "assist", "saves3", "gradeBonus", "captain2x"],
+    criteriaKeys: [
+      "appearance",
+      "posGoal",
+      "assist",
+      "saves3",
+      "gradeBonus",
+      "captain2x",
+    ],
     extraMetrics: ["goalsAssists", "xgi", "chancesCreated", "saves"],
   }),
   mpg_notes: Object.freeze({
@@ -76,24 +83,60 @@ export const FANTASY_RULESETS = Object.freeze({
     unit: "pts",
     captainMultiplier: 2,
     aggregateMode: "sum",
-    criteriaKeys: ["appearance", "posGoal", "assist", "shotsOnTarget", "chances", "recoveries"],
-    extraMetrics: ["goalsAssists", "shotsOnTarget", "chancesCreated", "recoveries"],
+    criteriaKeys: [
+      "appearance",
+      "posGoal",
+      "assist",
+      "shotsOnTarget",
+      "chances",
+      "recoveries",
+    ],
+    extraMetrics: [
+      "goalsAssists",
+      "shotsOnTarget",
+      "chancesCreated",
+      "recoveries",
+    ],
   }),
   kickbase_actions: Object.freeze({
     id: "kickbase_actions",
     unit: "pts",
     captainMultiplier: 1,
     aggregateMode: "sum",
-    criteriaKeys: ["kbGoal", "kbAssist", "kbPasses", "kbDuels", "kbDefActions", "kbShots"],
-    extraMetrics: ["goalsAssists", "duelsWon", "passesAccurate", "defensiveActions"],
+    criteriaKeys: [
+      "kbGoal",
+      "kbAssist",
+      "kbPasses",
+      "kbDuels",
+      "kbDefActions",
+      "kbShots",
+    ],
+    extraMetrics: [
+      "goalsAssists",
+      "duelsWon",
+      "passesAccurate",
+      "defensiveActions",
+    ],
   }),
   mls_bonus: Object.freeze({
     id: "mls_bonus",
     unit: "pts",
     captainMultiplier: 2,
     aggregateMode: "sum",
-    criteriaKeys: ["appearance", "mlsGoal", "assist", "keyPasses", "defBonus", "saves2"],
-    extraMetrics: ["goalsAssists", "chancesCreated", "defensiveActions", "shotsOnTarget"],
+    criteriaKeys: [
+      "appearance",
+      "mlsGoal",
+      "assist",
+      "keyPasses",
+      "defBonus",
+      "saves2",
+    ],
+    extraMetrics: [
+      "goalsAssists",
+      "chancesCreated",
+      "defensiveActions",
+      "shotsOnTarget",
+    ],
   }),
   fantavoto: Object.freeze({
     id: "fantavoto",
@@ -108,7 +151,14 @@ export const FANTASY_RULESETS = Object.freeze({
     unit: "pts",
     captainMultiplier: 1.5,
     aggregateMode: "sum",
-    criteriaKeys: ["carGoal", "carAssist", "carFD", "carDS", "carDE", "carFSFC"],
+    criteriaKeys: [
+      "carGoal",
+      "carAssist",
+      "carFD",
+      "carDS",
+      "carDE",
+      "carFSFC",
+    ],
     extraMetrics: ["goalsAssists", "shotsOnTarget", "tackles", "saves"],
   }),
 });
@@ -149,7 +199,11 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
   const profile = directoryRow?.profile || null;
   const position = posFromProfile(squadPlayer, profile);
   const matches = Number(directoryRow?.matches ?? profile?.matches ?? 0) || 0;
-  const totalMinutes = Number(profile?.minutes ?? (directoryRow?.minutes ? directoryRow.minutes * matches : 0)) || 0;
+  const totalMinutes =
+    Number(
+      profile?.minutes ??
+        (directoryRow?.minutes ? directoryRow.minutes * matches : 0),
+    ) || 0;
   const avgMinutes = matches > 0 ? totalMinutes / matches : 0;
   const rawGrade = directoryRow?.grade ?? profile?.grade ?? null;
   const grade10 = rawGrade != null ? matchGrade10(rawGrade) : null;
@@ -169,7 +223,9 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
   const interceptions = statTotal(directoryRow, "interceptions");
   const recoveries = statTotal(directoryRow, "recoveries");
   const clearances = statTotal(directoryRow, "clearances");
-  const defensiveActions = statTotal(directoryRow, "defensiveActions") || tackles + interceptions + clearances;
+  const defensiveActions =
+    statTotal(directoryRow, "defensiveActions") ||
+    tackles + interceptions + clearances;
   const saves = statTotal(directoryRow, "saves");
   const fouls = statTotal(directoryRow, "fouls");
   const wasFouled = statTotal(directoryRow, "wasFouled");
@@ -182,7 +238,15 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
   if (matches > 0) {
     const appPerMatch = avgMinutes >= 60 ? 2 : avgMinutes >= 1 ? 1 : 0;
     const gradeBonus =
-      grade10 == null ? 0 : grade10 >= 7.6 ? 2.2 : grade10 >= 7.1 ? 1.1 : grade10 >= 6.7 ? 0.4 : 0;
+      grade10 == null
+        ? 0
+        : grade10 >= 7.6
+          ? 2.2
+          : grade10 >= 7.1
+            ? 1.1
+            : grade10 >= 6.7
+              ? 0.4
+              : 0;
 
     if (ruleset.id === "fpl_standard") {
       const gw = POS_GOAL_FPL[position] || 5;
@@ -196,7 +260,13 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
       const baseNote = grade10 ?? 5.5;
       perMatch = baseNote;
       // Expected MPG rating shift from xG+xA vs actual goals+assists
-      expectedPerMatch = Math.max(3, Math.min(9.5, baseNote + ((xg - goals) * 0.45 + (xa - assists) * 0.2) / matches));
+      expectedPerMatch = Math.max(
+        3,
+        Math.min(
+          9.5,
+          baseNote + ((xg - goals) * 0.45 + (xa - assists) * 0.2) / matches,
+        ),
+      );
       totalPts = baseNote * matches + goals * 10;
       bonusPerMatch = goals / matches;
     } else if (ruleset.id === "laliga_stats") {
@@ -269,15 +339,22 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
       : expectedPerMatch;
 
   const expectedDelta =
-    perMatch != null && expectedPerMatch != null ? perMatch - expectedPerMatch : null;
+    perMatch != null && expectedPerMatch != null
+      ? perMatch - expectedPerMatch
+      : null;
 
-  const numOrNull = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  const numOrNull = (v) =>
+    v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
 
   return {
     providerId,
     rulesetId: ruleset.id,
     playerId: squadPlayer?.vegaPlayerId || directoryRow?.playerId || "",
-    name: directoryRow?.name || squadPlayer?.vegaPlayerName || squadPlayer?.name || "",
+    name:
+      directoryRow?.name ||
+      squadPlayer?.vegaPlayerName ||
+      squadPlayer?.name ||
+      "",
     imageUrl: directoryRow?.imageUrl || squadPlayer?.vegaImageUrl || "",
     clubName: directoryRow?.team || squadPlayer?.clubName || "",
     position,
@@ -308,7 +385,9 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
     officialForm: numOrNull(squadPlayer?.officialForm),
     price: numOrNull(squadPlayer?.price),
     ownership: numOrNull(squadPlayer?.ownership),
-    availability: ["a", "d", "i", "s", "u"].includes(squadPlayer?.availability) ? squadPlayer.availability : "a",
+    availability: ["a", "d", "i", "s", "u"].includes(squadPlayer?.availability)
+      ? squadPlayer.availability
+      : "a",
     chanceOfPlaying: numOrNull(squadPlayer?.chanceOfPlaying),
     news: typeof squadPlayer?.news === "string" ? squadPlayer.news : "",
     perMatch,
@@ -336,22 +415,31 @@ export function evaluateFantasyClub(providerId, squad, rowsById = new Map()) {
   const rawPlayers = Array.isArray(squad?.players) ? squad.players : [];
 
   const players = rawPlayers.map((sp) =>
-    scoreFantasyPlayer(providerId, sp, sp.vegaPlayerId ? rowsById.get(sp.vegaPlayerId) || null : null),
+    scoreFantasyPlayer(
+      providerId,
+      sp,
+      sp.vegaPlayerId ? rowsById.get(sp.vegaPlayerId) || null : null,
+    ),
   );
 
   // Use starters (up to 11) for headline XI KPIs; if no bench flag exists, take all active players (max 11).
   const hasBenchFlags = players.some((p) => p.isBench);
-  const starters = (hasBenchFlags ? players.filter((p) => !p.isBench) : players.slice(0, 11)).filter(
-    (p) => p.hasStats,
-  );
+  const starters = (
+    hasBenchFlags ? players.filter((p) => !p.isBench) : players.slice(0, 11)
+  ).filter((p) => p.hasStats);
   const allWithStats = players.filter((p) => p.hasStats);
   const activePool = starters.length ? starters : allWithStats;
 
-  const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const avg = (arr) =>
+    arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
   const sum = (arr) => arr.reduce((a, b) => a + b, 0);
 
-  const effScores = activePool.map((p) => p.effectivePerMatch).filter((v) => v != null);
-  const expScores = activePool.map((p) => p.effectiveExpected).filter((v) => v != null);
+  const effScores = activePool
+    .map((p) => p.effectivePerMatch)
+    .filter((v) => v != null);
+  const expScores = activePool
+    .map((p) => p.effectiveExpected)
+    .filter((v) => v != null);
 
   const teamPerf =
     effScores.length === 0
@@ -365,10 +453,15 @@ export function evaluateFantasyClub(providerId, squad, rowsById = new Map()) {
       : ruleset.aggregateMode === "avg"
         ? avg(expScores)
         : sum(expScores);
-  const teamDelta = teamPerf != null && teamExpected != null ? teamPerf - teamExpected : null;
+  const teamDelta =
+    teamPerf != null && teamExpected != null ? teamPerf - teamExpected : null;
 
-  const avgGrade10 = avg(activePool.map((p) => p.grade10).filter((v) => v != null));
-  const avgVegaScore = avg(activePool.map((p) => p.vegaScore).filter((v) => v != null));
+  const avgGrade10 = avg(
+    activePool.map((p) => p.grade10).filter((v) => v != null),
+  );
+  const avgVegaScore = avg(
+    activePool.map((p) => p.vegaScore).filter((v) => v != null),
+  );
   const avgMins = avg(activePool.map((p) => p.avgMinutes));
   const totalGoals = sum(allWithStats.map((p) => p.goals));
   const totalAssists = sum(allWithStats.map((p) => p.assists));
@@ -379,7 +472,9 @@ export function evaluateFantasyClub(providerId, squad, rowsById = new Map()) {
     const group = players.filter((p) => p.position === pos);
     const groupWithStats = group.filter((p) => p.hasStats);
     const vals = groupWithStats.map((p) => p.perMatch).filter((v) => v != null);
-    const grades = groupWithStats.map((p) => p.grade10).filter((v) => v != null);
+    const grades = groupWithStats
+      .map((p) => p.grade10)
+      .filter((v) => v != null);
     return {
       pos,
       count: group.length,
@@ -391,7 +486,9 @@ export function evaluateFantasyClub(providerId, squad, rowsById = new Map()) {
   });
 
   const byPerf = [...activePool].sort(
-    (a, b) => (b.effectivePerMatch ?? b.perMatch ?? -Infinity) - (a.effectivePerMatch ?? a.perMatch ?? -Infinity),
+    (a, b) =>
+      (b.effectivePerMatch ?? b.perMatch ?? -Infinity) -
+      (a.effectivePerMatch ?? a.perMatch ?? -Infinity),
   );
   const mvp = byPerf[0] || null;
 
@@ -402,9 +499,9 @@ export function evaluateFantasyClub(providerId, squad, rowsById = new Map()) {
       .sort((a, b) => a.expectedDelta - b.expectedDelta)[0] || null;
 
   // Starters with < 55 min/match (FPL 60-min / MPG Rotaldo rotation alert)
-  const rotationRisks = (hasBenchFlags ? players.filter((p) => !p.isBench) : players).filter(
-    (p) => p.lowMinutesRisk,
-  );
+  const rotationRisks = (
+    hasBenchFlags ? players.filter((p) => !p.isBench) : players
+  ).filter((p) => p.lowMinutesRisk);
 
   return {
     provider,

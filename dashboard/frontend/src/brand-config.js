@@ -4,7 +4,10 @@
 export const DEFAULT_SITE_URL = "https://vegasport.vercel.app";
 
 export function resolveSiteUrl(env = process.env) {
-  const raw = typeof env?.NEXT_PUBLIC_SITE_URL === "string" ? env.NEXT_PUBLIC_SITE_URL.trim() : "";
+  const raw =
+    typeof env?.NEXT_PUBLIC_SITE_URL === "string"
+      ? env.NEXT_PUBLIC_SITE_URL.trim()
+      : "";
   if (raw) {
     try {
       const parsed = new URL(raw);

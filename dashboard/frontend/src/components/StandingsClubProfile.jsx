@@ -77,22 +77,32 @@ export default function StandingsClubProfile({
                       <thead>
                         <tr>
                           <th>
-                            <Term label="Position">{td("club.standings.colPos")}</Term>
+                            <Term label="Position">
+                              {td("club.standings.colPos")}
+                            </Term>
                           </th>
                           <th>
-                            <Term label="Pts">{td("club.leagueTable.pts")}</Term>
+                            <Term label="Pts">
+                              {td("club.leagueTable.pts")}
+                            </Term>
                           </th>
                           <th>
-                            <Term label="J">{td("club.standings.colPlayed")}</Term>
+                            <Term label="J">
+                              {td("club.standings.colPlayed")}
+                            </Term>
                           </th>
                           <th>
                             <Term label="V">{td("club.standings.colWon")}</Term>
                           </th>
                           <th>
-                            <Term label="N">{td("club.standings.colDrawn")}</Term>
+                            <Term label="N">
+                              {td("club.standings.colDrawn")}
+                            </Term>
                           </th>
                           <th>
-                            <Term label="D">{td("club.standings.colLost")}</Term>
+                            <Term label="D">
+                              {td("club.standings.colLost")}
+                            </Term>
                           </th>
                           <th>
                             <Term label="BP">{td("club.standings.colGf")}</Term>
@@ -101,7 +111,9 @@ export default function StandingsClubProfile({
                             <Term label="BC">{td("club.standings.colGa")}</Term>
                           </th>
                           <th>
-                            <Term label="Diff.">{td("club.leagueTable.diff")}</Term>
+                            <Term label="Diff.">
+                              {td("club.leagueTable.diff")}
+                            </Term>
                           </th>
                         </tr>
                       </thead>
@@ -123,7 +135,9 @@ export default function StandingsClubProfile({
                 ) : (
                   <Empty>{td("club.standings.notInTable")}</Empty>
                 )}
-                <p className="club-note">{td("club.standings.noDetailedStats")}</p>
+                <p className="club-note">
+                  {td("club.standings.noDetailedStats")}
+                </p>
               </section>
             </Card>
           );

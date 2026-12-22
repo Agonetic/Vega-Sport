@@ -108,7 +108,10 @@ export function BroadcastCountryMenu({
       const vh = window.innerHeight;
       const width = Math.min(320, vw - 24);
       const estimatedHeight = Math.min(360, vh - 32);
-      const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 12));
+      const left = Math.max(
+        12,
+        Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 12),
+      );
       const spaceBelow = vh - rect.bottom - 12;
       const openAbove = spaceBelow < 220 && rect.top > spaceBelow;
       const top = openAbove
@@ -184,7 +187,11 @@ export function BroadcastCountryMenu({
                 />
               </div>
             )}
-            <div className={s.menuList} role="menu" aria-label={t("broadcast.countryListAria")}>
+            <div
+              className={s.menuList}
+              role="menu"
+              aria-label={t("broadcast.countryListAria")}
+            >
               {isOverride && autoCountry && !query.trim() && (
                 <button
                   type="button"
@@ -195,7 +202,9 @@ export function BroadcastCountryMenu({
                 >
                   <span className={s.menuCountry}>
                     <Icon name="reset" className={s.searchIcon} />
-                    <span>{t("broadcast.autoCountry", { country: autoName })}</span>
+                    <span>
+                      {t("broadcast.autoCountry", { country: autoName })}
+                    </span>
                   </span>
                 </button>
               )}
@@ -210,11 +219,17 @@ export function BroadcastCountryMenu({
                 >
                   <span className={s.menuCountry}>
                     {item.flag && (
-                      <NationalFlag code={item.flag} name={item.name} className={s.flag} />
+                      <NationalFlag
+                        code={item.flag}
+                        name={item.name}
+                        className={s.flag}
+                      />
                     )}
                     <span className={s.menuCountryName}>{item.name}</span>
                   </span>
-                  {item.preview && <span className={s.menuPreview}>{item.preview}</span>}
+                  {item.preview && (
+                    <span className={s.menuPreview}>{item.preview}</span>
+                  )}
                 </button>
               ))}
               {!filtered.length && (
@@ -239,7 +254,11 @@ export function BroadcastCountryMenu({
         onClick={() => setOpen((v) => !v)}
       >
         {activeFlag && (
-          <NationalFlag code={activeFlag} name={activeName} className={s.flag} />
+          <NationalFlag
+            code={activeFlag}
+            name={activeName}
+            className={s.flag}
+          />
         )}
         <span>{activeName}</span>
         <Icon name="chevron" className={s.chevron} />
@@ -340,7 +359,8 @@ export function MatchBroadcastCard({ match }) {
     : null;
 
   const quickCountries = QUICK_COUNTRY_ORDER.filter(
-    (code) => code !== activeCountry && resolved.availableCountries.includes(code),
+    (code) =>
+      code !== activeCountry && resolved.availableCountries.includes(code),
   ).slice(0, 5);
 
   return (

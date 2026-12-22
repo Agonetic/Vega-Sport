@@ -25,7 +25,12 @@ export function useCompetitionDraft(competitions, initialIds) {
       competitions.map((c) => ({
         competition: c,
         searchText: normalizeText(
-          [c.name, c.country, competitionCountryLabel(c), localizeCompetitionCountry(c, lang)]
+          [
+            c.name,
+            c.country,
+            competitionCountryLabel(c),
+            localizeCompetitionCountry(c, lang),
+          ]
             .filter(Boolean)
             .join(" "),
         ),
@@ -36,7 +41,9 @@ export function useCompetitionDraft(competitions, initialIds) {
   const visible = useMemo(
     () =>
       search
-        ? indexed.filter((item) => item.searchText.includes(search)).map((item) => item.competition)
+        ? indexed
+            .filter((item) => item.searchText.includes(search))
+            .map((item) => item.competition)
         : competitions,
     [indexed, competitions, search],
   );

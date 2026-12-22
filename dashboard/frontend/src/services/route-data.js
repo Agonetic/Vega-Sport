@@ -7,8 +7,15 @@ export function publicPathname(pathname) {
   const locMatch = /^\/loc\/[a-z]{2}(\/.*)?$/.exec(clean);
   if (locMatch) {
     clean = locMatch[1] || "/";
-    if (clean === "/home-dynamic" || clean === "/home-shell" || clean.startsWith("/home/")) return "/";
-    const entityMatch = /^(\/(?:joueurs|clubs|matchs))\/(?:e\/[^/]+|d|s)$/.exec(clean);
+    if (
+      clean === "/home-dynamic" ||
+      clean === "/home-shell" ||
+      clean.startsWith("/home/")
+    )
+      return "/";
+    const entityMatch = /^(\/(?:joueurs|clubs|matchs))\/(?:e\/[^/]+|d|s)$/.exec(
+      clean,
+    );
     if (entityMatch) return entityMatch[1];
     // A competition's and a nation's own static page (proxy.js): still the directory's address, never an entity.
     const listingMatch = /^(\/(?:competitions|nations))\/e\/[^/]+$/.exec(clean);
@@ -19,14 +26,18 @@ export function publicPathname(pathname) {
 /** Extracts `{ id, season }` from an internal `/loc/<lang>/{joueurs,clubs,matchs}/e/<id>[~<season>]` segment. */
 export function routeEntitySegment(pathname) {
   const clean = (pathname || "/").replace(/\/+$/, "") || "/";
-  const match = /^\/loc\/[a-z]{2}\/(?:joueurs|clubs|matchs)\/e\/([^/]+)$/.exec(clean);
+  const match = /^\/loc\/[a-z]{2}\/(?:joueurs|clubs|matchs)\/e\/([^/]+)$/.exec(
+    clean,
+  );
   if (!match) return null;
   let decoded = match[1];
   try {
     decoded = decodeURIComponent(match[1]);
   } catch {}
   const [id = "", rawSeason = ""] = decoded.split("~");
-  const season = /^\d{4}-\d{4}$/.test(rawSeason) ? rawSeason.replace("-", "/") : "";
+  const season = /^\d{4}-\d{4}$/.test(rawSeason)
+    ? rawSeason.replace("-", "/")
+    : "";
   return id ? { id, season } : null;
 }
 /** Extracts `{ focus, season }` from an internal `/loc/<lang>/home/<country>[~<focus>~<season>]` segment. */
@@ -40,7 +51,9 @@ export function routeHomeSegment(pathname) {
   } catch {}
   const [, rawFocus = "", rawSeason = ""] = decoded.split("~");
   const focus = rawFocus === "europe" || rawFocus === "all" ? rawFocus : "";
-  const season = /^\d{4}-\d{4}$/.test(rawSeason) ? rawSeason.replace("-", "/") : "";
+  const season = /^\d{4}-\d{4}$/.test(rawSeason)
+    ? rawSeason.replace("-", "/")
+    : "";
   return { focus, season };
 }
 const routePath = (pathname) => publicPathname(pathname);

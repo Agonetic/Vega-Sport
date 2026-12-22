@@ -12,8 +12,10 @@ import { Grade, Media } from "../UI.jsx";
 
 function fmtScore(value, ruleset) {
   if (value == null) return "—";
-  if (ruleset.id === "kickbase_actions") return Math.round(value).toLocaleString();
-  if (ruleset.id === "mpg_notes" || ruleset.id === "fantavoto") return number(value, 2);
+  if (ruleset.id === "kickbase_actions")
+    return Math.round(value).toLocaleString();
+  if (ruleset.id === "mpg_notes" || ruleset.id === "fantavoto")
+    return number(value, 2);
   return number(value, 1);
 }
 
@@ -33,7 +35,14 @@ export default function FantasyPlannerPane({
   t,
 }) {
   if (!planner) return null;
-  const { captainPicks, benchOrder, rows, differentials, hasFixtures, starterFlags } = planner;
+  const {
+    captainPicks,
+    benchOrder,
+    rows,
+    differentials,
+    hasFixtures,
+    starterFlags,
+  } = planner;
   const visibleRows = flagsOnly ? rows.filter((r) => r.hasFlag) : rows;
   const benchGk = benchOrder.find((p) => p.position === "G") || null;
   const benchOutfield = benchOrder.filter((p) => p.position !== "G");
@@ -49,7 +58,9 @@ export default function FantasyPlannerPane({
             <h3>{t("fantasyClub.planner.captainTitle")}</h3>
             {benchOrder.length > 0 && (
               <div className="fc-end fc-cell">
-                <span className="fc-label">{t("fantasyClub.planner.benchTitle")}</span>
+                <span className="fc-label">
+                  {t("fantasyClub.planner.benchTitle")}
+                </span>
                 {benchGk && (
                   <span className="fc-pill" title={benchGk.name}>
                     {t("positions.G")} · {benchGk.name.split(" ").slice(-1)[0]}
@@ -72,13 +83,32 @@ export default function FantasyPlannerPane({
             {captainPicks.map((cap) => {
               const fx = cap.nextFixture;
               return (
-                <article key={cap.playerId || cap.name} className="fc-cap" data-rank={cap.rank}>
-                  <Media name={cap.name} url={cap.imageUrl} className="fc-av fc-av--lg" />
+                <article
+                  key={cap.playerId || cap.name}
+                  className="fc-cap"
+                  data-rank={cap.rank}
+                >
+                  <Media
+                    name={cap.name}
+                    url={cap.imageUrl}
+                    className="fc-av fc-av--lg"
+                  />
                   <div className="fc-who">
                     <b>
-                      {cap.rank === 1 && <Crown size={13} strokeWidth={2.2} style={{ marginRight: 5 }} aria-hidden="true" />}
+                      {cap.rank === 1 && (
+                        <Crown
+                          size={13}
+                          strokeWidth={2.2}
+                          style={{ marginRight: 5 }}
+                          aria-hidden="true"
+                        />
+                      )}
                       {cap.playerId ? (
-                        <Link prefetch={false} className="fc-link" href={href("/joueurs/", { id: cap.playerId, q: "" })}>
+                        <Link
+                          prefetch={false}
+                          className="fc-link"
+                          href={href("/joueurs/", { id: cap.playerId, q: "" })}
+                        >
                           {cap.name}
                         </Link>
                       ) : (
@@ -86,19 +116,30 @@ export default function FantasyPlannerPane({
                       )}
                     </b>
                     <small>
-                      {cap.clubName || "—"} · {cap.position ? t(`positions.${cap.position === "F" ? "A" : cap.position}`) : "—"}
+                      {cap.clubName || "—"} ·{" "}
+                      {cap.position
+                        ? t(
+                            `positions.${cap.position === "F" ? "A" : cap.position}`,
+                          )
+                        : "—"}
                     </small>
                   </div>
                   <div className="fc-cap__xp">
                     {fmtScore(cap.captainProjected, ruleset)}
                     <small>
                       {fmtScore(cap.nextGwProjected, ruleset)}
-                      {ruleset.captainMultiplier > 1 ? ` × ${ruleset.captainMultiplier}` : ` ${ruleset.unit}`}
+                      {ruleset.captainMultiplier > 1
+                        ? ` × ${ruleset.captainMultiplier}`
+                        : ` ${ruleset.unit}`}
                     </small>
                   </div>
                   <div className="fc-cap__meta">
                     {fx && (
-                      <span className="fc-pill fc-fdr" data-fdr={fx.fdr} title={fx.opponentName}>
+                      <span
+                        className="fc-pill fc-fdr"
+                        data-fdr={fx.fdr}
+                        title={fx.opponentName}
+                      >
                         {fx.opponentShort} ({fx.isHome ? "H" : "A"})
                       </span>
                     )}
@@ -108,7 +149,10 @@ export default function FantasyPlannerPane({
                       </span>
                     )}
                     {cap.ownership != null && (
-                      <span className="fc-pill" data-tone={cap.isDifferential ? "accent" : undefined}>
+                      <span
+                        className="fc-pill"
+                        data-tone={cap.isDifferential ? "accent" : undefined}
+                      >
                         <Radar size={11} aria-hidden="true" />
                         {number(cap.ownership, 1)}%
                       </span>
@@ -135,7 +179,11 @@ export default function FantasyPlannerPane({
                 onClick={() => onToggleFlagsOnly(!flagsOnly)}
               >
                 <ShieldAlert size={13} aria-hidden="true" />
-                <span>{t("fantasyClub.deadline.flags", { count: starterFlags.length })}</span>
+                <span>
+                  {t("fantasyClub.deadline.flags", {
+                    count: starterFlags.length,
+                  })}
+                </span>
               </button>
             )}
           </div>
@@ -165,14 +213,28 @@ export default function FantasyPlannerPane({
                 </thead>
                 <tbody>
                   {visibleRows.map((row, idx) => (
-                    <tr key={row.playerId || `${row.name}-${idx}`} data-out={row.isBench ? "" : undefined}>
+                    <tr
+                      key={row.playerId || `${row.name}-${idx}`}
+                      data-out={row.isBench ? "" : undefined}
+                    >
                       <td>
                         <span className="fc-cell">
-                          <Media name={row.name} url={row.imageUrl} className="fc-av" />
+                          <Media
+                            name={row.name}
+                            url={row.imageUrl}
+                            className="fc-av"
+                          />
                           <span className="fc-who">
                             <b>
                               {row.playerId ? (
-                                <Link prefetch={false} className="fc-link" href={href("/joueurs/", { id: row.playerId, q: "" })}>
+                                <Link
+                                  prefetch={false}
+                                  className="fc-link"
+                                  href={href("/joueurs/", {
+                                    id: row.playerId,
+                                    q: "",
+                                  })}
+                                >
                                   {row.name}
                                 </Link>
                               ) : (
@@ -180,20 +242,44 @@ export default function FantasyPlannerPane({
                               )}
                             </b>
                             <small>
-                              {row.position ? t(`positions.${row.position === "F" ? "A" : row.position}`) : "—"} · {row.clubName || "—"}
-                              {row.ownership != null ? ` · ${number(row.ownership, 1)}%` : ""}
+                              {row.position
+                                ? t(
+                                    `positions.${row.position === "F" ? "A" : row.position}`,
+                                  )
+                                : "—"}{" "}
+                              · {row.clubName || "—"}
+                              {row.ownership != null
+                                ? ` · ${number(row.ownership, 1)}%`
+                                : ""}
                             </small>
                           </span>
-                          {(row.availability === "i" || row.availability === "s" || row.availability === "u") ? (
-                            <span className="fc-pill" data-tone="neg" title={row.news || undefined}>
+                          {row.availability === "i" ||
+                          row.availability === "s" ||
+                          row.availability === "u" ? (
+                            <span
+                              className="fc-pill"
+                              data-tone="neg"
+                              title={row.news || undefined}
+                            >
                               {t("fantasyClub.planner.availOut")}
                             </span>
-                          ) : row.chanceOfPlaying != null && row.chanceOfPlaying < 100 ? (
-                            <span className="fc-pill" data-tone="warn" title={row.news || undefined}>
-                              {t("fantasyClub.planner.availDoubt", { pct: row.chanceOfPlaying })}
+                          ) : row.chanceOfPlaying != null &&
+                            row.chanceOfPlaying < 100 ? (
+                            <span
+                              className="fc-pill"
+                              data-tone="warn"
+                              title={row.news || undefined}
+                            >
+                              {t("fantasyClub.planner.availDoubt", {
+                                pct: row.chanceOfPlaying,
+                              })}
                             </span>
                           ) : row.lowMinutesRisk ? (
-                            <span className="fc-pill" data-tone="warn" title={`${Math.round(row.avgMinutes)}′`}>
+                            <span
+                              className="fc-pill"
+                              data-tone="warn"
+                              title={`${Math.round(row.avgMinutes)}′`}
+                            >
                               <RotateCw size={11} aria-hidden="true" />
                               {Math.round(row.avgMinutes)}′
                             </span>
@@ -222,13 +308,18 @@ export default function FantasyPlannerPane({
                       })}
                       {fixtureCols > 0 && (
                         <td className="is-num">
-                          <span className="fc-num" data-tone={fdrTone(row.avgFdr)}>
+                          <span
+                            className="fc-num"
+                            data-tone={fdrTone(row.avgFdr)}
+                          >
                             {row.avgFdr != null ? number(row.avgFdr, 1) : "—"}
                           </span>
                         </td>
                       )}
                       <td className="is-num">
-                        <span className="fc-num">{fmtScore(row.nextGwProjected, ruleset)}</span>
+                        <span className="fc-num">
+                          {fmtScore(row.nextGwProjected, ruleset)}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -252,26 +343,50 @@ export default function FantasyPlannerPane({
                   <Media name={d.name} url={d.imageUrl} className="fc-av" />
                   <span className="fc-who">
                     <b>
-                      <Link prefetch={false} className="fc-link" href={href("/joueurs/", { id: d.playerId, q: "" })}>
+                      <Link
+                        prefetch={false}
+                        className="fc-link"
+                        href={href("/joueurs/", { id: d.playerId, q: "" })}
+                      >
                         {d.name}
                       </Link>
                     </b>
                     <small>
                       {d.clubName}
                       {d.price != null ? ` · ${number(d.price, 1)}` : ""}
-                      {d.nextFixture ? ` · ${d.nextFixture.opponentShort} (${d.nextFixture.isHome ? "H" : "A"})` : ""}
+                      {d.nextFixture
+                        ? ` · ${d.nextFixture.opponentShort} (${d.nextFixture.isHome ? "H" : "A"})`
+                        : ""}
                     </small>
                   </span>
                   {d.ownership != null && (
-                    <span className="fc-cell fc-hide-sm" title={`${number(d.ownership, 1)}%`}>
-                      <i className="fc-meter" style={{ "--v": `${Math.min(100, Math.round(d.ownership))}%` }} />
-                      <span className="fc-pill fc-pill--mono" data-tone="accent">
+                    <span
+                      className="fc-cell fc-hide-sm"
+                      title={`${number(d.ownership, 1)}%`}
+                    >
+                      <i
+                        className="fc-meter"
+                        style={{
+                          "--v": `${Math.min(100, Math.round(d.ownership))}%`,
+                        }}
+                      />
+                      <span
+                        className="fc-pill fc-pill--mono"
+                        data-tone="accent"
+                      >
                         {number(d.ownership, 1)}%
                       </span>
                     </span>
                   )}
-                  {d.vegaScore != null && <Grade value={d.vegaScore} title={t("players.scoreTitle")} />}
-                  <b className="fc-pts">{fmtScore(d.expectedPerMatch, ruleset)}</b>
+                  {d.vegaScore != null && (
+                    <Grade
+                      value={d.vegaScore}
+                      title={t("players.scoreTitle")}
+                    />
+                  )}
+                  <b className="fc-pts">
+                    {fmtScore(d.expectedPerMatch, ruleset)}
+                  </b>
                 </li>
               ))}
             </ul>

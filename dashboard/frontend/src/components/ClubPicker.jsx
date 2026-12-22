@@ -36,7 +36,9 @@ export default function ClubPicker({
             name: club.name,
             imageUrl: club.imageUrl,
             meta: [
-              club.country && (localizeCountry(club.country, lang) || countryLabel(club.country)),
+              club.country &&
+                (localizeCountry(club.country, lang) ||
+                  countryLabel(club.country)),
               club.league,
             ]
               .filter(Boolean)
@@ -47,7 +49,9 @@ export default function ClubPicker({
         value ? (
           <MenuItem item={value} meta={value.meta} />
         ) : (
-          <span className={s.muted}>{loading ? t("clubs.loadingTeam") : td("club.compare.chooseClub")}</span>
+          <span className={s.muted}>
+            {loading ? t("clubs.loadingTeam") : td("club.compare.chooseClub")}
+          </span>
         )
       }
       renderItem={(item) => <MenuItem item={item} meta={item.meta} />}

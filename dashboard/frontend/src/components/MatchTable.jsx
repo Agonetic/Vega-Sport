@@ -28,7 +28,10 @@ export default function MatchTable({ match }) {
             [],
         ),
     );
-    return { ...known, seasons: mergeCompetitionSeasons(known.seasons || [], archived) };
+    return {
+      ...known,
+      seasons: mergeCompetitionSeasons(known.seasons || [], archived),
+    };
   }, [f.allCatalog, f.catalog, f.manifest, match.leagueId]);
   if (!competition) return <MatchStandings match={match} />;
   return (

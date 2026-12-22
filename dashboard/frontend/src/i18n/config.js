@@ -22,14 +22,54 @@ export const LANG_SOURCE_HEADER = "x-vega-lang-source";
 export const LANG_EVENT = "vega:language";
 
 export const LANGUAGE_META = Object.freeze({
-  fr: Object.freeze({ code: "fr", locale: "fr-FR", ogLocale: "fr_FR", native: "Français" }),
-  en: Object.freeze({ code: "en", locale: "en-GB", ogLocale: "en_GB", native: "English" }),
-  es: Object.freeze({ code: "es", locale: "es-ES", ogLocale: "es_ES", native: "Español" }),
-  de: Object.freeze({ code: "de", locale: "de-DE", ogLocale: "de_DE", native: "Deutsch" }),
-  it: Object.freeze({ code: "it", locale: "it-IT", ogLocale: "it_IT", native: "Italiano" }),
-  nl: Object.freeze({ code: "nl", locale: "nl-NL", ogLocale: "nl_NL", native: "Nederlands" }),
-  pt: Object.freeze({ code: "pt", locale: "pt-BR", ogLocale: "pt_BR", native: "Português (Brasil)" }),
-  ru: Object.freeze({ code: "ru", locale: "ru-RU", ogLocale: "ru_RU", native: "Русский" }),
+  fr: Object.freeze({
+    code: "fr",
+    locale: "fr-FR",
+    ogLocale: "fr_FR",
+    native: "Français",
+  }),
+  en: Object.freeze({
+    code: "en",
+    locale: "en-GB",
+    ogLocale: "en_GB",
+    native: "English",
+  }),
+  es: Object.freeze({
+    code: "es",
+    locale: "es-ES",
+    ogLocale: "es_ES",
+    native: "Español",
+  }),
+  de: Object.freeze({
+    code: "de",
+    locale: "de-DE",
+    ogLocale: "de_DE",
+    native: "Deutsch",
+  }),
+  it: Object.freeze({
+    code: "it",
+    locale: "it-IT",
+    ogLocale: "it_IT",
+    native: "Italiano",
+  }),
+  nl: Object.freeze({
+    code: "nl",
+    locale: "nl-NL",
+    ogLocale: "nl_NL",
+    native: "Nederlands",
+  }),
+  pt: Object.freeze({
+    code: "pt",
+    locale: "pt-BR",
+    ogLocale: "pt_BR",
+    native: "Português (Brasil)",
+  }),
+  ru: Object.freeze({
+    code: "ru",
+    locale: "ru-RU",
+    ogLocale: "ru_RU",
+    native: "Русский",
+  }),
 });
 
 const SUPPORTED_SET = new Set(SUPPORTED_LANGUAGES);
@@ -44,28 +84,111 @@ export function normalizeLanguage(value) {
 /** ISO-3166-1 alpha-2 country -> primary supported language. Countries absent here fall back to EN. */
 const COUNTRY_LANGUAGE = Object.freeze({
   // French
-  FR: "fr", MC: "fr", LU: "fr", GP: "fr", MQ: "fr", GF: "fr", RE: "fr", YT: "fr",
-  NC: "fr", PF: "fr", WF: "fr", PM: "fr", BL: "fr", MF: "fr",
-  SN: "fr", CI: "fr", CM: "fr", ML: "fr", BF: "fr", NE: "fr", TG: "fr", BJ: "fr",
-  GA: "fr", CG: "fr", CD: "fr", TD: "fr", CF: "fr", GN: "fr", MG: "fr", HT: "fr",
-  MA: "fr", DZ: "fr", TN: "fr", MR: "fr", KM: "fr", DJ: "fr", BI: "fr", RW: "fr",
+  FR: "fr",
+  MC: "fr",
+  LU: "fr",
+  GP: "fr",
+  MQ: "fr",
+  GF: "fr",
+  RE: "fr",
+  YT: "fr",
+  NC: "fr",
+  PF: "fr",
+  WF: "fr",
+  PM: "fr",
+  BL: "fr",
+  MF: "fr",
+  SN: "fr",
+  CI: "fr",
+  CM: "fr",
+  ML: "fr",
+  BF: "fr",
+  NE: "fr",
+  TG: "fr",
+  BJ: "fr",
+  GA: "fr",
+  CG: "fr",
+  CD: "fr",
+  TD: "fr",
+  CF: "fr",
+  GN: "fr",
+  MG: "fr",
+  HT: "fr",
+  MA: "fr",
+  DZ: "fr",
+  TN: "fr",
+  MR: "fr",
+  KM: "fr",
+  DJ: "fr",
+  BI: "fr",
+  RW: "fr",
   // Spanish
-  ES: "es", AR: "es", MX: "es", CO: "es", CL: "es", PE: "es", VE: "es", EC: "es",
-  UY: "es", PY: "es", BO: "es", CR: "es", PA: "es", DO: "es", GT: "es", HN: "es",
-  SV: "es", NI: "es", CU: "es", PR: "es", GQ: "es",
+  ES: "es",
+  AR: "es",
+  MX: "es",
+  CO: "es",
+  CL: "es",
+  PE: "es",
+  VE: "es",
+  EC: "es",
+  UY: "es",
+  PY: "es",
+  BO: "es",
+  CR: "es",
+  PA: "es",
+  DO: "es",
+  GT: "es",
+  HN: "es",
+  SV: "es",
+  NI: "es",
+  CU: "es",
+  PR: "es",
+  GQ: "es",
   // Portuguese (pt-BR variant)
-  BR: "pt", PT: "pt", AO: "pt", MZ: "pt", CV: "pt", GW: "pt", ST: "pt", TL: "pt",
+  BR: "pt",
+  PT: "pt",
+  AO: "pt",
+  MZ: "pt",
+  CV: "pt",
+  GW: "pt",
+  ST: "pt",
+  TL: "pt",
   // German
-  DE: "de", AT: "de", LI: "de",
+  DE: "de",
+  AT: "de",
+  LI: "de",
   // Italian
-  IT: "it", SM: "it", VA: "it",
+  IT: "it",
+  SM: "it",
+  VA: "it",
   // Dutch
-  NL: "nl", SR: "nl", AW: "nl", CW: "nl", SX: "nl",
+  NL: "nl",
+  SR: "nl",
+  AW: "nl",
+  CW: "nl",
+  SX: "nl",
   // Russian
-  RU: "ru", BY: "ru", KZ: "ru", KG: "ru",
+  RU: "ru",
+  BY: "ru",
+  KZ: "ru",
+  KG: "ru",
   // English
-  GB: "en", US: "en", IE: "en", AU: "en", NZ: "en", ZA: "en", NG: "en", GH: "en",
-  KE: "en", JM: "en", TT: "en", BB: "en", SG: "en", IN: "en", PH: "en", MT: "en",
+  GB: "en",
+  US: "en",
+  IE: "en",
+  AU: "en",
+  NZ: "en",
+  ZA: "en",
+  NG: "en",
+  GH: "en",
+  KE: "en",
+  JM: "en",
+  TT: "en",
+  BB: "en",
+  SG: "en",
+  IN: "en",
+  PH: "en",
+  MT: "en",
 });
 
 /** Multilingual countries tie-broken by Accept-Language when possible (first element = default). */
@@ -81,7 +204,9 @@ function parseAcceptLanguages(header) {
     .split(",")
     .map((part) => {
       const [rawTag, ...params] = part.trim().split(";");
-      const qParam = params.find((p) => p.trim().toLowerCase().startsWith("q="));
+      const qParam = params.find((p) =>
+        p.trim().toLowerCase().startsWith("q="),
+      );
       const q = qParam ? Number.parseFloat(qParam.trim().slice(2)) : 1;
       return { lang: normalizeLanguage(rawTag), q: Number.isFinite(q) ? q : 0 };
     })
@@ -108,7 +233,12 @@ export function browserLanguage(preferences) {
  *  (applyLanguage). So a cookie with nothing stored was never chosen, and the language the browser asks for
  *  (`asked`, the proxy's vega.lang.ask) replaces it. Where nothing can be stored a choice could not be told from
  *  the proxy's cookie, and the cookie is left alone. */
-export function languageToAdopt({ asked = null, current = null, stored = null, canStore = false } = {}) {
+export function languageToAdopt({
+  asked = null,
+  current = null,
+  stored = null,
+  canStore = false,
+} = {}) {
   if (stored || !canStore) return null;
   const lang = normalizeLanguage(asked);
   return lang && lang !== normalizeLanguage(current) ? lang : null;
@@ -118,7 +248,12 @@ export function languageToAdopt({ asked = null, current = null, stored = null, c
  *  page's language: the choice (its cookie was lost and the proxy wrote another, or none came with the request);
  *  a choice writes the cookie and the stored copy together, so they only differ that way. Nothing stored: the
  *  adoption rule above. */
-export function languageCorrection({ current = null, stored = null, asked = null, canStore = false } = {}) {
+export function languageCorrection({
+  current = null,
+  stored = null,
+  asked = null,
+  canStore = false,
+} = {}) {
   if (stored) {
     const choice = normalizeLanguage(stored);
     return choice && choice !== normalizeLanguage(current) ? choice : null;
@@ -133,7 +268,9 @@ export function countryToLanguage(ipCountry, acceptLanguage = "") {
   if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
   const multi = MULTILINGUAL_COUNTRIES[code];
   if (multi) {
-    const preferred = parseAcceptLanguages(acceptLanguage).find((l) => multi.includes(l));
+    const preferred = parseAcceptLanguages(acceptLanguage).find((l) =>
+      multi.includes(l),
+    );
     return preferred || multi[0];
   }
   return COUNTRY_LANGUAGE[code] || UNMAPPED_IP_FALLBACK_LANGUAGE;
@@ -161,7 +298,10 @@ export function resolveLanguage({
   const fromCookie = normalizeLanguage(cookieLanguage);
   if (fromCookie) return fromCookie;
   // `hosted`: said by the caller (the proxy knows the hosting's own request id), else read from the country header.
-  const isHosted = typeof hosted === "boolean" ? hosted : typeof ipCountry === "string" && ipCountry.trim() !== "";
+  const isHosted =
+    typeof hosted === "boolean"
+      ? hosted
+      : typeof ipCountry === "string" && ipCountry.trim() !== "";
   const fromBrowser = isHosted ? browserLanguage(acceptLanguage) : null;
   if (fromBrowser) return fromBrowser;
   const fromIp = countryToLanguage(ipCountry, acceptLanguage);

@@ -6,7 +6,12 @@ export const dynamic = "force-static";
 export const revalidate = 300;
 
 export async function generateMetadata({ params }) {
-  return localizedPageMetadata("nav.archives", "/archives", "Archives", (await params)?.lang);
+  return localizedPageMetadata(
+    "nav.archives",
+    "/archives",
+    "Archives",
+    (await params)?.lang,
+  );
 }
 
 export default function ArchivesRoute() {

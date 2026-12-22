@@ -1097,7 +1097,7 @@ class CupLogoKeysTest(unittest.TestCase):
         logos = json.loads((REPO / "dashboard/shared/cup-logos.json").read_text())["logos"]
         for key in logos:
             self.assertTrue(key.startswith("l_") or key.split(":", 1)[0] in curated.CUP_FAMILY, key)
-        archives = dict(re.findall(r'"([A-Z]{3}_CUP_[a-z0-9-]+)": \{ key: "([a-z-]+)"',
+        archives = dict(re.findall(r'"([A-Z]{3}_CUP_[a-z0-9-]+)": \{\s*key: "([a-z-]+)"',
                                    (REPO / "dashboard/frontend/src/services/cup-archives.js").read_text()))
         self.assertEqual(sorted(archives.values()), sorted(cups.NATIONAL_CUP_ARCHIVES))
         site = {(f"open-matchday:{folder}", f"cup:open-cups:{key}") for folder, key in archives.items()}

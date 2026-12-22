@@ -74,7 +74,8 @@ export const FANTASY_PROVIDERS = Object.freeze([
     apiBase: "https://fantasy.premierleague.com",
     idKind: "numeric",
     placeholder: "21918",
-    urlPattern: /fantasy\.premierleague\.com\/entry\/([1-9]\d{0,9})(?:[/?#]|$)/i,
+    urlPattern:
+      /fantasy\.premierleague\.com\/entry\/([1-9]\d{0,9})(?:[/?#]|$)/i,
     idPattern: NUMERIC_RE,
     officialUrl: "https://fantasy.premierleague.com/",
   }),
@@ -96,7 +97,8 @@ export const FANTASY_PROVIDERS = Object.freeze([
     apiBase: "https://www.fantrax.com",
     idKind: "handle",
     placeholder: "league-id",
-    urlPattern: /fantrax\.com\/fantasy\/league\/([A-Za-z0-9_-]{4,64})(?:[/?#]|$)/i,
+    urlPattern:
+      /fantrax\.com\/fantasy\/league\/([A-Za-z0-9_-]{4,64})(?:[/?#]|$)/i,
     idPattern: FANTRAX_RE,
     officialUrl: "https://www.fantrax.com/",
   }),
@@ -116,7 +118,8 @@ export const FANTASY_PROVIDERS = Object.freeze([
     apiBase: null,
     idKind: "handle",
     placeholder: "my-mls-xi",
-    urlPattern: /fantasy\.mlssoccer\.com\/(?:team|entry)\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
+    urlPattern:
+      /fantasy\.mlssoccer\.com\/(?:team|entry)\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
     idPattern: HANDLE_RE,
     officialUrl: "https://fantasy.mlssoccer.com/",
   }),
@@ -178,7 +181,8 @@ export const FANTASY_PROVIDERS = Object.freeze([
     apiBase: null,
     idKind: "handle",
     placeholder: "league-code",
-    urlPattern: /mpg\.football\/(?:league|team)\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
+    urlPattern:
+      /mpg\.football\/(?:league|team)\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
     idPattern: HANDLE_RE,
     officialUrl: "https://mpg.football/",
   }),
@@ -220,7 +224,8 @@ export const FANTASY_PROVIDERS = Object.freeze([
     apiBase: null,
     idKind: "handle",
     placeholder: "mi-liga",
-    urlPattern: /biwenger\.as\.com\/(?:team|league)\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
+    urlPattern:
+      /biwenger\.as\.com\/(?:team|league)\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
     idPattern: HANDLE_RE,
     officialUrl: "https://biwenger.as.com/",
   }),
@@ -372,7 +377,8 @@ export const FANTASY_PROVIDERS = Object.freeze([
     apiBase: "https://api.cartolafc.globo.com",
     idKind: "slug",
     placeholder: "meu-time-fc",
-    urlPattern: /cartola\.globo\.com\/(?:#\/)?time\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
+    urlPattern:
+      /cartola\.globo\.com\/(?:#\/)?time\/([A-Za-z0-9._-]{2,64})(?:[/?#]|$)/i,
     idPattern: HANDLE_RE,
     officialUrl: "https://cartola.globo.com/",
   }),
@@ -663,7 +669,9 @@ export const FANTASY_PROVIDERS = Object.freeze([
 ]);
 
 export const FANTASY_BY_ID = Object.freeze(
-  Object.fromEntries(FANTASY_PROVIDERS.map((provider) => [provider.id, provider])),
+  Object.fromEntries(
+    FANTASY_PROVIDERS.map((provider) => [provider.id, provider]),
+  ),
 );
 
 const LANG_TO_COUNTRY = Object.freeze({
@@ -684,7 +692,8 @@ const LANG_TO_COUNTRY = Object.freeze({
 export function parseFantasyInput(providerId, raw) {
   const provider = FANTASY_BY_ID[providerId];
   if (!provider) return { ok: false, reason: "unknown_provider" };
-  if (typeof raw !== "string" && typeof raw !== "number") return { ok: false, reason: "empty" };
+  if (typeof raw !== "string" && typeof raw !== "number")
+    return { ok: false, reason: "empty" };
   const trimmed = String(raw).trim();
   if (!trimmed) return { ok: false, reason: "empty" };
 
@@ -698,7 +707,8 @@ export function parseFantasyInput(providerId, raw) {
   if (provider.idKind === "numeric") {
     candidate = candidate.replace(/\s+/g, "");
   }
-  if (!provider.idPattern.test(candidate)) return { ok: false, reason: "invalid" };
+  if (!provider.idPattern.test(candidate))
+    return { ok: false, reason: "invalid" };
   return { ok: true, id: candidate };
 }
 
@@ -713,7 +723,10 @@ export function cleanFantasyLinks(raw) {
   for (const provider of FANTASY_PROVIDERS) {
     if (!Object.hasOwn(raw, provider.id)) continue;
     const value = raw[provider.id];
-    const parsed = parseFantasyInput(provider.id, typeof value === "object" && value ? value.teamId : value);
+    const parsed = parseFantasyInput(
+      provider.id,
+      typeof value === "object" && value ? value.teamId : value,
+    );
     if (parsed.ok) {
       out[provider.id] = parsed.id;
       count += 1;
@@ -728,12 +741,15 @@ export function cleanFantasyLinks(raw) {
  *  2. Linked providers (when `linked` map is passed)
  *  3. Live API-sync providers before manual/import providers
  */
-export function orderedSecondaryFantasyProviders({ country = "", lang = "fr", linked = null } = {}) {
+export function orderedSecondaryFantasyProviders({
+  country = "",
+  lang = "fr",
+  linked = null,
+} = {}) {
   const normalizedCountry = normalizeFantasyCountry(country);
-  const preferredCountry =
-    /^[A-Z]{3,4}$/.test(normalizedCountry)
-      ? normalizedCountry
-      : LANG_TO_COUNTRY[lang] || "UEFA";
+  const preferredCountry = /^[A-Z]{3,4}$/.test(normalizedCountry)
+    ? normalizedCountry
+    : LANG_TO_COUNTRY[lang] || "UEFA";
   const secondary = FANTASY_PROVIDERS.filter((provider) => !provider.featured);
   return [...secondary].sort((a, b) => {
     const aMatch = a.country === preferredCountry ? 1 : 0;
@@ -752,7 +768,10 @@ export function orderedSecondaryFantasyProviders({ country = "", lang = "fr", li
 }
 
 /** Filters secondary providers by region tab ("all" | "live" | "europe" | "americas" | "world") and search query. */
-export function filterFantasyProviders(providers, { region = "all", query = "", countryName = null } = {}) {
+export function filterFantasyProviders(
+  providers,
+  { region = "all", query = "", countryName = null } = {},
+) {
   const needle = String(query || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -760,9 +779,11 @@ export function filterFantasyProviders(providers, { region = "all", query = "", 
     .trim();
   return providers.filter((provider) => {
     if (region === "live" && provider.syncMode !== "live_api") return false;
-    if (region !== "all" && region !== "live" && provider.region !== region) return false;
+    if (region !== "all" && region !== "live" && provider.region !== region)
+      return false;
     if (!needle) return true;
-    const localized = typeof countryName === "function" ? countryName(provider.country) : "";
+    const localized =
+      typeof countryName === "function" ? countryName(provider.country) : "";
     const haystack = [
       provider.name,
       provider.shortName,

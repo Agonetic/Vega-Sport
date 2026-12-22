@@ -1,5 +1,14 @@
 "use client";
-import React, { createContext, use, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  use,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   DEFAULT_LANGUAGE,
   LANG_ASK_COOKIE,
@@ -34,7 +43,10 @@ import {
   subscribeDetails,
   translateDetailFrom,
 } from "./details-registry.js";
-import { applyLanguage, readStoredLanguage } from "../services/local-preferences.js";
+import {
+  applyLanguage,
+  readStoredLanguage,
+} from "../services/local-preferences.js";
 import { preferencesChanged } from "../services/user-preferences.js";
 
 const fallbackContext = {
@@ -45,11 +57,15 @@ const fallbackContext = {
   details: null,
   loading: false,
   t: (key, vars) => translate(frCoreMessages, key, vars),
-  td: (key, vars) => translateDetailFrom(getCachedDetails(DEFAULT_LANGUAGE), key, vars),
+  td: (key, vars) =>
+    translateDetailFrom(getCachedDetails(DEFAULT_LANGUAGE), key, vars),
   setLanguage: async () => {},
-  formatNumber: (value, options) => formatLocaleNumber(value, DEFAULT_LANGUAGE, options),
-  formatPercent: (value, digits) => formatLocalePercent(value, DEFAULT_LANGUAGE, digits),
-  formatDate: (value, options) => formatLocaleDate(value, DEFAULT_LANGUAGE, options),
+  formatNumber: (value, options) =>
+    formatLocaleNumber(value, DEFAULT_LANGUAGE, options),
+  formatPercent: (value, digits) =>
+    formatLocalePercent(value, DEFAULT_LANGUAGE, digits),
+  formatDate: (value, options) =>
+    formatLocaleDate(value, DEFAULT_LANGUAGE, options),
   formatRegion: (iso2) => formatRegionName(iso2, DEFAULT_LANGUAGE),
 };
 
@@ -63,7 +79,9 @@ if (typeof window === "undefined" && !globalThis.__vegaRenderLanguage) {
   globalThis.__vegaRenderLanguage = Object.freeze({
     current() {
       const value = use(I18nContext);
-      return value && value !== fallbackContext ? { lang: value.lang, messages: value.messages } : null;
+      return value && value !== fallbackContext
+        ? { lang: value.lang, messages: value.messages }
+        : null;
     },
   });
 }
@@ -71,7 +89,9 @@ if (typeof window === "undefined" && !globalThis.__vegaRenderLanguage) {
 function languageCookie(name) {
   if (typeof document === "undefined" || !document.cookie) return null;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
+  const match = document.cookie.match(
+    new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`),
+  );
   if (!match) return null;
   try {
     return normalizeLanguage(decodeURIComponent(match[1]));
@@ -98,7 +118,10 @@ function takeAskedLanguage() {
 // Whether this document is itself a reload: such a page is never asked again by the code.
 function documentWasReloaded() {
   try {
-    return window.performance?.getEntriesByType?.("navigation")?.[0]?.type === "reload";
+    return (
+      window.performance?.getEntriesByType?.("navigation")?.[0]?.type ===
+      "reload"
+    );
   } catch {
     return false;
   }
@@ -130,7 +153,8 @@ export function I18nProvider({
   const [state, setState] = useState(() => {
     const msgs = initialMessages || frCoreMessages;
     if (typeof window !== "undefined") setActiveLocale(safeInitial, msgs);
-    if (initialDetails) seedDetails(safeInitial, initialDetails, { silent: true });
+    if (initialDetails)
+      seedDetails(safeInitial, initialDetails, { silent: true });
     return {
       lang: safeInitial,
       messages: msgs,
@@ -157,7 +181,11 @@ export function I18nProvider({
             ? { ...prev, details: next }
             : prev,
         );
-      } else if (state.lang !== DEFAULT_LANGUAGE && hasDetailsConsumer() && !next) {
+      } else if (
+        state.lang !== DEFAULT_LANGUAGE &&
+        hasDetailsConsumer() &&
+        !next
+      ) {
         void loadDetails(state.lang);
       }
     };
@@ -175,7 +203,11 @@ export function I18nProvider({
             ? { ...prev, extra: next }
             : prev,
         );
-      } else if (state.lang !== DEFAULT_LANGUAGE && hasExtraConsumer() && !next) {
+      } else if (
+        state.lang !== DEFAULT_LANGUAGE &&
+        hasExtraConsumer() &&
+        !next
+      ) {
         void loadExtraMessages(state.lang);
       }
     };
@@ -183,31 +215,41 @@ export function I18nProvider({
     return subscribeExtra(syncExtra);
   }, [state.lang, state.extra]);
 
-  const switchTo = useCallback(async (nextLang, { persist = true, notifySync = true } = {}) => {
-    const normalized = normalizeLanguage(nextLang);
-    if (!normalized) return;
-    const seq = ++switchSeqRef.current;
-    setState((prev) => (prev.lang === normalized ? prev : { ...prev, loading: true }));
-    const needDetails = hasDetailsConsumer();
-    const needExtra = hasExtraConsumer();
-    const [messages, extra, details] = await Promise.all([
-      loadCoreMessages(normalized),
-      needExtra ? loadExtraMessages(normalized) : Promise.resolve(getCachedExtra(normalized)),
-      needDetails ? loadDetails(normalized) : Promise.resolve(getCachedDetails(normalized)),
-    ]);
-    if (!mountedRef.current || seq !== switchSeqRef.current) return;
-    setActiveLocale(normalized, messages);
-    if (persist) applyLanguage(normalized, { emit: false });
-    else if (typeof document !== "undefined") document.documentElement.lang = normalized;
-    setState({
-      lang: normalized,
-      messages,
-      extra: extra || getCachedExtra(normalized),
-      details: details || getCachedDetails(normalized),
-      loading: false,
-    });
-    if (notifySync) preferencesChanged();
-  }, []);
+  const switchTo = useCallback(
+    async (nextLang, { persist = true, notifySync = true } = {}) => {
+      const normalized = normalizeLanguage(nextLang);
+      if (!normalized) return;
+      const seq = ++switchSeqRef.current;
+      setState((prev) =>
+        prev.lang === normalized ? prev : { ...prev, loading: true },
+      );
+      const needDetails = hasDetailsConsumer();
+      const needExtra = hasExtraConsumer();
+      const [messages, extra, details] = await Promise.all([
+        loadCoreMessages(normalized),
+        needExtra
+          ? loadExtraMessages(normalized)
+          : Promise.resolve(getCachedExtra(normalized)),
+        needDetails
+          ? loadDetails(normalized)
+          : Promise.resolve(getCachedDetails(normalized)),
+      ]);
+      if (!mountedRef.current || seq !== switchSeqRef.current) return;
+      setActiveLocale(normalized, messages);
+      if (persist) applyLanguage(normalized, { emit: false });
+      else if (typeof document !== "undefined")
+        document.documentElement.lang = normalized;
+      setState({
+        lang: normalized,
+        messages,
+        extra: extra || getCachedExtra(normalized),
+        details: details || getCachedDetails(normalized),
+        loading: false,
+      });
+      if (notifySync) preferencesChanged();
+    },
+    [],
+  );
 
   // The page's language against what this browser keeps (config.js, languageCorrection): a stored choice whose
   // cookie was lost comes back, and a cookie nobody chose gives way to the language the proxy says the browser
@@ -217,14 +259,21 @@ export function I18nProvider({
   useEffect(() => {
     const stored = readStoredLanguage();
     const asked = takeAskedLanguage();
-    const target = languageCorrection({ current: safeInitial, stored, asked, canStore: storageKeepsLanguage() });
+    const target = languageCorrection({
+      current: safeInitial,
+      stored,
+      asked,
+      canStore: storageKeepsLanguage(),
+    });
     if (!target) return undefined;
     if (hasValidLanguageCookie() && !documentWasReloaded()) {
       // A stored choice comes back whole. An adoption is not a choice: only the cookie is written, so the
       // browser is followed again if its language changes (an adoption stored as a choice never was).
       applyLanguage(target, { emit: false, store: Boolean(stored) });
       // Asked again only when what was written reads back: no second reload can follow.
-      const kept = languageCookie(LANG_COOKIE) === target && (!stored || readStoredLanguage() === target);
+      const kept =
+        languageCookie(LANG_COOKIE) === target &&
+        (!stored || readStoredLanguage() === target);
       if (kept) {
         window.location.reload();
         return undefined;
@@ -232,7 +281,8 @@ export function I18nProvider({
     }
     // A language that is not a stored choice and could not be kept is not shown either.
     if (!stored) {
-      if (document.documentElement.lang !== safeInitial) document.documentElement.lang = safeInitial;
+      if (document.documentElement.lang !== safeInitial)
+        document.documentElement.lang = safeInitial;
       return undefined;
     }
     let cancelled = false;
@@ -241,7 +291,8 @@ export function I18nProvider({
     const run = () => {
       raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => {
-          if (!cancelled) void switchTo(stored, { persist: true, notifySync: false });
+          if (!cancelled)
+            void switchTo(stored, { persist: true, notifySync: false });
         });
       });
     };
@@ -262,7 +313,10 @@ export function I18nProvider({
 
   useEffect(() => {
     setActiveLocale(state.lang, state.messages);
-    if (typeof document !== "undefined" && document.documentElement.lang !== state.lang) {
+    if (
+      typeof document !== "undefined" &&
+      document.documentElement.lang !== state.lang
+    ) {
       document.documentElement.lang = state.lang;
     }
   }, [state.lang, state.messages]);
@@ -288,7 +342,9 @@ export function I18nProvider({
     const lang = state.lang;
     const locale = localeOf(lang);
     const activeExtra = state.extra || getCachedExtra(lang);
-    const activeMessages = activeExtra ? { ...state.messages, ...activeExtra } : state.messages;
+    const activeMessages = activeExtra
+      ? { ...state.messages, ...activeExtra }
+      : state.messages;
     const activeDetails = state.details || getCachedDetails(lang);
     return {
       lang,
@@ -298,7 +354,8 @@ export function I18nProvider({
       details: activeDetails,
       loading: state.loading,
       t: (key, vars) => translate(activeMessages, key, vars, lang),
-      td: (key, vars) => translateDetailFrom(state.details || getCachedDetails(lang), key, vars),
+      td: (key, vars) =>
+        translateDetailFrom(state.details || getCachedDetails(lang), key, vars),
       setLanguage,
       formatNumber: (v, options) => formatLocaleNumber(v, lang, options),
       formatPercent: (v, digits) => formatLocalePercent(v, lang, digits),

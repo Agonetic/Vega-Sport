@@ -49,8 +49,7 @@ function SelectPane({
         .filter((group) => group.options.length > 0),
     [groups, needle],
   );
-  const hasMatches =
-    filteredStandalone.length > 0 || filteredGroups.length > 0;
+  const hasMatches = filteredStandalone.length > 0 || filteredGroups.length > 0;
 
   const renderOption = (option) => {
     const active = String(option.value) === String(value);
@@ -104,7 +103,9 @@ function SelectPane({
             </div>
           </div>
         ))}
-        {!hasMatches && <p className="home-settings-empty">{t("ui.noItems")}</p>}
+        {!hasMatches && (
+          <p className="home-settings-empty">{t("ui.noItems")}</p>
+        )}
       </div>
     </div>
   );

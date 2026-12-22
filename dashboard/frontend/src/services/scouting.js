@@ -41,11 +41,11 @@ const definitions = {
     "Agrégat d’actions défensives fourni dans les observations.",
   blocks: "Tirs bloqués par le joueur.",
   wasFouled: "Fautes subies : les fautes commises sur le joueur.",
-  dispossessed: "Ballons perdus balle au pied, sur un tacle ou une pression adverse.",
+  dispossessed:
+    "Ballons perdus balle au pied, sur un tacle ou une pression adverse.",
   fouls: "Fautes commises par le joueur.",
   saves: "Arrêts du gardien.",
-  goalsPrevented:
-    "Buts évités, disponible sur une partie des gardiens.",
+  goalsPrevented: "Buts évités, disponible sur une partie des gardiens.",
 };
 export const SCOUT_METRICS = Object.fromEntries(
   Object.entries(SEASON_METRICS).map(([key, value]) => [
@@ -282,7 +282,9 @@ export function advancedMetric(profile, key, cohorts) {
 /** Display percentile oriented so higher is always better (inverts `lowerIsBetter` metrics). */
 export function displayMetricPercentile(key, rawPercentile) {
   if (rawPercentile == null) return null;
-  return SCOUT_METRICS[key]?.lowerIsBetter ? 100 - rawPercentile : rawPercentile;
+  return SCOUT_METRICS[key]?.lowerIsBetter
+    ? 100 - rawPercentile
+    : rawPercentile;
 }
 
 /** The cohort median exists independently of the selected player's coverage. */
@@ -290,9 +292,10 @@ export function cohortMedianPercentiles(keys, profile, cohorts) {
   const cohort = cohorts.groups.get(profile.role?.group);
   return Object.fromEntries(
     keys
-      .filter((key) =>
-        SCOUT_METRICS[key]?.rankable &&
-        (cohort?.distributions[key]?.length || 0) >= cohorts.minPeers,
+      .filter(
+        (key) =>
+          SCOUT_METRICS[key]?.rankable &&
+          (cohort?.distributions[key]?.length || 0) >= cohorts.minPeers,
       )
       .map((key) => [key, 50]),
   );
@@ -447,13 +450,10 @@ const SHORT = {
   defensiveActions: "Défense",
 };
 export const metricAxes = (keys) =>
-  keys
-    .slice(0, 8)
-    .map((key) => ({
-      key,
-      label: SHORT[key] || SCOUT_METRICS[key]?.label || key,
-    }));
-
+  keys.slice(0, 8).map((key) => ({
+    key,
+    label: SHORT[key] || SCOUT_METRICS[key]?.label || key,
+  }));
 
 export function playerSnapshot(profile, season) {
   return {

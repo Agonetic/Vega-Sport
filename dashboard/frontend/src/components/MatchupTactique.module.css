@@ -111,7 +111,9 @@
   padding: 20px 10px 12px;
   background: color-mix(in srgb, var(--att) var(--lane-tint, 5%), transparent);
   cursor: pointer;
-  transition: opacity 0.16s ease, background-color 0.16s ease;
+  transition:
+    opacity 0.16s ease,
+    background-color 0.16s ease;
 }
 
 .laneCol + .laneCol {
@@ -285,7 +287,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.14s ease, opacity 0.14s ease;
+  transition:
+    background-color 0.14s ease,
+    opacity 0.14s ease;
 }
 
 .laneRow:hover,

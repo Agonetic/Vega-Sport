@@ -262,20 +262,23 @@ function fitOf(words, term) {
 }
 
 // Effect 7 (#69, preference-effects.js): at equal relevance, a favourite first; relevance itself is unchanged.
-const favouriteFirst = (set, a, b) => (set?.size ? Number(set.has(b.id)) - Number(set.has(a.id)) : 0);
+const favouriteFirst = (set, a, b) =>
+  set?.size ? Number(set.has(b.id)) - Number(set.has(a.id)) : 0;
 const byScore = (set) => (a, b) =>
   a[0] - b[0] ||
   favouriteFirst(set, a[1], b[1]) ||
   b[1].weight - a[1].weight ||
   a[1].name.localeCompare(b[1].name, "fr");
-const byRelevance = (set) => ([, a, x], [, b, y]) =>
-  x.tier - y.tier ||
-  x.missed - y.missed ||
-  y.coverage - x.coverage ||
-  y.prefixes - x.prefixes ||
-  favouriteFirst(set, a, b) ||
-  compareText(a.name, b.name) ||
-  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const byRelevance =
+  (set) =>
+  ([, a, x], [, b, y]) =>
+    x.tier - y.tier ||
+    x.missed - y.missed ||
+    y.coverage - x.coverage ||
+    y.prefixes - x.prefixes ||
+    favouriteFirst(set, a, b) ||
+    compareText(a.name, b.name) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const queryParts = (query) => {
   const needle = searchText(query)
@@ -294,7 +297,10 @@ export function liftFavouriteResults(kind, items, query, favourites) {
   if (!favourites?.size || !items?.length) return items || [];
   const { needle, tokens, terms } = queryParts(query);
   const keyOf = (item) => {
-    const e = entry(kind, item.id, item.name || "", { aliases: item.aliases || EMPTY_WORDS, context: "" });
+    const e = entry(kind, item.id, item.name || "", {
+      aliases: item.aliases || EMPTY_WORDS,
+      context: "",
+    });
     if (kind === "players") {
       const r = relevance(e, needle, tokens, terms);
       return `${r.tier}:${r.missed}:${r.coverage}:${r.prefixes}`;
@@ -348,7 +354,11 @@ export function searchIndex(index, query, { favourites = null } = {}) {
     // What matches is decided as before (score) for every kind; players are
     // then ranked as /api/search ranks them, clubs and competitions as before.
     const set = favourites?.[kind === "players" ? "players" : "clubs"];
-    matched.sort(kind === "players" ? byRelevance(set) : byScore(kind === "clubs" ? set : null));
+    matched.sort(
+      kind === "players"
+        ? byRelevance(set)
+        : byScore(kind === "clubs" ? set : null),
+    );
     result[kind] = matched.slice(0, LIMITS[kind]).map(([, item]) => item);
     // The category order still compares the closest name of each.
     best[kind] = closest;

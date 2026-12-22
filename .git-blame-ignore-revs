@@ -1,0 +1,5 @@
+# Commits that only change formatting. GitHub skips them in blame views. Locally:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Prettier over dashboard/frontend/src, dashboard/frontend/app and dashboard/shared
+292d129381356b3987b5d069c8f903359f6023c4

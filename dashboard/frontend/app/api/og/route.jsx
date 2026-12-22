@@ -49,7 +49,8 @@ async function loadFonts() {
   return fonts;
 }
 
-const dataUrl = (url) => fetchCardImageDataUrl(url, { maxSide: 320, timeoutMs: 3000 });
+const dataUrl = (url) =>
+  fetchCardImageDataUrl(url, { maxSide: 320, timeoutMs: 3000 });
 
 /** GET /api/og?kind=player|club|match&id=…[&season=…]: 1200 × 630 landscape Open Graph PNG. */
 export async function GET(request) {
@@ -63,9 +64,15 @@ export async function GET(request) {
     return new Response("Identifiant invalide.", { status: 400 });
   }
   try {
-    const bootstrap = await prepareEntityBootstrap(kind, params, undefined, Date.now(), {
-      timeoutMs: 4000,
-    });
+    const bootstrap = await prepareEntityBootstrap(
+      kind,
+      params,
+      undefined,
+      Date.now(),
+      {
+        timeoutMs: 4000,
+      },
+    );
     if (!bootstrap?.entityReady) {
       return new Response("Fiche introuvable.", {
         status: 404,
@@ -81,12 +88,15 @@ export async function GET(request) {
       urls.map((url, i) => [url, loaded[i]]).filter(([, data]) => data),
     );
     const lang = requestCardLanguage(request);
-    return new ImageResponse(ogCard(kind, bootstrap.entityReady, images, lang), {
-      width: WIDTH,
-      height: HEIGHT,
-      fonts: fontData,
-      headers: cardCacheHeaders(request),
-    });
+    return new ImageResponse(
+      ogCard(kind, bootstrap.entityReady, images, lang),
+      {
+        width: WIDTH,
+        height: HEIGHT,
+        fonts: fontData,
+        headers: cardCacheHeaders(request),
+      },
+    );
   } catch (error) {
     console.error("og image failed", kind, id, error?.message);
     return new Response("Image momentanément indisponible.", {

@@ -55,7 +55,10 @@ export default function ClubOpposition({ teamA, teamB, suggestions, loading }) {
       {failed.length > 0 && (
         <p role="alert">
           {td("club.loading.failed")}{" "}
-          <button className="inline-link" onClick={() => failed.forEach((state) => state.retry())}>
+          <button
+            className="inline-link"
+            onClick={() => failed.forEach((state) => state.retry())}
+          >
             {t("errors.retry")}
           </button>
         </p>
@@ -64,9 +67,17 @@ export default function ClubOpposition({ teamA, teamB, suggestions, loading }) {
         <>
           <h2 className={s.title}>{td("opposition.title")}</h2>
           {loading && <Skeleton label={t("clubs.loadingClubs")} lines={5} />}
-          <div className={s.suggestions} role="group" aria-label={td(`opposition.${missing}`)}>
+          <div
+            className={s.suggestions}
+            role="group"
+            aria-label={td(`opposition.${missing}`)}
+          >
             {options.map((club) => (
-              <button type="button" key={club.id} onClick={() => select(missing, club)}>
+              <button
+                type="button"
+                key={club.id}
+                onClick={() => select(missing, club)}
+              >
                 <ClubCrest club={club} size={24} />
                 <span>{club.name}</span>
               </button>

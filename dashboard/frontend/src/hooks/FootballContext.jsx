@@ -219,7 +219,8 @@ export function FootballProvider({
   const currentPage = seasonPage(pathname);
   const playerDirectory = currentPage === "/joueurs" && !urlId;
   const directoryTable =
-    playerDirectory && playerDirectoryView(initial.get("playersView")) === "table";
+    playerDirectory &&
+    playerDirectoryView(initial.get("playersView")) === "table";
   const [matchFilter, setMatchFilter] = useState("all");
   const [allowOuterManifest, setAllowOuterManifest] = useState(
     !passthroughWhileBootstrapping,
@@ -282,7 +283,9 @@ export function FootballProvider({
       query: scopedParams.get("q") || "",
       league: scopedParams.get("league") || "all",
       minutes: Number(scopedParams.get("minutes") || 1),
-      minTotalMinutes: playerMinuteThreshold(scopedParams.get("minTotalMinutes")),
+      minTotalMinutes: playerMinuteThreshold(
+        scopedParams.get("minTotalMinutes"),
+      ),
       basis: metricBasis(scopedParams.get("basis")),
       ranking: playerRankingKey(scopedParams.get("ranking")),
       leagues: playerLeagueIds(scopedParams.get("leagues")),
@@ -295,7 +298,11 @@ export function FootballProvider({
       ? urlFilters
       : { ...urlFilters, minutes: 1, advanced: EMPTY_ADVANCED };
     if (!directoryTable && scoped.minTotalMinutes)
-      return { ...scoped, minTotalMinutes: 0, query: homeScope ? "" : scoped.query };
+      return {
+        ...scoped,
+        minTotalMinutes: 0,
+        query: homeScope ? "" : scoped.query,
+      };
     return homeScope && scoped.query ? { ...scoped, query: "" } : scoped;
   }, [urlFilters, playerScope, homeScope, directoryTable]);
   function updateQuery(values) {
@@ -328,7 +335,9 @@ export function FootballProvider({
       q: next.query,
       league: next.league === "all" ? "" : next.league,
       minutes: next.minutes === 1 ? "" : next.minutes,
-      ...(playerScope ? { minTotalMinutes: playerMinuteThreshold(next.minTotalMinutes) || "" } : {}),
+      ...(playerScope
+        ? { minTotalMinutes: playerMinuteThreshold(next.minTotalMinutes) || "" }
+        : {}),
       basis: metricBasis(next.basis) === "perMatch" ? "" : next.basis,
       ranking: playerRankingKey(next.ranking),
       leagues: Array.isArray(next.leagues) ? next.leagues.join(",") : "",
@@ -492,8 +501,9 @@ export function FootballProvider({
             ? "club"
             : "clubs"
           : null,
-    compactRanking =
-      directoryTable ? playerDirectoryRanking(filters, true) : "",
+    compactRanking = directoryTable
+      ? playerDirectoryRanking(filters, true)
+      : "",
     compactMode = Boolean(
       compactKind &&
       supportsCompactRead(manifest.value, compactKind, {

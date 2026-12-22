@@ -18,7 +18,8 @@ const WIKI_COPY = Object.freeze({
       "Toutes les notations, indices et termes de Vega Sport\u00a0: Score Vega, Note /10, xG, xA, xPts, PPDA, Elo et abréviations.",
     statsMeta: "{entries} notions · {categories} catégories",
     searchLabel: "Rechercher une notation ou un terme",
-    searchPlaceholder: "Rechercher un terme ou une notation (Score Vega, xG, PPDA, Elo…)",
+    searchPlaceholder:
+      "Rechercher un terme ou une notation (Score Vega, xG, PPDA, Elo…)",
     clearSearch: "Effacer la recherche",
     allCategories: "Toutes",
     categoriesAria: "Catégories du wiki",
@@ -223,7 +224,8 @@ const WIKI_COPY = Object.freeze({
       "Alle Kennzahlen, Indizes und Begriffe auf Vega Sport: Vega-Wert, Note /10, xG, xA, xPts, PPDA, Elo und Tabellenabkürzungen.",
     statsMeta: "{entries} Begriffe · {categories} Kategorien",
     searchLabel: "Kennzahl oder Begriff suchen",
-    searchPlaceholder: "Begriff oder Kürzel suchen (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder:
+      "Begriff oder Kürzel suchen (Vega Score, xG, PPDA, Elo…)",
     clearSearch: "Suche leeren",
     allCategories: "Alle",
     categoriesAria: "Wiki-Kategorien",
@@ -604,8 +606,7 @@ export function buildWikiData(lang = DEFAULT_LANGUAGE) {
     };
   });
 
-  const quickQueries =
-    WIKI_QUICK_QUERIES[contentLang] || WIKI_QUICK_QUERIES.fr;
+  const quickQueries = WIKI_QUICK_QUERIES[contentLang] || WIKI_QUICK_QUERIES.fr;
 
   return {
     lang: code,

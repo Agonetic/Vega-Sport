@@ -9,20 +9,35 @@ import { useResource, json } from "./resources.js";
 import { number } from "./format.js";
 import { activeLocale } from "../i18n/engine.js";
 
-const missing = (error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error));
+const missing = (error) =>
+  /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
 const read = (path, season) =>
-  json(`${path}?${new URLSearchParams({ season })}`).then((body) => body?.data ?? null).catch(missing);
+  json(`${path}?${new URLSearchParams({ season })}`)
+    .then((body) => body?.data ?? null)
+    .catch(missing);
 
 export function useClubSquad(id, season, enabled = true) {
-  return useResource(`club-squad:${id}:${season}`, () => read(`/api/teams/${encodeURIComponent(id)}/squad`, season), Boolean(enabled && id && season));
+  return useResource(
+    `club-squad:${id}:${season}`,
+    () => read(`/api/teams/${encodeURIComponent(id)}/squad`, season),
+    Boolean(enabled && id && season),
+  );
 }
 
 export function usePlayerPhysical(id, season, enabled = true) {
-  return useResource(`player-physical:${id}:${season}`, () => read(`/api/players/${encodeURIComponent(id)}/physical`, season), Boolean(enabled && id && season));
+  return useResource(
+    `player-physical:${id}:${season}`,
+    () => read(`/api/players/${encodeURIComponent(id)}/physical`, season),
+    Boolean(enabled && id && season),
+  );
 }
 
 export function usePlayerStyle(id, season, enabled = true) {
-  return useResource(`player-style:${id}:${season}`, () => read(`/api/players/${encodeURIComponent(id)}/style`, season), Boolean(enabled && id && season));
+  return useResource(
+    `player-style:${id}:${season}`,
+    () => read(`/api/players/${encodeURIComponent(id)}/style`, season),
+    Boolean(enabled && id && season),
+  );
 }
 
 /** « 1,30 Md€ », « 485 M€ », « 900 k€ ». */
@@ -38,7 +53,12 @@ export const readDay = (iso, locale = activeLocale()) => {
   if (!iso) return null;
   let fmt = DAY_MONTH_FORMATS.get(locale);
   if (!fmt) {
-    fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    fmt = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
     DAY_MONTH_FORMATS.set(locale, fmt);
   }
   return fmt.format(new Date(`${iso}T00:00:00Z`));
@@ -51,7 +71,9 @@ export const AGE_MINUTES = 5 * 11 * 90;
 
 /** The squad's age weighted by its minutes (an age in whole years is half a year short on average). */
 export function weightedAge(minutesByAge) {
-  let total = 0, known = 0, years = 0;
+  let total = 0,
+    known = 0,
+    years = 0;
   for (const { age, minutes } of minutesByAge || []) {
     total += minutes;
     if (age != null && age >= 0) {
@@ -72,7 +94,11 @@ export const ZONE_MATCHES = 5;
 export const SHOTS_MIN = 10;
 export const FOOT_SHARE = 70;
 
-const THIRDS = ["son tiers défensif", "le milieu de terrain", "le dernier tiers"];
+const THIRDS = [
+  "son tiers défensif",
+  "le milieu de terrain",
+  "le dernier tiers",
+];
 // api.player_zones now splits both PitchAPI 16x12 heatmaps and Opta coordinates into exact equal thirds (33.3% / 33.3% / 33.3%).
 const THIRD_CELLS = [1, 1, 1];
 const SIDES = ["côté droit", "dans l’axe", "côté gauche"];
@@ -82,19 +108,31 @@ const shares = (values) => {
   return total ? values.map((v) => (100 * v) / total) : values.map(() => null);
 };
 const dominant = (values) => {
-  const ranked = values.map((share, index) => ({ share, index })).sort((a, b) => b.share - a.share);
-  return ranked[0].share >= ZONE_SHARE && ranked[0].share - ranked[1].share >= ZONE_LEAD ? ranked[0].index : null;
+  const ranked = values
+    .map((share, index) => ({ share, index }))
+    .sort((a, b) => b.share - a.share);
+  return ranked[0].share >= ZONE_SHARE &&
+    ranked[0].share - ranked[1].share >= ZONE_LEAD
+    ? ranked[0].index
+    : null;
 };
 
 /** Where he acts: shares by third and side, and the zone named when one clearly leads. */
 export function zoneReading(zones) {
   if (!zones?.actions || zones.matches < ZONE_MATCHES) return null;
-  const thirds = shares(zones.thirds), sides = shares(zones.sides);
-  const third = dominant(shares(thirds.map((share, i) => share / THIRD_CELLS[i])));
+  const thirds = shares(zones.thirds),
+    sides = shares(zones.sides);
+  const third = dominant(
+    shares(thirds.map((share, i) => share / THIRD_CELLS[i])),
+  );
   const side = dominant(sides);
-  const where = [third == null ? null : THIRDS[third], side == null ? null : SIDES[side]].filter(Boolean);
+  const where = [
+    third == null ? null : THIRDS[third],
+    side == null ? null : SIDES[side],
+  ].filter(Boolean);
   return {
-    thirds, sides,
+    thirds,
+    sides,
     title: where.length ? `Surtout ${where.join(", ")}` : "Présence répartie",
     text: `${number(thirds[2], 0)} % de ses actions dans le dernier tiers, ${number(sides[0], 0)} % côté droit, ${number(sides[2], 0)} % côté gauche`,
     matches: zones.matches,
@@ -107,15 +145,28 @@ export function footReading(shots) {
   const feet = shots.rightFoot + shots.leftFoot;
   const right = feet ? (100 * shots.rightFoot) / feet : null;
   const header = (100 * shots.header) / shots.shots;
-  const title = right == null ? "Frappe surtout de la tête"
-    : right >= FOOT_SHARE ? "Frappe surtout du pied droit"
-      : 100 - right >= FOOT_SHARE ? "Frappe surtout du pied gauche"
-        : "Frappe des deux pieds";
-  const feetText = right == null ? null
-    : right >= 50 ? `${number(right, 0)} % du droit, ${number(100 - right, 0)} % du gauche`
-      : `${number(100 - right, 0)} % du gauche, ${number(right, 0)} % du droit`;
-  const parts = [feetText && `Frappes du pied : ${feetText}`, `${number(header, 0)} % de ses tirs de la tête`].filter(Boolean);
-  return { title, text: `${parts.join(" · ")} (${number(shots.shots)} tirs hors penalty)` };
+  const title =
+    right == null
+      ? "Frappe surtout de la tête"
+      : right >= FOOT_SHARE
+        ? "Frappe surtout du pied droit"
+        : 100 - right >= FOOT_SHARE
+          ? "Frappe surtout du pied gauche"
+          : "Frappe des deux pieds";
+  const feetText =
+    right == null
+      ? null
+      : right >= 50
+        ? `${number(right, 0)} % du droit, ${number(100 - right, 0)} % du gauche`
+        : `${number(100 - right, 0)} % du gauche, ${number(right, 0)} % du droit`;
+  const parts = [
+    feetText && `Frappes du pied : ${feetText}`,
+    `${number(header, 0)} % de ses tirs de la tête`,
+  ].filter(Boolean);
+  return {
+    title,
+    text: `${parts.join(" · ")} (${number(shots.shots)} tirs hors penalty)`,
+  };
 }
 
 /** Where he shoots from: the share of his shots inside the box, penalties left out. */
@@ -123,7 +174,12 @@ export function boxReading(shots) {
   if (!shots || shots.shots < SHOTS_MIN) return null;
   const inside = (100 * shots.insideBox) / shots.shots;
   return {
-    title: inside >= 80 ? "Tire de près" : inside <= 50 ? "Tire souvent de loin" : "Tire de près comme de loin",
+    title:
+      inside >= 80
+        ? "Tire de près"
+        : inside <= 50
+          ? "Tire souvent de loin"
+          : "Tire de près comme de loin",
     text: `${number(inside, 0)} % de ses tirs dans la surface (${number(shots.insideBox)} sur ${number(shots.shots)})`,
   };
 }
@@ -134,9 +190,12 @@ export function passReading(passes) {
   return {
     share: passes.share,
     text: `Reçoit ${number(passes.share, 1)} % des passes de son équipe`,
-    rank: passes.percentile == null ? null
-      : passes.percentile >= 50 ? `plus que ${number(passes.percentile, 0)} % des ${passes.cohort.label} de ${passes.competition}`
-        : `moins que ${number(100 - passes.percentile, 0)} % des ${passes.cohort.label} de ${passes.competition}`,
+    rank:
+      passes.percentile == null
+        ? null
+        : passes.percentile >= 50
+          ? `plus que ${number(passes.percentile, 0)} % des ${passes.cohort.label} de ${passes.competition}`
+          : `moins que ${number(100 - passes.percentile, 0)} % des ${passes.cohort.label} de ${passes.competition}`,
     note: `${number(passes.networks)} matchs, jusqu’au premier changement de chaque équipe`,
   };
 }
@@ -144,12 +203,37 @@ export function passReading(passes) {
 /* ------------------------------------------------------------- physical */
 
 export const PHYSICAL_ROWS = {
-  distance: { label: "Distance parcourue", unit: "km / 90 min", scale: 1 / 1000, digits: 1 },
-  running: { label: "Distance en course", unit: "m / 90 min", scale: 1, digits: 0 },
-  sprinting: { label: "Distance en sprint", unit: "m / 90 min", scale: 1, digits: 0 },
-  walking: { label: "Distance en marche", unit: "m / 90 min", scale: 1, digits: 0 },
+  distance: {
+    label: "Distance parcourue",
+    unit: "km / 90 min",
+    scale: 1 / 1000,
+    digits: 1,
+  },
+  running: {
+    label: "Distance en course",
+    unit: "m / 90 min",
+    scale: 1,
+    digits: 0,
+  },
+  sprinting: {
+    label: "Distance en sprint",
+    unit: "m / 90 min",
+    scale: 1,
+    digits: 0,
+  },
+  walking: {
+    label: "Distance en marche",
+    unit: "m / 90 min",
+    scale: 1,
+    digits: 0,
+  },
   sprints: { label: "Sprints", unit: "/ 90 min", scale: 1, digits: 1 },
-  topSpeed: { label: "Vitesse de pointe", unit: "km/h, médiane des matchs", scale: 1, digits: 1 },
+  topSpeed: {
+    label: "Vitesse de pointe",
+    unit: "km/h, médiane des matchs",
+    scale: 1,
+    digits: 1,
+  },
 };
 
 /** A tracked figure in its unit: « 10,6 », « 1 881 ». */
@@ -161,7 +245,10 @@ export function physicalValue(key, value) {
 /** The distance per 90 minutes split by pace, in metres (includes walking when tracked). */
 export function speedZones(metrics) {
   const get = (key) => metrics.find((m) => m.key === key)?.value ?? null;
-  const distance = get("distance"), running = get("running"), sprinting = get("sprinting"), walking = get("walking");
+  const distance = get("distance"),
+    running = get("running"),
+    sprinting = get("sprinting"),
+    walking = get("walking");
   if (distance == null || running == null || sprinting == null) return null;
   if (walking != null) {
     const rest = Math.max(0, distance - running - sprinting - walking);
@@ -190,7 +277,8 @@ export const LOAD_WINDOW_DAYS = 28;
 const DAY_MS = 86400000;
 
 const middle = (values) => {
-  const sorted = [...values].sort((a, b) => a - b), m = Math.floor(sorted.length / 2);
+  const sorted = [...values].sort((a, b) => a - b),
+    m = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
 };
 
@@ -202,26 +290,46 @@ const middle = (values) => {
 export function matchLoad(rows) {
   const seen = new Set();
   const games = (rows || [])
-    .filter((row) => row.minutes > 0 && row.date && !seen.has(row.matchId) && seen.add(row.matchId))
-    .map((row) => ({ row, day: Date.parse(`${String(row.date).slice(0, 10)}T00:00:00Z`) }))
+    .filter(
+      (row) =>
+        row.minutes > 0 &&
+        row.date &&
+        !seen.has(row.matchId) &&
+        seen.add(row.matchId),
+    )
+    .map((row) => ({
+      row,
+      day: Date.parse(`${String(row.date).slice(0, 10)}T00:00:00Z`),
+    }))
     .filter((game) => Number.isFinite(game.day))
     .sort((a, b) => a.day - b.day);
   if (!games.length) return null;
-  const rests = games.slice(1).map((game, i) => Math.round((game.day - games[i].day) / DAY_MS));
+  const rests = games
+    .slice(1)
+    .map((game, i) => Math.round((game.day - games[i].day) / DAY_MS));
   const total = (list) => list.reduce((t, game) => t + game.row.minutes, 0);
   const known = games.filter((game) => typeof game.row.starter === "boolean");
   const last = games[games.length - 1].day;
-  const recent = games.filter((game) => game.day > last - LOAD_WINDOW_DAYS * DAY_MS);
+  const recent = games.filter(
+    (game) => game.day > last - LOAD_WINDOW_DAYS * DAY_MS,
+  );
   const minutes = total(games);
   return {
     matches: games.length,
     minutes,
     perMatch: minutes / games.length,
-    starts: known.length === games.length ? known.filter((game) => game.row.starter).length : null,
+    starts:
+      known.length === games.length
+        ? known.filter((game) => game.row.starter).length
+        : null,
     full: games.filter((game) => game.row.minutes >= 90).length,
     restMedian: rests.length ? middle(rests) : null,
     shortRest: rests.filter((days) => days <= SHORT_REST_DAYS).length,
-    recent: { matches: recent.length, minutes: total(recent), until: games[games.length - 1].row.date },
+    recent: {
+      matches: recent.length,
+      minutes: total(recent),
+      until: games[games.length - 1].row.date,
+    },
     games: games.map((game, i) => ({
       date: String(game.row.date).slice(0, 10),
       minutes: game.row.minutes,

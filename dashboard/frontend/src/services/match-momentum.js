@@ -8,17 +8,37 @@
  */
 
 const PANELS = [
-  { key: "first", label: "1re mi-temps", period: "FirstHalf", ticks: [0, 15, 30, 45], holds: (m) => m < 46 },
-  { key: "second", label: "2e mi-temps", period: "SecondHalf", ticks: [60, 75, 90], holds: (m) => m >= 46 && m < 91 },
-  { key: "extra", label: "Prolongation", period: "ExtraTime", ticks: [105, 120], holds: (m) => m >= 91 },
+  {
+    key: "first",
+    label: "1re mi-temps",
+    period: "FirstHalf",
+    ticks: [0, 15, 30, 45],
+    holds: (m) => m < 46,
+  },
+  {
+    key: "second",
+    label: "2e mi-temps",
+    period: "SecondHalf",
+    ticks: [60, 75, 90],
+    holds: (m) => m >= 46 && m < 91,
+  },
+  {
+    key: "extra",
+    label: "Prolongation",
+    period: "ExtraTime",
+    ticks: [105, 120],
+    holds: (m) => m >= 91,
+  },
 ];
 const AVERAGE_SPAN = 2; // points on each side: a 5-minute centred mean
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
-const minuteLabel = (m) => (Number.isInteger(m) ? `${m}′` : `${Math.floor(m)}+`);
+const minuteLabel = (m) =>
+  Number.isInteger(m) ? `${m}′` : `${Math.floor(m)}+`;
 
 function shareOf(points) {
-  let home = 0, away = 0;
+  let home = 0,
+    away = 0;
   for (const p of points) {
     if (p.value > 0) home += p.value;
     else away -= p.value;
@@ -38,11 +58,14 @@ function panelIndex(goal, panels) {
 function slotOf(goal, panel) {
   const minutes = panel.points.map((p) => p.minute);
   if (goal.minute_added > 0) {
-    const stoppage = minutes.find((m) => !Number.isInteger(m) && m > goal.minute);
+    const stoppage = minutes.find(
+      (m) => !Number.isInteger(m) && m > goal.minute,
+    );
     if (stoppage != null) return stoppage;
   }
   let best = minutes[0];
-  for (const m of minutes) if (Math.abs(m - goal.minute) < Math.abs(best - goal.minute)) best = m;
+  for (const m of minutes)
+    if (Math.abs(m - goal.minute) < Math.abs(best - goal.minute)) best = m;
   return best;
 }
 
@@ -52,9 +75,12 @@ function slotOf(goal, panel) {
  */
 export function momentumPanels(points, events, { homeId } = {}) {
   const byMinute = new Map();
-  for (const p of points || []) if (finite(p?.minute) && finite(p?.value)) byMinute.set(p.minute, p.value);
+  for (const p of points || [])
+    if (finite(p?.minute) && finite(p?.value)) byMinute.set(p.minute, p.value);
   if (!byMinute.size) return null;
-  const sorted = [...byMinute].sort((a, b) => a[0] - b[0]).map(([minute, value]) => ({ minute, value }));
+  const sorted = [...byMinute]
+    .sort((a, b) => a[0] - b[0])
+    .map(([minute, value]) => ({ minute, value }));
   const panels = PANELS.map((def) => {
     const own = sorted.filter((p) => def.holds(p.minute));
     return {
@@ -65,15 +91,26 @@ export function momentumPanels(points, events, { homeId } = {}) {
       ticks: def.ticks.filter((t) => own.some((p) => p.minute === t)),
       share: shareOf(own),
       points: own.map((p, i) => {
-        const window = own.slice(Math.max(0, i - AVERAGE_SPAN), i + AVERAGE_SPAN + 1);
-        return { ...p, label: minuteLabel(p.minute), avg: window.reduce((a, w) => a + w.value, 0) / window.length };
+        const window = own.slice(
+          Math.max(0, i - AVERAGE_SPAN),
+          i + AVERAGE_SPAN + 1,
+        );
+        return {
+          ...p,
+          label: minuteLabel(p.minute),
+          avg: window.reduce((a, w) => a + w.value, 0) / window.length,
+        };
       }),
     };
   }).filter((p) => p.points.length);
 
   const ordered = (events || [])
     .filter((e) => e?.event_type === "goal" && finite(e.minute))
-    .map((e, i) => ({ e, i, at: e.minute + (e.minute_added > 0 ? e.minute_added / 100 : 0) }))
+    .map((e, i) => ({
+      e,
+      i,
+      at: e.minute + (e.minute_added > 0 ? e.minute_added / 100 : 0),
+    }))
     .sort((a, b) => a.at - b.at || a.i - b.i);
   const score = [0, 0];
   const goals = [];
@@ -86,7 +123,8 @@ export function momentumPanels(points, events, { homeId } = {}) {
     goals.push({
       panel,
       slot: slotOf(e, panels[panel]),
-      label: e.minute_added > 0 ? `${e.minute}+${e.minute_added}′` : `${e.minute}′`,
+      label:
+        e.minute_added > 0 ? `${e.minute}+${e.minute_added}′` : `${e.minute}′`,
       player: e.player?.name || e.player_name || null,
       side,
       ownGoal: Boolean(e.is_own_goal),

@@ -11,7 +11,10 @@ import { useGlossary } from "../i18n/glossary-client.js";
 const WIDTH = 260;
 
 function place(box) {
-  const left = Math.min(Math.max(8, box.left + box.width / 2 - WIDTH / 2), window.innerWidth - WIDTH - 8);
+  const left = Math.min(
+    Math.max(8, box.left + box.width / 2 - WIDTH / 2),
+    window.innerWidth - WIDTH - 8,
+  );
   return box.top > 90
     ? { left, top: box.top - 8, transform: "translateY(-100%)" }
     : { left, top: box.bottom + 8 };
@@ -62,7 +65,12 @@ export function Hint({ text, label }) {
       </span>
       {box &&
         createPortal(
-          <span id={id} role="tooltip" className="hint-bubble" style={{ ...place(box), maxWidth: WIDTH }}>
+          <span
+            id={id}
+            role="tooltip"
+            className="hint-bubble"
+            style={{ ...place(box), maxWidth: WIDTH }}
+          >
             {text}
           </span>,
           document.body,

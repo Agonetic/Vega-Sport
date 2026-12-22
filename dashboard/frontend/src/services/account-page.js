@@ -5,7 +5,10 @@
  * Pure: reads only, never throws.
  */
 import { syncLabel } from "./account-messages.js";
-import { DEFAULT_NOTIFICATION_PREFS, cleanNotificationPrefs } from "./user-preferences.js";
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  cleanNotificationPrefs,
+} from "./user-preferences.js";
 
 /** Favourites shown per kind before « Afficher les N autres » (C4). */
 export const FAVOURITES_PER_KIND = 6;
@@ -45,7 +48,10 @@ const HASH_TARGETS = Object.freeze({
 
 /** Resolves a URL hash (with or without leading `#`) to its { tab, anchor }. */
 export function resolveAccountTarget(rawHash) {
-  const key = typeof rawHash === "string" ? rawHash.replace(/^#/, "").trim().toLowerCase() : "";
+  const key =
+    typeof rawHash === "string"
+      ? rawHash.replace(/^#/, "").trim().toLowerCase()
+      : "";
   return HASH_TARGETS[key] ?? HASH_TARGETS[""];
 }
 
@@ -75,7 +81,10 @@ export function authProviders(answer) {
   const providers = [];
   const seen = new Set();
   for (const account of answer.data) {
-    const id = typeof account?.providerId === "string" ? account.providerId.trim().toLowerCase() : "";
+    const id =
+      typeof account?.providerId === "string"
+        ? account.providerId.trim().toLowerCase()
+        : "";
     if (id && !seen.has(id)) {
       seen.add(id);
       providers.push(id);
@@ -124,7 +133,9 @@ export function parseSessionAgent(userAgent) {
 
 const isoTimestamp = (value) => {
   if (!value) return 0;
-  const ms = Date.parse(value instanceof Date ? value.toISOString() : String(value));
+  const ms = Date.parse(
+    value instanceof Date ? value.toISOString() : String(value),
+  );
   return Number.isFinite(ms) ? ms : 0;
 };
 
@@ -133,19 +144,33 @@ const isoTimestamp = (value) => {
  * Returns { loaded, error, current, others, all }.
  */
 export function normalizeSessions(answer, currentSession = null) {
-  const list = Array.isArray(answer) ? answer : Array.isArray(answer?.data) ? answer.data : null;
-  if (!list) return { loaded: true, error: true, current: null, others: [], all: [] };
+  const list = Array.isArray(answer)
+    ? answer
+    : Array.isArray(answer?.data)
+      ? answer.data
+      : null;
+  if (!list)
+    return { loaded: true, error: true, current: null, others: [], all: [] };
 
-  const curId = typeof currentSession?.id === "string" && currentSession.id ? currentSession.id : "";
-  const curToken = typeof currentSession?.token === "string" && currentSession.token ? currentSession.token : "";
+  const curId =
+    typeof currentSession?.id === "string" && currentSession.id
+      ? currentSession.id
+      : "";
+  const curToken =
+    typeof currentSession?.token === "string" && currentSession.token
+      ? currentSession.token
+      : "";
 
   const normalized = list
     .filter((entry) => entry && typeof entry === "object")
     .map((entry, index) => {
       const id = typeof entry.id === "string" ? entry.id : "";
       const token = typeof entry.token === "string" ? entry.token : "";
-      const isCurrent = Boolean((curToken && token === curToken) || (curId && id === curId));
-      const userAgent = typeof entry.userAgent === "string" ? entry.userAgent : "";
+      const isCurrent = Boolean(
+        (curToken && token === curToken) || (curId && id === curId),
+      );
+      const userAgent =
+        typeof entry.userAgent === "string" ? entry.userAgent : "";
       return {
         key: id || token || `session-${index}`,
         id,
@@ -166,7 +191,11 @@ export function normalizeSessions(answer, currentSession = null) {
   }
   const others = normalized
     .filter((item) => !current || item.key !== current.key)
-    .sort((a, b) => Math.max(isoTimestamp(b.updatedAt), isoTimestamp(b.createdAt)) - Math.max(isoTimestamp(a.updatedAt), isoTimestamp(a.createdAt)));
+    .sort(
+      (a, b) =>
+        Math.max(isoTimestamp(b.updatedAt), isoTimestamp(b.createdAt)) -
+        Math.max(isoTimestamp(a.updatedAt), isoTimestamp(a.createdAt)),
+    );
 
   return {
     loaded: true,
@@ -177,7 +206,12 @@ export function normalizeSessions(answer, currentSession = null) {
   };
 }
 
-const PLAN_KEYS = Object.freeze({ 4: "founder", 3: "pro", 2: "plus", 1: "free" });
+const PLAN_KEYS = Object.freeze({
+  4: "founder",
+  3: "pro",
+  2: "plus",
+  1: "free",
+});
 const LIVE_SUB_STATUSES = new Set(["trialing", "active", "past_due"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -185,20 +219,39 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Resolves the billing tab's view model from session level and optional GET /account/billing payload.
  * Never throws; safely degrades when billing has not been fetched yet.
  */
-export function resolveBillingView({ level = 1, billing = null, now = Date.now() } = {}) {
+export function resolveBillingView({
+  level = 1,
+  billing = null,
+  now = Date.now(),
+} = {}) {
   const effectiveLevel = Number.isInteger(billing?.level)
     ? billing.level
     : Number.isInteger(level)
       ? level
       : 1;
-  const clampedLevel = effectiveLevel >= 4 ? 4 : effectiveLevel === 3 ? 3 : effectiveLevel === 2 ? 2 : 1;
+  const clampedLevel =
+    effectiveLevel >= 4
+      ? 4
+      : effectiveLevel === 3
+        ? 3
+        : effectiveLevel === 2
+          ? 2
+          : 1;
   const planKey = PLAN_KEYS[clampedLevel] || "free";
 
-  const grant = billing?.grant && typeof billing.grant === "object" ? billing.grant : null;
-  const sub = billing?.subscription && typeof billing.subscription === "object" ? billing.subscription : null;
+  const grant =
+    billing?.grant && typeof billing.grant === "object" ? billing.grant : null;
+  const sub =
+    billing?.subscription && typeof billing.subscription === "object"
+      ? billing.subscription
+      : null;
   const periodEndMs = isoTimestamp(sub?.currentPeriodEnd);
-  const subIsLive = Boolean(sub && LIVE_SUB_STATUSES.has(sub.status) && periodEndMs > now);
-  const hasActiveSubscription = Boolean(billing?.hasActiveSubscription ?? subIsLive);
+  const subIsLive = Boolean(
+    sub && LIVE_SUB_STATUSES.has(sub.status) && periodEndMs > now,
+  );
+  const hasActiveSubscription = Boolean(
+    billing?.hasActiveSubscription ?? subIsLive,
+  );
   const cancelAtPeriodEnd = Boolean(subIsLive && sub?.cancelAtPeriodEnd);
   const isGranted = Boolean(grant || clampedLevel >= 4);
 
@@ -272,7 +325,11 @@ export function effectiveNotifications({
   };
 
   const matchReports = resolveChannels(active.matchReports, teams, "no_teams");
-  const fantasyDeadline = resolveChannels(active.fantasyDeadline, fantasy, "no_fantasy");
+  const fantasyDeadline = resolveChannels(
+    active.fantasyDeadline,
+    fantasy,
+    "no_fantasy",
+  );
   const newsletter = active.newsletter.email ? "email" : "off";
   return { prefs: active, matchReports, fantasyDeadline, newsletter };
 }
@@ -296,7 +353,12 @@ export const AI_TOOLS_BY_PLAN = Object.freeze([
   Object.freeze({ key: "playingStyle", free: false, plus: false, pro: true }),
   Object.freeze({ key: "formTrends", free: false, plus: false, pro: true }),
   Object.freeze({ key: "fantasySquad", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "teamVulnerabilities", free: false, plus: false, pro: true }),
+  Object.freeze({
+    key: "teamVulnerabilities",
+    free: false,
+    plus: false,
+    pro: true,
+  }),
 ]);
 
 /** Starter prompt i18n keys for the AI Assistants tab. */
@@ -313,7 +375,11 @@ export function syncNote(sync, syncOn) {
   const state = syncOn ? sync?.state : "unavailable";
   if (!SAID.has(state)) return null;
   const label = syncLabel({ ...(syncOn ? sync : {}), state });
-  return { state, text: `Synchronisation ${label.text.toLocaleLowerCase("fr")}`, detail: label.detail };
+  return {
+    state,
+    text: `Synchronisation ${label.text.toLocaleLowerCase("fr")}`,
+    detail: label.detail,
+  };
 }
 
 /**
@@ -323,11 +389,17 @@ export function syncNote(sync, syncOn) {
 export function favouriteGroups(favourites, opened = new Set()) {
   const list = Array.isArray(favourites) ? favourites : [];
   return KINDS.map(([kind, label]) => {
-    const every = list.filter((entry) => entry?.kind === kind && typeof entry.id === "string" && entry.id);
-    const entries = opened?.has?.(kind) ? every : every.slice(0, FAVOURITES_PER_KIND);
+    const every = list.filter(
+      (entry) =>
+        entry?.kind === kind && typeof entry.id === "string" && entry.id,
+    );
+    const entries = opened?.has?.(kind)
+      ? every
+      : every.slice(0, FAVOURITES_PER_KIND);
     return { kind, label, entries, more: every.length - entries.length };
   }).filter((group) => group.entries.length);
 }
 
 /** C4: the words of the rest. */
-export const moreLabel = (count) => (count === 1 ? "Afficher l’autre" : `Afficher les ${count} autres`);
+export const moreLabel = (count) =>
+  count === 1 ? "Afficher l’autre" : `Afficher les ${count} autres`;

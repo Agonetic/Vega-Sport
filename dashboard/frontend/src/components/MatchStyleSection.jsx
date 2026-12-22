@@ -45,7 +45,11 @@ export function StyleAndFaceCard({ match, clubs, style }) {
 
   const activeTab = hasStyle && hasFace ? tab : hasStyle ? "profiles" : "face";
   const clubHref = (team) =>
-    f.href("/clubs/", { id: team.id, season: clubs?.value?.season || "", league: match.leagueId || "" });
+    f.href("/clubs/", {
+      id: team.id,
+      season: clubs?.value?.season || "",
+      league: match.leagueId || "",
+    });
 
   const tierLabel = (pct, leftLbl, rightLbl) => {
     const k = tierKey(pct);
@@ -56,7 +60,11 @@ export function StyleAndFaceCard({ match, clubs, style }) {
 
   return (
     <Card
-      title={hasStyle ? td("match.preview.styleTitle") : td("match.preview.faceToFace")}
+      title={
+        hasStyle
+          ? td("match.preview.styleTitle")
+          : td("match.preview.faceToFace")
+      }
       className={s.styleCard}
       data-preview="face"
       action={
@@ -88,8 +96,12 @@ export function StyleAndFaceCard({ match, clubs, style }) {
             </span>
             <span className={s.settledBadge}>
               {style.settled
-                ? td("match.preview.styleSettled", { count: style.coveredMatches })
-                : td("match.preview.styleSample", { count: style.coveredMatches })}
+                ? td("match.preview.styleSettled", {
+                    count: style.coveredMatches,
+                  })
+                : td("match.preview.styleSample", {
+                    count: style.coveredMatches,
+                  })}
             </span>
           </div>
 
@@ -134,10 +146,18 @@ export function StyleAndFaceCard({ match, clubs, style }) {
                         background: `var(--${rightSide})`,
                       }}
                     />
-                    <span className={s.marker} style={{ left: `${a}%` }} title={hTip}>
+                    <span
+                      className={s.marker}
+                      style={{ left: `${a}%` }}
+                      title={hTip}
+                    >
                       <ClubCrest club={match.home} size={20} />
                     </span>
-                    <span className={s.marker} style={{ left: `${b}%` }} title={aTip}>
+                    <span
+                      className={s.marker}
+                      style={{ left: `${b}%` }}
+                      title={aTip}
+                    >
                       <ClubCrest club={match.away} size={20} />
                     </span>
                   </div>
@@ -155,17 +175,34 @@ export function StyleAndFaceCard({ match, clubs, style }) {
           </div>
 
           <footer className={s.cardFooter}>
-            <Link className={s.footerLink} href={clubHref(match.home)} prefetch={false}>
-              {td("match.preview.clubProfileLink", { team: shortCode(match.home?.name) })} ›
+            <Link
+              className={s.footerLink}
+              href={clubHref(match.home)}
+              prefetch={false}
+            >
+              {td("match.preview.clubProfileLink", {
+                team: shortCode(match.home?.name),
+              })}{" "}
+              ›
             </Link>
-            <Link className={`${s.footerLink} ${s.footerEnd}`} href={clubHref(match.away)} prefetch={false}>
-              {td("match.preview.clubProfileLink", { team: shortCode(match.away?.name) })} ›
+            <Link
+              className={`${s.footerLink} ${s.footerEnd}`}
+              href={clubHref(match.away)}
+              prefetch={false}
+            >
+              {td("match.preview.clubProfileLink", {
+                team: shortCode(match.away?.name),
+              })}{" "}
+              ›
             </Link>
           </footer>
         </div>
       ) : (
         <div className={s.faceBody}>
-          <StatRows match={match} stats={seasonStatRows(clubs.home, clubs.away)} />
+          <StatRows
+            match={match}
+            stats={seasonStatRows(clubs.home, clubs.away)}
+          />
         </div>
       )}
     </Card>
@@ -175,7 +212,11 @@ export function StyleAndFaceCard({ match, clubs, style }) {
 /** Right card: "Face aux équipes au profil similaire" (clean Piste B table). */
 export function SimilarSidesCard({ match, similarSides }) {
   const { td } = useI18n();
-  if (!similarSides || (!similarSides.home?.length && !similarSides.away?.length)) return null;
+  if (
+    !similarSides ||
+    (!similarSides.home?.length && !similarSides.away?.length)
+  )
+    return null;
 
   const groups = [
     similarSides.home?.length
@@ -210,8 +251,12 @@ export function SimilarSidesCard({ match, similarSides }) {
       action={
         <span className={s.settledBadge}>
           {similarSides.settled
-            ? td("match.preview.styleSettled", { count: similarSides.coveredMatches })
-            : td("match.preview.styleSample", { count: similarSides.coveredMatches })}
+            ? td("match.preview.styleSettled", {
+                count: similarSides.coveredMatches,
+              })
+            : td("match.preview.styleSample", {
+                count: similarSides.coveredMatches,
+              })}
         </span>
       }
     >
@@ -249,7 +294,9 @@ export function SimilarSidesCard({ match, similarSides }) {
                       <td>
                         {isNumber(r.xgFor) ? number(r.xgFor, 1) : "—"}
                         {df && (
-                          <span className={`${s.delta} ${r.xgForDelta >= 0 ? s.dg : s.db}`}>
+                          <span
+                            className={`${s.delta} ${r.xgForDelta >= 0 ? s.dg : s.db}`}
+                          >
                             {r.xgForDelta >= 0 ? "▲" : "▼"} {df}
                           </span>
                         )}
@@ -257,7 +304,9 @@ export function SimilarSidesCard({ match, similarSides }) {
                       <td>
                         {isNumber(r.xgAgainst) ? number(r.xgAgainst, 1) : "—"}
                         {da && (
-                          <span className={`${s.delta} ${r.xgAgainstDelta <= 0 ? s.dg : s.db}`}>
+                          <span
+                            className={`${s.delta} ${r.xgAgainstDelta <= 0 ? s.dg : s.db}`}
+                          >
                             {r.xgAgainstDelta <= 0 ? "▲" : "▼"} {da}
                           </span>
                         )}

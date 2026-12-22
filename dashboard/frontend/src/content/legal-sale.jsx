@@ -68,9 +68,7 @@ export const sale = {
           <p>
             Ces conditions générales de vente (« CGV ») régissent la vente des
             abonnements payants du site Vega Sport (
-            <a href={SITE_URL}>
-              {SITE_URL}
-            </a>
+            <a href={SITE_URL}>{SITE_URL}</a>
             ), édité par <Name /> (voir la <Ref to="vendeur" />
             ), à des consommateurs, c'est-à-dire des personnes qui agissent à
             des fins personnelles.
@@ -85,9 +83,11 @@ export const sale = {
           </p>
           <p>
             Elles complètent les «{" "}
-            <Link prefetch={false} href="/conditions-utilisation">Conditions d'utilisation</Link>{" "}
-            », qui s'appliquent à tout le site, avec ou sans abonnement. Pour
-            un abonnement, ces CGV l'emportent en cas de contradiction.
+            <Link prefetch={false} href="/conditions-utilisation">
+              Conditions d'utilisation
+            </Link>{" "}
+            », qui s'appliquent à tout le site, avec ou sans abonnement. Pour un
+            abonnement, ces CGV l'emportent en cas de contradiction.
           </p>
           <p>
             Vous les acceptez au moment de la souscription. La version en
@@ -157,11 +157,11 @@ export const sale = {
           />
           <p>
             Le site évolue : des fonctions peuvent être ajoutées ou améliorées.
-            Si une modification réduit de façon plus que mineure ce que
-            comprend votre abonnement, vous êtes prévenu par e-mail à l'avance,
-            et vous pouvez résilier sans frais dans les 30 jours suivant ce
-            message ou la modification, si elle est plus tardive. La part de
-            l'abonnement déjà payée et non utilisée vous est alors remboursée.
+            Si une modification réduit de façon plus que mineure ce que comprend
+            votre abonnement, vous êtes prévenu par e-mail à l'avance, et vous
+            pouvez résilier sans frais dans les 30 jours suivant ce message ou
+            la modification, si elle est plus tardive. La part de l'abonnement
+            déjà payée et non utilisée vous est alors remboursée.
           </p>
         </>
       ),
@@ -179,9 +179,9 @@ export const sale = {
           </p>
           <p>
             Un nouveau prix ne s'applique qu'au renouvellement suivant. Vous en
-            êtes prévenu par e-mail au moins un mois avant ce renouvellement.
-            Si vous ne l'acceptez pas, vous pouvez résilier avant cette date,
-            sans frais (<Ref to="resiliation" />
+            êtes prévenu par e-mail au moins un mois avant ce renouvellement. Si
+            vous ne l'acceptez pas, vous pouvez résilier avant cette date, sans
+            frais (<Ref to="resiliation" />
             ).
           </p>
         </>
@@ -200,13 +200,12 @@ export const sale = {
             <li>vous choisissez l'offre et la durée, au mois ou à l'année ;</li>
             <li>
               un récapitulatif vous montre l'offre, son prix, sa durée et son
-              renouvellement automatique, et vous permet de corriger votre
-              choix ;
+              renouvellement automatique, et vous permet de corriger votre choix
+              ;
             </li>
             <li>
               vous acceptez ces CGV et vous demandez l'accès immédiat à l'offre
-              (voir la <Ref to="retractation" />
-              ) ;
+              (voir la <Ref to="retractation" />) ;
             </li>
             <li>
               vous validez avec le bouton « Payer et s'abonner », qui vous
@@ -295,10 +294,10 @@ export const sale = {
               avant le renouvellement.
             </li>
             <li>
-              Si ce rappel ne vous a pas été envoyé, vous pouvez résilier à
-              tout moment après le renouvellement, sans frais : la part payée
-              pour la période qui suit la résiliation vous est remboursée sous
-              30 jours (article L215-1 du code de la consommation).
+              Si ce rappel ne vous a pas été envoyé, vous pouvez résilier à tout
+              moment après le renouvellement, sans frais : la part payée pour la
+              période qui suit la résiliation vous est remboursée sous 30 jours
+              (article L215-1 du code de la consommation).
             </li>
           </ul>
         </>
@@ -326,18 +325,18 @@ export const sale = {
               conformité, modification de l'offre, rappel de renouvellement
               manquant).
             </li>
-            <li>
-              Supprimer votre compte résilie aussi votre abonnement.
-            </li>
+            <li>Supprimer votre compte résilie aussi votre abonnement.</li>
           </ul>
           <p>
-            L'éditeur peut résilier un abonnement en cas de manquement grave
-            aux «{" "}
-            <Link prefetch={false} href="/conditions-utilisation">Conditions d'utilisation</Link>{" "}
-            » (par exemple le partage d'un compte ou une fraude), après une
-            mise en demeure par e-mail restée sans effet pendant 15 jours, sauf
-            en cas de fraude. S'il arrête le service, il vous prévient au moins
-            un mois à l'avance et rembourse la part payée et non utilisée.
+            L'éditeur peut résilier un abonnement en cas de manquement grave aux
+            «{" "}
+            <Link prefetch={false} href="/conditions-utilisation">
+              Conditions d'utilisation
+            </Link>{" "}
+            » (par exemple le partage d'un compte ou une fraude), après une mise
+            en demeure par e-mail restée sans effet pendant 15 jours, sauf en
+            cas de fraude. S'il arrête le service, il vous prévient au moins un
+            mois à l'avance et rembourse la part payée et non utilisée.
           </p>
         </>
       ),
@@ -365,10 +364,9 @@ export const sale = {
             </li>
             <li>
               Comme vous avez demandé à accéder à l'offre dès la souscription,
-              avant la fin du délai, le montant qui correspond au service
-              fourni jusqu'à votre déclaration, calculé au prorata, reste dû
-              (article L221-25 du code de la consommation). Le reste vous est
-              remboursé.
+              avant la fin du délai, le montant qui correspond au service fourni
+              jusqu'à votre déclaration, calculé au prorata, reste dû (article
+              L221-25 du code de la consommation). Le reste vous est remboursé.
             </li>
           </ul>
         </>
@@ -403,8 +401,8 @@ export const sale = {
           </ul>
           <p>
             Une prévision qui ne se réalise pas n'est pas un défaut de
-            conformité : les notes et les prévisions sont des informations,
-            sans garantie de résultat.
+            conformité : les notes et les prévisions sont des informations, sans
+            garantie de résultat.
           </p>
         </>
       ),
@@ -415,9 +413,9 @@ export const sale = {
       body: (
         <>
           <p>
-            L'éditeur est responsable de la bonne exécution de votre
-            abonnement. Il ne l'est pas quand un problème vient de vous, du
-            fait imprévisible et insurmontable d'un tiers, ou d'un cas de force
+            L'éditeur est responsable de la bonne exécution de votre abonnement.
+            Il ne l'est pas quand un problème vient de vous, du fait
+            imprévisible et insurmontable d'un tiers, ou d'un cas de force
             majeure.
           </p>
           <p>
@@ -425,7 +423,9 @@ export const sale = {
             statistiques, notes, probabilités et prévisions restent fournies à
             titre d'information et ne sont pas des conseils de paris, comme le
             disent les «{" "}
-            <Link prefetch={false} href="/conditions-utilisation">Conditions d'utilisation</Link>{" "}
+            <Link prefetch={false} href="/conditions-utilisation">
+              Conditions d'utilisation
+            </Link>{" "}
             ».
           </p>
           <p>
@@ -444,13 +444,16 @@ export const sale = {
             Pour un abonnement, l'éditeur traite en plus de votre compte :
             l'offre choisie, ses dates, l'état des paiements, les factures et
             votre identifiant de client chez Stripe. Stripe traite vos
-            coordonnées de paiement pour exécuter les paiements et lutter
-            contre la fraude.
+            coordonnées de paiement pour exécuter les paiements et lutter contre
+            la fraude.
           </p>
           <p>
             Les factures sont conservées dix ans, comme la loi l'impose. Vos
             autres données et vos droits sont décrits dans la page «{" "}
-            <Link prefetch={false} href="/confidentialite">Confidentialité</Link> ».
+            <Link prefetch={false} href="/confidentialite">
+              Confidentialité
+            </Link>{" "}
+            ».
           </p>
         </>
       ),
@@ -462,8 +465,8 @@ export const sale = {
       body: (
         <p>
           Pour toute question ou réclamation sur un abonnement, écrivez à{" "}
-          <Email />. Si la réponse ne vous satisfait pas, vous pouvez recourir
-          à la médiation (<Ref to="mediation" />
+          <Email />. Si la réponse ne vous satisfait pas, vous pouvez recourir à
+          la médiation (<Ref to="mediation" />
           ).
         </p>
       ),
@@ -481,8 +484,8 @@ export const sale = {
           </p>
           <p>
             Vous devez le saisir au plus tard un an après votre réclamation
-            écrite. Le recours à la médiation est libre : vous pouvez aussi
-            vous adresser directement au tribunal.
+            écrite. Le recours à la médiation est libre : vous pouvez aussi vous
+            adresser directement au tribunal.
           </p>
         </>
       ),
@@ -492,11 +495,11 @@ export const sale = {
       title: "Modification des CGV",
       body: (
         <p>
-          Ces CGV peuvent évoluer. Une nouvelle version s'applique aux
-          nouvelles souscriptions dès sa mise en ligne. Pour un abonnement en
-          cours, elle ne s'applique qu'au renouvellement suivant, après un
-          e-mail envoyé au moins un mois avant : si vous ne l'acceptez pas,
-          vous pouvez résilier avant cette date, sans frais.
+          Ces CGV peuvent évoluer. Une nouvelle version s'applique aux nouvelles
+          souscriptions dès sa mise en ligne. Pour un abonnement en cours, elle
+          ne s'applique qu'au renouvellement suivant, après un e-mail envoyé au
+          moins un mois avant : si vous ne l'acceptez pas, vous pouvez résilier
+          avant cette date, sans frais.
         </p>
       ),
     },

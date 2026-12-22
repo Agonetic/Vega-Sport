@@ -117,7 +117,9 @@ export default function NotFoundGame() {
     : { x: 0, y: 0, turn: 0 };
   const tally = t("notFound.tally", {
     goals: t(pluralKey("notFound.goalCount", scored), { count: scored }),
-    shots: t(pluralKey("notFound.shotCount", results.length), { count: results.length }),
+    shots: t(pluralKey("notFound.shotCount", results.length), {
+      count: results.length,
+    }),
   });
   const callText = (outcome) => t(`notFound.call.${outcome}`);
   const verdictText =
@@ -131,7 +133,10 @@ export default function NotFoundGame() {
     : over
       ? verdictText
       : results.length
-        ? t("notFound.shotProgress", { current: results.length + 1, shots: SHOTS })
+        ? t("notFound.shotProgress", {
+            current: results.length + 1,
+            shots: SHOTS,
+          })
         : t("notFound.yourTurn");
   const tone = landed ? (shot.outcome === "goal" ? "goal" : "miss") : undefined;
 
@@ -142,9 +147,7 @@ export default function NotFoundGame() {
           <h2 id={`${id}-title`} className={styles.title}>
             {t("notFound.title")}
           </h2>
-          <p className={styles.lead}>
-            {t("notFound.lead", { shots: SHOTS })}
-          </p>
+          <p className={styles.lead}>{t("notFound.lead", { shots: SHOTS })}</p>
         </div>
         <div className={styles.series} role="img" aria-label={tally}>
           {Array.from({ length: SHOTS }, (_, index) => (

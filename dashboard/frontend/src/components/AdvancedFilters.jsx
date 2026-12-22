@@ -2,7 +2,10 @@ import React, { useEffect, useId, useState } from "react";
 import Icon from "./Icon.jsx";
 import { Segments } from "./UI.jsx";
 import SelectPill from "./SelectPill.jsx";
-import { useFootballData, useFootballFilters } from "../hooks/FootballContext.jsx";
+import {
+  useFootballData,
+  useFootballFilters,
+} from "../hooks/FootballContext.jsx";
 import {
   CONDITION_METRICS,
   MAX_CONDITIONS,
@@ -45,7 +48,14 @@ function NumberField({ value, onChange, ...props }) {
   );
 }
 
-export function AdvancedToggle({ open, onToggle, controls, extraCount = 0, shortLabel, className = "competition-scope-button advanced-toggle" }) {
+export function AdvancedToggle({
+  open,
+  onToggle,
+  controls,
+  extraCount = 0,
+  shortLabel,
+  className = "competition-scope-button advanced-toggle",
+}) {
   const f = useFootballFilters(),
     { t } = useI18n(),
     count = countAdvanced(f.filters.advanced) + extraCount;
@@ -74,11 +84,18 @@ export function AdvancedPanel({ id, children }) {
     advanced = f.filters.advanced,
     base = useId(),
     scoreFilterReady = Boolean(
-      data?.compactMode && data?.manifest?.capabilities?.playerScoreMin === true,
+      data?.compactMode &&
+      data?.manifest?.capabilities?.playerScoreMin === true,
     );
   const roleItems = ROLES.map(([key]) => [key, t(`filters.role.${key}`)]);
-  const venueItems = VENUES.map(([key]) => [key, key === "all" ? t("filters.role.all") : t(`filters.venue.${key}`)]);
-  const resultItems = RESULTS.map(([key]) => [key, key === "all" ? t("filters.role.all") : t(`filters.result.${key}`)]);
+  const venueItems = VENUES.map(([key]) => [
+    key,
+    key === "all" ? t("filters.role.all") : t(`filters.venue.${key}`),
+  ]);
+  const resultItems = RESULTS.map(([key]) => [
+    key,
+    key === "all" ? t("filters.role.all") : t(`filters.result.${key}`),
+  ]);
   const update = (change) =>
     f.setFilters((v) => ({
       ...v,
@@ -190,7 +207,9 @@ export function AdvancedPanel({ id, children }) {
               onChange={(e) => update(() => ({ from: e.target.value }))}
             />
             {!advanced.from && (
-              <span hidden aria-hidden="true">{t("filters.fromDateAria")}</span>
+              <span hidden aria-hidden="true">
+                {t("filters.fromDateAria")}
+              </span>
             )}
           </label>
           <span aria-hidden="true">→</span>
@@ -204,7 +223,9 @@ export function AdvancedPanel({ id, children }) {
               onChange={(e) => update(() => ({ to: e.target.value }))}
             />
             {!advanced.to && (
-              <span hidden aria-hidden="true">{t("filters.toDateAria")}</span>
+              <span hidden aria-hidden="true">
+                {t("filters.toDateAria")}
+              </span>
             )}
           </label>
         </div>
@@ -258,7 +279,9 @@ export function AdvancedPanel({ id, children }) {
             <button
               type="button"
               className="advanced-remove"
-              aria-label={t("filters.removeConditionAria", { index: index + 1 })}
+              aria-label={t("filters.removeConditionAria", {
+                index: index + 1,
+              })}
               onClick={() =>
                 update((a) => ({
                   conditions: a.conditions.filter((_, i) => i !== index),

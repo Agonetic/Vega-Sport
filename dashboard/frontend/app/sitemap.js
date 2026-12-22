@@ -28,8 +28,17 @@ export default async function sitemap() {
   const qs = encodeURIComponent(season);
   // The cup index the competitions' page reads (the worker's where the manifest says it is served): with the
   // season's chunks it tells which competitions that page can open.
-  const cupKind = manifest?.capabilities?.cupWorkerIndex === true ? "worker" : "supplemental";
-  const [cupIndex, clubsRes, playersP1, playersP2, nationsRes, finishedRes, upcomingRes] = await Promise.all([
+  const cupKind =
+    manifest?.capabilities?.cupWorkerIndex === true ? "worker" : "supplemental";
+  const [
+    cupIndex,
+    clubsRes,
+    playersP1,
+    playersP2,
+    nationsRes,
+    finishedRes,
+    upcomingRes,
+  ] = await Promise.all([
     fetchJson(`/api/cup-index?kind=${cupKind}`),
     fetchJson(`/api/rankings/power?kind=clubs&season=${qs}&limit=200`),
     fetchJson(`/api/rankings/level?season=${qs}&limit=200&page=1`),
@@ -40,10 +49,15 @@ export default async function sitemap() {
   ]);
   return buildSitemapEntries({
     baseUrl: SITE_URL,
-    competitions: sitemapCompetitions(manifest, season, { [cupKind]: cupIndex }),
+    competitions: sitemapCompetitions(manifest, season, {
+      [cupKind]: cupIndex,
+    }),
     clubs: clubsRes?.rows || [],
     players: [...(playersP1?.rows || []), ...(playersP2?.rows || [])],
     nations: nationsRes?.data?.nations || [],
-    matches: [...(finishedRes?.data?.matches || []), ...(upcomingRes?.data?.matches || [])],
+    matches: [
+      ...(finishedRes?.data?.matches || []),
+      ...(upcomingRes?.data?.matches || []),
+    ],
   });
 }

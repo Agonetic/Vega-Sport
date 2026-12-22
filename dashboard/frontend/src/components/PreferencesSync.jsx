@@ -42,7 +42,10 @@ export default function PreferencesSync() {
 
     const triggerAutoSync = () => {
       if (cancelled) return;
-      const stale = staleLiveFantasyTargets(readFantasyLinks(), readFantasySquads());
+      const stale = staleLiveFantasyTargets(
+        readFantasyLinks(),
+        readFantasySquads(),
+      );
       if (!stale.length) return;
       import("../services/fantasy-autosync.js")
         .then(({ runFantasyAutoSync }) => {
@@ -83,16 +86,21 @@ export default function PreferencesSync() {
         latest.current.f.savePreferences(next.preferences);
         latest.current.research.update(() => next.research);
         if (next.theme !== readTheme()) applyTheme(next.theme);
-        if (next.language && next.language !== readLanguage()) applyLanguage(next.language);
+        if (next.language && next.language !== readLanguage())
+          applyLanguage(next.language);
         writePreferredCompetition(next.competition);
         writeFantasyLinks(next.fantasy ?? null);
         // Prune local squad caches for providers no longer linked (e.g. sign-out or remote disconnect).
         const allowedLinks = next.fantasy || {};
         const currentSquads = readFantasySquads();
         const prunedSquads = Object.fromEntries(
-          Object.entries(currentSquads).filter(([id]) => Boolean(allowedLinks[id])),
+          Object.entries(currentSquads).filter(([id]) =>
+            Boolean(allowedLinks[id]),
+          ),
         );
-        if (Object.keys(prunedSquads).length !== Object.keys(currentSquads).length) {
+        if (
+          Object.keys(prunedSquads).length !== Object.keys(currentSquads).length
+        ) {
           writeFantasySquads(prunedSquads);
         }
         writeNotificationPrefs(next.notifications ?? null);

@@ -82,7 +82,8 @@ export function playerPlayingTime(
         }
       }
       const capacity =
-        flaggedExtra || (Number.isFinite(played) && played > 90 && played <= 120)
+        flaggedExtra ||
+        (Number.isFinite(played) && played > 90 && played <= 120)
           ? 120
           : 90;
       totalMinutes += capacity;

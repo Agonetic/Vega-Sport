@@ -6,13 +6,13 @@ const POSITION_BUCKET_KEYS = Object.freeze({
   gardien: "metrics.position.goalkeeper",
   "gardien de but": "metrics.position.goalkeeper",
   goalkeeper: "metrics.position.goalkeeper",
-  "défenseur": "metrics.position.defender",
+  défenseur: "metrics.position.defender",
   defenseur: "metrics.position.defender",
   defender: "metrics.position.defender",
   "défenseur central": "ranking.position.centre_back",
   "defenseur central": "ranking.position.centre_back",
   centre_back: "ranking.position.centre_back",
-  "latéral": "ranking.position.full_back",
+  latéral: "ranking.position.full_back",
   lateral: "ranking.position.full_back",
   "latéral / piston": "ranking.position.full_back",
   "lateral / piston": "ranking.position.full_back",
@@ -41,7 +41,13 @@ const METRIC_DESCRIPTION_KEYS = Object.freeze({
 });
 
 /** Resolves a scouting metric's modal description by metric key (preserving ratio formulas and FR definitions). */
-export function localizeMetricDescription(metric, definition, t, glossary, lang = "fr") {
+export function localizeMetricDescription(
+  metric,
+  definition,
+  t,
+  glossary,
+  lang = "fr",
+) {
   const descKey = METRIC_DESCRIPTION_KEYS[metric];
   if (descKey && t) {
     const translated = t(descKey);
@@ -79,7 +85,14 @@ export function localizePositionBucket(position, t) {
 
 /** Localized account plan label matching `services/account-messages.js` `planLabel`. */
 export function localizePlanLabel(level, t) {
-  if (!t) return level >= 4 ? "Fondateur" : level === 3 ? "Pro" : level === 2 ? "Plus" : "Gratuit";
+  if (!t)
+    return level >= 4
+      ? "Fondateur"
+      : level === 3
+        ? "Pro"
+        : level === 2
+          ? "Plus"
+          : "Gratuit";
   if (level >= 4) return t("account.plan.founder");
   if (level === 3) return t("account.plan.pro");
   if (level === 2) return t("account.plan.plus");
@@ -89,30 +102,62 @@ export function localizePlanLabel(level, t) {
 /** Localized Better Auth / Neon sign-in, sign-up, OTP, or password error matching `authErrorMessage`. */
 export function localizeAuthError(error, t) {
   if (!t) return "";
-  const raw = error?.error && typeof error.error === "object" ? error.error : {};
-  const code = typeof raw.code === "string" ? raw.code : typeof error?.code === "string" ? error.code : "";
+  const raw =
+    error?.error && typeof error.error === "object" ? error.error : {};
+  const code =
+    typeof raw.code === "string"
+      ? raw.code
+      : typeof error?.code === "string"
+        ? error.code
+        : "";
   const normalized = typeof error?.code === "string" ? error.code : "";
   const status = Number(raw.status ?? error?.status) || 0;
   const is = (...codes) => codes.includes(code) || codes.includes(normalized);
-  if (is("INVALID_EMAIL_OR_PASSWORD", "INVALID_PASSWORD", "USER_NOT_FOUND", "invalid_credentials", "user_not_found"))
+  if (
+    is(
+      "INVALID_EMAIL_OR_PASSWORD",
+      "INVALID_PASSWORD",
+      "USER_NOT_FOUND",
+      "invalid_credentials",
+      "user_not_found",
+    )
+  )
     return t("auth.err.invalidCredentials");
-  if (code.startsWith("USER_ALREADY_EXISTS") || is("user_already_exists", "email_exists"))
+  if (
+    code.startsWith("USER_ALREADY_EXISTS") ||
+    is("user_already_exists", "email_exists")
+  )
     return t("auth.err.userExists");
-  if (is("PASSWORD_TOO_SHORT", "weak_password")) return t("auth.err.passwordTooShort");
+  if (is("PASSWORD_TOO_SHORT", "weak_password"))
+    return t("auth.err.passwordTooShort");
   if (is("PASSWORD_TOO_LONG")) return t("auth.err.passwordTooLong");
-  if (is("INVALID_EMAIL", "email_address_invalid")) return t("auth.err.invalidEmail");
-  if (is("EMAIL_NOT_VERIFIED", "email_not_confirmed")) return t("auth.err.emailNotVerified");
+  if (is("INVALID_EMAIL", "email_address_invalid"))
+    return t("auth.err.invalidEmail");
+  if (is("EMAIL_NOT_VERIFIED", "email_not_confirmed"))
+    return t("auth.err.emailNotVerified");
   if (is("INVALID_OTP")) return t("auth.err.invalidOtp");
   if (is("OTP_EXPIRED")) return t("auth.err.otpExpired");
   if (is("TOO_MANY_ATTEMPTS")) return t("auth.err.tooManyAttempts");
   if (is("over_email_send_rate_limit")) return t("auth.err.emailRateLimit");
   if (
-    is("PROVIDER_NOT_FOUND", "SOCIAL_SIGN_IN_FAILED", "oauth_provider_not_supported", "bad_oauth_callback", "oauth_callback_failed") ||
+    is(
+      "PROVIDER_NOT_FOUND",
+      "SOCIAL_SIGN_IN_FAILED",
+      "oauth_provider_not_supported",
+      "bad_oauth_callback",
+      "oauth_callback_failed",
+    ) ||
     code.startsWith("OAUTH")
   )
     return t("auth.err.googleUnavailable");
-  if (status === 429 || is("over_request_rate_limit")) return t("auth.err.rateLimit");
-  if (code.startsWith("NETWORK_") || status === 502 || status === 0 || error instanceof TypeError)
+  if (status === 429 || is("over_request_rate_limit"))
+    return t("auth.err.rateLimit");
+  if (
+    code.startsWith("NETWORK_") ||
+    status === 502 ||
+    status === 0 ||
+    error instanceof TypeError
+  )
     return t("auth.err.unreachable");
   if (code.endsWith("ORIGIN")) return t("auth.err.unreachable");
   return t("auth.err.tempUnavailable");
@@ -150,11 +195,18 @@ export function localizeDeletionError(error, t) {
 /** Localized account sync status notice matching `services/account-page.js` `syncNote`. */
 export function localizeSyncNote(sync, syncOn, t) {
   const state = syncOn ? sync?.state : "unavailable";
-  if (state !== "failed" && state !== "stopped" && state !== "unavailable") return null;
+  if (state !== "failed" && state !== "stopped" && state !== "unavailable")
+    return null;
   if (!t) return null;
-  if (state === "unavailable") return { state, text: t("account.sync.unavailable"), detail: undefined };
+  if (state === "unavailable")
+    return { state, text: t("account.sync.unavailable"), detail: undefined };
   const reason = sync?.reason ? localizeServiceError(sync.reason, t) : "";
-  if (state === "stopped") return { state, text: t("account.sync.stopped"), detail: reason || undefined };
+  if (state === "stopped")
+    return {
+      state,
+      text: t("account.sync.stopped"),
+      detail: reason || undefined,
+    };
   return {
     state,
     text: t("account.sync.failed"),
@@ -164,10 +216,16 @@ export function localizeSyncNote(sync, syncOn, t) {
 
 /** Maps known French error strings thrown by immutable services to localized copy. */
 export function localizeServiceError(error, t) {
-  const msg = typeof error === "string" ? error : error?.message ? String(error.message) : "";
+  const msg =
+    typeof error === "string"
+      ? error
+      : error?.message
+        ? String(error.message)
+        : "";
   if (!msg || !t) return msg;
   const httpMatch = /^Données indisponibles \(HTTP (\d+)\)$/.exec(msg.trim());
-  if (httpMatch) return t("errors.dataUnavailableHttp", { status: httpMatch[1] });
+  if (httpMatch)
+    return t("errors.dataUnavailableHttp", { status: httpMatch[1] });
   switch (msg.trim()) {
     case "Données momentanément indisponibles.":
       return t("errors.dataTempUnavailable");

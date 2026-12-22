@@ -7,9 +7,14 @@
 import { readPages } from "../season_data.js";
 import { completeFixtures, normalizeFixtureSeason } from "./fixture-pages.js";
 import { json } from "./resources.js";
-import { matchdayGroups, roundLabel, withWeeklyMatchdays } from "./competition-matchdays.js";
+import {
+  matchdayGroups,
+  roundLabel,
+  withWeeklyMatchdays,
+} from "./competition-matchdays.js";
 
-const finiteXg = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const finiteXg = (value) =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
 
 const side = (team, score, xg) => ({
   id: team?.id,
@@ -41,9 +46,15 @@ export function navMatch(row) {
 }
 
 /** The season's fixtures with their rounds, or an empty list when there is none to read. */
-export async function loadMatchNav(f, { league, season: rawSeason }, { signal } = {}) {
+export async function loadMatchNav(
+  f,
+  { league, season: rawSeason },
+  { signal } = {},
+) {
   const season = normalizeFixtureSeason(rawSeason);
-  const cached = f.client.fixtures?.get(`${league}:${season}`) || f.client.fixtures?.get(`${league}:${rawSeason}`);
+  const cached =
+    f.client.fixtures?.get(`${league}:${season}`) ||
+    f.client.fixtures?.get(`${league}:${rawSeason}`);
   // Reuse cached competition fixtures unless navSeasonFixtures is available and the cached
   // API rows hold finished matches without xG (detail=full omits xG while detail=nav carries it).
   const cachedUsable =
@@ -52,7 +63,8 @@ export async function loadMatchNav(f, { league, season: rawSeason }, { signal } 
       !f.manifest?.capabilities?.navSeasonFixtures ||
       !cached.matches.some((row) => row?.status === "finished") ||
       cached.matches.some(
-        (row) => finiteXg(row?.xg_home) != null || finiteXg(row?.home?.xg) != null,
+        (row) =>
+          finiteXg(row?.xg_home) != null || finiteXg(row?.home?.xg) != null,
       ));
   const rows = (
     cachedUsable
@@ -90,22 +102,35 @@ export async function loadMatchNav(f, { league, season: rawSeason }, { signal } 
  * reads the latest publication from /api/fixtures without pinning a stale manifest generation
  * and returns `{ matches, rounds }` for local component fallback state (never caching under N).
  */
-export async function recoverMatchNavUnpinned({ league, season: rawSeason }, { signal } = {}) {
+export async function recoverMatchNavUnpinned(
+  { league, season: rawSeason },
+  { signal } = {},
+) {
   const season = normalizeFixtureSeason(rawSeason);
-  const pages = await readPages("/api/fixtures", { league, season, status: "all" }, fetch, { signal });
+  const pages = await readPages(
+    "/api/fixtures",
+    { league, season, status: "all" },
+    fetch,
+    { signal },
+  );
   const byId = new Map();
   for (const page of pages) {
     for (const row of page?.matches || []) {
       if (typeof row?.id === "string" && row.id) {
-        const value = !row.league && page.league ? { ...row, league: page.league } : row;
+        const value =
+          !row.league && page.league ? { ...row, league: page.league } : row;
         byId.set(row.id, value);
       }
     }
   }
   const rows = [...byId.values()];
   const matches = rows.map(navMatch);
-  const rounds = Object.fromEntries(matches.filter((m) => m.round).map((m) => [m.id, m.round]));
-  if (rows.some((row) => !rounds[row.id] && !Object.hasOwn(row, "round_name"))) {
+  const rounds = Object.fromEntries(
+    matches.filter((m) => m.round).map((m) => [m.id, m.round]),
+  );
+  if (
+    rows.some((row) => !rounds[row.id] && !Object.hasOwn(row, "round_name"))
+  ) {
     const published = await json(
       `/api/matchdays?competition=${encodeURIComponent(league)}&season=${encodeURIComponent(season)}`,
       { signal },
@@ -113,7 +138,8 @@ export async function recoverMatchNavUnpinned({ league, season: rawSeason }, { s
       if (error.name === "AbortError") throw error;
       return { matches: {} };
     });
-    for (const [id, round] of Object.entries(published.matches || {})) rounds[id] ||= round;
+    for (const [id, round] of Object.entries(published.matches || {}))
+      rounds[id] ||= round;
   }
   return { matches, rounds };
 }
@@ -146,7 +172,9 @@ export function inferRounds(groups) {
   const otherNamed = named.filter((g) => g.playoff || !/^\d+$/.test(g.name));
   if (!numericNamed.length) return groups;
   const size = Math.max(...numericNamed.map((group) => group.matches.length));
-  const clubs = new Set(numericNamed.flatMap((group) => group.matches.flatMap(sides)));
+  const clubs = new Set(
+    numericNamed.flatMap((group) => group.matches.flatMap(sides)),
+  );
   if (size < 2 || clubs.has(null) || clubs.size !== 2 * size) return groups;
   // Support mixed prefix stages (e.g. UEFA Qualifying before League Phase 1..5) while refusing
   // to infer across post-season playoffs or mid-season knockout stages.
@@ -158,7 +186,11 @@ export function inferRounds(groups) {
     );
     const otherTimes = otherNamed.flatMap((g) => g.matches.map(kickoff));
     const maxOtherTime = Math.max(...otherTimes);
-    if (!Number.isFinite(minNumericTime) || !Number.isFinite(maxOtherTime) || maxOtherTime >= minNumericTime) {
+    if (
+      !Number.isFinite(minNumericTime) ||
+      !Number.isFinite(maxOtherTime) ||
+      maxOtherTime >= minNumericTime
+    ) {
       return groups;
     }
     minAllowedTime = maxOtherTime;
@@ -231,8 +263,7 @@ export function inferRounds(groups) {
           const pk = pairOf(mh, ma);
           pairCounts.set(pk, (pairCounts.get(pk) || 0) + 1);
         }
-        for (const club of [mh, ma])
-          if (!next.has(club)) next.set(club, match);
+        for (const club of [mh, ma]) if (!next.has(club)) next.set(club, match);
       }
       // Detect when the head of `rest` forms an intact disjoint full round within a 5-day matchday window
       // (e.g. J4 scheduled before a postponed J1 leg), while avoiding false positives when `rest[0]` is an
@@ -240,14 +271,17 @@ export function inferRounds(groups) {
       const fullRoundSpan = (slice) => {
         if (slice.length !== size) return Infinity;
         const s = new Set(slice.flatMap(sides));
-        if (s.size !== clubs.size || ![...s].every((c) => clubs.has(c))) return Infinity;
+        if (s.size !== clubs.size || ![...s].every((c) => clubs.has(c)))
+          return Infinity;
         const span = kickoff(slice[slice.length - 1]) - kickoff(slice[0]);
         return Number.isFinite(span) ? span : Infinity;
       };
       const headChunk = rest.length >= size ? rest.slice(0, size) : [];
       const headSpan = fullRoundSpan(headChunk);
-      const shiftedSpan = rest.length > size ? fullRoundSpan(rest.slice(1, size + 1)) : Infinity;
-      const headIsTrueRound = headSpan <= MAX_ROUND_SPAN_MS && !(shiftedSpan < headSpan);
+      const shiftedSpan =
+        rest.length > size ? fullRoundSpan(rest.slice(1, size + 1)) : Infinity;
+      const headIsTrueRound =
+        headSpan <= MAX_ROUND_SPAN_MS && !(shiftedSpan < headSpan);
       const headFullSet = headIsTrueRound ? new Set(headChunk) : null;
       for (const club of clubs) {
         const match = next.get(club);
@@ -304,7 +338,10 @@ export function inferRounds(groups) {
     // while still completing in-progress named rounds above maxRounds (e.g. round 25 in Scotland/Switzerland).
     if (n > maxRounds) break;
     const blockedByLater = laterCompleteTime(n);
-    if (blockedByLater < Infinity && (!rest.length || kickoff(rest[0]) >= blockedByLater))
+    if (
+      blockedByLater < Infinity &&
+      (!rest.length || kickoff(rest[0]) >= blockedByLater)
+    )
       continue;
     if (rest.length < size) {
       if (!rest.length) break;
@@ -316,7 +353,11 @@ export function inferRounds(groups) {
       let prevNum = null;
       let prevTime = -Infinity;
       for (const [k, g] of byNumber) {
-        if (k < n && Number.isFinite(g.firstTime) && (prevNum == null || k > prevNum)) {
+        if (
+          k < n &&
+          Number.isFinite(g.firstTime) &&
+          (prevNum == null || k > prevNum)
+        ) {
           prevNum = k;
           prevTime = g.firstTime;
         }
@@ -329,7 +370,8 @@ export function inferRounds(groups) {
           k > n &&
           g.matches.length < size &&
           Number.isFinite(g.firstTime) &&
-          (prevNum == null || g.firstTime - prevTime >= (k - prevNum) * MIN_ROUND_GAP_MS) &&
+          (prevNum == null ||
+            g.firstTime - prevTime >= (k - prevNum) * MIN_ROUND_GAP_MS) &&
           headTime >= g.firstTime - MAX_ROUND_SPAN_MS
         ) {
           canSkipToLaterPartial = true;
@@ -344,7 +386,9 @@ export function inferRounds(groups) {
     if (seen.size !== clubs.size || [...seen].some((club) => !clubs.has(club)))
       break;
     const name = String(n);
-    const hasLeagueStage = [...byNumber.values()].some((g) => /^Phase de ligue · /i.test(g.label || ""));
+    const hasLeagueStage = [...byNumber.values()].some((g) =>
+      /^Phase de ligue · /i.test(g.label || ""),
+    );
     byNumber.set(n, {
       key: `regular:${name}`,
       name,
@@ -383,9 +427,7 @@ export function withoutUnsetTimes(matches) {
 export function navRounds(value) {
   if (!value?.matches?.length) return [];
   return withWeeklyMatchdays(
-    inferRounds(
-      matchdayGroups(withoutUnsetTimes(value.matches), value.rounds),
-    ),
+    inferRounds(matchdayGroups(withoutUnsetTimes(value.matches), value.rounds)),
   ).filter((group) => group.key !== "unknown");
 }
 

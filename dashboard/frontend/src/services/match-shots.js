@@ -23,7 +23,8 @@ const BASE = {
 };
 
 /** A shot's period in the family's spelling, whichever it came in; null without one. */
-export const shotPeriod = (shot) => (shot?.period ? BASE[shot.period] || shot.period : null);
+export const shotPeriod = (shot) =>
+  shot?.period ? BASE[shot.period] || shot.period : null;
 
 /** The choice of periods: « Match » (every period but the shoot-out), then each period with a shot; none without periods. */
 export function shotPeriods(shots) {
@@ -34,7 +35,9 @@ export function shotPeriods(shots) {
 
 /** The shots of a period: « all » leaves the shoot-out out. */
 export function shotsOf(shots, period) {
-  return (shots || []).filter((s) => (period === "all" ? shotPeriod(s) !== SHOOTOUT : shotPeriod(s) === period));
+  return (shots || []).filter((s) =>
+    period === "all" ? shotPeriod(s) !== SHOOTOUT : shotPeriod(s) === period,
+  );
 }
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
@@ -47,7 +50,12 @@ export function shotGoal(shot) {
   return finite(y) && finite(z) ? { y, z } : null;
 }
 
-const CURVE_VALUES = new Set(["swerve_left", "swerve_right", "swerve_moving", "straight"]);
+const CURVE_VALUES = new Set([
+  "swerve_left",
+  "swerve_right",
+  "swerve_moving",
+  "straight",
+]);
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
 /** Canonical post-shot lateral curve label, accepting camelCase or snake_case payloads. */
@@ -85,7 +93,9 @@ export function shotTrajectoryPath(shot, { flip = (x, y) => [x, y] } = {}) {
   const blocked = Boolean(shot?.isBlocked ?? shot?.is_blocked);
   const bx = shot?.blockedX ?? shot?.blocked_x;
   const by = shot?.blockedY ?? shot?.blocked_y;
-  const gy = finite(shot?.goalY) ? shot.goalY : shot?.goalCrossedY ?? shot?.goal_crossed_y;
+  const gy = finite(shot?.goalY)
+    ? shot.goalY
+    : (shot?.goalCrossedY ?? shot?.goal_crossed_y);
 
   let x1 = 105;
   let y1 = 34;
@@ -129,7 +139,10 @@ export function shotTrajectoryPath(shot, { flip = (x, y) => [x, y] } = {}) {
   if (curve === "swerve_moving" && !finite(rawSwerve)) {
     const amp = Math.min(1.6, Math.max(0.55, chord * 0.055));
     const c1 = flip(x0 + dx / 3 + amp * nLeftX, y0 + dy / 3 + amp * nLeftY);
-    const c2 = flip(x0 + (2 * dx) / 3 - amp * nLeftX, y0 + (2 * dy) / 3 - amp * nLeftY);
+    const c2 = flip(
+      x0 + (2 * dx) / 3 - amp * nLeftX,
+      y0 + (2 * dy) / 3 - amp * nLeftY,
+    );
     return {
       kind: "wave",
       start,
@@ -170,7 +183,10 @@ export function shotTrajectoryPath(shot, { flip = (x, y) => [x, y] } = {}) {
   const mx = 0.5 * (x0 + x1);
   const my = 0.5 * (y0 + y1);
   const bulgeLeft = -swerveM;
-  const control = flip(mx + 2 * bulgeLeft * nLeftX, my + 2 * bulgeLeft * nLeftY);
+  const control = flip(
+    mx + 2 * bulgeLeft * nLeftX,
+    my + 2 * bulgeLeft * nLeftY,
+  );
   return {
     kind: "curve",
     start,

@@ -1,4 +1,4 @@
-export const networkStyles=/*css*/`
+export const networkStyles = /*css*/ `
 .pn-block {min-width:0;scroll-margin-top:94px;}
 .pn-grid { align-items:start; }
 .pn-team,.pn-large {

@@ -9,5 +9,9 @@ import {
 } from "../services/account-state.js";
 
 export function useAccount() {
-  return useSyncExternalStore(subscribeAccount, getAccountState, getServerAccountState);
+  return useSyncExternalStore(
+    subscribeAccount,
+    getAccountState,
+    getServerAccountState,
+  );
 }

@@ -30,7 +30,11 @@ const keepIfGranted = (event) => (granted ? event : null);
 export default function Consent() {
   const { t } = useI18n();
   // pending: not known yet (nothing loads); ask: no valid choice where one is needed; settled: measurement on or off.
-  const [state, setState] = useState({ phase: "pending", measurement: false, chosen: false });
+  const [state, setState] = useState({
+    phase: "pending",
+    measurement: false,
+    chosen: false,
+  });
   const [reopened, setReopened] = useState(false);
   const [dismissedOn, setDismissedOn] = useState(null);
   const pathname = publicPathname(usePathname());
@@ -63,7 +67,8 @@ export default function Consent() {
         else setState({ phase: "ask", measurement: false, chosen: false });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ phase: "ask", measurement: false, chosen: false });
+        if (!controller.signal.aborted)
+          setState({ phase: "ask", measurement: false, chosen: false });
       });
     return () => controller.abort();
   }, []);
@@ -84,10 +89,15 @@ export default function Consent() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (!shown || !card.current) return;
-    const measure = () => root.style.setProperty("--consent-h", `${card.current?.offsetHeight || 0}px`);
+    const measure = () =>
+      root.style.setProperty(
+        "--consent-h",
+        `${card.current?.offsetHeight || 0}px`,
+      );
     measure();
     root.dataset.consent = "open";
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const observer =
+      typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     observer?.observe(card.current);
     return () => {
       observer?.disconnect();
@@ -102,7 +112,9 @@ export default function Consent() {
     setReopened(false);
   };
   const pressed = (value) =>
-    reopened && state.phase === "settled" ? String(state.measurement === value) : undefined;
+    reopened && state.phase === "settled"
+      ? String(state.measurement === value)
+      : undefined;
 
   return (
     <>
@@ -130,10 +142,20 @@ export default function Consent() {
               </Link>
             </p>
             <div className="consent-actions">
-              <button type="button" className="consent-button" aria-pressed={pressed(true)} onClick={() => choose(true)}>
+              <button
+                type="button"
+                className="consent-button"
+                aria-pressed={pressed(true)}
+                onClick={() => choose(true)}
+              >
                 {t("consent.accept")}
               </button>
-              <button type="button" className="consent-button" aria-pressed={pressed(false)} onClick={() => choose(false)}>
+              <button
+                type="button"
+                className="consent-button"
+                aria-pressed={pressed(false)}
+                onClick={() => choose(false)}
+              >
                 {t("consent.refuse")}
               </button>
             </div>

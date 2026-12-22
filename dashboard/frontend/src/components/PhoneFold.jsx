@@ -76,7 +76,10 @@ export function useCardFold(enabled, title) {
         type="button"
         className="phone-fold-toggle is-icon"
         aria-expanded={toggle.open}
-        aria-label={t(toggle.open ? "shared.foldCollapse" : "shared.foldExpand", { section })}
+        aria-label={t(
+          toggle.open ? "shared.foldCollapse" : "shared.foldExpand",
+          { section },
+        )}
       >
         <Icon name="chevron" />
       </button>

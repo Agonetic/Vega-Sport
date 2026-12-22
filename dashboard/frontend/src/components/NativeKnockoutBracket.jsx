@@ -18,11 +18,15 @@ import { sameNationalTeam } from "../services/national-flags.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 
 function localizeBracketLabel(label, t) {
-  const low = String(label || "").trim().toLowerCase();
+  const low = String(label || "")
+    .trim()
+    .toLowerCase();
   if (low === "apertura") return t("competitions.phase.apertura");
   if (low === "clausura") return t("competitions.phase.clausura");
-  if (low === "play-offs" || low === "playoffs") return t("competitions.phase.playoffs");
-  if (low === "barrage" || low === "play-out" || low === "playout") return t("competitions.phase.playout");
+  if (low === "play-offs" || low === "playoffs")
+    return t("competitions.phase.playoffs");
+  if (low === "barrage" || low === "play-out" || low === "playout")
+    return t("competitions.phase.playout");
   return label;
 }
 
@@ -43,7 +47,11 @@ export default function NativeKnockoutBracket({
   useEffect(() => setActiveBracketId(null), [competition.id, season]);
 
   const resource = useResource(
-    "knockout:" + competition.id + ":" + season + (domesticPlayoff ? ":dom" : ""),
+    "knockout:" +
+      competition.id +
+      ":" +
+      season +
+      (domesticPlayoff ? ":dom" : ""),
     async () => {
       if (worldCup) {
         try {
@@ -51,7 +59,8 @@ export default function NativeKnockoutBracket({
             "open-cups",
             "world-cup-history",
             season,
-            "/api/open-cups?competition=world-cup-history&season=" + encodeURIComponent(season),
+            "/api/open-cups?competition=world-cup-history&season=" +
+              encodeURIComponent(season),
           );
           return { matches: normalizeOpenCup(data.matches) };
         } catch (error) {
@@ -63,16 +72,29 @@ export default function NativeKnockoutBracket({
         const [md, st] = await Promise.all([
           rounds && Object.keys(rounds).length
             ? Promise.resolve({ matches: rounds })
-            : json("/api/matchdays?competition=" + encodeURIComponent(competition.id) + "&season=" + encodeURIComponent(season)).catch(() => ({ matches: {} })),
+            : json(
+                "/api/matchdays?competition=" +
+                  encodeURIComponent(competition.id) +
+                  "&season=" +
+                  encodeURIComponent(season),
+              ).catch(() => ({ matches: {} })),
           standings
             ? Promise.resolve(standings)
-            : json("/api/standings?competition=" + encodeURIComponent(competition.id) + "&season=" + encodeURIComponent(season)).catch(() => null),
+            : json(
+                "/api/standings?competition=" +
+                  encodeURIComponent(competition.id) +
+                  "&season=" +
+                  encodeURIComponent(season),
+              ).catch(() => null),
         ]);
         return { rounds: md?.matches || {}, standings: st };
       }
       if (rounds && Object.keys(rounds).length) return { rounds };
       const data = await json(
-        "/api/matchdays?competition=" + encodeURIComponent(competition.id) + "&season=" + encodeURIComponent(season),
+        "/api/matchdays?competition=" +
+          encodeURIComponent(competition.id) +
+          "&season=" +
+          encodeURIComponent(season),
       );
       return { rounds: data.matches || {} };
     },
@@ -89,7 +111,9 @@ export default function NativeKnockoutBracket({
   const bracketMatches = useMemo(() => {
     if (!resource.value) return [];
     if (domesticPlayoff) {
-      const selected = domesticBrackets.find((b) => b.id === activeBracketId) || domesticBrackets[0];
+      const selected =
+        domesticBrackets.find((b) => b.id === activeBracketId) ||
+        domesticBrackets[0];
       return selected ? selected.matches : [];
     }
     return worldCup && resource.value.matches
@@ -97,7 +121,15 @@ export default function NativeKnockoutBracket({
       : FEATURED_EUROPE_IDS.includes(competition.id)
         ? nativeKnockoutMatches(matches, resource.value.rounds)
         : nativeSingleKnockoutMatches(matches, resource.value.rounds);
-  }, [domesticPlayoff, domesticBrackets, activeBracketId, worldCup, competition.id, matches, resource.value]);
+  }, [
+    domesticPlayoff,
+    domesticBrackets,
+    activeBracketId,
+    worldCup,
+    competition.id,
+    matches,
+    resource.value,
+  ]);
 
   const hrefForMatch = (id, status) =>
     f.href("/matchs/", {
@@ -107,7 +139,9 @@ export default function NativeKnockoutBracket({
       sourceSeason: season,
     });
 
-  const activeDomestic = domesticBrackets.find((b) => b.id === activeBracketId) || domesticBrackets[0];
+  const activeDomestic =
+    domesticBrackets.find((b) => b.id === activeBracketId) ||
+    domesticBrackets[0];
 
   return (
     <AsyncState resource={resource}>

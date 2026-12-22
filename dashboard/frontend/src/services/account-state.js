@@ -13,8 +13,16 @@
 import { accountsOn, accountSyncOn } from "./account-switch.js";
 import { authClient } from "./auth-client.js";
 import { clearHint, setHint } from "./account-hint.js";
-import { failedReturnHref, hasVerifier, readsSession } from "./account-return.js";
-import { createAccountAdapter, createAccountApi, forgetMerged } from "./account-sync.js";
+import {
+  failedReturnHref,
+  hasVerifier,
+  readsSession,
+} from "./account-return.js";
+import {
+  createAccountAdapter,
+  createAccountApi,
+  forgetMerged,
+} from "./account-sync.js";
 import { clearPreferences, setPreferencesSync } from "./user-preferences.js";
 
 const initial = () => ({
@@ -28,7 +36,9 @@ const initial = () => ({
 let state = initial();
 const SERVER_STATE = initial();
 const listeners = new Set();
-let reading = null, readLocal = null, current = null;
+let reading = null,
+  readLocal = null,
+  current = null;
 // While « Se déconnecter » or a deletion runs, the session still reads « signed in »: no new adapter may attach then,
 // or its first load writes the account back into the stores just emptied (FAILURE_MODES § 78).
 let leaving = false;
@@ -64,7 +74,8 @@ function detach() {
 }
 
 function attach() {
-  if (leaving || !accountSyncOn() || state.status !== "signed-in" || !readLocal) return;
+  if (leaving || !accountSyncOn() || state.status !== "signed-in" || !readLocal)
+    return;
   const accountId = state.user.id;
   if (current?.accountId === accountId) return;
   detach();
@@ -83,7 +94,8 @@ function attach() {
       if (current?.adapter !== adapter) return;
       const patch = {};
       if (Number.isInteger(answer?.level)) patch.level = answer.level;
-      if (typeof answer?.isOnboarded === "boolean") patch.isOnboarded = answer.isOnboarded;
+      if (typeof answer?.isOnboarded === "boolean")
+        patch.isOnboarded = answer.isOnboarded;
       if (Object.keys(patch).length) set(patch);
     },
     () => {},
@@ -128,22 +140,35 @@ export function refreshSession({ force = false } = {}) {
   reading = (async () => {
     try {
       const client = await authClient();
-      const { data, error } = await client.getSession(force ? { fetchOptions: { headers: { "X-Force-Fetch": "1" } } } : undefined);
+      const { data, error } = await client.getSession(
+        force
+          ? { fetchOptions: { headers: { "X-Force-Fetch": "1" } } }
+          : undefined,
+      );
       const user = data?.user;
-      if (!(user && typeof user.id === "string") && returning) return failedReturn(here, error);
+      if (!(user && typeof user.id === "string") && returning)
+        return failedReturn(here, error);
       if (user && typeof user.id === "string") {
         const same = state.user?.id === user.id;
-        const rawSession = data?.session && typeof data.session === "object" ? data.session : null;
+        const rawSession =
+          data?.session && typeof data.session === "object"
+            ? data.session
+            : null;
         const session = rawSession
           ? {
               id: typeof rawSession.id === "string" ? rawSession.id : "",
-              token: typeof rawSession.token === "string" ? rawSession.token : "",
+              token:
+                typeof rawSession.token === "string" ? rawSession.token : "",
             }
           : null;
         setHint(storage());
         set({
           status: "signed-in",
-          user: { id: user.id, email: typeof user.email === "string" ? user.email : "", name: typeof user.name === "string" ? user.name : "" },
+          user: {
+            id: user.id,
+            email: typeof user.email === "string" ? user.email : "",
+            name: typeof user.name === "string" ? user.name : "",
+          },
           session,
           ...(same ? {} : { level: null, isOnboarded: null }),
         });
@@ -166,7 +191,10 @@ export function refreshSession({ force = false } = {}) {
 function currentPage() {
   try {
     const { pathname, search } = globalThis.window?.location ?? {};
-    return { pathname: typeof pathname === "string" ? pathname : "/", search: typeof search === "string" ? search : "" };
+    return {
+      pathname: typeof pathname === "string" ? pathname : "/",
+      search: typeof search === "string" ? search : "",
+    };
   } catch {
     return { pathname: "/", search: "" };
   }
@@ -205,7 +233,8 @@ export async function signOut({ force = false } = {}) {
   leaving = true;
   try {
     detach();
-    if (synced && accountId && clearPreferences()) forgetMerged(storage(), accountId);
+    if (synced && accountId && clearPreferences())
+      forgetMerged(storage(), accountId);
     try {
       const client = await authClient();
       await client.signOut();
@@ -219,7 +248,8 @@ export async function signOut({ force = false } = {}) {
 }
 
 /** « Exporter mes données »: the export's JSON, or a thrown AccountApiError. */
-export const exportAccount = () => (current?.api ?? createAccountApi()).exportData();
+export const exportAccount = () =>
+  (current?.api ?? createAccountApi()).exportData();
 
 /** Reads the account's live billing & grant status (GET /api/account/billing), or null when unavailable. */
 export async function fetchAccountBilling() {
@@ -252,7 +282,10 @@ export async function updateAccountName(name) {
  * preference contract before marking `is_onboarded = true` so selections survive an immediate reload.
  * Returns { ok: true } or { ok: false, error }. Never throws.
  */
-export async function completeOnboarding({ savePreferences = false, contract = null } = {}) {
+export async function completeOnboarding({
+  savePreferences = false,
+  contract = null,
+} = {}) {
   const active = current;
   if (savePreferences && active) {
     const payload = contract ?? readLocal?.();
@@ -266,7 +299,8 @@ export async function completeOnboarding({ savePreferences = false, contract = n
   } catch (error) {
     return { ok: false, error };
   }
-  if (!active || current?.adapter === active.adapter) set({ isOnboarded: true });
+  if (!active || current?.adapter === active.adapter)
+    set({ isOnboarded: true });
   return { ok: true };
 }
 

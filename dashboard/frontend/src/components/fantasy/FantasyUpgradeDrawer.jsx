@@ -13,8 +13,10 @@ import { Grade, Media } from "../UI.jsx";
 
 function fmtVal(value, ruleset) {
   if (value == null) return "—";
-  if (ruleset.id === "kickbase_actions") return Math.round(value).toLocaleString();
-  if (ruleset.id === "mpg_notes" || ruleset.id === "fantavoto") return number(value, 2);
+  if (ruleset.id === "kickbase_actions")
+    return Math.round(value).toLocaleString();
+  if (ruleset.id === "mpg_notes" || ruleset.id === "fantavoto")
+    return number(value, 2);
   return number(value, 1);
 }
 
@@ -42,8 +44,10 @@ export default function FantasyUpgradeDrawer({
     const list = [...upgrades];
     list.sort((a, b) => {
       if (sortMode === "fdr") return (a.avgFdr ?? 9) - (b.avgFdr ?? 9);
-      if (sortMode === "value") return (b.valuePerCost ?? -1) - (a.valuePerCost ?? -1);
-      if (sortMode === "own") return (a.ownership ?? 101) - (b.ownership ?? 101);
+      if (sortMode === "value")
+        return (b.valuePerCost ?? -1) - (a.valuePerCost ?? -1);
+      if (sortMode === "own")
+        return (a.ownership ?? 101) - (b.ownership ?? 101);
       return (b.expectedPerMatch ?? -1) - (a.expectedPerMatch ?? -1);
     });
     return list;
@@ -67,7 +71,9 @@ export default function FantasyUpgradeDrawer({
               <b>{t("fantasyClub.upgrade.title", { name: outgoing.name })}</b>
               <small>
                 {outgoing.position} · {outgoing.clubName || "—"}
-                {outgoing.price != null ? ` · ${number(outgoing.price, 1)}` : ""}
+                {outgoing.price != null
+                  ? ` · ${number(outgoing.price, 1)}`
+                  : ""}
                 {outgoing.expectedPerMatch != null
                   ? ` · ${fmtVal(outgoing.expectedPerMatch, ruleset)} ${ruleset.unit}`
                   : ""}
@@ -107,7 +113,11 @@ export default function FantasyUpgradeDrawer({
           <div className="fc-drawer__body">
             {loading ? (
               <p className="fantasy-standings-loading">
-                <Loader2 size={14} className="account-spin" aria-hidden="true" />
+                <Loader2
+                  size={14}
+                  className="account-spin"
+                  aria-hidden="true"
+                />
                 <span>{t("fantasyClub.upgrade.loading")}</span>
               </p>
             ) : sorted.length === 0 ? (
@@ -127,27 +137,47 @@ export default function FantasyUpgradeDrawer({
                       </th>
                       <th scope="col">{t("fantasyClub.planner.ownCol")}</th>
                       <th scope="col">{t("players.colVegaScore")}</th>
-                      <th scope="col" aria-label={t("fantasyClub.upgrade.action")} />
+                      <th
+                        scope="col"
+                        aria-label={t("fantasyClub.upgrade.action")}
+                      />
                     </tr>
                   </thead>
                   <tbody>
                     <tr data-out="">
                       <td>
                         <span className="fc-cell">
-                          <Media name={outgoing.name} url={outgoing.imageUrl} className="fc-av" />
+                          <Media
+                            name={outgoing.name}
+                            url={outgoing.imageUrl}
+                            className="fc-av"
+                          />
                           <span className="fc-who">
                             <b>{outgoing.name}</b>
                             <small>{t("fantasyClub.upgrade.outgoing")}</small>
                           </span>
                         </span>
                       </td>
-                      <td className="is-num">{fmtVal(outgoing.expectedPerMatch, ruleset)}</td>
+                      <td className="is-num">
+                        {fmtVal(outgoing.expectedPerMatch, ruleset)}
+                      </td>
                       <td>—</td>
-                      <td className="is-num">{outgoing.price != null ? number(outgoing.price, 1) : "—"}</td>
-                      <td>{outgoing.ownership != null ? `${number(outgoing.ownership, 1)}%` : "—"}</td>
+                      <td className="is-num">
+                        {outgoing.price != null
+                          ? number(outgoing.price, 1)
+                          : "—"}
+                      </td>
+                      <td>
+                        {outgoing.ownership != null
+                          ? `${number(outgoing.ownership, 1)}%`
+                          : "—"}
+                      </td>
                       <td>
                         {outgoing.vegaScore != null ? (
-                          <Grade value={outgoing.vegaScore} title={t("players.scoreTitle")} />
+                          <Grade
+                            value={outgoing.vegaScore}
+                            title={t("players.scoreTitle")}
+                          />
                         ) : (
                           "—"
                         )}
@@ -161,19 +191,27 @@ export default function FantasyUpgradeDrawer({
                         <tr key={cand.playerId}>
                           <td>
                             <span className="fc-cell">
-                              <Media name={cand.name} url={cand.imageUrl} className="fc-av" />
+                              <Media
+                                name={cand.name}
+                                url={cand.imageUrl}
+                                className="fc-av"
+                              />
                               <span className="fc-who">
                                 <b>{cand.name}</b>
                                 <small>
                                   {cand.clubName}
-                                  {cand.price != null ? ` · ${number(cand.price, 1)}` : ""}
+                                  {cand.price != null
+                                    ? ` · ${number(cand.price, 1)}`
+                                    : ""}
                                 </small>
                               </span>
                             </span>
                           </td>
                           <td className="is-num">
                             <span className="fc-cell fc-cell--end">
-                              <strong>{fmtVal(cand.expectedPerMatch, ruleset)}</strong>
+                              <strong>
+                                {fmtVal(cand.expectedPerMatch, ruleset)}
+                              </strong>
                               {delta != null && Math.abs(delta) >= 0.1 && (
                                 <span
                                   className="fc-pill fc-pill--mono"
@@ -188,28 +226,34 @@ export default function FantasyUpgradeDrawer({
                           <td>
                             <span className="fc-heat">
                               {cand.nextFixtures.length > 0 ? (
-                                cand.nextFixtures.slice(0, 4).map((fx, i) => (
-                                  <i
-                                    key={i}
-                                    className="fc-pill fc-fdr fc-fdr--xs"
-                                    data-fdr={fx.fdr}
-                                    title={`${fx.opponentName} (${fx.isHome ? "H" : "A"}) · FDR ${fx.fdr}`}
-                                  />
-                                ))
+                                cand.nextFixtures
+                                  .slice(0, 4)
+                                  .map((fx, i) => (
+                                    <i
+                                      key={i}
+                                      className="fc-pill fc-fdr fc-fdr--xs"
+                                      data-fdr={fx.fdr}
+                                      title={`${fx.opponentName} (${fx.isHome ? "H" : "A"}) · FDR ${fx.fdr}`}
+                                    />
+                                  ))
                               ) : (
                                 <span className="fc-muted">—</span>
                               )}
                             </span>
                           </td>
                           <td className="is-num">
-                            {cand.valuePerCost != null ? number(cand.valuePerCost, 2) : "—"}
+                            {cand.valuePerCost != null
+                              ? number(cand.valuePerCost, 2)
+                              : "—"}
                           </td>
                           <td>
                             {cand.ownership != null ? (
                               <span className="fc-cell">
                                 <i
                                   className="fc-meter"
-                                  style={{ "--v": `${Math.min(100, Math.round(cand.ownership))}%` }}
+                                  style={{
+                                    "--v": `${Math.min(100, Math.round(cand.ownership))}%`,
+                                  }}
                                 />
                                 <span>{number(cand.ownership, 1)}%</span>
                               </span>
@@ -219,7 +263,10 @@ export default function FantasyUpgradeDrawer({
                           </td>
                           <td>
                             {cand.vegaScore != null ? (
-                              <Grade value={cand.vegaScore} title={t("players.scoreTitle")} />
+                              <Grade
+                                value={cand.vegaScore}
+                                title={t("players.scoreTitle")}
+                              />
                             ) : (
                               "—"
                             )}
@@ -228,7 +275,10 @@ export default function FantasyUpgradeDrawer({
                             <Link
                               prefetch={false}
                               className="fc-btn fc-btn--icon"
-                              href={href("/joueurs/", { id: cand.playerId, q: "" })}
+                              href={href("/joueurs/", {
+                                id: cand.playerId,
+                                q: "",
+                              })}
                               aria-label={cand.name}
                             >
                               <ArrowUpRight size={14} aria-hidden="true" />

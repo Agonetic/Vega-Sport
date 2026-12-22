@@ -82,9 +82,7 @@ export default function PlayerMarketValueCard({
   const known = (club) => club.image_url || marketClubCrest(club.name, teams);
   const missing = [
     ...new Set(
-      changes
-        .filter((move) => !known(move.club))
-        .map((move) => move.club.name),
+      changes.filter((move) => !known(move.club)).map((move) => move.club.name),
     ),
   ].sort();
   const lookup = useResource(
@@ -115,7 +113,9 @@ export default function PlayerMarketValueCard({
       <header className={s.evolutionHead}>
         <div className={s.evolutionTitleGroup}>
           <h2>
-            <Term label="Valeur marchande">{td("player.tile.marketValue")}</Term>
+            <Term label="Valeur marchande">
+              {td("player.tile.marketValue")}
+            </Term>
           </h2>
           <p className={s.note}>{td("player.market.sub")}</p>
         </div>
@@ -123,7 +123,9 @@ export default function PlayerMarketValueCard({
           <div className={s.evolutionLatest}>
             <strong>{fmtValue(latest.valueEur)}</strong>
             <span className={s.note}>
-              {td("player.market.asOf", { date: formatShortIsoDate(latest.date, locale) })}
+              {td("player.market.asOf", {
+                date: formatShortIsoDate(latest.date, locale),
+              })}
             </span>
           </div>
         )}
@@ -149,7 +151,9 @@ export default function PlayerMarketValueCard({
                 title={point.x}
                 rows={[
                   [td("player.chart.value"), fmtValue(point.y)],
-                  ...(point.club ? [[td("club.leagueTable.club"), point.club]] : []),
+                  ...(point.club
+                    ? [[td("club.leagueTable.club"), point.club]]
+                    : []),
                 ]}
               />
             )}
@@ -158,11 +162,13 @@ export default function PlayerMarketValueCard({
         ) : (
           <div className={s.evolutionEmpty}>
             <p className={s.note}>
-              {loading
-                ? <Skeleton kind="inline" label={td("player.market.loading")} />
-                : error
-                  ? td("player.injuries.unavailable")
-                  : td("player.market.empty")}
+              {loading ? (
+                <Skeleton kind="inline" label={td("player.market.loading")} />
+              ) : error ? (
+                td("player.injuries.unavailable")
+              ) : (
+                td("player.market.empty")
+              )}
             </p>
           </div>
         )}

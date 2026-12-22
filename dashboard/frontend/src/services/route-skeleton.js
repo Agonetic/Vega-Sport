@@ -10,7 +10,12 @@ export const ROUTE_SKELETONS = {
   "": { kind: "home", needsId: false },
   "/clubs": { kind: "club", needsId: true },
   "/competitions": { kind: "competition", needsId: false },
-  "/matchs": { kind: "match", needsId: true, directory: "calendar", unless: ["cdm"] },
+  "/matchs": {
+    kind: "match",
+    needsId: true,
+    directory: "calendar",
+    unless: ["cdm"],
+  },
   "/nations": { kind: "nation", needsId: true },
   // § 87: the Ballon d'Or, the Power Ranking, the players' directory and a player's page.
   "/classement-joueurs": { kind: "ballon", needsId: false },
@@ -25,7 +30,9 @@ export function routeSkeleton(pathname, search = "") {
   if (locMatch) {
     clean = locMatch[1] || "";
     if (clean === "/home-dynamic" || clean.startsWith("/home/")) clean = "";
-    const entityMatch = /^(\/(?:joueurs|clubs|matchs))\/(?:e\/[^/]+|d)$/.exec(clean);
+    const entityMatch = /^(\/(?:joueurs|clubs|matchs))\/(?:e\/[^/]+|d)$/.exec(
+      clean,
+    );
     if (entityMatch) clean = entityMatch[1];
   }
   const route = ROUTE_SKELETONS[clean];
@@ -33,7 +40,10 @@ export function routeSkeleton(pathname, search = "") {
   const params = new URLSearchParams(search),
     hasId = params.has("id");
   if (route.needsId && !hasId)
-    return route.directory && !(route.unless || []).some((name) => params.has(name)) ? route.directory : "";
+    return route.directory &&
+      !(route.unless || []).some((name) => params.has(name))
+      ? route.directory
+      : "";
   return hasId && route.idKind ? route.idKind : route.kind;
 }
 

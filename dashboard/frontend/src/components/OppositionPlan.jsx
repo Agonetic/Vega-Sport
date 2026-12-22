@@ -47,7 +47,17 @@ function MiniHistory({ team, label, sample, digits, unit, max, colour }) {
 function Advice({ entry, us, them, phase, live }) {
   const { td } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  const { key, subject, baseline, higher, pressure, delta, strength, hits, current } = entry;
+  const {
+    key,
+    subject,
+    baseline,
+    higher,
+    pressure,
+    delta,
+    strength,
+    hits,
+    current,
+  } = entry;
   const [metric, digits] = measures[key];
   const play = `opposition.${phase}.${key}.${higher ? "high" : "low"}`;
   const style = ["press", "long", "territory", "cross"].includes(key);
@@ -108,7 +118,8 @@ function Advice({ entry, us, them, phase, live }) {
       </div>
       <details onToggle={(e) => setExpanded(e.currentTarget.open)}>
         <summary>
-          {td("opposition.evidence")} <ChevronDown size={14} aria-hidden="true" />
+          {td("opposition.evidence")}{" "}
+          <ChevronDown size={14} aria-hidden="true" />
           <span>
             {td(higher ? "opposition.higher" : "opposition.lower", {
               value: number(baseline.median, digits) + unit,
@@ -123,7 +134,8 @@ function Advice({ entry, us, them, phase, live }) {
             {key === "press" && <p>{td("club.metricInfo.ppda")}</p>}
             {pressure != null && (
               <p>
-                {td("opposition.similar")} · {td("opposition.press")} {number(pressure, 1)} ±20%
+                {td("opposition.similar")} · {td("opposition.press")}{" "}
+                {number(pressure, 1)} ±20%
               </p>
             )}
             <History
@@ -167,7 +179,10 @@ function Threat({ player, season }) {
   const { id, xg, xa, minutes, goals } = player;
   return (
     <div className={s.threat} data-opposition-threat={id}>
-      <Link prefetch={false} href={f.href("/joueurs/", { id, season, league: "", q: "" })}>
+      <Link
+        prefetch={false}
+        href={f.href("/joueurs/", { id, season, league: "", q: "" })}
+      >
         <PlayerAvatar player={player} size={40} />
         <span>
           {td("opposition.leader")}
@@ -178,7 +193,12 @@ function Threat({ player, season }) {
       <div>
         <b>{number(((xg + xa) * 90) / minutes, 2)} (xG + xA) / 90</b>
         <span>
-          {goals !== null && <>{td(pluralKey("report.thread.goals", goals), { count: goals })} · </>}
+          {goals !== null && (
+            <>
+              {td(pluralKey("report.thread.goals", goals), { count: goals })}{" "}
+              ·{" "}
+            </>
+          )}
           {number(xg, 2)} xG · {number(xa, 2)} xA · {minutes} min
         </span>
       </div>
@@ -194,7 +214,8 @@ function Adjustment({ change, phase, status }) {
   return (
     <div className={s.adjust} data-adjustment={phase} aria-live="polite">
       <strong>
-        {status.clock} · {number(current, 3)} {td("match.live.xgPerShot")} · {shots} {td("match.tab.shots")}
+        {status.clock} · {number(current, 3)} {td("match.live.xgPerShot")} ·{" "}
+        {shots} {td("match.tab.shots")}
       </strong>
       <h5>{td(key)}</h5>
       <p>{td(key + ".move")}</p>
@@ -205,7 +226,15 @@ function Adjustment({ change, phase, status }) {
   );
 }
 
-export default function OppositionPlan({ us, them, adjustments, plan, threat, live, season }) {
+export default function OppositionPlan({
+  us,
+  them,
+  adjustments,
+  plan,
+  threat,
+  live,
+  season,
+}) {
   const { td } = useI18n();
   return (
     <div data-opposition-plan="">
@@ -217,11 +246,24 @@ export default function OppositionPlan({ us, them, adjustments, plan, threat, li
           return (
             <section key={phase} data-phase={phase}>
               <h4>{td(attacking ? "match.inAttack" : "match.inDefence")}</h4>
-              {change && <Adjustment change={change} phase={phase} status={live.status} />}
+              {change && (
+                <Adjustment
+                  change={change}
+                  phase={phase}
+                  status={live.status}
+                />
+              )}
               {plan[phase]
                 .filter((entry) => !change || entry.key !== "quality")
                 .map((entry) => (
-                  <Advice key={entry.key} entry={entry} phase={phase} live={live} us={us} them={them} />
+                  <Advice
+                    key={entry.key}
+                    entry={entry}
+                    phase={phase}
+                    live={live}
+                    us={us}
+                    them={them}
+                  />
                 ))}
             </section>
           );

@@ -19,9 +19,17 @@ export function returnSummary(answer) {
   if (!absence?.days || !answer.matchesBack) return null;
   const back = frenchDate(absence.returnedOn);
   const curve = (answer.curve || [])
-    .filter((point) => point.match >= 1 && point.match <= RANKS.length && Number.isFinite(point.share))
+    .filter(
+      (point) =>
+        point.match >= 1 &&
+        point.match <= RANKS.length &&
+        Number.isFinite(point.share),
+    )
     .sort((a, b) => a.match - b.match)
-    .map((point) => `${Math.round(point.share * 100)} % au ${RANKS[point.match - 1]}`);
+    .map(
+      (point) =>
+        `${Math.round(point.share * 100)} % au ${RANKS[point.match - 1]}`,
+    );
   return {
     headline: `Absent ${plural(absence.days, "jour", "jours")} (${plural(absence.matchesMissed, "match manqué", "matchs manqués")})${back ? `, de retour le ${back}` : ""}`,
     since: `${plural(answer.matchesBack, "match", "matchs")} depuis son retour : ${answer.minutesBack} minutes en moyenne, contre ${answer.usualMinutes} avant l’absence.`,

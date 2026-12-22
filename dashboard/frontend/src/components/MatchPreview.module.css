@@ -419,13 +419,25 @@
   font-weight: 400;
 }
 .cell[data-side="home"] {
-  background: color-mix(in srgb, var(--home) calc(var(--a) * 70%), var(--surface-2, rgb(255 255 255 / 0.04)));
+  background: color-mix(
+    in srgb,
+    var(--home) calc(var(--a) * 70%),
+    var(--surface-2, rgb(255 255 255 / 0.04))
+  );
 }
 .cell[data-side="away"] {
-  background: color-mix(in srgb, var(--away) calc(var(--a) * 70%), var(--surface-2, rgb(255 255 255 / 0.04)));
+  background: color-mix(
+    in srgb,
+    var(--away) calc(var(--a) * 70%),
+    var(--surface-2, rgb(255 255 255 / 0.04))
+  );
 }
 .cell[data-side="draw"] {
-  background: color-mix(in srgb, var(--muted) calc(var(--a) * 55%), var(--surface-2, rgb(255 255 255 / 0.04)));
+  background: color-mix(
+    in srgb,
+    var(--muted) calc(var(--a) * 55%),
+    var(--surface-2, rgb(255 255 255 / 0.04))
+  );
 }
 .cell[data-likely] {
   outline: 2px solid var(--ink-strong);
@@ -1062,7 +1074,11 @@
     border-color 0.16s ease;
 }
 .tiles a:hover {
-  border-color: color-mix(in srgb, var(--c, var(--border-strong)) 45%, var(--border));
+  border-color: color-mix(
+    in srgb,
+    var(--c, var(--border-strong)) 45%,
+    var(--border)
+  );
   background: var(--pill-quiet-hover, rgb(255 255 255 / 0.08));
 }
 .tiles small {
@@ -1207,7 +1223,8 @@
   color: var(--bg);
 }
 @media (max-width: 640px) {
-  :global(main.workspace .match-detail):has(.strip) :global(.match-view-tabs button) {
+  :global(main.workspace .match-detail):has(.strip)
+    :global(.match-view-tabs button) {
     padding-inline: 5px;
     font-size: 13px;
   }

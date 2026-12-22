@@ -11,7 +11,12 @@ export default function ArchivesPage() {
   const f = useFootballData();
   const { t } = useI18n();
   return (
-    <Layout path="/archives/" title={t("nav.archives")} hideHeading className="archives-page">
+    <Layout
+      path="/archives/"
+      title={t("nav.archives")}
+      hideHeading
+      className="archives-page"
+    >
       <BackLink
         className="inline-link competition-back"
         href={f.href("/competitions/")}
