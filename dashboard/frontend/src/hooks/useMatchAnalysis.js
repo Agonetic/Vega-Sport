@@ -12,6 +12,7 @@ import {
 export const topics = {
   chances: "match.review.chances",
   passes: "match.passNetworksTitle",
+  threat: "analysis.threat.tab",
   impact: "match.review.impact",
   zones: "match.zonesTitle",
   pressing: "match.mx.pressing",

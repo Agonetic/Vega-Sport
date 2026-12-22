@@ -27,6 +27,16 @@ export function seasonProjectionUrl(competitionId, season) {
   );
 }
 
+/** The projection's shared read: its key and loader. */
+export function seasonProjectionResource(competitionId, season) {
+  const normalized = seasonLabel(season);
+  const url = seasonProjectionUrl(competitionId, normalized);
+  return [
+    `season-projection:${competitionId || "none"}:${normalized || "none"}`,
+    () => (url ? json(url).catch(none) : Promise.resolve(null)),
+  ];
+}
+
 /** A league's projection, or null without one (a season over, a cup, a league too small). */
 export function useSeasonProjection(competitionId, season) {
   return useSeasonProjectionState(competitionId, season).value;
@@ -34,12 +44,9 @@ export function useSeasonProjection(competitionId, season) {
 
 /** The same, with `settled`: true once it is known whether the league has one (asked, answered or refused). */
 export function useSeasonProjectionState(competitionId, season) {
-  const normalized = seasonLabel(season);
-  const url = seasonProjectionUrl(competitionId, normalized);
-  const enabled = Boolean(url);
+  const enabled = Boolean(seasonProjectionUrl(competitionId, season));
   const resource = useResource(
-    `season-projection:${competitionId || "none"}:${normalized || "none"}`,
-    () => json(url).catch(none),
+    ...seasonProjectionResource(competitionId, season),
     enabled,
   );
   return {
@@ -507,17 +514,19 @@ export function withLive(
   };
 }
 
+/** That read's key and loader, shared with the day's analysis. */
+export const winProbabilityResource = (matchId) => [
+  `match-win-probability:${matchId || "none"}`,
+  () =>
+    json(
+      "/api/forecasts/live?" + new URLSearchParams({ match: matchId }),
+    ).catch(none),
+];
+
 /** A finished or running match minute by minute, or null without one (a match to play, no goal timeline). */
 export function useMatchWinProbability(matchId, enabled = true) {
   const on = Boolean(enabled && /^m_/.test(matchId || ""));
-  const resource = useResource(
-    `match-win-probability:${matchId || "none"}`,
-    () =>
-      json(
-        "/api/forecasts/live?" + new URLSearchParams({ match: matchId }),
-      ).catch(none),
-    on,
-  );
+  const resource = useResource(...winProbabilityResource(matchId), on);
   return on && !resource.error ? (resource.value ?? null) : null;
 }
 

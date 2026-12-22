@@ -1,5 +1,12 @@
 "use client";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Card, Empty, Media, Skeleton } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
 import SelectPill from "./SelectPill.jsx";
@@ -50,6 +57,8 @@ import {
 } from "../i18n/details-client.js";
 import s from "./MatchTabs.module.css";
 import o from "./MatchPlayerOpen.module.css";
+
+const MatchThreat = lazy(() => import("./MatchThreat.jsx"));
 
 const HOME = "var(--home)",
   AWAY = "var(--away)";
@@ -549,6 +558,7 @@ export default function MatchAnalyses({
     {
       ...available,
       chances: available.chances || !!lens?.finishes.length,
+      threat: !!lens?.surface,
       pressing: !!data?.defence?.length || available.pressing,
       sequences: !!data || available.sequences,
       momentum: !!lens,
@@ -558,6 +568,7 @@ export default function MatchAnalyses({
       ...pending,
       pressing: pending.pressing || loading || !!review?.loadingShots,
       sequences: pending.sequences || loading,
+      threat: !!review && (loading || review.loadingShots),
       momentum: !!review && (loading || review.loadingShots),
       models: !!review && (loading || review.loadingShots),
     },
@@ -588,6 +599,7 @@ export default function MatchAnalyses({
           ? ["possessions", "raw", "shots"]
           : ["raw", "shots"],
       passes: lens ? ["allPass", "progress"] : [],
+      threat: ["inPlay", "withDead"],
       zones: lens?.surface ? [partial ? "events" : "activity", "danger"] : [],
       impact: lens && !partial ? ["individual", "contributions"] : [],
       sequences: lens ? ["withShot", "noShot"] : [],
@@ -622,6 +634,7 @@ export default function MatchAnalyses({
     !review ||
       current === "impact" ||
       current === "passes" ||
+      current === "threat" ||
       current === "zones",
   );
   const images = useMemo(
@@ -708,6 +721,25 @@ export default function MatchAnalyses({
             <div className="mx-warning">{td("match.mx.clockConflict")}</div>
           )}
         </>
+      )}
+      {current === "threat" && view && (
+        <Suspense
+          fallback={<Skeleton label={td("match.loadingAnalyses")} lines={5} />}
+        >
+          <MatchThreat
+            {...{ match, lens, view, networks, images }}
+            range={{ lo: view.lo, hi: view.hi }}
+            onRange={({ lo, hi }) =>
+              change(
+                lo <= 0 && hi >= lens.length
+                  ? { period: null, lo: null, hi: null }
+                  : { period: "custom", lo, hi },
+              )
+            }
+            setPieces={layer === "withDead"}
+            completeXg={!!review?.hasVega}
+          />
+        </Suspense>
       )}
       {current === "momentum" && view && (
         <Momentum key={scopeKey} {...{ match, view }} />

@@ -414,6 +414,7 @@ export default {
   "calendar.goalsRate": "Goals / duel",
   "calendar.xgRate": "xG / duel",
   "calendar.xgaRate": "xGA / duel",
+  "calendar.analysis": "Analyse",
   "calendar.preMatch": "Voorbeschouwing",
   "calendar.ft": "Eind",
   "calendar.expectedGoals": "Verwachte goals",

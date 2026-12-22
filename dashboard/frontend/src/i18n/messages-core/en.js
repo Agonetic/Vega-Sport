@@ -411,6 +411,7 @@ export default {
   "calendar.goalsRate": "Goals / game",
   "calendar.xgRate": "xG / game",
   "calendar.xgaRate": "xGA / game",
+  "calendar.analysis": "Analysis",
   "calendar.preMatch": "Pre-match analysis",
   "calendar.ft": "FT",
   "calendar.expectedGoals": "Projected goals",
