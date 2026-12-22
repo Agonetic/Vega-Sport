@@ -2534,9 +2534,43 @@ def report(worker, path, *, jobs, seconds):
         handle.write("\n".join(lines) + "\n")
 
 
+def retry_standings(argv):
+    """Retry one failed, due standings scope under the daily lock, without running models."""
+    from . import sources
+    from .sources import http, sportscore
+
+    if len(argv) != 2 or argv[0] != "--retry-standings":
+        return {"status": "error"}
+    scope = argv[1]
+    if scope == "sportscore_ids":
+        name = "vega"
+    elif scope in sportscore.scopes(_now()):
+        name = "sportscore"
+    else:
+        return {"status": "error"}
+    with connect(os.environ["V2_DATABASE_URL"]) as conn:
+        if not try_acquire_daily_lock(conn):
+            return {"status": "error", "code": "DAILY_LOCKED"}
+        results = sources.run_due(conn, http.json_getter(), names={name}, retry_scope=scope)
+        if not results:
+            return {"status": "skipped"}
+        outcome = results[name, scope]
+        if outcome != "ok":
+            return {"status": "error", "code": outcome}
+        return {"status": "ok"}
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--retry-standings", metavar="SCOPE", help="retry one failed, due SportScore table or sportscore_ids")
+    if any(arg.startswith("--retry-standings") for arg in argv):
+        try:
+            result = retry_standings(argv)
+        except Exception:
+            result = {"status": "error"}
+        print(json.dumps({"event": "standings_retry", **result}), flush=True)
+        return 1 if result["status"] == "error" else 0
     parser.add_argument("--capture-fixture-results", metavar="LEAGUES",
                         help="only capture independent results for 1–8 comma-separated current league keys")
     # Reject mixed modes before parsing or logging any provider value.

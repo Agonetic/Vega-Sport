@@ -286,6 +286,90 @@ class SourceIdentityTest(unittest.TestCase):
         slugs = dict(self.db.execute("SELECT entity_id, provider_key FROM core.provider_ids WHERE provider='sportscore'").fetchall())
         self.assertEqual(slugs, {1: "italian-serie-a", 2: "fifa-world-cup"})
 
+    # A renamed widget can collide with the one-current-key index. Preserve both
+    # old and new installations, reject reassignment and retired keys, and make
+    # the operator retry respect backoff without starting a full daily pass.
+    def test_sportscore_routes_are_not_new_competition_identities(self):
+        from vega.sources import sportscore
+
+        with self.db.transaction(force_rollback=True):
+            x = self.db.execute
+            x("INSERT INTO core.competitions(id, name, kind) VALUES (41,'Argentina','league'),(42,'Portugal','league')")
+            x("""INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES
+                 ('competition','pitchapi','l_45VZuL',41), ('competition','pitchapi','l_4QexZg',42),
+                 ('competition','sportscore','argentine-division-1',41),
+                 ('competition','sportscore','portuguese-primera-liga',42)""")
+            def rows():
+                return x("""SELECT xmin::text,provider_key,entity_id,is_current,updated_at FROM core.provider_ids
+                            WHERE provider='sportscore' AND entity_id IN (41,42) ORDER BY entity_id""").fetchall()
+            before = rows()
+            x("SET LOCAL ROLE vega_collect")
+            curated.sportscore_ids(self.db)
+            self.assertEqual(curated.sportscore_ids(self.db), (0, len(sportscore.LEAGUES) - 4))
+            self.assertEqual(before, rows())
+            self.assertEqual(sportscore.LEAGUES["l_45VZuL"], "argentina-division-1")
+            self.assertEqual(sportscore.LEAGUES["l_4QexZg"], "portuguese-primeria-liga")
+
+    def test_sportscore_never_moves_a_key_or_replaces_a_historical_link(self):
+        from vega.sources import SourceError, sportscore
+
+        for owner, current in ((77, True), (1, False), (77, False)):
+            with self.subTest(owner=owner, current=current), self.db.transaction(force_rollback=True), \
+                    mock.patch.object(sportscore, "LEAGUES", {"l_0ALvwF": "test-serie-a"}):
+                x = self.db.execute
+                x("INSERT INTO core.competitions(id, name, kind) VALUES (77, 'Other competition', 'league')")
+                x("""INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id, is_current)
+                     VALUES ('competition','sportscore','test-serie-a',%s,%s)""", (owner, current))
+                with self.assertRaisesRegex(SourceError, "SPORTSCORE_ID_CONFLICT"):
+                    curated.sportscore_ids(self.db)
+                self.assertEqual(x("SELECT entity_id,is_current FROM core.provider_ids WHERE provider_key='test-serie-a'").fetchall(),
+                                 [(owner, current)])
+
+    def test_standings_retry_only_attempts_the_selected_failed_scope_once(self):
+        from datetime import timedelta
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from vega import sources, worker
+
+        flag = "--retry-standings"
+        def run(*args, fetch=None):
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {"V2_DATABASE_URL": DSN}), \
+                    mock.patch.object(worker, "Worker", side_effect=AssertionError("full worker started")), \
+                    mock.patch("vega.sources.http.json_getter", return_value=fetch or mock.Mock(side_effect=AssertionError("unexpected network"))), \
+                    redirect_stdout(buf):
+                rc = worker.main([flag, *args])
+            self.assertNotIn("postgresql", buf.getvalue())
+            self.assertNotIn("l_0ALvwF", buf.getvalue())
+            return rc, json.loads(buf.getvalue())["status"]
+
+        x = self.db.execute
+        other_scopes = "SELECT scope,updated_at FROM ops.source_runs WHERE source='vega' AND scope<>'sportscore_ids' ORDER BY 1"
+        untouched = x(other_scopes).fetchall()
+        x("DELETE FROM ops.source_runs WHERE source='vega' AND scope='sportscore_ids'")
+        self.addCleanup(x, "DELETE FROM ops.source_runs WHERE source='vega' AND scope='sportscore_ids'")
+        for args in ((), ("all",), ("player_aliases",), ("sportscore_ids", "--migrate")):
+            self.assertEqual(run(*args), (1, "error"))
+        self.assertEqual(run("sportscore_ids"), (0, "skipped"))
+        sources.record_run(self.db, "vega", "sportscore_ids", datetime.now(timezone.utc), "DATABASE_ERROR", 0, 0)
+        self.assertEqual(run("sportscore_ids"), (0, "skipped"))
+        sources.record_run(self.db, "vega", "sportscore_ids", datetime.now(timezone.utc) - timedelta(hours=2), "DATABASE_ERROR", 0, 0)
+        self.assertEqual(run("sportscore_ids"), (0, "ok"))
+        self.assertEqual(run("sportscore_ids"), (0, "skipped"))
+        self.assertEqual(x(other_scopes).fetchall(), untouched)
+        self.assertEqual(x("SELECT status FROM ops.source_runs WHERE source='vega' AND scope='sportscore_ids'").fetchone(), ("ok",))
+        # A refused widget stays an error, and no unrelated widget is requested.
+        scope = "standings:l_0ALvwF"
+        sources.record_run(self.db, "sportscore", scope, datetime.now(timezone.utc) - timedelta(hours=4), "HTTP_404", 0, 0)
+        refused = mock.Mock(side_effect=sources.SourceError("HTTP_503"))
+        self.assertEqual(run(scope, fetch=refused), (1, "error"))
+        self.assertEqual(run(scope, fetch=refused), (0, "skipped"))
+        refused.assert_called_once()
+        self.assertIn("italian-serie-a", refused.call_args.args[0])
+        self.assertEqual(x("SELECT error_code FROM ops.source_runs WHERE source='sportscore' AND scope=%s", (scope,)).fetchone(),
+                         ("HTTP_503",))
+
     def test_editorial_lists_as_rows(self):
         # Serie A is the only listed entity the seed knows: twelfth league of the title
         # race, fourth of the Top 7; the other entries wait for PitchAPI.
