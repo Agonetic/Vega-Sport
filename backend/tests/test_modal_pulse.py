@@ -343,3 +343,74 @@ class LivePulse(unittest.TestCase):
         self.assertEqual(out["errors"], 2)
         self.assertEqual(len(self.calls), 3)
         self.sleep.assert_not_called()
+
+    def test_running_clock_and_model_echo(self):
+        # The same clock can be written 90+11 or 101. Never count both.
+        self.now = datetime.fromisoformat(KICK) + timedelta(hours=3, minutes=5)
+        for mid, minute, added, phase in (
+            ("m_a", 90, 11, "second_half"),
+            ("m_b", 101, None, "second_half"),
+            ("m_c", 101, 11, "second_half"),
+            ("m_d", 48, None, "first_half"),
+            ("m_e", 90, 20, "second_half"),
+            ("m_f", 90, 12, "second_half"),
+            ("m_g", 90, 9, "second_half"),
+        ):
+            detail = self.half(
+                mid,
+                13,
+                status="in_play",
+                minute=minute,
+                minuteAdded=added,
+                period=phase,
+            )
+            self.games[mid] = [(detail, detail)] * 2
+
+        def model(name, req):
+            answer = self.infer(name, req)
+            data = req["input"]
+            if data["match_id"] != "om_g":
+                answer["output"]["added"] = (
+                    data["added"] if data["match_id"] != "om_f" else 7
+                )
+            return answer
+
+        self.app.invoke = model
+        out, rows = self.run_pulse()
+        self.assertEqual(set(rows), {"m_a", "m_b", "m_c", "m_d", "m_e"})
+        for mid, expected in (
+            ("m_a", (90, 11)),
+            ("m_b", (90, 11)),
+            ("m_c", (90, 11)),
+            ("m_d", (45, 3)),
+            ("m_e", (90, 20)),
+        ):
+            self.assertEqual((rows[mid]["minute"], rows[mid]["added"]), expected)
+        self.assertEqual(out["errors"], 2)
+        self.assertEqual(len(self.calls), 7)
+
+    def test_invalid_or_finished_stoppage_cannot_reach_model(self):
+        self.now = datetime.fromisoformat(KICK) + timedelta(minutes=120)
+        for mid, changes in {
+            "m_a": dict(minute=99, minuteAdded=6),
+            "m_b": dict(minuteAdded=True),
+            "m_c": dict(minuteAdded=-1),
+            "m_d": dict(minuteAdded="8"),
+            "m_e": dict(status="finished"),
+            "m_f": dict(suspended=True),
+            "m_g": dict(period="extra_time"),
+            "m_h": dict(minute=71, minuteAdded=2),
+        }.items():
+            detail = dict(
+                self.half(mid, 9),
+                status="in_play",
+                period="second_half",
+                minute=90,
+                minuteAdded=10,
+            )
+            detail.update(changes)
+            self.games[mid] = [(detail, detail)] * 2
+        out, rows = self.run_pulse()
+        self.assertEqual(out["scored"], 0)
+        self.assertFalse(rows)
+        self.assertFalse(self.calls)
