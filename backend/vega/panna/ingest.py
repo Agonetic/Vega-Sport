@@ -2888,6 +2888,32 @@ def load_shot_aggregates(
     return total_rows, written
 
 
+def _record_stats_candidates(conn, pf, matches, teams, pmap):
+    """Keep stats-only discoveries retryable without changing any lineup verdict."""
+    from .native_identity import native_holds
+
+    fields = ["match_id", "team_id", "player_id"]
+    if not matches or not set(fields).issubset(pf.schema_arrow.names):
+        return
+    unknown = set()
+    for batch in pf.iter_batches(batch_size=BATCH_SIZE, columns=fields):
+        cols = batch.to_pydict()
+        for mid, team, raw in zip(*(cols[k] for k in fields)):
+            key = safe_str(raw)
+            if key and key not in pmap and safe_str(mid) in matches and safe_str(team) in teams:
+                unknown.add(key)
+    if not unknown:
+        return
+    unknown.difference_update(native_holds(conn, "player").blocked_keys)
+    conn.execute("""
+        INSERT INTO ops.native_identity_candidates(entity_type,provider_key,candidate_ids,reason)
+        SELECT 'player',k,'{}'::integer[],'unconfirmed_lineup' FROM unnest(%s::text[]) u(k)
+        WHERE NOT EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='player'
+                          AND p.provider='opta' AND p.provider_key=u.k)
+        ORDER BY k ON CONFLICT DO NOTHING
+    """, (sorted(unknown),))
+
+
 def _protect_pending_minutes(conn, match_map, pmap):
     """Keep independent stats on a disputed player's games, even if a
     subsequent Opta file omits the player or splits teammates across batches.
@@ -2965,6 +2991,7 @@ def load_player_stats(
     # shorter stats file cannot clear a transfer, participation or name veto.
     if conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'') IS NOT NULL").fetchone()[0]:
         pmap = _opta_player_map(conn)
+        _record_stats_candidates(conn, pf, identity_matches if recover_identities else match_map, team_map, pmap)
         match_map = _protect_pending_minutes(conn, match_map, pmap)
     else:
         pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
