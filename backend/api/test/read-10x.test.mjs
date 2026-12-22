@@ -268,6 +268,7 @@ test("H1-H3: a nation's players: the club of the latest club match, from the las
       p_nat003: "t_natA01", // the calendar season's last match is later than the next season's first
       p_nat004: "t_natB02", // the recent matches have no kick-off time, an old one has
       p_nat005: null, // only ever played for his country
+      p_nat006: "t_natB02", // the latest season has no kick-off time, and two seasons before it ends after the one between
     });
     assert.ok(rows.every((r) => r.matches === 1));
   } finally {

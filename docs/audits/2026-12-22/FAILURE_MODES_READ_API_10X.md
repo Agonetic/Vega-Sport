@@ -64,12 +64,14 @@ competition, the widest scope of all, and it takes the unprojected read.
 
 - **H1.** Same club for each player: a transfer inside the latest season, a club in the season before and none since, a
   calendar season overlapping the next one.
-- **H2.** Matches without a kick-off time: they never win over a dated one, however old.
+- **H2.** Matches without a kick-off time: they never win over a dated one, however old, and a season that has only such
+  matches is not his latest (found by the independent check: the season two before it can end after the one between).
 - **H3.** A player with no club match keeps his row, without a club; a national team is never his club.
 
 ## I. The clock of the forecasts, asked by every fixtures request
 
-- **I1.** The same time as the joined view, to the microsecond: the entity tag is made of its text.
+- **I1.** The same time as the joined view, to the microsecond: the entity tag is made of its text. One exception, accepted:
+  a forecast whose match has since lost a club, which the joined view leaves out. The tag then moves once; it is never stale.
 - **I2.** No forecast at all: the same empty value.
 
 ## J. A club's competitions: every competition's seasons gathered first
@@ -81,4 +83,6 @@ competition, the widest scope of all, and it takes the unprojected read.
 ## G. What no change may do
 
 - **G1.** Read a relation the role cannot read, or a `core` table from a route.
-- **G2.** Change a body, a status, an entity tag's inputs or a cache lifetime.
+- **G2.** Change a body, a status, an entity tag's inputs or a cache lifetime. One exception, accepted: a directory filtered by
+  venue, role or result adds its sums exactly, as a dated one does. Their last digit can move, so their tags carry the same
+  `decimal-sums` mark, and each copy kept before the deployment is read again once.

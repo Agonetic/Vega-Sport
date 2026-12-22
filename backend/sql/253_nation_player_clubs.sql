@@ -1,8 +1,8 @@
 -- vega:online
 -- api.nation_players (119): each player's club was the team of his latest club match, found by reading every match of
 -- his career. A season's matches are played in the year it starts or the next one, so none of the season two before
--- his latest can be more recent than one of the latest: his last two seasons are enough. When none of their matches
--- has a kick-off time, the whole career is read as before
+-- can be more recent than a dated match of his latest: from his latest season with a dated match, two seasons are
+-- enough. When no match of his career has a kick-off time, the whole career is read as before
 -- (docs/audits/2026-12-22/FAILURE_MODES_READ_API_10X.md, H).
 SET LOCAL lock_timeout = '3s';
 
@@ -38,6 +38,7 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
   LEFT JOIN LATERAL (
     SELECT k.id FROM core.seasons k WHERE EXISTS (
       SELECT 1 FROM core.player_match_stats s1 JOIN core.teams t1 ON t1.id = s1.team_id AND t1.is_national IS NOT TRUE
+      JOIN core.matches m1 ON m1.season_id = s1.season_id AND m1.id = s1.match_id AND m1.kickoff_at IS NOT NULL
       WHERE s1.season_id = k.id AND s1.player_id = pl.id)
     ORDER BY k.id DESC LIMIT 1
   ) latest ON true
