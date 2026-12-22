@@ -176,7 +176,9 @@ class NativeRoster(unittest.TestCase):
         ) (SELECT * FROM old EXCEPT ALL SELECT * FROM eligible)
            UNION ALL (SELECT * FROM eligible EXCEPT ALL SELECT * FROM old)"""
         self.assertEqual(self.db.execute(parity, ([mid], [mid])).fetchall(), [])
+        # Minutes never read another season or spill while checking a claim.
         for query, params in ((self.native.LINEUP_ANCHORS_SQL, ([mid],)),
+                              (self.native.INDEPENDENT_MINUTES_SQL, (self.year,[mid])),
                               (self.native.LINEUP_SQL, (self.year,[mid])),
                               (self.native.ROSTER_SQL, (self.now,))):
             plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + query, params).fetchone()[0][0]["Plan"]
@@ -189,7 +191,7 @@ class NativeRoster(unittest.TestCase):
                 if query == self.native.LINEUP_ANCHORS_SQL and node.get("Relation Name") == "matches":
                     self.assertLessEqual(node["Actual Rows"], 1)
                 relation = node.get("Relation Name", "")
-                if relation.startswith("lineup_players_"):
+                if relation.startswith(("lineup_players_", "player_match_stats_")):
                     self.assertTrue(relation.endswith(str(self.year)), relation)
                     self.assertLessEqual(node["Actual Rows"], 1)
 
