@@ -20,25 +20,43 @@ _WITHDRAWN = """(b.entity_type='match'
 
 # A recorded merge moves the keys of the old entity to the surviving one.
 _MERGES = """
- SELECT 'player'::core.entity_type,id,merged_into FROM core.players WHERE merged_into IS NOT NULL
+ SELECT 'player'::core.entity_type AS entity_type,id AS old_id,merged_into AS new_id FROM core.players WHERE merged_into IS NOT NULL
  UNION ALL SELECT 'team',id,merged_into FROM core.teams WHERE merged_into IS NOT NULL
  UNION ALL SELECT 'match',old_match_id,match_id FROM core.match_redirects
 """
 
+# An operator command approved this exact owner and status (migration 251). A
+# later recorded merge of the approved owner carries the key with it.
+_CORRECTED = f"""
+ SELECT entity_type,provider,provider_key,entity_id,is_current FROM ops.identity_corrected_keys WHERE entity_id IS NOT NULL
+ UNION SELECT c.entity_type,c.provider,c.provider_key,m.new_id,c.is_current
+ FROM ops.identity_corrected_keys c JOIN ({_MERGES}) m ON m.entity_type=c.entity_type AND m.old_id=c.entity_id
+"""
+_REMOVED = "SELECT entity_type,provider,provider_key FROM ops.identity_corrected_keys WHERE entity_id IS NULL"
+
+
+def _approved(key, owner, current):
+    """SQL: the live state of a key that no longer matches its reference was approved. Hashed subplans."""
+    return f"""CASE WHEN {owner} IS NULL THEN ({key}) IN ({_REMOVED})
+             ELSE ({key},{owner},{current}) IN ({_CORRECTED}) END"""
+
+
 _KEYS = f"""
 WITH held AS MATERIALIZED (SELECT * FROM ops.identity_blocked_entities), merges AS ({_MERGES})
 SELECT count(original),count(owner),
- count(*) FILTER(WHERE owner IS NULL),
- count(*) FILTER(WHERE original<>owner),
- count(*) FILTER(WHERE was_current AND NOT is_current),
- count(*) FILTER(WHERE NOT was_current AND is_current),
+ count(*) FILTER(WHERE owner IS NULL AND NOT approved),
+ count(*) FILTER(WHERE original<>owner AND NOT approved),
+ count(*) FILTER(WHERE was_current AND NOT is_current AND NOT approved),
+ count(*) FILTER(WHERE NOT was_current AND is_current AND NOT approved),
  count(*) FILTER(WHERE was_current AND NOT withheld AND blocked),
  count(*) FILTER(WHERE was_current AND withheld AND NOT blocked),
  count(*) FILTER(WHERE original IS NOT NULL AND owner IS NOT NULL AND redirected IS DISTINCT FROM merged),
  count(*) FILTER(WHERE original IS NULL AND registered),
  count(*) FILTER(WHERE original IS NULL AND NOT registered),
  count(*) FILTER(WHERE original IS NOT NULL AND provider='opta' AND
-   (owner IS NULL OR was_current<>is_current OR (original<>owner AND NOT followed_merge)))
+   (reverted OR NOT approved AND (owner IS NULL OR was_current<>is_current OR (original<>owner AND NOT followed_merge)))),
+ count(*) FILTER(WHERE approved),
+ count(*) FILTER(WHERE reverted)
 FROM (
  SELECT provider,b.entity_id AS original,k.entity_id AS owner,b.is_current AS was_current,k.is_current,
         b.withheld,b.redirected,
@@ -51,7 +69,15 @@ FROM (
             SELECT entity_type,provider,provider_key,entity_id FROM ops.native_identity_additions
         ) END AS registered,
         CASE WHEN b.entity_id<>k.entity_id THEN
-            (k.entity_type,b.entity_id,k.entity_id) IN (SELECT * FROM merges) END AS followed_merge
+            (k.entity_type,b.entity_id,k.entity_id) IN (SELECT * FROM merges) END AS followed_merge,
+        CASE WHEN b.entity_id IS NOT NULL AND (b.entity_id,b.is_current) IS DISTINCT FROM (k.entity_id,k.is_current) THEN
+            {_approved("entity_type,provider,provider_key", "k.entity_id", "k.is_current")}
+        ELSE false END AS approved,
+        -- Back in the sealed state after a correction: the wrong link returned without a command.
+        CASE WHEN (b.entity_id,b.is_current)=(k.entity_id,k.is_current)
+              AND (entity_type,provider,provider_key) IN (SELECT entity_type,provider,provider_key FROM ops.identity_corrected_keys)
+             THEN NOT {_approved("entity_type,provider,provider_key", "k.entity_id", "k.is_current")}
+        ELSE false END AS reverted
  FROM (SELECT * FROM ops.identity_baseline_keys b
        WHERE NOT {_WITHDRAWN} ORDER BY entity_type,provider,provider_key OFFSET 0) b
  FULL JOIN (SELECT * FROM core.provider_ids ORDER BY entity_type,provider,provider_key OFFSET 0) k
@@ -61,7 +87,7 @@ FROM (
 """
 _FIELDS = ("baseline_keys", "current_keys", "missing", "reassigned", "demoted", "reactivated",
            "hidden", "unblocked", "redirects_changed", "batch_additions", "concurrent_additions",
-           "opta_keys_lost")
+           "opta_keys_lost", "corrected", "reverted")
 _DECISIONS = """
 SELECT n, n - (
   SELECT count(*) FROM ops.identity_live_decisions d
@@ -95,8 +121,9 @@ FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_
 # The bindings this import wrote, whatever their entity's later quarantine or merge.
 _BATCH_KEYS = f"""
 SELECT count(*) FROM ops.native_identity_additions a LEFT JOIN core.provider_ids p USING(entity_type,provider,provider_key)
-WHERE p.entity_id IS NULL OR p.is_current<>(a.retired_at IS NULL)
-   OR (p.entity_id<>a.entity_id AND (a.entity_type,a.entity_id,p.entity_id) NOT IN (SELECT * FROM ({_MERGES}) merges))
+WHERE (p.entity_id IS NULL OR p.is_current<>(a.retired_at IS NULL)
+   OR (p.entity_id<>a.entity_id AND (a.entity_type,a.entity_id,p.entity_id) NOT IN (SELECT * FROM ({_MERGES}) merges)))
+  AND NOT {_approved("a.entity_type,a.provider,a.provider_key", "p.entity_id", "p.is_current")}
 """
 
 
@@ -109,6 +136,7 @@ WITH absent AS MATERIALIZED (
  WHERE NOT {_WITHDRAWN}
    AND NOT EXISTS (SELECT 1 FROM core.provider_ids p
      WHERE (p.entity_type,p.provider,p.provider_key)=(b.entity_type,b.provider,b.provider_key))
+   AND (b.entity_type,b.provider,b.provider_key) NOT IN ({_REMOVED})
  ORDER BY b.entity_type,b.provider,b.provider_key LIMIT 100
 )
 SELECT b.entity_type::text,b.provider::text,b.is_current,
@@ -182,7 +210,7 @@ def check_snapshot(conn, *, create=False, inventory=False):
             "SELECT family,count(*) FROM ops.identity_baseline_decisions GROUP BY family"))
     result["ok"] = not any(result[k] for k in (
         "missing", "reassigned", "demoted", "reactivated", "hidden", "unblocked", "redirects_changed", "decisions_changed",
-        "names_lost", "batch_losses", "batch_reactivated"))
+        "names_lost", "batch_losses", "batch_reactivated", "reverted"))
     return result
 
 
@@ -200,6 +228,8 @@ def require_preserved(conn):
     dispute, a merge) is ordinary work by other jobs. The session triggers stop
     this import from rewriting it, and native_holds withholds the entities in
     question one by one. Report that drift without losing a night of data.
+    A wrong Opta key that an operator corrected with a supported command is
+    expected in its corrected state (ops.identity_corrections).
     """
     report = baseline_report(conn, inventory=False)
     if "opta_keys_lost" not in report:
