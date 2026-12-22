@@ -68,36 +68,3 @@ export function outlookRows(matches, official = [], venue = "all", last = 0) {
     xrank: finite(row.xpts) ? scores.indexOf(rankKey(row.xpts)) + 1 : null,
   }));
 }
-
-// Difficulty is relative to the other opponents in this league. Use one
-// basis for the entire table, even when a season projection is incomplete.
-export function scheduleDifficulty(
-  rows,
-  projectionTeams = [],
-  mode = "overall",
-) {
-  const projected = new Map(
-    projectionTeams.map((t) => [t.id, t.projectedPoints]),
-  );
-  const useModel = rows.every((team) => finite(projected.get(team.id)));
-  function strength(team) {
-    if (mode === "attack") return finite(team.xga) ? -team.xga : null;
-    if (mode === "defence") return team.xg;
-    return useModel ? projected.get(team.id) : rate(team.xpts, team.played);
-  }
-  const scores = rows
-    .map(strength)
-    .filter(finite)
-    .map(rankKey)
-    .sort((a, b) => a - b);
-  return new Map(
-    rows.map((team) => {
-      const value = strength(team);
-      if (!finite(value) || scores.length < 2) return [team.id, null];
-      const score = rankKey(value);
-      // Assign tied opponents their shared midpoint. A fully tied league is 3/5.
-      const rank = (scores.indexOf(score) + scores.lastIndexOf(score)) / 2;
-      return [team.id, 1 + Math.round((4 * rank) / (scores.length - 1))];
-    }),
-  );
-}

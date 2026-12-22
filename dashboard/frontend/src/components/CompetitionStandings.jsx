@@ -662,12 +662,7 @@ export default function CompetitionStandings({
         competitionId: competition.id,
         fates,
       });
-      return renderLeague(
-        tables[0].rows,
-        derived,
-        linkClub,
-        zones.map((zone) => (zone ? zoneLabel(zone, t) : undefined)),
-      );
+      return renderLeague(tables[0].rows, derived, linkClub, zones);
     }
     const counted =
       tables.reduce(

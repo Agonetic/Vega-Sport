@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  outlookRows,
-  scheduleDifficulty,
-} from "../dashboard/frontend/src/services/league-outlook.js";
+import { outlookRows } from "../dashboard/frontend/src/services/league-outlook.js";
 import { outcomeChances } from "../dashboard/frontend/src/services/match-points.js";
 
 // Failure cases: losing official deductions, counting a postponed game twice,
 // taking the league's last N instead of each club's, or turning a missing xG
-// into a zero. Difficulty must compare like with like and preserve tied levels.
+// into a zero.
 const club = (id) => ({ id, name: "Club " + id });
 const game = (day, home, away, gf, ga, xg, xga) => ({
   id: "m" + day,
@@ -136,40 +133,4 @@ test("missing, invalid and unplayed data cannot produce expected ranks, per-game
   assert.equal(tied[0].xg, 0);
   assert.equal(tied[0].surprises, 0);
   assert.equal(rows.find((t) => t.id === "c").xrank, 4);
-});
-
-const clubs = Array.from({ length: 5 }, (_, i) => ({
-  id: String(i),
-  xg: i,
-  xga: i,
-  played: i + 1,
-  xpts: (i + 1) * (2 - i / 2),
-}));
-const projections = clubs
-  .map(({ id }, i) => ({ id, projectedPoints: 5 * i }))
-  .reverse();
-const levels = (rows, model, mode) => {
-  const scores = scheduleDifficulty(rows, model, mode);
-  return rows.map(({ id }) => scores.get(id));
-};
-test("compare all clubs by projected points or all by observed xPts per game", () => {
-  assert.deepEqual(levels(clubs, projections), [1, 2, 3, 4, 5]);
-  assert.deepEqual(levels(clubs, projections.slice(1)), [5, 4, 3, 2, 1]);
-  assert.deepEqual(levels(clubs), [5, 4, 3, 2, 1]);
-  assert.deepEqual(levels(clubs, projections, "attack"), [5, 4, 3, 2, 1]);
-  assert.deepEqual(levels(clubs, projections, "defence"), [1, 2, 3, 4, 5]);
-});
-test("ties are neutral across an equal league and unknown strengths receive no level", () => {
-  const tied = clubs.map((t) => ({ ...t, xga: 0.8 }));
-  const missing = { ...tied[0], id: "x", xga: null, xpts: null, played: 0 };
-  assert.deepEqual(levels([...tied, missing], [], "attack"), [
-    3,
-    3,
-    3,
-    3,
-    3,
-    null,
-  ]);
-  assert.deepEqual(levels([clubs[0], missing]), [null, null]);
-  assert.deepEqual(levels([]), []);
 });

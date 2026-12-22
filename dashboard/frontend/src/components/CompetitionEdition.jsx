@@ -19,7 +19,8 @@ import { hasDomesticPlayoffs } from "../services/knockout-bracket.js";
 import { seasonLabel } from "../services/format.js";
 import { json, useResource } from "../services/resources.js";
 import { SIMPLE_LEAGUES } from "../services/competition-standings.js";
-import LeagueStandings, { LeagueHeader } from "./LeagueStandings.jsx";
+import { LeagueHeader } from "./LeagueHeader.jsx";
+import SeasonBoard from "./SeasonBoard.jsx";
 import {
   completeFixtures,
   competitionFixturePreview,
@@ -37,7 +38,6 @@ import {
   inEuropeFocus,
 } from "../../../shared/competition-scope.js";
 import CompetitionStandings from "./CompetitionStandings.jsx";
-import LeagueOutlook from "./LeagueOutlook.jsx";
 import SeasonProjection from "./SeasonProjection.jsx";
 import { useSeasonProjectionState } from "../services/forecasts.js";
 import { WORLD_CUP_ID } from "../services/cup-catalog.js";
@@ -75,7 +75,7 @@ export default function CompetitionEdition({
 }) {
   const titled = useEditionPage();
   const f = useFootballData();
-  const { t, td } = useI18n();
+  const { t } = useI18n();
   // The five big leagues also offer their archived seasons, 2010/11–2020/21 (services/league-history.js).
   const seasons = withHistorySeasons(competition);
   const [season, setSeason] = useState(
@@ -124,11 +124,10 @@ export default function CompetitionEdition({
       ? "matches"
       : asked === "standings" ||
           asked === "matches" ||
-          (leaguePage &&
-            (asked === "explore" || (asked === "schedule" && !pastSeason))) ||
           (asked === "bracket" && !archived) ||
           (asked === "players" && !hasKnockout) ||
-          asked === "projection"
+          // A league table includes its projection: no separate view.
+          (asked === "projection" && !leaguePage)
         ? asked
         : worldCup
           ? "bracket"
@@ -171,13 +170,6 @@ export default function CompetitionEdition({
   const [page, setPage] = useState(1);
   // The analytical table uses each match's xG. Cups and embedded tables
   // can keep the smaller preview until a full schedule is needed.
-  useEffect(() => {
-    if (
-      (view === "schedule" && pastSeason) ||
-      (!leaguePage && (view === "explore" || view === "schedule"))
-    )
-      setView("standings");
-  }, [leaguePage, pastSeason, view]);
   const detailed = leaguePage && view === "standings";
   const previewEnabled =
     !leaguePage &&
@@ -391,14 +383,10 @@ export default function CompetitionEdition({
           ["standings", t("competitions.standingsTab")],
           ["matches", t("ranking.matches")],
           ...(hasBracket ? [["bracket", t("competitions.bracketTab")]] : []),
-          ...(projection
+          ...(projection && !leaguePage
             ? [["projection", t("competitions.projectionTab")]]
             : []),
           ...(hasRace ? [["players", t("nav.players")]] : []),
-          ...(leaguePage && !pastSeason
-            ? [["schedule", t("nav.calendar")]]
-            : []),
-          ...(leaguePage ? [["explore", td("league.explore")]] : []),
         ];
   // Every competition, league or cup, has the edition's head on one row (#61).
   const editionHead = !day;
@@ -487,7 +475,7 @@ export default function CompetitionEdition({
               renderLeague={
                 detailed
                   ? (rows, derived, linkClub, zones) => (
-                      <LeagueStandings
+                      <SeasonBoard
                         key={fixtureScope}
                         rows={rows}
                         derived={derived}
@@ -523,26 +511,11 @@ export default function CompetitionEdition({
               competition={competition?.id}
               season={seasonLabel(season)}
             />
-          ) : leaguePage && (view === "schedule" || view === "explore") ? (
-            <AsyncState resource={resource}>
-              {(value) => (
-                <LeagueOutlook
-                  key={fixtureScope}
-                  view={view}
-                  matches={value.matches || []}
-                  competition={competition}
-                  season={season}
-                  projection={projection}
-                />
-              )}
-            </AsyncState>
           ) : supported && view === "projection" && !projectionState.settled ? (
             <Skeleton label={t("competitions.loadingProjection")} lines={8} />
           ) : supported && view === "projection" && projection ? (
             <SeasonProjection
               key={fixtureScope}
-              matches={overviewFixtures?.matches}
-              leagueLayout={leaguePage}
               projection={projection}
               competition={competition}
               season={season}
