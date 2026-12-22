@@ -75,6 +75,10 @@ def checked(invoke, model, mode, data):
             type(out.get("minute")) is not int or out["minute"] != data["minute"]
         ):
             raise ValueError("invalid live clock response")
+        # Previous scorers omit this field. They are safe only at +0.
+        added = out.get("added", 0)
+        if type(added) is not int or added != data.get("added", 0):
+            raise ValueError("invalid added minute response")
     elif out["registered"] is not False or out["completed"] != len(data["completed"]):
         raise ValueError("invalid preview response")
     return out
@@ -165,6 +169,24 @@ class LiveGap(LiveRejected):
     """An incomplete or lagging observation that a fresh read may resolve."""
 
 
+def regulation_clock(phase, minute, added):
+    """Normalize 90+9 and elapsed 99 to one unambiguous regulation clock."""
+    if added is None:
+        added = 0
+    if type(minute) is not int or type(added) is not int or not 0 <= added <= 300:
+        raise LiveGap("invalid_clock")
+    low, end = (0, 45) if phase == "first_half" else (45, 90)
+    if not low <= minute <= 300:
+        raise LiveGap("invalid_clock")
+    if minute > end:
+        if added not in (0, minute - end):
+            raise LiveGap("conflicting_clock")
+        return end, minute - end
+    if added and minute != end:
+        raise LiveGap("invalid_clock")
+    return minute, added
+
+
 def inplay(row, live, now):
     if (row["fixture_id"], row["home"], row["away"]) != (
         live["match"],
@@ -176,7 +198,6 @@ def inplay(row, live, now):
     if (
         start != datetime.fromisoformat(live["kickoffAt"])
         or not datetime.fromisoformat(row["issued"]) < start <= now
-        or now - start > timedelta(hours=3)
     ):
         raise LiveRejected("invalid_kickoff")
     if live["suspended"] or live["status"] not in ("in_play", "half_time"):
@@ -202,11 +223,10 @@ def inplay(row, live, now):
     if phase is None:
         raise LiveGap("missing_period")
     if live["status"] == "in_play" and phase in ("first_half", "second_half"):
-        low, high = (0, 45) if phase == "first_half" else (45, 90)
-        minute = live.get("minute")
-        if type(minute) is not int or not low <= minute <= high:
-            raise LiveGap("invalid_clock")
-        return dict(base, phase=phase, minute=minute)
+        minute, added = regulation_clock(
+            phase, live.get("minute"), live.get("minuteAdded")
+        )
+        return dict(base, phase=phase, minute=minute, added=added)
     if live["status"] != "half_time" or phase != "first_half":
         raise LiveRejected("unsupported_phase")
     if (
@@ -294,7 +314,7 @@ def recent(records, team, day):
     return sorted(samples, key=lambda r: (r["day"], r["fixture_id"]), reverse=True)[:5]
 
 
-def trial_due(now, rows):
+def trial_due(now, rows, *, live=False):
     """Use the existing two-minute timer and stop after the final settlement check."""
     close = datetime.fromisoformat("2026-12-23T09:00:00Z")
     if (
@@ -304,7 +324,8 @@ def trial_due(now, rows):
     ):
         return False
     return (
-        now >= close
+        live
+        or now >= close
         or now.minute % 30 < 2
         or any(
             -4200
