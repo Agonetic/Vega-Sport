@@ -256,26 +256,6 @@ test("F1, F2: the Europe summary is the one its published matches give", { skip 
   assert.doesNotMatch(sql, /row_to_json\(f\)|to_json\(th\)|to_json\(ta\)/);
 });
 
-// H ------------------------------------------------------------------------------------------------------------------
-test("H1-H3: a nation's players: the club of the latest club match, from the last two seasons when they are enough", { skip }, async () => {
-  await owner.query("BEGIN");
-  try {
-    await owner.query(readFileSync(new URL("./read-10x-nation.sql", import.meta.url), "utf8"));
-    const rows = await reference("SELECT player_id,club_id,matches FROM api.nation_players(39000)");
-    assert.deepEqual(Object.fromEntries(rows.map((r) => [r.player_id, r.club_id])), {
-      p_nat001: "t_natB02", // moved from A to B inside the season
-      p_nat002: "t_natA01", // last played for a club the season before
-      p_nat003: "t_natA01", // the calendar season's last match is later than the next season's first
-      p_nat004: "t_natB02", // the recent matches have no kick-off time, an old one has
-      p_nat005: null, // only ever played for his country
-      p_nat006: "t_natB02", // the latest season has no kick-off time, and two seasons before it ends after the one between
-    });
-    assert.ok(rows.every((r) => r.matches === 1));
-  } finally {
-    await owner.query("ROLLBACK");
-  }
-});
-
 // I, J ---------------------------------------------------------------------------------------------------------------
 test("I1, I2: the fixtures' forecast clock is the joined view's", { skip }, async () => {
   const both = async () => (await reference("SELECT (SELECT max(computed_at)::text FROM api.match_forecast_log) joined,(SELECT max(computed_at)::text FROM api.match_forecast_log_times) lean"))[0];

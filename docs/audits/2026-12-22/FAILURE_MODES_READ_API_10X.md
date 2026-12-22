@@ -60,13 +60,12 @@ competition, the widest scope of all, and it takes the unprojected read.
   only, and a club that plays in two leagues.
 - **F2.** `team_stats_ok` false keeps the match and its unreliable flag.
 
-## H. A nation's players: a whole career read for the current club
+## H. A nation's players: a whole career read for the current club (abandoned)
 
-- **H1.** Same club for each player: a transfer inside the latest season, a club in the season before and none since, a
-  calendar season overlapping the next one.
-- **H2.** Matches without a kick-off time: they never win over a dated one, however old, and a season that has only such
-  matches is not his latest (found by the independent check: the season two before it can end after the one between).
-- **H3.** A player with no club match keeps his row, without a club; a national team is never his club.
+Reading a player's last two seasons instead of his career was a third lighter, and wrong when his latest season has only
+matches without a kick-off time (found by the independent check: the season two before it can end after the one between).
+Corrected, it read more than the function it replaced (58,274 pages against 53,439, 43 ms against 42). `api.nation_players`
+is unchanged.
 
 ## I. The clock of the forecasts, asked by every fixtures request
 

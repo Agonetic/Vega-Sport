@@ -11,9 +11,9 @@ in production: the ratios carry over better than the milliseconds, since a cold 
 
 - Each request: a new handler (no memory cache), one warm-up, five timed runs, the median.
 - Three rounds, main then the branch each time; the table gives the median of the three.
-- The original definitions of `api.nation_players` and `api.competitions` were restored before each of main's runs.
+- The original definition of `api.competitions` was restored before each of main's runs.
 - "Answer" compares the bodies. *Last digit*: sums of decimals added in another order, equal to one part in a billion.
-- `home`, `player style`, `match summary`, `team passing` and `team absences` were not changed: they show the noise.
+- `home`, `nation`, `player style`, `match summary`, `team passing` and `team absences` were not changed: they show the noise.
 
 ## Results
 
@@ -42,7 +42,7 @@ in production: the ratios carry over better than the milliseconds, since a cold 
 | players home venue | 489 | 104 | 4.7× | 101,437 | 167,850 | 0 | 0 | last digit |
 | players group whole | 381 | 396 | 1.0× | 164,178 | 164,178 | 0 | 0 | identical |
 | home | 139 | 138 | 1.0× | 41,346 | 41,488 | 0 | 0 | identical |
-| nation | 41.4 | 37.2 | 1.1× | 53,147 | 35,065 | 0 | 0 | identical |
+| nation | 41.4 | 36.9 | 1.1× | 53,147 | 53,415 | 0 | 0 | identical |
 | player style opta | 385 | 400 | 1.0× | 324,757 | 324,757 | 0 | 0 | identical |
 | player style pitch | 24.1 | 22.9 | 1.1× | 9,253 | 9,253 | 0 | 0 | identical |
 | europe summary | 377 | 197 | 1.9× | 156,397 | 107,413 | 0 | 0 | identical |
@@ -71,11 +71,11 @@ runs the same day. The same request over 2025/2026, whose facts are not projecte
 | Fixtures of a season | Seventeen joins for 9,000 matches, and every forecast joined to its match for the entity tag | The page's matches first; a lean view for the tag |
 | Club and player | Appearances read again for each of the 25 matches; every competition's seasons | Read once; seasons of the competitions asked |
 | Europe summary and pool | Names, logos, referees and whole statistics rows of 1,600 matches | The fields the summary keeps |
-| Nation | Each player's whole career, for his current club | His last two seasons, the career when they do not tell |
 
 ## Not changed
 
 - **Player style**: rebuilds the league's passing network from 300,000 actions. It needs a table kept by the worker.
+- **Nation**: a lighter read of each player's current club was tried and dropped (failure modes, H).
 - **Home**: no single cause; a third of its time is planning one very large statement.
 
 ## Reproduce
@@ -89,3 +89,8 @@ TIMEOUT_MS=8000 RUNS=5 node bench.mjs <main's tree> before out
 TIMEOUT_MS=8000 RUNS=5 node bench.mjs <this tree> after out
 node compare.mjs out before after
 ```
+
+## Independent check
+
+Astra compared 602 requests with main, in its own checkout: no slower request survived repeated timings, and one wrong answer was
+found, in the nation change since dropped. It also confirmed the two accepted changes of entity tags (failure modes, G2 and I1).
