@@ -4191,9 +4191,12 @@ def reconcile_players_for_appearances(
         # A display name can originate in Opta. Leave the legacy name slot
         # empty and use only independently sourced aliases for new claims.
         actors = set()
-        for mid, tid, pid, shirt in independent_lineup_rows(conn, touched_mids):
+        pitch_played = {}
+        for mid, tid, pid, shirt, played in independent_lineup_rows(conn, touched_mids, with_minutes=True):
             if pid in vega_players:
                 actors.add(pid)
+                if played is not None:
+                    pitch_played[mid, tid, pid] = played
                 match_lineups[mid, tid].append((pid, "", shirt))
                 match_player_teams[mid][pid].add(tid)
         pitch_names = pitch_player_spellings(conn, actors, holds=native)
@@ -4439,6 +4442,7 @@ def reconcile_players_for_appearances(
 
         # Deduplicate appearances per (match_id, team_id)
         mt_obs: dict[tuple[int, int], tuple[str, int | None]] = {}
+        participation = {}
         conflicting_copy = False
         for r in rows:
             mid, tid = r.get("vega_match_id"), r.get("vega_team_id")
@@ -4448,6 +4452,8 @@ def reconcile_players_for_appearances(
             if native and (r.get("conflicting_copy") or mt_obs.get((mid, tid), observation) != observation):
                 conflicting_copy = True
             mt_obs.setdefault((mid, tid), observation)
+            if native and r.get("played") is not None:
+                participation[mid, tid] = r["played"]
 
         pitch_mts = [mt for mt in mt_obs if mt in match_lineups]
         if not pitch_mts:
@@ -4475,6 +4481,9 @@ def reconcile_players_for_appearances(
                     if vpid in used_vega_ids:
                         continue
                     cand_shared[vpid] += 1
+                    if mt in participation and pitch_played.get((*mt, vpid), participation[mt]) != participation[mt]:
+                        cand_vetoed.add(vpid)
+                        continue
                     if not same:
                         if shirt and vshirt and shirt > 0 and vshirt > 0:
                             cand_vetoed.add(vpid)

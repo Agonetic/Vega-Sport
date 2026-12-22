@@ -20,7 +20,9 @@ import pyarrow.parquet as pq
 
 from ..sources import normalize
 from .catalog import parse_date, safe_smallint, safe_str
-from .native_identity import LINEUP_SQL, _identity_holds, _latest, pitch_player_spellings, pitch_team_spellings
+from .native_identity import (
+    INDEPENDENT_MINUTES_SQL, LINEUP_SQL, _identity_holds, _latest, pitch_player_spellings, pitch_team_spellings,
+)
 from .native_schedule import CALENDAR_LIMIT, HISTORY_DAYS, PARENTS_PER_SEASON, historical_schedule
 from .ownership import _names_match_strict
 from .reconcile import (
@@ -251,8 +253,9 @@ def _pitch(conn, games):
     people = set()
     for sid, mids in ids.items():
         for chunk in _chunks(mids):
+            minutes = {r[:3]: r[3] for r in conn.execute(INDEPENDENT_MINUTES_SQL, (sid, chunk))}
             for mid, team, pid, shirt in conn.execute(LINEUP_SQL, (sid, chunk)):
-                lineups[mid, team].append((pid, shirt))
+                lineups[mid, team].append((pid, shirt, minutes.get((mid, team, pid))))
                 people.add(pid)
     return lineups, pitch_player_spellings(conn, people)
 
@@ -261,7 +264,7 @@ def _observations(path, matched, pitch, roster):
     obs = defaultdict(dict)
     duplicates = set()
     total = 0
-    for cols in _records(path, ("match_id", "team_id", "player_id", "shirt_number"), ("player_name",)):
+    for cols in _records(path, ("match_id", "team_id", "player_id", "shirt_number"), ("player_name", "minutes_played")):
         for i, raw in enumerate(cols["match_id"]):
             fixture = matched.get(raw)
             if not fixture:
@@ -272,7 +275,9 @@ def _observations(path, matched, pitch, roster):
             if key not in roster or pair not in pitch:
                 continue
             name = safe_str(cols["player_name"][i]) if "player_name" in cols else None
-            value = (name, safe_smallint(cols["shirt_number"][i]))
+            minutes = safe_smallint(cols["minutes_played"][i]) if "minutes_played" in cols else None
+            played = minutes > 0 if minutes is not None and minutes >= 0 else None
+            value = (name, safe_smallint(cols["shirt_number"][i]), played)
             if pair in obs[key] and obs[key][pair] != value:
                 duplicates.add(key)
             elif len(obs[key]) < 25:
@@ -301,19 +306,22 @@ def _predict_players(samples, duplicates, bios, pitch, names):
     valid = set()
     for key, observations in samples.items():
         display, full = bios.get(key, (None, None))
-        canonical = display or next((n for n, _ in observations.values() if n), None)
+        canonical = display or next((n for n, _, _ in observations.values() if n), None)
         positive = Counter()
         shared = Counter()
         veto = set()
         exact = set()
-        for (mid, team), (raw, shirt) in observations.items():
+        for (mid, team), (raw, shirt, played) in observations.items():
             name = raw or canonical or ""
-            for pid, other in pitch[mid, team]:
+            for pid, other, independent in pitch[mid, team]:
                 aliases = names.get(pid, ())
                 shared[pid] += 1
                 same = _valid_same_shirt(shirt, other)
                 if same or any(_names_match_strict(name, n) for n in aliases):
                     options[key].add(pid)
+                if played is not None and independent is not None and played != independent:
+                    veto.add(pid)
+                    continue
                 if not same:
                     if shirt and other and shirt > 0 and other > 0:
                         veto.add(pid)
@@ -439,7 +447,7 @@ def validate_native(snapshot, *, fixtures_path, lineups_path, bio_path):
     report["teams"] = _score(clubs, seen, chosen, ambiguous, snapshot.anchors)
     eligible = {mid for _, mid, _ in matched.values()}
     pitch = {pair: rows for pair, rows in snapshot.lineups.items() if pair[0] in eligible}
-    people = {pid for rows in pitch.values() for pid, _ in rows}
+    people = {pid for rows in pitch.values() for pid, _, _ in rows}
     actors = {pid: forms for pid, forms in snapshot.actors.items() if pid in people}
     report.update(
         anchored_fixtures=len(matched),

@@ -771,6 +771,8 @@ def _reconcile_players_two_pass(
 
     avail = set(pf.schema_arrow.names)
     scan_cols = [c for c in ("match_id", "team_id", "player_id", "player_name", "shirt_number") if c in avail]
+    if native and "minutes_played" in avail:
+        scan_cols.append("minutes_played")
     unlinked_obs: dict[str, list[dict]] = defaultdict(list)
     unlinked_fallback: dict[str, dict] = {}
     reep_verify_obs: dict[str, list[dict]] = defaultdict(list)
@@ -828,12 +830,15 @@ def _reconcile_players_two_pass(
                 "player_name": safe_str(cols["player_name"][i]) if has_name else None,
                 "shirt_number": safe_smallint(cols["shirt_number"][i]) if has_shirt else None,
             }
+            if native:
+                minutes = safe_smallint(cols["minutes_played"][i]) if "minutes_played" in cols else None
+                obs["played"] = minutes > 0 if minutes is not None and minutes >= 0 else None
             if vmid in pitch_mids or (reep_index is not None and vmid in reep_verify_pitch_mids):
                 bucket = unlinked_obs[opid]
                 if native:
                     prior = next((r for r in bucket if r["vega_match_id"] == vmid), None)
                     if prior is not None:
-                        if any(prior[k] != obs[k] for k in ("vega_team_id", "player_name", "shirt_number")):
+                        if any(prior[k] != obs[k] for k in ("vega_team_id", "player_name", "shirt_number", "played")):
                             prior["conflicting_copy"] = True
                         continue
                 if len(bucket) < 25:
@@ -2883,6 +2888,31 @@ def load_shot_aggregates(
     return total_rows, written
 
 
+def _protect_pending_minutes(conn, match_map, pmap):
+    """Keep independent stats on a disputed player's games, even if a
+    subsequent Opta file omits the player or splits teammates across batches.
+    Provenance belongs to the whole fixture, not just the player row.
+    """
+    from .native_identity import INDEPENDENT_MINUTES_SQL
+
+    waiting = {pid for key, ids in conn.execute("""
+        SELECT provider_key,candidate_ids FROM ops.native_identity_candidates
+        WHERE entity_type='player' AND cardinality(candidate_ids)>0
+    """) if key not in pmap for pid in ids}
+    if not waiting:
+        return match_map
+    seasons = defaultdict(set)
+    for mid, sid in match_map.values():
+        seasons[sid].add(mid)
+    protected = set()
+    for sid, ids in seasons.items():
+        games = sorted(ids)
+        for pos in range(0, len(games), 512):
+            protected.update(mid for mid, _, pid, _ in conn.execute(
+                INDEPENDENT_MINUTES_SQL, (sid, games[pos:pos+512])) if pid in waiting)
+    return {key: pair for key, pair in match_map.items() if pair[0] not in protected}
+
+
 def load_player_stats(
     conn,
     path: Path,
@@ -2931,9 +2961,14 @@ def load_player_stats(
         "duels_won", "aerials", "aerials_won", "claims", "claims_won", "sweeper_actions", "launches",
     ]
 
-    # PN-36: Global Pass 1 reconciles all players across all competitions before writing any stat row.
-    pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
-                                       team_map, bio_map, country_cache, reep_index=reep_index)
+    # Only the verified lineup path may authorize native player claims. A
+    # shorter stats file cannot clear a transfer, participation or name veto.
+    if conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'') IS NOT NULL").fetchone()[0]:
+        pmap = _opta_player_map(conn)
+        match_map = _protect_pending_minutes(conn, match_map, pmap)
+    else:
+        pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
+                                           team_map, bio_map, country_cache, reep_index=reep_index)
     # Include both PitchAPI-annotated GKs (core.players.position_id) and Opta-only GKs who started at slot 11.
     gk_player_ids = {
         int(r[0])
