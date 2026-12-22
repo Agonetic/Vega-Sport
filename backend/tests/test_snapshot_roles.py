@@ -10,6 +10,11 @@ source omits erasing an attested one (35n, 35o); a reschedule of a fixture with 
 edition, so that another match's correction is never written (35p); an ambiguous reschedule losing a fact or passing
 silently (35q); a withdrawal deleting what another authority holds, or holding the whole edition for it (35r); a match
 version written after a withdrawal's check outliving the match (35s).
+
+Sealed schedule failure modes (VI-246): moving a fixture replaces the original key, replay
+creates another match or changes row versions, a second move or return activates a retired key,
+the original and new dates appear together, a final result loses its forecast or match identity,
+a withdrawal erases a sealed key, or a concurrent writer claims the proposed date first.
 """
 
 from contextlib import contextmanager
@@ -119,6 +124,24 @@ class CupEditionLockTest(RolesBase):
                          FROM core.matches m JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
                          WHERE cs.cup_key = %s ORDER BY m.archive_position""", (EURO,)).fetchall()
         return digest, rows
+
+    def test_sealed_number_change_cannot_overwrite_a_non_date_key(self):
+        # Cup match numbers are not a date proof. Stop for review instead of
+        # renaming a published key in the generic snapshot writer.
+        from vega.panna.identity_guard import baseline_report
+
+        self.addCleanup(self.x, """TRUNCATE ops.identity_baseline, ops.identity_baseline_keys,
+                           ops.identity_baseline_names, ops.identity_baseline_decisions""")
+        self.answer = threading.local()
+        with patch.object(cups, "scopes", lambda now: {EURO: timedelta(seconds=1)}), \
+                patch.object(cups, "bridge", lambda *_args: {"status": 200, "body": self.answer.body}):
+            self.assertEqual(self.cup(self.collect, 0, self.SEED), "ok")
+        self.assertTrue(baseline_report(self.collect, create=True)["ok"])
+        edition = self.x("SELECT id FROM core.competition_seasons WHERE cup_key=%s", (EURO,)).fetchone()[0]
+        with self.assertRaises(sources.SourceError), self.collect.transaction():
+            old, match = next(iter(snapshot.stored(self.collect, "openfootball", edition).items()))
+            snapshot.rekey(self.collect, "openfootball", match, old, old + "38")
+        self.assertTrue(baseline_report(self.collect)["ok"])
 
     def test_35m_the_stored_rows_are_the_body_whose_digest_is_stored(self):
         self.answer = threading.local()
@@ -290,6 +313,135 @@ class OpenMatchdayRolesTest(RolesBase):
 
     def forecasts(self):
         return [r[0] for r in self.calc.execute("SELECT match_id FROM agg.match_forecasts ORDER BY 1").fetchall()]
+
+    def seal(self):
+        from vega.panna.identity_guard import baseline_report
+
+        self.addCleanup(self.x, """TRUNCATE ops.identity_baseline, ops.identity_baseline_keys,
+                           ops.identity_baseline_names, ops.identity_baseline_decisions, ops.provider_links""")
+        self.assertTrue(baseline_report(self.collect, create=True)["ok"])
+
+    def sealed_state(self):
+        return (
+            self.x("SELECT id, revision, match_date, updated_at, xmin::text FROM core.matches ORDER BY id").fetchall(),
+            self.x("""SELECT provider_key, entity_id, is_current, updated_at, xmin::text
+                      FROM core.provider_ids WHERE entity_type='match' ORDER BY provider_key""").fetchall(),
+            self.x("""SELECT provider_key, entity_id, rule, quarantined_at, xmin::text
+                      FROM ops.provider_links WHERE entity_type='match' ORDER BY provider_key""").fetchall(),
+        )
+
+    def assert_sealed_fixture(self, day, observations, status="not_started"):
+        from vega.panna.identity_guard import baseline_report
+
+        report = baseline_report(self.collect)
+        self.assertTrue(report["ok"], report)
+        parents, keys, links = self.sealed_state()
+        self.assertEqual(len(parents), 2)
+        self.assertEqual(self.matches()[self.key("2026-11-29")][:3], [self.fixture, day, status])
+        self.assertEqual([(k, current) for k, owner, current, *_ in keys if owner == self.fixture],
+                         [(self.key("2026-11-29"), True)] + [(self.key(d), False) for d in observations])
+        self.assertEqual([row[:4] for row in links],
+                         [(self.key(d), self.fixture, "fixture_reschedule", None) for d in observations])
+
+    def test_sealed_fixture_replay_multiple_moves_return_and_result(self):
+        self.seal()
+        self.forecast(self.fixture)
+        first, second = "2026-11-30", "2026-12-06"
+        for i, day in enumerate((first, second, first, "2026-11-29", second), 1):
+            with self.subTest(day=day, pass_number=i):
+                moved = FIXTURES.replace("2026-11-29", day)
+                self.assertEqual(self.om(2*i, fixtures=moved), ("ok", 2, 0))
+                self.assert_sealed_fixture(day, [first] if i == 1 else [first, second])
+                state = self.sealed_state()
+                self.assertEqual(self.om(2*i + 1, fixtures=moved), ("ok", 2, 0))
+                self.assertEqual(self.sealed_state(), state)
+                self.assertEqual(self.kept(), [self.fixture])
+        final = ROUND_RESULTS + f"{second},South FC,North FC,2,1,1,1,10,9,3,4,16\n"
+        self.assertEqual(self.om(21, results=final, fixtures="date,home,away,gw\n"), ("ok", 2, 0))
+        self.assert_sealed_fixture(second, [first, second], "finished")
+        state = self.sealed_state()
+        self.assertEqual(self.om(22, results=final, fixtures="date,home,away,gw\n"), ("ok", 2, 0))
+        self.assertEqual(self.sealed_state(), state)
+        [answer] = self.read({"path": self.edition_path("open-matchday", "2026")})
+        self.assertEqual(answer["status"], 200)
+        self.assertEqual([(m["date"], m["ft_home"], m["ft_away"]) for m in answer["body"]["results"]],
+                         [("2026-11-01", "2", "1"), (second, "2", "1")])
+
+    def test_sealed_fixture_two_dates_in_one_snapshot_refuse_the_whole_edition(self):
+        self.seal()
+        moved = FIXTURES.replace("2026-11-29", "2026-11-30")
+        self.assertEqual(self.om(1, fixtures=moved), ("ok", 2, 0))
+        before = self.sealed_state()
+        both = FIXTURES + moved.split("\n", 1)[1]
+        self.assertEqual(self.om(2, fixtures=both, results=self.CORRECTED), ("ok", 0, 1))
+        self.assertEqual(self.sealed_state(), before)
+        self.assertTrue(self.failures())
+
+    def test_sealed_final_can_age_out_but_cannot_return_as_a_second_match(self):
+        # A retained result needs its reviewed alias. The old date cannot name
+        # a new game while that result falls out of the sliding window.
+        self.seal()
+        moved = FIXTURES.replace("2026-11-29", "2026-11-30")
+        self.assertEqual(self.om(1, fixtures=moved), ("ok", 2, 0))
+        played = "2026-11-30,South FC,North FC,2,1,1,1,10,9,3,4,16\n"
+        later = "2026-12-10,South FC,Third FC,1,0,1,0,10,9,3,4,17\n"
+        empty = "date,home,away,gw\n"
+        self.assertEqual(self.om(2, results=ROUND_RESULTS+played+later, fixtures=empty), ("ok", 3, 0))
+        window = ROUND_RESULTS.splitlines()[0] + "\n" + later
+        before = self.sealed_state()
+        self.assertEqual(self.om(3, results=window), ("ok", 0, 1))
+        self.assertEqual(self.sealed_state(), before)
+        history = {self.key("2026-11-01", "North FC", "South FC"): {"score": [2, 1]}}
+        with patch.object(open_matchday.open_matchday_history, "for_edition", return_value=history):
+            self.assertEqual(self.om(4, results=window, fixtures=empty), ("ok", 3, 0))
+        self.assertEqual(self.sealed_state(), before)
+
+    def test_sealed_fixture_ignored_date_cannot_drive_future_writes(self):
+        # A new hold supersedes a previously accepted date decision.
+        self.seal()
+        self.assertEqual(self.om(1, fixtures=FIXTURES.replace("2026-11-29", "2026-11-30")), ("ok", 2, 0))
+        self.addCleanup(self.x, "TRUNCATE ops.identity_review")
+        self.x("""INSERT INTO ops.identity_review(entity_type,provider,provider_key,provider_name,reason,status)
+                  VALUES ('match','open_matchday',%s,'fixture','AMBIGUOUS','ignored')""", (self.key("2026-11-30"),))
+        before = self.sealed_state()
+        self.assertEqual(self.om(2, fixtures=FIXTURES.replace("2026-11-29", "2026-12-06")), ("ok", 0, 1))
+        self.assertEqual(self.sealed_state(), before)
+
+    def test_sealed_copy_cannot_disappear_when_another_source_covers_it(self):
+        # The independent automatic copy cleanup must not remove a sealed
+        # match or its competition after the other source fills a gap.
+        self.seal()
+        before = self.sealed_state()
+        with self.collect.transaction(), patch.object(open_matchday, "uncovered", return_value=[]):
+            self.assertEqual(open_matchday.drop_copy(self.collect, FOLDER, "2026/2027"), 0)
+        self.assertEqual(self.sealed_state(), before)
+
+    def test_sealed_fixture_withdrawal_keeps_original_and_allows_other_corrections(self):
+        self.seal()
+        self.assertEqual(self.om(1, results=self.CORRECTED, fixtures="date,home,away,gw\n"), ("ok", 1, 1))
+        self.assert_sealed_fixture("2026-11-29", [])
+        self.assertEqual(self.matches()[self.key("2026-11-01", "North FC", "South FC")][3:], [3, 1])
+        self.assertTrue(self.failures())
+
+    def test_sealed_fixture_late_claim_cannot_be_taken(self):
+        self.seal()
+        before = self.sealed_state()
+        proposed = self.key("2026-11-30")
+        decide = open_matchday.reschedules
+
+        def claim_after_read(*args):
+            decision = decide(*args)
+            self.other.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
+                                  VALUES ('match','open_matchday',%s,%s,false)""", (proposed, self.result))
+            return decision
+
+        with patch.object(open_matchday, "reschedules", claim_after_read):
+            self.assertEqual(self.om(1, fixtures=FIXTURES.replace("2026-11-29", "2026-11-30")), ("ok", 0, 1))
+        self.assert_sealed_fixture("2026-11-29", [])
+        parents, keys, links = self.sealed_state()
+        self.assertEqual((parents, links), (before[0], before[2]))
+        self.assertEqual([row for row in keys if row[0] != proposed], before[1])
+        self.assertEqual([row[:3] for row in keys if row[0] == proposed], [(proposed, self.result, False)])
 
     def test_35p_a_fixture_moved_keeps_its_match_and_the_other_correction_is_written(self):
         self.forecast(self.fixture)
