@@ -3037,5 +3037,7 @@
   "analysis.preview.without": "Zonder {player}",
   "analysis.goal.direct": "top 8",
   "analysis.goal.playoff": "top 24",
-  "analysis.day.openGoals": "Open wedstrijden, wedstrijden met goals"
+  "analysis.day.openGoals": "Open wedstrijden, wedstrijden met goals",
+  "analysis.stakes.title.direct": "Wat elke wedstrijd verandert voor de top 8",
+  "analysis.stakes.title.playoff": "Wat elke wedstrijd verandert voor de top 24"
 }

@@ -3337,6 +3337,10 @@ const detailsFr = {
   "analysis.stakes.gap":
     "Écart entre victoire et défaite, en points de pourcentage",
   "analysis.stakes.now": "{share} aujourd’hui",
+  "analysis.stakes.title.direct":
+    "Ce que chaque match change pour les 8 premières places",
+  "analysis.stakes.title.playoff":
+    "Ce que chaque match change pour les 24 premières places",
   "analysis.player.age": "Son niveau selon l’âge",
   "analysis.player.years": "{age} ans",
   "analysis.player.compareCurve": "Comparer la trajectoire",

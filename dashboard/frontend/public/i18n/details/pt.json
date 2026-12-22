@@ -3037,5 +3037,7 @@
   "analysis.preview.without": "Sem {player}",
   "analysis.goal.direct": "8 primeiros",
   "analysis.goal.playoff": "24 primeiros",
-  "analysis.day.openGoals": "Jogos abertos, jogos com golos"
+  "analysis.day.openGoals": "Jogos abertos, jogos com golos",
+  "analysis.stakes.title.direct": "O que cada jogo muda para os 8 primeiros lugares",
+  "analysis.stakes.title.playoff": "O que cada jogo muda para os 24 primeiros lugares"
 }

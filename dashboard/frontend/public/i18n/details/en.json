@@ -3037,5 +3037,7 @@
   "analysis.preview.without": "Without {player}",
   "analysis.goal.direct": "top 8",
   "analysis.goal.playoff": "top 24",
-  "analysis.day.openGoals": "Open matches, high-scoring matches"
+  "analysis.day.openGoals": "Open matches, high-scoring matches",
+  "analysis.stakes.title.direct": "What each match changes for the top 8",
+  "analysis.stakes.title.playoff": "What each match changes for the top 24"
 }

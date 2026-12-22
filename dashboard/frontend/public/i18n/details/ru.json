@@ -3037,5 +3037,7 @@
   "analysis.preview.without": "Без {player}",
   "analysis.goal.direct": "топ-8",
   "analysis.goal.playoff": "топ-24",
-  "analysis.day.openGoals": "Открытые и результативные матчи"
+  "analysis.day.openGoals": "Открытые и результативные матчи",
+  "analysis.stakes.title.direct": "Что меняет каждый матч в борьбе за топ-8",
+  "analysis.stakes.title.playoff": "Что меняет каждый матч в борьбе за топ-24"
 }
