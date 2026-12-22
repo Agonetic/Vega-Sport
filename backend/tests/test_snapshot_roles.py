@@ -14,7 +14,7 @@ version written after a withdrawal's check outliving the match (35s).
 Sealed schedule failure modes (VI-246): moving a fixture replaces the original key, replay
 creates another match or changes row versions, a second move or return activates a retired key,
 the original and new dates appear together, a final result loses its forecast or match identity,
-a withdrawal erases a sealed key, or a concurrent writer claims the proposed date first.
+a withdrawn fixture stays on the site, or a concurrent writer claims the proposed date first.
 """
 
 from contextlib import contextmanager
@@ -416,12 +416,18 @@ class OpenMatchdayRolesTest(RolesBase):
             self.assertEqual(open_matchday.drop_copy(self.collect, FOLDER, "2026/2027"), 0)
         self.assertEqual(self.sealed_state(), before)
 
-    def test_sealed_fixture_withdrawal_keeps_original_and_allows_other_corrections(self):
+    def test_sealed_fixture_withdrawal_removes_the_match_and_allows_other_corrections(self):
+        # The sealed copy of a key is not another authority: a fixture the source
+        # withdrew leaves the site, as before the seal, and the audit stays valid.
+        from vega.panna.identity_guard import baseline_report
+
         self.seal()
-        self.assertEqual(self.om(1, results=self.CORRECTED, fixtures="date,home,away,gw\n"), ("ok", 1, 1))
-        self.assert_sealed_fixture("2026-11-29", [])
+        self.assertEqual(self.om(1, results=self.CORRECTED, fixtures="date,home,away,gw\n"), ("ok", 1, 0))
+        self.assertNotIn(self.key("2026-11-29"), self.matches())
+        self.assertEqual(self.x("SELECT count(*) FROM core.matches WHERE id=%s", (self.fixture,)).fetchone(), (0,))
         self.assertEqual(self.matches()[self.key("2026-11-01", "North FC", "South FC")][3:], [3, 1])
-        self.assertTrue(self.failures())
+        self.assertTrue(baseline_report(self.collect)["ok"])
+        self.assertFalse(self.failures())
 
     def test_sealed_fixture_late_claim_cannot_be_taken(self):
         self.seal()

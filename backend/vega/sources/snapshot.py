@@ -136,7 +136,9 @@ def _guard_dependents(conn, provider, ids, stat_columns):
     """{match id: what holds it} of the withdrawn matches (locked by _claim) that must stay: another authority's
     statistics, a parent field no snapshot writes, or anything else naming the match but an ordinary forecast."""
     held = {}
-    owned = ["core.provider_ids.entity_id", *LAPSING]
+    # The sealed registry is a frozen copy of provider_ids, not another authority. _claim already refused a match
+    # that any other provider names. Counting the copy would keep every withdrawn fixture on the site forever.
+    owned = ["core.provider_ids.entity_id", "ops.identity_baseline_keys.entity_id", *LAPSING]
     season_by_match = {}
     for match, season_id, *values in conn.execute(
             f"SELECT id, season_id, {', '.join(PARENT_FIELDS)} FROM core.matches WHERE id = ANY(%s) ORDER BY id", (ids,)).fetchall():
