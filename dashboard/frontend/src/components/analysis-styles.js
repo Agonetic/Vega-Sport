@@ -156,7 +156,7 @@ a.an-card:hover{background:color-mix(in srgb,var(--ink) 9%,var(--bg))}
 .an-field button[data-side=away]{--side:var(--an-b)}
 .an-field .face{width:32px;height:32px;box-shadow:0 0 0 2px var(--side);background:var(--bg)}
 .an-field button:hover .face,.an-field button[aria-pressed=true] .face{box-shadow:0 0 0 2px var(--side),0 0 0 4.5px var(--ink-strong)}
-.an-field button[data-changed] .face{box-shadow:0 0 0 3px var(--an-minus)}
+.an-field button[data-changed] .face{outline:2px dashed var(--ink-strong);outline-offset:3px}
 .an-field span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;line-height:1.2}
 .an-now{display:grid;gap:4px;margin-bottom:6px}
 .an-now>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:10px}

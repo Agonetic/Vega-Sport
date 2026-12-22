@@ -23,17 +23,19 @@ export function useNations(season) {
   );
 }
 
+/** One nation's shared read: its key and loader. */
+export const nationResource = (id, season) => [
+  `nation:${id}:${season}`,
+  () =>
+    json(
+      `/api/nations/${encodeURIComponent(id)}?${new URLSearchParams({ season })}`,
+    )
+      .then((body) => body?.data ?? null)
+      .catch(missing),
+];
+
 export function useNation(id, season) {
-  return useResource(
-    `nation:${id}:${season}`,
-    () =>
-      json(
-        `/api/nations/${encodeURIComponent(id)}?${new URLSearchParams({ season })}`,
-      )
-        .then((body) => body?.data ?? null)
-        .catch(missing),
-    Boolean(id && season),
-  );
+  return useResource(...nationResource(id, season), Boolean(id && season));
 }
 
 /** A national team's name in French (the home nations and the teams of the past included). */

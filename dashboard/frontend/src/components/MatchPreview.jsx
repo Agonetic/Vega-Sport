@@ -18,6 +18,7 @@ import { absenceKind, absenceReason } from "../services/team-absences.js";
 const ModelPanel = React.lazy(() =>
   import("./MatchAnalyses.jsx").then((m) => ({ default: m.ModelPanel })),
 );
+const PreviewAnalysis = React.lazy(() => import("./PreviewAnalysis.jsx"));
 import MatchOdds from "./MatchOdds.jsx";
 import OppositionCard from "./OppositionCard.jsx";
 import MatchupTactique from "./MatchupTactique.jsx";
@@ -1420,6 +1421,7 @@ function Pair({ children }) {
 
 const previewViews = [
   "overview",
+  "analysis",
   "form",
   "players",
   "style",
@@ -1503,6 +1505,7 @@ export default function MatchPreview({ match }) {
   );
   const sections = [
     ["overview", reading ? td("match.preview.forecastSr") : t("common.form")],
+    reading && ["analysis", td("analysis.tab")],
     reading && hasForm && ["form", t("common.form")],
     hasPlayers && ["players", td("match.tab.players")],
     hasStyle && [
@@ -1553,6 +1556,23 @@ export default function MatchPreview({ match }) {
               congestion={insights?.congestion || []}
             />
           </div>
+          {current === "analysis" && (
+            <div className={s.section} data-preview-section="analysis">
+              <React.Suspense
+                fallback={
+                  <Skeleton label={td("match.preview.loading")} lines={8} />
+                }
+              >
+                <PreviewAnalysis
+                  key={match.id}
+                  match={match}
+                  answer={answer}
+                  clubs={clubs}
+                  absents={absents}
+                />
+              </React.Suspense>
+            </div>
+          )}
           {hasPlayers && (
             <div
               className={s.section}
