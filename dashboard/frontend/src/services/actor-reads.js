@@ -8,13 +8,9 @@ export function actorReadParams(
 ) {
   const summary = manifest?.capabilities?.actorSummary === true && !include;
   const clubPreview =
-    kind === "club" &&
-    preview &&
-    manifest?.capabilities?.clubPreview === true;
+    kind === "club" && preview && manifest?.capabilities?.clubPreview === true;
   const playedClub =
-    kind === "club" &&
-    preview &&
-    manifest?.capabilities?.playedClub === true;
+    kind === "club" && preview && manifest?.capabilities?.playedClub === true;
   return {
     season,
     [kind === "player" ? "player" : "team"]: id,

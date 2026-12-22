@@ -98,7 +98,8 @@
 }
 
 .favorites-new-form.favorites-new-form input,
-.favorites-new-form.favorites-new-form input:is(:hover, :focus, :focus-visible) {
+.favorites-new-form.favorites-new-form
+  input:is(:hover, :focus, :focus-visible) {
   width: 150px;
   min-width: 0;
   height: 100%;
@@ -391,7 +392,8 @@
     height: 40px;
   }
   .favorites-new-form.favorites-new-form input,
-  .favorites-new-form.favorites-new-form input:is(:hover, :focus, :focus-visible) {
+  .favorites-new-form.favorites-new-form
+    input:is(:hover, :focus, :focus-visible) {
     flex: 1 1 0;
     width: 0;
   }

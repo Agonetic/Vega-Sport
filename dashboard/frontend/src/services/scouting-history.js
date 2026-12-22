@@ -224,7 +224,8 @@ export async function loadPlayerHistory(
   const directSeason =
     requestedSeason &&
     supportsCompactRead(manifest, "player") &&
-    (competition === "all" || /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(competition));
+    (competition === "all" ||
+      /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(competition));
   const index =
     routing ||
     (directSeason
@@ -247,21 +248,32 @@ export async function loadPlayerHistory(
         const position = cursor++,
           season = seasons[position];
         const cached = cachedSeason?.(season);
-        if (selectionOnly && !directSeason && cached?.season !== season &&
-            !supplemental.includes(season) && !index.routes[id]?.[season]?.some(isNationalTeamCompetition))
+        if (
+          selectionOnly &&
+          !directSeason &&
+          cached?.season !== season &&
+          !supplemental.includes(season) &&
+          !index.routes[id]?.[season]?.some(isNationalTeamCompetition)
+        )
           continue;
         const load = ({ signal }) =>
-          loadPlayerSeason(manifest, id, season, competition, index, { signal, fetcher });
+          loadPlayerSeason(manifest, id, season, competition, index, {
+            signal,
+            fetcher,
+          });
         // The header and the full career can request the same edition concurrently.
-        const entry = cached?.season === season
-          ? cached
-          : !requestedSeason && competition === "all" && compactGeneration(manifest)
-            ? await historyCache(fetcher).read(
-                `${playerHistoryKey(manifest, id, season)}:${compactScope(index.routes[id]?.[season])}`,
-                load,
-                { signal },
-              )
-            : await load({ signal });
+        const entry =
+          cached?.season === season
+            ? cached
+            : !requestedSeason &&
+                competition === "all" &&
+                compactGeneration(manifest)
+              ? await historyCache(fetcher).read(
+                  `${playerHistoryKey(manifest, id, season)}:${compactScope(index.routes[id]?.[season])}`,
+                  load,
+                  { signal },
+                )
+              : await load({ signal });
         const data = addUefaNationsSnapshot(entry.data, id, season);
         const combined =
           data === entry.data

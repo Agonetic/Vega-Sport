@@ -6,7 +6,10 @@ import { overviewRadarValues } from "../services/player-overview-radar.js";
 import { playerCompetitionHref } from "../services/player-competition-navigation.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeMetricLabel } from "../i18n/domain.js";
-import { formatLocalizedNumber, localizePeerGroup } from "../i18n/details-client.js";
+import {
+  formatLocalizedNumber,
+  localizePeerGroup,
+} from "../i18n/details-client.js";
 import styles from "./PlayerOverviewRadar.module.css";
 
 const center = [210, 166];
@@ -137,7 +140,10 @@ export default function PlayerOverviewRadar({ profile, cohorts, comparison }) {
   const params = useSearchParams();
   const awaitingPeers = comparison && !comparison.value;
   const axes = overviewRadarValues(profile, cohorts).map((axis) => {
-    const localized = { ...axis, label: localizeMetricLabel(axis.key, t, axis.label) };
+    const localized = {
+      ...axis,
+      label: localizeMetricLabel(axis.key, t, axis.label),
+    };
     return awaitingPeers
       ? {
           ...localized,
@@ -171,7 +177,10 @@ export default function PlayerOverviewRadar({ profile, cohorts, comparison }) {
   const playerWord = td("player.chart.player");
   const posMeanWord = td("player.radar.posMean");
   return (
-    <section className={styles.radar} aria-label={td("player.overview.statProfile")}>
+    <section
+      className={styles.radar}
+      aria-label={td("player.overview.statProfile")}
+    >
       <h3>{td("player.overview.statProfile")}</h3>
       <p className={styles.intro}>
         {td("player.radar.intro", { peers: peersLabel })}
@@ -303,13 +312,9 @@ export default function PlayerOverviewRadar({ profile, cohorts, comparison }) {
           </button>
         </p>
       ) : !hasComparison ? (
-        <p className={styles.note}>
-          {td("player.radar.insufficient")}
-        </p>
+        <p className={styles.note}>{td("player.radar.insufficient")}</p>
       ) : partial ? (
-        <p className={styles.note}>
-          {td("player.radar.dashNote")}
-        </p>
+        <p className={styles.note}>{td("player.radar.dashNote")}</p>
       ) : null}
     </section>
   );

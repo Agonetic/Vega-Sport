@@ -17,9 +17,15 @@ function editionLabel(edition, td) {
 
 export default function ClubRanking({ clubId, title, before = null }) {
   const { td, formatNumber } = useI18n();
-  const result = useResource(`club-ranking:${clubId}`, () => clubRanking(clubId));
+  const result = useResource(`club-ranking:${clubId}`, () =>
+    clubRanking(clubId),
+  );
   return (
-    <Card fold title={title || td("club.ranking.defaultTitle")} className="club-ranking">
+    <Card
+      fold
+      title={title || td("club.ranking.defaultTitle")}
+      className="club-ranking"
+    >
       {before}
       <AsyncState resource={result}>
         {(rows) =>
@@ -29,16 +35,30 @@ export default function ClubRanking({ clubId, title, before = null }) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th><Term label="Saison">{td("club.ranking.colSeason")}</Term></th>
-                    <th><Term label="Rang européen">{td("club.ranking.colEuroRank")}</Term></th>
-                    <th><Term label="Coefficient">{td("club.ranking.colCoeff")}</Term></th>
+                    <th>
+                      <Term label="Saison">{td("club.ranking.colSeason")}</Term>
+                    </th>
+                    <th>
+                      <Term label="Rang européen">
+                        {td("club.ranking.colEuroRank")}
+                      </Term>
+                    </th>
+                    <th>
+                      <Term label="Coefficient">
+                        {td("club.ranking.colCoeff")}
+                      </Term>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map(({ edition, row }) => (
                     <tr key={edition.edition}>
                       <td>{editionLabel(edition, td)}</td>
-                      <td>{row ? formatNumber(row.position) : td("club.ranking.unranked")}</td>
+                      <td>
+                        {row
+                          ? formatNumber(row.position)
+                          : td("club.ranking.unranked")}
+                      </td>
                       <td>
                         {row?.points != null
                           ? formatNumber(row.points, {

@@ -6,7 +6,13 @@ import React from "react";
 import { CARD_COLORS, WORDMARK } from "../brand-mark.js";
 import { BRAND_NAME, BRAND_TAGLINE_EN, SITE_HOST } from "../brand-config.js";
 import { mediaInitials } from "../services/format.js";
-import { cardCopy, cardDate, cardFormat, cardNumber, cardPosition } from "../i18n/cards-server.js";
+import {
+  cardCopy,
+  cardDate,
+  cardFormat,
+  cardNumber,
+  cardPosition,
+} from "../i18n/cards-server.js";
 import { localizeCountry } from "../i18n/countries.js";
 
 export const WIDTH = 1200;
@@ -22,7 +28,8 @@ const formatRound = (round, league, copy) => {
     : String(round);
 };
 
-const gradeColor = (g) => (g == null ? MUTED : g >= 70 ? ACCENT : g < 30 ? WARM : SOFT);
+const gradeColor = (g) =>
+  g == null ? MUTED : g >= 70 ? ACCENT : g < 30 ? WARM : SOFT;
 
 /**
  * Server-side Satori Media renderer following dashboard/frontend/AGENTS.md:
@@ -101,7 +108,9 @@ function Tile({ label, value, sub, color = INK }) {
         {value}
       </div>
       {sub ? (
-        <div style={{ display: "flex", fontSize: 19, color: MUTED, marginTop: 6 }}>
+        <div
+          style={{ display: "flex", fontSize: 19, color: MUTED, marginTop: 6 }}
+        >
           {sub}
         </div>
       ) : null}
@@ -124,7 +133,13 @@ function Frame({ kicker, children }) {
         padding: "44px 56px 36px",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
         <div style={{ display: "flex", alignItems: "center" }}>
           <img
             alt="Agonetic"
@@ -150,7 +165,16 @@ function Frame({ kicker, children }) {
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "space-between", marginTop: 28, marginBottom: 22 }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flexGrow: 1,
+          justifyContent: "space-between",
+          marginTop: 28,
+          marginBottom: 22,
+        }}
+      >
         {children}
       </div>
 
@@ -165,7 +189,9 @@ function Frame({ kicker, children }) {
         }}
       >
         <div style={{ display: "flex" }}>{SITE_HOST}</div>
-        <div style={{ display: "flex" }}>{`${BRAND_NAME} · ${BRAND_TAGLINE_EN}`}</div>
+        <div
+          style={{ display: "flex" }}
+        >{`${BRAND_NAME} · ${BRAND_TAGLINE_EN}`}</div>
       </div>
     </div>
   );
@@ -186,7 +212,10 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
   const num = (value, digits = 0) => cardNumber(value, digits, lang);
 
   if (kind === "player") {
-    const sub = [cardPosition(seo.position, lang), seo.club, seo.league].filter(Boolean).join(" · ") || copy.playerFallback;
+    const sub =
+      [cardPosition(seo.position, lang), seo.club, seo.league]
+        .filter(Boolean)
+        .join(" · ") || copy.playerFallback;
     const hasScore = seo.powerScore != null;
     const tileLabel = hasScore ? copy.vegaScore : copy.matchGrade;
     const tileValue = hasScore
@@ -200,14 +229,45 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
         ? `#${num(seo.powerRank)}`
         : copy.currentSeason;
     return (
-      <Frame kicker={season ? `${copy.playerKicker} · ${season}` : copy.playerKicker}>
-        <div style={{ display: "flex", alignItems: "center", gap: 28, marginTop: 8 }}>
-          <OgMedia src={seo.imageUrl} images={images} size={96} kind="player" name={seo.name} />
+      <Frame
+        kicker={season ? `${copy.playerKicker} · ${season}` : copy.playerKicker}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 28,
+            marginTop: 8,
+          }}
+        >
+          <OgMedia
+            src={seo.imageUrl}
+            images={images}
+            size={96}
+            kind="player"
+            name={seo.name}
+          />
           <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-            <div style={{ display: "flex", fontSize: 54, fontWeight: 700, lineHeight: 1.08 }}>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 54,
+                fontWeight: 700,
+                lineHeight: 1.08,
+              }}
+            >
               {seo.name || copy.playerFallback}
             </div>
-            <div style={{ display: "flex", fontSize: 26, color: MUTED, marginTop: 8 }}>{sub}</div>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 26,
+                color: MUTED,
+                marginTop: 8,
+              }}
+            >
+              {sub}
+            </div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 22 }}>
@@ -232,7 +292,11 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
           <Tile
             label={copy.assists}
             value={seo.assists != null ? num(seo.assists, 0) : "—"}
-            sub={seo.minutes ? cardFormat(copy.minPlayed, { count: num(seo.minutes, 0) }) : copy.season}
+            sub={
+              seo.minutes
+                ? cardFormat(copy.minPlayed, { count: num(seo.minutes, 0) })
+                : copy.season
+            }
             color={WIN}
           />
         </div>
@@ -241,25 +305,69 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
   }
 
   if (kind === "club") {
-    const sub = [seo.league, seo.country ? localizeCountry(seo.country, lang) : null].filter(Boolean).join(" · ") || copy.clubFallback;
+    const sub =
+      [seo.league, seo.country ? localizeCountry(seo.country, lang) : null]
+        .filter(Boolean)
+        .join(" · ") || copy.clubFallback;
     const record =
-      seo.played != null ? `${seo.wins ?? 0}-${seo.draws ?? 0}-${seo.losses ?? 0}` : "—";
+      seo.played != null
+        ? `${seo.wins ?? 0}-${seo.draws ?? 0}-${seo.losses ?? 0}`
+        : "—";
     return (
-      <Frame kicker={season ? `${copy.clubKicker} · ${season}` : copy.clubKicker}>
-        <div style={{ display: "flex", alignItems: "center", gap: 28, marginTop: 8 }}>
-          <OgMedia src={seo.imageUrl} images={images} size={96} kind="club" name={seo.name} />
+      <Frame
+        kicker={season ? `${copy.clubKicker} · ${season}` : copy.clubKicker}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 28,
+            marginTop: 8,
+          }}
+        >
+          <OgMedia
+            src={seo.imageUrl}
+            images={images}
+            size={96}
+            kind="club"
+            name={seo.name}
+          />
           <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-            <div style={{ display: "flex", fontSize: 54, fontWeight: 700, lineHeight: 1.08 }}>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 54,
+                fontWeight: 700,
+                lineHeight: 1.08,
+              }}
+            >
               {seo.name || copy.clubFallback}
             </div>
-            <div style={{ display: "flex", fontSize: 26, color: MUTED, marginTop: 8 }}>{sub}</div>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 26,
+                color: MUTED,
+                marginTop: 8,
+              }}
+            >
+              {sub}
+            </div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 22 }}>
           <Tile
             label={copy.powerRanking}
-            value={seo.powerRank != null ? `#${seo.powerRank}` : seo.power != null ? num(seo.power, 0) : "—"}
-            sub={seo.power != null ? `${num(seo.power, 0)} Elo` : copy.vegaRanking}
+            value={
+              seo.powerRank != null
+                ? `#${seo.powerRank}`
+                : seo.power != null
+                  ? num(seo.power, 0)
+                  : "—"
+            }
+            sub={
+              seo.power != null ? `${num(seo.power, 0)} Elo` : copy.vegaRanking
+            }
             color={ACCENT}
           />
           <Tile
@@ -274,8 +382,14 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
           />
           <Tile
             label={copy.goalsForAgainst}
-            value={seo.goalsFor != null ? `${seo.goalsFor} / ${seo.goalsAgainst ?? 0}` : "—"}
-            sub={seo.xgFor != null ? `${num(seo.xgFor, 2)} xG / m.` : copy.allComps}
+            value={
+              seo.goalsFor != null
+                ? `${seo.goalsFor} / ${seo.goalsAgainst ?? 0}`
+                : "—"
+            }
+            sub={
+              seo.xgFor != null ? `${num(seo.xgFor, 2)} xG / m.` : copy.allComps
+            }
             color={INK}
           />
         </div>
@@ -286,7 +400,10 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
   // match
   const hasScore = seo.homeScore != null && seo.awayScore != null;
   const kicker =
-    [seo.league?.toUpperCase(), seo.status === "finished" ? copy.finished : cardDate(seo.date, lang)]
+    [
+      seo.league?.toUpperCase(),
+      seo.status === "finished" ? copy.finished : cardDate(seo.date, lang),
+    ]
       .filter(Boolean)
       .join(" · ") || copy.matchKicker;
   const teamFontSize = (name) => (String(name || "").length > 17 ? 28 : 34);
@@ -301,13 +418,50 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
           marginTop: 12,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 18, flex: 1, minWidth: 0 }}>
-          <OgMedia src={seo.homeImageUrl} images={images} size={64} kind="club" name={seo.homeName} />
-          <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-            <div style={{ display: "flex", fontSize: teamFontSize(seo.homeName), fontWeight: 700, lineHeight: 1.12 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 18,
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          <OgMedia
+            src={seo.homeImageUrl}
+            images={images}
+            size={64}
+            kind="club"
+            name={seo.homeName}
+          />
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                fontSize: teamFontSize(seo.homeName),
+                fontWeight: 700,
+                lineHeight: 1.12,
+              }}
+            >
               {seo.homeName || copy.home}
             </div>
-            <div style={{ display: "flex", fontSize: 19, color: MUTED, marginTop: 6 }}>{copy.home}</div>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 19,
+                color: MUTED,
+                marginTop: 6,
+              }}
+            >
+              {copy.home}
+            </div>
           </div>
         </div>
 
@@ -327,21 +481,65 @@ export function ogCard(kind, entityReady, images = {}, lang = "fr") {
           {hasScore ? `${seo.homeScore} – ${seo.awayScore}` : "VS"}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 18, flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flex: 1, minWidth: 0 }}>
-            <div style={{ display: "flex", fontSize: teamFontSize(seo.awayName), fontWeight: 700, lineHeight: 1.12, textAlign: "right" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: 18,
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-end",
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                fontSize: teamFontSize(seo.awayName),
+                fontWeight: 700,
+                lineHeight: 1.12,
+                textAlign: "right",
+              }}
+            >
               {seo.awayName || copy.away}
             </div>
-            <div style={{ display: "flex", fontSize: 19, color: MUTED, marginTop: 6 }}>{copy.away}</div>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 19,
+                color: MUTED,
+                marginTop: 6,
+              }}
+            >
+              {copy.away}
+            </div>
           </div>
-          <OgMedia src={seo.awayImageUrl} images={images} size={64} kind="club" name={seo.awayName} />
+          <OgMedia
+            src={seo.awayImageUrl}
+            images={images}
+            size={64}
+            kind="club"
+            name={seo.awayName}
+          />
         </div>
       </div>
 
       <div style={{ display: "flex", gap: 22 }}>
         <Tile
           label={copy.xgLabel}
-          value={seo.homeXg != null && seo.awayXg != null ? `${num(seo.homeXg, 2)} – ${num(seo.awayXg, 2)}` : "—"}
+          value={
+            seo.homeXg != null && seo.awayXg != null
+              ? `${num(seo.homeXg, 2)} – ${num(seo.awayXg, 2)}`
+              : "—"
+          }
           sub={copy.chanceQuality}
           color={ACCENT}
         />

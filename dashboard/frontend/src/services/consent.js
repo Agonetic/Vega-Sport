@@ -22,8 +22,42 @@ export const CONSENT_MAX_AGE_MS = 183 * 24 * 60 * 60 * 1000;
 // EU law outside the continent Vercel reports: the outermost regions (Guadeloupe, Martinique, Guyane, La Réunion,
 // Mayotte, Saint-Martin), plus the EU and EEA members by country, whatever continent the database gives them (Cyprus).
 const EU_COUNTRIES = new Set([
-  "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV",
-  "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "IS", "LI", "NO", "GP", "MQ", "GF", "RE", "YT", "MF",
+  "AT",
+  "BE",
+  "BG",
+  "CY",
+  "CZ",
+  "DE",
+  "DK",
+  "EE",
+  "ES",
+  "FI",
+  "FR",
+  "GR",
+  "HR",
+  "HU",
+  "IE",
+  "IT",
+  "LT",
+  "LU",
+  "LV",
+  "MT",
+  "NL",
+  "PL",
+  "PT",
+  "RO",
+  "SE",
+  "SI",
+  "SK",
+  "IS",
+  "LI",
+  "NO",
+  "GP",
+  "MQ",
+  "GF",
+  "RE",
+  "YT",
+  "MF",
 ]);
 const OTHER_CONTINENTS = new Set(["AF", "AN", "AS", "NA", "OC", "SA"]);
 
@@ -32,8 +66,12 @@ const OTHER_CONTINENTS = new Set(["AF", "AN", "AS", "NA", "OC", "SA"]);
  * Only a known continent outside Europe, with a country outside the EU, spares the banner.
  */
 export function consentFor(headers) {
-  const continent = (headers.get("x-vercel-ip-continent") || "").trim().toUpperCase();
-  const country = (headers.get("x-vercel-ip-country") || "").trim().toUpperCase();
+  const continent = (headers.get("x-vercel-ip-continent") || "")
+    .trim()
+    .toUpperCase();
+  const country = (headers.get("x-vercel-ip-country") || "")
+    .trim()
+    .toUpperCase();
   if (EU_COUNTRIES.has(country)) return "required";
   return OTHER_CONTINENTS.has(continent) ? "none" : "required";
 }
@@ -51,7 +89,8 @@ export function readConsent(now = Date.now()) {
   try {
     const saved = JSON.parse(storage()?.getItem(CONSENT_KEY) ?? "null");
     const at = Date.parse(saved?.at);
-    if (typeof saved?.measurement !== "boolean" || Number.isNaN(at)) return null;
+    if (typeof saved?.measurement !== "boolean" || Number.isNaN(at))
+      return null;
     if (at > now + 60_000 || now - at > CONSENT_MAX_AGE_MS) return null;
     return { measurement: saved.measurement, at: saved.at };
   } catch {
@@ -84,7 +123,11 @@ export function readConsentRegion(now = Date.now()) {
       const saved = JSON.parse(store.getItem(CONSENT_REGION_KEY) ?? "null");
       const consent = saved?.consent;
       const at = Number(saved?.at);
-      if ((consent !== "required" && consent !== "none") || !Number.isFinite(at)) continue;
+      if (
+        (consent !== "required" && consent !== "none") ||
+        !Number.isFinite(at)
+      )
+        continue;
       if (at > now + 60_000 || now - at > CONSENT_REGION_TTL_MS) continue;
       return consent;
     } catch {}
@@ -126,5 +169,6 @@ export function measureContentReadyMs(nowMs, mountedAtMs, isInitial) {
 
 /** Shows the banner again with the current choice (the footer's « Cookies »). */
 export function openConsentSettings() {
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(CONSENT_OPEN_EVENT));
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event(CONSENT_OPEN_EVENT));
 }

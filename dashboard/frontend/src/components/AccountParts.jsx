@@ -4,11 +4,22 @@
 // deletion, sign-out, sync notices, and accessible toggle switches.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, LogOut, Mail, Monitor, Moon, Sun, Trash2 } from "lucide-react";
+import {
+  Download,
+  LogOut,
+  Mail,
+  Monitor,
+  Moon,
+  Sun,
+  Trash2,
+} from "lucide-react";
 import HomeCountryMenu from "./HomeCountryMenu.jsx";
 import { FollowedCompetitionsPicker } from "./CompetitionPicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
-import { useFootballData, useFootballFilters } from "../hooks/FootballContext.jsx";
+import {
+  useFootballData,
+  useFootballFilters,
+} from "../hooks/FootballContext.jsx";
 import { accountSyncOn } from "../services/account-switch.js";
 import { authClient } from "../services/auth-client.js";
 import { RESEND_WAIT_SECONDS } from "../services/account-code.js";
@@ -65,7 +76,11 @@ import {
 } from "../i18n/domain.js";
 
 export const CONFIRM = "SUPPRIMER";
-export const PAGES = { clubs: "/clubs/", nations: "/nations/", players: "/joueurs/" };
+export const PAGES = {
+  clubs: "/clubs/",
+  nations: "/nations/",
+  players: "/joueurs/",
+};
 /** Legacy & current section anchors handled by /compte (the header menu's « Paramètres » is #parametres). */
 export const SECTIONS = [
   ["favoris", "Favoris"],
@@ -78,7 +93,9 @@ export const SECTIONS = [
 ];
 
 function download(data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json",
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -132,7 +149,8 @@ function useFantasyLinks(season) {
   const syncLive = useCallback(
     async (providerId, raw, { subTeamId = "" } = {}) => {
       const parsed = parseFantasyInput(providerId, raw);
-      if (!parsed.ok) return { ok: false, code: "INVALID_ID", reason: parsed.reason };
+      if (!parsed.ok)
+        return { ok: false, code: "INVALID_ID", reason: parsed.reason };
       setSyncingId(providerId);
       try {
         const result = await syncFantasyProvider({
@@ -158,7 +176,10 @@ function useFantasyLinks(season) {
 
   const saveManualSquad = useCallback(
     (providerId, rawId, players, { teamName = "" } = {}) => {
-      const parsed = parseFantasyInput(providerId, rawId || teamName || providerId);
+      const parsed = parseFantasyInput(
+        providerId,
+        rawId || teamName || providerId,
+      );
       if (!parsed.ok) return parsed;
       const next = { ...(readFantasyLinks() || {}), [providerId]: parsed.id };
       const clean = writeFantasyLinks(next) || {};
@@ -244,7 +265,13 @@ function useNotificationSettings(followedClubsCount, fantasyCount = 0) {
   }, []);
 
   const summary = useMemo(
-    () => effectiveNotifications({ prefs, devicePushEnabled: devicePush, followedClubsCount, fantasyCount }),
+    () =>
+      effectiveNotifications({
+        prefs,
+        devicePushEnabled: devicePush,
+        followedClubsCount,
+        fantasyCount,
+      }),
     [prefs, devicePush, followedClubsCount, fantasyCount],
   );
 
@@ -279,7 +306,13 @@ function useAuthMethods(ready) {
 
 /** Better Auth's active sessions (listSessions, revokeSession, revokeOtherSessions). */
 function useActiveSessions(ready, currentSession) {
-  const [state, setState] = useState({ loaded: false, error: false, current: null, others: [], all: [] });
+  const [state, setState] = useState({
+    loaded: false,
+    error: false,
+    current: null,
+    others: [],
+    all: [],
+  });
   const [busyToken, setBusyToken] = useState("");
   const [revokingAll, setRevokingAll] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -291,13 +324,25 @@ function useActiveSessions(ready, currentSession) {
     try {
       const client = await authClient();
       if (!client?.listSessions) {
-        setState({ loaded: true, error: true, current: null, others: [], all: [] });
+        setState({
+          loaded: true,
+          error: true,
+          current: null,
+          others: [],
+          all: [],
+        });
         return;
       }
       const answer = await client.listSessions();
       setState(normalizeSessions(answer, currentRef.current));
     } catch {
-      setState({ loaded: true, error: true, current: null, others: [], all: [] });
+      setState({
+        loaded: true,
+        error: true,
+        current: null,
+        others: [],
+        all: [],
+      });
     }
   }, [ready]);
 
@@ -351,7 +396,15 @@ function useActiveSessions(ready, currentSession) {
     }
   }, [refresh]);
 
-  return { ...state, busyToken, revokingAll, actionError, refresh, revoke, revokeOthers };
+  return {
+    ...state,
+    busyToken,
+    revokingAll,
+    actionError,
+    refresh,
+    revoke,
+    revokeOthers,
+  };
 }
 
 /** Reads GET /api/account/billing when sync is enabled; falls back cleanly to session level. */
@@ -377,7 +430,10 @@ function useAccountBilling(ready, sync, level) {
     };
   }, [ready, sync, level]);
 
-  const view = useMemo(() => resolveBillingView({ level: level ?? 1, billing: raw }), [level, raw]);
+  const view = useMemo(
+    () => resolveBillingView({ level: level ?? 1, billing: raw }),
+    [level, raw],
+  );
   return { billing: view, billingLoading: loading };
 }
 
@@ -387,8 +443,11 @@ function useCompetitions(f) {
     const byId = new Map();
     for (const season of f.manifest?.seasons || [])
       for (const chunk of season.chunks || [])
-        for (const competition of chunk.competitions || []) if (!byId.has(competition.id)) byId.set(competition.id, competition);
-    if (!byId.size) for (const competition of f.competitions || []) byId.set(competition.id, competition);
+        for (const competition of chunk.competitions || [])
+          if (!byId.has(competition.id)) byId.set(competition.id, competition);
+    if (!byId.size)
+      for (const competition of f.competitions || [])
+        byId.set(competition.id, competition);
     const ordered = orderedCompetitions([...byId.values()]);
     const chosen = new Set(f.preferences.favoriteLeagueIds || []);
     return ordered.filter((competition) => chosen.has(competition.id));
@@ -414,23 +473,37 @@ export function useAccountPage() {
   }, [account.status, account.sync, f.preferences]);
 
   const [opened, setOpened] = useState(() => new Set());
-  const summary = useMemo(() => accountSummary(contract, { shown: Infinity }), [contract]);
-  const groups = useMemo(() => favouriteGroups(summary.favourites, opened), [summary.favourites, opened]);
+  const summary = useMemo(
+    () => accountSummary(contract, { shown: Infinity }),
+    [contract],
+  );
+  const groups = useMemo(
+    () => favouriteGroups(summary.favourites, opened),
+    [summary.favourites, opened],
+  );
   const competitions = useCompetitions(f);
 
   const seen = useRef(false);
   useEffect(() => {
     if (account.status === "signed-in") seen.current = true;
-    if (account.status === "signed-out" && !leaving) router.replace(seen.current ? "/" : signInHref(ACCOUNT_PATH));
+    if (account.status === "signed-out" && !leaving)
+      router.replace(seen.current ? "/" : signInHref(ACCOUNT_PATH));
   }, [account.status, leaving, router]);
 
   const ready = account.status === "signed-in";
   const authMethods = useAuthMethods(ready);
   const sessions = useActiveSessions(ready, account.session);
-  const { billing, billingLoading } = useAccountBilling(ready, sync, account.level);
+  const { billing, billingLoading } = useAccountBilling(
+    ready,
+    sync,
+    account.level,
+  );
   const fantasy = useFantasyLinks(f.season);
   const fantasyCount = Object.keys(fantasy.links || {}).length;
-  const notifications = useNotificationSettings(summary.counts.clubs, fantasyCount);
+  const notifications = useNotificationSettings(
+    summary.counts.clubs,
+    fantasyCount,
+  );
 
   async function leave(force = false) {
     setLeaving(true);
@@ -479,7 +552,13 @@ export function useAccountPage() {
 }
 
 /** Accessible on/off switch: the pill language's track (quiet off, filled on) and a round thumb. */
-export function ToggleSwitch({ checked, onChange, disabled = false, label, id }) {
+export function ToggleSwitch({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+  id,
+}) {
   return (
     <button
       id={id}
@@ -499,11 +578,20 @@ export function ToggleSwitch({ checked, onChange, disabled = false, label, id })
 /** The sync's state when it does not work, else an empty marker (data-state: the E2E reads it). */
 export function SyncNote({ page }) {
   return (
-    <div className="account-syncblock" data-state={page.syncState} aria-live="polite">
+    <div
+      className="account-syncblock"
+      data-state={page.syncState}
+      aria-live="polite"
+    >
       {page.syncNote && (
         <p className="account-sync-note">
           {page.syncNote.text}
-          {page.syncNote.detail && <span className="account-sync-detail"> · {page.syncNote.detail}</span>}
+          {page.syncNote.detail && (
+            <span className="account-sync-detail">
+              {" "}
+              · {page.syncNote.detail}
+            </span>
+          )}
         </p>
       )}
     </div>
@@ -521,7 +609,12 @@ export function UnsavedNotice({ page }) {
         <button className="account-link" type="button" onClick={page.keep}>
           {t("account.cancel")}
         </button>
-        <button className="account-link account-link-strong" type="button" onClick={() => page.leave(true)} disabled={page.leaving}>
+        <button
+          className="account-link account-link-strong"
+          type="button"
+          onClick={() => page.leave(true)}
+          disabled={page.leaving}
+        >
           {t("account.signOutAnyway")}
         </button>
       </span>
@@ -532,7 +625,12 @@ export function UnsavedNotice({ page }) {
 export function SignOutButton({ page, className = "" }) {
   const { t } = useI18n();
   return (
-    <button className={`account-signout ${className}`.trim()} type="button" onClick={() => page.leave(false)} disabled={page.leaving}>
+    <button
+      className={`account-signout ${className}`.trim()}
+      type="button"
+      onClick={() => page.leave(false)}
+      disabled={page.leaving}
+    >
       <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
       <span>{t("account.signOut")}</span>
     </button>
@@ -543,13 +641,22 @@ export function SignOutButton({ page, className = "" }) {
 export function ThemeChoice({ page }) {
   const { t } = useI18n();
   return (
-    <div className="account-choice" role="group" aria-label={t("account.theme")}>
+    <div
+      className="account-choice"
+      role="group"
+      aria-label={t("account.theme")}
+    >
       {[
         ["system", t("account.themeSystem"), Monitor],
         ["light", t("account.themeLight"), Sun],
         ["dark", t("account.themeDark"), Moon],
       ].map(([key, text, Icon]) => (
-        <button key={key} type="button" aria-pressed={page.theme === key} onClick={() => page.chooseTheme(key)}>
+        <button
+          key={key}
+          type="button"
+          aria-pressed={page.theme === key}
+          onClick={() => page.chooseTheme(key)}
+        >
           <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
           {text}
         </button>
@@ -561,7 +668,10 @@ export function ThemeChoice({ page }) {
 /** The home country, « Automatique » first (the detected country applies). */
 export function CountryChoice({ page }) {
   const { f } = page;
-  const countries = useMemo(() => menuCountries(f.manifest?.competitions || []), [f.manifest]);
+  const countries = useMemo(
+    () => menuCountries(f.manifest?.competitions || []),
+    [f.manifest],
+  );
   const choice = f.preferences.homeCountry || "";
   return (
     <div className="account-country">
@@ -610,7 +720,10 @@ export function PasswordResetAction({ email }) {
 
   useEffect(() => {
     if (!cooldown) return;
-    const timer = window.setTimeout(() => setCooldown(false), RESEND_WAIT_SECONDS * 1000);
+    const timer = window.setTimeout(
+      () => setCooldown(false),
+      RESEND_WAIT_SECONDS * 1000,
+    );
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
@@ -637,19 +750,35 @@ export function PasswordResetAction({ email }) {
 
   return (
     <div className="account-action account-reset">
-      <button className="account-btn-outline account-btn-sm" type="button" onClick={send}
-        disabled={busy || cooldown || !email} aria-busy={busy}>
+      <button
+        className="account-btn-outline account-btn-sm"
+        type="button"
+        onClick={send}
+        disabled={busy || cooldown || !email}
+        aria-busy={busy}
+      >
         <Mail size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>{t("account.sendResetLink")}</span>
       </button>
-      {sent && <span className="account-done" role="status">{t("account.resetLinkSent", { email })}</span>}
-      {error && <span className="account-error" role="alert">{error}</span>}
+      {sent && (
+        <span className="account-done" role="status">
+          {t("account.resetLinkSent", { email })}
+        </span>
+      )}
+      {error && (
+        <span className="account-error" role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }
 
 /** « Exporter mes données »: the account's JSON. */
-export function ExportAction({ className = "", buttonClassName = "account-btn-outline account-btn-sm" }) {
+export function ExportAction({
+  className = "",
+  buttonClassName = "account-btn-outline account-btn-sm",
+}) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -659,13 +788,20 @@ export function ExportAction({ className = "", buttonClassName = "account-btn-ou
     try {
       download(await exportAccount());
     } catch (thrown) {
-      setError(localizeServiceError(thrown?.message, t) || t("account.exportFailed"));
+      setError(
+        localizeServiceError(thrown?.message, t) || t("account.exportFailed"),
+      );
     }
     setBusy(false);
   }
   return (
     <div className={`account-action ${className}`.trim()}>
-      <button className={buttonClassName} type="button" onClick={run} disabled={busy}>
+      <button
+        className={buttonClassName}
+        type="button"
+        onClick={run}
+        disabled={busy}
+      >
         <Download size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>{t("account.exportData")}</span>
       </button>
@@ -679,7 +815,11 @@ export function ExportAction({ className = "", buttonClassName = "account-btn-ou
 }
 
 /** « Supprimer mon compte », behind the typed « SUPPRIMER ». */
-export function DeleteAction({ page, className = "", buttonClassName = "account-button account-button-danger" }) {
+export function DeleteAction({
+  page,
+  className = "",
+  buttonClassName = "account-button account-button-danger",
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -706,7 +846,11 @@ export function DeleteAction({ page, className = "", buttonClassName = "account-
   if (!open)
     return (
       <div className={`account-action ${className}`.trim()}>
-        <button className={buttonClassName} type="button" onClick={() => setOpen(true)}>
+        <button
+          className={buttonClassName}
+          type="button"
+          onClick={() => setOpen(true)}
+        >
           <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
           <span>{t("account.deleteAccount")}</span>
         </button>
@@ -714,7 +858,10 @@ export function DeleteAction({ page, className = "", buttonClassName = "account-
     );
 
   return (
-    <form className={`account-action account-form account-form-danger ${className}`.trim()} onSubmit={erase}>
+    <form
+      className={`account-action account-form account-form-danger ${className}`.trim()}
+      onSubmit={erase}
+    >
       <label className="signin-field">
         <span>{t("account.deleteConfirmPrompt", { word: CONFIRM })}</span>
         <input
@@ -744,7 +891,11 @@ export function DeleteAction({ page, className = "", buttonClassName = "account-
         >
           {t("account.cancel")}
         </button>
-        <button className="account-button account-button-danger" type="submit" disabled={typed.trim() !== CONFIRM || busy}>
+        <button
+          className="account-button account-button-danger"
+          type="submit"
+          disabled={typed.trim() !== CONFIRM || busy}
+        >
           {t("account.deletePermanent")}
         </button>
       </span>
@@ -778,7 +929,10 @@ export function useAccountTabs(ready) {
 
     const go = (event) => {
       release();
-      const asked = event?.type === "vega:account-section" ? event.detail : window.location.hash.slice(1);
+      const asked =
+        event?.type === "vega:account-section"
+          ? event.detail
+          : window.location.hash.slice(1);
       const target = resolveAccountTarget(asked);
       setActiveTab(target.tab);
       scrollTargetRef.current = target.anchor;
@@ -791,11 +945,18 @@ export function useAccountTabs(ready) {
       release = () => {
         observer.disconnect();
         clearTimeout(timer);
-        RELEASE.forEach((name) => window.removeEventListener(name, release, true));
+        RELEASE.forEach((name) =>
+          window.removeEventListener(name, release, true),
+        );
         release = () => {};
       };
       observer.observe(document.body);
-      RELEASE.forEach((name) => window.addEventListener(name, release, { capture: true, passive: true }));
+      RELEASE.forEach((name) =>
+        window.addEventListener(name, release, {
+          capture: true,
+          passive: true,
+        }),
+      );
     };
 
     go();
@@ -838,7 +999,10 @@ export function useSectionHash(ready, onSection) {
   useEffect(() => {
     if (!ready) return undefined;
     const go = (event) => {
-      const asked = event?.type === "vega:account-section" ? event.detail : window.location.hash.slice(1);
+      const asked =
+        event?.type === "vega:account-section"
+          ? event.detail
+          : window.location.hash.slice(1);
       const id = SECTIONS.some(([key]) => key === asked) ? asked : null;
       latest.current(id);
     };

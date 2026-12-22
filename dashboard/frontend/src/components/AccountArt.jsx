@@ -3,7 +3,11 @@
 import "../account-art.css";
 import { useId } from "react";
 
-const W = 105, H = 68, GAP = 18, COLS = 4, ROWS = 6;
+const W = 105,
+  H = 68,
+  GAP = 18,
+  COLS = 4,
+  ROWS = 6;
 const PLAN_W = COLS * W + (COLS + 1) * GAP;
 const PLAN_H = ROWS * H + (ROWS + 1) * GAP;
 /** Cells drawn as two small pitches side by side (column, row). */
@@ -43,16 +47,27 @@ function Plan({ pitch }) {
   const cells = [];
   for (let row = 0; row < ROWS; row += 1) {
     for (let col = 0; col < COLS; col += 1) {
-      const x = cellX(col), y = cellY(row);
+      const x = cellX(col),
+        y = cellY(row);
       if (!SPLIT.has(`${col},${row}`)) {
-        cells.push(<use key={`${col},${row}`} href={`#${pitch}`} x={x} y={y} />);
+        cells.push(
+          <use key={`${col},${row}`} href={`#${pitch}`} x={x} y={y} />,
+        );
         continue;
       }
       // Two small pitches, turned a quarter: each H tall, H * H / W wide.
-      const scale = H / W, side = H * scale;
-      for (const [i, left] of [x + (W / 2 - side) / 2, x + W / 2 + (W / 2 - side) / 2].entries())
+      const scale = H / W,
+        side = H * scale;
+      for (const [i, left] of [
+        x + (W / 2 - side) / 2,
+        x + W / 2 + (W / 2 - side) / 2,
+      ].entries())
         cells.push(
-          <use key={`${col},${row},${i}`} href={`#${pitch}`} transform={`translate(${left + side} ${y}) rotate(90) scale(${scale})`} />,
+          <use
+            key={`${col},${row},${i}`}
+            href={`#${pitch}`}
+            transform={`translate(${left + side} ${y}) rotate(90) scale(${scale})`}
+          />,
         );
     }
   }
@@ -61,10 +76,18 @@ function Plan({ pitch }) {
 
 export default function AccountArt({ className = "" }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const pitch = `p${id}`, pool = `g${id}`, lit = `l${id}`, mask = `m${id}`;
+  const pitch = `p${id}`,
+    pool = `g${id}`,
+    lit = `l${id}`,
+    mask = `m${id}`;
   return (
     <div className={`account-art ${className}`.trim()} aria-hidden="true">
-      <svg className="account-art-plan" viewBox={`0 0 ${PLAN_W} ${PLAN_H}`} preserveAspectRatio="xMidYMid slice" focusable="false">
+      <svg
+        className="account-art-plan"
+        viewBox={`0 0 ${PLAN_W} ${PLAN_H}`}
+        preserveAspectRatio="xMidYMid slice"
+        focusable="false"
+      >
         <defs>
           <g id={pitch}>
             <PitchLines />
@@ -79,14 +102,33 @@ export default function AccountArt({ className = "" }) {
             <stop offset="0.5" stopColor="#fff" stopOpacity="0.45" />
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </radialGradient>
-          <mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width={PLAN_W} height={PLAN_H}>
+          <mask
+            id={mask}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width={PLAN_W}
+            height={PLAN_H}
+          >
             {MASTS.map(([col, row]) => (
-              <circle key={`${col},${row}`} cx={mastX(col)} cy={mastY(row)} r="150" fill={`url(#${lit})`} />
+              <circle
+                key={`${col},${row}`}
+                cx={mastX(col)}
+                cy={mastY(row)}
+                r="150"
+                fill={`url(#${lit})`}
+              />
             ))}
           </mask>
         </defs>
         {MASTS.map(([col, row]) => (
-          <circle key={`${col},${row}`} cx={mastX(col)} cy={mastY(row)} r="170" fill={`url(#${pool})`} />
+          <circle
+            key={`${col},${row}`}
+            cx={mastX(col)}
+            cy={mastY(row)}
+            r="170"
+            fill={`url(#${pool})`}
+          />
         ))}
         <g className="account-art-lines account-art-lines-far">
           <Plan pitch={pitch} />
@@ -95,7 +137,13 @@ export default function AccountArt({ className = "" }) {
           <Plan pitch={pitch} />
         </g>
         {MASTS.map(([col, row]) => (
-          <circle key={`${col},${row}`} className="account-art-mast" cx={mastX(col)} cy={mastY(row)} r="1.5" />
+          <circle
+            key={`${col},${row}`}
+            className="account-art-mast"
+            cx={mastX(col)}
+            cy={mastY(row)}
+            r="1.5"
+          />
         ))}
       </svg>
     </div>

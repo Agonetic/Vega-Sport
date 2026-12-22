@@ -1,7 +1,12 @@
 // Lightweight zero-dependency i18n runtime (#111 / VI-62).
 // Works identically in Next.js SSR, React client components, server routes, and raw Node ESM tests.
 // Non-French catalogs are loaded on demand via dynamic import() to keep the base JS bundle lean.
-import { DEFAULT_LANGUAGE, LANGUAGE_META, localeOf, normalizeLanguage } from "./config.js";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_META,
+  localeOf,
+  normalizeLanguage,
+} from "./config.js";
 import frCoreMessages from "./messages-core/fr.js";
 import { loadCorePack } from "./messages-loader.js";
 import { getCachedExtra, loadExtraMessages } from "./extra-registry.js";
@@ -71,7 +76,8 @@ export async function loadCoreMessages(lang) {
   if (coreInflight.has(normalized)) return coreInflight.get(normalized);
   const promise = Promise.resolve(loadCorePack(normalized))
     .then((loaded) => {
-      const dict = loaded && typeof loaded === "object" ? loaded : frCoreMessages;
+      const dict =
+        loaded && typeof loaded === "object" ? loaded : frCoreMessages;
       coreCache.set(normalized, dict);
       return dict;
     })
@@ -106,7 +112,9 @@ export function translate(messages, key, vars, lang = getActiveLanguage()) {
     key;
   if (!vars || typeof raw !== "string") return raw;
   return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name) =>
-    vars[name] === undefined || vars[name] === null ? match : String(vars[name]),
+    vars[name] === undefined || vars[name] === null
+      ? match
+      : String(vars[name]),
   );
 }
 
@@ -119,7 +127,11 @@ function numberFormatKey(locale, options) {
   if (!options) return locale;
   return `${locale}|${options.style ?? ""}|${options.currency ?? ""}|${options.notation ?? ""}|${options.signDisplay ?? ""}|${options.useGrouping ?? ""}|${options.minimumFractionDigits ?? ""}|${options.maximumFractionDigits ?? ""}|${options.minimumIntegerDigits ?? ""}`;
 }
-export function formatLocaleNumber(value, lang = getActiveLanguage(), options = {}) {
+export function formatLocaleNumber(
+  value,
+  lang = getActiveLanguage(),
+  options = {},
+) {
   const num = Number(value);
   if (!Number.isFinite(num)) return "—";
   const locale = localeOf(lang);
@@ -132,7 +144,11 @@ export function formatLocaleNumber(value, lang = getActiveLanguage(), options = 
   return fmt.format(num);
 }
 
-export function formatLocalePercent(value, lang = getActiveLanguage(), digits = 1) {
+export function formatLocalePercent(
+  value,
+  lang = getActiveLanguage(),
+  digits = 1,
+) {
   const num = Number(value);
   if (!Number.isFinite(num)) return "—";
   return formatLocaleNumber(num / 100, lang, {
@@ -150,7 +166,12 @@ function dateFormatKey(locale, options) {
 export function formatLocaleDate(
   value,
   lang = getActiveLanguage(),
-  options = { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" },
+  options = {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Europe/Paris",
+  },
 ) {
   if (!value || Number.isNaN(Date.parse(value))) return "—";
   const locale = localeOf(lang);
@@ -160,7 +181,13 @@ export function formatLocaleDate(
     fmt = new Intl.DateTimeFormat(locale, options);
     dateFormatters.set(key, fmt);
   }
-  return fmt.format(new Date(typeof value === "string" && !value.includes("T") ? `${value}T12:00:00Z` : value));
+  return fmt.format(
+    new Date(
+      typeof value === "string" && !value.includes("T")
+        ? `${value}T12:00:00Z`
+        : value,
+    ),
+  );
 }
 
 /** A country's name from the site's own table, not the runtime's Intl data, which differs between the server and the

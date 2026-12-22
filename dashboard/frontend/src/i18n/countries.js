@@ -3,7 +3,10 @@
 // override map for FIFA home nations and continental confederations. Never imported by backend/Dockerfile.
 import { DEFAULT_LANGUAGE, normalizeLanguage } from "./config.js";
 import { formatRegionName } from "./engine.js";
-import { competitionCountry, competitionCountryLabel } from "../services/competition-selector.js";
+import {
+  competitionCountry,
+  competitionCountryLabel,
+} from "../services/competition-selector.js";
 
 /** FIFA / UEFA / competition-selector 3-letter codes -> ISO-3166-1 alpha-2. */
 const CODE_TO_ISO2 = Object.freeze({
@@ -329,7 +332,8 @@ export function localizeCountry(value, lang = DEFAULT_LANGUAGE) {
   const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
   const upper = raw.toUpperCase();
 
-  const specialKey = SPECIAL_ALIASES[upper] || (upper in SPECIAL_REGIONS ? upper : null);
+  const specialKey =
+    SPECIAL_ALIASES[upper] || (upper in SPECIAL_REGIONS ? upper : null);
   if (specialKey) {
     return SPECIAL_REGIONS[specialKey][code] || SPECIAL_REGIONS[specialKey].fr;
   }
@@ -362,7 +366,10 @@ export function localizeCountry(value, lang = DEFAULT_LANGUAGE) {
 }
 
 /** Localizes a competition's country/confederation label without touching backend-shared competition-selector.js. */
-export function localizeCompetitionCountry(competition, lang = DEFAULT_LANGUAGE) {
+export function localizeCompetitionCountry(
+  competition,
+  lang = DEFAULT_LANGUAGE,
+) {
   if (!competition) return "";
   const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
   const rawLabel = competitionCountryLabel(competition);

@@ -16,7 +16,8 @@ import {
 const REFRESH_MS = 30_000;
 const MAX_WS_SUBS = 40;
 
-const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+const visible = () =>
+  typeof document === "undefined" || document.visibilityState !== "hidden";
 
 /**
  * Shared batch live scores for scoreboard/list views (`/matchs`, `MatchNav`):
@@ -39,9 +40,12 @@ export default function useLiveScores(ids, enabled = true) {
   }, [ids]);
   const idList = useMemo(() => (key ? key.split(",") : []), [key]);
   const wanted = Boolean(enabled && idList.length > 0);
-  const initialConfig = wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null;
+  const initialConfig =
+    wanted && typeof peekLiveConfig === "function" ? peekLiveConfig() : null;
   const initialScores =
-    initialConfig && typeof peekLiveScores === "function" ? peekLiveScores(idList, { origin: initialConfig.origin }) : {};
+    initialConfig && typeof peekLiveScores === "function"
+      ? peekLiveScores(idList, { origin: initialConfig.origin })
+      : {};
   const [config, setConfig] = useState(initialConfig);
   const [scores, setScores] = useState(() => initialScores);
   const currentRef = useRef(initialScores);
@@ -62,7 +66,11 @@ export default function useLiveScores(ids, enabled = true) {
       return loadLiveConfig().then((settings) => {
         if (!alive || n !== seq) return settings;
         const sig = settings ? JSON.stringify(settings) : null;
-        if (refusedRef.current && (!liveConfigured(settings) || JSON.stringify(refusedRef.current) !== sig)) {
+        if (
+          refusedRef.current &&
+          (!liveConfigured(settings) ||
+            JSON.stringify(refusedRef.current) !== sig)
+        ) {
           refusedRef.current = null;
         }
         setConfig((old) => (JSON.stringify(old) === sig ? old : settings));
@@ -137,21 +145,29 @@ export default function useLiveScores(ids, enabled = true) {
         if (!incoming) continue; // P2-1: remove matches no longer present in authoritative /live/scores batch
         // R2-P2-5: order reschedules within the same generation strictly by revision; only reset on higher generation!
         const generationReset = Boolean(
-          prev && incoming.generation != null && prev.generation != null && incoming.generation > prev.generation,
+          prev &&
+          incoming.generation != null &&
+          prev.generation != null &&
+          incoming.generation > prev.generation,
         );
         const olderGeneration = Boolean(
-          prev && incoming.generation != null && prev.generation != null && incoming.generation < prev.generation,
+          prev &&
+          incoming.generation != null &&
+          prev.generation != null &&
+          incoming.generation < prev.generation,
         );
         if (olderGeneration) {
           next[id] = prev;
         } else {
-          next[id] = !prev || generationReset || newer(prev, incoming) ? incoming : prev;
+          next[id] =
+            !prev || generationReset || newer(prev, incoming) ? incoming : prev;
         }
       }
       const prevKeys = Object.keys(prevMap);
       const nextKeys = Object.keys(next);
       const changed =
-        prevKeys.length !== nextKeys.length || nextKeys.some((id) => !sameEntry(prevMap[id], next[id]));
+        prevKeys.length !== nextKeys.length ||
+        nextKeys.some((id) => !sameEntry(prevMap[id], next[id]));
       if (changed) {
         currentRef.current = next;
         setScores(next);
@@ -217,8 +233,19 @@ export default function useLiveScores(ids, enabled = true) {
         setScores(next);
       }
       // P1-2 / R2-P1-2: on families-only score handoff, force-refresh /live/scores (retrying past 2 s cache if needed).
-      if (Array.isArray(message.families) && message.families.includes("score") && !message.state && !scoresUnavailable) {
-        handoffTargets.set(message.match, Math.max(handoffTargets.get(message.match) || 0, message.revision ?? 0));
+      if (
+        Array.isArray(message.families) &&
+        message.families.includes("score") &&
+        !message.state &&
+        !scoresUnavailable
+      ) {
+        handoffTargets.set(
+          message.match,
+          Math.max(
+            handoffTargets.get(message.match) || 0,
+            message.revision ?? 0,
+          ),
+        );
         handoffAttempts = 0;
         load(true);
       }
@@ -270,11 +297,13 @@ export default function useLiveScores(ids, enabled = true) {
 
     const onVisibility = () => (visible() ? start() : stop());
     if (visible()) start();
-    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive = false;
       stop();
-      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [active, config, key, idList]);
 

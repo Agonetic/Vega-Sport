@@ -5,7 +5,21 @@ import Icon from "./Icon.jsx";
 
 // `bare`: the trigger joins a track its parent draws (the competition page's bar, § 82) instead of its own.
 // `display`: what the trigger shows when it differs from `text` (a shorter word on a phone); `text` stays its name.
-export default function SettingsPicker({ pane, icon, label, text, display, disabled, triggerClassName, controlId, value, optionCount, className = "", bare = false, children }) {
+export default function SettingsPicker({
+  pane,
+  icon,
+  label,
+  text,
+  display,
+  disabled,
+  triggerClassName,
+  controlId,
+  value,
+  optionCount,
+  className = "",
+  bare = false,
+  children,
+}) {
   const id = useId();
   const trigger = useRef(null);
   const dialog = useRef(null);
@@ -57,13 +71,19 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
     >
       {!triggerClassName && icon && <Icon name={icon} />}
       <span>{display ?? text}</span>
-      {!triggerClassName && <Icon name="chevron" className="home-settings-chevron" />}
+      {!triggerClassName && (
+        <Icon name="chevron" className="home-settings-chevron" />
+      )}
     </button>
   );
 
   return (
     <div className={`settings-picker ${className}`.trim()}>
-      {triggerClassName || bare ? button : <div className="home-settings">{button}</div>}
+      {triggerClassName || bare ? (
+        button
+      ) : (
+        <div className="home-settings">{button}</div>
+      )}
       {open && (
         <dialog
           id={id}
@@ -79,7 +99,12 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
           onClick={(event) => {
             if (event.target !== event.currentTarget) return;
             const box = event.currentTarget.getBoundingClientRect();
-            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+            if (
+              event.clientX < box.left ||
+              event.clientX > box.right ||
+              event.clientY < box.top ||
+              event.clientY > box.bottom
+            )
               close();
           }}
         >

@@ -53,7 +53,7 @@ for (const [name, code] of Object.entries({
   "St. Vincent & Grenadines": "vc",
   // The home nations by their French names (the Nations League's lists).
   Angleterre: "gb-eng",
-  "Écosse": "gb-sct",
+  Écosse: "gb-sct",
   "Pays de Galles": "gb-wls",
   "Irlande du Nord": "gb-nir",
 }))
@@ -84,9 +84,16 @@ const SERBIA_MONTENEGRO = ["serbia and montenegro", "serbie et montenegro"];
 export function nationalFlagCode(name, season) {
   const year = /(?:19|20)\d{2}/.exec(String(season || ""));
   const normalized = key(name);
-  if (YUGOSLAVIA.includes(normalized) || SERBIA_MONTENEGRO.includes(normalized)) {
+  if (
+    YUGOSLAVIA.includes(normalized) ||
+    SERBIA_MONTENEGRO.includes(normalized)
+  ) {
     if (!year || Number(year[0]) > 2006) return null;
-    return YUGOSLAVIA.includes(normalized) && Number(year[0]) >= 1946 && Number(year[0]) <= 1991 ? "yu-1946" : "yu-1992";
+    return YUGOSLAVIA.includes(normalized) &&
+      Number(year[0]) >= 1946 &&
+      Number(year[0]) <= 1991
+      ? "yu-1946"
+      : "yu-1992";
   }
   return PAST_FLAGS[normalized] || names.get(normalized) || null;
 }
@@ -99,7 +106,14 @@ export function nationalTeamName(name, season) {
 }
 
 // The home nations have no country code of their own; two countries the region table names by their capital.
-const LABELS = { "gb-eng": "Angleterre", "gb-sct": "Écosse", "gb-wls": "Pays de Galles", "gb-nir": "Irlande du Nord", cd: "RD Congo", cg: "Congo" };
+const LABELS = {
+  "gb-eng": "Angleterre",
+  "gb-sct": "Écosse",
+  "gb-wls": "Pays de Galles",
+  "gb-nir": "Irlande du Nord",
+  cd: "RD Congo",
+  cg: "Congo",
+};
 // The teams of the past (the World Cup's archives): a name, no flag.
 const PAST_TEAMS = Object.fromEntries(
   Object.entries({
@@ -127,14 +141,22 @@ export function nationalTeamLabel(name) {
   if (PAST_TEAMS[normalized]) return PAST_TEAMS[normalized];
   const code = names.get(normalized);
   if (!code) return name;
-  return LABELS[code] || (code.length === 2 ? regionName(code, "fr") : null) || name;
+  return (
+    LABELS[code] || (code.length === 2 ? regionName(code, "fr") : null) || name
+  );
 }
 
 /** The same national team under two spellings (« Italy », « Italie »); two names no country answers to, as text. */
 export function sameNationalTeam(a, b) {
-  const first = key(a), second = key(b);
+  const first = key(a),
+    second = key(b);
   if (!first || !second) return false;
   if (first === second) return true;
   const code = names.get(first);
-  return Boolean(code) && !PAST_TEAMS[first] && !PAST_TEAMS[second] && code === names.get(second);
+  return (
+    Boolean(code) &&
+    !PAST_TEAMS[first] &&
+    !PAST_TEAMS[second] &&
+    code === names.get(second)
+  );
 }

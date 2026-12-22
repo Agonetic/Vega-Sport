@@ -10,7 +10,14 @@ const WIDE = "(min-width: 1101px)";
  * `children(height)`: the chart for a drawing `height` tall (in the chart's own units, for a
  * drawing `drawn` units wide shown at most `cap` pixels wide), or `base` on a single column.
  */
-export default function FillChart({ base, drawn = 640, cap = Infinity, legend = 30, max = 1000, children }) {
+export default function FillChart({
+  base,
+  drawn = 640,
+  cap = Infinity,
+  legend = 30,
+  max = 1000,
+  children,
+}) {
   const ref = useRef(null);
   const [height, setHeight] = useState(base);
   useEffect(() => {
@@ -22,7 +29,12 @@ export default function FillChart({ base, drawn = 640, cap = Infinity, legend = 
       const { width, height: room } = box.getBoundingClientRect();
       const shown = Math.min(width, cap);
       if (!shown || room <= legend) return setHeight(base);
-      setHeight(Math.max(base, Math.min(max, Math.round((drawn * (room - legend)) / shown))));
+      setHeight(
+        Math.max(
+          base,
+          Math.min(max, Math.round((drawn * (room - legend)) / shown)),
+        ),
+      );
     };
     const observer = new ResizeObserver(measure);
     observer.observe(box);

@@ -33,7 +33,8 @@ export function routePrefetchTarget(href, currentHref) {
     return null;
   const clean = publicPathname(url.pathname);
   if (SKIP_ROUTE_PREFETCH.has(clean) || !routeExists(clean)) return null;
-  if (url.pathname === current.pathname && url.search === current.search) return null;
+  if (url.pathname === current.pathname && url.search === current.search)
+    return null;
   return `${url.pathname}${url.search}`;
 }
 
@@ -54,7 +55,9 @@ export function matchIntent(href, currentHref, football) {
     url.password
   )
     return null;
-  if ((url.searchParams.get("v") || "") !== (current.searchParams.get("v") || ""))
+  if (
+    (url.searchParams.get("v") || "") !== (current.searchParams.get("v") || "")
+  )
     return null;
   if (!/^\/matchs\/?$/.test(url.pathname)) return null;
   const id = (url.searchParams.get("id") || "").trim();
@@ -84,7 +87,8 @@ export function prefetchMatch(
       { signal },
     );
     const match = body?.data?.match;
-    if (!match || match.id !== intent.id) throw new Error("Identit\u00e9 incoh\u00e9rente.");
+    if (!match || match.id !== intent.id)
+      throw new Error("Identit\u00e9 incoh\u00e9rente.");
     return match;
   };
   return callerSignal
@@ -133,9 +137,9 @@ export function actorIntent(href, currentHref, football) {
   const id = url.searchParams.get("id");
   if (
     !kind ||
-    !new RegExp(`^${kind === "player" ? "p" : "t"}_(?:[A-Za-z0-9]{6}|v\\d{7})$`).test(
-      id || "",
-    ) ||
+    !new RegExp(
+      `^${kind === "player" ? "p" : "t"}_(?:[A-Za-z0-9]{6}|v\\d{7})$`,
+    ).test(id || "") ||
     !supportsCompactRead(football.manifest, kind)
   )
     return null;

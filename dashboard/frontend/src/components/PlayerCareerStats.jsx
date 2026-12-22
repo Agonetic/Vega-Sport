@@ -31,12 +31,30 @@ import { AsyncState, Media } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCountry } from "../i18n/countries.js";
-import { formatLocalizedNumber, formatShortIsoDate } from "../i18n/formatters.js";
+import {
+  formatLocalizedNumber,
+  formatShortIsoDate,
+} from "../i18n/formatters.js";
 
 const TABLES = [
-  ["clubs", "player.career.byClub", "club.leagueTable.club", "player.career.noClub"],
-  ["competitions", "player.career.byComp", "club.standings.compFallback", "player.career.noComp"],
-  ["selections", "player.career.selections", "player.bio.selection", "player.career.noSelection"],
+  [
+    "clubs",
+    "player.career.byClub",
+    "club.leagueTable.club",
+    "player.career.noClub",
+  ],
+  [
+    "competitions",
+    "player.career.byComp",
+    "club.standings.compFallback",
+    "player.career.noComp",
+  ],
+  [
+    "selections",
+    "player.career.selections",
+    "player.bio.selection",
+    "player.career.noSelection",
+  ],
 ];
 
 function CareerTable({
@@ -61,17 +79,16 @@ function CareerTable({
             <thead>
               <tr>
                 <th scope="col">{entity}</th>
-                <th
-                  scope="col"
-                  className="player-career-stat"
-                >
+                <th scope="col" className="player-career-stat">
                   <Term label="MJ">{td("player.games.colMp")}</Term>
                 </th>
                 <th scope="col" className="player-career-stat">
                   <Term label="Buts">{t("home.goals")}</Term>
                 </th>
                 <th scope="col" className="player-career-stat">
-                  {international ? td("player.career.firstRecorded") : t("home.assistsShort")}
+                  {international
+                    ? td("player.career.firstRecorded")
+                    : t("home.assistsShort")}
                 </th>
               </tr>
             </thead>
@@ -147,7 +164,11 @@ function CareerTable({
                         <Link
                           className="player-season-match-count"
                           aria-label={td("player.career.seeRecordedAria", {
-                            count: formatLocalizedNumber(profile.matches, 0, locale),
+                            count: formatLocalizedNumber(
+                              profile.matches,
+                              0,
+                              locale,
+                            ),
                             name: display,
                           })}
                           href={matchHref(group, key)}

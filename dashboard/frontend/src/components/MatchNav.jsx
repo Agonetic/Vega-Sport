@@ -140,7 +140,6 @@ const OFF_STATUS_KEYS = {
 const offStatusLabel = (match, t) =>
   OFF_STATUS_KEYS[match?.status] ? t(OFF_STATUS_KEYS[match.status]) : null;
 
-
 function Tile({
   match,
   group,
@@ -183,7 +182,9 @@ function Tile({
     coreScore && !showLive && hx != null && ax != null && hx + ax > 0;
   const computedLiveForecast =
     showLive && tick?.tone !== "over"
-      ? liveForecast(match.forecast, match.rates, liveData, inplayModel, { now })
+      ? liveForecast(match.forecast, match.rates, liveData, inplayModel, {
+          now,
+        })
       : null;
   const activeForecast = isFinished
     ? null
@@ -198,16 +199,21 @@ function Tile({
       : coreScore || offLabel
         ? null
         : match.forecast || null;
-  const odds = matchForecast(activeForecast) ? forecastPercentages(activeForecast, activeForecast.isLive) : null;
+  const odds = matchForecast(activeForecast)
+    ? forecastPercentages(activeForecast, activeForecast.isLive)
+    : null;
   const isLiveOdds = Boolean(activeForecast?.isLive);
   const oddsAriaSuffix = odds
-    ? `, ${t(isLiveOdds ? "home.liveForecastAria" : "home.preMatchForecastAria", {
-        home: match.home.name,
-        homePct: odds.home,
-        drawPct: odds.draw,
-        away: match.away.name,
-        awayPct: odds.away,
-      })}`
+    ? `, ${t(
+        isLiveOdds ? "home.liveForecastAria" : "home.preMatchForecastAria",
+        {
+          home: match.home.name,
+          homePct: odds.home,
+          drawPct: odds.draw,
+          away: match.away.name,
+          awayPct: odds.away,
+        },
+      )}`
     : "";
   const sideScore = (side, idx) =>
     hasLiveScore ? tick.scores[idx] : coreScore ? side.score : null;
@@ -273,10 +279,7 @@ function Tile({
               <small className={s.xg}>{number(i ? ax : hx, 2)} xG</small>
             )}
             {!showXg && odds && (
-              <small
-                className={s.prob}
-                data-side={i === 0 ? "home" : "away"}
-              >
+              <small className={s.prob} data-side={i === 0 ? "home" : "away"}>
                 {`${i === 0 ? odds.home : odds.away} %`}
               </small>
             )}
@@ -644,7 +647,15 @@ function windowOf(groups, id, around = 6) {
   return at < 0 ? [] : order.slice(Math.max(0, at - around), at + around + 1);
 }
 
-function Thread({ tiles, position, current, href, liveByMatch, now, inplayModel }) {
+function Thread({
+  tiles,
+  position,
+  current,
+  href,
+  liveByMatch,
+  now,
+  inplayModel,
+}) {
   const { td } = useI18n();
   const strip = useRef(null);
   // The current tile in the middle of the strip, without moving the page.

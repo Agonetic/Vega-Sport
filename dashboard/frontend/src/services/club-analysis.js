@@ -367,7 +367,10 @@ export function clubSquad(data, club, options = {}) {
   const profiles = aggregateSeasonPlayers(rows)
     .map((p) => {
       const s = Number(scores[p.id]);
-      return { ...p, score: scores[p.id] != null && Number.isFinite(s) ? s : null };
+      return {
+        ...p,
+        score: scores[p.id] != null && Number.isFinite(s) ? s : null,
+      };
     })
     .sort(
       (a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name, "fr"),
@@ -426,7 +429,12 @@ export function clubCompetitions(data, clubId) {
 }
 export function upcomingClubMatches(club, now = Date.now(), limit = 3) {
   return club.games
-    .filter((m) => m.status === "not_started" || m.status === "in_play" || m.status === "suspended")
+    .filter(
+      (m) =>
+        m.status === "not_started" ||
+        m.status === "in_play" ||
+        m.status === "suspended",
+    )
     .filter((m) => {
       if (m.status === "in_play" || m.status === "suspended") return true;
       const time = Date.parse(m.timeUtc || m.date || "");

@@ -413,7 +413,11 @@ export default function SiteHeader({ path, href }) {
     )
       return;
     mark.animate(
-      [{ transform: "scale(1)" }, { transform: "scale(0.9)" }, { transform: "scale(1)" }],
+      [
+        { transform: "scale(1)" },
+        { transform: "scale(0.9)" },
+        { transform: "scale(1)" },
+      ],
       { duration: 360, easing: "cubic-bezier(.24,.06,.35,1)" },
     );
   }

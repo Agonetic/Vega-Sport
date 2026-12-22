@@ -111,9 +111,7 @@ export function matchdayWindow(matches, now, { archive = false } = {}) {
   const today = parisDay(now),
     lastDay = Number.isFinite(last) ? parisDay(last) : "";
   const latest =
-    !archive &&
-    Boolean(lastDay) &&
-    lastDay < fixtureWeek(today).start;
+    !archive && Boolean(lastDay) && lastDay < fixtureWeek(today).start;
   return {
     ...fixtureWeek(archive || latest ? lastDay : today),
     current: !archive,
@@ -271,7 +269,12 @@ export const internationalLabel = (tournament) =>
  * of both lists. The visitor's country (home-priority.js, `leagues`: its competitions, null without one): under
  * "location" its results lead the clubs of each day, before the cut; under "importance" it only breaks ties.
  */
-export function weekTicker(results, internationals = [], ranks = new Map(), { leagues = null, priority = HOME_PRIORITY, favourites = null } = {}) {
+export function weekTicker(
+  results,
+  internationals = [],
+  ranks = new Map(),
+  { leagues = null, priority = HOME_PRIORITY, favourites = null } = {},
+) {
   // Effect 1 (preference-effects.js): a favourite club's result leads its day, then the priority's order.
   const clubOrder = preferenceOrder({
     favourite: (m) => involvesFavourite(m, favourites),
@@ -291,15 +294,18 @@ export function weekTicker(results, internationals = [], ranks = new Map(), { le
     .slice(0, 4)
     .map(({ day, nations, clubs }) => ({
       day,
-      matches: [
-        ...nations,
-        ...clubs.sort(clubOrder),
-      ].slice(0, 8),
+      matches: [...nations, ...clubs.sort(clubOrder)].slice(0, 8),
     }));
 }
 
 // Statuses after which a match is no longer under way, whatever its kick-off.
-const OVER = new Set(["finished", "postponed", "canceled", "abandoned", "awarded"]);
+const OVER = new Set([
+  "finished",
+  "postponed",
+  "canceled",
+  "abandoned",
+  "awarded",
+]);
 /**
  * A match of the strip that is not a result, at `now`: "upcoming" while its kick-off is ahead and the feed has not
  * started it (the « À l'affiche » rule, home-upcoming.js), then "live" when the feed says in_play or, the feed still
@@ -328,19 +334,38 @@ export function scoreboardTicker(
   results,
   internationals = [],
   ranks = new Map(),
-  { leagues = null, priority = HOME_PRIORITY, favourites = null, upcoming = null, now = Date.now() } = {},
+  {
+    leagues = null,
+    priority = HOME_PRIORITY,
+    favourites = null,
+    upcoming = null,
+    now = Date.now(),
+  } = {},
 ) {
-  const past = weekTicker(results, internationals, ranks, { leagues, priority, favourites });
+  const past = weekTicker(results, internationals, ranks, {
+    leagues,
+    priority,
+    favourites,
+  });
   const none = { days: past, anchor: null, ahead: false };
   if (!upcoming || !Array.isArray(upcoming.billboard)) return none;
   const today = parisDay(now);
   const end =
     upcoming.window?.end ||
-    upcoming.billboard.reduce((last, m) => (typeof m?.day === "string" && m.day > last ? m.day : last), today);
-  const known = new Set([...(results || []), ...(internationals || [])].map((m) => m.id));
+    upcoming.billboard.reduce(
+      (last, m) => (typeof m?.day === "string" && m.day > last ? m.day : last),
+      today,
+    );
+  const known = new Set(
+    [...(results || []), ...(internationals || [])].map((m) => m.id),
+  );
   const seen = new Set(),
     byDay = new Map();
-  for (const m of [...upcoming.billboard, ...(upcoming.matches || []), ...(upcoming.local || [])]) {
+  for (const m of [
+    ...upcoming.billboard,
+    ...(upcoming.matches || []),
+    ...(upcoming.local || []),
+  ]) {
     const id = m?.fixture?.id;
     if (id == null || seen.has(id)) continue;
     seen.add(id);
@@ -368,11 +393,23 @@ export function scoreboardTicker(
   // favourites -> local Top-7/UEFA -> live Top-7/UEFA -> local lower-tier (live or upcoming) -> rest,
   // so neither live nor upcoming local tier-2 matches (e.g. Ligue 2) displace live Big-5/Top-7/UEFA matches.
   const liveLocationTier = (m) =>
-    isFav(m) ? 0 : isLocalTop(m) ? 1 : isLiveTop(m) ? 2 : isLocal(m, leagues) ? 3 : 4;
+    isFav(m)
+      ? 0
+      : isLocalTop(m)
+        ? 1
+        : isLiveTop(m)
+          ? 2
+          : isLocal(m, leagues)
+            ? 3
+            : 4;
   const choiceForDay = (list) => {
-    const useLiveLocation = priority === "location" && list.some((m) => m.tick === "live");
+    const useLiveLocation =
+      priority === "location" && list.some((m) => m.tick === "live");
     if (!useLiveLocation) {
-      return (a, b) => rule(a, b) || a.time - b.time || String(a.id).localeCompare(String(b.id));
+      return (a, b) =>
+        rule(a, b) ||
+        a.time - b.time ||
+        String(a.id).localeCompare(String(b.id));
     }
     return (a, b) =>
       liveLocationTier(a) - liveLocationTier(b) ||
@@ -381,15 +418,21 @@ export function scoreboardTicker(
       String(a.id).localeCompare(String(b.id));
   };
   const shown = (a, b) =>
-    Number(b.tick === "live") - Number(a.tick === "live") || a.time - b.time || heavier(a, b) || String(a.id).localeCompare(String(b.id));
-  const days = new Map(past.map((d) => [d.day, { day: d.day, matches: [...d.matches] }]));
+    Number(b.tick === "live") - Number(a.tick === "live") ||
+    a.time - b.time ||
+    heavier(a, b) ||
+    String(a.id).localeCompare(String(b.id));
+  const days = new Map(
+    past.map((d) => [d.day, { day: d.day, matches: [...d.matches] }]),
+  );
   for (const [day, list] of byDay) {
     const picked = list.sort(choiceForDay(list)).slice(0, 8).sort(shown);
     if (days.has(day)) days.get(day).matches.push(...picked);
     else days.set(day, { day, matches: picked });
   }
   const ordered = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
-  const anchor = ordered.flatMap((d) => d.matches).find((m) => m.tick)?.id ?? null;
+  const anchor =
+    ordered.flatMap((d) => d.matches).find((m) => m.tick)?.id ?? null;
   return { days: ordered, anchor, ahead: true };
 }
 
@@ -397,7 +440,12 @@ export function scoreboardTicker(
 export function tickForecast(m) {
   const own = matchForecast(m?.forecast);
   const forecast = own || matchForecast(m?.fixture?.forecast);
-  return forecast ? forecastPercentages(forecast, own ? m.forecast.isLive : m.fixture.forecast.isLive) : null;
+  return forecast
+    ? forecastPercentages(
+        forecast,
+        own ? m.forecast.isLive : m.fixture.forecast.isLive,
+      )
+    : null;
 }
 
 /** Whether a match is rich and prominent enough to take over Match of the Week. */
@@ -449,11 +497,7 @@ export function matchOfTheWeekScore(match, ranks = new Map()) {
       2 * Math.min(loser, 3) + Math.min(Math.max(goals - 2, 0), 5) + closeness;
   }
   return (
-    competition +
-    clubs +
-    rankPoints +
-    spectacle +
-    (match.shots?.length ? 1 : 0)
+    competition + clubs + rankPoints + spectacle + (match.shots?.length ? 1 : 0)
   );
 }
 
@@ -916,7 +960,11 @@ export function weekPerformances(
 }
 /** Whether a performance is strong and prominent enough to take over Player of the Week. */
 export function isPlayerWorthShowing(perf, { hasPrestigeScope = false } = {}) {
-  if (!perf || !Number.isFinite(perf.gradeZ) || perf.gradeZ < WORTH_SHOWING_GRADE_Z)
+  if (
+    !perf ||
+    !Number.isFinite(perf.gradeZ) ||
+    perf.gradeZ < WORTH_SHOWING_GRADE_Z
+  )
     return false;
   if (!hasPrestigeScope) return true;
   return PRESTIGE_IDS.has(leagueOf(perf));

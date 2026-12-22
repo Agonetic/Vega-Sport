@@ -343,14 +343,7 @@ export const WIKI_ENTRIES = Object.freeze([
     id: "revelations",
     category: "vega",
     notation: "U23",
-    aliases: [
-      "revelations",
-      "breakouts",
-      "devant",
-      "jeunes",
-      "u23",
-      "pepite",
-    ],
+    aliases: ["revelations", "breakouts", "devant", "jeunes", "u23", "pepite"],
     related: ["ballon-dor", "score-vega", "rang-provisoire"],
     fr: {
       title: "Révélations",
@@ -390,7 +383,8 @@ export const WIKI_ENTRIES = Object.freeze([
         "En compétition, simule la fin d’un championnat ou d’une coupe à partir des forces d’équipes pour estimer les points projetés et probabilités de titre, d’Europe ou de relégation. Sur une fiche joueur, situe son niveau face aux titulaires d’autres clubs et championnats.",
       howToRead:
         "Les probabilités additionnent toujours 100 % sur les issues possibles et se mettent à jour après chaque journée terminée.",
-      where: "Compétitions (Projection) · Fiche joueur (Projection / Remplaçant)",
+      where:
+        "Compétitions (Projection) · Fiche joueur (Projection / Remplaçant)",
     },
     en: {
       title: "Projections & Fit",
@@ -398,7 +392,8 @@ export const WIKI_ENTRIES = Object.freeze([
         "In competitions, simulates the remainder of a league or knockout tournament using team strengths to estimate projected points and title, European or relegation odds. On player profiles, benchmarks a player against starters across other clubs and leagues.",
       howToRead:
         "Outcome probabilities sum to 100% and update automatically after every completed matchday.",
-      where: "Competitions (Projection) · Player profile (Projection / Replacement)",
+      where:
+        "Competitions (Projection) · Player profile (Projection / Replacement)",
     },
   },
 
@@ -527,7 +522,13 @@ export const WIKI_ENTRIES = Object.freeze([
     id: "xg-plus-xa",
     category: "expected",
     notation: "xG + xA",
-    aliases: ["xg + xa", "xg+xa", "xg xa", "contribution offensive attendue", "expected goal involvement"],
+    aliases: [
+      "xg + xa",
+      "xg+xa",
+      "xg xa",
+      "contribution offensive attendue",
+      "expected goal involvement",
+    ],
     related: ["xg", "xa", "min-par-but-pd"],
     fr: {
       title: "xG + xA",
@@ -1959,7 +1960,8 @@ export const WIKI_ENTRIES = Object.freeze([
     ],
     related: ["abreviations-classement", "min-par-but-pd", "xg-jeu-ouvert-cpa"],
     fr: {
-      title: "Abréviations joueur & match (B, PD, Min., Tit., CPA, CSC, TAB, a.p.)",
+      title:
+        "Abréviations joueur & match (B, PD, Min., Tit., CPA, CSC, TAB, a.p.)",
       summary:
         "B : buts · PD : passes décisives · Min. : minutes jouées · Tit. : matchs commencés comme titulaire · CPA : coups de pied arrêtés · CSC : but contre son camp · TAB : tirs au but · a.p. : après prolongation · MT : mi-temps · pen. : penalty.",
       howToRead:
@@ -1978,6 +1980,28 @@ export const WIKI_ENTRIES = Object.freeze([
 ]);
 
 export const WIKI_QUICK_QUERIES = Object.freeze({
-  fr: ["Score Vega", "Note /10", "xG", "xGOT", "xA", "xPts", "PPDA", "Field tilt", "Elo", "Centile"],
-  en: ["Vega Score", "Rating /10", "xG", "xGOT", "xA", "xPts", "PPDA", "Field tilt", "Elo", "Percentile"],
+  fr: [
+    "Score Vega",
+    "Note /10",
+    "xG",
+    "xGOT",
+    "xA",
+    "xPts",
+    "PPDA",
+    "Field tilt",
+    "Elo",
+    "Centile",
+  ],
+  en: [
+    "Vega Score",
+    "Rating /10",
+    "xG",
+    "xGOT",
+    "xA",
+    "xPts",
+    "PPDA",
+    "Field tilt",
+    "Elo",
+    "Percentile",
+  ],
 });

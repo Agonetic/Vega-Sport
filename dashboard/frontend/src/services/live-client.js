@@ -20,19 +20,38 @@ let cached = null,
 /** The live settings: { origin, enabled, http, realtime, key }, or null when they could not
  * be read. Settings that turn live on are kept for the visit (forgetLiveConfig drops them),
  * "live off" for OFF_FOR_MS, a failed read not at all: the next call asks again. */
-export function loadLiveConfig({ origin = ORIGIN, fetcher = fetch, now = Date.now(), timeoutMs = LIVE_TIMEOUT_MS } = {}) {
-  if (cached && (liveConfigured(cached) || now - cachedAt < OFF_FOR_MS)) return Promise.resolve(cached);
+export function loadLiveConfig({
+  origin = ORIGIN,
+  fetcher = fetch,
+  now = Date.now(),
+  timeoutMs = LIVE_TIMEOUT_MS,
+} = {}) {
+  if (cached && (liveConfigured(cached) || now - cachedAt < OFF_FOR_MS))
+    return Promise.resolve(cached);
   if (!pending) {
     const gen = configGen;
-    const ac = typeof AbortController === "function" && timeoutMs > 0 ? new AbortController() : null;
+    const ac =
+      typeof AbortController === "function" && timeoutMs > 0
+        ? new AbortController()
+        : null;
     const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
     const req = fetcher(`${origin}/live/config`, {
       signal: ac?.signal,
       headers: { Accept: "application/json" },
     })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((response) =>
+        response.ok
+          ? response.json()
+          : Promise.reject(new Error(String(response.status))),
+      )
       .then((body) => {
-        const settings = { origin, enabled: body?.enabled === true, http: body?.http || "", realtime: body?.realtime || "", key: body?.key || "" };
+        const settings = {
+          origin,
+          enabled: body?.enabled === true,
+          http: body?.http || "",
+          realtime: body?.realtime || "",
+          key: body?.key || "",
+        };
         if (gen === configGen) {
           cached = settings;
           cachedAt = now;
@@ -68,9 +87,12 @@ export const forgetLiveConfig = (expected = null) => {
   pending = null;
 };
 export const liveConfigured = (config) =>
-  Boolean(config && config.enabled && config.http && config.realtime && config.key);
+  Boolean(
+    config && config.enabled && config.http && config.realtime && config.key,
+  );
 /** Synchronously read already-verified active live config (for instant frame-0 live hydration on SPA navigation). */
-export const peekLiveConfig = () => (cached && liveConfigured(cached) ? cached : null);
+export const peekLiveConfig = () =>
+  cached && liveConfigured(cached) ? cached : null;
 
 const MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7,10})$/;
 const AHEAD = 30 * 60 * 1000,
@@ -92,7 +114,9 @@ export function isLiveWindow(match, now = Date.now()) {
   if (!match || !MATCH.test(match.id || "")) return false;
   if (TERMINAL.includes(match.status)) return false;
   const kickoff = Date.parse(match.timeUtc || "");
-  return Number.isFinite(kickoff) && now >= kickoff - AHEAD && now <= kickoff + SPAN;
+  return (
+    Number.isFinite(kickoff) && now >= kickoff - AHEAD && now <= kickoff + SPAN
+  );
 }
 
 /** Past the active 4.5 h live window while core is still non-terminal: allows one-shot provisional read on MatchDetail (GH #404). */
@@ -100,12 +124,17 @@ export function isProvisionalFallbackWindow(match, now = Date.now()) {
   if (!match || !MATCH.test(match.id || "")) return false;
   if (TERMINAL.includes(match.status)) return false;
   const kickoff = Date.parse(match.timeUtc || "");
-  return Number.isFinite(kickoff) && now > kickoff + SPAN && now <= kickoff + PROVISIONAL_SPAN;
+  return (
+    Number.isFinite(kickoff) &&
+    now > kickoff + SPAN &&
+    now <= kickoff + PROVISIONAL_SPAN
+  );
 }
 
 const HTTP_DATE =
   /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT|(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), \d{2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2} \d{2}:\d{2}:\d{2} GMT|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?: \d|\d{2}) \d{2}:\d{2}:\d{2} \d{4})$/;
-const clampRetry = (ms) => Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, Math.round(ms)));
+const clampRetry = (ms) =>
+  Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, Math.round(ms)));
 function parseRetryAfter(header, now) {
   if (typeof header !== "string") return RETRY_DEFAULT_MS;
   const raw = header.trim();
@@ -131,7 +160,10 @@ function compareOrder(a, b) {
 
 /** Remember a full live match snapshot in the bounded in-memory cache without ever rewinding
  * to an older generation/revision (used by both HTTP reads and WebSocket-applied updates). */
-export function rememberLiveMatch(doc, { origin = ORIGIN, now = Date.now() } = {}) {
+export function rememberLiveMatch(
+  doc,
+  { origin = ORIGIN, now = Date.now() } = {},
+) {
   if (!doc || !doc.match || doc._scoreOnlySeed) return;
   const key = `${origin}|${doc.match}`;
   const existing = matchCache.get(key);
@@ -145,10 +177,16 @@ export function rememberLiveMatch(doc, { origin = ORIGIN, now = Date.now() } = {
 }
 
 /** The full live state, or null when the match has none (404). */
-export async function readLive(id, { config, fetcher = fetch, signal, now, timeoutMs = LIVE_TIMEOUT_MS } = {}) {
+export async function readLive(
+  id,
+  { config, fetcher = fetch, signal, now, timeoutMs = LIVE_TIMEOUT_MS } = {},
+) {
   if (!MATCH.test(id || "")) return null;
   const origin = config?.origin ?? ORIGIN;
-  const ac = typeof AbortController === "function" && timeoutMs > 0 ? new AbortController() : null;
+  const ac =
+    typeof AbortController === "function" && timeoutMs > 0
+      ? new AbortController()
+      : null;
   const onParentAbort = () => ac?.abort(signal.reason);
   if (ac && signal) {
     if (signal.aborted) ac.abort(signal.reason);
@@ -163,7 +201,10 @@ export async function readLive(id, { config, fetcher = fetch, signal, now, timeo
     if (response.status === 404) return null;
     if (response.status === 503) {
       const error = new Error("Direct indisponible.");
-      const header = typeof response.headers?.get === "function" ? response.headers.get("retry-after") : null;
+      const header =
+        typeof response.headers?.get === "function"
+          ? response.headers.get("retry-after")
+          : null;
       error.status = 503;
       error.retryable = true;
       error.retryAfterMs = parseRetryAfter(header, now ?? Date.now());
@@ -210,15 +251,27 @@ export function clearLiveScoresCache() {
 }
 
 /** Synchronously peek a warm score-only entry from the in-memory /live/scores cache (GH #399, LP-09). */
-export function peekLiveScore(id, { origin = ORIGIN, now = Date.now(), maxAgeMs = WARM_PEEK_MS } = {}) {
+export function peekLiveScore(
+  id,
+  { origin = ORIGIN, now = Date.now(), maxAgeMs = WARM_PEEK_MS } = {},
+) {
   if (!id || !scoresCached || scoresCachedOrigin !== origin) return null;
   if (now - scoresCachedAt > maxAgeMs) return null;
   return scoresCached.matches?.[id] ?? null;
 }
 
 /** Synchronously peek warm score-only entries for a list of match IDs (for MatchNav / Calendar frame-0 render). */
-export function peekLiveScores(ids, { origin = ORIGIN, now = Date.now(), maxAgeMs = WARM_PEEK_MS } = {}) {
-  if (!Array.isArray(ids) || !ids.length || !scoresCached || scoresCachedOrigin !== origin) return {};
+export function peekLiveScores(
+  ids,
+  { origin = ORIGIN, now = Date.now(), maxAgeMs = WARM_PEEK_MS } = {},
+) {
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    !scoresCached ||
+    scoresCachedOrigin !== origin
+  )
+    return {};
   if (now - scoresCachedAt > maxAgeMs) return {};
   const out = {};
   for (const id of ids) {
@@ -230,13 +283,19 @@ export function peekLiveScores(ids, { origin = ORIGIN, now = Date.now(), maxAgeM
 
 /** Synchronously peek a warm live match state: compares full detail cache and /live/scores
  * by (generation, revision) and returns whichever is fresher (prefers full detail on tie). */
-export function peekLiveMatch(id, { origin = ORIGIN, now = Date.now(), maxAgeMs = WARM_PEEK_MS } = {}) {
+export function peekLiveMatch(
+  id,
+  { origin = ORIGIN, now = Date.now(), maxAgeMs = WARM_PEEK_MS } = {},
+) {
   if (!id) return null;
   const cachedMatch = matchCache.get(`${origin}|${id}`);
-  const full = cachedMatch && now - cachedMatch.at <= maxAgeMs ? cachedMatch.doc : null;
+  const full =
+    cachedMatch && now - cachedMatch.at <= maxAgeMs ? cachedMatch.doc : null;
   const score = peekLiveScore(id, { origin, now, maxAgeMs });
   if (full && score) {
-    return compareOrder(score, full) > 0 ? { ...score, _scoreOnlySeed: true } : full;
+    return compareOrder(score, full) > 0
+      ? { ...score, _scoreOnlySeed: true }
+      : full;
   }
   if (full) return full;
   return score ? { ...score, _scoreOnlySeed: true } : null;
@@ -271,10 +330,22 @@ function _withAbort(promise, signal) {
 /** Batch compact live scores for all active matches (GET /live/scores, cached 2 s at CloudFront).
  * Deduplicates concurrent normal and force requests without coupling one caller's AbortSignal to
  * other callers (P2-11), fences cache writes with a monotonic sequence, and returns null on 404. */
-export function readLiveScores({ config, fetcher = fetch, signal, now = Date.now(), force = false, timeoutMs = SCORES_TIMEOUT_MS } = {}) {
+export function readLiveScores({
+  config,
+  fetcher = fetch,
+  signal,
+  now = Date.now(),
+  force = false,
+  timeoutMs = SCORES_TIMEOUT_MS,
+} = {}) {
   const origin = config?.origin ?? ORIGIN;
   if (signal?.aborted) return Promise.reject(_abortError(signal));
-  if (!force && scoresCached && scoresCachedOrigin === origin && now - scoresCachedAt < SCORES_TTL_MS) {
+  if (
+    !force &&
+    scoresCached &&
+    scoresCachedOrigin === origin &&
+    now - scoresCachedAt < SCORES_TTL_MS
+  ) {
     return _withAbort(Promise.resolve(scoresCached), signal);
   }
   if (!force && scoresPending && scoresPendingOrigin === origin) {
@@ -284,7 +355,8 @@ export function readLiveScores({ config, fetcher = fetch, signal, now = Date.now
     return _withAbort(scoresForcePending, signal);
   }
   const seq = ++scoresSeq;
-  const transportAc = typeof AbortController === "function" ? new AbortController() : null;
+  const transportAc =
+    typeof AbortController === "function" ? new AbortController() : null;
   let timeoutId = null;
   if (transportAc && timeoutMs > 0) {
     timeoutId = setTimeout(() => transportAc.abort(), timeoutMs);
@@ -303,7 +375,12 @@ export function readLiveScores({ config, fetcher = fetch, signal, now = Date.now
       return response.json();
     })
     .then((body) => {
-      if (body && typeof body === "object" && body.matches && typeof body.matches === "object") {
+      if (
+        body &&
+        typeof body === "object" &&
+        body.matches &&
+        typeof body.matches === "object"
+      ) {
         if (seq >= scoresCachedSeq) {
           scoresCached = body;
           scoresCachedAt = now;
@@ -364,19 +441,36 @@ const cleanPlayerName = (value) => {
 };
 
 const liveEvent = (e) => ({
-  seq: e.seq, revision: e.revision, type: e.event_type, minute: e.minute ?? null, minuteAdded: e.minute_added ?? null,
-  period: e.period ?? null, teamId: e.team_id ?? null, player: e.player_id ?? null, relatedPlayer: e.related_player_id ?? null,
-  playerName: cleanPlayerName(e.player_name), relatedPlayerName: cleanPlayerName(e.related_player_name), cancelled: Boolean(e.is_cancelled),
+  seq: e.seq,
+  revision: e.revision,
+  type: e.event_type,
+  minute: e.minute ?? null,
+  minuteAdded: e.minute_added ?? null,
+  period: e.period ?? null,
+  teamId: e.team_id ?? null,
+  player: e.player_id ?? null,
+  relatedPlayer: e.related_player_id ?? null,
+  playerName: cleanPlayerName(e.player_name),
+  relatedPlayerName: cleanPlayerName(e.related_player_name),
+  cancelled: Boolean(e.is_cancelled),
 });
 const liveStats = (s) => ({
-  teamId: s.team_id, revision: s.revision,
-  ...Object.fromEntries(STATS.filter((k) => s[k] != null).map((k) => [camel(k), s[k]])),
+  teamId: s.team_id,
+  revision: s.revision,
+  ...Object.fromEntries(
+    STATS.filter((k) => s[k] != null).map((k) => [camel(k), s[k]]),
+  ),
 });
 
 /** True when a broadcast skips a revision: the full state must be read again (doc "Écriture
  * réussie, diffusion ratée"). */
 export function missing(state, message) {
-  return Boolean(state && message && message.match === state.match && (message.revision ?? 0) > (state.revision ?? 0) + 1);
+  return Boolean(
+    state &&
+    message &&
+    message.match === state.match &&
+    (message.revision ?? 0) > (state.revision ?? 0) + 1,
+  );
 }
 
 /** The next revision applied to the full state (what GET /live/matches/{id} returns). A
@@ -392,11 +486,19 @@ export function applyLive(state, message) {
     const reds =
       Number.isInteger(s.home_red_cards) || Number.isInteger(s.away_red_cards)
         ? {
-            home: Number.isInteger(s.home_red_cards) && s.home_red_cards >= 0 ? s.home_red_cards : 0,
-            away: Number.isInteger(s.away_red_cards) && s.away_red_cards >= 0 ? s.away_red_cards : 0,
+            home:
+              Number.isInteger(s.home_red_cards) && s.home_red_cards >= 0
+                ? s.home_red_cards
+                : 0,
+            away:
+              Number.isInteger(s.away_red_cards) && s.away_red_cards >= 0
+                ? s.away_red_cards
+                : 0,
           }
         : next.reds;
-    const hasPenKeys = Object.hasOwn(s, "home_penalty_score") || Object.hasOwn(s, "away_penalty_score");
+    const hasPenKeys =
+      Object.hasOwn(s, "home_penalty_score") ||
+      Object.hasOwn(s, "away_penalty_score");
     const validPen = (v) => Number.isInteger(v) && v >= 0;
     const penalties = hasPenKeys
       ? validPen(s.home_penalty_score) && validPen(s.away_penalty_score)
@@ -407,7 +509,9 @@ export function applyLive(state, message) {
         : (next.penalties ?? null);
     const suspended = Object.hasOwn(s, "suspended")
       ? Boolean(s.suspended)
-      : s.status === "finished" || s.status === "abandoned" || s.status === "scheduled"
+      : s.status === "finished" ||
+          s.status === "abandoned" ||
+          s.status === "scheduled"
         ? false
         : Boolean(next.suspended);
     const statusReason =
@@ -417,13 +521,19 @@ export function applyLive(state, message) {
           ? (s.status_reason ?? null)
           : (next.statusReason ?? null);
     next = {
-      ...next, status: s.status, suspended, statusReason,
-      minute: s.minute ?? null, minuteAdded: s.minute_added ?? null, period: s.period ?? null,
+      ...next,
+      status: s.status,
+      suspended,
+      statusReason,
+      minute: s.minute ?? null,
+      minuteAdded: s.minute_added ?? null,
+      period: s.period ?? null,
       score: { home: s.home_score ?? null, away: s.away_score ?? null },
       penalties,
       ...(reds ? { reds } : {}),
       finishedAt: s.finished_at ?? next.finishedAt ?? null,
-      updatedAt: ts, freshAt: message.fresh_at ?? ts,
+      updatedAt: ts,
+      freshAt: message.fresh_at ?? ts,
     };
   } else if (message.fresh_at || message.updated_at) {
     next.freshAt = message.fresh_at ?? message.updated_at;
@@ -433,13 +543,18 @@ export function applyLive(state, message) {
     for (const e of message.events) bySeq.set(e.seq, liveEvent(e));
     next.events = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
     if (
-      !(message.state && (Number.isInteger(message.state.home_red_cards) || Number.isInteger(message.state.away_red_cards))) &&
+      !(
+        message.state &&
+        (Number.isInteger(message.state.home_red_cards) ||
+          Number.isInteger(message.state.away_red_cards))
+      ) &&
       (next.homeTeam || next.awayTeam)
     ) {
       let home = 0;
       let away = 0;
       for (const e of next.events) {
-        if (e.type !== "red_card" || e.cancelled || e.period === "penalties") continue;
+        if (e.type !== "red_card" || e.cancelled || e.period === "penalties")
+          continue;
         if (next.homeTeam && e.teamId === next.homeTeam) home += 1;
         else if (next.awayTeam && e.teamId === next.awayTeam) away += 1;
       }
@@ -453,9 +568,12 @@ export function applyLive(state, message) {
   }
   if (message.families) {
     const core = new Set(message.families);
-    next.families = Object.fromEntries(FAMILIES.map((f) => [f, core.has(f) ? "core" : "live"]));
+    next.families = Object.fromEntries(
+      FAMILIES.map((f) => [f, core.has(f) ? "core" : "live"]),
+    );
   }
-  next.provisional = next.status === "finished" && next.families?.score !== "core";
+  next.provisional =
+    next.status === "finished" && next.families?.score !== "core";
   return next;
 }
 
@@ -470,7 +588,10 @@ export const newer = (current, body) => {
 };
 
 const base64url = (text) =>
-  btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 
 const _WS_POOL = new WeakMap();
 
@@ -495,7 +616,10 @@ function _createSharedConnection({
 }) {
   const authorization = { host: config.http, "x-api-key": config.key };
   const url = `wss://${config.realtime}/event/realtime`;
-  const protocols = ["aws-appsync-event-ws", "header-" + base64url(JSON.stringify(authorization))];
+  const protocols = [
+    "aws-appsync-event-ws",
+    "header-" + base64url(JSON.stringify(authorization)),
+  ];
   const subscribers = new Map();
   let subSeq = 0,
     currentSocket = null,
@@ -518,7 +642,11 @@ function _createSharedConnection({
     }
   };
   const detachOnline = () => {
-    if (onlineBound && onlineTarget && typeof onlineTarget.removeEventListener === "function") {
+    if (
+      onlineBound &&
+      onlineTarget &&
+      typeof onlineTarget.removeEventListener === "function"
+    ) {
       onlineTarget.removeEventListener("online", onOnline);
     }
     onlineBound = false;
@@ -543,7 +671,8 @@ function _createSharedConnection({
   };
   const scheduleReconnect = () => {
     if (closed || refused || reconnectTimer !== null) return;
-    const base = RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
+    const base =
+      RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
     attempt += 1;
     reconnectTimer = setTimer(() => {
       reconnectTimer = null;
@@ -559,7 +688,14 @@ function _createSharedConnection({
     scheduleReconnect();
   };
   const sendSub = (sock, sub) => {
-    sock.send(JSON.stringify({ type: "subscribe", id: sub.subId, channel: sub.channel, authorization }));
+    sock.send(
+      JSON.stringify({
+        type: "subscribe",
+        id: sub.subId,
+        channel: sub.channel,
+        authorization,
+      }),
+    );
   };
   const connect = () => {
     if (closed || refused || subscribers.size === 0) return;
@@ -612,7 +748,10 @@ function _createSharedConnection({
         }
       } else if (data.type === "subscribe_error") {
         const errText = JSON.stringify(data.errors || data.error || "");
-        const isAuthError = /Unauthorized|AccessDenied|NotAuthorized|ExpiredToken|InvalidApiKey/i.test(errText);
+        const isAuthError =
+          /Unauthorized|AccessDenied|NotAuthorized|ExpiredToken|InvalidApiKey/i.test(
+            errText,
+          );
         // P2-12 / R2-P2-11: ignore late non-auth errors for unsubscribed IDs and isolate single-sub errors on shared sockets!
         if (!isAuthError && data.id) {
           const sub = subscribers.get(data.id);
@@ -688,15 +827,31 @@ function _createSharedConnection({
       }
       // AppSync channel segments take letters, digits and dashes only: m_2fkSwK -> m-2fkSwK.
       const channel = `/live/match/${id.replace(/_/g, "-")}`;
-      const sub = { subId, channel, onChange, onRefused, onReconnect, closed: false };
+      const sub = {
+        subId,
+        channel,
+        onChange,
+        onRefused,
+        onReconnect,
+        closed: false,
+      };
       subscribers.set(subId, sub);
-      if (!onlineBound && onlineTarget && typeof onlineTarget.addEventListener === "function") {
+      if (
+        !onlineBound &&
+        onlineTarget &&
+        typeof onlineTarget.addEventListener === "function"
+      ) {
         onlineTarget.addEventListener("online", onOnline);
         onlineBound = true;
       }
       if (!currentSocket && reconnectTimer === null) {
         connect();
-      } else if (currentSocket && acked && currentSocket.readyState !== 2 && currentSocket.readyState !== 3) {
+      } else if (
+        currentSocket &&
+        acked &&
+        currentSocket.readyState !== 2 &&
+        currentSocket.readyState !== 3
+      ) {
         try {
           sendSub(currentSocket, sub);
         } catch {
@@ -710,7 +865,9 @@ function _createSharedConnection({
         if (subscribers.size > 0) {
           if (currentSocket && acked && currentSocket.readyState === 1) {
             try {
-              currentSocket.send(JSON.stringify({ type: "unsubscribe", id: subId }));
+              currentSocket.send(
+                JSON.stringify({ type: "unsubscribe", id: subId }),
+              );
             } catch {
               /* socket already closing */
             }
@@ -727,7 +884,8 @@ function _createSharedConnection({
         currentSocket = null;
         if (sock) {
           try {
-            if (wasAcked && sock.readyState === 1) sock.send(JSON.stringify({ type: "unsubscribe", id: subId }));
+            if (wasAcked && sock.readyState === 1)
+              sock.send(JSON.stringify({ type: "unsubscribe", id: subId }));
             sock.close();
           } catch {
             /* already closed */
@@ -759,7 +917,8 @@ export function subscribeLive(
     onlineTarget = globalThis.window,
   } = {},
 ) {
-  if (!WebSocketImpl || !MATCH.test(id || "") || !liveConfigured(config)) return () => {};
+  if (!WebSocketImpl || !MATCH.test(id || "") || !liveConfigured(config))
+    return () => {};
   const pool = _poolFor(WebSocketImpl);
   const poolKey = `${config.realtime}\0${config.http}\0${config.key}`;
   let conn = pool.get(poolKey);

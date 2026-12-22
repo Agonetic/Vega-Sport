@@ -13,28 +13,53 @@ const line = (width, height) => (
 /** The head's shape while the page is read: the crest, two lines, the bar and six figures in grey. */
 export function TeamHeroSkeleton({ live = false, head = null }) {
   return (
-    <div className="team-hero team-hero-skeleton" aria-hidden={live ? undefined : "true"}>
+    <div
+      className="team-hero team-hero-skeleton"
+      aria-hidden={live ? undefined : "true"}
+    >
       <div className="team-hero-top">
         {head || (
           <div className="team-hero-who">
             <span className="skeleton-line team-hero-mark-skeleton" />
             <div className="team-hero-words">
-              <span className="skeleton-line" style={{ width: 280, height: 30 }} />
-              <span className="skeleton-line" style={{ width: 220, marginTop: 10 }} />
+              <span
+                className="skeleton-line"
+                style={{ width: 280, height: 30 }}
+              />
+              <span
+                className="skeleton-line"
+                style={{ width: 220, marginTop: 10 }}
+              />
             </div>
           </div>
         )}
         <div className="team-hero-bar">
-          <span className="skeleton-line skeleton-pill" style={{ width: 300, height: 40 }} />
-          <span className="skeleton-line skeleton-pill" style={{ width: 84, height: 32 }} />
+          <span
+            className="skeleton-line skeleton-pill"
+            style={{ width: 300, height: 40 }}
+          />
+          <span
+            className="skeleton-line skeleton-pill"
+            style={{ width: 84, height: 32 }}
+          />
         </div>
       </div>
       <div className="team-hero-figs">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="team-fig">
             <span className="skeleton-line" style={{ width: 70 }} />
-            <span className="skeleton-line" style={{ width: i < 2 ? 64 : 52, height: i < 2 ? 30 : 22, marginTop: 6 }} />
-            <span className="skeleton-line" style={{ width: 90, marginTop: 6 }} />
+            <span
+              className="skeleton-line"
+              style={{
+                width: i < 2 ? 64 : 52,
+                height: i < 2 ? 30 : 22,
+                marginTop: 6,
+              }}
+            />
+            <span
+              className="skeleton-line"
+              style={{ width: 90, marginTop: 6 }}
+            />
           </div>
         ))}
       </div>
@@ -47,7 +72,11 @@ export const TeamSkeletonTabs = ({ widths }) => (
   <div className="team-skeleton-tabs" aria-hidden="true">
     <div className="team-skeleton-track">
       {widths.map((w, i) => (
-        <span key={i} className="skeleton-line skeleton-pill" style={{ width: w, height: 34 }} />
+        <span
+          key={i}
+          className="skeleton-line skeleton-pill"
+          style={{ width: w, height: 34 }}
+        />
       ))}
     </div>
   </div>
@@ -62,12 +91,7 @@ export const TeamSkeletonTabs = ({ widths }) => (
  * `after` follows the grey cards (the last matches). The page is then revealed (`live`: no data-page-loading), the
  * rest still grey.
  */
-export default function ClubSkeleton({
-  label,
-  head,
-  after,
-  live = false,
-}) {
+export default function ClubSkeleton({ label, head, after, live = false }) {
   const { t } = useI18n();
   const text = label ?? t("skeleton.club");
   return (
@@ -82,7 +106,10 @@ export default function ClubSkeleton({
       </span>
       <TeamHeroSkeleton live={live} head={head} />
       <TeamSkeletonTabs widths={[128, 104, 118, 104, 156, 78, 112, 128]} />
-      <div className="club-skeleton-shapes team-skeleton-cards" aria-hidden="true">
+      <div
+        className="club-skeleton-shapes team-skeleton-cards"
+        aria-hidden="true"
+      >
         <div className="team-skeleton-card team-skeleton-kpis">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i}>

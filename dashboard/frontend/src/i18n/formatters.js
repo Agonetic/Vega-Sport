@@ -22,11 +22,23 @@ function getNumberFormatter(locale, minDigits, maxDigits = minDigits) {
   return fmt;
 }
 
-export function formatNumberCached(value, locale = "fr-FR", minDigits = 0, maxDigits = minDigits) {
-  return normalizeSpaces(getNumberFormatter(locale, minDigits, maxDigits).format(Number(value)));
+export function formatNumberCached(
+  value,
+  locale = "fr-FR",
+  minDigits = 0,
+  maxDigits = minDigits,
+) {
+  return normalizeSpaces(
+    getNumberFormatter(locale, minDigits, maxDigits).format(Number(value)),
+  );
 }
 
-export function formatLocalizedNumber(value, decimals = 0, locale = "fr-FR", { signed = false, unit = "" } = {}) {
+export function formatLocalizedNumber(
+  value,
+  decimals = 0,
+  locale = "fr-FR",
+  { signed = false, unit = "" } = {},
+) {
   if (value == null || Number.isNaN(Number(value))) return "—";
   const num = Number(value);
   const text = formatNumberCached(num, locale, decimals, decimals);
@@ -77,11 +89,19 @@ export function useVisitorTimeZone() {
   return timeZone;
 }
 
-export function formatClock(value, locale = "fr-FR", timeZone = DEFAULT_TIME_ZONE) {
+export function formatClock(
+  value,
+  locale = "fr-FR",
+  timeZone = DEFAULT_TIME_ZONE,
+) {
   const dateObj = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(dateObj.getTime())) return "";
   return normalizeSpaces(
-    getDateFormatter(locale, { hour: "2-digit", minute: "2-digit", timeZone }).format(dateObj),
+    getDateFormatter(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }).format(dateObj),
   );
 }
 
@@ -94,12 +114,20 @@ export function formatLocalizedDate(
   const dateObj =
     value instanceof Date
       ? value
-      : new Date(typeof value === "string" && !value.includes("T") ? `${value}T12:00:00Z` : value);
+      : new Date(
+          typeof value === "string" && !value.includes("T")
+            ? `${value}T12:00:00Z`
+            : value,
+        );
   if (Number.isNaN(dateObj.getTime())) return "";
   return normalizeSpaces(getDateFormatter(locale, options).format(dateObj));
 }
 
-export function formatShortDate(value, locale = "fr-FR", timeZone = DEFAULT_TIME_ZONE) {
+export function formatShortDate(
+  value,
+  locale = "fr-FR",
+  timeZone = DEFAULT_TIME_ZONE,
+) {
   return (
     formatLocalizedDate(value, locale, {
       day: "numeric",

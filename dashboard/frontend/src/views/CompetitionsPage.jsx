@@ -211,7 +211,9 @@ export default function CompetitionsPage() {
     () => loadCupIndex("worker"),
     hasWorker,
   );
-  const fallback = !hasWorker || (!workerCupIndex.loading && !workerCupIndex.value?.competitions?.length);
+  const fallback =
+    !hasWorker ||
+    (!workerCupIndex.loading && !workerCupIndex.value?.competitions?.length);
   const legacyCupIndex = useResource(
     "supplemental-cup-index",
     () => loadCupIndex("supplemental"),
@@ -265,11 +267,17 @@ export default function CompetitionsPage() {
           ...orderedFeatured(chosenLeagues, FEATURED_EUROPE_IDS),
         ]
       : [
-          ...orderedCompetitions(orderedFeatured(nextCatalog, FEATURED_LEAGUE_IDS)),
+          ...orderedCompetitions(
+            orderedFeatured(nextCatalog, FEATURED_LEAGUE_IDS),
+          ),
           // The three UEFA cups after the seven leagues, in their own order.
           ...orderedFeatured(nextCatalog, FEATURED_EUROPE_IDS),
         ];
-    return { followsHome: nextFollowsHome, catalog: nextCatalog, spotlight: nextSpotlight };
+    return {
+      followsHome: nextFollowsHome,
+      catalog: nextCatalog,
+      spotlight: nextSpotlight,
+    };
   }, [expandedCatalog, f.preferences?.favoriteLeagueIds, f.focus]);
   // Effects 4 and 11: the saved competition, else the first favourite club's league, else the visitor's country's
   // (homeCountry, not « Aucun pays »), else the detected country / browser language, as before.
@@ -299,7 +307,10 @@ export default function CompetitionsPage() {
     // page's <title> in place before this cleanup runs (/matchs read « Ligue 1 — … », listing-seo.e2e.mjs, P15).
     const node = document.querySelector("title");
     const link = document.querySelector('link[rel="canonical"]');
-    const served = { title: node?.textContent ?? null, href: link?.getAttribute("href") ?? null };
+    const served = {
+      title: node?.textContent ?? null,
+      href: link?.getAttribute("href") ?? null,
+    };
     const written = `${shownName} — ${BRAND_NAME}`;
     if (node) node.textContent = written;
     let ownHref = null;
@@ -313,8 +324,14 @@ export default function CompetitionsPage() {
       } catch {}
     }
     return () => {
-      if (node?.isConnected && node.textContent === written && served.title != null) node.textContent = served.title;
-      if (link?.isConnected && ownHref && link.getAttribute("href") === ownHref) link.setAttribute("href", served.href);
+      if (
+        node?.isConnected &&
+        node.textContent === written &&
+        served.title != null
+      )
+        node.textContent = served.title;
+      if (link?.isConnected && ownHref && link.getAttribute("href") === ownHref)
+        link.setAttribute("href", served.href);
     };
   }, [servedId, shownName, id]);
   // The bar's lists (§ 82): the page's row (« À la une », or « Mes compétitions » by § 78), then every competition
@@ -322,7 +339,9 @@ export default function CompetitionsPage() {
   const lists = [
     {
       key: "spotlight",
-      label: followsHome ? t("competitions.myCompetitions") : t("competitions.featured"),
+      label: followsHome
+        ? t("competitions.myCompetitions")
+        : t("competitions.featured"),
       competitions: spotlight,
     },
     {
@@ -440,7 +459,8 @@ export default function CompetitionsPage() {
         current={selected}
         onPick={chooseCompetition}
       />
-      <Link prefetch={false}
+      <Link
+        prefetch={false}
         className="home-settings-segment edition-bar-link"
         href={f.href("/archives/")}
       >
@@ -455,7 +475,9 @@ export default function CompetitionsPage() {
       hideHeading={Boolean(selected)}
       className="competitions-page"
       loader={<CompetitionSkeleton />}
-      title={followsHome ? t("competitions.myCompetitions") : t("nav.competitions")}
+      title={
+        followsHome ? t("competitions.myCompetitions") : t("nav.competitions")
+      }
     >
       <EditionPageProvider bar={bar} league={selected?.id}>
         {/* Only a cup with a page of its own: a featured cup is one of the bar's « À la une ». */}

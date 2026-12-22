@@ -27,12 +27,27 @@
  * country takes part in it under the priority of home-priority.js (chooseBillboard's `local`, `priority`);
  * the choice above ignores it.
  */
-import { HOME_PRIORITIES, HOME_PRIORITY, PRIORITY_RULES, priorityOf } from "./home-priority.js";
+import {
+  HOME_PRIORITIES,
+  HOME_PRIORITY,
+  PRIORITY_RULES,
+  priorityOf,
+} from "./home-priority.js";
 
-export const DEFAULT_RULES = Object.freeze({ places: 5, favouritePlaces: 3, bigCardHours: 48 });
+export const DEFAULT_RULES = Object.freeze({
+  places: 5,
+  favouritePlaces: 3,
+  bigCardHours: 48,
+});
 
-const closest = (a, b) => a.time - b.time || Number(b.europe) - Number(a.europe) || String(a.fixture.id).localeCompare(String(b.fixture.id));
-const heaviest = (a, b) => (b.weight ?? 0) - (a.weight ?? 0) || a.time - b.time || String(a.fixture.id).localeCompare(String(b.fixture.id));
+const closest = (a, b) =>
+  a.time - b.time ||
+  Number(b.europe) - Number(a.europe) ||
+  String(a.fixture.id).localeCompare(String(b.fixture.id));
+const heaviest = (a, b) =>
+  (b.weight ?? 0) - (a.weight ?? 0) ||
+  a.time - b.time ||
+  String(a.fixture.id).localeCompare(String(b.fixture.id));
 
 /** The favourites' matches in the order of step 3. */
 export function favouriteOrder(favourites = [], matches = []) {
@@ -40,9 +55,16 @@ export function favouriteOrder(favourites = [], matches = []) {
   const byTime = [...matches].sort(closest);
   // Step 3, first round: each favourite's closest match, strongest favourites first.
   const firsts = favourites
-    .map((f) => ({ favourite: f, match: byTime.find((m) => (m.favourites || []).includes(f.teamId)) }))
+    .map((f) => ({
+      favourite: f,
+      match: byTime.find((m) => (m.favourites || []).includes(f.teamId)),
+    }))
     .filter((x) => x.match)
-    .sort((a, b) => a.favourite.strength - b.favourite.strength || closest(a.match, b.match));
+    .sort(
+      (a, b) =>
+        a.favourite.strength - b.favourite.strength ||
+        closest(a.match, b.match),
+    );
   const order = [],
     seen = new Set(),
     served = new Set();
@@ -67,24 +89,54 @@ export function favouriteOrder(favourites = [], matches = []) {
  * The five upcoming matches, the big card first. `editorial` and `matches` carry
  * { fixture, time, weight?, europe, favourites? }; matches already kicked off leave.
  */
-export function chooseUpcoming({ editorial = [], billboard, favourites = [], matches = [], rules, now = Date.now(), local = null, priority = HOME_PRIORITY } = {}) {
+export function chooseUpcoming({
+  editorial = [],
+  billboard,
+  favourites = [],
+  matches = [],
+  rules,
+  now = Date.now(),
+  local = null,
+  priority = HOME_PRIORITY,
+} = {}) {
   if (Array.isArray(billboard)) {
-    const picked = chooseBillboard({ billboard, favourites, matches, rules, now, local, priority });
+    const picked = chooseBillboard({
+      billboard,
+      favourites,
+      matches,
+      rules,
+      now,
+      local,
+      priority,
+    });
     if (picked.length) return picked;
   }
-  const { places, favouritePlaces, bigCardHours } = { ...DEFAULT_RULES, ...(rules || {}) };
+  const { places, favouritePlaces, bigCardHours } = {
+    ...DEFAULT_RULES,
+    ...(rules || {}),
+  };
   const isAhead = (m) => Boolean(m && ahead(m, now));
   const ordered = favouriteOrder(favourites, matches.filter(isAhead));
   const favouriteIds = new Set(ordered.map((m) => m.fixture.id));
-  const big = editorial.filter((m) => isAhead(m) && !favouriteIds.has(m.fixture.id)).sort(heaviest);
+  const big = editorial
+    .filter((m) => isAhead(m) && !favouriteIds.has(m.fixture.id))
+    .sort(heaviest);
   // Step 4: three places at most for favourites, the rest to the big matches; a short
   // side is completed by the other.
   let mine = ordered.slice(0, favouritePlaces);
   const theirs = big.slice(0, places - mine.length);
-  if (mine.length + theirs.length < places) mine = ordered.slice(0, places - theirs.length);
+  if (mine.length + theirs.length < places)
+    mine = ordered.slice(0, places - theirs.length);
   // A favourite's match keeps its editorial weight when the common read has it.
   const weights = new Map(editorial.map((m) => [m.fixture.id, m.weight]));
-  const picked = [...mine.map((m) => ({ ...m, weight: m.weight ?? weights.get(m.fixture.id) ?? 0, favourite: true })), ...theirs];
+  const picked = [
+    ...mine.map((m) => ({
+      ...m,
+      weight: m.weight ?? weights.get(m.fixture.id) ?? 0,
+      favourite: true,
+    })),
+    ...theirs,
+  ];
   if (!picked.length) return [];
   // Step 5: the big card.
   const nearest = [...mine].sort(closest)[0];
@@ -97,10 +149,19 @@ export function chooseUpcoming({ editorial = [], billboard, favourites = [], mat
   return [first, ...picked.filter((m) => m !== first)];
 }
 
-const NOT_UPCOMING = new Set(["finished", "in_play", "suspended", "postponed", "canceled", "abandoned", "awarded"]);
+const NOT_UPCOMING = new Set([
+  "finished",
+  "in_play",
+  "suspended",
+  "postponed",
+  "canceled",
+  "abandoned",
+  "awarded",
+]);
 // The card is the matches to come: a match leaves at kick-off (or once the feed says it started, ended, or was called off).
 // The home's strip uses the same rule for its matches to come (home-insights.js, scoreboardTicker).
-export const ahead = (m, now) => m.time >= now && !NOT_UPCOMING.has(m.fixture?.status);
+export const ahead = (m, now) =>
+  m.time >= now && !NOT_UPCOMING.has(m.fixture?.status);
 
 /**
  * The five of « À l'affiche », the big card first, each marked `billboard: true`; none when
@@ -116,9 +177,23 @@ export const ahead = (m, now) => m.time >= now && !NOT_UPCOMING.has(m.fixture?.s
  * - "importance": importance only, a local match first at equal importance.
  * The big card: a favourite's match within 48 h, else the most important of the picked.
  */
-export function chooseBillboard({ billboard = [], favourites = [], matches = [], rules, now = Date.now(), local = null, priority = HOME_PRIORITY } = {}) {
-  const { places, favouritePlaces, bigCardHours } = { ...DEFAULT_RULES, ...(rules || {}) };
-  const ordered = favouriteOrder(favourites, matches.filter((m) => m && ahead(m, now)));
+export function chooseBillboard({
+  billboard = [],
+  favourites = [],
+  matches = [],
+  rules,
+  now = Date.now(),
+  local = null,
+  priority = HOME_PRIORITY,
+} = {}) {
+  const { places, favouritePlaces, bigCardHours } = {
+    ...DEFAULT_RULES,
+    ...(rules || {}),
+  };
+  const ordered = favouriteOrder(
+    favourites,
+    matches.filter((m) => m && ahead(m, now)),
+  );
   const favouriteIds = new Set(ordered.map((m) => m.fixture.id));
   // One record per match, the billboard's first; home-local's local candidates after it.
   const pool = [],
@@ -130,8 +205,16 @@ export function chooseBillboard({ billboard = [], favourites = [], matches = [],
     }
   const localIds = new Set((local || []).map((m) => m?.fixture?.id));
   const isLocal = (m) => localIds.has(m.fixture.id);
-  const rest = pool.filter((m) => ahead(m, now) && !favouriteIds.has(m.fixture.id));
-  const order = priorityOf(priority) === HOME_PRIORITIES.IMPORTANCE ? (a, b) => (b.weight ?? 0) - (a.weight ?? 0) || Number(isLocal(b)) - Number(isLocal(a)) || heaviest(a, b) : heaviest;
+  const rest = pool.filter(
+    (m) => ahead(m, now) && !favouriteIds.has(m.fixture.id),
+  );
+  const order =
+    priorityOf(priority) === HOME_PRIORITIES.IMPORTANCE
+      ? (a, b) =>
+          (b.weight ?? 0) - (a.weight ?? 0) ||
+          Number(isLocal(b)) - Number(isLocal(a)) ||
+          heaviest(a, b)
+      : heaviest;
   let mine = ordered.slice(0, favouritePlaces);
   const free = places - mine.length;
   let theirs;
@@ -139,25 +222,38 @@ export function chooseBillboard({ billboard = [], favourites = [], matches = [],
     const { localPlaces, bigPlacesKept } = PRIORITY_RULES;
     const locals = rest.filter(isLocal).sort(heaviest),
       bigs = rest.filter((m) => !isLocal(m)).sort(heaviest);
-    let nLocal = Math.min(localPlaces, locals.length, bigs.length ? Math.max(free - bigPlacesKept, 0) : free);
+    let nLocal = Math.min(
+      localPlaces,
+      locals.length,
+      bigs.length ? Math.max(free - bigPlacesKept, 0) : free,
+    );
     const nBig = Math.min(bigs.length, free - nLocal);
     nLocal = Math.min(locals.length, free - nBig);
     theirs = [...locals.slice(0, nLocal), ...bigs.slice(0, nBig)];
   } else theirs = [...rest].sort(order).slice(0, free);
-  if (mine.length + theirs.length < places) mine = ordered.slice(0, places - theirs.length);
+  if (mine.length + theirs.length < places)
+    mine = ordered.slice(0, places - theirs.length);
   const nearest = [...mine].sort(closest)[0];
   const card =
-    (nearest && nearest.time - now <= bigCardHours * 3_600_000 ? nearest : null) ||
+    (nearest && nearest.time - now <= bigCardHours * 3_600_000
+      ? nearest
+      : null) ||
     [...theirs].sort(order)[0] ||
     nearest;
   if (!card) return [];
   const weights = new Map(pool.map((m) => [m.fixture.id, m.weight]));
   const mark = (m, favourite) => ({
     ...m,
-    ...(favourite && { weight: weights.get(m.fixture.id) ?? m.weight ?? 0, favourite: true }),
+    ...(favourite && {
+      weight: weights.get(m.fixture.id) ?? m.weight ?? 0,
+      favourite: true,
+    }),
     billboard: true,
   });
-  const picked = [...mine.map((m) => mark(m, true)), ...theirs.map((m) => mark(m, false))];
+  const picked = [
+    ...mine.map((m) => mark(m, true)),
+    ...theirs.map((m) => mark(m, false)),
+  ];
   const first = picked.find((m) => m.fixture.id === card.fixture.id);
   return [first, ...picked.filter((m) => m !== first)];
 }

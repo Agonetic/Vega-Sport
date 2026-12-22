@@ -43,7 +43,8 @@ export function registerFallbackExtra(dict, { silent = false } = {}) {
 
 export function getCachedExtra(lang) {
   const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
-  if (code === DEFAULT_LANGUAGE) return fallbackExtra || cache.get(DEFAULT_LANGUAGE) || null;
+  if (code === DEFAULT_LANGUAGE)
+    return fallbackExtra || cache.get(DEFAULT_LANGUAGE) || null;
   return cache.get(code) || null;
 }
 

@@ -6,7 +6,13 @@ import { seasonLabel } from "./format.js";
  * holds that season's partition (a deep-linked match outside the site's season), the partition itself is loaded and
  * read. Shared by the match's table and the competition's block shown in the match's « Classement » (§ 63.7).
  */
-export async function seasonSnapshotFixtures(f, scoped, competition, season, { signal } = {}) {
+export async function seasonSnapshotFixtures(
+  f,
+  scoped,
+  competition,
+  season,
+  { signal } = {},
+) {
   const key = `${competition.id}:${season}`;
   let value = scoped.fixtures.get(key);
   if (value?.source === "snapshot" && !value.matches?.length) {

@@ -1,15 +1,28 @@
 import { pages } from "../../../shared/pages.js";
-import { DEFAULT_LANGUAGE, LANGUAGE_META, localeOf, normalizeLanguage } from "../i18n/config.js";
-import { BRAND_NAME, BRAND_SHARE_IMAGE, ORGANIZATION_NAME, SITE_URL } from "../brand-config.js";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_META,
+  localeOf,
+  normalizeLanguage,
+} from "../i18n/config.js";
+import {
+  BRAND_NAME,
+  BRAND_SHARE_IMAGE,
+  ORGANIZATION_NAME,
+  SITE_URL,
+} from "../brand-config.js";
 
 export { SITE_URL };
 const SHARE_IMAGE = BRAND_SHARE_IMAGE;
 
 const SEO_COPY = Object.freeze({
   fr: {
-    playerDesc: "Classements, notes Vega, profils et statistiques détaillées des joueurs de football.",
-    clubDesc: "Analyses, Power Ranking, style de jeu, effectifs et statistiques des clubs européens.",
-    matchDesc: "Calendrier, scores, expected goals (xG), probabilités et notes individuelles des matchs.",
+    playerDesc:
+      "Classements, notes Vega, profils et statistiques détaillées des joueurs de football.",
+    clubDesc:
+      "Analyses, Power Ranking, style de jeu, effectifs et statistiques des clubs européens.",
+    matchDesc:
+      "Calendrier, scores, expected goals (xG), probabilités et notes individuelles des matchs.",
     playerStats: (name, season) => `${name} — Stats ${season}`,
     playerFallback: (name) => `${name} — Joueur`,
     clubStats: (name, season) => `${name} — Analyse & stats ${season}`,
@@ -26,9 +39,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Statistiques complètes, tirs et notes Vega",
   },
   en: {
-    playerDesc: "Rankings, Vega grades, profiles and detailed football player statistics.",
-    clubDesc: "Analysis, Power Ranking, playing style, squads and European club statistics.",
-    matchDesc: "Schedule, scores, expected goals (xG), win probabilities and match player grades.",
+    playerDesc:
+      "Rankings, Vega grades, profiles and detailed football player statistics.",
+    clubDesc:
+      "Analysis, Power Ranking, playing style, squads and European club statistics.",
+    matchDesc:
+      "Schedule, scores, expected goals (xG), win probabilities and match player grades.",
     playerStats: (name, season) => `${name} — ${season} stats`,
     playerFallback: (name) => `${name} — Player`,
     clubStats: (name, season) => `${name} — ${season} analysis & stats`,
@@ -45,9 +61,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Full statistics, shot map and Vega grades",
   },
   es: {
-    playerDesc: "Rankings, notas Vega, perfiles y estadísticas detalladas de futbolistas.",
-    clubDesc: "Análisis, Power Ranking, estilo de juego, plantillas y estadísticas de clubes europeos.",
-    matchDesc: "Calendario, resultados, goles esperados (xG), probabilidades y notas individuales.",
+    playerDesc:
+      "Rankings, notas Vega, perfiles y estadísticas detalladas de futbolistas.",
+    clubDesc:
+      "Análisis, Power Ranking, estilo de juego, plantillas y estadísticas de clubes europeos.",
+    matchDesc:
+      "Calendario, resultados, goles esperados (xG), probabilidades y notas individuales.",
     playerStats: (name, season) => `${name} — Estadísticas ${season}`,
     playerFallback: (name) => `${name} — Jugador`,
     clubStats: (name, season) => `${name} — Análisis y estadísticas ${season}`,
@@ -64,9 +83,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Estadísticas completas, tiros y notas Vega",
   },
   de: {
-    playerDesc: "Rankings, Vega-Noten, Profile und detaillierte Fußballspieler-Statistiken.",
-    clubDesc: "Analysen, Power Ranking, Spielstil, Kader und Statistiken europäischer Klubs.",
-    matchDesc: "Spielplan, Ergebnisse, Expected Goals (xG), Wahrscheinlichkeiten und Spielernoten.",
+    playerDesc:
+      "Rankings, Vega-Noten, Profile und detaillierte Fußballspieler-Statistiken.",
+    clubDesc:
+      "Analysen, Power Ranking, Spielstil, Kader und Statistiken europäischer Klubs.",
+    matchDesc:
+      "Spielplan, Ergebnisse, Expected Goals (xG), Wahrscheinlichkeiten und Spielernoten.",
     playerStats: (name, season) => `${name} — Statistiken ${season}`,
     playerFallback: (name) => `${name} — Spieler`,
     clubStats: (name, season) => `${name} — Analyse & Statistiken ${season}`,
@@ -83,9 +105,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Vollständige Statistiken, Schüsse und Vega-Noten",
   },
   it: {
-    playerDesc: "Classifiche, voti Vega, profili e statistiche dettagliate dei calciatori.",
-    clubDesc: "Analisi, Power Ranking, stile di gioco, rose e statistiche dei club europei.",
-    matchDesc: "Calendario, risultati, expected goals (xG), probabilità e voti individuali.",
+    playerDesc:
+      "Classifiche, voti Vega, profili e statistiche dettagliate dei calciatori.",
+    clubDesc:
+      "Analisi, Power Ranking, stile di gioco, rose e statistiche dei club europei.",
+    matchDesc:
+      "Calendario, risultati, expected goals (xG), probabilità e voti individuali.",
     playerStats: (name, season) => `${name} — Statistiche ${season}`,
     playerFallback: (name) => `${name} — Giocatore`,
     clubStats: (name, season) => `${name} — Analisi e statistiche ${season}`,
@@ -102,9 +127,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Statistiche complete, tiri e voti Vega",
   },
   nl: {
-    playerDesc: "Ranglijsten, Vega-cijfers, profielen en uitgebreide spelersstatistieken.",
-    clubDesc: "Analyses, Power Ranking, speelstijl, selecties en statistieken van Europese clubs.",
-    matchDesc: "Programma, uitslagen, expected goals (xG), kansen en individuele wedstrijdcijfers.",
+    playerDesc:
+      "Ranglijsten, Vega-cijfers, profielen en uitgebreide spelersstatistieken.",
+    clubDesc:
+      "Analyses, Power Ranking, speelstijl, selecties en statistieken van Europese clubs.",
+    matchDesc:
+      "Programma, uitslagen, expected goals (xG), kansen en individuele wedstrijdcijfers.",
     playerStats: (name, season) => `${name} — Statistieken ${season}`,
     playerFallback: (name) => `${name} — Speler`,
     clubStats: (name, season) => `${name} — Analyse & statistieken ${season}`,
@@ -121,9 +149,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Volledige statistieken, schoten en Vega-cijfers",
   },
   pt: {
-    playerDesc: "Rankings, notas Vega, perfis e estatísticas detalhadas de jogadores de futebol.",
-    clubDesc: "Análises, Power Ranking, estilo de jogo, elencos e estatísticas de clubes europeus.",
-    matchDesc: "Calendário, placares, gols esperados (xG), probabilidades e notas individuais.",
+    playerDesc:
+      "Rankings, notas Vega, perfis e estatísticas detalhadas de jogadores de futebol.",
+    clubDesc:
+      "Análises, Power Ranking, estilo de jogo, elencos e estatísticas de clubes europeus.",
+    matchDesc:
+      "Calendário, placares, gols esperados (xG), probabilidades e notas individuais.",
     playerStats: (name, season) => `${name} — Estatísticas ${season}`,
     playerFallback: (name) => `${name} — Jogador`,
     clubStats: (name, season) => `${name} — Análise e estatísticas ${season}`,
@@ -140,9 +171,12 @@ const SEO_COPY = Object.freeze({
     matchFooter: "Estatísticas completas, finalizações e notas Vega",
   },
   ru: {
-    playerDesc: "Рейтинги, оценки Vega, профили и подробная статистика футболистов.",
-    clubDesc: "Аналитика, рейтинг силы, стиль игры, составы и статистика европейских клубов.",
-    matchDesc: "Календарь, счета, ожидаемые голы (xG), вероятности и индивидуальные оценки матчей.",
+    playerDesc:
+      "Рейтинги, оценки Vega, профили и подробная статистика футболистов.",
+    clubDesc:
+      "Аналитика, рейтинг силы, стиль игры, составы и статистика европейских клубов.",
+    matchDesc:
+      "Календарь, счета, ожидаемые голы (xG), вероятности и индивидуальные оценки матчей.",
     playerStats: (name, season) => `${name} — статистика ${season}`,
     playerFallback: (name) => `${name} — Игрок`,
     clubStats: (name, season) => `${name} — анализ и статистика ${season}`,
@@ -227,7 +261,8 @@ function playerDescription(seo, copy) {
   const parts = [];
   if (seo.position) parts.push(seo.position);
   if (seo.club) parts.push(seo.club);
-  if (seo.powerScore != null) parts.push(copy.vegaGrade(Math.round(seo.powerScore)));
+  if (seo.powerScore != null)
+    parts.push(copy.vegaGrade(Math.round(seo.powerScore)));
   if (seo.matches != null) {
     const statParts = [copy.matches(seo.matches)];
     if (seo.goals != null) statParts.push(copy.goals(seo.goals));
@@ -241,11 +276,14 @@ function playerDescription(seo, copy) {
 function clubDescription(seo, copy) {
   const parts = [];
   if (seo.league) parts.push(seo.league);
-  if (seo.played) parts.push(copy.wdl(seo.wins, seo.draws, seo.losses, seo.points));
+  if (seo.played)
+    parts.push(copy.wdl(seo.wins, seo.draws, seo.losses, seo.points));
   if (seo.played) parts.push(copy.goalsRecord(seo.goalsFor, seo.goalsAgainst));
   if (seo.power != null) {
     parts.push(
-      seo.powerRank != null ? `Power Ranking #${seo.powerRank} (${seo.power})` : `Power ${seo.power}`,
+      seo.powerRank != null
+        ? `Power Ranking #${seo.powerRank} (${seo.power})`
+        : `Power ${seo.power}`,
     );
   }
   return parts.length ? `${parts.join(" · ")}.` : copy.clubDesc;
@@ -253,7 +291,8 @@ function clubDescription(seo, copy) {
 
 function matchDescription(seo, copy) {
   const parts = [];
-  if (seo.league) parts.push(seo.round ? `${seo.league} · ${seo.round}` : seo.league);
+  if (seo.league)
+    parts.push(seo.round ? `${seo.league} · ${seo.round}` : seo.league);
   if (seo.homeScore != null && seo.awayScore != null) {
     parts.push(copy.scoreLabel(seo.homeScore, seo.awayScore));
   } else if (seo.date) {
@@ -274,7 +313,9 @@ export function entityMetadata(kind, id, entityReady, lang = DEFAULT_LANGUAGE) {
   const localizedTitle = section.titles?.[code] || section.title;
   const sectionDesc = copy[section.descKey];
   if (!id || !entityReady?.seo) {
-    const canonical = id ? `${section.path}?id=${encodeURIComponent(id)}` : section.path;
+    const canonical = id
+      ? `${section.path}?id=${encodeURIComponent(id)}`
+      : section.path;
     return {
       title: localizedTitle,
       description: sectionDesc,
@@ -284,7 +325,14 @@ export function entityMetadata(kind, id, entityReady, lang = DEFAULT_LANGUAGE) {
         description: sectionDesc,
         locale: ogLocale,
         url: canonical,
-        images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: ORGANIZATION_NAME }],
+        images: [
+          {
+            url: SHARE_IMAGE,
+            width: 1200,
+            height: 630,
+            alt: ORGANIZATION_NAME,
+          },
+        ],
       },
       twitter: {
         card: "summary_large_image",
@@ -302,10 +350,14 @@ export function entityMetadata(kind, id, entityReady, lang = DEFAULT_LANGUAGE) {
   let description;
 
   if (kind === "player") {
-    title = season ? copy.playerStats(seo.name, season) : copy.playerFallback(seo.name);
+    title = season
+      ? copy.playerStats(seo.name, season)
+      : copy.playerFallback(seo.name);
     description = playerDescription(seo, copy);
   } else if (kind === "club") {
-    title = season ? copy.clubStats(seo.name, season) : copy.clubFallback(seo.name);
+    title = season
+      ? copy.clubStats(seo.name, season)
+      : copy.clubFallback(seo.name);
     description = clubDescription(seo, copy);
   } else {
     const score =

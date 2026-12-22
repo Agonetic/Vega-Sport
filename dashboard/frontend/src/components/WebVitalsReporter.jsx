@@ -39,7 +39,9 @@ export default function WebVitalsReporter() {
 
     const observe = (type, onEntries, extra = {}) => {
       try {
-        const obs = new PerformanceObserver((list) => onEntries(list.getEntries()));
+        const obs = new PerformanceObserver((list) =>
+          onEntries(list.getEntries()),
+        );
         obs.observe({ type, buffered: true, ...extra });
         observers.push(obs);
       } catch {}
@@ -47,18 +49,23 @@ export default function WebVitalsReporter() {
 
     observe("largest-contentful-paint", (entries) => {
       const last = entries.at(-1);
-      if (last && Number.isFinite(last.startTime)) metrics.LCP = Math.round(last.startTime);
+      if (last && Number.isFinite(last.startTime))
+        metrics.LCP = Math.round(last.startTime);
     });
     observe("paint", (entries) => {
       for (const entry of entries) {
-        if (entry.name === "first-contentful-paint" && Number.isFinite(entry.startTime)) {
+        if (
+          entry.name === "first-contentful-paint" &&
+          Number.isFinite(entry.startTime)
+        ) {
           metrics.FCP = Math.round(entry.startTime);
         }
       }
     });
     observe("layout-shift", (entries) => {
       for (const entry of entries) {
-        if (!entry.hadRecentInput && Number.isFinite(entry.value)) clsValue += entry.value;
+        if (!entry.hadRecentInput && Number.isFinite(entry.value))
+          clsValue += entry.value;
       }
       metrics.CLS = Math.round(clsValue * 1000) / 1000;
     });
@@ -66,7 +73,11 @@ export default function WebVitalsReporter() {
       "event",
       (entries) => {
         for (const entry of entries) {
-          if (entry.interactionId && Number.isFinite(entry.duration) && entry.duration > maxInp) {
+          if (
+            entry.interactionId &&
+            Number.isFinite(entry.duration) &&
+            entry.duration > maxInp
+          ) {
             maxInp = entry.duration;
             metrics.INP = Math.round(maxInp);
           }
@@ -80,7 +91,10 @@ export default function WebVitalsReporter() {
       flushed = true;
       try {
         const payload = JSON.stringify({ path: initialPath, metrics });
-        navigator.sendBeacon("/api/vitals", new Blob([payload], { type: "application/json" }));
+        navigator.sendBeacon(
+          "/api/vitals",
+          new Blob([payload], { type: "application/json" }),
+        );
       } catch {}
     };
 

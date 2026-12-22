@@ -87,112 +87,628 @@ export const BROADCAST_COUNTRIES = Object.freeze([
 /** Broadcaster metadata catalog. */
 export const BROADCASTERS = Object.freeze({
   // France
-  ligue1_plus: Object.freeze({ id: "ligue1_plus", name: "Ligue 1+", kind: "stream", accent: "#2d6cdf", url: "https://www.ligue1.com/" }),
-  dazn: Object.freeze({ id: "dazn", name: "DAZN", kind: "stream", accent: "#d4d42b", url: "https://www.dazn.com/" }),
-  canal_plus: Object.freeze({ id: "canal_plus", name: "Canal+", kind: "tv", accent: "#e5e7eb", url: "https://www.canalplus.com/" }),
-  bein_sports: Object.freeze({ id: "bein_sports", name: "beIN Sports", kind: "tv", accent: "#7c3aed", url: "https://www.beinsports.com/" }),
-  disney_plus: Object.freeze({ id: "disney_plus", name: "Disney+", kind: "stream", accent: "#1d8cf8", url: "https://www.disneyplus.com/" }),
-  france_tv: Object.freeze({ id: "france_tv", name: "France TV", kind: "fta", accent: "#38bdf8", url: "https://www.france.tv/" }),
-  m6: Object.freeze({ id: "m6", name: "M6", kind: "fta", accent: "#ef4444", url: "https://www.m6.fr/" }),
-  tf1: Object.freeze({ id: "tf1", name: "TF1", kind: "fta", accent: "#2563eb", url: "https://www.tf1.fr/" }),
+  ligue1_plus: Object.freeze({
+    id: "ligue1_plus",
+    name: "Ligue 1+",
+    kind: "stream",
+    accent: "#2d6cdf",
+    url: "https://www.ligue1.com/",
+  }),
+  dazn: Object.freeze({
+    id: "dazn",
+    name: "DAZN",
+    kind: "stream",
+    accent: "#d4d42b",
+    url: "https://www.dazn.com/",
+  }),
+  canal_plus: Object.freeze({
+    id: "canal_plus",
+    name: "Canal+",
+    kind: "tv",
+    accent: "#e5e7eb",
+    url: "https://www.canalplus.com/",
+  }),
+  bein_sports: Object.freeze({
+    id: "bein_sports",
+    name: "beIN Sports",
+    kind: "tv",
+    accent: "#7c3aed",
+    url: "https://www.beinsports.com/",
+  }),
+  disney_plus: Object.freeze({
+    id: "disney_plus",
+    name: "Disney+",
+    kind: "stream",
+    accent: "#1d8cf8",
+    url: "https://www.disneyplus.com/",
+  }),
+  france_tv: Object.freeze({
+    id: "france_tv",
+    name: "France TV",
+    kind: "fta",
+    accent: "#38bdf8",
+    url: "https://www.france.tv/",
+  }),
+  m6: Object.freeze({
+    id: "m6",
+    name: "M6",
+    kind: "fta",
+    accent: "#ef4444",
+    url: "https://www.m6.fr/",
+  }),
+  tf1: Object.freeze({
+    id: "tf1",
+    name: "TF1",
+    kind: "fta",
+    accent: "#2563eb",
+    url: "https://www.tf1.fr/",
+  }),
 
   // Russia
-  okko: Object.freeze({ id: "okko", name: "Okko", kind: "stream", accent: "#6d28d9", url: "https://okko.tv/sport" }),
-  match_tv: Object.freeze({ id: "match_tv", name: "Match TV", kind: "fta", accent: "#e11d48", url: "https://matchtv.ru/" }),
-  match_premier: Object.freeze({ id: "match_premier", name: "Match Premier", kind: "tv", accent: "#f43f5e", url: "https://matchtv.ru/" }),
+  okko: Object.freeze({
+    id: "okko",
+    name: "Okko",
+    kind: "stream",
+    accent: "#6d28d9",
+    url: "https://okko.tv/sport",
+  }),
+  match_tv: Object.freeze({
+    id: "match_tv",
+    name: "Match TV",
+    kind: "fta",
+    accent: "#e11d48",
+    url: "https://matchtv.ru/",
+  }),
+  match_premier: Object.freeze({
+    id: "match_premier",
+    name: "Match Premier",
+    kind: "tv",
+    accent: "#f43f5e",
+    url: "https://matchtv.ru/",
+  }),
 
   // UK & Ireland
-  sky_sports: Object.freeze({ id: "sky_sports", name: "Sky Sports", kind: "tv", accent: "#ef4444", url: "https://www.skysports.com/" }),
-  tnt_sports: Object.freeze({ id: "tnt_sports", name: "TNT Sports", kind: "tv", accent: "#d946ef", url: "https://www.tntsports.co.uk/" }),
-  prime_video: Object.freeze({ id: "prime_video", name: "Prime Video", kind: "stream", accent: "#00a8e1", url: "https://www.primevideo.com/" }),
-  premier_sports: Object.freeze({ id: "premier_sports", name: "Premier Sports", kind: "tv", accent: "#10b981", url: "https://www.premiersports.com/" }),
-  bbc: Object.freeze({ id: "bbc", name: "BBC Sport", kind: "fta", accent: "#facc15", url: "https://www.bbc.co.uk/sport" }),
-  itv: Object.freeze({ id: "itv", name: "ITV", kind: "fta", accent: "#22d3ee", url: "https://www.itv.com/" }),
-  rte: Object.freeze({ id: "rte", name: "RTÉ", kind: "fta", accent: "#16a34a", url: "https://www.rte.ie/sport/" }),
+  sky_sports: Object.freeze({
+    id: "sky_sports",
+    name: "Sky Sports",
+    kind: "tv",
+    accent: "#ef4444",
+    url: "https://www.skysports.com/",
+  }),
+  tnt_sports: Object.freeze({
+    id: "tnt_sports",
+    name: "TNT Sports",
+    kind: "tv",
+    accent: "#d946ef",
+    url: "https://www.tntsports.co.uk/",
+  }),
+  prime_video: Object.freeze({
+    id: "prime_video",
+    name: "Prime Video",
+    kind: "stream",
+    accent: "#00a8e1",
+    url: "https://www.primevideo.com/",
+  }),
+  premier_sports: Object.freeze({
+    id: "premier_sports",
+    name: "Premier Sports",
+    kind: "tv",
+    accent: "#10b981",
+    url: "https://www.premiersports.com/",
+  }),
+  bbc: Object.freeze({
+    id: "bbc",
+    name: "BBC Sport",
+    kind: "fta",
+    accent: "#facc15",
+    url: "https://www.bbc.co.uk/sport",
+  }),
+  itv: Object.freeze({
+    id: "itv",
+    name: "ITV",
+    kind: "fta",
+    accent: "#22d3ee",
+    url: "https://www.itv.com/",
+  }),
+  rte: Object.freeze({
+    id: "rte",
+    name: "RTÉ",
+    kind: "fta",
+    accent: "#16a34a",
+    url: "https://www.rte.ie/sport/",
+  }),
 
   // Spain
-  movistar: Object.freeze({ id: "movistar", name: "Movistar Plus+", kind: "tv", accent: "#0ea5e9", url: "https://www.movistarplus.es/" }),
-  rtve: Object.freeze({ id: "rtve", name: "RTVE", kind: "fta", accent: "#f97316", url: "https://www.rtve.es/deportes/" }),
+  movistar: Object.freeze({
+    id: "movistar",
+    name: "Movistar Plus+",
+    kind: "tv",
+    accent: "#0ea5e9",
+    url: "https://www.movistarplus.es/",
+  }),
+  rtve: Object.freeze({
+    id: "rtve",
+    name: "RTVE",
+    kind: "fta",
+    accent: "#f97316",
+    url: "https://www.rtve.es/deportes/",
+  }),
 
   // Germany / Austria / Switzerland
-  sky_de: Object.freeze({ id: "sky_de", name: "Sky Sport", kind: "tv", accent: "#3b82f6", url: "https://sport.sky.de/" }),
-  rtl: Object.freeze({ id: "rtl", name: "RTL / RTL+", kind: "fta", accent: "#ec4899", url: "https://plus.rtl.de/" }),
-  ard_zdf: Object.freeze({ id: "ard_zdf", name: "ARD / ZDF", kind: "fta", accent: "#0284c7", url: "https://www.sportschau.de/" }),
-  magenta_tv: Object.freeze({ id: "magenta_tv", name: "MagentaTV", kind: "tv", accent: "#e11d74", url: "https://www.magentasport.de/" }),
-  orf_servus: Object.freeze({ id: "orf_servus", name: "ORF / ServusTV", kind: "fta", accent: "#ef4444", url: "https://sport.orf.at/" }),
-  blue_sport: Object.freeze({ id: "blue_sport", name: "blue Sport", kind: "tv", accent: "#2563eb", url: "https://www.blueplus.ch/" }),
-  srg_ssr: Object.freeze({ id: "srg_ssr", name: "RTS / SRF / RSI", kind: "fta", accent: "#dc2626", url: "https://www.rts.ch/sport/" }),
+  sky_de: Object.freeze({
+    id: "sky_de",
+    name: "Sky Sport",
+    kind: "tv",
+    accent: "#3b82f6",
+    url: "https://sport.sky.de/",
+  }),
+  rtl: Object.freeze({
+    id: "rtl",
+    name: "RTL / RTL+",
+    kind: "fta",
+    accent: "#ec4899",
+    url: "https://plus.rtl.de/",
+  }),
+  ard_zdf: Object.freeze({
+    id: "ard_zdf",
+    name: "ARD / ZDF",
+    kind: "fta",
+    accent: "#0284c7",
+    url: "https://www.sportschau.de/",
+  }),
+  magenta_tv: Object.freeze({
+    id: "magenta_tv",
+    name: "MagentaTV",
+    kind: "tv",
+    accent: "#e11d74",
+    url: "https://www.magentasport.de/",
+  }),
+  orf_servus: Object.freeze({
+    id: "orf_servus",
+    name: "ORF / ServusTV",
+    kind: "fta",
+    accent: "#ef4444",
+    url: "https://sport.orf.at/",
+  }),
+  blue_sport: Object.freeze({
+    id: "blue_sport",
+    name: "blue Sport",
+    kind: "tv",
+    accent: "#2563eb",
+    url: "https://www.blueplus.ch/",
+  }),
+  srg_ssr: Object.freeze({
+    id: "srg_ssr",
+    name: "RTS / SRF / RSI",
+    kind: "fta",
+    accent: "#dc2626",
+    url: "https://www.rts.ch/sport/",
+  }),
 
   // Italy
-  sky_it: Object.freeze({ id: "sky_it", name: "Sky Sport", kind: "tv", accent: "#2563eb", url: "https://sport.sky.it/" }),
-  mediaset: Object.freeze({ id: "mediaset", name: "Mediaset", kind: "fta", accent: "#0ea5e9", url: "https://mediasetinfinity.mediaset.it/" }),
-  rai: Object.freeze({ id: "rai", name: "RAI", kind: "fta", accent: "#3b82f6", url: "https://www.raisport.rai.it/" }),
+  sky_it: Object.freeze({
+    id: "sky_it",
+    name: "Sky Sport",
+    kind: "tv",
+    accent: "#2563eb",
+    url: "https://sport.sky.it/",
+  }),
+  mediaset: Object.freeze({
+    id: "mediaset",
+    name: "Mediaset",
+    kind: "fta",
+    accent: "#0ea5e9",
+    url: "https://mediasetinfinity.mediaset.it/",
+  }),
+  rai: Object.freeze({
+    id: "rai",
+    name: "RAI",
+    kind: "fta",
+    accent: "#3b82f6",
+    url: "https://www.raisport.rai.it/",
+  }),
 
   // Portugal
-  sport_tv: Object.freeze({ id: "sport_tv", name: "Sport TV", kind: "tv", accent: "#f59e0b", url: "https://www.sporttv.pt/" }),
-  btv: Object.freeze({ id: "btv", name: "BTV", kind: "tv", accent: "#dc2626", url: "https://www.slbenfica.pt/btv" }),
-  canal_11: Object.freeze({ id: "canal_11", name: "Canal 11", kind: "tv", accent: "#16a34a", url: "https://www.canal11.pt/" }),
-  rtp: Object.freeze({ id: "rtp", name: "RTP", kind: "fta", accent: "#0284c7", url: "https://www.rtp.pt/" }),
+  sport_tv: Object.freeze({
+    id: "sport_tv",
+    name: "Sport TV",
+    kind: "tv",
+    accent: "#f59e0b",
+    url: "https://www.sporttv.pt/",
+  }),
+  btv: Object.freeze({
+    id: "btv",
+    name: "BTV",
+    kind: "tv",
+    accent: "#dc2626",
+    url: "https://www.slbenfica.pt/btv",
+  }),
+  canal_11: Object.freeze({
+    id: "canal_11",
+    name: "Canal 11",
+    kind: "tv",
+    accent: "#16a34a",
+    url: "https://www.canal11.pt/",
+  }),
+  rtp: Object.freeze({
+    id: "rtp",
+    name: "RTP",
+    kind: "fta",
+    accent: "#0284c7",
+    url: "https://www.rtp.pt/",
+  }),
 
   // Netherlands & Belgium
-  espn_nl: Object.freeze({ id: "espn_nl", name: "ESPN", kind: "tv", accent: "#ef4444", url: "https://www.espn.nl/" }),
-  ziggo: Object.freeze({ id: "ziggo", name: "Ziggo Sport", kind: "tv", accent: "#f97316", url: "https://www.ziggosport.nl/" }),
-  viaplay: Object.freeze({ id: "viaplay", name: "Viaplay", kind: "stream", accent: "#f43f5e", url: "https://viaplay.com/" }),
-  nos: Object.freeze({ id: "nos", name: "NOS", kind: "fta", accent: "#ef4444", url: "https://nos.nl/sport" }),
-  proximus: Object.freeze({ id: "proximus", name: "Pickx+ Sports", kind: "tv", accent: "#7c3aed", url: "https://www.pickx.be/" }),
-  play_sports: Object.freeze({ id: "play_sports", name: "Play Sports", kind: "tv", accent: "#f59e0b", url: "https://www.playsports.be/" }),
-  rtl_be: Object.freeze({ id: "rtl_be", name: "RTL Sports", kind: "fta", accent: "#ef4444", url: "https://www.rtl.be/sport/" }),
+  espn_nl: Object.freeze({
+    id: "espn_nl",
+    name: "ESPN",
+    kind: "tv",
+    accent: "#ef4444",
+    url: "https://www.espn.nl/",
+  }),
+  ziggo: Object.freeze({
+    id: "ziggo",
+    name: "Ziggo Sport",
+    kind: "tv",
+    accent: "#f97316",
+    url: "https://www.ziggosport.nl/",
+  }),
+  viaplay: Object.freeze({
+    id: "viaplay",
+    name: "Viaplay",
+    kind: "stream",
+    accent: "#f43f5e",
+    url: "https://viaplay.com/",
+  }),
+  nos: Object.freeze({
+    id: "nos",
+    name: "NOS",
+    kind: "fta",
+    accent: "#ef4444",
+    url: "https://nos.nl/sport",
+  }),
+  proximus: Object.freeze({
+    id: "proximus",
+    name: "Pickx+ Sports",
+    kind: "tv",
+    accent: "#7c3aed",
+    url: "https://www.pickx.be/",
+  }),
+  play_sports: Object.freeze({
+    id: "play_sports",
+    name: "Play Sports",
+    kind: "tv",
+    accent: "#f59e0b",
+    url: "https://www.playsports.be/",
+  }),
+  rtl_be: Object.freeze({
+    id: "rtl_be",
+    name: "RTL Sports",
+    kind: "fta",
+    accent: "#ef4444",
+    url: "https://www.rtl.be/sport/",
+  }),
 
   // Americas
-  nbc_peacock: Object.freeze({ id: "nbc_peacock", name: "NBC / Peacock", kind: "stream", accent: "#eab308", url: "https://www.peacocktv.com/sports/premier-league" }),
-  espn_plus: Object.freeze({ id: "espn_plus", name: "ESPN+", kind: "stream", accent: "#ef4444", url: "https://www.espn.com/soccer/" }),
-  paramount_plus: Object.freeze({ id: "paramount_plus", name: "Paramount+", kind: "stream", accent: "#2563eb", url: "https://www.paramountplus.com/" }),
-  usa_network: Object.freeze({ id: "usa_network", name: "USA Network", kind: "tv", accent: "#60a5fa", url: "https://www.nbcsports.com/" }),
-  fox_sports: Object.freeze({ id: "fox_sports", name: "FOX Sports", kind: "tv", accent: "#3b82f6", url: "https://www.foxsports.com/soccer" }),
-  tudn: Object.freeze({ id: "tudn", name: "TUDN / ViX", kind: "tv", accent: "#22c55e", url: "https://www.tudn.com/" }),
-  apple_tv: Object.freeze({ id: "apple_tv", name: "Apple TV", kind: "stream", accent: "#e5e7eb", url: "https://tv.apple.com/" }),
-  fubo: Object.freeze({ id: "fubo", name: "Fubo", kind: "stream", accent: "#f97316", url: "https://www.fubo.tv/" }),
-  tsn: Object.freeze({ id: "tsn", name: "TSN / RDS", kind: "tv", accent: "#dc2626", url: "https://www.tsn.ca/soccer" }),
-  espn_latam: Object.freeze({ id: "espn_latam", name: "ESPN / Disney+", kind: "stream", accent: "#ef4444", url: "https://www.disneyplus.com/" }),
-  tnt_max_br: Object.freeze({ id: "tnt_max_br", name: "TNT Sports / Max", kind: "stream", accent: "#6366f1", url: "https://www.max.com/" }),
-  globo: Object.freeze({ id: "globo", name: "Globo / SporTV", kind: "tv", accent: "#16a34a", url: "https://ge.globo.com/" }),
-  caze_tv: Object.freeze({ id: "caze_tv", name: "CazéTV", kind: "stream", accent: "#facc15", url: "https://www.youtube.com/@CazeTV" }),
-  sbt: Object.freeze({ id: "sbt", name: "SBT", kind: "fta", accent: "#38bdf8", url: "https://www.sbt.com.br/" }),
-  tnt_sports_ar: Object.freeze({ id: "tnt_sports_ar", name: "TNT Sports", kind: "tv", accent: "#38bdf8", url: "https://tntsports.com.ar/" }),
-  sky_mx: Object.freeze({ id: "sky_mx", name: "Sky Sports", kind: "tv", accent: "#0ea5e9", url: "https://www.sky.com.mx/" }),
-  caliente_tv: Object.freeze({ id: "caliente_tv", name: "Caliente TV / Max", kind: "stream", accent: "#ef4444", url: "https://www.max.com/" }),
-  dfb_play: Object.freeze({ id: "dfb_play", name: "DFB Play", kind: "stream", accent: "#22c55e", url: "https://www.dfbplay.tv/" }),
+  nbc_peacock: Object.freeze({
+    id: "nbc_peacock",
+    name: "NBC / Peacock",
+    kind: "stream",
+    accent: "#eab308",
+    url: "https://www.peacocktv.com/sports/premier-league",
+  }),
+  espn_plus: Object.freeze({
+    id: "espn_plus",
+    name: "ESPN+",
+    kind: "stream",
+    accent: "#ef4444",
+    url: "https://www.espn.com/soccer/",
+  }),
+  paramount_plus: Object.freeze({
+    id: "paramount_plus",
+    name: "Paramount+",
+    kind: "stream",
+    accent: "#2563eb",
+    url: "https://www.paramountplus.com/",
+  }),
+  usa_network: Object.freeze({
+    id: "usa_network",
+    name: "USA Network",
+    kind: "tv",
+    accent: "#60a5fa",
+    url: "https://www.nbcsports.com/",
+  }),
+  fox_sports: Object.freeze({
+    id: "fox_sports",
+    name: "FOX Sports",
+    kind: "tv",
+    accent: "#3b82f6",
+    url: "https://www.foxsports.com/soccer",
+  }),
+  tudn: Object.freeze({
+    id: "tudn",
+    name: "TUDN / ViX",
+    kind: "tv",
+    accent: "#22c55e",
+    url: "https://www.tudn.com/",
+  }),
+  apple_tv: Object.freeze({
+    id: "apple_tv",
+    name: "Apple TV",
+    kind: "stream",
+    accent: "#e5e7eb",
+    url: "https://tv.apple.com/",
+  }),
+  fubo: Object.freeze({
+    id: "fubo",
+    name: "Fubo",
+    kind: "stream",
+    accent: "#f97316",
+    url: "https://www.fubo.tv/",
+  }),
+  tsn: Object.freeze({
+    id: "tsn",
+    name: "TSN / RDS",
+    kind: "tv",
+    accent: "#dc2626",
+    url: "https://www.tsn.ca/soccer",
+  }),
+  espn_latam: Object.freeze({
+    id: "espn_latam",
+    name: "ESPN / Disney+",
+    kind: "stream",
+    accent: "#ef4444",
+    url: "https://www.disneyplus.com/",
+  }),
+  tnt_max_br: Object.freeze({
+    id: "tnt_max_br",
+    name: "TNT Sports / Max",
+    kind: "stream",
+    accent: "#6366f1",
+    url: "https://www.max.com/",
+  }),
+  globo: Object.freeze({
+    id: "globo",
+    name: "Globo / SporTV",
+    kind: "tv",
+    accent: "#16a34a",
+    url: "https://ge.globo.com/",
+  }),
+  caze_tv: Object.freeze({
+    id: "caze_tv",
+    name: "CazéTV",
+    kind: "stream",
+    accent: "#facc15",
+    url: "https://www.youtube.com/@CazeTV",
+  }),
+  sbt: Object.freeze({
+    id: "sbt",
+    name: "SBT",
+    kind: "fta",
+    accent: "#38bdf8",
+    url: "https://www.sbt.com.br/",
+  }),
+  tnt_sports_ar: Object.freeze({
+    id: "tnt_sports_ar",
+    name: "TNT Sports",
+    kind: "tv",
+    accent: "#38bdf8",
+    url: "https://tntsports.com.ar/",
+  }),
+  sky_mx: Object.freeze({
+    id: "sky_mx",
+    name: "Sky Sports",
+    kind: "tv",
+    accent: "#0ea5e9",
+    url: "https://www.sky.com.mx/",
+  }),
+  caliente_tv: Object.freeze({
+    id: "caliente_tv",
+    name: "Caliente TV / Max",
+    kind: "stream",
+    accent: "#ef4444",
+    url: "https://www.max.com/",
+  }),
+  dfb_play: Object.freeze({
+    id: "dfb_play",
+    name: "DFB Play",
+    kind: "stream",
+    accent: "#22c55e",
+    url: "https://www.dfbplay.tv/",
+  }),
 
   // Rest of Europe
-  trt_tabii: Object.freeze({ id: "trt_tabii", name: "TRT / tabii", kind: "stream", accent: "#0ea5e9", url: "https://www.tabii.com/" }),
-  s_sport: Object.freeze({ id: "s_sport", name: "S Sport Plus", kind: "stream", accent: "#f97316", url: "https://www.ssportplus.com/" }),
-  tivibu: Object.freeze({ id: "tivibu", name: "Tivibu Spor", kind: "tv", accent: "#2563eb", url: "https://www.tivibu.com.tr/" }),
-  canal_plus_pl: Object.freeze({ id: "canal_plus_pl", name: "Canal+ Sport", kind: "tv", accent: "#e5e7eb", url: "https://www.canalplus.com/pl/" }),
-  eleven_pl: Object.freeze({ id: "eleven_pl", name: "Eleven Sports", kind: "tv", accent: "#ef4444", url: "https://www.elevensports.pl/" }),
-  polsat: Object.freeze({ id: "polsat", name: "Polsat Sport", kind: "tv", accent: "#f59e0b", url: "https://www.polsatsport.pl/" }),
-  cosmote: Object.freeze({ id: "cosmote", name: "Cosmote Sport", kind: "tv", accent: "#22c55e", url: "https://www.cosmotetv.gr/" }),
-  nova_gr: Object.freeze({ id: "nova_gr", name: "Nova Sports", kind: "tv", accent: "#38bdf8", url: "https://www.novasports.gr/" }),
-  tv2_nordic: Object.freeze({ id: "tv2_nordic", name: "TV 2 Play", kind: "stream", accent: "#8b5cf6", url: "https://play.tv2.no/" }),
-  digi_sport: Object.freeze({ id: "digi_sport", name: "Digi Sport", kind: "tv", accent: "#0ea5e9", url: "https://www.digisport.ro/" }),
-  prima_sport: Object.freeze({ id: "prima_sport", name: "Prima Sport", kind: "tv", accent: "#f97316", url: "https://www.primasport.ro/" }),
-  arena_sport: Object.freeze({ id: "arena_sport", name: "Arena Sport", kind: "tv", accent: "#2563eb", url: "https://www.tvarenasport.com/" }),
-  nova_cz: Object.freeze({ id: "nova_cz", name: "Nova Sport", kind: "tv", accent: "#38bdf8", url: "https://sport.tn.nova.cz/" }),
-  megogo: Object.freeze({ id: "megogo", name: "MEGOGO", kind: "stream", accent: "#10b981", url: "https://megogo.net/" }),
-  setanta: Object.freeze({ id: "setanta", name: "Setanta Sports", kind: "stream", accent: "#facc15", url: "https://setantasports.com/" }),
+  trt_tabii: Object.freeze({
+    id: "trt_tabii",
+    name: "TRT / tabii",
+    kind: "stream",
+    accent: "#0ea5e9",
+    url: "https://www.tabii.com/",
+  }),
+  s_sport: Object.freeze({
+    id: "s_sport",
+    name: "S Sport Plus",
+    kind: "stream",
+    accent: "#f97316",
+    url: "https://www.ssportplus.com/",
+  }),
+  tivibu: Object.freeze({
+    id: "tivibu",
+    name: "Tivibu Spor",
+    kind: "tv",
+    accent: "#2563eb",
+    url: "https://www.tivibu.com.tr/",
+  }),
+  canal_plus_pl: Object.freeze({
+    id: "canal_plus_pl",
+    name: "Canal+ Sport",
+    kind: "tv",
+    accent: "#e5e7eb",
+    url: "https://www.canalplus.com/pl/",
+  }),
+  eleven_pl: Object.freeze({
+    id: "eleven_pl",
+    name: "Eleven Sports",
+    kind: "tv",
+    accent: "#ef4444",
+    url: "https://www.elevensports.pl/",
+  }),
+  polsat: Object.freeze({
+    id: "polsat",
+    name: "Polsat Sport",
+    kind: "tv",
+    accent: "#f59e0b",
+    url: "https://www.polsatsport.pl/",
+  }),
+  cosmote: Object.freeze({
+    id: "cosmote",
+    name: "Cosmote Sport",
+    kind: "tv",
+    accent: "#22c55e",
+    url: "https://www.cosmotetv.gr/",
+  }),
+  nova_gr: Object.freeze({
+    id: "nova_gr",
+    name: "Nova Sports",
+    kind: "tv",
+    accent: "#38bdf8",
+    url: "https://www.novasports.gr/",
+  }),
+  tv2_nordic: Object.freeze({
+    id: "tv2_nordic",
+    name: "TV 2 Play",
+    kind: "stream",
+    accent: "#8b5cf6",
+    url: "https://play.tv2.no/",
+  }),
+  digi_sport: Object.freeze({
+    id: "digi_sport",
+    name: "Digi Sport",
+    kind: "tv",
+    accent: "#0ea5e9",
+    url: "https://www.digisport.ro/",
+  }),
+  prima_sport: Object.freeze({
+    id: "prima_sport",
+    name: "Prima Sport",
+    kind: "tv",
+    accent: "#f97316",
+    url: "https://www.primasport.ro/",
+  }),
+  arena_sport: Object.freeze({
+    id: "arena_sport",
+    name: "Arena Sport",
+    kind: "tv",
+    accent: "#2563eb",
+    url: "https://www.tvarenasport.com/",
+  }),
+  nova_cz: Object.freeze({
+    id: "nova_cz",
+    name: "Nova Sport",
+    kind: "tv",
+    accent: "#38bdf8",
+    url: "https://sport.tn.nova.cz/",
+  }),
+  megogo: Object.freeze({
+    id: "megogo",
+    name: "MEGOGO",
+    kind: "stream",
+    accent: "#10b981",
+    url: "https://megogo.net/",
+  }),
+  setanta: Object.freeze({
+    id: "setanta",
+    name: "Setanta Sports",
+    kind: "stream",
+    accent: "#facc15",
+    url: "https://setantasports.com/",
+  }),
 
   // Middle East, Africa & Asia-Pacific
-  ssc_shahid: Object.freeze({ id: "ssc_shahid", name: "SSC / Shahid", kind: "stream", accent: "#10b981", url: "https://shahid.mbc.net/" }),
-  supersport: Object.freeze({ id: "supersport", name: "SuperSport", kind: "tv", accent: "#2563eb", url: "https://supersport.com/" }),
-  stan_sport: Object.freeze({ id: "stan_sport", name: "Stan Sport", kind: "stream", accent: "#2563eb", url: "https://www.stan.com.au/sport" }),
-  optus_sport: Object.freeze({ id: "optus_sport", name: "Optus Sport", kind: "stream", accent: "#eab308", url: "https://sport.optus.com.au/" }),
-  paramount_au: Object.freeze({ id: "paramount_au", name: "Paramount+", kind: "stream", accent: "#2563eb", url: "https://www.paramountplus.com/au/" }),
-  u_next: Object.freeze({ id: "u_next", name: "U-NEXT", kind: "stream", accent: "#0ea5e9", url: "https://video.unext.jp/" }),
-  wowow: Object.freeze({ id: "wowow", name: "WOWOW", kind: "tv", accent: "#2563eb", url: "https://www.wowow.co.jp/sports/" }),
-  spotv: Object.freeze({ id: "spotv", name: "SPOTV NOW", kind: "stream", accent: "#10b981", url: "https://www.spotvnow.co.kr/" }),
-  coupang: Object.freeze({ id: "coupang", name: "Coupang Play", kind: "stream", accent: "#0ea5e9", url: "https://www.coupangplay.com/" }),
-  sony_liv: Object.freeze({ id: "sony_liv", name: "Sony LIV", kind: "stream", accent: "#6366f1", url: "https://www.sonyliv.com/" }),
-  jio_hotstar: Object.freeze({ id: "jio_hotstar", name: "JioHotstar", kind: "stream", accent: "#2563eb", url: "https://www.hotstar.com/" }),
-  fancode: Object.freeze({ id: "fancode", name: "FanCode", kind: "stream", accent: "#f97316", url: "https://www.fancode.com/" }),
+  ssc_shahid: Object.freeze({
+    id: "ssc_shahid",
+    name: "SSC / Shahid",
+    kind: "stream",
+    accent: "#10b981",
+    url: "https://shahid.mbc.net/",
+  }),
+  supersport: Object.freeze({
+    id: "supersport",
+    name: "SuperSport",
+    kind: "tv",
+    accent: "#2563eb",
+    url: "https://supersport.com/",
+  }),
+  stan_sport: Object.freeze({
+    id: "stan_sport",
+    name: "Stan Sport",
+    kind: "stream",
+    accent: "#2563eb",
+    url: "https://www.stan.com.au/sport",
+  }),
+  optus_sport: Object.freeze({
+    id: "optus_sport",
+    name: "Optus Sport",
+    kind: "stream",
+    accent: "#eab308",
+    url: "https://sport.optus.com.au/",
+  }),
+  paramount_au: Object.freeze({
+    id: "paramount_au",
+    name: "Paramount+",
+    kind: "stream",
+    accent: "#2563eb",
+    url: "https://www.paramountplus.com/au/",
+  }),
+  u_next: Object.freeze({
+    id: "u_next",
+    name: "U-NEXT",
+    kind: "stream",
+    accent: "#0ea5e9",
+    url: "https://video.unext.jp/",
+  }),
+  wowow: Object.freeze({
+    id: "wowow",
+    name: "WOWOW",
+    kind: "tv",
+    accent: "#2563eb",
+    url: "https://www.wowow.co.jp/sports/",
+  }),
+  spotv: Object.freeze({
+    id: "spotv",
+    name: "SPOTV NOW",
+    kind: "stream",
+    accent: "#10b981",
+    url: "https://www.spotvnow.co.kr/",
+  }),
+  coupang: Object.freeze({
+    id: "coupang",
+    name: "Coupang Play",
+    kind: "stream",
+    accent: "#0ea5e9",
+    url: "https://www.coupangplay.com/",
+  }),
+  sony_liv: Object.freeze({
+    id: "sony_liv",
+    name: "Sony LIV",
+    kind: "stream",
+    accent: "#6366f1",
+    url: "https://www.sonyliv.com/",
+  }),
+  jio_hotstar: Object.freeze({
+    id: "jio_hotstar",
+    name: "JioHotstar",
+    kind: "stream",
+    accent: "#2563eb",
+    url: "https://www.hotstar.com/",
+  }),
+  fancode: Object.freeze({
+    id: "fancode",
+    name: "FanCode",
+    kind: "stream",
+    accent: "#f97316",
+    url: "https://www.fancode.com/",
+  }),
 });
 
 /** Normalize any country code (ISO-2, ISO-3, Vega 3-letter) to a Vega 3-letter code. */
@@ -223,10 +739,17 @@ function localKickoffParts(timeUtc, timeZone) {
       hour12: false,
     }).formatToParts(new Date(ts));
     const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-    const dayIdx = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[map.weekday];
+    const dayIdx = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[
+      map.weekday
+    ];
     const hour = Number(map.hour) % 24;
     const minute = Number(map.minute);
-    if (dayIdx === undefined || !Number.isFinite(hour) || !Number.isFinite(minute)) return null;
+    if (
+      dayIdx === undefined ||
+      !Number.isFinite(hour) ||
+      !Number.isFinite(minute)
+    )
+      return null;
     return { day: dayIdx, minutes: hour * 60 + minute };
   } catch {
     return null;
@@ -240,12 +763,16 @@ function matchDateIso(match) {
 }
 
 function isFinalRound(match) {
-  const round = String(match?.roundName || match?.round_name || match?.stage || "").trim();
+  const round = String(
+    match?.roundName || match?.round_name || match?.stage || "",
+  ).trim();
   return /^final(?:e)?$/i.test(round);
 }
 
 function homeTeamName(match) {
-  return String(match?.home?.name || match?.home_team?.name || "").toLowerCase();
+  return String(
+    match?.home?.name || match?.home_team?.name || "",
+  ).toLowerCase();
 }
 
 /** Helper to turn channel IDs or descriptor objects into frozen resolved channel records. */
@@ -262,7 +789,10 @@ function expandChannels(entries) {
       out.push(
         typeof item === "string"
           ? base
-          : Object.freeze({ ...base, ...(item.noteKey ? { noteKey: item.noteKey } : {}) }),
+          : Object.freeze({
+              ...base,
+              ...(item.noteKey ? { noteKey: item.noteKey } : {}),
+            }),
       );
     } else if (item && typeof item === "object" && item.name) {
       seen.add(id);
@@ -292,10 +822,7 @@ const COMPETITION_RIGHTS = Object.freeze({
   // ── Ligue 1 (France) ────────────────────────────────────────────────────────
   l_3FJFUl: Object.freeze({
     FRA: () => ({
-      channels: [
-        "ligue1_plus",
-        { id: "dazn", noteKey: "partnerDistributor" },
-      ],
+      channels: ["ligue1_plus", { id: "dazn", noteKey: "partnerDistributor" }],
       precision: "competition",
     }),
     RUS: ["okko"],
@@ -343,10 +870,16 @@ const COMPETITION_RIGHTS = Object.freeze({
     }),
     RUS: ["okko"],
     GBR: (match) => {
-      const slot = localKickoffParts(match?.timeUtc || match?.time_utc, "Europe/London");
+      const slot = localKickoffParts(
+        match?.timeUtc || match?.time_utc,
+        "Europe/London",
+      );
       if (slot && slot.day === 2) {
         return {
-          channels: ["tnt_sports", { id: "prime_video", noteKey: "tuesdayTopPick" }],
+          channels: [
+            "tnt_sports",
+            { id: "prime_video", noteKey: "tuesdayTopPick" },
+          ],
           precision: "slot",
         };
       }
@@ -354,14 +887,20 @@ const COMPETITION_RIGHTS = Object.freeze({
         return { channels: ["tnt_sports"], precision: "slot" };
       }
       return {
-        channels: ["tnt_sports", { id: "prime_video", noteKey: "tuesdayTopPick" }],
+        channels: [
+          "tnt_sports",
+          { id: "prime_video", noteKey: "tuesdayTopPick" },
+        ],
         precision: "competition",
       };
     },
     IRL: ["rte", "tnt_sports", "premier_sports"],
     ESP: ["movistar"],
     GER: (match) => {
-      const slot = localKickoffParts(match?.timeUtc || match?.time_utc, "Europe/Berlin");
+      const slot = localKickoffParts(
+        match?.timeUtc || match?.time_utc,
+        "Europe/Berlin",
+      );
       if (slot && slot.day === 2) {
         return {
           channels: ["dazn", { id: "prime_video", noteKey: "tuesdayTopPick" }],
@@ -379,10 +918,16 @@ const COMPETITION_RIGHTS = Object.freeze({
     AUT: ["sky_de", "canal_plus"],
     SUI: ["blue_sport", "srg_ssr"],
     ITA: (match) => {
-      const slot = localKickoffParts(match?.timeUtc || match?.time_utc, "Europe/Rome");
+      const slot = localKickoffParts(
+        match?.timeUtc || match?.time_utc,
+        "Europe/Rome",
+      );
       if (slot && slot.day === 3) {
         return {
-          channels: ["sky_it", { id: "prime_video", noteKey: "wednesdayTopPick" }],
+          channels: [
+            "sky_it",
+            { id: "prime_video", noteKey: "wednesdayTopPick" },
+          ],
           precision: "slot",
         };
       }
@@ -390,7 +935,10 @@ const COMPETITION_RIGHTS = Object.freeze({
         return { channels: ["sky_it"], precision: "slot" };
       }
       return {
-        channels: ["sky_it", { id: "prime_video", noteKey: "wednesdayTopPick" }],
+        channels: [
+          "sky_it",
+          { id: "prime_video", noteKey: "wednesdayTopPick" },
+        ],
         precision: "competition",
       };
     },
@@ -514,7 +1062,10 @@ const COMPETITION_RIGHTS = Object.freeze({
     FRA: ["canal_plus"],
     // Note: official Premier League rights remain suspended in Russia.
     GBR: (match) => {
-      const slot = localKickoffParts(match?.timeUtc || match?.time_utc, "Europe/London");
+      const slot = localKickoffParts(
+        match?.timeUtc || match?.time_utc,
+        "Europe/London",
+      );
       if (slot) {
         if (slot.day === 6 && slot.minutes >= 720 && slot.minutes <= 780) {
           return { channels: ["tnt_sports"], precision: "slot" };
@@ -528,7 +1079,10 @@ const COMPETITION_RIGHTS = Object.freeze({
           return { channels: ["sky_sports"], precision: "slot" };
         }
       }
-      return { channels: ["sky_sports", "tnt_sports"], precision: "competition" };
+      return {
+        channels: ["sky_sports", "tnt_sports"],
+        precision: "competition",
+      };
     },
     IRL: ["sky_sports", "tnt_sports", "premier_sports"],
     ESP: ["dazn"],
@@ -609,7 +1163,10 @@ const COMPETITION_RIGHTS = Object.freeze({
     IRL: ["sky_sports"],
     ESP: ["dazn"],
     GER: (match) => {
-      const slot = localKickoffParts(match?.timeUtc || match?.time_utc, "Europe/Berlin");
+      const slot = localKickoffParts(
+        match?.timeUtc || match?.time_utc,
+        "Europe/Berlin",
+      );
       if (slot) {
         // 2025–2029 DFL cycle: Fri & Sat singles + Topspiel on Sky, Sat 15:30 Konferenz & Sunday on DAZN.
         if (slot.day === 0) return { channels: ["dazn"], precision: "slot" };
@@ -622,16 +1179,30 @@ const COMPETITION_RIGHTS = Object.freeze({
             precision: "slot",
           };
         }
-        if (slot.day === 5 || slot.day === 6 || slot.day === 2 || slot.day === 3) {
+        if (
+          slot.day === 5 ||
+          slot.day === 6 ||
+          slot.day === 2 ||
+          slot.day === 3
+        ) {
           return { channels: ["sky_de"], precision: "slot" };
         }
       }
       return { channels: ["sky_de", "dazn"], precision: "competition" };
     },
     AUT: (match) => {
-      const slot = localKickoffParts(match?.timeUtc || match?.time_utc, "Europe/Vienna");
-      if (slot && slot.day === 0) return { channels: ["dazn"], precision: "slot" };
-      if (slot && slot.day === 6 && slot.minutes >= 900 && slot.minutes <= 960) {
+      const slot = localKickoffParts(
+        match?.timeUtc || match?.time_utc,
+        "Europe/Vienna",
+      );
+      if (slot && slot.day === 0)
+        return { channels: ["dazn"], precision: "slot" };
+      if (
+        slot &&
+        slot.day === 6 &&
+        slot.minutes >= 900 &&
+        slot.minutes <= 960
+      ) {
         return {
           channels: [
             { id: "sky_de", noteKey: "singleMatch" },
@@ -1037,7 +1608,10 @@ const COMPETITION_NAME_FALLBACKS = Object.freeze([
   [/\bcopa libertadores\b/i, "open-cup:copa-libertadores"],
   [/\bcopa am[eé]rica\b/i, "nations-results:copa-america"],
   [/\bafrica cup of nations\b|\bafcon\b/i, "nations-results:afcon"],
-  [/\bpremier league\b/i, (m) => (m?.country === "RUS" ? "l_2Mh0jT" : "l_4WFCIZ")],
+  [
+    /\bpremier league\b/i,
+    (m) => (m?.country === "RUS" ? "l_2Mh0jT" : "l_4WFCIZ"),
+  ],
   [/\bla ?liga\b/i, "l_0ErfuF"],
   [/\bbundesliga\b/i, (m) => (m?.country === "AUT" ? "l_3zsMpo" : "l_1Isor4")],
   [/\bserie a\b/i, (m) => (m?.country === "BRA" ? "l_1D8Xrl" : "l_0ALvwF")],
@@ -1050,9 +1624,12 @@ const COMPETITION_NAME_FALLBACKS = Object.freeze([
 /** Resolve a match object to a key in `COMPETITION_RIGHTS`, or null. */
 export function resolveCompetitionRightsKey(match) {
   if (!match) return null;
-  const directId = match.leagueId || match.league?.id || match.competitionId || null;
+  const directId =
+    match.leagueId || match.league?.id || match.competitionId || null;
   if (directId && Object.hasOwn(COMPETITION_RIGHTS, directId)) return directId;
-  const name = String(match.league?.name || match.league || match.competitionName || "").trim();
+  const name = String(
+    match.league?.name || match.league || match.competitionName || "",
+  ).trim();
   if (!name) return null;
   for (const [pattern, target] of COMPETITION_NAME_FALLBACKS) {
     if (pattern.test(name)) {
@@ -1072,7 +1649,8 @@ function evaluateRule(rule, match) {
     const channels = expandChannels(out.channels);
     return {
       channels,
-      precision: out.precision || (channels.length === 1 ? "exclusive" : "competition"),
+      precision:
+        out.precision || (channels.length === 1 ? "exclusive" : "competition"),
     };
   }
   const channels = expandChannels(rule);
@@ -1089,7 +1667,10 @@ function evaluateRule(rule, match) {
 export function listCompetitionBroadcastCountries(match) {
   const key = resolveCompetitionRightsKey(match);
   const table = key ? COMPETITION_RIGHTS[key] : null;
-  const overrideMap = match?.broadcasts && typeof match.broadcasts === "object" ? match.broadcasts : null;
+  const overrideMap =
+    match?.broadcasts && typeof match.broadcasts === "object"
+      ? match.broadcasts
+      : null;
   if (!table && !overrideMap) return [];
   const hasGlobal = Boolean(table?._global);
   const countries = [];
@@ -1120,7 +1701,10 @@ export function resolveMatchBroadcasters(match, countryCode) {
   const territory = broadcastTerritory(country);
   const competitionKey = resolveCompetitionRightsKey(match);
   const table = competitionKey ? COMPETITION_RIGHTS[competitionKey] : null;
-  const overrideMap = match.broadcasts && typeof match.broadcasts === "object" ? match.broadcasts : null;
+  const overrideMap =
+    match.broadcasts && typeof match.broadcasts === "object"
+      ? match.broadcasts
+      : null;
 
   if (!table && !overrideMap) return null;
 
@@ -1129,7 +1713,9 @@ export function resolveMatchBroadcasters(match, countryCode) {
 
   // 1. Per-match feed override takes priority when present.
   const overrideEntries =
-    (country && overrideMap?.[country]) || (territory && overrideMap?.[territory]) || null;
+    (country && overrideMap?.[country]) ||
+    (territory && overrideMap?.[territory]) ||
+    null;
   if (Array.isArray(overrideEntries) && overrideEntries.length) {
     const channels = expandChannels(overrideEntries);
     if (channels.length) {
@@ -1147,9 +1733,14 @@ export function resolveMatchBroadcasters(match, countryCode) {
 
   // 2. Competition × country rule (country-specific beats regional territory beats _global).
   const rule =
-    (country && table && Object.hasOwn(table, country) ? table[country] : null) ||
-    (territory && table && Object.hasOwn(table, territory) ? table[territory] : null) ||
-    (table?._global || null);
+    (country && table && Object.hasOwn(table, country)
+      ? table[country]
+      : null) ||
+    (territory && table && Object.hasOwn(table, territory)
+      ? table[territory]
+      : null) ||
+    table?._global ||
+    null;
 
   const resolved = evaluateRule(rule, match);
   return {
@@ -1175,7 +1766,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "FRA",
     holders: "Canal+ -> beIN Sports",
     validThrough: "2027-01-01",
-    notes: "Canal+ sub-licenses UEL/UECL to beIN Sports from Jan 2027 (then Canal+ 2027–2031 cycle).",
+    notes:
+      "Canal+ sub-licenses UEL/UECL to beIN Sports from Jan 2027 (then Canal+ 2027–2031 cycle).",
   }),
   Object.freeze({
     competitionKey: "l_3FJFUl",
@@ -1183,7 +1775,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "FRA",
     holders: "Ligue 1+ / DAZN",
     validThrough: "2027-06-30",
-    notes: "Verify LFP 2027–2032 domestic tender outcome (Ligue 1+, beIN Sports, Disney+, DAZN).",
+    notes:
+      "Verify LFP 2027–2032 domestic tender outcome (Ligue 1+, beIN Sports, Disney+, DAZN).",
   }),
   Object.freeze({
     competitionKey: "l_3FJFUl",
@@ -1199,7 +1792,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "FRA",
     holders: "Canal+ / M6 (Final)",
     validThrough: "2027-06-30",
-    notes: "2024–2027 cycle ends; Canal+ renewed 2027–2031 for UCL/UEL/UECL (verify free-to-air Final holder).",
+    notes:
+      "2024–2027 cycle ends; Canal+ renewed 2027–2031 for UCL/UEL/UECL (verify free-to-air Final holder).",
   }),
   Object.freeze({
     competitionKey: "l_0bfbkO",
@@ -1207,7 +1801,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "RUS",
     holders: "Okko",
     validThrough: "2027-06-30",
-    notes: "Okko UEFA 2024–2027 cycle ends; verify 2027–2031 Russian rights renewal.",
+    notes:
+      "Okko UEFA 2024–2027 cycle ends; verify 2027–2031 Russian rights renewal.",
   }),
   Object.freeze({
     competitionKey: "l_0bfbkO",
@@ -1215,7 +1810,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "GBR",
     holders: "TNT Sports / Prime Video",
     validThrough: "2027-06-30",
-    notes: "UEFA 2024–2027 UK cycle ends; verify 2027–2031 rights holders and Tuesday top-pick.",
+    notes:
+      "UEFA 2024–2027 UK cycle ends; verify 2027–2031 rights holders and Tuesday top-pick.",
   }),
   Object.freeze({
     competitionKey: "l_0bfbkO",
@@ -1239,7 +1835,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "ESP",
     holders: "Movistar Plus+",
     validThrough: "2027-06-30",
-    notes: "UEFA 2024–2027 Spain cycle ends; verify 2027–2031 Telefónica/DAZN rights.",
+    notes:
+      "UEFA 2024–2027 Spain cycle ends; verify 2027–2031 Telefónica/DAZN rights.",
   }),
   Object.freeze({
     competitionKey: "l_0bfbkO",
@@ -1255,7 +1852,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "CAN",
     holders: "DAZN -> Paramount+",
     validThrough: "2027-06-30",
-    notes: "Canadian UEFA club rights transition from DAZN to Paramount+ starting 2027/28.",
+    notes:
+      "Canadian UEFA club rights transition from DAZN to Paramount+ starting 2027/28.",
   }),
   Object.freeze({
     competitionKey: "l_0ErfuF",
@@ -1263,7 +1861,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "ESP",
     holders: "Movistar Plus+ / DAZN",
     validThrough: "2027-06-30",
-    notes: "2022–2027 domestic LaLiga rights cycle ends; verify 2027–2032 split.",
+    notes:
+      "2022–2027 domestic LaLiga rights cycle ends; verify 2027–2032 split.",
   }),
   Object.freeze({
     competitionKey: "l_0ALvwF",
@@ -1319,7 +1918,8 @@ export const RIGHTS_CYCLES = Object.freeze([
     country: "GER",
     holders: "Sky Sport / DAZN",
     validThrough: "2029-06-30",
-    notes: "2025–2029 DFL cycle (Fri/Sat singles Sky, Sat 15:30 Konferenz & Sun DAZN).",
+    notes:
+      "2025–2029 DFL cycle (Fri/Sat singles Sky, Sat 15:30 Konferenz & Sun DAZN).",
   }),
   Object.freeze({
     competitionKey: "l_1Isor4",
@@ -1375,12 +1975,19 @@ export const RIGHTS_CYCLES = Object.freeze([
  * Audit broadcast rights freshness and upcoming expirations against a reference date.
  * Used by `dashboard/scripts/broadcast-rights-audit.mjs` on the semi-annual review schedule.
  */
-export function auditBroadcastRights(referenceDate = new Date(), { horizonDays = 240 } = {}) {
+export function auditBroadcastRights(
+  referenceDate = new Date(),
+  { horizonDays = 240 } = {},
+) {
   const ref =
     referenceDate instanceof Date
       ? referenceDate
       : new Date(`${String(referenceDate).slice(0, 10)}T00:00:00Z`);
-  const refMs = Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate());
+  const refMs = Date.UTC(
+    ref.getUTCFullYear(),
+    ref.getUTCMonth(),
+    ref.getUTCDate(),
+  );
   const refIso = new Date(refMs).toISOString().slice(0, 10);
   const reviewedMs = Date.parse(`${RIGHTS_REVIEWED_AT}T00:00:00Z`);
   const daysSinceReview = Number.isFinite(reviewedMs)
@@ -1400,7 +2007,9 @@ export function auditBroadcastRights(referenceDate = new Date(), { horizonDays =
     else if (expMs <= horizonMs) expiringSoon.push(entry);
     else active.push(entry);
   }
-  const byDate = (a, b) => a.validThrough.localeCompare(b.validThrough) || a.competition.localeCompare(b.competition);
+  const byDate = (a, b) =>
+    a.validThrough.localeCompare(b.validThrough) ||
+    a.competition.localeCompare(b.competition);
   expired.sort(byDate);
   expiringSoon.sort(byDate);
   active.sort(byDate);

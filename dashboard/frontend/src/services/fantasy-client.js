@@ -26,23 +26,40 @@ async function postJson(url, body, { signal } = {}) {
   return data;
 }
 
-export function syncFantasyProvider({ providerId, teamId, subTeamId = "", season = "" }, options) {
-  return postJson("/api/fantasy/sync", { providerId, teamId, subTeamId, season }, options);
+export function syncFantasyProvider(
+  { providerId, teamId, subTeamId = "", season = "" },
+  options,
+) {
+  return postJson(
+    "/api/fantasy/sync",
+    { providerId, teamId, subTeamId, season },
+    options,
+  );
 }
 
-export function resolveFantasyRoster({ providerId, text = "", names = null, season = "" }, options) {
-  return postJson("/api/fantasy/resolve", { providerId, text, names, season }, options);
+export function resolveFantasyRoster(
+  { providerId, text = "", names = null, season = "" },
+  options,
+) {
+  return postJson(
+    "/api/fantasy/resolve",
+    { providerId, text, names, season },
+    options,
+  );
 }
 
 export async function searchCartolaTeams(query, { signal } = {}) {
   const q = String(query || "").trim();
   if (q.length < 2) return { ok: true, teams: [] };
   try {
-    const res = await fetch(`/api/fantasy/search?${new URLSearchParams({ provider: "cartola", q })}`, {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-      signal,
-    });
+    const res = await fetch(
+      `/api/fantasy/search?${new URLSearchParams({ provider: "cartola", q })}`,
+      {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal,
+      },
+    );
     const data = await res.json();
     return res.ok && data?.ok ? data : { ok: false, teams: [] };
   } catch {
@@ -50,7 +67,10 @@ export async function searchCartolaTeams(query, { signal } = {}) {
   }
 }
 
-export async function fetchFantasyStandings({ providerId, leagueId, kind = "classic" }, { signal } = {}) {
+export async function fetchFantasyStandings(
+  { providerId, leagueId, kind = "classic" },
+  { signal } = {},
+) {
   try {
     const params = new URLSearchParams({ providerId, leagueId, kind });
     const res = await fetch(`/api/fantasy/standings?${params}`, {
@@ -65,9 +85,15 @@ export async function fetchFantasyStandings({ providerId, leagueId, kind = "clas
   }
 }
 
-export async function fetchFantasyRival({ providerId, rivalId, gameweek = null, season = "" }, { signal } = {}) {
+export async function fetchFantasyRival(
+  { providerId, rivalId, gameweek = null, season = "" },
+  { signal } = {},
+) {
   try {
-    const params = new URLSearchParams({ providerId, rivalId: String(rivalId) });
+    const params = new URLSearchParams({
+      providerId,
+      rivalId: String(rivalId),
+    });
     if (gameweek) params.set("gameweek", String(gameweek));
     if (season) params.set("season", season);
     const res = await fetch(`/api/fantasy/rival?${params}`, {
@@ -82,7 +108,10 @@ export async function fetchFantasyRival({ providerId, rivalId, gameweek = null, 
   }
 }
 
-export async function fetchFantasyHistory({ providerId, teamId }, { signal } = {}) {
+export async function fetchFantasyHistory(
+  { providerId, teamId },
+  { signal } = {},
+) {
   try {
     const params = new URLSearchParams({ providerId, teamId: String(teamId) });
     const res = await fetch(`/api/fantasy/history?${params}`, {
@@ -97,7 +126,10 @@ export async function fetchFantasyHistory({ providerId, teamId }, { signal } = {
   }
 }
 
-export async function fetchFantasyLive({ providerId, teamId, gameweek = null }, { signal } = {}) {
+export async function fetchFantasyLive(
+  { providerId, teamId, gameweek = null },
+  { signal } = {},
+) {
   try {
     const params = new URLSearchParams({ providerId, teamId: String(teamId) });
     if (gameweek) params.set("gameweek", String(gameweek));

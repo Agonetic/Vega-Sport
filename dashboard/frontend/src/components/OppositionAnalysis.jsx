@@ -7,7 +7,11 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number, seasonLabel } from "../services/format.js";
 import { oppositionRows } from "../services/opposition.js";
 import { Card, ClubCrest, Segments } from "./UI.jsx";
-import { gamePlan, liveAdjustment, oppositionThreat } from "../services/opposition-plan.js";
+import {
+  gamePlan,
+  liveAdjustment,
+  oppositionThreat,
+} from "../services/opposition-plan.js";
 import OppositionPlan from "./OppositionPlan.jsx";
 import History from "./OppositionHistory.jsx";
 import Icon from "./Icon.jsx";
@@ -15,7 +19,10 @@ import s from "./OppositionAnalysis.module.css";
 
 function Focus({ row, label, attack, defence }) {
   const { td } = useI18n();
-  const max = Math.max(0.01, ...[...row.attack.series, ...row.defence.series].map((p) => p.value ?? 0));
+  const max = Math.max(
+    0.01,
+    ...[...row.attack.series, ...row.defence.series].map((p) => p.value ?? 0),
+  );
   return (
     <div className={s.focus} data-opposition-focus={row.key}>
       <div className={s.headline} aria-live="polite">
@@ -96,7 +103,8 @@ export default function OppositionAnalysis({
   const [metric, setMetric] = useState(null);
   const [view, setView] = useState("plan");
   const rows = oppositionRows({ home, away }, { side, limit, live });
-  if (!rows.length) return standalone ? <p role="status">{td("opposition.empty")}</p> : null;
+  if (!rows.length)
+    return standalone ? <p role="status">{td("opposition.empty")}</p> : null;
 
   const [attack, defence] = side === "home" ? [home, away] : [away, home];
   const against = side === "home" ? "away" : "home";
@@ -108,21 +116,32 @@ export default function OppositionAnalysis({
       }
     : {};
   const hasPlan = Boolean(
-    plan.attack.length || plan.defence.length || adjustments.attack || adjustments.defence,
+    plan.attack.length ||
+    plan.defence.length ||
+    adjustments.attack ||
+    adjustments.defence,
   );
   const showPlan = hasPlan && view === "plan";
-  const squad = Array.isArray(appearances) ? appearances : appearances?.[against];
-  const eligible = available && new Set(available.filter((p) => p.side === against).map((p) => p.id));
+  const squad = Array.isArray(appearances)
+    ? appearances
+    : appearances?.[against];
+  const eligible =
+    available &&
+    new Set(available.filter((p) => p.side === against).map((p) => p.id));
   const threat =
     showPlan &&
     oppositionThreat({
       club: defence,
       limit,
-      appearances: eligible ? squad?.filter((p) => eligible.has(p.playerId)) : squad,
+      appearances: eligible
+        ? squad?.filter((p) => eligible.has(p.playerId))
+        : squad,
       live: live && { lineup: live.lineups?.[against], events: live.events },
     });
   const active =
-    rows.find((row) => row.key === metric) ?? rows.find((row) => row.matchesAtLevel !== null) ?? rows[0];
+    rows.find((row) => row.key === metric) ??
+    rows.find((row) => row.matchesAtLevel !== null) ??
+    rows[0];
   const label = (row) => (row.label ? td(row.label) : t("home.goals"));
   const swap = td("opposition.swap");
   const title = td("opposition.title");
@@ -157,7 +176,9 @@ export default function OppositionAnalysis({
             items={[5, 10].map((n) => [
               n,
               <React.Fragment key={n}>
-                <span className={s.fullWindow}>{td("club.hero.lastMatches_other", { count: n })}</span>
+                <span className={s.fullWindow}>
+                  {td("club.hero.lastMatches_other", { count: n })}
+                </span>
                 <span className={s.shortWindow} aria-hidden="true">
                   {n}
                 </span>
@@ -186,7 +207,12 @@ export default function OppositionAnalysis({
           <ClubCrest club={defence} size={28} />
           {td("opposition.versus", { team: defence.name })}
         </h3>
-        <button type="button" className={s.swap} onClick={() => setSide(against)} data-opposition-swap="">
+        <button
+          type="button"
+          className={s.swap}
+          onClick={() => setSide(against)}
+          data-opposition-swap=""
+        >
           <ClubCrest club={attack} size={20} />
           {attack.name}
           <ArrowLeftRight size={15} aria-hidden="true" />
@@ -254,15 +280,21 @@ export default function OppositionAnalysis({
                     {live && (
                       <strong data-above={aboveBoth(row) || undefined}>
                         <span className="sr-only">{live.status.label} </span>
-                        <span data-opposition-current="">{number(row.current, row.digits ?? 0)}</span>
-                        {aboveBoth(row) && <i aria-label={td("opposition.above")}>↑</i>}
+                        <span data-opposition-current="">
+                          {number(row.current, row.digits ?? 0)}
+                        </span>
+                        {aboveBoth(row) && (
+                          <i aria-label={td("opposition.above")}>↑</i>
+                        )}
                       </strong>
                     )}
                   </button>
                 );
               })}
             </div>
-            {live && rows.some(aboveBoth) && <div className={s.above}>↑ {td("opposition.above")}</div>}
+            {live && rows.some(aboveBoth) && (
+              <div className={s.above}>↑ {td("opposition.above")}</div>
+            )}
           </div>
           <Focus
             key={side + active.key + limit}

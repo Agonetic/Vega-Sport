@@ -1,7 +1,10 @@
 "use client";
 import React, { useEffect, useRef } from "react";
 import { useResourceBootstrap } from "../services/resource-bootstrap.js";
-import { isMeasurementGranted, measureContentReadyMs } from "../services/consent.js";
+import {
+  isMeasurementGranted,
+  measureContentReadyMs,
+} from "../services/consent.js";
 
 let initialNavigationRecorded = false;
 
@@ -23,9 +26,9 @@ export default function PageWorkspace({ className = "", loader, children }) {
   );
   const serverEntity = Boolean(
     bootstrap?.entityReady &&
-      (typeof window === "undefined" ||
-        new URLSearchParams(window.location.search).get("id") ===
-          bootstrap.entityReady.id),
+    (typeof window === "undefined" ||
+      new URLSearchParams(window.location.search).get("id") ===
+        bootstrap.entityReady.id),
   );
   useEffect(() => {
     if (marked.current || typeof window === "undefined") return;

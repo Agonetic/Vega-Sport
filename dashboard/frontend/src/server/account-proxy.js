@@ -35,7 +35,11 @@ const CODES = {
   BODY_TOO_LARGE: [413, false, "Corps trop volumineux."],
   SESSION_REQUIRED: [401, false, "Session requise."],
   AUTH_UNAVAILABLE: [503, true, "Connexion momentanément indisponible."],
-  SYNC_UNAVAILABLE: [503, false, "La synchronisation n'est pas encore disponible."],
+  SYNC_UNAVAILABLE: [
+    503,
+    false,
+    "La synchronisation n'est pas encore disponible.",
+  ],
   ACCOUNT_UNREACHABLE: [502, true, "Le serveur des comptes ne répond pas."],
 };
 const BASE_HEADERS = {
@@ -46,10 +50,16 @@ const BASE_HEADERS = {
 
 function failure(code, headers = {}, message) {
   const [status, retry, text] = CODES[code];
-  return new Response(JSON.stringify({ ok: false, error: { code, message: message ?? text, retry } }), {
-    status,
-    headers: { ...BASE_HEADERS, ...headers },
-  });
+  return new Response(
+    JSON.stringify({
+      ok: false,
+      error: { code, message: message ?? text, retry },
+    }),
+    {
+      status,
+      headers: { ...BASE_HEADERS, ...headers },
+    },
+  );
 }
 
 /**
@@ -57,9 +67,19 @@ function failure(code, headers = {}, message) {
  * `next start` builds request.url on localhost whatever the Host; a browser cannot forge the Host of its requests.
  */
 function ownOrigin(request, url) {
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
+  const host = (
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    ""
+  )
+    .split(",")[0]
+    .trim();
   if (!host) return url.origin;
-  const proto = (request.headers.get("x-forwarded-proto") ?? url.protocol.replace(/:$/, "")).split(",")[0].trim();
+  const proto = (
+    request.headers.get("x-forwarded-proto") ?? url.protocol.replace(/:$/, "")
+  )
+    .split(",")[0]
+    .trim();
   try {
     return new URL(`${proto}://${host}`).origin;
   } catch {
@@ -70,27 +90,52 @@ function ownOrigin(request, url) {
 /** The route of a request, or a refusal (P1 to P4). No session read, no body read. */
 export function decideAccountRequest(request) {
   const url = new URL(request.url);
-  if (url.pathname !== PREFIX && !url.pathname.startsWith(`${PREFIX}/`)) return { refuse: failure("NOT_FOUND") };
-  const path = url.pathname === PREFIX ? "" : url.pathname.slice(PREFIX.length + 1);
-  if (!Object.hasOwn(ACCOUNT_ROUTES, path) || (path === "" && url.pathname !== PREFIX)) return { refuse: failure("NOT_FOUND") };
+  if (url.pathname !== PREFIX && !url.pathname.startsWith(`${PREFIX}/`))
+    return { refuse: failure("NOT_FOUND") };
+  const path =
+    url.pathname === PREFIX ? "" : url.pathname.slice(PREFIX.length + 1);
+  if (
+    !Object.hasOwn(ACCOUNT_ROUTES, path) ||
+    (path === "" && url.pathname !== PREFIX)
+  )
+    return { refuse: failure("NOT_FOUND") };
   const methods = ACCOUNT_ROUTES[path];
-  if (!methods.includes(request.method)) return { refuse: failure("METHOD_NOT_ALLOWED", { allow: methods.join(", ") }) };
+  if (!methods.includes(request.method))
+    return {
+      refuse: failure("METHOD_NOT_ALLOWED", { allow: methods.join(", ") }),
+    };
   if (url.search) return { refuse: failure("INVALID_REQUEST") };
   const headers = request.headers;
   if (WRITES.has(request.method)) {
     const site = headers.get("sec-fetch-site");
     const origin = headers.get("origin");
     const own = ownOrigin(request, url);
-    const sameOrigin = site !== null ? site === "same-origin" && (origin === null || origin === own) : origin === own;
+    const sameOrigin =
+      site !== null
+        ? site === "same-origin" && (origin === null || origin === own)
+        : origin === own;
     if (!sameOrigin) return { refuse: failure("ORIGIN_REFUSED") };
-    if (!JSON_TYPE.test(headers.get("content-type") ?? "")) return { refuse: failure("UNSUPPORTED_MEDIA_TYPE") };
+    if (!JSON_TYPE.test(headers.get("content-type") ?? ""))
+      return { refuse: failure("UNSUPPORTED_MEDIA_TYPE") };
   }
   let ifMatch;
   if (request.method === "PUT" && headers.get("if-match") !== null) {
     ifMatch = headers.get("if-match").trim();
-    if (!REVISION.test(ifMatch)) return { refuse: failure("INVALID_REQUEST", {}, "If-Match : une révision attendue.") };
+    if (!REVISION.test(ifMatch))
+      return {
+        refuse: failure(
+          "INVALID_REQUEST",
+          {},
+          "If-Match : une révision attendue.",
+        ),
+      };
   }
-  return { path: path ? `/account/${path}` : "/account", method: request.method, withBody: request.method === "PUT", ifMatch };
+  return {
+    path: path ? `/account/${path}` : "/account",
+    method: request.method,
+    withBody: request.method === "PUT",
+    ifMatch,
+  };
 }
 
 async function bodyOf(request) {
@@ -106,12 +151,22 @@ async function fetchFreshToken(getToken) {
   }
 }
 
-async function forwardUpstream({ upstream, decision, token, body, fetchImpl, timeoutMs }) {
+async function forwardUpstream({
+  upstream,
+  decision,
+  token,
+  body,
+  fetchImpl,
+  timeoutMs,
+}) {
   const headers = { accept: "application/json", "x-vega-session": token };
   if (decision.withBody) headers["content-type"] = "application/json";
   if (decision.ifMatch !== undefined) headers["if-match"] = decision.ifMatch;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error("timeout")), timeoutMs);
+  const timer = setTimeout(
+    () => controller.abort(new Error("timeout")),
+    timeoutMs,
+  );
   let response, text;
   try {
     response = await fetchImpl(`${upstream}${decision.path}`, {
@@ -174,7 +229,9 @@ export async function handleAccountRequest(
     ? await tokenCoalescer.resolve(cookieHeader, getToken, { coalesce })
     : await fetchFreshToken(getToken);
   if (typeof found?.token !== "string" || !found.token) {
-    return failure(found?.error === "missing" ? "SESSION_REQUIRED" : "AUTH_UNAVAILABLE");
+    return failure(
+      found?.error === "missing" ? "SESSION_REQUIRED" : "AUTH_UNAVAILABLE",
+    );
   }
 
   const result = await forwardUpstream({
@@ -194,5 +251,8 @@ export async function handleAccountRequest(
     const value = result.response.headers.get(name);
     if (value) out[name] = value;
   }
-  return new Response(result.text, { status: result.response.status, headers: out });
+  return new Response(result.text, {
+    status: result.response.status,
+    headers: out,
+  });
 }

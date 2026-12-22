@@ -7,7 +7,10 @@ import { MatchLink } from "./MatchLink.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useLiveScores from "../hooks/useLiveScores.js";
 import { json, useResource } from "../services/resources.js";
-import { isLiveWindow, isProvisionalFallbackWindow } from "../services/live-client.js";
+import {
+  isLiveWindow,
+  isProvisionalFallbackWindow,
+} from "../services/live-client.js";
 import { liveTickState } from "../services/match-live.js";
 import { liveForecast } from "../services/forecasts.js";
 import {
@@ -62,7 +65,7 @@ export default function MatchdaySchedule({
   season,
   matches,
   initialStatus = "finished",
-  leagueLayout=false,
+  leagueLayout = false,
   initialRounds = null,
 }) {
   const f = useFootballData();
@@ -127,11 +130,18 @@ export default function MatchdaySchedule({
     });
   }, [resource.value, f.client, competition.id, season, matches]);
   const rounds = useMemo(
-    () => ({ ...(initialRounds || {}), ...(resource.value?.rounds || {}), ...extra }),
+    () => ({
+      ...(initialRounds || {}),
+      ...(resource.value?.rounds || {}),
+      ...extra,
+    }),
     [initialRounds, resource.value, extra],
   );
   const groups = useMemo(
-    () => withWeeklyMatchdays(withNextMatchday(inferRounds(matchdayGroups(matches, rounds)))),
+    () =>
+      withWeeklyMatchdays(
+        withNextMatchday(inferRounds(matchdayGroups(matches, rounds))),
+      ),
     [matches, rounds],
   );
   const nextHeading = useId();
@@ -149,18 +159,35 @@ export default function MatchdaySchedule({
   const pages = Math.max(1, Math.ceil((selected?.matches.length || 0) / 30));
   const current = Math.min(page, pages);
   const visibleMatches = useMemo(() => {
-    const sel = (selected?.matches || []).slice((current - 1) * 30, current * 30);
+    const sel = (selected?.matches || []).slice(
+      (current - 1) * 30,
+      current * 30,
+    );
     return [...sel, ...(following?.matches || [])];
   }, [selected, current, following]);
   const liveCandidateIds = useMemo(
     () =>
       visibleMatches
         .filter((m) => {
-          if (m.status === "finished" || m.status === "postponed" || m.status === "canceled" || m.status === "abandoned" || m.status === "awarded") {
+          if (
+            m.status === "finished" ||
+            m.status === "postponed" ||
+            m.status === "canceled" ||
+            m.status === "abandoned" ||
+            m.status === "awarded"
+          ) {
             return false;
           }
-          const shaped = { id: m.id, status: m.status, timeUtc: m.time_utc || m.timeUtc || null };
-          return m.status === "in_play" || isLiveWindow(shaped, now) || isProvisionalFallbackWindow(shaped, now);
+          const shaped = {
+            id: m.id,
+            status: m.status,
+            timeUtc: m.time_utc || m.timeUtc || null,
+          };
+          return (
+            m.status === "in_play" ||
+            isLiveWindow(shaped, now) ||
+            isProvisionalFallbackWindow(shaped, now)
+          );
         })
         .map((m) => m.id),
     [visibleMatches, now],
@@ -184,18 +211,31 @@ export default function MatchdaySchedule({
     const timer = window.setTimeout(() => setNow(Date.now()), delay);
     return () => window.clearTimeout(timer);
   }, [liveCandidateIds.length, visibleMatches, now]);
-  const liveScores = useLiveScores(liveCandidateIds, liveCandidateIds.length > 0);
+  const liveScores = useLiveScores(
+    liveCandidateIds,
+    liveCandidateIds.length > 0,
+  );
   const livePropsFor = (match) => {
     const ld = liveScores[match.id] || null;
     if (!ld || ld.status === "scheduled") return {};
-    const shaped = { id: match.id, status: match.status, timeUtc: match.time_utc || match.timeUtc || null };
+    const shaped = {
+      id: match.id,
+      status: match.status,
+      timeUtc: match.time_utc || match.timeUtc || null,
+    };
     const inWin = isLiveWindow(shaped, now);
     const isTerm = ld.status === "finished" || ld.status === "abandoned";
     if (!inWin && !isTerm && match.status !== "in_play") return {};
     const tick = liveTickState(ld, { isLive: true, kickoffText: "", t, now });
     const liveOdds =
       tick.tone && tick.tone !== "over"
-        ? liveForecast(match.forecast, match.rates, ld, f.manifest?.inplayModel, { now })
+        ? liveForecast(
+            match.forecast,
+            match.rates,
+            ld,
+            f.manifest?.inplayModel,
+            { now },
+          )
         : null;
     return { liveTick: tick, liveOdds };
   };
@@ -221,19 +261,26 @@ export default function MatchdaySchedule({
     setPage(1);
   }
 
-  if (!matches.length)
-    return <Empty>{td("match.noFixturesSeason")}</Empty>;
-  if (!selected)
-    return <Empty>{td("match.noFixturesSeason")}</Empty>;
+  if (!matches.length) return <Empty>{td("match.noFixturesSeason")}</Empty>;
+  if (!selected) return <Empty>{td("match.noFixturesSeason")}</Empty>;
   // The matchday names answer after the fixtures. Until they do, the calendar would read as one
   // unnamed list (« Journée non renseignée »): the view keeps its loading state instead,
   // unless rounds were already seeded from `initialRounds` or fixture `round_name`.
   const hasSeededRounds =
     Boolean(initialRounds && Object.keys(initialRounds).length) ||
     matches.some((m) => m.round_name != null && String(m.round_name).trim());
-  if (competition.id && season && resource.loading && !resource.value && !hasSeededRounds)
+  if (
+    competition.id &&
+    season &&
+    resource.loading &&
+    !resource.value &&
+    !hasSeededRounds
+  )
     return (
-      <section className="matchday-schedule" aria-label={td("match.matchesByRoundAria")}>
+      <section
+        className="matchday-schedule"
+        aria-label={td("match.matchesByRoundAria")}
+      >
         <Skeleton
           data-page-loading=""
           label={td("match.loadingRounds")}
@@ -243,7 +290,10 @@ export default function MatchdaySchedule({
       </section>
     );
   return (
-    <section className="matchday-schedule" aria-label={td("match.matchesByRoundAria")}>
+    <section
+      className="matchday-schedule"
+      aria-label={td("match.matchesByRoundAria")}
+    >
       {resource.loading && !(leagueLayout && hasSeededRounds) && (
         <Skeleton label={td("match.loadingRounds")} lines={2} />
       )}
@@ -305,7 +355,13 @@ export default function MatchdaySchedule({
         {selected.matches
           .slice((current - 1) * 30, current * 30)
           .map((match) => (
-            <MatchLink key={match.id} match={match} leagueLayout={leagueLayout} showKickoff {...livePropsFor(match)} />
+            <MatchLink
+              key={match.id}
+              match={match}
+              leagueLayout={leagueLayout}
+              showKickoff
+              {...livePropsFor(match)}
+            />
           ))}
         <Pager
           page={current}
@@ -325,7 +381,13 @@ export default function MatchdaySchedule({
             </small>
           </div>
           {following.matches.map((match) => (
-            <MatchLink key={match.id} match={match} leagueLayout={leagueLayout} showKickoff {...livePropsFor(match)} />
+            <MatchLink
+              key={match.id}
+              match={match}
+              leagueLayout={leagueLayout}
+              showKickoff
+              {...livePropsFor(match)}
+            />
           ))}
         </section>
       )}

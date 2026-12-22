@@ -28,14 +28,21 @@ export function zOfGrade(grade) {
  * Mean match grade computed in z-space (`gradeOf(weightedMean(z))`) so sigmoid tail
  * compression never distorts averages. Uses `gradeZ` when finite, else `zOfGrade(grade)`.
  */
-export function weightedMeanGrade(rows, { minMinutes = GRADE_SEASON_MINUTES, weighted = true } = {}) {
+export function weightedMeanGrade(
+  rows,
+  { minMinutes = GRADE_SEASON_MINUTES, weighted = true } = {},
+) {
   let zm = 0,
     weight = 0;
   for (const row of rows || []) {
     if (minMinutes > 0 && !(row.minutes >= minMinutes)) continue;
     const z = isNumber(row.gradeZ) ? row.gradeZ : zOfGrade(row.grade);
     if (!isNumber(z)) continue;
-    const w = weighted ? (isNumber(row.minutes) && row.minutes > 0 ? row.minutes : 0) : 1;
+    const w = weighted
+      ? isNumber(row.minutes) && row.minutes > 0
+        ? row.minutes
+        : 0
+      : 1;
     if (!(w > 0)) continue;
     zm += w * z;
     weight += w;
@@ -44,7 +51,10 @@ export function weightedMeanGrade(rows, { minMinutes = GRADE_SEASON_MINUTES, wei
 }
 
 const roundsToGrade = (value, grade) =>
-  isNumber(value) && value >= 0 && value <= 100 && Math.round(value * 10) / 10 === grade;
+  isNumber(value) &&
+  value >= 0 &&
+  value <= 100 &&
+  Math.round(value * 10) / 10 === grade;
 
 /** Format the exact value of a visible match grade when it agrees with the published tenth.
  * An older ranking can still use the same player's match-family value if they agree at that precision.
@@ -68,7 +78,8 @@ export function seasonGrade(rows) {
     minutes = 0,
     count = 0;
   for (const row of rows || []) {
-    if (!(row.minutes >= GRADE_SEASON_MINUTES) || !isNumber(row.gradeZ)) continue;
+    if (!(row.minutes >= GRADE_SEASON_MINUTES) || !isNumber(row.gradeZ))
+      continue;
     zm += row.minutes * row.gradeZ;
     minutes += row.minutes;
     count++;
@@ -81,4 +92,13 @@ export const GRADE_HIGH = 70;
 export const GRADE_LOW = 30;
 
 /** The grade's tone, 1 (poor) to 5 (outstanding), by tail shares of full matches. */
-export const gradeTone = (grade) => (grade >= GRADE_HIGH ? 5 : grade >= 60 ? 4 : grade >= 40 ? 3 : grade >= GRADE_LOW ? 2 : 1);
+export const gradeTone = (grade) =>
+  grade >= GRADE_HIGH
+    ? 5
+    : grade >= 60
+      ? 4
+      : grade >= 40
+        ? 3
+        : grade >= GRADE_LOW
+          ? 2
+          : 1;

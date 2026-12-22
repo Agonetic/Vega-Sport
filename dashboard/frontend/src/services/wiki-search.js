@@ -62,8 +62,18 @@ export function rankWikiEntry(entry, rawQuery) {
 
   const titleCompact = compactWikiText(entry.title);
   const notationCompact = compactWikiText(entry.notation);
-  const aliasCompacts = (entry.aliases || []).map(compactWikiText).filter(Boolean);
-  const combined = [title, notation, ...aliases, summary, howToRead, where, categoryLabel]
+  const aliasCompacts = (entry.aliases || [])
+    .map(compactWikiText)
+    .filter(Boolean);
+  const combined = [
+    title,
+    notation,
+    ...aliases,
+    summary,
+    howToRead,
+    where,
+    categoryLabel,
+  ]
     .filter(Boolean)
     .join(" ");
   const combinedCompact = combined.replace(/\s+/g, "");
@@ -93,19 +103,34 @@ export function rankWikiEntry(entry, rawQuery) {
   let score = 0;
 
   // Strong full-query boosts
-  if (notation === fullQuery || (compactQuery && notationCompact === compactQuery)) score += 140;
-  else if (title === fullQuery || (compactQuery && titleCompact === compactQuery)) score += 130;
-  else if (aliases.includes(fullQuery) || (compactQuery && aliasCompacts.includes(compactQuery))) {
+  if (
+    notation === fullQuery ||
+    (compactQuery && notationCompact === compactQuery)
+  )
+    score += 140;
+  else if (
+    title === fullQuery ||
+    (compactQuery && titleCompact === compactQuery)
+  )
+    score += 130;
+  else if (
+    aliases.includes(fullQuery) ||
+    (compactQuery && aliasCompacts.includes(compactQuery))
+  ) {
     score += 115;
   } else if (
     notation.startsWith(fullQuery) ||
     title.startsWith(fullQuery) ||
-    (compactQuery && (notationCompact.startsWith(compactQuery) || titleCompact.startsWith(compactQuery)))
+    (compactQuery &&
+      (notationCompact.startsWith(compactQuery) ||
+        titleCompact.startsWith(compactQuery)))
   ) {
     score += 95;
   } else if (
     aliases.some(
-      (alias) => alias.startsWith(fullQuery) || (compactQuery && compactWikiText(alias).startsWith(compactQuery)),
+      (alias) =>
+        alias.startsWith(fullQuery) ||
+        (compactQuery && compactWikiText(alias).startsWith(compactQuery)),
     )
   ) {
     score += 80;
@@ -121,9 +146,17 @@ export function rankWikiEntry(entry, rawQuery) {
   for (const token of tokens) {
     if (fieldHasWord(notation, token) || notation === token) score += 40;
     else if (fieldHasWord(title, token)) score += 34;
-    else if (aliases.some((alias) => alias === token || fieldHasWord(alias, token))) score += 28;
-    else if (fieldHasWordPrefix(title, token) || fieldHasWordPrefix(notation, token)) score += 24;
-    else if (aliases.some((alias) => fieldHasWordPrefix(alias, token))) score += 20;
+    else if (
+      aliases.some((alias) => alias === token || fieldHasWord(alias, token))
+    )
+      score += 28;
+    else if (
+      fieldHasWordPrefix(title, token) ||
+      fieldHasWordPrefix(notation, token)
+    )
+      score += 24;
+    else if (aliases.some((alias) => fieldHasWordPrefix(alias, token)))
+      score += 20;
     else if (title.includes(token) || notation.includes(token)) score += 16;
     else if (aliases.some((alias) => alias.includes(token))) score += 14;
     else if (summary.includes(token)) score += 10;
@@ -139,7 +172,10 @@ export function rankWikiEntry(entry, rawQuery) {
  * - Without query: keeps the curated catalog order.
  * - With query: sorts by relevance score descending, then curated order.
  */
-export function filterWikiEntries(entries, { query = "", category = "all" } = {}) {
+export function filterWikiEntries(
+  entries,
+  { query = "", category = "all" } = {},
+) {
   const list = Array.isArray(entries) ? entries : [];
   const hasQuery = Boolean(normalizeWikiText(query));
   const scoped =
@@ -236,7 +272,8 @@ export function splitHighlightSegments(text, rawQuery) {
   const segments = [];
   let cursor = 0;
   for (const [start, end] of merged) {
-    if (start > cursor) segments.push({ text: source.slice(cursor, start), match: false });
+    if (start > cursor)
+      segments.push({ text: source.slice(cursor, start), match: false });
     segments.push({ text: source.slice(start, end), match: true });
     cursor = end;
   }

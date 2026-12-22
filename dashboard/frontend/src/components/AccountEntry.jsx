@@ -80,15 +80,32 @@ function AccountMenu({ account, here }) {
     setOpen((value) => !value);
   };
   const focus = (event) => {
-    if (!returning.current && event.target === button.current && button.current.matches(":focus-visible")) setOpen(true);
+    if (
+      !returning.current &&
+      event.target === button.current &&
+      button.current.matches(":focus-visible")
+    )
+      setOpen(true);
   };
   const blur = (event) => {
-    if (!unsaved && event.relatedTarget && !root.current?.contains(event.relatedTarget)) setOpen(false);
+    if (
+      !unsaved &&
+      event.relatedTarget &&
+      !root.current?.contains(event.relatedTarget)
+    )
+      setOpen(false);
   };
   // Already on /compte: Next changes the address without a hashchange, so the page is told where to go (C1).
   const go = (section) => () => {
     close();
-    if (here) setTimeout(() => window.dispatchEvent(new CustomEvent("vega:account-section", { detail: section })), 0);
+    if (here)
+      setTimeout(
+        () =>
+          window.dispatchEvent(
+            new CustomEvent("vega:account-section", { detail: section }),
+          ),
+        0,
+      );
   };
 
   async function out(force = false) {
@@ -104,7 +121,14 @@ function AccountMenu({ account, here }) {
   }
 
   return (
-    <div className="account-menu-root" ref={root} onPointerEnter={enter} onPointerLeave={leave} onFocus={focus} onBlur={blur}>
+    <div
+      className="account-menu-root"
+      ref={root}
+      onPointerEnter={enter}
+      onPointerLeave={leave}
+      onFocus={focus}
+      onBlur={blur}
+    >
       <button
         type="button"
         ref={button}
@@ -124,15 +148,34 @@ function AccountMenu({ account, here }) {
         <div className="account-menu" id={id}>
           <p className="account-menu-who">
             <span className="account-menu-address">{account.user.email}</span>
-            <span className="account-menu-plan">{localizePlanLabel(account.level, t)}</span>
+            <span className="account-menu-plan">
+              {localizePlanLabel(account.level, t)}
+            </span>
           </p>
-          <nav className="account-menu-links" aria-label={t("account.myAccount")}>
+          <nav
+            className="account-menu-links"
+            aria-label={t("account.myAccount")}
+          >
             <Link prefetch={false} href={ACCOUNT_PATH} onClick={go("")}>
-              <UserRound className="account-menu-icon" size={16} strokeWidth={1.7} aria-hidden="true" />
+              <UserRound
+                className="account-menu-icon"
+                size={16}
+                strokeWidth={1.7}
+                aria-hidden="true"
+              />
               {t("account.myAccount")}
             </Link>
-            <Link prefetch={false} href={`${ACCOUNT_PATH}#parametres`} onClick={go("parametres")}>
-              <Settings2 className="account-menu-icon" size={16} strokeWidth={1.7} aria-hidden="true" />
+            <Link
+              prefetch={false}
+              href={`${ACCOUNT_PATH}#parametres`}
+              onClick={go("parametres")}
+            >
+              <Settings2
+                className="account-menu-icon"
+                size={16}
+                strokeWidth={1.7}
+                aria-hidden="true"
+              />
               {t("account.settings")}
             </Link>
           </nav>
@@ -140,18 +183,37 @@ function AccountMenu({ account, here }) {
             <div className="account-menu-unsaved" role="alert">
               <p>{t("account.unsavedWarning")}</p>
               <span className="account-actions">
-                <button className="account-link" type="button" onClick={() => setUnsaved(false)}>
+                <button
+                  className="account-link"
+                  type="button"
+                  onClick={() => setUnsaved(false)}
+                >
                   {t("account.cancel")}
                 </button>
-                <button className="account-link account-link-strong" type="button" onClick={() => out(true)} disabled={leaving}>
+                <button
+                  className="account-link account-link-strong"
+                  type="button"
+                  onClick={() => out(true)}
+                  disabled={leaving}
+                >
                   {t("account.signOutAnyway")}
                 </button>
               </span>
             </div>
           ) : (
             <div className="account-menu-foot">
-              <button className="account-menu-out" type="button" onClick={() => out(false)} disabled={leaving}>
-                <LogOut className="account-menu-icon" size={16} strokeWidth={1.7} aria-hidden="true" />
+              <button
+                className="account-menu-out"
+                type="button"
+                onClick={() => out(false)}
+                disabled={leaving}
+              >
+                <LogOut
+                  className="account-menu-icon"
+                  size={16}
+                  strokeWidth={1.7}
+                  aria-hidden="true"
+                />
                 {t("account.signOut")}
               </button>
             </div>
@@ -176,16 +238,27 @@ export default function AccountEntry() {
   // Signed out the theme is the computer's (hugo, 26 Nov 2026, « pour non connecté on est en mode system
   // automatiquement », § 76.2): a choice kept on this browser (the old header button, a past session) is forgotten.
   useEffect(() => {
-    if ((account.status === "off" || account.status === "signed-out") && readTheme() !== null) applyTheme(null);
+    if (
+      (account.status === "off" || account.status === "signed-out") &&
+      readTheme() !== null
+    )
+      applyTheme(null);
   }, [account.status]);
   const readQuery = () => setQuery(window.location.search.replace(/^\?/, ""));
   useEffect(readQuery, [pathname]);
   if (off) return null;
-  if (account.status === "signed-in") return <AccountMenu account={account} here={pathname.replace(/\/$/, "") === ACCOUNT_PATH} />;
+  if (account.status === "signed-in")
+    return (
+      <AccountMenu
+        account={account}
+        here={pathname.replace(/\/$/, "") === ACCOUNT_PATH}
+      />
+    );
   if (account.status === "signed-out") {
     return (
       // The query may have changed since (a club opened on the same page): read again before the click.
-      <Link prefetch={false}
+      <Link
+        prefetch={false}
         className="account-entry account-entry-out"
         href={signInHref(`${pathname}${query ? `?${query}` : ""}`)}
         aria-label={t("account.signIn")}

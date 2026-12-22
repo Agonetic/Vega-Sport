@@ -27,7 +27,10 @@ function writeStore(key, obj) {
   if (typeof window === "undefined") return;
   try {
     const entries = Object.entries(obj).slice(-120);
-    window.localStorage.setItem(key, JSON.stringify(Object.fromEntries(entries)));
+    window.localStorage.setItem(
+      key,
+      JSON.stringify(Object.fromEntries(entries)),
+    );
   } catch {
     // Storage quota or private browsing mode: ignore gracefully.
   }
@@ -114,14 +117,23 @@ function parseIsoDateOnly(value) {
   const mo = Number(m[2]);
   const d = Number(m[3]);
   const dt = new Date(Date.UTC(y, mo - 1, d));
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== mo - 1 ||
+    dt.getUTCDate() !== d
+  )
+    return null;
   return dt;
 }
 
 /** True only when the fixture has a confirmed kickoff timestamp (not a date-only placeholder). */
 export function hasConfirmedKickoff(match) {
   const raw = match?.timeUtc || match?.time_utc || "";
-  return typeof raw === "string" && /T\d{2}:\d{2}/.test(raw) && Number.isFinite(Date.parse(raw));
+  return (
+    typeof raw === "string" &&
+    /T\d{2}:\d{2}/.test(raw) &&
+    Number.isFinite(Date.parse(raw))
+  );
 }
 
 function escapeIcsText(value) {
@@ -141,7 +153,11 @@ function escapeIcsText(value) {
  */
 export function buildMatchIcs(
   match,
-  { alarms = null, alarmLabel = "Compositions officielles (H-1)", description = "" } = {},
+  {
+    alarms = null,
+    alarmLabel = "Compositions officielles (H-1)",
+    description = "",
+  } = {},
 ) {
   const confirmed = hasConfirmedKickoff(match);
   const home = match?.home?.name || "Home";
@@ -165,7 +181,9 @@ export function buildMatchIcs(
     uidFallback = startMs;
 
     const resolvedAlarms = Array.isArray(alarms)
-      ? alarms.filter((a) => Number.isFinite(a?.minutesBefore) && a.minutesBefore > 0)
+      ? alarms.filter(
+          (a) => Number.isFinite(a?.minutesBefore) && a.minutesBefore > 0,
+        )
       : [{ minutesBefore: 60, label: alarmLabel }];
 
     alarmLines = resolvedAlarms.flatMap((a) => [
@@ -210,7 +228,8 @@ export function buildMatchIcs(
 
 /** Trigger browser download of the match .ics calendar file. */
 export function downloadMatchIcs(match, options = {}) {
-  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  if (typeof window === "undefined" || typeof document === "undefined")
+    return false;
   const ics = buildMatchIcs(match, options);
   if (!ics) return false;
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });

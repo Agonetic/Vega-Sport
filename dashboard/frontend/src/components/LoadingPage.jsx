@@ -32,12 +32,18 @@ export default function LoadingPage({ href }) {
   const path = publicPathname(usePathname());
   // The route's skeleton is rendered beside the logo; the flag shows one of them. A route with two shapes draws both
   // (the players and a player's page, § 87; a match and the calendar under /matchs, § 88): the flag keeps one.
-  const kinds = [...new Set([routeSkeleton(path, "id"), routeSkeleton(path, "")])].filter((kind) => SKELETONS[kind]);
+  const kinds = [
+    ...new Set([routeSkeleton(path, "id"), routeSkeleton(path, "")]),
+  ].filter((kind) => SKELETONS[kind]);
   const skeleton =
     kinds.length > 1 ? (
       <>
         {kinds.map((kind) => (
-          <div className="route-skeleton-variant" data-route-variant={kind} key={kind}>
+          <div
+            className="route-skeleton-variant"
+            data-route-variant={kind}
+            key={kind}
+          >
             {SKELETONS[kind]}
           </div>
         ))}

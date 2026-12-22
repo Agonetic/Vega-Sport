@@ -13,7 +13,12 @@ const GRADE_MINUTES = 20;
 // A clean sheet counts from 60 minutes on the pitch.
 const CLEAN_SHEET_MINUTES = 60;
 
-export const LINE_LABEL = { G: "Gardien", D: "Défenseur", M: "Milieu", A: "Attaquant" };
+export const LINE_LABEL = {
+  G: "Gardien",
+  D: "Défenseur",
+  M: "Milieu",
+  A: "Attaquant",
+};
 
 /** The line of a PitchAPI position id (the API's positionLineSql), the attacking midfielder as a forward. */
 export function positionLine(id) {
@@ -27,17 +32,26 @@ export function positionLine(id) {
 
 /** The season read of one player over every competition, newest first. */
 export function recentParams(manifest, id, season) {
-  return { season, player: id, leagues: "all", limit: RECENT_READ, generation: compactGeneration(manifest) };
+  return {
+    season,
+    player: id,
+    leagues: "all",
+    limit: RECENT_READ,
+    generation: compactGeneration(manifest),
+  };
 }
 
-export const recentKey = (params, matchId = "") => `player-recent:${params.player}:${params.season}:${params.generation}:${matchId}`;
+export const recentKey = (params, matchId = "") =>
+  `player-recent:${params.player}:${params.season}:${params.generation}:${matchId}`;
 
 // The read pages by date without looking at minutes: a reserve's newest entries can all be benches. At most four
 // pages (48 matches, most of a season).
 export const RECENT_PAGES = 4;
 
 const playedIn = (appearances, matchId) =>
-  appearances.filter((a) => a.matchId !== matchId && has(a.minutes) && a.minutes > 0).length;
+  appearances.filter(
+    (a) => a.matchId !== matchId && has(a.minutes) && a.minutes > 0,
+  ).length;
 
 /**
  * The season read, page after page, until RECENT_MATCHES matches played (the match itself left out), the last page,
@@ -59,32 +73,53 @@ async function readPages(read, params, { matchId, signal }) {
   const data = first?.data || first || {};
   const appearances = [...(data.appearances || [])];
   const competitions = new Map((data.competitions || []).map((c) => [c.id, c]));
-  const pages = Number.isInteger(first?.pagination?.pages) ? first.pagination.pages : 1;
+  const pages = Number.isInteger(first?.pagination?.pages)
+    ? first.pagination.pages
+    : 1;
   // The publication that answered page 1, even when the read recovered from an older pin.
   const generation =
-    first?.meta?.servedGeneration || first?.pagination?.generation || first?.meta?.generation || params.generation;
+    first?.meta?.servedGeneration ||
+    first?.pagination?.generation ||
+    first?.meta?.generation ||
+    params.generation;
   const seen = new Set(appearances.map((a) => a.id).filter(Boolean));
-  for (let page = 2; page <= Math.min(pages, RECENT_PAGES) && playedIn(appearances, matchId) < RECENT_MATCHES; page += 1) {
+  for (
+    let page = 2;
+    page <= Math.min(pages, RECENT_PAGES) &&
+    playedIn(appearances, matchId) < RECENT_MATCHES;
+    page += 1
+  ) {
     signal?.throwIfAborted?.();
-    const next = await read({ ...params, generation, page }, { signal, recover: false });
+    const next = await read(
+      { ...params, generation, page },
+      { signal, recover: false },
+    );
     const more = next?.data || next || {};
     for (const a of more.appearances || []) {
       if (a.id && seen.has(a.id)) continue;
       if (a.id) seen.add(a.id);
       appearances.push(a);
     }
-    for (const c of more.competitions || []) if (!competitions.has(c.id)) competitions.set(c.id, c);
+    for (const c of more.competitions || [])
+      if (!competitions.has(c.id)) competitions.set(c.id, c);
   }
-  return { ...first, data: { ...data, appearances, competitions: [...competitions.values()] } };
+  return {
+    ...first,
+    data: { ...data, appearances, competitions: [...competitions.values()] },
+  };
 }
 
 const fr = (value, digits = 0) =>
-  value.toLocaleString(activeLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  value.toLocaleString(activeLocale(), {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 const has = (value) => typeof value === "number" && Number.isFinite(value);
 
 /** The sum of a figure over the matches, or null when no match carries it. */
 function total(matches, ...keys) {
-  let seen = false, sum = 0;
+  let seen = false,
+    sum = 0;
   for (const m of matches)
     for (const key of keys)
       if (has(m[key])) {
@@ -96,7 +131,9 @@ function total(matches, ...keys) {
 
 /** Sum two paired figures over matches carrying both, or null when no match does. */
 function paired(matches, a, b) {
-  let seen = false, sumA = 0, sumB = 0;
+  let seen = false,
+    sumA = 0,
+    sumB = 0;
   for (const m of matches)
     if (has(m[a]) && has(m[b])) {
       seen = true;
@@ -107,7 +144,8 @@ function paired(matches, a, b) {
 }
 
 const count = (value) => (value == null ? "–" : fr(value));
-const share = (part, whole) => (part == null || !whole ? "–" : `${fr((100 * part) / whole)} %`);
+const share = (part, whole) =>
+  part == null || !whole ? "–" : `${fr((100 * part) / whole)} %`;
 
 function tilesOf(line, matches) {
   const passPair = paired(matches, "passesAccurate", "passesAttempted");
@@ -117,8 +155,17 @@ function tilesOf(line, matches) {
     const known = matches.filter((m) => has(m.goalsConceded));
     return [
       { label: "Arrêts", value: count(total(matches, "saves")) },
-      { label: "Buts encaissés", value: count(total(matches, "goalsConceded")) },
-      { label: "Buts évités", value: prevented == null ? "–" : `${prevented >= 0 ? "+" : ""}${fr(prevented, 1)}` },
+      {
+        label: "Buts encaissés",
+        value: count(total(matches, "goalsConceded")),
+      },
+      {
+        label: "Buts évités",
+        value:
+          prevented == null
+            ? "–"
+            : `${prevented >= 0 ? "+" : ""}${fr(prevented, 1)}`,
+      },
       {
         label: "Sans encaisser",
         value: known.length
@@ -131,28 +178,45 @@ function tilesOf(line, matches) {
     const duels = paired(matches, "duelsWon", "duelsLost");
     return [
       // A share needs both parts: an unknown half is never read as zero.
-      { label: "Duels gagnés", value: duels == null ? "–" : share(duels[0], duels[0] + duels[1]) },
-      { label: "Tacles + interc.", value: count(total(matches, "tackles", "interceptions")) },
+      {
+        label: "Duels gagnés",
+        value: duels == null ? "–" : share(duels[0], duels[0] + duels[1]),
+      },
+      {
+        label: "Tacles + interc.",
+        value: count(total(matches, "tackles", "interceptions")),
+      },
       { label: "Dégagements", value: count(total(matches, "clearances")) },
       { label: "Passes réussies", value: passes },
     ];
   }
   if (line === "M") {
-    const goals = total(matches, "goals"), assists = total(matches, "assists");
+    const goals = total(matches, "goals"),
+      assists = total(matches, "assists");
     return [
       { label: "Passes réussies", value: passes },
-      { label: "Occasions créées", value: count(total(matches, "chancesCreated")) },
+      {
+        label: "Occasions créées",
+        value: count(total(matches, "chancesCreated")),
+      },
       { label: "Récupérations", value: count(total(matches, "recoveries")) },
-      { label: "Buts · passes d.", value: goals == null || assists == null ? "–" : `${goals} · ${assists}` },
+      {
+        label: "Buts · passes d.",
+        value: goals == null || assists == null ? "–" : `${goals} · ${assists}`,
+      },
     ];
   }
   if (line === "A") {
-    const xg = total(matches, "xg"), shotPair = paired(matches, "shotsOnTarget", "shots");
+    const xg = total(matches, "xg"),
+      shotPair = paired(matches, "shotsOnTarget", "shots");
     return [
       { label: "Buts", value: count(total(matches, "goals")) },
       { label: "Passes d.", value: count(total(matches, "assists")) },
       { label: "xG", value: xg == null ? "–" : fr(xg, 1) },
-      { label: "Tirs cadrés", value: shotPair == null ? "–" : `${shotPair[0]} / ${shotPair[1]}` },
+      {
+        label: "Tirs cadrés",
+        value: shotPair == null ? "–" : `${shotPair[0]} / ${shotPair[1]}`,
+      },
     ];
   }
   return [];
@@ -174,11 +238,17 @@ function usualLine(appearances) {
  */
 export function recentForm(body, { playerId, matchId, positionId } = {}) {
   const names = new Map((body?.competitions || []).map((c) => [c.id, c.name]));
-  const own = (body?.appearances || []).filter((a) => !playerId || !a.playerId || a.playerId === playerId);
+  const own = (body?.appearances || []).filter(
+    (a) => !playerId || !a.playerId || a.playerId === playerId,
+  );
   const line = positionLine(positionId) || usualLine(own);
   const played = own
     .filter((a) => a.matchId !== matchId && has(a.minutes) && a.minutes > 0)
-    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.matchId).localeCompare(String(a.matchId)))
+    .sort(
+      (a, b) =>
+        String(b.date || "").localeCompare(String(a.date || "")) ||
+        String(b.matchId).localeCompare(String(a.matchId)),
+    )
     .slice(0, RECENT_MATCHES);
   const matches = played.map((a) => ({
     ...a,
@@ -190,7 +260,10 @@ export function recentForm(body, { playerId, matchId, positionId } = {}) {
     line,
     matches,
     minutes: matches.reduce((sum, m) => sum + m.minutes, 0),
-    grade: weightedMeanGrade(graded, { minMinutes: GRADE_MINUTES, weighted: true }),
+    grade: weightedMeanGrade(graded, {
+      minMinutes: GRADE_MINUTES,
+      weighted: true,
+    }),
     tiles: matches.length ? tilesOf(line, matches) : [],
   };
 }

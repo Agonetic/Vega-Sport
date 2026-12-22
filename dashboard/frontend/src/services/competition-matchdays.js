@@ -35,7 +35,10 @@ export function matchdayGroups(matches, rounds) {
     const round =
       rounds?.[match.id] ||
       (match.round_name != null && String(match.round_name).trim()
-        ? { name: String(match.round_name).trim(), playoff: match.has_playoff === true }
+        ? {
+            name: String(match.round_name).trim(),
+            playoff: match.has_playoff === true,
+          }
         : null);
     const raw = round?.name != null ? String(round.name).trim() : "";
     // The base names a league phase's round « 3 » or « League Stage - Round 3 »: one round,
@@ -50,9 +53,7 @@ export function matchdayGroups(matches, rounds) {
         key,
         name,
         playoff: Boolean(round?.playoff),
-        label: name
-          ? roundLabel(raw, round.playoff)
-          : "Journée non renseignée",
+        label: name ? roundLabel(raw, round.playoff) : "Journée non renseignée",
         matches: [],
       });
     const group = grouped.get(key);
@@ -120,7 +121,11 @@ export function defaultMatchday(
   // hijacking the default schedule away from an actively in-progress earlier matchday (e.g. J15).
   const DAY_MS = 86_400_000;
   const pickedGroup = selected ? known.find((g) => g.key === selected) : null;
-  if (pickedGroup && !pickedGroup.playoff && /^\d+$/.test(pickedGroup.name || "")) {
+  if (
+    pickedGroup &&
+    !pickedGroup.playoff &&
+    /^\d+$/.test(pickedGroup.name || "")
+  ) {
     const pickedPlayed = pickedGroup.matches.filter(isPlayed).length;
     const pickedRemaining = pickedGroup.matches.filter((m) => !isPlayed(m));
     const earliestRemaining = pickedRemaining
@@ -141,9 +146,17 @@ export function defaultMatchday(
       let fallbackKey = null;
       let fallbackLatest = -Infinity;
       for (const group of known) {
-        if (group.key === pickedGroup.key || group.playoff || !/^\d+$/.test(group.name || "")) continue;
+        if (
+          group.key === pickedGroup.key ||
+          group.playoff ||
+          !/^\d+$/.test(group.name || "")
+        )
+          continue;
         if (Number(group.name) >= Number(pickedGroup.name)) continue;
-        const finTimes = group.matches.filter(isPlayed).map(instant).filter((t) => t != null);
+        const finTimes = group.matches
+          .filter(isPlayed)
+          .map(instant)
+          .filter((t) => t != null);
         if (!finTimes.length) continue;
         const maxFin = Math.max(...finTimes);
         if (maxFin > fallbackLatest) {
@@ -179,7 +192,8 @@ export function nearestUntried(matches, tried, now = Date.now(), limit = 24) {
     .map(({ match }) => match);
 }
 
-const isPlayed = (match) => match.status === "finished" || match.finished === true;
+const isPlayed = (match) =>
+  match.status === "finished" || match.finished === true;
 const teamKey = (team) => team?.id || team?.name || null;
 /**
  * The API names the round of played matches only. When no named matchday is still to
@@ -190,17 +204,28 @@ const teamKey = (team) => team?.id || team?.name || null;
 export function withNextMatchday(groups, now = Date.now()) {
   const unknown = groups.find((group) => group.key === "unknown");
   const named = groups.filter((group) => group.key !== "unknown");
-  const size = Math.max(0, ...named.filter((group) => !group.playoff).map((group) => group.matches.length));
+  const size = Math.max(
+    0,
+    ...named
+      .filter((group) => !group.playoff)
+      .map((group) => group.matches.length),
+  );
   if (!unknown || size < 2) return groups;
   const namedToCome = named.some((group) =>
-    group.matches.some((match) => !isPlayed(match) && (instant(match) ?? -Infinity) >= now),
+    group.matches.some(
+      (match) => !isPlayed(match) && (instant(match) ?? -Infinity) >= now,
+    ),
   );
   if (namedToCome) return groups;
-  const taken = [], teams = new Set();
+  const taken = [],
+    teams = new Set();
   for (const match of unknown.matches) {
     const time = instant(match);
     if (isPlayed(match) || time == null || time < now - 12 * 3600000) continue;
-    const sides = [teamKey(match.home_team || match.home), teamKey(match.away_team || match.away)];
+    const sides = [
+      teamKey(match.home_team || match.home),
+      teamKey(match.away_team || match.away),
+    ];
     if (sides.some((side) => !side || teams.has(side))) break;
     sides.forEach((side) => teams.add(side));
     taken.push(match);
@@ -216,7 +241,11 @@ export function withNextMatchday(groups, now = Date.now()) {
     matches: taken,
     firstTime: instant(taken[0]) ?? Infinity,
   };
-  return [...named, next, ...(rest.length ? [{ ...unknown, matches: rest }] : [])];
+  return [
+    ...named,
+    next,
+    ...(rest.length ? [{ ...unknown, matches: rest }] : []),
+  ];
 }
 
 const WEEK_DAY_MS = 86_400_000;
@@ -247,7 +276,14 @@ function weekStartInfo(match, unsetMidnightTimes = null) {
   if (!Number.isFinite(ms)) return null;
   const d = new Date(ms);
   // Competition weeks run Tuesday 12:00 UTC -> next Tuesday 12:00 UTC (matching backend/vega/rounds.py:week_key).
-  let start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12, 0, 0);
+  let start = Date.UTC(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate(),
+    12,
+    0,
+    0,
+  );
   const daysSinceTuesday = (d.getUTCDay() - 2 + 7) % 7;
   start -= daysSinceTuesday * WEEK_DAY_MS;
   if (start > ms) start -= 7 * WEEK_DAY_MS;
@@ -266,7 +302,11 @@ function weekStartInfo(match, unsetMidnightTimes = null) {
  * and undated matches verbatim.
  */
 export function withWeeklyMatchdays(groups) {
-  if (!Array.isArray(groups) || groups.length !== 1 || groups[0].key !== "unknown") {
+  if (
+    !Array.isArray(groups) ||
+    groups.length !== 1 ||
+    groups[0].key !== "unknown"
+  ) {
     return groups;
   }
   const unknown = groups[0];
@@ -329,10 +369,16 @@ const parisParts = (time) => {
   const loc = activeLocale();
   let fmt = parisDayFormats.get(loc);
   if (!fmt) {
-    fmt = new Intl.DateTimeFormat(loc, { timeZone: "Europe/Paris", day: "numeric", month: "short" });
+    fmt = new Intl.DateTimeFormat(loc, {
+      timeZone: "Europe/Paris",
+      day: "numeric",
+      month: "short",
+    });
     parisDayFormats.set(loc, fmt);
   }
-  const parts = Object.fromEntries(fmt.formatToParts(new Date(time)).map((p) => [p.type, p.value]));
+  const parts = Object.fromEntries(
+    fmt.formatToParts(new Date(time)).map((p) => [p.type, p.value]),
+  );
   return { day: parts.day, month: parts.month };
 };
 

@@ -4,8 +4,19 @@ import React from "react";
 import { useCardFold } from "./PhoneFold.jsx";
 import { Skeleton } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
-import { InjuryTimeline, Legend, LineChart, TipBody } from "./PlayerScoutCharts.jsx";
-import { availability, injuryRows, missedTotal, usePlayerInjuries, usePowerHistory } from "../services/player-availability.js";
+import {
+  InjuryTimeline,
+  Legend,
+  LineChart,
+  TipBody,
+} from "./PlayerScoutCharts.jsx";
+import {
+  availability,
+  injuryRows,
+  missedTotal,
+  usePlayerInjuries,
+  usePowerHistory,
+} from "../services/player-availability.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import {
@@ -16,10 +27,21 @@ import {
 import s from "./PlayerScout.module.css";
 
 /** A card of the profile: on a phone it shows closed, its heading alone. */
-export function FoldCard({ title, term, text, sectionRef, className = "", children }) {
+export function FoldCard({
+  title,
+  term,
+  text,
+  sectionRef,
+  className = "",
+  children,
+}) {
   const f = useCardFold(true, title);
   return (
-    <section className={`${s.card} ${className}`.trim()} ref={sectionRef} {...f.section}>
+    <section
+      className={`${s.card} ${className}`.trim()}
+      ref={sectionRef}
+      {...f.section}
+    >
       <div className={s.cardHead} {...f.head}>
         <div>
           <h3>
@@ -39,13 +61,18 @@ export function VegaIndexHistory({ id }) {
   const history = usePowerHistory(id);
   const rows = history.value || [];
   const latest = rows.at(-1) || null;
-  const low = Math.max(0, Math.floor(Math.min(50, ...rows.map((r) => r.score)) / 10) * 10);
+  const low = Math.max(
+    0,
+    Math.floor(Math.min(50, ...rows.map((r) => r.score)) / 10) * 10,
+  );
   return (
     <section className={s.evolutionCard}>
       <header className={s.evolutionHead}>
         <div className={s.evolutionTitleGroup}>
           <h2>
-            <Term label="Évolution de l’indice Vega">{td("player.vegaHist.title")}</Term>
+            <Term label="Évolution de l’indice Vega">
+              {td("player.vegaHist.title")}
+            </Term>
           </h2>
           <p className={s.note}>{td("player.vegaHist.sub")}</p>
         </div>
@@ -77,15 +104,25 @@ export function VegaIndexHistory({ id }) {
             width={600}
             height={220}
             leftMargin={40}
-            points={rows.map((row) => ({ x: row.season.replace(/^20(\d\d)\/20(\d\d)$/, "$1/$2"), y: row.score, row }))}
+            points={rows.map((row) => ({
+              x: row.season.replace(/^20(\d\d)\/20(\d\d)$/, "$1/$2"),
+              y: row.score,
+              row,
+            }))}
             domain={[low, 100]}
-            ticks={Array.from({ length: (100 - low) / 10 + 1 }, (_, i) => low + i * 10)}
+            ticks={Array.from(
+              { length: (100 - low) / 10 + 1 },
+              (_, i) => low + i * 10,
+            )}
             ariaLabel={td("player.vegaHist.aria")}
             tip={(point) => (
               <TipBody
                 title={point.row.season}
                 rows={[
-                  [td("player.vegaHist.indexLabel"), formatLocalizedNumber(point.y, 0, locale)],
+                  [
+                    td("player.vegaHist.indexLabel"),
+                    formatLocalizedNumber(point.y, 0, locale),
+                  ],
                   [
                     td("player.chart.rank"),
                     point.row.rank
@@ -93,7 +130,10 @@ export function VegaIndexHistory({ id }) {
                       : "—",
                   ],
                   [td("club.leagueTable.club"), point.row.team || "—"],
-                  [td("player.halves.minutesPlayed"), formatLocalizedNumber(point.row.minutes, 0, locale)],
+                  [
+                    td("player.halves.minutesPlayed"),
+                    formatLocalizedNumber(point.row.minutes, 0, locale),
+                  ],
                 ]}
               />
             )}
@@ -118,7 +158,9 @@ export function PlayerInjuries({ id }) {
       })
     : null;
   const totals = rows ? availability(rows) : null;
-  const seasons = rows ? [...new Set(rows.map((r) => r.season))].sort().reverse().slice(0, 6) : [];
+  const seasons = rows
+    ? [...new Set(rows.map((r) => r.season))].sort().reverse().slice(0, 6)
+    : [];
   // Null when one absence has its matches missed unknown: the heading then leaves the total out.
   const missed = rows ? missedTotal(rows) : null;
   return (
@@ -135,23 +177,50 @@ export function PlayerInjuries({ id }) {
                   ? td("player.injuries.notCollected")
                   : rows.length
                     ? td("player.injuries.summary", {
-                        absences: td(pluralKey("player.injuries.recorded", rows.length), {
-                          count: formatLocalizedNumber(rows.length, 0, locale),
-                        }),
-                        weeks: td(pluralKey("player.injuries.weeks12m", totals.weeks), {
-                          count: formatLocalizedNumber(totals.weeks, 0, locale),
-                        }),
+                        absences: td(
+                          pluralKey("player.injuries.recorded", rows.length),
+                          {
+                            count: formatLocalizedNumber(
+                              rows.length,
+                              0,
+                              locale,
+                            ),
+                          },
+                        ),
+                        weeks: td(
+                          pluralKey("player.injuries.weeks12m", totals.weeks),
+                          {
+                            count: formatLocalizedNumber(
+                              totals.weeks,
+                              0,
+                              locale,
+                            ),
+                          },
+                        ),
                         missed:
                           missed != null
-                            ? ` · ${td(pluralKey("player.return.missed", missed), {
-                                count: formatLocalizedNumber(missed, 0, locale),
-                              })}`
+                            ? ` · ${td(
+                                pluralKey("player.return.missed", missed),
+                                {
+                                  count: formatLocalizedNumber(
+                                    missed,
+                                    0,
+                                    locale,
+                                  ),
+                                },
+                              )}`
                             : "",
                       })
                     : td("player.injuries.none")}
           </p>
         </div>
-        {rows?.length ? <Legend items={[["swatch", td("player.injuries.legend"), "var(--mq-neg-2)"]]} /> : null}
+        {rows?.length ? (
+          <Legend
+            items={[
+              ["swatch", td("player.injuries.legend"), "var(--mq-neg-2)"],
+            ]}
+          />
+        ) : null}
       </div>
       {injuries.loading ? (
         <Skeleton label={td("player.injuries.loading")} lines={3} />
@@ -165,12 +234,28 @@ export function PlayerInjuries({ id }) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th><Term label="Saison">{td("club.ranking.colSeason")}</Term></th>
-                    <th><Term label="Motif">{td("player.injuries.colReason")}</Term></th>
-                    <th><Term label="Du">{td("player.filter.from")}</Term></th>
-                    <th><Term label="Au">{td("player.filter.to")}</Term></th>
-                    <th className={s.num}><Term label="Jours">{td("player.injuries.colDays")}</Term></th>
-                    <th className={s.num}><Term label="Matchs manqués">{td("player.chart.missedMatches")}</Term></th>
+                    <th>
+                      <Term label="Saison">{td("club.ranking.colSeason")}</Term>
+                    </th>
+                    <th>
+                      <Term label="Motif">
+                        {td("player.injuries.colReason")}
+                      </Term>
+                    </th>
+                    <th>
+                      <Term label="Du">{td("player.filter.from")}</Term>
+                    </th>
+                    <th>
+                      <Term label="Au">{td("player.filter.to")}</Term>
+                    </th>
+                    <th className={s.num}>
+                      <Term label="Jours">{td("player.injuries.colDays")}</Term>
+                    </th>
+                    <th className={s.num}>
+                      <Term label="Matchs manqués">
+                        {td("player.chart.missedMatches")}
+                      </Term>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -179,9 +264,17 @@ export function PlayerInjuries({ id }) {
                       <th scope="row">{item.season}</th>
                       <td>{item.label}</td>
                       <td>{formatShortIsoDate(item.start, locale)}</td>
-                      <td>{item.ongoing ? td("player.injuries.ongoing") : formatShortIsoDate(item.end, locale)}</td>
-                      <td className={s.num}>{formatLocalizedNumber(item.days, 0, locale)}</td>
-                      <td className={s.num}>{formatLocalizedNumber(item.missed, 0, locale)}</td>
+                      <td>
+                        {item.ongoing
+                          ? td("player.injuries.ongoing")
+                          : formatShortIsoDate(item.end, locale)}
+                      </td>
+                      <td className={s.num}>
+                        {formatLocalizedNumber(item.days, 0, locale)}
+                      </td>
+                      <td className={s.num}>
+                        {formatLocalizedNumber(item.missed, 0, locale)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

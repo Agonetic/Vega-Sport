@@ -26,7 +26,10 @@ import {
 } from "../services/scouting-history.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCountry } from "../i18n/countries.js";
-import { formatLocalizedNumber, formatShortIsoDate } from "../i18n/formatters.js";
+import {
+  formatLocalizedNumber,
+  formatShortIsoDate,
+} from "../i18n/formatters.js";
 
 function groupSeason(key) {
   if (!key) return null;
@@ -49,7 +52,10 @@ function MatchResults({ rows, matches, label, season }) {
   if (!rows.length) return <Empty>{td("player.matchesPage.none")}</Empty>;
   const byId = new Map(matches.map((match) => [match.id, match]));
   return (
-    <section className="player-match-results" aria-label={td("player.tab.games")}>
+    <section
+      className="player-match-results"
+      aria-label={td("player.tab.games")}
+    >
       <h1 className="page-title">
         {td("player.matchesPage.heading", {
           name: rows[0].name || td("player.matchSec.thisPlayer"),

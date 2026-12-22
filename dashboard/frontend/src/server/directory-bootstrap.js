@@ -69,7 +69,8 @@ async function serverJson(path, { revalidate = 300, signal } = {}) {
     signal: signal || AbortSignal.timeout(BOOTSTRAP_BUDGET_MS),
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Directory bootstrap unavailable (${response.status})`);
+  if (!response.ok)
+    throw new Error(`Directory bootstrap unavailable (${response.status})`);
   return response.json();
 }
 
@@ -84,9 +85,15 @@ async function readCalendarWeekServer(filters, fetchJson, signal) {
   for (let page = 0; page < CALENDAR_BOOTSTRAP_PAGES; page++) {
     const params = new URLSearchParams(filters);
     if (cursor) params.set("cursor", cursor);
-    const body = await quiet(fetchJson(`/api/fixtures?${params.toString()}`, { revalidate: 120, signal }));
+    const body = await quiet(
+      fetchJson(`/api/fixtures?${params.toString()}`, {
+        revalidate: 120,
+        signal,
+      }),
+    );
     if (!body?.data?.matches || !body?.pagination) return null;
-    if (generation !== null && body.pagination.generation !== generation) return null;
+    if (generation !== null && body.pagination.generation !== generation)
+      return null;
     generation = body.pagination.generation;
     matches.push(...body.data.matches);
     cursor = body.pagination.nextCursor;
@@ -121,7 +128,10 @@ export async function prepareDirectoryBootstrap(
         const optimisticSeason = currentSeason(new Date(now));
 
         // 1-RTT parallel fetch: fire manifest alongside season-known directory queries.
-        const manifestPromise = fetchJson("/api/dashboard/manifest", { revalidate: 60, signal });
+        const manifestPromise = fetchJson("/api/dashboard/manifest", {
+          revalidate: 60,
+          signal,
+        });
         let speculative = null;
         if (canSpeculate) {
           if (kind === "power-ranking") {
@@ -141,7 +151,11 @@ export async function prepareDirectoryBootstrap(
               quiet(
                 fetchJson(
                   "/api/rankings/power?" +
-                    new URLSearchParams({ kind: "clubs", season: optimisticSeason, limit: "200" }),
+                    new URLSearchParams({
+                      kind: "clubs",
+                      season: optimisticSeason,
+                      limit: "200",
+                    }),
                   { revalidate: 300, signal },
                 ),
               ),
@@ -151,28 +165,45 @@ export async function prepareDirectoryBootstrap(
               quiet(
                 fetchJson(
                   "/api/rankings/award?" +
-                    new URLSearchParams({ season: optimisticSeason, limit: "30" }),
+                    new URLSearchParams({
+                      season: optimisticSeason,
+                      limit: "30",
+                    }),
                   { revalidate: 300, signal },
                 ),
               ),
               quiet(
                 fetchJson(
-                  "/api/rankings/breakouts?" + new URLSearchParams({ season: optimisticSeason }),
+                  "/api/rankings/breakouts?" +
+                    new URLSearchParams({ season: optimisticSeason }),
                   { revalidate: 300, signal },
                 ),
               ),
             ]);
           } else if (kind === "nations") {
             speculative = quiet(
-              fetchJson(`/api/nations?${new URLSearchParams({ season: optimisticSeason })}`, {
-                revalidate: 300,
-                signal,
-              }),
+              fetchJson(
+                `/api/nations?${new URLSearchParams({ season: optimisticSeason })}`,
+                {
+                  revalidate: 300,
+                  signal,
+                },
+              ),
             );
           } else if (kind === "archives") {
             speculative = Promise.all([
-              quiet(fetchJson("/api/archives/index?kind=results", { revalidate: 3600, signal })),
-              quiet(fetchJson("/api/archives/index?kind=goals", { revalidate: 3600, signal })),
+              quiet(
+                fetchJson("/api/archives/index?kind=results", {
+                  revalidate: 3600,
+                  signal,
+                }),
+              ),
+              quiet(
+                fetchJson("/api/archives/index?kind=goals", {
+                  revalidate: 3600,
+                  signal,
+                }),
+              ),
             ]);
           }
         }
@@ -210,13 +241,18 @@ export async function prepareDirectoryBootstrap(
                   quiet(
                     fetchJson(
                       "/api/rankings/power?" +
-                        new URLSearchParams({ kind: "clubs", season, limit: "200" }),
+                        new URLSearchParams({
+                          kind: "clubs",
+                          season,
+                          limit: "200",
+                        }),
                       { revalidate: 300, signal },
                     ),
                   ),
                 ]);
           if (playersBody) {
-            resources[`power-ranking:all:${season}:men:all:1`] = normalizeLevelBody(playersBody);
+            resources[`power-ranking:all:${season}:men:all:1`] =
+              normalizeLevelBody(playersBody);
           }
           if (clubsBody?.rows) {
             resources[`power-ranking:clubs:${season}`] = clubsBody.rows;
@@ -247,19 +283,29 @@ export async function prepareDirectoryBootstrap(
             : await quiet(
                 fetchJson(
                   "/api/rankings/level?" +
-                    new URLSearchParams({ season, universe: "men", limit: "30" }),
+                    new URLSearchParams({
+                      season,
+                      universe: "men",
+                      limit: "30",
+                    }),
                   { revalidate: 300, signal },
                 ),
               ).then((fallback) =>
                 fallback?.rows
-                  ? { rows: fallback.rows.map((row) => ({ ...row, rankingSource: "level" })) }
+                  ? {
+                      rows: fallback.rows.map((row) => ({
+                        ...row,
+                        rankingSource: "level",
+                      })),
+                    }
                   : null,
               );
           if (awardBody?.rows) {
             resources[`power-ranking:players:${season}`] = awardBody.rows;
           }
           if (breakoutsBody) {
-            resources[`power-ranking:breakouts:${season}`] = breakoutEntries(breakoutsBody);
+            resources[`power-ranking:breakouts:${season}`] =
+              breakoutEntries(breakoutsBody);
           }
         } else if (kind === "nations") {
           const nationsBody =
@@ -277,12 +323,18 @@ export async function prepareDirectoryBootstrap(
         } else if (kind === "competitions") {
           if (servesCupWorkerIndex(manifest)) {
             const workerCups = await quiet(
-              fetchJson("/api/cup-index?kind=worker", { revalidate: 300, signal }),
+              fetchJson("/api/cup-index?kind=worker", {
+                revalidate: 300,
+                signal,
+              }),
             );
             if (workerCups) resources["cup-worker-index"] = workerCups;
           } else {
             const legacyCups = await quiet(
-              fetchJson("/api/cup-index?kind=supplemental", { revalidate: 300, signal }),
+              fetchJson("/api/cup-index?kind=supplemental", {
+                revalidate: 300,
+                signal,
+              }),
             );
             if (legacyCups) resources["supplemental-cup-index"] = legacyCups;
           }
@@ -298,20 +350,39 @@ export async function prepareDirectoryBootstrap(
             range: place.week,
           });
           if (filters) {
-            const weekData = await readCalendarWeekServer(filters, fetchJson, signal);
+            const weekData = await readCalendarWeekServer(
+              filters,
+              fetchJson,
+              signal,
+            );
             if (weekData) {
-              resources[`calendar-week:${generation}:${JSON.stringify(filters)}:0`] = weekData;
+              resources[
+                `calendar-week:${generation}:${JSON.stringify(filters)}:0`
+              ] = weekData;
             }
           }
         } else if (kind === "archives") {
           const [resultsIndex, goalsIndex] = speculative
             ? await speculative
             : await Promise.all([
-                quiet(fetchJson("/api/archives/index?kind=results", { revalidate: 3600, signal })),
-                quiet(fetchJson("/api/archives/index?kind=goals", { revalidate: 3600, signal })),
+                quiet(
+                  fetchJson("/api/archives/index?kind=results", {
+                    revalidate: 3600,
+                    signal,
+                  }),
+                ),
+                quiet(
+                  fetchJson("/api/archives/index?kind=goals", {
+                    revalidate: 3600,
+                    signal,
+                  }),
+                ),
               ]);
           if (resultsIndex || goalsIndex) {
-            resources[`archive:indexes:${generation}`] = archiveSeasons(resultsIndex, goalsIndex);
+            resources[`archive:indexes:${generation}`] = archiveSeasons(
+              resultsIndex,
+              goalsIndex,
+            );
           }
         } else if (kind === "clubs") {
           if (supportsCompactRead(manifest, "clubs")) {
@@ -321,7 +392,9 @@ export async function prepareDirectoryBootstrap(
               manifest?.capabilities?.versionedReads?.clubs === true;
             const params = {
               season,
-              leagues: compactScope(directoryScopeIds(manifest, season, "europe")),
+              leagues: compactScope(
+                directoryScopeIds(manifest, season, "europe"),
+              ),
               generation: compactGen,
               ...(versionedClubs ? { versioned: 1 } : {}),
               q: "",
@@ -337,14 +410,23 @@ export async function prepareDirectoryBootstrap(
               ...(manifest.capabilities?.resolvedMedia ? { media: 1 } : {}),
             });
             const body = await quiet(
-              fetchJson(`/api/read/clubs?${httpQuery}`, { revalidate: 300, signal }),
+              fetchJson(`/api/read/clubs?${httpQuery}`, {
+                revalidate: 300,
+                signal,
+              }),
             );
             if (body?.data) {
               if (versionedClubs && compactGen && body.meta) {
                 body.meta = { ...body.meta, generation: String(compactGen) };
               }
               resources[`compact:clubs:${compactQuery(params)}:`] = body;
-              if (body.media) return { resources, state: { page, season }, media: body.media, createdAt: now };
+              if (body.media)
+                return {
+                  resources,
+                  state: { page, season },
+                  media: body.media,
+                  createdAt: now,
+                };
             }
           }
         } else if (kind === "joueurs") {
@@ -361,7 +443,10 @@ export async function prepareDirectoryBootstrap(
               advanced: EMPTY_ADVANCED,
             };
             const ranking = playerDirectoryRanking(filters, true, true);
-            const sort = PLAYER_RANKINGS[ranking]?.sort || { key: "grade", direction: "desc" };
+            const sort = PLAYER_RANKINGS[ranking]?.sort || {
+              key: "grade",
+              direction: "desc",
+            };
             const params = playerReadParams(
               { manifest, season, focus: "europe", filters },
               { sort, ranking, page: 1, limit: PAGE_SIZE },
@@ -372,11 +457,21 @@ export async function prepareDirectoryBootstrap(
               ...(manifest.capabilities?.resolvedMedia ? { media: 1 } : {}),
             });
             const body = await quiet(
-              fetchJson(`/api/read/players?${httpQuery}`, { revalidate: 300, signal }),
+              fetchJson(`/api/read/players?${httpQuery}`, {
+                revalidate: 300,
+                signal,
+              }),
             );
             if (body?.data) {
-              resources[`compact:players:${compactQuery(params)}:${clock}`] = body;
-              if (body.media) return { resources, state: { page, season }, media: body.media, createdAt: now };
+              resources[`compact:players:${compactQuery(params)}:${clock}`] =
+                body;
+              if (body.media)
+                return {
+                  resources,
+                  state: { page, season },
+                  media: body.media,
+                  createdAt: now,
+                };
             }
           }
         }

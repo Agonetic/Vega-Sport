@@ -18,7 +18,9 @@ export async function loadGlossary(lang) {
   if (cache.has(code)) return cache.get(code);
   if (typeof fetch !== "function" || typeof window === "undefined") return null;
   if (inflight.has(code)) return inflight.get(code);
-  const promise = fetch(`/i18n/glossary/${code}.json`, { credentials: "same-origin" })
+  const promise = fetch(`/i18n/glossary/${code}.json`, {
+    credentials: "same-origin",
+  })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
       if (data && typeof data === "object" && data.terms) {
@@ -44,21 +46,37 @@ export function useGlossary(lang) {
 
   useEffect(() => {
     if (code === DEFAULT_LANGUAGE) {
-      setEntry((prev) => (prev.lang === code && prev.data === null ? prev : { lang: code, data: null }));
+      setEntry((prev) =>
+        prev.lang === code && prev.data === null
+          ? prev
+          : { lang: code, data: null },
+      );
       return undefined;
     }
     const existing = getCachedGlossary(code);
     if (existing) {
-      setEntry((prev) => (prev.lang === code && prev.data === existing ? prev : { lang: code, data: existing }));
+      setEntry((prev) =>
+        prev.lang === code && prev.data === existing
+          ? prev
+          : { lang: code, data: existing },
+      );
       return undefined;
     }
     // Clear any prior language's dictionary immediately so slow or failed loads
     // fall back cleanly to default copy instead of displaying a stale language.
-    setEntry((prev) => (prev.lang === code && prev.data === null ? prev : { lang: code, data: null }));
+    setEntry((prev) =>
+      prev.lang === code && prev.data === null
+        ? prev
+        : { lang: code, data: null },
+    );
     let alive = true;
     loadGlossary(code).then((loaded) => {
       if (alive) {
-        setEntry((prev) => (prev.lang === code && prev.data === loaded ? prev : { lang: code, data: loaded }));
+        setEntry((prev) =>
+          prev.lang === code && prev.data === loaded
+            ? prev
+            : { lang: code, data: loaded },
+        );
       }
     });
     return () => {

@@ -38,7 +38,14 @@ export function AbsenceGlyph({ kind }) {
 export function AbsenceMark({ absence, asOf }) {
   const { td, lang, locale } = useI18n();
   if (!absence) return null;
-  const title = localizeAbsenceTitle(absence, asOf, td, lang, locale, absenceReason(absence));
+  const title = localizeAbsenceTitle(
+    absence,
+    asOf,
+    td,
+    lang,
+    locale,
+    absenceReason(absence),
+  );
   // An <i>, not a <span>: the tables lay out their cell's spans as blocks (ClubScout .player span).
   return (
     <i className={`${s.mark} ${chartTokens}`} title={title}>
@@ -56,7 +63,10 @@ function SquadCells({ view }) {
   const out = [...view.byPlayer.values()].map((a) => absenceKind(a));
   const cells = [
     ...out,
-    ...Array.from({ length: Math.max(0, read - out.length) }, () => "available"),
+    ...Array.from(
+      { length: Math.max(0, read - out.length) },
+      () => "available",
+    ),
     ...Array.from({ length: Math.max(0, players - read) }, () => "unread"),
   ];
   return (
@@ -93,9 +103,12 @@ function Lane({ absence, scale }) {
     return (
       <span className={s.lane}>
         <span className={s.cards}>
-          {Array.from({ length: Math.min(absence.matchesRemaining, 6) }, (_, i) => (
-            <AbsenceGlyph key={i} kind="suspension" />
-          ))}
+          {Array.from(
+            { length: Math.min(absence.matchesRemaining, 6) },
+            (_, i) => (
+              <AbsenceGlyph key={i} kind="suspension" />
+            ),
+          )}
         </span>
       </span>
     );
@@ -112,7 +125,9 @@ function Lane({ absence, scale }) {
         className={s.bar}
         data-kind={kind}
         data-beyond={beyond ? "" : undefined}
-        style={{ width: `max(4px, ${100 * scale.at(absence.expectedReturn)}%)` }}
+        style={{
+          width: `max(4px, ${100 * scale.at(absence.expectedReturn)}%)`,
+        }}
       />
     </span>
   );
@@ -139,10 +154,14 @@ function Back({ absence, asOf, past = false }) {
       </span>
     );
   // A match already played: the return date alone, no « dans N j » (§ 79.6).
-  const distance = past ? null : localizeReturnDistance(absence.expectedReturn, asOf, td);
+  const distance = past
+    ? null
+    : localizeReturnDistance(absence.expectedReturn, asOf, td);
   return (
     <span className={s.back}>
-      <strong>{localizeAbsenceDate(absence.expectedReturn, asOf, locale)}</strong>
+      <strong>
+        {localizeAbsenceDate(absence.expectedReturn, asOf, locale)}
+      </strong>
       {distance && <small>{distance}</small>}
     </span>
   );
@@ -150,7 +169,8 @@ function Back({ absence, asOf, past = false }) {
 
 function since(absence, asOf, td, locale) {
   const parts = [];
-  if (absenceKind(absence) === "suspension" && absenceCompetition(absence)) parts.push(absenceCompetition(absence));
+  if (absenceKind(absence) === "suspension" && absenceCompetition(absence))
+    parts.push(absenceCompetition(absence));
   if (absence.start) {
     const startDate = localizeAbsenceDate(absence.start, asOf, locale);
     if (startDate) parts.push(td("absence.sinceDate", { date: startDate }));
@@ -191,59 +211,64 @@ export function AbsenceBoard({ view, loading = false }) {
   if (!view?.rows.length) return null;
   const scale = localizeAbsenceScale(view.rows, view.asOf, locale);
   return (
-      <div className={`${s.board} ${chartTokens}`}>
-        <div className={s.head} aria-hidden="true">
-          <span>{td("absence.colPlayer")}</span>
-          <span>{td("absence.colReason")}</span>
-          <span className={s.axis}>
-            {scale.ticks.map((t) => (
-              <span key={t.at} style={{ left: `${100 * t.at}%` }}>
-                {t.label}
-              </span>
-            ))}
-          </span>
-          <span>{td("absence.colReturn")}</span>
-        </div>
-        <ul className={s.rows}>
-          {view.rows.map((a) => {
-            const kind = absenceKind(a);
-            const rawRole = absenceRole(a);
-            const roleLabel =
-              rawRole === "Poste non renseigné"
-                ? td("club.roleUnknown")
-                : localizePositionBucket(rawRole, t);
-            const reason =
-              localizeAbsenceReason(a, td, lang, absenceReason(a)) || absenceReason(a);
-            return (
-              <li key={a.key} className={s.row} data-kind={kind}>
-                <Link className={s.who} href={f.href("/joueurs/", { id: a.player.id, q: "" })} prefetch={false}>
-                  <PlayerAvatar player={a.player} size={32} />
-                  <span>
-                    <strong>{a.player.name}</strong>
-                    <small>{roleLabel}</small>
-                  </span>
-                </Link>
-                <span className={s.reason}>
-                  <span>
-                    <AbsenceGlyph kind={kind} />
-                    {reason}
-                  </span>
-                  <small>{since(a, view.asOf, td, locale)}</small>
-                </span>
-                <span className={s.laneCell}>
-                  <span className={s.grid} aria-hidden="true">
-                    {scale.ticks.map((t) => (
-                      <i key={t.at} style={{ left: `${100 * t.at}%` }} />
-                    ))}
-                  </span>
-                  <Lane absence={a} scale={scale} />
-                </span>
-                <Back absence={a} asOf={view.asOf} />
-              </li>
-            );
-          })}
-        </ul>
+    <div className={`${s.board} ${chartTokens}`}>
+      <div className={s.head} aria-hidden="true">
+        <span>{td("absence.colPlayer")}</span>
+        <span>{td("absence.colReason")}</span>
+        <span className={s.axis}>
+          {scale.ticks.map((t) => (
+            <span key={t.at} style={{ left: `${100 * t.at}%` }}>
+              {t.label}
+            </span>
+          ))}
+        </span>
+        <span>{td("absence.colReturn")}</span>
       </div>
+      <ul className={s.rows}>
+        {view.rows.map((a) => {
+          const kind = absenceKind(a);
+          const rawRole = absenceRole(a);
+          const roleLabel =
+            rawRole === "Poste non renseigné"
+              ? td("club.roleUnknown")
+              : localizePositionBucket(rawRole, t);
+          const reason =
+            localizeAbsenceReason(a, td, lang, absenceReason(a)) ||
+            absenceReason(a);
+          return (
+            <li key={a.key} className={s.row} data-kind={kind}>
+              <Link
+                className={s.who}
+                href={f.href("/joueurs/", { id: a.player.id, q: "" })}
+                prefetch={false}
+              >
+                <PlayerAvatar player={a.player} size={32} />
+                <span>
+                  <strong>{a.player.name}</strong>
+                  <small>{roleLabel}</small>
+                </span>
+              </Link>
+              <span className={s.reason}>
+                <span>
+                  <AbsenceGlyph kind={kind} />
+                  {reason}
+                </span>
+                <small>{since(a, view.asOf, td, locale)}</small>
+              </span>
+              <span className={s.laneCell}>
+                <span className={s.grid} aria-hidden="true">
+                  {scale.ticks.map((t) => (
+                    <i key={t.at} style={{ left: `${100 * t.at}%` }} />
+                  ))}
+                </span>
+                <Lane absence={a} scale={scale} />
+              </span>
+              <Back absence={a} asOf={view.asOf} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -256,10 +281,15 @@ export function AbsentRows({ rows, asOf, past = false }) {
       {rows.map((a) => {
         const kind = absenceKind(a);
         const reason =
-          localizeAbsenceReason(a, td, lang, absenceReason(a)) || absenceReason(a);
+          localizeAbsenceReason(a, td, lang, absenceReason(a)) ||
+          absenceReason(a);
         return (
           <li key={a.key} data-kind={kind}>
-            <Link className={s.who} href={f.href("/joueurs/", { id: a.player.id, q: "" })} prefetch={false}>
+            <Link
+              className={s.who}
+              href={f.href("/joueurs/", { id: a.player.id, q: "" })}
+              prefetch={false}
+            >
               <PlayerAvatar player={a.player} size={28} />
               <span>
                 <strong>{a.player.name}</strong>
@@ -283,8 +313,10 @@ function MatchSide({ team, state, match, past = false }) {
   const view = absenceView(state.value, past ? {} : { match });
   let body;
   if (state.loading && !state.value) body = <p className={s.empty}>…</p>;
-  else if (!view) body = <p className={s.empty}>{td("match.notSpecifiedPlural")}</p>;
-  else if (!view.rows.length) body = <p className={s.empty}>{td("match.noAbsent")}</p>;
+  else if (!view)
+    body = <p className={s.empty}>{td("match.notSpecifiedPlural")}</p>;
+  else if (!view.rows.length)
+    body = <p className={s.empty}>{td("match.noAbsent")}</p>;
   else body = <AbsentRows rows={view.rows} asOf={view.asOf} past={past} />;
   return (
     <section className={s.side}>
@@ -302,7 +334,11 @@ function MatchSide({ team, state, match, past = false }) {
  *  this competition only, the injuries and illnesses not over by the kick-off); from the kick-off those of its day,
  *  read from the match (§ 79). */
 export function MatchAbsences({ match, started = false }) {
-  return started ? <PlayedMatchAbsences match={match} /> : <UpcomingMatchAbsences match={match} />;
+  return started ? (
+    <PlayedMatchAbsences match={match} />
+  ) : (
+    <UpcomingMatchAbsences match={match} />
+  );
 }
 
 function PlayedMatchAbsences({ match }) {
@@ -313,7 +349,9 @@ function PlayedMatchAbsences({ match }) {
   // episodes known with an end over it are there: those are shown (§ 79.4).
   const value = (key) => {
     const sideOf = day.value?.[key];
-    return sideOf?.squad?.read > 0 || sideOf?.absences?.length ? { id: sideOf.team, ...sideOf } : null;
+    return sideOf?.squad?.read > 0 || sideOf?.absences?.length
+      ? { id: sideOf.team, ...sideOf }
+      : null;
   };
   // Not read (404, a failure) or neither side read: no card rather than two empty halves.
   if (!day.loading && !value("home") && !value("away")) return null;
@@ -335,7 +373,10 @@ function UpcomingMatchAbsences({ match }) {
   if (!match?.home?.id || !match?.away?.id) return null;
   // Neither side read: no card rather than two empty halves.
   if (!home.loading && !away.loading && !home.value && !away.value) return null;
-  const scope = { competitionId: match.leagueId || null, kickoff: match.timeUtc || match.date || null };
+  const scope = {
+    competitionId: match.leagueId || null,
+    kickoff: match.timeUtc || match.date || null,
+  };
   return (
     <MatchCard title={td("match.absents")} className={s.matchCard}>
       <div className={`${s.sides} ${chartTokens}`}>
@@ -350,9 +391,20 @@ function UpcomingMatchAbsences({ match }) {
 export function useUpcomingAbsences(match) {
   const home = useTeamAbsences(match?.home?.id);
   const away = useTeamAbsences(match?.away?.id);
-  const scope = { competitionId: match?.leagueId || null, kickoff: match?.timeUtc || match?.date || null };
-  const side = (team, state) => ({ team, state, view: absenceView(state.value, { match: scope }) });
-  return { home: side(match?.home, home), away: side(match?.away, away), loading: home.loading || away.loading };
+  const scope = {
+    competitionId: match?.leagueId || null,
+    kickoff: match?.timeUtc || match?.date || null,
+  };
+  const side = (team, state) => ({
+    team,
+    state,
+    view: absenceView(state.value, { match: scope }),
+  });
+  return {
+    home: side(match?.home, home),
+    away: side(match?.away, away),
+    loading: home.loading || away.loading,
+  };
 }
 
 /**
@@ -364,7 +416,9 @@ export function PreviewAbsences({ absents }) {
   const { td, lang } = useI18n();
   const sides = [absents.home, absents.away];
   if (!absents.loading && sides.every((x) => !x.state.value)) return null;
-  const rows = sides.flatMap((x) => (x.view?.rows || []).map((a) => ({ a, team: x.team, asOf: x.view.asOf })));
+  const rows = sides.flatMap((x) =>
+    (x.view?.rows || []).map((a) => ({ a, team: x.team, asOf: x.view.asOf })),
+  );
   const count = (x) =>
     x.state.loading && !x.state.value
       ? "…"
@@ -388,14 +442,22 @@ export function PreviewAbsences({ absents }) {
       }
     >
       {rows.length ? (
-        <ul className={`${s.previewRows} ${chartTokens}`} style={{ "--rows": Math.ceil(rows.length / 2) }}>
+        <ul
+          className={`${s.previewRows} ${chartTokens}`}
+          style={{ "--rows": Math.ceil(rows.length / 2) }}
+        >
           {rows.map(({ a, team, asOf }) => {
             const kind = absenceKind(a);
             const reason =
-              localizeAbsenceReason(a, td, lang, absenceReason(a)) || absenceReason(a);
+              localizeAbsenceReason(a, td, lang, absenceReason(a)) ||
+              absenceReason(a);
             return (
               <li key={team.id + a.key} data-kind={kind}>
-                <Link className={s.who} href={f.href("/joueurs/", { id: a.player.id, q: "" })} prefetch={false}>
+                <Link
+                  className={s.who}
+                  href={f.href("/joueurs/", { id: a.player.id, q: "" })}
+                  prefetch={false}
+                >
                   <PlayerAvatar player={a.player} size={28} />
                   <span>
                     <strong>{a.player.name}</strong>
@@ -425,4 +487,3 @@ export function PreviewAbsences({ absents }) {
     </MatchCard>
   );
 }
-

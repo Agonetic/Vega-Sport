@@ -14,12 +14,19 @@ import { cachedCrestColours, crestTarget } from "../services/crest-loader.js";
  */
 export default function useCrestColours(home, away, { charts = true } = {}) {
   // A provider address resolves to its copy; an address already on the copies' host is kept.
-  const homeUrl = crestTarget(useResolvedMedia(home?.imageUrl) || home?.imageUrl)?.direct || "";
-  const awayUrl = crestTarget(useResolvedMedia(away?.imageUrl) || away?.imageUrl)?.direct || "";
+  const homeUrl =
+    crestTarget(useResolvedMedia(home?.imageUrl) || home?.imageUrl)?.direct ||
+    "";
+  const awayUrl =
+    crestTarget(useResolvedMedia(away?.imageUrl) || away?.imageUrl)?.direct ||
+    "";
   const [vars, setVars] = useState({});
   useEffect(() => {
     let live = true;
-    Promise.all([cachedCrestColours(homeUrl), cachedCrestColours(awayUrl)]).then(([h, a]) => {
+    Promise.all([
+      cachedCrestColours(homeUrl),
+      cachedCrestColours(awayUrl),
+    ]).then(([h, a]) => {
       if (!live) return;
       const colours = matchColours(h, a);
       // The shared charts (Charts.jsx: shot tooltip, cumulative xG) follow the same colours.

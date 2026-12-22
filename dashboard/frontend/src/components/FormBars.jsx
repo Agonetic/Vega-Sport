@@ -6,7 +6,11 @@ import { Media } from "./UI.jsx";
 import { gradeTone, matchGrade10 } from "../services/grades.js";
 import s from "./FormBars.module.css";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { formatLocalizedDate, formatLocalizedNumber, localizeResultWord } from "../i18n/details-client.js";
+import {
+  formatLocalizedDate,
+  formatLocalizedNumber,
+  localizeResultWord,
+} from "../i18n/details-client.js";
 
 /* A player's recent form: one thin bar per rated match on a faint 0–100 rail, a curve over
    the bars' tops, the period's average as a dotted hairline, and under each bar the match
@@ -18,7 +22,13 @@ const TONES = ["neg-2", "neg-1", "mid", "pos-1", "pos-2"];
 const toneOf = (grade) =>
   `var(--mq-${TONES[gradeTone(Math.round(grade)) - 1]})`;
 const resultLower = (code, t) =>
-  code === "V" ? t("common.win") : code === "N" ? t("common.draw") : code === "D" ? t("common.loss") : code;
+  code === "V"
+    ? t("common.win")
+    : code === "N"
+      ? t("common.draw")
+      : code === "D"
+        ? t("common.loss")
+        : code;
 
 const day = (value, narrow, locale) => {
   if (!value) return "";
@@ -45,7 +55,9 @@ function describe(item, t, td, locale) {
   if (item.result && item.score)
     parts.push(`${resultLower(item.result, t)} ${scoreText(item)}`);
   if (item.date) parts.push(day(item.date, false, locale));
-  parts.push(td("chart.form.gradeNum", { grade: formatGrade10(item.grade, locale) }));
+  parts.push(
+    td("chart.form.gradeNum", { grade: formatGrade10(item.grade, locale) }),
+  );
   return parts.join(", ");
 }
 

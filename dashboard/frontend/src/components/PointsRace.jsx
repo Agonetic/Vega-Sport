@@ -177,7 +177,9 @@ export function PointsRaceLines({ rows, height = 240 }) {
         ) : (
           <>
             <span className={s.keyPoints}>{td("chart.points.points")}</span>
-            <span className={s.keyXpts}>{td("chart.points.expectedPoints")}</span>
+            <span className={s.keyXpts}>
+              {td("chart.points.expectedPoints")}
+            </span>
           </>
         )}
       </figcaption>
@@ -197,7 +199,9 @@ export function PointsPerMatch({ rows }) {
   const awayTag = td("match.awayShort").toLowerCase();
   return (
     <figure className={s.figure}>
-      <figcaption className={s.title}>{td("chart.points.matchByMatch")}</figcaption>
+      <figcaption className={s.title}>
+        {td("chart.points.matchByMatch")}
+      </figcaption>
       <div className={s.rowsHead} aria-hidden="true">
         <span>{t("competitions.colPlayed")}</span>
         <span>{t("report.opponentCol")}</span>
@@ -239,10 +243,20 @@ export function PointsPerMatch({ rows }) {
                     {localizeResultLetter(row.result, lang)}
                   </b>
                   <span className={s.gauge} data-gauge="">
-                    <span data-fill="" style={{ width: `${(row.points / 3) * 100}%` }} />
-                    <i data-tick="" style={{ left: `${(row.xpts / 3) * 100}%` }} />
+                    <span
+                      data-fill=""
+                      style={{ width: `${(row.points / 3) * 100}%` }}
+                    />
+                    <i
+                      data-tick=""
+                      style={{ left: `${(row.xpts / 3) * 100}%` }}
+                    />
                   </span>
-                  <span className={s.gap} data-gap="" data-down={gap < 0 || undefined}>
+                  <span
+                    className={s.gap}
+                    data-gap=""
+                    data-down={gap < 0 || undefined}
+                  >
                     {fmtNum(gap, 1, true)}
                   </span>
                 </span>

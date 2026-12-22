@@ -42,8 +42,11 @@ export function tau(i, j, lh, la, rho) {
  * normalised. As vega/forecast.py score_grid, cut at `top`.
  */
 export function scoreGrid(lh, la, rho = 0, top = 5) {
-  const ph = poisson(lh, top), pa = poisson(la, top);
-  const grid = ph.map((x, i) => pa.map((y, j) => Math.max(0, x * y * tau(i, j, lh, la, rho))));
+  const ph = poisson(lh, top),
+    pa = poisson(la, top);
+  const grid = ph.map((x, i) =>
+    pa.map((y, j) => Math.max(0, x * y * tau(i, j, lh, la, rho))),
+  );
   const total = grid.flat().reduce((a, b) => a + b, 0);
   return total > 0 ? grid.map((row) => row.map((v) => v / total)) : grid;
 }
@@ -57,7 +60,10 @@ export function rates(model, eloHome, eloAway, neutral = false) {
     const slope = 0.5 * (model.home_slope + model.away_slope);
     return [Math.exp(base + slope * d), Math.exp(base - slope * d)];
   }
-  return [Math.exp(model.home_base + model.home_slope * d), Math.exp(model.away_base - model.away_slope * d)];
+  return [
+    Math.exp(model.home_base + model.home_slope * d),
+    Math.exp(model.away_base - model.away_slope * d),
+  ];
 }
 
 /** The share of a match's goals still to come after `minute` (+ `added` minutes). */
@@ -75,33 +81,75 @@ export function remaining(profile, minute, added = 0) {
 }
 
 /** In extra time, the share of a match's goals still to come after `minute` (90..120). */
-export const extraRemaining = (minute) => EXTRA_SHARE * (120 - Math.min(120, Math.max(90, minute))) / 30;
+export const extraRemaining = (minute) =>
+  (EXTRA_SHARE * (120 - Math.min(120, Math.max(90, minute)))) / 30;
 
 /** (home win, draw, away win) from the present state. */
 /** The share of a match's goals still to come after STATE_FROM (the present minute once past it). */
-export const lateShare = (profile, minute, added = 0) => (minute >= STATE_FROM ? remaining(profile, minute, added) : remaining(profile, STATE_FROM, 0));
+export const lateShare = (profile, minute, added = 0) =>
+  minute >= STATE_FROM
+    ? remaining(profile, minute, added)
+    : remaining(profile, STATE_FROM, 0);
 
 /** `late`: lateShare(...), the part of `share` the score changes the rates of (all of it when not given). */
-export function outcome(rateHome, rateAway, share, scoreHome, scoreAway, redsHome, redsAway, model, rho = 0, late = null) {
-  const home = Math.min(redsHome || 0, MAX_RED), away = Math.min(redsAway || 0, MAX_RED);
+export function outcome(
+  rateHome,
+  rateAway,
+  share,
+  scoreHome,
+  scoreAway,
+  redsHome,
+  redsAway,
+  model,
+  rho = 0,
+  late = null,
+) {
+  const home = Math.min(redsHome || 0, MAX_RED),
+    away = Math.min(redsAway || 0, MAX_RED);
   // A side ahead and a side behind score `ahead` and `behind` times their rate (version 2); a level score changes neither.
-  const lead = scoreHome === scoreAway ? [1, 1] : scoreHome > scoreAway ? [model.ahead ?? 1, model.behind ?? 1] : [model.behind ?? 1, model.ahead ?? 1];
+  const lead =
+    scoreHome === scoreAway
+      ? [1, 1]
+      : scoreHome > scoreAway
+        ? [model.ahead ?? 1, model.behind ?? 1]
+        : [model.behind ?? 1, model.ahead ?? 1];
   const tilted = late === null ? share : Math.min(late, share);
-  const lh = rateHome * model.down ** home * model.up ** away * (share - tilted + tilted * lead[0]);
-  const la = rateAway * model.down ** away * model.up ** home * (share - tilted + tilted * lead[1]);
-  if (lh <= 0 && la <= 0) return scoreHome > scoreAway ? [1, 0, 0] : scoreHome === scoreAway ? [0, 1, 0] : [0, 0, 1];
-  const ph = poisson(lh), pa = poisson(la);
-  let win = 0, draw = 0, loss = 0;
+  const lh =
+    rateHome *
+    model.down ** home *
+    model.up ** away *
+    (share - tilted + tilted * lead[0]);
+  const la =
+    rateAway *
+    model.down ** away *
+    model.up ** home *
+    (share - tilted + tilted * lead[1]);
+  if (lh <= 0 && la <= 0)
+    return scoreHome > scoreAway
+      ? [1, 0, 0]
+      : scoreHome === scoreAway
+        ? [0, 1, 0]
+        : [0, 0, 1];
+  const ph = poisson(lh),
+    pa = poisson(la);
+  let win = 0,
+    draw = 0,
+    loss = 0;
   for (let i = 0; i < ph.length; i++)
     for (let j = 0; j < pa.length; j++) {
-      const weight = ph[i] * pa[j] * Math.max(0, tau(scoreHome + i, scoreAway + j, rateHome, rateAway, rho));
+      const weight =
+        ph[i] *
+        pa[j] *
+        Math.max(0, tau(scoreHome + i, scoreAway + j, rateHome, rateAway, rho));
       const final = scoreHome + i - scoreAway - j;
       if (final > 0) win += weight;
       else if (final === 0) draw += weight;
       else loss += weight;
     }
   const total = win + draw + loss;
-  return total > 0 ? [win / total, draw / total, loss / total] : [1 / 3, 1 / 3, 1 / 3];
+  return total > 0
+    ? [win / total, draw / total, loss / total]
+    : [1 / 3, 1 / 3, 1 / 3];
 }
 
 /**
@@ -113,7 +161,12 @@ export function outcome(rateHome, rateAway, share, scoreHome, scoreAway, redsHom
  * 120th (a shoot-out, outside the model) and a loss in extra time, the goals still to come
  * all "late" and without the low-score correction.
  */
-export const STOPPAGE_MIX = [[2, 0.15], [4, 0.35], [6, 0.35], [8, 0.15]];
+export const STOPPAGE_MIX = [
+  [2, 0.15],
+  [4, 0.35],
+  [6, 0.35],
+  [8, 0.15],
+];
 export const CTMC_MAX_DIFF = 8;
 export const CTMC_SUBSTEPS = 2;
 
@@ -127,7 +180,16 @@ function minuteShare(profile, minute) {
   return profile[QUARTERS] / EXPECTED_STOPPAGE;
 }
 
-function ctmcPropagate(rateHome, rateAway, startMin, endMin, scoreDiff, redsHome, redsAway, model) {
+function ctmcPropagate(
+  rateHome,
+  rateAway,
+  startMin,
+  endMin,
+  scoreDiff,
+  redsHome,
+  redsAway,
+  model,
+) {
   const dMax = CTMC_MAX_DIFF;
   const size = 2 * dMax + 1;
   let p = new Array(size).fill(0);
@@ -151,9 +213,15 @@ function ctmcPropagate(rateHome, rateAway, startMin, endMin, scoreDiff, redsHome
         const mass = p[idx];
         if (mass === 0) continue;
         const d = idx - dMax;
-        let sh = 1, sa = 1;
-        if (late && d > 0) { sh = ahead; sa = behind; }
-        else if (late && d < 0) { sh = behind; sa = ahead; }
+        let sh = 1,
+          sa = 1;
+        if (late && d > 0) {
+          sh = ahead;
+          sa = behind;
+        } else if (late && d < 0) {
+          sh = behind;
+          sa = ahead;
+        }
         const ph = Math.min(0.45, Math.max(0, rateHome * fh * sh * dtShare));
         const pa = Math.min(0.45, Math.max(0, rateAway * fa * sa * dtShare));
         const stay = Math.max(0, 1 - ph - pa);
@@ -164,34 +232,74 @@ function ctmcPropagate(rateHome, rateAway, startMin, endMin, scoreDiff, redsHome
       p = nxt;
     }
   }
-  let win = 0, loss = 0;
+  let win = 0,
+    loss = 0;
   for (let idx = dMax + 1; idx < size; idx++) win += p[idx];
   const draw = p[dMax];
   for (let idx = 0; idx < dMax; idx++) loss += p[idx];
   const total = win + draw + loss;
-  return total > 0 ? [win / total, draw / total, loss / total] : [1 / 3, 1 / 3, 1 / 3];
+  return total > 0
+    ? [win / total, draw / total, loss / total]
+    : [1 / 3, 1 / 3, 1 / 3];
 }
 
 /** 1-minute CTMC In-Play v3 probabilities matching backend/vega/inplay.py ctmc_outcome (< 1e-9 parity). */
-export function ctmcOutcome(rateHome, rateAway, minute, scoreHome, scoreAway, redsHome, redsAway, model, added = 0) {
+export function ctmcOutcome(
+  rateHome,
+  rateAway,
+  minute,
+  scoreHome,
+  scoreAway,
+  redsHome,
+  redsAway,
+  model,
+  added = 0,
+) {
   const diff = Math.trunc(scoreHome) - Math.trunc(scoreAway);
   const mNow = Math.max(0, Math.trunc(minute));
   const addNow = Math.max(0, Math.trunc(added || 0));
   if (mNow >= 90) {
     const remainingMix = STOPPAGE_MIX.filter(([stop]) => stop > addNow);
-    if (!remainingMix.length) return diff > 0 ? [1, 0, 0] : diff === 0 ? [0, 1, 0] : [0, 0, 1];
+    if (!remainingMix.length)
+      return diff > 0 ? [1, 0, 0] : diff === 0 ? [0, 1, 0] : [0, 0, 1];
     const wTot = remainingMix.reduce((s, [, w]) => s + w, 0);
-    let hw = 0, dw = 0, aw = 0;
+    let hw = 0,
+      dw = 0,
+      aw = 0;
     for (const [stop, w] of remainingMix) {
-      const [h, d, a] = ctmcPropagate(rateHome, rateAway, 90 + addNow, 90 + stop, diff, redsHome, redsAway, model);
-      hw += (w / wTot) * h; dw += (w / wTot) * d; aw += (w / wTot) * a;
+      const [h, d, a] = ctmcPropagate(
+        rateHome,
+        rateAway,
+        90 + addNow,
+        90 + stop,
+        diff,
+        redsHome,
+        redsAway,
+        model,
+      );
+      hw += (w / wTot) * h;
+      dw += (w / wTot) * d;
+      aw += (w / wTot) * a;
     }
     return [hw, dw, aw];
   }
-  let hw = 0, dw = 0, aw = 0;
+  let hw = 0,
+    dw = 0,
+    aw = 0;
   for (const [stop, w] of STOPPAGE_MIX) {
-    const [h, d, a] = ctmcPropagate(rateHome, rateAway, mNow, 90 + stop, diff, redsHome, redsAway, model);
-    hw += w * h; dw += w * d; aw += w * a;
+    const [h, d, a] = ctmcPropagate(
+      rateHome,
+      rateAway,
+      mNow,
+      90 + stop,
+      diff,
+      redsHome,
+      redsAway,
+      model,
+    );
+    hw += w * h;
+    dw += w * d;
+    aw += w * a;
   }
   return [hw, dw, aw];
 }
@@ -202,7 +310,16 @@ export function regulationMinute(minute, added = 0) {
 }
 
 /** One calculation for the chart and the ticker. No forecast once the live clock runs out of model time. */
-export function minuteOutcome(rateHome, rateAway, minute, state, model, rho, extra, live) {
+export function minuteOutcome(
+  rateHome,
+  rateAway,
+  minute,
+  state,
+  model,
+  rho,
+  extra,
+  live,
+) {
   if (extra && (minute > 90 || (live && minute === 90))) {
     const share = extraRemaining(minute);
     return outcome(rateHome, rateAway, share, ...state, model, 0, share);
@@ -210,32 +327,76 @@ export function minuteOutcome(rateHome, rateAway, minute, state, model, rho, ext
   if (live && minute >= 90 + ADDED) return null;
   if (model.version === "inplay-v3") {
     const added = minute < 90 ? 0 : live ? minute - 90 : ADDED;
-    return ctmcOutcome(rateHome, rateAway, Math.min(90, minute), ...state, model, added);
+    return ctmcOutcome(
+      rateHome,
+      rateAway,
+      Math.min(90, minute),
+      ...state,
+      model,
+      added,
+    );
   }
-  return outcome(rateHome, rateAway, remaining(model.profile, minute), ...state, model, rho, lateShare(model.profile, minute));
+  return outcome(
+    rateHome,
+    rateAway,
+    remaining(model.profile, minute),
+    ...state,
+    model,
+    rho,
+    lateShare(model.profile, minute),
+  );
 }
 
 export function ctmcTimeline(rateHome, rateAway, events, model, last = 90) {
-  return timeline(rateHome, rateAway, events, { ...model, version: "inplay-v3" }, 0, last);
+  return timeline(
+    rateHome,
+    rateAway,
+    events,
+    { ...model, version: "inplay-v3" },
+    0,
+    last,
+  );
 }
 
 /** Keep completed matches on the historical 90/120-minute axis. While regulation is
  * running, plot stoppage goals on their own minutes and retain the pre-goal score. */
-export function timeline(rateHome, rateAway, events, model, rho = 0, last = 90, extra = false, { live = false, reds } = {}) {
+export function timeline(
+  rateHome,
+  rateAway,
+  events,
+  model,
+  rho = 0,
+  last = 90,
+  extra = false,
+  { live = false, reds } = {},
+) {
   if (live && !extra && last >= 90 + ADDED) return [];
-  const time = e => live && !extra ? regulationMinute(e.minute, e.added) : e.minute;
+  const time = (e) =>
+    live && !extra ? regulationMinute(e.minute, e.added) : e.minute;
   const ordered = [...events].sort((a, b) => time(a) - time(b));
   const state = [0, 0, 0, 0];
   const points = [];
   let index = 0;
   for (let minute = 0; minute <= last; minute++) {
-    while (index < ordered.length && Math.min(time(ordered[index]), last) <= minute) {
+    while (
+      index < ordered.length &&
+      Math.min(time(ordered[index]), last) <= minute
+    ) {
       const e = ordered[index++];
       state[(e.kind === "goal" ? 0 : 2) + (e.side === "home" ? 0 : 1)]++;
     }
     // A summary can carry dismissals before we get their individual timestamps.
     if (minute === last && reds) [state[2], state[3]] = reds;
-    const [home, draw, away] = minuteOutcome(rateHome, rateAway, minute, state, model, rho, extra, live && (!extra || minute === last));
+    const [home, draw, away] = minuteOutcome(
+      rateHome,
+      rateAway,
+      minute,
+      state,
+      model,
+      rho,
+      extra,
+      live && (!extra || minute === last),
+    );
     points.push({ minute, home, draw, away, score: [state[0], state[1]] });
   }
   return points;

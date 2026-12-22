@@ -15,7 +15,9 @@ export async function runWithDeadline(work, timeoutMs, fallback = null) {
   const deadline = new Promise((resolve) => {
     timer = setTimeout(() => {
       try {
-        controller.abort(new DOMException("Bootstrap deadline exceeded", "TimeoutError"));
+        controller.abort(
+          new DOMException("Bootstrap deadline exceeded", "TimeoutError"),
+        );
       } catch {}
       resolve({ timedOut: true, value: fallback });
     }, timeoutMs);

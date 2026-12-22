@@ -12,7 +12,12 @@ const GAMES = [
 ];
 
 const signature = ({ date, home, away, score }) =>
-  JSON.stringify([date, ...(home < away ? [home, away, score?.[0], score?.[1]] : [away, home, score?.[1], score?.[0]])]);
+  JSON.stringify([
+    date,
+    ...(home < away
+      ? [home, away, score?.[0], score?.[1]]
+      : [away, home, score?.[1], score?.[0]]),
+  ]);
 
 function corroborates(matches, expected) {
   if (matches.length !== expected.length) return false;
@@ -25,6 +30,8 @@ export const isFinalPool1950 = (matches) => corroborates(matches, GAMES);
 export function finalPoolPosition1950(matches, team) {
   const index = PLACES.indexOf(team);
   if (index < 0) return null;
-  const expected = GAMES.filter(({ home, away }) => team === home || team === away);
+  const expected = GAMES.filter(
+    ({ home, away }) => team === home || team === away,
+  );
   return corroborates(matches, expected) ? index + 1 : null;
 }

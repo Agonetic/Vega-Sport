@@ -4,12 +4,7 @@ import { isNumber, number } from "../services/format.js";
 import { trendExtent } from "../services/trend-chart.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 export const COLORS = ["#3b8eff", "#bc8a37", "#a579df", "#dc6d7a"];
-export function ResearchRadar({
-  axes,
-  series,
-  title,
-  context = "",
-}) {
+export function ResearchRadar({ axes, series, title, context = "" }) {
   const { td } = useI18n();
   const resolvedTitle = title ?? td("chart.radar.defaultTitle");
   const cx = 200,
@@ -147,10 +142,7 @@ export function ResearchRadar({
 export function ResearchTrend({ points, label, bounds, decimals = 2 }) {
   const { td } = useI18n();
   const extent = trendExtent(points, bounds);
-  if (!extent)
-    return (
-      <p className="club-note">{td("chart.trend.empty")}</p>
-    );
+  if (!extent) return <p className="club-note">{td("chart.trend.empty")}</p>;
   const { low, high } = extent;
   const x = (i) =>
       points.length === 1 ? 360 : 65 + (i * 590) / (points.length - 1),

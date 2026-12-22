@@ -20,9 +20,27 @@ export default function MatchForecastBar({ home, away, forecast }) {
     [away, f.away, pct.away, "away"],
   ];
   return (
-    <span className="list-forecast" role="img" aria-label={parts.map(([name, , label]) => `${name} ${label}`).join(", ")}>
-      <span className="list-forecast-bar">{parts.map(([, value, , side]) => <i key={side} data-side={side} style={{ flexGrow: Math.max(value, 0.02) }} />)}</span>
-      <span className="list-forecast-shares">{parts.map(([, , label, side]) => <b key={side} data-side={side}>{label}</b>)}</span>
+    <span
+      className="list-forecast"
+      role="img"
+      aria-label={parts.map(([name, , label]) => `${name} ${label}`).join(", ")}
+    >
+      <span className="list-forecast-bar">
+        {parts.map(([, value, , side]) => (
+          <i
+            key={side}
+            data-side={side}
+            style={{ flexGrow: Math.max(value, 0.02) }}
+          />
+        ))}
+      </span>
+      <span className="list-forecast-shares">
+        {parts.map(([, , label, side]) => (
+          <b key={side} data-side={side}>
+            {label}
+          </b>
+        ))}
+      </span>
     </span>
   );
 }

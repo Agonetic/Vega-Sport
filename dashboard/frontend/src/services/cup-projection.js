@@ -9,8 +9,11 @@ import { GERMAN_CUP_FOLDER } from "./cup-archives.js";
 
 /** The source edition a cup's projection is read from: the German cup's is OpenLigaDB's, which gives its rounds. */
 export function cupProjectionSource(competition) {
-  if (competition?.source !== "open-matchday" || !competition.folder) return null;
-  return competition.folder === GERMAN_CUP_FOLDER ? { kind: "openligadb", key: "germany-cup" } : { kind: "open-matchday", key: competition.folder };
+  if (competition?.source !== "open-matchday" || !competition.folder)
+    return null;
+  return competition.folder === GERMAN_CUP_FOLDER
+    ? { kind: "openligadb", key: "germany-cup" }
+    : { kind: "open-matchday", key: competition.folder };
 }
 
 /** The cup's projection for `season`, or null (no projection: its round is not drawn, or a club is not rated). */
@@ -28,5 +31,8 @@ export function useCupProjectionState(competition, season) {
   );
   const id = source ? read.value : null;
   const projection = useSeasonProjectionState(id || null, season);
-  return { value: projection.value, settled: (!source || !read.loading) && projection.settled };
+  return {
+    value: projection.value,
+    settled: (!source || !read.loading) && projection.settled,
+  };
 }
