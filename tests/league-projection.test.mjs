@@ -4,10 +4,7 @@
 // must stay readable without attributing newer xPts to that model run.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  forecastTable,
-  sortForecast,
-} from "../dashboard/frontend/src/services/league-review.js";
+import { forecastTable } from "../dashboard/frontend/src/services/league-review.js";
 
 const teams = Array.from({ length: 8 }, (_, i) => ({
   id: "t_" + i,
@@ -58,7 +55,7 @@ test("an out-of-date forecast or missing schedule cannot fabricate current form 
   assert.deepEqual(leader.log, []);
   assert.deepEqual(forecastTable(teams, [], [])[0].upcoming, []);
 });
-test("reject malformed distributions and keep unavailable values last, apart from true zero", () => {
+test("reject malformed distributions, apart from true zero", () => {
   const input = teams.map((t, i) => ({
     ...t,
     places: [
@@ -79,9 +76,5 @@ test("reject malformed distributions and keep unavailable values last, apart fro
       .every((r) => !r.places && r.title === null && r.bottom2 === null),
   );
   assert.equal(rows[5].title, 0);
-  assert.equal(sortForecast(rows, "bottom2")[0].id, "t_6");
-  assert.equal(sortForecast(rows, "title")[0].id, "t_7");
-  assert.equal(sortForecast(rows, "top4")[1].id, "t_5");
-  assert.equal(sortForecast(rows, "projectedPoints")[0].id, "t_0");
   assert.equal(rows[0].id, "t_0");
 });

@@ -116,9 +116,3 @@ export function forecastTable(teams, matches, official) {
     };
   });
 }
-
-// Preserve the published tie-break order. Unknown probabilities sort below zero.
-export function sortForecast(rows, key) {
-  const score = (row) => (Number.isFinite(row[key]) ? row[key] : -Infinity);
-  return rows.slice().sort((a, b) => score(b) - score(a));
-}

@@ -1,4 +1,4 @@
-// Inspect all four league tabs at full height, including the space below their last row.
+// Inspect the three league tabs at full height, including the space below their last row.
 // PLAYWRIGHT_CORE=... node tests/e2e/league-layout-review.e2e.mjs ORIGIN OUT
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -16,8 +16,6 @@ const lang = process.env.LANG_CODE || "fr",
   theme = process.env.THEME || "dark";
 const report = { lang, theme, errors: [], screens: [] };
 await mkdir(out, { recursive: true });
-const direct = process.env.PROJECTION_ONLY === "1";
-if (direct) league.searchParams.set("view", "projection");
 const b = await (process.env.BROWSER === "webkit" ? webkit : chromium).launch();
 try {
   for (const id of (process.env.LEAGUES || "l_0ALvwF,l_3FJFUl").split(",")) {
@@ -64,7 +62,6 @@ try {
       const names = {
         standings: lang === "fr" ? "Classement" : "Standings",
         matches: lang === "fr" ? "Matchs" : "Matches",
-        projection: "Projection",
         players: lang === "fr" ? "Joueurs" : "Players",
       };
       const switchTo = (view) =>
@@ -74,29 +71,24 @@ try {
         });
       const inspect = async (view) => {
         const tab = switchTo(view);
-        if (!direct && view !== "standings") await tab.click();
+        if (view !== "standings") await tab.click();
         const page = $(`[data-competition-view="${view}"]`);
         await page
           .locator(
             {
-              standings: ".ls-history circle",
+              standings: ".sb-pts",
               matches: ".matchday-next .match-row",
-              projection: ".ls-forecast tbody tr",
               players: ".league-race-table tbody tr",
             }[view],
           )
           .first()
           .waitFor();
-        if (view === "projection") {
-          await page.locator(".ls-history circle").first().waitFor();
-          await page.locator(".ls-place").first().waitFor();
-        }
-        // A standings page only shows a forecast at the same matchday.
-        // Wait for the model response and history before measuring either layout.
-        if (view === "standings") {
-          await switchTo("projection").waitFor();
-          await page.locator(".ls-games").first().waitFor();
-        }
+        // The projection adds columns to the table. A phone keeps them in another lens.
+        if (view === "standings")
+          await page
+            .locator(".sb-strip")
+            .first()
+            .waitFor({ state: "attached" });
         if (view === "players")
           await page.locator(".team-pitch").first().waitFor();
         if (view === "matches")
@@ -124,24 +116,16 @@ try {
             ".competition-detail-layout",
             ".competition-detail",
             ".competition-detail>.card-body",
-            ".ls-main",
-            ".ls-detail",
-            ".ls-chart:last-child",
-            ".ls-bottom",
-            ".ls-no-model",
-            ".ls-view",
+            ".sb-table",
             ".league-round-cards",
             ".league-team",
             ".ls-week",
             ".matchday-current",
             ".matchday-next",
-            ".ls-detail .ls-metrics:last-child",
             ".league-race-view",
             ".league-race-table",
             ".league-race-view-head",
             ".team-pitch",
-            ".season-projection-view",
-            ".ls-forecast",
             ".competition-highlights",
             ".matchday-schedule",
             ".matchday-toolbar",
@@ -154,11 +138,11 @@ try {
           }
           const blocks = [
             ...root.querySelectorAll(
-              ".card,.card-body,.card-header,.ls-games,.ls-detail>*,.league-race-view>*,.competition-detail>.card-body>*,.competition-highlights>*,.matchday-schedule>*,.league-round-cards>*",
+              ".card,.card-body,.card-header,.league-race-view>*,.competition-detail>.card-body>*,.competition-highlights>*,.matchday-schedule>*,.league-round-cards>*",
             ),
           ].map((e) => [e.className, box(e)]);
           const lastRows = root.querySelectorAll(
-            ".ls-games tbody tr:last-child,.matchday-schedule .match-row,.team-pitch,.league-race-view .pagination,.season-projection-view>.standings-note",
+            ".sb-table tbody tr:last-child,.sb-note,.matchday-schedule .match-row,.team-pitch,.league-race-view .pagination",
           );
           const lastBottom = Math.max(...[...lastRows].map((e) => box(e)[4]));
           const inset = parseFloat(
@@ -199,19 +183,6 @@ try {
         } finally {
           if (width <= 640) await p.setViewportSize(viewport);
         }
-        if (view === "projection") {
-          const projected = await page
-            .locator(".ls-forecast tbody tr")
-            .first()
-            .locator("td[data-stat=projectedPoints]")
-            .boundingBox();
-          assert.ok(
-            projected &&
-              projected.width > 0 &&
-              projected.x + projected.width <= width,
-            "projected points must be visible at " + width,
-          );
-        }
         assert.equal(await tab.getAttribute("aria-pressed"), "true");
         const b = metrics.rects;
         assert.equal(metrics.overflow, 0, file);
@@ -237,10 +208,6 @@ try {
               Math.abs(b[left][edge] - b[right][edge]) <= 3,
               `${file}: ${left} and ${right} misaligned`,
             );
-          if (view === "standings" && b[".ls-no-model"])
-            aligned(".ls-main", ".ls-bottom", 4);
-          else if (view === "standings" || view === "projection")
-            aligned(".ls-main", ".ls-chart:last-child", 4);
           if (view === "matches") {
             aligned(".matchday-current", ".matchday-next", 1);
             assert.equal(
@@ -265,142 +232,7 @@ try {
       await p.goto(league.href, { waitUntil: "domcontentloaded" });
       await $(".consent button").last().click();
 
-      if (direct) {
-        await inspect("projection");
-        const rows = $(".ls-forecast tbody tr"),
-          count = await rows.count();
-        const idAt = async (index) => rows.nth(index).getAttribute("data-id");
-        const selected = async () => $(".ls-detail").getAttribute("data-id");
-        assert.ok(count >= 8);
-        assert.equal(await selected(), await idAt(0));
-        assert.equal(await $(".ls-place").count(), count);
-        assert.equal(await $(".ls-mini").count(), count);
-        assert.equal(
-          await $(".ls-places").evaluate((el) =>
-            el
-              .closest(".ls-chart")
-              .nextElementSibling.querySelector("svg")
-              ?.classList.contains("ls-history"),
-          ),
-          true,
-        );
-        assert.equal(await $(".ls-games").count(), 2);
-        const distribution = $(".ls-places");
-        await distribution.press("End");
-        assert.equal(
-          await distribution.getAttribute("aria-valuenow"),
-          String(count),
-        );
-        await distribution.press("Home");
-        assert.equal(await distribution.getAttribute("aria-valuenow"), "1");
-        await distribution.locator(".ls-place").nth(2).click();
-        assert.equal(await distribution.getAttribute("aria-valuenow"), "3");
-        const initialGames = await $(".ls-games tbody").allTextContents();
-        const second = await idAt(1);
-        await rows.nth(1).locator("button").press("Enter");
-        assert.equal(await selected(), second);
-        if (width <= 1040) {
-          await p.waitForFunction(
-            () =>
-              document.querySelector(".ls-banner").getBoundingClientRect()
-                .bottom < innerHeight,
-          );
-          await $(".ls-return").click();
-          assert.equal(
-            await rows
-              .nth(1)
-              .locator("button")
-              .evaluate((el) => document.activeElement === el),
-            true,
-          );
-        }
-        assert.ok(
-          (await $(".ls-detail a").getAttribute("href")).includes(second),
-        );
-        assert.notDeepEqual(
-          await $(".ls-games tbody").allTextContents(),
-          initialGames,
-        );
-        const capture = async (state) => {
-          await p.mouse.move(1, 1);
-          await p.evaluate(async () => {
-            window.scrollTo(0, 0);
-            document.activeElement?.blur();
-            await document.fonts.ready;
-            await Promise.all(
-              [...document.images]
-                .filter((el) => el.loading !== "lazy")
-                .map((el) => el.decode().catch(() => {})),
-            );
-          });
-          const size = await p.evaluate(() => [
-            document.documentElement.scrollWidth,
-            innerWidth,
-            document.documentElement.scrollHeight,
-          ]);
-          assert.equal(size[0], size[1], state);
-          const viewport = p.viewportSize();
-          if (width <= 640) await p.setViewportSize({ width, height: size[2] });
-          const file = [id, width, state].join("-") + ".png";
-          await p.screenshot({
-            path: join(out, file),
-            fullPage: true,
-            animations: "disabled",
-          });
-          if (width <= 640) await p.setViewportSize(viewport);
-          (report.selections ??= []).push({ file, size, route: p.url() });
-        };
-        assert.equal(await $(".ls-games").count(), 2);
-        assert.ok((await $(".ls-history circle").count()) > 0);
-        await capture("second");
-        for (const sort of [
-          "title",
-          "top4",
-          "bottom2",
-          "bottom3",
-          "difficulty",
-          "projectedPoints",
-        ]) {
-          await $(".ls-sort .home-settings-segment").click();
-          await $('.ls-sort dialog[open] [data-value="' + sort + '"]').click();
-          const scores = await rows.evaluateAll(
-            (list, key) =>
-              list.map((row) => {
-                const cell = row.querySelector('[data-stat="' + key + '"]');
-                if (!cell?.offsetWidth) throw Error(key + " hidden");
-                return Number(cell.dataset.value);
-              }),
-            sort,
-          );
-          assert.ok(
-            scores.every(Number.isFinite) && scores[0] > scores.at(-1),
-            sort,
-          );
-          assert.deepEqual(
-            scores,
-            scores.slice().sort((a, b) => b - a),
-          );
-          assert.equal(await selected(), second);
-          if (sort === "difficulty") await capture("schedule");
-          if (sort === "bottom2") {
-            await rows.first().click();
-            const bottom = await idAt(0);
-            assert.equal(await selected(), bottom);
-            await capture("bottom");
-            await p.reload({ waitUntil: "domcontentloaded" });
-            await $('.ls-detail[data-id="' + bottom + '"] .ls-place')
-              .first()
-              .waitFor();
-            assert.equal(await idAt(0), bottom);
-            await $('.ls-forecast [data-id="' + second + '"] button').click();
-          }
-        }
-        await $(".ls-games a").first().click();
-        await p.waitForURL(/\/matchs\/?\?.*id=m_.*competition=l_/);
-        await p.close();
-        continue;
-      }
-      for (const view of ["standings", "matches", "projection", "players"])
+      for (const view of ["standings", "matches", "players"])
         await inspect(view);
       if (width === 1440) {
         const first = $(".league-race-table tbody tr").first();

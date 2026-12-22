@@ -1,7 +1,6 @@
 "use client";
 import React from "react";
 import { Media } from "./UI.jsx";
-import LeagueForecast from "./LeagueForecast.jsx";
 import { number } from "../services/format.js";
 import { knockoutRows, projectionRows, share } from "../services/forecasts.js";
 import {
@@ -165,28 +164,9 @@ function KnockoutProjection({ projection }) {
  * row wears the zone of its projected place (Europe, promotion, relegation), as the table does.
  * A UEFA cup's league phase is replayed with its bracket: the chance of each stage.
  */
-export default function SeasonProjection({
-  projection,
-  competition,
-  season,
-  matches,
-  leagueLayout = false,
-}) {
+export default function SeasonProjection({ projection, competition, season }) {
   if (projection?.format === "knockout")
     return <KnockoutProjection projection={projection} />;
-  if (
-    leagueLayout &&
-    projection?.format !== "league-phase" &&
-    projection?.teams?.length
-  )
-    return (
-      <LeagueForecast
-        projection={projection}
-        competition={competition}
-        season={season}
-        matches={matches}
-      />
-    );
   return (
     <LeagueProjection
       projection={projection}

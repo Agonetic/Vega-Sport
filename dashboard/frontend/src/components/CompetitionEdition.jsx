@@ -19,7 +19,8 @@ import { hasDomesticPlayoffs } from "../services/knockout-bracket.js";
 import { seasonLabel } from "../services/format.js";
 import { json, useResource } from "../services/resources.js";
 import { SIMPLE_LEAGUES } from "../services/competition-standings.js";
-import LeagueStandings, { LeagueHeader } from "./LeagueStandings.jsx";
+import { LeagueHeader } from "./LeagueHeader.jsx";
+import SeasonBoard from "./SeasonBoard.jsx";
 import {
   completeFixtures,
   competitionFixturePreview,
@@ -110,6 +111,13 @@ export default function CompetitionEdition({
   );
   // The World Cup opens on its bracket (mock-up of 18 Nov 2026), any other competition on its table.
   const worldCup = competition?.id === WORLD_CUP_ID;
+  const leaguePage =
+    titled &&
+    !embedded &&
+    !archived &&
+    !hasKnockout &&
+    supported &&
+    SIMPLE_LEAGUES.has(competition?.id);
   const asked = initialView === "groups" ? "standings" : initialView;
   const [view, setViewState] = useState(
     !supported
@@ -118,7 +126,8 @@ export default function CompetitionEdition({
           asked === "matches" ||
           (asked === "bracket" && !archived) ||
           (asked === "players" && !hasKnockout) ||
-          asked === "projection"
+          // A league table includes its projection: no separate view.
+          (asked === "projection" && !leaguePage)
         ? asked
         : worldCup
           ? "bracket"
@@ -161,13 +170,6 @@ export default function CompetitionEdition({
   const [page, setPage] = useState(1);
   // The analytical table uses each match's xG. Cups and embedded tables
   // can keep the smaller preview until a full schedule is needed.
-  const leaguePage =
-    titled &&
-    !embedded &&
-    !archived &&
-    !hasKnockout &&
-    supported &&
-    SIMPLE_LEAGUES.has(competition?.id);
   const detailed = leaguePage && view === "standings";
   const previewEnabled =
     !leaguePage &&
@@ -381,7 +383,7 @@ export default function CompetitionEdition({
           ["standings", t("competitions.standingsTab")],
           ["matches", t("ranking.matches")],
           ...(hasBracket ? [["bracket", t("competitions.bracketTab")]] : []),
-          ...(projection
+          ...(projection && !leaguePage
             ? [["projection", t("competitions.projectionTab")]]
             : []),
           ...(hasRace ? [["players", t("nav.players")]] : []),
@@ -473,7 +475,7 @@ export default function CompetitionEdition({
               renderLeague={
                 detailed
                   ? (rows, derived, linkClub, zones) => (
-                      <LeagueStandings
+                      <SeasonBoard
                         key={fixtureScope}
                         rows={rows}
                         derived={derived}
@@ -514,8 +516,6 @@ export default function CompetitionEdition({
           ) : supported && view === "projection" && projection ? (
             <SeasonProjection
               key={fixtureScope}
-              matches={overviewFixtures?.matches}
-              leagueLayout={leaguePage}
               projection={projection}
               competition={competition}
               season={season}

@@ -223,7 +223,14 @@ export function PageButtons({ page, total, turn, size }) {
 
 // In narrow layouts the native dialog traps focus and covers the table
 // without displacing its rows or losing the user's scroll position.
-export function PlayerDetail({ label, close, children }) {
+export function PlayerDetail({
+  label,
+  close,
+  children,
+  id = "player-ranking-detail",
+  className = "rb-detail",
+  dismissible = false,
+}) {
   const [narrow, setNarrow] = useState(false);
   const dialog = useRef(null);
   useLayoutEffect(() => {
@@ -255,10 +262,16 @@ export function PlayerDetail({ label, close, children }) {
   const Tag = narrow ? "dialog" : "aside";
   return (
     <Tag
-      id="player-ranking-detail"
+      id={id}
       aria-label={label}
       ref={dialog}
-      className="rb-detail"
+      className={className}
+      onClick={
+        // A click on the backdrop reaches the dialog itself.
+        narrow && dismissible
+          ? (e) => e.target === e.currentTarget && close()
+          : undefined
+      }
       onCancel={close}
     >
       {children}

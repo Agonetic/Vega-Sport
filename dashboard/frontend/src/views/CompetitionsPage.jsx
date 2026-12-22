@@ -39,6 +39,7 @@ import {
   competitionDirectory,
 } from "../services/competition-selector.js";
 import {
+  SIMPLE_LEAGUES,
   PREFERRED_COMPETITION_KEY,
   localeCountry,
 } from "../services/competition-standings.js";
@@ -151,6 +152,8 @@ const PARAM_OF_VIEW = {
 
 function availableView(id, edition, view) {
   if (!view) return "";
+  // A league's table shows its projection (SeasonBoard sorts by it on such a link).
+  if (view === "projection" && SIMPLE_LEAGUES.has(id)) return "classement";
   const firstView = editionView({ id, edition });
   if (
     firstView === "matchs" ||
@@ -408,7 +411,12 @@ export default function CompetitionsPage() {
     )
       return;
     url.searchParams.set("view", currentView);
-    window.history.replaceState(null, "", url.pathname + url.search);
+    // A former link to a league's projection opens the table in that order.
+    const hash =
+      viewParam === "projection" && currentView === "classement"
+        ? "#final" + url.hash.replace(/^#/, "/")
+        : url.hash;
+    window.history.replaceState(null, "", url.pathname + url.search + hash);
   }, [id, viewParam, currentView]);
   // The edition's address: what it holds, and what changes.
   const editionAddress = (next) => {
