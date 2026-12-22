@@ -103,7 +103,7 @@ try {
     await panel.locator("svg[role=img]").first().waitFor();
     assert.equal(
       await $('[role=tab][aria-controls="club-profile-panel"]').count(),
-      9,
+      10,
     );
     const links = panel.locator('a[href*="/matchs?"]');
     await links.nth(5).waitFor();

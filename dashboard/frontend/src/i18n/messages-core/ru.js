@@ -411,6 +411,7 @@ export default {
   "calendar.goalsRate": "Голы / матч",
   "calendar.xgRate": "xG / матч",
   "calendar.xgaRate": "xGA / матч",
+  "calendar.analysis": "Анализ",
   "calendar.preMatch": "Предматчевый анализ",
   "calendar.ft": "Зав.",
   "calendar.expectedGoals": "Ожидаемые голы",
