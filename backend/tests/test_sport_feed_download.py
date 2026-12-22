@@ -1,7 +1,8 @@
 """Refresh integration hazards.
 
 A wrapped TLS timeout or broken response must retry only the failed download.
-An interrupted file must start over. Neither persistent failures, invalid TLS,
+An interrupted file must start over, even when the closed connection reads as a
+normal end of file. Neither persistent failures, invalid TLS,
 bad assets nor a changed manifest may publish over the last good feed.
 """
 
@@ -93,6 +94,12 @@ class RefreshDownloads(unittest.TestCase):
         )
         self.assertEqual(self.sleep.call_count, 2)
         self.prepare.assert_called_once()
+
+    def test_connection_closed_early(self):
+        self.faults[TARGET, 1] = BytesIO(TARGET.encode()[:3])
+        feed.refresh(self.root)
+        self.assertEqual(self.calls[TARGET], 2)
+        self.assertEqual(self.sleep.call_count, 1)
 
     def test_manifest_retry_does_not_repeat_assets(self):
         self.faults[MANIFEST, 1] = HTTPError(feed.URL, 503, "busy", {}, None)

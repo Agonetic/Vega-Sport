@@ -357,6 +357,9 @@ def _asset(path, size, digest):
                 if stream.tell() + len(block) > size:
                     raise ValueError("oversized asset")
                 stream.write(block)
+            # http.client ends a cut transfer like a complete one.
+            if stream.tell() < size:
+                raise IncompleteRead(b"", size - stream.tell())
 
     _download(path.name, fetch)
     verify(path, size, digest)
