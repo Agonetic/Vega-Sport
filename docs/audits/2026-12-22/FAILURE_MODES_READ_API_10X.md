@@ -1,0 +1,84 @@
+# Failure modes: read API reads that work out more than they show
+
+Written before the code (22 December 2026). Tests: `backend/api/test/read-10x.test.mjs`. Measurements:
+`preuves/read-api-10x/`. Each item says what must stay true, so that a faster read never becomes another answer.
+
+## A. Rankings: a page of keys joined to a nine-relation view
+
+`api.player_levels`, `api.award_race` and `api.power_players` join nine relations. Joined to the page's keys they pass
+`join_collapse_limit` (8): the planner builds the season's whole ranking, then keeps the page.
+
+- **A1.** The page must hold the same players, in the same order, with the same values: first page, deep page, one
+  position, one role, the women's ranking, the last page (shorter than its limit).
+- **A2.** A page past the end keeps its answer (404 on page 1, an empty list and the total afterwards).
+- **A3.** The keys must be read before the view, whatever the season's size: the rows read from the ranking's table are
+  bounded by the page, and nothing is written to disk.
+- **A4.** `OFFSET 0` is what keeps the view apart. Without it the planner may flatten the lateral read and the first plan
+  comes back: A3's test must fail if it is removed.
+
+## B. Player directory: names and photos of every player for a page of twenty
+
+- **B1.** Names and public ids only break ties. Players tied on the order's number at the page's edge must still be
+  ordered by folded name, name, then public id, and no player may appear on two pages or on none.
+- **B2.** A player merged into another (`core.players.merged_into`) is in neither the page nor the total.
+- **B3.** `NULL` numbers (no grade, no xG) stay last in both directions, and tie together.
+- **B4.** An order by name, a text search, a whole selection (`whole=1`) and `detail=profile` need every name, or return
+  every player: they keep their present read.
+- **B5.** Position, group, minutes, statistic conditions and club filters apply before the page, as they do now.
+- **B6.** A page past the end is empty, with the right total.
+
+## C. Dated directory over every competition
+
+The projection of dated facts (249) is read only when several leagues are named. No league named means every
+competition, the widest scope of all, and it takes the unprojected read.
+
+- **C1.** The same dates with no league, and with every league of the season named, give the same players, totals and sums.
+- **C2.** A match whose facts are not ready is read live, in the same answer.
+- **C3.** One league named keeps its present plan.
+- **C4.** Fractional sums stay decimal (the order of additions must not change the last digit).
+
+## D. Fixtures of a season: seventeen joins for every match to show fifty
+
+- **D1.** Same matches, same order (day, then public id), both directions.
+- **D2.** Several matches on the last day of the page: the cut falls inside a day, and the public id decides. The
+  narrowed read must keep the whole of that day.
+- **D3.** Matches without a date come last in both directions, and are reached by the cursor.
+- **D4.** Fewer matches than a page: no bound at all, not an empty answer.
+- **D5.** A season named by its native label selects the same editions as before.
+- **D6.** A text search reads names: it keeps its present read.
+- **D7.** Cursor, dates, leagues, two clubs and status combine as before.
+
+## E. Club read: the page's appearances worked out once per match
+
+- **E1.** The same appearances, once each, for a full, a preview and a played-only read, and for a player's read.
+- **E2.** A player on the bench of a match with statistics, and one without any, keep their rows.
+- **E3.** The appearances' tables are read once per page, not once per match.
+
+## F. Europe summary: whole rows sent to keep a third of them
+
+- **F1.** The same body, field for field: a match without team statistics, without scoring, with one side's statistics
+  only, and a club that plays in two leagues.
+- **F2.** `team_stats_ok` false keeps the match and its unreliable flag.
+
+## H. A nation's players: a whole career read for the current club
+
+- **H1.** Same club for each player: a transfer inside the latest season, a club in the season before and none since, a
+  calendar season overlapping the next one.
+- **H2.** Matches without a kick-off time: they never win over a dated one, however old.
+- **H3.** A player with no club match keeps his row, without a club; a national team is never his club.
+
+## I. The clock of the forecasts, asked by every fixtures request
+
+- **I1.** The same time as the joined view, to the microsecond: the entity tag is made of its text.
+- **I2.** No forecast at all: the same empty value.
+
+## J. A club's competitions: every competition's seasons gathered first
+
+- **J1.** The same rows and seasons, in the same order: a competition with regular seasons only, with archives only (left
+  out), with both, with none.
+- **J2.** The seasons read are those of the competitions asked for.
+
+## G. What no change may do
+
+- **G1.** Read a relation the role cannot read, or a `core` table from a route.
+- **G2.** Change a body, a status, an entity tag's inputs or a cache lifetime.

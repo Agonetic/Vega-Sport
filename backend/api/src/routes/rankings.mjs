@@ -1038,6 +1038,16 @@ async function matchGrades(read, params) {
   };
 }
 
+/**
+ * A page of a ranking: the display view read for the page's keys alone, one player at a time.
+ * api.player_levels, api.award_race and api.power_players join nine relations. A plain join to `page_keys` makes ten,
+ * past join_collapse_limit (8): the planner then builds the season's whole ranking and keeps the page (production,
+ * December 2026: 0.85 to 1.2 s and 200,000 buffers for 50 players). OFFSET 0 keeps the lateral read apart from the outer
+ * query, so that its keys always come first; without it the slow plan may come back.
+ */
+const pageOf = (view) => `page_keys pk
+     CROSS JOIN LATERAL (SELECT * FROM ${view} p WHERE p.season_id=pk.season_id AND p.player_key=pk.player_key OFFSET 0) p`;
+
 async function powerRanking(read, params) {
   validateParams(params, ["kind", "season", "limit", "scope", "page", "role", "universe"]);
   const kind = params.get("kind") ?? "players", season = params.get("season"), limitRaw = params.get("limit") ?? "30";
@@ -1064,8 +1074,7 @@ async function powerRanking(read, params) {
          LIMIT $2
        )
        SELECT p.*, coalesce(rl.roles, '[]'::jsonb) AS role_rows
-       FROM api.power_players p
-       JOIN page_keys pk ON pk.season_id=p.season_id AND pk.player_key=p.player_key
+       FROM ${pageOf("api.power_players")}
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(to_jsonb(r) ORDER BY r.minutes DESC, r.role) AS roles
          FROM api.power_player_roles r
@@ -1144,8 +1153,7 @@ async function wholeRanking(read, params, season, limit) {
        ORDER BY ${role ? "role_rank" : "rank"}, player_key LIMIT $3 OFFSET $4
      )
      SELECT p.*, (SELECT count(*)::int FROM api.power_players_keys WHERE ${keyWhere}) AS total
-     FROM api.power_players p
-     JOIN page_keys pk ON pk.season_id=p.season_id AND pk.player_key=p.player_key
+     FROM ${pageOf("api.power_players")}
      ORDER BY ${role ? "p.role_rank" : "p.rank"}, p.player_key`,
     values,
   );
@@ -1205,8 +1213,7 @@ async function levelRanking(read, params) {
        ORDER BY rank, player_key LIMIT $${values.length + 1} OFFSET $${values.length + 2}
      )
      SELECT p.*${cached ? "" : `, (SELECT count(*)::int FROM api.player_levels_keys WHERE ${keyWhere}) AS total`}
-     FROM api.player_levels p
-     JOIN page_keys pk ON pk.season_id=p.season_id AND pk.player_key=p.player_key
+     FROM ${pageOf("api.player_levels")}
      ORDER BY p.rank, p.player_key`,
     [...values, limit, (page - 1) * limit],
   );
@@ -1473,8 +1480,7 @@ async function awardRanking(read, params) {
        ORDER BY rank, player_key LIMIT $2 OFFSET $3
      )
      SELECT p.*${cached ? "" : `, (SELECT count(*)::int FROM api.award_race_keys WHERE ${keyWhere}) AS total`}
-     FROM api.award_race p
-     JOIN page_keys pk ON pk.season_id=p.season_id AND pk.player_key=p.player_key
+     FROM ${pageOf("api.award_race")}
      ORDER BY p.rank, p.player_key`,
     [season, limit, (page - 1) * limit],
   );
