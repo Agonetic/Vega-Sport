@@ -2,7 +2,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
 import SelectPill from "./SelectPill.jsx";
-import { Empty, Pager, Skeleton } from "./UI.jsx";
+import { Empty, Pager, Segments, Skeleton } from "./UI.jsx";
+import { clubLabel } from "./HomeCommon.jsx";
 import { MatchLink } from "./MatchLink.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useLiveScores from "../hooks/useLiveScores.js";
@@ -10,6 +11,7 @@ import { json, useResource } from "../services/resources.js";
 import { isLiveWindow, isProvisionalFallbackWindow } from "../services/live-client.js";
 import { liveTickState } from "../services/match-live.js";
 import { liveForecast } from "../services/forecasts.js";
+import { orderCompetitionMatches } from "../services/competition-matches.js";
 import {
   defaultMatchday,
   matchdayGroups,
@@ -23,6 +25,12 @@ import {
   localizeMatchdaySummary,
   localizeRoundLabel,
 } from "../i18n/details-client.js";
+
+const listHashes = {
+  rounds: "",
+  finished: "#results",
+  not_started: "#upcoming",
+};
 
 async function fetchRounds(client, competition, season, candidates) {
   const found = {};
@@ -62,18 +70,32 @@ export default function MatchdaySchedule({
   season,
   matches,
   initialStatus = "finished",
-  leagueLayout=false,
+  leagueLayout = false,
   initialRounds = null,
 }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
   const [now, setNow] = useState(() => Date.now());
   const [selection, setSelection] = useState(null);
+  const [list, setList] = useState("rounds");
+  const [club, setClub] = useState("");
   const [page, setPage] = useState(1);
   const [extra, setExtra] = useState({});
   const [triedExtra, setTriedExtra] = useState([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const automaticStarted = useRef(false);
+  useEffect(() => {
+    if (!leagueLayout) return;
+    const sync = () => {
+      const hash = window.location.hash;
+      const key = Object.keys(listHashes).find((id) => listHashes[id] === hash);
+      setList(key || "rounds");
+      setPage(1);
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [leagueLayout]);
   const resource = useResource(
     `matchdays:${competition.id}:${season}:${f.manifest?.publicationVersion || f.manifest?.scouting?.sourceDigest || ""}`,
     async ({ signal }) => {
@@ -130,28 +152,60 @@ export default function MatchdaySchedule({
     () => ({ ...(initialRounds || {}), ...(resource.value?.rounds || {}), ...extra }),
     [initialRounds, resource.value, extra],
   );
-  const groups = useMemo(
-    () => withWeeklyMatchdays(withNextMatchday(inferRounds(matchdayGroups(matches, rounds)))),
-    [matches, rounds],
-  );
-  const nextHeading = useId();
-  const selected =
-    groups.find((group) => group.key === selection) ||
-    groups.find(
-      (group) => group.key === defaultMatchday(groups, initialStatus),
+  const clubs = useMemo(() => {
+    if (!leagueLayout) return [];
+    const names = new Map();
+    for (const match of matches) {
+      for (const team of [match.home_team || match.home, match.away_team || match.away]) {
+        if (team?.id && team.name) names.set(team.id, clubLabel(team.name));
+      }
+    }
+    return Array.from(names, ([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, locale));
+  }, [leagueLayout, matches, locale]);
+  const clubId = clubs.some(({ value }) => value === club) ? club : "";
+  const byRound = !leagueLayout || list === "rounds";
+  const groups = useMemo(() => {
+    const includesClub = (m) =>
+      (m.home_team || m.home)?.id === clubId || (m.away_team || m.away)?.id === clubId;
+    if (!byRound) {
+      const fixtures = clubId ? matches.filter(includesClub) : matches;
+      return [{ key: list, matches: orderCompetitionMatches(fixtures, { status: list }) }];
+    }
+    // Infer round boundaries across the entire league before narrowing to one club.
+    const all = withWeeklyMatchdays(
+      withNextMatchday(inferRounds(matchdayGroups(matches, rounds))),
     );
+    if (!clubId) return all;
+    return all
+      .map((group) => ({ ...group, matches: group.matches.filter(includesClub) }))
+      .filter((group) => group.matches.length);
+  }, [matches, rounds, clubId, byRound, list]);
+  const nextHeading = useId();
+  const selected = useMemo(() => {
+    if (!byRound) return groups[0];
+    const chosen = groups.find((group) => group.key === selection);
+    if (chosen) return chosen;
+    const fallback = defaultMatchday(groups, initialStatus);
+    return groups.find((group) => group.key === fallback);
+  }, [byRound, groups, initialStatus, selection]);
   const position = groups.findIndex((group) => group.key === selected?.key);
   // The following matchday under the selected one; never the unnamed rest of the calendar.
   const following =
     groups[position + 1]?.key === "unknown" ? null : groups[position + 1];
   const tried = new Set([...Object.keys(rounds), ...triedExtra]);
   const remaining = nearestUntried(matches, tried);
-  const pages = Math.max(1, Math.ceil((selected?.matches.length || 0) / 30));
+  const pageSize = byRound ? 30 : 12;
+  const pages = Math.max(1, Math.ceil((selected?.matches.length || 0) / pageSize));
   const current = Math.min(page, pages);
-  const visibleMatches = useMemo(() => {
-    const sel = (selected?.matches || []).slice((current - 1) * 30, current * 30);
-    return [...sel, ...(following?.matches || [])];
-  }, [selected, current, following]);
+  const pageMatches = useMemo(
+    () => (selected?.matches || []).slice((current - 1) * pageSize, current * pageSize),
+    [selected, current, pageSize],
+  );
+  const visibleMatches = useMemo(
+    () => [...pageMatches, ...(following?.matches || [])],
+    [pageMatches, following],
+  );
   const liveCandidateIds = useMemo(
     () =>
       visibleMatches
@@ -231,7 +285,7 @@ export default function MatchdaySchedule({
   const hasSeededRounds =
     Boolean(initialRounds && Object.keys(initialRounds).length) ||
     matches.some((m) => m.round_name != null && String(m.round_name).trim());
-  if (competition.id && season && resource.loading && !resource.value && !hasSeededRounds)
+  if (byRound && competition.id && season && resource.loading && !resource.value && !hasSeededRounds)
     return (
       <section className="matchday-schedule" aria-label={td("match.matchesByRoundAria")}>
         <Skeleton
@@ -242,14 +296,18 @@ export default function MatchdaySchedule({
         />
       </section>
     );
-  return (
-    <section className="matchday-schedule" aria-label={td("match.matchesByRoundAria")}>
-      {resource.loading && !(leagueLayout && hasSeededRounds) && (
+  const schedule = (
+    <section
+      className="matchday-schedule"
+      data-list={leagueLayout ? list : undefined}
+      aria-label={byRound ? td("match.matchesByRoundAria") : t("ranking.matches")}
+    >
+      {byRound && resource.loading && !(leagueLayout && hasSeededRounds) && (
         <Skeleton label={td("match.loadingRounds")} lines={2} />
       )}
       {/* The chosen matchday on its own card, the next one on another (§ 83). */}
       <div className="matchday-current">
-        <div className="matchday-toolbar">
+        {byRound && <div className="matchday-toolbar">
           <div className="matchday-title">
             <h3 className="matchday-heading" aria-live="polite">
               {localizeRoundLabel(selected.label, td, locale)}
@@ -291,8 +349,8 @@ export default function MatchdaySchedule({
               <Icon name="arrow" />
             </button>
           </nav>
-        </div>
-        {selected.matches.some((match) => match.fixtureIdentityUncertain) && (
+        </div>}
+        {pageMatches.some((match) => match.fixtureIdentityUncertain) && (
           <p className="matchday-note">{td("match.uncertainIdentityNote")}</p>
         )}
         {selected.key === "unknown" && (
@@ -302,16 +360,15 @@ export default function MatchdaySchedule({
               : td("match.unknownRoundNote")}
           </p>
         )}
-        {selected.matches
-          .slice((current - 1) * 30, current * 30)
-          .map((match) => (
-            <MatchLink key={match.id} match={match} leagueLayout={leagueLayout} showKickoff {...livePropsFor(match)} />
-          ))}
+        {!pageMatches.length && <Empty>{td("player.compMatches.empty")}</Empty>}
+        {pageMatches.map((match) => (
+          <MatchLink key={match.id} match={match} leagueLayout={leagueLayout} showKickoff {...livePropsFor(match)} />
+        ))}
         <Pager
           page={current}
           total={pages}
           onChange={setPage}
-          label={td("match.roundPaginationAria")}
+          label={byRound ? td("match.roundPaginationAria") : undefined}
         />
       </div>
       {following && (
@@ -343,5 +400,54 @@ export default function MatchdaySchedule({
           </button>
         )}
     </section>
+  );
+  if (!leagueLayout) return schedule;
+  return (
+    <>
+      <style href="vega-league-fixtures" precedence="competition">{`
+        .ls-fixture-options {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+        :root .competitions-page .ls-section .matchday-schedule[data-list]:not([data-list="rounds"]) .match-row:first-of-type{border-top:0}
+        @media(max-width:640px) {
+          .ls-fixture-options .segmented-control button{padding-inline:7px;flex:auto}
+          .ls-fixture-options .home-settings-segment{padding-inline:7px;gap:4px}
+        }
+        @media(max-width:370px) {
+          .ls-fixture-options {display:grid;grid-template-columns:minmax(0,1fr)}
+          .ls-fixture-options .select-pill{width:100%}
+        }
+      `}</style>
+      <div className="ls-fixture-options">
+        <Segments
+          label={t("competitions.matchStatusAria")}
+          value={list}
+          items={[
+            ["rounds", td("match.matchdaysAria")],
+            ["finished", t("calendar.results")],
+            ["not_started", t("calendar.upcoming")],
+          ]}
+          onChange={(value) => {
+            setList(value);
+            setPage(1);
+            window.history.replaceState(
+              window.history.state,
+              "",
+              window.location.pathname +
+                window.location.search +
+                listHashes[value],
+            );
+          }}
+        />
+        <SelectPill
+          label={td("club.compare.chooseClub")}
+          value={clubId}
+          options={[{ value: "", label: td("player.rank.allClubs") }, ...clubs]}
+          onChange={(value) => {
+            setClub(value);
+            setPage(1);
+          }}
+        />
+      </div>
+      {schedule}
+    </>
   );
 }

@@ -9,7 +9,7 @@ import {
 } from "../i18n/details-client.js";
 import { localizeCompetitionCountry } from "../i18n/countries.js";
 import { number } from "../services/format.js";
-import { leagueReview } from "../services/league-review.js";
+import { outlookRows } from "../services/league-outlook.js";
 import { Media, Segments } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import { EditionPageHead } from "./EditionHeader.jsx";
@@ -460,24 +460,30 @@ export default function LeagueStandings({
   const [selected, select] = useState(null);
   const [split, setSplit] = useState("all");
   const [order, setOrder] = useState("points");
+  const [last, setLast] = useState(0);
   useEffect(() => {
     const sync = () => {
       const keys = location.hash.slice(1).split("/");
       setSplit(splits.find((key) => keys.includes(key)) || "all");
       setOrder(["xpts", "gap"].find((key) => keys.includes(key)) || "points");
+      setLast(keys.includes("5") ? 5 : keys.includes("10") ? 10 : 0);
       select(keys.find((key) => key.startsWith("t_")) || null);
     };
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  const all = useMemo(() => leagueReview(matches, rows), [rows, matches]);
+  const all = useMemo(() => outlookRows(matches, rows), [rows, matches]);
   const complete =
     matches.length > 0 && all.every((r) => r.log.length === r.played);
   const venue = complete ? split : "all";
+  const period = complete && order === "xpts" ? last : 0;
   const table = useMemo(
-    () => (venue === "all" ? all : leagueReview(matches, [], venue)),
-    [matches, all, venue],
+    () =>
+      venue === "all" && !period
+        ? all
+        : outlookRows(matches, [], venue, period),
+    [matches, all, venue, period],
   );
   const ordered =
     order === "points"
@@ -506,13 +512,16 @@ export default function LeagueStandings({
     key === "all"
       ? t("ui.allMasculine")
       : t(key === "home" ? "filters.venue.home" : "filters.venue.away");
-  const choose = (key, sort, club = team) => {
+  const choose = (key, sort, club = team, count = period) => {
+    const windowSize = sort === "xpts" ? count : 0;
+    setLast(windowSize);
     select(club.id || club.name);
     setSplit(key);
     setOrder(sort);
     const hash = [
       key !== "all" && key,
       sort !== "points" && sort,
+      windowSize,
       club.id !== all[0].id && club.id,
     ]
       .filter(Boolean)
@@ -523,6 +532,146 @@ export default function LeagueStandings({
       location.pathname + location.search + (hash ? "#" + hash : ""),
     );
   };
+  const controls = (
+    <div className="ls-controls">
+      <div
+        className="segmented-control ls-filter"
+        role="group"
+        aria-label={t("filters.venue")}
+      >
+        {splits.map((key) => (
+          <button
+            type="button"
+            data-split={key}
+            aria-pressed={venue === key}
+            disabled={!complete && key !== "all"}
+            key={key}
+            onClick={() => choose(key, order)}
+          >
+            {venueLabel(key)}
+          </button>
+        ))}
+      </div>
+      {order === "xpts" && complete && (
+        <div className="lo-period">
+          <Segments
+            label={t("home.seasonLabel")}
+            value={period}
+            items={[
+              [0, t("home.seasonLabel")],
+              ...[10, 5].map((n) => [
+                n,
+                td("club.kpi.matchesCount", { count: n }),
+              ]),
+            ]}
+            onChange={(n) => choose(venue, order, team, n)}
+          />
+        </div>
+      )}
+      <SelectPill
+        className="ls-sort"
+        label={td("league.sort")}
+        value={order}
+        options={Object.entries(sorts).map(([value, label]) => ({
+          value,
+          label,
+        }))}
+        onChange={(sort) => choose(venue, sort)}
+      />
+    </div>
+  );
+  if (order === "xpts")
+    return (
+      <section className="lo ls-view ls-main">
+        <Heading
+          title={
+            <>
+              {td("chart.points.expectedPoints")}{" "}
+              <Hint text={td("club.metricInfo.xpts")} />
+            </>
+          }
+        >
+          {controls}
+        </Heading>
+        <div
+          className="lo-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label={td("club.leagueTable.caption")}
+        >
+          <table
+            className="league-table lo-expected"
+            data-split={venue}
+            data-last={period}
+          >
+            <thead>
+              <tr>
+                <th scope="col">{t("home.club")}</th>
+                <th scope="col">{t("competitions.colPts")}</th>
+                <th scope="col" aria-sort="descending">
+                  xPts
+                </th>
+                <th scope="col">{td("chart.points.gap")}</th>
+                <th scope="col">{t("competitions.colPlayed")}</th>
+                <th scope="col">{td("club.col.rank")}</th>
+                <th scope="col">{td("club.col.rank")} xPts</th>
+                <th scope="col">{td("club.metric.xg")}</th>
+                <th scope="col">{td("club.metric.xga")}</th>
+                <th scope="col">
+                  {td("league.upsets")} <Hint text={td("league.upsetsHelp")} />
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map((r) => (
+                <tr
+                  key={r.id || r.name}
+                  data-id={r.id}
+                  data-played={r.played}
+                  data-xpts={r.xpts}
+                  data-gap={r.gap}
+                >
+                  <th scope="row">
+                    <Link
+                      className="ls-club"
+                      prefetch={false}
+                      href={linkClub(r)}
+                    >
+                      <Crest club={r} />
+                      <span>{clubLabel(r.name)}</span>
+                    </Link>
+                  </th>
+                  <td>{r.points}</td>
+                  <td>
+                    <strong>{fmt(r.xpts)}</strong>
+                  </td>
+                  <td
+                    className={
+                      r.gap >= 0.05
+                        ? "ls-plus"
+                        : r.gap <= -0.05
+                          ? "ls-minus"
+                          : ""
+                    }
+                  >
+                    {signed(r.gap, 1)}
+                  </td>
+                  <td>{r.played}</td>
+                  <td>{r.position}</td>
+                  <td>{r.xrank ?? "–"}</td>
+                  <td>{fmt(r.xg, 2)}</td>
+                  <td>{fmt(r.xga, 2)}</td>
+                  <td>{r.surprises ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {(derived || venue !== "all" || period > 0) && (
+          <small>{t("competitions.derivedDisclaimer")}</small>
+        )}
+      </section>
+    );
   return (
     <LeagueBoard
       {...{ team, all, competition, season, linkClub, forecast }}
@@ -536,36 +685,7 @@ export default function LeagueStandings({
           <span className="ls-count">
             {t("clubs.clubCount_other", { count: table.length })}
           </span>
-          <div className="ls-controls">
-            <div
-              className="segmented-control ls-filter"
-              role="group"
-              aria-label={t("filters.venue")}
-            >
-              {splits.map((key) => (
-                <button
-                  type="button"
-                  data-split={key}
-                  aria-pressed={venue === key}
-                  disabled={!complete && key !== "all"}
-                  key={key}
-                  onClick={() => choose(key, order)}
-                >
-                  {venueLabel(key)}
-                </button>
-              ))}
-            </div>
-            <SelectPill
-              className="ls-sort"
-              label={td("league.sort")}
-              value={order}
-              options={Object.entries(sorts).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-              onChange={(sort) => choose(venue, sort)}
-            />
-          </div>
+          {controls}
         </Heading>
         <table
           className="league-table"
@@ -589,7 +709,16 @@ export default function LeagueStandings({
               </th>
               <th>{t("competitions.colGD")}</th>
               <th>{t("competitions.colPts")}</th>
-              <th title={td("chart.points.expectedPoints")}>xPts</th>
+              <th>
+                <button
+                  type="button"
+                  className="lo-link"
+                  aria-label={td("club.adv.xptsStandingsTitle")}
+                  onClick={() => choose(venue, "xpts")}
+                >
+                  xPts ↗
+                </button>
+              </th>
               <th title="Pts − xPts">Δ</th>
             </tr>
           </thead>

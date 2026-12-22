@@ -39,6 +39,7 @@ import {
   competitionDirectory,
 } from "../services/competition-selector.js";
 import {
+  SIMPLE_LEAGUES,
   PREFERRED_COMPETITION_KEY,
   localeCountry,
 } from "../services/competition-standings.js";
@@ -139,6 +140,8 @@ const VIEW_OF_PARAM = {
   matchs: "matches",
   joueurs: "players",
   projection: "projection",
+  calendrier: "schedule",
+  explorer: "explore",
 };
 const PARAM_OF_VIEW = {
   bracket: "tableau",
@@ -147,10 +150,13 @@ const PARAM_OF_VIEW = {
   matches: "matchs",
   players: "joueurs",
   projection: "projection",
+  schedule: "calendrier",
+  explore: "explorer",
 };
 
 function availableView(id, edition, view) {
   if (!view) return "";
+  if ((view === "calendrier" || view === "explorer") && !SIMPLE_LEAGUES.has(id)) return "classement";
   const firstView = editionView({ id, edition });
   if (
     firstView === "matchs" ||

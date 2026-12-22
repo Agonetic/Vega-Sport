@@ -126,10 +126,10 @@ export const leagueStyles = `
   .ls-head .ls-watermark{left:45%}
   :root .competitions-page .ls-head .edition-bar{justify-self:start;margin:0;max-width:100%;background:var(--ls-tint)}
   .ls-bottom{grid-template-columns:100%}
-  .ls-view .league-table tr>:is(:nth-child(4),:nth-child(5)){display:none}
+  .ls-view .league-table:not(.lo-expected) tr>:is(:nth-child(4),:nth-child(5)){display:none}
 }
 @media(max-width:650px){
-  .ls-view .league-table tr>:is(:nth-child(3),:nth-child(6)){display:none}
+  .ls-view .league-table:not(.lo-expected) tr>:is(:nth-child(3),:nth-child(6)){display:none}
   .ls-view table .ls-club{gap:5px;max-width:42vw}
   .ls-view .ls-crest{height:17px;width:17px}
   .ls-compact{display:flex;align-items:center;gap:14px;padding:12px;min-height:65px;background:linear-gradient(110deg,light-dark(#d5e5f5,#1e3347),var(--veil) 67%,light-dark(#daece6,#172e29));margin-bottom:10px}
@@ -335,5 +335,110 @@ export const leagueStyles = `
   :root .competitions-page .ls-section .matchday-current .matchday-navigation .home-settings-segment{padding-inline:7px;gap:4px}
   :root .competitions-page .ls-section .league-race-heading{font-size:13px}
   .ls-section .league-round-select .home-settings-segment{padding-inline:8px}
+}
+
+/* League outlook. Only wide data tables scroll, with the club kept in view. */
+.lo{border-top:1px solid var(--ls-line);min-width:0}
+.lo .ls-heading{flex-wrap:wrap;padding:6px 0}
+.lo .ls-controls{flex-wrap:wrap}
+.lo-scroll{max-width:100%;overflow-x:auto;scrollbar-width:thin;isolation:isolate}
+.lo-scroll table{border-collapse:separate;width:100%}
+.lo-scroll tbody tr{cursor:default}
+.lo-scroll tbody th{color:inherit;font-size:inherit;height:40px}
+.lo-scroll tr>:first-child{position:sticky;left:0;z-index:1;background:linear-gradient(var(--ls-tint),var(--ls-tint)),var(--bg);padding-inline:10px}
+.lo-scroll thead th{height:34px}
+.lo-scroll tr:not(:hover) th[scope=row]{background:var(--bg)}
+.lo-scroll .ls-club{min-width:115px;font-weight:500}
+.lo-link{background:none;color:var(--ls-blue);font:inherit;font-weight:500;border:none;cursor:pointer;white-space:nowrap;min-height:29px;padding:0 3px}
+.lo-link:hover{text-decoration:underline}
+.lo .lo-expected tr>*{padding-inline:10px}
+.lo .lo-expected td:nth-child(3){color:var(--ls-blue)}
+.ls-view .lo-expected td:nth-last-child(2){color:inherit}
+.lo .lo-expected th:first-child{width:clamp(113px,22vw,340px)}
+.lo-levels,.lo-replays{margin-right:auto;margin-left:10px}
+.lo-modes{display:flex}
+.lo-schedule :is(th,td):not(:first-child),.lo-matrix :is(th,td):not(:first-child){text-align:center}
+.lo-scroll .lo-schedule td{padding:3px;min-width:108px}
+.lo-schedule td a{background:var(--ls-tint);height:34px;border-radius:6px;display:flex;align-items:center;gap:6px;padding:0 8px;color:inherit;text-decoration:none}
+.lo-schedule td a:hover{box-shadow:inset 0 0 0 1px var(--ls-blue)}
+.lo-schedule td a[data-level="1"]{background:color-mix(in srgb,var(--ls-green) 28%,transparent)}
+.lo-schedule td a[data-level="2"]{background:color-mix(in srgb,var(--ls-green) 14%,transparent)}
+.lo-schedule td a[data-level="4"]{background:color-mix(in srgb,var(--ls-red) 14%,transparent)}
+.lo-schedule td a[data-level="5"]{background:color-mix(in srgb,var(--ls-red) 28%,transparent)}
+.lo-scroll .lo-schedule{table-layout:fixed}
+.lo-schedule td a>.lo-opponent{text-overflow:ellipsis;overflow:hidden}
+.lo-schedule small{font-size:10px;color:var(--ink);margin-left:auto}
+.lo-schedule b{font-weight:600;min-width:10px}
+.lo-selected,.lo-legend,.lo-axes{display:flex;gap:10px;align-items:center}
+.lo-selected{min-height:36px;margin-bottom:6px}
+.lo-selected b,.lo-pick b{color:var(--ls-blue);font-weight:600}
+.lo-selected b{min-width:46px}
+.lo-scroll .lo-matrix td{padding:1px}
+.lo-matrix button{cursor:pointer;font:inherit;color:inherit;border:none;border-radius:4px;padding:0;min-width:32px;width:100%;height:34px;background:color-mix(in srgb,light-dark(#4a91d4,#4171aa) var(--weight),var(--ls-tint))}
+.lo-matrix button:is([aria-pressed=true],:hover){box-shadow:inset 0 0 0 1.5px var(--ink-strong)}
+.lo-matrix tr[data-active=true] th,.lo-matrix th[data-at=true]{color:var(--ls-blue)}
+.lo-legend{gap:6px;margin:6px 0 0}
+.lo-legend>span{display:flex;align-items:center;gap:6px;color:var(--muted);margin:0 auto 0 10px}
+.lo-legend>span:before{content:"";width:20px;border-top:1px dashed var(--ls-gold)}
+.lo-legend>button{cursor:pointer;border:1px solid var(--ls-line);border-radius:50%;background:none;color:inherit;width:34px;height:34px;font-size:17px}
+.lo-legend>button:disabled{opacity:.42}
+.lo-plot{height:clamp(280px,44vh,510px);position:relative;margin:40px 18px 58px 49px;border:1px solid var(--ls-line);color:var(--muted);background:linear-gradient(to right,transparent calc(100% - 1px),var(--ls-line) 0),linear-gradient(to bottom,transparent calc(100% - 1px),var(--ls-line) 0);background-size:25% 25%}
+.lo-plot>*{position:absolute}
+.lo-y,.lo-x{font-weight:500;color:var(--ink-strong)}
+.lo-y{bottom:calc(100% + 12px);left:-36px}
+.lo-x{top:calc(100% + 30px);right:0}
+.lo-tick-y{right:calc(100% + 8px);transform:translateY(50%)}
+.lo-tick-x{top:calc(100% + 7px);transform:translateX(-50%)}
+.lo-field{inset:0;overflow:clip;overflow-clip-margin:7px}
+.lo-avg-x,.lo-avg-y{position:absolute;opacity:.72}
+.lo-avg-x{height:100%;border-left:1px dashed var(--ls-gold)}
+.lo-avg-y{width:100%;border-top:1px dashed var(--ls-gold)}
+.lo-field button{position:absolute;display:grid;place-items:center;transform:translate(-50%,50%);background:var(--bg);border:1px solid var(--ls-line);width:32px;height:32px;padding:0;border-radius:50%;cursor:pointer;color:var(--ink)}
+.lo-field button[aria-pressed=true]{outline:2px solid var(--ls-blue);z-index:1}
+.lo-field button:is(:hover,:focus-visible){z-index:2;outline:2px solid var(--ls-gold)}
+.lo-pick{border-top:1px solid var(--ls-line);display:grid;grid-template-columns: minmax(0,1.4fr) 1fr 1fr;gap:5px 12px;padding:12px 0;color:var(--muted);text-align:right}
+.lo-pick .ls-club{font-size:14px;color:var(--ink-strong);font-weight:550}
+.lo-pick>span:nth-child(3n+1){text-align:left}
+.lo-pick [data-axis]{align-self:end;font-size:11px;overflow-wrap:anywhere}
+.lo-pick b{font-size:17px}
+@media(max-width:1190px){
+  .lo-scroll .lo-schedule{table-layout:auto}
+  .lo-scroll .lo-schedule td{min-width:86px}
+  .lo-schedule td a{display:grid;grid-template-columns:1fr auto 1fr;padding:2px 4px;gap:0 3px;height:40px;font-size:11px}
+  .lo-schedule td a>.lo-opponent{grid-column:1/-1;grid-row:1;width:0;min-width:100%}
+  .lo-schedule td a .ls-crest{justify-self:end;width:14px;height:14px}
+  .lo-schedule b{text-align:left}
+}
+@media(max-width:860px){
+  .lo .ls-heading{gap:8px;padding:9px 0}
+  .lo-axes{max-width:100%}
+  .lo-axes .select-pill{min-width:0}
+  .lo .home-settings-segment{min-width:0;max-width:100%}
+  .lo .home-settings-segment span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lo-replays{display:none}
+}
+@media(max-width:650px){
+  :root .competitions-page .ls-head+.edition-tools{margin-bottom:10px}
+  :root .competitions-page .ls-head+.edition-tools .segmented-control:has(button:nth-child(5)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:18px;width:100%;height:auto;overflow:visible}
+  :root .competitions-page .ls-head+.edition-tools .segmented-control button{font-size:12px;min-height:33px;padding:0 3px}
+  .lo .ls-heading:has(.lo-period){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .lo .ls-heading:has(.lo-period) .ls-controls{display:contents}
+  .lo .ls-heading:has(.lo-period) .ls-sort{grid-area:1/2}
+  .lo .ls-heading .ls-filter,.lo .lo-period,.lo-period .segmented-control,.lo-modes,.lo-modes .segmented-control{display:flex;grid-column:1/-1;width:100%}
+  .lo :is(.ls-filter,.lo-modes,.lo-period) button{flex:1;padding-inline:4px;font-size:12px}
+  .lo-scroll table .ls-club{max-width:32vw;min-width:92px}
+  .lo .lo-expected tr>*{padding-inline:7px}
+  .lo .lo-expected tr>:first-child{min-width:113px}
+  .lo-scroll tr>:first-child{padding-inline:4px;box-shadow:1px 0 var(--ls-line)}
+  .lo-levels{margin:0 0 0 auto;font-size:11px}
+  .lo-axes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%}
+  .lo-axes :is(.settings-picker,.home-settings,.home-settings-segment){width:100%;max-width:100%}
+  .lo-legend .select-pill{max-width:65%;margin-right:auto}
+  .lo-legend>span{display:none}
+  .lo-plot{margin-left:40px;margin-right:15px;height:clamp(245px,38vh,330px);font-size:10px}
+  .lo-field button{width:25px;height:25px}
+  .lo-pick{font-size:11px;grid-template-columns:minmax(0,1fr) 24% 26%;gap:6px}
+  .lo-pick .ls-club{font-size:12px}
+  .lo-pick b{font-size:15px}
 }
 `;

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
@@ -67,6 +68,7 @@ export default function LeagueForecast({
       const keys = location.hash.slice(1).split("/");
       setSelection({
         order: keys[0],
+        matrix: keys.includes("places"),
         id: keys.find((k) => k.startsWith("t_")),
       });
     };
@@ -100,6 +102,17 @@ export default function LeagueForecast({
       location.pathname + location.search + "#" + hash,
     );
   };
+  const hasPlaces = rows.some((r) => r.places);
+  if (selection.matrix && hasPlaces)
+    return (
+      <Places
+        rows={rows}
+        team={team}
+        linkClub={linkClub}
+        replays={projection.model?.replays}
+        close={(row) => choose(defaultOrder, row)}
+      />
+    );
   // On narrow screens show projected points and the currently compared outcome.
   const compare = order === defaultOrder ? "top4" : order;
   const tail =
@@ -176,6 +189,23 @@ export default function LeagueForecast({
             {t("clubs.clubCount_other", { count: rows.length })}
           </span>
           <div className="ls-controls">
+            {hasPlaces && (
+              <button
+                className="lo-link"
+                data-open-places=""
+                type="button"
+                onClick={() => {
+                  setSelection({ matrix: true, id: team.id });
+                  window.history.replaceState(
+                    window.history.state,
+                    "",
+                    location.pathname + location.search + "#places/" + team.id,
+                  );
+                }}
+              >
+                {td("league.matrix")} ↗
+              </button>
+            )}
             <SelectPill
               className="ls-sort"
               label={td("league.sort")}
@@ -262,5 +292,103 @@ export default function LeagueForecast({
         </table>
       </section>
     </LeagueBoard>
+  );
+}
+
+function Places({ rows, team, replays, linkClub, close }) {
+  const { t, td, lang } = useI18n();
+  const [picked, setPicked] = useState(null);
+  const selected =
+    rows.find((r) => r.id === picked?.id && r.places) ||
+    (team.places ? team : rows.find((r) => r.places));
+  const index =
+    picked?.index < rows.length
+      ? picked.index
+      : selected.places.indexOf(Math.max(...selected.places));
+  return (
+    <section className="lo ls-view ls-main season-projection-view">
+      <Heading title={td("league.finish")}>
+        {Number.isFinite(replays) && (
+          <span className="lo-replays">
+            {td("league.simulations", { count: number(replays) })}
+          </span>
+        )}
+        <button
+          type="button"
+          className="lo-link"
+          onClick={() => close(selected)}
+        >
+          ← {t("competitions.projectionTab")}
+        </button>
+      </Heading>
+      <div className="lo-selected" aria-live="polite">
+        <Crest club={selected} />
+        <strong>{clubLabel(selected.name)}</strong>
+        <span>{formatOrdinal(index + 1, lang)}</span>
+        <b>{pct(selected.places[index])}</b>
+      </div>
+      <div
+        className="lo-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label={td("league.finish")}
+      >
+        <table className="lo-matrix">
+          <thead>
+            <tr>
+              <th scope="col">{t("home.club")}</th>
+              <th scope="col">{td("comp.proj.projectedPts")}</th>
+              {rows.map((r, i) => (
+                <th scope="col" key={r.id} data-at={index === i}>
+                  {i + 1}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} data-active={r.id === selected.id}>
+                <th scope="row">
+                  <Link className="ls-club" prefetch={false} href={linkClub(r)}>
+                    <Crest club={r} />
+                    <span>{clubLabel(r.name)}</span>
+                  </Link>
+                </th>
+                <td>
+                  <strong>{number(r.projectedPoints, 1)}</strong>
+                </td>
+                {r.places ? (
+                  r.places.map((p, i) => {
+                    const text = [
+                      r.name,
+                      formatOrdinal(i + 1, lang),
+                      pct(p),
+                    ].join(" · ");
+                    return (
+                      <td key={i}>
+                        <button
+                          type="button"
+                          aria-pressed={r.id === selected.id && index === i}
+                          aria-label={text}
+                          title={text}
+                          style={{
+                            "--weight": Math.min(87, Math.sqrt(p) * 112) + "%",
+                          }}
+                          onClick={() => setPicked({ id: r.id, index: i })}
+                        >
+                          {p >= 0.005 ? number(p * 100) : p > 0 ? "·" : ""}
+                        </button>
+                      </td>
+                    );
+                  })
+                ) : (
+                  <td colSpan={rows.length}>–</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
