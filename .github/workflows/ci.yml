@@ -355,10 +355,21 @@ jobs:
         id: fmt
         if: github.event_name == 'pull_request'
         run: |
-          changed=$(git diff --name-only --diff-filter=ACM HEAD^1 HEAD -- 'dashboard/frontend/src/**/*.{js,jsx,css}' 'dashboard/frontend/app/**/*.{js,jsx,css}' 'dashboard/shared/**/*.{js,mjs,json}' || true)
-          if [ -n "$changed" ]; then
+          # Git does not expand {js,jsx} in a pathspec: list each extension. With :(glob), ** also matches no folder.
+          files="$RUNNER_TEMP/prettier-files.txt"
+          git diff --name-only --diff-filter=ACM HEAD^1 HEAD -- \
+            ':(glob)dashboard/frontend/src/**/*.js' \
+            ':(glob)dashboard/frontend/src/**/*.jsx' \
+            ':(glob)dashboard/frontend/src/**/*.css' \
+            ':(glob)dashboard/frontend/app/**/*.js' \
+            ':(glob)dashboard/frontend/app/**/*.jsx' \
+            ':(glob)dashboard/frontend/app/**/*.css' \
+            ':(glob)dashboard/shared/**/*.js' \
+            ':(glob)dashboard/shared/**/*.mjs' \
+            ':(glob)dashboard/shared/**/*.json' > "$files"
+          if [ -s "$files" ]; then
+            cat "$files"
             echo "has_files=true" >> "$GITHUB_OUTPUT"
-            printf '%s\n' "$changed" > "$RUNNER_TEMP/prettier-files.txt"
           else
             echo "has_files=false" >> "$GITHUB_OUTPUT"
           fi
