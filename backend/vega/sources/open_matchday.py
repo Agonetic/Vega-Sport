@@ -32,7 +32,7 @@ from datetime import timedelta
 import io
 import re
 
-from . import SourceError, failure, failure_once, open_matchday_history, snapshot
+from . import SourceError, failure, failure_once, fixture_identity, open_matchday_history, snapshot
 from .cups import _round, _team
 from ..scope import REMOVED_FOLDERS
 from ..seasons import sporting_season
@@ -253,6 +253,7 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (cup_key,))
     stored = conn.execute("SELECT id FROM core.competition_seasons WHERE cup_key = %s", (cup_key,)).fetchone()
     before = snapshot.stored(conn, "open_matchday", stored and stored[0])
+    before = fixture_identity.by_observed_date(conn, before, snap)
     attested = open_matchday_history.for_edition(folder, season)
     # The results left by the window's left edge and the attested results the base holds stay as stored (§41).
     preserved = open_matchday_history.retained(conn, stored and stored[0], before, snap, attested, declared_results)
@@ -414,16 +415,21 @@ def drop_copy(conn, folder, season):
         shown = ", ".join(f"{day} {home}–{away}" for day, home, away in missing[:5])
         failure_once(conn, "COPY_NOT_COVERED", f"{cup_key}: {len(missing)} of {total} match(es) without a native match: {shown}", edition[0])
         return 0
-    removed = conn.execute("DELETE FROM core.matches WHERE competition_season_id = %s", (edition[0],)).rowcount
+    if conn.execute("SELECT 1 FROM ops.identity_baseline").fetchone():
+        failure_once(conn, "COPY_REVIEW_REQUIRED", "registered edition retained pending identity review", edition[0])
+        return 0
+    removed = [r[0] for r in conn.execute(
+        "DELETE FROM core.matches WHERE competition_season_id = %s RETURNING id", (edition[0],))]
     conn.execute("DELETE FROM core.rounds WHERE competition_season_id = %s", (edition[0],))
     conn.execute("DELETE FROM core.competition_seasons WHERE id = %s", (edition[0],))
     if not conn.execute("SELECT 1 FROM core.competition_seasons WHERE competition_id = %s", (edition[1],)).fetchone():
         conn.execute("DELETE FROM core.provider_ids WHERE entity_type = 'competition' AND entity_id = %s", (edition[1],))
         conn.execute("DELETE FROM core.competitions WHERE id = %s", (edition[1],))
     conn.execute(
-        "DELETE FROM core.provider_ids p WHERE p.entity_type='match' AND p.provider='open_matchday' AND NOT EXISTS (SELECT 1 FROM core.matches m WHERE m.id=p.entity_id)"
+        "DELETE FROM core.provider_ids WHERE entity_type='match' AND provider='open_matchday' AND entity_id=ANY(%s)",
+        (removed,),
     )
-    return removed
+    return len(removed)
 
 
 def run(conn, get, scope, now):

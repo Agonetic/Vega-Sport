@@ -176,10 +176,16 @@ def _guard_dependents(conn, provider, ids, stat_columns):
 
 
 def rekey(conn, provider, found, old, new):
-    """Give a stored match the key its source now writes for it: its one current key `old`, renamed `new` in place.
+    """Use the source's new locator. A sealed fixture retains its canonical key.
     The parent, its id and every row naming it stay. Claimed as a change: SNAPSHOT_CHANGED when the parent or its
     keys changed since the read. Returns its stored() entry under `new`."""
     _claim(conn, provider, {found["id"]: (found, old)})
+    if conn.execute("SELECT 1 FROM ops.identity_baseline").fetchone():
+        if provider != "open_matchday":
+            raise SourceError("SNAPSHOT_CHANGED", "renumbering a registered fixture requires review")
+        from .fixture_identity import add_date
+
+        return add_date(conn, found, new)
     renamed = conn.execute(
         """UPDATE core.provider_ids SET provider_key=%s, updated_at=now()
            WHERE entity_type='match' AND provider=%s AND provider_key=%s AND entity_id=%s AND is_current""",

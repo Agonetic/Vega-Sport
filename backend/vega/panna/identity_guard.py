@@ -101,55 +101,60 @@ FROM absent b GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5
 
 def baseline_report(conn, *, create=False, inventory=True):
     """Seal once with a single consistent DB snapshot. No refresh or replacement."""
-    result = {"event": "identity_baseline" if create else "identity_verify", "version": 1, "ok": False}
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ" if create else
                      "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         conn.execute("SET LOCAL lock_timeout='2s'")
         conn.execute("SET LOCAL TIME ZONE 'UTC'")
-        if not conn.execute(_INDEXES).fetchone()[0]:
-            return {**result, "reason": "identity_constraints_missing"}
-        if create:
-            conn.execute("SELECT ops.freeze_identity()")
-        snapshot = conn.execute("SELECT baseline_id::text,sealed_at FROM ops.identity_baseline").fetchone()
-        if not snapshot:
-            return {**result, "reason": "baseline_missing"}
-        result.update(baseline_id=snapshot[0], sealed_at=snapshot[1].isoformat(), duplicates=0)
-        result.update(zip(_FIELDS, conn.execute(_KEYS).fetchone(), strict=True))
-        result["baseline_decisions"], result["decisions_changed"] = conn.execute(_DECISIONS).fetchone()
-        result["baseline_names"], result["names_lost"] = conn.execute(_NAMES).fetchone()
-        result["batch_losses"], result["batch_reactivated"], result["retired"], result["batches"] = (
-            conn.execute(_BATCH).fetchone())
-        # batch_additions covers every run since the seal. Count this job
-        # separately in the same snapshot, including on an unchanged replay.
-        result["run_additions"] = conn.execute("""
-            SELECT count(*) FROM ops.native_identity_additions
-            WHERE batch=nullif(current_setting('vega.native_identity_batch',true),'')::uuid
-        """).fetchone()[0]
-        result["held_proposals"] = conn.execute("SELECT count(*) FROM ops.native_identity_conflicts").fetchone()[0]
-        if inventory:
-            if result["missing"]:
-                result["missing_inventory"] = [
-                    dict(kind=kind, provider=provider, current=current, owner_exists=owner, replacement=replacement, count=n)
-                    for kind, provider, current, owner, replacement, n in conn.execute(_MISSING)
-                ]
-                result["missing_inventory_complete"] = result["missing"] <= 100
-            result["native_inventory"] = [
-                {"kind": kind, "provider": provider, "added": added, "retired": retired}
-                for kind, provider, added, retired in conn.execute("""
-                    SELECT entity_type::text,provider::text,count(*),count(retired_at)
-                    FROM ops.native_identity_additions
-                    GROUP BY entity_type,provider ORDER BY 1,2
-                """)]
-            result["by_kind"] = {k: {"total": n, "current": c, "withheld": w} for k, n, c, w in conn.execute(
-                """SELECT entity_type::text,count(*),count(*) FILTER(WHERE is_current),
-                          count(*) FILTER(WHERE withheld AND is_current) FROM ops.identity_baseline_keys GROUP BY entity_type""")}
-            result["ledger"] = dict(conn.execute(
-                "SELECT family,count(*) FROM ops.identity_baseline_decisions GROUP BY family"))
-        result["ok"] = not any(result[k] for k in (
-            "missing", "reassigned", "demoted", "reactivated", "hidden", "unblocked", "redirects_changed", "decisions_changed",
-            "names_lost", "batch_losses", "batch_reactivated"))
-        return result
+        return check_snapshot(conn, create=create, inventory=inventory)
+
+
+def check_snapshot(conn, *, create=False, inventory=False):
+    """Use the caller's repeatable snapshot, including any still-uncommitted repair."""
+    result = {"event": "identity_baseline" if create else "identity_verify", "version": 1, "ok": False}
+    if not conn.execute(_INDEXES).fetchone()[0]:
+        return {**result, "reason": "identity_constraints_missing"}
+    if create:
+        conn.execute("SELECT ops.freeze_identity()")
+    snapshot = conn.execute("SELECT baseline_id::text,sealed_at FROM ops.identity_baseline").fetchone()
+    if not snapshot:
+        return {**result, "reason": "baseline_missing"}
+    result.update(baseline_id=snapshot[0], sealed_at=snapshot[1].isoformat(), duplicates=0)
+    result.update(zip(_FIELDS, conn.execute(_KEYS).fetchone(), strict=True))
+    result["baseline_decisions"], result["decisions_changed"] = conn.execute(_DECISIONS).fetchone()
+    result["baseline_names"], result["names_lost"] = conn.execute(_NAMES).fetchone()
+    result["batch_losses"], result["batch_reactivated"], result["retired"], result["batches"] = (
+        conn.execute(_BATCH).fetchone())
+    # batch_additions covers every run since the seal. Count this job
+    # separately in the same snapshot, including on an unchanged replay.
+    result["run_additions"] = conn.execute("""
+        SELECT count(*) FROM ops.native_identity_additions
+        WHERE batch=nullif(current_setting('vega.native_identity_batch',true),'')::uuid
+    """).fetchone()[0]
+    result["held_proposals"] = conn.execute("SELECT count(*) FROM ops.native_identity_conflicts").fetchone()[0]
+    if inventory:
+        if result["missing"]:
+            result["missing_inventory"] = [
+                dict(kind=kind, provider=provider, current=current, owner_exists=owner, replacement=replacement, count=n)
+                for kind, provider, current, owner, replacement, n in conn.execute(_MISSING)
+            ]
+            result["missing_inventory_complete"] = result["missing"] <= 100
+        result["native_inventory"] = [
+            {"kind": kind, "provider": provider, "added": added, "retired": retired}
+            for kind, provider, added, retired in conn.execute("""
+                SELECT entity_type::text,provider::text,count(*),count(retired_at)
+                FROM ops.native_identity_additions
+                GROUP BY entity_type,provider ORDER BY 1,2
+            """)]
+        result["by_kind"] = {k: {"total": n, "current": c, "withheld": w} for k, n, c, w in conn.execute(
+            """SELECT entity_type::text,count(*),count(*) FILTER(WHERE is_current),
+                      count(*) FILTER(WHERE withheld AND is_current) FROM ops.identity_baseline_keys GROUP BY entity_type""")}
+        result["ledger"] = dict(conn.execute(
+            "SELECT family,count(*) FROM ops.identity_baseline_decisions GROUP BY family"))
+    result["ok"] = not any(result[k] for k in (
+        "missing", "reassigned", "demoted", "reactivated", "hidden", "unblocked", "redirects_changed", "decisions_changed",
+        "names_lost", "batch_losses", "batch_reactivated"))
+    return result
 
 
 class IdentityChanged(RuntimeError):

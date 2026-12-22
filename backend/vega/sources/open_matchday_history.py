@@ -143,7 +143,10 @@ def retained(conn, edition, before, incoming, attested, declared_results):
             continue
         current, ident, scope = linked[key]
         old = before.get(key)
-        if not current or old is None or scope != edition or ident != old["id"]:
+        # A reviewed schedule alias is valid only for this owner's observed
+        # day. Still verify the live result, edition and both sides below.
+        if (old is None or scope != edition or ident != old["id"]
+                or (not current and old.get("schedule_alias") != key)):
             if proof and not proof.get("id_at_incident") and old is None and item is None:
                 continue  # another match holds or held its key: not created (missing)
             raise SourceError("ATTESTED_HISTORY_CONFLICT", f"{key}: existing provider link is inconsistent")
