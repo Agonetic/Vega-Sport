@@ -394,13 +394,22 @@ ARGENTINA_2026_ROSTER = {
 
 
 def _reviewed_argentina_teams(conn, edition, tables):
-    """Require a complete bijection. The caller must still prove all 90 rows against results."""
+    """Require a complete bijection between the rows and the clubs that play the edition.
+
+    PitchAPI may register a club that has no fixture. That club is ignored. One fixture
+    of any status, even canceled, makes it a participant and refuses the roster.
+    The caller must still prove all 90 rows against results."""
     members = conn.execute(
-        """SELECT t.id, t.name, p.provider_key
+        """WITH playing AS (
+             SELECT x.team_id FROM core.matches m
+             CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) x(team_id)
+             WHERE m.competition_season_id=%s
+           )
+           SELECT t.id, t.name, p.provider_key
            FROM core.team_seasons ts JOIN core.teams t ON t.id=ts.team_id
            LEFT JOIN core.provider_ids p ON p.entity_type='team' AND p.provider='pitchapi'
                 AND p.entity_id=t.id AND p.is_current
-           WHERE ts.competition_season_id=%s""", (edition,)
+           WHERE ts.competition_season_id=%s AND t.id IN (SELECT team_id FROM playing)""", (edition, edition)
     ).fetchall()
     matched = {ARGENTINA_2026_ROSTER.get((key, normalize(name))): team for team, name, key in members}
     wanted = {row["name"] for _, _, rows in tables for row in rows}
@@ -1449,6 +1458,8 @@ def run(conn, get, scope, now):
     stored, observed = _stored_rows(conn, edition, now)
     placeholders = _placeholder_teams(conn, edition)
     members = {team for (team,) in conn.execute("SELECT team_id FROM core.team_seasons WHERE competition_season_id = %s", (edition,))} - placeholders
+    if scoped:  # the reviewed roster holds every club with a fixture. Other registrations never play.
+        members &= set(teams.values())
     if not stored:
         _first_observation(conn, key, edition, season, native_label, kind, name, country, resolved, teams, members, placeholders=placeholders)
     compare(conn, edition, (key, season), fresh, stored, members, {team: row["name"] for (_, team), row in fresh.items()}, counted)

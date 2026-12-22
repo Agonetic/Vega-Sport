@@ -18,6 +18,9 @@
   A complete reviewed roster bound to current keys and canonical names can support a table
   only with the full fixture proof. Leave aliases alone. Missing ownership, a changed
   canonical name, a colliding label or a changed score must still block that path.
+- FM-PH-13: PitchAPI registers two clubs with no fixture beside the 30 that play. They must not
+  block the reviewed roster or its first publication. One fixture of any status, even canceled,
+  makes such a club a participant and must still block it.
 Written strictly BEFORE implementation per AGENTS.md testing discipline.
 """
 
@@ -478,7 +481,10 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
             ("t_1dhmUh", "AA Estudiantes de Río Cuarto", "Estudiantes Rio Cuarto"),
             ("t_1HsET8", "Club Estudiantes de La Plata", "Estudiantes La Plata"),
         ]
-        self.addCleanup(self._cleanup_comp, comp, [edition], ids)
+        # Two extra registrations, absent from all fixtures, must not break
+        # the reviewed roster. Even an unplayed game for one is a conflict.
+        extras = [944930, 944931]
+        self.addCleanup(self._cleanup_comp, comp, [edition], ids + extras)
         with self.db.transaction():
             self.db.execute("INSERT INTO core.countries(code) VALUES ('ARG') ON CONFLICT DO NOTHING")
             self.db.execute("INSERT INTO core.competitions(id,name,kind,country_code) VALUES (%s,'Liga Profesional','league','ARG')", (comp,))
@@ -538,6 +544,18 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
         approved = {(k, sources.normalize(team)): label for k, team, label in reviewed}
         approved.update({(f"t_AS{i:04}", sources.normalize(names[i])): names[i] for i in range(len(reviewed), len(ids))})
         with patch.object(sportscore, "ARGENTINA_2026_ROSTER", approved, create=True):
+            for tid in extras:
+                self.db.execute("INSERT INTO core.teams(id,name) VALUES (%s,%s)", (tid, f"Extra {tid}"))
+                self.db.execute("INSERT INTO core.team_seasons(competition_season_id,team_id) VALUES (%s,%s)", (edition,tid))
+            for status in ("postponed", "canceled", "not_started"):
+                with self.subTest(status=status):
+                    self.db.execute("""INSERT INTO core.matches(competition_season_id,season_id,match_date,status,
+                                       home_team_id,away_team_id,source) VALUES (%s,2026,'2026-12-01',%s,%s,%s,'pitchapi')""",
+                                    (edition, status, extras[0], ids[0]))
+                    with self.assertRaises(SourceError):
+                        run(tables)
+                    self.db.execute("DELETE FROM core.matches WHERE competition_season_id=%s AND home_team_id=%s",
+                                    (edition, extras[0]))
             self.db.execute("UPDATE core.provider_ids SET is_current=false WHERE entity_type='team' AND entity_id=%s", (ids[-1],))
             with self.assertRaises(SourceError):
                 run(tables)
@@ -553,6 +571,8 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
                 run(tables[:2] + [table("", 25)] + tables[3:])
             self.assertEqual(run(tables), (90, 0))
             self.assertEqual(run(tables), (0, 0))
+            self.assertEqual(self.db.execute("SELECT count(*) FROM core.team_seasons WHERE competition_season_id=%s",
+                                             (edition,)).fetchone()[0], 32)
             self.assertEqual(self.db.execute("""SELECT entity_id,name FROM core.entity_names
                 WHERE entity_type='team' AND entity_id=ANY(%s)""", (ids,)).fetchall(), [(ids[1], names[0])])
         self.db.execute("DELETE FROM core.entity_names WHERE entity_type='team' AND entity_id=%s", (ids[1],))
