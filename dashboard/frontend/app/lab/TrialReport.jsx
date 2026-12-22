@@ -31,7 +31,7 @@ function score(m, s) {
 
 function Lines({ pair, live = false }) {
   const models = live
-    ? ["current", "tacticrl", "lem"]
+    ? ["current", "matchnet", "tacticrl", "lem"]
     : ["current", "matchnet", "lem"];
   return (
     <div className="lines">
@@ -46,7 +46,9 @@ function Lines({ pair, live = false }) {
         return (
           <div className="line" key={k}>
             <div className="labels">
-              <strong>{labels[k]}</strong>
+              <strong>
+                {k === "current" && pair.extended ? "Current*" : labels[k]}
+              </strong>
               {[0, 1, 2].map((i) => (
                 <b key={i}>{p ? p[i].toFixed(1) + "%" : "—"}</b>
               ))}
@@ -71,7 +73,7 @@ function Detail({ m, now }) {
   const when = live
     ? m.live.phase === "half_time"
       ? "Half-time"
-      : m.live.minute + "′"
+      : m.live.minute + (m.live.added ? "+" + m.live.added : "") + "′"
     : finished
       ? "Full time"
       : "Kickoff · Paris";
@@ -111,6 +113,12 @@ function Detail({ m, now }) {
             <small>{time(m.live.fresh)} CET</small>
           </div>
           <Lines pair={m.live} live />
+          {m.live.extended && (
+            <p className="note">
+              * After 90+7, the trial extends the match clock while play
+              continues. These updates do not count toward the results.
+            </p>
+          )}
         </section>
       )}
       {s === "waiting" && (
@@ -138,9 +146,8 @@ function Detail({ m, now }) {
           )}
           <p className="note">
             {live
-              ? "TacticRL updates the MatchNet forecast with the match state."
-              : "TacticRL starts from MatchNet at kickoff."}{" "}
-            LEM probabilities use a Poisson projection of recent shot xG.
+              ? "Live MatchNet and LEM use the score, clock and red cards to update their pre-match goal estimates. TacticRL starts from the full MatchNet score distribution."
+              : "TacticRL starts from MatchNet at kickoff. LEM probabilities use a Poisson projection of recent shot xG."}
           </p>
         </section>
       ) : (

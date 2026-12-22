@@ -382,7 +382,6 @@ def roll():
                 and old["home"] == m["home_team"]["id"]
                 and old["away"] == m["away_team"]["id"]
                 and m["status"] in ("not_started", "in_play", "half_time")
-                and now - kickoff < timedelta(hours=3)
             ):
                 rows[mid] = old
             continue
@@ -565,7 +564,7 @@ def _live_predictions(active):
                     minute=out["minute"],
                     score=detail["score"],
                     reds=detail.get("reds"),
-                    added=detail.get("minuteAdded"),
+                    added=data.get("added", 0),
                     wdl=out["wdl"],
                     method=out["method"],
                 )
@@ -601,6 +600,18 @@ def _live_predictions(active):
             print("Live unavailable", mid, "expired_before_publish")
             errors += 1
             del live[mid]
+        elif live[mid]["minute"] in (45, 90):
+            # Keep enough to trace a missing comparison even if collection
+            # never starts and the next pulse replaces the volume snapshot.
+            row = live[mid]
+            print(
+                "Live clock",
+                mid,
+                row["revision"],
+                row["phase"],
+                row["minute"],
+                row["added"],
+            )
     return live, dict(
         active=len(active),
         scored=len(live),
@@ -622,17 +633,23 @@ def pulse():
 
     now = datetime.now(UTC)
     rows = read_state("rolling").get("rows", {})
+    # Match the rolling calendar. Keep delayed games eligible while fresh
+    # scoreboard and detail reads confirm regulation play.
+    earliest = (now - timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     active = {
         k: r
         for k, r in rows.items()
         if r["release"] == PINS
-        and timedelta(0)
-        <= now - datetime.fromisoformat(r["kickoff"])
-        < timedelta(hours=3)
+        and earliest <= datetime.fromisoformat(r["kickoff"]) <= now
     }
     live, stats = _live_predictions(active)
+    # Also collect the first empty pulse after a delayed fixture so the last
+    # live row clears promptly when the scoreboard reports full time.
+    was_live = bool(read_state("pulse").get("rows")) if not live else False
     result = publish("pulse", stats, live)
-    if trial_due(now, rows.values()):
+    if trial_due(now, rows.values(), live=bool(live) or was_live):
         try:
             modal.Function.from_name(
                 "vega-sport-trial", "collect", environment_name="main"

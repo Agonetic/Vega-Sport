@@ -132,6 +132,9 @@ try {
     await layout("results");
     // Inject only in this browser. No synthetic data goes to the collector.
     const m = report.matches[0];
+    // A previous live test must not inherit a settled result from the calendar.
+    m.score = null;
+    m.excluded = false;
     m.kickoff = new Date(Date.now() - 46 * 60000).toISOString();
     m.live = {
       fresh: new Date().toISOString(),
@@ -140,6 +143,7 @@ try {
       score: [1, 0],
       current: [0.63, 0.24, 0.13],
       tacticrl: [0.65, 0.21, 0.14],
+      matchnet: [0.62, 0.22, 0.16],
       lem: [0.61, 0.26, 0.13],
     };
     // Delay the cookie deletion deterministically. Never expose the login form
@@ -163,7 +167,49 @@ try {
     });
     await page.goto(base + "/lab");
     await page.getByText("TacticRL", { exact: true }).first().waitFor();
+    // Pin the fixture. The default selection advances to the next kickoff
+    // when the last live match finishes.
+    await page.locator("[data-fixture]").first().click();
     await layout("simulated-halftime");
+    const detail = page.locator("[data-detail]");
+    // Only the intercepted response changes. Exercise the normal visibility refresh
+    // including the former 90+8 cutoff and clearing a live row at the whistle.
+    async function refresh() {
+      const updated = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/forecast-trial") &&
+          r.request().method() === "GET",
+      );
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await updated;
+    }
+    m.kickoff = new Date(Date.now() - 115 * 60000).toISOString();
+    for (const added of [8, 11]) {
+      Object.assign(m.live, {
+        phase: "second_half",
+        minute: 90,
+        added,
+        extended: true,
+      });
+      await refresh();
+      await detail
+        .getByText("90+" + added + "′", { exact: true })
+        .waitFor({ timeout: 5000 });
+      assert.equal(
+        await detail.locator(".lines").first().locator(".line").count(),
+        4,
+      );
+    }
+    await layout("simulated-stoppage");
+    m.score = [1, 0];
+    m.live = null;
+    await refresh();
+    await detail
+      .getByText("Full time", { exact: true })
+      .waitFor({ timeout: 5000 });
+    assert.equal(await detail.locator(".lines").count(), 1);
     await page.getByRole("button", { name: "Lock trial" }).click();
     if (width === 1440) {
       await page
@@ -196,6 +242,7 @@ try {
       logout: 401,
       fixtures: report.matches.length,
       simulatedHalftime: true,
+      simulatedStoppageAndFinish: true,
       errors,
     });
     await context.close();

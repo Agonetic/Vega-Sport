@@ -16,7 +16,14 @@ if modal.is_local():
     w.hydrate()
     if w.name != "production-1":
         raise ValueError("the trial reads production-1 only")
-    for module in ("forecast_trial", "ml_modal", "inplay", "forecast", "power"):
+    for module in (
+        "forecast_trial",
+        "ml_grid",
+        "ml_modal",
+        "inplay",
+        "forecast",
+        "power",
+    ):
         image = image.add_local_file(
             f"vega/{module}.py", remote_path=f"/root/vega/{module}.py"
         )

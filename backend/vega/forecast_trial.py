@@ -3,12 +3,13 @@
 from datetime import datetime, timedelta
 from hashlib import sha256
 from hmac import compare_digest
-from math import log
+from math import fsum, log
 from statistics import mean
 from random import Random
 import re
 
 from . import forecast, inplay
+from .ml_grid import GridValidationError, validate_score_grid
 from .ml_modal import LEAGUES
 
 START = datetime.fromisoformat("2026-12-15T23:00:00Z")
@@ -16,6 +17,7 @@ STOP = datetime.fromisoformat("2026-12-22T23:00:00Z")
 CLOSE = datetime.fromisoformat("2026-12-23T09:00:00Z")
 STAGES = ("pre", "25", "ht", "70")
 TTL = timedelta(seconds=180)
+LAST_STOP = max(stop for stop, _ in inplay.STOPPAGE_MIX)
 
 
 def authorized(header, digest):
@@ -79,6 +81,25 @@ def loss(p, y):
     )
 
 
+def matchnet_rates(row):
+    """Freeze the grid's goal means for a private in-play projection only."""
+    try:
+        grid = validate_score_grid(row.get("grid"), expected_size=17)
+    except GridValidationError:
+        return None
+    # Confirm the grid is the source of the pre-match probabilities.
+    outcome = [[], [], []]
+    for home, cells in enumerate(grid):
+        for away, p in enumerate(cells):
+            outcome[1 + (away > home) - (home > away)].append(p)
+    if any(abs(fsum(bucket) - v) > 1e-8 for bucket, v in zip(outcome, row["wdl"])):
+        return None
+    return [
+        fsum(i * fsum(cells) for i, cells in enumerate(axis))
+        for axis in (grid, zip(*grid))
+    ]
+
+
 def pair(m, row, now, kickoff):
     if (
         m["status"] != "not_started"
@@ -111,52 +132,87 @@ def pair(m, row, now, kickoff):
         rates=rates,
         current=[x / sum(values) for x in values],
         matchnet=row["wdl"],
+        matchnet_rates=matchnet_rates(row),
         lem_rates=lem,
         lem=list(forecast.outcome(forecast.score_grid(*lem))) if lem else None,
     )
 
 
-def aligned(pre, live, now, kickoff, model):
-    """Carry both sets of rates through Sport's actual in-play model at the same clock."""
-    if (
-        not pre
-        or not pre["rates"]
-        or not live
-        or live["key"] != pre["key"]
-        or model.get("version") != inplay.MODEL_VERSION
-    ):
+def running_projection(rates, phase, minute, added, state, model):
+    """Extend only a verified in-play observation, never a settled result."""
+    if not rates:
         return None
-    phase, minute = live["phase"], live["minute"]
-    stamp = datetime.fromisoformat(live["fresh"])
+
+    def project(at, extra=0, scale=1):
+        return list(
+            inplay.ctmc_outcome(
+                rates[0] * scale, rates[1] * scale, at, *state, model, added=extra
+            )
+        )
+
+    if minute == 90:
+        # At +7 the conditional mixture has one minute left. Outside its
+        # support keep a positive fraction of that minute while play continues.
+        final_step = LAST_STOP - 1
+        if added > final_step:
+            return project(90, final_step, 1 / (1 + added - final_step))
+        return project(90, added)
+    if phase == "first_half" and minute == 45:
+        # The second half remains in full. Retain a diminishing share of the
+        # final first-half minute until an explicit half-time break arrives.
+        share = 0.5 / (1 + added)
+        return [p + share * (q - p) for p, q in zip(project(45), project(44))]
+    return project(minute)
+
+
+def _align(pre, live, now, kickoff, model):
+    if not pre or not pre["rates"]:
+        return None, "no_anchor"
+    if not live:
+        return None, "no_pulse"
+    if live.get("key") != pre["key"]:
+        return None, "key_mismatch"
+    if model.get("version") != inplay.MODEL_VERSION:
+        return None, "model_version"
+    phase, minute = live.get("phase"), live.get("minute")
+    added = live.get("added")
+    if added is None:
+        added = 0
     if (
-        not kickoff <= stamp <= datetime.fromisoformat(live["updated"]) <= now
-        or now - stamp > TTL
-        or not valid(live["wdl"])
-        or not live.get("reds")
-        or type(minute) is not int
+        type(minute) is not int
+        or type(added) is not int
+        or not 0 <= added <= 300
         or not (
             phase == "half_time"
             and minute == 45
+            and not added
             or phase == "first_half"
             and 0 <= minute <= 45
+            and (not added or minute == 45)
             or phase == "second_half"
             and 45 <= minute <= 90
+            and (not added or minute == 90)
         )
     ):
-        return None
-    state = [live[k][side] for k in ("score", "reds") for side in ("home", "away")]
-    added = live.get("added") or 0
-    if not all(type(x) is int and 0 <= x < 20 for x in state + [added]) or (
-        minute == 90 and added >= inplay.ADDED
-    ):
-        return None
+        return None, "invalid_clock"
+    try:
+        stamp = datetime.fromisoformat(live["fresh"])
+        if not kickoff <= stamp <= datetime.fromisoformat(live["updated"]) <= now:
+            return None, "invalid_timestamp"
+    except (ValueError, KeyError, TypeError):
+        return None, "invalid_timestamp"
+    if now - stamp > TTL:
+        return None, "stale"
+    if not valid(live.get("wdl")):
+        return None, "invalid_probabilities"
+    if not all(isinstance(live.get(k), dict) for k in ("score", "reds")):
+        return None, "invalid_state"
+    state = [live[k].get(side) for k in ("score", "reds") for side in ("home", "away")]
+    if not all(type(x) is int and 0 <= x < 20 for x in state):
+        return None, "invalid_state"
 
     def project(rates):
-        return list(
-            inplay.ctmc_outcome(
-                *rates, minute, *state, model, added=added if minute == 90 else 0
-            )
-        )
+        return running_projection(rates, phase, minute, added, state, model)
 
     return dict(
         at=now.isoformat(),
@@ -168,10 +224,35 @@ def aligned(pre, live, now, kickoff, model):
         reds=state[2:],
         added=added,
         version=model["version"],
-        current=project(pre["rates"]),
-        lem=project(pre["lem_rates"]) if pre["lem_rates"] else None,
+        extended=minute == 90 and added >= LAST_STOP,
+        # Keep the actual baseline while it is defined. Only the labelled
+        # extension at 90+8 and later replaces an unavailable public value.
+        current=(
+            list(inplay.ctmc_outcome(*pre["rates"], minute, *state, model))
+            if phase == "first_half" and minute == 45
+            else project(pre["rates"])
+        ),
+        matchnet=project(pre.get("matchnet_rates")),
+        lem=project(pre["lem_rates"]),
         tacticrl=live["wdl"],
-    )
+    ), "paired"
+
+
+def aligned(pre, live, now, kickoff, model):
+    return _align(pre, live, now, kickoff, model)[0]
+
+
+def record_clock(record, live, now, reason):
+    """Bounded private trace. Never retain raw input or credentials."""
+    if not live:
+        return
+    entry = dict(at=now.isoformat(), reason=reason)
+    for k in ("revision", "minute", "added"):
+        value = live.get(k)
+        entry[k] = value if type(value) is int else None
+    log = record.setdefault("diagnostics", [])
+    log.append(entry)
+    del log[:-120]
 
 
 def observe(state, now, fixtures, previews, pulses, model):
@@ -218,6 +299,7 @@ def observe(state, now, fixtures, previews, pulses, model):
             "abandoned",
             "awarded",
         ):
+            record_clock(r, pulses.get(mid), now, "excluded")
             r.update(excluded=True, score=None)
             continue
         if r.get("excluded"):
@@ -240,6 +322,7 @@ def observe(state, now, fixtures, previews, pulses, model):
         ):
             r["pre"] = None
         if status == "finished":
+            record_clock(r, pulses.get(mid), now, "finished")
             goals = [m.get(k) for k in ("score_home", "score_away")]
             if (
                 not m.get("has_playoff")
@@ -258,9 +341,12 @@ def observe(state, now, fixtures, previews, pulses, model):
             "not_started",
             "in_play",
             "half_time",
-        ) or now - start > timedelta(hours=3):
+        ):
+            record_clock(r, pulses.get(mid), now, "inactive")
             continue
-        sample = aligned(r["pre"], pulses.get(mid), now, start, model)
+        pulse = pulses.get(mid)
+        sample, reason = _align(r["pre"], pulse, now, start, model)
+        record_clock(r, pulse, now, reason)
         if not sample:
             continue
         r["live"] = sample
@@ -269,6 +355,7 @@ def observe(state, now, fixtures, previews, pulses, model):
             r["checkpoints"][label] = sample
             r["history"].append(dict(sample, stage=label, inplay_model=model))
     for mid in state.keys() - seen:
+        record_clock(state[mid], pulses.get(mid), now, "absent")
         state[mid].update(absent=True, live=None, score=None)
 
 
