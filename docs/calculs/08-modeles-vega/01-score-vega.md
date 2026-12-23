@@ -1,4 +1,4 @@
-# Score Vega v11 — Note globale de niveau du joueur (`score-vega-v11`)
+# Score Vega v11 — Note globale de niveau du joueur (`score-vega-v11.1`)
 
 > **Objet** : attribuer une **note globale de niveau sur 100** reflétant la qualité réelle d'un joueur par 90 minutes à son poste, sur **toutes les compétitions officielles qu'il dispute** (clubs et équipes nationales).
 >
@@ -8,13 +8,14 @@
 > - **Score Vega v11** = *Quel est le vrai niveau actuel du joueur par 90 min ?* (fenêtre glissante continue sur 24 mois à décroissance exponentielle $H = 240$ jours, taux par 90 min lissé en deux vitesses contre les petits échantillons, enjeux couperets doux, filtre garbage time, a priori club léger `PSI = 5,0`, zéro trophée).
 > - **Ballon d'Or v3** = *Qui a fait la meilleure saison cette année ?* (saison $N$ uniquement, volume cumulé sans lissage du ledger, pleins enjeux couperets + momentum de fin de match, `env_bonus = 0`, `60 %` Individuel + `30 %` Trophées acquis + `10 %` Fair-play).
 >
-> **Code de référence** : `backend/vega/level.py` (`LEVEL_VERSION = "score-vega-v11"`), servi par `/api/rankings/level` (`agg.player_level`, `agg.player_level_positions`, `agg.player_level_cells`, `agg.level_runs`).
+> **Code de référence** : `backend/vega/level.py` (`LEVEL_VERSION = "score-vega-v11.1"` : la formule v11, sans les matchs que la source n'a pas suivis), servi par `/api/rankings/level` (`agg.player_level`, `agg.player_level_positions`, `agg.player_level_cells`, `agg.level_runs`).
 
 ---
 
 ## 1. Périmètre, calendrier, univers et fenêtre temporelle
 
 - **Matchs lus** : **toutes les compétitions officielles terminées** (clubs + équipes nationales seniors : championnats, Ligue des Champions, Europa/Conference, Coupe du Monde des Clubs, coupes nationales, Coupe du Monde, Euro, Copa América, CAN, Nations League, qualifications officielles à $a_m = 1.00$). Les matchs amicaux sont exclus.
+- **Matchs non suivis par la source** : une équipe dont les joueurs totalisent moins de **`10` actions observées par 90 minutes jouées** (`MIN_SIDE_ACTIONS`, ballons touchés) n'est pas lue : ni note de match, ni note de saison, ni Score Vega, ni part individuelle du Ballon d'Or. Ce sont surtout les tours préliminaires des coupes d'Europe, livrés avec les compositions, les minutes et les buts seulement ([§ 93](../09-audit-2026-11/FAILURE_MODES.md)).
 - **Fenêtre glissante continue sans aucune rupture au 1er août** *(corrige la chute nocturne `0,3 → 0,0` et le classement vide du 1er août)* :
   - Chaque match d'ancienneté $d_m \in [0, 730]$ jours (mesurée à la date de coup d'envoi officielle) reçoit un poids exponentiel lisse de demi-vie **$H = 240$ jours** avec amortisseur cosinus continu entre `545` et `730` jours :
     $$w_{\text{temps}}(m) = 2^{-d_m / 240} \cdot \begin{cases} 1 & d_m \le 545 \\ \tfrac{1}{2}\big(1 + \cos(\pi\,(d_m - 545)/185)\big) & 545 < d_m < 730 \\ 0 & d_m \ge 730 \end{cases}$$

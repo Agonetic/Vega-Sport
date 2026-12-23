@@ -156,7 +156,9 @@ export function MatchReading({ review, chart, onNetwork, onStats, active }) {
     ["xg", td("match.xgVega"), (side) => replay?.total[side], 2],
   ].filter(([, , read]) => sides.some((side) => Number.isFinite(read(side))));
   const showOdds = replay || chart?.start?.minute === 0;
-  if (!fields.length && !showOdds && !onNetwork) return null;
+  // Without a shot or a figure there is nothing to analyse either: no link to an empty tab.
+  const analyse = review.bare && !fields.length && !cells ? null : onNetwork;
+  if (!fields.length && !showOdds && !analyse) return null;
   const headline = comparison
     ? td("match.review.efficiency", {
         team: clubLabel(match[comparison.side].name),
@@ -244,11 +246,11 @@ export function MatchReading({ review, chart, onNetwork, onStats, active }) {
           without={without}
           replay={replay}
           start={chart?.start}
-          onNetwork={onNetwork}
+          onNetwork={analyse}
         />
       ) : (
-        onNetwork && (
-          <button type="button" className="ms-network" onClick={onNetwork}>
+        analyse && (
+          <button type="button" className="ms-network" onClick={analyse}>
             {td("match.review.open")} <Icon name="arrow" />
           </button>
         )

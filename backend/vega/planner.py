@@ -7,6 +7,7 @@ validated schedule (doc "Collecte et opérations"):
 - /matches/{id} at kickoff +105 min, then the cadence of jobs.next_score_check,
   then once more at +24 h for provider corrections;
 - forecast, announced and kickoff lineups; h2h once before the match;
+- a finished match nobody collected: its summary, then the usual path (_missed);
 - the league catalogue, each active competition and its calendar once a week;
 - team and player profiles at first sight, then monthly (profiles.enqueue_due).
 """
@@ -38,6 +39,14 @@ DONE_RETENTION = timedelta(days=14)
 RETRY_FAILED_AFTER = timedelta(hours=24)
 OVERDUE_AFTER = timedelta(hours=6)  # past its kick-off and still not started: asked again
 OVERDUE_FOR = timedelta(days=365)  # and for this long after the kick-off
+# A finished match without a watch nor a summary (docs/FAILURE_MODES_MISSED_MATCHES.md). Its day's calendar has it for two
+# days; then it is asked for here, slowly: a match is 13 requests, and the matches of the day come first.
+MISSED_AFTER = timedelta(days=2)
+MISSED_FOR = timedelta(days=365)
+MISSED_RETRY = WEEK  # after a refusal
+MISSED_A_ROUND = 5
+MISSED_A_DAY = 100
+MISSED_YIELDS = 50  # detail jobs due: nothing is added
 # Codes a retry cannot fix: the job stays failed and shows in ops.v_backlog.
 PERMANENT_CODES = (
     "RESOURCE_NOT_FOUND",
@@ -61,6 +70,7 @@ PRIORITY = {
     "lineups_announced": 9,
     "details": 8,
     "lineups_forecast": 5,
+    "missed": 2,  # this rule's alone: _missed counts its day by it
     "h2h": 1,
     "reference": 0,
 }
@@ -79,6 +89,7 @@ def plan(conn, now=None, *, profile_limit=200):
         counts["calendar"] = _calendar(conn, instant)
         counts["summary"] = _scores(conn, instant)
         counts["overdue"] = _overdue(conn, instant)
+        counts["missed"] = _missed(conn, instant)
         counts["lineups"] = _lineups(conn, instant)
         counts["h2h"] = _h2h(conn, instant)
         counts["reference"] = _weekly(conn, instant)
@@ -293,6 +304,40 @@ def _overdue(conn, now):
         if enqueue(conn, "score", "summary", entity_type="match", entity_id=match_id, run_after=now, priority=PRIORITY["calendar"]):
             count += 1
     return count
+
+
+def _missed(conn, now):
+    """A finished match that no watch follows and whose summary was never read: its summary, the most recent first. It
+    entered the base already finished, by a season calendar read after its day (41 matches of three leagues' first rounds
+    on 23 December 2026), which opens no watch; the backfill, off most of the time, was alone to look for it. The answer
+    opens the watch and the details (after_summary). A refused one is asked again after MISSED_RETRY."""
+    waiting, today = conn.execute(
+        """SELECT (SELECT count(*) FROM (SELECT 1 FROM ops.fetch_jobs WHERE lane='details' AND state='pending' AND run_after <= %s LIMIT %s) q),
+                  (SELECT count(*) FROM ops.fetch_jobs WHERE family='summary' AND priority=%s AND state<>'done'
+                     AND (state<>'failed' OR updated_at >= %s))
+                + (SELECT count(*) FROM ops.fetch_jobs WHERE family='summary' AND priority=%s AND state='done' AND updated_at >= %s)""",
+        (now, MISSED_YIELDS, PRIORITY["missed"], now - timedelta(days=1), PRIORITY["missed"], now - timedelta(days=1)),
+    ).fetchone()
+    room = min(MISSED_A_ROUND, MISSED_A_DAY - today)
+    if waiting >= MISSED_YIELDS or room <= 0:
+        return 0
+    rows = conn.execute(
+        """SELECT m.id FROM core.matches m
+           JOIN core.competition_seasons cs ON cs.id = m.competition_season_id AND cs.archive_key IS NULL AND cs.cup_key IS NULL
+           WHERE m.status = 'finished' AND m.kickoff_at < %s AND m.kickoff_at >= %s
+             AND NOT EXISTS (SELECT 1 FROM ops.match_watch w WHERE w.match_id = m.id AND w.state <> 'stopped')
+             AND NOT EXISTS (SELECT 1 FROM ops.family_state s WHERE s.match_id = m.id AND s.family = 'summary' AND s.status = 'ok')
+             AND EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type = 'match' AND p.provider = 'pitchapi'
+                         AND p.entity_id = m.id AND p.is_current)
+             AND NOT EXISTS (SELECT 1 FROM ops.fetch_jobs j WHERE j.family = 'summary' AND j.entity_type = 'match'
+                             AND j.entity_id = m.id AND j.state <> 'done' AND (j.state <> 'failed' OR j.updated_at >= %s))
+           ORDER BY m.kickoff_at DESC, m.id LIMIT %s""",
+        (now - MISSED_AFTER, now - MISSED_FOR, now - MISSED_RETRY, room),
+    ).fetchall()
+    return sum(
+        enqueue_or_revive(conn, "score", "summary", entity_type="match", entity_id=match_id, run_after=now, priority=PRIORITY["missed"]) is not None
+        for (match_id,) in rows
+    )
 
 
 def observe(conn, match_id, *, kickoff_at, status, now):

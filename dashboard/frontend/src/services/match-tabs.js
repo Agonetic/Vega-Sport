@@ -5,6 +5,11 @@
  * player (goals, cards, the minute he came on or went off, his Vega grade).
  */
 
+import {
+  isOwnGoalEvent,
+  placeStarters,
+  playersMeasured,
+} from "./match-gaps.js";
 import { GRADE_SEASON_MINUTES, matchGradeForDisplay } from "./grades.js";
 import { byClock } from "./match-clock.js";
 
@@ -144,6 +149,7 @@ const KEYS = {
   minutes: "minutes_played",
   grade: "vega_grade",
   goals: "goals",
+  ownGoals: "owngoal",
   assists: "assists",
   xg: "expected_goals",
   xa: "expected_assists",
@@ -166,7 +172,7 @@ const KEYS = {
 
 /** One row per player of the players family: his figures by name, a fraction as value and total. */
 export function playerRows(payload) {
-  return (Array.isArray(payload) ? payload : []).map((entry) => {
+  const rows = (Array.isArray(payload) ? payload : []).map((entry) => {
     const found = {};
     for (const group of entry.stats || [])
       for (const item of Object.values(group.stats || {}))
@@ -185,6 +191,10 @@ export function playerRows(payload) {
     }
     return row;
   });
+  // Zeros everywhere are no measure when nobody took a shot (services/match-gaps.js).
+  return playersMeasured(rows)
+    ? rows
+    : rows.map((row) => ({ ...row, xg: null, xa: null }));
 }
 
 /* ------------------------------------------------------------ coverage */
@@ -220,7 +230,7 @@ export function lineupView(payload, events, rows, grades, images) {
   for (const e of events || []) {
     const id = e.player?.id;
     if (e.event_type === "goal")
-      add(e.is_own_goal ? owns : goals, id, e.minute);
+      add(isOwnGoalEvent(e, byId.get(id)) ? owns : goals, id, e.minute);
     else if (CARD[e.event_type])
       add(cards, id, { minute: e.minute, kind: CARD[e.event_type] });
     else if (e.event_type === "substitution") {
@@ -267,7 +277,7 @@ export function lineupView(payload, events, rows, grades, images) {
       formation: lineup.formation || null,
       confirmed: lineup.confirmed ?? null,
       coach: lineup.coach?.name || null,
-      starters: (lineup.starters || []).map(person),
+      ...placeStarters((lineup.starters || []).map(person), lineup.formation),
       // Those who came on first, in the order they came on; then the bench that stayed there.
       entered: subs
         .filter((p) => p.on)
@@ -315,32 +325,35 @@ export function probableView(payload) {
       formation: probable.formation || null,
       basis: probable.basis || null,
       coach: null,
-      starters: (probable.starters || []).map((p) => ({
-        id: p.player_id || null,
-        name: p.name,
-        shirt: p.shirt_number || null,
-        captain: false,
-        x: p.pitch_x,
-        y: p.pitch_y,
-        positionId: p.position_id ?? null,
-        imageUrl: p.image_url || null,
-        grade: null,
-        minutes: null,
-        goals: [],
-        ownGoals: [],
-        cards: [],
-        off: null,
-        on: null,
-        probable: true,
-        share: counts && Number.isFinite(p.share) ? p.share : null,
-        replaces: p.replaces
-          ? {
-              id: p.replaces.player_id || null,
-              name: p.replaces.name,
-              kind: kindOf.get(p.replaces.player_id) || null,
-            }
-          : null,
-      })),
+      ...placeStarters(
+        probable.starters.map((p) => ({
+          id: p.player_id || null,
+          name: p.name,
+          shirt: p.shirt_number || null,
+          captain: false,
+          x: p.pitch_x,
+          y: p.pitch_y,
+          positionId: p.position_id ?? null,
+          imageUrl: p.image_url || null,
+          grade: null,
+          minutes: null,
+          goals: [],
+          ownGoals: [],
+          cards: [],
+          off: null,
+          on: null,
+          probable: true,
+          share: counts && Number.isFinite(p.share) ? p.share : null,
+          replaces: p.replaces
+            ? {
+                id: p.replaces.player_id || null,
+                name: p.replaces.name,
+                kind: kindOf.get(p.replaces.player_id) || null,
+              }
+            : null,
+        })),
+        probable.formation,
+      ),
       absent,
       entered: [],
       bench: [],

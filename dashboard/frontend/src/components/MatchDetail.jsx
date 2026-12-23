@@ -108,6 +108,7 @@ import { comparableShots, shotWindow } from "../services/match-summary.js";
 import { periodShort } from "./PlayerMetrics.jsx";
 import { number, isNumber } from "../services/format.js";
 import { groupedStats, periodStats } from "../services/match-data.js";
+import { measuredStats, withoutEmptyXg } from "../services/match-gaps.js";
 import {
   json,
   updateResource,
@@ -192,6 +193,7 @@ function ShotQuality({ review, payload, period }) {
   );
 }
 
+const NOT_COLLECTED = new Set(["NOT_COLLECTED", "RESOURCE_NOT_FOUND"]);
 function MatchStatistics({ match, review }) {
   const f = useFootball(),
     { t, td } = useI18n(),
@@ -211,15 +213,20 @@ function MatchStatistics({ match, review }) {
             Boolean(f.client.payloads.get(`${match.id}:stats`)?.error),
             { signal },
           )) || f.client.payloads.get(`${match.id}:stats`);
+        // Figures the match does not have are no failure: nothing to retry.
+        if (NOT_COLLECTED.has(entry.code) && !match.stats?.length)
+          return { periods: [] };
         if (entry.error) throw new Error(entry.error);
-        return entry.data;
+        return withoutEmptyXg(entry.data);
       },
       f.statusKnown,
     );
   const display = (payload) => {
     const periods = (payload?.periods || []).filter((p) => p.groups?.length),
       selected = periods.find((p) => p.period === period) || periods[0],
-      groups = groupedStats(selected ? periodStats(selected) : match),
+      groups = groupedStats(
+        selected ? periodStats(selected) : measuredStats(match.stats),
+      ),
       possession = groups.find((g) => g.title === "Possession")?.rows[0],
       sections = groups.filter((g) => g.title !== "Possession");
     if (!sections.length && !possession)

@@ -14,13 +14,16 @@ import {
   reviewShots,
   shotWindow,
 } from "../services/match-summary.js";
+import { matchTimeline } from "../services/match-gaps.js";
 import { shotPeriod, SHOOTOUT } from "../services/match-shots.js";
+import { playerRows } from "../services/match-tabs.js";
 import { Media } from "./UI.jsx";
 import { normalizeShots } from "./MatchSections.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import MatchShotMap from "./MatchShotMap.jsx";
 import { Moment, scoringSide, minute } from "./MatchSummaryShots.jsx";
 import { MatchReading } from "./MatchSummaryBoard.jsx";
+import MatchSummaryTimeline from "./MatchSummaryTimeline.jsx";
 import { MatchStory } from "./MatchSummaryTrends.jsx";
 import { summaryStyles } from "./match-summary-styles.js";
 
@@ -34,19 +37,48 @@ export function useSummaryReview(match, enabled) {
     "shots",
     enabled && Boolean(match.summaryVersion),
   );
+  const loadingShots = resource.loading && !!match.summaryVersion;
+  const attempts = useMemo(
+    () => (resource.data ? normalizeShots(resource.data) : []),
+    [resource.data],
+  );
+  // Without a single shot the match is told by its events.
+  const bare =
+    enabled && !loadingShots && !attempts.length && !match.shots?.length;
+  const events = useMatchSection(match, "events", bare);
+  const players = useMatchPlayerStats(match, bare);
+  const reading = bare && (events.loading || players.loading);
   return useMemo(() => {
     if (!enabled) return null;
-    const attempts = resource.data ? normalizeShots(resource.data) : [];
     const review = reviewShots(
       attempts.length ? { ...match, shots: attempts } : match,
       t,
       td,
     );
+    if (!bare) return { ...review, loadingShots };
+    const timeline = reading
+      ? null
+      : matchTimeline(events.data?.events, match, playerRows(players.data));
     return {
       ...review,
-      loadingShots: resource.loading && !!match.summaryVersion,
+      loadingShots,
+      bare,
+      timeline,
+      goals: timeline?.rows.filter((row) => row.kind === "goal") || [],
+      halfTime: timeline?.halfTime || null,
     };
-  }, [enabled, match, resource.data, resource.loading, t, td]);
+  }, [
+    enabled,
+    match,
+    attempts,
+    loadingShots,
+    bare,
+    reading,
+    events.data,
+    players.data,
+    t,
+    td,
+  ]);
 }
 
 function scorers(goals, side, td) {
@@ -59,7 +91,11 @@ function scorers(goals, side, td) {
     groups
       .get(key)
       .minutes.push(
-        [minute(goal), goal.ownGoal && td("match.wcm.ownGoal")]
+        [
+          minute(goal),
+          goal.ownGoal && td("match.wcm.ownGoal"),
+          goal.extra && td("match.extraTimeShort"),
+        ]
           .filter(Boolean)
           .join(" "),
       );
@@ -235,6 +271,9 @@ export default function MatchSummary({
           />
         )}
       </div>
+      {review.bare && (
+        <MatchSummaryTimeline match={match} timeline={review.timeline} />
+      )}
       <MatchReading
         review={review}
         active={active}

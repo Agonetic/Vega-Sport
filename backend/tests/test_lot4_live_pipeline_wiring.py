@@ -335,7 +335,7 @@ class Lot4LivePgE2ETest(unittest.TestCase):
                 self.assertIsNotNone(r_row[6])
 
                 # 3. award.prev_won_stale_seasons detects N-1/N-2/N-4 winner digest change!
-                lr24 = cur.execute("INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2024, 'score-vega-v11', 'published', 1, '{}'::jsonb) RETURNING id").fetchone()[0]
+                lr24 = cur.execute("INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2024, 'score-vega-v11.1', 'published', 1, '{}'::jsonb) RETURNING id").fetchone()[0]
                 ar24 = cur.execute(
                     "INSERT INTO agg.award_runs(season_id, version, status, level_run_id, reference_season, players, settings, spreads) "
                     "VALUES (2024, %s, 'published', %s, 2024, 1, %s, '{}'::jsonb) RETURNING id",
@@ -346,7 +346,7 @@ class Lot4LivePgE2ETest(unittest.TestCase):
                        VALUES (2024, %s, %s, %s, 'international', 'winner', 1.0, 1.234, 0.90, 0.702, 'champions_league', %s)""",
                     (p1, t1, cs_l, ar24),
                 )
-                lr25 = cur.execute("INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2025, 'score-vega-v11', 'published', 1, '{}'::jsonb) RETURNING id").fetchone()[0]
+                lr25 = cur.execute("INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2025, 'score-vega-v11.1', 'published', 1, '{}'::jsonb) RETURNING id").fetchone()[0]
                 cur.execute(
                     "INSERT INTO agg.award_runs(season_id, version, status, level_run_id, reference_season, players, settings, spreads) "
                     "VALUES (2025, %s, 'published', %s, 2025, 1, %s, %s)",
