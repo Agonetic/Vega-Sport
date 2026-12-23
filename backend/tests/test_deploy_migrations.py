@@ -222,7 +222,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "256_no_observed_actions.sql",
          # 257 rebuilds the key of agg.dated_player_facts, which the calculator writes: beside the old one, then exchanged.
          # Its four functions are new, read-only and planned apart.
-         "257_dated_player_facts_narrow_key.sql"]
+         "257_dated_player_facts_narrow_key.sql",
+         # 258 adds one view, api.player_full_names (-- vega:online).
+         "258_player_full_names.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603

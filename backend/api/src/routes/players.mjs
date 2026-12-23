@@ -29,6 +29,7 @@ import {
   EDITIONS_SQL,
   bindValue,
   finiteSql,
+  foldText,
   idScopeWhere,
   likeText,
   normalizedSql,
@@ -401,10 +402,10 @@ function playerSelection(filters, values, nameSort) {
     thresholds.push(`CASE WHEN d.role_code IN('AM','A') THEN 'O' ELSE d.role_code END=ANY(${b(filters.groups)}::text[])`);
   for (const { key, min } of filters.conditions)
     thresholds.push(`${comparisonNumberSql(`d."${key}"`)}>=${comparisonNumberSql(b(min))}`);
-  if (filters.q)
-    thresholds.push(
-      `${normalizedSql("concat_ws(' ',d.name,array_to_string(d.teams,' · '),array_to_string(d.leagues,' · '),d.search_aliases)")} LIKE ${b(`%${likeText(filters.q)}%`)}`,
-    );
+  if (filters.q) {
+    const text = `${normalizedSql("concat_ws(' ',d.name,array_to_string(d.teams,' · '),array_to_string(d.leagues,' · '),d.search_aliases)")} LIKE ${b(`%${likeText(filters.q)}%`)}`;
+    thresholds.push(filters.named?.length ? `(${text} OR d.internal_id=ANY(${b(filters.named)}::int[]))` : text);
+  }
   const ranking = {
     // The Vega score of the season (the power ranking, rankings.mjs): every ranked player.
     score: {
@@ -857,8 +858,41 @@ function fieldPatterns(text) {
   const spaces = [...text.matchAll(/ /g)].map((space) => space.index), before = spaces.filter((i) => i < start).map((i) => i + 1), after = spaces.filter((i) => i >= end);
   return [`%${text}%`, ...after.map((i) => `%${text.slice(0, i)}`), ...before.map((i) => `${text.slice(i)}%`), ...before.flatMap((i) => after.map((j) => text.slice(i, j)))];
 }
-const namedLike = (patterns) => `SELECT player_id FROM api.player_keys WHERE search_name LIKE ANY(${patterns}) OR ('joueur' LIKE ANY(${patterns}) AND (name IS NULL OR name=''))
- UNION ALL SELECT player_id FROM api.player_search_aliases WHERE ${normalizedSql("search_aliases")} LIKE ANY(${patterns})`;
+const namedLike = (patterns, named = "") => `SELECT player_id FROM api.player_keys WHERE search_name LIKE ANY(${patterns}) OR ('joueur' LIKE ANY(${patterns}) AND (name IS NULL OR name=''))
+ UNION ALL SELECT player_id FROM api.player_search_aliases WHERE ${normalizedSql("search_aliases")} LIKE ANY(${patterns})${named && `
+ UNION ALL SELECT unnest(${named}::int[])`}`;
+
+/**
+ * The season's players stored as "J. Last" whom a full name means. A fuller name another source gave them decides (named): it holds the
+ * text, or it has the first name typed and goes with the whole surname. When no player, club or competition of the season has the text, the
+ * whole surname is enough (likely) for a player nobody names more fully, or whose first name starts as typed ("ben" for Benjamin).
+ */
+const FULL_NAME = /^(\p{L}[\p{L}'’-]+)\s+(\S.+)$/u;
+const NAMED_SQL = `/*vega:v2:players:named*/
+WITH short AS MATERIALIZED (
+ SELECT k.player_id,k.search_name=$2 OR starts_with(k.search_name,$2||' ') whole FROM api.player_keys k
+ WHERE k.search_name LIKE $3 AND EXISTS(SELECT 1 FROM api.player_list_editions r WHERE r.season_id=$1::smallint AND r.player_id=k.player_id)
+), told AS MATERIALIZED (
+ SELECT s.player_id,coalesce(bool_or(f.name LIKE $4 OR s.whole AND ' '||f.name||' ' LIKE $5||' %'),false) named,
+  s.whole AND coalesce(bool_or(' '||f.name LIKE $5||'%'),true) likely
+ FROM short s LEFT JOIN (SELECT n.player_id,${normalizedSql("n.name")} name FROM api.player_full_names n
+   WHERE n.player_id=ANY(ARRAY(SELECT player_id FROM short))) f ON f.player_id=s.player_id
+ GROUP BY s.player_id,s.whole
+)
+SELECT t.player_id FROM told t WHERE t.named OR (t.likely
+ AND NOT EXISTS(SELECT 1 FROM told WHERE named)
+ AND NOT EXISTS(SELECT 1 FROM api.player_keys k WHERE k.search_name LIKE $4
+   AND EXISTS(SELECT 1 FROM api.player_list_editions r WHERE r.season_id=$1::smallint AND r.player_id=k.player_id))
+ AND NOT EXISTS(SELECT 1 FROM api.team_keys t WHERE t.search_name LIKE $4)
+ AND NOT EXISTS(SELECT 1 FROM api.edition_keys e WHERE e.season_id=$1::smallint AND ${normalizedSql("e.league")} LIKE $4))
+ORDER BY 1`;
+async function namedPlayers(read, q, seasonId) {
+  const [, first, last] = foldText(q).match(FULL_NAME) ?? [];
+  if (!first || seasonId == null) return [];
+  const surname = last.replace(/\s+/g, " "), short = `${[...first][0]}. ${surname}`;
+  const rows = await read(NAMED_SQL, [seasonId, short, `${likeText(short)}%`, `%${likeText(`${first} ${surname}`)}%`, `% ${likeText(first)}`]);
+  return rows.map((row) => row.player_id);
+}
 
 /**
  * The read on the season's rows (one per player and edition, kept by the calculator):
@@ -944,6 +978,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // Appearances have no such index: the players are found first whatever the leagues.
   const patterns = filters.q && (fromAppearances || filters.scope.leagueIds === null) ? fieldPatterns(likeText(filters.q)) : [];
   const needle = patterns.length ? `${bindValue(values, patterns)}::text[]` : null;
+  const named = needle && filters.named?.length ? bindValue(values, filters.named) : "";
   const restrictEarlyDetails = earlyHaving.length > 0 || Boolean(filters.teamIds?.length) || Boolean(needle);
   // The appearances read are already those of the players a text can match (found).
   const narrowed = Boolean(needle) && fromAppearances && !oneWord;
@@ -1099,7 +1134,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
      'league_id',${prefix}_league_id,'league',${prefix}_league,'position_number',${prefix}_position_number) END`;
   const worked = fromAppearances ? appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage,
     (needsRole && !rolesAlone) || needsText || filters.teamIds.length > 0,
-    { roles: rolesAlone, word: oneWord && { unplayed: !filters.minutes }, search: narrowed ? { names: namedLike(needle) } : null }) : null;
+    { roles: rolesAlone, word: oneWord && { unplayed: !filters.minutes }, search: narrowed ? { names: namedLike(needle, named) } : null }) : null;
   // For indexed rollup tables (!fromAppearances), probe player_list_{editions,teams,positions} per page player
   // via index-backed LEFT JOIN LATERAL (PERF-API-2): guarantees O(N log N) even when complex filters like
   // group=O cause the planner to underestimate `page` on whole=1 (3,000-36,000 rows), avoiding O(N^2) Nested Loops.
@@ -1261,7 +1296,7 @@ team_ids AS (
   const matchingEditions = needle ? `SELECT competition_season_id FROM editions WHERE ${normalizedSql("league")} LIKE ANY(${needle})` : "";
   const searchCtes = needle && !fromAppearances
     ? `${matchingTeams}candidates AS (
- ${namedLike(needle)}
+ ${namedLike(needle, named)}
  UNION ALL SELECT r.player_id FROM api.player_list_teams r
  WHERE ${scope("r")} AND r.team_id IN (SELECT team_id FROM matching_teams)
  UNION ALL SELECT r.player_id FROM api.player_list_editions r
@@ -1435,7 +1470,7 @@ export function playerProfileRecord(parts) {
 // What a selection of profiles is made of besides its data; a change of the record
 // changes it, so that no kept answer of the previous shape is said unchanged.
 const PROFILE_SHAPE = "profile-3"; // 2: fouls, fouls suffered and balls lost (116); 3: the finishing gap's own support (128)
-const DIR_SHAPE = "players-dir-2";
+const DIR_SHAPE = "players-dir-3"; // 3: players found by a fuller name than the stored one (258)
 const DAY = 86_400_000;
 
 // A daily power run can change grades without changing edition versions or
@@ -1564,6 +1599,7 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
       if (validated) return validated;
       editions = await resolveEditions(read, filters.scope);
     }
+    filters.named = await namedPlayers(read, filters.q, editions.seasonId);
     const [snapshot] = await readSelection(read, filters, params, editions, { includePower: !filters.profiles });
     let gate;
     if (versioned) {
