@@ -45,6 +45,11 @@ if modal.is_local():
         "ml_registry",
         "ml_matchnet_bundle",
         "ml_matchnet_inputs",
+        "forecast_blend",
+        "forecast_trial",
+        "inplay",
+        "forecast",
+        "power",
     ):
         image = image.add_local_file(
             f"vega/{module}.py", remote_path=f"/root/vega/{module}.py"
@@ -205,7 +210,7 @@ def report(match_id: str):
 def status():
     state = base / "schedule.json"
     summary = json.loads(state.read_text()) if state.exists() else {}
-    for key in ("rolling", "pulse", "lem"):
+    for key in ("rolling", "pulse", "lem", "blend"):
         summary[key] = read_state(key).get("summary")
     return summary
 
@@ -421,7 +426,56 @@ def roll():
         unverified=state["unverified"],
         source=state["summary"],
     )
-    return publish("rolling", summary, rows)
+    result = publish("rolling", summary, rows)
+    try:
+        blend.spawn()
+    except Exception as exc:
+        print("Blend dispatch deferred", type(exc).__name__)
+    return result
+
+
+@app.function(
+    image=image,
+    volumes={str(base): reports},
+    max_containers=1,
+    single_use_containers=True,
+    timeout=120,
+)
+def blend():
+    """Pair the public forecast with MatchNet before kickoff, then settle. Private ledger only."""
+    from vega.forecast_blend import STOP, observe
+    from vega.ml_modal import fixtures
+
+    now = datetime.now(UTC)
+    if now > STOP + timedelta(days=3):
+        return None
+    rolling = read_state("rolling")
+    age = now - datetime.fromisoformat(rolling["summary"]["utc"])
+    previews = rolling["rows"] if timedelta(0) <= age <= timedelta(minutes=45) else {}
+    calendar = list(
+        fixtures(
+            str(now.date() - timedelta(days=3)),
+            str(now.date() + timedelta(days=7)),
+            status="all",
+        )
+    )
+    state = read_state("blend").get("rows", {})
+    observe(state, datetime.now(UTC), calendar, previews)
+    summary = dict(
+        matches=len(state),
+        paired=sum(bool(r["pre"]) for r in state.values()),
+        settled=sum(bool(r["pre"] and r["score"]) for r in state.values()),
+        excluded=sum(r["excluded"] for r in state.values()),
+    )
+    return publish("blend", summary, state)
+
+
+@app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
+def blend_report():
+    from vega.forecast_blend import report
+
+    state = read_state("blend")
+    return dict(summary=state.get("summary"), results=report(state.get("rows", {})))
 
 
 # One shared pause covers the observed 4 s publication lag and 2 s live cache.
@@ -541,7 +595,16 @@ def _log_gaps(active, live, gaps, now):
 def _live_predictions(active, gaps):
     """Return the forecasts. Fill gaps with the cause for every other active match."""
     from vega.ml_modal import report_path
-    from vega.sport_stream import LiveGap, LiveRejected, checked, fetch, inplay, select
+    from vega.sport_stream import (
+        LiveGap,
+        LiveRejected,
+        checked,
+        clock_model,
+        fetch,
+        inplay,
+        running,
+        select,
+    )
 
     # Reserve time for publication and the next two-minute tick during wider outages.
     retry_deadline = time.monotonic() + 90
@@ -557,9 +620,12 @@ def _live_predictions(active, gaps):
     pending = dict.fromkeys(active, (-1, -1))
     errors = 0
     recovered = set()
+    clock = None
     for attempt in (1, 2):
         if not pending:
             break
+        if isinstance(clock, Exception):
+            clock = None
         if attempt == 2:
             if time.monotonic() + LIVE_RETRY_SECONDS >= retry_deadline:
                 print("Live retry deadline", len(pending))
@@ -636,8 +702,20 @@ def _live_predictions(active, gaps):
                 ):
                     raise LiveGap("conflicting_revision")
                 data = inplay(row, detail, datetime.now(UTC))
-                stage = "model"
-                out = checked(invoke, "tacticrl", "update", data)
+                if data["phase"] == "half_time":
+                    stage = "model"
+                    out = checked(invoke, "tacticrl", "update", data)
+                else:
+                    stage = "clock"
+                    if clock is None:
+                        # One read per attempt, shared by every running match.
+                        try:
+                            clock = clock_model() or {}
+                        except Exception as exc:
+                            clock = exc
+                    if isinstance(clock, Exception):
+                        raise clock
+                    out = running(row, data, clock)
                 live[mid] = dict(
                     key=row["key"],
                     fresh=detail["freshAt"],
