@@ -19,7 +19,7 @@ import useMatchAnalysis, {
   territory,
 } from "../hooks/useMatchAnalysis.js";
 import { clubLabel } from "./HomeCommon.jsx";
-import { shareTriplet } from "../services/forecasts.js";
+import { shareTriplet, winProbabilityResource } from "../services/forecasts.js";
 import {
   ActivityMap,
   ImpactPlot,
@@ -46,8 +46,7 @@ import { lensStyles } from "./match-lens-styles.js";
 import { eventLens, windowOf, passing } from "../services/match-lens.js";
 import { replayShots } from "../services/match-summary.js";
 import { matchTurns } from "../services/match-turns.js";
-import { useResourceState } from "../services/resources.js";
-import { winProbabilityKey } from "../services/match-reserve.js";
+import { useResource } from "../services/resources.js";
 import { studioStyles } from "./match-studio-styles.js";
 import Networks from "./MatchPassNetwork.jsx";
 import MatchInterpretation from "./MatchInterpretation.jsx";
@@ -574,9 +573,14 @@ export default function MatchAnalyses({
       ),
     [review, past, data],
   );
-  // The page asks for the probabilities of a finished match only.
-  const probabilities = useResourceState(winProbabilityKey(match.id));
-  const askedOdds = match.status === "finished" && /^m_/.test(match.id || "");
+  // The page's own read, asked here too: the page skips it while the live feed lags behind a
+  // finished match, and the tab would wait for a read nobody asks.
+  const askedOdds =
+    match.status === "finished" && /^m_/.test(match.id || "") && !!review;
+  const probabilities = useResource(
+    ...winProbabilityResource(match.id),
+    askedOdds,
+  );
   const { panel, current, options, choose, waiting } = useTopic(
     !!review,
     {

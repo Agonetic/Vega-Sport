@@ -15,7 +15,7 @@ For a shot at a moment when a goal would change the chance of winning by L: the 
 - **MT-9. « N times likelier ».** It compares the other outcome of those shots with their real one: (1 − xG) ÷ xG for a goal, xG ÷ (1 − xG) for a miss, multiplied. It is not the probability of the score. A shot with an xG of 0 or 1 does not give infinity.
 - **MT-10. The scenario leaks.** « What decided it » and the weight of each player describe the real match and do not move with the scenario. Turning a shot around twice gives the real match back.
 - **MT-11. A goalkeeper blamed for another.** With two goalkeepers in one side, the shots faced cannot be shared between them: the row names the team.
-- **MT-12. The view arrives late.** While the probabilities load, the tab waits; if they never come, the next view opens and nothing loads forever. The view's code loads along with the match's data, not after it.
+- **MT-12. The view arrives late.** While the probabilities load, the tab waits; if they never come, the next view opens and nothing loads forever. The page skips that read while the live feed still calls a finished match running: the tab asks for it itself. The view's code loads along with the match's data, not after it.
 - **MT-13. A goal worth less than nothing.** For the side that leads by many goals, a goal is worth about 0. A value never has the wrong sign: scoring does not lower one's own chance.
 
 Limits written on the page: every other shot stays as it was, which a real match would not do.
