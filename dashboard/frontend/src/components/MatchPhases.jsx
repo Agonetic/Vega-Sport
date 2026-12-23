@@ -30,16 +30,14 @@ const position = (step, side, end = false) => {
 };
 
 export function useEventWindows(match, rows) {
-  const section = useMatchSection(
-    match,
-    "advanced/actions",
-    match?.status === "finished" && !!rows?.length,
-  );
+  // Without shots the actions are not asked, and a read not asked stays `loading`.
+  const asked = match?.status === "finished" && !!rows?.length;
+  const section = useMatchSection(match, "advanced/actions", asked);
   const data = useMemo(
     () => matchPhases(section.data, rows),
     [section.data, rows],
   );
-  return { data, loading: section.loading };
+  return { data, loading: asked && section.loading };
 }
 
 export function Teams({ match, team, setTeam, both = false }) {
