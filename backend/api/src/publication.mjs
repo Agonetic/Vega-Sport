@@ -256,11 +256,11 @@ export function readPageArgs(params, defaultLimit = 20) {
 }
 
 export const normalizedSql = (column) => `regexp_replace(normalize(lower(coalesce(${column},'')),NFD),'[̀-ͯ]','','g')`;
-export const likeText = (value) =>
+export const foldText = (value) =>
   String(value || "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[\\%_]/g, "\\$&");
+    .toLowerCase();
+export const likeText = (value) => foldText(value).replace(/[\\%_]/g, "\\$&");
 export const finiteSql = (column) =>
   `(${column} IS NOT NULL AND ${column}::float8 NOT IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8))`;
