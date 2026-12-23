@@ -19,6 +19,7 @@ import useFantasySquads from "../hooks/useFantasySquads.js";
 import { FantasyBadges } from "./FantasyBadge.jsx";
 import useMatchPlayerStats from "../hooks/useMatchPlayerStats.js";
 import useMatchSection from "../hooks/useMatchSection.js";
+import { settledEvents } from "../services/match-gaps.js";
 import { useMatchGrades } from "../services/match-grades.js";
 import {
   LINEUPS_WATCH,
@@ -479,6 +480,19 @@ function BenchChips({ players, onOpen, hrefOf, badgesForPlayer }) {
   );
 }
 
+/** The starters the pitch cannot show: neither a place nor a position came with them. */
+function Unplaced({ data, ...chips }) {
+  const { td } = useI18n();
+  const players = data.starters.filter((p) => !Number.isFinite(p.x));
+  if (!players.length) return null;
+  return (
+    <>
+      <p className={o.label}>{td("match.starters")}</p>
+      <BenchChips players={players} {...chips} />
+    </>
+  );
+}
+
 function SideBench({
   side,
   team,
@@ -519,6 +533,7 @@ function SideBench({
         data-lineup-state="probable"
       >
         {head}
+        <Unplaced {...{ data, onOpen, hrefOf, badgesForPlayer }} />
         <p className={o.label}>{td("match.absents")}</p>
         {data.absent.length ? (
           <AbsentRows rows={data.absent} asOf={asOf} />
@@ -541,6 +556,7 @@ function SideBench({
             {td("match.coach")} : <b>{data.coach}</b>
           </p>
         )}
+        <Unplaced {...{ data, onOpen, hrefOf, badgesForPlayer }} />
         <p className={o.label}>{td("match.subs")}</p>
         {data.bench.length ? (
           <BenchChips
@@ -567,6 +583,7 @@ function SideBench({
           ? ` · ${td("match.lineupForecast").toLowerCase()}`
           : ""}
       </p>
+      <Unplaced {...{ data, onOpen, badgesForPlayer }} />
       <p className={o.label}>{td("match.enteredPlay")}</p>
       {data.entered.length ? (
         data.entered.map((p) => {
@@ -696,9 +713,12 @@ export default function MatchLineups({
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const images = useMemo(() => probableImages(probable.data), [probable.data]);
   const effectiveEvents = useMemo(() => {
-    if (Array.isArray(events.data?.events)) return events.data.events;
+    if (Array.isArray(events.data?.events))
+      return match.status === "finished"
+        ? settledEvents(events.data.events, match, rows)
+        : events.data.events;
     return !before && live ? liveEventsToLineupEvents(live) : null;
-  }, [events.data, before, live]);
+  }, [events.data, before, live, match, rows]);
   const view = useMemo(
     () => lineupView(lineups.data, effectiveEvents, rows, grades, images),
     [lineups.data, effectiveEvents, rows, grades, images],
@@ -799,6 +819,11 @@ export default function MatchLineups({
           <div
             className={`${s.pitch} ${standing ? s.pitchStanding : ""}`}
             data-lineup-pitch=""
+            data-schematic={
+              ["home", "away"]
+                .filter((side) => sides[side]?.schematic)
+                .join(" ") || undefined
+            }
           >
             <PitchLines standing={standing} />
             {["home", "away"].flatMap((side) =>

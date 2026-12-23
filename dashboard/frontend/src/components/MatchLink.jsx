@@ -18,6 +18,7 @@ import {
   formatLocalizedDate,
 } from "../i18n/formatters.js";
 import { localizeCountry } from "../i18n/countries.js";
+import { measuredXg } from "../services/match-gaps.js";
 const OFF_KEYS = {
   postponed: "calendar.postponed",
   canceled: "calendar.canceled",
@@ -109,10 +110,9 @@ export function MatchLink({
   const showXg =
     leagueLayout &&
     m.status === "finished" &&
-    Number.isFinite(match.xg_home) &&
-    match.xg_home >= 0 &&
-    Number.isFinite(match.xg_away) &&
-    match.xg_away >= 0;
+    measuredXg(match.xg_home, match.xg_away).every(
+      (xg) => xg !== null && xg >= 0,
+    );
   const rowForecast = isUpcomingRow
     ? match.forecast
     : activeLive && !isLiveOver && !isLiveAbandoned && liveOdds?.isLive

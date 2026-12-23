@@ -325,4 +325,30 @@ html[data-theme=light] .ms-summary [data-side=draw] { --side:var(--muted); }
  .ms-burst span {margin:0;}
  .ms-attempt-data .ms-swing {margin-left:0;}
 }
+
+/* A match without shots: its events, each club on its side of the clock. */
+.ms-timeline { border:1px solid var(--ms-line); border-radius:12px; background:var(--ms-surface); overflow:hidden; padding-bottom:8px; }
+.ms-summary .ms-timeline > header { display:grid; grid-template-columns:1fr 1fr; gap:64px; padding:0 16px; border-bottom:1px solid var(--ms-line); }
+.ms-summary .ms-timeline > header h2 { display:flex; align-items:center; gap:8px; min-width:0; }
+.ms-summary .ms-timeline > header h2[data-side=home] { flex-direction:row-reverse; }
+.ms-timeline h3 { margin:8px 0; padding:5px; text-align:center; font-size:12px; font-weight:500; color:var(--muted); background:var(--ms-fill); }
+.ms-timeline ol { list-style:none; margin:0; padding:6px 16px 0; }
+.ms-timeline li { display:grid; grid-template-columns:minmax(0,1fr) 20px 48px 20px minmax(0,1fr); align-items:center; gap:0 6px; min-height:30px; }
+.ms-timeline li > * { grid-row:1; }
+.ms-timeline time { grid-column:3; text-align:center; font-size:12px; color:var(--muted); }
+.ms-event-mark { grid-column:4; display:grid; place-items:center; }
+.ms-event-mark i { font-style:normal; font-size:12px; line-height:1; }
+[data-event=sub] .ms-event-mark i { color:var(--ms-green); font-size:10px; }
+[data-event=yellow] .ms-event-mark i,[data-event=red] .ms-event-mark i { width:9px; height:13px; border-radius:1px; background:#facc15; }
+[data-event=red] .ms-event-mark i { background:#ef4444; }
+.ms-event-who { grid-column:5; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 7px; min-width:0; padding:3px 0; }
+.ms-event-who strong { font-weight:500; overflow-wrap:anywhere; }
+[data-event=goal] .ms-event-who strong { font-weight:650; }
+[data-event=goal] .ms-event-who b { font-weight:700; }
+li[data-side=home] .ms-event-mark { grid-column:2; }
+li[data-side=home] .ms-event-who { grid-column:1; flex-direction:row-reverse; text-align:right; }
+@media(max-width:640px) {
+ .ms-summary .ms-timeline > header,.ms-timeline ol { padding-inline:10px; }
+ .ms-timeline li { grid-template-columns:minmax(0,1fr) 16px 42px 16px minmax(0,1fr); gap:0 4px; min-height:34px; }
+}
 `;
