@@ -232,7 +232,7 @@ class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
         self.assertEqual(ue.award_match_stake("champions_league", "qualifying", "First qualifying round"), 1.00)
 
         # Score Vega v11 constants wired into backend/vega/level.py
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11")
+        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
         self.assertAlmostEqual(level.PSI, 5.0, places=6)
         self.assertAlmostEqual(level.START_SHARE_CAP, 2.5, places=6)
 

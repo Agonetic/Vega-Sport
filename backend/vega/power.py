@@ -73,7 +73,7 @@ from math import exp, log, sqrt
 from statistics import NormalDist
 
 ELO_METHOD_VERSION = "power-ranking-v8"  # unchanged for clubs and nations
-METHOD_VERSION = "score-vega-v11"
+METHOD_VERSION = "score-vega-v11.1"  # v11's formula, without the sides the source did not follow (split_measured, §93)
 ELO_INITIAL = 1500.0
 ELO_K = 20.0
 ELO_HOME = 60.0
@@ -1584,6 +1584,40 @@ def restore_zeros(rows, editions=None):
     return restored
 
 
+# A side the source did not follow (UEFA's qualifying rounds: line-ups, minutes and goals, no action) is not graded (§93).
+# Its touches are blank, or one per goal and assist: at most 0.81 per 90 minutes played, against 33.4 at least where the
+# match was followed (1,868 sides read on 23 Dec 2026). MIN_SIDE_ACTIONS stands between the two.
+MIN_SIDE_ACTIONS = 10.0
+# The other actions, read where a source gives no touches. No goal, assist, shot or card: they come from the events.
+OTHER_ACTIONS = ("accurate_passes_total", "dribbles_total", "tackles", "interceptions", "recoveries", "clearances", "shot_blocks",
+                 "duels_won", "duels_lost", "saves")
+
+
+def observed_actions(r):
+    """The row's touches, else the sum of its other known actions; None when none is known (a known zero is an action count)."""
+    if r.get("touches") is not None:
+        return r["touches"]
+    known = [r[name] for name in OTHER_ACTIONS if r.get(name) is not None]
+    return sum(known) if known else None
+
+
+def split_measured(rows):
+    """(the player-matches to grade, the others), in their order: a row is graded when its side, the team in the match, has
+    MIN_SIDE_ACTIONS observed actions per 90 minutes played and the row itself one known action count (§93). The side
+    decides because the source writes a touch for each goal of a match it did not follow: the scorer's row looks measured."""
+    sides = defaultdict(lambda: [0.0, 0.0])
+    for r in rows:
+        side = sides[(r["match_id"], r["team_id"])]
+        side[0] += observed_actions(r) or 0.0
+        side[1] += r["minutes_played"] or 0.0
+    measured, others = [], []
+    for r in rows:
+        actions, minutes = sides[(r["match_id"], r["team_id"])]
+        followed = minutes > 0 and actions * 90 >= MIN_SIDE_ACTIONS * minutes
+        (measured if followed and observed_actions(r) is not None else others).append(r)
+    return measured, others
+
+
 def award_year(season):
     """The award's year of a season: from 1 August of its first year to 31 July of the next
     (the day after, excluded). The matches are those of the season and of the next one."""
@@ -2132,16 +2166,19 @@ def refresh_players(conn, season, *, eligibility=ELIGIBILITY):
                 award_failed = _award_failed(season, "read", error)
     # 2. Compute, outside any transaction. The player-matches the year cannot grade are kept
     # with their reason (agg.player_grade_exclusions): a team that is not a side of the match,
-    # then no role (assign_roles).
+    # then no observed action (split_measured), then no role (assign_roles, which still reads
+    # the slots of the matches not followed).
     excluded = [(r["edition"], r["match_id"], r["player_id"], "team_not_in_match") for r in rows if not r["in_match"]]
     rows = [r for r in rows if r["in_match"]]
     for r in rows:
         r["delta"] = 0.0 if r["own_elo"] is None or r["opponent_elo"] is None else (r["opponent_elo"] - r["own_elo"]) / 400
     restore_zeros(rows)
-    read = rows
-    rows = assign_roles(rows)
-    excluded += [(r["edition"], r["match_id"], r["player_id"], "role_undetermined") for r in read if not r["role"]]
-    del read
+    assign_roles(rows)
+    rows, unmeasured = split_measured(rows)
+    excluded += [(r["edition"], r["match_id"], r["player_id"], "no_observed_actions") for r in unmeasured]
+    excluded += [(r["edition"], r["match_id"], r["player_id"], "role_undetermined") for r in rows if not r["role"]]
+    rows = [r for r in rows if r["role"]]
+    del unmeasured
     refs = references(rows)  # kept with the ranking (step 3) for the grades of the matches that arrive after it (§69)
     block_cov = block_covariances(rows, refs)
     count = len(rows)

@@ -6789,3 +6789,66 @@ One row per forecast written: `rho`, the ρ its grid was drawn with, `home_scale
 | `backend/api/test/forecast-terms.test.mjs` | 92k–92p with a made-up read | `rates`, `rho`, the grid as above | red |
 | `forecast-terms.test.mjs` (seeded base) | The fixture, the live read and the grid of one match; terms of the forecast's model, then of another | the live read's expected goals are the fixture's; `rho` and the grid follow the terms, the model's without them or with another model's | red: the Elo's from the coefficients |
 | `rankings.test.mjs` (base) | The live read's statements | still one statement besides the version | — |
+
+## 93. A side the source did not follow is not graded (the user, 23 Dec 2026, « Ne plus noter les joueurs sans données suffisantes »; written before the tests)
+
+### 93.1 What was measured (public API, 23 Dec 2026)
+
+UEFA's qualifying rounds come with the line-ups, the minutes and the goals, and nothing of what the players did. The run
+read their expected goals of 0 as measured, and graded every player on finishing and creation alone.
+
+| Season | Finished European cup matches | Of which without any action | Grades read in them |
+|---|---:|---:|---|
+| 2026/2027 | 740 | 257 (Conference 173, Champions 47, Europa 37) | 6,150, all without an action (the 740 matches read) |
+| 2025/2026 | 978 | 280 | a sample: graded too |
+| 2021/2022 to 2024/2025 | 2,447 | 324 | a sample: graded too |
+
+No other of the 63 competition groups sampled for 2026/2027 has one. In the seasons before 2026/2027 the source writes one
+touch per goal, assist or own goal (`touches` = 1 for a scorer of one goal, blank for his team-mates), so a rule on the
+player's own row (`touches IS NOT NULL`) leaves the scorers graded. The side separates them: touches per 90 minutes played,
+over a side's players, are at most 0.81 where nothing was followed (606 sides) and at least 33.4 where the match was
+(1,262 sides). One match with an expected goal above 0 (`m_v0799864`, 2023/2024) is of the first kind.
+
+### 93.2 The rule
+
+- A side (a team in a match) is **measured** when its players' observed actions reach `MIN_SIDE_ACTIONS` = 10 per 90 minutes
+  played. An action is a touch; for a row whose touches are blank, the sum of its other known action counts (passes tried,
+  tackles, duels…). Goals, assists, shots, expected goals and cards are not actions: they come from the match's events.
+- A player-match is graded only in a measured side, and only with at least one known action of his own. A known zero counts
+  (a substitute who touched no ball in a measured side).
+- The others are left out of everything the players' run computes from a performance: references, match grades, season
+  grades, rankings, Score Vega, the Ballon d'Or race, the line-up's worth. The run records them
+  (`agg.player_grade_exclusions`, reason `no_observed_actions`), and `api.player_grade_status` says so.
+- They still give what they do know: the line-up's slot (a player's most played role, §69) and the statistics the edition
+  publishes (`ZERO_IN_EDITION`). The Elo reads scores, not players: unchanged.
+- `METHOD_VERSION` becomes `score-vega-v11.1`: the formula is v11's, the matches it reads are not. Every award year is
+  ranked again by the worker's stale step, as for each earlier version.
+
+### 93.3 Failure modes and expected outcomes
+
+- **93a A side with no action** (blank touches, expected goals 0): none of its players graded, contributing or ranked on it; each recorded `no_observed_actions`.
+- **93b A scorer with one touch per goal** (2021–2025): not graded either. A rule on his own row would grade him.
+- **93c One side measured, the other not**: the measured side is graded, the other is not.
+- **93d Every other grade**: the same as if the unmeasured rows did not exist: references, grades, level.
+- **93e A match that arrives** (§69): the same rule; the step grades nobody of the side and removes a grade it had.
+- **93f A grade an earlier run wrote** for such a player-match is removed by the next run, with its season sums.
+- **93g A club seen only in such matches**: its players are not ranked, rather than ranked on nothing.
+- **93h A side of a source without touches** but with passes or tackles: measured on those.
+- **93i A substitute with a known zero** in a measured side: graded as before. A blank row in that side: not graded.
+- **93j The slot of an unmeasured match** still gives a player his role in a match where he has none.
+- **93k Exactly at the threshold**: measured. A row without minutes, or a side without any: not measured, never a division by zero.
+- **93l Priority of the reasons**: a third team's row stays `team_not_in_match`; a row without role and without action says `no_observed_actions`.
+- **93m The rows given are not changed**, whatever their order.
+
+### 93.4 Effects to know
+
+- A goal scored in such a match no longer counts in the grade, Score Vega or the individual part of the Ballon d'Or race
+  (its honours and results are unchanged). It stays in the statistics and the scorers' lists.
+- The minutes of such a match no longer count towards the rankings' minutes threshold.
+
+### 93.5 Tests (written before the code)
+
+| Test | Case | Before the code |
+|---|---|---|
+| `test_unmeasured_sides.py` `SplitTest` (no base) | 93a–93c, 93h, 93i, 93k, 93m on made-up rows | red: no `split_measured` |
+| `test_unmeasured_sides.py` `UnmeasuredSidesTest` (`VEGA_V2_GRADES_TEST_DSN`) | 93a–93g, 93j, 93l through both years' runs, the arrival step and `api.player_grade_status` | red: graded |

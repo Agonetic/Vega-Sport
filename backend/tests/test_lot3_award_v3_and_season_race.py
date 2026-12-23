@@ -214,7 +214,7 @@ class Lot3LivePgE2ETest(unittest.TestCase):
                 p_id = cur.execute("INSERT INTO core.players(name) VALUES ('Lot3 Star') RETURNING id").fetchone()[0]
 
                 # 1. api.award_race exposes run_settings JSONB (c_I, s_I) for Read API dynamic curve
-                lr = cur.execute("INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2025, 'score-vega-v11', 'published', 1, '{}'::jsonb) RETURNING id").fetchone()[0]
+                lr = cur.execute("INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2025, 'score-vega-v11.1', 'published', 1, '{}'::jsonb) RETURNING id").fetchone()[0]
                 ar = cur.execute(
                     "INSERT INTO agg.award_runs(season_id, version, status, level_run_id, reference_season, players, settings, spreads) "
                     "VALUES (2025, %s, 'published', %s, 2025, 1, %s, '{}'::jsonb) RETURNING id",
