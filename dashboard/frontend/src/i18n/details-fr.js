@@ -3228,10 +3228,6 @@ const detailsFr = {
   "match.preview.tablePosShort": "Classement",
   "match.preview.xposDumbbellTip":
     "{team} · {tablePos} au classement · {xpos} aux xPts",
-  "analysis.line.goal": "Gardien",
-  "analysis.line.defence": "Défense",
-  "analysis.line.midfield": "Milieu",
-  "analysis.line.attack": "Attaque",
   "analysis.goal.title": "titre",
   "analysis.goal.top4": "top 4",
   "analysis.goal.promotion": "montée",
@@ -3375,5 +3371,52 @@ const detailsFr = {
     "point de note par 100 Elo d’adversaire : aucun effet net de la force adverse",
   "analysis.player.findOwn":
     "de son niveau vient de son propre jeu, le reste de son club",
+  "analysis.line.goal": "Gardien",
+  "analysis.line.defence": "Défense",
+  "analysis.line.midfield": "Milieu",
+  "analysis.line.attack": "Attaque",
+  "analysis.nation.lines": "La force de chaque ligne",
+  "analysis.nation.rank": "{rank} sur {count}",
+  "analysis.nation.others": "Autres grandes nations",
+  "analysis.nation.compare": "Comparer à",
+  "analysis.nation.eleven": "Les onze mieux notés",
+  "analysis.nation.race": "La force des meilleures nations depuis 2021, en Elo",
+  "analysis.nation.duel": "{nation} contre",
+  "analysis.nation.opponent": "Adversaire",
+  "analysis.nation.neutral": "Neutre",
+  "analysis.nation.modelNote":
+    "Estimation : les constantes du modèle sont relues sur ses prévisions de championnat.",
+  "analysis.nation.moves": "Ce que chaque match a changé, en Elo",
+  "analysis.nation.competition": "Compétition",
+  "analysis.nation.findLine":
+    "{line} : Score Vega moyen {score}, parmi les meilleures nations",
+  "analysis.nation.findBest":
+    "points Elo, le plus gros gain depuis 2021 : {match} ({year})",
+  "analysis.nation.findWorst":
+    "points Elo, la plus grosse perte depuis 2021 : {match} ({year})",
+  "analysis.preview.field": "Compositions, choisir un joueur",
+  "analysis.preview.sim": "Et si un titulaire probable manquait ?",
+  "analysis.preview.simConfirmed": "Et si un titulaire manquait ?",
+  "analysis.preview.reset": "Rétablir",
+  "analysis.preview.noSub":
+    "Aucun remplaçant du même poste n’a assez joué pour une estimation",
+  "analysis.preview.why": "{club} : d’où viennent ses {share}",
+  "analysis.preview.step.even": "Deux équipes égales, terrain neutre",
+  "analysis.preview.step.level": "Elo : {own} contre {other}",
+  "analysis.preview.step.home": "Joue à domicile",
+  "analysis.preview.step.away": "Joue à l’extérieur",
+  "analysis.preview.step.form": "Forme : {own} contre {other} Elo",
+  "analysis.preview.step.rest": "Attaques, défenses et compositions",
+  "analysis.preview.costs": "Les absences les plus coûteuses",
+  "analysis.preview.costsNote":
+    "Points de chances de victoire perdus avec le meilleur remplaçant du même poste.",
+  "analysis.preview.noCost": "Aucune absence ne ferait baisser ses chances",
+  "analysis.preview.findLevel":
+    "pour {club} : le poids de l’écart d’Elo dans le pronostic",
+  "analysis.preview.findAbsence":
+    "l’absence la plus coûteuse pour {club} : {in} à la place de {out}",
+  "analysis.preview.findStake":
+    "{club}, {goal} : ses chances après une défaite ou une victoire",
+  "analysis.preview.without": "Sans {player}",
 };
 export default detailsFr;

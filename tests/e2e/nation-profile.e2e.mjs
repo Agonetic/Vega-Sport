@@ -71,7 +71,7 @@ for (const width of [1440, 390, 320]) {
       );
       const overflow = await page
         .locator(
-          "html,main,.team-layout > div,.team-hero,.team-hero-figs,#nation-panel,.research-tabs,#nation-panel .table-scroll,#nation-panel .segmented-control",
+          "html,main,.team-layout > div,.team-hero,.team-hero-figs,#nation-panel,#nation-panel .table-scroll,#nation-panel .segmented-control",
         )
         .evaluateAll((nodes) =>
           nodes
@@ -83,6 +83,14 @@ for (const width of [1440, 390, 320]) {
             ]),
         );
       assert.deepEqual(overflow, [], name + " at " + width + "px");
+      // Five views scroll in their row on a phone: the open one is in sight.
+      const open = await page
+        .locator('.research-tabs [aria-selected="true"]')
+        .boundingBox();
+      assert.ok(
+        open && open.x >= 0 && open.x + open.width <= width + 1,
+        name + ": the open tab is out of sight",
+      );
       await page.screenshot({
         path: dir + "/" + width + "-" + name + ".png",
         fullPage: true,
