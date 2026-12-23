@@ -228,6 +228,9 @@ try {
     assert.equal(await videoTitle.count(), 1);
     await $(".ms-network").click();
     await p.waitForURL((u) => u.searchParams.get("view") === "analyses");
+    // « Tournants » opens first; the chances are one tap away.
+    await $("[data-turns]").waitFor();
+    await $('.ma-topics [data-topic="chances"]').click();
     await $(".ma-likely [data-score]").first().waitFor();
     await $(".ma-profile [data-stat='field_tilt']").waitFor();
     assert.equal(await $(".ms-summary").count(), 0);
