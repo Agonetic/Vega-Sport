@@ -6,12 +6,15 @@
 //  B5  competitionPatch: returns null when untouched (skip / no competition change), else { focus, favoriteLeagueIds }.
 //  B7  normalizers for /api/rankings/power (clubs, players), /api/nations, and /api/search tolerate missing/bad shapes.
 //  B10 independent of preferences.onboardingComplete.
+//  B12 normalizeSuggestedNations: the national teams, as /api/nations wraps them.
+//  B11 followsClub: a club followed in any list is not asked for again.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ONBOARDING_EXCLUDED_PATHS,
   competitionPatch,
   filterOnboardingItems,
+  followsClub,
   mergeOnboardingEntries,
   normalizeSuggestedClubs,
   normalizeSuggestedNations,
@@ -174,4 +177,22 @@ test("B7 normalizers handle valid API rows, deduplicate, and tolerate empty or m
   assert.deepEqual(filtered.map((p) => p.id), ["p_1xKTvn"]);
   assert.deepEqual(filterOnboardingItems(players, "real").map((p) => p.id), ["p_217YMB"]);
   assert.deepEqual(filterOnboardingItems(players, "").map((p) => p.id), ["p_1xKTvn", "p_217YMB"]);
+});
+
+test("B11 a club followed in any list is not asked for again; a nation or a player is not a club", () => {
+  const lists = (...entries) => ({ ...EMPTY_RESEARCH, lists: entries.map((e, i) => ({ id: `l${i}`, name: "x", entries: e })) });
+  const club = { kind: "clubs", id: "t_41iFW3", name: "PSG" };
+  assert.equal(followsClub(lists([club])), true);
+  assert.equal(followsClub(lists([], [club])), true);
+  assert.equal(followsClub(lists([{ kind: "nations", id: "t_2ysHaw", name: "France" }, { kind: "players", id: "p_1xKTvn", name: "D" }])), false);
+  for (const nothing of [EMPTY_RESEARCH, null, undefined, {}, { lists: null }, { lists: [null, { entries: null }, { entries: [null] }] }])
+    assert.equal(followsClub(nothing), false);
+});
+
+test("B12 the national teams are read as /api/nations sends them, under `data`", () => {
+  const row = { id: "t_2ysHaw", name: "France", imageUrl: "https://cdn.test/fr.webp", matches: 186, elo: 2205.47 };
+  const read = [{ id: "t_2ysHaw", kind: "nations", name: "France", subtitle: "", imageUrl: "https://cdn.test/fr.webp" }];
+  assert.deepEqual(normalizeSuggestedNations({ data: { season: "2026/2027", ranked: 1, nations: [row] } }), read);
+  assert.deepEqual(normalizeSuggestedNations({ nations: [row] }), read);
+  for (const nothing of [{}, { data: null }, { data: {} }, { data: { nations: null } }]) assert.deepEqual(normalizeSuggestedNations(nothing), []);
 });

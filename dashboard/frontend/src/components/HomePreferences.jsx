@@ -93,12 +93,12 @@ export function useHomeCompetitions(f) {
   const { t } = useI18n();
   const competitions = useMemo(() => {
     const byId = new Map();
-    for (const season of f.manifest.seasons || [])
+    for (const season of f.manifest?.seasons || [])
       for (const chunk of season.chunks || [])
         for (const competition of chunk.competitions || [])
           if (!byId.has(competition.id)) byId.set(competition.id, competition);
     if (!byId.size)
-      for (const competition of f.competitions)
+      for (const competition of f.competitions || [])
         byId.set(competition.id, competition);
     return orderedCompetitions([...byId.values()]);
   }, [f.manifest, f.competitions]);
