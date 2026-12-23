@@ -12,8 +12,8 @@ import {
   percentages,
 } from "../dashboard/frontend/src/services/forecast-trial.js";
 
-const target = "https://vegasport.vercel.app/api/forecast-trial";
-const request = (method, key, origin = "https://vegasport.vercel.app") =>
+const target = "https://app.agonetic.com/api/forecast-trial";
+const request = (method, key, origin = "https://app.agonetic.com") =>
   new Request(target, {
     method,
     headers: {

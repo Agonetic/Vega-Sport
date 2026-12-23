@@ -13,7 +13,7 @@ import {
   handleAccountRequest,
 } from "../dashboard/frontend/src/server/account-proxy.js";
 
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 const UPSTREAM = "https://abc.lambda-url.us-east-2.on.aws";
 const JWT = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJhIn0.c2ln";
 
@@ -94,7 +94,7 @@ test("P3 a query string is refused", async () => {
 test("P4 writes from another site are refused before the session is read", async () => {
   const cases = [
     [{ "sec-fetch-site": "cross-site", origin: "https://evil.example", "content-type": "application/json" }, 403],
-    [{ "sec-fetch-site": "same-site", origin: "https://x.vegasport.vercel.app", "content-type": "application/json" }, 403],
+    [{ "sec-fetch-site": "same-site", origin: "https://x.app.agonetic.com", "content-type": "application/json" }, 403],
     [{ origin: "https://evil.example", "content-type": "application/json" }, 403],
     [{ origin: "null", "content-type": "application/json" }, 403],
     [{ "content-type": "application/json" }, 403], // neither header: refused
@@ -122,7 +122,7 @@ test("P4 writes from another site are refused before the session is read", async
   );
   assert.equal(behind.status, 200);
   const forwarded = await handleAccountRequest(
-    new Request("http://localhost:3100/api/account/session", { method: "POST", headers: { host: "localhost:3100", "x-forwarded-host": "vegasport.vercel.app", "x-forwarded-proto": "https", origin: SITE, "content-type": "application/json" }, body: "{}" }),
+    new Request("http://localhost:3100/api/account/session", { method: "POST", headers: { host: "localhost:3100", "x-forwarded-host": "app.agonetic.com", "x-forwarded-proto": "https", origin: SITE, "content-type": "application/json" }, body: "{}" }),
     s.deps,
   );
   assert.equal(forwarded.status, 200);

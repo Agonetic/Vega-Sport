@@ -36,7 +36,7 @@ test("a player's season: totals, per 90, the season grade of 20 minutes or more,
   assert.equal(r.player.age, 27);
   assert.deepEqual(r.appearances.map((a) => [a.opponent, a.home, a.score, a.result]), [["Espanyol", true, "2-1", "V"], ["Sevilla", false, "0-0", "N"], ["Getafe", true, "1-2", "D"]]);
   assert.deepEqual(r.best.map((a) => a.matchId), ["m1", "m2"]);
-  assert.match(reportThread(r), /^Kylian \(Real Madrid\) en six images\. 2 buts et 1 passe décisive en 3 matchs cette saison\.\nvegasport\.vercel\.app$/);
+  assert.match(reportThread(r), /^Kylian \(Real Madrid\) en six images\. 2 buts et 1 passe décisive en 3 matchs cette saison\.\napp\.agonetic\.com$/);
 });
 
 // The report's value curve names the clubs he joined as the player page does (same rules:
@@ -148,7 +148,7 @@ test("a match: its statistics read from the « All » period, the best grades an
     live: { points: [{ minute: 0, home: 0.1, draw: 0.17, away: 0.73 }, { minute: 90, home: 0, draw: 0, away: 1 }], events: [{ minute: 28, kind: "goal", side: "away" }] } }, today);
   assert.deepEqual(r.stats.map((s) => [s.key, s.home, s.away]), [["expected_goals", 0.16, 2.2], ["accurate_passes", 223, 565]]);
   assert.deepEqual([r.best.away.map((p) => p.name), r.playerOfMatch.name, r.before], [["Güler", "Mbappé"], "Güler", { home: 10, draw: 17, away: 73 }]);
-  assert.equal(reportThread(r), "Valencia 0–3 Real Madrid en six images. xG 0,16–2,20. Joueur du match : Güler, 74/100.\nvegasport.vercel.app");
+  assert.equal(reportThread(r), "Valencia 0–3 Real Madrid en six images. xG 0,16–2,20. Joueur du match : Güler, 74/100.\napp.agonetic.com");
   assert.equal(reportSlug(r), "vega-valencia-real-madrid");
   assert.equal(reportImageUrl("m_aaaaa1", 3), "/api/rapport/image?id=m_aaaaa1&n=3");
 });
