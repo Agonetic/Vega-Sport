@@ -52,7 +52,7 @@ export const tag = (req, version) => {
 const publication = "SELECT generation::text AS version, published_at FROM api.publication";
 const fixturePublication = `SELECT g.generation::text AS version, g.published_at,
   coalesce((SELECT max(l.computed_at)::text FROM api.match_lineup_forecasts l), '') || '|' ||
-  coalesce((SELECT max(fl.computed_at)::text FROM api.match_forecast_log fl), '') AS forecast_ver
+  coalesce((SELECT max(fl.computed_at)::text FROM api.match_forecast_log_times fl), '') AS forecast_ver
  FROM api.publication g`;
 const fixtureEtag = (req, row) => tag(req, `${row.version}|${row.forecast_ver || ""}`);
 
@@ -210,6 +210,7 @@ export async function fixturePage(req, p, read) {
   const args = pageArgs(p, 50, ["fixtures", leagues, seasons, status, from, to, q, ...(order === "desc" ? [order] : []), ...(teams.length ? [{ teams }] : [])]),
     binds = [],
     terms = [];
+  let leagueBind, seasonBind;
   const bind = (v) => {
     binds.push(v);
     return "$" + binds.length;
@@ -218,12 +219,12 @@ export async function fixturePage(req, p, read) {
     // The leagues' editions first: core.matches is indexed on its edition, not on the public
     // league id the view computes (a league's upcoming fixtures read every match to come
     // of the base: 0.3 s on 11 November 2026, 30 ms through the editions).
-    const k = bind(leagues);
+    const k = (leagueBind = bind(leagues));
     terms.push("f.competition_season_id=ANY(ARRAY(SELECT e.competition_season_id FROM api.edition_keys e WHERE e.league_id=ANY(" + k + "::text[])))");
     terms.push("f.league_id=ANY(" + k + "::text[])");
   }
   if (seasons.length) {
-    const k = bind(seasons);
+    const k = (seasonBind = bind(seasons));
     // Push indexed season_id pruning onto core.matches (matches_season_day_id) so broad
     // /api/fixtures?season=... queries never scan historical seasons across the whole table.
     terms.push(
@@ -241,15 +242,17 @@ export async function fixturePage(req, p, read) {
     terms.push("f.home_internal_id=ANY" + pair + " AND f.away_internal_id=ANY" + pair + " AND f.home_internal_id<>f.away_internal_id");
   }
   if (status !== "all") terms.push(status === "played" ? "f.status='finished'" : "f.status='not_started'");
-  if (from) terms.push("f.day>=" + bind(from) + "::date");
-  if (to) terms.push("f.day<=" + bind(to) + "::date");
+  const fromBind = from && bind(from), toBind = to && bind(to);
+  if (from) terms.push("f.day>=" + fromBind + "::date");
+  if (to) terms.push("f.day<=" + toBind + "::date");
   if (q) {
     const like = "%" + q.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[\\%_]/g, "\\$&") + "%";
     terms.push(
       "regexp_replace(normalize(lower(concat_ws(' ',f.home_name,f.away_name,f.league_name)),NFD),'[̀-ͯ]','','g') LIKE " + bind(like),
     );
   }
-  if (args.cursor) terms.push(keyset("f", bind(args.cursor.day), bind(args.cursor.id), order));
+  const cursor = args.cursor && [bind(args.cursor.day), bind(args.cursor.id), order];
+  if (cursor) terms.push(keyset("f", ...cursor));
   if (req.method === "HEAD" || req.headers.has("if-none-match")) {
     const [g] = await read(fixturePublication);
     if (!g) reject(503, "Publication indisponible.");
@@ -259,6 +262,24 @@ export async function fixturePage(req, p, read) {
       return send(req, null, 200, { etag, ttl: PAGE_TTL });
   }
   const direction = order.toUpperCase();
+  // The page's matches first, on their day alone: a season has 9,000 matches to come, and api.fixtures looks up seventeen
+  // tables for each. WITH TIES keeps the whole of the last day (or every undated match), where the public id decides.
+  // A text reads the names, and two clubs meet a few times: both keep the direct read.
+  if (!q && !teams.length) {
+    const lean = [];
+    if (leagues.length) lean.push(`d.competition_season_id=ANY(ARRAY(SELECT e.competition_season_id FROM api.edition_keys e WHERE e.league_id=ANY(${leagueBind}::text[])))`);
+    if (seasons.length) {
+      const named = `FROM api.edition_keys e WHERE e.season=ANY(${seasonBind}::text[]) OR e.native_label=ANY(${seasonBind}::text[])`;
+      lean.push(`d.season_id=ANY(ARRAY(SELECT DISTINCT e.season_id ${named})) AND d.competition_season_id=ANY(ARRAY(SELECT e.competition_season_id ${named}))`);
+    }
+    if (status !== "all") lean.push(`d.status='${status === "played" ? "finished" : "not_started"}'`);
+    if (from) lean.push(`d.day>=${fromBind}::date`);
+    if (to) lean.push(`d.day<=${toBind}::date`);
+    if (cursor) lean.push(keyset("d", ...cursor));
+    terms.push(`f.match_id=ANY(ARRAY(SELECT d.match_id FROM (
+      SELECT x.*,(SELECT k.public_id FROM api.match_keys k WHERE k.match_id=x.match_id) AS id FROM api.home_match_dates x) d
+      ${lean.length ? "WHERE " + lean.join(" AND ") : ""} ORDER BY d.day ${direction} NULLS LAST FETCH FIRST (${bind(args.limit + 1)}::bigint) ROWS WITH TIES))`);
+  }
   const rows = `SELECT ${FIXTURE_COLUMNS},${FORECAST_COLUMN} FROM api.fixtures f ${terms.length ? "WHERE " + terms.join(" AND ") : ""}
  ORDER BY f.day ${direction} NULLS LAST,f.id ${direction} LIMIT ${bind(args.limit + 1)}`;
   const [r] = await read(`SELECT g.*,(SELECT coalesce(json_agg(r),'[]'::json) FROM (${rows}) r) AS rows FROM (${fixturePublication}) g`, binds);

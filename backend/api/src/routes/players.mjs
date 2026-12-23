@@ -196,7 +196,7 @@ const roleDefinitions = {
 };
 const fractionalMetrics = new Set(["xg", "npxg", "xgot", "xa", "goalsPrevented"]);
 const integerMetrics = PLAYER_COUNT_METRICS.filter(key => !fractionalMetrics.has(key));
-const datedTotals = filters => filters.match === "all" && Boolean(filters.from || filters.to);
+const datedTotals = filters => filters.match === "all" && !supportsPlayerRollup(filters);
 const countProjectionFor = (keys, decimal = false) =>
   keys
     .flatMap((key) => {
@@ -438,11 +438,15 @@ function playerSelection(filters, values, nameSort) {
   }[filters.ranking];
   if (ranking) thresholds.push(ranking.eligible);
   const names = `${nameSort} ASC,d.name COLLATE "C" ASC,d.player_id ASC`;
-  const order = ranking
-    ? `${ranking.order},${names}`
+  // The order's numbers, before the names that only separate equal players. An order by name has none.
+  const numberOrder = ranking
+    ? ranking.order
     : filters.sort === "name"
-      ? `${nameSort} ${filters.direction},d.name COLLATE "C" ${filters.direction},d.player_id ASC`
-      : `${filters.sort === "matches" ? 'd."matches"' : comparisonNumberSql(`d."${filters.sort === "score" ? "vega_score" : filters.sort}"`)} ${filters.direction} NULLS LAST,${names}`;
+      ? null
+      : `${filters.sort === "matches" ? 'd."matches"' : comparisonNumberSql(`d."${filters.sort === "score" ? "vega_score" : filters.sort}"`)} ${filters.direction} NULLS LAST`;
+  const order = numberOrder
+    ? `${numberOrder},${names}`
+    : `${nameSort} ${filters.direction},d.name COLLATE "C" ${filters.direction},d.player_id ASC`;
   return {
     metricValue,
     finishingRequired,
@@ -455,7 +459,7 @@ function playerSelection(filters, values, nameSort) {
       ? ""
       : `\n CROSS JOIN LATERAL (SELECT ${averageMetrics},${metricValue("finishingDelta")} AS "finishingDelta") v`,
     thresholds: thresholds.join(" AND "),
-    rankingOrder: ranking?.order,
+    numberOrder,
     order,
     limit: b(filters.limit),
     offset: b(filters.offset),
@@ -639,8 +643,8 @@ const LAST = "9223372036854775807";
 
 // LIMIT is applied after eligibility. Even a small directory page can span
 // many leagues. Keep the existing single-edition plan for narrow windows.
-const broadPeriod = filters => Boolean((filters.from || filters.to)
-  && (filters.whole || filters.scope.leagueIds?.length > 1));
+// A venue, a result or a role reads as many appearances as a period, and no league named is every competition.
+const broadPeriod = filters => filters.whole || filters.scope.leagueIds === null || filters.scope.leagueIds.length > 1;
 
 // The readiness marker covers an entire match, including a match with no
 // appearances. Read it and the facts in one snapshot. A correction invalidates
@@ -660,20 +664,14 @@ function datedAppearances(matches, season) {
  SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date,m.kickoff_at,m.status,
    m.home_team_id,m.away_team_id,m.home_score,m.away_score,m.player_stats_coverage
  FROM api.match_list m WHERE ${matches}
-), dated_appearances AS (
- WITH ready_matches AS MATERIALIZED (
-   SELECT match_id FROM api.dated_player_ready
-   WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM picked_matches))
- ), live_matches AS MATERIALIZED (
-   SELECT match_id FROM picked_matches EXCEPT SELECT match_id FROM ready_matches
- ), appearances AS (
- SELECT season_id,match_id,player_id,team_id,position_number,starter,has_stats,minutes,grade_z,${metrics}
- FROM api.dated_player_facts
- WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM ready_matches))
-   AND EXISTS(SELECT 1 FROM ready_matches)
- UNION ALL
- SELECT season_id,match_id,player_id,coalesce(s.team_id,l.team_id),coalesce(s.position_id,l.position_id),
-   l.is_starter,s.player_id IS NOT NULL,s.minutes_played::float8,
+), ready_matches AS MATERIALIZED (
+ SELECT match_id FROM api.dated_player_ready
+ WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM picked_matches))
+), live_matches AS MATERIALIZED (
+ SELECT match_id FROM picked_matches EXCEPT SELECT match_id FROM ready_matches
+), live_appearances AS MATERIALIZED (
+ SELECT season_id,match_id,player_id,coalesce(s.team_id,l.team_id) team_id,coalesce(s.position_id,l.position_id) position_number,
+   l.is_starter starter,s.player_id IS NOT NULL has_stats,s.minutes_played::float8 minutes,
    g.z::float8 grade_z,${zero("goals")},${zero("assists")},${["xg","npxg","xgot","xa"].map(expected).join(",")},
    ${zero("total_shots","shots")},${zero("shots_on_target")},${zero("touches_opp_box","touches_box")},
    ${zero("chances_created")},${zero("big_chances_created")},${zero("passes_into_final_third","passes_final_third")},
@@ -689,13 +687,19 @@ function datedAppearances(matches, season) {
  FULL JOIN ${input("dated_player_lineups")} l USING(season_id,match_id,player_id)
  LEFT JOIN ${input("dated_player_grades")} g USING(season_id,match_id,player_id)
  LEFT JOIN ${input("dated_match_zeros")} z USING(season_id,match_id)
- WHERE EXISTS(SELECT 1 FROM live_matches)
- )
+ WHERE season_id=${season} AND EXISTS(SELECT 1 FROM live_matches)
+), dated_appearances AS NOT MATERIALIZED (
  SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date AS date,m.kickoff_at,m.status,
    m.home_team_id,m.away_team_id,m.home_score,m.away_score,p.player_id,p.team_id,p.position_number,p.starter,
    CASE WHEN p.has_stats THEN p.minutes WHEN m.player_stats_coverage='ok' THEN 0 END minutes,
    p.grade_z,${metrics}
- FROM appearances p JOIN picked_matches m USING(season_id,match_id)
+ FROM (
+   SELECT season_id,match_id,player_id,team_id,position_number,starter,has_stats,minutes,grade_z,${metrics}
+   FROM api.dated_player_facts
+   WHERE season_id=${season} AND match_id=ANY(ARRAY(SELECT match_id FROM ready_matches))
+     AND EXISTS(SELECT 1 FROM ready_matches)
+   UNION ALL SELECT season_id,match_id,player_id,team_id,position_number,starter,has_stats,minutes,grade_z,${metrics} FROM live_appearances
+ ) p JOIN picked_matches m USING(season_id,match_id)
 ), `;
 }
 
@@ -708,14 +712,16 @@ function datedAppearances(matches, season) {
  * his most recent played one, are the smallest of his rows' keys (date, kick-off, match,
  * then the row's club and position): no sort. first_order is a row's key, oldest first,
  * where the calculator stores a rank: both only order a player's rows. Every metric is
- * summed for the page's players alone (list_metrics, after the page); the thresholds'
- * and the order's metrics for every player.
+ * summed for the page's players alone (after the page); the thresholds' and the order's
+ * metrics for every player.
  *
  * The statement on the appearances (playerReadQuery) read them twice and sorted them
  * four times: 7 to 9 s for the home matches of every competition of 2026/2027 on
  * 11 November 2026 (239,000 rows), against the 8 s limit.
  */
-function appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage) {
+// `early`: the thresholds read a text, a role or a club, so every player needs his latest rows, clubs and positions.
+// Otherwise they are worked out after the page, from its players' appearances alone (page_facts).
+function appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage, early) {
   const day = `(a.date-DATE '1970-01-01')::bigint`,
     kick = `coalesce((extract(epoch FROM a.kickoff_at)*1000000)::bigint,${LAST})`;
   // Most recent first: date DESC NULLS LAST, kick-off NULLS LAST, match.
@@ -724,28 +730,42 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
    CASE WHEN x.${key}[1]<>${LAST} THEN DATE '1970-01-01'+(-x.${key}[1])::int END ${prefix}_date,nullif(x.${key}[2],${LAST}) ${prefix}_kickoff,
    nullif(x.${key}[4],-1)::int ${prefix}_team_id,nullif(x.${key}[5],-1)::int ${prefix}_position`;
   // The finishing gap's own support, by the names of api.player_list_editions (128).
-  const dated = Boolean(filters.from || filters.to);
-  const finishing = finishingProjectionFor("f", { byEdition: true, decimal: dated });
-  const early = [...listCounts(earlyCounts, dated), ...listRatios(earlyRatios), ...(finishingRequired ? [finishing] : [])];
+  const finishing = finishingProjectionFor("f", { byEdition: true, decimal: true });
+  const sums = [...listCounts(earlyCounts, true), ...listRatios(earlyRatios), ...(finishingRequired ? [finishing] : [])];
+  // The projection is read twice, by index, rather than copied: 177,000 rows of forty columns go to disk at 4 MB.
+  // A page's appearances are a few hundred rows: read the season's once for them, not once per detail. A whole
+  // selection returns every player, so its details read the facts themselves.
+  const late = !early && !filters.whole, pageFacts = filters.whole ? "facts" : "page_facts", own = (alias) => (filters.whole ? ` AND ${onPage(alias)}` : "");
+  const keys = `min(${recent}) i,min(${recent}) FILTER(WHERE f.minutes>0) l`, unpacked = `${unpack("i", "identity")},${unpack("l", "latest")}`;
+  const teams = (source) => `list_teams AS MATERIALIZED (
+ SELECT f.season_id,f.competition_season_id,f.player_id,f.team_id,min(f.ord) first_order
+ FROM ${source} f WHERE f.minutes>0 AND f.team_id IS NOT NULL GROUP BY f.season_id,f.competition_season_id,f.player_id,f.team_id
+), list_positions AS MATERIALIZED (
+ SELECT f.season_id,f.competition_season_id,f.player_id,f.position_number,sum(f.minutes) minutes,min(f.ord) first_order
+ FROM ${source} f WHERE f.minutes>0 AND f.position_number IS NOT NULL
+ GROUP BY f.season_id,f.competition_season_id,f.player_id,f.position_number
+),
+`;
   // A date on matches alone does not constrain the stats, lineup or anti-join
   // inputs of player_appearances. Bind the match in both UNION ALL branches.
   // match_list includes archives and cups as well as native competitions.
   const where = appearanceWhere(filters, params, values, editions);
-  const season = dated ? `${bindValue(values, editions.seasonId)}::smallint` : null;
-  const matches = dated ? `m.season_id=${season} AND m.status='finished'${
+  // The scope bounds the matches as a period does: without it one league's home matches read the whole season's.
+  const season = `${bindValue(values, editions.seasonId)}::smallint`;
+  const matches = `m.season_id=${season} AND m.status='finished'${
     filters.scope.leagueIds !== null ? ` AND m.competition_season_id=ANY(${bindValue(values, editions.ids)}::int[])` : ""
   }${filters.from ? ` AND m.match_date>=${bindValue(values, filters.from)}::date` : ""}${
     filters.to ? ` AND m.match_date<=${bindValue(values, filters.to)}::date` : ""
-  }` : "";
+  }`;
   const scoped = broadPeriod(filters);
-  const dateScope = dated && !scoped ? ` AND a.match_id=ANY(ARRAY(SELECT m.match_id FROM api.match_list m WHERE ${matches}))` : "";
-  const before = `${scoped ? datedAppearances(matches, season) : ""}facts AS MATERIALIZED (
+  const dateScope = !scoped ? ` AND a.match_id=ANY(ARRAY(SELECT m.match_id FROM api.match_list m WHERE ${matches}))` : "";
+  const before = `${scoped ? datedAppearances(matches, season) : ""}facts AS ${scoped && late ? "NOT MATERIALIZED" : "MATERIALIZED"} (
  SELECT a.season_id,a.competition_season_id,a.match_id,a.player_id,a.team_id,a.position_number,a.starter,a.minutes,a.grade_z,
  ${PLAYER_COUNT_METRICS.map((key) => `a.${snake(key)}`).join(",")},
  ${day} AS day,${kick} AS kick,ARRAY[coalesce(${day},${LAST}),${kick},a.match_id::bigint] AS ord
  FROM ${scoped ? "dated_appearances" : "api.player_appearances"} a WHERE ${where}${dateScope}
 ), list_editions AS MATERIALIZED (
- SELECT x.*,${unpack("i", "identity")},${unpack("l", "latest")} FROM (
+ SELECT x.*${late ? "" : `,${unpacked}`} FROM (
    SELECT f.season_id,f.competition_season_id,f.player_id,
    count(*) FILTER(WHERE f.minutes>0)::int matches,coalesce(sum(f.minutes) FILTER(WHERE f.minutes>0),0) total_minutes,
    count(*) FILTER(WHERE f.minutes IS NULL)::int unknown_matches,
@@ -754,34 +774,27 @@ function appearanceRows(filters, params, values, editions, earlyCounts, earlyRat
    sum(f.minutes*f.grade_z) FILTER(WHERE ${GRADED("f")}) grade_zm,
    coalesce(sum(f.minutes) FILTER(WHERE ${GRADED("f")}),0)::int grade_minutes,
    count(*) FILTER(WHERE ${GRADED("f")})::int grade_count,
-   min(${recent}) i,min(${recent}) FILTER(WHERE f.minutes>0) l${early.length ? `,\n   ${early.join(",")}` : ""}
+   ${[...(late ? [] : [keys]), ...sums].join(",") || "0 no_sum"}
    FROM facts f GROUP BY f.season_id,f.competition_season_id,f.player_id
  ) x
-), list_teams AS MATERIALIZED (
- SELECT f.season_id,f.competition_season_id,f.player_id,f.team_id,min(f.ord) first_order
- FROM facts f WHERE f.minutes>0 AND f.team_id IS NOT NULL GROUP BY f.season_id,f.competition_season_id,f.player_id,f.team_id
-), list_positions AS MATERIALIZED (
- SELECT f.season_id,f.competition_season_id,f.player_id,f.position_number,sum(f.minutes) minutes,min(f.ord) first_order
- FROM facts f WHERE f.minutes>0 AND f.position_number IS NOT NULL
- GROUP BY f.season_id,f.competition_season_id,f.player_id,f.position_number
 ),
-`;
-  const afterPage = dated ? "" : `list_metrics AS MATERIALIZED (
- SELECT f.season_id,f.competition_season_id,f.player_id,${[...listCounts(PLAYER_COUNT_METRICS, dated), ...listRatios(Object.keys(ratioDefinitions)), finishing].join(",")}
- FROM facts f WHERE ${onPage("f")} GROUP BY f.season_id,f.competition_season_id,f.player_id
+${late ? "" : teams("facts")}`;
+  const afterPage = `${filters.whole ? "" : `page_facts AS MATERIALIZED (SELECT f.* FROM facts f WHERE ${onPage("f")}),
+`}${late ? `list_recent AS MATERIALIZED (
+ SELECT x.competition_season_id,x.player_id,${unpacked} FROM (SELECT f.competition_season_id,f.player_id,${keys} FROM page_facts f GROUP BY 1,2) x
 ),
-`;
+${teams("page_facts")}` : ""}`;
   // The page already has all its scoped facts. Sum across editions directly,
   // keeping numeric and integer accumulators in separate, bounded hash tables.
   // A single wide aggregate for 3,000 players spills at 4 MB work_mem.
   const pageTotals = columns => `SELECT p.player_id,${columns}
-   FROM facts p WHERE p.minutes>0 AND ${onPage("p")} GROUP BY p.player_id`;
-  const totals = dated ? `SELECT * FROM (
+   FROM ${pageFacts} p WHERE p.minutes>0${own("p")} GROUP BY p.player_id`;
+  const totals = `SELECT * FROM (
    ${pageTotals(countProjectionFor(integerMetrics) + "," + ratioProjection)}
  ) counts JOIN (
    ${pageTotals(countProjectionFor([...fractionalMetrics], true) + "," + finishingProjectionFor("p", { decimal: true }))}
- ) fractions USING(player_id)` : null;
-  return { before, afterPage, totals };
+ ) fractions USING(player_id)`;
+  return { before, afterPage, totals, recent: late ? " JOIN list_recent x USING(competition_season_id,player_id)" : "" };
 }
 
 /** A request the season's rows answer: no filter on which appearances count. */
@@ -809,9 +822,9 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // The season's rows: the calculator's tables, or the same rows worked out from the
   // appearances a request filters (appearanceRows).
   const rows = fromAppearances
-    ? { editions: "list_editions", teams: "list_teams", positions: "list_positions", metrics: "list_metrics" }
-    : { editions: "api.player_list_editions", teams: "api.player_list_teams", positions: "api.player_list_positions", metrics: "page_editions" };
-  const { finishingRequired, earlyCounts, earlyRatios, earlyProfile, averages, thresholds, rankingOrder, order, limit, offset } = playerSelection(
+    ? { editions: "list_editions", teams: "list_teams", positions: "list_positions" }
+    : { editions: "api.player_list_editions", teams: "api.player_list_teams", positions: "api.player_list_positions" };
+  const { finishingRequired, earlyCounts, earlyRatios, earlyProfile, averages, thresholds, numberOrder, order, limit, offset } = playerSelection(
     filters,
     values,
     "d.sort_name",
@@ -825,29 +838,21 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // What the thresholds read beyond the sums; everything else waits for the page.
   const needsRole = filters.positions.length > 0 || filters.groups.length > 0,
     needsText = Boolean(filters.q);
-  // The ordinary Score Vega directory needs names and public IDs only for
-  // ties. Keep the unmerged-player check in the count, but avoid fetching a
-  // photo and full identity for every qualifying player before LIMIT.
-  const scorePage = !fromAppearances && filters.ranking === "score" && !filters.whole && !filters.profiles
-    && filters.scope.leagueIds !== null && filters.minutes > 0 && !needsText && !needsRole
-    && !filters.teamIds.length && !filters.conditions.length && !filters.minTotalMinutes
-    && filters.grade === null && filters.minScore === null;
+  // A page ordered by a number needs names, public ids and photos for ties alone: they are read for the players
+  // that can be on it, not for every player of the scope (40,000 for every competition of 2026/2027).
+  const lateNames = Boolean(numberOrder) && !filters.whole && !filters.profiles && !needsText;
   const playerFields = `k.public_id player_id,coalesce(nullif(k.name,''),'Joueur') name,k.name raw_name,k.image_url,
  CASE WHEN k.name IS NULL OR k.name='' THEN 'joueur' ELSE k.search_name END sort_name`;
-  // Bind the scoped IDs as a single indexed lookup. OFFSET 0 keeps this
-  // membership check separate from the per-player score fallback.
-  const eligibleKeys = scorePage ? `
-   AND d.internal_id IN (SELECT player_id FROM api.player_keys
-     WHERE player_id=ANY(ARRAY(SELECT player_id FROM aggregates)) OFFSET 0)` : "";
-  // Include all earlier rows for absolute result_order and every player
-  // tied on the rounded score and match total at the page boundary. Only
-  // then apply the original name and public-ID order and the actual offset.
-  const scoreCandidates = scorePage ? `score_prefix AS MATERIALIZED (
- SELECT d.* FROM filtered d ORDER BY ${rankingOrder}
+  // api.player_keys leaves merged players out, and every listed player exists (foreign keys): the same total.
+  const unmerged = lateNames ? "\n   AND NOT EXISTS(SELECT 1 FROM api.merged_players g WHERE g.player_id=d.internal_id)" : "";
+  // Every earlier row, for the absolute result_order, and every player tied with the page's last one. Only then the
+  // names, the full order and the actual offset. The ids alone are sorted: whole rows would go to disk.
+  const pageCandidates = lateNames ? `page_prefix AS MATERIALIZED (
+ SELECT d.internal_id FROM filtered d ORDER BY ${numberOrder}
  FETCH FIRST (${limit}::bigint+${offset}::bigint) ROWS WITH TIES
-), score_candidates AS (
- SELECT s.*, ${playerFields}
- FROM score_prefix s JOIN api.player_keys k ON k.player_id=s.internal_id
+), page_candidates AS (
+ SELECT d.*, ${playerFields}
+ FROM page_prefix x JOIN filtered d ON d.internal_id=x.internal_id JOIN api.player_keys k ON k.player_id=x.internal_id
 ), ` : "";
   // Push minute thresholds into aggregates HAVING and restrict early identities/roles/names CTEs to
   // surviving players whenever minTotalMinutes, minutes, or teamIds narrows the candidate pool.
@@ -877,7 +882,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // page once per semi-join instead of scanning an array for each fact row.
   // Keep the index-friendly array probes on rollups and ordinary pages.
   const hashPage = fromAppearances && broadPeriod(filters);
-  const onPage = (alias) => hashPage
+  const onPage = (alias) => hashPage && filters.whole
     ? `${alias}.player_id IN (SELECT internal_id FROM page)`
     : `${alias}.player_id=ANY(ARRAY(SELECT internal_id FROM page))`;
   const paged = (alias, early) => (early ? earlyAggFilter(alias) : ` AND ${onPage(alias)}`);
@@ -1007,7 +1012,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
     `CASE WHEN ${prefix}_player_id IS NULL THEN NULL ELSE json_build_object('id',${mk}.public_id||':'||p.player_id,
      'name',p.raw_name,'image_url',p.image_url,'date',${prefix}_date,'team',${team}.name,'team_id',${team}.public_id,
      'league_id',${prefix}_league_id,'league',${prefix}_league,'position_number',${prefix}_position_number) END`;
-  const worked = fromAppearances ? appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage) : null;
+  const worked = fromAppearances ? appearanceRows(filters, params, values, editions, earlyCounts, earlyRatios, finishingRequired, onPage, needsRole || needsText || filters.teamIds.length > 0) : null;
   // For indexed rollup tables (!fromAppearances), probe player_list_{editions,teams,positions} per page player
   // via index-backed LEFT JOIN LATERAL (PERF-API-2): guarantees O(N log N) even when complex filters like
   // group=O cause the planner to underestimate `page` on whole=1 (3,000-36,000 rows), avoiding O(N^2) Nested Loops.
@@ -1119,7 +1124,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
  ) matches WHERE match_id IS NOT NULL
 ), ` : "";
   const lateAppearsSql = () => `${worked.afterPage}page_editions AS MATERIALIZED (
- SELECT r.*,e.league_id,e.league FROM ${rows.editions} r ${edition("r")}
+ SELECT r.*,e.league_id,e.league FROM ${worked.recent ? `(SELECT * FROM ${rows.editions}${worked.recent})` : rows.editions} r ${edition("r")}
  WHERE ${scope("r")} AND ${onPage("r")}
 ),
 page_teams AS MATERIALIZED (
@@ -1136,8 +1141,7 @@ team_ids AS (
  SELECT r.player_id,array_agg(DISTINCT r.league_id) ids FROM page_editions r
  WHERE r.matches>0 GROUP BY r.player_id
 ), page_metrics AS (
- ${worked.totals ?? `SELECT r.player_id,${rollupCounts(PLAYER_COUNT_METRICS)},${rollupRatios(Object.keys(ratioDefinitions))},${rollupFinishing}
- FROM ${rows.metrics} r WHERE ${scope("r")}${paged("r", false)} GROUP BY r.player_id`}
+ ${worked.totals}
 ), ${pageMatchKeys}page_records AS (
  SELECT p.result_order,${recordSql(`json_build_object('image_url',p.image_url,'teams',${needsText ? "p.teams" : teamsSql},'leagues',${needsText ? "p.leagues" : leaguesSql},'role_code',${needsRole ? "p.role_code" : roleSql},
      'league_ids',coalesce(li.ids,'{}'::text[]),
@@ -1187,7 +1191,7 @@ ${worked ? worked.before : ""}editions AS MATERIALIZED (
  GROUP BY r.player_id${earlyHaving.length ? `\n HAVING ${earlyHaving.join(" AND ")}` : ""}
 ),
 ${detailSql(true)}averages AS (
- SELECT a.player_id internal_id,${scorePage ? "" : `${playerFields},`}
+ SELECT a.player_id internal_id,${lateNames ? "" : `${playerFields},`}
  a.matches,CASE WHEN a.matches>0 THEN a.total_minutes/a.matches WHEN a.unknown_minutes>0 THEN NULL ELSE 0 END minutes,
  a.total_minutes,a.starts,a.known_starts,a.unknown_minutes,a.grade,a.grade_count${scored ? ",coalesce(lv.score,pp.score) vega_score" : ""}${
    earlyIdentity && !fromAppearances
@@ -1199,7 +1203,7 @@ ${detailSql(true)}averages AS (
  FROM aggregates a${
    needsRole ? "\n LEFT JOIN main_role mr ON mr.player_id=a.player_id" : ""
  }${lazyRoleFallbackJoin()}
- ${scorePage ? "" : "JOIN api.player_keys k ON k.player_id=a.player_id"}${
+ ${lateNames ? "" : "JOIN api.player_keys k ON k.player_id=a.player_id"}${
    scored ? playerScoreJoinSql(`${bindValue(values, editions.seasonId)}::smallint`, "a.player_id") : ""
  }${
    earlyIdentity ? "\n LEFT JOIN identities i ON i.player_id=a.player_id" : ""
@@ -1209,8 +1213,8 @@ ${detailSql(true)}averages AS (
  LEFT JOIN league_names le ON le.player_id=a.player_id LEFT JOIN api.player_search_aliases al ON al.player_id=a.player_id`
      : ""
  }
-), filtered AS MATERIALIZED (SELECT d.* FROM averages d WHERE ${thresholds}${eligibleKeys}),
-${scoreCandidates}${pageSql(filters, order, limit, offset, scorePage ? "score_candidates" : "filtered")},
+), filtered AS MATERIALIZED (SELECT d.* FROM averages d WHERE ${thresholds}${unmerged}),
+${pageCandidates}${pageSql(filters, order, limit, offset, lateNames ? "page_candidates" : "filtered")},
 ${fromAppearances ? lateAppearsSql() : lateIndexedSql()}
 SELECT publication.*,(SELECT count(*)::int FROM filtered) total,
  coalesce((SELECT json_agg(p.record ORDER BY p.result_order) FROM page_records p),'[]'::json) players,
@@ -1416,9 +1420,9 @@ function readSelection(read, filters, params, editions, { includePower = false }
     return read(sql, values);
   }
   const { sql, values } = playerRollupQuery(filters, params, editions, { fromAppearances: true, includePower });
-  // For a dated page in selected editions, allow the match-key index probes
-  // on the lineup and the missing-statistics anti-join inside player_appearances.
-  if ((filters.from || filters.to) && !broadPeriod(filters) && filters.scope.leagueIds !== null) return read(sql, values);
+  // For a page of one league, allow the match-key index probes on the lineup and
+  // the missing-statistics anti-join inside player_appearances.
+  if (!filters.whole && filters.scope.leagueIds?.length === 1) return read(sql, values);
   return read(sql, values, { plan: ["hashJoins"] });
 }
 

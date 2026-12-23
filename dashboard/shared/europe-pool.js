@@ -615,9 +615,12 @@ export function summarizeEuropeMatches({
   const uefaIds = uefa.map((c) => c.id);
   const summarizedClubs = clubs.map((club) => {
     const clubMatches = byClub.get(club.id) || [];
-    const domRows = teamRows(clubMatches, club.id, club.leagueId);
     const eurScope = new Set([club.leagueId, ...uefaIds]);
     const eurRows = teamRows(clubMatches, club.id, eurScope);
+    // The league's rows are among them, in the same order: expected points are worked out once.
+    const domRows = eurRows.filter(
+      (row) => row.match.leagueId === club.leagueId,
+    );
     return {
       ...club,
       domestic: summarizeRows(domRows, { includeMetrics: false }),

@@ -210,7 +210,14 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "248_dated_player_inputs.sql",
          "249_dated_player_projection.sql",
          "250_independent_fixture_results.sql",
-         "251_identity_corrections.sql"]
+         "251_identity_corrections.sql",
+         # Read API, 22 Dec 2026 (docs/audits/2026-12-22): merged players (view), the forecasts' clock (view) and the
+         # competitions' seasons (view redefined, same rows), a nation's players (function redefined, same rows).
+         "252_merged_players.sql",
+         "253_lean_fixture_and_competition_reads.sql",
+         "254_nation_players_once.sql",
+         # The pass links of Opta matches (one table, four statement triggers, three reads with the same rows).
+         "255_opta_pass_links.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603

@@ -159,15 +159,19 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
   });
   const appearancesCte = withAppearances
     ? `,
+    -- Read once for the page. Joined straight to f, which the planner expects to hold one row, the view was read again
+    -- for each of its matches: 25 times the page's appearances (660,000 to 758,000 buffers in production, December 2026).
+    page_appearances AS MATERIALIZED (
+      SELECT ${isPreview ? PREVIEW_APPEARANCE_COLUMNS : "a.*"} FROM api.player_appearances a WHERE a.${kind === "player" ? "player_id" : "team_id"}=${actorId} AND ${paged("a")}
+    ),
     actor_appearances AS MATERIALIZED (
-      SELECT ${isPreview ? PREVIEW_APPEARANCE_COLUMNS : "a.*"},f.id AS match_key,
+      SELECT a.*,f.id AS match_key,
         f.id||':'||pk.public_id AS appearance_id,
         pk.public_id AS player_key,tk.public_id AS team_key
       FROM f
-      JOIN api.player_appearances a ON a.season_id=f.season_id AND a.match_id=f.match_id
+      JOIN page_appearances a ON a.season_id=f.season_id AND a.match_id=f.match_id
       LEFT JOIN api.player_keys pk ON pk.player_id=a.player_id
       LEFT JOIN api.team_keys tk ON tk.team_id=a.team_id
-      WHERE a.${kind === "player" ? "player_id" : "team_id"}=${actorId} AND ${paged("a")}
     )`
     : "";
   const sql = `WITH publication AS MATERIALIZED (${publication}),

@@ -25,7 +25,7 @@ const cohort = "season=2025/2026&leagues=" + leagues + "&from=2025-08-01&to=2025
   + "&basis=total&minutes=0&sort=name&direction=asc&limit=100&whole=1";
 const plan = { plan: ["hashJoins"] };
 
-test("only broad dated reads use the projection, with one season and match set per source", () => {
+test("only broad reads use the projection, with one season and match set per source", () => {
   const query = (selection) => {
     const params = new URLSearchParams(selection);
     const filters = parsePlayerRead(params);
@@ -43,7 +43,9 @@ test("only broad dated reads use the projection, with one season and match set p
   }
   const narrow = "season=2025/2026&leagues=l_3FJFUl&from=2025-08-01";
   assert.doesNotMatch(query(narrow), /api\.dated_player_/);
-  assert.doesNotMatch(query(cohort.replace("&from=2025-08-01&to=2025-08-05", "&venue=home")), /api\.dated_player_/);
+  // A venue over several leagues reads as many appearances as a period (December 2026: 4.6 s live, 1 s projected).
+  assert.match(query(cohort.replace("&from=2025-08-01&to=2025-08-05", "&venue=home")), /FROM api\.dated_player_facts/);
+  assert.doesNotMatch(query("season=2025/2026&leagues=l_3FJFUl&venue=home"), /api\.dated_player_/);
 });
 
 before(async () => {
@@ -95,7 +97,7 @@ async function compare(query, label, { liveMatches = 800 } = {}) {
   const { sql, values } = playerRollupQuery(filters, params, editions, { fromAppearances: true, includePower: !filters.profiles });
   // Swap only the live appearance source back to 196. Keep the same scope,
   // publication, ordering and JSON projection, including the regular power join.
-  const legacy = sql.replace(/dated_appearances AS \([\s\S]*?\),\s*facts AS MATERIALIZED/, `dated_appearances AS (
+  const legacy = sql.replace(/live_appearances AS MATERIALIZED \([\s\S]*?\), dated_appearances AS NOT MATERIALIZED \([\s\S]*?\),\s*facts AS (?:NOT )?MATERIALIZED/, `dated_appearances AS (
     SELECT * FROM api.player_appearances WHERE match_id=ANY(ARRAY(SELECT match_id FROM picked_matches))
   ), facts AS MATERIALIZED`);
   const execute = q => context.reader.read(q, values, plan);
