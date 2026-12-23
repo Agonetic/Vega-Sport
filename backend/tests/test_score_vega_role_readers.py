@@ -144,10 +144,10 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
         )
         # Level runs for 2024 and 2025; agg.player_power stays completely empty!
         run_24 = x(
-            "INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2024, 'score-vega-v11', 'published', 2, '{}') RETURNING id"
+            "INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2024, 'score-vega-v11.1', 'published', 2, '{}') RETURNING id"
         ).fetchone()[0]
         run_25 = x(
-            "INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2025, 'score-vega-v11', 'published', 40, '{}') RETURNING id"
+            "INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2025, 'score-vega-v11.1', 'published', 40, '{}') RETURNING id"
         ).fetchone()[0]
         # Player 1 changed position between 2024 ('winger') and 2025 ('centre_forward') to verify latest-season DESC ordering.
         x(

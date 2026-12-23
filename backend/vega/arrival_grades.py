@@ -172,7 +172,8 @@ def grade_match(conn, award, match, references, cache=None):
     for r in rows:
         r["delta"] = 0.0 if r["own_elo"] is None or r["opponent_elo"] is None else (r["opponent_elo"] - r["own_elo"]) / 400
     power.restore_zeros(rows, _edition_zeros(conn, award, {r["competition_season_id"] for r in rows}, {} if cache is None else cache))
-    rows = power.assign_roles(rows, _year_minutes(conn, award, rows))
+    power.assign_roles(rows, _year_minutes(conn, award, rows))
+    rows = [r for r in power.split_measured(rows)[0] if r["role"]]
     grades = []
     for r in rows:
         _, c = power.match_contribution(r, contribution, block_cov=block_cov)
