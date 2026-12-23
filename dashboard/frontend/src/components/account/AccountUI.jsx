@@ -1,30 +1,5 @@
 "use client";
-// Shared account settings headings, row icons and assistant marks.
-export function SectionHead({ id, title, action }) {
-  return (
-    <div className="account-section-head">
-      <div className="account-section-heading">
-        <h2 id={id} className="account-section-title">
-          {title}
-        </h2>
-      </div>
-      {action && <div className="account-section-action">{action}</div>}
-    </div>
-  );
-}
-
-/** The soft square that carries a row's icon (`tone`: accent, ok, danger). */
-export function IconTile({ icon: Icon, tone, size = 17 }) {
-  return (
-    <span
-      className={`account-tile${tone ? ` is-${tone}` : ""}`}
-      aria-hidden="true"
-    >
-      <Icon size={size} strokeWidth={1.7} />
-    </span>
-  );
-}
-
+// The assistants' marks.
 // Claude's spark: twelve rounded rays of alternating length around the centre, rounded to two decimals so the
 // server and the browser draw the same path.
 const SPARK_RAYS = Array.from({ length: 12 }, (_, index) => {

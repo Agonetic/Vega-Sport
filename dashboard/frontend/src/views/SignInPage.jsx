@@ -5,7 +5,7 @@
 // Three more steps live here, in memory (section 8): the address confirmation, the forgotten password and the new
 // password, each through a six-digit code sent by e-mail.
 import "../account.css";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, CircleAlert, Eye, EyeOff, X } from "lucide-react";
@@ -13,6 +13,7 @@ import AgoneticLogo from "../components/StatarenaLogo.jsx";
 import ConsentSettingsLink from "../components/ConsentSettingsLink.jsx";
 import LanguagePicker from "../components/LanguagePicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
+import { useResearch } from "../hooks/ResearchContext.jsx";
 import { authClient } from "../services/auth-client.js";
 import { expectSession, sessionChanged } from "../services/account-state.js";
 import { safeNext } from "../services/account-links.js";
@@ -29,6 +30,20 @@ import {
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useI18nExtra } from "../i18n/extra-client.js";
 import { localizeAuthError, localizeReturnError } from "../i18n/domain.js";
+import { Media } from "../components/UI.jsx";
+import { sceneStyles } from "../components/signin-scene-styles.js";
+
+// V1: beside the form, never before it.
+const view = (name) =>
+  lazy(() =>
+    import("../components/FollowedViews.jsx").then((m) => ({
+      default: m[name],
+    })),
+  );
+const SignInScene = view("SignInScene");
+const ClubChoice = view("ClubChoice");
+/** The shortest password an account takes. */
+const PASSWORD_LENGTH = 8;
 
 const STEP_KEYS = {
   "sign-in": { title: "signin.titleSignIn", submit: "signin.submitSignIn" },
@@ -65,6 +80,15 @@ function SignInSteps({ params }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  // V4: the club chosen while creating an account, followed only once the account is asked for.
+  const [club, setClub] = useState(null);
+  const research = useResearch();
+  const followClub = () => {
+    const followed = research?.data?.lists?.some((list) =>
+      list.entries.some((e) => e.kind === "clubs" && e.id === club?.id),
+    );
+    if (club && !followed) research?.toggleFavorite(club);
+  };
   const form = useRef(null);
   const mounted = useRef(false);
   const stepKeys = STEP_KEYS[mode];
@@ -172,6 +196,7 @@ function SignInSteps({ params }) {
       return undefined;
     }
     if (!done) return undefined;
+    if (signUp) followClub();
     if (signUp && needsConfirmation(done)) {
       // R1: Neon sent the code with the sign-up.
       change("confirm", { keepPassword: true });
@@ -280,6 +305,7 @@ function SignInSteps({ params }) {
       }),
     );
     if (done?.data?.url) {
+      if (signUp) followClub();
       expectSession();
       window.location.assign(done.data.url);
     }
@@ -290,7 +316,13 @@ function SignInSteps({ params }) {
     (_, index) => code[index] ?? "",
   );
   return (
-    <SignInFrame next={next} label={step.label} mode={mode}>
+    <SignInFrame
+      next={next}
+      label={step.label}
+      mode={mode}
+      club={club}
+      onClub={setClub}
+    >
       {entry ? (
         <>
           <div className="signin-switch">
@@ -349,83 +381,75 @@ function SignInSteps({ params }) {
       )}
       {coded && <p className="signin-address">{address}</p>}
       <form className="signin-form" onSubmit={submit} noValidate ref={form}>
-        {!coded && (
-          <label className="signin-field">
-            <span>{t("signin.email")}</span>
-            <input
-              type="email"
-              name="email"
-              autoComplete="email"
-              inputMode="email"
-              autoCapitalize="none"
-              spellCheck="false"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={error && !fromGoogle ? true : undefined}
-            />
-          </label>
-        )}
-        {coded && (
-          <label className="signin-field">
-            <span>{t("signin.emailCode")}</span>
-            <span className="signin-code" data-filled={code.length}>
+        <div className="signin-box" data-coded={coded || undefined}>
+          {!coded && (
+            <label className="signin-field">
+              <span>{t("signin.email")}</span>
               <input
-                type="text"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]*"
-                maxLength={64}
+                type="email"
+                name="email"
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck="false"
                 required
-                value={code}
-                onChange={(e) => setCode(cleanCode(e.target.value))}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 aria-invalid={error && !fromGoogle ? true : undefined}
               />
-              {cells.map((digit, index) => (
-                <span
-                  key={index}
-                  className="signin-code-cell"
-                  data-next={
-                    index === Math.min(code.length, CODE_LENGTH - 1) ||
-                    undefined
-                  }
-                  aria-hidden="true"
-                >
-                  {digit}
-                </span>
-              ))}
-            </span>
-          </label>
-        )}
-        {(entry || mode === "reset") && (
-          <div className="signin-field">
-            <div className="signin-password-row">
-              <label htmlFor="signin-password">
-                {mode === "reset"
-                  ? t("signin.titleReset")
-                  : t("signin.password")}
-              </label>
-              {mode === "sign-in" && (
-                <button
-                  className="signin-forgot"
-                  disabled={busy}
-                  type="button"
-                  onClick={() => change("forgot")}
-                >
-                  {t("signin.forgotLink")}
-                </button>
-              )}
+            </label>
+          )}
+          {coded && (
+            <label className="signin-field">
+              <span>{t("signin.emailCode")}</span>
+              <span className="signin-code" data-filled={code.length}>
+                <input
+                  type="text"
+                  name="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]*"
+                  maxLength={64}
+                  required
+                  value={code}
+                  onChange={(e) => setCode(cleanCode(e.target.value))}
+                  aria-invalid={error && !fromGoogle ? true : undefined}
+                />
+                {cells.map((digit, index) => (
+                  <span
+                    key={index}
+                    className="signin-code-cell"
+                    data-next={
+                      index === Math.min(code.length, CODE_LENGTH - 1) ||
+                      undefined
+                    }
+                    aria-hidden="true"
+                  >
+                    {digit}
+                  </span>
+                ))}
+              </span>
+            </label>
+          )}
+          {(entry || mode === "reset") && (
+            <div className="signin-field">
+              <div className="signin-password-row">
+                <label htmlFor="signin-password">
+                  {mode === "reset"
+                    ? t("signin.titleReset")
+                    : t("signin.password")}
+                </label>
+              </div>
+              <PasswordInput
+                key={mode}
+                current={mode === "sign-in"}
+                password={password}
+                setPassword={setPassword}
+                invalid={Boolean(error && !fromGoogle)}
+              />
             </div>
-            <PasswordInput
-              key={mode}
-              current={mode === "sign-in"}
-              password={password}
-              setPassword={setPassword}
-              invalid={Boolean(error && !fromGoogle)}
-            />
-          </div>
-        )}
+          )}
+        </div>
         {error && (
           <p className="signin-error" role="alert">
             <CircleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
@@ -438,6 +462,24 @@ function SignInSteps({ params }) {
             <span>{note}</span>
           </p>
         )}
+        {signUp && club && (
+          <div className="signin-club">
+            <Media className="crest" name={club.name} url={club.imageUrl} />
+            <p>
+              <b>{club.label}</b>
+              {t("signin.followedOnCreate")}
+            </p>
+            <button
+              type="button"
+              aria-label={t("signin.removeClub", {
+                name: club.label,
+              })}
+              onClick={() => setClub(null)}
+            >
+              <X size={16} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         <button
           className="signin-submit account-submit"
           type="submit"
@@ -447,6 +489,16 @@ function SignInSteps({ params }) {
           <span>{step.submit}</span>
         </button>
       </form>
+      {mode === "sign-in" && (
+        <button
+          className="signin-forgot"
+          disabled={busy}
+          type="button"
+          onClick={() => change("forgot")}
+        >
+          {t("signin.forgotLink")}
+        </button>
+      )}
       {!entry && (
         <p className="signin-steps">
           <button
@@ -476,13 +528,51 @@ function SignInSteps({ params }) {
   );
 }
 
-function SignInFrame({ next, label, mode, children }) {
+function SignInFrame({ next, label, mode, club, onClub, children }) {
   const { t } = useI18n();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
-    <main className="signin" id="main">
-      <div className="signin-brand">
-        <div className="account-art signin-ground" aria-hidden="true" />
-      </div>
+    <main className="signin" id="main" data-mode={mode}>
+      <section className="signin-stage" aria-label={t("signin.scene")}>
+        <Link
+          className="signin-wordmark"
+          href="/"
+          prefetch={false}
+          aria-label={t("nav.brandAria")}
+        >
+          <AgoneticLogo width={150} height={33} />
+        </Link>
+        {ready && (
+          <Suspense fallback={null}>
+            <style href="vega-signin-scene" precedence="signin">
+              {sceneStyles}
+            </style>
+            {mode === "sign-up" ? (
+              <ClubChoice club={club} onPick={onClub} />
+            ) : (
+              <SignInScene />
+            )}
+          </Suspense>
+        )}
+      </section>
+      <section className="signin-panel" aria-label={label}>
+        <div className="signin-column" data-step={mode}>
+          {children}
+        </div>
+        <footer className="signin-footer">
+          <LanguagePicker variant="footer" />
+          <Link href="/conditions-utilisation" prefetch={false}>
+            {t("footer.terms")}
+          </Link>
+          <Link href="/confidentialite" prefetch={false}>
+            {t("footer.privacy")}
+          </Link>
+          <ConsentSettingsLink className="signin-cookies">
+            Cookies
+          </ConsentSettingsLink>
+        </footer>
+      </section>
       <Link
         prefetch={false}
         className="signin-close"
@@ -491,23 +581,6 @@ function SignInFrame({ next, label, mode, children }) {
       >
         <X size={20} strokeWidth={1.6} aria-hidden="true" />
       </Link>
-      <section className="signin-panel" aria-label={label}>
-        <div className="signin-column" data-step={mode}>
-          <Link
-            className="signin-wordmark"
-            href="/"
-            prefetch={false}
-            aria-label={t("nav.brandAria")}
-          >
-            <AgoneticLogo width={196} height={43} />
-          </Link>
-          {children}
-        </div>
-      </section>
-      <footer className="signin-footer">
-        <LanguagePicker variant="footer" />
-        <ConsentSettingsLink className="signin-cookies" />
-      </footer>
     </main>
   );
 }
@@ -524,12 +597,28 @@ function PasswordInput({ current = false, password, setPassword, invalid }) {
         autoComplete={current ? "current-password" : "new-password"}
         autoCapitalize="none"
         spellCheck="false"
-        minLength={current ? undefined : 8}
+        minLength={current ? undefined : PASSWORD_LENGTH}
         required
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         aria-invalid={invalid || undefined}
+        aria-describedby={current ? undefined : "signin-length"}
       />
+      {!current && (
+        <span
+          id="signin-length"
+          className="signin-length"
+          role="img"
+          data-ok={password.length >= PASSWORD_LENGTH || undefined}
+          aria-label={t("signin.passwordLength", {
+            count: Math.min(password.length, PASSWORD_LENGTH),
+          })}
+        >
+          {Array.from({ length: PASSWORD_LENGTH }, (_, i) => (
+            <i key={i} data-on={i < password.length || undefined} />
+          ))}
+        </span>
+      )}
       <button
         className="signin-eye"
         type="button"

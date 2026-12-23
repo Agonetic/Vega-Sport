@@ -44,6 +44,7 @@ export default {
   "footer.language": "Taal",
   "consent.title": "Bezoekersmeting",
   "consent.body": "Vega Sport meet het bezoek en de paginasnelheid met Vercel.",
+  "consent.short": "Bezoek en snelheid, met Vercel",
   "consent.privacy": "Privacy",
   "consent.accept": "Accepteren",
   "consent.refuse": "Weigeren",

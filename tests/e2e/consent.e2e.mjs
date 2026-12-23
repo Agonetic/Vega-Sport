@@ -39,11 +39,10 @@
 //  E16 localStorage throwing: the banner shows, nothing is measured, no page error.
 //  E17 The region is announced once (one polite live region holding the banner), and the banner appears without moving
 //     the page (the main heading's position is unchanged after it shows).
-//  E18 The footer's « Informations » column holds « Cookies » as its last entry, after the three legal links, on /,
+//  E18 The footer's « Informations » column holds the cookies' button beside the legal links, on /,
 //     /clubs/, /confidentialite, /conditions-utilisation and /conditions-generales-de-vente, looking like the links beside it (font, size, weight, colour, line height, row
 //     height; the same colour on hover), desktop and phone.
-//  E19 The banner's title ends with the logo's asterisk, the very drawing the legal pages' titles use (same path),
-//     not the round point.
+//  E19 On a computer the bar is one line: under 70 px high (24 December 2026: the card and its title are gone).
 //  E20 /confidentialite with the banner open: on a desktop (1440 × 900, 1280 × 680) the banner does not overlap the
 //     sticky Sommaire (while the banner is open the Sommaire keeps above it and scrolls inside its own box);
 //     on a 390 phone it sits above the tab bar and below the sticky « Sommaire » bar.
@@ -182,7 +181,7 @@ try {
     for (const route of ["/", "/clubs/", "/confidentialite", ...(accountsOn ? ["/connexion"] : [])]) {
       const response = await fetch(base + route, { headers: EU });
       const html = await response.text();
-      seen.push({ route, status: response.status, banner: /id="consent-title"|class="consent"|>Accepter<\/button>|>Refuser<\/button>/.test(html) });
+      seen.push({ route, status: response.status, banner: /class="consent"|>Accepter<\/button>|>Refuser<\/button>/.test(html) });
     }
     check("E11", "no banner markup in the server's HTML", seen, seen.every((s) => s.status === 200 && !s.banner));
   }
@@ -203,14 +202,14 @@ try {
     }
     check(
       "E1",
-      "banner with « Accepter », « Refuser » and /confidentialite#cookies on every page; no measurement request",
+      "banner with « Refuser », « Accepter » and /confidentialite#cookies on every page; no measurement request",
       { pages, measured },
-      pages.every((p) => p.shown && p.link === "/confidentialite#cookies" && p.buttons.join("|") === "Accepter|Refuser") && measured.length === 0,
+      pages.every((p) => p.shown && p.link === "/confidentialite#cookies" && p.buttons.join("|") === "Refuser|Accepter") && measured.length === 0,
     );
 
     // E17 — one polite live region, the page does not move.
     const live = await page.evaluate(() => {
-      const regions = [...document.querySelectorAll("[aria-live]")].filter((n) => n.querySelector("#consent-title"));
+      const regions = [...document.querySelectorAll("[aria-live]")].filter((n) => n.querySelector(".consent"));
       return regions.map((n) => n.getAttribute("aria-live"));
     });
     check("E17a", "the banner sits in one polite live region", live, live.length === 1 && live[0] === "polite");
@@ -375,7 +374,7 @@ try {
     const { context, page } = await open({ geo: EU, label: "E10" });
     await goto(page, "/clubs/");
     const look = await page.evaluate(() => {
-      const region = document.getElementById("consent-title")?.closest("section");
+      const region = document.querySelector(".consent");
       if (!region) return null;
       return [...region.querySelectorAll("button")].map((b) => {
         const r = b.getBoundingClientRect(), s = getComputedStyle(b);
@@ -399,7 +398,7 @@ try {
       await page.keyboard.press("Tab");
       const focused = await page.evaluate(() => {
         const el = document.activeElement;
-        const inBanner = el?.closest?.("section")?.querySelector("#consent-title");
+        const inBanner = el?.closest?.(".consent");
         if (!inBanner || el.tagName !== "BUTTON") return null;
         const s = getComputedStyle(el);
         return { text: el.textContent.trim(), outline: `${s.outlineStyle} ${s.outlineWidth}` };
@@ -430,7 +429,7 @@ try {
     });
     await goto(page, "/");
     const layout = await page.evaluate(() => {
-      const region = document.getElementById("consent-title")?.closest("section");
+      const region = document.querySelector(".consent");
       const bar = document.querySelector(".tabbar");
       const box = (n) => (n ? n.getBoundingClientRect().toJSON() : null);
       return {
@@ -464,7 +463,7 @@ try {
       await page.waitForTimeout(300);
       const boxes = await page.evaluate(() => {
         const s = document.querySelector(".signin-submit")?.getBoundingClientRect();
-        const b = document.getElementById("consent-title")?.closest("section")?.getBoundingClientRect();
+        const b = document.querySelector(".consent")?.getBoundingClientRect();
         return { submit: s?.toJSON(), banner: b?.toJSON(), height: window.innerHeight };
       });
       const clear = boxes.submit && boxes.banner && boxes.submit.bottom <= boxes.banner.top;
@@ -494,42 +493,38 @@ try {
         });
       });
       // The reference: a link of the column that is not the current page's (that one is highlighted).
-      const first = look.slice(0, 3).find((item) => item && !item.current);
-      const last = look[3];
+      const first = look.slice(0, -1).find((item) => item && !item.current);
+      const last = look.find((item) => item?.tag === "BUTTON" && /cookies/i.test(item.text));
       let hover = null;
       if (last && viewport === desktop) {
         await page.locator('.site-footer nav[aria-label="Informations"] a').first().hover();
+        await page.waitForTimeout(300); // the colour's transition
         const linkHover = await page.evaluate(() => getComputedStyle(document.querySelector('.site-footer nav[aria-label="Informations"] a')).color);
-        await page.locator('.site-footer nav[aria-label="Informations"] button').hover();
-        const buttonHover = await page.evaluate(() => getComputedStyle(document.querySelector('.site-footer nav[aria-label="Informations"] button')).color);
+        await page.locator('.site-footer nav[aria-label="Informations"] button', { hasText: "Cookies" }).hover();
+        await page.waitForTimeout(300); // the colour's transition
+        const buttonHover = await page.locator('.site-footer nav[aria-label="Informations"] button', { hasText: "Cookies" }).evaluate((n) => getComputedStyle(n).color);
         hover = { linkHover, buttonHover };
       }
-      const same = last && first && last.tag === "BUTTON" && last.text === "Cookies" &&
+      const same = last && first && last.tag === "BUTTON" && /cookies/i.test(last.text) &&
         ["font", "size", "weight", "color", "line", "h", "deco"].every((k) => first[k] === last[k]) &&
         (!hover || hover.linkHover === hover.buttonHover);
-      ok &&= Boolean(same) && look.length === 4;
+      ok &&= Boolean(same) && look.length >= 4;
       seen.push({ route, look, hover });
     }
     if (viewport === phone) await shot(page, "E18-footer-phone");
     else await shot(page, "E18-footer-desktop");
-    check(`E18-${viewport.width}`, "« Cookies » last in « Informations », after the three links, styled as the links beside it", seen, ok);
+    check(`E18-${viewport.width}`, "the cookies' button in « Informations », styled as the links beside it", seen, ok);
     await context.close();
   }
 
-  // E19 — the title's asterisk is the legal pages' one.
+  // E19 — one line on a computer.
   {
     const { context, page } = await open({ geo: EU, label: "E19" });
     await goto(page, "/confidentialite");
-    const marks = await page.evaluate(() => ({
-      banner: document.querySelector("#consent-title svg path")?.getAttribute("d") || null,
-      dot: Boolean(document.querySelector("#consent-title .brand-dot")),
-      legal: document.querySelector("h1 svg path")?.getAttribute("d") || null,
-    }));
-    check("E19", "the banner's title carries the legal titles' asterisk, no round point", { banner: marks.banner?.slice(0, 40), legal: marks.legal?.slice(0, 40), dot: marks.dot },
-      marks.banner && marks.banner === marks.legal && !marks.dot);
+    const box = await banner(page).boundingBox();
+    check("E19", "the bar is one line, under 70 px", box, box && box.height < 70);
     await context.close();
   }
-
   // E20 — on the privacy page, with its sticky Sommaire (a short laptop screen too, where the Sommaire is tallest).
   for (const viewport of [desktop, { width: 1280, height: 680 }, phone]) {
     const { context, page } = await open({ geo: EU, viewport, label: `E20-${viewport.width}` });
@@ -539,7 +534,7 @@ try {
     const boxes = await page.evaluate(() => {
       const box = (n) => (n ? n.getBoundingClientRect().toJSON() : null);
       return {
-        banner: box(document.getElementById("consent-title")?.closest("section")),
+        banner: box(document.querySelector(".consent")),
         toc: box(document.querySelector(".legal-toc")),
         tabbar: box(document.querySelector(".tabbar")),
         height: innerHeight,
@@ -570,7 +565,7 @@ try {
         heading: box(document.getElementById("cookies")),
         header: box(document.querySelector(".topbar")),
         toc: getComputedStyle(document.querySelector(".legal-toc") || document.body).position === "sticky" && innerWidth <= 960 ? box(document.querySelector(".legal-toc")) : null,
-        banner: box(document.getElementById("consent-title")?.closest("section")),
+        banner: box(document.querySelector(".consent")),
         height: innerHeight,
       };
     });

@@ -45,6 +45,7 @@ export default {
   "consent.title": "Reichweitenmessung",
   "consent.body":
     "Vega Sport misst Reichweite und Seitengeschwindigkeit mit Vercel.",
+  "consent.short": "Besuche und Tempo, mit Vercel",
   "consent.privacy": "Datenschutz",
   "consent.accept": "Akzeptieren",
   "consent.refuse": "Ablehnen",
