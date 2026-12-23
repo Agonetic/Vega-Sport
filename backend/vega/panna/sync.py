@@ -1,5 +1,6 @@
 """Incremental, resumable orchestrator for PannaData (blocs A+B+C+D) sync into Vega RDS."""
 
+from collections import defaultdict
 from datetime import datetime, timezone
 import hashlib
 from http.client import IncompleteRead
@@ -17,6 +18,7 @@ from .catalog import (
     FBREF_ASSETS, OPTA_CORE_ASSETS, UNDERSTAT_ASSETS, asset_sort_key, classify_asset,
     discover_github_assets, retry_download,
 )
+from .halves import RawHalves, settle_opta_halves
 from .ingest import (
     _drain_shots_agg_pending,
     load_events,
@@ -845,9 +847,13 @@ def run_sync(
                         conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff,
                     )
                 elif handler == "opta_match_actions":
+                    # The only file with a period: it settles the halves of its matches' events and shots (PN-124).
+                    halves = defaultdict(RawHalves)
                     r_proc, r_writ = load_match_actions(
-                        conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff,
+                        conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff, halves=halves,
                     )
+                    details[name] = settle_opta_halves(conn, halves, calc_conn=calc_conn)
+                    _log("halves_settled", asset=name, **details[name])
                 elif tag == "fbref-latest":
                     r_proc, r_writ = load_fbref_asset(conn, name, local_path, reep_index=reep_index)
                 elif tag == "understat-latest":

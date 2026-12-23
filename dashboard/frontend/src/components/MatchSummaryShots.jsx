@@ -4,7 +4,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import { pluralKey } from "../i18n/engine.js";
 import { localizePeriodLabel } from "../i18n/details-client.js";
-import { clubLabel } from "./HomeCommon.jsx";
+import { clubLabel, shotMinute } from "./HomeCommon.jsx";
 import { chanceMinute } from "../services/match-summary.js";
 import {
   shotGoal,
@@ -14,11 +14,8 @@ import {
 import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 
+export const minute = shotMinute;
 const value = (n, dec = 3) => (Number.isFinite(n) ? number(n, dec) : "—");
-export const minute = (row) =>
-  Number.isFinite(row.minute)
-    ? row.minute + (row.minuteAdded ? "+" + row.minuteAdded : "") + "′"
-    : "—";
 const xg = (row, vega) => (vega ? row.vegaXg : row.xg);
 const label = (row, vega, td) =>
   [

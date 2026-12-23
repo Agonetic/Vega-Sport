@@ -7,6 +7,8 @@
  * belongs to the period it ends, never to the next minute. Extra time (from 91) is a third panel.
  */
 
+import { byClock, minuteOf } from "./match-clock.js";
+
 const PANELS = [
   {
     key: "first",
@@ -106,15 +108,10 @@ export function momentumPanels(points, events, { homeId } = {}) {
 
   const ordered = (events || [])
     .filter((e) => e?.event_type === "goal" && finite(e.minute))
-    .map((e, i) => ({
-      e,
-      i,
-      at: e.minute + (e.minute_added > 0 ? e.minute_added / 100 : 0),
-    }))
-    .sort((a, b) => a.at - b.at || a.i - b.i);
+    .sort(byClock);
   const score = [0, 0];
   const goals = [];
-  for (const { e } of ordered) {
+  for (const e of ordered) {
     const scorerHome = e.team_id === homeId;
     const side = scorerHome !== Boolean(e.is_own_goal) ? "home" : "away";
     score[side === "home" ? 0 : 1]++;
@@ -123,8 +120,7 @@ export function momentumPanels(points, events, { homeId } = {}) {
     goals.push({
       panel,
       slot: slotOf(e, panels[panel]),
-      label:
-        e.minute_added > 0 ? `${e.minute}+${e.minute_added}′` : `${e.minute}′`,
+      label: `${minuteOf(e)}′`,
       player: e.player?.name || e.player_name || null,
       side,
       ownGoal: Boolean(e.is_own_goal),

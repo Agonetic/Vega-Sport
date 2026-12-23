@@ -190,6 +190,17 @@ test("a shot carries Vega's own expected goals when the base has scored it", asy
   assert.equal("expected_goals_vega" in unscored, false);
 });
 
+test("shots are grouped once per period, in the order of the match, when the halves' minutes overlap", async () => {
+  // First-half stoppage time and the start of the second half share minutes 45 to 60 (backend/vega/panna/FAILURE_MODES.md PN-129).
+  const { shotsBody } = await import("../src/match-families.mjs");
+  const shot = (id, minute, period) => ({ id, minute, period, team_id: "t_aaaaa1" });
+  const rows = [shot("a", 44, "first_half"), shot("b", 46, "second_half"), shot("c", 48, "first_half"), shot("d", 49, null), shot("e", 50, "second_half"), shot("f", 120, "penalties"), shot("g", 100, "extra_time")];
+  assert.deepEqual(
+    shotsBody("m_aaaaa1", rows).periods.map((p) => [p.period, p.shots.map((s) => s.id).join("")]),
+    [["FirstHalf", "ac"], [null, "d"], ["SecondHalf", "be"], ["ExtraTime", "g"], ["Penalties", "f"]],
+  );
+});
+
 test("team statistics emit the Physical group when tracked metrics are stored and omit it otherwise", async () => {
   const { teamStatPeriods } = await import("../src/match-families.mjs");
   const base = { period_name: "all", possession_pct: 52, total_shots: 10 };

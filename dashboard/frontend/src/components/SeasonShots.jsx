@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { isNumber } from "../services/format.js";
+import { minuteOf } from "../services/match-clock.js";
 import {
   matchedShotGames,
   shotOutcome,
@@ -54,8 +55,10 @@ const distanceLabel = (pos, locale) =>
   pos?.distance != null
     ? `${formatLocalizedNumber(pos.distance, 1, locale)} m`
     : "—";
-const minuteLabel = (minute, locale) =>
-  isNumber(minute) ? `${formatLocalizedNumber(minute, 0, locale)}′` : "";
+const minuteLabel = (shot) => {
+  const minute = minuteOf(shot);
+  return minute == null ? "" : `${minute}′`;
+};
 
 function PitchEnd() {
   return (
@@ -133,7 +136,7 @@ function ShotMap({
             const { key, shot, outcome, pos, point } = entry;
             const label = [
               shot.date && formatShortIsoDate(shot.date, locale),
-              minuteLabel(shot.minute, locale),
+              minuteLabel(shot),
               localizeShotOutcome(outcome, td),
               pos.distance != null &&
                 td("player.shots.distFromGoal", {
@@ -247,10 +250,8 @@ function ShotDetail({ selected }) {
               />
               <strong>{localizeShotOutcome(selected.outcome, td)}</strong>
             </div>
-            {minuteLabel(shot.minute, locale) && (
-              <span className={styles.minute}>
-                {minuteLabel(shot.minute, locale)}
-              </span>
+            {minuteLabel(shot) && (
+              <span className={styles.minute}>{minuteLabel(shot)}</span>
             )}
           </div>
           <div className={styles.match}>

@@ -10,6 +10,7 @@ import { ZonePitch } from "./MatchAnalyses.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
+import { byClock, minuteOf } from "../services/match-clock.js";
 import s from "./PlayerMatch.module.css";
 
 const CARDS = {
@@ -24,10 +25,9 @@ const CARDS = {
 /** His moments of the match, in order: goals, cards, the minute he came on or went off. */
 export function playerMoments(events, playerId, td, t) {
   const out = [];
-  for (const e of events || []) {
+  for (const e of [...(events || [])].sort(byClock)) {
     const minute = e.minute ?? null;
-    const added = e.minute_added ? `+${e.minute_added}` : "";
-    const at = minute == null ? "" : `${minute}${added}′`;
+    const at = minute == null ? "" : `${minuteOf(e)}′`;
     if (e.event_type === "goal" && e.player?.id === playerId)
       out.push({
         minute,
@@ -89,7 +89,7 @@ export function playerMoments(events, playerId, td, t) {
             : "Entré en jeu",
       });
   }
-  return out.sort((a, b) => (a.minute ?? 0) - (b.minute ?? 0));
+  return out;
 }
 
 const ICON = { goal: "⚽", own: "⚽", on: "▲", off: "▼" };
@@ -209,7 +209,7 @@ function ShotPitch({ shots, side }) {
             fillOpacity={shot.isGoal ? 0.9 : 0}
           >
             <title>
-              {`${shot.minute}′ · ${formatLocalizedNumber(shot.xg, 2, locale)} xG${shot.isGoal ? td("player.matchSec.shotTipGoal") : shot.isOnTarget ? td("player.matchSec.shotTipTarget") : ""}`}
+              {`${minuteOf(shot)}′ · ${formatLocalizedNumber(shot.xg, 2, locale)} xG${shot.isGoal ? td("player.matchSec.shotTipGoal") : shot.isOnTarget ? td("player.matchSec.shotTipTarget") : ""}`}
             </title>
           </circle>
         );

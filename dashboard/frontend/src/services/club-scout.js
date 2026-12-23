@@ -12,6 +12,7 @@
 import { outcomeChances } from "./match-points.js";
 export { outcomeChances };
 import { gameStates } from "./club-game-states.js";
+import { minuteOf } from "./match-clock.js";
 import { useEffect, useMemo, useState } from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { activeLocale } from "../i18n/engine.js";
@@ -1903,7 +1904,7 @@ export function shotProfile(rows, clubId) {
           xg: xg,
           outcome: shotOutcome(shot),
           player: shot.playerName,
-          minute: shot.minute,
+          minute: minuteOf(shot),
           situation: key ? SITUATION_LABELS[key] : "—",
           opponent: row.opponent.name,
           date: row.match.date,
