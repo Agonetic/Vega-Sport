@@ -197,6 +197,29 @@ def extract(src, played):
     return events, squads, shots
 
 
+def roster(path, played):
+    """Each club's players this season: latest name and shirt, last starting role."""
+    import pyarrow.dataset as ds
+
+    season = max(r["season"] for r in played.values())
+    days = {k: r["match_date"] for k, r in played.items() if r["season"] == season}
+    fields = "match_id team_id player_id player_name shirt_number position is_starter".split()
+    seats = rows(path, fields, ds.field("match_id").isin(sorted(days)))
+    clubs = defaultdict(dict)
+    for r in sorted(seats, key=lambda r: (days[r["match_id"]], r["match_id"])):
+        if not r["player_name"]:
+            continue
+        club = clubs[r["team_id"]]
+        role = club.get(r["player_id"], (None, None, "Substitute"))[2]
+        shirt = r["shirt_number"]
+        club[r["player_id"]] = [
+            r["player_name"],
+            None if shirt is None or shirt != shirt else int(shirt),
+            r["position"] if r["is_starter"] and r["position"] else role,
+        ]
+    return dict(clubs)
+
+
 def fixture(r):
     if r["venue_neutral"] not in ("True", "False"):
         raise ValueError("unknown venue")
@@ -306,6 +329,7 @@ def prepare(src, out, manifest, now):
         fixtures={k: v for k, v in fixtures.items() if v["match_date"] > START},
         events=keys,
         history=completed,
+        roster=roster(src / FILES[1], played),
         lineage=lineage,
         config=config,
         gaps=gaps,
@@ -368,11 +392,13 @@ def _asset(path, size, digest):
 def refresh(out):
     manifest = bus()
     current = out / "current.json"
-    old = json.loads(current.read_text())["summary"] if current.exists() else {}
+    state = json.loads(current.read_text()) if current.exists() else {}
+    old = state.get("summary", {})
     inventory = pins(manifest, datetime.now(UTC), old.get("produced"))
     if (
         old.get("digest") == sha256(encode([VERSION, inventory])).hexdigest()
         and old.get("generation") == manifest["generation"]
+        and "roster" in state
     ):
         return old
     with TemporaryDirectory() as tmp:

@@ -95,6 +95,17 @@ class RefreshDownloads(unittest.TestCase):
         self.assertEqual(self.sleep.call_count, 2)
         self.prepare.assert_called_once()
 
+    def test_snapshot_without_a_roster_is_rebuilt_once(self):
+        feed.refresh(self.root)
+        inventory = feed.pins(self.manifest, feed.datetime.now(feed.UTC), None)
+        digest = feed.sha256(feed.encode([feed.VERSION, inventory])).hexdigest()
+        summary = dict(digest=digest, generation="release")
+        for state, builds in ((dict(summary=summary), 2), (dict(summary=summary, roster={}), 2)):
+            self.last = json.dumps(state).encode()
+            self.current.write_bytes(self.last)
+            feed.refresh(self.root)
+            self.assertEqual(self.prepare.call_count, builds)
+
     def test_connection_closed_early(self):
         self.faults[TARGET, 1] = BytesIO(TARGET.encode()[:3])
         feed.refresh(self.root)

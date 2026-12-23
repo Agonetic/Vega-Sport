@@ -20,6 +20,21 @@ CLUBS = {
 }
 
 
+# Frozen Poisson regression on the goals still to come, fitted on matches before July 2026.
+# Terms: own chances, theirs, lead, own chances late, one side ahead late, own goal mean.
+CHANCES = (
+    0.5181023660209717,
+    -0.1923953278209434,
+    -0.06137227552957844,
+    0.25249735721881106,
+    0.042650678372194696,
+    0.06526238685479357,
+)
+CONSTANT = -0.0681876835759522
+PRIOR_XG = 3.0
+CHANCES_FROM = 10  # no earlier minute was tested
+
+
 def fetch(path):
     with urlopen(LIVE + path, timeout=12) as response:
         return json.load(response)
@@ -92,6 +107,16 @@ def checked(invoke, model, mode, data):
     return out
 
 
+def preview_request(m, r, state, now):
+    return dict(
+        fixture=fixture(r),
+        match_id=r["match_id"],
+        kickoff=m["time_utc"],
+        observed=now.isoformat(),
+        completed=[c for c in state["history"] if c["match"]["match_date"] < m["date"]],
+    )
+
+
 def prematch(m, state, pins, invoke, prior, clock):
     """Refresh a preview only while strictly pre-kickoff. Never pass Sport forecasts."""
     now = clock()
@@ -128,14 +153,8 @@ def prematch(m, state, pins, invoke, prior, clock):
     key = sha256(encode(identity)).hexdigest()
     if prior and prior["key"] == key:
         return prior
-    history = [c for c in state["history"] if c["match"]["match_date"] < m["date"]]
-    request = dict(
-        fixture=fixture(r),
-        match_id=r["match_id"],
-        kickoff=kickoff,
-        observed=now.isoformat(),
-        completed=history,
-    )
+    request = preview_request(m, r, state, now)
+    history = request["completed"]
     preview = checked(invoke, "matchnet", "preview", request)
     anchor = checked(
         invoke,
@@ -206,10 +225,47 @@ def dismissals(live, reason):
     return dict(reds_h=cards["home"], reds_a=cards["away"])
 
 
+def team_xg(row, live):
+    """Both teams' xG so far, or None. Missing xG is never zero xG."""
+    xg = {r.get("teamId"): r.get("xg") for r in live.get("stats") or []}
+    if set(xg) != {row["home"], row["away"]} or any(
+        type(x) not in (int, float) or not math.isfinite(x) or x < 0
+        for x in xg.values()
+    ):
+        return None
+    return [xg[row["home"]], xg[row["away"]]]
+
+
+def with_chances(rates, data, played):
+    """A side that creates more than its goal mean implied scores more in the time left."""
+    own = [
+        math.log((PRIOR_XG + x) / (PRIOR_XG + rate * played))
+        for x, rate in zip(data["xg"], rates)
+    ]
+    lead = max(-2, min(2, data["home"] - data["away"]))
+    result = []
+    for i, sign in ((0, 1), (1, -1)):
+        terms = (
+            own[i],
+            own[1 - i],
+            sign * lead,
+            own[i] * played,
+            abs(lead) * played,
+            math.log(rates[i]),
+        )
+        change = CONSTANT + sum(c * v for c, v in zip(CHANCES, terms))
+        result.append(rates[i] * math.exp(change))
+    return result
+
+
 def running(row, data, model):
-    """MatchNet's goal means under the production clock, which counts red cards."""
+    """MatchNet's goal means under the production clock, which counts red cards.
+
+    With live xG from the tenth minute, the chances created so far move both means. `plain`
+    keeps the same forecast without them.
+    """
     from .forecast_trial import matchnet_rates, running_projection
-    from .inplay import MODEL_VERSION
+    from .inplay import MODEL_VERSION, remaining
 
     if model.get("version") != MODEL_VERSION:
         raise LiveRejected("model_version")
@@ -218,10 +274,16 @@ def running(row, data, model):
         raise LiveRejected("invalid_grid")
     clock = {k: data[k] for k in ("phase", "minute", "added")}
     state = [data[k] for k in ("home", "away", "reds_h", "reds_a")]
+    plain = running_projection(rates, *clock.values(), state, model)
+    if not data.get("xg") or data["minute"] < CHANCES_FROM or not all(rates):
+        return dict(clock, wdl=plain, method="production_clock")
+    played = 1 - remaining(model["profile"], data["minute"], data["added"])
+    moved = with_chances(rates, data, played)
     return dict(
         clock,
-        wdl=running_projection(rates, *clock.values(), state, model),
-        method="production_clock",
+        wdl=running_projection(moved, *clock.values(), state, model),
+        plain=plain,
+        method="production_clock_chances",
     )
 
 
@@ -265,7 +327,9 @@ def inplay(row, live, now):
             phase, live.get("minute"), live.get("minuteAdded")
         )
         cards = dismissals(live, "incomplete_cards")
-        return dict(base, phase=phase, minute=minute, added=added, **cards)
+        fresh_stats = live["families"].get("stats") == "live"
+        xg = team_xg(row, live) if fresh_stats else None
+        return dict(base, phase=phase, minute=minute, added=added, xg=xg, **cards)
     if live["status"] != "half_time" or phase != "first_half":
         raise LiveRejected("unsupported_phase")
     if (
@@ -274,11 +338,8 @@ def inplay(row, live, now):
         or len(live.get("stats") or []) != 2
     ):
         raise LiveGap("incomplete_halftime")
-    xg = {r["teamId"]: r.get("xg") for r in live["stats"]}
-    if set(xg) != {row["home"], row["away"]} or any(
-        type(x) not in (int, float) or not math.isfinite(x) or x < 0
-        for x in xg.values()
-    ):
+    xg = team_xg(row, live)
+    if xg is None:
         raise LiveGap("invalid_halftime_xg")
     cards = dismissals(live, "incomplete_halftime_cards")
     return dict(
@@ -286,8 +347,8 @@ def inplay(row, live, now):
         phase="half_time",
         minute=45,
         day=row["day"],
-        xg_h=xg[row["home"]],
-        xg_a=xg[row["away"]],
+        xg_h=xg[0],
+        xg_a=xg[1],
         **cards,
     )
 
@@ -300,7 +361,9 @@ def select(row, live, now):
         and live["key"] == row["key"]
         and timedelta(0) <= now - datetime.fromisoformat(live["fresh"]) <= MAX_AGE
     ):
-        return {k: v for k, v in {**row, **live}.items() if k != "grid"}
+        return {
+            k: v for k, v in {**row, **live}.items() if k not in ("grid", "lineup")
+        }
     return None
 
 

@@ -18,6 +18,15 @@ keeps its trained calibration. If the clock parameters are unreachable, of anoth
 version, or the grid is incomplete, that match has no forecast, the old red-blind formula
 never replaces it, and a sibling at halftime keeps its own.
 
+The chances created so far move the running rates only from the tenth minute, and only with
+both teams' live xG. Missing, stale, foreign or invalid xG leaves the plain clock, never zero
+xG and never a gap. The halftime model is unaffected. Each ten minutes the first forecast is
+kept beside the plain clock for a later comparison. That record must not be public, must not
+change once written, and must never stop a forecast.
+
+A confirmed line-up adds a second pre-match forecast. A failed or missing line-up must leave
+the original row as it was. After kickoff neither the grid nor the line-up forecast is served.
+
 The blend collector writes only its private ledger. It must not use a stale preview.
 """
 
@@ -491,7 +500,7 @@ class LivePulse(unittest.TestCase):
             ("m_d", 48, None, "first_half"),
             ("m_e", 90, 20, "second_half"),
         ):
-            detail = self.play(mid, minute, phase, added)
+            detail = self.play(mid, minute, phase, added, stats=[])
             self.games[mid] = [(detail, detail)] * 2
         out, rows = self.run_pulse()
         for mid, expected in (
@@ -513,7 +522,7 @@ class LivePulse(unittest.TestCase):
             "m_b": {"home": 1, "away": 0},
             "m_c": {"home": 0, "away": 1},
         }.items():
-            detail = self.play(mid, 70, score={"home": 1, "away": 1}, reds=reds)
+            detail = self.play(mid, 70, score={"home": 1, "away": 1}, reds=reds, stats=[])
             self.games[mid] = [(detail, detail)] * 2
         detail = self.half("m_d", 13)
         self.games["m_d"] = [(detail, detail)] * 2
@@ -530,6 +539,96 @@ class LivePulse(unittest.TestCase):
         self.assertEqual([c["match_id"] for c in self.calls], ["om_d"])
         self.assertEqual(rows["m_d"]["method"], "test_clock")
         self.clock.assert_called_once()
+
+    def xg(self, home, away):
+        return [{"teamId": "home", "xg": home}, {"teamId": "away", "xg": away}]
+
+    def test_chances_move_the_running_forecast(self):
+        level = dict(score={"home": 1, "away": 1})
+        for mid, stats in {
+            "m_a": self.xg(2.4, 0.1),
+            "m_b": self.xg(0.1, 2.4),
+            "m_c": self.xg(0, 0),
+        }.items():
+            detail = self.play(mid, 70, stats=stats, **level)
+            self.games[mid] = [(detail, detail)] * 2
+        half = self.half("m_d", 13)
+        self.games["m_d"] = [(half, half)] * 2
+        out, rows = self.run_pulse()
+        self.assertEqual((out["scored"], out["errors"]), (4, 0))
+        plain = inplay.ctmc_outcome(1.4, 0.4, 70, 1, 1, 0, 0, CLOCK)
+        self.assertGreater(rows["m_a"]["wdl"][0], plain[0])
+        self.assertGreater(rows["m_b"]["wdl"][2], plain[2])
+        # No chances for either side is a real observation: both rates fall.
+        self.assertGreater(rows["m_c"]["wdl"][1], plain[1])
+        for mid in ("m_a", "m_b", "m_c"):
+            self.assertEqual(rows[mid]["method"], "production_clock_chances")
+            self.assertAlmostEqual(sum(rows[mid]["wdl"]), 1)
+        self.assertEqual(rows["m_d"]["method"], "test_clock")
+        self.assertEqual([c["match_id"] for c in self.calls], ["om_d"])
+
+    def test_chances_match_the_tested_formula(self):
+        # Worked by hand from the frozen coefficients. A flat profile leaves 2/7 at 70 minutes,
+        # less a third of the fifth quarter-hour... so the share played is 1 - (1/7)(2/3 + 2).
+        from math import exp, log
+
+        played = 1 - (2 / 3 + 1 + 1) / 7
+        self.assertAlmostEqual(1 - inplay.remaining(CLOCK["profile"], 65), played)
+        own, other = log((3 + 1.9) / (3 + 1.4 * played)), log((3 + 0.3) / (3 + 0.4 * played))
+        c = (0.5181023660209717, -0.1923953278209434, -0.06137227552957844, 0.25249735721881106, 0.042650678372194696, 0.06526238685479357)
+        k = -0.0681876835759522
+        up = exp(c[0] * own + c[1] * other + c[2] + c[3] * own * played + c[4] * played + c[5] * log(1.4) + k)
+        down = exp(c[0] * other + c[1] * own - c[2] + c[3] * other * played + c[4] * played + c[5] * log(0.4) + k)
+        detail = self.play("m_a", 65, stats=self.xg(1.9, 0.3))
+        self.games["m_a"] = [(detail, detail)] * 2
+        _, rows = self.run_pulse()
+        for got, want in zip(rows["m_a"]["wdl"], inplay.ctmc_outcome(1.4 * up, 0.4 * down, 65, 1, 0, 0, 0, CLOCK)):
+            self.assertAlmostEqual(got, want)
+
+    def test_unusable_xg_leaves_the_plain_clock(self):
+        live = {"score": "live", "events": "live", "stats": "live"}
+        for i, updates in enumerate((
+            dict(stats=None),
+            dict(stats=self.xg(1, 1)[:1]),
+            dict(stats=self.xg(None, 1)),
+            dict(stats=self.xg(True, 1)),
+            dict(stats=self.xg(-0.1, 1)),
+            dict(stats=self.xg(float("nan"), 1)),
+            dict(stats=[{"teamId": "home", "xg": 1}, {"teamId": "other", "xg": 1}]),
+            dict(stats=self.xg(2, 0), families=dict(live, stats="core")),
+        )):
+            detail = self.play(f"m_{i}", 70, **updates)
+            self.games[f"m_{i}"] = [(detail, detail)] * 2
+        early = self.play("m_early", 9, "first_half", stats=self.xg(2, 0))
+        self.games["m_early"] = [(early, early)] * 2
+        out, rows = self.run_pulse()
+        self.assertEqual((out["scored"], out["errors"], out["recovered"]), (9, 0, 0))
+        self.assertEqual({r["method"] for r in rows.values()}, {"production_clock"})
+        self.assertEqual(self.app.read_state("play").get("rows", {}), {})
+
+    def test_first_forecast_of_each_ten_minutes_is_kept_privately(self):
+        def at(minute, xg, phase="second_half"):
+            detail = self.play("m_a", minute, phase, stats=self.xg(xg, 0.2))
+            self.games["m_a"] = [(detail, detail)] * 2
+            self.dispatch.reset_mock()
+            self.now = START
+            return self.run_pulse()[1]["m_a"]
+
+        first = at(61, 1)
+        kept = self.app.read_state("play")["rows"]["m_a"]
+        self.assertEqual(list(kept), ["6"])
+        self.assertEqual(kept["6"]["chances"], first["wdl"])
+        plain = inplay.ctmc_outcome(1.4, 0.4, 61, 1, 0, 0, 0, CLOCK)
+        for got, want in zip(kept["6"]["current"], plain):
+            self.assertAlmostEqual(got, want)
+        at(69, 3)
+        self.assertEqual(self.app.read_state("play")["rows"]["m_a"], kept)
+        at(70, 3)
+        at(90, 3)
+        self.assertEqual(sorted(self.app.read_state("play")["rows"]["m_a"]), ["6", "7"])
+        self.assertNotIn("current", first)
+        (self.app.base / "play.json").write_text("broken")
+        self.assertEqual(at(80, 3)["method"], "production_clock_chances")
 
     def test_missing_cards_withhold_the_running_forecast(self):
         for mid, reds in {
@@ -618,8 +717,68 @@ class LivePulse(unittest.TestCase):
                 self.app.blend()
                 self.assertEqual(calendar.call_args.kwargs, {"status": "all"})
                 report = self.app.blend_report()
-                self.assertEqual({r["n"] for r in report["results"]}, {n})
+                counts = {r["model"]: r["n"] for r in report["results"]}
+                self.assertEqual((counts["matchnet"], counts["blend"]), (n, n))
+                self.assertEqual((counts["lineup"], report["running"]["n"]), (0, 0))
         self.assertNotIn("blend", str(self.app.forecasts()))
+
+    def roll(self, answer):
+        """The scheduled pre-match job with one fixture an hour before kickoff."""
+        from vega import sport_lineup
+
+        kick = START + timedelta(hours=1)
+        match = dict(id="m_a", date=str(kick.date()), time_utc=kick.isoformat(), status="not_started")
+        row = dict(fixture_id="m_a", opta_id="o", home="home", away="away", kickoff=kick.isoformat(), release=self.app.PINS, key="k", grid=GRID, wdl=[0.6, 0.2, 0.2], source="s", day=match["date"], issued=START.isoformat())
+        self.app.source = self.app.base
+        (self.app.base / "current.json").write_text("{}")
+        state = dict(missing=[], unverified=0, summary={}, fixtures={})
+        with (
+            patch.object(ml_modal, "fixtures", return_value=[match]),
+            patch.object(sport_stream, "prematch", side_effect=lambda *a: dict(a[4] or row)),
+            patch.object(sport_stream, "reconcile", return_value=state),
+            patch.object(self.app, "completed_since", return_value=[]),
+            patch.object(self.app, "blend", create=True),
+            patch.object(sport_lineup, "fetch", side_effect=answer if isinstance(answer, Exception) else None, return_value={}),
+            patch.object(sport_lineup, "forecast", side_effect=answer if isinstance(answer, Exception) else None, return_value=answer) as call,
+        ):
+            return self.app.roll(), self.app.read_state("rolling")["rows"]["m_a"], call
+
+    def test_a_line_up_never_replaces_the_original_forecast(self):
+        from vega.sport_lineup import LineupGap
+
+        out, row, call = self.roll(LineupGap("unpublished"))
+        self.assertNotIn("lineup", row)
+        self.assertEqual(out["lineups"], dict(ready=0, waiting={"m_a": "unpublished"}))
+        self.assertEqual(out["errors"], 0)
+        found = dict(key="l", wdl=[0.5, 0.3, 0.2], issued=START.isoformat())
+        out, row, call = self.roll(found)
+        self.assertEqual((row["lineup"], row["wdl"], row["key"]), (found, [0.6, 0.2, 0.2], "k"))
+        self.assertEqual(out["lineups"], dict(ready=1, waiting={}))
+        self.assertEqual(self.app.forecasts()["m_a"]["lineup"], found)
+        # An outage keeps the line-up forecast that was already issued.
+        out, row, call = self.roll(TimeoutError("private"))
+        self.assertEqual(row["lineup"], found)
+        self.assertEqual(out["lineups"]["waiting"], {"m_a": "TimeoutError"})
+        # Too far from kickoff there is nothing to read.
+        self.now = START - timedelta(hours=3)
+        (self.app.base / "rolling.json").unlink()
+        out, row, call = self.roll(found)
+        call.assert_not_called()
+        self.assertNotIn("private", self.output.getvalue())
+
+    def test_the_line_up_forecast_is_withheld_after_kickoff(self):
+        detail = self.play("m_a", 70)
+        self.games["m_a"] = [(detail, detail)] * 2
+        original = self.app.publish
+
+        def publish(name, summary, rows):
+            if name == "rolling":
+                rows["m_a"]["lineup"] = dict(wdl=[0.5, 0.3, 0.2])
+            return original(name, summary, rows)
+
+        with patch.object(self.app, "publish", publish):
+            _, rows = self.run_pulse()
+        self.assertNotIn("lineup", rows["m_a"])
 
     def test_invalid_or_finished_stoppage_cannot_reach_model(self):
         self.now = datetime.fromisoformat(KICK) + timedelta(minutes=120)
