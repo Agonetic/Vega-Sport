@@ -34,7 +34,7 @@ test("only broad reads use the projection, with one season and match set per sou
   };
   for (const detail of ["&detail=profile", ""]) {
     const sql = query(cohort + detail);
-    assert.ok(sql.includes("FROM api.dated_player_ready"));
+    assert.ok(sql.includes("JOIN api.dated_player_ready"));
     assert.ok(sql.includes("FROM api.dated_player_facts"));
     for (const source of ["dated_player_facts", "dated_player_stats", "dated_player_lineups", "dated_player_grades", "dated_match_zeros"]) {
       const input = sql.split("FROM api." + source)[1];
