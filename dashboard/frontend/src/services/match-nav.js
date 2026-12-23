@@ -6,6 +6,7 @@
  * /api/matchdays as before (FAILURE_MODES_OPTIMISATIONS.md GH129-e, GH129-n). */
 import { readPages } from "../season_data.js";
 import { completeFixtures, normalizeFixtureSeason } from "./fixture-pages.js";
+import { measuredXg } from "./match-gaps.js";
 import { json } from "./resources.js";
 import {
   matchdayGroups,
@@ -21,11 +22,17 @@ const side = (team, score, xg) => ({
   name: team?.name || "",
   imageUrl: team?.imageUrl ?? team?.image_url,
   score: score ?? team?.score ?? null,
-  xg: finiteXg(xg) ?? finiteXg(team?.xg),
+  xg,
 });
 
 /** A fixture row of the API (or an already normalised match) in one shape. */
 export function navMatch(row) {
+  const home = row.home_team || row.home,
+    away = row.away_team || row.away;
+  const [homeXg, awayXg] = measuredXg(
+    finiteXg(row.xg_home) ?? finiteXg(home?.xg),
+    finiteXg(row.xg_away) ?? finiteXg(away?.xg),
+  );
   return {
     id: row.id,
     date: row.date,
@@ -38,8 +45,8 @@ export function navMatch(row) {
             playoff: row.has_playoff === true,
           }
         : null,
-    home: side(row.home_team || row.home, row.score_home, row.xg_home),
-    away: side(row.away_team || row.away, row.score_away, row.xg_away),
+    home: side(home, row.score_home, homeXg),
+    away: side(away, row.score_away, awayXg),
     ...(row.forecast && { forecast: row.forecast }),
     ...(row.rates && { rates: row.rates }),
   };
