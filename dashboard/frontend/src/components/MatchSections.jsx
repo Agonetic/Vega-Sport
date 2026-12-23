@@ -14,6 +14,7 @@ import {
   matchReadSource,
   matchResourceKey,
 } from "../services/match-resources.js";
+import { minuteOf } from "../services/match-clock.js";
 import { teamStatsFlagged } from "../services/match-tabs.js";
 import PlayerMetrics, { periodLabel } from "./PlayerMetrics.jsx";
 import { MATCH_SECTIONS, number, isNumber } from "../services/format.js";
@@ -328,7 +329,7 @@ export function Shots({ match, payload, onPlayer = () => {} }) {
           <tbody>
             {shots.map((s, i) => (
               <tr key={s.id || i}>
-                <td>{number(s.minute)}′</td>
+                <td>{minuteOf(s)}′</td>
                 <td>{s.playerName}</td>
                 <td>{s.isOwnGoal ? td("match.ogCaps") : s.type}</td>
                 <td>{number(s.xg, 3)}</td>
@@ -377,10 +378,7 @@ export function Events({ payload, match }) {
         const team = teams[e.team?.id || e.team_id];
         return (
           <li key={e.id || i} data-kind={eventKind(e)} data-side={team?.side}>
-            <strong className="event-minute">
-              {number(e.minute)}
-              {e.minute_added ? `+${number(e.minute_added)}` : ""}′
-            </strong>
+            <strong className="event-minute">{minuteOf(e)}′</strong>
             <span className="event-marker" />
             <div>
               <strong>{labelFor(e)}</strong>

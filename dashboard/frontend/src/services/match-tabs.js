@@ -11,6 +11,7 @@ import {
   playersMeasured,
 } from "./match-gaps.js";
 import { GRADE_SEASON_MINUTES, matchGradeForDisplay } from "./grades.js";
+import { byClock, minuteOf } from "./match-clock.js";
 
 const num = (value) => {
   const n =
@@ -76,9 +77,9 @@ export function cardsOf(events, match) {
   });
   return raw
     .filter((_, idx) => !dropIndex.has(idx))
+    .sort(byClock)
     .map((e) => ({
-      minute: e.minute,
-      added: e.minute_added ?? null,
+      minute: minuteOf(e),
       kind: CARD[e.event_type],
       side:
         e.team_id === match?.home?.id
@@ -87,8 +88,7 @@ export function cardsOf(events, match) {
             ? "away"
             : null,
       player: e.player || null,
-    }))
-    .sort((a, b) => a.minute - b.minute || (a.added ?? 0) - (b.added ?? 0));
+    }));
 }
 
 /** Yellow and red cards by side; a second yellow counts as a red. */
@@ -222,19 +222,25 @@ export function lineupView(payload, events, rows, grades, images) {
     owns = new Map(),
     cards = new Map(),
     off = new Map(),
-    on = new Map();
+    on = new Map(),
+    cameOn = new Map();
   const add = (map, id, value) =>
     id && map.set(id, [...(map.get(id) || []), value]);
   for (const e of events || []) {
     const id = e.player?.id;
     if (e.event_type === "goal")
-      add(isOwnGoalEvent(e, byId.get(id)) ? owns : goals, id, e.minute);
+      add(isOwnGoalEvent(e, byId.get(id)) ? owns : goals, id, minuteOf(e));
     else if (CARD[e.event_type])
-      add(cards, id, { minute: e.minute, kind: CARD[e.event_type] });
+      add(cards, id, { minute: minuteOf(e), kind: CARD[e.event_type] });
     else if (e.event_type === "substitution") {
-      if (id) off.set(id, { minute: e.minute, by: e.sub_in_player || null });
-      if (e.sub_in_player?.id)
-        on.set(e.sub_in_player.id, { minute: e.minute, for: e.player || null });
+      if (id) off.set(id, { minute: minuteOf(e), by: e.sub_in_player || null });
+      if (e.sub_in_player?.id) {
+        on.set(e.sub_in_player.id, {
+          minute: minuteOf(e),
+          for: e.player || null,
+        });
+        cameOn.set(e.sub_in_player.id, e);
+      }
     }
   }
   const person = (p) => {
@@ -277,7 +283,7 @@ export function lineupView(payload, events, rows, grades, images) {
       // Those who came on first, in the order they came on; then the bench that stayed there.
       entered: subs
         .filter((p) => p.on)
-        .sort((a, b) => a.on.minute - b.on.minute),
+        .sort((a, b) => byClock(cameOn.get(a.id), cameOn.get(b.id))),
       bench: subs.filter((p) => !p.on),
     };
   };
@@ -469,8 +475,8 @@ export function boardRows(payload, events, grades) {
     off = new Map();
   for (const e of events || [])
     if (e.event_type === "substitution") {
-      if (e.player?.id) off.set(e.player.id, e.minute);
-      if (e.sub_in_player?.id) on.set(e.sub_in_player.id, e.minute);
+      if (e.player?.id) off.set(e.player.id, minuteOf(e));
+      if (e.sub_in_player?.id) on.set(e.sub_in_player.id, minuteOf(e));
     }
   return playerRows(payload)
     .filter((r) => r.minutes > 0)

@@ -9,7 +9,7 @@ const row = (gf, ga, shots) => ({ gf, ga, points: gf > ga ? 3 : gf === ga ? 1 : 
 test("a club's goals by half and the points its half-time scores would give", () => {
   const states = gameStates([
     // 2-0 at the break, 2-2 at the end: a second half lost.
-    row(2, 2, [goal(10, true), goal(45, true, { minuteAdded: 3 }), goal(60, false), goal(88, false)]),
+    row(2, 2, [goal(10, true), goal(45, true, { minuteAdded: 3 }), goal(60, false, { period: "second_half" }), goal(88, false)]),
     // 0-1 at the break, 2-1 at the end; the source's period wins over the minute.
     row(2, 1, [goal(44, false), goal(46, true, { period: "second_half" }), goal(90, true, { minuteAdded: 4, period: "second_half" })]),
     // An own goal by the opponent counts for the club.

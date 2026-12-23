@@ -1,4 +1,10 @@
-import { homeShotReview, onPitch, xgTimeline } from "./home-insights.js";
+import {
+  halfTimeScore,
+  homeShotReview,
+  onPitch,
+  xgTimeline,
+} from "./home-insights.js";
+import { byClock } from "./match-clock.js";
 import { shotPeriod, shotPeriods, SHOOTOUT } from "./match-shots.js";
 
 const probability = (value) =>
@@ -26,11 +32,7 @@ export function reviewShots(match, t, td) {
       sources.set(id, item);
       return [item];
     })
-    .sort(
-      (a, b) =>
-        (a.minute ?? Infinity) - (b.minute ?? Infinity) ||
-        (a.minuteAdded ?? 0) - (b.minuteAdded ?? 0),
-    );
+    .sort(byClock);
   const { rows } = homeShotReview({ ...match, shots: attempts }, t, td);
   const all = rows.map((row) => {
     const shot = sources.get(row.id);
@@ -54,18 +56,11 @@ export function reviewShots(match, t, td) {
     };
   });
   const goals = all.filter((row) => row.goal);
-  const halfKnown =
-    all.length > 0 &&
-    all[0].score != null &&
-    goals.every((row) => !!row.period);
-  const halfTime = halfKnown
-    ? (goals.filter((row) => row.period === "FirstHalf").at(-1)?.score ?? "0–0")
-    : null;
   return {
     match,
     rows: all,
     goals,
-    halfTime,
+    halfTime: halfTimeScore(all),
     // Never splice two xG models into the same series.
     hasVega:
       match.coverage?.shots !== false &&

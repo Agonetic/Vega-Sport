@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { isNumber, number } from "../services/format.js";
+import { minuteOf } from "../services/match-clock.js";
 import { shotTrajectoryTagKeys } from "../services/match-shots.js";
 import { Empty } from "./UI.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
@@ -199,10 +200,10 @@ function shotOutcome(s, td) {
   if (s.isOnTarget === false) return resolvePair(td, OUTCOMES.Miss);
   return td ? td("chart.shot.shot") : "Tir";
 }
-const shotMinute = (s) =>
-  isNumber(s.minute)
-    ? `${number(s.minute)}${isNumber(s.minuteAdded) && s.minuteAdded > 0 ? `+${number(s.minuteAdded)}` : ""}′`
-    : "—";
+const shotMinute = (s) => {
+  const minute = minuteOf(s);
+  return minute == null ? "—" : `${minute}′`;
+};
 const xgText = (v, t) =>
   isNumber(v) ? number(v, 2) : t ? t("metrics.missing") : "Non renseigné";
 export const shotText = (s, t, td) =>

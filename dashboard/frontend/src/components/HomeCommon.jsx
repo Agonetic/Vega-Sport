@@ -1,6 +1,7 @@
 import React from "react";
 import { number } from "../services/format.js";
 import { parisDay } from "../services/fixtures.js";
+import { minuteOf } from "../services/match-clock.js";
 import { formatOrdinal, languageMeta } from "../i18n/engine.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 
@@ -199,12 +200,8 @@ export function openPerformance(f, matchId, playerId) {
 }
 
 export function shotMinute(shot) {
-  if (!Number.isFinite(shot.minute)) return "—";
-  const added =
-    Number.isFinite(shot.minuteAdded) && shot.minuteAdded > 0
-      ? `+${shot.minuteAdded}`
-      : "";
-  return `${shot.minute}${added}′`;
+  const minute = minuteOf(shot);
+  return minute == null ? "—" : `${minute}′`;
 }
 export function shotValue(shot) {
   return Number.isFinite(shot.xg) ? number(shot.xg, 3) : "—";

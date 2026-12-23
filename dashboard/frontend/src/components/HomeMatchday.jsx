@@ -34,6 +34,7 @@ import {
   matchDay,
   preferredOverallTables,
   shortCompetition,
+  halfTimeScore,
   homeShotReview,
   weekPeriodLabel,
   scoreboardTicker,
@@ -756,7 +757,7 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
             100
           }
         >
-          <b>{shown.minute}′</b>
+          <b>{shown.shot ? shotMinute(shown.shot) : `${shown.minute}′`}</b>
           <span className="home-tip-row">
             <i className="is-home" />
             {match.home.name}
@@ -1096,11 +1097,7 @@ export function MatchOfTheWeek({
     return null;
   };
   const [statsOpen, setStatsOpen] = useState(true);
-  // Only derive HT when every goal has a minute and the final tally agrees.
-  const halfTime =
-    rows[0]?.score && goals.every((g) => Number.isFinite(g.minute))
-      ? rows.filter((s) => s.minute <= 45).at(-1)?.score || "0–0"
-      : null;
+  const halfTime = halfTimeScore(rows);
   const scorers = (side) =>
     timeline.goals
       .filter((g) => g.side === side)
