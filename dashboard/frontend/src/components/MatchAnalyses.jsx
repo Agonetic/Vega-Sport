@@ -19,7 +19,7 @@ import useMatchAnalysis, {
   territory,
 } from "../hooks/useMatchAnalysis.js";
 import { clubLabel } from "./HomeCommon.jsx";
-import { shareTriplet } from "../services/forecasts.js";
+import { shareTriplet, winProbabilityResource } from "../services/forecasts.js";
 import {
   ActivityMap,
   ImpactPlot,
@@ -45,6 +45,8 @@ export { default as MatchRewind } from "./MatchRewind.jsx";
 import { lensStyles } from "./match-lens-styles.js";
 import { eventLens, windowOf, passing } from "../services/match-lens.js";
 import { replayShots } from "../services/match-summary.js";
+import { matchTurns } from "../services/match-turns.js";
+import { useResource } from "../services/resources.js";
 import { studioStyles } from "./match-studio-styles.js";
 import Networks from "./MatchPassNetwork.jsx";
 import MatchInterpretation from "./MatchInterpretation.jsx";
@@ -58,7 +60,11 @@ import {
 import s from "./MatchTabs.module.css";
 import o from "./MatchPlayerOpen.module.css";
 
-const MatchThreat = lazy(() => import("./MatchThreat.jsx"));
+const loadViews = () => import("./MatchAnalysisViews.jsx");
+const lazyView = (name) =>
+  lazy(() => loadViews().then((m) => ({ default: m[name] })));
+const MatchThreat = lazyView("MatchThreat");
+const MatchTurns = lazyView("MatchTurns");
 
 const HOME = "var(--home)",
   AWAY = "var(--away)";
@@ -551,12 +557,35 @@ export default function MatchAnalyses({
     }
     window.history.replaceState(null, "", url);
   }
+  // The first view's code comes along with the match's data, not after it.
+  useEffect(() => {
+    loadViews().catch(() => {});
+  }, []);
   const { data, loading } = useEventWindows(match, review?.rows);
   const lens = useMemo(() => eventLens(data), [data]);
+  const game = useMemo(
+    () =>
+      review &&
+      matchTurns(
+        review,
+        past,
+        data && new Map(data.finishes.map((f) => [f.id, f.end.at])),
+      ),
+    [review, past, data],
+  );
+  // The page's own read, asked here too: the page skips it while the live feed lags behind a
+  // finished match, and the tab would wait for a read nobody asks.
+  const askedOdds =
+    match.status === "finished" && /^m_/.test(match.id || "") && !!review;
+  const probabilities = useResource(
+    ...winProbabilityResource(match.id),
+    askedOdds,
+  );
   const { panel, current, options, choose, waiting } = useTopic(
     !!review,
     {
       ...available,
+      turns: !!game,
       chances: available.chances || !!lens?.finishes.length,
       threat: !!lens?.surface,
       pressing: !!data?.defence?.length || available.pressing,
@@ -566,6 +595,10 @@ export default function MatchAnalyses({
     },
     {
       ...pending,
+      turns:
+        !!review &&
+        (review.loadingShots ||
+          (askedOdds && review.hasVega && probabilities.loading)),
       pressing: pending.pressing || loading || !!review?.loadingShots,
       sequences: pending.sequences || loading,
       threat: !!review && (loading || review.loadingShots),
@@ -632,14 +665,16 @@ export default function MatchAnalyses({
     match,
     "players",
     !review ||
+      current === "turns" ||
       current === "impact" ||
       current === "passes" ||
       current === "threat" ||
       current === "zones",
   );
+  const people = useMemo(() => playerRows(players.data), [players.data]);
   const images = useMemo(
-    () => new Map(playerRows(players.data).map((r) => [r.id, r.imageUrl])),
-    [players.data],
+    () => new Map(people.map((r) => [r.id, r.imageUrl])),
+    [people],
   );
   if (waiting || (!options.length && Object.values(pending).some(Boolean)))
     return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
@@ -681,7 +716,7 @@ export default function MatchAnalyses({
           ))}
         </div>
       )}
-      {review && current !== "models" && (
+      {review && current !== "models" && current !== "turns" && (
         <LensTools
           {...{ layers, layer, lens, range, match }}
           onLayer={(layer) => change({ layer, finish: null })}
@@ -693,6 +728,17 @@ export default function MatchAnalyses({
             })
           }
         />
+      )}
+      {current === "turns" && (
+        <Suspense
+          fallback={<Skeleton label={td("match.loadingAnalyses")} lines={5} />}
+        >
+          <MatchTurns
+            key={match.id}
+            {...{ match, game, images }}
+            players={people}
+          />
+        </Suspense>
       )}
       {current === "chances" &&
         (layer === "shots" ? (

@@ -36,7 +36,8 @@ await onScreens(root, out, async ({ page, $, open, name }) => {
     const waiting = main.getByText("Chargement des analyses…");
     const answer = main.getByText(NONE).or($(".ma-analyses")).first();
     await answer.waitFor({ timeout: 45000 });
-    assert.equal(await waiting.count(), 0, `${name} ${state}: still loading`);
+    // A view's code may still be on its way.
+    await waiting.first().waitFor({ state: "detached", timeout: 15000 });
     const wide = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -

@@ -10,6 +10,7 @@ import {
 // A preview and its destination share the same publication, coverage checks
 // and player ranking. A missing family must not hide the other analyses.
 export const topics = {
+  turns: "analysis.turns.tab",
   chances: "match.review.chances",
   passes: "match.passNetworksTitle",
   threat: "analysis.threat.tab",
