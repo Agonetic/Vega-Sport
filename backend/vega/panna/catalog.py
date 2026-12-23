@@ -107,21 +107,6 @@ def normalize_opta_shot_coords(
     return out_x, out_y, out_gy, out_gz
 
 
-def infer_opta_shot_period(minute: int | None, *, has_et: bool = False) -> str | None:
-    """The `core.period` an Opta minute proves on its own, for an event or a shot (PN-79 / F17, PN-123).
-
-    Returns None from 45 to 60, which first-half stoppage time and the second half share (halves.py settles them from
-    the raw file), and when minute is NULL; keeps 2H stoppage time (>90') as 'second_half'
-    unless the parent match actually went to extra time / penalties (`has_et=True`).
-    """
-    if minute is None or 45 <= minute <= 60:
-        return None
-    if minute < 45:
-        return "first_half"
-    if minute > 90 and has_et:
-        return "extra_time"
-    return "second_half"
-
 # Opta competition code -> (canonical name, country ISO3 or None, kind, tier, calendar_year, is_national, known PitchAPI aliases)
 COMPETITIONS = {
     # Big 5 European Leagues

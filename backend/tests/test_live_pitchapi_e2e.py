@@ -1744,6 +1744,24 @@ class PitchApiLivePostgresE2ETest(unittest.TestCase):
         self.assertLess(evs6[2]["expires_at"], t["now"].timestamp())
         self.assertEqual(store.get_state("m_rec001")["revision"], rev_before_card_rm + 2, "card soft-removal must jump revision by +2 for gap-refetch")
 
+    def test_the_goals_are_compared_in_the_order_of_play(self):
+        """PN-139 (vega/panna/FAILURE_MODES.md): 45+3 for Lyon, then 46 for Paris. Core holds Opta's clock, 48 then 46."""
+        from vega.live import handoff
+
+        self._insert_match(15, "m_order1", status="finished", kickoff=KICKOFF)
+        self.db.execute("UPDATE core.matches SET home_score=1, away_score=1 WHERE id=15")
+        self.db.execute("UPDATE core.match_coverage SET events='ok' WHERE match_id=15")
+        self.db.execute("""INSERT INTO core.match_events(season_id, match_id, team_id, seq, event_type, minute, period, player_id) VALUES
+                           (2026,15,1,1,'goal',48,'first_half',7), (2026,15,2,2,'goal',46,'second_half',9)""")
+        view = handoff._read_core_snapshot(self.db, 15)
+        self.assertEqual([goal[0] for goal in view["goals"]], [1, 2])
+        live = [
+            {"seq": 1, "event_type": "goal", "minute": 45, "minute_added": 0, "period": "second_half", "team_id": "t_psg001", "player_id": "p_bbbbb1", "is_cancelled": False},
+            {"seq": 2, "event_type": "goal", "minute": 45, "minute_added": 3, "period": "first_half", "team_id": "t_lyon01", "player_id": "p_aaaaa1", "is_cancelled": False},
+        ]
+        names = {("team", 1): "t_lyon01", ("team", 2): "t_psg001", ("player", 7): "p_aaaaa1", ("player", 9): "p_bbbbb1"}
+        self.assertEqual(handoff.discrepancies({"home_score": 1, "away_score": 1}, live, view, names), [])
+
     def test_PL24_PL25_PL26_discrepancy_durability_shootout_reschedule_weather_delay_and_forced_finish(self):
         from vega.live import handoff, ingestor as ing_mod
         from vega.live.broadcast import MemoryPublisher

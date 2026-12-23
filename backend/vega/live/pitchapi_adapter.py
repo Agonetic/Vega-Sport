@@ -509,10 +509,10 @@ def _event_period(minute, detail, raw_period=None, added=None):
             return "first_half"
         return "second_half"
     # Plain integer minute without explicit `period` or `added`: preserve None in ambiguous stoppage ranges
-    # (46..55 could be 45+N first-half stoppage; 91..105 could be 90+N second-half stoppage — Astra P2-11).
+    # (46..60 could be 45+N first-half stoppage, PN-123; 91..105 could be 90+N second-half stoppage — Astra P2-11).
     if minute <= 45:
         return "first_half"
-    if 46 <= minute <= 55:
+    if 46 <= minute <= 60:
         return None
     if minute <= 90:
         return "second_half"

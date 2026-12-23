@@ -500,7 +500,9 @@ async function matchOdds(read, params) {
 export const LIVE_SQL = `SELECT s.*, f.*, m.*, l.*, mf.*, t.*, k.*,
     (SELECT c.minute FROM api.match_clocks c WHERE c.season_id=s.season_id AND c.match_key=s.match_key LIMIT 1) AS clock_minute,
     (SELECT coalesce(json_agg(json_build_object('seq',e.seq,'kind',e.kind,'minute',e.minute,'added',e.minute_added,'side',e.side,'period',e.period) ORDER BY e.seq),'[]'::json)
-       FROM api.match_inplay_events e WHERE e.season_id=s.season_id AND e.match_key=s.match_key AND e.side IS NOT NULL) AS events
+       FROM api.match_inplay_events e WHERE e.season_id=s.season_id AND e.match_key=s.match_key AND e.side IS NOT NULL) AS events,
+    CASE WHEN s.home_penalty_score IS NOT NULL AND s.home_score_et IS NULL THEN
+      (SELECT bool_or(x.period IS NOT DISTINCT FROM 'extra_time' OR x.minute>=106) FROM api.match_event_rows x WHERE x.season_id=s.season_id AND x.match_id=s.match_key) END AS went_on
   FROM api.match_strengths s
   LEFT JOIN LATERAL (SELECT true AS has_forecast, x.home_base, x.home_slope, x.away_base, x.away_slope, x.rho
     FROM api.forecast_models x ORDER BY x.fitted_at DESC, x.id DESC LIMIT 1) f ON true
@@ -583,7 +585,7 @@ export function creditOwnGoals(events, seqs, homeScore, awayScore) {
  * A match minute by minute: win, draw and loss from the forecast's expected goals, the
  * score, the clock and the dismissals (dashboard/shared/inplay.js). A finished match runs to the 90th
  * minute, where its last point is its result; a match in play stops at its clock. A finished
- * match with an extra-time or a shoot-out score, or with a goal or a red card after the 90th
+ * match with an extra-time score, a shoot-out that no event shows to have come at once, or a goal or a red card after the 90th
  * minute (the source gives no extra-time score, and added time is the 90th plus `added`), runs
  * to the 120th (`extraTime`), its last point the result, level when a shoot-out decided it
  * (`penalties`: the shoot-out's score, outside the model, null when the base has none). The base does not say a match in play is in extra time (no period, a clock past the
@@ -620,7 +622,8 @@ async function liveProbability(read, params) {
   // when period === 'extra_time' or period is unknown (legacy PitchAPI rows without extra-time scores).
   const extra = finished && (
     (s.home_score_et ?? null) !== null
-    || (s.home_penalty_score ?? null) !== null
+    // Six shoot-outs in ten follow the 90th minute at once: one says extra time only without an event to tell otherwise.
+    || ((s.home_penalty_score ?? null) !== null && (s.went_on ?? true))
     || rawEvents.some((e) => e.period === "extra_time" || (e.period == null && e.minute > 90))
   );
   const last = extra ? 120 : finished ? 90 : s.status === "not_started" ? 0 : Math.floor(seen);
@@ -634,12 +637,15 @@ async function liveProbability(read, params) {
     const end = points.at(-1), [h, a] = end.score;
     Object.assign(end, { home: h > a ? 1 : 0, draw: h === a ? 1 : 0, away: h < a ? 1 : 0 });
   }
+  const shootOut = finished && (s.home_penalty_score ?? null) !== null && (s.away_penalty_score ?? null) !== null
+    ? [s.home_penalty_score, s.away_penalty_score] : null;
   return {
     match: id, status: s.status,
     // Four decimals: the site draws a live match's minutes from them (shared/inplay.js).
     rates: { home: round(rateHome, 4), away: round(rateAway, 4) },
     ...(lineups ? { lineups: true } : {}),
-    ...(extra ? { extraTime: true, penalties: (s.home_penalty_score ?? null) !== null && (s.away_penalty_score ?? null) !== null ? [s.home_penalty_score, s.away_penalty_score] : null } : {}),
+    ...(extra ? { extraTime: true } : {}),
+    ...(extra || shootOut ? { penalties: shootOut } : {}),
     model: { version: model.version, fittedAt: iso(model.fitted_at), matches: model.matches },
     inplay, rho,
     points: points.map((p) => ({ minute: p.minute, home: round(p.home, 4), draw: round(p.draw, 4), away: round(p.away, 4), score: p.score })),

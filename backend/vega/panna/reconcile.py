@@ -18,6 +18,7 @@ from ..sources import alias_seed, normalize
 from ..sources.curated import CLUB_ALIASES
 from ..sources.identity import NATION_SPELLINGS, club_parts
 from .catalog import COMPETITIONS, competition_meta, normalize_country_code, parse_date, resolve_season_id, safe_int, safe_real, safe_smallint, safe_str
+from .halves import seat_events
 
 # Bidirectional normalized alias lookup built from the unified legacy seed (`data/team_aliases_seed.json`).
 # At runtime, `core.entity_names` (including `kind='historical'` and `kind='alias'`) is also loaded from DB
@@ -8809,6 +8810,7 @@ def _execute_match_merges(
                            WHERE d.season_id = %s AND d.match_id = %s AND d.seq = tm.old_seq AND tm.new_seq IS NOT NULL""",
                         (sid, c_mid, sid, c_mid, sid, d_mid, c_mid, sid, d_mid),
                     )
+                    seat_events(cur, sid, [c_mid])
 
                 # 8c. core.shots: preserve distinct & conflicting provider_shot_key observations and strict 1-to-1
                 #     unkeyed counterparts (PN-56e / Astra R3 P0-8 / R4 P0-9 / R5 P0-6).
@@ -13008,6 +13010,7 @@ def repair_zeroed_team_xmetrics(conn, *, dry_run: bool = False, chunk_size: int 
                     sum(xgot) FILTER (WHERE xgot IS NOT NULL) AS sh_xgot
              FROM core.shots
              WHERE season_id >= 2021 AND team_id IS NOT NULL
+               AND period IS DISTINCT FROM 'penalties'  -- PN-138
              GROUP BY 1, 2, 3
            ),
            pm AS (
@@ -13052,6 +13055,7 @@ def repair_zeroed_team_xmetrics(conn, *, dry_run: bool = False, chunk_size: int 
                             sum(xgot) FILTER (WHERE xgot IS NOT NULL) AS sh_xgot
                      FROM core.shots
                      WHERE match_id = ANY(%s) AND season_id >= 2021 AND team_id IS NOT NULL
+                       AND period IS DISTINCT FROM 'penalties'
                      GROUP BY 1, 2, 3
                    ),
                    pm AS (
