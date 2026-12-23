@@ -1,7 +1,7 @@
 // What each shot of a finished match was worth, from the site's own live model.
 // Failure modes MT-1 to MT-13: docs/FAILURE_MODES_MATCH_TURNS.md.
 import { ctmcOutcome } from "../../../shared/inplay.js";
-import { byClock, halfOf } from "./match-clock.js";
+import { byClock, halfOf, minuteOf, placeOf } from "./match-clock.js";
 
 const finite = Number.isFinite;
 const sum = (list, value) => list.reduce((t, e) => t + value(e), 0);
@@ -15,6 +15,12 @@ function modelMinute({ minute, minuteAdded, ...e }) {
     return Math.min(45, minute);
   return minute >= 90 ? 90 + (minuteAdded || minute - 90) : minute;
 }
+
+/** What orders the 45th minute of the model: the first half's added time, then the second half's first minute. */
+const lateAt45 = (e) =>
+  placeOf(e) !== "first"
+    ? Infinity
+    : e.minuteAdded || Math.max(0, e.minute - 45);
 
 /** The model at a minute and a state [home goals, away goals, home reds, away reds]. */
 function reader({ rates, inplay, model }) {
@@ -79,6 +85,7 @@ export function matchTurns(review, past, seconds) {
         own,
         k: own ? 1 - sideOf(row.side) : sideOf(row.side),
         minute: modelMinute(row),
+        late: lateAt45(row),
         goal: !!row.goal,
         xg: own ? null : row.vegaXg,
         xgot: own ? null : row.onTarget ? framed : 0,
@@ -103,6 +110,8 @@ export function matchTurns(review, past, seconds) {
       .map((e) => ({
         k: sideOf(e.side),
         minute: e.minute >= 90 ? 90 + (e.added || e.minute - 90) : e.minute,
+        late: lateAt45({ minute: e.minute, minuteAdded: e.added }),
+        at: minuteOf({ minute: e.minute, minuteAdded: e.added }),
       })),
     score: [goals(mine, 0), goals(mine, 1)],
     length: Math.max(LEAST, ...shots.map((s) => s.minute + 1)),
@@ -131,7 +140,12 @@ export function play(game, side, { flips, red } = {}) {
         xgot: turned && s.xgot === 0 ? null : s.xgot,
       };
     }),
-  ].sort((a, b) => a.minute - b.minute);
+  ].sort(
+    (a, b) =>
+      a.minute - b.minute ||
+      (a.minute === 45 && Math.sign((a.late ?? 0) - (b.late ?? 0))) ||
+      0,
+  );
   const causes = Object.fromEntries(
     ["chances", "strikes", "keepers", "reds", "own"].map((c) => [c, [0, 0]]),
   );

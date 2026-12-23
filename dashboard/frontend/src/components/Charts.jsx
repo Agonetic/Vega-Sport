@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { isNumber, number } from "../services/format.js";
-import { minuteOf } from "../services/match-clock.js";
+import { minuteOf, placeOf } from "../services/match-clock.js";
 import { shotTrajectoryTagKeys } from "../services/match-shots.js";
 import { Empty } from "./UI.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
@@ -445,7 +445,8 @@ export function XgTimeline({
   if (match.coverage?.shots === false || !match.shots?.length)
     return <Empty>{td("match.shotsUnavailable")}</Empty>;
   const selected = match.shots.filter(
-      (s) => teamId === "all" || s.teamId === teamId,
+      (s) =>
+        (teamId === "all" || s.teamId === teamId) && placeOf(s) !== "penalties",
     ),
     valid = selected
       .filter((s) => isNumber(s.xg) && isNumber(s.minute) && !s.isOwnGoal)
@@ -480,16 +481,8 @@ export function XgTimeline({
       { length: Math.round(max / step) + 1 },
       (_, i) => i * step,
     ),
-    extra =
-      extraTime ||
-      match.shots.some(
-        (s) =>
-          s.period === "extra_time" || (isNumber(s.minute) && s.minute > 90),
-      ),
-    duration = Math.max(
-      extra ? 120 : 90,
-      Math.ceil(Math.max(90, ...valid.map((s) => s.minute)) / 15) * 15,
-    ),
+    extra = extraTime || match.shots.some((s) => placeOf(s) === "extra"),
+    duration = Math.max(extra ? 120 : 90, ...valid.map((s) => s.minute)),
     timeStep = extra ? 15 : Math.max(15, Math.ceil(duration / 6 / 15) * 15),
     x = (minute) => 44 + (minute / duration) * plot,
     end = match.status === "finished" ? `H${x(duration)}` : "",

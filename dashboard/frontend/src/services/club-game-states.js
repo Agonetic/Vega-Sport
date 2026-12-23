@@ -3,7 +3,7 @@
  * leading, reactions, leads lost, and the goals of each half. Kept in its own module so
  * it can be read without the page's components.
  */
-import { halfOf } from "./match-clock.js";
+import { halfOf, placeOf } from "./match-clock.js";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -11,11 +11,7 @@ const pointsOf = (diff) => (diff > 0 ? 3 : diff === 0 ? 1 : 0);
 
 const SHOOTOUT_PERIODS = new Set(["penalties", "Penalties"]);
 
-const PERIOD_RANK = {
-  first: 1,
-  second: 2,
-  other: 3,
-};
+const PERIOD_RANK = { first: 1, second: 2, extra: 3 };
 
 /**
  * Goal timeline per match, kept only when it reproduces the final score and gives every goal
@@ -59,6 +55,7 @@ export function gameStates(rows, clubId) {
           period: s.period || null,
           mine: s.isOwnGoal ? s.teamId !== clubId : s.teamId === clubId,
           half: halfOf(s),
+          periodRank: PERIOD_RANK[placeOf(s)],
         };
       });
     const wentEt =
@@ -66,13 +63,6 @@ export function gameStates(rows, clubId) {
       rawGoals.some((g) => g.period === "extra_time");
     const goals = rawGoals
       .map((g) => {
-        const periodRank = g.half
-          ? PERIOD_RANK[g.half]
-          : wentEt && g.rawMinute != null && g.rawMinute > 90
-            ? PERIOD_RANK.other
-            : g.rawMinute <= 60
-              ? 1.5
-              : 2.5;
         let clock = null;
         if (g.rawMinute != null) {
           if (g.half === "first") {
@@ -89,7 +79,7 @@ export function gameStates(rows, clubId) {
             clock = g.rawMinute + g.added;
           }
         }
-        return { ...g, periodRank, minute: clock };
+        return { ...g, minute: clock };
       })
       .sort(
         (a, b) =>

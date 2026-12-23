@@ -334,7 +334,7 @@ export default function MatchWinProbability({ match, chart, bare = false }) {
                   >
                     <title>
                       {td("match.redCardTooltip", {
-                        minute: minuteLabel(red.minute),
+                        minute: red.at,
                         team: red.side === "home" ? home : away,
                       })}
                     </title>
@@ -403,7 +403,7 @@ export default function MatchWinProbability({ match, chart, bare = false }) {
               <li key={i}>
                 <i style={{ background: goal.side === "home" ? HOME : AWAY }} />
                 <b>
-                  {minuteLabel(goal.minute)}′ {goal.label}
+                  {goal.at}′ {goal.label}
                 </b>
                 {goal.from != null &&
                   ` ${goal.side === "home" ? home : away} ${

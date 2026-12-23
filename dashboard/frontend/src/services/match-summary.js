@@ -4,7 +4,7 @@ import {
   onPitch,
   xgTimeline,
 } from "./home-insights.js";
-import { byClock } from "./match-clock.js";
+import { byClock, clockOf } from "./match-clock.js";
 import { shotPeriod, shotPeriods, SHOOTOUT } from "./match-shots.js";
 
 const probability = (value) =>
@@ -70,7 +70,8 @@ export function reviewShots(match, t, td) {
         (row) =>
           row.ownGoal || (row.vegaXg != null && Number.isFinite(row.minute)),
       ),
-    periods: shotPeriods(attempts),
+    // With a shot of unknown half, the halves do not add up to the match.
+    periods: attempts.every((shot) => shot.period) ? shotPeriods(attempts) : [],
     sources,
   };
 }
@@ -96,7 +97,7 @@ export function shotWindow(review, period, model = "xg") {
     rows.some((row) => row.period?.startsWith("Extra")) ? 120 : 90,
   ];
   const end = Math.max(finish, ...rows.map((row) => row.minute ?? 0));
-  return { rows, timeline, start, end, vega };
+  return { rows, timeline, start, end, finish, vega };
 }
 
 /**
@@ -119,18 +120,19 @@ export function teamXgBeside(match, { timeline }, period) {
   return apart("home") || apart("away") ? team : null;
 }
 
-// A probability observation is per minute. Attribute the change only when
-// the score, minute and beneficiary unambiguously identify one goal.
+// A probability observation is per minute. Attribute the change only when the
+// score, minute and beneficiary unambiguously identify one goal, or the last
+// of one side's goals in the same minute, which then shows their common change.
 export function goalChanges(goals, chart) {
   const changes = new Map();
   if (!chart?.goals?.length) return changes;
   for (const goal of goals) {
     if (!goal.score || !Number.isFinite(goal.minute)) continue;
-    const minute = goal.minute;
+    const minute = clockOf(goal);
     const events = chart.goals.filter((e) => e.minute === minute);
-    if (events.length !== 1 || chart.reds?.some((e) => e.minute === minute))
+    if (!events.length || chart.reds?.some((e) => e.minute === minute))
       continue;
-    const event = events[0];
+    const event = events.at(-1);
     const side = goal.ownGoal
       ? goal.side === "home"
         ? "away"
@@ -138,7 +140,7 @@ export function goalChanges(goals, chart) {
       : goal.side;
     if (
       event.label === goal.score &&
-      event.side === side &&
+      events.every((e) => e.side === side) &&
       probability(event.from) &&
       probability(event.to)
     )
