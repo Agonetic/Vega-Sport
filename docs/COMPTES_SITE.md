@@ -208,7 +208,7 @@ header entry opens a menu: who is signed in, « Mon compte » (`/compte`), « Pa
 | C7 | « Se déconnecter » from the page or the menu loses the last changes. | Both go through the same `signOut` (O1 to O3): a failed last save is told (« Vos derniers changements n’ont pas pu être enregistrés sur le compte. ») with « Annuler » and « Se déconnecter quand même ». From `/compte` the person then lands on `/`. |
 | C8 | Deletion becomes one click, or export stops working. | Unchanged contracts: « Supprimer mon compte » asks to type « SUPPRIMER » before « Supprimer définitivement » is enabled, and its refusals read as O8; « Exporter mes données » downloads `vega-account-export.json`. Both only with the account API (W2). |
 
-## 11. Account onboarding (`tests/account-onboarding.test.mjs`, E2E `tests/e2e/accounts/onboarding.e2e.mjs`)
+## 11. Account onboarding (`tests/account-onboarding.test.mjs`, E2E `tests/e2e/accounts-redesign.e2e.mjs`)
 
 Approved direction (29 Nov 2026, GitHub #294 / Linear VI-178): a calm popup card over the site (centered 540 px card on desktop, bottom sheet on mobile ≤ 640 px, dark and light themes) opened once for every newly created account regardless of authentication method (Email+Password, Google OAuth) or plan, controlled by `account.accounts.is_onboarded` on AWS RDS (independent of `preferences.onboarded` / `onboardingComplete`). Existing accounts are backfilled to `is_onboarded = true` by `004_onboarding.sql`. Four steps (*Bienvenue.*, *Vos compétitions.*, *Vos équipes : Clubs & Sélections.*, *Vos joueurs.*); no country selector (remains automatic, editable in `/compte#parametres`).
 
@@ -224,6 +224,9 @@ Approved direction (29 Nov 2026, GitHub #294 / Linear VI-178): a calm popup card
 | B8 | A country picker sneaks into onboarding. | No country control is rendered (stays automatic, editable in `/compte#parametres`). |
 | B9 | Accessibility or mobile layout breaks. | `role="dialog"`, `aria-modal="true"`, focus enters the dialog, `Escape` triggers skip when idle, 4 thin progress indicators, single « Passer » control, centered 540 px card on desktop and bottom sheet on ≤ 640 px with zero horizontal overflow, dark and light themes, `prefers-reduced-motion` respected. |
 | B10 | `account.accounts.is_onboarded` interferes with `preferences.onboarded` (`onboardingComplete`). | Kept separate: skipping onboarding does not change `preferences.onboardingComplete`, and browser preference merges do not alter `account.accounts.is_onboarded`. |
+| B11 | The popup asks for clubs again right after one was chosen on the sign-up screen (section 13). | `followsClub(research)`: with a club in any list, the third step offers the national teams only, under their own title; without one, clubs and national teams as before. Decided when « Bienvenue » is left, so that finishing, or a failed save (B6), does not change the steps under the person. The club already followed is kept, once (B4). |
+| B12 | The national teams never show: « Aucune sélection ne correspond ». `/api/nations` answers `{ data: { nations } }`, unlike the rankings. | `normalizeSuggestedNations` reads both shapes. |
+| B13 | The popup opens before the competitions catalogue has arrived. | The list is read as empty, then fills in; the page never falls over. |
 
 ## 12. What the person follows (`tests/followed.test.mjs`, `tests/account-page.test.mjs`, E2E `tests/e2e/accounts-redesign.e2e.mjs`)
 

@@ -14,6 +14,7 @@ export function accountStandIn({ email = EMAIL, any = false } = {}) {
     contract: null,
     revision: 0,
     erased: false,
+    onboarded: true,
     others: 1,
     calls: [],
   };
@@ -77,7 +78,13 @@ export function accountStandIn({ email = EMAIL, any = false } = {}) {
     },
   };
   const account = {
-    "POST session": () => [{ accountId: "u1", level: 1, isOnboarded: true }],
+    "POST session": () => [
+      { accountId: "u1", level: 1, isOnboarded: state.onboarded },
+    ],
+    "POST onboarding": () => {
+      state.onboarded = true;
+      return [{ isOnboarded: true }];
+    },
     "GET preferences": () => [
       { contract: state.contract, revision: state.revision },
     ],

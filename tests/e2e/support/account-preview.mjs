@@ -1,12 +1,14 @@
 // The site with a made-up person signed in, to look at /connexion and /compte without any account server:
-//   node tests/e2e/support/account-preview.mjs [site origin] [port]
+//   node tests/e2e/support/account-preview.mjs [site origin] [port] [new]
+// `new`: nobody is signed in; an account created there is empty, and is welcomed (docs/COMPTES_SITE.md, section 11).
 // Everything goes to the site as it is, except its calls about an account, answered here in memory.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { toContract } from "../../../dashboard/frontend/src/services/user-preferences.js";
 import { accountStandIn } from "./account-stand-in.mjs";
 
-const [site = "http://127.0.0.1:3306", port = "3307"] = process.argv.slice(2);
+const [site = "http://127.0.0.1:3306", port = "3307", start = ""] =
+  process.argv.slice(2);
 const seed = JSON.parse(
   readFileSync(
     new URL("../accounts/capture-seed.json", import.meta.url),
@@ -14,7 +16,7 @@ const seed = JSON.parse(
   ),
 );
 const { state, answer } = accountStandIn({ any: true });
-state.session = true;
+state.session = start !== "new";
 state.name = "Léa Martin";
 state.contract = toContract({
   preferences: seed["orion.preferences.v1"],
@@ -36,6 +38,13 @@ http
     try {
       json = JSON.parse(body);
     } catch {}
+    if (pathname === "/api/auth/sign-up/email")
+      Object.assign(state, {
+        onboarded: false,
+        contract: null,
+        revision: 0,
+        name: json?.name ?? "",
+      });
     const own = answer(request.method, pathname, json);
     if (own) {
       response.writeHead(own[0], {

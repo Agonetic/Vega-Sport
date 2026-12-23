@@ -1,7 +1,7 @@
 "use client";
 // Account onboarding popup over the site (VI-178, GitHub #294; docs/COMPTES_SITE.md section 11).
 // Approved direction (29 Nov 2026): minimalist 540 px centered card on desktop, bottom sheet on mobile,
-// 4 fast steps (Bienvenue, Compétitions, Équipes [Clubs / Sélections], Joueurs), 4 thin progress bars,
+// 4 fast steps (Bienvenue, Compétitions, Équipes [Clubs / Sélections, or Sélections alone: B11], Joueurs), 4 thin progress bars,
 // single quiet « Passer » action, no country choice (automatic, editable in /compte#parametres).
 import "../onboarding.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import { completeOnboarding } from "../services/account-state.js";
 import {
   competitionPatch,
   filterOnboardingItems,
+  followsClub,
   mergeOnboardingEntries,
   normalizeSuggestedClubs,
   normalizeSuggestedNations,
@@ -78,6 +79,7 @@ export default function AccountOnboardingDialog() {
 
   const [step, setStep] = useState(0);
   const [teamTab, setTeamTab] = useState("clubs");
+  const [clubKnown, setClubKnown] = useState(false);
   const [compQuery, setCompQuery] = useState("");
   const [teamQuery, setTeamQuery] = useState("");
   const [playerQuery, setPlayerQuery] = useState("");
@@ -307,6 +309,15 @@ export default function AccountOnboardingDialog() {
     );
   }, [suggestedPlayers, playerSearch, playerQuery, pickedPlayers]);
 
+  // B11: whether clubs are still to be asked for is settled on leaving « Bienvenue », once the saved list is known.
+  const goTo = (next) => {
+    if (step === 0 && next > 0 && followsClub(research?.data)) {
+      setClubKnown(true);
+      setTeamTab("nations");
+    }
+    setStep(next);
+  };
+
   const toggleLeague = (id) => {
     setCompTouched(true);
     setSelectedLeagues((prev) => {
@@ -453,7 +464,7 @@ export default function AccountOnboardingDialog() {
           aria-label={t("onboarding.stepNum", { step: index + 1 })}
           aria-current={index === step ? "step" : undefined}
           disabled={busy}
-          onClick={() => setStep(index)}
+          onClick={() => goTo(index)}
         />
       ))}
     </div>
@@ -467,6 +478,27 @@ export default function AccountOnboardingDialog() {
           ? t("onboarding.finishCount", { count: totalSelected })
           : t("onboarding.finish")
         : t("onboarding.continue");
+
+  const teamSearch = (
+    <label className={`onb-search${clubKnown ? " onb-search-wide" : ""}`}>
+      <Search size={14} strokeWidth={1.9} aria-hidden="true" />
+      <input
+        type="search"
+        aria-label={
+          teamTab === "clubs"
+            ? t("clubs.searchAria")
+            : t("onboarding.searchNationAria")
+        }
+        placeholder={
+          teamTab === "clubs"
+            ? t("onboarding.clubPlaceholder")
+            : t("onboarding.nationPlaceholder")
+        }
+        value={teamQuery}
+        onChange={(e) => setTeamQuery(e.target.value)}
+      />
+    </label>
+  );
 
   return (
     <div className="onb-veil" role="presentation">
@@ -631,57 +663,44 @@ export default function AccountOnboardingDialog() {
             {step === 2 && (
               <>
                 <h2 id={titleId} className="onb-title">
-                  {t("onboarding.yourTeams")}
+                  {t(clubKnown ? "nav.nations" : "onboarding.yourTeams")}
                   <span className="brand-dot" aria-hidden="true" />
                 </h2>
-                <div className="onb-controls">
-                  <div
-                    className="onb-segment"
-                    role="group"
-                    aria-label={t("onboarding.teamTypeAria")}
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={teamTab === "clubs"}
-                      onClick={() => {
-                        setTeamTab("clubs");
-                        setTeamQuery("");
-                      }}
+                {clubKnown ? (
+                  teamSearch
+                ) : (
+                  <div className="onb-controls">
+                    <div
+                      className="onb-segment"
+                      role="group"
+                      aria-label={t("onboarding.teamTypeAria")}
                     >
-                      {t("nav.clubs")}
-                      {pickedClubs.size ? ` · ${pickedClubs.size}` : ""}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={teamTab === "nations"}
-                      onClick={() => {
-                        setTeamTab("nations");
-                        setTeamQuery("");
-                      }}
-                    >
-                      {t("nav.nations")}
-                      {pickedNations.size ? ` · ${pickedNations.size}` : ""}
-                    </button>
+                      <button
+                        type="button"
+                        aria-pressed={teamTab === "clubs"}
+                        onClick={() => {
+                          setTeamTab("clubs");
+                          setTeamQuery("");
+                        }}
+                      >
+                        {t("nav.clubs")}
+                        {pickedClubs.size ? ` · ${pickedClubs.size}` : ""}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={teamTab === "nations"}
+                        onClick={() => {
+                          setTeamTab("nations");
+                          setTeamQuery("");
+                        }}
+                      >
+                        {t("nav.nations")}
+                        {pickedNations.size ? ` · ${pickedNations.size}` : ""}
+                      </button>
+                    </div>
+                    {teamSearch}
                   </div>
-                  <label className="onb-search">
-                    <Search size={14} strokeWidth={1.9} aria-hidden="true" />
-                    <input
-                      type="search"
-                      aria-label={
-                        teamTab === "clubs"
-                          ? t("clubs.searchAria")
-                          : t("onboarding.searchNationAria")
-                      }
-                      placeholder={
-                        teamTab === "clubs"
-                          ? t("onboarding.clubPlaceholder")
-                          : t("onboarding.nationPlaceholder")
-                      }
-                      value={teamQuery}
-                      onChange={(e) => setTeamQuery(e.target.value)}
-                    />
-                  </label>
-                </div>
+                )}
                 <div
                   className="onb-grid"
                   role="group"
@@ -857,7 +876,7 @@ export default function AccountOnboardingDialog() {
                 type="button"
                 className="onb-back"
                 disabled={busy}
-                onClick={() => setStep((current) => Math.max(0, current - 1))}
+                onClick={() => goTo(Math.max(0, step - 1))}
               >
                 {t("onboarding.back")}
               </button>
@@ -868,11 +887,7 @@ export default function AccountOnboardingDialog() {
             className="onb-cta"
             disabled={busy}
             data-busy={busy || undefined}
-            onClick={() =>
-              step < STEPS - 1
-                ? setStep((current) => current + 1)
-                : handleFinish()
-            }
+            onClick={() => (step < STEPS - 1 ? goTo(step + 1) : handleFinish())}
           >
             <span>{ctaLabel}</span>
             <ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" />

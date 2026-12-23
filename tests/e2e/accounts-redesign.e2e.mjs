@@ -1,4 +1,5 @@
-// The cookie bar, /connexion and /compte (docs/COMPTES_SITE.md, sections 12 and 13), on the real pages and data.
+// The cookie bar, /connexion, /compte and the welcome window of a new account (docs/COMPTES_SITE.md, sections 11
+// to 13), on the real pages and data.
 //
 //   node tests/e2e/accounts-redesign.e2e.mjs [origin] [output] [engine-width-lang]
 //
@@ -111,29 +112,36 @@ async function run([engine, width, height, lang = "fr"]) {
     };
     const go = (path) =>
       page.goto(root + path, { waitUntil: "domcontentloaded" });
-    /** The page is whole: nothing sideways, no raw key, every target a finger can press. */
-    const whole = async (state, scope = "main") => {
-      const seen = await page.evaluate((where) => {
-        const box = (n) => n.getBoundingClientRect();
-        return {
-          wide:
-            document.documentElement.scrollWidth -
-            document.documentElement.clientWidth,
-          text: document.querySelector(where)?.innerText ?? "",
-          low: [
-            ...document.querySelectorAll(`${where} button, .consent button`),
-          ]
-            .filter((n) => n.offsetParent && box(n).height < 28)
-            .map((n) => n.className || n.textContent),
-        };
-      }, scope);
+    /** The page is whole: nothing sideways, no raw key, every target a finger can press, but those of
+     *  a former design, `small`. */
+    const whole = async (state, scope = "main", small = "none") => {
+      const seen = await page.evaluate(
+        ([where, except]) => {
+          const box = (n) => n.getBoundingClientRect();
+          return {
+            wide:
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+            text: document.querySelector(where)?.innerText ?? "",
+            low: [
+              ...document.querySelectorAll(`${where} button, .consent button`),
+            ]
+              .filter(
+                (n) =>
+                  n.offsetParent && !n.matches(except) && box(n).height < 28,
+              )
+              .map((n) => n.className || n.textContent),
+          };
+        },
+        [scope, small],
+      );
       assert.ok(
         seen.wide <= 0,
         `${name} ${state}: scrolls sideways by ${seen.wide}`,
       );
       assert.doesNotMatch(
         seen.text,
-        /\b(account|signin|follow|consent)\.[a-zA-Z.]+|\{[a-z]+\}|\bNaN\b|\bundefined\b|\bnull\b/,
+        /\b(account|signin|follow|consent|onboarding)\.[a-zA-Z.]+|\{[a-z]+\}|\bNaN\b|\bundefined\b|\bnull\b/,
         `${name} ${state}`,
       );
       assert.deepEqual(seen.low, [], `${name} ${state}: targets too low`);
@@ -516,6 +524,85 @@ async function run([engine, width, height, lang = "fr"]) {
       await context.close();
     }
 
+    // ---------------------------------------------------------------- the welcome window
+    {
+      const open = async ({ $, tap }) => {
+        await $('.onb-card[data-step="0"]').waitFor();
+        await tap(".onb-cta");
+        await $('.onb-card[data-step="1"]').waitFor();
+        await tap(".onb-cta");
+        await $('.onb-card[data-step="2"] .onb-tile').first().waitFor();
+      };
+      const followed = (research, id) =>
+        research.lists.flatMap((l) => l.entries).filter((e) => e.id === id)
+          .length;
+      const FRANCE = "t_2ysHaw";
+      const thin = ".onb-progress-bar, .onb-skip";
+
+      // B11: a club chosen at sign-up is not asked for again; the national teams still are.
+      const first = await visit();
+      const { server, $, tap, go, whole, kept } = first;
+      server.state.onboarded = false;
+      await go("/connexion?mode=creer&next=/");
+      await tap(`.scene-grid [data-club=${CLUB}]`);
+      await $(".signin-club").waitFor();
+      await $("input[name=email]").fill(EMAIL);
+      await $("input[name=password]").fill(PASSWORD);
+      await tap(".signin-submit");
+      await $("input[name=code]").fill("123456");
+      await tap(".signin-submit");
+      await open(first);
+      assert.equal(await $(".onb-segment").count(), 0, `${name}: B11 no clubs`);
+      assert.equal(await $(`.onb-tile[data-id=${CLUB}]`).count(), 0);
+      if (french) assert.match(await $(".onb-title").innerText(), /^Nations/);
+      await whole("accueil-nations", ".onb-card", thin);
+      await $(".onb-search input").fill(french ? "france" : "fra");
+      await tap(`.onb-tile[data-id=${FRANCE}]`);
+      // Back to « Bienvenue » and forward again: the same steps, the choice kept.
+      await tap(".onb-progress-bar >> nth=0");
+      await open(first);
+      assert.equal(await $(".onb-segment").count(), 0);
+      assert.equal(
+        await $(`.onb-tile[data-id=${FRANCE}]`).getAttribute("aria-pressed"),
+        "true",
+      );
+      await tap(".onb-cta");
+      await $('.onb-card[data-step="3"]').waitFor();
+      await tap(".onb-cta");
+      await $(".onb-card").waitFor({ state: "detached" });
+      const saved = await kept("statarena.research.v1");
+      assert.equal(followed(saved, CLUB), 1, `${name}: the club, once`);
+      assert.equal(followed(saved, FRANCE), 1);
+      step("finished on the account", server.state.onboarded);
+      const { contract } = server.state;
+      step("saved there", JSON.stringify(contract).includes(FRANCE));
+      await first.context.close();
+
+      // The same person elsewhere: the club comes from the account, not from this browser.
+      const signedIn = { "vega.account.hint.v1": 1 };
+      const second = await visit({ seed: signedIn });
+      Object.assign(second.server.state, {
+        session: true,
+        onboarded: false,
+        contract,
+        revision: 1,
+      });
+      await second.go("/");
+      await open(second);
+      assert.equal(await second.$(".onb-segment").count(), 0);
+      await second.context.close();
+
+      // Nobody followed yet: the clubs are asked for, as before.
+      const third = await visit({ seed: signedIn });
+      Object.assign(third.server.state, { session: true, onboarded: false });
+      await third.go("/");
+      await open(third);
+      assert.equal(await third.$(".onb-segment button").count(), 2);
+      await third.tap(".onb-tile");
+      await third.whole("accueil-clubs", ".onb-card", thin);
+      await third.context.close();
+    }
+
     // ---------------------------------------------------------------- what may go wrong
     {
       const { context, page, $, tap, go } = await visit();
@@ -536,7 +623,7 @@ async function run([engine, width, height, lang = "fr"]) {
       // V1: the scene's own code cannot be read (a cut, a newer version online): signing in must still work.
       const { context, page, $, tap, go } = await visit();
       let cut = 0;
-      await page.route(/_next\/static\/chunks\/.*\.js/, async (route) => {
+      await page.route(/_next\/static\/.*\.js/, async (route) => {
         const answer = await route.fetch();
         if (!(await answer.text()).includes("branding/vega/replays.json"))
           return route.fulfill({ response: answer });
@@ -545,8 +632,9 @@ async function run([engine, width, height, lang = "fr"]) {
       });
       await go("/connexion?next=/compte");
       await $(".signin-form").waitFor();
-      await page.waitForTimeout(1200);
+      for (let k = 0; k < 75 && !cut; k++) await page.waitForTimeout(200);
       step("the scene's code was cut", cut > 0);
+      await page.waitForTimeout(500);
       await $("input[name=email]").fill(EMAIL);
       await $("input[name=password]").fill(PASSWORD);
       await tap(".signin-submit");
