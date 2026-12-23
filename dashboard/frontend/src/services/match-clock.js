@@ -10,10 +10,11 @@ const RANK = {
   extrasecondhalf: 5,
   penalties: 6,
 };
+const keyOf = (period) => String(period).replace(/_/g, "").toLowerCase();
 const addedOf = (e) => e.minuteAdded ?? e.minute_added ?? 0;
 
 function rankOf({ period, minute, ...e }) {
-  const known = RANK[String(period).replace(/_/g, "").toLowerCase()];
+  const known = RANK[keyOf(period)];
   if (known || !Number.isFinite(minute)) return known;
   if (minute < 45 || (minute === 45 && addedOf(e) > 0)) return 1;
   return minute > 60 ? 3 : 2;
@@ -33,3 +34,17 @@ export const byClock = (a, b) =>
   rankOf(a) - rankOf(b) ||
   a.minute - b.minute ||
   addedOf(a) - addedOf(b);
+
+/** The minute as readers write it: its number, or "45+7" for 52 of the first half; null without one. */
+export function minuteOf(e) {
+  const { minute } = e,
+    key = keyOf(e.period);
+  if (!Number.isFinite(minute)) return null;
+  if (key === "penalties") return minute;
+  const end =
+    key === "extrafirsthalf"
+      ? 105
+      : ({ first: 45, second: 90, other: 120 }[halfOf(e)] ?? Infinity);
+  const over = addedOf(e) || minute - end;
+  return over > 0 ? `${Math.min(minute, end)}+${over}` : minute;
+}

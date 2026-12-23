@@ -1,12 +1,13 @@
-// The half of an event on the site (docs/FAILURE_MODES_SITE_HALVES.md, SH-1 to SH-9). Written before the code.
+// The half of an event on the site (docs/FAILURE_MODES_SITE_HALVES.md, SH-1 to SH-13). Written before the code.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gameStates } from "../dashboard/frontend/src/services/club-game-states.js";
 import { halfTimeScore, homeShotReview, xgTimeline } from "../dashboard/frontend/src/services/home-insights.js";
-import { byClock, halfOf } from "../dashboard/frontend/src/services/match-clock.js";
+import { byClock, halfOf, minuteOf } from "../dashboard/frontend/src/services/match-clock.js";
+import { liveEventsToLineupEvents } from "../dashboard/frontend/src/services/match-live.js";
 import { momentumPanels } from "../dashboard/frontend/src/services/match-momentum.js";
 import { reviewShots } from "../dashboard/frontend/src/services/match-summary.js";
-import { cardsOf, lineupView } from "../dashboard/frontend/src/services/match-tabs.js";
+import { boardRows, cardsOf, lineupView } from "../dashboard/frontend/src/services/match-tabs.js";
 import { compactHomePresentation } from "../backend/api/src/home-presentation.mjs";
 import { compile } from "./support/render-component.mjs";
 
@@ -87,7 +88,7 @@ test("SH-1: the substitutes in the order they came on, and a player's moments", 
   const view = lineupView({ home: { starters: [], subs: ["y", "w"].map((id) => ({ player_id: id, name: id })) } }, events);
   assert.deepEqual(view.home.entered.map((p) => p.name), ["w", "y"]);
   const { playerMoments } = await compile("components/PlayerMatchSections.jsx", {
-    "../hooks/useMatchSection.js": () => null, "./MatchSections.jsx": {}, "./MatchAnalyses.jsx": {}, "./PlayerMatch.module.css": {}, "../services/match-clock.js": { byClock },
+    "../hooks/useMatchSection.js": () => null, "./MatchSections.jsx": {}, "./MatchAnalyses.jsx": {}, "./PlayerMatch.module.css": {}, "../services/match-clock.js": { byClock, minuteOf },
   });
   assert.deepEqual(playerMoments(events, "x").map((m) => m.kind), ["yellow", "off"]);
 });
@@ -104,4 +105,49 @@ test("SH-8: the home API gives each shot its period", () => {
     featured: { id: "m_1", home: { id: H }, away: { id: A }, shots: [{ id: "1", minute: 52, period: "first_half" }, { id: "2", minute: 50, period: null }] },
   });
   assert.deepEqual(featured.shots, [{ id: "1", minute: 52, period: "first_half" }, { id: "2", minute: 50, period: null }]);
+});
+
+test("SH-10, SH-11: a minute past the end of its half, and the minutes that stay as they came", () => {
+  const of = (minute, period, minuteAdded) => minuteOf({ minute, period, minuteAdded });
+  assert.deepEqual([of(48, "FirstHalf"), of(52, "first_half"), of(94, "SecondHalf"), of(122, "ExtraTime"), of(107, "extra_first_half")], ["45+3", "45+7", "90+4", "120+2", "105+2"]);
+  // Added time given apart, in either spelling, and a clock that already includes it.
+  assert.deepEqual([of(45, "FirstHalf", 3), of(48, "FirstHalf", 3), of(90, null, 4), of(105, "ExtraTime", 1), minuteOf({ minute: 45, period: null, minute_added: 2 })], ["45+3", "45+3", "90+4", "105+1", "45+2"]);
+  assert.deepEqual([of(45, "FirstHalf"), of(45, "SecondHalf"), of(48, "SecondHalf"), of(90, "SecondHalf"), of(12, "FirstHalf", 0)], [45, 45, 48, 90, 12]);
+  assert.deepEqual([of(52, null), of(95, null), of(107, "ExtraTime"), of(121, "Penalties"), of(120, "penalties", 0)], [52, 95, 107, 121, 120]);
+  assert.deepEqual([of(null, "FirstHalf"), of(undefined, null), of(NaN, "SecondHalf")], [null, null, null]);
+});
+
+test("SH-12: the line-ups, the cards, the players board and the momentum chart write the same minute", () => {
+  const events = [
+    event(48, "FirstHalf", "goal", H, "x"), event(52, "FirstHalf", "redcard", H, "x"), event(48, "SecondHalf", "yellowcard", H, "z"),
+    event(47, "FirstHalf", "substitution", H, "z", { sub_in_player: { id: "y", name: "y" } }),
+  ];
+  const side = { starters: ["x", "z"].map((id) => ({ player_id: id, name: id })), subs: [{ player_id: "y", name: "y" }] };
+  const { home } = lineupView({ home: side }, events);
+  const [x, z] = home.starters;
+  assert.deepEqual([x.goals, x.cards.map((c) => c.minute), z.cards.map((c) => c.minute), z.off.minute, home.entered[0].on.minute], [["45+3"], ["45+7"], [48], "45+2", "45+2"]);
+  assert.deepEqual(cardsOf(events, match(1, 0)).map((c) => c.minute), ["45+7", 48]);
+  const board = boardRows(["x", "y", "z"].map((id) => ({ team_id: H, player: { id, name: id }, stats: [{ stats: { m: { key: "minutes_played", stat: { value: 45 } } } }] })), events);
+  assert.deepEqual(board.map((r) => [r.id, r.on, r.off]).sort(), [["x", null, null], ["y", "45+2", null], ["z", null, "45+2"]]);
+  const points = Array.from({ length: 91 }, (_, minute) => ({ minute, value: 1 }));
+  assert.equal(momentumPanels(points, events, { homeId: H }).goals[0].label, "45+3′");
+});
+
+test("SH-12: the live line-ups keep the feed's added time and period", () => {
+  const live = { events: [
+    { type: "goal", minute: 45, minuteAdded: 3, period: "first_half", player: "x", playerName: "X" },
+    { type: "yellow_card", minute: 90, minuteAdded: 2, period: "second_half", player: "x", playerName: "X" },
+    { type: "substitution", minute: 46, minuteAdded: null, period: "second_half", player: "y", playerName: "Y", relatedPlayer: "x", relatedPlayerName: "X" },
+  ] };
+  assert.deepEqual(liveEventsToLineupEvents(live).map(minuteOf), ["45+3", "90+2", 46]);
+});
+
+test("SH-12: the home page has what the label needs, from its API to its scorers", () => {
+  const rows = [{ ...goal(45, "first_half", H), minuteAdded: 3 }, goal(52, "first_half", H), goal(48, "second_half", A)];
+  const { featured } = compactHomePresentation({
+    results: [], tables: [], defences: [], ranks: [], billboard: [], featured: { id: "m_1", home: { id: H, score: 2 }, away: { id: A, score: 1 }, shots: rows },
+  });
+  const { timeline } = homeShotReview(featured);
+  assert.deepEqual(timeline.goals.map(minuteOf), ["45+3", "45+7", 48]);
+  assert.deepEqual(timeline.events.map(minuteOf), ["45+3", 48, "45+7"]);
 });

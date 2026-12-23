@@ -272,7 +272,9 @@ function MatchClock({
       <div className="ms-plot-key">
         <strong>
           {probability || momentum
-            ? (snap?.label ?? cursor + "′")
+            ? hover == null && cursor === active?.minute
+              ? minute(active)
+              : (snap?.label ?? cursor + "′")
             : td("match.flowXg")}
         </strong>
         {series.map((side) => (

@@ -11,5 +11,9 @@ The first half's clock runs on past 45 and the second half's starts again at 45.
 - **SH-7. A club's halves.** `gameStates` gave a goal without a period to the first half up to 45 and to the second after. From 45 to 60 its half is unknown: the match leaves the counts by half, and the goal stands before the later goals of the second half, not after them.
 - **SH-8. The home API.** `compactHomePresentation` keeps `period` on each shot, null included.
 - **SH-9. The xG curve.** Its axis is the minute, so its line follows the minutes and never goes back. Only the list of scorers follows the match.
+- **SH-10. The minute as readers write it.** 48' of the first half and 48' of the second read the same. Past the end of its half, a minute is written 45+3, 90+4 or 120+2. The added time a source gives apart (45 and 3) is kept, and a clock that already includes it (48 and 3) does not count it twice.
+- **SH-11. Nothing is guessed.** From 45 to 60 without a period, and past 90 without one (stoppage or extra time), the minute stays as it came: 52, 95. Extra time runs to 120: 107 stays 107. A kick of the shoot-out has no added time. An event without a minute has no label, never "null" or "NaN".
+- **SH-12. One label everywhere.** The same goal cannot be 45+3 in the header and 48 in a list. The match page, the home page, a player's shots and a club's shot map share `minuteOf`. The home API therefore keeps `minuteAdded` too, and the live line-ups keep the period and added time of the feed.
+- **SH-13. The win probability's cursor.** On a chosen shot it shows that shot's label. On the curve alone it shows the minute of the axis.
 
-Not covered here: the goals by quarter of an hour (`goalTimes`), computed the same way by the site and by the API's SQL (`backend/api/src/routes/clubs.mjs`), still go by the minute alone.
+Not covered here: the archives and the national teams' scorers, whose sources give no period, and the goal list of the full-screen win probability, whose minutes are the model's. The goals by quarter of an hour (`goalTimes`), computed the same way by the site and by the API's SQL (`backend/api/src/routes/clubs.mjs`), still go by the minute alone.

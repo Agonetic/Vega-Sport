@@ -4,7 +4,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { goalsDistribution, atLeast } from "../services/analysis-models.js";
-import { linkPlayers, sides } from "../services/match-lens.js";
+import { clock, linkPlayers, sides } from "../services/match-lens.js";
 import {
   threatBins,
   threatLedger,
@@ -217,7 +217,7 @@ function Timeline({ match, lens, setPieces, range, onRange }) {
         {goals
           .map(
             (g) =>
-              `${g.name}, ${clubLabel(match[g.side].name)}, ${Math.floor(g.minute)}′`,
+              `${g.name}, ${clubLabel(match[g.side].name)}, ${clock(g).split(":")[0]}′`,
           )
           .join(". ")}
       </p>

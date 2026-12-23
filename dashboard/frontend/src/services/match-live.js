@@ -921,6 +921,8 @@ export function liveEventsToLineupEvents(live) {
         event_type: "goal",
         is_own_goal: e.type === "own_goal",
         minute: e.minute,
+        minuteAdded: e.minuteAdded,
+        period: e.period,
         player: { id: e.player, name: cleanLivePlayerName(e.playerName) },
       });
     } else if (e.type === "yellow_card" || e.type === "red_card") {
@@ -928,6 +930,8 @@ export function liveEventsToLineupEvents(live) {
       out.push({
         event_type: e.type === "yellow_card" ? "yellowcard" : "redcard",
         minute: e.minute,
+        minuteAdded: e.minuteAdded,
+        period: e.period,
         player: { id: e.player, name: cleanLivePlayerName(e.playerName) },
       });
     } else if (e.type === "substitution") {
@@ -936,6 +940,8 @@ export function liveEventsToLineupEvents(live) {
       out.push({
         event_type: "substitution",
         minute: e.minute,
+        minuteAdded: e.minuteAdded,
+        period: e.period,
         // Core /events puts outgoing player in `player` and incoming substitute in `sub_in_player`.
         player:
           e.relatedPlayer || outName

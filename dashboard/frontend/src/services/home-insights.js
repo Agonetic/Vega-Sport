@@ -691,9 +691,13 @@ export function homeShotReview(match, t, td) {
     const row = byId.get(event.id);
     event.outcome = row.outcome;
     event.minuteAdded = row.minuteAdded;
+    event.period = row.period;
   }
-  for (const goal of timeline.goals)
-    goal.minuteAdded = byId.get(goal.shotId).minuteAdded;
+  for (const goal of timeline.goals) {
+    const row = byId.get(goal.shotId);
+    goal.minuteAdded = row.minuteAdded;
+    goal.period = row.period;
+  }
   if (!complete) for (const s of rows) s.score = null;
   return { timeline, rows };
 }

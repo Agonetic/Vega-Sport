@@ -757,7 +757,7 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
             100
           }
         >
-          <b>{shown.minute}′</b>
+          <b>{shown.shot ? shotMinute(shown.shot) : `${shown.minute}′`}</b>
           <span className="home-tip-row">
             <i className="is-home" />
             {match.home.name}
