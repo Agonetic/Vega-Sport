@@ -1,5 +1,9 @@
 """Feed failure modes: rollback, mixed release, future clocks, missing players,
 unfinished games, non-integral action IDs and replays labelled as live.
+
+The club roster keeps each player's latest name, shirt and starting role. A later bench
+appearance must not erase the role. A season or competition outside the four must not count.
+A snapshot saved before the roster existed must be rebuilt although its files are unchanged.
 """
 
 from datetime import UTC, datetime
@@ -59,6 +63,40 @@ class Source(unittest.TestCase):
             (root / (key + ".gz")).write_bytes(b"bad")
             with self.assertRaises((ValueError, OSError)):
                 feed.packet(root, fx, key, pkt["as_of"])
+
+    def test_roster(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        def seat(match, player, name, shirt, position, team="h"):
+            return dict(match_id=match, team_id=team, player_id=player, player_name=name, shirt_number=shirt, position=position, is_starter=position != "Substitute")
+
+        fixtures = {
+            m: dict(match_id=m, match_date=d, season=s, match_status="Played")
+            for m, d, s in (
+                ("old", "2026-05-01", "2025-2026"),
+                ("one", "2026-08-20", "2026-2027"),
+                ("two", "2026-12-20", "2026-2027"),
+            )
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "opta_lineups.parquet"
+            pq.write_table(pa.Table.from_pylist([
+                seat("two", "x", "New Name", 9.0, "Substitute"),
+                seat("one", "x", "Old Name", 19.0, "Striker"),
+                seat("one", "y", "Reserve", None, "Substitute"),
+                seat("one", "z", "Rival", 1.0, "Goalkeeper", "a"),
+                seat("old", "gone", "Left Club", 4.0, "Defender"),
+                seat("elsewhere", "w", "Other Cup", 5.0, "Defender"),
+                seat("one", "n", None, 6.0, "Defender"),
+            ]), path)
+            self.assertEqual(
+                feed.roster(path, fixtures),
+                {
+                    "h": {"x": ["New Name", 9, "Striker"], "y": ["Reserve", None, "Substitute"]},
+                    "a": {"z": ["Rival", 1, "Goalkeeper"]},
+                },
+            )
 
     def test_synthetic_prefix_fit(self):
         # Exclude goals scored after the forecast half-year boundary.

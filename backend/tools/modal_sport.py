@@ -40,6 +40,7 @@ if modal.is_local():
 
     for module in (
         "sport_stream",
+        "sport_lineup",
         "sport_feed",
         "ml_grid",
         "ml_registry",
@@ -357,6 +358,7 @@ def event_report(match_id: str):
     memory=2048,
 )
 def roll():
+    from vega import sport_lineup
     from vega.ml_modal import fixtures, report_path
     from vega.sport_stream import prematch, reconcile, recent
     from vega.sport_feed import TERMINAL
@@ -367,7 +369,8 @@ def roll():
     lem = read_state("lem")
     prior = read_state("rolling").get("rows", {})
     rows = {}
-    errors = unmatched = 0
+    errors = unmatched = ready = 0
+    waiting = {}
     for m in fixtures(
         str(today - timedelta(days=1)), str(today + timedelta(days=7)), status="all"
     ):
@@ -412,6 +415,25 @@ def roll():
                         lem_observed=lem["summary"]["utc"],
                     )
                 rows[mid] = row
+                if kickoff - now <= sport_lineup.WINDOW:
+                    try:
+                        found = sport_lineup.forecast(
+                            m,
+                            row,
+                            state,
+                            sport_lineup.fetch(mid),
+                            invoke,
+                            lambda: datetime.now(UTC),
+                        )
+                        if found:
+                            rows[mid] = dict(row, lineup=found)
+                            ready += 1
+                    except sport_lineup.LineupGap as exc:
+                        # The eleven behind an earlier line-up forecast no longer stands.
+                        rows[mid] = {k: v for k, v in row.items() if k != "lineup"}
+                        waiting[mid] = str(exc)
+                    except Exception as exc:
+                        waiting[mid] = type(exc).__name__
             else:
                 unmatched += 1
         except Exception as exc:
@@ -422,6 +444,7 @@ def roll():
         changed=sum(prior.get(k) != v for k, v in rows.items()),
         errors=errors,
         unmatched=unmatched,
+        lineups=dict(ready=ready, waiting=waiting),
         pending_history=state["missing"],
         unverified=state["unverified"],
         source=state["summary"],
@@ -472,10 +495,15 @@ def blend():
 
 @app.function(image=image, volumes=reads, single_use_containers=True, timeout=60)
 def blend_report():
-    from vega.forecast_blend import report
+    from vega.forecast_blend import report, running_report
 
     state = read_state("blend")
-    return dict(summary=state.get("summary"), results=report(state.get("rows", {})))
+    rows = state.get("rows", {})
+    return dict(
+        summary=state.get("summary"),
+        results=report(rows),
+        running=running_report(rows, read_state("play").get("rows", {})),
+    )
 
 
 # One shared pause covers the observed 4 s publication lag and 2 s live cache.
@@ -590,6 +618,36 @@ def _log_gaps(active, live, gaps, now):
             save(base / "gaps.json", dict(rows=log))
     except Exception as exc:
         print("Live gap log unavailable", type(exc).__name__)
+
+
+def _keep_play(live):
+    """Record the first forecast of each ten minutes beside the plain clock.
+
+    The pulse is the only writer. A failure here must never stop a forecast.
+    """
+    from vega.ml_modal import save
+
+    plain = {mid: row.pop("plain", None) for mid, row in live.items()}
+    try:
+        play = read_state("play").get("rows", {})
+        changed = False
+        for mid, row in live.items():
+            band = str(row["minute"] // 10)
+            if not plain[mid] or row["minute"] >= 90 or band in play.get(mid, {}):
+                continue
+            play.setdefault(mid, {})[band] = dict(
+                at=row["updated"],
+                minute=row["minute"],
+                score=row["score"],
+                reds=row["reds"],
+                current=plain[mid],
+                chances=row["wdl"],
+            )
+            changed = True
+        if changed:
+            save(base / "play.json", dict(rows=play))
+    except Exception as exc:
+        print("Play record unavailable", type(exc).__name__)
 
 
 def _live_predictions(active, gaps):
@@ -728,6 +786,7 @@ def _live_predictions(active, gaps):
                     added=data.get("added", 0),
                     wdl=out["wdl"],
                     method=out["method"],
+                    plain=out.get("plain"),
                 )
                 accepted[mid] = detail
                 if attempt == 2:
@@ -814,6 +873,7 @@ def pulse():
         reports.commit()
         raise
     _log_gaps(active, live, gaps, now)
+    _keep_play(live)
     # Also collect the first empty pulse after a delayed fixture so the last
     # live row clears promptly when the scoreboard reports full time.
     was_live = bool(read_state("pulse").get("rows")) if not live else False
