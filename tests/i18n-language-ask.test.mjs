@@ -38,7 +38,7 @@ import * as i18nConfig from "../dashboard/frontend/src/i18n/config.js";
 import * as homePrefs from "../dashboard/frontend/src/services/home-bootstrap-preferences.js";
 
 const { LANG_ASK_COOKIE, LANG_COOKIE, languageCorrection, languageToAdopt, resolveLanguage } = i18nConfig;
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 
 async function loadProxy() {
   const response = (extra) => {

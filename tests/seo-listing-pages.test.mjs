@@ -66,7 +66,7 @@ import {
 import { SPORTSCORE_LEAGUES } from "../dashboard/frontend/src/services/sportscore-standings.js";
 import { findCompetition, mergeCupCatalog } from "../dashboard/frontend/src/services/cup-catalog.js";
 
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 const LANGS = ["fr", "en", "es", "de", "it", "nl", "pt", "ru"];
 
 async function loadProxy() {

@@ -15,7 +15,7 @@ import {
 import { publicPathname } from "../dashboard/frontend/src/services/route-data.js";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 
 async function loadProxy() {
   const NextResponseMock = {

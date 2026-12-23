@@ -29,7 +29,7 @@ function playwright() {
 }
 const [base, out] = process.argv.slice(2);
 assert.ok(
-  /^https:\/\/vegasport\.vercel\.app$|^http:\/\/127\.0\.0\.1:[0-9]+$/.test(
+  /^https:\/\/app\.agonetic\.com$|^http:\/\/127\.0\.0\.1:[0-9]+$/.test(
     base,
   ),
 );

@@ -154,8 +154,9 @@ aws cloudformation describe-stacks --profile statarena --region us-east-2 --stac
 ```
 
 **2. Neon** (console, project `sweet-queen-11955006`, production branch
-`br-mute-bonus-be23014e`; the project and its Auth exist): add `https://vegasport.vercel.app` as a
-trusted domain; set up the sign-in methods and an SMTP sender; turn off « Allow localhost » before
+`br-mute-bonus-be23014e`; the project and its Auth exist): add `https://app.agonetic.com` as a
+trusted domain (the site's address; without it Neon refuses the social sign-in and answers
+`INVALID_CALLBACKURL`); set up the sign-in methods and an SMTP sender; turn off « Allow localhost » before
 launch.
 
 **3. The four Neon values in SSM** (String; `aws login` is CLI v2, which stores an `https://`
@@ -166,7 +167,7 @@ aws ssm put-parameter --profile statarena --region us-east-2 --type String --nam
   --value 'https://ep-steep-boat-bekuqo4w.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth'
 aws ssm put-parameter --profile statarena --region us-east-2 --type String --name /vega/v2/neon-project-id --value sweet-queen-11955006
 aws ssm put-parameter --profile statarena --region us-east-2 --type String --name /vega/v2/neon-branch-id --value br-mute-bonus-be23014e
-aws ssm put-parameter --profile statarena --region us-east-2 --type String --name /vega/v2/site-origins --value https://vegasport.vercel.app
+aws ssm put-parameter --profile statarena --region us-east-2 --type String --name /vega/v2/site-origins --value https://app.agonetic.com
 ```
 
 Check (an empty `InvalidParameters` means all four exist):
@@ -254,7 +255,7 @@ They get their own run, in `migrate.py` (`migrate_account`), as the owner, in th
 
 ## 5. Checks after the first deploy (none run yet)
 
-- `curl -i -X OPTIONS -H 'Origin: https://vegasport.vercel.app' <FrontUrl>account/session`:
+- `curl -i -X OPTIONS -H 'Origin: https://app.agonetic.com' <FrontUrl>account/session`:
   `204` with `Access-Control-Allow-Origin` that origin; from another origin, `403`.
 - `curl -i -X POST <FrontUrl>account/session`: `401 SESSION_REQUIRED`, `Cache-Control: no-store`.
 - With a real Neon token (from the site): `POST /account/session` gives level 1 and a pass;
