@@ -10,6 +10,7 @@ import { involvesFavourite, preferenceOrder } from "./preference-effects.js";
 import { ahead } from "./home-upcoming.js";
 import { LIVE_SPAN_MS } from "./live-client.js";
 import { forecastPercentages, matchForecast } from "./cup-matches.js";
+import { byClock, halfOf } from "./match-clock.js";
 import { shotCurveLabel, shotTrajectoryPath } from "./match-shots.js";
 
 export const CHAMPIONS_LEAGUE_ID = "l_0bfbkO";
@@ -535,7 +536,7 @@ export function xgTimeline(match) {
     .sort((a, b) => a.minute - b.minute);
   const lines = { home: [[0, 0]], away: [[0, 0]] },
     total = { home: 0, away: 0 },
-    goals = [],
+    scored = [],
     events = [];
   for (const shot of shots) {
     const side = shotSide(shot, match),
@@ -561,21 +562,28 @@ export function xgTimeline(match) {
           ? "away"
           : "home"
         : side;
-      goals.push({
-        side: scorer,
-        minute,
-        player: shot.playerName || "",
-        playerId: shot.playerId || "",
-        shotId: shot.id || "",
-        ownGoal: Boolean(shot.isOwnGoal),
-        penalty: shot.situation === "Penalty",
-        xg: total[scorer],
-      });
+      scored.push([
+        shot,
+        {
+          side: scorer,
+          minute,
+          player: shot.playerName || "",
+          playerId: shot.playerId || "",
+          shotId: shot.id || "",
+          ownGoal: Boolean(shot.isOwnGoal),
+          penalty: shot.situation === "Penalty",
+          xg: total[scorer],
+        },
+      ]);
     }
   }
   const end = Math.max(90, ...shots.map((s) => s.minute));
   lines.home.push([end, total.home]);
   lines.away.push([end, total.away]);
+  // The line follows the axis, which is the minute; the scorers follow the match.
+  const goals = scored
+    .sort(([a], [b]) => byClock(a, b))
+    .map(([, goal]) => goal);
   return { lines, total, goals, events, end };
 }
 const SITUATIONS = {
@@ -641,7 +649,7 @@ export function homeShotReview(match, t, td) {
   const score = { home: 0, away: 0 };
   const rows = shots
     .filter((s) => shotSide(s, match))
-    .sort((a, b) => (a.minute ?? Infinity) - (b.minute ?? Infinity))
+    .sort(byClock)
     .map((s) => {
       const side = shotSide(s, match);
       const beneficiary = s.isOwnGoal
@@ -658,6 +666,7 @@ export function homeShotReview(match, t, td) {
         goal,
         minute: s.minute,
         minuteAdded: s.minuteAdded,
+        period: s.period ?? null,
         player: s.playerName,
         playerId: s.playerId,
         body:
@@ -687,6 +696,13 @@ export function homeShotReview(match, t, td) {
     goal.minuteAdded = byId.get(goal.shotId).minuteAdded;
   if (!complete) for (const s of rows) s.score = null;
   return { timeline, rows };
+}
+
+/** The half-time score of a review's rows; null when the goals do not make the final score or one has no known half. */
+export function halfTimeScore(rows) {
+  const goals = rows.filter((row) => row.goal);
+  if (!rows[0]?.score || goals.some((row) => !halfOf(row))) return null;
+  return goals.filter((row) => halfOf(row) === "first").at(-1)?.score ?? "0–0";
 }
 
 /** Keep plotted shot coordinates within the 105 × 68 m pitch rectangle (FAILURE_MODES § 90). */
