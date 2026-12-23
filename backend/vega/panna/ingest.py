@@ -1388,7 +1388,8 @@ def _dedupe_retired_observations(
 
 def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int) -> list[tuple]:
     """The event rows of a match with the half already settled for them, where there is one (PN-126)."""
-    return [(*r[:5], kept.event(vmid, r[3], r[4], r[6], r[5]), *r[6:]) for r in evs]
+    halves = kept.events(vmid, [(r[3], r[4], r[6], r[5]) for r in evs])
+    return [(*r[:5], half, *r[6:]) for r, half in zip(evs, halves)]
 
 
 def load_events(
@@ -1554,7 +1555,8 @@ def load_events(
                         ).fetchall()
                     }
 
-            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs], "match_events")
+            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
+                              + [(s, m) for s, m, _items in retired_entries], "match_events")
             verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk:
                 if not is_ret:
@@ -1586,6 +1588,7 @@ def load_events(
                             context=f"season={sid};conflicts={conflicts[:5]}"[:500],
                         )
                         continue
+                    evs = sorted(_with_kept_halves(evs, kept, vmid), key=_ev_sort_key)
                 touched.add((vmid, sid))
                 ms = match_scores.get(vmid)
                 if ms is not None:
