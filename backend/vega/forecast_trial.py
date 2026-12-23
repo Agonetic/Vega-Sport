@@ -17,6 +17,7 @@ STOP = datetime.fromisoformat("2026-12-22T23:00:00Z")
 CLOSE = datetime.fromisoformat("2026-12-23T09:00:00Z")
 STAGES = ("pre", "25", "ht", "70")
 TTL = timedelta(seconds=180)
+VOID = ("canceled", "postponed", "abandoned", "awarded")
 LAST_STOP = max(stop for stop, _ in inplay.STOPPAGE_MIX)
 
 
@@ -98,6 +99,20 @@ def matchnet_rates(row):
         fsum(i * fsum(cells) for i, cells in enumerate(axis))
         for axis in (grid, zip(*grid))
     ]
+
+
+def regulation_score(m):
+    """The final score of a match settled in regulation, else None."""
+    goals = [m.get(k) for k in ("score_home", "score_away")]
+    if (
+        m["status"] == "finished"
+        and not m.get("has_playoff")
+        and m.get("score_penalty_home") is None
+        and m.get("score_penalty_away") is None
+        and all(type(x) is int and 0 <= x < 100 for x in goals)
+    ):
+        return goals
+    return None
 
 
 def pair(m, row, now, kickoff):
@@ -293,12 +308,7 @@ def observe(state, now, fixtures, previews, pulses, model):
             ),
         )
         r["live"] = None
-        if r["identity"] != identity or m["status"] in (
-            "canceled",
-            "postponed",
-            "abandoned",
-            "awarded",
-        ):
+        if r["identity"] != identity or m["status"] in VOID:
             record_clock(r, pulses.get(mid), now, "excluded")
             r.update(excluded=True, score=None)
             continue
@@ -323,18 +333,10 @@ def observe(state, now, fixtures, previews, pulses, model):
             r["pre"] = None
         if status == "finished":
             record_clock(r, pulses.get(mid), now, "finished")
-            goals = [m.get(k) for k in ("score_home", "score_away")]
-            if (
-                not m.get("has_playoff")
-                and m.get("score_penalty_home") is None
-                and m.get("score_penalty_away") is None
-                and all(type(x) is int and 0 <= x < 100 for x in goals)
-            ):
-                if goals != r["score"]:
-                    r["history"].append(dict(at=now.isoformat(), score=goals))
-                r["score"] = goals
-            else:
-                r["score"] = None
+            goals = regulation_score(m)
+            if goals and goals != r["score"]:
+                r["history"].append(dict(at=now.isoformat(), score=goals))
+            r["score"] = goals
             continue
         r["score"] = None
         if status not in (

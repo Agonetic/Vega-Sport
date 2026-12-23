@@ -25,6 +25,14 @@ def fetch(path):
         return json.load(response)
 
 
+def clock_model():
+    """The in-play parameters the public site is using now."""
+    with urlopen(
+        API.removesuffix("fixtures") + "dashboard/manifest", timeout=12
+    ) as response:
+        return json.load(response).get("inplayModel")
+
+
 def matches(m, r):
     if (m["date"], m["league"]["id"], m["season"]) != (
         r["match_date"],
@@ -187,6 +195,36 @@ def regulation_clock(phase, minute, added):
     return minute, added
 
 
+def dismissals(live, reason):
+    """Unknown cards are never zero cards."""
+    cards = live.get("reds") or {}
+    if any(
+        type(cards.get(side)) is not int or not 0 <= cards[side] < 20
+        for side in ("home", "away")
+    ):
+        raise LiveGap(reason)
+    return dict(reds_h=cards["home"], reds_a=cards["away"])
+
+
+def running(row, data, model):
+    """MatchNet's goal means under the production clock, which counts red cards."""
+    from .forecast_trial import matchnet_rates, running_projection
+    from .inplay import MODEL_VERSION
+
+    if model.get("version") != MODEL_VERSION:
+        raise LiveRejected("model_version")
+    rates = matchnet_rates(row)
+    if not rates:
+        raise LiveRejected("invalid_grid")
+    clock = {k: data[k] for k in ("phase", "minute", "added")}
+    state = [data[k] for k in ("home", "away", "reds_h", "reds_a")]
+    return dict(
+        clock,
+        wdl=running_projection(rates, *clock.values(), state, model),
+        method="production_clock",
+    )
+
+
 def inplay(row, live, now):
     if (row["fixture_id"], row["home"], row["away"]) != (
         live["match"],
@@ -226,7 +264,8 @@ def inplay(row, live, now):
         minute, added = regulation_clock(
             phase, live.get("minute"), live.get("minuteAdded")
         )
-        return dict(base, phase=phase, minute=minute, added=added)
+        cards = dismissals(live, "incomplete_cards")
+        return dict(base, phase=phase, minute=minute, added=added, **cards)
     if live["status"] != "half_time" or phase != "first_half":
         raise LiveRejected("unsupported_phase")
     if (
@@ -241,12 +280,7 @@ def inplay(row, live, now):
         for x in xg.values()
     ):
         raise LiveGap("invalid_halftime_xg")
-    cards = live.get("reds") or {}
-    if any(
-        type(cards.get(side)) is not int or not 0 <= cards[side] < 20
-        for side in ("home", "away")
-    ):
-        raise LiveGap("incomplete_halftime_cards")
+    cards = dismissals(live, "incomplete_halftime_cards")
     return dict(
         base,
         phase="half_time",
@@ -254,8 +288,7 @@ def inplay(row, live, now):
         day=row["day"],
         xg_h=xg[row["home"]],
         xg_a=xg[row["away"]],
-        reds_h=live["reds"]["home"],
-        reds_a=live["reds"]["away"],
+        **cards,
     )
 
 
