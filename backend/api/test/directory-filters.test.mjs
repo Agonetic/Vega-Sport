@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import pg from "pg";
-import { context, skip } from "./context.mjs";
+import { context, skip, vacuum } from "./context.mjs";
 import { createReader, PLANNER_SETTINGS } from "../src/db.mjs";
 import { createHandler } from "../src/handler.mjs";
 
@@ -187,7 +187,7 @@ async function plan({ sql, values, options }, memory = "512kB") {
 }
 test("B1, B3: home matches of one position: no disk, the index alone", { skip }, async () => {
   await reach("all");
-  await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
+  await vacuum(owner, "agg.dated_player_facts");
   const { statements } = await ask(`venue=home&group=D&limit=${LIMIT}`);
   const { facts, temp } = await plan(statements.find((s) => /dated_player_facts/.test(s.sql)), "2MB");
   assert.equal(temp, 0, "temporary blocks");
@@ -196,7 +196,7 @@ test("B1, B3: home matches of one position: no disk, the index alone", { skip },
 for (const [filter, where] of FILTERS.filter(([f]) => ["venue=home", "role=starter", "result=win", "from=2025-07-05"].includes(f)))
   test(`B1-B3: ${filter}: no disk, the page's players alone, the index alone`, { skip }, async () => {
     await reach("all");
-    await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
+    await vacuum(owner, "agg.dated_player_facts");
     const { statements } = await ask(`${filter}&limit=${LIMIT}`);
     const { tables, facts, temp } = await plan(statements.find((s) => /dated_player_facts/.test(s.sql)));
     assert.equal(temp, 0, "temporary blocks");
@@ -210,6 +210,35 @@ for (const [filter, where] of FILTERS.filter(([f]) => ["venue=home", "role=start
     assert.equal(widest["Node Type"], "Index Only Scan");
     assert.equal(widest["Heap Fetches"], 0);
   });
+
+const hidden = async () => (await owner.query("SELECT relpages-relallvisible n FROM pg_class WHERE oid='agg.dated_player_facts'::regclass")).rows[0].n;
+const rewrite = (matches) => owner.query("UPDATE agg.dated_player_facts SET minutes=minutes WHERE match_id IN (SELECT match_id FROM agg.dated_player_facts GROUP BY 1 ORDER BY 1 DESC LIMIT $1)", [matches]);
+test("D1: a few dead rows do not keep their pages out of the index-only read", { skip }, async () => {
+  await reach("all");
+  await vacuum(owner, "agg.dated_player_facts");
+  await rewrite(2);
+  for (let i = 0; i < 2; i += 1) await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
+  assert.ok(await hidden() > 0, "VACUUM alone leaves them out");
+  await vacuum(owner, "agg.dated_player_facts");
+  assert.equal(await hidden(), 0);
+});
+
+test("D2, D3: another session's snapshot is waited for, and named when it stays", { skip }, async () => {
+  const other = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await other.connect();
+  try {
+    await other.query("BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT 1 FROM core.players LIMIT 1");
+    await rewrite(20);
+    await assert.rejects(vacuum(owner, "agg.dated_player_facts", { within: 200 }), /agg\.dated_player_facts: \d+ pages/);
+    const waiting = vacuum(owner, "agg.dated_player_facts");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await other.query("COMMIT");
+    await waiting;
+    assert.equal(await hidden(), 0);
+  } finally {
+    await other.end();
+  }
+});
 
 test("B2: names, clubs and scores by id: the views' own rows, without reading them whole, nested loops or not", { skip }, async () => {
   const players = (await owner.query("SELECT array_agg(id) ids FROM (SELECT id FROM core.players WHERE id>30000 ORDER BY id*7%2999 LIMIT 20) q")).rows[0].ids;
