@@ -32,6 +32,13 @@
   matches to tell the groups apart must wait.
 - FM-PH-18: The UEFA league phases return every season with 36 clubs and 8 or 6 fixtures each. Admit any
   edition whose own schedule shows that format. Refuse any other count, whatever the season.
+- FM-PH-19: Liga MX repeats its regular table with the play-off matches added (SportScore, 23 December 2026). That
+  second table ranks nothing. Keep the regular one, unnamed as before, in either order, before and after Clausura
+  adds its own table. The accepted rows must not change.
+- FM-PH-20: Leave out a table only when every difference is a play-off match. Keep refusing both when a club outside
+  the play-off places gains a match, a result has no opponent's result, the points do not follow, a count goes
+  down, the regular season is not a complete round robin, a club differs, a count is missing, no place is
+  marked as a play-off place, or the two tables are the same.
 Written strictly BEFORE implementation per AGENTS.md testing discipline.
 """
 
@@ -61,6 +68,7 @@ except ImportError:
 
 DSN = os.environ.get("VEGA_V2_SOURCES_TEST_DSN")
 FIXTURES = ROOT / "tests" / "fixtures" / "sportscore"
+LIGA_MX_WIDGET = json.loads((FIXTURES / "liga-mx-widget-2026-12-23.json").read_text(encoding="utf-8"))["answer"]
 VEIKKAUS_WIDGET = json.loads((FIXTURES / "veikkausliiga-widget-2026-11-19.json").read_text(encoding="utf-8"))["answer"]
 NODE_READY = bool(shutil.which("node")) and (ROOT / "api" / "node_modules" / "pg").is_dir()
 NOW = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
@@ -190,6 +198,41 @@ class GH440PhaseResolutionUnitTests(unittest.TestCase):
         with self.assertRaises(SourceError) as caught2:
             sportscore.check(sportscore.resolve_phases(sportscore.parse(overlap, "x")))
         self.assertEqual(caught2.exception.code, "DUPLICATE_GROUP")
+
+    def test_fm_ph_19_liga_mx_keeps_its_regular_table_without_the_play_off_totals(self):
+        for order in (1, -1):
+            answer = {**LIGA_MX_WIDGET, "tables": LIGA_MX_WIDGET["tables"][::order]}
+            resolved = sportscore.resolve_phases(sportscore.parse(answer, "mexico-liga-mx"))
+            sportscore.check(resolved)
+            [(stage, group, rows)] = resolved
+            self.assertEqual((stage, group, len(rows), {r["played"] for r in rows}), (None, None, 18, {17}))
+            self.assertEqual((rows[0]["name"], rows[0]["points"]), ("Club Deportivo Guadalajara", 33))
+
+    def test_fm_ph_20_other_repeated_tables_are_still_refused(self):
+        def places(value):
+            return lambda regular, total: [r.update(promo_name=value) for r in regular]
+
+        # Rows by rank: in the total, 1 Cruz Azul (27 conceded before the play-offs), 7 Pachuca (31 scored), 9 to 18 out of them.
+        changes = {
+            "a club out of the play-offs with one more match": lambda _, total: total[17].update(p=18, l=12),
+            "a win without a defeat": lambda _, total: total[0].update(p=24, w=14, pts=45),
+            "a goal nobody conceded": lambda _, total: total[0].update(gf=49),
+            "points that do not follow": lambda _, total: total[0].update(pts=43),
+            "fewer goals than in the regular season": lambda _, total: (total[6].update(gf=30), total[0].update(ga=29)),
+            "an unfinished round robin": lambda regular, total: [r.update(p=r["p"] - 1, l=r["l"] - 1) for r in regular + total],
+            "another club": lambda _, total: total[17].update(team="Quilmes"),
+            "a missing count": lambda _, total: total[0].pop("gf"),
+            "no play-off place": places(""),
+            "only play-off places": places("Play Offs: Quarter-finals"),
+            "the same table twice": lambda regular, total: total.__setitem__(slice(None), [dict(r) for r in regular]),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                answer = json.loads(json.dumps(LIGA_MX_WIDGET))
+                change(*(table["rows"] for table in answer["tables"]))
+                with self.assertRaises(SourceError) as caught:
+                    sportscore.check(sportscore.resolve_phases(sportscore.parse(answer, "mexico-liga-mx")))
+                self.assertEqual(caught.exception.code, "DUPLICATE_GROUP")
 
 
 @required(DSN and psycopg and NODE_READY, "requires VEGA_V2_SOURCES_TEST_DSN, psycopg, node and backend/api/node_modules")
@@ -479,6 +522,82 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
                 ("apertura", "", "Atlético Nacional"),
             ],
         )
+
+    def test_fm_ph_19_liga_mx_refresh_survives_the_play_offs_and_the_clausura(self):
+        """E2E: the regular table alone, then with the play-off totals, then with the Clausura's own table."""
+        from vega.store import connect_local
+
+        comp, edition, key = 94403, 944030, "l_3v84VE"
+        names = ["Cruz Azul", "Toluca", "Atlas", "Pachuca"]
+        ids = [944300 + i for i in range(4)]
+        self.addCleanup(self._cleanup_comp, comp, [edition], ids)
+        apertura = [(0, 1, 2, 0), (2, 3, 1, 0), (0, 2, 1, 1), (1, 3, 2, 1), (0, 3, 3, 0), (1, 2, 2, 1)]
+        final = [(1, 0, 1, 0), (0, 1, 2, 2)]
+        clausura = [(3, 0, 2, 0), (1, 2, 0, 0), (3, 1, 1, 0), (2, 0, 1, 0), (3, 2, 3, 1), (0, 1, 2, 1)]
+
+        def rows(*games, places=""):
+            out = {i: dict(team=names[i], p=0, w=0, d=0, l=0, gf=0, ga=0, pts=0) for i in range(4)}
+            for home, away, scored, conceded in (g for part in games for g in part):
+                for club, gf, ga in ((home, scored, conceded), (away, conceded, scored)):
+                    result, points = ("w", 3) if gf > ga else ("d", 1) if gf == ga else ("l", 0)
+                    out[club]["p"] += 1
+                    out[club][result] += 1
+                    out[club]["gf"] += gf
+                    out[club]["ga"] += ga
+                    out[club]["pts"] += points
+            ranked = sorted(out.values(), key=lambda r: (-r["pts"], r["ga"] - r["gf"], r["team"]))
+            return {"group": "", "rows": [{**r, "pos": i, "promo_name": places if i <= 2 else ""} for i, r in enumerate(ranked, 1)]}
+
+        def play(games, start, stage, number):
+            round_id = self.db.execute("INSERT INTO core.rounds(competition_season_id,name,stage) VALUES (%s,%s,%s) RETURNING id",
+                                       (edition, number, stage)).fetchone()[0]
+            for i, (home, away, scored, conceded) in enumerate(games):
+                at = start + timedelta(days=i)
+                self.db.execute("""INSERT INTO core.matches(competition_season_id,season_id,round_id,match_date,kickoff_at,status,
+                                     home_team_id,away_team_id,home_score,away_score,source)
+                                   VALUES (%s,2026,%s,%s,%s,'finished',%s,%s,%s,%s,'pitchapi')""",
+                                (edition, round_id, at.date(), at, ids[home], ids[away], scored, conceded))
+
+        def observe(tables, at):
+            answer = {"sport": "football", "competition": "Mexico Liga MX", "competition_slug": "mexico-liga-mx", "tables": tables}
+            with connect_local(DSN) as collect:
+                collect.execute("SET ROLE vega_collect")
+                with patch.object(sportscore, "scopes", lambda _: {f"standings:{key}": sportscore.PERIOD}):
+                    return sources.run_due(collect, lambda _: json.loads(json.dumps(answer)), at, names={"sportscore"})[("sportscore", f"standings:{key}")]
+
+        def stored():
+            return self.db.execute("""SELECT coalesce(stage,''),group_name,team_id,position,played,points FROM core.standings_official
+                                      WHERE competition_season_id=%s ORDER BY 1,4""", (edition,)).fetchall()
+
+        with self.db.transaction():
+            self.db.execute("INSERT INTO core.countries(code) VALUES ('MEX') ON CONFLICT DO NOTHING")
+            self.db.execute("INSERT INTO core.competitions(id,name,kind,country_code) VALUES (%s,'Liga MX','league','MEX')", (comp,))
+            self.db.execute("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current) VALUES ('competition','pitchapi',%s,%s,true)", (key, comp))
+            self.db.execute("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label,is_current) VALUES (%s,%s,2026,'2026/2027',true)", (edition, comp))
+            for i, team in enumerate(ids):
+                self.db.execute("INSERT INTO core.teams(id,name,country_code) VALUES (%s,%s,'MEX')", (team, names[i]))
+                self.db.execute("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current) VALUES ('team','pitchapi',%s,%s,true)", (f"t_mx{i:04d}", team))
+                self.db.execute("INSERT INTO core.team_seasons(competition_season_id,team_id) VALUES (%s,%s)", (edition, team))
+            play(apertura, datetime(2026, 9, 1, 20, tzinfo=timezone.utc), "regular", "1")
+        regular, places = rows(apertura, places="Play Offs: Final"), "Play Offs: Final"
+        self.assertEqual(observe([regular], NOW), "ok")
+        accepted = stored()
+        self.assertEqual([(stage, played) for stage, _, _, _, played, _ in accepted], [("", 3)] * 4)
+
+        play(final, datetime(2026, 11, 10, 20, tzinfo=timezone.utc), "playoff", "Apertura - Final")
+        total = rows(apertura, final, places=places)
+        self.assertEqual({r["p"] for r in total["rows"]}, {3, 5})
+        for hours, tables in ((3, [regular, total]), (6, [total, regular])):
+            self.assertEqual(observe(tables, NOW + timedelta(hours=hours)), "ok")
+            self.assertEqual(stored(), accepted)
+        [served] = http(DSN, [f"/api/standings?competition={key}"])
+        [table] = served["body"]["tables"]
+        self.assertNotIn("stage", table)
+        self.assertEqual([(r["name"], r["played"]) for r in table["rows"]], [(r["team"], 3) for r in regular["rows"]])
+
+        play(clausura, datetime(2026, 11, 20, 20, tzinfo=timezone.utc), "regular", "2")
+        self.assertEqual(observe([regular, total, rows(clausura)], NOW + timedelta(hours=9)), "ok")
+        self.assertEqual([(stage, played) for stage, _, _, _, played, _ in stored()], [("apertura", 3)] * 4 + [("clausura", 3)] * 4)
 
     def test_fm_ph_9_argentina_repeated_groups_need_independent_results(self):
         from vega.store import connect_local

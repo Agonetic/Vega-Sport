@@ -153,6 +153,8 @@ UEFA_LEAGUE_PHASES = {"l_0bfbkO": 8, "l_38d9HA": 8, "l_2WZ2tt": 6}
 # Domestic leagues organised into named conferences whose native fixtures carry no m.group_name.
 # First-observation admission requires exact disjoint coverage of the league's roster (>= 4 clubs/conference).
 CONFERENCE_LEAGUES = {"l_0eg6C9": 2, "l_3yVUAO": 2}
+# A place that leads to the play-offs, as SportScore labels it: "Play Offs: Quarter-finals", "Title Play-offs".
+PLAY_OFF_PLACE = re.compile(r"\bplay[ -]?offs?\b", re.IGNORECASE)
 CONTENT_REFUSALS = frozenset({
     "UNEXPECTED_RESPONSE", "INVALID_ROW", "EMPTY_TABLE", "DUPLICATE_GROUP", "DUPLICATE_POSITION",
     "DUPLICATE_ROW", "WRONG_EDITION", "UNMATCHED_TEAMS", "UNVERIFIED_EDITION", "INCOMPLETE_TABLE",
@@ -253,6 +255,30 @@ def _slot_key(stage, group, keep_groups):
 def _split_slot(slot):
     """Unpack a row-map table slot back into (stage, group_name)."""
     return slot if isinstance(slot, tuple) else (None, slot)
+
+
+def _adds_play_offs(regular, total):
+    """Whether `total` is the finished table `regular` with the play-off matches added: Liga MX's second unnamed
+    table since 23 December 2026 (FM-PH-19). It ranks nothing: the clubs did not play the same matches.
+
+    Every difference must be a play-off match. `regular` is a complete round robin that marks its play-off places,
+    the other clubs' rows are equal in both, and the added results answer each other: a win for a defeat, a goal
+    scored for a goal conceded. A stale table beside a fresher one, or two halves of a season, fail this."""
+    fields = (*RESULTS, "points")
+    before, after = ({normalize(r["name"]): r for r in rows} for rows in (regular, total))
+    qualified = {name for name, r in before.items() if PLAY_OFF_PLACE.search(r.get("promo_name", ""))}
+    played = {r["played"] for r in regular}
+    if (before.keys() != after.keys() or not len(before) == len(regular) == len(total) or not qualified or qualified == before.keys()
+            or len(played) != 1 or not (rounds := played.pop()) or rounds % (len(regular) - 1)
+            or any(r[f] is None for r in (*regular, *total) for f in fields)):
+        return False
+    added = {name: {f: after[name][f] - before[name][f] for f in fields} for name in before}
+    if any(any(extra.values()) and name not in qualified or min(extra.values()) < 0
+           or extra["played"] != extra["won"] + extra["drawn"] + extra["lost"] or extra["points"] != 3 * extra["won"] + extra["drawn"]
+           for name, extra in added.items()):
+        return False
+    summed = {f: sum(extra[f] for extra in added.values()) for f in fields}
+    return bool(summed["played"]) and summed["won"] == summed["lost"] and summed["drawn"] % 2 == 0 and summed["goals_for"] == summed["goals_against"]
 
 
 def _edition_finished_matches(conn, edition):
@@ -489,6 +515,7 @@ def resolve_phases(tables, *, conn=None, edition=None, teams=None):
     """Resolve provable multi-phase split or Apertura/Clausura tables into [(stage, group, rows)].
 
     - Single-phase responses (1 table or distinct non-empty groups) stay [(None, group, rows)].
+    - An unnamed table that is another one with its play-off matches added is left out first (Liga MX).
     - Path A (European split leagues: Veikkausliiga, Besta deild, Belgian Pro, etc.):
       One full-roster unnamed base table whose `promo_name` bands match every remaining unnamed
       sub-table 1-to-1 -> [('regular', None, base)] + [('playoffs', canonical_band, sub)...].
@@ -501,6 +528,10 @@ def resolve_phases(tables, *, conn=None, edition=None, teams=None):
     norm = [_unpack_table(entry) for entry in tables]
     if len(norm) <= 1 or len({(stage, group) for stage, group, _ in norm}) == len(norm):
         return norm
+
+    unnamed = [rows for stage, group, rows in norm if stage is None and group is None]
+    totals = {id(rows) for rows in unnamed if any(_adds_play_offs(other, rows) for other in unnamed if other is not rows)}
+    norm = [entry for entry in norm if id(entry[2]) not in totals]
 
     unnamed = [(idx, rows) for idx, (stage, group, rows) in enumerate(norm) if stage is None and group is None]
     named = [(idx, stage, group, rows) for idx, (stage, group, rows) in enumerate(norm) if not (stage is None and group is None)]
