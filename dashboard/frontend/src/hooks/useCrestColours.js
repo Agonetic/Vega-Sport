@@ -4,8 +4,11 @@
  * with cache-safe CORS retry and `/api/crest/…` same-origin fallback via `crest-loader.js`. */
 import { useEffect, useState } from "react";
 import { useResolvedMedia } from "../components/MediaContext.jsx";
-import { matchColours } from "../services/crest-colours.js";
-import { cachedCrestColours, crestTarget } from "../services/crest-loader.js";
+
+// One file for every page that colours its teams, asked for as soon as such a page's code runs: the crests are only
+// read after the first paint.
+const load = () => import("../services/crest-loader.js");
+if (typeof window !== "undefined") load().catch(() => {});
 
 /**
  * `--home` / `--away` for a block's style; {} until the crests are read, or without colour. `charts`: the shared
@@ -14,19 +17,18 @@ import { cachedCrestColours, crestTarget } from "../services/crest-loader.js";
  */
 export default function useCrestColours(home, away, { charts = true } = {}) {
   // A provider address resolves to its copy; an address already on the copies' host is kept.
-  const homeUrl =
-    crestTarget(useResolvedMedia(home?.imageUrl) || home?.imageUrl)?.direct ||
-    "";
-  const awayUrl =
-    crestTarget(useResolvedMedia(away?.imageUrl) || away?.imageUrl)?.direct ||
-    "";
+  const homeUrl = useResolvedMedia(home?.imageUrl) || home?.imageUrl || "";
+  const awayUrl = useResolvedMedia(away?.imageUrl) || away?.imageUrl || "";
   const [vars, setVars] = useState({});
   useEffect(() => {
     let live = true;
-    Promise.all([
-      cachedCrestColours(homeUrl),
-      cachedCrestColours(awayUrl),
-    ]).then(([h, a]) => {
+    const read = async () => {
+      const { cachedCrestColours, crestTarget, matchColours } = await load();
+      const [h, a] = await Promise.all(
+        [homeUrl, awayUrl].map((url) =>
+          cachedCrestColours(crestTarget(url)?.direct || ""),
+        ),
+      );
       if (!live) return;
       const colours = matchColours(h, a);
       // The shared charts (Charts.jsx: shot tooltip, cumulative xG) follow the same colours.
@@ -35,7 +37,9 @@ export default function useCrestColours(home, away, { charts = true } = {}) {
         colours["--chart-away"] = colours["--away"] || "var(--away)";
       }
       setVars(colours);
-    });
+    };
+    // Without them the theme's own two colours stay.
+    read().catch(() => {});
     return () => {
       live = false;
     };

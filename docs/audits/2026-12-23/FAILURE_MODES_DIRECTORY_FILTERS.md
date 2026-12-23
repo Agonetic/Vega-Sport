@@ -39,3 +39,15 @@ not. Starters, wins and periods cost the same: the first filter asked pays for t
 - **C2.** The calculator's refresh still recognises an unchanged row (same `xmin`), and still replaces a changed one.
 - **C3.** Readers keep reading while it is built: the exclusive lock is only the exchange of the two indexes.
 - **C4.** The migration touches an existing table: it is not `vega:online`, so the deploy stops the worker first.
+
+## D. The tests of B3 themselves
+
+The index alone answers only for the pages `VACUUM` marked visible to all; for the others it goes to the table. On 23 December, in CI, the
+four tests of B1-B3 read 326 rows from the table, for a change that did not touch their statement.
+
+- **D1.** `VACUUM` leaves the indexes alone when dead rows lie on fewer than 2 % of the pages, and never marks those pages, however often it
+  runs: four pages of 275, about 80 rows each, when two matches are corrected. How many dead rows are left depends on when the automatic
+  `VACUUM` last passed. It is the likely cause of the failure in CI, whose four tests read the same number of rows after four `VACUUM`.
+- **D2.** Nor does it mark a page whose rows another session may still miss: an automatic `ANALYZE` running since before they were written
+  is enough. It is asked again until they are.
+- **D3.** Pages that never become visible are an error that names the table, not an endless wait nor a pass.

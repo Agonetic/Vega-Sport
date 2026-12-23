@@ -46,6 +46,15 @@ export function shouldShowOnboarding({
   return !ONBOARDING_EXCLUDED_PATHS.has(barePath(pathname));
 }
 
+/** B11: whether a club is already followed, in any list (chosen at sign-up, or before the account). */
+export const followsClub = (research) =>
+  Array.isArray(research?.lists) &&
+  research.lists.some(
+    (list) =>
+      Array.isArray(list?.entries) &&
+      list.entries.some((entry) => entry?.kind === "clubs"),
+  );
+
 /**
  * B4: appends valid onboarding selections (clubs, nations, players) to the active list without
  * removing or duplicating any favourite already present. Returns `research` unchanged when there
@@ -156,9 +165,10 @@ export function normalizeSuggestedClubs(body) {
   });
 }
 
-/** B7: normalizes rows from /api/nations. */
+/** B7, B12: normalizes rows from /api/nations, which wraps them in `data`. */
 export function normalizeSuggestedNations(body) {
-  const rows = Array.isArray(body) ? body : (body?.nations ?? body?.rows);
+  const own = body?.data ?? body;
+  const rows = Array.isArray(own) ? own : (own?.nations ?? own?.rows);
   return dedupeItems(rows, (row) => {
     const id = row?.id || row?.teamId;
     const name = row?.name || row?.team;

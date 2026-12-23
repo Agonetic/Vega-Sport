@@ -2,28 +2,17 @@
 // The pieces every « Analyse » view is made of. The page keeps its own header and tabs.
 import React, { useId } from "react";
 import { scoreGrid } from "../../../shared/inplay.js";
-import { number } from "../services/format.js";
+import { fmt, percent, signed } from "../services/format.js";
 import useBoxWidth from "../hooks/useBoxWidth.js";
 import { Media } from "./UI.jsx";
 import TipArea from "./SeasonTip.jsx";
 import { analysisStyles } from "./analysis-styles.js";
 
-const finite = Number.isFinite;
-export const fmt = (n, digits = 1) => (finite(n) ? number(n, digits) : "–");
-export const signed = (n, digits = 1) => {
-  if (!finite(n)) return "–";
-  const half = 0.5 * 10 ** -digits;
-  return (n >= half ? "+" : n <= -half ? "−" : "") + fmt(Math.abs(n), digits);
-};
-/** A share as a percentage, never rounded to certain or impossible. */
-export function percent(p, digits = 0) {
-  if (!finite(p)) return "–";
-  const step = 10 ** -digits,
-    edge = step / 200;
-  if (p > 0 && p < edge) return "<" + fmt(step, digits) + " %";
-  if (p < 1 && p > 1 - edge) return ">" + fmt(100 - step, digits) + " %";
-  return fmt(100 * p, digits) + " %";
-}
+export { fmt, percent, signed };
+export const path = (points) =>
+  points
+    .map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join("");
 export const toneOf = (n, by = 0.05) =>
   n >= by ? "an-up" : n <= -by ? "an-down" : undefined;
 
@@ -115,11 +104,6 @@ export function ticks(from, to, count = 5) {
     out.push(+(k * step).toFixed(10));
   return out;
 }
-export const path = (points) =>
-  points
-    .map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`)
-    .join("");
-
 export const Crest = ({ team }) => (
   <Media
     className="crest"

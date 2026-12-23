@@ -45,6 +45,7 @@ export default {
   "consent.title": "Misurazione del traffico",
   "consent.body":
     "Vega Sport misura il traffico e la velocità delle pagine con Vercel.",
+  "consent.short": "Visite e velocità, con Vercel",
   "consent.privacy": "Privacy",
   "consent.accept": "Accetta",
   "consent.refuse": "Rifiuta",

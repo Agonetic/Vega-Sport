@@ -2,6 +2,7 @@
  * and same-origin /api/crest/[...path] fallback (docs/audits/2026-12-01/perf-wave2-frontend-failure-modes.md). */
 import { safeResolvedMedia } from "./resolved-media.js";
 import { crestColours } from "./crest-colours.js";
+export { matchColours } from "./crest-colours.js";
 
 const SIDE = 48;
 const MAX_CACHE_ENTRIES = 256;

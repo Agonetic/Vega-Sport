@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import pg from "pg";
-import { context, skip } from "./context.mjs";
+import { context, skip, vacuum } from "./context.mjs";
 import { createReader, PLANNER_SETTINGS } from "../src/db.mjs";
 import { createHandler } from "../src/handler.mjs";
 
@@ -182,7 +182,7 @@ const scans = (nodes, relation) => nodes.filter((n) => n["Relation Name"]?.start
 for (const [text, clubs] of [["egal 7", false], ["club large 31005", true]])
   test(`B1-B3: ${text}: the details of the players who can match alone, no disk`, { skip }, async () => {
     await reach("all");
-    await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
+    await vacuum(owner, "agg.dated_player_facts");
     const { nodes, temp } = await plan(`venue=home&limit=${LIMIT}&q=${encodeURIComponent(text)}`), season = Number((await owner.query("SELECT count(*) n FROM api.player_appearances a WHERE season_id=2025 AND " + HOME)).rows[0].n);
     assert.equal(temp, 0, "B2");
     const facts = cte(nodes, "facts");
@@ -192,7 +192,7 @@ for (const [text, clubs] of [["egal 7", false], ["club large 31005", true]])
 
 test("B4: two letters: the page's appearances alone are read whole, the season's from the index", { skip }, async () => {
   await reach("all");
-  await owner.query("VACUUM (ANALYZE) agg.dated_player_facts");
+  await vacuum(owner, "agg.dated_player_facts");
   const { nodes, temp } = await plan(`venue=home&limit=${LIMIT}&q=la`), reads = scans(nodes, "dated_player_facts");
   assert.equal(temp, 0);
   assert.equal(cte(nodes, "facts"), undefined, "the season's appearances are not copied");

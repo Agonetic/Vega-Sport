@@ -44,6 +44,7 @@ export default {
   "footer.language": "Language",
   "consent.title": "Audience analytics",
   "consent.body": "Vega Sport measures traffic and page speed with Vercel.",
+  "consent.short": "Audience and speed, with Vercel",
   "consent.privacy": "Privacy",
   "consent.accept": "Accept",
   "consent.refuse": "Decline",
