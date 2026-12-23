@@ -1,4 +1,4 @@
-# Read API: before and after, 22 December 2026
+# Read API: before and after, 22 and 23 December 2026
 
 Branch `claude/perf-read-api-10x`, compared with main (`de25b3ce`). Failure modes, written first:
 [`FAILURE_MODES_READ_API_10X.md`](../../FAILURE_MODES_READ_API_10X.md). Tests: `backend/api/test/read-10x.test.mjs`.
@@ -13,7 +13,8 @@ in production: the ratios carry over better than the milliseconds, since a cold 
 - Three rounds, main then the branch each time; the table gives the median of the three.
 - The original definition of `api.competitions` was restored before each of main's runs.
 - "Answer" compares the bodies. *Last digit*: sums of decimals added in another order, equal to one part in a billion.
-- `home`, `nation`, `player style`, `match summary`, `team passing` and `team absences` were not changed: they show the noise.
+- `home`, `match summary` and `team absences` were not changed: they show the noise. `nation`, `player style` and `team passing` were
+  changed on 23 December: this table has them before that change, the next one after it.
 
 ## Results
 
@@ -61,6 +62,24 @@ in production: the ratios carry over better than the milliseconds, since a cold 
 `players dated finishing` is at the edge of the API's 8-second limit on main: 6.7 s with the machine quiet, and a 503 in two other
 runs the same day. The same request over 2025/2026, whose facts are not projected, was a 503 on main and answered here.
 
+### Nations and passing, 23 December
+
+Same method, three rounds of seven runs, on data closer to production where the first seed was too poor: ten matches per nation in
+its latest edition (it had two), and in one Opta league about 300 pass links a match (it had 40). Answers identical, also over 156
+style, partners and passing pages with no match filled, half of them, and all of them.
+
+| Request | Before (ms) | After (ms) | Faster | Pages read before | after |
+|---|--:|--:|--:|--:|--:|
+| player style, Opta league | 291 | 13.5 | 21.6× | 201,157 | 5,015 |
+| player style, PitchAPI league | 25.7 | 23.0 | 1.1× | 9,088 | 4,195 |
+| team passing | 33.2 | 11.8 | 2.8× | 27,398 | 764 |
+| player partners, Opta league | 27.8 | 12.6 | 2.2× | 11,454 | 3,192 |
+| nation | 95.1 | 41.2 | 2.3× | 202,367 | 43,778 |
+
+"After" for passing is with the matches filled. Until the worker has filled a match, its reads cost what they did. The worker fills 32
+matches a pass: 42 ms for 32 matches, 2.6 s for 950 here. The table takes about 1.5 kB a match. Writing 96,000 actions took 596 ms with
+the new trigger and 708 ms without: no cost that shows above the noise.
+
 ## What changed
 
 | Read | Cause | Change |
@@ -70,19 +89,19 @@ runs the same day. The same request over 2025/2026, whose facts are not projecte
 | Directory by dates, venue, role or result | "Every competition" missed the projection made for wide scopes; clubs, positions and last matches of everyone | The projection is used; details are read after the page |
 | Fixtures of a season | Seventeen joins for 9,000 matches, and every forecast joined to its match for the entity tag | The page's matches first; a lean view for the tag |
 | Club and player | Appearances read again for each of the 25 matches; every competition's seasons | Read once; seasons of the competitions asked |
+| Nation | A player's career was read once for each of his matches in the latest edition | Read once per player (254) |
+| Player style, team passing, partners | The pass links of 190 matches rebuilt from 300,000 raw actions | One stored row per match, filled by the worker (255) |
 | Europe summary and pool | Names, logos, referees and whole statistics rows of 1,600 matches | The fields the summary keeps |
 
 ## Not changed
 
-- **Player style**: rebuilds the league's passing network from 300,000 actions. It needs a table kept by the worker.
-- **Nation**: a lighter read of each player's current club was tried and dropped (failure modes, H).
 - **Home**: no single cause; a third of its time is planning one very large statement.
 
 ## Reproduce
 
-The scripts (`seed.sql`, `seed_rollups.sql`, `bench.mjs`, `compare.mjs`) and both runs' raw results stay beside this file on the
-machine that made them: `.gitignore` keeps only the Markdown of an audit. `seed.sql` then `seed_rollups.sql` on a migrated empty
-base, then:
+The scripts (`seed.sql`, `seed_rollups.sql`, `seed_actions.sql`, `bench.mjs`, `compare.mjs`) and both runs' raw results stay beside this file on the
+machine that made them: `.gitignore` keeps only the Markdown of an audit. `seed.sql`, `seed_rollups.sql`
+then `seed_actions.sql` (for the passing) on a migrated empty base, then:
 
 ```sh
 TIMEOUT_MS=8000 RUNS=5 node bench.mjs <main's tree> before out
@@ -92,5 +111,5 @@ node compare.mjs out before after
 
 ## Independent check
 
-Astra compared 602 requests with main, in its own checkout: no slower request survived repeated timings, and one wrong answer was
+On 22 December, before 254 and 255, Astra compared 602 requests with main, in its own checkout: no slower request survived repeated timings, and one wrong answer was
 found, in the nation change since dropped. It also confirmed the two accepted changes of entity tags (failure modes, G2 and I1).
