@@ -256,6 +256,41 @@ test("F1, F2: the Europe summary is the one its published matches give", { skip 
   assert.doesNotMatch(sql, /row_to_json\(f\)|to_json\(th\)|to_json\(ta\)/);
 });
 
+// H ------------------------------------------------------------------------------------------------------------------
+test("H1-H2: a nation's players: the club of the latest club match, looked up once per player", { skip }, async () => {
+  await owner.query("BEGIN");
+  try {
+    await owner.query(readFileSync(new URL("./read-10x-nation.sql", import.meta.url), "utf8"));
+    // The careers of 2024/2025 are read by the club lookup alone: the nation played in 2025/2026.
+    const careers = async () => Number((await reference("SELECT coalesce(idx_tup_fetch,0)+coalesce(seq_tup_read,0) n FROM pg_stat_xact_user_tables WHERE relname='player_match_stats_s2024'"))[0].n);
+    const players = async () => {
+      const before = await careers();
+      const rows = await reference("SELECT player_id,club_id,matches,minutes,xg FROM api.nation_players(39000)");
+      return { rows, read: (await careers()) - before };
+    };
+    const one = await players();
+    assert.deepEqual(Object.fromEntries(one.rows.map((r) => [r.player_id, r.club_id])), {
+      p_nat001: "t_natB02", // moved from A to B inside the season
+      p_nat002: "t_natA01", // last played for a club the season before
+      p_nat003: "t_natA01", // the calendar season's last match is later than the next season's first
+      p_nat004: "t_natB02", // the recent matches have no kick-off time, an old one has
+      p_nat005: null, // only ever played for his country
+      p_nat006: "t_natB02", // the latest season has no kick-off time, and two seasons before it ends after the one between
+    });
+    assert.ok(one.read > 0);
+    // Four more matches of the same edition: five times the appearances, the same careers.
+    await owner.query(`INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date,kickoff_at)
+      SELECT 390100+i,39005,2025,'pitchapi','finished',39003,39000,0,0,date '2025-11-15'+i,timestamptz '2025-11-15 18:00Z'+i*interval '1 day' FROM generate_series(1,4) i`);
+    await owner.query("INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played,xg) SELECT 2025,390100+i,39000,39000+p,90,0.25 FROM generate_series(1,4) i,generate_series(1,6) p");
+    const five = await players();
+    assert.deepEqual(five.rows.map((r) => [r.player_id, r.club_id, r.matches, r.minutes, r.xg]),
+      one.rows.map((r) => [r.player_id, r.club_id, 5, r.minutes + 360, 1]));
+    assert.equal(five.read, one.read);
+  } finally {
+    await owner.query("ROLLBACK");
+  }
+});
+
 // I, J ---------------------------------------------------------------------------------------------------------------
 test("I1, I2: the fixtures' forecast clock is the joined view's", { skip }, async () => {
   const both = async () => (await reference("SELECT (SELECT max(computed_at)::text FROM api.match_forecast_log) joined,(SELECT max(computed_at)::text FROM api.match_forecast_log_times) lean"))[0];

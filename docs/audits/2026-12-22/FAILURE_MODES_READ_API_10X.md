@@ -60,12 +60,19 @@ competition, the widest scope of all, and it takes the unprojected read.
   only, and a club that plays in two leagues.
 - **F2.** `team_stats_ok` false keeps the match and its unreliable flag.
 
-## H. A nation's players: a whole career read for the current club (abandoned)
+## H. A nation's players: each career read once per match played
 
-Reading a player's last two seasons instead of his career was a third lighter, and wrong when his latest season has only
-matches without a kick-off time (found by the independent check: the season two before it can end after the one between).
-Corrected, it read more than the function it replaced (58,274 pages against 53,439, 43 ms against 42). `api.nation_players`
-is unchanged.
+29 nation pages answered 503 on 22 December 2026, 19:54 to 20:26 (Paris): 23 pages asked in the same second, at 1.6 to 2 s of
+database each. `api.nation_players` looks a player's current club up through his whole career, before it adds his matches of
+the edition together: 95 lookups for the 27 players of `t_486gYN`, 94 for 37, 95 for 40, 96 for 26.
+
+- **H1.** The club stays the one of the latest club match by kick-off time: moved inside the season, last played for a club
+  years ago, matches without a kick-off time, a season that ends after the next one began, never played for a club.
+- **H2.** One lookup per player: more matches in the edition read no more careers. Matches, minutes, goals and xG stay summed
+  over all of them, in the same order.
+
+A first attempt read his last two seasons only. It was wrong when his latest season has only matches without a kick-off time
+(found by the independent check), and no faster once corrected. It is not in this branch.
 
 ## I. The clock of the forecasts, asked by every fixtures request
 
