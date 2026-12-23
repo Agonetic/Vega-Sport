@@ -687,7 +687,7 @@ function datedAppearances(matches, season) {
  FULL JOIN ${input("dated_player_lineups")} l USING(season_id,match_id,player_id)
  LEFT JOIN ${input("dated_player_grades")} g USING(season_id,match_id,player_id)
  LEFT JOIN ${input("dated_match_zeros")} z USING(season_id,match_id)
- WHERE EXISTS(SELECT 1 FROM live_matches)
+ WHERE season_id=${season} AND EXISTS(SELECT 1 FROM live_matches)
 ), dated_appearances AS NOT MATERIALIZED (
  SELECT m.season_id,m.competition_season_id,m.match_id,m.match_date AS date,m.kickoff_at,m.status,
    m.home_team_id,m.away_team_id,m.home_score,m.away_score,p.player_id,p.team_id,p.position_number,p.starter,

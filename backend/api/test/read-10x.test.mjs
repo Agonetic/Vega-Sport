@@ -52,6 +52,9 @@ async function touched({ sql, values, options }, settings = []) {
     await owner.query("ROLLBACK");
   }
 }
+// The seed's tables are small enough for PostgreSQL to read them whole, on some builds and not on others. Production's are
+// not: what a statement must read is counted without that choice.
+const BY_INDEX = ["enable_seqscan = off"];
 const reference = async (sql, values = []) => (await owner.query(sql, values)).rows;
 const one = (statements, pattern) => {
   const found = statements.filter((s) => pattern.test(s.sql));
@@ -79,7 +82,7 @@ for (const [name, path, view, where, order, table, limit] of RANKINGS)
       assert.equal(body.total, all.length);
       const wanted = all.slice((page - 1) * limit, page * limit);
       assert.deepEqual(body.rows.map((r) => [r.playerId, r.rank, r.name, r.teamId]), wanted.map((r) => [r.player_id, r.rank, r.name, r.team_id]));
-      const { tables, temp } = await touched(one(statements, /page_keys/));
+      const { tables, temp } = await touched(one(statements, /page_keys/), BY_INDEX);
       // The keys and the count read the table by index too: a page's rows, the pages before it and one count.
       assert.ok(tables[table] <= all.length + page * limit + 2 * limit, `${table}: ${tables[table]} rows for page ${page}`);
       assert.ok((tables.players ?? 0) <= 2 * limit, `players: ${tables.players} rows for page ${page}`);
@@ -233,10 +236,11 @@ for (const [name, path, own] of [
     const statement = one(statements, /actor_appearances AS MATERIALIZED/);
     assert.match(statement.sql, /page_appearances AS MATERIALIZED \(\s*SELECT [^;]*? FROM api\.player_appearances a WHERE/);
     assert.equal(statement.sql.match(/api\.player_appearances/g).length, 1);
-    const { tables } = await touched(statement);
-    // A page has 25 matches of 26 players at most; the view reads each table in its two halves.
-    assert.ok(tables.lineup_players <= 4 * 25 * 26, `lineup_players: ${tables.lineup_players} rows`);
-    assert.ok(tables.player_match_stats <= 4 * 25 * 26, `player_match_stats: ${tables.player_match_stats} rows`);
+    const { tables } = await touched(statement, BY_INDEX);
+    // A page has 25 matches of 26 players at most, each looked up once, at worst among his own matches (8 in this seed).
+    // Read again for each fixture, they were 25 times two halves of 650.
+    assert.ok(tables.lineup_players <= 10 * 25 * 26, `lineup_players: ${tables.lineup_players} rows`);
+    assert.ok(tables.player_match_stats <= 10 * 25 * 26, `player_match_stats: ${tables.player_match_stats} rows`);
   });
 
 // F ------------------------------------------------------------------------------------------------------------------
