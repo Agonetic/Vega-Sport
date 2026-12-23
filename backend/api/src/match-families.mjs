@@ -388,11 +388,11 @@ export function eventsBody(mid, rows) {
 }
 
 export function shotsBody(mid, rows) {
-  const periods = [];
+  const groups = new Map();
   for (const s of rows) {
     const period = PERIOD[s.period] ?? null;
-    let group = periods.at(-1);
-    if (!group || group.period !== period) periods.push((group = { shots: [], period }));
+    if (!groups.has(period)) groups.set(period, { shots: [], period });
+    const group = groups.get(period);
     const shot = { team_id: s.team_id };
     put(shot, "id", s.id);
     if (s.player_id) shot.player = person(s.player_id, s.player_name, s.player_image_url);
@@ -409,7 +409,10 @@ export function shotsBody(mid, rows) {
     put(shot, "situation", SITUATION[s.situation]);
     group.shots.push(shot);
   }
-  return { match_id: mid, periods };
+  // The rows follow the minute, which first-half stoppage time shares with the second half: the periods follow the
+  // match, an unknown half between the two (backend/vega/panna/FAILURE_MODES.md PN-129).
+  const order = [PERIOD.first_half, null, PERIOD.second_half, PERIOD.extra_time, PERIOD.penalties];
+  return { match_id: mid, periods: order.filter((p) => groups.has(p)).map((p) => groups.get(p)) };
 }
 
 const lineupRank = (order) => (r) => [r.team_public_id === order.home ? 0 : 1, order.rank.get(r.player_public_id) ?? 1e4, r.player_name ?? ""];

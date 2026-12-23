@@ -28,6 +28,7 @@ from .identity_cli import (
     rotate_team_key,
     unhijack_team,
 )
+from .halves import repair_opta_halves
 from .ingest import repair_opta_events, repair_shot_coords, repair_shot_situations
 from .ownership import (
     merge_reep_zero_fact_stubs,
@@ -252,7 +253,7 @@ def main(argv=None) -> int:
             "resolve-item", "entity-alias", "unhijack-team", "repair-match-pairs", "rotate-team-key",
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
-            "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-phase3-cleanup",
+            "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-opta-halves", "repair-phase3-cleanup",
             "merge-reep-zero-fact-stubs", "purge-phantom-pms", "repair-stranded-pfo",
             "repair-false-dob-merges", "repair-pitchapi-dup-players",
             "purge-merged-team-agg", "purge-orphan-forecasts",
@@ -277,6 +278,7 @@ def main(argv=None) -> int:
     parser.add_argument("--opta-lineups", default=None, help="Optional path to opta_lineups.parquet for --mode purge-phantom-pms / repair-over11-starters / repair-phase3-cleanup")
     parser.add_argument("--opta-shot-events", default=None, help="Optional path to opta_shot_events.parquet for --mode repair-shot-coords / repair-shot-situations")
     parser.add_argument("--opta-events", default=None, help="Optional path to opta_events.parquet for --mode repair-opta-events")
+    parser.add_argument("--opta-actions", action="append", default=None, help="Local events_<competition>.parquet for --mode repair-opta-halves, in place of the release's files (repeatable)")
     parser.add_argument("--opta-player-stats", default=None, help="Optional path to opta_player_stats.parquet for --mode purge-phantom-pms / repair-over11-starters / repair-phase3-cleanup")
     parser.add_argument("--reep-dir", default=None, help="Local directory holding verified Reep v1 parquet files and release.json")
     parser.add_argument("--latest", action="store_true", help="Inspect unpinned upstream latest.json (ONLY valid with read-only --mode reep-audit)")
@@ -755,6 +757,17 @@ def main(argv=None) -> int:
             )
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary.get("status", "ok") == "ok" else 1
+
+        if args.mode == "repair-opta-halves":
+            calc_url = args.calc_database_url or os.environ.get("V2_CALC_DATABASE_URL")
+            if not args.dry_run and not (_check_calc_privilege_ephemeral(calc_url) if calc_url else _has_agg_delete_privilege(conn)):
+                return _fail_missing_agg_privilege(args.mode, is_calc_conn=bool(calc_url))
+            with _LazyCalcConn(calc_url) if calc_url else nullcontext() as calc_conn:
+                summary = repair_opta_halves(
+                    conn, args.opta_actions, calc_conn=calc_conn, scratch_dir=args.scratch, dry_run=args.dry_run,
+                )
+            print(json.dumps(summary, indent=2, default=str))
+            return 0 if summary["status"] == "ok" else 1
 
         if args.mode == "repair-phase3-cleanup":
             calc_url = args.calc_database_url or os.environ.get("V2_CALC_DATABASE_URL")
