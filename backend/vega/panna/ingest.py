@@ -34,6 +34,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
+from .halves import ACTIONS, KeptHalves, event_rank
 from .reconcile import (
     _in_transaction,
     _name_keys,
@@ -1385,6 +1386,11 @@ def _dedupe_retired_observations(
     return accepted, []
 
 
+def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int) -> list[tuple]:
+    """The event rows of a match with the half already settled for them, where there is one (PN-126)."""
+    return [(*r[:5], kept.event(vmid, r[3], r[4], r[6], r[5]), *r[6:]) for r in evs]
+
+
 def load_events(
     conn,
     path: Path,
@@ -1463,7 +1469,7 @@ def load_events(
 
     def _ev_sort_key(x: tuple) -> tuple:
         return (
-            x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
+            event_rank(x[5], x[4]), x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
             _opt_num(x[2]), _opt_num(x[4]), _opt_str(x[5]),
             _opt_num(x[6]), _opt_num(x[7]), bool(x[8]), bool(x[9]),
         )
@@ -1548,13 +1554,14 @@ def load_events(
                         ).fetchall()
                     }
 
+            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs], "match_events")
             verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk:
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     verified_to_replace.append((sid, vmid))
-                    evs = sorted(payload, key=_ev_sort_key)
+                    evs = sorted(_with_kept_halves(payload, kept, vmid), key=_ev_sort_key)
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -1897,10 +1904,22 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
     """Bump core.matches.revision, queue ops.dirty_scopes (before ops.resource_versions!), and journal agg.shot_xg purge (PN-80)."""
     if not touched_sid_mids:
         return
-    mids = sorted({int(m) for _s, m in touched_sid_mids})
+    mids = {int(m) for _s, m in touched_sid_mids}
+    _bump_matches_tx(conn, mids, calculate=mids)
+    _journal_shots_agg_tx(conn, touched_sid_mids, asset_prefix=asset_prefix)
+
+
+def _journal_shots_agg_tx(conn, sid_mids: list[tuple[int, int]], *, asset_prefix: str) -> None:
+    with conn.cursor() as cur:
+        _record_shots_agg_pending_tx(cur, f"{asset_prefix}:{min(m for _s, m in sid_mids)}:{uuid.uuid4().hex[:8]}", sid_mids)
+
+
+def _bump_matches_tx(conn, changed: set[int], *, calculate: set[int], players: set[int] = frozenset()) -> None:
+    """Bump the `changed` matches with their editions and `players`; queue the teams of `calculate` before the versions."""
+    mids = sorted(changed)
     conn.execute("UPDATE core.matches SET revision = revision + 1, updated_at = now() WHERE id = ANY(%s)", (mids,))
     m_meta = conn.execute(
-        """SELECT competition_season_id, home_team_id, away_team_id
+        """SELECT competition_season_id, home_team_id, away_team_id, id
            FROM core.matches
            WHERE id = ANY(%s) AND competition_season_id IS NOT NULL""",
         (mids,),
@@ -1908,9 +1927,9 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
     eds = sorted({int(r[0]) for r in m_meta})
     team_ed_pairs = sorted({
         (int(ed), int(tid))
-        for ed, htid, atid in m_meta
+        for ed, htid, atid, mid in m_meta
         for tid in (htid, atid)
-        if tid is not None
+        if tid is not None and mid in calculate
     })
     if team_ed_pairs:
         # R6-P0-1: Enqueue scoped 'team_season' (never 'competition_season' -> STANDINGS_STALE_SQL!).
@@ -1922,7 +1941,8 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
                SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
             ([ed for ed, _ in team_ed_pairs], [tid for _, tid in team_ed_pairs]),
         )
-    ver_pairs = sorted({("home", 1)} | {("match", m) for m in mids} | {("competition_season", e) for e in eds})
+    ver_pairs = sorted({("home", 1)} | {("match", m) for m in mids} | {("competition_season", e) for e in eds}
+                       | {("player", int(p)) for p in players})
     conn.execute(
         """INSERT INTO ops.resource_versions(resource_kind, resource_id)
            SELECT k::ops.resource_kind, i FROM unnest(%s::text[], %s::integer[]) AS t(k, i)
@@ -1930,8 +1950,6 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
            SET version = ops.resource_versions.version + 1, updated_at = now()""",
         ([k for k, _ in ver_pairs], [i for _, i in ver_pairs]),
     )
-    with conn.cursor() as cur:
-        _record_shots_agg_pending_tx(cur, f"{asset_prefix}:{mids[0]}:{uuid.uuid4().hex[:8]}", touched_sid_mids)
 
 
 def _map_body_part(raw: str | None) -> str | None:
@@ -2147,13 +2165,14 @@ def load_shot_events(
                         ).fetchall()
                     }
 
+            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs], "shots")
             verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk_:
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     verified_to_replace.append((sid, vmid))
-                    shots = sorted(payload, key=_sh_sort_key)
+                    shots = sorted(((*s[:4], kept.shot(vmid, s[2], s[4]), *s[5:]) for s in payload), key=_sh_sort_key)
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -3931,7 +3950,9 @@ def load_match_actions(
     allow_retired_replay: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
+    halves=None,
 ) -> tuple[int, int]:
+    """`halves`, a defaultdict of RawHalves, receives the periods of the matches loaded (halves.settle_opta_halves)."""
     match_map, retired_match_keys = _opta_match_map_with_status(conn)
     candidate_settled = _settled_historical_matches(conn, recent_days, sync_started_at=sync_started_at)
     checked_present: dict[int, bool] = {}
@@ -4159,6 +4180,10 @@ def load_match_actions(
                     for r in rows:
                         copy.write_row(r)
             written += len(rows)
+        if halves is not None:
+            for r in rows:
+                if r[10] in ACTIONS:
+                    halves[(r[9], r[1])].add(r[10], r[0], r[3], r[4], r[12], r[11])
 
     return total_rows, written
 
@@ -5394,7 +5419,8 @@ def repair_opta_events(
       1. Inverted substitutions (player_id=player_off_id, related_player_id=player_on_id);
       2. Goal assist_player_id leaked into related_player_id (must be NULL on non-substitutions);
       3. Opta "second_yellow" misclassified as "yellow_card" (must be "second_yellow");
-      4. Broken period mapping (NULL minute -> NULL; ET >90' on ET matches -> "extra_time").
+      4. Broken period mapping (NULL minute -> NULL; ET >90' on ET matches -> "extra_time"). A half settled from
+         the raw file is kept (PN-126); repair_opta_halves settles the others.
 
     Strictly skips any match whose 'events' family is owned by a non-Opta provider (e.g. PitchAPI).
     Only rewrites and bumps core.matches.revision + ops.resource_versions on matches whose
@@ -5518,7 +5544,7 @@ def repair_opta_events(
 
         def _ev_sort_key(x: tuple) -> tuple:
             return (
-                x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
+                event_rank(x[5], x[4]), x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
                 _opt_num(x[2]), _opt_num(x[4]), _opt_str(x[5]),
                 _opt_num(x[6]), _opt_num(x[7]), bool(x[8]), bool(x[9]),
             )
@@ -5578,11 +5604,12 @@ def repair_opta_events(
                         (r[3], r[4], r[5], r[6], r[7], r[8], bool(r[9]), bool(r[10]))
                     )
 
+                kept = KeptHalves(conn, [(k[0], k[1]) for k in chunk_keys], "match_events")
                 diff_entries: list[tuple[int, int, str, int | None, list[tuple], set[int]]] = []
                 for key in chunk_keys:
                     sid, vmid, omid, ed_id = key
                     raw_evs = by_match.pop(key)
-                    evs_sorted = sorted(raw_evs, key=_ev_sort_key)[:32767]
+                    evs_sorted = sorted(_with_kept_halves(raw_evs, kept, vmid), key=_ev_sort_key)[:32767]
                     want_sig = [
                         (vtid, ev_type, minute, period, pid, rel, bool(is_og), bool(is_pen))
                         for _, _, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, _eid in evs_sorted

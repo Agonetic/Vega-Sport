@@ -35,6 +35,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
+from .halves import KeptHalves, event_rank
 from .reconcile import (
     _can_delete_agg,
     _is_abbreviated_player_name,
@@ -4102,6 +4103,7 @@ def _apply_joint_opta_parquet_tx(
         has_et_j = bool(et_row_j[0]) if et_row_j else False
         rev_bumped = False
         if jp["needs_ev"]:
+            kept_ev = KeptHalves(cur, [(j_sid, j_mid)], "match_events")
             # PN-94 R1 P1: Strip legacy leaked assist_player_id on 3rd-party non-substitution rows instead of deleting
             # 3rd-party goals (whose Parquet scan now has op_rel = None), and restrict related_player_id DELETE to substitutions!
             cur.execute(
@@ -4133,7 +4135,7 @@ def _apply_joint_opta_parquet_tx(
                 vtid = opta_teams.get(otid) if otid else None
                 vpid = _resolve_pid(op_pid)
                 vrel = _resolve_pid(op_rel)
-                period = infer_opta_shot_period(minute, has_et=has_et_j)
+                period = kept_ev.event(j_mid, ev_type, minute, vpid, infer_opta_shot_period(minute, has_et=has_et_j))
                 ev_sig = (vtid, ev_type, minute, vpid, vrel, bool(is_og), bool(is_pen))
                 # Never duplicate an identical event already present on an adopted existing h_pid!
                 if existing_ev_sigs.get(ev_sig, 0) > 0:
@@ -4159,6 +4161,7 @@ def _apply_joint_opta_parquet_tx(
 
         # 3. core.shots: replace ONLY rows with player_id IN {c_pid, d_pid}
         if jp["needs_sh"]:
+            kept_sh = KeptHalves(cur, [(j_sid, j_mid)], "shots")
             if jp.get("dual_pitch_opta_owned"):
                 cur.execute(
                     """DELETE FROM core.shots
@@ -4193,7 +4196,7 @@ def _apply_joint_opta_parquet_tx(
                     seen_new_skeys.add(ev_id)
                 vtid = opta_teams.get(otid) if otid else None
                 vpid = _resolve_pid(op_pid)
-                period = infer_opta_shot_period(minute, has_et=has_et_j)
+                period = kept_sh.shot(j_mid, ev_id, infer_opta_shot_period(minute, has_et=has_et_j))
                 resolved_shots.append((
                     m_ord, sec, ev_id, vtid, period, minute, vpid, x, y, xg, xgot,
                     is_ot, gy, gz, outcome, situation, body_part, is_blk, is_og,
@@ -11358,15 +11361,20 @@ def _replay_opta_match_facts_from_parquets(
                                         ).fetchall()
                                         for p in r if p is not None
                                     }
+                                    kept_ev = KeptHalves(cur, [(sid_i, mid_i)], "match_events")
                                     cur.execute("DELETE FROM core.match_events WHERE season_id = %s AND match_id = %s", (sid_i, mid_i))
-                                    for er in ins_ev:
-                                        per_ev = infer_opta_shot_period(er[5], has_et=has_et_ev)
+                                    timed_ev = [
+                                        (kept_ev.event(mid_i, er[4], er[5], er[7], infer_opta_shot_period(er[5], has_et=has_et_ev)), er)
+                                        for er in ins_ev
+                                    ]
+                                    timed_ev.sort(key=lambda t: (event_rank(t[0], t[1][5]), t[1][3]))
+                                    for seq_ev, (per_ev, er) in enumerate(timed_ev, 1):
                                         cur.execute(
                                             """INSERT INTO core.match_events(
                                                  season_id, match_id, team_id, seq, event_type, minute, period,
                                                  player_id, related_player_id, is_own_goal, is_penalty
                                                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                                            (er[0], er[1], er[2], er[3], er[4], er[5], per_ev, er[7], er[8], er[9], er[10]),
+                                            (er[0], er[1], er[2], seq_ev, er[4], er[5], per_ev, er[7], er[8], er[9], er[10]),
                                         )
                                     eds_ev = {int(m_r[0])} if m_r[0] is not None else set()
                                     cur.execute("UPDATE core.matches SET revision = revision + 1, updated_at = now() WHERE id = %s", (mid_i,))
@@ -11517,6 +11525,7 @@ def _replay_opta_match_facts_from_parquets(
                                         ).fetchall()
                                         for p in r if p is not None
                                     }
+                                    kept_sh = KeptHalves(cur, [(sid_i, mid_i)], "shots")
                                     cur.execute("DELETE FROM core.shots WHERE season_id = %s AND match_id = %s AND provider_shot_key ~ '^[0-9]+$'", (sid_i, mid_i))
                                     for sr in ins_sh:
                                         cur.execute(
@@ -11525,7 +11534,7 @@ def _replay_opta_match_facts_from_parquets(
                                                  player_id, x, y, xg, xgot, is_on_target, goal_crossed_y, goal_crossed_z,
                                                  outcome, situation, body_part, is_blocked, is_own_goal
                                                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                                            sr,
+                                            (*sr[:5], kept_sh.shot(mid_i, sr[4], sr[5]), *sr[6:]),
                                         )
                                     # Record shots agg.shot_xg invalidation & bump revision atomically INSIDE the locked tx!
                                     _bump_shots_invalidation_tx(conn, [(sid_i, mid_i)], asset_prefix="replay_shots")

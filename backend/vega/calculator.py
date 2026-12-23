@@ -480,7 +480,8 @@ WHERE m.competition_season_id = %(cs)s AND m.season_id = %(sid)s AND m.status = 
   AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
   AND (%(all)s OR m.home_team_id = ANY(%(teams)s::integer[]) OR m.away_team_id = ANY(%(teams)s::integer[]))
 ORDER BY m.id,
-  CASE e.period::text WHEN 'first_half' THEN 1 WHEN 'second_half' THEN 2 WHEN 'extra_time' THEN 3 ELSE 4 END,
+  -- An unknown half (Opta, minutes 45 to 60 without a raw file) is read by its minute, with the second half.
+  CASE e.period::text WHEN 'first_half' THEN 1 WHEN 'extra_time' THEN 3 ELSE 2 END,
   e.minute, e.minute_added NULLS FIRST, e.seq
 """
 
