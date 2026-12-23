@@ -314,6 +314,110 @@ class OptaHalvesTest(unittest.TestCase):
         self.assertEqual(self.events(mid), self.SETTLED)
         self.assertEqual({k: p for k, (_n, p) in self.shots(mid).items()}, {k: p for k, (_n, p) in self.SETTLED_SHOTS.items()})
 
+    def goals(self, mid):
+        return [(m, p) for t, m, p, _w in self.events(mid) if t == "goal"]
+
+    def test_the_official_half_time_score_settles_a_goal_without_a_raw_file(self):
+        """PN-132: in both directions, for goals only, and again the next night."""
+        late = self.match("late", score=(2, 1), home_score_ht=1, away_score_ht=0)
+        early = self.match("early", score=(1, 1), home_score_ht=1, away_score_ht=1, days=11)
+        rows = [("late", "goal", 30, 0, H, "h1", None), ("late", "goal", 47, 0, A, "a1", None), ("late", "goal", 55, 0, H, "h2", None),
+                ("late", "yellow_card", 48, 0, H, "h3", None), ("early", "goal", 30, 0, H, "h1", None), ("early", "goal", 47, 0, A, "a1", None)]
+        expected = [("goal", 30, "first_half", "h1"), ("yellow_card", 48, None, "h3"), ("goal", 47, "second_half", "a1"), ("goal", 55, "second_half", "h2")]
+        self.sync(events=rows)
+        self.assertEqual(self.events(late), expected)
+        self.assertEqual(self.goals(early), [(30, "first_half"), (47, "first_half")])
+        self.sync(events=[*rows, ("late", "yellow_card", 80, 0, A, "a2", None)])
+        self.assertEqual(self.events(late), [*expected, ("yellow_card", 80, "second_half", "a2")])
+        self.assertEqual(self.goals(early), [(30, "first_half"), (47, "first_half")])
+
+    def test_a_score_that_does_not_settle_the_goals_leaves_them_unknown(self):
+        """PN-132: never a guess."""
+        cases = {
+            "one of two": ((2, 0), (1, 0), [47, 52]),
+            "no score at the break": ((1, 0), (None, None), [47]),
+            "half a score at the break": ((1, 0), (1, None), [47]),
+            "a goal is missing": ((2, 0), (0, 0), [47]),
+            "more goals before 45 than at the break": ((2, 0), (0, 0), [30, 47]),
+            "a goal without a minute": ((2, 0), (0, 0), [None, 47]),
+        }
+        ids = {k: self.match(k, score=ft, home_score_ht=ht[0], away_score_ht=ht[1], days=10 + i) for i, (k, (ft, ht, _m)) in enumerate(cases.items())}
+        self.sync(events=[(k, "goal", m, 0, H, "h1", None) for k, (_ft, _ht, minutes) in cases.items() for m in minutes])
+        for k, (_ft, _ht, minutes) in cases.items():
+            with self.subTest(k):
+                self.assertEqual({p for m, p in self.goals(ids[k]) if m is None or m >= 45}, {None})
+                self.assertEqual(len(self.goals(ids[k])), len(minutes))
+
+    def test_the_raw_file_wins_and_the_score_fills_what_it_leaves(self):
+        """PN-132: the first match's official score is wrong; the second's raw file lacks a goal."""
+        wrong = self.match("wrong", score=(1, 0), home_score_ht=0, away_score_ht=0)
+        lacking = self.match("lacking", score=(2, 1), home_score_ht=2, away_score_ht=0, days=11)
+        self.sync(
+            events=[("wrong", "goal", 47, 0, H, "h1", None), ("lacking", "goal", 30, 0, H, "h1", None), ("lacking", "goal", 47, 0, H, "h2", None),
+                    ("lacking", "goal", 50, 0, A, "a1", None)],
+            raw=[("wrong", 1, GOAL, 1, 47, 0, H, "h1"), ("lacking", 2, GOAL, 1, 30, 0, H, "h1"), ("lacking", 3, GOAL, 1, 47, 0, H, "h2")])
+        self.assertEqual(self.goals(wrong), [(47, "first_half")])
+        self.assertEqual(self.goals(lacking), [(30, "first_half"), (47, "first_half"), (50, "second_half")])
+
+    def test_a_corrected_half_time_score_is_followed(self):
+        """PN-132: the half is deduced again at each reload."""
+        mid = self.match("om", score=(1, 0), home_score_ht=0, away_score_ht=0)
+        self.sync(events=[("om", "goal", 47, 0, H, "h1", None)])
+        self.assertEqual(self.goals(mid), [(47, "second_half")])
+        self.db.execute("UPDATE core.matches SET home_score_ht = 1 WHERE id = %s", (mid,))
+        self.sync(events=[("om", "goal", 47, 0, H, "h1", None), ("om", "yellow_card", 80, 0, H, "h1", None)])
+        self.assertEqual(self.goals(mid), [(47, "first_half")])
+
+    def test_the_repair_uses_the_official_score_and_every_writer_keeps_it(self):
+        """PN-131, PN-132: a right guess is no change and queues nothing; a wrong one is corrected."""
+        from vega.panna.halves import KeptHalves, repair_opta_halves
+        from vega.panna.ingest import repair_opta_events
+        from vega.panna.ownership import _replay_opta_match_facts_from_parquets
+
+        right = self.match("right", score=(1, 0), home_score_ht=0, away_score_ht=0, days=400)
+        wrong = self.match("wrong", score=(0, 1), home_score_ht=0, away_score_ht=1, days=401)
+        self.sync(events=[("right", "goal", 47, 0, H, "h1", None), ("wrong", "goal", 48, 0, A, "a1", None)])
+        self.db.execute("UPDATE core.match_events SET period = 'second_half'")
+        self.db.execute("DELETE FROM ops.dirty_scopes")
+        raw = raw_file(self.dir / "events_Ligue_1.parquet", [("other", 9, CARD, 1, 20, 0, H, "h1")])
+        before = self.state(right, wrong)
+        plan = repair_opta_halves(self.db, [raw], dry_run=True)
+        self.assertEqual(self.state(right, wrong), before)
+        self.assertEqual([plan[k] for k in ("matches", "events", "unknown_events", "official_goals", "calculated")], [1, 1, 0, 2, 1], plan)
+        repair_opta_halves(self.db, [raw])
+        self.assertEqual((self.goals(right), self.goals(wrong)), ([(47, "second_half")], [(48, "first_half")]))
+        settled = self.state(right, wrong)
+        self.assertEqual(settled[2][0], before[2][0])
+        events = self.dir / "run1/opta_events.parquet"
+        self.assertEqual(repair_opta_events(self.db, events)["matches_repaired"], 0)
+        self.assertEqual(self.state(right, wrong), settled)
+        # The repair of one player's events reads the goals stored before it deletes them.
+        kept = KeptHalves(self.db, [(2026, wrong)], "match_events")
+        self.assertEqual([kept.event(wrong, kind, 48, None, None) for kind in ("goal", "yellow_card")], ["first_half", None])
+        _replay_opta_match_facts_from_parquets(
+            self.db, [(2026, wrong, "wrong")], replay_actions=False, replay_events=True, replay_shots=False, allow_remote=False, opta_events_path=events)
+        self.assertEqual(self.goals(wrong), [(48, "first_half")])
+
+    def test_the_replay_of_a_retired_match_key_uses_the_official_score(self):
+        """PN-132: the manual replay writes a match from a key it no longer has."""
+        from vega.panna.ingest import load_events
+
+        mid = self.match("old", score=(1, 1), home_score_ht=1, away_score_ht=0)
+        self.db.execute("UPDATE core.provider_ids SET is_current = false WHERE provider_key = 'old'")
+        path = events_file(self.dir / "opta_events.parquet", [
+            ("old", "goal", 50, 0, A, "a1", None), ("old", "goal", 30, 0, H, "h1", None), ("old", "red_card", 49, 0, H, "h2", None)])
+        load_events(self.db, path, allow_retired_replay=True)
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)], [(30, "first_half"), (49, None), (50, "second_half")])
+
+    def test_the_repair_creates_its_scratch_folder(self):
+        """PN-133: the folder of the documented command does not exist on a fresh task."""
+        from unittest import mock
+
+        from vega.panna.halves import repair_opta_halves
+
+        with mock.patch("vega.panna.catalog.discover_github_assets", return_value=[]):
+            self.assertEqual(repair_opta_halves(self.db, scratch_dir=self.dir / "not" / "there", dry_run=True)["status"], "ok")
+
     def test_game_states_read_an_unknown_half_by_its_minute(self):
         """PN-129: the home goal at 52 comes before the away goal at 80, whatever is known of its half."""
         from vega.calculator import refresh_game_states

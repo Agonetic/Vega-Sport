@@ -11363,10 +11363,8 @@ def _replay_opta_match_facts_from_parquets(
                                     }
                                     kept_ev = KeptHalves(cur, [(sid_i, mid_i)], "match_events")
                                     cur.execute("DELETE FROM core.match_events WHERE season_id = %s AND match_id = %s", (sid_i, mid_i))
-                                    timed_ev = [
-                                        (kept_ev.event(mid_i, er[4], er[5], er[7], infer_opta_shot_period(er[5], has_et=has_et_ev)), er)
-                                        for er in ins_ev
-                                    ]
+                                    timed_ev = list(zip(kept_ev.events(
+                                        mid_i, [(er[4], er[5], er[7], infer_opta_shot_period(er[5], has_et=has_et_ev)) for er in ins_ev]), ins_ev))
                                     timed_ev.sort(key=lambda t: (event_rank(t[0], t[1][5]), t[1][3]))
                                     for seq_ev, (per_ev, er) in enumerate(timed_ev, 1):
                                         cur.execute(
