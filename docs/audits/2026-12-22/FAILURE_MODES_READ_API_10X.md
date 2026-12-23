@@ -92,3 +92,24 @@ A first attempt read his last two seasons only. It was wrong when his latest sea
 - **G2.** Change a body, a status, an entity tag's inputs or a cache lifetime. One exception, accepted: a directory filtered by
   venue, role or result adds its sums exactly, as a dated one does. Their last digit can move, so their tags carry the same
   `decimal-sums` mark, and each copy kept before the deployment is read again once.
+
+## K. Pass links rebuilt from the raw actions on every read
+
+A player's style places his share of the passes received among his league's players, a club's passing adds up its pairs, a
+player's partners his own. In Opta leagues each of them rebuilds who passed to whom from 1,600 raw actions a match: 190 matches
+for one style page (1.5 s in production), and `teams.id.passing` passed the 8-second limit 7 times in the ten days to 22 December.
+One row per match keeps its links (`agg.opta_pass_links`); the actions stay the only truth.
+
+- **K1.** The three reads answer as migrations 210 and 243 did, whatever part of the matches is filled: cards and deleted events
+  skipped, actions without a player or a club, a pass to oneself, a failed pass, the end of a half, a network of PitchAPI for
+  the match or for one club only, a match not finished, a match without actions.
+- **K2.** A match is stale in the transaction that writes its actions: added, moved to another player, club or match, removed,
+  emptied. Until it is filled again it is read from its actions.
+- **K3.** A writer and the worker at the same time: neither loses the other's work. The worker leaves a match being written; a
+  writer that arrives during a fill marks the match again after it.
+- **K4.** A write rolled back changes nothing.
+- **K5.** A match removed takes its row with it. A match unknown to `core.matches` gets none.
+- **K6.** The fill is bounded, newest season first, and never stops the worker: an error is printed, and the page tried later.
+- **K7.** A filled league reads no action.
+- **Accepted.** A statement on one partition by name is not seen: every writer names the parent table (checked on 23 December
+  2026), as the archive guard and the data versions already require of `TRUNCATE`.

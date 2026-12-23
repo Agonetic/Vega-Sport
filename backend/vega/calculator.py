@@ -11,7 +11,7 @@ import time
 from psycopg import pq, sql
 
 from .club_indicators import PAIRED, paired_columns
-from . import dated_players, preview_insights
+from . import dated_players, opta_pass_links, preview_insights
 from .schema_contract import PLAYER_STATS_COLUMNS
 from .store import dirty_scope_order
 from .metric_catalog import (
@@ -822,4 +822,5 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
     # corrections). Drain it even without edition work, preserving the
     # existing dirty-scope count consumed by the worker.
     dated_players.drain(conn, limit=min(limit, 64))
+    opta_pass_links.drain(conn, limit=min(limit, 32))
     return processed
