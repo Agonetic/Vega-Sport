@@ -10,6 +10,8 @@ import {
   useStaticRender,
 } from "../hooks/useStaticRender.js";
 import React, {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useMemo,
@@ -70,6 +72,8 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import { localizeCountry } from "../i18n/countries.js";
 
+// The forecasts, chances and stakes of the day: its code and reads load on demand.
+const DayAnalysis = lazy(() => import("./DayAnalysis.jsx"));
 const LIVE_LEAD_MS = 30 * 60_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 function nextParisMidnightMs(now) {
@@ -930,7 +934,12 @@ export default function CalendarPage({ saved = false }) {
     bounds && (today < bounds.start || today > bounds.end)
       ? null
       : week.start <= today && today <= week.end;
-  const href = (params) => f.href("/matchs/", params);
+  const analysis = !saved && search.get("dayView") === "analysis";
+  const href = (params) =>
+    f.href("/matchs/", {
+      ...(analysis ? { dayView: "analysis" } : {}),
+      ...params,
+    });
   const dayHref = (d) => href({ day: d });
 
   const strip = useRef(null);
@@ -1056,7 +1065,12 @@ export default function CalendarPage({ saved = false }) {
             {t("calendar.tooManyMatches")}
           </p>
         )}
-        {displayedEntries.length > 0 && (
+        {analysis && (
+          <Suspense fallback={<CalendarBodySkeleton />}>
+            <DayAnalysis key={day} entries={entries} />
+          </Suspense>
+        )}
+        {!analysis && displayedEntries.length > 0 && (
           <DayCard
             key={day}
             entries={displayedEntries}
@@ -1170,6 +1184,22 @@ export default function CalendarPage({ saved = false }) {
               <span className="calendar-live-title">{t("common.live")} </span>(
               {live})
             </button>
+          )}
+          {!saved && day && (
+            <Link
+              prefetch={false}
+              className={`calendar-pill calendar-analysis${analysis ? " is-filled" : ""}`}
+              title={t("calendar.analysis")}
+              aria-label={t("calendar.analysis")}
+              aria-current={analysis ? "true" : undefined}
+              href={href({ day, dayView: analysis ? "" : "analysis" })}
+              scroll={false}
+            >
+              <Icon name="activity" />
+              <span className="calendar-live-title">
+                {t("calendar.analysis")}
+              </span>
+            </Link>
           )}
           <Link
             prefetch={false}

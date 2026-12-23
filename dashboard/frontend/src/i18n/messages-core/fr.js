@@ -413,6 +413,7 @@ export default {
   "calendar.goalsRate": "Buts / match",
   "calendar.xgRate": "xG / match",
   "calendar.xgaRate": "xGA / match",
+  "calendar.analysis": "Analyse",
   "calendar.preMatch": "Analyse d’avant-match",
   "calendar.ft": "Fin",
   "calendar.expectedGoals": "Buts attendus",

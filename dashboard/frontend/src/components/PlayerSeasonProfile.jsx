@@ -100,6 +100,7 @@ import {
 
 const Similarity = lazy(() => import("./PlayerSimilarity.jsx"));
 const Projection = lazy(() => import("./PlayerProjection.jsx"));
+const PlayerAnalysis = lazy(() => import("./PlayerAnalysis.jsx"));
 const SeasonShots = lazy(() => import("./SeasonShots.jsx"));
 const SeasonStats = lazy(() => import("./PlayerSeasonStats.jsx"));
 const CareerStats = lazy(() => import("./PlayerCareerStats.jsx"));
@@ -111,6 +112,7 @@ const PerformanceStats = lazy(() =>
 // Keep match navigation next to the overview, ahead of the analytical tabs.
 const TAB_KEYS = [
   ["overview", "player.tab.overview"],
+  ["analysis", "analysis.tab"],
   ["games", "player.tab.games"],
   ["stats", "player.tab.stats"],
   ["advanced", "player.tab.advanced"],
@@ -534,7 +536,9 @@ export default function PlayerSeasonProfile({
       include: "shots",
     }),
     {
-      enabled: deferredShots && showCurrentShots && shotsVisible,
+      enabled:
+        deferredShots &&
+        (view === "analysis" || (showCurrentShots && shotsVisible)),
       refreshManifest: f.refreshManifest,
     },
   );
@@ -547,7 +551,7 @@ export default function PlayerSeasonProfile({
   );
   const shots = useMemo(
     () =>
-      showCurrentShots
+      showCurrentShots || view === "analysis"
         ? shotMatches
             .filter((m) => matchIds.has(m.id))
             .flatMap((m) =>
@@ -562,7 +566,7 @@ export default function PlayerSeasonProfile({
                 })),
             )
         : [],
-    [showCurrentShots, shotMatches, matchIds, id],
+    [showCurrentShots, view, shotMatches, matchIds, id],
   );
   const historyLoading = (
     <Skeleton data-page-loading="" label={td("player.loadingSeasons")} />
@@ -873,6 +877,20 @@ export default function PlayerSeasonProfile({
               }
             >
               {view === "overview" && overview}
+              {view === "analysis" && (
+                <PlayerAnalysis
+                  key={`${id}:${f.season}`}
+                  id={id}
+                  name={identity.name}
+                  profile={profile}
+                  power={power}
+                  team={team}
+                  shots={shots}
+                  shotsPending={
+                    deferredShots && !shotDetails.value && !shotDetails.error
+                  }
+                />
+              )}
               {view === "advanced" && (
                 <>
                   <PlayerAdvancedStats

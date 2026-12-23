@@ -2,7 +2,14 @@
 import "../team-pages.css";
 /* Club profile: identity rail and tabs, statistics ranked in a referential
  * the user chooses, comparison and similar clubs across every competition. */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import BackLink from "./BackLink.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import ClubPicker from "./ClubPicker.jsx";
@@ -89,8 +96,11 @@ import {
   localizeReferentialLabel,
 } from "../i18n/details-client.js";
 
+const ClubAnalysis = lazy(() => import("./ClubAnalysis.jsx"));
+
 const TAB_KEYS = [
   ["overview", "club.tab.overview"],
+  ["analysis", "analysis.tab"],
   ["stats", "club.tab.stats"],
   ["advanced", "club.tab.advanced"],
   ["style", "club.tab.style"],
@@ -224,6 +234,7 @@ function Profile({ dossier: baseDossier, backHref }) {
   const [advancedView, setAdvancedView] = useState("carte");
   const needsDetail =
     tab === "squad" ||
+    tab === "analysis" ||
     tab === "matches" ||
     tab === "style" ||
     (tab === "advanced" &&
@@ -292,6 +303,13 @@ function Profile({ dossier: baseDossier, backHref }) {
         >
           {tab === "overview" && (
             <Overview dossier={view} base={dossier} onTab={setTab} />
+          )}
+          {tab === "analysis" && (
+            <Suspense
+              fallback={<Skeleton label={td("club.tabsAria")} lines={8} />}
+            >
+              <ClubAnalysis dossier={dossier} detailState={detailState} />
+            </Suspense>
           )}
           {tab === "stats" && <Statistics dossier={view} base={dossier} />}
           {tab === "info" && <ClubDetails dossier={dossier} />}

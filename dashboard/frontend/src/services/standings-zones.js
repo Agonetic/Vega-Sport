@@ -124,6 +124,12 @@ export function leaguePhaseZones(rowCount) {
   );
 }
 
+/** The zones a season's projection plays for: a European league phase's, else the league's. */
+export const projectionZones = (competitionId, teams) =>
+  teams.some((team) => team.stages)
+    ? leaguePhaseZones(teams.length)
+    : leagueZones(competitionId, teams.length);
+
 const EUROPEAN = new Set(["cl", "cl-q", "el", "el-q", "ecl"]);
 
 /**

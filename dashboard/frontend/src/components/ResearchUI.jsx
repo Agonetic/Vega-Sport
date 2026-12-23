@@ -106,6 +106,17 @@ export function ResearchTabs({
       document.fonts?.removeEventListener?.("loadingdone", update);
     };
   }, [animated, selectedIndex, items]);
+  // On a phone the row scrolls: the open tab stays in sight, whether chosen or linked to.
+  useLayoutEffect(() => {
+    const row = list.current,
+      active = refs.current[selectedIndex];
+    if (!row || !active) return;
+    const box = row.getBoundingClientRect(),
+      { left, right } = active.getBoundingClientRect(),
+      edge = parseFloat(getComputedStyle(row).paddingInlineEnd) || 0;
+    if (left < box.left + edge) row.scrollLeft += left - box.left - edge;
+    if (right > box.right - edge) row.scrollLeft += right - box.right + edge;
+  }, [selectedIndex, items.length]);
   return (
     <div
       ref={list}

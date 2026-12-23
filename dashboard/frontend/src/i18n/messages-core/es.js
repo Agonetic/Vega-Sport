@@ -418,6 +418,7 @@ export default {
   "calendar.goalsRate": "Goles / partido",
   "calendar.xgRate": "xG / partido",
   "calendar.xgaRate": "xGA / partido",
+  "calendar.analysis": "Análisis",
   "calendar.preMatch": "Análisis previo",
   "calendar.ft": "Fin",
   "calendar.expectedGoals": "Goles esperados",
