@@ -3,6 +3,14 @@
 // - Missing coordinates and xG are independent. Never give an own goal xG,
 //   count a shootout as match play or infer scores from a partial goal feed.
 // - Extra time, stoppage time and localized half filters must keep event order.
+// Failure modes for the team xG beside the curve (the source publishes a team xG and an xG per
+// shot that rarely add up: 592 of 680 team sides read on 23 December 2026 were over 0.02 apart):
+// - The curve's totals contradict the other pages and nothing on the chart says so.
+// - A rounding difference, up to 0.02 and floating point included, is reported as a contradiction.
+// - The team figure of the whole match is printed beside one half's curve.
+// - One side's team xG is unknown, or the source flags the statistics: half a pair, or a doubtful one.
+// - No shot has an xG: a gap is measured against an empty curve.
+// - The gap is measured on the source's shots while the curve draws Vega's xG.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -16,6 +24,7 @@ import {
   replayWithoutMinute,
   reviewShots,
   shotWindow,
+  teamXgBeside,
 } from "../dashboard/frontend/src/services/match-summary.js";
 const match = {
   home: { id: "a", score: 1 },
@@ -453,4 +462,66 @@ test("replay one selected minute without confusing it with the score forecast", 
     null,
   );
   assert.deepEqual(replayShots(review, counts), full);
+});
+
+test("The team xG stands beside a curve whose shots do not add up to it", () => {
+  // Chelsea FC 0-2 Aston Villa FC, 21 December 2026: 1.628 and 1.75 by shot, 1.30 and 1.61 by team.
+  const shot = (id, teamId, minute, xg, vegaXg) => ({
+    id,
+    teamId,
+    minute,
+    period: minute > 45 ? "second_half" : "first_half",
+    xg,
+    vegaXg,
+  });
+  const played = (home, away, shots, rest) => ({
+    home: { id: "a", score: 0, xg: home },
+    away: { id: "b", score: 0, xg: away },
+    shots,
+    ...rest,
+  });
+  const shots = [
+    shot("1", "a", 30, 0.206, 0.4),
+    shot("2", "a", 87, 0.622, 0.722),
+    shot("3", "a", 91, 0.8, 0.9),
+    shot("4", "b", 36, 0.835, 0.27),
+    shot("5", "b", 62, 0.915, 0.775),
+  ];
+  const beside = (m, period = "all", model = "xg") =>
+    teamXgBeside(m, shotWindow(reviewShots(m), period, model), period);
+  const real = played(1.3, 1.61, shots);
+  assert.deepEqual(beside(real), { home: 1.3, away: 1.61 });
+  assert.equal(beside(real, "FirstHalf"), null);
+  assert.equal(beside(real, "SecondHalf"), null);
+  // One side apart is enough: the pair is read together.
+  assert.deepEqual(beside(played(1.628, 1.61, shots)), {
+    home: 1.628,
+    away: 1.61,
+  });
+  // 1.628 - 1.608 is 0.02 plus a floating-point remainder.
+  assert.equal(beside(played(1.608, 1.77, shots)), null);
+  assert.equal(beside(played(1.628, 1.75, shots)), null);
+  assert.equal(beside(played(null, 1.61, shots)), null);
+  assert.equal(beside(played(1.3, undefined, shots)), null);
+  assert.equal(
+    beside(
+      played(1.3, 1.61, shots, {
+        coverage: { teamStatsReliable: false },
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    beside(
+      played(
+        1.3,
+        1.61,
+        shots.map((s) => ({ ...s, xg: null, vegaXg: null })),
+      ),
+    ),
+    null,
+  );
+  // The source's shots add up here; the Vega curve on screen does not.
+  const same = played(1.628, 1.75, shots);
+  assert.deepEqual(beside(same, "all", "vega"), { home: 1.628, away: 1.75 });
 });

@@ -173,6 +173,7 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-plot-key span,.ms-event-key span { gap:5px; color:var(--muted); white-space:nowrap; }
 .ms-plot-key i,.ms-event-key i { width:7px; height:7px; flex:none; border-radius:50%; background:var(--side); }
 .ms-plot-key b { margin-left:2px; color:var(--ink-strong); font-weight:560; }
+.ms-plot-key .ms-team-xg { margin-left:auto; gap:3px; }
 .ms-event-key { gap:15px; margin:4px 0 2px 1px; font-size:11px; color:var(--muted); }
 .ms-event-key i { border:1.25px solid currentColor; }
 .ms-event-key span:nth-child(2) i { background:var(--ink-strong); border-color:var(--ink-strong); }
@@ -295,6 +296,7 @@ html[data-theme=light] .ms-summary [data-side=draw] { --side:var(--muted); }
  .ms-plot-key span { display:grid; grid-template-columns:auto auto; column-gap:4px; }
  .ms-plot-key span b {grid-column:2; margin-left:0;}
  .ms-summary .ms-plot-key { justify-content:space-between; gap:4px; }
+ .ms-plot-key .ms-team-xg { display:flex; flex-basis:100%; margin-left:0; }
  .ms-attempt-data {font-size:11px; gap:5px;}
  .ms-burst {font-size:11px;}
  .ms-summary .ms-event-key {gap:8px; font-size:10.5px;}

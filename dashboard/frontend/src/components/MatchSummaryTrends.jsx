@@ -4,6 +4,7 @@ import useMatchSection from "../hooks/useMatchSection.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { momentumPanels } from "../services/match-momentum.js";
 import { shareTriplet } from "../services/forecasts.js";
+import { teamXgBeside } from "../services/match-summary.js";
 import { number } from "../services/format.js";
 import useBoxWidth from "../hooks/useBoxWidth.js";
 import { clubLabel } from "./HomeCommon.jsx";
@@ -140,6 +141,7 @@ function MatchClock({
   active,
   pick,
   goalChanges,
+  teamXg,
 }) {
   const { t, td } = useI18n();
   const [ref, width] = useBoxWidth(710);
@@ -282,6 +284,12 @@ function MatchClock({
             <b>{keyValue(side)}</b>
           </span>
         ))}
+        {!probability && !momentum && teamXg && (
+          <span className="ms-team-xg">
+            {t("home.teamXg")} <b>{number(teamXg.home, 2)}</b>–
+            <b>{number(teamXg.away, 2)}</b>
+          </span>
+        )}
       </div>
       <svg
         viewBox={`0 0 ${width} ${h}`}
@@ -622,6 +630,7 @@ export function MatchStory({
         active={active}
         pick={pick}
         goalChanges={goalChanges}
+        teamXg={teamXgBeside(match, windowed, period)}
       />
       {expanded && (
         <Modal title={title} onClose={() => expand(false)} className="ms-zoom">
