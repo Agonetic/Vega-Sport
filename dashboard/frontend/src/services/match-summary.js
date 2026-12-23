@@ -104,6 +104,26 @@ export function shotWindow(review, period, model = "xg") {
   return { rows, timeline, start, end, vega };
 }
 
+/**
+ * The team xG the other pages print, when the curve's shots do not add up to it. The source
+ * publishes both, measured apart: over 0.02 the reader needs to see the two (02-fiche-match.md).
+ * Null when they agree, on one half (the team figure covers the match), or without both sides.
+ */
+export function teamXgBeside(match, { timeline }, period) {
+  const team = { home: match?.home?.xg, away: match?.away?.xg };
+  if (
+    period !== "all" ||
+    !timeline.events.length ||
+    match.coverage?.teamStatsReliable === false ||
+    !Number.isFinite(team.home) ||
+    !Number.isFinite(team.away)
+  )
+    return null;
+  const apart = (side) =>
+    Math.round(Math.abs(timeline.total[side] - team[side]) * 1000) > 20;
+  return apart("home") || apart("away") ? team : null;
+}
+
 // A probability observation is per minute. Attribute the change only when
 // the score, minute and beneficiary unambiguously identify one goal.
 export function goalChanges(goals, chart) {

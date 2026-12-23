@@ -20,7 +20,7 @@ La source ne les envoie que pour **certaines compétitions et pour les matchs lu
 - chaque but est placé sur la courbe à la hauteur du xG cumulé de l'équipe qui marque ;
 - l'axe va jusqu'à `max(90, minute du dernier tir)` arrondi au quart d'heure, et jusqu'au **120e** pour un match allé en prolongation (`extraTime` de `/api/forecasts/live`, comme la probabilité de victoire, ou un tir de période `extra_time` ou après la 90e ; le temps additionnel est noté 90 + `minute_added`) : graduations tous les quarts d'heure, traits à la 90e et à la 105e ;
 - pour un match terminé, chaque courbe se prolonge à plat jusqu'au bout de l'axe ;
-- **contrôle de cohérence** : si la somme des xG des tirs d'une équipe s'écarte de plus de **0,02** de sa statistique d'équipe `expected_goals`, la page le signale (tirs manquants ou arrondis différents).
+- **contrôle de cohérence** : si la somme des xG des tirs d'une équipe s'écarte de plus de **0,02** de sa statistique d'équipe `expected_goals`, la page le signale. Sur le résumé, « xG équipe » s'affiche alors à côté des totaux de la courbe, pour le match entier seulement (`teamXgBeside`, [match-summary.js](../../../dashboard/frontend/src/services/match-summary.js)). La source publie les deux mesures et elles s'accordent rarement : sur 340 matchs lus le 23 décembre 2026 (Premier League, Liga, Liga Portugal), l'écart dépasse 0,02 pour 592 équipes sur 680 (médiane 0,105), alors que tous leurs tirs ont un xG.
 
 ## Carte des tirs
 
