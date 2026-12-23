@@ -1,7 +1,7 @@
 /**
  * What /compte decides (VI-38, docs/COMPTES_SITE.md section 10 + tabbed settings):
  * tabs & hash anchors, sign-in providers, active session parsing, billing view model,
- * notification delivery summary, AI assistant metadata, sync notes, and favourite groups.
+ * notification delivery summary, AI assistant metadata and sync notes.
  * Pure: reads only, never throws.
  */
 import { syncLabel } from "./account-messages.js";
@@ -10,40 +10,38 @@ import {
   cleanNotificationPrefs,
 } from "./user-preferences.js";
 
-/** Favourites shown per kind before « Afficher les N autres » (C4). */
-export const FAVOURITES_PER_KIND = 6;
-const KINDS = [
-  ["clubs", "Clubs"],
-  ["players", "Joueurs"],
-  ["nations", "Nations"],
-];
 /** The sync states that are said (C3); every other one works, or is about to. */
 const SAID = new Set(["failed", "stopped", "unavailable"]);
 
-/** Canonical settings tabs in display order. */
+/** The page's tabs in display order. */
 export const ACCOUNT_TABS = Object.freeze([
-  Object.freeze({ id: "profile", hash: "" }),
+  Object.freeze({ id: "follow", hash: "" }),
   Object.freeze({ id: "fantasy", hash: "fantasy" }),
-  Object.freeze({ id: "security", hash: "securite" }),
-  Object.freeze({ id: "billing", hash: "abonnement" }),
-  Object.freeze({ id: "notifications", hash: "notifications" }),
-  Object.freeze({ id: "assistants", hash: "assistants" }),
+  Object.freeze({ id: "settings", hash: "parametres" }),
 ]);
 
+// The addresses of the six former tabs still lead to their content (F11).
+const SETTINGS = {
+  parametres: "parametres",
+  notifications: "notifications",
+  securite: "securite",
+  security: "securite",
+  abonnement: "abonnement",
+  billing: "abonnement",
+  assistants: "assistants",
+  ai: "assistants",
+  donnees: "donnees",
+};
 const HASH_TARGETS = Object.freeze({
-  "": { tab: "profile", anchor: null },
-  profil: { tab: "profile", anchor: null },
-  profile: { tab: "profile", anchor: null },
-  favoris: { tab: "profile", anchor: "favoris" },
-  parametres: { tab: "profile", anchor: "parametres" },
-  fantasy: { tab: "fantasy", anchor: "fantasy" },
-  securite: { tab: "security", anchor: "securite" },
-  security: { tab: "security", anchor: "securite" },
-  abonnement: { tab: "billing", anchor: "abonnement" },
-  billing: { tab: "billing", anchor: "abonnement" },
-  notifications: { tab: "notifications", anchor: "notifications" },
-  assistants: { tab: "assistants", anchor: "assistants" },
-  ai: { tab: "assistants", anchor: "assistants" },
+  "": { tab: "follow", anchor: null },
+  favoris: { tab: "follow", anchor: "favoris" },
+  fantasy: { tab: "fantasy", anchor: null },
+  ...Object.fromEntries(
+    Object.entries(SETTINGS).map(([hash, anchor]) => [
+      hash,
+      { tab: "settings", anchor },
+    ]),
+  ),
 });
 
 /** Resolves a URL hash (with or without leading `#`) to its { tab, anchor }. */
@@ -361,15 +359,6 @@ export const AI_TOOLS_BY_PLAN = Object.freeze([
   }),
 ]);
 
-/** Starter prompt i18n keys for the AI Assistants tab. */
-export const AI_STARTER_PROMPT_KEYS = Object.freeze([
-  "account.ai.prompt1",
-  "account.ai.prompt2",
-  "account.ai.prompt3",
-  "account.ai.prompt4",
-  "account.ai.prompt5",
-]);
-
 /** C3: { state, text, detail } when the sync does not work, else null. Without the account API: unavailable (W2). */
 export function syncNote(sync, syncOn) {
   const state = syncOn ? sync?.state : "unavailable";
@@ -381,25 +370,3 @@ export function syncNote(sync, syncOn) {
     detail: label.detail,
   };
 }
-
-/**
- * C4: the favourites ({ kind, id, name, imageUrl }, the lists' order) → [{ kind, label, entries, more }], clubs, players,
- * nations; FAVOURITES_PER_KIND each unless the kind is in `opened`. A kind without favourites has no group.
- */
-export function favouriteGroups(favourites, opened = new Set()) {
-  const list = Array.isArray(favourites) ? favourites : [];
-  return KINDS.map(([kind, label]) => {
-    const every = list.filter(
-      (entry) =>
-        entry?.kind === kind && typeof entry.id === "string" && entry.id,
-    );
-    const entries = opened?.has?.(kind)
-      ? every
-      : every.slice(0, FAVOURITES_PER_KIND);
-    return { kind, label, entries, more: every.length - entries.length };
-  }).filter((group) => group.entries.length);
-}
-
-/** C4: the words of the rest. */
-export const moreLabel = (count) =>
-  count === 1 ? "Afficher l’autre" : `Afficher les ${count} autres`;

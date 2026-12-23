@@ -1,7 +1,5 @@
 // Route-only UI messages (ru) — account, auth, onboarding, fantasy (OPT-5B).
 export default {
-  "account.favourites": "Избранное",
-  "account.security": "Безопасность",
   "account.theme": "Тема",
   "account.themeSystem": "Система",
   "account.themeLight": "Светлая",
@@ -11,8 +9,6 @@ export default {
   "account.allCompetitions": "Все турниры",
   "account.edit": "Изменить",
   "account.editCompetitionsAria": "Изменить отслеживаемые турниры",
-  "account.noFavourites": "Нет избранного.",
-  "account.changePassword": "Сменить пароль",
   "account.exportData": "Экспорт моих данных",
   "account.deleteAccount": "Удалить мой аккаунт",
   "signin.titleSignIn": "Вход",
@@ -31,6 +27,62 @@ export default {
   "signin.password": "Пароль",
   "signin.forgotLink": "Забыли пароль?",
   "signin.close": "Закрыть",
+  "signin.scene": "Предпросмотр",
+  "signin.curve": "Вероятность победы по минутам",
+  "signin.replays": "Повтор матчей",
+  "signin.pause": "Пауза",
+  "signin.play": "Воспроизвести",
+  "signin.yourClub": "Ваш клуб",
+  "signin.searchClub": "Найти клуб",
+  "signin.noClub": "Клуб не найден.",
+  "signin.changeClub": "Изменить",
+  "signin.removeClub": "Убрать: {name}",
+  "signin.followedOnCreate": "В избранном с первого дня",
+  "signin.passwordLength": "{count} из 8 символов",
+  "follow.standing": "{rank}, очков: {points}",
+  "follow.title": "Чемпион",
+  "follow.top4": "В первой четвёрке",
+  "follow.bottom3": "В последней тройке",
+  "follow.projected": "Очков к концу сезона",
+  "follow.winAgainst": "Победа над: {team}",
+  "follow.finalPlace": "Итоговое место",
+  "follow.nextMatches": "Ближайшие матчи",
+  "follow.home": "дома",
+  "follow.away": "в гостях",
+  "account.tab.follow": "Избранное",
+  "account.display": "Вид",
+  "account.plan": "Тариф",
+  "account.data": "Данные",
+  "account.editName": "Изменить имя",
+  "account.read": "Читать",
+  "account.download": "Скачать",
+  "account.fantasy.linkAction": "Привязать",
+  "follow.add": "Добавить",
+  "follow.addClub": "Добавить клуб",
+  "follow.addPlayer": "Добавить игрока",
+  "follow.search": "Поиск",
+  "follow.nothing": "Ничего не найдено.",
+  "follow.none": "Пока ничего.",
+  "follow.clubs": "Ваши клубы",
+  "follow.players": "Ваши игроки",
+  "follow.lastMatches": "6 последних матчей",
+  "follow.last": "Последний",
+  "follow.score": "Vega Score {score}",
+  "follow.out": "Отсутствует",
+  "follow.outUntil": "Нет до {date}",
+  "follow.form": "Форма",
+  "follow.today": "сейчас",
+  "follow.top4Short": "Топ-4",
+  "follow.projection": "Прогноз",
+  "follow.titleOf": "{team} — чемпион",
+  "follow.bestGrade": "{player} против {team}, лучшая оценка",
+  "follow.removed": "{name}: больше не в избранном",
+  "follow.win": "Победа",
+  "follow.draw": "Ничья",
+  "follow.loss": "Поражение",
+  "follow.winShort": "В",
+  "follow.drawShort": "Н",
+  "follow.lossShort": "П",
   "onboarding.pillar1Title": "Матчи и вероятности",
   "onboarding.pillar1Text":
     "xG по каждому удару, составы, сети передач и прогнозы более чем в 77 турнирах.",
@@ -119,77 +171,34 @@ export default {
   "signin.emailCode": "Код из письма",
   "signin.showPassword": "Показать пароль",
   "signin.hidePassword": "Скрыть пароль",
-  "signin.alreadyHaveAccount": "Уже есть аккаунт?",
-  "signin.noAccountYet": "Нет аккаунта?",
   "signin.signInAction": "Войти",
   "signin.createAccountAction": "Создать аккаунт",
   "signin.resendCode": "Отправить код снова",
   "signin.resendCodeWait": "Отправить код снова ({seconds} с)",
   "signin.back": "Назад",
-  "account.subtitle":
-    "Управляйте профилем, безопасностью, подпиской и настройками.",
   "account.tabsAria": "Разделы аккаунта",
-  "account.tab.profile": "Профиль",
   "account.tab.fantasy": "Фэнтези",
   "account.tab.security": "Безопасность",
-  "account.tab.billing": "Подписка и оплата",
   "account.tab.notifications": "Уведомления",
   "account.tab.assistants": "ИИ-ассистенты",
-  "account.profile.sectionTitle": "Данные профиля",
   "account.profile.nameLabel": "Ваше имя",
-  "account.profile.nameHint":
-    "Укажите отображаемое имя, которое вам удобно использовать.",
-  "account.profile.namePlaceholder": "Отображаемое имя",
-  "account.profile.emailLabel": "Электронная почта",
-  "account.profile.emailHint": "Адрес, привязанный к вашему аккаунту входа.",
-  "account.profile.saveChanges": "Сохранить",
-  "account.profile.nameSaved": "Профиль обновлён.",
   "account.profile.nameSaveFailed":
     "Не удалось сохранить имя. Попробуйте ещё раз.",
-  "account.profile.themeHint":
-    "Использовать тему устройства или выбрать светлую/тёмную.",
-  "account.profile.languageHint": "Язык интерфейса и формата дат.",
-  "account.profile.countryHint":
-    "Выделяет турниры вашей страны на главной странице.",
-  "account.profile.cookiesHint":
-    "Измените настройки аналитики и конфиденциальности.",
-  "account.fantasy.sectionTitle": "Фэнтези-лиги",
-  "account.fantasy.fplTitle": "ID FPL",
-  "account.fantasy.fplSubtitle":
-    "Привяжите команду Fantasy Premier League для персональных подборок.",
-  "account.fantasy.fplDescription":
-    "Вставьте ID команды или ссылку FPL. Ваш состав будет отмечен в таблицах, календаре и матчах после запуска синхронизации.",
-  "account.fantasy.fplPlaceholder": "ID команды, напр. {example}",
-  "account.fantasy.fplInvalid":
-    "Введите корректный числовой ID FPL (или вставьте URL команды).",
-  "account.fantasy.fplSaved": "Команда FPL #{id} сохранена в аккаунте.",
   "account.fantasy.syncAction": "Синхронизировать",
   "account.fantasy.disconnect": "Удалить",
-  "account.fantasy.findIdQuestion": "Где найти ID моей команды?",
   "account.fantasy.findIdAnswer":
     "Войдите на fantasy.premierleague.com, откройте вкладку Points и скопируйте число из адреса (…/entry/21918/event/…) или вставьте всю ссылку сюда.",
-  "account.fantasy.otherLeaguesTitle": "Другие страны и фэнтези-лиги",
-  "account.fantasy.otherLeaguesHint":
-    "MLS, Fantrax, MPG, Ла Лига, Бундеслига, Серия A, Liga Portugal, Cartola…",
   "account.fantasy.teamPlaceholder": "ID команды, напр. {example}",
   "account.fantasy.invalidId":
     "Некорректный ID (только буквы, цифры, точки и дефисы).",
   "account.fantasy.savedStatus": "ID сохранён.",
   "account.fantasy.linkedBadge": "Привязано",
   "account.fantasy.syncReadyBadge": "Готово к синхр.",
-  "account.fantasy.syncPlannedBadge": "Скоро",
-  "account.danger.sectionTitle": "Удаление аккаунта",
-  "account.danger.sectionSubtitle": "Опасная зона — действуйте осторожно.",
-  "account.danger.confirmHeading": "Вы уверены?",
-  "account.danger.activeSubscriptionBadge": "Активная подписка",
   "account.danger.description":
     "Навсегда удаляет аккаунт и все сохранённые настройки и избранное. Это действие необратимо.",
   "account.danger.activeSubscriptionCopy":
     "У вас есть активная подписка. Сначала отмените её в разделе «Подписка и оплата».",
-  "account.danger.goToBilling": "Управлять подпиской",
-  "account.security.sectionTitle": "Безопасность аккаунта",
   "account.security.passwordTitle": "Пароль",
-  "account.security.passwordSubtitle": "Изменить пароль",
   "account.security.oauthOnlyNote":
     "Вы входите через Google; отдельный пароль Vega не задан.",
   "account.security.passwordUnknown": "Проверка способов входа…",
@@ -198,36 +207,16 @@ export default {
   "account.security.exportSubtitle":
     "Скачайте JSON-копию всех данных Vega, связанных с вашим аккаунтом.",
   "account.security.currentDeviceFallback": "Это устройство",
-  "account.sessions.sectionTitle": "Активные сессии",
   "account.sessions.thisDevice": "Текущая сессия",
-  "account.sessions.loading": "Загрузка сессий…",
   "account.sessions.loadError": "Не удалось загрузить активные сессии.",
-  "account.sessions.noOthers": "Других активных сессий нет",
   "account.sessions.unknownDevice": "Другое устройство",
   "account.sessions.lastActive": "Активность: {date}",
   "account.sessions.revoke": "Завершить",
   "account.sessions.revokeOthers": "Завершить другие сессии",
   "account.sessions.revokeFailed":
     "Не удалось завершить сессию. Попробуйте ещё раз.",
-  "account.billing.currentSection": "Текущая подписка",
-  "account.billing.managementSection": "Управление оплатой",
-  "account.billing.settingsTitle": "Настройки подписки",
-  "account.billing.settingsSubtitle":
-    "Управляйте тарифом, способом оплаты и счетами.",
-  "account.billing.manageAction": "Управлять подпиской",
-  "account.billing.portalReadyNote":
-    "Вы перейдёте на защищённый портал Stripe для изменения или отмены тарифа.",
-  "account.billing.notOpenYet":
-    "Платные подписки ещё не открыты — весь сайт доступен бесплатно. Портал Stripe появится здесь после запуска тарифов.",
   "account.billing.termsLink": "Условия продажи",
-  "account.billing.perMonth": "/ мес.",
-  "account.billing.grantedNote":
-    "Доступ предоставлен напрямую на ваш аккаунт, вне Stripe.",
   "account.billing.renewsOn": "Продление: {date}.",
-  "account.billing.accessUntil": "Доступ активен до {date}.",
-  "account.billing.trialDaysLeft_one": "Остался {count} день пробного периода",
-  "account.billing.trialDaysLeft_other":
-    "Осталось дней пробного периода: {count}",
   "account.billing.planDesc.free":
     "Полный доступ к сайту с синхронизацией клубов, игроков и турниров.",
   "account.billing.planDesc.plus":
@@ -244,68 +233,25 @@ export default {
   "account.billing.status.canceled": "Отменена",
   "account.billing.status.founder": "Основатель",
   "account.billing.status.granted": "Выдан",
-  "account.billing.banner.canceling.title": "Подписка отменяется",
-  "account.billing.banner.canceling.copy":
-    "Подписка не продлится по окончании текущего периода.",
-  "account.billing.banner.canceling.copyWithDate":
-    "Текущий период закончится {date}. Дальнейших списаний не будет.",
-  "account.billing.banner.past_due.title": "Платёж не прошёл",
-  "account.billing.banner.past_due.copy":
-    "Последнее списание не удалось. Обновите способ оплаты, чтобы сохранить доступ.",
-  "account.billing.banner.past_due.copyWithDate":
-    "Последнее списание не удалось. Обновите карту до {date}.",
-  "account.billing.banner.trialing.title": "Идёт пробный период",
-  "account.billing.banner.trialing.copy":
-    "Сейчас вы пользуетесь бесплатным пробным периодом.",
-  "account.billing.banner.trialing.copyWithDate":
-    "Пробный период завершится {date}.",
   "account.notif.rolloutNotice":
     "Настройки уведомлений уже сохраняются и синхронизируются с аккаунтом. Автоматическая доставка push и писем включится при запуске оповещений.",
   "account.notif.devicePushTitle": "Push на этом устройстве",
-  "account.notif.devicePushSubtitle":
-    "Включите, чтобы получать уведомления в этом браузере.",
-  "account.notif.matrixTitle": "О чём вы получаете уведомления",
   "account.notif.colPush": "Push",
   "account.notif.colEmail": "Почта",
   "account.notif.matchReportsTitle": "Отчёты о матчах",
-  "account.notif.matchReportsDesc":
-    "Как на самом деле сыграли ваши клубы — утром после каждого матча. Через push, если включён, иначе по почте.",
-  "account.notif.followClubHint": "Подпишитесь на клуб, чтобы их получать.",
   "account.notif.followingClubs_one": "Вы отслеживаете {count} клуб.",
   "account.notif.followingClubs_other": "Отслеживается клубов: {count}.",
   "account.notif.newsletterTitle": "Еженедельный дайджест",
-  "account.notif.newsletterDesc":
-    "Еженедельные сводки, инсайты и новости футбольной аналитики.",
-  "account.notif.summaryTitle": "Что вы реально получите",
   "account.notif.receiveMatchNoTeams":
     "Ничего. Подпишитесь на клуб, чтобы включить эти отчёты.",
-  "account.notif.followClubLink": "Выбрать клуб",
-  "account.notif.receiveMatchBoth":
-    "Через push на этом устройстве и по почте после каждого матча.",
-  "account.notif.receiveMatchPush":
-    "Через push на этом устройстве утром после каждого матча.",
-  "account.notif.receiveMatchEmail":
-    "По почте утром после каждого матча отслеживаемых клубов.",
   "account.notif.receiveMatchPushNeedsDevice":
     "Push включён, но отключён на этом устройстве. Включите push выше или активируйте почту.",
-  "account.notif.receiveMatchOff": "Ничего. И push, и почта отключены.",
-  "account.notif.receiveNewsletterEmail": "Еженедельно по почте.",
-  "account.notif.receiveNewsletterOff": "Ничего. Почта отключена.",
-  "account.notif.transactionalFootnote":
-    "Письма об аккаунте, сбросе пароля, оплате и безопасности отправляются всегда и не указаны здесь.",
-  "account.ai.connectionsTitle": "Подключения",
   "account.ai.comingSoon": "Скоро",
-  "account.ai.notConnected": "Не подключено",
   "account.ai.connectAction": "Подключить",
-  "account.ai.connectionsNote":
-    "Подключите аккаунт Vega Sport к вашему ИИ-ассистенту, чтобы запрашивать живую статистику после запуска коннекторов.",
   "account.ai.toolsTitle": "Инструменты по тарифам",
   "account.ai.colTool": "Инструмент",
   "account.ai.included": "Включено",
   "account.ai.notIncluded": "Не включено",
-  "account.ai.promptsTitle": "Попробуйте сначала",
-  "account.ai.copyAria": "Копировать запрос",
-  "account.ai.copiedAria": "Скопировано в буфер обмена",
   "account.ai.tool.playerStats": "Статистика игрока",
   "account.ai.tool.clubStats": "Статистика клуба",
   "account.ai.tool.matchSummary": "Сводка матча",
@@ -318,32 +264,6 @@ export default {
   "account.ai.tool.formTrends": "Тренды формы",
   "account.ai.tool.fantasySquad": "Разбор фэнтези-состава",
   "account.ai.tool.teamVulnerabilities": "Уязвимости команды",
-  "account.ai.prompt1":
-    "У кого наибольший xG в Премьер-лиге за последние 5 туров?",
-  "account.ai.prompt2": "Сравни Усмана Дембеле и Букайо Сака в этом сезоне",
-  "account.ai.prompt3": "Проанализируй мой фэнтези-состав на этот тур",
-  "account.ai.prompt4":
-    "Заслужил ли Арсенал победу в последнем матче и кто выделился?",
-  "account.ai.prompt5": "У каких команд самые лёгкие следующие 5 матчей?",
-  "account.profile.sectionLede":
-    "Как вас видят на Vega Sport и адрес, с которым вы входите.",
-  "account.settingsLede": "Оформление, язык и регион на всех страницах сайта.",
-  "account.fantasy.sectionLede":
-    "Привяжите свои фэнтези-команды, чтобы ваши игроки выделялись в таблицах, календаре и на страницах матчей.",
-  "account.favouritesLede":
-    "Клубы, игроки, сборные и турниры, за которыми вы следите, синхронизированы на всех ваших устройствах.",
-  "account.security.sectionLede":
-    "Ваш пароль, способы входа и копия ваших данных.",
-  "account.sessions.sectionLede":
-    "Устройства, на которых сейчас выполнен вход в ваш аккаунт.",
-  "account.notif.summaryLede":
-    "Обновляется в реальном времени, когда вы меняете переключатели выше.",
-  "account.ai.yourPlan": "Ваш тариф",
-  "account.ai.promptsLede":
-    "Скопируйте вопрос и вставьте его в своего ассистента.",
-  "account.fantasy.syncingAction": "Синхронизация…",
-  "account.fantasy.fplSynced":
-    "Команда FPL #{id} синхронизирована ({matched}/{total} игроков сопоставлено).",
   "account.fantasy.syncedSummary":
     "Состав синхронизирован ({matched}/{total} игроков сопоставлено).",
   "account.fantasy.squadSavedSummary":
@@ -364,12 +284,6 @@ export default {
   "account.fantasy.showLess": "Свернуть",
   "account.fantasy.playersBadge": "{count} игроков",
   "account.fantasy.squadImportBadge": "Импорт состава",
-  "account.fantasy.regionsAria": "Фильтр фэнтези-лиг по региону",
-  "account.fantasy.region.all": "Все",
-  "account.fantasy.region.live": "Автосинхр.",
-  "account.fantasy.region.europe": "Европа",
-  "account.fantasy.region.americas": "Америка",
-  "account.fantasy.region.world": "Мир",
   "account.fantasy.searchLeaguesPlaceholder":
     "Страна, лига или игра (USA, MPG, LaLiga…)",
   "account.fantasy.noLeaguesFound": "По этому запросу фэнтези-лиги не найдены.",
@@ -529,23 +443,9 @@ export default {
   "account.fantasy.importBanner":
     "Состав получен ({count} имён) — сопоставление с игроками Vega…",
   "account.notif.fantasyTitle": "Уведомления о дедлайне Fantasy",
-  "account.notif.fantasyDesc":
-    "Напоминание до закрытия тура со списком рисков в старте и лучшим капитаном.",
   "account.notif.linkedFantasy_one": "Подключена {count} фэнтези-лига",
   "account.notif.linkedFantasy_other": "Подключено {count} фэнтези-лиг",
-  "account.notif.linkFantasyHint":
-    "Подключите лигу во вкладке Fantasy, чтобы включить уведомления.",
-  "account.notif.linkFantasyLink": "Подключить лигу Fantasy",
   "account.notif.receiveFantasyNoLeague": "Фэнтези-лиги пока не подключены.",
-  "account.notif.receiveFantasyBoth":
-    "Напоминания до дедлайна по push и e-mail.",
-  "account.notif.receiveFantasyPush":
-    "Напоминания до дедлайна по push на этом устройстве.",
-  "account.notif.receiveFantasyEmail": "Напоминания до дедлайна по e-mail.",
-  "account.notif.receiveFantasyPushNeedsDevice":
-    "Push для Fantasy включён, но выключен на этом устройстве.",
-  "account.notif.receiveFantasyOff":
-    "Уведомления о дедлайне Fantasy выключены.",
   "fantasyClub.tabsAria": "Разделы Моё Fantasy",
   "fantasyClub.tab.overview": "Обзор",
   "fantasyClub.tab.planner": "Планировщик",

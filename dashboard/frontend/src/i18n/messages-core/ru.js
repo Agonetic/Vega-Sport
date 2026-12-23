@@ -45,6 +45,7 @@ export default {
   "consent.title": "Аналитика посещаемости",
   "consent.body":
     "Vega Sport измеряет посещаемость и скорость страниц с помощью Vercel.",
+  "consent.short": "Посещения и скорость, Vercel",
   "consent.privacy": "Конфиденциальность",
   "consent.accept": "Принять",
   "consent.refuse": "Отклонить",

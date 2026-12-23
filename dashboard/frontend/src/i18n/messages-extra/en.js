@@ -1,7 +1,5 @@
 // Route-only UI messages (en) — account, auth, onboarding, fantasy (OPT-5B).
 export default {
-  "account.favourites": "Favourites",
-  "account.security": "Security",
   "account.theme": "Theme",
   "account.themeSystem": "System",
   "account.themeLight": "Light",
@@ -11,8 +9,6 @@ export default {
   "account.allCompetitions": "All competitions",
   "account.edit": "Edit",
   "account.editCompetitionsAria": "Edit followed competitions",
-  "account.noFavourites": "No favourites yet.",
-  "account.changePassword": "Change password",
   "account.exportData": "Export my data",
   "account.deleteAccount": "Delete my account",
   "signin.titleSignIn": "Sign in",
@@ -31,6 +27,62 @@ export default {
   "signin.password": "Password",
   "signin.forgotLink": "Forgot password?",
   "signin.close": "Close",
+  "signin.scene": "Preview",
+  "signin.curve": "Win probability, minute by minute",
+  "signin.replays": "Matches replayed",
+  "signin.pause": "Pause",
+  "signin.play": "Play",
+  "signin.yourClub": "Your club",
+  "signin.searchClub": "Search for a club",
+  "signin.noClub": "No club found.",
+  "signin.changeClub": "Change",
+  "signin.removeClub": "Remove {name}",
+  "signin.followedOnCreate": "Followed from the start",
+  "signin.passwordLength": "{count} of 8 characters",
+  "follow.standing": "{rank}, {points} points",
+  "follow.title": "Champions",
+  "follow.top4": "In the top four",
+  "follow.bottom3": "In the bottom three",
+  "follow.projected": "Points at season’s end",
+  "follow.winAgainst": "Win against {team}",
+  "follow.finalPlace": "Final place",
+  "follow.nextMatches": "Next matches",
+  "follow.home": "home",
+  "follow.away": "away",
+  "account.tab.follow": "Following",
+  "account.display": "Display",
+  "account.plan": "Plan",
+  "account.data": "Data",
+  "account.editName": "Edit your name",
+  "account.read": "Read",
+  "account.download": "Download",
+  "account.fantasy.linkAction": "Link",
+  "follow.add": "Add",
+  "follow.addClub": "Add a club",
+  "follow.addPlayer": "Add a player",
+  "follow.search": "Search",
+  "follow.nothing": "No results.",
+  "follow.none": "Nothing yet.",
+  "follow.clubs": "Your clubs",
+  "follow.players": "Your players",
+  "follow.lastMatches": "Last 6 matches",
+  "follow.last": "Last",
+  "follow.score": "Vega Score {score}",
+  "follow.out": "Out",
+  "follow.outUntil": "Out until {date}",
+  "follow.form": "Form",
+  "follow.today": "today",
+  "follow.top4Short": "Top 4",
+  "follow.projection": "Projection",
+  "follow.titleOf": "{team} champions",
+  "follow.bestGrade": "{player} against {team}, the best recent rating",
+  "follow.removed": "{name} no longer followed",
+  "follow.win": "Win",
+  "follow.draw": "Draw",
+  "follow.loss": "Loss",
+  "follow.winShort": "W",
+  "follow.drawShort": "D",
+  "follow.lossShort": "L",
   "onboarding.pillar1Title": "Matches & probabilities",
   "onboarding.pillar1Text":
     "Shot-by-shot xG, lineups, pass networks and forecasts across 77+ competitions.",
@@ -119,79 +171,34 @@ export default {
   "signin.emailCode": "Code sent by email",
   "signin.showPassword": "Show password",
   "signin.hidePassword": "Hide password",
-  "signin.alreadyHaveAccount": "Already have an account?",
-  "signin.noAccountYet": "No account yet?",
   "signin.signInAction": "Sign in",
   "signin.createAccountAction": "Create an account",
   "signin.resendCode": "Resend code",
   "signin.resendCodeWait": "Resend code ({seconds}s)",
   "signin.back": "Back",
-  "account.subtitle":
-    "Manage your account settings, security, billing, and preferences.",
   "account.tabsAria": "Account sections",
-  "account.tab.profile": "Profile",
   "account.tab.fantasy": "Fantasy",
   "account.tab.security": "Security",
-  "account.tab.billing": "Billing & Subscription",
   "account.tab.notifications": "Notifications",
   "account.tab.assistants": "AI assistants",
-  "account.profile.sectionTitle": "Profile information",
   "account.profile.nameLabel": "Your name",
-  "account.profile.nameHint":
-    "Please enter a display name you are comfortable with.",
-  "account.profile.namePlaceholder": "Your display name",
-  "account.profile.emailLabel": "Email address",
-  "account.profile.emailHint":
-    "The email address linked to your sign-in account.",
-  "account.profile.saveChanges": "Save changes",
-  "account.profile.nameSaved": "Profile updated.",
   "account.profile.nameSaveFailed":
     "Could not save your name. Please try again.",
-  "account.profile.themeHint":
-    "Follow your device setting or pick light or dark mode.",
-  "account.profile.languageHint": "Interface and date formatting language.",
-  "account.profile.countryHint":
-    "Highlights competitions from your country on the overview page.",
-  "account.profile.cookiesHint":
-    "Update your analytics and privacy consent choices.",
-  "account.fantasy.sectionTitle": "Fantasy leagues",
-  "account.fantasy.fplTitle": "FPL ID",
-  "account.fantasy.fplSubtitle":
-    "Link your Fantasy Premier League team for personalised picks.",
-  "account.fantasy.fplDescription":
-    "Paste your team ID or FPL URL. Your squad will be flagged across tables, fixtures and match pages as soon as squad sync opens.",
-  "account.fantasy.fplPlaceholder": "Team ID, e.g. {example}",
-  "account.fantasy.fplInvalid":
-    "Enter a valid numeric FPL team ID (or paste your FPL team URL).",
-  "account.fantasy.fplSaved": "FPL team #{id} saved to your account.",
   "account.fantasy.syncAction": "Sync",
   "account.fantasy.disconnect": "Remove",
-  "account.fantasy.findIdQuestion": "Where do I find my team ID?",
   "account.fantasy.findIdAnswer":
     "Sign in at fantasy.premierleague.com, open the Points tab and copy the number in the URL (…/entry/21918/event/…), or paste the full URL directly here.",
-  "account.fantasy.otherLeaguesTitle": "Other countries & fantasy leagues",
-  "account.fantasy.otherLeaguesHint":
-    "MLS, Fantrax, MPG, LaLiga, Bundesliga, Serie A, Liga Portugal, Cartola…",
   "account.fantasy.teamPlaceholder": "Team ID, e.g. {example}",
   "account.fantasy.invalidId":
     "Invalid ID (use letters, numbers, dots, underscores or dashes).",
   "account.fantasy.savedStatus": "Team ID saved.",
   "account.fantasy.linkedBadge": "Linked",
   "account.fantasy.syncReadyBadge": "Sync ready",
-  "account.fantasy.syncPlannedBadge": "Sync planned",
-  "account.danger.sectionTitle": "Delete account",
-  "account.danger.sectionSubtitle":
-    "This is a danger zone — proceed with care.",
-  "account.danger.confirmHeading": "Are you sure?",
-  "account.danger.activeSubscriptionBadge": "Active subscription",
   "account.danger.description":
     "Permanently remove your account and all saved preferences and favourites. This action is not reversible.",
   "account.danger.activeSubscriptionCopy":
     "An active subscription exists. Cancel it from Billing & Subscription before deleting your account.",
-  "account.danger.goToBilling": "Manage subscription",
-  "account.security.sectionTitle": "Account security",
   "account.security.passwordTitle": "Password",
-  "account.security.passwordSubtitle": "Change your password",
   "account.security.oauthOnlyNote":
     "You sign in with Google; no Vega password is set on this account.",
   "account.security.passwordUnknown": "Checking your sign-in methods…",
@@ -200,35 +207,16 @@ export default {
   "account.security.exportSubtitle":
     "Download a JSON copy of all Vega data stored for your account.",
   "account.security.currentDeviceFallback": "This device",
-  "account.sessions.sectionTitle": "Active sessions",
   "account.sessions.thisDevice": "Current session",
-  "account.sessions.loading": "Loading sessions…",
   "account.sessions.loadError": "Could not load your active sessions.",
-  "account.sessions.noOthers": "No other active sessions",
   "account.sessions.unknownDevice": "Other device",
   "account.sessions.lastActive": "Active on {date}",
   "account.sessions.revoke": "Revoke",
   "account.sessions.revokeOthers": "Sign out other devices",
   "account.sessions.revokeFailed":
     "Could not revoke that session. Please try again.",
-  "account.billing.currentSection": "Current subscription",
-  "account.billing.managementSection": "Billing management",
-  "account.billing.settingsTitle": "Subscription settings",
-  "account.billing.settingsSubtitle":
-    "Manage your subscription, payment method, and billing preferences.",
-  "account.billing.manageAction": "Manage subscription",
-  "account.billing.portalReadyNote":
-    "You will be redirected to the secure Stripe billing portal to update or cancel your plan.",
-  "account.billing.notOpenYet":
-    "Paid subscriptions are not open yet — full site access is free. Stripe billing management will appear here when plans launch.",
   "account.billing.termsLink": "Terms of sale",
-  "account.billing.perMonth": "/ month",
-  "account.billing.grantedNote":
-    "Access granted directly on your account, outside Stripe billing.",
   "account.billing.renewsOn": "Renews on {date}.",
-  "account.billing.accessUntil": "Access remains active until {date}.",
-  "account.billing.trialDaysLeft_one": "{count} day left in trial",
-  "account.billing.trialDaysLeft_other": "{count} days left in trial",
   "account.billing.planDesc.free":
     "Full site access with synced clubs, players, and competitions across devices.",
   "account.billing.planDesc.plus":
@@ -245,65 +233,24 @@ export default {
   "account.billing.status.canceled": "Canceled",
   "account.billing.status.founder": "Founder",
   "account.billing.status.granted": "Granted",
-  "account.billing.banner.canceling.title": "Subscription canceling",
-  "account.billing.banner.canceling.copy":
-    "Your subscription will not renew at the end of the current period.",
-  "account.billing.banner.canceling.copyWithDate":
-    "Your period ends on {date}. You won't be charged again.",
-  "account.billing.banner.past_due.title": "Payment past due",
-  "account.billing.banner.past_due.copy":
-    "Your last payment failed. Update your payment method to keep access.",
-  "account.billing.banner.past_due.copyWithDate":
-    "Your last payment failed. Update your card before {date} to avoid interruption.",
-  "account.billing.banner.trialing.title": "Free trial active",
-  "account.billing.banner.trialing.copy": "You are currently on a free trial.",
-  "account.billing.banner.trialing.copyWithDate": "Your trial ends on {date}.",
   "account.notif.rolloutNotice":
     "Your notification preferences are already saved and synced to your account. Automated push and email delivery will activate as alerts launch.",
   "account.notif.devicePushTitle": "Push on this device",
-  "account.notif.devicePushSubtitle":
-    "Turn on to get notifications on this device.",
-  "account.notif.matrixTitle": "What you get notified about",
   "account.notif.colPush": "Push",
   "account.notif.colEmail": "Email",
   "account.notif.matchReportsTitle": "Match reports",
-  "account.notif.matchReportsDesc":
-    "How your clubs really played, the morning after every match. By push if enabled, by email otherwise.",
-  "account.notif.followClubHint": "Follow a club to get these.",
   "account.notif.followingClubs_one": "Following {count} club.",
   "account.notif.followingClubs_other": "Following {count} clubs.",
   "account.notif.newsletterTitle": "Weekly digest",
-  "account.notif.newsletterDesc":
-    "Weekly updates, insights and football analytics highlights.",
-  "account.notif.summaryTitle": "What you'll actually receive",
   "account.notif.receiveMatchNoTeams": "Nothing. Follow a club to get these.",
-  "account.notif.followClubLink": "Follow a club",
-  "account.notif.receiveMatchBoth":
-    "By push on this device and by email after every match.",
-  "account.notif.receiveMatchPush":
-    "By push on this device the morning after every match.",
-  "account.notif.receiveMatchEmail":
-    "By email the morning after every match for your followed clubs.",
   "account.notif.receiveMatchPushNeedsDevice":
     "Push is enabled but turned off on this device. Turn on device push above or enable email.",
-  "account.notif.receiveMatchOff": "Nothing. Both push and email are off.",
-  "account.notif.receiveNewsletterEmail": "Weekly by email.",
-  "account.notif.receiveNewsletterOff": "Nothing. Email is off.",
-  "account.notif.transactionalFootnote":
-    "Account emails, password resets, billing and security always send and are not listed here.",
-  "account.ai.connectionsTitle": "Connections",
   "account.ai.comingSoon": "Coming soon",
-  "account.ai.notConnected": "Not connected",
   "account.ai.connectAction": "Connect",
-  "account.ai.connectionsNote":
-    "Connect your Vega Sport account to your AI assistant to query live football data as soon as connectors launch.",
   "account.ai.toolsTitle": "Tools by plan",
   "account.ai.colTool": "Tool",
   "account.ai.included": "Included",
   "account.ai.notIncluded": "Not included",
-  "account.ai.promptsTitle": "Try these first",
-  "account.ai.copyAria": "Copy prompt",
-  "account.ai.copiedAria": "Copied to clipboard",
   "account.ai.tool.playerStats": "Player stats",
   "account.ai.tool.clubStats": "Club stats",
   "account.ai.tool.matchSummary": "Match summary",
@@ -316,31 +263,6 @@ export default {
   "account.ai.tool.formTrends": "Form stories",
   "account.ai.tool.fantasySquad": "Fantasy squad review",
   "account.ai.tool.teamVulnerabilities": "Team vulnerabilities",
-  "account.ai.prompt1":
-    "Who has the most xG in the Premier League over the last 5 gameweeks?",
-  "account.ai.prompt2": "Compare Ousmane Dembélé and Bukayo Saka this season",
-  "account.ai.prompt3": "Review my Fantasy squad for this gameweek",
-  "account.ai.prompt4":
-    "Did Arsenal deserve to win their last match, and who stood out?",
-  "account.ai.prompt5": "Which teams have the easiest next 5 fixtures?",
-  "account.profile.sectionLede":
-    "How you appear on Vega Sport and the address you sign in with.",
-  "account.settingsLede":
-    "Appearance, language and region across every page of the site.",
-  "account.fantasy.sectionLede":
-    "Link your fantasy teams so your players stand out across tables, fixtures and match pages.",
-  "account.favouritesLede":
-    "The clubs, players, nations and competitions you follow, synced across your devices.",
-  "account.security.sectionLede":
-    "Your password, sign-in methods and a copy of your data.",
-  "account.sessions.sectionLede":
-    "Devices currently signed in to your account.",
-  "account.notif.summaryLede": "Updates live as you change the switches above.",
-  "account.ai.yourPlan": "Your plan",
-  "account.ai.promptsLede": "Copy a prompt, then paste it into your assistant.",
-  "account.fantasy.syncingAction": "Syncing…",
-  "account.fantasy.fplSynced":
-    "FPL team #{id} synced ({matched}/{total} players matched).",
   "account.fantasy.syncedSummary":
     "Squad synced ({matched}/{total} players matched).",
   "account.fantasy.squadSavedSummary":
@@ -361,12 +283,6 @@ export default {
   "account.fantasy.showLess": "Show less",
   "account.fantasy.playersBadge": "{count} players",
   "account.fantasy.squadImportBadge": "Squad import",
-  "account.fantasy.regionsAria": "Filter fantasy leagues by region",
-  "account.fantasy.region.all": "All",
-  "account.fantasy.region.live": "Live sync",
-  "account.fantasy.region.europe": "Europe",
-  "account.fantasy.region.americas": "Americas",
-  "account.fantasy.region.world": "World",
   "account.fantasy.searchLeaguesPlaceholder":
     "Country, league or game (USA, MPG, LaLiga…)",
   "account.fantasy.noLeaguesFound": "No fantasy leagues match this search.",
@@ -522,22 +438,9 @@ export default {
   "account.fantasy.importBanner":
     "Squad received from your league ({count} names detected) — matching Vega players…",
   "account.notif.fantasyTitle": "Fantasy deadline alerts",
-  "account.notif.fantasyDesc":
-    "Pre-lock reminder with injury/rotation flags in your XI and top captain pick.",
   "account.notif.linkedFantasy_one": "{count} Fantasy league linked",
   "account.notif.linkedFantasy_other": "{count} Fantasy leagues linked",
-  "account.notif.linkFantasyHint":
-    "Link a Fantasy league in the Fantasy tab to enable deadline alerts.",
-  "account.notif.linkFantasyLink": "Link a Fantasy league",
   "account.notif.receiveFantasyNoLeague": "No Fantasy league linked yet.",
-  "account.notif.receiveFantasyBoth":
-    "Pre-deadline reminders via push and email.",
-  "account.notif.receiveFantasyPush":
-    "Pre-deadline reminders via push on this device.",
-  "account.notif.receiveFantasyEmail": "Pre-deadline reminders via email.",
-  "account.notif.receiveFantasyPushNeedsDevice":
-    "Push is on for Fantasy, but off on this device.",
-  "account.notif.receiveFantasyOff": "Fantasy deadline alerts are off.",
   "fantasyClub.tabsAria": "My Fantasy sections",
   "fantasyClub.tab.overview": "Overview",
   "fantasyClub.tab.planner": "Planner",

@@ -35,7 +35,6 @@ import {
   ACCOUNT_TABS,
   authProviders,
   effectiveNotifications,
-  favouriteGroups,
   hashForTab,
   normalizeSessions,
   resolveAccountTarget,
@@ -76,22 +75,6 @@ import {
 } from "../i18n/domain.js";
 
 export const CONFIRM = "SUPPRIMER";
-export const PAGES = {
-  clubs: "/clubs/",
-  nations: "/nations/",
-  players: "/joueurs/",
-};
-/** Legacy & current section anchors handled by /compte (the header menu's « Paramètres » is #parametres). */
-export const SECTIONS = [
-  ["favoris", "Favoris"],
-  ["parametres", "Paramètres"],
-  ["fantasy", "Fantasy"],
-  ["securite", "Sécurité"],
-  ["abonnement", "Abonnement"],
-  ["notifications", "Notifications"],
-  ["assistants", "Assistants IA"],
-];
-
 function download(data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], {
     type: "application/json",
@@ -472,14 +455,9 @@ export function useAccountPage() {
     return () => window.clearTimeout(timer);
   }, [account.status, account.sync, f.preferences]);
 
-  const [opened, setOpened] = useState(() => new Set());
   const summary = useMemo(
     () => accountSummary(contract, { shown: Infinity }),
     [contract],
-  );
-  const groups = useMemo(
-    () => favouriteGroups(summary.favourites, opened),
-    [summary.favourites, opened],
   );
   const competitions = useCompetitions(f);
 
@@ -530,11 +508,9 @@ export function useAccountPage() {
     billingLoading,
     syncState: sync ? account.sync.state : "unavailable",
     syncNote: localizeSyncNote(account.sync, sync, t),
-    groups,
     followedClubsCount: summary.counts.clubs,
     fantasyCount,
     competitions,
-    showAll: (kind) => setOpened((now) => new Set(now).add(kind)),
     theme,
     chooseTheme,
     password: authMethods.hasPassword,
@@ -778,6 +754,7 @@ export function PasswordResetAction({ email }) {
 export function ExportAction({
   className = "",
   buttonClassName = "account-btn-outline account-btn-sm",
+  children,
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -803,7 +780,7 @@ export function ExportAction({
         disabled={busy}
       >
         <Download size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>{t("account.exportData")}</span>
+        <span>{children ?? t("account.exportData")}</span>
       </button>
       {error && (
         <p className="account-error" role="alert">
@@ -912,7 +889,7 @@ const RELEASE = ["wheel", "touchstart", "keydown", "pointerdown"];
  * #abonnement, #notifications, #assistants) plus header-menu jumps (`vega:account-section`).
  */
 export function useAccountTabs(ready) {
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState("follow");
   const scrollTargetRef = useRef(null);
 
   useEffect(() => {
@@ -990,28 +967,4 @@ export function useAccountTabs(ready) {
   }, []);
 
   return { activeTab, selectTab };
-}
-
-/** Legacy hook kept exported for backwards compatibility. */
-export function useSectionHash(ready, onSection) {
-  const latest = useRef(onSection);
-  latest.current = onSection;
-  useEffect(() => {
-    if (!ready) return undefined;
-    const go = (event) => {
-      const asked =
-        event?.type === "vega:account-section"
-          ? event.detail
-          : window.location.hash.slice(1);
-      const id = SECTIONS.some(([key]) => key === asked) ? asked : null;
-      latest.current(id);
-    };
-    go();
-    window.addEventListener("hashchange", go);
-    window.addEventListener("vega:account-section", go);
-    return () => {
-      window.removeEventListener("hashchange", go);
-      window.removeEventListener("vega:account-section", go);
-    };
-  }, [ready]);
 }

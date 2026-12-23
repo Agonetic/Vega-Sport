@@ -19,7 +19,7 @@ Contract and seam: [PREFERENCES_UTILISATEUR.md](PREFERENCES_UTILISATEUR.md). Acc
 | Merge | `src/services/account-merge.js` | First sign-in merge, three-way merge after a 409. |
 | Adapter | `src/services/account-sync.js` | `{ load, save, report }` for `setPreferencesSync`, the client of `/api/account`, the first-merge marker. |
 | State | `src/services/account-state.js`, `src/hooks/useAccount.js` | The signed-in state, read anywhere (no provider needed), and the sync status. |
-| Screens | `src/views/SignInPage.jsx`, `src/views/AccountPage.jsx` (`src/components/AccountLetter.jsx`, `AccountParts.jsx`, `src/services/account-page.js`), `src/components/AccountEntry.jsx`, `src/components/AccountSync.jsx` | `/connexion`, `/compte`, the header entry and its menu, the adapter's mounting point (beside `PreferencesSync`). |
+| Screens | `src/views/SignInPage.jsx` (`src/components/SignInScene.jsx`, `ClubChoice.jsx`), `src/views/AccountPage.jsx` (`src/components/AccountLetter.jsx`, `AccountParts.jsx`, `src/components/account/`, `src/services/account-page.js`, `followed.js`), `src/components/AccountEntry.jsx`, `src/components/AccountSync.jsx` | `/connexion`, `/compte`, the header entry and its menu, the adapter's mounting point (beside `PreferencesSync`). |
 
 Environment, server side only: `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` (32 characters or more),
 `ACCOUNT_API_ORIGIN` (the account front's Function URL origin, no path). The browser never sees them; it gets
@@ -115,19 +115,18 @@ Forwarding: `POST /api/account/session`, `POST /api/account/onboarding`, `GET|PU
 ## 7. The screens' look (`tests/account-summary.test.mjs`, E2E)
 
 Second design of `/connexion`, `/compte` and the header entry (24 November 2026; the first one was refused as too
-bare). `/compte` and the header's menu were redrawn since: section 10. `/connexion` is a screen of its own, without the site's header: the brand's night panel (pitch lines, the
-wordmark) beside the form. `/compte` shows who is signed in, what the account keeps and the state of the sync.
+bare). `/compte` and the header's menu were redrawn since: sections 10 and 12. `/connexion` is a screen of its own, without the
+site's header; its panel is the scene of section 13 since 24 December 2026. `/compte` shows who is signed in, what the account keeps and the state of the sync.
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
 | S1 | The monogram shows a wrong or empty letter. | `accountInitial(user)`: the first letter or digit of the name, else of the address before « @ », as a capital (« é » gives « É »); nothing readable gives `""` and the tile stays empty. Never more than one character of the address. |
 | S2 | `/compte` opens before the stores are loaded (`currentContract()` is null) or with a damaged value. | `accountSummary(null)` gives zero counts, no favourite, country `"auto"`; it never throws. |
 | S3 | A club saved in two lists is counted twice. | Counts are per kind of distinct ids over every list: clubs, nations, players, matches; an entry of another kind or without an id is ignored. |
-| S4 | A long selection floods the page. | `accountSummary(contract, { shown })` still bounds its list (8 by default); `/compte` asks for every favourite and cuts per kind instead (section 10, C4). |
+| S4 | A long selection floods the page. | `accountSummary(contract, { shown })` still bounds its list (8 by default); `/compte` cuts per kind instead (section 12, F9). |
 | S5 | The country reads wrong. | `null` → `"auto"` (detection), `"none"` → `"none"`, a code → that code; the screen writes « Automatique », « Aucun » or the country's name. |
 | S6 | Changing between « Se connecter » and « Créer un compte » loses the address typed, or keeps a stale error. | The address stays, the password and the error are cleared, the browser's password manager gets `current-password` / `new-password`. |
 | S7 | The password cannot be checked before sending. | An eye button shows or hides it (`aria-pressed`), without changing the value. |
-| S8 | The drawing costs a request, moves for people who asked for no motion, or is read aloud. | Inline SVG, `aria-hidden`; its slow drift stops under `prefers-reduced-motion`. |
 | S9 | The screen without the site's header leaves no way back. | The wordmark links to `/`, and « Fermer » goes back to `?next=` (same rule as O4). |
 | S11 | The sync's state reads alone or runs long. | `syncLabel` gives the words (« À jour », « En cours », « En échec » with its reason and « Nouvel essai au prochain changement. », « Arrêtée : <raison> », « Indisponible ») and a short `pill`; `/compte` shows them only when the sync does not work (section 10, C3) (`tests/account-messages.test.mjs`). |
 | S10 | The header entry changes width between its states. | 124 px in every state from 1024 px up, the icon size below, as before (O6). |
@@ -187,6 +186,9 @@ send it, and returns with a verifier the stand-in does not know (it answers no s
 
 ## 10. The account page « Lettre » and the header menu (`tests/account-page.test.mjs`, E2E phase `on`)
 
+The page was redrawn on 24 December 2026 (section 12). The rules below that name the menu, the anchors, the password,
+the sync and the deletion still hold.
+
 The owner's choice of 24 November 2026, after two refused passes: `/compte` holds the account and the settings in one
 narrow column read down the page. « Mon compte. » in the logo's letters, the address, the plan and « Se déconnecter »;
 then Favoris (clubs, players, nations, and the competitions the home page follows, with « Modifier » opening the home
@@ -202,8 +204,6 @@ header entry opens a menu: who is signed in, « Mon compte » (`/compte`), « Pa
 | C2 | A Google-only account is offered a password reset. | Only show the e-mail action if Better Auth's `listAccounts()` returns a `credential` provider. Hide the action while loading and after a lookup failure. |
 | C2-link | Account settings collect passwords, confirm an unsuccessful send or resend immediately. | « Recevoir un lien par e-mail » calls Managed Better Auth's `requestPasswordReset` with the signed-in address. Allow an immediate retry after failure. After success, show the destination and pause resends for 30 seconds. |
 | C3 | The page talks about the sync when it works, or says nothing when it does not. | `syncNote(sync, syncOn)`: `null` for `idle`, `syncing`, `synced` and any unknown state; « Synchronisation en échec » (detail: the reason, then « Nouvel essai au prochain changement. »), « Synchronisation arrêtée » (detail: the reason) or « Synchronisation indisponible » otherwise, and always « indisponible » when the switch has no sync (W2). The block `.account-syncblock` is always there with `data-state`, empty when all is well. |
-| C4 | A long selection floods the page, or one kind hides the others. | `favouriteGroups(favourites, opened)`: one group per kind in the order Clubs, Joueurs, Nations, each in the lists' order, at most 6 (`FAVOURITES_PER_KIND`) until that kind is opened; `more` counts the rest, « Afficher l’autre » for one, « Afficher les N autres » beyond (`moreLabel`). A kind without favourites has no group; a match is never listed; an entry without an id or of an unknown kind is ignored. |
-| C5 | No favourite at all leaves a blank or a broken section. | « Aucun favori. » followed by three links: Clubs, Joueurs, Nations (the pages where a favourite is added). The competitions follow as usual, as far below it as one group is below another (40 px). |
 | C6 | The menu cannot be opened or closed without a mouse, or traps the person. | The entry is a `button` with `aria-label="Mon compte"`, `aria-expanded`, `aria-controls` while open. A mouse opens it on hover and closes it 180 ms after leaving; a click on a hovered entry keeps it open; a tap toggles it. Keyboard focus (`:focus-visible`) opens it and Tab goes into its links; Escape closes it and puts the focus back on the button without opening it again; a pointer down outside and a change of page close it. Signed out, the entry stays the link « Se connecter » (no menu, no `aria-expanded`). Its width does not change (S10). |
 | C7 | « Se déconnecter » from the page or the menu loses the last changes. | Both go through the same `signOut` (O1 to O3): a failed last save is told (« Vos derniers changements n’ont pas pu être enregistrés sur le compte. ») with « Annuler » and « Se déconnecter quand même ». From `/compte` the person then lands on `/`. |
 | C8 | Deletion becomes one click, or export stops working. | Unchanged contracts: « Supprimer mon compte » asks to type « SUPPRIMER » before « Supprimer définitivement » is enabled, and its refusals read as O8; « Exporter mes données » downloads `vega-account-export.json`. Both only with the account API (W2). |
@@ -224,6 +224,50 @@ Approved direction (29 Nov 2026, GitHub #294 / Linear VI-178): a calm popup card
 | B8 | A country picker sneaks into onboarding. | No country control is rendered (stays automatic, editable in `/compte#parametres`). |
 | B9 | Accessibility or mobile layout breaks. | `role="dialog"`, `aria-modal="true"`, focus enters the dialog, `Escape` triggers skip when idle, 4 thin progress indicators, single « Passer » control, centered 540 px card on desktop and bottom sheet on ≤ 640 px with zero horizontal overflow, dark and light themes, `prefers-reduced-motion` respected. |
 | B10 | `account.accounts.is_onboarded` interferes with `preferences.onboarded` (`onboardingComplete`). | Kept separate: skipping onboarding does not change `preferences.onboardingComplete`, and browser preference merges do not alter `account.accounts.is_onboarded`. |
+
+## 12. What the person follows (`tests/followed.test.mjs`, `tests/account-page.test.mjs`, E2E `tests/e2e/accounts-redesign.e2e.mjs`)
+
+Third design of `/compte` (24 December 2026, approved on an interactive desktop and mobile mockup). Three tabs take
+the place of six: « Suivi » opens the page (the next matches of the followed clubs, their season as the model
+projects it, the last grades of the followed players), « Fantasy », and « Réglages » holds everything else on one
+page. The former addresses still lead to their content. Pure rules: `src/services/followed.js`. No new API route: the
+matches come from `/api/read/home-favourites`, a season from its fixtures, its official table and `/api/forecasts/season`, a player from
+`/api/read/player`.
+
+| # | What can go wrong | Expected outcome |
+| --- | --- | --- |
+| F1 | A club kept in two lists shows twice, or stays followed after its star is taken off. | One row per kind and id over every list; taking it off removes it from every list; « Annuler » puts the lists back as they were, order included. |
+| F2 | A match between two followed clubs is listed twice, or the match of a followed player's club reads as « yours ». | One row per match, both clubs marked. Only a followed club or nation makes a match. |
+| F3 | A club outside the projected leagues shows 0 %, or an empty chart. | Its row keeps the crest and the name, the figures are « – », no chart. |
+| F4 | One slow or failed read blanks the page. | Each part waits and fails alone: the names and stars never depend on a read. |
+| F5 | A match without a forecast shows 0 % or a flat bar. | No bar. |
+| F6 | A player who did not play, or played under 20 minutes, gets a grade of 0. | The last six matches played; one under 20 minutes has a mark without height. The figure is his last known grade, « – » without one. |
+| F7 | An old injury reads as current, or a rest reads as an injury. | Only an injury, an illness or a suspension that covers today. The source sometimes never closes one: without an end date it is over once he has played after its first day. |
+| F8 | The three figures of the top invent something. | Each shows only when its data is there: a match between two followed clubs, else the next one; the best title chance of 1 % or more; the best grade of the matches shown. |
+| F9 | A long selection floods the page. | Seven matches, six clubs and six players, then « Afficher les N autres ». |
+| F10 | Nothing followed leaves a blank page. | Each part says so, with « Ajouter ». |
+| F11 | An address from before (`#securite`, `#abonnement`, `#notifications`, `#assistants`, `#favoris`, `#parametres`) opens the wrong place. | The same content, in « Réglages » or « Suivi », its top under the header. |
+| F12 | The search adds something already followed, or adds in silence. | It is marked as followed; choosing it again takes it off. |
+| F13 | The points shown are the sum of the results, while the league took some away (Marseille: 27 won, 26 official). | The rank and the points of the official table; without one, neither is shown. |
+
+## 13. The sign-in screen (`tests/replay-scene.test.mjs`, E2E `tests/e2e/accounts-redesign.e2e.mjs`)
+
+Same date and approval. The form keeps every rule of sections 6, 8 and 9. The photograph gives way to a scene: a real
+match played again minute by minute with the chances of the site's live model; on « Créer un compte », the choice of a
+club and what its season looks like. The matches are facts of the past, kept in `public/branding/vega/replays.json`
+(`dashboard/scripts/build-replays.mjs` writes it from the public API).
+
+| # | What can go wrong | Expected outcome |
+| --- | --- | --- |
+| V1 | The scene delays or breaks the form. | It loads after the form, apart. Without its data, with a damaged file, or when its own code cannot be read, its panel stays empty and the form works. On `/compte` a tab that cannot load says so; the other tabs and « Se déconnecter » still work. |
+| V2 | The movement cannot be stopped. | « Mettre en pause » is always there; nothing moves under `prefers-reduced-motion` (the finished match is drawn) or while the tab is hidden. |
+| V3 | The score, the curve and the result disagree. | The score is the goals up to that minute; the chances step at a goal and end at 100 or 0 % on the real result. A file where they disagree is not played. |
+| V4 | A club is followed by someone who only looked, twice, or is lost on the way. | The choice stays on the screen until « Créer le compte » or « Continuer avec Google » is pressed, then joins the browser's favourites once; the first sign-in merge (M3) carries it to the account. |
+| V5 | A club outside the projected leagues breaks the panel. | Its name and crest, and its next matches when there are any. |
+| V6 | The suggested clubs do not load. | The search and the form still work. |
+
+To look at these screens without any account server: `node tests/e2e/support/account-preview.mjs <site> <port>` serves
+the site with a made-up person signed in.
 
 ## Not covered here
 

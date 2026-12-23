@@ -45,6 +45,7 @@ export default {
   "consent.title": "Medição de audiência",
   "consent.body":
     "A Vega Sport mede a audiência e a velocidade das páginas com a Vercel.",
+  "consent.short": "Audiência e velocidade, com Vercel",
   "consent.privacy": "Privacidade",
   "consent.accept": "Aceitar",
   "consent.refuse": "Recusar",

@@ -1,5 +1,6 @@
 import { acceptedImageSource } from "./image-source.js";
 import { apiUrl } from "../data-url.js";
+import { formatNumber } from "../model.js";
 
 const currentLocale = () =>
   typeof globalThis.__vegaActiveLocale === "function"
@@ -131,4 +132,23 @@ export function normalizeArchive(record) {
     if (entry?.status === 200) value[name] = { data: entry.data };
   }
   return value;
+}
+
+const finite = Number.isFinite;
+/** A figure of the analysis views: « – » when it is not known. */
+export const fmt = (n, digits = 1) =>
+  finite(n) ? formatNumber(n, digits) : "–";
+export const signed = (n, digits = 1) => {
+  if (!finite(n)) return "–";
+  const half = 0.5 * 10 ** -digits;
+  return (n >= half ? "+" : n <= -half ? "−" : "") + fmt(Math.abs(n), digits);
+};
+/** A share as a percentage, never rounded to certain or impossible. */
+export function percent(p, digits = 0) {
+  if (!finite(p)) return "–";
+  const step = 10 ** -digits,
+    edge = step / 200;
+  if (p > 0 && p < edge) return "<" + fmt(step, digits) + " %";
+  if (p < 1 && p > 1 - edge) return ">" + fmt(100 - step, digits) + " %";
+  return fmt(100 * p, digits) + " %";
 }

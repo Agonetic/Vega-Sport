@@ -1,6 +1,5 @@
 "use client";
 // Worldwide Fantasy Leagues hub on /compte (#fantasy):
-// - Featured Fantasy Premier League live API sync card
 // - All-countries hub (28+ leagues from USA to France, Spain, Germany, Italy, Portugal,
 //   Brazil, Argentina, Mexico, Saudi Arabia, Norway, Sweden, Netherlands, Belgium, etc.)
 // - Live API sync (FPL, Cartola FC with team search, Liga Portugal, Saudi Pro League,
@@ -9,13 +8,12 @@
 //   (MLS Fantasy, MPG, LaLiga Fantasy, Biwenger, Bundesliga Fantasy, Kickbase,
 //   Fantacalcio, Scorito, UCL Fantasy, Gran DT, Liga MX, etc.)
 import "../../fantasy-club.css";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bookmark,
   Check,
   CircleCheck,
-  CircleHelp,
   ClipboardPaste,
   Copy,
   ExternalLink,
@@ -26,17 +24,14 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
 import { Media } from "../UI.jsx";
 import NationalFlag from "../NationalFlag.jsx";
 import { pluralKey } from "../../i18n/engine.js";
-import { SectionHead } from "./AccountUI.jsx";
 import {
   FANTASY_BY_ID,
-  FANTASY_REGIONS,
   filterFantasyProviders,
   orderedSecondaryFantasyProviders,
 } from "../../services/fantasy-leagues.js";
@@ -83,13 +78,10 @@ function localizeSyncError(
   return t(fallbackKey);
 }
 
-function CountryBadge({ code, featured = false }) {
+function CountryBadge({ code }) {
   const flag = countryFlag(code);
   return (
-    <span
-      className={`account-league-code${featured ? " is-featured" : ""}`}
-      aria-hidden="true"
-    >
+    <span className="account-league-code" aria-hidden="true">
       {flag && (
         <NationalFlag code={flag} name={code} className="account-league-flag" />
       )}
@@ -724,10 +716,17 @@ function FantasyProviderRow({
   const [cartolaHits, setCartolaHits] = useState([]);
   const [cartolaBusy, setCartolaBusy] = useState(false);
   const inputId = useId();
+  // The form opens on demand: a list of thirty empty fields says nothing.
+  const [asked, setAsked] = useState(false);
+  const field = useRef(null);
+  const open = asked || Boolean(linkedId);
 
   useEffect(() => {
     setDraft(linkedId || "");
   }, [linkedId]);
+  useEffect(() => {
+    if (asked) field.current?.focus({ preventScroll: true });
+  }, [asked]);
 
   useEffect(() => {
     if (!cartolaSearchOpen || provider.id !== "cartola") return undefined;
@@ -837,9 +836,7 @@ function FantasyProviderRow({
       <CountryBadge code={provider.country} />
       <div className="account-league-meta">
         <div className="account-league-head">
-          <label htmlFor={inputId} className="account-league-name">
-            {provider.shortName}
-          </label>
+          <b className="account-league-name">{provider.shortName}</b>
           {squad?.players?.length ? (
             <span className="account-pill account-pill-ok">
               <Check size={12} strokeWidth={2.4} aria-hidden="true" />
@@ -877,70 +874,94 @@ function FantasyProviderRow({
         </p>
       </div>
 
-      <form className="account-league-form" onSubmit={handleSubmit} noValidate>
-        <input
-          id={inputId}
-          type="text"
-          inputMode={provider.idKind === "numeric" ? "numeric" : "text"}
-          className="account-input account-input-sm"
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setError("");
-            setSavedMsg("");
-          }}
-          placeholder={t("account.fantasy.teamPlaceholder", {
-            example: provider.placeholder,
-          })}
-          aria-invalid={error ? "true" : undefined}
-          autoComplete="off"
-          spellCheck="false"
-        />
+      {!open && (
         <button
-          type="submit"
-          className={
-            isLive
-              ? "account-button account-btn-sm"
-              : "account-btn-outline account-btn-sm"
-          }
-          disabled={syncing || !draft.trim() || (!isLive && !dirty)}
+          type="button"
+          className="account-btn-outline"
+          aria-label={`${t("account.fantasy.linkAction")} ${provider.name}`}
+          onClick={() => setAsked(true)}
         >
-          {syncing && (
-            <Loader2 size={13} className="account-spin" aria-hidden="true" />
-          )}
-          <span>
-            {isLive ? t("account.fantasy.syncAction") : t("account.save")}
-          </span>
+          {t("account.fantasy.linkAction")}
         </button>
-        {!isLive && (
-          <button
-            type="button"
-            className="account-btn-outline account-btn-sm"
-            onClick={() => setBuilderOpen((open) => !open)}
-          >
-            <Users size={13} strokeWidth={1.9} aria-hidden="true" />
-            <span>{t("account.fantasy.squadAction")}</span>
-          </button>
-        )}
-        {linkedId && (
-          <button
-            type="button"
-            className="account-btn-ghost account-btn-sm"
-            onClick={() => {
-              fantasy.removeLink(provider.id);
-              setDraft("");
+      )}
+      {open && (
+        <form
+          className="account-league-form"
+          onSubmit={handleSubmit}
+          noValidate
+        >
+          <input
+            id={inputId}
+            ref={field}
+            aria-label={provider.name}
+            type="text"
+            inputMode={provider.idKind === "numeric" ? "numeric" : "text"}
+            className="account-input account-input-sm"
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
               setError("");
               setSavedMsg("");
-              setBuilderOpen(false);
-              setFantraxTeams(null);
             }}
+            placeholder={t("account.fantasy.teamPlaceholder", {
+              example: provider.placeholder,
+            })}
+            aria-invalid={error ? "true" : undefined}
+            autoComplete="off"
+            spellCheck="false"
+          />
+          <button
+            type="submit"
+            className={
+              isLive
+                ? "account-button account-btn-sm"
+                : "account-btn-outline account-btn-sm"
+            }
+            disabled={syncing || !draft.trim() || (!isLive && !dirty)}
           >
-            {t("account.fantasy.disconnect")}
+            {syncing && (
+              <Loader2 size={13} className="account-spin" aria-hidden="true" />
+            )}
+            <span>
+              {isLive ? t("account.fantasy.syncAction") : t("account.save")}
+            </span>
           </button>
-        )}
-      </form>
+          {!isLive && (
+            <button
+              type="button"
+              className="account-btn-outline account-btn-sm"
+              onClick={() => setBuilderOpen((open) => !open)}
+            >
+              <Users size={13} strokeWidth={1.9} aria-hidden="true" />
+              <span>{t("account.fantasy.squadAction")}</span>
+            </button>
+          )}
+          {linkedId && (
+            <button
+              type="button"
+              className="account-btn-ghost account-btn-sm"
+              onClick={() => {
+                fantasy.removeLink(provider.id);
+                setDraft("");
+                setError("");
+                setSavedMsg("");
+                setBuilderOpen(false);
+                setFantraxTeams(null);
+                setAsked(false);
+              }}
+            >
+              {t("account.fantasy.disconnect")}
+            </button>
+          )}
+        </form>
+      )}
 
-      {provider.id === "cartola" && (
+      {open && !linkedId && provider.id === "fpl" && (
+        <p className="account-league-extra account-hint">
+          {t("account.fantasy.findIdAnswer")}
+        </p>
+      )}
+      {open && provider.id === "cartola" && (
         <div className="account-league-extra">
           <button
             type="button"
@@ -1092,34 +1113,13 @@ function FantasyProviderRow({
   );
 }
 
+const SHOWN = 8;
+
 export default function AccountFantasySection({ page }) {
   const { lang, t } = useI18n();
   const { f, fantasy } = page;
-  const fpl = FANTASY_BY_ID.fpl;
-  const linkedFpl = fantasy.links.fpl || "";
-  const fplSquad = fantasy.squads.fpl || null;
-  const fplSyncing = fantasy.syncingId === "fpl";
-
-  const [fplDraft, setFplDraft] = useState(linkedFpl);
-  const [fplError, setFplError] = useState("");
-  const [fplSavedMsg, setFplSavedMsg] = useState("");
-  const [fplHelpOpen, setFplHelpOpen] = useState(false);
-
-  const secondaryProviders = useMemo(
-    () =>
-      orderedSecondaryFantasyProviders({
-        country: f.preferences.homeCountry || "",
-        lang,
-        linked: fantasy.links,
-      }),
-    [f.preferences.homeCountry, lang, fantasy.links],
-  );
-  const linkedSecondaryCount = secondaryProviders.filter((p) =>
-    Boolean(fantasy.links[p.id]),
-  ).length;
-
-  const [region, setRegion] = useState("all");
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const [importBanner, setImportBanner] = useState(null);
 
   // Handle incoming 1-click bookmarklet imports (?fantasyImport=<providerId>&roster=<names>)
@@ -1179,68 +1179,36 @@ export default function AccountFantasySection({ page }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    setFplDraft(linkedFpl);
-  }, [linkedFpl]);
-
-  const [showAll, setShowAll] = useState(false);
+  // One list: the linked games, then Fantasy Premier League, then the games of the person's country.
+  const providers = useMemo(() => {
+    const every = [
+      FANTASY_BY_ID.fpl,
+      ...orderedSecondaryFantasyProviders({
+        country: f.preferences.homeCountry || "",
+        lang,
+        linked: fantasy.links,
+      }),
+    ];
+    const linked = (provider) => Boolean(fantasy.links[provider.id]);
+    return [...every.filter(linked), ...every.filter((p) => !linked(p))];
+  }, [f.preferences.homeCountry, lang, fantasy.links]);
   const filtered = useMemo(
     () =>
-      filterFantasyProviders(secondaryProviders, {
-        region,
+      filterFantasyProviders(providers, {
+        region: "all",
         query,
         countryName: (code) => localizeCountry(code, lang),
       }),
-    [secondaryProviders, region, query, lang],
+    [providers, query, lang],
   );
-
-  // Keep linked teams and active search results immediately available.
-  const visibleSecondary =
-    showAll || query.trim() || region !== "all"
+  const visible =
+    showAll || query.trim()
       ? filtered
-      : filtered.filter((provider, i) => i < 5 || fantasy.links[provider.id]);
-  const remaining = filtered.length - visibleSecondary.length;
-
-  async function submitFpl(event) {
-    event.preventDefault();
-    setFplError("");
-    setFplSavedMsg("");
-    const result = await fantasy.syncLive("fpl", fplDraft);
-    if (!result.ok) {
-      setFplError(
-        localizeSyncError(result.code, t, "account.fantasy.fplInvalid"),
-      );
-      return;
-    }
-    setFplDraft(result.id);
-    setFplSavedMsg(
-      t("account.fantasy.fplSynced", {
-        id: result.id,
-        matched: result.matchedCount ?? 0,
-        total: result.totalCount ?? 0,
-      }),
-    );
-  }
-
-  async function refreshFpl() {
-    setFplError("");
-    setFplSavedMsg("");
-    const result = await fantasy.syncLive("fpl", linkedFpl || fplDraft);
-    if (!result.ok) {
-      setFplError(localizeSyncError(result.code, t));
-      return;
-    }
-    setFplSavedMsg(
-      t("account.fantasy.fplSynced", {
-        id: result.id,
-        matched: result.matchedCount ?? 0,
-        total: result.totalCount ?? 0,
-      }),
-    );
-  }
+      : filtered.filter((p, i) => i < SHOWN || fantasy.links[p.id]);
+  const remaining = filtered.length - visible.length;
 
   return (
-    <div id="fantasy" className="account-stack">
+    <div id="fantasy" className="account-fantasy">
       {importBanner && (
         <div className="fc-strip" data-tone="pos" role="status">
           <CircleCheck size={16} aria-hidden="true" />
@@ -1276,230 +1244,43 @@ export default function AccountFantasySection({ page }) {
           </button>
         </div>
       )}
-      <section
-        className="account-section"
-        aria-labelledby="account-sec-fantasy"
-      >
-        <SectionHead
-          id="account-sec-fantasy"
-          title={t("account.fantasy.sectionTitle")}
+      <label className="follow-search">
+        <Search size={16} aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          placeholder={t("account.fantasy.searchLeaguesPlaceholder")}
+          aria-label={t("account.fantasy.searchLeaguesPlaceholder")}
+          onChange={(event) => setQuery(event.target.value)}
         />
-        <div className="account-card">
-          <div className="account-rows">
-            {/* Featured FPL Live Sync Row */}
-            <div className="account-field-row account-field-row-top">
-              <div className="account-field-meta">
-                <div className="account-fantasy-title">
-                  <CountryBadge code={fpl.country} featured />
-                  <label
-                    htmlFor="account-fpl-id"
-                    className="account-field-label"
-                  >
-                    {t("account.fantasy.fplTitle")}
-                  </label>
-                  {linkedFpl ? (
-                    <span className="account-pill account-pill-ok">
-                      <Check size={12} strokeWidth={2.4} aria-hidden="true" />#
-                      {linkedFpl}
-                    </span>
-                  ) : (
-                    <span className="account-pill account-pill-accent">
-                      <Sparkles
-                        size={11}
-                        strokeWidth={2.2}
-                        aria-hidden="true"
-                      />
-                      {t("account.fantasy.syncReadyBadge")}
-                    </span>
-                  )}
-                </div>
-                <p className="account-hint">
-                  {t("account.fantasy.fplDescription")}
-                </p>
-              </div>
-              <div className="account-field-control account-fantasy-control">
-                <form
-                  className="account-inline-form"
-                  onSubmit={submitFpl}
-                  noValidate
-                >
-                  <input
-                    id="account-fpl-id"
-                    name="fplId"
-                    type="text"
-                    inputMode="numeric"
-                    className="account-input"
-                    value={fplDraft}
-                    placeholder={t("account.fantasy.fplPlaceholder", {
-                      example: fpl.placeholder,
-                    })}
-                    aria-invalid={fplError ? "true" : undefined}
-                    autoComplete="off"
-                    spellCheck="false"
-                    onChange={(event) => {
-                      setFplDraft(event.target.value);
-                      setFplError("");
-                      setFplSavedMsg("");
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="account-button"
-                    disabled={fplSyncing || !fplDraft.trim()}
-                  >
-                    {fplSyncing && (
-                      <Loader2
-                        size={14}
-                        className="account-spin"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>
-                      {fplSyncing
-                        ? t("account.fantasy.syncingAction")
-                        : t("account.fantasy.syncAction")}
-                    </span>
-                  </button>
-                  {linkedFpl && (
-                    <button
-                      type="button"
-                      className="account-btn-ghost"
-                      onClick={() => {
-                        fantasy.removeLink("fpl");
-                        setFplDraft("");
-                        setFplError("");
-                        setFplSavedMsg("");
-                      }}
-                    >
-                      {t("account.fantasy.disconnect")}
-                    </button>
-                  )}
-                </form>
-                <Feedback error={fplError} saved={Boolean(fplSavedMsg)}>
-                  {fplSavedMsg}
-                </Feedback>
-                {fplSquad?.players?.length > 0 && (
-                  <SyncedSquadPanel
-                    provider={fpl}
-                    squad={fplSquad}
-                    f={f}
-                    syncing={fplSyncing}
-                    onRefresh={refreshFpl}
-                    t={t}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="account-help-trigger"
-                  aria-expanded={fplHelpOpen}
-                  aria-controls="account-fpl-help"
-                  onClick={() => setFplHelpOpen((open) => !open)}
-                >
-                  <CircleHelp size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{t("account.fantasy.findIdQuestion")}</span>
-                </button>
-                {fplHelpOpen && (
-                  <p id="account-fpl-help" className="account-help-box">
-                    {t("account.fantasy.findIdAnswer")}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Worldwide Fantasy Leagues Hub (USA, France, Spain, Germany, Italy, Portugal, Brazil, etc.) */}
-      <section
-        className="account-section"
-        aria-labelledby="account-sec-other-leagues"
-      >
-        <SectionHead
-          id="account-sec-other-leagues"
-          title={t("account.fantasy.otherLeaguesTitle")}
-          action={
-            linkedSecondaryCount > 0 ? (
-              <span className="account-pill account-pill-ok">
-                {linkedSecondaryCount}
-              </span>
-            ) : (
-              <span className="account-pill account-pill-muted">
-                {secondaryProviders.length}
-              </span>
-            )
-          }
-        />
-        <div className="account-card">
-          <div id="account-other-leagues" className="account-leagues-hub">
-            <div className="account-leagues-toolbar">
-              <div
-                className="account-choice account-region-tabs"
-                role="group"
-                aria-label={t("account.fantasy.regionsAria")}
-              >
-                {FANTASY_REGIONS.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={region === key}
-                    onClick={() => setRegion(key)}
-                  >
-                    {t(`account.fantasy.region.${key}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="account-input-wrap account-leagues-search">
-                <input
-                  type="search"
-                  className="account-input account-input-sm"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t("account.fantasy.searchLeaguesPlaceholder")}
-                  aria-label={t("account.fantasy.searchLeaguesPlaceholder")}
-                />
-                <Search
-                  className="account-input-icon"
-                  size={14}
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-
-            {visibleSecondary.length > 0 ? (
-              <ul className="account-league-list">
-                {visibleSecondary.map((provider) => (
-                  <FantasyProviderRow
-                    key={provider.id}
-                    provider={provider}
-                    linkedId={fantasy.links[provider.id] || ""}
-                    squad={fantasy.squads[provider.id] || null}
-                    fantasy={fantasy}
-                    f={f}
-                    lang={lang}
-                    t={t}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="account-leagues-empty account-hint">
-                {t("account.fantasy.noLeaguesFound")}
-              </p>
-            )}
-            {remaining > 0 && (
-              <button
-                type="button"
-                className="account-btn-outline account-show-leagues"
-                onClick={() => setShowAll(true)}
-              >
-                {t(pluralKey("account.showMore", remaining), {
-                  count: remaining,
-                })}
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
+      </label>
+      {visible.length > 0 ? (
+        <ul className="account-league-list">
+          {visible.map((provider) => (
+            <FantasyProviderRow
+              key={provider.id}
+              provider={provider}
+              linkedId={fantasy.links[provider.id] || ""}
+              squad={fantasy.squads[provider.id] || null}
+              fantasy={fantasy}
+              f={f}
+              lang={lang}
+              t={t}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="follow-none">{t("account.fantasy.noLeaguesFound")}</p>
+      )}
+      {remaining > 0 && (
+        <button
+          type="button"
+          className="account-btn-outline account-show-leagues"
+          onClick={() => setShowAll(true)}
+        >
+          {t(pluralKey("account.showMore", remaining), { count: remaining })}
+        </button>
+      )}
     </div>
   );
 }
