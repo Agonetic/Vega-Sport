@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, CircleAlert, Eye, EyeOff, X } from "lucide-react";
 import AgoneticLogo from "../components/StatarenaLogo.jsx";
+import Boundary from "../components/Boundary.jsx";
 import ConsentSettingsLink from "../components/ConsentSettingsLink.jsx";
 import LanguagePicker from "../components/LanguagePicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
@@ -544,16 +545,18 @@ function SignInFrame({ next, label, mode, club, onClub, children }) {
           <AgoneticLogo width={150} height={33} />
         </Link>
         {ready && (
-          <Suspense fallback={null}>
-            <style href="vega-signin-scene" precedence="signin">
-              {sceneStyles}
-            </style>
-            {mode === "sign-up" ? (
-              <ClubChoice club={club} onPick={onClub} />
-            ) : (
-              <SignInScene />
-            )}
-          </Suspense>
+          <Boundary>
+            <Suspense fallback={null}>
+              <style href="vega-signin-scene" precedence="signin">
+                {sceneStyles}
+              </style>
+              {mode === "sign-up" ? (
+                <ClubChoice club={club} onPick={onClub} />
+              ) : (
+                <SignInScene />
+              )}
+            </Suspense>
+          </Boundary>
         )}
       </section>
       <section className="signin-panel" aria-label={label}>

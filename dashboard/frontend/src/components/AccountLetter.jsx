@@ -13,6 +13,7 @@ import {
   UnsavedNotice,
   useAccountTabs,
 } from "./AccountParts.jsx";
+import Boundary from "./Boundary.jsx";
 import { Skeleton } from "./UI.jsx";
 import AccountFantasySection from "./account/AccountFantasySection.jsx";
 import AccountSettingsTab from "./account/AccountSettingsTab.jsx";
@@ -165,18 +166,33 @@ export default function AccountLetter({ page }) {
         aria-labelledby={`account-tab-${activeTab}`}
         className="account-tabpanel"
       >
-        <Suspense
-          fallback={<Skeleton label={t("account.loading")} lines={4} />}
+        <Boundary
+          fallback={
+            <p className="account-error" role="alert">
+              {t("errors.loadFailed")}{" "}
+              <button
+                type="button"
+                className="account-link"
+                onClick={() => window.location.reload()}
+              >
+                {t("errors.retry")}
+              </button>
+            </p>
+          }
         >
-          {activeTab === "follow" && (
-            <AccountFollowTab
-              page={page}
-              editCompetitions={<CompetitionsChoice page={page} />}
-            />
-          )}
-          {activeTab === "fantasy" && <AccountFantasySection page={page} />}
-          {activeTab === "settings" && <AccountSettingsTab page={page} />}
-        </Suspense>
+          <Suspense
+            fallback={<Skeleton label={t("account.loading")} lines={4} />}
+          >
+            {activeTab === "follow" && (
+              <AccountFollowTab
+                page={page}
+                editCompetitions={<CompetitionsChoice page={page} />}
+              />
+            )}
+            {activeTab === "fantasy" && <AccountFantasySection page={page} />}
+            {activeTab === "settings" && <AccountSettingsTab page={page} />}
+          </Suspense>
+        </Boundary>
       </div>
     </div>
   );

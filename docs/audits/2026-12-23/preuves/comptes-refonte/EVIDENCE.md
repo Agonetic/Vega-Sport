@@ -12,7 +12,7 @@ Observed on 2026-12-23 on a local production build reading the public API, befor
 | `tests/e2e/consent.e2e.mjs` | 29 of 29 |
 | `match-turns`, `match-own-goals`, `analysis-tabs` (pages that colour their clubs) | pass |
 | Club colours, home page and one match | the same values as production |
-| JavaScript, gzipped, as CI builds it | 1,439,632 of 1,441,792 bytes |
+| JavaScript, gzipped, as CI builds it | 1,439,922 of 1,441,792 bytes |
 | CSS, gzipped | 162,673 of 163,840 bytes |
 
 ## Found by these checks and fixed
@@ -21,6 +21,8 @@ Observed on 2026-12-23 on a local production build reading the public API, befor
 - Marseille showed 27 points, the sum of its results; the official table says 26.
 - Michael Olise read as absent for an injury the source never closed; he has played three times since.
 - At the code step the address covered the title.
+- When the scene's code could not be read, the whole sign-in page gave way to the error page: nobody could sign in. The
+  scene and the account's tabs now fail alone.
 
 ## Not covered
 

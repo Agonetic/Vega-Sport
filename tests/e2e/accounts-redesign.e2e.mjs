@@ -533,6 +533,34 @@ async function run([engine, width, height, lang = "fr"]) {
       await context.close();
     }
     {
+      // V1: the scene's own code cannot be read (a cut, a newer version online): signing in must still work.
+      const { context, page, $, tap, go } = await visit();
+      let cut = 0;
+      await page.route(/_next\/static\/chunks\/.*\.js/, async (route) => {
+        const answer = await route.fetch();
+        if (!(await answer.text()).includes("branding/vega/replays.json"))
+          return route.fulfill({ response: answer });
+        cut += 1;
+        return route.abort();
+      });
+      await go("/connexion?next=/compte");
+      await $(".signin-form").waitFor();
+      await page.waitForTimeout(1200);
+      step("the scene's code was cut", cut > 0);
+      await $("input[name=email]").fill(EMAIL);
+      await $("input[name=password]").fill(PASSWORD);
+      await tap(".signin-submit");
+      await page.waitForURL("**/compte*");
+      // The account opens without « Suivi », says so, and its settings and sign-out still answer.
+      await $(".account-tabpanel [role=alert]").waitFor();
+      await tap("#account-tab-settings");
+      await $("#parametres").waitFor();
+      await tap(".account-signout");
+      await page.waitForURL((url) => url.pathname === "/");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await context.close();
+    }
+    {
       const { context, page, $, go } = await visit({ motion: "reduce" });
       await go("/connexion");
       await $(".scene-score time").waitFor();

@@ -259,7 +259,7 @@ club and what its season looks like. The matches are facts of the past, kept in 
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
-| V1 | The scene delays or breaks the form. | It loads after the form, apart. Without its file, or with a damaged one, its panel stays empty and the form works. |
+| V1 | The scene delays or breaks the form. | It loads after the form, apart. Without its data, with a damaged file, or when its own code cannot be read, its panel stays empty and the form works. On `/compte` a tab that cannot load says so; the other tabs and « Se déconnecter » still work. |
 | V2 | The movement cannot be stopped. | « Mettre en pause » is always there; nothing moves under `prefers-reduced-motion` (the finished match is drawn) or while the tab is hidden. |
 | V3 | The score, the curve and the result disagree. | The score is the goals up to that minute; the chances step at a goal and end at 100 or 0 % on the real result. A file where they disagree is not played. |
 | V4 | A club is followed by someone who only looked, twice, or is lost on the way. | The choice stays on the screen until « Créer le compte » or « Continuer avec Google » is pressed, then joins the browser's favourites once; the first sign-in merge (M3) carries it to the account. |
