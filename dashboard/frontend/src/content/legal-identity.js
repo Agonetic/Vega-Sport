@@ -9,7 +9,8 @@ export const legalIdentity = {
   publisherName: "Agonetic",
   publisherOperator: null,
   publisherAddress: null,
-  contactEmail: null,
+  // Accepted by hugo on 24 December 2026, once the address receives mail.
+  contactEmail: "hello@agonetic.com",
   applicableLaw: null,
 };
 
