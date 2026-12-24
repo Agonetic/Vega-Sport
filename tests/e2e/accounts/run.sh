@@ -4,6 +4,9 @@
 # Local only: the stand-ins of Neon Auth and of the account API listen on 127.0.0.1:4100 and :4200, the recorded
 # football data on :8765, the site on :3100.
 #
+# The phase « paywall » (not in the default list) builds with VEGA_PAYWALL=on and runs paywall.e2e.mjs, whose gate in
+# front of the recorded data listens on :8766.
+#
 #   VEGA_FX=<folder with the replay's server.mjs> tests/e2e/accounts/run.sh <evidence dir> [captures dir]
 #
 # Needs: the local PostgreSQL 16 (pg_ctlcluster 16 main start) with the superuser vega_test, `bun install` in
@@ -40,7 +43,9 @@ phase() {
     NEXT_PUBLIC_API_ORIGIN=http://127.0.0.1:8765 "$@" nohup node node_modules/next/dist/bin/next start frontend --hostname 127.0.0.1 --port 3100 > "$LOGS/site-$name.log" 2>&1 &)
   for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:3100/ && break; sleep 1; done
   echo "== $name: run"
-  (cd "$ROOT" && node tests/e2e/accounts/accounts.e2e.mjs "$OUT" "$name" $CAPTURES 2>&1 | tee "$LOGS/e2e-$name.log")
+  local script=accounts.e2e.mjs
+  [ "$name" = paywall ] && script=paywall.e2e.mjs
+  (cd "$ROOT" && node "tests/e2e/accounts/$script" "$OUT" "$name" $CAPTURES 2>&1 | tee "$LOGS/e2e-$name.log")
   local code=${PIPESTATUS[0]}
   free_port 3100
   return "$code"
@@ -49,6 +54,7 @@ phase() {
 status=0
 phase on on NEON_AUTH_BASE_URL=http://127.0.0.1:4100/neondb/auth NEON_AUTH_COOKIE_SECRET=$SECRET ACCOUNT_API_ORIGIN=http://127.0.0.1:4200 || status=1
 phase verify on NEON_AUTH_BASE_URL=http://127.0.0.1:4100/neondb/auth NEON_AUTH_COOKIE_SECRET=$SECRET ACCOUNT_API_ORIGIN=http://127.0.0.1:4200 || status=1
+phase paywall paywall NEON_AUTH_BASE_URL=http://127.0.0.1:4100/neondb/auth NEON_AUTH_COOKIE_SECRET=$SECRET ACCOUNT_API_ORIGIN=http://127.0.0.1:4200 VEGA_PAYWALL=on NEXT_PUBLIC_API_ORIGIN=http://127.0.0.1:8766 || status=1
 phase nosync nosync NEON_AUTH_BASE_URL=http://127.0.0.1:4100/neondb/auth NEON_AUTH_COOKIE_SECRET=$SECRET || status=1
 phase off off || status=1
 free_port 8765

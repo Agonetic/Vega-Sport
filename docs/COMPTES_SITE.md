@@ -272,6 +272,39 @@ club and what its season looks like. The matches are facts of the past, kept in 
 To look at these screens without any account server: `node tests/e2e/support/account-preview.mjs <site> <port>` serves
 the site with a made-up person signed in.
 
+## 14. The plans: locked blocks and `/offres` (`tests/plan-access.test.mjs`, `tests/plans-page.test.mjs`, E2E phase `paywall`)
+
+What each plan opens is one grid, `dashboard/shared/plan-access.js`, read by the site and by the gate in front of the
+data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site does with it:
+
+| `VEGA_PAYWALL` | The site |
+| --- | --- |
+| absent | As before: everything open, `/offres` is a 404. On a Vercel preview, absent means `preview`. |
+| `preview` | Plays a plan without an account: `/?plan=visitor`, `free`, `plus`, `pro` or `founder`, kept for the tab. The data are not protected. Refused in production. |
+| `on` | The level is the account's. To be set with the switch at the edge, in the order of `backend/account/DEPLOYMENT.md` section 6. |
+
+| # | What can go wrong | Expected outcome |
+| --- | --- | --- |
+| P1 | The paywall changes the site while it is off. | Every block is open; a reserved read goes as before, without a pass. |
+| P2 | The wrong level. | Visitor 0, free 1, Plus 2, Pro 3, founder 4; while the account loads or cannot be read, unknown. |
+| P3 | A person who paid is sold what they have, because the level is not known yet. | An unknown level waits; an account out of reach shows the failure and « Réessayer », never a price. |
+| P4 | A locked block still asks for its data. | The read is not sent. |
+| P5 | The pass leaks to the public reads, and splits the cache. | It goes with the reserved reads only. |
+| P6 | The pass ends (10 minutes) while the person reads. | Renewed once, the read asked again once. |
+| P7 | The plan ends while the page is open. | The refusal locks the block; nothing is asked in a loop. |
+| P8 | The preview opens the paid blocks in production. | Refused there. The server and the browser draw the same first page. |
+| P9 | The site and the gate disagree on a block's plan. | Same grid, checked. |
+| O1, O3 | The plans page promises a feature that does not exist, or a language lacks one. | Each language names exactly the grid's features, and each is locked somewhere on the site. |
+| O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
+| O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
+
+End to end (`paywall.e2e.mjs`), W1 to W10: a visitor and a free account are locked and nothing is asked; signing in from
+a lock comes back to the page; the order names the account, the plan and the period; paid, the blocks open; Plus does not
+open Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; a plan that has ended locks again.
+
+Locked on the screen only, since their figures are also in public answers: the match plan, the exports, and the team
+figures of pressing and sequences. A person who reads the API can still find those.
+
 ## Not covered here
 
 - A real Neon token, Neon's cookies and Google: the container cannot reach Neon. The E2E runs against a local

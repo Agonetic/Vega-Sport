@@ -1,3 +1,21 @@
+# What each plan opens: the paywall, before Stripe (24 December 2026, `claude/paywall-offres`)
+
+## Goal
+Free, Plus and Pro open different blocks of the site, with everything ready for Stripe to be connected.
+
+## Decisions
+- One grid (`dashboard/shared/plan-access.js`) for the site, the gate and the plans page.
+- The gate runs at CloudFront before the cache, so a reserved answer stays cached once for everyone and is refused without a pass.
+- Off by default twice: `VEGA_PAYWALL` (site) and `/vega/v2/paywall` (edge). Merging changes nothing for visitors.
+- Kept from the example (xGStat): breadth is free, depth is paid, and a lock shows what is behind it. No blurred figures: a locked read is not sent.
+- A changed plan goes through the portal, never a second checkout.
+
+## Checks
+Account suite on PostgreSQL 16, site suite, E2E phase `paywall` (10 steps). The CloudFront function was compared with `gate.mjs` in njs, not on AWS.
+
+## Next
+hugo's review of the grid and the prices, then Stripe (`backend/account/DEPLOYMENT.md` section 6).
+
 # WORKLOG — Lot 7: Club Elo v2 (`E8`) & `forecast-v4` (`F4`) (`feat/lot7-elo-v2-forecast-v4`)
 
 ## Goal
