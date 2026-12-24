@@ -1818,6 +1818,10 @@ class Store:
                     ).fetchall():
                         for column in GOVERNED_CELLS.get(phase, ()):
                             row.pop(column, None)
+                    # The provider sends no shoot-out score: its blank erases none (backend/vega/panna/FAILURE_MODES.md, PN-192).
+                    for column in ("home_penalty_score", "away_penalty_score"):
+                        if column in row and row[column] is None:
+                            del row[column]
                     # PN-06 + PN-81 (OP-04): Separate fixture lifecycle transitions & post-ET phases from
                     # final historical authority so Opta ownership NEVER freezes unplayed fixtures!
                     if current[4] == "opta" or self._family_owned_by_opta(mid, "summary"):

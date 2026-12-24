@@ -1,6 +1,16 @@
 # The score of Opta matches that went to extra time
 
-Measured on 24 December 2026. Rules: `backend/vega/panna/FAILURE_MODES.md` section 23 (PN-150 to PN-156). Tests: `backend/tests/test_panna_extra_time_e2e.py`. Found while crediting own goals (`opta-own-goals.md`).
+Measured on 24 December 2026. Rules: `backend/vega/panna/FAILURE_MODES.md` section 23 (PN-150 to PN-158). Tests: `backend/tests/test_panna_extra_time_e2e.py`. Found while crediting own goals (`opta-own-goals.md`).
+
+## Correction, 24 December 2026, evening
+
+**The first version of the rule wrote wrong scores in production.** It ran at 18:43 UTC on 1,093 matches, with the user's approval. Up to 8 of them got a wrong final score: 5 with the wrong winner, 2 with a winner where the match was level. Six were confirmed on the site, among them Paços de Ferreira-Sporting (18 October 2025, 3-2 instead of 2-3).
+
+- **Cause.** The 90-minute score checks the sides of the goals before 90' and of none after it. An own goal in extra time was counted for the scorer's side when nothing said that it was one. All these matches are without shots, and the base did not hold the player figure that names the own goal (PN-158).
+- **Why the checks missed it.** The measures and the first rehearsal used the figures of the file, not those of the base. Both control dry runs apply the same rule, so they found 0.
+- **Found by** comparing the public API with the source files after the run.
+
+The rule now asks for the side of every goal of extra time (PN-157), and the import keeps the figures it left out. The numbers below are those of this version.
 
 ## Cause
 
@@ -19,11 +29,10 @@ Source files only, played matches with a score. **These are not production count
 |---|---:|---:|
 | Matches | 107,378 | 225,769 |
 | More goal events than the score | 1,450 | 2,999 |
-| **Score after extra time proven** | **1,338** | about 2,680 |
-| of which the file has a draw and the match a winner | 1,047 | about 2,130 |
-| Left as they are | 112 | about 320 |
+| **Score after extra time proven** | **1,081** | not measured |
+| Left with the file's score | 369 | not measured |
 
-With the own goals of pull request 624, matches with game states since 2021 go from 105,623 to 106,960. **418 stay without**: 255 have an own goal that nothing names, 163 do not have as many goals as their score.
+With the own goals, matches with game states since 2021 go from 98,048 to about 106,700. **About 675 stay without**: 255 have an own goal that nothing names, the others do not have as many goals as their score.
 
 ## The proof
 
@@ -33,22 +42,22 @@ All of these, or the match keeps the file's score:
 2. every other goal comes after 90', or in extra time by the raw file;
 3. the match did go to extra time: a late enough event or shot, by the rule of PN-135, or the raw file;
 4. a match with a shoot-out, level after 90 minutes, is level when the shoot-out starts;
-5. the players' figures do not give a side more goals than that.
+5. the players' figures do not give a side more goals than that;
+6. the side of every goal of extra time is proven: an own goal named by a shot or a figure, or an ordinary one, by a goal shot with an xG or by its player's figures.
 
-Two independent checks, all seasons:
+Two checks on the 1,081 scores:
 
 | Check | Agree | Do not |
 |---|---:|---|
-| Period of each goal in the raw files of 56 cups, internationals and leagues with play-offs | 642 | 24, all since 2021. 17 have goals missing from the raw file. In 7 a player scored on both sides and the check turned both his goals over; the score is right. None contradicts it |
-| Goals of each side by the players' figures | 2,071 | 73 have fewer goals than the score on one side or both: figures are often missing. The 3 matches with more are refused by rule 5 |
+| Goals of each side by the players' totals | 1,078 | 2 have fewer goals, 1 has no figure. None has more |
+| Goals of each side in the raw files | 437 | 14 have goals missing from the raw file; in 7 a player scored on both sides and this check cannot tell his goals apart |
 
-## The 112 matches left
+The first check is not fully independent: rule 6 uses the same figures.
 
-By the measure on the files, which settles one match more than the base's code:
+## The 369 matches left
 
-- 31 may have gone to extra time, but their last event is too early to be sure;
-- 50 show no extra time: 27 have a goal without a minute, 17 a goal counted twice;
-- 30 did go to extra time, but their goals do not add up.
+- 257 would have a score by rules 1 to 5 alone, but nothing tells the side of one of their goals of extra time. Most have no shot and no figure at all. They keep the score after 90 minutes.
+- 112 do not go that far: no sure extra time, a goal counted twice or without a minute, or goals that do not add up.
 
 ## What changes
 
@@ -62,32 +71,33 @@ Nothing changes in the API or the site: they already read these columns.
 
 About 45 of these matches are play-offs filed in a domestic league. Where Vega computes the table itself and the match has no round, it was already counted there, as a draw; it is now counted as a win.
 
-## Rehearsal on real matches
+## Rehearsal from the state of production
 
-A disposable PostgreSQL 18 base: the 1,450 matches since 2021 with more goals than their score and 4,000 ordinary ones, imported by the importer as it was.
+A disposable PostgreSQL 18 base with 11,830 real matches, whose statistics hold only the rows that production keeps, and the first version of the repair already run.
 
 | | |
 |---|---|
-| Dry run, then repair | the same counts: 1,338 matches, 2,184 goals of extra time |
-| Game states | 3,994 matches before, 5,331 after |
+| Wrong scores reproduced | 8, all corrected |
+| Scores sent back to 90 minutes, newly proven | 257, 19 |
+| More own goals credited | 651 matches |
+| Dry runs, then repairs | the same counts |
 | Second run | writes nothing |
-| Two whole nights of the import after the repair, fixtures included | no score changes |
-| Deduced matches whose stored goals do not give the score | 1: Croatia-Brazil, 9 December 2022, whose 1-1 is right. Its shoot-out kicks are filed as goals, so it has no game states |
+| Two whole nights of the import | no score changes; 10 events of one minute change places the first night |
 
 ## Backfill proposal (not run)
 
-The nightly import corrects the last 60 days by itself. Older matches need one run after the deploy, best after `repair-opta-own-goals`:
+After the deploy, on the `vega-v2-panna-sync` task, away from 22:00 UTC, each with `--dry-run` first:
 
 ```text
---mode repair-opta-extra-time --dry-run
+--mode load-opta-goal-figures --scratch /tmp/panna-scratch
+--mode repair-opta-own-goals
+--mode repair-opta-extra-time
 ```
 
-then the same command without `--dry-run`, on the `vega-v2-panna-sync` task. It reads the database only, holds the sync's lock (start it away from 22:00 UTC), commits by chunks of 500 matches and can be run again. Locally: 0.8 s for the dry run and 1.3 s for the repair, on 5,450 matches. **Production is not measured.**
-
-It has no undo command: take a snapshot first. The file's score stays in `home_score_90`.
+The first reads the statistics file (350 MB) and writes `ops.opta_goal_figures` only. The repair judges the deduced scores again, so it corrects those of the first run. Then compare the public API with the source files **before** deleting the snapshot of 24 December.
 
 ## Not done, not verified
 
-- The production counts and duration, and the change in the ratings.
-- Extra time without a goal is not recorded: the score is right, but the game states stop near the 90th minute.
-- The score of a shoot-out is not deduced. A match decided there still reads as a draw when the first source does not cover it.
+- The production counts of this version, and the change in the ratings.
+- A match that the first source also covers is not judged again once its score is deduced (PN-154).
+- Extra time without a goal, and the score of a shoot-out: done since, in `shoot-outs.md`.

@@ -31,7 +31,8 @@
  * - appearance and match records are those of performance.mjs and match-record.mjs.
  */
 import { reject, validateParams } from "../http.mjs";
-import { EUROPE_FOCUS } from "../../../../dashboard/shared/competition-scope.js";
+import { EUROPE_FOCUS, EUROPE_FOCUS_IDS } from "../../../../dashboard/shared/competition-scope.js";
+import { sprintOf } from "../../../../dashboard/shared/sprint-seasons.js";
 import { assembleMatch, matchRecordColumns } from "../match-record.mjs";
 import {
   bindValue,
@@ -79,7 +80,11 @@ const parisToday = (instant) => `((${instant} AT TIME ZONE 'Europe/Paris')::date
 const PARIS_DAY_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" });
 const parisDateKey = (now) => PARIS_DAY_FMT.format(new Date(now));
 // Importance v2 of the matches of `keys` (a statement of match ids), once per read.
-const importanceSql = (season, keys) => `SELECT i.* FROM api.home_importance_v2(${season}::smallint,ARRAY(${keys})) i`;
+// `season`: a bound season, or with `several` bound seasons (a match weighs in its own).
+const importanceSql = (season, keys, several = false) =>
+  several
+    ? `SELECT i.* FROM unnest(${season}::smallint[]) s(id) CROSS JOIN LATERAL api.home_importance_v2(s.id,ARRAY(${keys})) i`
+    : `SELECT i.* FROM api.home_importance_v2(${season}::smallint,ARRAY(${keys})) i`;
 // Enriched forecast JSON for active (upcoming/in_play/suspended) home window rows: keeps pre-match shares from
 // api.match_forecasts (existing contract), prefers confirmed lineup expected-goal rates (home_goals/away_goals),
 // and falls back to api.home_forecast_log (then api.match_lineup_forecasts) when forecast.refresh wipes
@@ -174,6 +179,24 @@ export function parseHomeRead(params, { personal = false } = {}) {
   };
 }
 
+/**
+ * The season after the scope's, when it may hold matches of today: a calendar-year league's "2027" is filed under
+ * 2027/2028, and the site stays on 2026/2027 until July. Null for the scopes and the days that read one season
+ * (docs/audits/2026-12-24/FAILURE_MODES_HOME_CALENDAR_YEAR.md): Top 7 Europe + UEFA, an archive, August to 19 December.
+ * `before`: an edition that starts from that day on is an autumn league's, which opens the site's next season.
+ * `leagueIds`: the scope's, with the short season a league plays under a competition of its own (MLS 2027).
+ * `everyScope`: a followed player's matches do not depend on the scope.
+ */
+export function seasonAhead({ season, leagueIds }, now, { archive = false, everyScope = false } = {}) {
+  const [, start, end] = /^(\d{4})\/(\d{4})$/.exec(season) || [];
+  if (!end || archive) return null;
+  if (!everyScope && leagueIds?.every((id) => EUROPE_FOCUS_IDS.has(id))) return null;
+  const today = parisDateKey(now);
+  if (today < `${start}-12-20` || today >= `${end}-08-01`) return null;
+  const sprints = (leagueIds || []).map((id) => sprintOf(id)?.id).filter((id) => id && !leagueIds.includes(id));
+  return { season: `${end}/${Number(end) + 1}`, seasonId: Number(end), before: `${end}-07-01`, leagueIds: leagueIds && [...leagueIds, ...sprints] };
+}
+
 // The appearance record columns of performance.mjs, for the selected appearances only.
 // The appearances are read first, by their matches and their players (the index of the
 // statistics rows takes both), then joined to their fixtures. Read in one join by their
@@ -200,9 +223,15 @@ export function homeReadQuery(filters, params, now, editions) {
     b = (value) => bindValue(values, value),
     publication = publicationSql(filters.scope, values);
   // The scope as bound ids (resolveEditions): the season's partitions only, the editions by index.
-  const season = b(editions.seasonId),
-    ids = b(editions.ids),
-    seasonPin = (alias) => `${alias}.season_id=${season}::smallint`,
+  // `ahead`: the calendar-year leagues' editions of the next season (seasonAhead). The matches are then read in both seasons;
+  // the cards of the season (tables, leaders) in `inProgress`, one edition a league.
+  const ahead = editions.ahead?.ids.length ? editions.ahead : null;
+  const season = b(ahead ? [editions.seasonId, ahead.seasonId] : editions.seasonId),
+    ids = b(ahead ? [...editions.ids, ...ahead.ids] : editions.ids),
+    inProgress = ahead ? b(ahead.inProgress) : ids,
+    ofSeason = ahead ? ` AND se.competition_season_id=ANY(${inProgress}::int[])` : "",
+    recordSeason = ahead ? "f.season_id" : `${season}::smallint`,
+    seasonPin = (alias) => (ahead ? `${alias}.season_id=ANY(${season}::smallint[])` : `${alias}.season_id=${season}::smallint`),
     inScope = (alias) => `${seasonPin(alias)} AND ${alias}.competition_season_id=ANY(${ids}::int[])`;
   const fence = params.has("generation") ? ` AND EXISTS(SELECT 1 FROM publication WHERE generation=${b(params.get("generation"))})` : "";
   const instant = `${b(new Date(now).toISOString())}::timestamptz`;
@@ -248,7 +277,7 @@ rules2 AS MATERIALIZED (SELECT * FROM api.home_rules_v2),
 scope_editions AS MATERIALIZED (
  SELECT ek.competition_season_id,ek.league_id
  FROM api.edition_keys ek
- WHERE ek.season_id=${season}::smallint AND ek.competition_season_id=ANY(${ids}::int[])
+ WHERE ${seasonPin("ek")} AND ek.competition_season_id=ANY(${ids}::int[])
 ),
 scoped_competitions AS MATERIALIZED (
  SELECT c.* FROM api.competitions c
@@ -317,7 +346,7 @@ last_finished AS (
 dirty AS MATERIALIZED (
  SELECT d.competition_season_id FROM api.dirty_editions d
  JOIN scope_editions se ON se.competition_season_id=d.competition_season_id
- WHERE se.league_id=ANY(${simpleLeagues}) OR se.league_id=ANY(${uefa})
+ WHERE ${ofSeason ? "(" : ""}se.league_id=ANY(${simpleLeagues}) OR se.league_id=ANY(${uefa})${ofSeason && `)${ofSeason}`}
 ), clean_ranked AS (
  SELECT e.league_id,e.internal_team_id team_internal_id,e.team_id,e.name,e.image_url,e.scheduled,e.played,e.points,e.goals_for,e.goals_against,
  e.clean_sheets,e.streak,e.results,e.cumulative,e.difference,e.form,
@@ -326,7 +355,7 @@ dirty AS MATERIALIZED (
  WHERE ${seasonPin("e")}
  AND e.competition_season_id=ANY(ARRAY(
   SELECT se.competition_season_id FROM scope_editions se
-  WHERE (se.league_id=ANY(${simpleLeagues}) OR se.league_id=ANY(${uefa}))
+  WHERE (se.league_id=ANY(${simpleLeagues}) OR se.league_id=ANY(${uefa}))${ofSeason}
   AND NOT EXISTS(SELECT 1 FROM dirty d WHERE d.competition_season_id=se.competition_season_id)
  ))${fence}
 ), league_sides AS MATERIALIZED (
@@ -449,7 +478,7 @@ dirty AS MATERIALIZED (
  SELECT e.player_id,sum(e.finishing_goals)::float8 finishing_goals,sum(e.finishing_xg)::float8 finishing_xg,
  sum(e.finishing_count)::int finishing_count
  FROM api.home_finishing_stats e
- WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${ids}::int[])
+ WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[])
  GROUP BY e.player_id
 ), season_players AS (
  SELECT s.player_id,sum(s.appearances)::int apps,sum(s.minutes) minutes,sum(s.goals) goals,sum(s.assists) assists,
@@ -457,7 +486,7 @@ dirty AS MATERIALIZED (
  CASE WHEN sum(s.xa_matches)=sum(s.appearances) THEN sum(s.xa) END xa,
  sum(s.xg_matches)::int xg_matches,sum(s.xa_matches)::int xa_matches
  FROM api.home_season_players s
- WHERE ${seasonPin("s")} AND s.competition_season_id=ANY(${ids}::int[]) AND s.appearances>0
+ WHERE ${seasonPin("s")} AND s.competition_season_id=ANY(${inProgress}::int[]) AND s.appearances>0
  GROUP BY s.player_id
 ), season_stats AS MATERIALIZED (
  -- The season's totals from agg.player_season_stats (api.home_season_players, 046), summed
@@ -470,7 +499,7 @@ dirty AS MATERIALIZED (
  LEFT JOIN finishing_stats fs ON fs.player_id=sp.player_id
 ), grade_minimum AS (SELECT greatest(450,round(coalesce(max(minutes),0)*0.4)) graded_min FROM season_stats),
 grade_leaders AS (
- SELECT e.player_id FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${ids}::int[])
+ SELECT e.player_id FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[])
  GROUP BY e.player_id
  HAVING sum(e.grade_minutes)>=(SELECT graded_min FROM grade_minimum)
  AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
@@ -681,7 +710,7 @@ grade_leaders AS (
  UNION SELECT player_id FROM potw
 ), leader_grades AS MATERIALIZED (
  SELECT e.player_id,sum(e.grade_minutes)::int grade_minutes,sum(e.grade_count)::int grade_count,sum(e.grade_zm) grade_zm
- FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${ids}::int[]) AND e.player_id=ANY(ARRAY(SELECT player_id FROM leader_ids))
+ FROM api.player_grade_editions e WHERE ${seasonPin("e")} AND e.competition_season_id=ANY(${inProgress}::int[]) AND e.player_id=ANY(ARRAY(SELECT player_id FROM leader_ids))
  GROUP BY e.player_id
 ), leader_raw AS MATERIALIZED (
  -- Covering Index-Only Scan on player_match_stats_player_season_played_cover (218): 0 wide heap fetches across ~1,600 leader matches.
@@ -751,7 +780,7 @@ grade_leaders AS (
  WHERE f.status IN ${SHOWN} AND f.local_day BETWEEN ${parisToday(instant)}-r.billboard_days_before AND ${parisToday(instant)}+r.billboard_days_after
  AND f.home_name<>'' AND f.away_name<>''
 ), importance AS MATERIALIZED (
- ${importanceSql(season, "SELECT match_id FROM billboard_window UNION SELECT match_id FROM upcoming_picked")}
+ ${importanceSql(season, "SELECT match_id FROM billboard_window UNION SELECT match_id FROM upcoming_picked", Boolean(ahead))}
 ), billboard_ranked AS (
  SELECT b.match_id,b.local_day,b.kickoff,i.weight importance,
  CASE WHEN i.home_win IS NOT NULL THEN jsonb_build_object('home_win',i.home_win,'draw',i.draw,'away_win',i.away_win) END forecast,
@@ -784,18 +813,18 @@ champions_stages AS (
  SELECT btrim(regexp_replace(regexp_replace(${normalizedSql("m.round_name")},'[-–—]',' ','g'),'[[:space:]]+',' ','g')) stage,
  (m.status='finished') finished FROM api.home_match_meta m
  WHERE ${seasonPin("m")}${fence}
- AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'))
+ AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'${ofSeason}))
 ), record_keys AS MATERIALIZED (
  SELECT season_id,match_id FROM results UNION SELECT season_id,match_id FROM featured UNION SELECT season_id,match_id FROM biggest_win
  UNION SELECT season_id,match_id FROM potw UNION SELECT season_id,match_id FROM other_performances
 ), records AS (
  -- The cards show a match's sides and state; the featured match alone its shots,
  -- statistics and coverage (homeReadRecord).
- SELECT f.id,${matchRecordColumns({ shots: false, players: false, teamStats: false, season: `${season}::smallint` })} FROM api.fixtures f
+ SELECT f.id,${matchRecordColumns({ shots: false, players: false, teamStats: false, season: recordSeason })} FROM api.fixtures f
  WHERE ${seasonPin("f")} AND f.match_id=ANY(ARRAY(SELECT match_id FROM record_keys)) AND (f.season_id,f.match_id) IN (SELECT season_id,match_id FROM record_keys)
  AND f.match_id IS DISTINCT FROM (SELECT match_id FROM featured)
  UNION ALL
- SELECT f.id,${matchRecordColumns({ shots: true, season: `${season}::smallint` })} FROM api.fixtures f
+ SELECT f.id,${matchRecordColumns({ shots: true, season: recordSeason })} FROM api.fixtures f
  WHERE ${seasonPin("f")} AND f.match_id=(SELECT match_id FROM featured)
 )
 SELECT publication.*,
@@ -842,7 +871,7 @@ SELECT publication.*,
  EXISTS(SELECT 1 FROM season_stats) has_season_players,
  (EXISTS(SELECT 1 FROM champions_stages WHERE stage ~ '^(1/2|semi ?finals?|demi finales?|final|finale)$' AND finished)
  OR (SELECT count(*)>=8 AND bool_and(finished) FROM champions_stages WHERE stage ~ '^(1/4|quarter ?finals?|quarts? de finale)$')) race_open,
- ${jsonRows(`SELECT c.* FROM scoped_competitions c WHERE c.id IN(SELECT DISTINCT se.league_id FROM scope_editions se WHERE true${fence} AND EXISTS(SELECT 1 FROM api.home_match_dates m WHERE m.season_id=${season}::smallint AND m.competition_season_id=se.competition_season_id)) ORDER BY c.id`)} competitions
+ ${jsonRows(`SELECT c.* FROM scoped_competitions c WHERE c.id IN(SELECT DISTINCT se.league_id FROM scope_editions se WHERE true${fence} AND EXISTS(SELECT 1 FROM api.home_match_dates m WHERE ${seasonPin("m")} AND m.competition_season_id=se.competition_season_id)) ORDER BY c.id`)} competitions
 FROM publication`;
   return { sql, values };
 }
@@ -932,6 +961,25 @@ export function homeReadRecord(snapshot) {
 }
 
 /**
+ * The editions of a scope read over two seasons: `rows` are [season id, league, edition, has a result]. `inProgress`: one
+ * edition a league, the next season's from its first result. A league's short season stands for the league too
+ * (MLS 2026 gives way to the Sprint Season).
+ */
+export function twoSeasons(rows, ahead) {
+  const of = (seasonId) => rows.filter((row) => Number(row[0]) === seasonId),
+    ids = (list) => list.map((row) => Number(row[2])),
+    next = of(ahead.seasonId),
+    started = next.filter((row) => row[3]),
+    replaced = new Set(started.flatMap(([, league]) => [league, sprintOf(league)?.league]));
+  const current = of(ahead.seasonId - 1);
+  return {
+    seasonId: ahead.seasonId - 1,
+    ids: ids(current),
+    ahead: { seasonId: ahead.seasonId, ids: ids(next), inProgress: ids([...current.filter((row) => !replaced.has(row[1])), ...started]) },
+  };
+}
+
+/**
  * Semantic validator for GET /api/read/home (GH #394 SP-4): replaces the blind 5-minute
  * periodKey bucket that caused 0% origin 304s. Invalidates in 1 SQL statement on:
  * - any scoped edition version or published counts change,
@@ -944,51 +992,66 @@ export function homeReadRecord(snapshot) {
 async function homeVersion(read, filters, now, { pinned = false } = {}) {
   const instant = "$3::timestamptz";
   const parisDay = parisToday(instant);
-  const cached = peekEditions(read, filters.scope, { now: () => now });
+  const ahead = seasonAhead(filters.scope, now, filters);
+  // A season's id is its start year: the two seasons are bound without a look-up.
+  const cached = ahead ? { seasonId: ahead.seasonId - 1 } : peekEditions(read, filters.scope, { now: () => now });
   const hasBoundSeason = cached?.seasonId != null;
   // Bind season_id directly as $1::smallint whenever cached so PG prunes all 4 partitioned tables at
   // plan time; always return live season_id + edition ids alongside the version so createHomeReadRoute
   // skips the redundant resolveEditions round-trip while keeping homeVersion as query #1 and 304 = 1 query.
   const seasonId = hasBoundSeason ? "$1::smallint" : "(SELECT k.season_id FROM api.season_keys k WHERE k.season=$1)";
   const editionFilter = hasBoundSeason ? "season_id=$1::smallint" : "season=$1";
-  const editionSource = `SELECT e.competition_season_id AS id FROM api.edition_keys e WHERE e.${editionFilter} AND ($2::text[] IS NULL OR e.league_id=ANY($2::text[]))`;
+  const ofScope = "($2::text[] IS NULL OR e.league_id=ANY($2::text[]))";
+  const editionSource = `SELECT e.competition_season_id AS id${ahead ? ",e.season_id,e.league_id" : ""} FROM api.edition_keys e WHERE e.${editionFilter} AND ${ofScope}`;
+  const aheadSource = `SELECT e.competition_season_id AS id,$5::smallint AS season_id,e.league_id FROM api.editions e WHERE e.season=$6 AND ${ofScope} AND e.start_date<$4::date`;
   const intlSql = filters.archive
     ? "NULL"
     : `(SELECT coalesce(json_agg(json_build_array(i.match_id,i.home_score,i.away_score) ORDER BY i.match_date DESC,i.match_id),'[]'::json) FROM api.home_internationals(${parisDay}-14,${parisDay}) AS i)`;
-  const extra = `SELECT json_build_array(
-    ${parisDay},
-    (SELECT json_build_array(
+  // What the page is made of in one season: its matches crossing their kick-off or entering the horizon, and its forecasts.
+  const movement = (season, editions) => `(SELECT json_build_array(
        count(*) FILTER(WHERE coalesce(m.kickoff_at,(m.day+time '12:00') AT TIME ZONE 'UTC')<=${instant}),
        count(*) FILTER(WHERE m.status='not_started'
          AND coalesce(m.kickoff_at,(m.day+time '12:00') AT TIME ZONE 'UTC')>${instant}
          AND coalesce(m.kickoff_at,(m.day+time '12:00') AT TIME ZONE 'UTC')<=${instant}+make_interval(days=>(SELECT upcoming_days FROM api.home_rules_v1)))
      )
      FROM api.home_match_dates m
-     WHERE m.season_id=${seasonId}
-       AND ($2::text[] IS NULL OR m.competition_season_id=ANY(ARRAY(SELECT ek.competition_season_id FROM api.edition_keys ek WHERE ek.${editionFilter} AND ek.league_id=ANY($2::text[]))))
+     WHERE m.season_id=${season}
+       AND ${editions}
        AND coalesce(m.day,(m.kickoff_at AT TIME ZONE 'UTC')::date) BETWEEN ${parisDay}-2 AND ${parisDay}+greatest(10,(SELECT upcoming_days FROM api.home_rules_v1)+2)),
-    (SELECT json_build_array(count(*),max(f.fitted_at)) FROM api.match_forecasts_meta f WHERE f.season_id=${seasonId}),
-    (SELECT json_build_array(count(*),max(l.computed_at)) FROM api.match_lineup_forecasts l WHERE l.season_id=${seasonId}),
-    (SELECT json_build_array(count(*),max(fl.computed_at)) FROM api.match_forecast_log_meta fl WHERE fl.season_id=${seasonId}),
+    (SELECT json_build_array(count(*),max(f.fitted_at)) FROM api.match_forecasts_meta f WHERE f.season_id=${season}),
+    (SELECT json_build_array(count(*),max(l.computed_at)) FROM api.match_lineup_forecasts l WHERE l.season_id=${season}),
+    (SELECT json_build_array(count(*),max(fl.computed_at)) FROM api.match_forecast_log_meta fl WHERE fl.season_id=${season})`;
+  const extra = `${ahead ? `WITH ahead AS MATERIALIZED (${aheadSource}) ` : ""}SELECT json_build_array(
+    ${parisDay},
+    ${movement(seasonId, `($2::text[] IS NULL OR m.competition_season_id=ANY(ARRAY(SELECT ek.competition_season_id FROM api.edition_keys ek WHERE ek.${editionFilter} AND ek.league_id=ANY($2::text[]))))`)},
     ${intlSql},
     (SELECT coalesce(json_agg(json_build_array(l.list_kind,l.entity_type,l.entity_key,l.seq) ORDER BY l.list_kind,l.entity_type,l.seq),'[]'::json) FROM api.editorial_lists l),
-    (SELECT r.finished_at FROM api.power_run_times r WHERE r.kind='elo' AND EXISTS(SELECT 1 FROM api.power_clubs_keys w WHERE w.season_id=${seasonId} AND w.scope='clubs' AND w.run_id=r.id) ORDER BY r.finished_at DESC NULLS LAST LIMIT 1)
+    (SELECT r.finished_at FROM api.power_run_times r WHERE r.kind='elo' AND EXISTS(SELECT 1 FROM api.power_clubs_keys w WHERE w.season_id=${seasonId} AND w.scope='clubs' AND w.run_id=r.id) ORDER BY r.finished_at DESC NULLS LAST LIMIT 1)${
+      // Read only when a league of the scope plays in the next season too.
+      ahead ? `,\n    (SELECT json_build_array(${movement("$5::smallint", "m.competition_season_id=ANY(ARRAY(SELECT a.id FROM ahead a))")}) WHERE EXISTS(SELECT 1 FROM ahead))` : ""
+    }
   )`;
-  const params = [hasBoundSeason ? cached.seasonId : filters.scope.season, filters.scope.leagueIds, new Date(now).toISOString()];
+  const params = [hasBoundSeason ? cached.seasonId : filters.scope.season, ahead ? ahead.leagueIds : filters.scope.leagueIds, new Date(now).toISOString()];
   const { version, row } = await editionsVersion(
     read,
     [`home-v4:${filters.archive ? 1 : 0}`, filters.scope.season],
-    editionSource,
-    params,
+    ahead ? `${editionSource} UNION ALL ${aheadSource}` : editionSource,
+    ahead ? [...params, ahead.before, ahead.seasonId, ahead.season] : params,
     now,
     {
       extra,
-      returnMeta: `${seasonId} AS season_id, coalesce(array_agg(DISTINCT e.id ORDER BY e.id), '{}') AS ids${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}`,
+      returnMeta: `${
+        ahead
+          ? `coalesce(json_agg(json_build_array(e.season_id,e.league_id,e.id,coalesce(p.finished_count,0)>0) ORDER BY e.id),'[]'::json) AS seasons`
+          : `${seasonId} AS season_id, coalesce(array_agg(DISTINCT e.id ORDER BY e.id), '{}') AS ids`
+      }${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}`,
     },
   );
+  const generation = row?.generation ?? null;
+  if (ahead) return { version, editions: twoSeasons(row?.seasons || [], ahead), generation };
   const editions = { seasonId: row?.season_id ?? null, ids: (row?.ids || []).map(Number) };
   rememberEditions(read, filters.scope, editions, { now: () => now });
-  return { version, editions, generation: row?.generation ?? null };
+  return { version, editions, generation };
 }
 
 export function createHomeReadRoute(read, clock = Date.now) {
@@ -1072,9 +1135,11 @@ export function homeFavouritesQuery(filters, params, now, editions) {
   const values = [],
     b = (value) => bindValue(values, value),
     publication = publicationSql(filters.scope, values);
-  const season = b(editions.seasonId),
-    ids = b(editions.ids),
-    seasonPin = (alias) => `${alias}.season_id=${season}::smallint`,
+  // `ahead`: a followed player's matches of the week may be of the next season (seasonAhead), whatever the scope.
+  const { ahead } = editions,
+    season = b(ahead ? [editions.seasonId, ahead.seasonId] : editions.seasonId),
+    ids = b(ahead ? [...editions.ids, ...ahead.ids] : editions.ids),
+    seasonPin = (alias) => (ahead ? `${alias}.season_id=ANY(${season}::smallint[])` : `${alias}.season_id=${season}::smallint`),
     // The favourites' upcoming matches and latest clubs, whatever the season shown: the
     // recent seasons' partitions only (season ids are start years).
     recent = (alias, years) => `${alias}.season_id>=${b(new Date(now).getUTCFullYear() - years)}::smallint`;
@@ -1260,7 +1325,12 @@ export function createHomeFavouritesRoute(read, clock = Date.now) {
     if (validated) return validated;
     // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration).
     await pinnedGeneration(req, params, read);
-    const { sql, values } = homeFavouritesQuery(filters, params, now, await resolveEditions(read, filters.scope));
+    const editions = { ...(await resolveEditions(read, filters.scope)) },
+      ahead = seasonAhead(filters.scope, now, { ...filters, everyScope: true });
+    if (ahead && editions.seasonId != null)
+      // The week shown is the home's: the scope's editions of both seasons.
+      editions.ahead = { seasonId: ahead.seasonId, ids: seasonAhead(filters.scope, now, filters) ? (await resolveEditions(read, ahead)).ids : [] };
+    const { sql, values } = homeFavouritesQuery(filters, params, now, editions);
     const [snapshot] = await read(sql, values);
     checkReadGeneration(params, snapshot?.generation);
     return readResponse(req, params, snapshot, homeFavouritesRecord(snapshot), { periodKey, maxBytes: 512 * 1024, personal: true });
@@ -1289,12 +1359,13 @@ export function parseHomeLocal(params) {
 // Also returns e.season_id so createHomeLocalRoute skips a separate resolveEditions round-trip (PERF-API-3).
 export const LOCAL_COMPETITIONS_SQL = `/*vega:v2:home-local-competitions*/
 SELECT e.league_id id,e.league_name name,e.country,e.kind,e.competition_season_id,
-  (SELECT k.season_id FROM api.season_keys k WHERE k.season=$1) season_id,e.is_current,l.level
+  (SELECT k.season_id FROM api.season_keys k WHERE k.season=$1) season_id,e.is_current,l.level,e.season<>$1 ahead,e.finished_count>0 started
 FROM api.editions e LEFT JOIN api.league_levels l ON l.competition_id=e.league_id
-WHERE e.season=$1 AND e.country=$2
+WHERE (e.season=$1 OR (e.season=$3 AND e.start_date<$4::date)) AND e.country=$2
 ORDER BY l.level DESC NULLS LAST,${normalizedSql("e.league_name")},e.league_id,coalesce(e.is_current,false) DESC,e.competition_season_id DESC`;
 
-/** The competitions once each, and the edition of the table: the highest league with a level (its current edition). */
+/** The competitions once each, and the edition of the table: the highest league with a level (its current edition; the
+ * next season's from its first result, or the short season's that stands for the league: seasonAhead). */
 export function localCompetitions(rows) {
   const competitions = [];
   for (const r of rows)
@@ -1302,14 +1373,17 @@ export function localCompetitions(rows) {
   const top =
     rows.find((r) => r.kind === "league" && r.level != null)
     || rows.find((r) => r.kind == null && r.level != null);
-  return { competitions, tableEdition: top ? Number(top.competition_season_id) : null };
+  const next = top && rows.find((r) => r.ahead && r.started && (r.id === top.id || sprintOf(r.id)?.league === top.id)),
+    current = rows.find((r) => !r.ahead && r.id === top?.id);
+  return { competitions, tableEdition: top ? Number((next || current || top).competition_season_id) : null };
 }
 
 export function homeLocalQuery(filters, params, now, editions, tableEdition) {
   const values = [],
     b = (value) => bindValue(values, value),
     publication = publicationSql(filters.scope, values);
-  const season = b(editions.seasonId),
+  const { aheadId } = editions,
+    season = b(aheadId ? [editions.seasonId, aheadId] : editions.seasonId),
     ids = b(editions.ids),
     instant = `${b(new Date(now).toISOString())}::timestamptz`,
     fence = params.has("generation") ? ` AND EXISTS(SELECT 1 FROM publication WHERE generation=${b(params.get("generation"))})` : "";
@@ -1321,7 +1395,7 @@ bounds AS MATERIALIZED (
 ), fixture_source AS MATERIALIZED (
  -- The editions' fixtures near the window only: a fixture's date is its UTC day, a Paris day at most one off.
  SELECT f.*,f.kickoff_at explicit_time FROM api.fixtures f
- WHERE f.season_id=${season}::smallint AND f.competition_season_id=ANY(${ids}::int[])${fence}
+ WHERE f.season_id=${aheadId ? `ANY(${season}::smallint[])` : `${season}::smallint`} AND f.competition_season_id=ANY(${ids}::int[])${fence}
  AND coalesce(f.day,(f.kickoff_at AT TIME ZONE 'UTC')::date) BETWEEN (SELECT start_day FROM bounds)-1 AND (SELECT end_day FROM bounds)+1
 ), local_window AS MATERIALIZED (
  SELECT f.* FROM (
@@ -1331,7 +1405,7 @@ bounds AS MATERIALIZED (
  WHERE f.status IN ${SHOWN} AND f.local_day BETWEEN w.start_day AND w.end_day
  AND coalesce(f.home_name,'')<>'' AND coalesce(f.away_name,'')<>''
 ), importance AS MATERIALIZED (
- ${importanceSql(season, "SELECT match_id FROM local_window")}
+ ${importanceSql(season, "SELECT match_id FROM local_window", Boolean(aheadId))}
 ), local_matches AS MATERIALIZED (
  ${windowRows(rankedWindow("SELECT * FROM local_window"), "(SELECT local_per_day FROM rules2)")}
 )
@@ -1366,10 +1440,11 @@ const LOCAL_COMPETITIONS_MAX = 500;
 export function createHomeLocalRoute(read, clock = Date.now) {
   const localCache = new Map();
   const resolveLocal = async (season, country, ts) => {
-    const key = `${season}|${country}`;
+    const next = seasonAhead({ season, leagueIds: null }, ts),
+      key = `${season}|${country}|${next?.season ?? ""}`;
     const hit = localCache.get(key);
     if (hit && hit.expires > ts) return hit.rows;
-    const rows = await read(LOCAL_COMPETITIONS_SQL, [season, country]);
+    const rows = await read(LOCAL_COMPETITIONS_SQL, [season, country, next?.season ?? null, next?.before ?? null]);
     if (rows.length) {
       if (localCache.size >= LOCAL_COMPETITIONS_MAX) localCache.delete(localCache.keys().next().value);
       localCache.set(key, { rows, expires: ts + LOCAL_COMPETITIONS_TTL_MS });
@@ -1388,6 +1463,11 @@ export function createHomeLocalRoute(read, clock = Date.now) {
     const scope = { season: filters.season, leagueIds: competitions.map((c) => c.id).sort() };
     const levelSignature = competitions.map((c) => [c.id, c.level]);
     const localPeriodKey = `${periodKey}:${tableEdition ?? "none"}:${JSON.stringify(levelSignature)}`;
+    // The country's leagues that play in the next season too (seasonAhead): both seasons, their editions known.
+    const seasonId = localRows.length && localRows[0].season_id != null ? Number(localRows[0].season_id) : null,
+      aheadId = seasonId != null && localRows.some((r) => r.ahead) ? seasonId + 1 : null,
+      editionIds = [...new Set(localRows.map((r) => Number(r.competition_season_id)))].sort((a, b) => a - b),
+      ofSeasons = (alias) => `${alias}.season_id=${aheadId ? "ANY($1::smallint[])" : "(SELECT k.season_id FROM api.season_keys k WHERE k.season=$1)"}`;
     const versioned = versionParam(params);
     const gate = versioned
       ? versionGate(
@@ -1396,14 +1476,16 @@ export function createHomeLocalRoute(read, clock = Date.now) {
           await editionsVersion(
             read,
             [`home-local-v3:${filters.country}:${periodKey}`, filters.season, tableEdition, levelSignature],
-            `SELECT e.competition_season_id AS id FROM api.edition_keys e WHERE e.season=$1 AND ($2::text[] IS NULL OR e.league_id=ANY($2::text[]))`,
-            [filters.season, scope.leagueIds],
+            aheadId
+              ? "SELECT e.id FROM unnest($2::int[]) e(id)"
+              : `SELECT e.competition_season_id AS id FROM api.edition_keys e WHERE e.season=$1 AND ($2::text[] IS NULL OR e.league_id=ANY($2::text[]))`,
+            aheadId ? [[seasonId, aheadId], editionIds] : [filters.season, scope.leagueIds],
             now,
             {
               extra: `SELECT json_build_array(
-                (SELECT json_build_array(count(*),max(f.fitted_at)) FROM api.match_forecasts_meta f WHERE f.season_id=(SELECT k.season_id FROM api.season_keys k WHERE k.season=$1)),
-                (SELECT json_build_array(count(*),max(l.computed_at)) FROM api.match_lineup_forecasts l WHERE l.season_id=(SELECT k.season_id FROM api.season_keys k WHERE k.season=$1)),
-                (SELECT json_build_array(count(*),max(fl.computed_at)) FROM api.match_forecast_log_meta fl WHERE fl.season_id=(SELECT k.season_id FROM api.season_keys k WHERE k.season=$1)),
+                (SELECT json_build_array(count(*),max(f.fitted_at)) FROM api.match_forecasts_meta f WHERE ${ofSeasons("f")}),
+                (SELECT json_build_array(count(*),max(l.computed_at)) FROM api.match_lineup_forecasts l WHERE ${ofSeasons("l")}),
+                (SELECT json_build_array(count(*),max(fl.computed_at)) FROM api.match_forecast_log_meta fl WHERE ${ofSeasons("fl")}),
                 ${
                   tableEdition != null
                     ? `(SELECT json_build_array(count(*),coalesce(sum(r.points),0),coalesce(max(r.played),0)) FROM (SELECT r.points,r.played,dense_rank() OVER (ORDER BY CASE WHEN r.stage IS NULL THEN 0 WHEN r.stage='clausura' THEN 1 WHEN r.stage='regular' THEN 2 WHEN r.stage='apertura' THEN 3 ELSE 4 END) AS stage_rk FROM api.standing_rows r WHERE r.competition_season_id=${Number(tableEdition)} AND r.group_name IS NULL) r WHERE r.stage_rk=1)`
@@ -1423,10 +1505,7 @@ export function createHomeLocalRoute(read, clock = Date.now) {
     if (validated) return validated;
     // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration).
     await pinnedGeneration(req, params, read);
-    const editions =
-      localRows.length && localRows[0].season_id != null
-        ? { seasonId: Number(localRows[0].season_id), ids: [...new Set(localRows.map((r) => Number(r.competition_season_id)))].sort((a, b) => a - b) }
-        : await resolveEditions(read, scope);
+    const editions = seasonId != null ? { seasonId, ids: editionIds, aheadId } : await resolveEditions(read, scope);
     const { sql, values } = homeLocalQuery({ scope }, params, now, editions, tableEdition);
     const [snapshot] = await read(sql, values);
     checkReadGeneration(params, snapshot?.generation);

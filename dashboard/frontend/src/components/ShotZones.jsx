@@ -136,8 +136,8 @@ export default function ShotZones({
     const prior = view?.mode === "all" ? view.prior?.[side] : null;
     const rows = regions.map(([k]) => {
       const group = list.filter((r) => r.zone === k);
-      const raw = group.every((r) => Number.isFinite(r.vegaXg))
-        ? sum(group, "vegaXg")
+      const raw = group.every((r) => Number.isFinite(r.shotXg))
+        ? sum(group, "shotXg")
         : null;
       const avg = prior?.length
         ? prior
@@ -316,7 +316,7 @@ export default function ShotZones({
             >
               <i />
               {minute(r)} {r.player} · {r.outcome} ·{" "}
-              {Number.isFinite(r.vegaXg) ? number(r.vegaXg, 2) : "—"} xG{" "}
+              {Number.isFinite(r.shotXg) ? number(r.shotXg, 2) : "—"} xG{" "}
               {view && <Icon name="arrow" />}
             </button>
           ))}

@@ -35,8 +35,3 @@
 .fi.national-flag.fi-zr {
   background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 640 480%22%3E%3Cpath fill=%22%23009a49%22 d=%22M0 0h640v480H0z%22/%3E%3Ccircle cx=%22320%22 cy=%22240%22 r=%22140%22 fill=%22%23fad201%22/%3E%3Cpath fill=%22none%22 stroke=%22%237b3f00%22 stroke-width=%2240%22 stroke-linecap=%22round%22 d=%22M250 340l66-74%22/%3E%3Cpath fill=%22none%22 stroke=%22%234a2500%22 stroke-width=%2216%22 d=%22M312 290l40-96%22/%3E%3Cpath fill=%22%23ce1021%22 d=%22M350 200c-34-20-30-62 2-88c-2 22 34 34 26 66c-4 14-14 22-28 22z%22/%3E%3C/svg%3E");
 }
-.cup-match-teams > strong {
-  min-width: 48px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}

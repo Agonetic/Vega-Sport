@@ -32,7 +32,7 @@ from datetime import timedelta
 import io
 import re
 
-from . import SourceError, failure, failure_once, fixture_identity, open_matchday_history, snapshot
+from . import SourceError, failure, failure_once, fixture_identity, open_matchday_history, opta_leagues, snapshot
 from .cups import _round, _team
 from ..scope import REMOVED_FOLDERS
 from ..seasons import sporting_season
@@ -58,6 +58,12 @@ COVERED = {
     "POR_1_primeira-liga": "l_4QexZg", "ROU_1_liga-1": "l_0kSJLz", "RUS_1_premier-liga": "l_2Mh0jT", "SCO_1_premiership": "l_1LMdEO",
     "SUI_1_super-league": "l_4d6Bwl", "SVK_1_nike-liga": "l_4MU9Yh", "SWE_1_allsvenskan": "l_1XsMdH", "TUR_1_super-lig": "l_0S1uaf",
     "UEFA_1_champions-league": "l_0bfbkO", "UEFA_1_europa-league": "l_38d9HA", "UEFA_1_conference-league": "l_2WZ2tt",
+}
+# The folders that copy a league Opta's files bring (vega/panna), with Opta's key of it. Both are read: the league's matches are in
+# Opta's edition, and the copy gives those it lacks (opta_leagues.settle).
+COPIES_OPTA = {
+    "BIH_1_wwin-liga": "Bosnian_Premier", "BUL_1_efbet-liga": "Bulgarian_First_League", "HUN_1_nb-i": "NB_I",
+    "MKD_1_1-mfl": "Macedonian_First", "UKR_1_premier-league": "Ukrainian_Premier_League",
 }
 # Clubs the source writes two ways (its results one way, its fixtures and cups another; reviewed 17 Nov 2026 over
 # every Scottish folder): one club, under the full name its league tables use. Read otherwise, each spelling was a club
@@ -253,6 +259,10 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (cup_key,))
     stored = conn.execute("SELECT id FROM core.competition_seasons WHERE cup_key = %s", (cup_key,)).fetchone()
     before = snapshot.stored(conn, "open_matchday", stored and stored[0])
+    # The matches that went to the league this folder copies are still the folder's to follow.
+    league = opta_leagues.edition(conn, COPIES_OPTA.get(folder), label)
+    if league is not None:
+        before.update(snapshot.stored(conn, "open_matchday", league))
     before = fixture_identity.by_observed_date(conn, before, snap)
     attested = open_matchday_history.for_edition(folder, season)
     # The results left by the window's left edge and the attested results the base holds stay as stored (§41).
@@ -298,6 +308,10 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     position = 0
     for key, row in snap.items():
         found = before.get(key)
+        in_league = league is not None and found is not None and found["competition_season_id"] == league
+        if in_league and any(provider == "opta" and current for provider, _, current in found["keys"]):
+            position += 1  # the others keep their place in the copy
+            continue  # Opta's match, in Opta's edition
         if key in preserved:
             home, away = found["home_team_id"], found["away_team_id"]
             # A previously attested result can gain optional data without moving
@@ -318,7 +332,11 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
                 "archive_position": position,
             }
             position += 1
-        if row["round"]:
+        if in_league:
+            values.pop("archive_position", None)  # the place in a copy, not in the league
+            home, away = found["home_team_id"], found["away_team_id"]  # the league's identity of each club
+            values.update(competition_season_id=league, home_team_id=home, away_team_id=away)
+        elif row["round"]:
             values["round_id"] = _round(conn, edition, row["round"])
         elif found is not None and found["competition_season_id"] != edition:
             values["round_id"] = None  # a round belongs to its former edition
@@ -357,6 +375,8 @@ def save(conn, folder, name, season, results, fixtures, now, *, declared_results
     held = {}
     changes += snapshot.remove(conn, "open_matchday", before, status, list(STATS.values()), held)
     report.extend(held[key] for key in sorted(held))
+    if league is not None:
+        changes += opta_leagues.settle(conn, COPIES_OPTA[folder], edition, league, now.date(), report)
     if changes:
         conn.execute("UPDATE core.competition_seasons SET cup_updated_at=%s WHERE id=%s", (now, edition))
     return len(status) + len(created)

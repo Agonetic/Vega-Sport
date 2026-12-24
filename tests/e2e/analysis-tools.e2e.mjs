@@ -2,6 +2,7 @@
 //   node tests/e2e/analysis-tools.e2e.mjs [origin] [output] [engine-width-lang] [tools|ways]
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { standInForSwaps } from "./support/swap-stand-in.mjs";
 import { mkdir } from "node:fs/promises";
 const { chromium, webkit } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const [root = "http://127.0.0.1:3313", out = "dashboard/outputs/analysis-tools", only = "", part = ""] = process.argv.slice(2);
@@ -15,6 +16,7 @@ async function run([engine, width, height, lang = "fr"]) {
   await context.addInitScript(() => localStorage.setItem("vega.consent.v1", JSON.stringify({ measurement: false, at: new Date().toISOString() })));
   const page = await context.newPage(), $ = (s) => page.locator(s), tap = (s) => (phone ? $(s).first().tap() : $(s).first().click());
   page.setDefaultTimeout(25000);
+  await standInForSwaps(page);
   page.on("pageerror", (e) => !/due to access control checks/.test(e.message) && errors.push(e.message.slice(0, 200)));
   page.on("console", (m) => m.type() === "error" && /hydrat|unique.*key|TypeError|ReferenceError/i.test(m.text()) && errors.push(m.text().slice(0, 200)));
   // The browser's own address: Playwright's copy is late when a page rewrites it.
@@ -51,10 +53,10 @@ async function run([engine, width, height, lang = "fr"]) {
     await whole("styles");
     // Recruter
     await open(`/clubs?${Q}&id=t_1cpjqO&clubView=signing`, ".tool-signings button");
-    const values = async () => (await $(".tool-signings small .an-cut").allInnerTexts()).map(number);
+    const values = async () => (await $(".tool-signings small .an-cut").allInnerTexts()).map((v) => number(v.split("·").at(-1)));
     assert.ok((await values()).every((v) => v <= 60), `${name}: over the budget`);
     await slide(".tool-bar input[type=range]", 10);
-    await page.waitForFunction(() => [...document.querySelectorAll(".tool-signings small .an-cut")].every((n) => parseFloat(n.innerText.replace(",", ".")) <= 10));
+    await page.waitForFunction(() => [...document.querySelectorAll(".tool-signings small .an-cut")].every((n) => parseFloat(n.innerText.split("·").at(-1).replace(",", ".")) <= 10));
     await whole("recruter");
     // Précision
     await open(`/matchs?${Q}&tab=record`, ".tool-wild a");

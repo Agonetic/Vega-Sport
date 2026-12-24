@@ -2854,17 +2854,18 @@ def reconcile_matches(
                     cm_r = aet_replay_comp_meta.get(cur[10], (None, None))
                     if _is_aet_knockout_eligible(rm_r[0], rm_r[1], cm_r[0], cm_r[1]):
                         preserve_aet_score = True
-            # Scores deduced from Opta's own goals (PN-153) stand as long as the file gives the same 90-minute score. A new
-            # one, or a decision that replaces the result, leaves nothing of them.
+            # Scores deduced from Opta's own goals and kicks (PN-153, PN-196) stand as long as the file gives the same
+            # 90-minute score. A new one, or a decision that replaces the result, leaves nothing of them.
             corrected = False
             if (vega_mid not in pitch_mids and cur[0] == "finished" and eff_status in ("finished", "awarded")
-                    and None not in (cur_h90, cur_a90, cur_het, cur_aet, eff_hs, eff_as)):
+                    and None not in (cur_h90, cur_a90, eff_hs, eff_as)
+                    and (None not in (cur_het, cur_aet) or None not in (cur_hpen, cur_apen))):
                 if eff_status == "finished" and (cur_h90, cur_a90) == (eff_hs, eff_as):
                     preserve_aet_score = True
                 else:
                     corrected = True
                     corrected_aet.append(vega_mid)
-                    cur = (*cur[:15], None, None, None, None, *cur[19:])
+                    cur = (*cur[:15], None, None, None, None, None, None, *cur[21:])
             final_hs = cur[2] if preserve_aet_score else (eff_hs if eff_hs is not None else cur[2])
             final_as = cur[3] if preserve_aet_score else (eff_as if eff_as is not None else cur[3])
             final_h90 = (cur[15] if cur[15] is not None else eff_hs) if preserve_aet_score else cur[15]
@@ -2945,7 +2946,8 @@ def reconcile_matches(
     # Flush bulk updates, bulk inserts (via TEMP COPY -> INSERT RETURNING), and deduplicated metadata
     with conn.cursor() as cur:
         if corrected_aet:
-            cur.execute("""UPDATE core.matches SET home_score_90 = NULL, away_score_90 = NULL, home_score_et = NULL, away_score_et = NULL
+            cur.execute("""UPDATE core.matches SET home_score_90 = NULL, away_score_90 = NULL, home_score_et = NULL, away_score_et = NULL,
+                             home_penalty_score = NULL, away_penalty_score = NULL
                            WHERE id = ANY(%s)""", (corrected_aet,))
         if updates:
             # Evaluate core.match_score_selections AND monotonic lifecycle rewind guard INSIDE SQL under row lock!
