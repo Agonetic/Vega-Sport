@@ -962,7 +962,9 @@ class EmptyStatisticsTest(CollectionBase):
         from vega.store import Store
         from vega.worker import Worker
 
-        self.now = datetime.now(timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=1)
+        # Two minutes, not one: the next full minute can be a moment away, and what the test then queues by the database's
+        # clock would come after this one, never due.
+        self.now = datetime.now(timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=2)
         self.api = FakeApi()
         self.api.routes.update({"/leagues": {"leagues": [dict(LIGUE1, seasons=["2025/2026"])]},
                                 "/leagues/" + LIGUE1["id"]: dict(LIGUE1, season="2025/2026"),

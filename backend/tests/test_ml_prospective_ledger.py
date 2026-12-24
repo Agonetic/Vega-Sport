@@ -258,7 +258,9 @@ class ProspectiveLedgerFixture(ReleaseFixture):
             yield self.db
 
     def now(self):
-        return self.db.execute("SELECT clock_timestamp()").fetchone()[0].astimezone(UTC)
+        from template_base import database_now
+
+        return database_now(self.db)
 
     def setUp(self):
         super().setUp()
