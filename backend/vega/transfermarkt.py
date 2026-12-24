@@ -71,7 +71,7 @@ try:
 except ImportError:  # the parsers alone, without a base
     WRITE_REFUSED = ()
 
-from . import match_reports
+from . import match_reports, planner
 from .sources import normalize
 from .sources.tm_history import LEAGUES as TM_LEAGUES
 
@@ -110,7 +110,7 @@ PERIODS = {
     "fixtures": (3, 90, 365, 365), "report": (3650, 3650, 3650, 3650),  # a report is read once
 }
 # A level above priority 1 for the players who count for a match close at hand (FAILURE_MODES.md §59, 59o–59v): the
-# FOCUS_PLAYERS most used players (minutes of the season in progress) of each linked club with a match not started in the
+# FOCUS_PLAYERS most used players (minutes of the club's own season, 59ar) of each linked club with a match not started in the
 # next FOCUS_HORIZON have their FOCUS_KINDS read again FOCUS_PERIOD after their last read; everything else keeps PERIODS.
 # At most FOCUS_CLUBS_MAX clubs, the soonest kick-offs first: the focus costs at most 200 x 18 x 2 = 7,200 requests a day,
 # under a quarter of the ~31,400 the reader can ask (INTERVAL + JITTER / 2 apart). 80 clubs at first: on a midweek of
@@ -691,8 +691,11 @@ class Reader:
 
     # Planning ----------------------------------------------------------------
 
-    def current_season(self):
-        return self.conn.execute("SELECT max(season_id) FROM core.matches WHERE status = 'finished'").fetchone()[0]
+    def current_season(self, now=None):
+        """The last season played, never ahead of the sporting one (59as): from January a calendar-year league plays its next
+        edition, filed under the season the other leagues only start in July."""
+        return self.conn.execute("SELECT max(season_id) FROM core.matches WHERE status = 'finished' AND season_id <= %s",
+                                 (planner.current_season(now or self.now()),)).fetchone()[0]
 
     def plan(self, *, link=False):
         """Links from the snapshot, clubs and squads (daily, `link`), quarantines, and the units
@@ -938,7 +941,7 @@ class Reader:
         return len(q_rows)
 
     def enqueue(self, now):
-        current = self.current_season()
+        current = self.current_season(now)
         if current is None:
             return 0
         player_q = self._quarantine_anti_join("player", key_expr="i.provider_key", entity_expr="i.entity_id")
@@ -1046,36 +1049,52 @@ class Reader:
 
     def focus(self, now):
         """The daily level above priority 1 (FAILURE_MODES.md §59, 59o–59v): the FOCUS_KINDS units of the FOCUS_PLAYERS
-        players with the most minutes of the season in progress at each linked club whose next match not started kicks
+        players with the most minutes of the club's own season (59ar) at each linked club whose next match not started kicks
         off within FOCUS_HORIZON (at most FOCUS_CLUBS_MAX clubs, the soonest first) carry that kick-off (focus_until);
         every other unit loses it. A healthy unit entering the focus is due again FOCUS_PERIOD after its last read, at
         once when it was never read (59ai: its spread first due time does not hold); a failing one keeps its wait. No unit is added. Returns the units in focus."""
-        current = self.current_season()
         team_q = self._quarantine_anti_join("team", key_expr="i.provider_key", entity_expr="i.entity_id")
         player_q = self._quarantine_anti_join("player", key_expr="i.provider_key", entity_expr="i.entity_id")
-        rows = [] if current is None else self.conn.execute(
-            f"""WITH clubs AS (
-                 SELECT i.entity_id AS team, min(m.kickoff_at) AS kickoff
-                 FROM core.provider_ids i
-                 JOIN core.matches m ON m.home_team_id = i.entity_id OR m.away_team_id = i.entity_id
-                 WHERE i.entity_type = 'team' AND i.provider = 'transfermarkt' AND i.is_current
-                   AND {team_q}
-                   AND m.status = 'not_started' AND m.kickoff_at > %(now)s AND m.kickoff_at <= %(until)s
-                 GROUP BY 1 ORDER BY 2, 1 LIMIT %(clubs)s),
-               ranked AS (
-                 SELECT c.team, c.kickoff, s.player_id,
-                   row_number() OVER (PARTITION BY c.team ORDER BY sum(s.minutes_played) DESC, s.player_id) AS rank
-                 FROM clubs c
-                 JOIN core.player_match_stats s ON s.team_id = c.team AND s.season_id = %(season)s AND s.minutes_played > 0
-                 GROUP BY c.team, c.kickoff, s.player_id)
-               SELECT i.provider_key, min(r.kickoff)
-               FROM ranked r
-               JOIN core.provider_ids i ON i.entity_type = 'player' AND i.provider = 'transfermarkt' AND i.entity_id = r.player_id
-                 AND i.is_current
-               WHERE r.rank <= %(players)s
-                 AND {player_q}
-               GROUP BY 1""",
-            {"now": now, "until": now + FOCUS_HORIZON, "clubs": FOCUS_CLUBS_MAX, "season": current, "players": FOCUS_PLAYERS}).fetchall()
+        clubs = self.conn.execute(
+            f"""SELECT i.entity_id, min(m.kickoff_at), min(m.season_id)
+                FROM core.provider_ids i
+                JOIN core.matches m ON m.home_team_id = i.entity_id OR m.away_team_id = i.entity_id
+                WHERE i.entity_type = 'team' AND i.provider = 'transfermarkt' AND i.is_current
+                  AND {team_q}
+                  AND m.status = 'not_started' AND m.kickoff_at > %(now)s AND m.kickoff_at <= %(until)s
+                GROUP BY 1 ORDER BY 2, 1 LIMIT %(clubs)s""",
+            {"now": now, "until": now + FOCUS_HORIZON, "clubs": FOCUS_CLUBS_MAX}).fetchall()
+        # A club's own season (59ar) is that of its matches close at hand, not one season for all: from January to June a
+        # calendar-year league is already in the next one. The earlier of the two when it plays in both (a Mexican club in
+        # the CONCACAF Champions Cup, filed a season ahead of its league), and the one before while it has no minutes there.
+        # One season, so one partition of the player rows, at a time, by the matches of the clubs left to rank (59at).
+        kickoff = {team: at for team, at, _ in clubs}
+        left = {team: season for team, _, season in clubs}
+        soonest = {}
+        for season in sorted({own - back for own in left.values() for back in (0, 1)}, reverse=True):
+            teams = [team for team, own in left.items() if own - 1 <= season <= own]
+            matches = [match for (match,) in self.conn.execute(
+                """SELECT id FROM core.matches
+                   WHERE season_id = %(season)s::smallint AND (home_team_id = ANY(%(teams)s::integer[]) OR away_team_id = ANY(%(teams)s::integer[]))""",
+                {"season": season, "teams": teams}).fetchall()]
+            for team, player in self.conn.execute(
+                """SELECT r.team_id, r.player_id FROM (
+                     SELECT s.team_id, s.player_id,
+                       row_number() OVER (PARTITION BY s.team_id ORDER BY sum(s.minutes_played) DESC, s.player_id) AS rank
+                     FROM core.player_match_stats s
+                     WHERE s.season_id = %(season)s::smallint AND s.match_id = ANY(%(matches)s::integer[])
+                       AND s.team_id = ANY(%(teams)s::integer[]) AND s.minutes_played > 0
+                     GROUP BY s.team_id, s.player_id) r
+                   WHERE r.rank <= %(players)s""",
+                    {"season": season, "matches": matches, "teams": teams, "players": FOCUS_PLAYERS}).fetchall():
+                left.pop(team, None)
+                soonest[player] = min(kickoff[team], soonest.get(player, kickoff[team]))
+        rows = self.conn.execute(
+            f"""SELECT i.provider_key, f.kickoff
+                FROM unnest(%s::integer[], %s::timestamptz[]) f(player, kickoff)
+                JOIN core.provider_ids i ON i.entity_type = 'player' AND i.provider = 'transfermarkt' AND i.entity_id = f.player
+                  AND i.is_current
+                WHERE {player_q}""", (list(soonest), list(soonest.values()))).fetchall()
         keys, kickoffs = [k for k, _ in rows], [t for _, t in rows]
         self.conn.execute(
             """UPDATE ops.transfermarkt_reads SET focus_until = NULL
