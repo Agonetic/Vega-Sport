@@ -278,6 +278,13 @@
   font-weight: 500;
 }
 
+/* A tablet held upright: the columns shrink together, so that the return stays inside the card. */
+@media (max-width: 870px) {
+  .board {
+    --cols: minmax(0, 190fr) minmax(0, 210fr) minmax(0, 200fr) 118px;
+  }
+}
+
 /* A phone: the player and his return on one line, the reason under them, the lane last. */
 @media (max-width: 760px) {
   .board {
