@@ -82,6 +82,17 @@ def raw_file(path, rows):
         ("period_id", num), ("qualifier_json", text), ("competition", pa.large_string()), ("season", pa.large_string())])
 
 
+def fixtures_file(path, rows):
+    """rows: (match, date, home team, away team, score after 90 minutes, half-time score, competition)."""
+    text = pa.string()
+    names = ("match_id", "match_date", "match_status", "home_team", "away_team", "home_team_id", "away_team_id", "home_score", "away_score",
+             "home_score_ht", "away_score_ht", "competition", "season")
+    return write(path, [
+        dict(zip(names, (m, f"{day}Z", "Played", home, away, home, away, *map(str, score), *(None if v is None else str(v) for v in ht), competition, "2026-2027")))
+        for m, day, home, away, score, ht, competition in rows
+    ], [(name, text) for name in names])
+
+
 def figures_file(path, rows):
     """rows: (match, team, player, goals, own goals); an absent figure is null, as in opta_player_stats.parquet."""
     text, num = pa.string(), pa.float64()
@@ -147,7 +158,7 @@ class OptaFilesCase(unittest.TestCase):
         self.run += 1
         out = self.dir / f"run{self.run}"
         out.mkdir()
-        made = {"opta_events.parquet": (events_file, files.get("events")), "opta_shot_events.parquet": (shots_file, files.get("shots")),
+        made = {"opta_fixtures.parquet": (fixtures_file, files.get("fixtures")), "opta_events.parquet": (events_file, files.get("events")), "opta_shot_events.parquet": (shots_file, files.get("shots")),
                 "opta_player_stats.parquet": (figures_file, files.get("figures")), "events_Ligue_1.parquet": (raw_file, files.get("raw"))}
         assets = []
         for name, (make, rows) in made.items():
