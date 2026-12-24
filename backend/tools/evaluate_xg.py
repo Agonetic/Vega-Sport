@@ -58,7 +58,7 @@ OUTCOMES = ("goal", "saved", "miss", "post")
 FIELDS = {"match", "shot", "date", "x", "y", "body", "situation", "outcome", "own_goal"}
 DISTANCE_BANDS = ((0, 6), (6, 12), (12, 18), (18, 25), (25, 35), (35, None))
 # The synthetic shots' model: the documented validation coefficients of version 1
-# (docs/calculs/02-metriques-attendues/05-xg-vega.md), whose chance rises again far out.
+# (docs/calculs/02-metriques-attendues/05-xg-agonetic.md), whose chance rises again far out.
 SYNTHETIC_TRUTH = [-1.375, 1.027, -0.167, 0.155, 1.467, 0.114, -0.177, -0.706, -0.414, 0.510, 0.608, -0.478, -0.377, -1.374]
 
 

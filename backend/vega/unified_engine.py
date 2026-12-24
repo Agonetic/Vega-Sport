@@ -2,10 +2,10 @@
 Joueur de la saison, and Note du match v2.
 
 Single source of truth implementing the exact specifications in:
-- docs/calculs/08-modeles-vega/01-score-vega.md
-- docs/calculs/08-modeles-vega/02-ballon-dor.md
-- docs/calculs/08-modeles-vega/03-joueur-de-la-saison.md
-- docs/calculs/08-modeles-vega/04-note-du-match.md
+- docs/calculs/08-modeles-agonetic/01-score-agonetic.md
+- docs/calculs/08-modeles-agonetic/02-ballon-dor.md
+- docs/calculs/08-modeles-agonetic/03-joueur-de-la-saison.md
+- docs/calculs/08-modeles-agonetic/04-note-du-match.md
 """
 
 from __future__ import annotations

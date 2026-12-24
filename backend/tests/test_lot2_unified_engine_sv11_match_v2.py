@@ -16,7 +16,7 @@ from vega import elo_v2, level, unified_engine as ue  # noqa: E402
 
 
 class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
-    """L2-1..L2-7 mathematical invariants from 01-score-vega.md & 04-note-du-match.md."""
+    """L2-1..L2-7 mathematical invariants from 01-score-agonetic.md & 04-note-du-match.md."""
 
     def test_l2_1_continuous_temporal_decay_has_zero_aug1_cliff(self):
         self.assertAlmostEqual(ue.time_weight(0), 1.0, places=6)

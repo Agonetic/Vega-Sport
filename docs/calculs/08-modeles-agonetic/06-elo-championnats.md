@@ -2,7 +2,7 @@
 
 > **Objet** : estimer sur une **échelle Elo commune** le niveau structurel et l'incertitude de chaque championnat du monde, afin que :
 > 1. chaque nouveau club démarre son Elo au vrai niveau de sa ligue d'entrée (`entry_level`),
-> 2. chaque championnat dispose d'un niveau courant exact (`level`) et d'un historique par saison (`league_level_seasons`) pour alimenter `league_translation` (**[Score Agonetic v11](01-score-vega.md)**, **[Ballon d'Or v3](02-ballon-dor.md)**), `league_factor` (trophées domestiques) et `dom_club_weight`,
+> 2. chaque championnat dispose d'un niveau courant exact (`level`) et d'un historique par saison (`league_level_seasons`) pour alimenter `league_translation` (**[Score Agonetic v11](01-score-agonetic.md)**, **[Ballon d'Or v3](02-ballon-dor.md)**), `league_factor` (trophées domestiques) et `dom_club_weight`,
 > 3. chaque championnat porte un statut honnête **mesuré** vs **provisoire** (avec incertitude `se_j` réaliste).
 >
 > **Code de référence** : `backend/vega/power.py` (`level_pass`, `league_model`, `move_evidence`, `league_moves`, `league_seasons`), stocké dans `agg.league_levels`, `agg.league_level_seasons`, `agg.league_moves`, `agg.league_move_sets`. *(Audité à 3 voix : Astra 6.2 + Fable 5.2 + Antigravity.)*

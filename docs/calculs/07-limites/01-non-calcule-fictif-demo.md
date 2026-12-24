@@ -12,7 +12,7 @@ Tout chiffre du site n'est pas un calcul d'Agonetic. Cette page liste ce qui est
 | Palmarès | Wikipédia / Wikidata | voir [PLAYER_HONOURS.md](../../PLAYER_HONOURS.md) |
 | Archives de buts historiques | schochastics/football-data | voir [HISTORICAL_GOALS.md](../../HISTORICAL_GOALS.md) |
 
-La note de match du joueur est calculée par Agonetic sur 100. [Formule et provenance](../08-modeles-vega/04-note-du-match.md)
+La note de match du joueur est calculée par Agonetic sur 100. [Formule et provenance](../08-modeles-agonetic/04-note-du-match.md)
 
 ## Pas encore calculé
 

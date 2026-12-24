@@ -17,7 +17,7 @@ Aucun fichier de démo ni valeur fictive n'entre dans ce calcul.
 
 ## Indice comparé
 
-L'**indice Agonetic** de chaque joueur est son meilleur indice de rôle ([Indices Agonetic et profils de rôle](03-indices-vega-et-roles.md)), calculé sur **toute la cohorte**, sans le filtre « Clubs de niveau comparable » : le joueur et les effectifs doivent être mesurés contre le même groupe. L'indice affiché dans la colonne d'identité peut donc différer quand ce filtre est actif.
+L'**indice Agonetic** de chaque joueur est son meilleur indice de rôle ([Indices Agonetic et profils de rôle](03-indices-agonetic-et-roles.md)), calculé sur **toute la cohorte**, sans le filtre « Clubs de niveau comparable » : le joueur et les effectifs doivent être mesurés contre le même groupe. L'indice affiché dans la colonne d'identité peut donc différer quand ce filtre est actif.
 
 Un joueur sans indice (moins de 450 minutes, ou indicateur non renseigné sur un match) n'est pas compté.
 

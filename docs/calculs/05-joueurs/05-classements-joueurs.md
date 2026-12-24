@@ -38,5 +38,5 @@ Totaux saison par joueur (matchs avec minutes > 0) : matchs, minutes, buts, pass
 
 ## Classement Ballon d'Or et Score Agonetic
 
-- **Course au Ballon d'Or** (`/api/rankings/award`) : voir la spécification unique **[Ballon d'Or](../08-modeles-vega/02-ballon-dor.md)**. L'ouverture de la course sur l'accueil est décrite dans [Accueil](../06-accueil-et-matchs/01-accueil.md).
-- **Score Agonetic** (`/api/rankings/level`) : voir la spécification unique **[Score Agonetic](../08-modeles-vega/01-score-vega.md)**.
+- **Course au Ballon d'Or** (`/api/rankings/award`) : voir la spécification unique **[Ballon d'Or](../08-modeles-agonetic/02-ballon-dor.md)**. L'ouverture de la course sur l'accueil est décrite dans [Accueil](../06-accueil-et-matchs/01-accueil.md).
+- **Score Agonetic** (`/api/rankings/level`) : voir la spécification unique **[Score Agonetic](../08-modeles-agonetic/01-score-agonetic.md)**.

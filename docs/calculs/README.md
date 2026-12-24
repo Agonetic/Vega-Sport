@@ -8,14 +8,14 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 
 | Valeur | Origine |
 | --- | --- |
-| xG, xG hors penalty, xG en jeu / sur CPA, xGOT, xA, buts évités | **Fournies par PitchAPI**. Agonetic lit, additionne et compare ces valeurs ; son propre xG ([Le xG d'Agonetic](02-metriques-attendues/05-xg-vega.md)) les double sans les remplacer à l'affichage. |
+| xG, xG hors penalty, xG en jeu / sur CPA, xGOT, xA, buts évités | **Fournies par PitchAPI**. Agonetic lit, additionne et compare ces valeurs ; son propre xG ([Le xG d'Agonetic](02-metriques-attendues/05-xg-agonetic.md)) les double sans les remplacer à l'affichage. |
 | Points attendus (xPts), probabilités victoire / nul / défaite | **Calculés par Agonetic** à partir des xG d'équipe (loi de Poisson). |
 | Écarts « réel − attendu » (finition, gardien, qualité de frappe, points) | **Calculés par Agonetic**. |
 | Totaux, moyennes par match, valeurs par 90 minutes, taux | **Calculés par Agonetic** à partir des observations par match. |
 | Centiles, rangs, indice Agonetic club et joueur, similarités, tags de style | **Calculés par Agonetic**, toujours relativement à un groupe de comparaison. |
 | Classements dérivés des résultats, zones européennes | **Calculés par Agonetic** quand aucun classement officiel n'est utilisé. |
 | Classements FIFA, coefficients UEFA | **Collectés** par le worker (`backend/vega/sources/fifa.py`, `uefa.py`), jamais recalculés. |
-| Score Agonetic, Ballon d'Or, Joueur de la saison, Note du match, Elo clubs/sélections et Elo championnats | **Calculés par Agonetic** (`backend/vega/level.py`, `award.py`, `rounds.py`, `power.py`, `arrival_grades.py`). Un seul document de référence par modèle dans **[Modèles Agonetic & Elo](08-modeles-vega/01-score-vega.md)**. |
+| Score Agonetic, Ballon d'Or, Joueur de la saison, Note du match, Elo clubs/sélections et Elo championnats | **Calculés par Agonetic** (`backend/vega/level.py`, `award.py`, `rounds.py`, `power.py`, `arrival_grades.py`). Un seul document de référence par modèle dans **[Modèles Agonetic & Elo](08-modeles-agonetic/01-score-agonetic.md)**. |
 
 ## Sections
 
@@ -30,7 +30,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 - [xG, xG hors penalty, xGOT](02-metriques-attendues/01-xg-npxg-xgot.md)
 - [xA — passes décisives attendues](02-metriques-attendues/02-xa.md)
 - [Buts évités (gardien)](02-metriques-attendues/03-buts-evites.md)
-- [Le xG d'Agonetic](02-metriques-attendues/05-xg-vega.md)
+- [Le xG d'Agonetic](02-metriques-attendues/05-xg-agonetic.md)
 
 ### 3. Résultats et points attendus
 - [Points attendus (xPts) et victoires attendues](03-resultats-et-points-attendus/01-points-attendus-xpts.md)
@@ -39,7 +39,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 
 ### 4. Clubs
 - [Indicateurs d'équipe](04-clubs/01-indicateurs-club.md) — les 46 indicateurs du profil club et leur formule.
-- [Centiles, rangs et indice Agonetic club](04-clubs/02-centiles-rangs-et-indice-vega.md)
+- [Centiles, rangs et indice Agonetic club](04-clubs/02-centiles-rangs-et-indice-agonetic.md)
 - [Référentiels et niveau européen](04-clubs/03-referentiels-et-niveau-europeen.md)
 - [Style, tags et clubs similaires](04-clubs/04-style-et-similarite.md)
 - [États de match, tirs et effectif](04-clubs/05-etats-de-match-tirs-et-effectif.md)
@@ -47,7 +47,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 ### 5. Joueurs
 - [Agrégation d'une saison](05-joueurs/01-agregation-saison.md) — totaux, par match, par 90, taux.
 - [Centiles et cohortes](05-joueurs/02-centiles-et-cohortes.md) — par match et par saison.
-- [Indices Agonetic et profils de rôle](05-joueurs/03-indices-vega-et-roles.md)
+- [Indices Agonetic et profils de rôle](05-joueurs/03-indices-agonetic-et-roles.md)
 - [Similarité, radar, pizza et traits](05-joueurs/04-similarite-radar-et-traits.md)
 - [Classements joueurs](05-joueurs/05-classements-joueurs.md) — meilleures notes, buteurs, efficaces, maladroits.
 - [Compatibilité par niveau](05-joueurs/06-compatibilite-par-niveau.md) — onglet Projection : le joueur face aux titulaires de chaque club.
@@ -70,12 +70,12 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 - [Points d'attention relevés dans le code](07-limites/02-points-d-attention.md)
 
 ### 8. Modèles Agonetic & Elo (un seul document de référence par modèle)
-- [Score Agonetic](08-modeles-vega/01-score-vega.md) — note globale de niveau par 90 minutes (`v11`, toutes compétitions clubs + sélections, fenêtre glissante continue 24 mois $H = 240$ j, moteur hybride 9 postes, enjeux doux, filtre garbage time, a priori club léger `PSI = 5,0`).
-- [Ballon d'Or](08-modeles-vega/02-ballon-dor.md) — course rétrospective de la saison (`v3`, Article 4 `60 / 30 / 10`, même moteur 9 postes en volume cumulé, pleins enjeux + momentum, `env_bonus = 0`, parité P95 et trophées acquis uniquement).
-- [Joueur de la saison d'une compétition](08-modeles-vega/03-joueur-de-la-saison.md) — moteur Score Agonetic restreint aux seuls matchs d'une compétition-saison donnée (zéro autre compétition, zéro saison $N-1$, zéro a priori club, priors $c_E$ unifiés et padding KO).
-- [Note du match](08-modeles-vega/04-note-du-match.md) — note individuelle sur 100 sur un match seul (`v2`, moteur 9 postes centré/standardisé, alignement entrées en jeu, BLP sans inflation, discipline post-quantile, parité `arrival_grades.py` et Note moyenne).
-- [Elo des clubs et des sélections](08-modeles-vega/05-elo-clubs-et-selections.md) — force Elo continue (`agg.team_elo`), protocole `v2` (marge bornée normalisée, rappel conservatif, avantage domicile, signal hybride xG, attaque/défense) et pont hybride Clubs ↔ Sélections par effectifs.
-- [Elo des championnats](08-modeles-vega/06-elo-championnats.md) — niveaux de ligues (`agg.league_levels` & `agg.league_level_seasons`), hotfix membres courants `v4.1`, filtre d'espace d'états `v5`, migration anti-circulaire `league_moves` `v11` et univers féminin.
+- [Score Agonetic](08-modeles-agonetic/01-score-agonetic.md) — note globale de niveau par 90 minutes (`v11`, toutes compétitions clubs + sélections, fenêtre glissante continue 24 mois $H = 240$ j, moteur hybride 9 postes, enjeux doux, filtre garbage time, a priori club léger `PSI = 5,0`).
+- [Ballon d'Or](08-modeles-agonetic/02-ballon-dor.md) — course rétrospective de la saison (`v3`, Article 4 `60 / 30 / 10`, même moteur 9 postes en volume cumulé, pleins enjeux + momentum, `env_bonus = 0`, parité P95 et trophées acquis uniquement).
+- [Joueur de la saison d'une compétition](08-modeles-agonetic/03-joueur-de-la-saison.md) — moteur Score Agonetic restreint aux seuls matchs d'une compétition-saison donnée (zéro autre compétition, zéro saison $N-1$, zéro a priori club, priors $c_E$ unifiés et padding KO).
+- [Note du match](08-modeles-agonetic/04-note-du-match.md) — note individuelle sur 100 sur un match seul (`v2`, moteur 9 postes centré/standardisé, alignement entrées en jeu, BLP sans inflation, discipline post-quantile, parité `arrival_grades.py` et Note moyenne).
+- [Elo des clubs et des sélections](08-modeles-agonetic/05-elo-clubs-et-selections.md) — force Elo continue (`agg.team_elo`), protocole `v2` (marge bornée normalisée, rappel conservatif, avantage domicile, signal hybride xG, attaque/défense) et pont hybride Clubs ↔ Sélections par effectifs.
+- [Elo des championnats](08-modeles-agonetic/06-elo-championnats.md) — niveaux de ligues (`agg.league_levels` & `agg.league_level_seasons`), hotfix membres courants `v4.1`, filtre d'espace d'états `v5`, migration anti-circulaire `league_moves` `v11` et univers féminin.
 
 ### 9. Audit des calculs du 16 novembre 2026
 - [Modes de défaillance et contrats](09-audit-2026-11/FAILURE_MODES.md) — écrits avant les tests, puis avant le code (en anglais).

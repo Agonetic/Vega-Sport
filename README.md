@@ -79,7 +79,7 @@ Les formules sont documentées telles que le code les applique dans [docs/calcul
   - joueurs : contribution par match relative au rôle et à l'adversaire, niveau du club, année du trophée du 1ᵉʳ août au 31 juillet, Coupe du monde comprise ;
   - enjeu : un match compte pour le prestige de sa compétition × son tour (championnat 1, Ligue des champions 1,15, sa finale 1,32, finale de Coupe du monde 1,50).
 - **Niveau des championnats** : la force moyenne des clubs de chaque championnat, saison par saison.
-- **xG d'Agonetic** ([méthode et vérification](docs/calculs/02-metriques-attendues/05-xg-vega.md)) : un second calcul des buts attendus, d'après la distance, l'angle, la partie du corps et la situation du tir, jugé sur une saison non vue ; il double le xG de la source sans le remplacer.
+- **xG d'Agonetic** ([méthode et vérification](docs/calculs/02-metriques-attendues/05-xg-agonetic.md)) : un second calcul des buts attendus, d'après la distance, l'angle, la partie du corps et la situation du tir, jugé sur une saison non vue ; il double le xG de la source sans le remplacer.
 - **Profils proches** ([méthode](docs/calculs/05-joueurs/04-similarite-radar-et-traits.md)) : chaque joueur placé sur les axes appris de toutes les statistiques de la saison ; ses voisins sont les joueurs au même genre de saison, sans que le poste entre dans le calcul.
 - **Révélations** ([règle et vérification](docs/calculs/05-joueurs/10-revelations.md)) : les joueurs sous le seuil de minutes du classement de moins de 23 ans (âge connu) dont le rendement par 90 minutes est déjà celui du meilleur cinquième des titulaires de leur rôle ; ceux de 2025/2026 rejouent plus et gardent un rendement supérieur un an après.
 - **Retour d'absence** ([ce que montrent les données](docs/calculs/05-joueurs/09-retour-d-absence.md)) : après une absence lue dans les feuilles de match, le temps de jeu revient en trois ou quatre matchs et le niveau par 90 minutes ne baisse pas ; la forme récente n'annonce rien de plus que la saison, le site n'en tire donc pas de prévision.
@@ -101,7 +101,7 @@ Les formules sont documentées telles que le code les applique dans [docs/calcul
 | Déploiement | GitHub Actions, workflow **Deploy** (manuel) | `infra/aws/deploy.sh` : migrations, image du worker, API ; piles CloudFormation `vega-v2-*` |
 | Intégration continue | GitHub Actions, `ci.yml` | suites backend, API et site, modèles d'infrastructure, image et paquet |
 
-Les ressources AWS gardent leurs noms d'origine (`vega-v2-…`). Procédure, rôles et coûts : [infra/aws/README.md](infra/aws/README.md).
+Le produit s'appelait Vega Sport jusqu'au 24 décembre 2026. Les noms techniques gardent `vega` : le paquet Python `backend/vega`, les variables `VEGA_*`, les en-têtes `X-Vega-*`, les champs `vega_*` de l'API, le stockage du navigateur, la base et les ressources AWS (`vega-v2-…`). Ils relient le site, l'API, la base et AWS : n'en renommer aucun d'un seul côté. Procédure, rôles et coûts : [infra/aws/README.md](infra/aws/README.md).
 
 ## État du projet (12 novembre 2026)
 

@@ -1,6 +1,6 @@
 # Lot 2 — Failure Modes & Contracts: Unified 9-Role Engine, Note du Match `v2` & Score Vega `v11`
 
-References: `docs/calculs/08-modeles-vega/01-score-vega.md` (§1–§5) and `04-note-du-match.md` (§1–§3).
+References: `docs/calculs/08-modeles-agonetic/01-score-agonetic.md` (§1–§5) and `04-note-du-match.md` (§1–§3).
 
 ## Failure Modes
 

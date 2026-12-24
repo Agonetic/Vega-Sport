@@ -1,6 +1,6 @@
 # Elo des clubs et des sélections (`agg.team_elo`)
 
-> **Objet** : maintenir en continu une force **Elo** pré-match et post-match pour chaque **club** et chaque **équipe nationale** du monde, sur une échelle où `400` points d'écart correspondent à un rapport de chances de `10` contre `1` sur les **points attendus** ($E = P(V) + \tfrac{1}{2}P(N)$). Cet Elo alimente les attentes pré-match ($\Delta_{\text{Elo}}$), la difficulté adversaire ($\text{opp}_m$), l'a priori club de **[Score Agonetic v11](01-score-vega.md)**, les pronostics de match, et le niveau des **[championnats](06-elo-championnats.md)**.
+> **Objet** : maintenir en continu une force **Elo** pré-match et post-match pour chaque **club** et chaque **équipe nationale** du monde, sur une échelle où `400` points d'écart correspondent à un rapport de chances de `10` contre `1` sur les **points attendus** ($E = P(V) + \tfrac{1}{2}P(N)$). Cet Elo alimente les attentes pré-match ($\Delta_{\text{Elo}}$), la difficulté adversaire ($\text{opp}_m$), l'a priori club de **[Score Agonetic v11](01-score-agonetic.md)**, les pronostics de match, et le niveau des **[championnats](06-elo-championnats.md)**.
 >
 > **Code de référence** : `backend/vega/power.py` (`elo_updates`, `nation_updates`, `elo_passes`, `refresh_elo`), stocké dans `agg.team_elo` et `agg.team_power`. *(Audité à 3 voix : Astra 6.2 + Fable 5.2 + Antigravity.)*
 
@@ -59,7 +59,7 @@ $$R_A \leftarrow R_A + K\,I_m\,(r_A - E_A), \qquad R_B \leftarrow R_B - K\,I_m\,
    - Par antisymétrie ($\sigma(-u) = 1 - \sigma(u)$), **$r_A^{\text{hyb}} + r_B^{\text{hyb}} \equiv 1$ strictement** (zéro dérive de masse Elo) : amortit les victoires « hold-up » (`1–0` sur `0,4 xG` vs `2,8 xG`) tout en laissant `65–80 %` du poids au résultat réel.
 5. **Décomposition Attaque ($A_i$) & Défense ($D_i$) par club** :
    - Maintenir en parallèle de l'Elo global deux indices régularisés en continu par club (Elo/Poisson sur buts + `xG`, ajustés à l'adversaire et au terrain, soumis au même protocole rolling-origin).
-   - Double débouché : (i) classements dédiés **Attaque / Défense** côté site, et (ii) centrage du Ledger offensif des modèles joueurs ([Score Agonetic v11](01-score-vega.md), [Ballon d'Or v3](02-ballon-dor.md), [Note du match v2](04-note-du-match.md)) sur la **force défensive adverse $D_{\text{opp}}$** plutôt que sur le seul Elo global $\text{Elo}_{\text{opp}}$ (distingue un club offensif perméable d'un bloc défensif hermétique à Elo global égal — activation conditionnée au backtest comparatif).
+   - Double débouché : (i) classements dédiés **Attaque / Défense** côté site, et (ii) centrage du Ledger offensif des modèles joueurs ([Score Agonetic v11](01-score-agonetic.md), [Ballon d'Or v3](02-ballon-dor.md), [Note du match v2](04-note-du-match.md)) sur la **force défensive adverse $D_{\text{opp}}$** plutôt que sur le seul Elo global $\text{Elo}_{\text{opp}}$ (distingue un club offensif perméable d'un bloc défensif hermétique à Elo global égal — activation conditionnée au backtest comparatif).
 
 ---
 

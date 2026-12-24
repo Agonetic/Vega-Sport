@@ -82,7 +82,7 @@ L'équipe n'est publiée que si au moins 80 % des matchs joués de la journée o
 
 ## Le joueur de la saison
 
-La spécification complète du classement **Joueur de la saison d'une compétition** (moteur unifié Score Agonetic v11 restreint aux seuls matchs de l'édition, priors $c_E$, padding KO et contrat d'instantanés `agg.round_season_race`) vit dans un document unique : **[Joueur de la saison](../08-modeles-vega/03-joueur-de-la-saison.md)**.
+La spécification complète du classement **Joueur de la saison d'une compétition** (moteur unifié Score Agonetic v11 restreint aux seuls matchs de l'édition, priors $c_E$, padding KO et contrat d'instantanés `agg.round_season_race`) vit dans un document unique : **[Joueur de la saison](../08-modeles-agonetic/03-joueur-de-la-saison.md)**.
 
 - **Le joueur de la journée** reste la meilleure note de l'équipe de la journée (une couronne sur sa photo) ; à égalité, la case la plus basse du terrain.
-- Pour la distinction entre les trois indicateurs joueurs, voir **[Score Agonetic](../08-modeles-vega/01-score-vega.md)**, **[Joueur de la saison](../08-modeles-vega/03-joueur-de-la-saison.md)** et **[Note du match](../08-modeles-vega/04-note-du-match.md)**.
+- Pour la distinction entre les trois indicateurs joueurs, voir **[Score Agonetic](../08-modeles-agonetic/01-score-agonetic.md)**, **[Joueur de la saison](../08-modeles-agonetic/03-joueur-de-la-saison.md)** et **[Note du match](../08-modeles-agonetic/04-note-du-match.md)**.

@@ -1,8 +1,8 @@
 """Elo v2 candidates, locked Club<->Nation bridge, and League Levels v5 Kalman state-space filter.
 
 Implements the exact mathematical specifications in:
-- docs/calculs/08-modeles-vega/05-elo-clubs-et-selections.md (§2.B, §3, §4, §5)
-- docs/calculs/08-modeles-vega/06-elo-championnats.md (§3, §4)
+- docs/calculs/08-modeles-agonetic/05-elo-clubs-et-selections.md (§2.B, §3, §4, §5)
+- docs/calculs/08-modeles-agonetic/06-elo-championnats.md (§3, §4)
 
 All `club-elo-v2` candidates remain strictly gated by rolling-origin out-of-sample evaluation
 (`evaluate_elo_predictions`) before replacing production `club-elo-v1` updates; the hybrid

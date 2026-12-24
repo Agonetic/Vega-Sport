@@ -1,6 +1,6 @@
 # Lot 1 — Failure Modes & Contracts: Elo `v2`, League Levels `v5` (Kalman) & Club–Nation Bridge
 
-References: `docs/calculs/08-modeles-vega/05-elo-clubs-et-selections.md` (§2.B, §3, §4, §5) and `06-elo-championnats.md` (§3, §4).
+References: `docs/calculs/08-modeles-agonetic/05-elo-clubs-et-selections.md` (§2.B, §3, §4, §5) and `06-elo-championnats.md` (§3, §4).
 
 ## Failure Modes
 
