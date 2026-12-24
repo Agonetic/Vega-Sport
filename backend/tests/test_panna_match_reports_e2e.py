@@ -10,6 +10,7 @@ Written before the implementation. The provider's answers have the shape read on
 import json
 import unittest
 from datetime import date, timedelta
+from unittest import mock
 
 from test_panna_halves_e2e import A, CARD, GOAL, H, MISS, TODAY, OptaFilesCase, raw_file  # noqa: F401
 from vega import match_reports as mr
@@ -213,6 +214,17 @@ class MatchReportsTest(OptaFilesCase):
         self.assertNotIn(f"{HOME}:2026", provider.asked)
         self.read(provider)
         self.assertEqual([k for k in provider.asked if k in ("FR1:2026", f"{HOME}:2026", "4646290")], ["FR1:2026", f"{HOME}:2026", "4646290"])
+        self.sync(events=[("other", "goal", 3, 0, H, "h1", None)])
+        self.assertEqual(self.halves(mid), self.AFTER)
+
+    def test_a_competition_without_a_code_goes_by_its_clubs_at_once(self):
+        """PN-181: the Israeli cup, whose code we do not know."""
+        mid = self.match("om", score=(1, 0))
+        self.sync(events=self.EVENTS)
+        provider = Provider({f"{HOME}:2026": [listed("4646290", self.DAY)]}, {"4646290": report("4646290", self.ACTIONS)})
+        with mock.patch.dict(mr.CODES, {"Ligue_1": ()}):
+            self.read(provider)
+        self.assertEqual([k for k in provider.asked if k in ("FR1:2026", f"{HOME}:2026", "4646290")], [f"{HOME}:2026", "4646290"])
         self.sync(events=[("other", "goal", 3, 0, H, "h1", None)])
         self.assertEqual(self.halves(mid), self.AFTER)
 

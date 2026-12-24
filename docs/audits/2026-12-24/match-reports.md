@@ -56,5 +56,5 @@ About 500 lists, some club lists and 17,000 reports. At the reader's pace that i
 
 - The production counts, and how many matches the provider has no report for.
 - National cups were linked on a sample only: 81 of 174 matches of the Turkish Cup, before the club lists were used.
-- Reports for Malta after 2024 and for the Israeli and Slovak cups, whose code is unknown: they depend on the lists of their clubs.
+- Malta after 2024 and the Israeli cup, whose code is unknown: they depend on the lists of their clubs.
 - The matches whose goals are missing from the Opta file, or in excess, keep no game states: a report names an own goal, it does not add a goal.

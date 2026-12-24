@@ -18,7 +18,7 @@ MIN_AGE = timedelta(days=2)  # the provider completes a report in the day after 
 CLUB_RESULTS = 3
 
 # The Opta competition -> Transfermarkt's codes: the leagues and cups that need reports (PN-175). A code is checked by its
-# own results: a list whose clubs and scores are not ours links nothing.
+# own results: a list whose clubs and scores are not ours links nothing. Without a code, the clubs' lists serve (PN-181).
 CODES = {
     # Leagues without a raw file.
     "Bulgarian_First_League": ("BU1",), "Ukrainian_Premier_League": ("UKR1",), "Cyprus_First": ("ZYP1",), "Botola_Pro": ("MAR1",),
@@ -27,7 +27,7 @@ CODES = {
     "Ligat_Haal": ("ISR1", "ISRF", "ISRP", "ISRA"), "NB_I": ("UNG1",), "Romanian_Liga_I": ("RO1",), "Macedonian_First": ("MAZ1",),
     "Veikkausliiga": ("FI1",), "Icelandic_Premier": ("IS1",), "Irish_Premier": ("IR1",), "Ligue_1": ("FR1",), "EPL": ("GB1",), "Serie_A": ("IT1",),
     "Championship": ("GB2",), "League_One": ("GB3",), "League_Two": ("GB4",), "Primeira_Liga": ("PO1",), "Super_Lig": ("TR1",), "Eredivisie": ("NL1",),
-    "Danish_Superliga": ("DK1",), "Croatian_HNL": ("KR1",), "Czech_Liga": ("TS1",),
+    "Serbian_Super_Liga": ("SER1",), "Slovak_Liga": (), "Liga_MX": (), "Argentine_Liga_Profesional": (), "Danish_Superliga": ("DK1",), "Croatian_HNL": ("KR1",), "Czech_Liga": ("TS1",),
     # National cups.
     "Turkish_Cup": ("TRP",), "Taca_de_Portugal": ("POPO",), "Taca_da_Liga": ("POCP",), "Coupe_de_France": ("FRC",), "Trophee_Champions": ("FRCH",),
     "Svenska_Cupen": ("SEC",), "Scottish_Cup": ("SFA",), "Scottish_League_Cup": ("SCP",), "Polish_Cup": ("POPU",), "FA_Cup": ("FAC",), "League_Cup": ("CGB",),
@@ -35,6 +35,7 @@ CODES = {
     "Ukrainian_Cup": ("UKRP",), "Slovenian_Cup": ("SLP",), "Austrian_Cup": ("ofb",), "Belgian_Cup": ("CCB",), "Greek_Cup": ("GRP",), "Magyar_Kupa": ("UNGP",),
     "Copa_del_Rey": ("CDR",), "Supercopa": ("SUC",), "Coppa_Italia": ("CIT",), "Croatian_Cup": ("KRC",), "Czech_Cup": ("TSP",), "Bulgarian_Cup": ("BULP",),
     "Azerbaijan_Cup": ("ASPK",), "Serbian_Cup": ("SERP",), "DFB_Pokal": ("DFB",), "Tunisian_Cup": ("TUNP",), "UAE_Presidents_Cup": ("UAEP",),
+    "Slovak_Cup": ("SKC",), "Israeli_Cup": (), "Tunisian_Super_Cup": ("TUSC",), "Gulf_Champions_League": (),
     # Continental clubs, with their qualifying rounds.
     "UCL": ("CL", "CLQ"), "UEL": ("EL", "ELQ"), "Conference_League": ("UCOL", "ECLQ"), "UEFA_Super_Cup": ("USC",), "CAF_CL": ("ACL",),
     "CAF_Confederation_Cup": ("CAFC",), "OFC_Champions_League": ("OCL",), "AFC_Champions_League_Elite": ("ACLE", "ACEQ"), "Club_World_Cup": ("KLUB",),
@@ -308,12 +309,13 @@ def _in_need(conn, now, sid: int, mids=None) -> list[tuple]:
     return conn.execute(_IN_NEED, {"sid": sid, "before": (now - MIN_AGE).date(), "codes": list(CODES), "mids": None if mids is None else list(mids)}).fetchall()
 
 
-def _at_their_clubs(conn, wanted: dict[int, set[str]]) -> set[str]:
-    """The club lists to read for the matches that the lists `wanted` of their competition, all read, do not have (PN-181)."""
+def _at_their_clubs(conn, wanted: dict[int, tuple[set[str], set[int]]]) -> set[str]:
+    """The club lists to read for the matches that the lists of their competition, all read, do not have (PN-181).
+    `wanted`: {match: (those lists, the years they may be in)}."""
     read = {key for key, in conn.execute(
         "SELECT provider_key FROM ops.transfermarkt_reads WHERE kind = 'fixtures' AND read_at IS NOT NULL AND provider_key = ANY(%s)",
-        (sorted(set().union(*wanted.values())) if wanted else [],)).fetchall()}
-    missing = [mid for mid, keys in wanted.items() if keys <= read]
+        (sorted(set().union(*(keys for keys, _years in wanted.values()))),)).fetchall()}
+    missing = [mid for mid, (keys, _years) in wanted.items() if keys <= read]
     out = set()
     for mid, day, first, second in conn.execute(
         """WITH known AS (
@@ -328,8 +330,7 @@ def _at_their_clubs(conn, wanted: dict[int, set[str]]) -> set[str]:
            LEFT JOIN one h ON h.team = m.home_team_id LEFT JOIN one a ON a.team = m.away_team_id
            WHERE m.id = ANY(%s) AND NOT EXISTS (SELECT 1 FROM ops.provider_games g WHERE g.match_id = m.id)""", (missing,)).fetchall():
         if club := first or second:
-            years = {key.split(":")[1] for key in wanted[mid]}
-            out.update(f"{club}:{year}" for year in years)
+            out.update(f"{club}:{year}" for year in wanted[mid][1])
     return out
 
 
@@ -347,8 +348,8 @@ def enqueue(conn, now, current: int) -> int:
             first = starts[edition]
             # A season inside one calendar year is the provider's year before; a national-team competition has no rule.
             years = {day.year - 1, day.year} if kind == "international" else {sid - 1 if first.year == sid and first.month <= 6 else sid}
-            wanted[mid] = {f"{theirs}:{year}" for theirs in CODES[code] for year in years}
-        lists = set().union(*wanted.values()) | _at_their_clubs(conn, wanted)
+            wanted[mid] = {f"{theirs}:{year}" for theirs in CODES[code] for year in years}, years
+        lists = set().union(*(keys for keys, _years in wanted.values())) | _at_their_clubs(conn, wanted)
         queued += _queue(conn, now, "fixtures", lists, current, sid) + _queue_reports(conn, now, current, sid, [n[0] for n in needs])
     return queued
 
