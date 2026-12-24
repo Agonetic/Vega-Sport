@@ -56,6 +56,8 @@ export const SPORTSCORE_LEAGUES = Object.freeze({
   l_4QexZg: "portuguese-primeria-liga",
   l_4V6jPs: "brazilian-campeonato-paulista-a1",
   l_4WFCIZ: "english-premier-league",
+  // MLS's Sprint Season of 2027 (shared/sprint-seasons.js): the same address as MLS.
+  l_MLS27S: "united-states-major-league-soccer",
 });
 
 const safeNumber = (value) =>

@@ -16,6 +16,10 @@ import {
   requestCardLanguage,
 } from "../../../src/i18n/cards-server.js";
 import { fetchCardImageDataUrl } from "../../../src/server/safe-card-image.js";
+import {
+  isShareImageUrl,
+  shareImageUrl,
+} from "../../../src/server/share-image-address.js";
 
 export const dynamic = "force-dynamic";
 
@@ -52,21 +56,41 @@ async function loadFonts() {
 const dataUrl = (url) =>
   fetchCardImageDataUrl(url, { maxSide: 320, timeoutMs: 3000 });
 
-/** GET /api/og?kind=player|club|match&id=…[&season=…]: 1200 × 630 landscape Open Graph PNG. */
+/** GET /api/og?kind=player|club|match&id=…[&season=…]&lang=…: 1200 × 630 landscape Open Graph PNG. One address per
+ * image, the one the site writes; any other way to ask for it leads there. */
 export async function GET(request) {
-  const params = new URL(request.url).searchParams;
-  const kind = params.get("kind");
+  const url = new URL(request.url);
+  const kind = url.searchParams.get("kind");
   if (!["player", "club", "match"].includes(kind)) {
-    return new Response("Paramètre kind invalide.", { status: 400 });
+    return new Response("Paramètre kind invalide.", {
+      status: 400,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
-  const id = resolveEntityId(kind, params.get("id"));
+  const id = resolveEntityId(kind, url.searchParams.get("id"));
   if (!id) {
-    return new Response("Identifiant invalide.", { status: 400 });
+    return new Response("Identifiant invalide.", {
+      status: 400,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
+  const lang = requestCardLanguage(request);
+  const address = shareImageUrl(kind, id, url.searchParams.get("season"), lang);
+  // Nothing is read or drawn here: an address already shared (without its language until December 2026), another
+  // spelling, a parameter the site does not write.
+  if (!isShareImageUrl(url, address))
+    return new Response(null, {
+      status: 307,
+      headers: {
+        Location: address,
+        "Cache-Control": "private, no-store",
+        Vary: "Cookie",
+      },
+    });
   try {
     const bootstrap = await prepareEntityBootstrap(
       kind,
-      params,
+      url.searchParams,
       undefined,
       Date.now(),
       {
@@ -87,7 +111,6 @@ export async function GET(request) {
     const images = Object.fromEntries(
       urls.map((url, i) => [url, loaded[i]]).filter(([, data]) => data),
     );
-    const lang = requestCardLanguage(request);
     return new ImageResponse(
       ogCard(kind, bootstrap.entityReady, images, lang),
       {

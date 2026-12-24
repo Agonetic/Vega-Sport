@@ -6,16 +6,19 @@ import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number, seasonLabel } from "../services/format.js";
 import { oppositionRows } from "../services/opposition.js";
-import { Card, ClubCrest, Segments } from "./UI.jsx";
+import { Card, ClubCrest, Segments, Skeleton } from "./UI.jsx";
 import {
-  gamePlan,
+  firstThreat,
   liveAdjustment,
-  oppositionThreat,
-} from "../services/opposition-plan.js";
+  planShown,
+  useMatchPlan,
+} from "../services/match-plan.js";
 import OppositionPlan from "./OppositionPlan.jsx";
 import History from "./OppositionHistory.jsx";
 import Icon from "./Icon.jsx";
 import s from "./OppositionAnalysis.module.css";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 function Focus({ row, label, attack, defence }) {
   const { td } = useI18n();
@@ -101,21 +104,36 @@ export default function OppositionAnalysis({
   const [side, setSide] = useState("home");
   const [limit, setLimit] = useState(10);
   const [metric, setMetric] = useState(null);
-  const [view, setView] = useState("plan");
+  // The plan first, unless the visitor's own plan does not open it: then the figures, and the lock behind its button.
+  const [chosen, setView] = useState(null);
+  const access = useAccess("matchPlan");
+  const view =
+    chosen ?? (access === "locked" || access === "error" ? "stats" : "plan");
+  // Worked out by the site's server for the plans that open it: a locked visitor asks nothing and gets nothing.
+  const answer = useMatchPlan({ home, away }, appearances, access === "open");
   const rows = oppositionRows({ home, away }, { side, limit, live });
   if (!rows.length)
     return standalone ? <p role="status">{td("opposition.empty")}</p> : null;
 
   const [attack, defence] = side === "home" ? [home, away] : [away, home];
   const against = side === "home" ? "away" : "home";
-  const plan = gamePlan({ home, away }, { side, limit, live });
+  const reading = answer.value?.[side]?.[limit];
+  const plan = planShown(reading, { home, away }, { side, live });
   const adjustments = live
     ? {
-        attack: liveAdjustment({ home, away }, { side, limit, live }),
-        defence: liveAdjustment({ home, away }, { side: against, limit, live }),
+        attack: liveAdjustment(reading?.range, { side, live }),
+        defence: liveAdjustment(answer.value?.[against]?.[limit]?.range, {
+          side: against,
+          live,
+        }),
       }
     : {};
+  // Until the answer is there, and for a visitor whose plan does not open it, the plan keeps its button.
+  const waiting =
+    access === "pending" || (access === "open" && answer.loading && !reading);
   const hasPlan = Boolean(
+    access !== "open" ||
+    waiting ||
     plan.attack.length ||
     plan.defence.length ||
     adjustments.attack ||
@@ -128,14 +146,13 @@ export default function OppositionAnalysis({
   const eligible =
     available &&
     new Set(available.filter((p) => p.side === against).map((p) => p.id));
+  // The opponent's own list: his threats are those of the other side.
   const threat =
     showPlan &&
-    oppositionThreat({
+    firstThreat(answer.value?.[against]?.[limit]?.threats, {
       club: defence,
-      limit,
-      appearances: eligible
-        ? squad?.filter((p) => eligible.has(p.playerId))
-        : squad,
+      appearances: squad,
+      eligible,
       live: live && { lineup: live.lineups?.[against], events: live.events },
     });
   const active =
@@ -163,7 +180,13 @@ export default function OppositionAnalysis({
                 value={view}
                 onChange={setView}
                 items={[
-                  ["plan", td("opposition.plan")],
+                  [
+                    "plan",
+                    <React.Fragment key="plan">
+                      {td("opposition.plan")}
+                      <LockMark feature="matchPlan" />
+                    </React.Fragment>,
+                  ],
                   ["stats", td("match.tab.stats")],
                 ]}
               />
@@ -220,16 +243,26 @@ export default function OppositionAnalysis({
         </button>
       </div>
       {showPlan ? (
-        <OppositionPlan
-          key={side + limit}
-          us={attack}
-          them={defence}
-          adjustments={adjustments}
-          plan={plan}
-          live={live}
-          threat={threat}
-          season={selectedSeason}
-        />
+        <PlanGate
+          feature="matchPlan"
+          title={td("opposition.plan")}
+          art="network"
+        >
+          {waiting ? (
+            <Skeleton label={td("opposition.plan")} lines={8} />
+          ) : (
+            <OppositionPlan
+              key={side + limit}
+              us={attack}
+              them={defence}
+              adjustments={adjustments}
+              plan={plan}
+              live={live}
+              threat={threat}
+              season={selectedSeason}
+            />
+          )}
+        </PlanGate>
       ) : (
         <div className={s.body}>
           <div className={s.metrics} data-live={live ? "true" : undefined}>

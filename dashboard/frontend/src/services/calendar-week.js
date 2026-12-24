@@ -6,6 +6,7 @@ import {
   europeFocusIds,
   EUROPE_FOCUS,
 } from "../../../shared/competition-scope.js";
+import { sprintOf } from "../../../shared/sprint-seasons.js";
 import { readFixtureBody } from "./match-pages.js";
 import { notifyPublicationChanged } from "./publication-change.js";
 import { fixtureWeek, parisDay, shiftDay, validDay } from "./fixtures.js";
@@ -18,8 +19,25 @@ export const WEEK_LIMIT = 50;
 /** Pages of one day read on its own (a week cut before it): 20 × 50 = 1 000 matches, the previous UTC day included. */
 export const DAY_PAGES = 20;
 
-/** The first and last days of a season by its chunks (startDate, endDate), or null. */
-export function seasonBounds(manifest, season) {
+/**
+ * The season after one, when a scope reads it too: calendar-year leagues play in it from January to June, while the
+ * site is on the one before (FAILURE_MODES_DEFAULT_SEASON.md, B). The Top 7 Europe + UEFA never does.
+ */
+export function seasonAfter({ manifest, season, focus, league = "all" }) {
+  if (
+    league === "all" ? focus === "europe" : europeFocusIds(manifest).has(league)
+  )
+    return null;
+  const year = Number(season?.slice(0, 4)) + 1,
+    id = `${year}/${year + 1}`;
+  return manifest?.seasons?.some((s) => s.id === id) ? id : null;
+}
+
+/**
+ * The first and last days of a season by its chunks (startDate, endDate), or null. `spring`: the season after it is
+ * read too, up to the end of June.
+ */
+export function seasonBounds(manifest, season, spring = false) {
   const chunks = manifest?.seasons?.find((s) => s.id === season)?.chunks || [];
   let start = null,
     end = null;
@@ -29,6 +47,8 @@ export function seasonBounds(manifest, season) {
     if (validDay(from) && (!start || from < start)) start = from;
     if (validDay(to) && (!end || to > end)) end = to;
   }
+  const june = `${season?.slice(5)}-06-30`;
+  if (spring && end < june && seasonAfter({ manifest, season })) end = june;
   return start && end ? { start, end } : null;
 }
 
@@ -76,7 +96,18 @@ export function weekFilters({
     to: range.end,
     limit: String(WEEK_LIMIT),
   };
-  if (league !== "all") filters.league = league;
+  const year = season?.slice(5),
+    next =
+      range.end >= `${year}-01-01` &&
+      range.start <= `${year}-06-30` &&
+      seasonAfter({ manifest, season, focus, league }),
+    sprint = next && sprintOf(league);
+  if (next) {
+    delete filters.season;
+    filters.seasons = `${season},${next}`;
+  }
+  if (sprint) filters.leagues = `${sprint.league},${sprint.id}`;
+  else if (league !== "all") filters.league = league;
   else if (focus === "europe") filters.leagues = [...europe].sort().join(",");
   if (query.trim()) filters.q = query.trim();
   return filters;

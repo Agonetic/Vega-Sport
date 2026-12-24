@@ -1,3 +1,24 @@
+# What each plan opens, and paying for it (24 December 2026, `claude/paywall-offres`)
+
+## Goal
+Free, Plus and Pro open different blocks of the site, and a person can buy, change and leave a plan through Stripe.
+
+## Decisions
+- One grid (`dashboard/shared/plan-access.js`) for the site, the gate and the plans page.
+- The gate runs at CloudFront before the cache, so a reserved answer stays cached once for everyone and is refused without a pass.
+- Off by default twice: `VEGA_PAYWALL` (site) and `/vega/v2/paywall` (edge). Merging changes nothing for visitors.
+- Kept from the example (xGStat): breadth is free, depth is paid, and a lock shows what is behind it. No blurred figures: a locked read is not sent.
+- A paid figure is refused by a server (edge or site), never only hidden: `docs/COMPTES_SITE.md` section 14.
+- Stripe holds the card, the invoices and the consent; our base holds the customer id, the plan, its status and its end.
+- Every event reads the subscription again at Stripe, so their order does not matter.
+- A changed plan goes through the portal, never a second checkout.
+
+## Checks
+Account suite on PostgreSQL 16, site suite, E2E phase `paywall` (12 steps). Stripe is a stand-in: its real test mode has not been met yet. The CloudFront function was compared with `gate.mjs` in njs, not on AWS.
+
+## Next
+The review of the grid, then `backend/account/DEPLOYMENT.md` section 7 in Stripe's test mode.
+
 # WORKLOG — Lot 7: Club Elo v2 (`E8`) & `forecast-v4` (`F4`) (`feat/lot7-elo-v2-forecast-v4`)
 
 ## Goal
@@ -26,6 +47,16 @@ Wire the two largest RDS-proven, zero-migration model upgrades live in productio
 
 ## Next Action
 Commit, push, open PR, wait for full GitHub Actions PG 18 CI green, squash-merge into `main`, and verify live AWS deployment.
+
+# Terms of sale by region (24 December 2026, `claude/cgv-par-region`)
+
+- Goal (user, 24 Dec): bring the terms of sale and the other legal pages up to date for the paid plans, with a European version (14-day withdrawal etc.), so that each region has a version valid there.
+- Decision: one commercial rule everywhere (14 days to withdraw, online; immediate access on request, the part used stays due, never trial days; cancel any time from « Mon compte », effect at the end of the paid period; 30 days' notice of a price change). Four versions, picked from the buyer's country (`src/content/legal-regions.js`): Europe (French, binding, `/conditions-generales-de-vente`), United Kingdom, United States, other countries (English, binding, under `/conditions-generales-de-vente/…`). A « Version » switcher on each.
+- Law checked at its sources (EUR-Lex, legislation.gov.uk) or concordant summaries where the source refused automated reads (Légifrance, leginfo): EU online withdrawal function (Directive 2023/2673, from 19 June 2026; France: ordonnance 2026-2, décret 2026-3), UK subscription rules from 1 January 2027 (DMCC Act 2024, SI 2026/1275), California's automatic renewal law as amended from 1 July 2025. ODR platform closed: no link.
+- Also: privacy page (Stripe, subscription data, withdrawal declarations), terms of use (paid plans exist), facts of « En bref » in 8 languages; the proxy now serves the three new addresses (without it they fell to the app shell).
+- Requirements for the payment page (consent sentence in 8 languages, summary next to the button, `/retractation`, reminder emails): `/mnt/project-files/pages-legales/regions/paiement-exigences.md`, sent to the paywall thread (PR 614), which builds `/retractation`.
+- Validated locally: `tests/legal-regions.test.mjs` and `tests/e2e/legal-regions.e2e.mjs` red on `main` (23 of 30 e2e checks failed), green on the branch (30 of 30); unit suite 1,533 passing (the 3 known Node 22 perf tests aside).
+- Open: owner fields (prices, company number, VAT, mediator, publisher), and the points for a lawyer listed in the PR.
 
 # React error 418 on the entity pages (9 December 2026, `claude/hydration-418`)
 

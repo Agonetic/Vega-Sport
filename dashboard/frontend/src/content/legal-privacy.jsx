@@ -5,12 +5,18 @@
 // `short` (or `title`). Write ordinary apostrophes and spaces: the page sets the French typography (Legal.jsx).
 // Inside a body: <p>, <ul>/<li>, <strong>, <code>, links, <LegalTable>, <LegalField> and <Ref to="id" />, which
 // writes « section N » with the number of that section.
+import Link from "next/link";
 import { CloudCog, Monitor, Trash2, UserRound } from "lucide-react";
-import { LegalField, LegalTable, legalRefs } from "../components/Legal.jsx";
+import {
+  LegalField,
+  LegalPublisher,
+  LegalTable,
+  legalRefs,
+} from "../components/Legal.jsx";
 import { SITE_URL } from "../brand-config.js";
 
 const Ref = legalRefs(() => privacy.sections);
-const Name = () => <LegalField name="publisherName" />;
+const Name = () => <LegalPublisher />;
 const Address = () => <LegalField name="publisherAddress" before=", " />;
 const Email = () => <LegalField name="contactEmail" />;
 
@@ -19,7 +25,7 @@ export const privacy = {
   title: "Confidentialité",
   description:
     "Les données que Vega Sport traite, avec ou sans compte, la connexion avec Google, les prestataires, les cookies, la suppression du compte et vos droits.",
-  updated: "2026-12-10",
+  updated: "2026-12-24",
   intro: (
     <>
       Cette page explique quelles données le site Vega Sport (
@@ -257,6 +263,62 @@ export const privacy = {
       ),
     },
     {
+      id: "abonnement",
+      title: "Avec un abonnement payant : paiement et rétractation",
+      short: "Abonnement et paiement",
+      body: (
+        <>
+          <p>
+            Si vous souscrivez un abonnement (voir les «{" "}
+            <Link prefetch={false} href="/conditions-generales-de-vente">
+              Conditions générales de vente
+            </Link>{" "}
+            »), le paiement passe par Stripe, prestataire de paiement. Vous
+            saisissez vos coordonnées de paiement sur la page de Stripe : le
+            site ne voit ni ne garde votre numéro de carte.
+          </p>
+          <LegalTable
+            caption="Données d'un abonnement"
+            columns={["Donnée", "Pourquoi", "Où", "Durée"]}
+            nowrap={[2]}
+            rows={[
+              [
+                "Votre identifiant de client Stripe, l'offre, l'état de l'abonnement et sa date de fin",
+                "Ouvrir les fonctions de votre offre",
+                "AWS",
+                "Jusqu'à la suppression du compte",
+              ],
+              [
+                "Adresse e-mail, nom, moyen de paiement, pays, historique des paiements, factures, preuve de votre accord aux conditions",
+                "Encaisser les paiements, établir les factures, lutter contre la fraude",
+                "Stripe",
+                "Factures : dix ans, comme la loi l'impose ; le reste, selon les règles de Stripe",
+              ],
+              [
+                "Les déclarations de rétractation : nom, adresse e-mail du compte, adresse de réponse, date et heure d'envoi",
+                "Arrêter l'abonnement, rembourser, envoyer l'accusé de réception, garder la preuve",
+                "AWS et e-mail",
+                "Cinq ans après la fin de l'abonnement",
+              ],
+            ]}
+          />
+          <p>
+            Ces traitements sont nécessaires à l'exécution de votre abonnement
+            et au respect des obligations comptables et de consommation. Stripe
+            est une entreprise américaine qui traite aussi des données aux
+            États-Unis ; elle agit aussi pour son propre compte pour la lutte
+            contre la fraude, selon sa propre politique de confidentialité.
+          </p>
+          <p>
+            Les e-mails liés à l'abonnement (confirmation, factures, rappels
+            avant la fin d'un essai ou un renouvellement, changement de prix,
+            résiliation, accusé de réception d'une rétractation) sont envoyés
+            par Stripe ou par le site.
+          </p>
+        </>
+      ),
+    },
+    {
       id: "e-mails",
       title: "E-mails envoyés",
       body: (
@@ -273,7 +335,8 @@ export const privacy = {
           </ul>
           <p>
             Ces e-mails sont envoyés par Neon Auth, depuis l'adresse{" "}
-            <code>auth@mail.myneon.app</code>. Le site n'envoie ni lettre
+            <code>auth@mail.myneon.app</code>. Avec un abonnement s'ajoutent les
+            e-mails de la <Ref to="abonnement" />. Le site n'envoie ni lettre
             d'information ni publicité.
           </p>
         </>
@@ -311,6 +374,11 @@ export const privacy = {
               ],
               ["Google", "Connexion avec Google, si vous la choisissez", "—"],
               [
+                "Stripe",
+                "Paiement des abonnements, factures, espace client, lutte contre la fraude",
+                "États-Unis et Irlande",
+              ],
+              [
                 "unpkg et OpenFreeMap",
                 "Carte 3D du stade, quand vous l'ouvrez sur une fiche club",
                 "—",
@@ -318,7 +386,7 @@ export const privacy = {
             ]}
           />
           <p>
-            Vercel, Neon et Amazon Web Services sont des entreprises
+            Vercel, Neon, Amazon Web Services et Stripe sont des entreprises
             américaines, et vos données sont traitées aux États-Unis. Chacune
             publie ses propres engagements en matière de protection des données.
           </p>

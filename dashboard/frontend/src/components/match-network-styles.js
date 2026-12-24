@@ -144,6 +144,15 @@ dialog.modal.pn-dialog { width:min(1200px,96vw); max-width:96vw; max-height:96dv
   .pn-profile[data-duo=true] .pn-player-open {display:grid}
   .pn-profile[data-duo=true] .player-avatar {display:none}
 }
+.pn-best .pn-partner:nth-of-type(n+7) {display:none}
+@media(min-width:961px) {
+  /* Beside the pitch: the links that fit, down to its end. */
+  .pn-single .pn-team {align-items:stretch}
+  .pn-single .pn-reading {display:flex;flex-direction:column}
+  .pn-single .pn-best {flex:1 1 200px;min-height:0;overflow:hidden;display:flex;flex-flow:column wrap}
+  .pn-single .pn-best>* {width:100%}
+  .pn-single .pn-best .pn-partner:nth-of-type(n) {display:flex;flex:1 0 38px}
+}
 @media(max-width:960px) {
   .pn-single .pn-team {grid-template-columns:minmax(0,1fr);gap:0}
   .pn-totals dd {font-size:18px}

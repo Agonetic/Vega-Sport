@@ -29,6 +29,7 @@ const ClubScoutProfile = lazy(
   () => import("../components/ClubScoutProfile.jsx"),
 );
 const ClubOpposition = lazy(() => import("../components/ClubOpposition.jsx"));
+const StyleAtlas = lazy(() => import("../components/tools/StyleAtlas.jsx"));
 const FantasyClubDashboard = lazy(
   () => import("../components/FantasyClubDashboard.jsx"),
 );
@@ -75,7 +76,10 @@ function ClubsViewSwitch({
     ["saved", t("clubs.myClubs"), activeView === "saved"],
   ];
   if (savedFirst) tabs.reverse();
-  tabs.push(["opposition", t("research.compare"), activeView === "opposition"]);
+  tabs.push(
+    ["opposition", t("research.compare"), activeView === "opposition"],
+    ["styles", t("nav.styles"), activeView === "styles"],
+  );
   if (hasFantasy) {
     tabs.push([
       "fantasy",
@@ -175,6 +179,7 @@ export default function ClubsPage() {
   const search = normalizeText(useDeferredValue(query)).trim(),
     remoteQuery = useDebouncedValue(search),
     fantasyView = params.get("clubsView") === "fantasy",
+    stylesView = params.get("clubsView") === "styles",
     savedView =
       !fantasyView &&
       (params.get("clubsView") === "saved" ||
@@ -183,6 +188,7 @@ export default function ClubsPage() {
       !id &&
       !savedView &&
       !fantasyView &&
+      !stylesView &&
       !fromStandings &&
       !(opposition && teamA && teamB),
     generation = compactGeneration(f.manifest),
@@ -452,6 +458,18 @@ export default function ClubsPage() {
               suggestions={clubs.slice(0, DIRECTORY_PAGE_SIZE)}
               loading={remoteDirectory && directory.loading}
             />
+          </Suspense>
+        </>
+      ) : stylesView ? (
+        <>
+          <ClubsViewSwitch
+            activeView="styles"
+            savedFirst={hasSavedClubs}
+            hasFantasy={hasFantasy}
+            href={f.href}
+          />
+          <Suspense fallback={<Skeleton data-page-loading="" lines={12} />}>
+            <StyleAtlas />
           </Suspense>
         </>
       ) : fantasyView ? (

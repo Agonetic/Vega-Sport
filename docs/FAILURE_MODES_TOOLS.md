@@ -1,0 +1,126 @@
+# The analysis tools: one question each, on the page where it is asked
+
+A tool starts from a question the site's models can answer, shows how sure the answer is, and lets the reader test it. No tool has a page of its own: each is a view of the page the question comes from. Texts: `dashboard/frontend/public/i18n/tools/`. Tests are written before the code they cover; `tests/e2e/analysis-tools.e2e.mjs` walks through every tool on real data. Studies: `docs/audits/2026-12-24/preuves/outils/README.md`.
+
+| Tool | Where |
+|---|---|
+| « Fiabilité » | a player, « Analyse » |
+| « Pépites » | players, `playersView=finds` |
+| « Comparer » | players, `playersView=compare` |
+| « Styles de jeu » | clubs, `clubsView=styles` |
+| « Recruter » | a club, « Analyse », `clubView=signing` |
+| « Précision » | calendar, `tab=record` |
+| « Banc de touche » | a coming match, `preview=bench`; a finished one, « Analyses », `#bench` |
+
+## 1. What a figure is worth
+
+Used by « Fiabilité », « Comparer » and « Pépites »: `docs/FAILURE_MODES_RELIABILITY.md`.
+
+## 2. « Banc de touche »: when to open the game up (`services/bench.js`, `tests/bench.test.mjs`)
+
+At each minute and score a side can close the game, play its game or open it up. Each plan multiplies both sides' goal rates; the reader sets by how much. The best plan is found backwards from the final whistle, minute by minute, with the site's live model (`inplay-v3`): the same hazards, the same stoppage time.
+
+- **BT-1. A second live model.** With the usual plan all along, the chances are those of `ctmcOutcome`, to 1e-9.
+- **BT-2. A best plan that is not.** From any minute and score, following the plan is worth at least as much as any single plan kept to the end.
+- **BT-3. Attack for its own sake.** A plan that changes nothing is never advised: at equal value the usual game stays.
+- **BT-4. Points and a knockout tie confused.** In a league a draw is worth 1 of 3; in a tie it is worth half, for extra time.
+- **BT-5. A side sent down to nine.** Dismissals change the rates as in the live model.
+- **BT-6. Chances past 100 %.** The three chances add up to 1 for every plan.
+
+## 3. « Précision »: can our percentages be believed? (`services/forecast-record.js`, `tests/forecast-record.test.mjs`)
+
+The forecast at kick-off of every match of five leagues since August 2025, against what happened. They are the first point of `/api/forecasts/live`: worked out today with the present model, not archived before the match. The page says so.
+
+- **FR-1. A calibration that flatters itself.** The three outcomes of every match are counted, not the favourite alone. Each band shows how many it holds and its 95 % range.
+- **FR-2. Noise read as an error.** The page gives how often a perfect model, on the same matches, would look worse.
+- **FR-3. A score without a yardstick.** The log loss is set beside that of a forecaster who only knows how often home sides win.
+- **FR-4. A certain result.** A chance of 0 or 100 % does not give an infinite loss.
+- **FR-5. Clubs that « defy » the model.** With 96 clubs, about five are past two standard errors by chance. The page gives that number beside its own.
+- **FR-6. A game against the model that cheats.** The quiz hides teams' results until the answer, scores both sides with the same rule, and three percentages that add up to 100.
+- **FR-7. Bolder chances that are no longer chances.** The three still add up to 1 and keep their order; a boldness of 1 changes nothing; a chance of 0 stays finite.
+- **FR-8. A tuning that wins by luck.** The reader can make the model bolder and watch its error. The page says « better » or « worse » only when the 95 % range of the gain, match by match, leaves zero out. Measured on 24 December 2026: the best boldness (1.09) gains 0.06 % on a season it was not fitted on, range [−0.11; +0.21] %. Nothing is proven, and the model is left as it is.
+- **FR-9. A percentage with no record.** On a match page, « when we say 41 % » counts the cases within five points. Under 100 cases, or outside the five leagues of the record, the line is not shown.
+
+## 4. « Atlas »: which styles exist (`services/style-atlas.js`, `tests/style-atlas.test.mjs`)
+
+Seven style axes, the club page's own, standardised within each league, on the two directions that separate the clubs most.
+
+- **SA-1. A map that turns at each visit.** The directions have a fixed sign: the same clubs give the same map.
+- **SA-2. Two leagues, two scales.** Each axis is standardised within the club's league.
+- **SA-3. Neighbours on the map that are not.** The closest clubs are found on the seven axes, not on the drawing.
+- **SA-4. A style's level that knows the answer.** What a style is worth is estimated without the club itself.
+- **SA-5. A missing axis.** A club without one of the axes is left out, not placed in the middle.
+
+## 5. « Pépites »: who is good with few minutes (`services/finds.js`, `tests/finds.test.mjs`)
+
+- **FD-1. The top of the list full of substitutes.** Players are ranked by the chance of being among the best tenth of their role, not by their raw figure.
+- **FD-2. A funnel that hides the stars.** The range drawn at each number of minutes is that of an average player: outside it, luck no longer explains the gap.
+- **FD-3. One lucky measure.** A profile joins several measures, each on its own scale; their mean counts.
+- **FD-4. A player without the measure.** He is left out of that measure, not given zero.
+
+## 6. « Recruter »: who brings the most points for the price (`services/signing.js`, `tests/signing.test.mjs`)
+
+- **SG-1. A bargain beaten by a cheaper one.** The frontier holds only the signings that no cheaper one matches; one that costs points is never on it.
+- **SG-2. Only stars on show.** The players looked at go down the role's ranking, so that a small budget finds someone.
+- **SG-3. A gain read as certain.** Each gain carries the model's own range. « Sure » counts only those whose whole range is above zero.
+- **SG-4. A player without a price or an estimate.** He is left out: neither free nor worth nothing.
+- **SG-5. A price that is not one.** The value is Transfermarkt's latest estimate, not a fee. The page says so.
+- **SG-6. A player flattered by a weak league.** Seen on 24 December 2026: the model gave Bayern +2.7 points for a winger valued at 0.9 M€. Only the players of the 100 strongest clubs by Elo are looked at. This does not settle it: Zlatko Tripić plays for Viking, the 83rd, and still comes first for Bayern. The model knows neither his age (34) nor, it seems, enough of his league's level. The page says what it ignores.
+- **SG-7. Read without the plan.** With the paywall on, it asks for Pro like the simulator it runs on: `/api/forecasts/swap` is refused at the edge.
+
+## 7. From the pages to the tools (`services/tool-state.js`, `tests/tool-state.test.mjs`)
+
+- **LK-1. A tool that forgets where one came from.** Opened from a club or a match, it opens on that club or that match.
+- **LK-2. A view that cannot be shared.** What is chosen is written in the address; what is left at its default is not. The site's other parameters are kept.
+- **LK-3. A broken address.** A number that is not one, or past its bounds, gives the default. An unknown club, player or match gives the tool's own choice, never an empty page.
+- **LK-4. A slider that floods the history.** The address is replaced, not pushed, once the hand has stopped: Safari refuses more than 100 changes in 30 seconds.
+- **LK-5. A link that leads nowhere.** Leagues outside the five studied have no link to a tool that ignores them.
+- **LK-7. A link that names nobody.** Seen on 24 December 2026: pressed before the squad was read, « Recruter » asked for the player « null ». The way in waits for the player.
+- **LK-6. Settings left behind.** Leaving a tool for another view of the same page takes its own parameters out of the address, and only those.
+
+## 8. Tools on their pages (`components/navigation.js`, `services/duel.js`, `services/bench.js`, `tests/tool-places.test.mjs`)
+
+- **PL-1. A tool nobody finds.** Seen on 24 December 2026: the comparison opened only from a tray, with two players already in it. Every tool is a tab of its page; those of the players and clubs pages are in the header's menus too.
+- **PL-2. Two pages lit in a menu.** « Tous les joueurs » and « Pépites » share an address: only the view on show is marked, and « Tous les joueurs » leaves the others.
+- **PL-3. A comparison with one player.** `duel` with one player opens « Comparer » with him in place, not the directory. The same player twice, or an id that is not one, is left out.
+- **PL-4. The wrong player taken out.** Changing one side of a comparison keeps the other where it is.
+- **PL-10. An empty comparison.** With no player, the page offers pairs of the same position that follow each other in the ranking within two points, each player once; with one, those nearest to him by score. A provisional rank is never offered, nor is he offered to himself.
+- **PL-5. A score that did not happen.** On a finished match the bench follows the real score, minute by minute, from the side chosen: the last step is the final score, seen from the other side it is the opposite.
+- **PL-6. Minutes counted with hindsight.** « Minutes to attack » counts those where the best plan at the real score was to open up. It says nothing of what the coach did.
+- **PL-9. A dismissal forgotten.** On a finished match the map uses, at each minute, the players still on the pitch at that minute.
+- **PL-7. A match the model did not follow.** Without goal rates there is no bench tab. After extra time neither: the model stops at 90 minutes.
+- **PL-8. A club nobody can estimate.** « Recruter » says that no estimate exists instead of waiting.
+
+## 9. Found while walking the site (`services/nations.js` `sameScale`, `tests/nation-elo-scale.test.mjs`)
+
+- **WK-1. Two Elo scales in one curve.** Observed on 24 December 2026: before the summer of 2021 the nations' history holds only the big tournaments, on a scale 150 to 420 points lower. All 44 nations of the first 48 that have such a past « gain » that much in one match; no real match moves a team by more than 40. The curve starts after the last jump of more than 100 points.
+- **WK-2. Nothing left to draw.** A season before the change keeps its own old scale, whole. A team with no jump keeps everything. An empty history stays empty.
+- **WK-3. A season's low above its start.** The power ranking's bounds are read after the matches; the start counts among them.
+- **WK-4. Caps that look like a career.** The matches with the national team are those collected; the line says since when.
+- **WK-5. A picture that does not exist.** Mbappé's page rained 13 broken images: the file is not served in production.
+
+## 10. No holes (`tests/e2e/layout-gaps.e2e.mjs`)
+
+- **GP-1. A column that stops short.** Seen on 24 December 2026: 333 px of nothing under the « Pépites » chart, 522 px beside the comparison's nineteen rows, 317 px beside the match video. In a row of columns the shorter one is filled: its chart grows (`fill` on `Chart`), its rows share the height, or it receives content of its own. The journey measures every page and fails over 60 px.
+- **GP-2. A hole filled with air.** Rows are stretched only while they stay readable; further, the column gets something to read: the ranking beside the impact cloud, the six busiest pass links, both sides' costliest absences, the four analyses beside the video.
+- **GP-3. A second table that repeats the first.** Without odds, « Vega et le marché » had a right-hand table with the same three figures: it is shown only when it says something else.
+- **GP-4. A chart that chases its own height.** A chart that fills is taken out of the flow: its height comes from the block beside it, never from its own drawing.
+
+## 11. Tools that open slowly (`proxy.js`, `services/finds-list.js`, `services/club-scout.js`, `tests/tool-speed.test.mjs`)
+
+Measured in production on 24 December 2026 (a simulated iPhone on 4G, nothing in the browser's cache): « Pépites » 2.8 s and « Styles de jeu » 5.6 s, against 0.8 s for the list of players.
+
+- **SP-1. The wrong page first.** A static page is made without the address's query: `/joueurs?playersView=finds` came as the directory, then the tool replaced it under the reader's eyes (layout shift 0.80; 0.25 is already poor). A tool's address gets a static page made for that view. So does a comparison named by its players alone (`duel`).
+- **SP-2. Too many pages of their own.** A player's, a club's or a match's id comes first. An unknown view, the table, the lists, and a navigation inside the site keep the directory's page.
+- **SP-3. The internal address on show.** `/loc/fr/joueurs/v/finds` is sent back to `/joueurs?playersView=finds`, and the site's bars read it as `/joueurs`.
+- **SP-4. A season read for nothing.** The page is made for the current season. A tool reads nothing before it knows the season the address asks for.
+- **SP-5. Five leagues in single file.** They are read together, and the answer keeps the order asked. A league that fails fails the whole read, as before, and leaves no rejection unhandled.
+- **SP-6. The first visitor pays for the others.** The API forgets a list after fifteen quiet minutes; working it out again takes 0.7 to 3.6 s. The site keeps the list ready, serves the last one it has and renews it behind.
+- **SP-7. A lighter list that ranks differently.** The site keeps only what the tool reads. The ranking, the chances and the figures are those of the whole list, to the last digit, for every profile.
+- **SP-8. An outage kept as an answer.** An API error is never stored as a list. The browser then asks the API itself. A build without the API still succeeds.
+- **SP-10. A phone that works out Europe.** « Styles de jeu » read ten answers, 0.3 MB, and ranked every match of five leagues on the phone to place 96 clubs. The site keeps the seven measures and the level of each club. The map, the neighbours and the worth of a style are those of the whole read, to the last digit. A league missing makes no map: one of four leagues would place the clubs elsewhere.
+- **SP-9. An address that asks for anything.** Only a season written as one and one of the three roles are read; the rest is a 404 that costs the API nothing.
+- **SP-11. The foot of the page in the way.** Seen on 24 December 2026 on a simulated iPhone: while a comparison loads, the page is shorter than the screen, and its footer jumps when the players arrive (0.13 to 0.29). While anything loads, the footer stays below the screen, held on the whole page: held on the tool alone, it came up between two loading states (0.29 to 0.36). Once the tool is drawn, nothing is held: a short page has no hole.
+- **SP-12. A chart drawn for another screen.** Seen on 24 December 2026: every chart was painted once at 640 pixels before it was measured. On a phone the whole page widened, its bars moved, then came back (0.51). A chart is measured before it is painted.
+- **SP-13. A tool that waits for the directory.** Seen on 24 December 2026: « Précision » was made with the calendar's week of matches, which it does not show. When that read was slow, the page was made without its season and stayed on the site's loading screen. The page of a tool is made with the season alone; the comparison, which shows the directory's players, keeps them.
+- **SP-14. An address that makes the site hammer the API.** Found by the security review of 24 December 2026: `/api/styles/2098-2099` was a season as written, failed, was never stored, and cost ten reads at each request, sent with the key that lifts the API's limit per address. A season is read only if the API publishes it. What cannot exist, or holds nobody, is an answer kept five minutes like the others. After an API failure the same address waits a minute before it reads again. These reads never carry the key: the limit applies to them.

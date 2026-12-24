@@ -35,6 +35,8 @@ import "../../../../src/skeletons.css";
 // Consent: the Vercel measurement waits for « Accepter » in Europe (src/services/consent.js).
 import Consent from "../../../../src/components/Consent.jsx";
 import ThemeRecovery from "../../../../src/components/ThemeRecovery.jsx";
+import PlanPreview from "../../../../src/components/PlanPreview.jsx";
+import { paywallMode } from "../../../../src/services/plan-access.js";
 import "../../../../src/consent.css";
 
 // The colour the browser gives its own bars: the page's background in each theme (--bg, theme.css).
@@ -163,6 +165,7 @@ export default async function LocaleRootLayout({ params, children }) {
         >
           <ThemeRecovery />
           <Consent />
+          {paywallMode() === "preview" && <PlanPreview />}
           <Suspense fallback={<ShellFallback />}>
             <Providers>{children}</Providers>
           </Suspense>

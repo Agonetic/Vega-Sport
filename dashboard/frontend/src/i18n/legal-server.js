@@ -10,6 +10,8 @@ const CHROME = Object.freeze({
       "Version provisoire : les champs entre crochets restent à compléter.",
     inBrief: "En bref",
     referenceNotice: "",
+    englishNotice:
+      "Le texte qui fait foi est en anglais, ci-dessous : cette version s'applique aux personnes qui résident dans la région indiquée.",
   },
   en: {
     updatedOn: "Updated on",
@@ -18,6 +20,7 @@ const CHROME = Object.freeze({
     inBrief: "In brief",
     referenceNotice:
       "Key points are summarized above in English. The legally binding text under French law appears below in French.",
+    englishNotice: "",
   },
   es: {
     updatedOn: "Actualizado el",
@@ -26,6 +29,8 @@ const CHROME = Object.freeze({
     inBrief: "En resumen",
     referenceNotice:
       "Los puntos clave se resumen arriba en español. El texto jurídicamente vinculante conforme al derecho francés figura abajo en francés.",
+    englishNotice:
+      "El texto vinculante está en inglés, a continuación: esta versión se aplica a quienes residen en la región indicada.",
   },
   de: {
     updatedOn: "Aktualisiert am",
@@ -34,6 +39,8 @@ const CHROME = Object.freeze({
     inBrief: "Kurzfassung",
     referenceNotice:
       "Die wichtigsten Punkte sind oben auf Deutsch zusammengefasst. Der nach französischem Recht verbindliche Wortlaut steht unten auf Französisch.",
+    englishNotice:
+      "Der verbindliche Wortlaut steht unten auf Englisch: Diese Fassung gilt für Personen mit Wohnsitz in der angegebenen Region.",
   },
   it: {
     updatedOn: "Aggiornato il",
@@ -42,6 +49,8 @@ const CHROME = Object.freeze({
     inBrief: "In breve",
     referenceNotice:
       "I punti principali sono riassunti sopra in italiano. Il testo legalmente vincolante secondo il diritto francese è riportato di seguito in francese.",
+    englishNotice:
+      "Il testo vincolante è in inglese, qui sotto: questa versione si applica a chi risiede nella regione indicata.",
   },
   nl: {
     updatedOn: "Bijgewerkt op",
@@ -50,6 +59,8 @@ const CHROME = Object.freeze({
     inBrief: "In het kort",
     referenceNotice:
       "De kernpunten zijn hierboven in het Nederlands samengevat. De juridisch bindende tekst naar Frans recht staat hieronder in het Frans.",
+    englishNotice:
+      "De bindende tekst staat hieronder in het Engels: deze versie geldt voor wie in de aangegeven regio woont.",
   },
   pt: {
     updatedOn: "Atualizado em",
@@ -58,6 +69,8 @@ const CHROME = Object.freeze({
     inBrief: "Em resumo",
     referenceNotice:
       "Os pontos principais estão resumidos acima em português. O texto juridicamente vinculante sob a lei francesa aparece abaixo em francês.",
+    englishNotice:
+      "O texto vinculante está em inglês, abaixo: esta versão se aplica a quem reside na região indicada.",
   },
   ru: {
     updatedOn: "Обновлено",
@@ -66,6 +79,8 @@ const CHROME = Object.freeze({
     inBrief: "Кратко",
     referenceNotice:
       "Основные положения кратко изложены выше на русском языке. Юридически обязывающий текст по праву Франции приведён ниже на французском языке.",
+    englishNotice:
+      "Юридически обязывающий текст приведён ниже на английском языке: эта версия применяется к лицам, проживающим в указанном регионе.",
   },
 });
 
@@ -211,7 +226,7 @@ const PAGES = Object.freeze({
       description:
         "Vega Sport terms of use: service scope, accounts, free access, data, grades and forecasts, sources, intellectual property and liability.",
       facts: [
-        ["Free", "The entire site is free, with or without an account."],
+        ["Free", "The site is free; paid plans can add extra tools."],
         [
           "Informational",
           "Grades, probabilities and forecasts are provided for information only, without warranty.",
@@ -224,7 +239,10 @@ const PAGES = Object.freeze({
       description:
         "Condiciones de uso de Vega Sport: el servicio, la cuenta, gratuidad, datos, notas y pronósticos, fuentes, propiedad intelectual y responsabilidad.",
       facts: [
-        ["Gratis", "Todo el sitio es gratuito, con o sin cuenta."],
+        [
+          "Gratis",
+          "El sitio es gratuito; los planes de pago añaden herramientas.",
+        ],
         [
           "Informativo",
           "Las notas, probabilidades y pronósticos se ofrecen a título informativo, sin garantía.",
@@ -242,7 +260,7 @@ const PAGES = Object.freeze({
       facts: [
         [
           "Kostenlos",
-          "Die gesamte Website ist kostenlos, mit oder ohne Konto.",
+          "Die Website ist kostenlos; Bezahltarife fügen weitere Werkzeuge hinzu.",
         ],
         [
           "Hinweise",
@@ -256,7 +274,10 @@ const PAGES = Object.freeze({
       description:
         "Condizioni d’uso di Vega Sport: servizio, account, gratuità, dati, voti e pronostici, fonti, proprietà intellettuale e responsabilità.",
       facts: [
-        ["Gratuito", "L’intero sito è gratuito, con o senza account."],
+        [
+          "Gratuito",
+          "Il sito è gratuito; i piani a pagamento aggiungono strumenti.",
+        ],
         [
           "Informazioni",
           "Voti, probabilità e pronostici sono forniti a scopo informativo, senza garanzia.",
@@ -272,7 +293,10 @@ const PAGES = Object.freeze({
       description:
         "Gebruiksvoorwaarden van Vega Sport: de dienst, account, gratis gebruik, gegevens, cijfers en prognoses, bronnen, intellectueel eigendom en aansprakelijkheid.",
       facts: [
-        ["Gratis", "De volledige site is gratis, met of zonder account."],
+        [
+          "Gratis",
+          "De site is gratis; betaalde pakketten voegen extra tools toe.",
+        ],
         [
           "Informatief",
           "Cijfers, kansen en prognoses zijn uitsluitend informatief, zonder garantie.",
@@ -288,7 +312,10 @@ const PAGES = Object.freeze({
       description:
         "Termos de uso da Vega Sport: serviço, conta, gratuidade, dados, notas e previsões, fontes, propriedade intelectual e responsabilidade.",
       facts: [
-        ["Gratuito", "Todo o site é gratuito, com ou sem conta."],
+        [
+          "Gratuito",
+          "O site é gratuito; os planos pagos acrescentam ferramentas.",
+        ],
         [
           "Informativo",
           "Notas, probabilidades e previsões são fornecidas apenas para informação, sem garantia.",
@@ -306,7 +333,7 @@ const PAGES = Object.freeze({
       facts: [
         [
           "Бесплатно",
-          "Весь сайт бесплатный — как с аккаунтом, так и без него.",
+          "Сайт бесплатный; платные тарифы добавляют дополнительные инструменты.",
         ],
         [
           "Справочно",
@@ -327,11 +354,11 @@ const PAGES = Object.freeze({
       intro:
         "These terms govern the sale of paid Vega Sport subscriptions, monthly or annual.",
       facts: [
-        ["Not open yet", "No paid subscription is offered today."],
+        ["Free trial", "Nothing is charged during a trial; one per person."],
         ["No commitment", "Cancel any time from “My account”."],
         [
           "14 days",
-          "Right of withdrawal after subscribing, with no reason required.",
+          "To withdraw after subscribing, online, with no reason required.",
         ],
         ["Payment", "By card via Stripe at each billing cycle."],
       ],
@@ -344,8 +371,8 @@ const PAGES = Object.freeze({
         "Estas condiciones rigen la venta de las suscripciones de pago de Vega Sport, mensuales o anuales.",
       facts: [
         [
-          "Aún no disponible",
-          "Actualmente no se ofrece ninguna suscripción de pago.",
+          "Prueba gratuita",
+          "No se cobra nada durante la prueba; una por persona.",
         ],
         [
           "Sin permanencia",
@@ -366,8 +393,8 @@ const PAGES = Object.freeze({
         "Diese Bedingungen regeln den Verkauf kostenpflichtiger Vega-Sport-Abonnements (monatlich oder jährlich).",
       facts: [
         [
-          "Noch nicht offen",
-          "Derzeit wird kein kostenpflichtiges Abo angeboten.",
+          "Kostenloser Test",
+          "Während des Tests wird nichts abgebucht; einer pro Person.",
         ],
         ["Keine Bindung", "Jederzeit unter „Mein Konto“ kündbar."],
         ["14 Tage", "Widerrufsrecht nach Abschluss ohne Angabe von Gründen."],
@@ -382,8 +409,8 @@ const PAGES = Object.freeze({
         "Queste condizioni regolano la vendita degli abbonamenti a pagamento di Vega Sport, mensili o annuali.",
       facts: [
         [
-          "Non ancora attivo",
-          "Oggi non è proposto alcun abbonamento a pagamento.",
+          "Prova gratuita",
+          "Durante la prova non viene addebitato nulla; una per persona.",
         ],
         [
           "Senza vincoli",
@@ -404,8 +431,8 @@ const PAGES = Object.freeze({
         "Deze voorwaarden regelen de verkoop van betaalde Vega Sport-abonnementen, per maand of per jaar.",
       facts: [
         [
-          "Nog niet actief",
-          "Momenteel wordt geen betaald abonnement aangeboden.",
+          "Gratis proefperiode",
+          "Tijdens de proefperiode wordt niets afgeschreven; één per persoon.",
         ],
         ["Vrijblijvend", "Op elk moment opzegbaar via “Mijn account”."],
         ["14 dagen", "Herroepingsrecht na afsluiten, zonder opgaaf van reden."],
@@ -419,10 +446,7 @@ const PAGES = Object.freeze({
       intro:
         "Estes termos regem a venda das assinaturas pagas da Vega Sport, mensais ou anuais.",
       facts: [
-        [
-          "Ainda não disponível",
-          "Nenhuma assinatura paga é oferecida atualmente.",
-        ],
+        ["Teste gratuito", "Nada é cobrado durante o teste; um por pessoa."],
         ["Sem fidelidade", "Cancelável a qualquer momento em “Minha conta”."],
         [
           "14 dias",
@@ -439,8 +463,8 @@ const PAGES = Object.freeze({
         "Эти условия регулируют продажу платных подписок Vega Sport с помесячной или годовой оплатой.",
       facts: [
         [
-          "Пока не открыто",
-          "На данный момент платные подписки не предлагаются.",
+          "Пробный период",
+          "Во время пробного периода ничего не списывается; один на человека.",
         ],
         ["Без обязательств", "Отмена в любой момент в разделе «Мой аккаунт»."],
         ["14 дней", "Право на отказ после оформления без указания причины."],
@@ -450,6 +474,67 @@ const PAGES = Object.freeze({
         ],
       ],
     },
+  },
+});
+
+// The « Version » switcher of the terms of sale (LegalPage.jsx): its label and the name of each regional version
+// (src/content/legal-regions.js).
+const REGION_LABELS = Object.freeze({
+  fr: {
+    label: "Version",
+    eu: "Europe",
+    uk: "Royaume-Uni",
+    us: "États-Unis",
+    intl: "Autres pays",
+  },
+  en: {
+    label: "Version",
+    eu: "Europe",
+    uk: "United Kingdom",
+    us: "United States",
+    intl: "Other countries",
+  },
+  es: {
+    label: "Versión",
+    eu: "Europa",
+    uk: "Reino Unido",
+    us: "Estados Unidos",
+    intl: "Otros países",
+  },
+  de: {
+    label: "Fassung",
+    eu: "Europa",
+    uk: "Vereinigtes Königreich",
+    us: "USA",
+    intl: "Andere Länder",
+  },
+  it: {
+    label: "Versione",
+    eu: "Europa",
+    uk: "Regno Unito",
+    us: "Stati Uniti",
+    intl: "Altri paesi",
+  },
+  nl: {
+    label: "Versie",
+    eu: "Europa",
+    uk: "Verenigd Koninkrijk",
+    us: "Verenigde Staten",
+    intl: "Andere landen",
+  },
+  pt: {
+    label: "Versão",
+    eu: "Europa",
+    uk: "Reino Unido",
+    us: "Estados Unidos",
+    intl: "Outros países",
+  },
+  ru: {
+    label: "Версия",
+    eu: "Европа",
+    uk: "Великобритания",
+    us: "США",
+    intl: "Другие страны",
   },
 });
 
@@ -495,6 +580,11 @@ export function legalPageCopy(path, lang = DEFAULT_LANGUAGE) {
   const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
   if (code === "fr") return null;
   return PAGES[path]?.[code] || null;
+}
+
+export function legalRegionLabels(lang = DEFAULT_LANGUAGE) {
+  const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
+  return REGION_LABELS[code] || REGION_LABELS.fr;
 }
 
 export function legalSiblingTitle(path, fallback, lang = DEFAULT_LANGUAGE) {

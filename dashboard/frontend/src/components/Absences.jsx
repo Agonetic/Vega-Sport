@@ -9,12 +9,12 @@ import { useFootballData } from "../hooks/FootballContext.jsx";
 import {
   absenceCompetition,
   absenceKind,
-  absenceReason,
   absenceRole,
   absenceView,
   useMatchAbsences,
   useTeamAbsences,
 } from "../services/team-absences.js";
+import { absenceReason } from "../services/absence-reasons.js";
 // The chart tokens (--mq-*) are scoped to their class: each root of these blocks carries it.
 import { chartTokens } from "./PlayerScoutCharts.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";

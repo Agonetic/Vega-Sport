@@ -56,6 +56,8 @@ import {
 import { RankingDialog, RankingProvider } from "./RankingDialog.jsx";
 import ClubSkeleton from "./ClubSkeleton.jsx";
 import SettingsPicker from "./SettingsPicker.jsx";
+import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
+import { ToolLink } from "./ToolLink.jsx";
 import { competitionCountryLabel } from "../services/competition-selector.js";
 import {
   competitionSearchText,
@@ -95,6 +97,8 @@ import {
   localizeClubPhase,
   localizeReferentialLabel,
 } from "../i18n/details-client.js";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const ClubAnalysis = lazy(() => import("./ClubAnalysis.jsx"));
 
@@ -111,7 +115,12 @@ const TAB_KEYS = [
   ["info", "club.tab.info"],
 ];
 
-/** Tab mirrored in `?clubView=` without a navigation, as before. « Analyse » has two views. */
+/** The leagues « Styles de jeu » maps. */
+const MAPPED = new Set(EUROPE_FOCUS.slice(0, 5).map((l) => l.id));
+/** The views of « Analyse » beside its first one. */
+const ANALYSES = ["evolution", "signing"];
+
+/** Tab mirrored in `?clubView=` without a navigation, as before. */
 function useClubTab() {
   const [view, setTab] = useState("overview");
   useEffect(() => {
@@ -119,7 +128,7 @@ function useClubTab() {
       "clubView",
     );
     if (
-      requested === "evolution" ||
+      ANALYSES.includes(requested) ||
       TAB_KEYS.some(([key]) => key === requested)
     )
       setTab(requested);
@@ -131,7 +140,7 @@ function useClubTab() {
     else url.searchParams.set("clubView", next);
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
-  return [view === "evolution" ? "analysis" : view, change, view];
+  return [ANALYSES.includes(view) ? "analysis" : view, change, view];
 }
 
 export default function ClubScoutProfile({ clubId, backHref, club }) {
@@ -254,7 +263,12 @@ function Profile({ dossier: baseDossier, backHref }) {
   const dossier =
     detailState.status === "ready" ? detailState.dossier : baseDossier;
   const tabs = useMemo(
-    () => TAB_KEYS.map(([key, msgKey]) => [key, td(msgKey)]),
+    () =>
+      TAB_KEYS.map(([key, msgKey]) => [
+        key,
+        td(msgKey),
+        key === "similar" && <LockMark feature="similar" />,
+      ]),
     [td],
   );
   const cmp = useComparison(dossier);
@@ -331,7 +345,17 @@ function Profile({ dossier: baseDossier, backHref }) {
             />
           )}
           {tab === "style" && (
-            <Style dossier={view} detailState={detailState} />
+            <>
+              <Style dossier={view} detailState={detailState} />
+              {MAPPED.has(dossier.league?.id) && (
+                <ToolLink
+                  to="/clubs/"
+                  text="link.atlas"
+                  clubsView="styles"
+                  equipe={dossier.id}
+                />
+              )}
+            </>
           )}
           {tab === "matches" && (
             <Matches dossier={dossier} detailState={detailState} />
@@ -343,7 +367,13 @@ function Profile({ dossier: baseDossier, backHref }) {
             <Comparison dossier={dossier} rival={rival} onRival={setRival} />
           )}
           {tab === "similar" && (
-            <Similar dossier={dossier} onCompare={compare} />
+            <PlanGate
+              feature="similar"
+              title={td("club.tab.similar")}
+              art="orbit"
+            >
+              <Similar dossier={dossier} onCompare={compare} />
+            </PlanGate>
           )}
         </div>
       </div>
@@ -768,13 +798,14 @@ const COMPARE_KEYS = [
 ];
 
 /** Club picker over every competition: league neighbours first, then search. */
-/** The club's closest neighbours in its own league, from the API; none while they load. */
+/** The club's closest neighbours in its own league, from the API; none while they load or without the plan. */
 function useLeagueNeighbours(dossier, enabled = true) {
+  const open = useAccess("similar") === "open";
   const state = useClubNeighbours(
     dossier.season,
     dossier.id,
     dossier.league?.id || null,
-    enabled,
+    enabled && open,
   );
   return state.value || [];
 }

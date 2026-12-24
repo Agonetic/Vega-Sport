@@ -46,10 +46,24 @@ export function accountFeatures(env = process.env) {
   return { auth, sync: auth && Boolean(accountApiOrigin(env)) };
 }
 
-/** What next.config.mjs puts in the bundle: two flags, never a value. */
+/**
+ * VEGA_PAYWALL (services/plan-access.js): "on" needs the accounts, or nobody could open anything. "preview" is refused
+ * in production, and is what a Vercel preview gets when nothing is said.
+ */
+export function paywallSetting(env = process.env) {
+  const production = env.VERCEL_ENV === "production";
+  const asked =
+    env.VEGA_PAYWALL?.trim() ||
+    (env.VERCEL_ENV === "preview" ? "preview" : "off");
+  if (asked === "on") return accountFeatures(env).sync ? "on" : "";
+  return asked === "preview" && !production ? "preview" : "";
+}
+
+/** What next.config.mjs puts in the bundle: flags, never a value. */
 export function buildFlags(env = process.env) {
   const { auth, sync } = accountFeatures(env);
   return {
+    NEXT_PUBLIC_VEGA_PAYWALL: paywallSetting(env),
     NEXT_PUBLIC_VEGA_ACCOUNTS: auth ? "1" : "",
     NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: sync ? "1" : "",
   };

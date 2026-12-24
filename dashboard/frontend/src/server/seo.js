@@ -11,6 +11,8 @@ import {
   ORGANIZATION_NAME,
   SITE_URL,
 } from "../brand-config.js";
+import { PLANS_PATH, paywallMode } from "../services/plan-access.js";
+import { shareImageUrl } from "./share-image-address.js";
 
 export { SITE_URL };
 const SHARE_IMAGE = BRAND_SHARE_IMAGE;
@@ -246,16 +248,13 @@ const LEGAL_PATHS = [
   "/confidentialite",
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
+  "/retractation",
+  "/conditions-generales-de-vente/royaume-uni",
+  "/conditions-generales-de-vente/etats-unis",
+  "/conditions-generales-de-vente/international",
 ];
 
 const EXCLUDED_SITEMAP_PATHS = new Set(["/calendrier", "/rapport"]);
-
-function ogUrl(kind, id, season, lang = DEFAULT_LANGUAGE) {
-  const params = new URLSearchParams({ kind, id });
-  if (season) params.set("season", season);
-  if (lang && lang !== DEFAULT_LANGUAGE) params.set("lang", lang);
-  return `/api/og?${params.toString()}`;
-}
 
 function playerDescription(seo, copy) {
   const parts = [];
@@ -345,7 +344,7 @@ export function entityMetadata(kind, id, entityReady, lang = DEFAULT_LANGUAGE) {
 
   const { seo, season } = entityReady;
   const canonical = `${section.path}?id=${encodeURIComponent(id)}`;
-  const image = ogUrl(kind, id, season, code);
+  const image = shareImageUrl(kind, id, season, code);
   let title;
   let description;
 
@@ -519,6 +518,7 @@ export function buildSitemapEntries({
     push(p, p === "/" ? 1.0 : 0.8, p === "/" ? "hourly" : "daily");
   }
   push("/wiki", 0.6, "monthly");
+  if (paywallMode() === "on") push(PLANS_PATH, 0.6, "monthly");
   for (const legal of LEGAL_PATHS) {
     push(legal, 0.3, "monthly");
   }

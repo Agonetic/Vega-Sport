@@ -4,7 +4,6 @@
  * availability. A player without any has none (HTTP 404 or an empty list: null).
  */
 import { useResource, json } from "./resources.js";
-import { absenceLabel } from "./injury-labels.js";
 
 const missing = (error) =>
   error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "")
@@ -47,8 +46,8 @@ export const shortSeason = (year) =>
 
 /** The injuries as the timeline draws them: an injury still running ends today. `type` is « injury », « suspension »
  * or « unknown » (an episode the source did not class: never drawn nor named as an injury); `missed` stays null when
- * the matches missed are not known. */
-export function injuryRows(injuries, today = new Date()) {
+ * the matches missed are not known. `labelOf(label, kind)` names an episode (injury-labels.js); without it, no name. */
+export function injuryRows(injuries, today = new Date(), labelOf) {
   const now = today.toISOString().slice(0, 10);
   return (injuries || [])
     .filter((i) => i.start)
@@ -63,7 +62,7 @@ export function injuryRows(injuries, today = new Date()) {
         start: i.start,
         end,
         ongoing: !i.end || i.end > now,
-        label: absenceLabel(i.label, i.kind),
+        label: labelOf?.(i.label, i.kind),
         type:
           i.kind === "suspension"
             ? "suspension"

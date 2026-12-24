@@ -8,6 +8,7 @@ import { minute } from "./MatchSummaryShots.jsx";
 import { number } from "../services/format.js";
 import { bySide, sides, sum } from "../services/match-lens.js";
 import Icon from "./Icon.jsx";
+import { ExportButton } from "./PlanGate.jsx";
 
 const regions = [
   ["six", 24.84, 0, 18.32, 5.5],
@@ -101,29 +102,6 @@ function Half({ team, club, rows, focus, choose }) {
   );
 }
 
-function save(rows) {
-  const lines = [
-    ["side", "zone", "shots", "prior_mean", "goals", "vega_xg"],
-    ...rows.map((r) => [
-      r.side,
-      r.key,
-      r.shots.length,
-      r.avg ?? "",
-      r.goals,
-      r.raw ?? "",
-    ]),
-  ];
-  const url = URL.createObjectURL(
-    new Blob([lines.map((row) => row.join(",")).join("\r\n")], {
-      type: "text/csv",
-    }),
-  );
-  const link = document.createElement("a");
-  link.download = "vega-zones.csv";
-  link.href = url;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export default function ShotZones({
   match,
   review,
@@ -231,17 +209,23 @@ export default function ShotZones({
               </svg>
             )}
           </button>
-          <button
-            type="button"
+          <ExportButton
             data-export="zones"
-            aria-label="CSV"
-            title="CSV"
-            onClick={() => save(tables.flatMap((t) => t.rows))}
-          >
-            <svg viewBox="0 0 24 24">
-              <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
-            </svg>
-          </button>
+            kind="shot-zones-file"
+            name="vega-zones.csv"
+            question={() => ({
+              rows: tables.flatMap((t) =>
+                t.rows.map((r) => ({
+                  side: r.side,
+                  zone: r.key,
+                  shots: r.shots.length,
+                  goals: r.goals,
+                  mean: r.avg,
+                  xg: r.raw,
+                })),
+              ),
+            })}
+          />
           <Hint label={td("match.vx.shots")} text={td("match.vx.zoneHelp")} />
         </div>
       </div>

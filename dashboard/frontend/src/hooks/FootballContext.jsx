@@ -14,15 +14,12 @@ import React, {
 import {
   filterAppearances,
   filterMatches,
-  csvString,
   normalizeText,
-  per90,
   seasonLabel,
 } from "../model.js";
 import {
   json,
   useResource,
-  download,
   primeResource,
   cachedResource,
 } from "../services/resources.js";
@@ -66,7 +63,6 @@ import {
   mergeActorPages,
   readCompact,
   readCompactPages,
-  playerReadParams,
   supportsCompactRead,
 } from "../services/compact-reads.js";
 import { t as translateActive } from "../i18n/engine.js";
@@ -1329,91 +1325,6 @@ export function FootballProvider({
           : list,
     );
   }
-  async function exportRows(mode = "total", selectedRows) {
-    if (
-      compactMode &&
-      compactKind === "players" &&
-      selectedRows === undefined
-    ) {
-      try {
-        const params = playerReadParams(
-            {
-              manifest: manifest.value,
-              season: chosen,
-              focus,
-              filters: { ...filters, basis: mode },
-            },
-            {
-              limit: 100,
-              minTotalMinutes: filters.minTotalMinutes,
-              ranking: playerDirectoryRanking(filters, directoryTable),
-            },
-          ),
-          result = await readCompactPages("players", params),
-          allPlayers = result.pages.flatMap((page) => page.players);
-        const { directoryCSV } =
-          await import("../services/player-directory.js");
-        download(
-          translateActive("csv.playersFilename"),
-          directoryCSV(allPlayers, mode),
-          "text/csv;charset=utf-8",
-        );
-      } catch (error) {
-        setNotice(
-          translateActive("csv.exportUnavailable", { message: error.message }),
-        );
-      }
-      return;
-    }
-    selectedRows ||= rows;
-    const fields = [
-      "date",
-      "matchId",
-      "playerId",
-      "name",
-      "team",
-      "league",
-      "season",
-      "minutes",
-      "grade",
-      "goals",
-      "assists",
-      "xg",
-      "xa",
-      "shots",
-      "chancesCreated",
-      "defensiveActions",
-      "saves",
-      "goalsPrevented",
-    ];
-    download(
-      translateActive("csv.performancesFilename"),
-      csvString(
-        fields,
-        selectedRows.map((r) =>
-          fields.map((key) =>
-            mode === "per90" &&
-            ![
-              "date",
-              "matchId",
-              "playerId",
-              "name",
-              "team",
-              "league",
-              "season",
-              "minutes",
-              "grade",
-            ].includes(key)
-              ? per90(r[key], r.minutes)
-              : key === "season"
-                ? seasonLabel(r[key])
-                : r[key],
-          ),
-        ),
-      ),
-      "text/csv;charset=utf-8",
-    );
-  }
   const urlSeason = initial.get("season") || "";
   const defaultSeason = manifest.value?.defaultSeason || "";
   useEffect(() => {
@@ -1477,7 +1388,6 @@ export function FootballProvider({
       get byAppearance() {
         return appearanceIndex();
       },
-      exportRows,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -1630,7 +1540,6 @@ export function FootballProvider({
       setComparing,
       notice,
       setNotice,
-      exportRows,
     }),
     // Memoized on meaningful state slices so local view/tab searchParams do not cascade full-tree renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps

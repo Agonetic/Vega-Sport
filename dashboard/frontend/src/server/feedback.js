@@ -144,7 +144,7 @@ export function resolveFromEmail(raw) {
     : null;
 }
 
-function delivery(env) {
+export function delivery(env) {
   const apiKey = (env.RESEND_API_KEY || "").trim();
   const recipients = parseRecipients(env.FEEDBACK_TO_EMAILS);
   const from = resolveFromEmail(env.FEEDBACK_FROM_EMAIL);
@@ -182,7 +182,7 @@ function escapeHtml(text) {
     .replace(/'/g, "&#39;");
 }
 
-function clientIp(request) {
+export function clientIp(request) {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0].trim();
@@ -232,7 +232,7 @@ function consumeRateLimit(ip, now) {
   return { allowed: true, retryAfter: 0 };
 }
 
-async function readBounded(request) {
+export async function readBounded(request) {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BODY) return null;
   const reader = request.body?.getReader();

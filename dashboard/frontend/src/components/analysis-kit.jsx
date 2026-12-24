@@ -79,15 +79,31 @@ export const Legend = ({ items }) => (
   </span>
 );
 
-/** An SVG drawn at its real width, so its text keeps its size. children(width). */
-export function Chart({ height, label, children, over, className = "" }) {
-  const [box, width] = useBoxWidth(640);
+/**
+ * An SVG drawn at its real width, so its text keeps its size. children(width, height). With `fill`,
+ * `height` is the least it takes: it grows down to the end of the block beside it.
+ */
+export function Chart({
+  height: least,
+  fill,
+  label,
+  children,
+  over,
+  className = "",
+}) {
+  const [box, width, room] = useBoxWidth(640);
+  const height = fill ? Math.max(least, room) : least;
   return (
-    <div className={`an-chart ${className}`} ref={box}>
+    <div
+      className={`an-chart ${className}`}
+      ref={box}
+      data-fill={fill ? "" : undefined}
+      style={fill && { minHeight: least }}
+    >
       <svg width={width} height={height} role="img" aria-label={label}>
-        {children(width)}
+        {children(width, height)}
       </svg>
-      {over?.(width)}
+      {over?.(width, height)}
     </div>
   );
 }

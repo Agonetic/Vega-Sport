@@ -39,13 +39,7 @@ export default function MessiGoats({ id }) {
             "--goat-drift": `${i % 2 ? 28 : -28}px`,
           }}
         >
-          {id === MESSI_ID ? (
-            "🐐"
-          ) : id === RONALDO_ID ? (
-            "SUUUU"
-          ) : (
-            <img src="/celebrations/mao-zedong.webp" alt="" />
-          )}
+          {id === MESSI_ID ? "🐐" : id === RONALDO_ID ? "SUUUU" : "🐢"}
         </span>
       ))}
     </div>

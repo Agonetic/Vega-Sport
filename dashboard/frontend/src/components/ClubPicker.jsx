@@ -7,7 +7,9 @@ import { compactGeneration, readCompact } from "../services/compact-reads.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import Icon from "./Icon.jsx";
-import { ClubCrest } from "./UI.jsx";
+import { searchIdentities } from "../services/global-search-client.js";
+import { useTools } from "../i18n/tools.js";
+import { ClubCrest, Media } from "./UI.jsx";
 import s from "./ClubScout.module.css";
 
 /** Search across all published competitions, excluding the other selection. */
@@ -59,6 +61,53 @@ export default function ClubPicker({
     />
   );
 }
+
+/** The same menu for a player; `value`: { id, name, imageUrl, meta }. */
+export function PlayerPicker({ value, exclude, label, suggestions, onSelect }) {
+  const f = useFootballData();
+  const { td } = useI18n();
+  const { tl } = useTools();
+  return (
+    <SearchMenu
+      label={label}
+      placeholder={tl("duel.search")}
+      suggestions={suggestions}
+      search={async (query, signal) =>
+        (await searchIdentities(query, f.season, { signal })).players
+          .filter((player) => player.id !== exclude)
+          .map((player) => ({
+            id: player.id,
+            name: player.name,
+            imageUrl: player.image_url,
+            meta: player.team,
+          }))
+      }
+      button={
+        value ? (
+          <PlayerItem item={value} />
+        ) : (
+          <span className={s.muted}>{tl("duel.search")}</span>
+        )
+      }
+      renderItem={(item) => <PlayerItem item={item} />}
+      onSelect={onSelect}
+    />
+  );
+}
+const PlayerItem = ({ item }) => (
+  <span className={s.menuItem}>
+    <Media
+      kind="player"
+      name={item.name}
+      url={item.imageUrl}
+      className={`crest ${s.picture}`}
+    />
+    <span>
+      <strong>{item.name}</strong>
+      {item.meta && <small>{item.meta}</small>}
+    </span>
+  </span>
+);
 
 /** Club search across every competition (published directory read). */
 function useClubSearch() {

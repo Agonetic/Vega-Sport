@@ -1,18 +1,25 @@
 // /conditions-generales-de-vente: the sales terms of the paid subscriptions (Plus and Pro, by the month or by the
-// year, paid with Stripe), for consumers, under French law (text of 25 November 2026). No paid offer is open yet: the
-// page says so, and the prices, the SIRET, the VAT status and the mediator are owner fields (legal-identity.js
-// `legalSale`) until they are decided. Edit by hand: one entry per section, in reading order; the page
+// year, paid with Stripe), for consumers who live in the EU or the EEA, under French law (text of 25 November 2026,
+// updated on 24 December 2026 for the paywall: trial, change of plan, Stripe's customer portal, and the online
+// withdrawal function that EU law requires since 19 June 2026). The other regions have their own version, in English
+// (src/content/legal-regions.js). The prices, the SIRET, the VAT status and the mediator are owner fields
+// (legal-identity.js `legalSale`) until they are decided. Edit by hand: one entry per section, in reading order; the page
 // (src/views/LegalPage.jsx) numbers them and builds the Sommaire from `id` and `short` (or `title`). Write ordinary
 // apostrophes and spaces: the page sets the French typography (Legal.jsx).
 // Inside a body: <p>, <ul>/<li>, <strong>, links, <LegalTable>, <LegalField> and <Ref to="id" />, which writes
 // « section N » with the number of that section.
 import Link from "next/link";
-import { CalendarX2, CreditCard, Hourglass, Undo2 } from "lucide-react";
-import { LegalField, LegalTable, legalRefs } from "../components/Legal.jsx";
+import { CalendarX2, CreditCard, Gift, Undo2 } from "lucide-react";
+import {
+  LegalField,
+  LegalPublisher,
+  LegalTable,
+  legalRefs,
+} from "../components/Legal.jsx";
 import { SITE_URL } from "../brand-config.js";
 
 const Ref = legalRefs(() => sale.sections);
-const Name = () => <LegalField name="publisherName" />;
+const Name = () => <LegalPublisher />;
 const Address = () => <LegalField name="publisherAddress" before=", " />;
 const Email = () => <LegalField name="contactEmail" />;
 
@@ -20,8 +27,8 @@ export const sale = {
   path: "/conditions-generales-de-vente",
   title: "Conditions générales de vente",
   description:
-    "Les conditions de vente des abonnements Vega Sport : offres et prix, souscription, paiement avec Stripe, renouvellement, résiliation, droit de rétractation, garanties et médiation.",
-  updated: "2026-11-25",
+    "Les conditions de vente des abonnements Vega Sport : offres et prix, souscription, paiement avec Stripe, essai, renouvellement, résiliation, droit de rétractation en ligne, garanties et médiation.",
+  updated: "2026-12-24",
   intro:
     "Ces conditions régissent la vente des abonnements payants de Vega Sport, au mois ou à l'année.",
   // The other legal pages, linked in the banner.
@@ -34,10 +41,10 @@ export const sale = {
   // « En bref »: each fact points to the section it sums up.
   facts: [
     {
-      icon: Hourglass,
-      label: "Pas encore ouvert",
-      value: "Aucun abonnement payant n'est proposé aujourd'hui.",
-      section: "objet",
+      icon: Gift,
+      label: "Essai gratuit",
+      value: "Rien n'est débité pendant un essai ; un seul par personne.",
+      section: "essai",
     },
     {
       icon: CalendarX2,
@@ -48,7 +55,7 @@ export const sale = {
     {
       icon: Undo2,
       label: "14 jours",
-      value: "Pour changer d'avis après la souscription, sans motif.",
+      value: "Pour vous rétracter en ligne après la souscription, sans motif.",
       section: "retractation",
     },
     {
@@ -74,12 +81,12 @@ export const sale = {
             des fins personnelles.
           </p>
           <p>
-            <strong>
-              Aucun abonnement payant n'est proposé aujourd'hui : tout le site
-              est gratuit.
-            </strong>{" "}
-            Ces conditions s'appliqueront aux abonnements souscrits à partir de
-            leur ouverture.
+            Cette version s'applique si vous résidez dans un pays de l'Union
+            européenne ou de l'Espace économique européen, ou si aucune autre
+            version ne s'applique à vous. Si vous résidez au Royaume-Uni, aux
+            États-Unis ou dans un autre pays, votre version est indiquée dans le
+            sélecteur « Version » en haut de la page, et c'est celle dont le
+            lien figure sur la page de paiement.
           </p>
           <p>
             Elles complètent les «{" "}
@@ -197,24 +204,35 @@ export const sale = {
             étapes sont les suivantes :
           </p>
           <ul>
-            <li>vous choisissez l'offre et la durée, au mois ou à l'année ;</li>
             <li>
-              un récapitulatif vous montre l'offre, son prix, sa durée et son
-              renouvellement automatique, et vous permet de corriger votre choix
-              ;
+              sur la page « Offres », vous choisissez l'offre et la durée, au
+              mois ou à l'année ; à côté du bouton, un résumé vous montre le
+              prix, le renouvellement automatique, l'essai éventuel et la date
+              du premier paiement, la résiliation et la rétractation ;
             </li>
             <li>
-              vous acceptez ces CGV et vous demandez l'accès immédiat à l'offre
-              (voir la <Ref to="retractation" />) ;
+              vous êtes envoyé sur la page de paiement sécurisée de Stripe, qui
+              récapitule l'offre et son prix et vous permet de revenir en
+              arrière pour corriger votre choix ;
             </li>
             <li>
-              vous validez avec le bouton « Payer et s'abonner », qui vous
-              engage à payer.
+              vous cochez la case qui dit que vous acceptez ces CGV, que vous
+              demandez l'accès immédiat à l'offre (voir la{" "}
+              <Ref to="retractation" />) et que l'abonnement se renouvelle
+              automatiquement ;
+            </li>
+            <li>
+              vous validez avec le bouton de la page de paiement, qui indique le
+              montant et vous engage à payer (« S'abonner », ou « Démarrer
+              l'essai » avec la date et le montant du premier paiement).
             </li>
           </ul>
           <p>
-            Le contrat est conclu quand le paiement est accepté. Une
-            confirmation vous est alors envoyée par e-mail, avec ces CGV.
+            Le contrat est conclu quand le paiement, ou l'enregistrement de
+            votre carte pour un essai, est accepté. Une confirmation vous est
+            alors envoyée par e-mail, avec ces CGV et le lien « Renoncer au
+            contrat ici » (<Ref to="retractation" />
+            ).
           </p>
         </>
       ),
@@ -252,21 +270,24 @@ export const sale = {
       body: (
         <>
           <p>
-            Une offre peut commencer par un essai gratuit. Sa durée et ses
-            conditions sont indiquées avant de le commencer, et rien n'est
-            débité pendant l'essai.
+            Une offre peut commencer par un essai gratuit. Sa durée, la date et
+            le montant du premier paiement sont indiqués sur la page « Offres »
+            avant de le commencer, et rien n'est débité pendant l'essai.
           </p>
           <ul>
             <li>
-              Un essai sans carte bancaire prend fin seul : aucun abonnement ne
-              commence sans que vous le demandiez.
+              Votre carte est demandée au début de l'essai. Vous êtes prévenu
+              par e-mail trois jours avant sa fin.
             </li>
             <li>
-              Si une carte est demandée, vous êtes prévenu par e-mail avant la
-              fin de l'essai. Sans résiliation de votre part avant cette fin,
-              l'abonnement payant commence et le premier paiement est débité.
+              Si vous résiliez avant la fin de l'essai, rien n'est débité.
+              Sinon, l'abonnement payant commence à la fin de l'essai et le
+              premier paiement est débité ce jour-là.
             </li>
-            <li>Un seul essai par personne et par offre.</li>
+            <li>
+              Un seul essai par personne, toutes offres confondues. Les jours
+              d'essai ne sont jamais facturés, même en cas de rétractation.
+            </li>
           </ul>
         </>
       ),
@@ -304,14 +325,43 @@ export const sale = {
       ),
     },
     {
+      id: "changement",
+      title: "Changer d'offre",
+      body: (
+        <>
+          <p>Vous pouvez changer d'offre ou de durée depuis « Mon compte ».</p>
+          <ul>
+            <li>
+              Passer à une offre supérieure prend effet tout de suite. Vous
+              payez la différence pour le reste de la période en cours, au
+              prorata. Pendant les 14 jours qui suivent la souscription, une
+              rétractation arrête tout l'abonnement, montée d'offre comprise (
+              <Ref to="retractation" />
+              ). Pour vous rétracter d'une montée d'offre faite plus tard, dans
+              les 14 jours qui la suivent, écrivez à <Email /> : vous revenez à
+              l'offre précédente et la différence vous est remboursée, moins la
+              part déjà fournie.
+            </li>
+            <li>
+              Passer à une offre inférieure, ou du paiement à l'année au
+              paiement au mois, prend effet à la fin de la période déjà payée.
+            </li>
+          </ul>
+        </>
+      ),
+    },
+    {
       id: "resiliation",
       title: "Résiliation",
       body: (
         <>
           <p>
-            Vous pouvez résilier votre abonnement à tout moment, depuis « Mon
-            compte », avec le bouton « Résilier l'abonnement », en quelques
-            clics. Une confirmation vous est envoyée par e-mail.
+            Vous pouvez résilier votre abonnement à tout moment, en ligne,
+            depuis « Mon compte » : le bouton ouvre votre espace client chez
+            Stripe, où la résiliation se fait en quelques clics. Si une offre
+            vous est proposée pour rester, le bouton de résiliation reste
+            affiché à côté. Une confirmation vous est envoyée par e-mail. Vous
+            pouvez aussi résilier en écrivant à <Email />.
           </p>
           <ul>
             <li>
@@ -347,15 +397,36 @@ export const sale = {
       body: (
         <>
           <p>
-            Vous disposez de 14 jours à partir de la souscription pour vous
-            rétracter, sans donner de motif et sans frais autres que ceux
-            indiqués ci-dessous.
+            Vous disposez de 14 jours à partir de la souscription (le début de
+            l'essai, s'il y en a un) pour vous rétracter, sans donner de motif
+            et sans frais autres que ceux indiqués ci-dessous.
+          </p>
+          <p>
+            <strong>Pour vous rétracter en ligne</strong>, utilisez le lien «{" "}
+            <Link prefetch={false} href="/retractation">
+              Renoncer au contrat ici
+            </Link>{" "}
+            », qui se trouve aussi en bas de chaque page, dans « Mon compte » et
+            dans l'e-mail de confirmation. Il ouvre un formulaire, accessible
+            sans vous connecter, où vous indiquez votre nom, l'adresse e-mail de
+            votre compte et celle où recevoir la réponse, puis vous validez avec
+            le bouton « Confirmer la rétractation ». Un accusé de réception vous
+            est envoyé aussitôt par e-mail, avec le contenu de votre
+            déclaration, sa date et son heure.
           </p>
           <ul>
             <li>
-              Pour vous rétracter, envoyez avant la fin de ce délai une
-              déclaration claire par e-mail à <Email />, par exemple avec le
-              modèle de la <Ref to="formulaire" />.
+              Vous pouvez aussi vous rétracter par toute autre déclaration
+              claire envoyée par e-mail à <Email />, par exemple avec le modèle
+              de la <Ref to="formulaire" />. Votre rétractation est faite à
+              temps si vous l'envoyez avant la fin du délai de 14 jours.
+            </li>
+            <li>
+              Si vous êtes connecté, l'abonnement s'arrête et le remboursement
+              part dès votre confirmation. Sinon, nous vérifions que la
+              déclaration vient du titulaire de l'abonnement avant de l'arrêter
+              ; le délai de remboursement court quand même à partir de sa
+              réception.
             </li>
             <li>
               Vous êtes remboursé au plus tard 14 jours après l'envoi de votre
@@ -365,8 +436,9 @@ export const sale = {
             <li>
               Comme vous avez demandé à accéder à l'offre dès la souscription,
               avant la fin du délai, le montant qui correspond au service fourni
-              jusqu'à votre déclaration, calculé au prorata, reste dû (article
-              L221-25 du code de la consommation). Le reste vous est remboursé.
+              jusqu'à votre déclaration, calculé au prorata des jours payés,
+              reste dû (article L221-25 du code de la consommation). Les jours
+              d'essai ne sont jamais comptés. Le reste vous est remboursé.
             </li>
           </ul>
         </>
@@ -511,8 +583,8 @@ export const sale = {
         <>
           <p>
             Ces CGV sont soumises au droit français. Si vous résidez dans un
-            autre pays de l'Union européenne, vous gardez la protection des
-            règles impératives de ce pays.
+            autre pays de l'Union européenne ou de l'Espace économique européen,
+            vous gardez la protection des règles impératives de ce pays.
           </p>
           <p>
             En cas de litige, vous pouvez saisir le tribunal du lieu où vous
@@ -529,8 +601,13 @@ export const sale = {
       body: (
         <>
           <p>
-            Remplissez et envoyez ce formulaire uniquement si vous souhaitez
-            vous rétracter du contrat.
+            Le plus simple est le lien «{" "}
+            <Link prefetch={false} href="/retractation">
+              Renoncer au contrat ici
+            </Link>{" "}
+            » (<Ref to="retractation" />
+            ). Vous pouvez aussi remplir et envoyer ce formulaire, uniquement si
+            vous souhaitez vous rétracter du contrat.
           </p>
           <p>
             À l'attention de <Name />

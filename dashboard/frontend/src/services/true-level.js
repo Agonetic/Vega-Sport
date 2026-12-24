@@ -114,6 +114,11 @@ const RATES = {
   passAccuracy: ["passesAccurate", (row) => row.passesAttempted],
   duelRate: ["duelsWon", (row) => row.duelsWon + row.duelsLost],
 };
+/** The totals a success rate is read from. */
+export const SOURCES = {
+  passAccuracy: ["passesAccurate", "passesAttempted"],
+  duelRate: ["duelsWon", "duelsLost"],
+};
 /** What a minute of last season counts for beside one of this season. */
 export const CARRY = 0.6;
 /** Fewer is better. */

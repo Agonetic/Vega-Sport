@@ -35,6 +35,30 @@ Parameters:
     Description: 'Neon API key that deletes auth users (SSM /vega/v2/neon-api-key); empty, DELETE /account answers 503 and erases nothing'
   NeonProjectId: {Type: String, Default: '', AllowedPattern: '([A-Za-z0-9_-]{1,64})?'}
   NeonBranchId: {Type: String, Default: '', AllowedPattern: '([A-Za-z0-9_-]{1,64})?'}
+  # Payments: all four or none (stripe.mjs, stripeFromEnv); empty, the payment routes answer 503.
+  StripeSecretKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '((sk|rk)_(test|live)_[A-Za-z0-9_]+)?'
+    Description: 'Stripe secret key; SSM /vega/v2/stripe-secret-key'
+  StripeWebhookSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '(whsec_[A-Za-z0-9_]+)?'
+    Description: 'Signing secret of the webhook made by backend/account/scripts/stripe-setup.mjs; SSM /vega/v2/stripe-webhook-secret'
+  ResendApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '(re_[A-Za-z0-9_]+)?'
+    Description: 'Resend key that sends the subscription e-mails; SSM /vega/v2/resend-api-key'
+  MailFrom:
+    Type: String
+    Default: ''
+    AllowedPattern: '([^<>@]+ <[^<>@ ]+@[a-z0-9.-]+>)?'
+    Description: 'Their sender, on a domain verified at Resend, e.g. Vega Sport <hello@agonetic.com>; SSM /vega/v2/mail-from'
 Resources:
   FrontLogs:
     Type: AWS::Logs::LogGroup
@@ -131,7 +155,8 @@ Resources:
       Architectures: [arm64]
       Handler: index.handler
       MemorySize: 1024
-      Timeout: 10
+      # The daily run reads every subscription at Stripe; a request answers or gives up well before.
+      Timeout: 60
       # No connection of its own, but a public URL: the cap of the copies bounds abuse (a Function
       # URL takes no web ACL).
       ReservedConcurrentExecutions: 10
@@ -148,6 +173,10 @@ Resources:
           VEGA_NEON_API_KEY: !Ref NeonApiKey
           VEGA_NEON_PROJECT_ID: !Ref NeonProjectId
           VEGA_NEON_BRANCH_ID: !Ref NeonBranchId
+          VEGA_STRIPE_SECRET_KEY: !Ref StripeSecretKey
+          VEGA_STRIPE_WEBHOOK_SECRET: !Ref StripeWebhookSecret
+          VEGA_RESEND_API_KEY: !Ref ResendApiKey
+          VEGA_MAIL_FROM: !Ref MailFrom
       LoggingConfig: {LogFormat: JSON, ApplicationLogLevel: INFO, SystemLogLevel: WARN}
       Tags: [{Key: project, Value: vega-v2}]
   # Public: the Neon session is the caller's proof. No CORS configuration here: the function
@@ -169,6 +198,21 @@ Resources:
       Action: lambda:InvokeFunction
       InvokedViaFunctionUrl: true
       Principal: '*'
+  # Once a day, the e-mails due before a trial ends or a subscription renews (src/mails.mjs).
+  DailyMails:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: vega-v2-account-daily
+      Description: Subscription reminders, 08:00 UTC
+      ScheduleExpression: cron(0 8 * * ? *)
+      Targets: [{Id: front, Arn: !GetAtt Front.Arn}]
+  DailyMailsInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Front
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt DailyMails.Arn
 Outputs:
   # https://<id>.lambda-url.us-east-2.on.aws/ : the site's ACCOUNT_API_ORIGIN (without the slash), a server-side variable.
   FrontUrl: {Value: !GetAtt FrontUrl.FunctionUrl, Export: {Name: vega-v2-account-url}}
