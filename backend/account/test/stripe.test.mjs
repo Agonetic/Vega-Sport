@@ -100,7 +100,8 @@ test("K2: paid, the plan opens by the webhook alone; ended, it closes; the order
   assert.equal(await s.level(), 1);
 });
 
-test("K3: only Stripe opens a plan: forged, old, altered or unsigned events change nothing", { skip }, async () => {
+test("K3: only Stripe opens a plan: forged, old, altered or unsigned events change nothing", { skip }, async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // a stopped clock: 301 s ahead is 300 one second later, and then good
   const s = await open();
   await s.ask("POST", "/account/checkout", order);
   const sub = s.stripe.pay(s.session().id), good = s.stripe.event("customer.subscription.created", sub);
