@@ -27,6 +27,7 @@ import { number } from "../services/format.js";
 import { aggregateSeasonPlayers } from "../services/season-player.js";
 import { Empty, Media, Pager, Segments, Skeleton } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
+import { ToolLink } from "./ToolLink.jsx";
 import Icon from "./Icon.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { FORM_FILTERS, formFilter } from "../services/player-form.js";
@@ -510,6 +511,14 @@ function Report({ row, sort, mode, summaryRows, detail, back }) {
         <p className="pd-empty">
           {t("directory.sample")} · {REPORT_MINUTES}+ min
         </p>
+      )}
+      {row.position !== "Gardien" && (
+        <ToolLink
+          text="link.truth"
+          to="/joueurs/"
+          id={row.playerId}
+          playerView="reliability"
+        />
       )}
       <div className="pd-foot">
         <span>

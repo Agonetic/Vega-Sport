@@ -56,6 +56,8 @@ import {
 import { RankingDialog, RankingProvider } from "./RankingDialog.jsx";
 import ClubSkeleton from "./ClubSkeleton.jsx";
 import SettingsPicker from "./SettingsPicker.jsx";
+import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
+import { ToolLink } from "./ToolLink.jsx";
 import { competitionCountryLabel } from "../services/competition-selector.js";
 import {
   competitionSearchText,
@@ -113,7 +115,12 @@ const TAB_KEYS = [
   ["info", "club.tab.info"],
 ];
 
-/** Tab mirrored in `?clubView=` without a navigation, as before. « Analyse » has two views. */
+/** The leagues « Styles de jeu » maps. */
+const MAPPED = new Set(EUROPE_FOCUS.slice(0, 5).map((l) => l.id));
+/** The views of « Analyse » beside its first one. */
+const ANALYSES = ["evolution", "signing"];
+
+/** Tab mirrored in `?clubView=` without a navigation, as before. */
 function useClubTab() {
   const [view, setTab] = useState("overview");
   useEffect(() => {
@@ -121,7 +128,7 @@ function useClubTab() {
       "clubView",
     );
     if (
-      requested === "evolution" ||
+      ANALYSES.includes(requested) ||
       TAB_KEYS.some(([key]) => key === requested)
     )
       setTab(requested);
@@ -133,7 +140,7 @@ function useClubTab() {
     else url.searchParams.set("clubView", next);
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
-  return [view === "evolution" ? "analysis" : view, change, view];
+  return [ANALYSES.includes(view) ? "analysis" : view, change, view];
 }
 
 export default function ClubScoutProfile({ clubId, backHref, club }) {
@@ -338,7 +345,17 @@ function Profile({ dossier: baseDossier, backHref }) {
             />
           )}
           {tab === "style" && (
-            <Style dossier={view} detailState={detailState} />
+            <>
+              <Style dossier={view} detailState={detailState} />
+              {MAPPED.has(dossier.league?.id) && (
+                <ToolLink
+                  to="/clubs/"
+                  text="link.atlas"
+                  clubsView="styles"
+                  equipe={dossier.id}
+                />
+              )}
+            </>
           )}
           {tab === "matches" && (
             <Matches dossier={dossier} detailState={detailState} />

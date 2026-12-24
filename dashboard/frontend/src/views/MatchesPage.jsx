@@ -132,7 +132,7 @@ export default function MatchesPage() {
         className="calendar-page"
         loader={<CalendarSkeleton />}
       >
-        <CalendarPage saved={saved} />
+        <CalendarPage saved={saved} record={tab === "record"} />
       </Layout>
     );
   return (

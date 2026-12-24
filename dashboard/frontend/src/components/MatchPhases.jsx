@@ -271,10 +271,8 @@ function Pressing({ data, match, teams, supplement }) {
     );
   return (
     <div className="mx-studio mx-press">
-      <PressChart {...{ match, events, kind, pickKind }} />
-      <aside>
-        {stats}
-        {supplement}
+      <div>
+        <PressChart {...{ match, events, kind, pickKind }} />
         <section className="mx-heights">
           <h3>{td(actionKey(kind === "all" ? "interventions" : kind))}</h3>
           <table>
@@ -310,6 +308,10 @@ function Pressing({ data, match, teams, supplement }) {
             </tbody>
           </table>
         </section>
+      </div>
+      <aside>
+        {stats}
+        {supplement}
       </aside>
     </div>
   );

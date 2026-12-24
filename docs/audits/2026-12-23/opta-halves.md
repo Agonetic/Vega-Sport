@@ -13,7 +13,7 @@ The first half's clock runs on past 45, and the second half's starts again at 45
 
 The raw files of the same release (`events_<competition>.parquet`) do carry the half, in `period_id`. The sync loaded them into `core.match_actions` and never used them to correct the events and shots.
 
-Example: Brentford–Liverpool, 17 October 2026 (`m_0flqse`). The public API serves the red card at 52' in the second half; the raw file has it in the first. The API serves 12 first-half and 19 second-half shots; the raw file has 13 and 18, because two first-half shots (48' and 52') were stored in the second half and one second-half shot (45') in the first.
+Example: Brentford–Liverpool, 17 October 2026 (`m_0flqse`). The public API served the red card at 52' in the second half; the raw file has it in the first. The API served 12 first-half and 19 second-half shots; the raw file has 13 and 18, because two first-half shots (48' and 52') were stored in the second half and one second-half shot (45') in the first.
 
 ## Size
 
@@ -113,21 +113,21 @@ Run on 24 December 2026 through the branch's own code on every match since 2021.
 - **Rejected**: the minutes played of a substituted player. They separate the halves in 7,707 of 7,711 cases where Opta has player statistics. Elsewhere `opta_lineups.parquet` only copies the substitution's clock, and would have "proved" the second half every time.
 - What stays unknown has no answer in any file read here. Most are yellow cards.
 
-## Dry run in production
+## Dry runs in production
 
-Both wrote nothing. They ran on 23 December 2026, before the rules above: they are kept as the starting point. **A new dry run must give the figures of this version.**
+None of them wrote anything. The first two ran before the rules above and are kept as the starting point. The third ran the version that was then written.
 
-| | 18:18 UTC, no rule | 20:01 UTC, first version of the score rule |
-|---|---:|---:|
-| Matches with raw actions read | 116,710 | 116,710 |
-| Matches with stored raw actions that no file contained | 513 | 513 |
-| Matches to change | 77,505 | 76,225 |
-| Events to change, of which to unknown | 146,368, 69,037 | 135,958, 57,693 |
-| Shots to change, of which to unknown | 64,650, 325 | 64,650, 325 |
-| Matches to calculate again | 18,759 | 14,782 |
-| Matches with a shoot-out | 844 | 844 |
+| | 23 December, 18:18 UTC, no rule | 23 December, 20:01 UTC, first version of the score rule | 24 December, 00:32 UTC, this version |
+|---|---:|---:|---:|
+| Matches examined | 116,710 | 116,710 | 117,223 |
+| Matches whose raw actions are stored and in no file | 513, left aside | 513, left aside | 513, included |
+| Matches to change | 77,505 | 76,225 | 68,783 |
+| Events to change, of which to unknown | 146,368, 69,037 | 135,958, 57,693 | 111,218, 23,472 |
+| Shots to change, of which to unknown | 64,650, 325 | 64,650, 325 | 64,528, 248 |
+| Matches to calculate again | 18,759 | 14,782 | 10,430 |
+| Matches with a shoot-out | 844 | 844 | 844 |
 
-**That first version was not written, and must not be**: it settled goals and left substitutions between the halves, so a change at 58' came before a goal at 47' (PN-127).
+**The first version of the score rule was never written by the repair, and must not be**: it settled goals and left substitutions between the halves, so a change at 58' came before a goal at 47' (PN-127).
 
 ## Rehearsal on real matches
 
@@ -146,31 +146,39 @@ Both wrote nothing. They ran on 23 December 2026, before the rules above: they a
 
 The dry run gave the same counts as the run, both times. The second base holds shots, goals, cards and substitutions only: the passes say nothing of the half and did not fit.
 
-## Backfill proposal (not run)
+## Backfill (run on 24 December 2026)
 
-The deployed fix corrects a stored match only when its raw file is loaded again. Older matches need one run of:
+The deployed fix corrects a stored match only when its raw file is loaded again. Older matches needed one run of:
 
 ```text
---mode repair-opta-halves --scratch /tmp/panna-scratch --dry-run
+--mode repair-opta-halves --scratch /tmp/panna-scratch
 ```
 
-then the same command without `--dry-run`. It runs on the existing `vega-v2-panna-sync` task (`docs/IDENTITY_CLI.md` section 5), after this change is deployed.
+It ran once on the existing `vega-v2-panna-sync` task (`docs/IDENTITY_CLI.md` section 5), revision 100, from 14:36:01 to 14:42:53 UTC, and ended without an error. Its counts equal those of the third dry run on every line.
 
 | | |
 |---|---|
-| Reads | 116 raw files, 7.04 GB in total, one at a time (largest 316 MB), 7 columns; `opta_events.parquet`; `core.match_actions` by its key for the 513 matches in no file |
-| Rows changed, matches queued for calculation | to be given by the new dry run |
-| Shoot-out kicks relabelled | about 8,500, in 844 matches or a few more |
-| Compute | one 1 vCPU, 4 GB task. The dry run took 4 min 36 s. **The duration of the writes is not measured** |
+| Matches changed | 68,783 |
+| Events changed, of which to unknown | 111,218, 23,472 |
+| Shots changed, of which to unknown | 64,528, 248 |
+| Matches with a shoot-out | 844 |
+| Read | 116 raw files, 7.04 GB in total, one at a time (largest 316 MB), 7 columns; `opta_events.parquet`; `core.match_actions` by its key for the 513 matches in no file |
+| Compute | one 1 vCPU, 4 GB task: 6 min 52 s with the writes, 4 to 5 min for a dry run |
+| Calculation of the 10,430 matches | 68 min, from 14:36 to 15:44 UTC, across a restart of the worker for another deploy at 14:53 |
 
-Safety:
+Checked afterwards:
+
+- A fourth dry run, from 14:43:51 to 14:48:50 UTC, found 0 matches, 0 events and 0 shots to change.
+- `m_0flqse` on the public API: the red card at 52' is in the first half, with 13 first-half and 18 second-half shots, as in the raw file.
+- `m_16T36B`, Arsenal 3–2 Manchester United: the site gives 2–1 at half-time and Fernandes' goal at 45+3'. It gave 2–0 before the run.
+- Five World Cup matches of 2022 and 2026 decided on penalties: the kicks stand apart from the match's shots on the API, and on the site for Argentina–France.
+- Worker logs from 14:35 to 15:50 UTC: no error and no database conflict.
+
+The same command can run again with `--dry-run`, or without it: a second run writes nothing where nothing changes.
 
 - It holds the sync's lock, so it cannot overlap the nightly sync. Start it well away from 22:00 UTC, because a sync that finds the lock taken does nothing that night.
-- It commits by chunks of 500 matches. It can be stopped and started again, and a second run writes nothing.
-- It reports `from_stored_actions`: the matches in no file, settled from the raw actions already stored.
-- It has no automatic undo. The snapshot `vega-football-db-postgres-before-opta-halves-20261223` was taken on 23 December at 20:14 UTC; the old halves can also be rebuilt from the minute.
-
-Order: deploy, dry run, compare its counts with this page, write, then check `m_0flqse` and one shoot-out match on the public API.
+- It commits by chunks of 500 matches. It can be stopped and started again.
+- It has no automatic undo. The snapshot `vega-football-db-postgres-before-opta-halves-20261223` was taken on 23 December at 20:14 UTC, before that night's sync; the old halves can also be rebuilt from the minute.
 
 ## The readers, all of them
 
@@ -181,8 +189,7 @@ A second review read every reader and writer in the server and the site, looking
 
 ## Not verified
 
-- The production figures of this version: only a new dry run gives them.
-- The repair has written only to local databases. Its writing time in production is not measured.
+- The team figures calculated again after the backfill were not compared one by one: only the end of the queue and the absence of errors were checked.
 - Without a raw file, extra time is recognised by a late event or shot. 3 of the 685 known matches with extra time have none from 106'.
 
 Outside this work: the event file never flags an own goal. The match page credits it from the shots; `core.match_events` keeps the scorer's team, and such a match has no game states.

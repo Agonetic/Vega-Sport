@@ -21,7 +21,11 @@ import useMatchAnalysis, {
   territory,
 } from "../hooks/useMatchAnalysis.js";
 import { clubLabel } from "./HomeCommon.jsx";
-import { shareTriplet, winProbabilityResource } from "../services/forecasts.js";
+import {
+  hasBench,
+  shareTriplet,
+  winProbabilityResource,
+} from "../services/forecasts.js";
 import {
   ActivityMap,
   ImpactPlot,
@@ -67,6 +71,7 @@ const lazyView = (name) =>
   lazy(() => loadViews().then((m) => ({ default: m[name] })));
 const MatchThreat = lazyView("MatchThreat");
 const MatchTurns = lazyView("MatchTurns");
+const Bench = lazy(() => import("./tools/Bench.jsx"));
 
 const HOME = "var(--home)",
   AWAY = "var(--away)";
@@ -589,6 +594,7 @@ export default function MatchAnalyses({
     {
       ...available,
       turns: !!game,
+      bench: !!review && hasBench(past),
       chances: available.chances || !!lens?.finishes.length,
       threat: locked ? available.threat : !!lens?.surface,
       pressing: !!data?.defence?.length || available.pressing,
@@ -602,6 +608,7 @@ export default function MatchAnalyses({
         !!review &&
         (review.loadingShots ||
           (askedOdds && review.hasVega && probabilities.loading)),
+      bench: !!review && askedOdds && probabilities.loading,
       pressing: pending.pressing || loading || !!review?.loadingShots,
       sequences: pending.sequences || loading,
       threat: !!review && (loading || review.loadingShots),
@@ -740,7 +747,7 @@ export default function MatchAnalyses({
         </style>
       )}
       {strip}
-      {review && current !== "models" && current !== "turns" && (
+      {review && !["models", "turns", "bench"].includes(current) && (
         <LensTools
           {...{ layers, layer, lens, range, match }}
           onLayer={(layer) => change({ layer, finish: null })}
@@ -762,6 +769,13 @@ export default function MatchAnalyses({
             {...{ match, game, images }}
             players={people}
           />
+        </Suspense>
+      )}
+      {current === "bench" && (
+        <Suspense
+          fallback={<Skeleton label={td("match.loadingAnalyses")} lines={5} />}
+        >
+          <Bench key={match.id} match={match} live={past} />
         </Suspense>
       )}
       {current === "chances" &&

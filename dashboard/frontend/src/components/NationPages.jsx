@@ -54,6 +54,7 @@ import {
   nationName,
   roundLabel,
   sideOf,
+  sameScale,
   useNation,
   useNations,
 } from "../services/nations.js";
@@ -540,7 +541,7 @@ function seasonHistory(nation, season) {
   );
   return {
     ...nation,
-    elo: nation.elo.filter((p) => p.date && p.date <= end),
+    elo: sameScale(nation.elo.filter((p) => p.date && p.date <= end)),
     matches,
     tournaments: (nation.tournaments || []).filter((run) => {
       const final = run.games.at(-1)?.date;
@@ -865,8 +866,8 @@ function tournamentRecord(run, id) {
 function Tournaments({ runs, nation, preview = false }) {
   const f = useFootballData();
   const { td, lang } = useI18n();
-  // Count every medal, even when only the last six editions are in view.
-  const recent = preview ? new Set(runs.slice(-6)) : null;
+  // Count every medal, even when only the last eight editions are in view.
+  const recent = preview ? new Set(runs.slice(-8)) : null;
   return (
     <div className={s.tournaments}>
       {runsByTournament(runs).map((group) => {
@@ -919,7 +920,7 @@ function Tournaments({ runs, nation, preview = false }) {
                 </small>
               </div>
             </div>
-            <div className={s.runs}>
+            <div className={s.runs} data-preview={preview || undefined}>
               {editions.map((run) => {
                 const page = tournamentEdition(run.tournament, run.year);
                 const stage = localizeRunStage(runStage(run), td, lang);
@@ -1551,6 +1552,7 @@ function Overview({ nation, onTab }) {
               </button>
             }
             title={td("nation.overview.majorTournaments")}
+            className={s.fill}
             term="Grands tournois"
           >
             <Tournaments preview runs={nation.tournaments} nation={nation} />

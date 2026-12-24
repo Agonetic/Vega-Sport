@@ -17,10 +17,13 @@ import { directoryStyles } from "./directory-board-styles.js";
 import { Filters, QueryField } from "./Layout.jsx";
 import { ResearchLists, ResearchTabs, useHasSaved } from "./ResearchUI.jsx";
 import { formFilter } from "../services/player-form.js";
-import { playerDirectoryView } from "../services/player-leaderboard.js";
+import { useFootballData } from "../hooks/FootballContext.jsx";
+import SeasonSelect from "./SeasonSelect.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import PlanGate, { LockMark } from "./PlanGate.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
+const Finds = lazy(() => import("./tools/Finds.jsx"));
+const PlayerCompare = lazy(() => import("./tools/PlayerCompare.jsx"));
 const phoneQuery = "(max-width: 640px)";
 function listenForPhoneChange(notify) {
   const query = window.matchMedia(phoneQuery);
@@ -28,21 +31,25 @@ function listenForPhoneChange(notify) {
   return () => query.removeEventListener("change", notify);
 }
 
-export default function PlayerWorkspace({ resource, ...props }) {
+export default function PlayerWorkspace({ resource, view, duel, ...props }) {
   const { t } = useI18n();
   const params = useStaticQuery(useSearchParams()),
     hasSaved = useHasSaved("players");
   const items = [
     ...(hasSaved ? [["lists", t("players.myLists")]] : []),
     ["table", t("players.performancesTab")],
+    ["finds", t("nav.finds")],
     [
       "replace",
       t("players.replacementTab"),
       <LockMark key="lock" feature="replacements" />,
     ],
+    ["compare", t("research.compare")],
     ...(hasSaved ? [] : [["lists", t("players.myLists")]]),
   ];
-  const view = playerDirectoryView(params.get("playersView"));
+  const f = useFootballData();
+  // These two read the season only: the directory's filters would promise more.
+  const tool = view === "finds" || view === "compare";
   const isTable = view === "table";
   const advanced = useState(false);
   const panelId = useId();
@@ -96,6 +103,7 @@ export default function PlayerWorkspace({ resource, ...props }) {
   const change = (value) => {
     const url = new URL(window.location.href);
     url.searchParams.set("playersView", value);
+    if (value !== "compare") url.searchParams.delete("duel");
     window.history.replaceState(null, "", url.pathname + url.search);
   };
   return (
@@ -105,7 +113,17 @@ export default function PlayerWorkspace({ resource, ...props }) {
       </style>
       <h1 className="sr-only">{t("nav.players")}</h1>
       <div className="players-tabs-row" data-secondary-nav="row">
-        <Filters part="bar" {...filterProps} />
+        {tool ? (
+          <div className="players-bar">
+            <SeasonSelect
+              value={f.season}
+              seasons={f.manifest.seasons.map(({ id }) => id)}
+              onChange={f.changeSeason}
+            />
+          </div>
+        ) : (
+          <Filters part="bar" {...filterProps} />
+        )}
         <ResearchTabs
           label={t("players.viewsAria")}
           value={view}
@@ -113,27 +131,31 @@ export default function PlayerWorkspace({ resource, ...props }) {
           onChange={change}
           panelId="player-workspace-panel"
         />
-        <label className="home-settings-search players-search">
-          <QueryField
-            bare
-            label={t("players.filterAria")}
-            placeholder={t("directory.search")}
-          />
-        </label>
-        <Filters
-          part="body"
-          {...filterProps}
-          onReset={reset}
-          renderSheet={phone ? renderSheet : undefined}
-        >
-          {isTable && (
-            <DirectoryFilters
-              minimum={props.minimum}
-              fantasyOnly={props.fantasyOnly}
-              onFantasyOnly={props.onFantasyOnly}
+        {!tool && (
+          <label className="home-settings-search players-search">
+            <QueryField
+              bare
+              label={t("players.filterAria")}
+              placeholder={t("directory.search")}
             />
-          )}
-        </Filters>
+          </label>
+        )}
+        {!tool && (
+          <Filters
+            part="body"
+            {...filterProps}
+            onReset={reset}
+            renderSheet={phone ? renderSheet : undefined}
+          >
+            {isTable && (
+              <DirectoryFilters
+                minimum={props.minimum}
+                fantasyOnly={props.fantasyOnly}
+                onFantasyOnly={props.onFantasyOnly}
+              />
+            )}
+          </Filters>
+        )}
       </div>
       <div
         id="player-workspace-panel"
@@ -186,6 +208,19 @@ export default function PlayerWorkspace({ resource, ...props }) {
                 >
                   <PlayerReplacements fallback={props.rows?.[0]} />
                 </PlanGate>
+              </Suspense>
+            )}
+            {tool && (
+              <Suspense
+                fallback={
+                  <Skeleton
+                    data-page-loading=""
+                    label={t("players.loadingAnalysis")}
+                    lines={8}
+                  />
+                }
+              >
+                {view === "finds" ? <Finds /> : <PlayerCompare ids={duel} />}
               </Suspense>
             )}
             {view === "lists" && <ResearchLists kind="players" />}

@@ -200,9 +200,19 @@
 @media (min-width: 1280px) {
   .lineups {
     grid-template-columns: minmax(0, 900px) minmax(300px, 1fr);
+    align-items: stretch;
+  }
+  .pitchCol {
+    display: flex;
+    flex-direction: column;
   }
   .pitchCol > div {
+    width: 100%;
     margin-inline: 0;
+  }
+  /* The pitch goes down to the end of the benches. */
+  .pitchCol > [data-lineup-pitch] {
+    flex: 1 0 auto;
   }
   .benches {
     grid-template-columns: minmax(0, 1fr);
@@ -213,15 +223,16 @@
     padding-left: 0;
   }
 }
-/* Very wide screens: the column is wide enough for the two benches side by side. */
+/* Very wide screens: a larger pitch, and the benches still one under the other: side by side they stop halfway. */
 @media (min-width: 1680px) {
-  .benches {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+  .lineups {
+    grid-template-columns: minmax(0, 1040px) minmax(0, 1fr);
   }
-  .bench + .bench {
-    border-left: 1px solid var(--border);
-    padding-left: 24px;
+  .pitchCol > div {
+    max-width: 1040px;
+  }
+  .benches {
+    align-content: space-between;
   }
 }
 @media (max-width: 640px) {

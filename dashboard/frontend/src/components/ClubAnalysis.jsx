@@ -19,6 +19,7 @@ import { useSeasonProjection } from "../services/forecasts.js";
 import { projectionZones } from "../services/standings-zones.js";
 import { clubLabel } from "./HomeCommon.jsx";
 import SelectPill from "./SelectPill.jsx";
+import { ToolButton } from "./ToolLink.jsx";
 import { Empty, Segments, Skeleton } from "./UI.jsx";
 import { StakesBoard, SwapBoard } from "./analysis-boards.jsx";
 import {
@@ -37,9 +38,11 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
-import PlanGate from "./PlanGate.jsx";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const ClubEvolution = lazy(() => import("./ClubEvolution.jsx"));
+const Signing = lazy(() => import("./tools/Signing.jsx"));
 
 const sum = (list, value) => list.reduce((t, item) => t + value(item), 0);
 /** Under this many matches a season says nothing about luck. */
@@ -309,7 +312,7 @@ function MatchCard({ match, club, href }) {
   );
 }
 
-function Swaps({ dossier, pending }) {
+function Swaps({ dossier, pending, onView }) {
   const { t, td } = useI18n();
   const squad = useMemo(
     () => dossier.squad.profiles.filter((p) => p.minutes >= 270).slice(0, 18),
@@ -363,6 +366,18 @@ function Swaps({ dossier, pending }) {
           />
         )}
         <p className="an-note">{td("analysis.swap.note")}</p>
+        {out && (
+          <ToolButton
+            onClick={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("joueur", out);
+              window.history.replaceState(null, "", url);
+              onView("signing");
+            }}
+          >
+            {td("analysis.signing.tab")}
+          </ToolButton>
+        )}
       </Block>
     </PlanGate>
   );
@@ -441,7 +456,7 @@ function Stakes({ dossier }) {
   );
 }
 
-function Deserved({ dossier, detailState, nav }) {
+function Deserved({ dossier, detailState, nav, onView }) {
   const f = useFootballData();
   const { td } = useI18n();
   const [venue, setVenue] = useState("all");
@@ -559,6 +574,7 @@ function Deserved({ dossier, detailState, nav }) {
       )}
       <div className="an-grid" data-even="true">
         <Swaps
+          onView={onView}
           dossier={dossier}
           pending={
             dossier.detailed === false &&
@@ -574,9 +590,28 @@ function Deserved({ dossier, detailState, nav }) {
 const VIEWS = [
   ["analysis", "analysis.evo.deserved"],
   ["evolution", "analysis.evo.tab"],
+  ["signing", "analysis.signing.tab"],
 ];
 
-/** « Analyse » holds two views; `view` is the page's own `?clubView=`. */
+/** « Recruter » asks the same model as « Et si… »: it opens with it, and the views stay above its lock. */
+function SigningView({ club, nav }) {
+  const { td } = useI18n();
+  const access = useAccess("simulator");
+  if (access === "open") return <Signing club={club} nav={nav} />;
+  return (
+    <Analysis>
+      {nav}
+      <PlanGate
+        feature="simulator"
+        title={td("analysis.signing.tab")}
+        art="orbit"
+        lines={10}
+      />
+    </Analysis>
+  );
+}
+
+/** « Analyse » holds three views; `view` is the page's own `?clubView=`. */
 export default function ClubAnalysis({ view, onView, ...props }) {
   const { t, td } = useI18n();
   const nav = (
@@ -590,11 +625,14 @@ export default function ClubAnalysis({ view, onView, ...props }) {
           onClick={() => onView(key)}
         >
           {td(label)}
+          {key === "signing" && <LockMark feature="simulator" />}
         </button>
       ))}
     </nav>
   );
-  if (view !== "evolution") return <Deserved {...props} nav={nav} />;
+  if (view === "analysis")
+    return <Deserved {...props} nav={nav} onView={onView} />;
+  const { id } = props.dossier;
   return (
     <Suspense
       fallback={
@@ -604,7 +642,11 @@ export default function ClubAnalysis({ view, onView, ...props }) {
         </Analysis>
       }
     >
-      <ClubEvolution key={props.dossier.id} {...props} nav={nav} />
+      {view === "signing" ? (
+        <SigningView key={id} club={id} nav={nav} />
+      ) : (
+        <ClubEvolution key={id} {...props} nav={nav} />
+      )}
     </Suspense>
   );
 }

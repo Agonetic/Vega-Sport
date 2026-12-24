@@ -38,6 +38,9 @@ from . import SourceError, _TRANSLITERATE, lock_scope, normalize
 
 URL = "https://sportscore.com/api/widget/standings/"
 PERIOD = timedelta(hours=2)
+# The night import reads every table. In between, a table is read again once a result has overtaken it: at most every
+# OVERTAKEN_PERIOD, and for OVERTAKEN_FOR after the match, since SportScore may be late or never count it.
+OVERTAKEN_PERIOD, OVERTAKEN_FOR = timedelta(minutes=30), timedelta(hours=6)
 ATOMIC_RUN_STATUS = True
 
 # dashboard/frontend/src/services/sportscore-standings.js (main); a drift test compares them.
@@ -153,6 +156,9 @@ UEFA_LEAGUE_PHASES = {"l_0bfbkO": 8, "l_38d9HA": 8, "l_2WZ2tt": 6}
 # Domestic leagues organised into named conferences whose native fixtures carry no m.group_name.
 # First-observation admission requires exact disjoint coverage of the league's roster (>= 4 clubs/conference).
 CONFERENCE_LEAGUES = {"l_0eg6C9": 2, "l_3yVUAO": 2}
+# MLS ranks clubs level on points by their wins before the goal difference. SportScore's conference tables follow it, its
+# single table of 30 clubs does not (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md A3).
+WINS_BREAK_TIES = frozenset({"l_0eg6C9"})
 # A place that leads to the play-offs, as SportScore labels it: "Play Offs: Quarter-finals", "Title Play-offs".
 PLAY_OFF_PLACE = re.compile(r"\bplay[ -]?offs?\b", re.IGNORECASE)
 CONTENT_REFUSALS = frozenset({
@@ -182,6 +188,24 @@ FINISHED_SINCE = """SELECT EXISTS (
 
 def scopes(now):
     return {f"standings:{key}": PERIOD for key in LEAGUES}
+
+
+def overtaken(conn, now):
+    """The scopes whose current edition has a result its accepted table was read before, and the period to read them at."""
+    return {f"standings:{key}": OVERTAKEN_PERIOD for (key,) in conn.execute(
+        """SELECT p.provider_key
+           FROM core.provider_ids p
+           JOIN core.competition_seasons cs ON cs.competition_id = p.entity_id AND cs.is_current
+           LEFT JOIN LATERAL (SELECT max(o.as_of) AS read_at FROM core.standings_official o
+                              WHERE o.competition_season_id = cs.id AND o.source = 'sportscore') t ON true
+           WHERE p.entity_type = 'competition' AND p.provider = 'pitchapi' AND p.is_current AND p.provider_key = ANY(%(keys)s)
+             AND EXISTS (
+               SELECT 1 FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
+               WHERE m.competition_season_id = cs.id AND m.kickoff_at > %(since)s - interval '1 day' AND m.kickoff_at <= %(now)s
+                 AND m.status = 'finished' AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+                 AND m.first_finished_at > %(since)s AND m.first_finished_at > coalesce(t.read_at, '-infinity')
+                 AND coalesce(r.stage, 'regular') IN ('regular', 'group', 'playoff'))
+           ORDER BY p.provider_key""", {"keys": list(LEAGUES), "since": now - OVERTAKEN_FOR, "now": now}).fetchall()}
 
 
 def retry_after(code, period, transient):
@@ -616,6 +640,81 @@ def resolve_phases(tables, *, conn=None, edition=None, teams=None):
                         ]
 
     return norm
+
+
+def _opponents(conn, edition, clubs):
+    """{club: the clubs of `clubs` it meets in the edition's calendar}, played or to come."""
+    met = {team: set() for team in clubs}
+    for home, away in conn.execute(
+        """SELECT DISTINCT home_team_id, away_team_id FROM core.matches
+           WHERE competition_season_id = %s AND status <> 'canceled' AND home_team_id = ANY(%s) AND away_team_id = ANY(%s)""",
+        (edition, sorted(clubs), sorted(clubs)),
+    ):
+        met[home].add(away)
+        met[away].add(home)
+    return met
+
+
+def _one_table_calendar(met):
+    """Whether every club meets every other: the calendar of a league without conferences."""
+    return len(met) > 1 and all(len(rivals) == len(met) - 1 for rivals in met.values())
+
+
+def _known_conferences(conn, edition, count):
+    """{conference: clubs} of the last accepted table that had them, of this edition or an earlier one; {} without one."""
+    seasons = defaultdict(lambda: defaultdict(set))
+    for season, group, team in conn.execute(
+        """SELECT cs.season_id, o.group_name, o.team_id
+           FROM core.competition_seasons this
+           JOIN core.competition_seasons cs ON cs.competition_id = this.competition_id AND cs.season_id <= this.season_id
+           JOIN core.standings_official o ON o.competition_season_id = cs.id AND o.source = 'sportscore' AND o.stage IS NULL
+           WHERE this.id = %s AND o.group_name IS NOT NULL""", (edition,)
+    ):
+        seasons[season][group].add(team)
+    return next((dict(seasons[season]) for season in sorted(seasons, reverse=True) if len(seasons[season]) == count), {})
+
+
+def _conferences(conn, key, edition, tables, teams):
+    """The conference tables of a league SportScore sends as one table (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md, A).
+
+    The names and the clubs come from the last accepted table that had conferences; this edition's calendar must prove
+    them. Each club is scheduled against more than half of its conference, and a larger share of it than of any other. The
+    calendar also places a new club, and one that moved. A league whose clubs all meet has no conferences any more.
+    Without the proof the table is returned as it came: compare() and _first_observation() decide."""
+    known = _known_conferences(conn, edition, CONFERENCE_LEAGUES[key])
+    rows = tables[0][-1]
+    clubs = {teams[row["name"]] for row in rows}
+    known = {name: members & clubs for name, members in known.items()}
+    if not known or min(map(len, known.values())) < 4:
+        return tables
+    met = _opponents(conn, edition, clubs)
+
+    def placed(conferences):
+        """{club: the one conference its calendar gives it}, None for a club without one."""
+        out = {}
+        for team in clubs:
+            share = {name: len(met[team] & members) / len(members - {team}) for name, members in conferences.items()}
+            best = max(share, key=share.get)
+            out[team] = best if share[best] > 0.5 and sum(value == share[best] for value in share.values()) == 1 else None
+        return out
+
+    home = placed(known)
+    found = {name: {team for team in clubs if home[team] == name} for name in known}
+    # The conferences found must give the same answer: a club placed among clubs that moved would change again.
+    if None in home.values() or min(map(len, found.values())) < 4 or placed(found) != home:
+        return tables
+
+    def rank(row):
+        figures = (row["won"], row["goals_for"], row["goals_against"])
+        if key not in WINS_BREAK_TIES or None in figures:
+            return -row["points"], row["position"]
+        won, scored, conceded = figures
+        return -row["points"], -won, conceded - scored, -scored, row["position"]
+
+    return [
+        (name, [dict(row, position=place) for place, row in enumerate(sorted((r for r in rows if teams[r["name"]] in found[name]), key=rank), 1)])
+        for name in sorted(found)
+    ]
 
 
 def check(tables):
@@ -1192,6 +1291,8 @@ def _first_observation(conn, key, edition, season, native_label, kind, name, cou
         names = _team_names(conn, absent)
         raise SourceError("INCOMPLETE_TABLE", f"edition {edition}: clubs of the native roster missing: "
                           + ", ".join(names[team] for team in sorted(absent)))
+    if key in CONFERENCE_LEAGUES and len(proposed) == 1 and not _one_table_calendar(_opponents(conn, edition, present)):
+        raise SourceError("UNVERIFIED_TABLE", f"edition {edition}: one table for a league of conferences, which its calendar does not show")
     no_fixtures = not any(phases.values())
     all_zero = all(row[field] in (None, 0) for _, _, rows in unpacked for row in rows for field in (*RESULTS, "points"))
     if present != expected or (set(scheduled) != expected and not (no_fixtures and all_zero)):
@@ -1291,13 +1392,14 @@ def compare(conn, edition, retired, fresh, stored, members, names, counted):
             same = [t for t, c in now.items() if t not in accepted and c == clubs]
             if len(same) == 1:
                 kept[table] = same[0]
-    # A single table may split without losing a club or changing its sporting history. Disjoint
-    # names or changed memberships alone cannot retire existing groups or a cross-group table.
+    # A single table may split without losing a club or a result: matches may have been played since,
+    # and a club's record only grows. Disjoint names or changed memberships alone cannot retire
+    # existing groups or a cross-group table.
     if not kept and set(accepted) == {None} and len(now) > 1:
         clubs = accepted[None]
         if (set().union(*now.values()) == clubs and sum(map(len, now.values())) == len(clubs)
-                and all(all(stored[(None, team)][field] in (None, row[field]) for field in RESULTS)
-                        for (_, team), row in fresh.items())):
+                and all(all(stored[(None, team)][field] is None or (row[field] is not None and row[field] >= stored[(None, team)][field])
+                            for field in RESULTS) for (_, team), row in fresh.items())):
             return _compare_rows(edition, fresh, stored, names, counted)
     lost = sorted(
         (t for t in accepted if t not in kept and (*retired, t) not in RETIRED_TABLES),
@@ -1411,11 +1513,13 @@ def _current_edition(conn, key):
     ).fetchone()
 
 
-def _qualified(conn, edition, tables, gender, now, verify, *, argentina_year=None):
+def _qualified(conn, key, edition, tables, gender, now, verify, *, argentina_year=None):
     """(teams, resolved tables, fresh rows, counted results, whether a proof was fetched) of the response
     against the native base as it is now: the names' teams, phase resolution, and kicked-off/counted checks."""
     if argentina_year is None:
         teams = link(conn, edition, tables, gender)
+        if key in CONFERENCE_LEAGUES and len(tables) == 1:
+            tables = _conferences(conn, key, edition, tables, teams)
         resolved = resolve_phases(tables, conn=conn, edition=edition, teams=teams)
     else:
         teams = link(conn, edition, tables, gender,
@@ -1484,7 +1588,7 @@ def run(conn, get, scope, now):
         return lambda fresh: partial(_prove_allsvenskan, conn, fetch, edition, year, fresh, now)
 
     teams, resolved, fresh, counted, fetched_proof = _qualified(
-        conn, edition, tables, gender, now, organiser(get), argentina_year=argentina_year)
+        conn, key, edition, tables, gender, now, organiser(get), argentina_year=argentina_year)
     # A repeat that moves its observation time on a fresh organiser proof gets it now, outside the publication lock
     # (FAILURE_MODES.md §35, 35v): no provider is called under it.
     online = organiser(get)
@@ -1506,7 +1610,7 @@ def run(conn, get, scope, now):
     # The native base may have changed since the qualification (a club's result, a member): the response is qualified
     # again under the lock, as published, with no provider call (FAILURE_MODES.md §35, 35t).
     offline = organiser(_no_provider_call)
-    teams, resolved, fresh, counted, _ = _qualified(conn, edition, tables, gender, now, offline, argentina_year=argentina_year)
+    teams, resolved, fresh, counted, _ = _qualified(conn, key, edition, tables, gender, now, offline, argentina_year=argentina_year)
     verify = offline and offline(fresh)
     stored, observed = _stored_rows(conn, edition, now)
     placeholders = _placeholder_teams(conn, edition)

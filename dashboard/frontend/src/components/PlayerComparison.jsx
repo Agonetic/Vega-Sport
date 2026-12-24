@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import {
@@ -220,6 +220,7 @@ export async function comparisonSamples(
   );
 }
 
+const DuelTruth = lazy(() => import("./DuelTruth.jsx"));
 const BASE_KEYS = [
   ["perMatch", "player.cmp.basis.perMatch"],
   ["per90", "player.cmp.basis.per90"],
@@ -659,7 +660,11 @@ function ComparisonContent({
           withMedian={withMedian}
           minMinutes={minMinutes}
           basis={basis}
-        />
+        >
+          <Suspense fallback={null}>
+            <DuelTruth samples={samples} />
+          </Suspense>
+        </PlayerDuelBoard>
       ) : (
         keys.length >= 3 && (
           <div className={c.overview}>
@@ -742,7 +747,7 @@ export default function PlayerComparison({ onClose, ids }) {
     else r.setSettings({ comparisonMetrics });
   };
   useEffect(() => {
-    if (!ids) return;
+    if (!ids || !onClose) return;
     const close = (e) => {
       if (
         e.key === "Escape" &&
@@ -973,14 +978,16 @@ export default function PlayerComparison({ onClose, ids }) {
         </style>
         {ids && (
           <div className="pc-top">
-            <button
-              type="button"
-              data-duel-back=""
-              aria-label={t("ui.close")}
-              onClick={onClose}
-            >
-              <Icon name="back" />
-            </button>
+            {onClose && (
+              <button
+                type="button"
+                data-duel-back=""
+                aria-label={t("ui.close")}
+                onClick={onClose}
+              >
+                <Icon name="back" />
+              </button>
+            )}
             <h1 className="sr-only">{title}</h1>
             <small>{season}</small>
             {options}

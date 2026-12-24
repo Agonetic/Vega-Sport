@@ -301,6 +301,7 @@
 "test_sport_stream": 0.0,
 "test_sportscore_standings": 11.9,
 "test_standings_phases": 17.4,
+"test_standings_season_change": 8.0,
 "test_statement_statistics": 15.7,
 "test_store": 1.0,
 "test_team_fit": 0.6,

@@ -18,6 +18,7 @@ import {
   sampleOf,
   STATS,
 } from "../services/true-level.js";
+import { ToolLink } from "./ToolLink.jsx";
 import { Empty, Skeleton } from "./UI.jsx";
 import {
   Analysis,
@@ -356,6 +357,12 @@ export default function PlayerTruth({ id, season, profile, nav }) {
             <Empty>{tl("truth.nextNone")}</Empty>
           )}
           <p className="an-card">{tl("truth.finishing")}</p>
+          <ToolLink
+            to="/joueurs/"
+            text="link.compare"
+            playersView="compare"
+            duel={id}
+          />
         </Block>
       </div>
       <Block

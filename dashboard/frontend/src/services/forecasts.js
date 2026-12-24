@@ -524,6 +524,13 @@ export const winProbabilityResource = (matchId) => [
     ).catch(none),
 ];
 
+/** Whether the live model knows a match well enough for « Banc de touche »: goal rates, and ninety minutes. */
+export const hasBench = (live) =>
+  !!live?.inplay?.profile &&
+  Number.isFinite(live.rates?.home) &&
+  Number.isFinite(live.rates?.away) &&
+  !live.extraTime;
+
 /** A finished or running match minute by minute, or null without one (a match to play, no goal timeline). */
 export function useMatchWinProbability(matchId, enabled = true) {
   const on = Boolean(enabled && /^m_/.test(matchId || ""));

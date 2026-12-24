@@ -5,7 +5,21 @@ export const studioStyles = /* css */ `
 }
 .mx-views {display:grid; gap:14px}
 .mx-switch {display:flex;min-width:0}
-.mx-studio {display:grid; grid-template-columns:minmax(0,1.58fr) minmax(0,1fr); align-items:start;gap:clamp(22px,3vw,48px)}
+.mx-studio {display:grid; grid-template-columns:minmax(0,1.58fr) minmax(0,1fr); gap:clamp(22px,3vw,48px)}
+.mx-studio>aside {display:flex;flex-direction:column}
+.mx-impact .mx-leaders button:nth-child(n+7) {display:none}
+.mx-press .mx-heights {margin-top:14px}
+.mx-press>aside>*,.mx-press .mx-compare-row {flex:1}
+.mx-press>aside>*,.mx-press>aside .vx-pairs {display:flex;flex-direction:column}
+.mx-press>aside .vx-pairs,.mx-press>aside .vx-pairs>div {flex:1}
+.mx-press .mx-compare-row {display:flex;flex-direction:column;justify-content:center}
+@media (min-width:971px) {
+  /* The list beside a pitch takes its height, whatever its length; the ranking shows the rows that fit. */
+  .mx-studio .mx-steps {flex:1 1 300px;max-height:none;display:grid;grid-auto-rows:minmax(min-content,1fr)}
+  .mx-impact .mx-leaders {flex:1 1 120px;min-height:0;overflow:hidden;display:flex;flex-flow:column wrap}
+  .mx-impact .mx-leaders>* {width:100%}.mx-impact .mx-leaders button:nth-child(n) {display:flex;flex:1 0 42px}
+}
+.mx-zones .mx-leaders {flex:1;display:grid;grid-template-rows:auto;grid-auto-rows:minmax(min-content,1fr)}
 .mx-studio [data-club=home],.mx-sequences [data-club=home] {--mx-team:var(--home)}
 .mx-studio [data-club=away],.mx-sequences [data-club=away] {--mx-team:var(--away)}
 .mx-studio header,.mx-toolbar,.mx-caption,.mx-row,.mx-picked,.mx-stepper,.mx-key,.mx-teams,.mx-kind,.mx-cell-totals {
@@ -132,13 +146,14 @@ export const studioStyles = /* css */ `
 .mx-stepper {text-align:center}
 .mx-stepper button {font-size:25px;height:36px;width:36px;flex-shrink:0;background:var(--ms-fill);border:0;border-radius:50%;color:inherit}
 .mx-stepper button:disabled {opacity:.4}
-.mx-steps {max-height:clamp(300px,38vw,584px);overflow:auto;position:relative;scrollbar-width:thin}
+.mx-steps {overflow:auto;position:relative;scrollbar-width:thin}
 .mx-steps button {min-height:45px;padding:7px 10px}
 .mx-steps button[aria-pressed=true] {background:var(--ms-fill);box-shadow:inset 2px 0 var(--mx-team)}
 .mx-steps button span {color:var(--muted);white-space:nowrap;font-size:12px}
 .mx-steps button b {font-weight:500;flex:1;display:flex;align-items:center;gap:7px}
 .mx-warning {padding:12px 0; border-top:1px solid var(--ms-line);margin-top:12px}
 @media (max-width:970px) {
+  .mx-steps {max-height:clamp(300px,38vw,584px)}
   .mx-studio {grid-template-columns:minmax(0,1fr);gap:16px}
   .mx-studio aside {border-top:1px solid var(--ms-line);padding-top:10px}
 }

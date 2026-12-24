@@ -39,6 +39,7 @@ import {
   localizeStandingsStage,
   plainLeagueTable,
   resultDerived,
+  standingsOfSeason,
   standingsFromFixtures,
   standingsPhaseGroups,
   hasCompleteHomeAwaySchedule,
@@ -569,7 +570,7 @@ export function usePublishedStandings(competition, season, served) {
     historicUefa ||
     (current && Boolean(SPORTSCORE_LEAGUES[competition.id])) ||
     servedSeason;
-  const external = useResource(
+  const resource = useResource(
     "sportscore-standings:" +
       competition.id +
       ":" +
@@ -591,6 +592,9 @@ export function usePublishedStandings(competition, season, served) {
     },
     enabled,
   );
+  const external = cup
+    ? resource
+    : { ...resource, value: standingsOfSeason(resource.value, season) };
   return { linkClub, external, enabled, current, cup, expectTable };
 }
 

@@ -625,11 +625,15 @@ function PowerTable({ season, role, players = false, roleFilter }) {
                     </thead>
                     <tbody>
                       <tr>
-                        {[r.eloStart, r.eloLow, r.eloPeak, r.elo].map(
-                          (v, i) => (
-                            <td key={i}>{fmt(v)}</td>
-                          ),
-                        )}
+                        {[
+                          r.eloStart,
+                          // The season's bounds are read after its matches: its start counts too.
+                          least(r.eloStart, r.eloLow),
+                          most(r.eloStart, r.eloPeak),
+                          r.elo,
+                        ].map((v, i) => (
+                          <td key={i}>{fmt(v)}</td>
+                        ))}
                       </tr>
                     </tbody>
                   </table>
@@ -702,6 +706,10 @@ function NationsTab({ season }) {
 
 const DEFAULT_TAB_FROM_PARAMS = (params) =>
   params.get("role") ? "players" : "clubs";
+
+const known = (list) => list.filter(Number.isFinite),
+  least = (...list) => (known(list).length ? Math.min(...known(list)) : null),
+  most = (...list) => (known(list).length ? Math.max(...known(list)) : null);
 
 export default function PowerRankingPage() {
   const f = useFootballData(),

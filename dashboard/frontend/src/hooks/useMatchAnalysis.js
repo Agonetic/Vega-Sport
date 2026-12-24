@@ -12,6 +12,7 @@ import {
 // and player ranking. A missing family must not hide the other analyses.
 export const topics = {
   turns: "analysis.turns.tab",
+  bench: "match.bench",
   chances: "match.review.chances",
   passes: "match.passNetworksTitle",
   threat: "analysis.threat.tab",
