@@ -30,7 +30,7 @@ export const lensStyles = /*css*/ `
 .vx-modes button:hover,.vx-table button:hover,.vx-icons button:hover,.vx-attacks button:hover,.vx-shot-list button:hover {color:var(--ink-strong)}
 .vx-modes button[aria-pressed=true],.vx-attacks button[aria-pressed=true] {border-color:var(--ink-strong);color:var(--ink-strong)}
 .vx-columns,.vx-links>div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px clamp(22px,3vw,44px);margin-top:12px}
-.vx-columns>section {min-width:0}
+.vx-columns>section {min-width:0}.vx-columns>section:only-child {grid-column:1/-1}
 .vx-table,.vx-zone-table table {border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;width:100%;color:var(--ink-strong);text-align:right}
 .vx-table :is(td,th) {font-weight:500;font-size:13px;background:none;color:inherit;padding:11px 6px;border-bottom:1px solid var(--ms-line);text-align:right;line-height:1.35}
 .vx-table th,.vx-table small {font-size:12px;color:var(--muted)}
@@ -53,6 +53,7 @@ export const lensStyles = /*css*/ `
 .vx-links [data-club=away],.vx-replay [data-club=away] {--mx-team:var(--away)}
 .vx-table i,.vx-attacks i,.vx-team i,.vx-shot-list i,.vx-moment i {background:var(--mx-team);width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;flex:none}
 .vx-pairs header {margin:10px 0}
+.mx-studio>aside>.vx-pairs {flex:1;display:flex;flex-direction:column}.mx-studio>aside>.vx-pairs>div {flex:1}
 .vx-pairs>div {min-height:45px;padding:7px 0;display:grid;align-items:center;grid-template-columns:minmax(47px,auto) 1fr minmax(47px,auto);gap:8px;text-align:center;border-bottom:1px solid var(--ms-line);font-size:13px}
 .vx-pairs b {text-align:left;font-weight:550}
 .vx-pairs b:last-child {text-align:right}

@@ -360,7 +360,8 @@ aws cloudformation deploy --region us-east-1 --stack-name vega-v2-waf --template
 ```sh
 aws cloudformation update-stack --stack-name vega-v2-api --use-previous-template --capabilities CAPABILITY_IAM --parameters ParameterKey=WebAclArn,ParameterValue= \
   ParameterKey=ReleaseKey,UsePreviousValue=true ParameterKey=ReadDatabaseUrl,UsePreviousValue=true ParameterKey=OpsKey,UsePreviousValue=true \
-  ParameterKey=MediaBaseUrl,UsePreviousValue=true ParameterKey=ReservedConcurrency,UsePreviousValue=true
+  ParameterKey=MediaBaseUrl,UsePreviousValue=true ParameterKey=ReservedConcurrency,UsePreviousValue=true \
+  ParameterKey=PassKeys,UsePreviousValue=true
 ```
 
 The end-to-end check, once blocking is on (from a workstation: it gets that address limited for a few minutes): `CONFIRM_RATE_LIMIT_E2E=1 VEGA_API_EDGE_KEY=<SSM value> node tests/e2e/rate-limit.e2e.mjs https://dngp6kh9jx2bl.cloudfront.net <evidence dir>`.

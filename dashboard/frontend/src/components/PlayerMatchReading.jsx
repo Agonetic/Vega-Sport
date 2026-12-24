@@ -14,6 +14,7 @@ import {
   matchReference,
 } from "../services/player-match-reading.js";
 import { Segments } from "./UI.jsx";
+import PlanGate from "./PlanGate.jsx";
 
 const measures = {
   G: ["saves", "goalsConceded", "xgotFaced", "goalsPrevented"],
@@ -309,13 +310,19 @@ export default function MatchReading({
         )}
       </div>
       {match?.status === "finished" && (
-        <Possessions
-          key={row.matchId}
-          match={match}
-          row={row}
-          fr={fr}
-          player={profile.name}
-        />
+        <PlanGate
+          row
+          feature="matchAnalysis"
+          title={fr ? "Suite des actions" : "What followed"}
+        >
+          <Possessions
+            key={row.matchId}
+            match={match}
+            row={row}
+            fr={fr}
+            player={profile.name}
+          />
+        </PlanGate>
       )}
     </section>
   );
@@ -323,7 +330,19 @@ export default function MatchReading({
 
 // Match-local action value includes the change on failed attempts. It is
 // independent of league models and is never presented as xT.
-export function PlayerPassOrigins({ profile, row, match }) {
+export function PlayerPassOrigins(props) {
+  const { lang } = useI18n();
+  return (
+    <PlanGate
+      row
+      feature="matchAnalysis"
+      title={lang === "fr" ? "Passes par zone de départ" : "Passes by origin"}
+    >
+      <PassOrigins {...props} />
+    </PlanGate>
+  );
+}
+function PassOrigins({ profile, row, match }) {
   const { lang, locale } = useI18n(),
     fr = lang === "fr";
   const [open, setOpen] = useState(false),

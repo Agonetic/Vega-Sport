@@ -143,6 +143,9 @@ export function securityHeaders(env = process.env) {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "X-Frame-Options", value: "DENY" },
+    // No window.opener for a page of another site that opened this one; the windows this
+    // site opens are left as they are.
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
     {
       key: "Permissions-Policy",
       value: [

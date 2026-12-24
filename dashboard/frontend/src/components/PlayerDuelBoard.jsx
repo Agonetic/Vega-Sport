@@ -290,6 +290,7 @@ function MetricDetail({ metric, samples, cohorts, legend, withMedian, label }) {
 }
 
 export default function PlayerDuelBoard({
+  children,
   gameLogs,
   samples,
   cohorts,
@@ -383,6 +384,7 @@ export default function PlayerDuelBoard({
         cohorts={cohorts}
         withMedian={withMedian}
       />
+      {children}
       <div className="pc-board">
         <section>
           <header>

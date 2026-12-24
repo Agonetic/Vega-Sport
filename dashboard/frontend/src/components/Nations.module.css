@@ -330,6 +330,12 @@ a.tile:hover {
 .tournaments {
   display: grid;
 }
+@media (min-width: 1101px) {
+  .grid2 > .fill > .tournaments {
+    display: grid;
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+}
 .tournament {
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);
@@ -555,6 +561,9 @@ a.run:focus-visible {
   }
   .runs {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .runs[data-preview] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .link {
     position: relative;

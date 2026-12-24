@@ -17,6 +17,7 @@ import {
   usePlayerInjuries,
   usePowerHistory,
 } from "../services/player-availability.js";
+import { absenceLabel } from "../services/injury-labels.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import {
@@ -149,7 +150,7 @@ export function PlayerInjuries({ id }) {
   const injuries = usePlayerInjuries(id);
   const rawInjuries = injuries.value || null;
   const rows = rawInjuries
-    ? injuryRows(rawInjuries).map((row, idx) => {
+    ? injuryRows(rawInjuries, new Date(), absenceLabel).map((row, idx) => {
         const raw = rawInjuries.filter((i) => i.start)[idx];
         return {
           ...row,

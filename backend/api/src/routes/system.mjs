@@ -101,11 +101,13 @@ const MANIFEST_SQL = `SELECT p.generation::text AS version, p.published_at, ${MO
    ) FROM api.inplay_models m ORDER BY m.fitted_at DESC, m.id DESC LIMIT 1) AS inplay_model
   FROM api.publication p`;
 
-/** The latest season already started: a calendar published ahead (a league's next
- * calendar year) is not the default. */
+/** The latest season open: the one whose first competition to start from July on has started. A calendar-year league's
+ * "2027" is filed under 2027/2028 and starts in January, in the middle of 2026/2027: it does not open its season
+ * (FAILURE_MODES_DEFAULT_SEASON.md). In a base of such leagues alone, the latest season one of them has started. */
 export function defaultSeason(seasons, today) {
   const ids = [...seasons.keys()];
-  return ids.find((id) => seasons.get(id).chunks.some((c) => c.meta.startDate && c.meta.startDate <= today)) ?? ids[0] ?? null;
+  const started = (id, from) => seasons.get(id).chunks.some(({ meta }) => meta.startDate && meta.startDate >= from && meta.startDate <= today);
+  return ids.find((id) => started(id, `${id.slice(0, 4)}-07-01`)) ?? ids.find((id) => started(id, "")) ?? ids[0] ?? null;
 }
 
 export function createSystemRoute(read) {

@@ -5,6 +5,7 @@ import {
   GERMAN_CUP_SEASONS,
 } from "./cup-archives.js";
 import cupLogos from "../../../shared/cup-logos.json" with { type: "json" };
+import { sprintOf } from "../../../shared/sprint-seasons.js";
 import {
   familyArtworkUrl,
   WORLD_CUP_ARCHIVE_ID,
@@ -551,7 +552,8 @@ export function editionView(page) {
 
 /**
  * The editions a competition's page offers, latest first, each with the competition that holds it: the World Cup's
- * collected editions and its archive under one selector, any other competition's own seasons.
+ * collected editions and its archive under one selector, a league and its Sprint Season too, any other competition's
+ * own seasons.
  */
 export function competitionEditions(competition, catalog = []) {
   if (!competition) return [];
@@ -560,17 +562,65 @@ export function competitionEditions(competition, catalog = []) {
       season: String(season),
       id: item.id,
     }));
-  if (
-    competition.id !== WORLD_CUP_ID &&
-    competition.id !== WORLD_CUP_ARCHIVE_ID
-  )
-    return own(competition);
+  const sprint = sprintOf(competition.id);
+  const sisters = sprint
+    ? [sprint.league, sprint.id]
+    : [WORLD_CUP_ID, WORLD_CUP_ARCHIVE_ID];
+  if (!sisters.includes(competition.id)) return own(competition);
   const of = (id) =>
     competition.id === id
       ? competition
       : catalog.find((item) => item.id === id);
   const seen = new Set();
-  return [...own(of(WORLD_CUP_ID)), ...own(of(WORLD_CUP_ARCHIVE_ID))]
+  return sisters
+    .flatMap((id) => own(of(id)))
     .filter((edition) => !seen.has(edition.season) && seen.add(edition.season))
     .sort((a, b) => b.season.localeCompare(a.season));
 }
+
+/**
+ * The competition that holds the season a page shows: the one asked for, else the last that started. Only a league
+ * with a Sprint Season has two (shared/sprint-seasons.js).
+ */
+export function editionHolder(competition, edition, catalog, day) {
+  const sprint = sprintOf(competition?.id);
+  if (!sprint) return competition;
+  const editions = competitionEditions(competition, catalog);
+  const next = editions.some(
+    (item) => item.id === sprint.league && item.season > sprint.season,
+  );
+  const running = day >= sprint.from && (day < sprint.until || !next);
+  const id = edition
+    ? editions.find((item) => item.season === edition)?.id
+    : competition.id === sprint.id || running
+      ? sprint.id
+      : sprint.league;
+  return catalog.find((item) => item.id === id) || competition;
+}
+
+/**
+ * The competitions of the open season, with those only the whole catalogue holds: the one asked for, and the sister of
+ * a league or of a Sprint Season.
+ */
+export function completeCatalogue(competitions, whole = [], asked) {
+  const held = new Set(competitions.map((item) => item.id));
+  const others = whole.filter((item) => {
+    const sprint = sprintOf(item.id);
+    return (
+      !held.has(item.id) &&
+      (item.id === asked ||
+        (sprint && (held.has(sprint.league) || held.has(sprint.id))))
+    );
+  });
+  return others.length ? [...competitions, ...others] : competitions;
+}
+
+/** The competitions a list names: a Sprint Season is found in its league's page. */
+export const listedCompetitions = (catalog) =>
+  catalog.filter((item) => {
+    const sprint = sprintOf(item.id);
+    return (
+      sprint?.id !== item.id ||
+      !catalog.some((other) => other.id === sprint.league)
+    );
+  });

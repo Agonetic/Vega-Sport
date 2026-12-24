@@ -7,6 +7,7 @@ import {
   injuryRows,
   shortSeason,
 } from "../dashboard/frontend/src/services/player-availability.js";
+import { absenceLabel } from "../dashboard/frontend/src/services/injury-labels.js";
 
 const today = new Date("2026-11-16T12:00:00Z");
 
@@ -24,6 +25,7 @@ test("an injury still running ends today, a finished one on its own date", () =>
       { kind: "injury", label: "Sans date", start: null, end: null },
     ],
     today,
+    absenceLabel,
   );
   assert.equal(rows.length, 3);
   assert.deepEqual(rows[0], {
@@ -52,6 +54,7 @@ test("availability counts the last twelve months only, and the absence running t
       { kind: "injury", label: "Cheville", start: "2026-11-03", end: null, matchesMissed: 1 },
     ],
     today,
+    absenceLabel,
   );
   const value = availability(rows, today);
   assert.equal(value.count, 2);
@@ -75,6 +78,7 @@ test("an unclassified episode is not called an injury; unknown matches missed st
       { kind: "injury", label: "Ankle sprain", start: "2026-08-01", end: "2026-08-20", matchesMissed: 3, season: 2026 },
     ],
     today,
+    absenceLabel,
   );
   // No kind and no label: a neutral reason, its own type (the timeline does not paint it as an injury).
   assert.equal(rows[0].type, "unknown");

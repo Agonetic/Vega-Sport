@@ -192,7 +192,7 @@ API_WAF_BRANCH = [
     ("s3 cp", f"s3://{RELEASES}/releases/v2-api/{hashlib.sha256(b'api').hexdigest()}.zip"),
     ("deploy", "vega-v2-waf", "SiteKey"),
 ]
-API_DEPLOY = ("deploy", "vega-v2-api", "ReleaseKey", "ReadDatabaseUrl", "OpsKey", "MediaBaseUrl", "ReservedConcurrency", "WebAclArn")
+API_DEPLOY = ("deploy", "vega-v2-api", "ReleaseKey", "ReadDatabaseUrl", "OpsKey", "MediaBaseUrl", "ReservedConcurrency", "WebAclArn", "PassKeys")
 WAVE2_BRANCHES = [
     [("deploy", "vega-v2-edge-logs", "DistributionId")],
     [("deploy", "vega-v2-alerts", "AlertEmail", "AlertEmail2", "WatchWorker", "WatchBackfill", "WatchLive")],
@@ -418,7 +418,7 @@ class AccountDeployTest(unittest.TestCase):
             ("s3 cp", f"s3://{RELEASES}/releases/v2-account/{front}.zip"),
             ("s3 cp", f"s3://{RELEASES}/releases/v2-account/{store}.zip"),
             ("deploy", "vega-v2-account", "FrontReleaseKey", "StoreReleaseKey", "AccountDatabaseUrl", "NeonAuthUrl", "SiteOrigins", "PassKeys",
-             "PassKeyCurrent", "NeonApiKey", "NeonProjectId", "NeonBranchId"),
+             "PassKeyCurrent", "NeonApiKey", "NeonProjectId", "NeonBranchId", "StripeSecretKey", "StripeWebhookSecret", "ResendApiKey", "MailFrom"),
             # GH202, GH257, GH220-s: read-only verification probes run in parallel after the last stack (DEP-W2-3).
             ("wave", [[p] for p in PROBES]),
         ])
@@ -429,7 +429,8 @@ class AccountDeployTest(unittest.TestCase):
             "FrontReleaseKey": f"releases/v2-account/{front}.zip", "StoreReleaseKey": f"releases/v2-account/{store}.zip",
             "AccountDatabaseUrl": url, "NeonAuthUrl": NEON["/vega/v2/neon-auth-url"], "SiteOrigins": NEON["/vega/v2/site-origins"],
             "PassKeys": f"k1:{key}", "PassKeyCurrent": "k1", "NeonApiKey": "", "NeonProjectId": NEON["/vega/v2/neon-project-id"],
-            "NeonBranchId": NEON["/vega/v2/neon-branch-id"]})
+            "NeonBranchId": NEON["/vega/v2/neon-branch-id"], "StripeSecretKey": "", "StripeWebhookSecret": "", "ResendApiKey": "", "MailFrom": ""})
+        self.assertIn("payments answer 503 PAYMENTS_UNAVAILABLE", run.out)
         # What is passed is what account.yaml accepts.
         for name, value in given.items():
             if pattern(name) and value:
@@ -468,6 +469,83 @@ class AccountDeployTest(unittest.TestCase):
     # --- the check of the home's personal read after a Deploy (FAILURE_MODES_OPTIMISATIONS.md, GH220.3, GH220-s) -------
 
     # --- the deployment as served (FAILURE_MODES_OPTIMISATIONS.md, GH202-e) ----------------------------------------------
+
+    # --- the paywall's switch (backend/account/FAILURE_MODES.md E10 to E12) ----------------------------------------------
+
+    def test_e10_paywall_absent_or_off_gives_the_gate_no_key(self):
+        for value in (None, "off"):
+            with self.subTest(value=value):
+                state = prepared(base_state())
+                state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": "k" * 43}
+                if value:
+                    state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": value}
+                run = self.deploy(state)
+                self.assertEqual(run.code, 0, run.log)
+                self.assertEqual(run.overrides("vega-v2-api")[0]["PassKeys"], "")
+                self.assertIn("paywall: off (SSM /vega/v2/paywall): every read of the API stays public", run.out)
+
+    def test_e11_paywall_on_gives_the_gate_the_account_s_key_and_masks_it(self):
+        state = prepared(base_state())
+        key = "Ab_-" * 11
+        state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": key}
+        state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": "on"}
+        run = self.deploy(state, actions=True)
+        self.assertEqual(run.code, 0, run.log)
+        given = run.overrides("vega-v2-api")[0]
+        self.assertEqual(given["PassKeys"], f"k1:{key}")
+        self.assertEqual(given["PassKeys"], run.overrides("vega-v2-account")[0]["PassKeys"])
+        accepted = re.search(r"\n  PassKeys:\n(?:    .*\n)*?    AllowedPattern: '([^']+)'", (ROOT / "infra/aws/api.yaml").read_text()).group(1)
+        self.assertIsNotNone(re.fullmatch(accepted, given["PassKeys"]))
+        self.assertEqual({line for line in run.out.splitlines() if key in line}, {f"::add-mask::{key}"})
+        self.assertIn("paywall: on", run.out)
+
+    # --- payments (backend/account/FAILURE_MODES.md K12, K13) ------------------------------------------------------------
+
+    PAYMENTS = {"/vega/v2/stripe-secret-key": ("SecureString", "sk_test_" + "a" * 24, "StripeSecretKey"),
+                "/vega/v2/stripe-webhook-secret": ("SecureString", "whsec_" + "b" * 32, "StripeWebhookSecret"),
+                "/vega/v2/resend-api-key": ("SecureString", "re_" + "c" * 20, "ResendApiKey"),
+                "/vega/v2/mail-from": ("String", "Vega Sport <hello@agonetic.com>", "MailFrom")}
+
+    def test_k12_payments_reach_the_stack_masked(self):
+        state = prepared(base_state())
+        for name, (kind, value, _) in self.PAYMENTS.items():
+            state["params"][name] = {"Type": kind, "Value": value}
+        run = self.deploy(state, actions=True)
+        self.assertEqual(run.code, 0, run.log)
+        given = run.overrides("vega-v2-account")[0]
+        for name, (kind, value, parameter) in self.PAYMENTS.items():
+            self.assertEqual(given[parameter], value)
+            self.assertIsNotNone(re.fullmatch(pattern(parameter), value), name)
+            if kind == "SecureString":
+                self.assertEqual({line for line in run.out.splitlines() if value in line}, {f"::add-mask::{value}"})
+        self.assertIn("account: payments open in Stripe's test mode", run.out)
+
+    def test_k13_half_of_the_payments_or_a_wrong_value_stops_before_any_change(self):
+        for missing in self.PAYMENTS:
+            with self.subTest(missing=missing):
+                state = prepared(base_state())
+                for name, (kind, value, _) in self.PAYMENTS.items():
+                    if name != missing:
+                        state["params"][name] = {"Type": kind, "Value": value}
+                self.assert_refused(self.deploy(state), "all four or none")
+        for name, value in {"/vega/v2/stripe-secret-key": "pk_live_abc", "/vega/v2/stripe-webhook-secret": "secret", "/vega/v2/mail-from": "hello@agonetic.com"}.items():
+            with self.subTest(malformed=name):
+                state = prepared(base_state())
+                for other, (kind, held, _) in self.PAYMENTS.items():
+                    state["params"][other] = {"Type": kind, "Value": value if other == name else held}
+                self.assert_refused(self.deploy(state), name)
+
+    def test_e12_paywall_on_without_a_key_or_with_another_value_stops_before_any_change(self):
+        for switch, key in (("on", None), ("on", "short"), ("yes", "k" * 43)):
+            with self.subTest(switch=switch, key=key):
+                state = base_state()
+                state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": switch}
+                if key:
+                    state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": key}
+                run = self.deploy(state)
+                self.assertNotEqual(run.code, 0, run.log)
+                self.assertEqual(run.writes(), [])
+                self.assertIn("paywall:", run.log)
 
     def test_GH257_the_old_deploy_role_stops_before_any_change(self):
         state = base_state()

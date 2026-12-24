@@ -309,6 +309,8 @@
 }
 .spots {
   display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(min-content, 1fr);
 }
 .spot {
   display: flex;
@@ -376,6 +378,9 @@
 /* the grid of scores */
 .grid {
   display: grid;
+  flex: 1;
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(34px, 1fr);
   grid-template-columns: 40px repeat(6, minmax(0, 1fr));
   gap: 3px;
   margin-bottom: 14px;
@@ -407,7 +412,7 @@
   grid-auto-flow: column;
   place-content: center;
   gap: 1px;
-  height: 34px;
+  min-height: 34px;
   border-radius: 5px;
   color: var(--ink-strong);
   font-size: var(--text-xs);
@@ -780,7 +785,6 @@
 .stakesBody {
   display: grid;
   flex: 1;
-  align-items: start;
   gap: 20px;
 }
 .stakesBody[data-projection] {
@@ -946,7 +950,12 @@
 
 .places {
   display: grid;
+  grid-auto-rows: 1fr;
   gap: 18px;
+}
+.placeSide {
+  display: flex;
+  flex-direction: column;
 }
 .placeSide header {
   display: flex;
@@ -969,7 +978,7 @@
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   align-items: end;
   gap: 2px;
-  height: 58px;
+  flex: 1 0 58px;
 }
 .placeBars b {
   border-radius: 2px 2px 0 0;

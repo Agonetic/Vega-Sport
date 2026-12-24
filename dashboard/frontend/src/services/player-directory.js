@@ -2,7 +2,6 @@ import {
   filterAppearances,
   isNumber,
   normalizeText,
-  csvString,
   compareText,
 } from "../model.js";
 import {
@@ -147,45 +146,4 @@ export function sortPlayerAverages(rows, { key, direction }) {
       compareText(a.playerId, b.playerId)
     );
   });
-}
-
-export function directoryCSV(rows, basis, columns) {
-  const metrics = [
-    ...new Set([
-      ...(columns
-        ? columns.filter((key) => SEASON_METRICS[key])
-        : [
-            ...DIRECTORY_FIELDS.slice(3).map(([key]) => key),
-            ...CONDITION_METRICS.map(([key]) => key),
-          ]),
-    ]),
-  ];
-  const fields = [
-    "playerId",
-    "name",
-    "clubs",
-    "position",
-    "matches",
-    "meanMinutes",
-    "seasonGrade",
-    "basis",
-    ...metrics.flatMap((key) => [key, key + "_observed_matches"]),
-  ];
-  return csvString(
-    fields,
-    rows.map((row) => [
-      row.playerId,
-      row.name,
-      row.team,
-      row.position,
-      row.matches,
-      row.minutes,
-      row.grade,
-      basis,
-      ...metrics.flatMap((key) => [
-        row[key],
-        row.profile.stats[key]?.count ?? row.profile.ratios[key]?.count ?? 0,
-      ]),
-    ]),
-  );
 }

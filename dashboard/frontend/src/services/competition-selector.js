@@ -15,6 +15,28 @@ export function mergeCompetitionSeasons(provider = [], archived = []) {
     .reverse();
 }
 
+/**
+ * The season a competition's page opens on: the site's, or the last one that has started when the site is on its own
+ * default. From January to June a calendar-year league plays in the season after it.
+ */
+export function openingSeason(competition, manifest, season, today) {
+  const seasons = competition?.seasons || [];
+  const started = (value) =>
+    manifest?.seasons
+      ?.find((item) => item.id === seasonLabel(value))
+      ?.chunks.some(
+        (item) =>
+          item.leagueId === competition.id && item.meta?.startDate <= today,
+      );
+  return (
+    (season === manifest?.defaultSeason &&
+      seasons.find((value) => seasonLabel(value) > season && started(value))) ||
+    seasons.find((value) => seasonLabel(value) === season) ||
+    seasons[0] ||
+    season
+  );
+}
+
 /** Index the archive once for the whole directory. Its first country corrects the provider's label. */
 export function competitionDirectory(catalog, seasons) {
   const countries = new Map();

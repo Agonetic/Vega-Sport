@@ -1456,15 +1456,16 @@ export default function MatchDetail({ match: initialMatch }) {
                 }
               />
               <Suspense fallback={null}>
-                <MatchHighlights match={match} />
+                <MatchHighlights match={match}>
+                  {tabs.some(([key]) => key === "analyses") && (
+                    <MatchPaths
+                      match={match}
+                      review={review}
+                      search={search.toString()}
+                    />
+                  )}
+                </MatchHighlights>
               </Suspense>
-              {tabs.some(([key]) => key === "analyses") && (
-                <MatchPaths
-                  match={match}
-                  review={review}
-                  search={search.toString()}
-                />
-              )}
             </>
           ) : (
             <div className="match-overview-grid">

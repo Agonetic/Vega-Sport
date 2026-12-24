@@ -14,11 +14,12 @@ import unicodedata
 import psycopg
 from psycopg import sql
 
+from ..seasons import SPRINTS
 from ..sources import alias_seed, normalize
 from ..sources.curated import CLUB_ALIASES
 from ..sources.identity import NATION_SPELLINGS, club_parts
 from .catalog import COMPETITIONS, competition_meta, normalize_country_code, parse_date, resolve_season_id, safe_int, safe_real, safe_smallint, safe_str
-from .halves import seat_events
+from .halves import seat_events, uncredit_own_goals
 
 # Bidirectional normalized alias lookup built from the unified legacy seed (`data/team_aliases_seed.json`).
 # At runtime, `core.entity_names` (including `kind='historical'` and `kind='alias'`) is also loaded from DB
@@ -2227,8 +2228,14 @@ def reconcile_matches(
         ).fetchall()
     )
 
-    stats = {"matched_existing": 0, "created": 0, "skipped_quarantined_team": 0, "quarantined_match": 0, "updated": 0}
+    stats = {"matched_existing": 0, "created": 0, "skipped_quarantined_team": 0, "quarantined_match": 0, "updated": 0, "sprint_not_open": 0}
     seen_opta_mids: set[str] = set()
+    # A league's Sprint Season is a competition of its own (seasons.SPRINTS): its matches never open the league's next season.
+    keys = [key for league, sprint in SPRINTS.items() for key in (league, sprint.key)]
+    held = dict(conn.execute(
+        "SELECT provider_key, entity_id FROM core.provider_ids WHERE entity_type='competition' AND provider='pitchapi' AND provider_key = ANY(%s)", (keys,)
+    ).fetchall())
+    sprints = {held[league]: (sprint, held.get(sprint.key)) for league, sprint in SPRINTS.items() if league in held}
     unplayed_statuses = {"not_started", "postponed"}
 
     # Prepare deduplicated eligible fixtures first so we can acquire shared edition locks in deterministic order!
@@ -2241,6 +2248,13 @@ def reconcile_matches(
         seen_opta_mids.add(opta_mid)
         sid = fx["season_id"]
         comp_id = comp_map.get(fx["competition"])
+        if comp_id in sprints:
+            sprint, own = sprints[comp_id]
+            if fx["match_date"] is not None and sprint.first <= fx["match_date"] < sprint.until:
+                if own is None:
+                    stats["sprint_not_open"] += 1
+                    continue
+                comp_id = own
         htid = _canon_team(team_map.get(fx["home_team_id"]))
         atid = _canon_team(team_map.get(fx["away_team_id"]))
         if not comp_id or not htid or not atid:
@@ -2772,6 +2786,7 @@ def reconcile_matches(
     )
 
     rescheduled_watch_updates: list[tuple[date, int]] = []
+    corrected_aet: list[int] = []  # their 90-minute score changed: the goals are read again after this file (PN-153)
     for item in prepared:
         opta_mid = item["opta_mid"]
         if opta_mid in quarantined_opta_mids or opta_mid in alias_opta_keys:
@@ -2839,6 +2854,17 @@ def reconcile_matches(
                     cm_r = aet_replay_comp_meta.get(cur[10], (None, None))
                     if _is_aet_knockout_eligible(rm_r[0], rm_r[1], cm_r[0], cm_r[1]):
                         preserve_aet_score = True
+            # Scores deduced from Opta's own goals (PN-153) stand as long as the file gives the same 90-minute score. A new
+            # one, or a decision that replaces the result, leaves nothing of them.
+            corrected = False
+            if (vega_mid not in pitch_mids and cur[0] == "finished" and eff_status in ("finished", "awarded")
+                    and None not in (cur_h90, cur_a90, cur_het, cur_aet, eff_hs, eff_as)):
+                if eff_status == "finished" and (cur_h90, cur_a90) == (eff_hs, eff_as):
+                    preserve_aet_score = True
+                else:
+                    corrected = True
+                    corrected_aet.append(vega_mid)
+                    cur = (*cur[:15], None, None, None, None, *cur[19:])
             final_hs = cur[2] if preserve_aet_score else (eff_hs if eff_hs is not None else cur[2])
             final_as = cur[3] if preserve_aet_score else (eff_as if eff_as is not None else cur[3])
             final_h90 = (cur[15] if cur[15] is not None else eff_hs) if preserve_aet_score else cur[15]
@@ -2860,7 +2886,7 @@ def reconcile_matches(
                 att if att is not None else cur[8],
                 eff_source,
             )
-            if new_vals != cur[:10] or final_h90 != cur[15] or final_a90 != cur[16] or final_round_id != cur[14]:
+            if corrected or new_vals != cur[:10] or final_h90 != cur[15] or final_a90 != cur[16] or final_round_id != cur[14]:
                 updates.append((
                     eff_status, eff_status, eff_status,
                     new_day, final_hs, final_as,
@@ -2918,6 +2944,9 @@ def reconcile_matches(
 
     # Flush bulk updates, bulk inserts (via TEMP COPY -> INSERT RETURNING), and deduplicated metadata
     with conn.cursor() as cur:
+        if corrected_aet:
+            cur.execute("""UPDATE core.matches SET home_score_90 = NULL, away_score_90 = NULL, home_score_et = NULL, away_score_et = NULL
+                           WHERE id = ANY(%s)""", (corrected_aet,))
         if updates:
             # Evaluate core.match_score_selections AND monotonic lifecycle rewind guard INSIDE SQL under row lock!
             cur.executemany(
@@ -8625,6 +8654,8 @@ def _execute_match_merges(
                     if (upd_ev.rowcount or 0) > 0:
                         moved_families.add("events")
                 else:
+                    # The same own goal, credited in the copy that has the shots only, is one goal (PN-146).
+                    uncredit_own_goals(cur, sid, [c_mid, d_mid])
                     # Coalesce compatible NULL factual columns on strict 1-to-1 natural-key pairs
                     cur.execute(
                         """WITH c_u AS (
@@ -9957,6 +9988,7 @@ def _execute_match_merges(
                            ON CONFLICT (match_id, family) DO NOTHING""",
                         (c_mid, d_mid, sorted(moved_families)),
                     )
+                seat_events(cur, sid, [c_mid], appended=False)  # with the shots, the score and the owner of both
                 cur.execute("DELETE FROM ops.family_provenance WHERE match_id = %s", (d_mid,))
                 cur.execute("DELETE FROM ops.match_watch WHERE match_id = %s", (d_mid,))
                 cur.execute("DELETE FROM ops.live_discrepancies WHERE match_id = %s", (d_mid,))

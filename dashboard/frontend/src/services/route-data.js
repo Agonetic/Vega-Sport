@@ -13,9 +13,8 @@ export function publicPathname(pathname) {
       clean.startsWith("/home/")
     )
       return "/";
-    const entityMatch = /^(\/(?:joueurs|clubs|matchs))\/(?:e\/[^/]+|d|s)$/.exec(
-      clean,
-    );
+    const entityMatch =
+      /^(\/(?:joueurs|clubs|matchs))\/(?:[ev]\/[^/]+|d|s)$/.exec(clean);
     if (entityMatch) return entityMatch[1];
     // A competition's and a nation's own static page (proxy.js): still the directory's address, never an entity.
     const listingMatch = /^(\/(?:competitions|nations))\/e\/[^/]+$/.exec(clean);
@@ -73,7 +72,8 @@ export function routeExists(pathname) {
 }
 const ACCOUNT_ROUTES = new Set(["/connexion", "/compte"]);
 /**
- * Static pages: the legal texts (src/views/LegalPage.jsx) and the Wiki (src/views/WikiPage.jsx).
+ * Static pages: the legal texts (src/views/LegalPage.jsx), the withdrawal (src/views/WithdrawalPage.jsx), the Wiki (src/views/WikiPage.jsx) and the plans
+ * (src/views/PlansPage.jsx, not found while the paywall is off).
  * They render outside the data providers, so the server's HTML carries the whole page and nothing
  * waits for the API or the account switch.
  */
@@ -81,6 +81,12 @@ export const STATIC_PAGES = new Set([
   "/confidentialite",
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
+  "/offres",
+  "/retractation",
+  // The regional versions of the terms of sale (src/content/legal-regions.js).
+  "/conditions-generales-de-vente/royaume-uni",
+  "/conditions-generales-de-vente/etats-unis",
+  "/conditions-generales-de-vente/international",
   "/wiki",
 ]);
 

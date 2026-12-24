@@ -123,7 +123,7 @@ for (const width of [1440, 390, 320]) {
     await panel.locator("[data-result]").first().waitFor();
     assert.equal(await players.count(), 5);
     const previews = await runs.count();
-    assert.ok(previews > 0 && previews <= 6);
+    assert.ok(previews > 0 && previews <= 8);
     await save("overview");
 
     await click(panel.getByRole("button", { name: /^Les .* joueurs$/ }));

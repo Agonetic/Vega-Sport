@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { SCOUT_METRICS } from "../services/scouting.js";
+import { rankMetric, SCOUT_METRICS } from "../services/scouting.js";
 import { Media } from "./UI.jsx";
 import { BookmarkButton, ComparePlayerButton } from "./ResearchUI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -28,9 +28,13 @@ export default function PlayerNeighbours({
   );
   const fmt = (v, n = 0) =>
     Number.isFinite(v) ? formatLocalizedNumber(v, n, locale) : "—";
-  const gap = local?.parts.at(-1);
   const metric = (k) => localizeMetricLabel(k, t, SCOUT_METRICS[k].label);
-  const format = (k, v) => fmt(v, 2) + (SCOUT_METRICS[k].ratio ? " %" : "");
+  // The figures compared, closest first: the two that match best, and the one furthest apart.
+  const closest = local?.parts.slice(0, Math.min(2, local.parts.length - 1));
+  const gap = local?.parts.at(-1);
+  const format = (k, player) =>
+    fmt(rankMetric(player, k, cohorts).value, 2) +
+    (SCOUT_METRICS[k].ratio ? " %" : "");
   return (
     <section>
       <div className="ps-heading">
@@ -97,11 +101,9 @@ export default function PlayerNeighbours({
             </div>
             <div className={scout.tags}>
               {fr ? "Plus proches" : "Closest"} ·{" "}
-              {local.parts
-                .slice(0, Math.min(2, local.parts.length - 1))
-                .map((p) => (
-                  <span key={p.key}>{metric(p.key)}</span>
-                ))}
+              {closest.map((key) => (
+                <span key={key}>{metric(key)}</span>
+              ))}
             </div>
             <table className="ps-table">
               <thead>
@@ -112,20 +114,17 @@ export default function PlayerNeighbours({
                 </tr>
               </thead>
               <tbody>
-                {[
-                  ...local.parts.slice(0, Math.min(2, local.parts.length - 1)),
-                  gap,
-                ].map((p) => (
-                  <tr key={p.key}>
-                    <th scope="row">{metric(p.key)}</th>
-                    <td>{format(p.key, p.target)}</td>
-                    <td>{format(p.key, p.other)}</td>
+                {[...closest, gap].map((key) => (
+                  <tr key={key}>
+                    <th scope="row">{metric(key)}</th>
+                    <td>{format(key, profile)}</td>
+                    <td>{format(key, who)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <small>
-              {fr ? "Écart principal" : "Largest gap"} · {metric(gap.key)}
+              {fr ? "Écart principal" : "Largest gap"} · {metric(gap)}
             </small>
           </>
         ) : (

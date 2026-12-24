@@ -32,10 +32,10 @@ import { serveMatchPreview } from "./match-preview.mjs";
 import { serveMatchActions } from "../match-actions.mjs";
 import * as F from "../match-families.mjs";
 
-const ROUTE = /^\/api\/matches\/(m_(?:[A-Za-z0-9]{6}|v\d{7}))(\/(?:preview|highlights|lineups\/probable|lineups|events|shots|stats|players|players\/(?:halves|display)|momentum|advanced|advanced\/players|advanced\/network|advanced\/actions|heatmaps|h2h))?$/;
+const ROUTE = /^\/api\/matches\/(m_(?:[A-Za-z0-9]{6}|v\d{7}))(\/(?:preview|highlights|lineups\/probable|lineups|events|shots|stats|players|players\/(?:halves|display)|momentum|territory|advanced|advanced\/players|advanced\/network|advanced\/actions|heatmaps|h2h))?$/;
 const FAMILY = {
   "/lineups": "lineups", "/events": "events", "/shots": "shots", "/stats": "team_stats", "/players": "player_stats", "/players/display": "player_stats",
-  "/players/halves": "player_halves", "/momentum": "momentum", "/advanced": "advanced", "/advanced/players": "advanced_players",
+  "/players/halves": "player_halves", "/momentum": "momentum", "/territory": "advanced", "/advanced": "advanced", "/advanced/players": "advanced_players",
   "/advanced/network": "network", "/heatmaps": "heatmaps", "/h2h": "h2h",
 };
 const where = "WHERE season_id=$1 AND match_id=$2";
@@ -177,7 +177,7 @@ async function body(read, f, suffix, params) {
       return F.lineupsBody(f, teams, players);
     }
     case "/events":
-      return F.eventsBody(f.id, remapTeam(f, await read(`SELECT * FROM api.match_event_rows ${where} ORDER BY seq`, at), "team_id"));
+      return F.eventsBody(f, remapTeam(f, await read(`SELECT * FROM api.match_event_rows ${where} ORDER BY seq`, at), "team_id"));
     case "/shots":
       return F.shotsBody(f.id, remapTeam(f, await read(`SELECT * FROM api.match_shot_rows ${where} ORDER BY shot_no`, at), "team_id"));
     case "/stats": {
@@ -211,8 +211,9 @@ async function body(read, f, suffix, params) {
     }
     case "/momentum":
       return F.momentumBody(f.id, await read(`SELECT * FROM api.match_momentum_rows ${where} ORDER BY minute`, at));
+    case "/territory":
     case "/advanced":
-      return F.advancedTeamsBody(f, remapTeam(f, await read(`SELECT * FROM api.match_team_advanced_rows ${where}`, at), "team_public_id"));
+      return (suffix === "/territory" ? F.territoryBody : F.advancedTeamsBody)(f, remapTeam(f, await read(`SELECT * FROM api.match_team_advanced_rows ${where}`, at), "team_public_id"));
     case "/advanced/players":
       return F.advancedPlayersBody(f.id, remapTeam(f, await read(`SELECT * FROM api.match_player_advanced_rows ${where}`, at), "team_public_id"));
     case "/advanced/network": {
@@ -383,7 +384,8 @@ export function createMatchDetailRoute(read, { versioned = createDataVersions(re
     if (!f) reject(404, "Match introuvable.");
     if (suffix && f[FAMILY[suffix]] !== "ok") missing();
     const url = new URL(req.url);
-    const tagPrefix = suffix === "/stats" ? "match-stats-v2" : "match-v1";
+    // Its own tag for a body that changed at the same revision: no 304 for the former one.
+    const tagPrefix = { "/stats": "match-stats-v2", "/events": "match-events-v2" }[suffix] ?? "match-v1";
     const etag = `W/"${tagPrefix}-${createHash("sha256").update(`${url.pathname}|${params.get("frame") ?? ""}|${f.revision}`).digest("hex")}"`;
     const ttl = finishedMatchTtl(f.status, f.kickoff_at, f.day, clock());
     if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag)) return send(req, null, 200, { etag, ttl });

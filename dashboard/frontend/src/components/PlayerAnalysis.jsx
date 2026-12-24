@@ -6,6 +6,7 @@ import { useFootballData } from "../hooks/FootballContext.jsx";
 import useAgeCurves from "../hooks/useAgeCurves.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useTools } from "../i18n/tools.js";
+import { ToolLink } from "./ToolLink.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
 import { formatDayMonthIso } from "../i18n/details-client.js";
 import {
@@ -35,6 +36,7 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+import PlanGate from "./PlanGate.jsx";
 
 const PlayerTruth = lazy(() => import("./PlayerTruth.jsx"));
 
@@ -612,22 +614,38 @@ function PlayerLevel({
         {!alone && opponents}
       </div>
       {team && position && (
-        <Block
-          id="player-swap"
+        <PlanGate
+          feature="simulator"
           title={td("analysis.player.swap", {
             club: clubLabel(team.name),
             player: name,
           })}
+          art="network"
         >
-          <SwapBoard
-            season={f.season}
-            out={id}
-            position={position}
-            own={mates}
-            club={team.id}
-          />
-          <p className="an-note">{td("analysis.swap.note")}</p>
-        </Block>
+          <Block
+            id="player-swap"
+            title={td("analysis.player.swap", {
+              club: clubLabel(team.name),
+              player: name,
+            })}
+          >
+            <SwapBoard
+              season={f.season}
+              out={id}
+              position={position}
+              own={mates}
+              club={team.id}
+            />
+            <p className="an-note">{td("analysis.swap.note")}</p>
+            <ToolLink
+              to="/clubs/"
+              text="link.signing"
+              id={team.id}
+              clubView="signing"
+              joueur={id}
+            />
+          </Block>
+        </PlanGate>
       )}
     </Analysis>
   );

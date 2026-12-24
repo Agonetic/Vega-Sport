@@ -1,5 +1,7 @@
-// The legal pages (/confidentialite, /conditions-utilisation, /conditions-generales-de-vente): a night banner with the title, « En bref », the
-// Sommaire and the numbered sections. The text lives in src/content/legal-*.jsx; this view only lays it out.
+// The legal pages (/confidentialite, /conditions-utilisation, /conditions-generales-de-vente and its regional versions): a night
+// banner with the title, « En bref », the Sommaire and the numbered sections. The text lives in src/content/legal-*.jsx;
+// this view only lays it out. A text written in English (`language: "en"`, the UK, US and international terms of sale)
+// keeps its own typography, is marked lang="en", and carries a notice when read in another language.
 // A server component: the whole page is in the server's HTML; only the Sommaire's marking runs in the browser.
 import "../legal.css";
 import Link from "next/link";
@@ -12,23 +14,31 @@ import {
   missingLegalFields,
   missingSaleFields,
 } from "../content/legal-identity.js";
+import { SALE_TERMS_REGIONS } from "../content/legal-regions.js";
 import { DEFAULT_LANGUAGE } from "../i18n/config.js";
 import {
   formatLegalDate,
   legalChrome,
   legalPageCopy,
+  legalRegionLabels,
   legalSiblingTitle,
 } from "../i18n/legal-server.js";
+
+const same = (value) => value;
+/** The typography of a text: French rules for the French texts, the text as written for the English ones. */
+const typographyOf = (page) =>
+  page.language === "en"
+    ? { text: same, tree: same }
+    : { text: frenchText, tree: typeset };
 
 import { SITE_URL as SITE } from "../brand-config.js";
 
 /** The page's metadata: title, description, canonical (the bare address, the one given to Google). */
 export function legalMetadata(page, lang = DEFAULT_LANGUAGE) {
   const localized = legalPageCopy(page.path, lang);
-  const title = localized ? localized.title : frenchText(page.title),
-    description = localized
-      ? localized.description
-      : frenchText(page.description);
+  const { text } = typographyOf(page);
+  const title = localized ? localized.title : text(page.title),
+    description = localized ? localized.description : text(page.description);
   return {
     title,
     description,
@@ -45,11 +55,24 @@ export function legalMetadata(page, lang = DEFAULT_LANGUAGE) {
 export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
   const chrome = legalChrome(lang);
   const localized = legalPageCopy(source.path, lang);
+  const { text, tree } = typographyOf(source);
+  const english = source.language === "en";
+  // Which notice goes with the text: an English text read in another language says the English is binding; a
+  // French text read in another language says the French is.
+  const languageNotice = english
+    ? lang === "en"
+      ? ""
+      : chrome.englishNotice
+    : chrome.referenceNotice;
+  // The terms of sale show the « Version » switcher between their regional versions.
+  const regions = SALE_TERMS_REGIONS.some((r) => r.path === source.path)
+    ? legalRegionLabels(lang)
+    : null;
   // The text as written in src/content, set in French typography (Legal.jsx); chrome, metadata and summary facts are localized server-side.
   const page = {
     ...source,
-    title: localized ? localized.title : frenchText(source.title),
-    intro: localized?.intro ? localized.intro : typeset(source.intro),
+    title: localized ? localized.title : text(source.title),
+    intro: localized?.intro ? localized.intro : tree(source.intro),
     siblings: source.siblings.map((sibling) => ({
       ...sibling,
       title:
@@ -59,14 +82,14 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
     })),
     facts: (source.facts || []).map((fact, index) => ({
       ...fact,
-      label: localized?.facts?.[index]?.[0] || frenchText(fact.label),
-      value: localized?.facts?.[index]?.[1] || frenchText(fact.value),
+      label: localized?.facts?.[index]?.[0] || text(fact.label),
+      value: localized?.facts?.[index]?.[1] || text(fact.value),
     })),
     sections: source.sections.map((section) => ({
       ...section,
-      title: frenchText(section.title),
-      short: section.short && frenchText(section.short),
-      body: typeset(section.body),
+      title: text(section.title),
+      short: section.short && text(section.short),
+      body: tree(section.body),
     })),
   };
   const numbers = new Map(
@@ -88,11 +111,15 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
         <header className="legal-hero">
           <AccountArt className="legal-art" />
           <div className="legal-hero-copy">
-            <h1 className="legal-title">
+            <h1 className="legal-title" lang={english ? "en" : undefined}>
               {page.title}
               <LegalAsterisk />
             </h1>
-            {page.intro && <p className="legal-intro">{page.intro}</p>}
+            {page.intro && (
+              <p className="legal-intro" lang={english ? "en" : undefined}>
+                {page.intro}
+              </p>
+            )}
             <p className="legal-meta">
               <span>
                 {chrome.updatedOn}{" "}
@@ -112,6 +139,28 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
                 </Link>
               ))}
             </p>
+            {regions && (
+              <nav
+                className="legal-regions"
+                aria-label={regions.label}
+                data-legal-regions=""
+              >
+                <span className="legal-regions-label">{regions.label}</span>
+                {SALE_TERMS_REGIONS.map((region) => (
+                  <Link
+                    prefetch={false}
+                    key={region.id}
+                    href={region.path}
+                    className="legal-region"
+                    aria-current={
+                      region.path === source.path ? "page" : undefined
+                    }
+                  >
+                    {regions[region.id]}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </div>
         </header>
 
@@ -150,13 +199,17 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
           </section>
         )}
 
-        {chrome.referenceNotice && (
+        {languageNotice && (
           <p className="legal-provisional" data-legal-language-notice="">
-            {chrome.referenceNotice}
+            {languageNotice}
           </p>
         )}
 
-        <div className="legal-body">
+        <div
+          className="legal-body"
+          data-legal-text=""
+          lang={english ? "en" : undefined}
+        >
           <LegalToc items={items} />
           <div className="legal-text">
             {page.sections.map((section) => (

@@ -17,6 +17,7 @@
  *  - Injectable `fetchImpl` and `apiOrigin` for deterministic offline unit tests.
  */
 import { API_ORIGIN } from "../api-origin.js";
+import { SITE_URL } from "../brand-config.js";
 import {
   FANTASY_BY_ID,
   parseFantasyInput,
@@ -187,7 +188,7 @@ async function fetchJson(
     const res = await fetchImpl(url, {
       headers: {
         accept: "application/json",
-        "user-agent": "VegaSport/1.0 (+https://vegasport.app)",
+        "user-agent": `VegaSport/1.0 (+${SITE_URL})`,
         ...headers,
       },
       cache: "no-store",

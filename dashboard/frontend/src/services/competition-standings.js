@@ -137,8 +137,12 @@ function validScore(value) {
   return Number.isInteger(value) && value >= 0;
 }
 
-// No deductions, administrative decisions, head-to-head or playoff rules can be
-// inferred from scores. Callers must label this as a result-derived table.
+/** Played to its end, or decided by a ruling: its score counts, as in Vega's own table (calculator.STANDINGS_SQL). */
+const settled = (match) =>
+  match.status === "finished" || match.status === "awarded";
+
+// No deductions, head-to-head or playoff rules can be inferred from scores. Callers
+// must label this as a result-derived table.
 export function standingsFromFixtures(
   fixtures,
   { venue, last, keepLog = false } = {},
@@ -147,10 +151,7 @@ export function standingsFromFixtures(
   for (const fixture of fixtures || []) {
     if (!fixture?.id) continue;
     const previous = matches.get(fixture.id);
-    if (
-      !previous ||
-      (previous.status !== "finished" && fixture.status === "finished")
-    )
+    if (!previous || (!settled(previous) && settled(fixture)))
       matches.set(fixture.id, fixture);
   }
   const teams = new Map(),
@@ -202,7 +203,7 @@ export function standingsFromFixtures(
     const home = match.home_team,
       away = match.away_team;
     if (!validTeam(home) || !validTeam(away) || home.id === away.id) {
-      if (match.status === "finished") excluded++;
+      if (settled(match)) excluded++;
       continue;
     }
     const pair = [home.id, away.id].sort().join("|");
@@ -210,7 +211,7 @@ export function standingsFromFixtures(
     if (pairCounts.get(pair) > 2) complexSchedule = true;
     const h = teamRow(home),
       a = teamRow(away);
-    if (match.status !== "finished") {
+    if (!settled(match)) {
       if (keepLog && match.status === "not_started") {
         (h.upcoming ??= []).push(match);
         (a.upcoming ??= []).push(match);
@@ -283,6 +284,16 @@ export function hasCompleteHomeAwaySchedule(fixtures) {
   return [...pairs.values()].every(
     (homes) => homes.length === 2 && homes[0] !== homes[1],
   );
+}
+
+/**
+ * The served standings when they are `season`'s, else null. Asked without a season, the API answers with the latest
+ * table it has: last season's, until the new one has its own (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md, B). A season
+ * has several labels ("2026", "2026/2027"): the year it starts in tells them apart.
+ */
+export function standingsOfSeason(body, season) {
+  const [served, wanted] = [body?.season, season].map(seasonStartYear);
+  return !body || (served && wanted && served !== wanted) ? null : body;
 }
 
 // Moved from CompetitionStandings.jsx so the preview of a match (§ 81.2, 81.6) applies the same rule.

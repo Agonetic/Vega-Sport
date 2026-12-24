@@ -10,16 +10,22 @@ import React, {
 import { Card, Empty, Media, Skeleton } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
 import SelectPill from "./SelectPill.jsx";
+import { LockMark, PlanLock } from "./PlanGate.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { playerRows } from "../services/match-tabs.js";
 import useMatchAnalysis, {
+  RESERVED,
   topics,
   territory,
 } from "../hooks/useMatchAnalysis.js";
 import { clubLabel } from "./HomeCommon.jsx";
-import { shareTriplet, winProbabilityResource } from "../services/forecasts.js";
+import {
+  hasBench,
+  shareTriplet,
+  winProbabilityResource,
+} from "../services/forecasts.js";
 import {
   ActivityMap,
   ImpactPlot,
@@ -65,6 +71,7 @@ const lazyView = (name) =>
   lazy(() => loadViews().then((m) => ({ default: m[name] })));
 const MatchThreat = lazyView("MatchThreat");
 const MatchTurns = lazyView("MatchTurns");
+const Bench = lazy(() => import("./tools/Bench.jsx"));
 
 const HOME = "var(--home)",
   AWAY = "var(--away)";
@@ -536,6 +543,7 @@ export default function MatchAnalyses({
   const f = useFootballData();
   const { td } = useI18n();
   const {
+    locked,
     teams,
     groups,
     top,
@@ -586,11 +594,12 @@ export default function MatchAnalyses({
     {
       ...available,
       turns: !!game,
+      bench: !!review && hasBench(past),
       chances: available.chances || !!lens?.finishes.length,
-      threat: !!lens?.surface,
+      threat: locked ? available.threat : !!lens?.surface,
       pressing: !!data?.defence?.length || available.pressing,
       sequences: !!data || available.sequences,
-      momentum: !!lens,
+      momentum: locked ? available.momentum : !!lens,
       models: !!review && !!(lens || past),
     },
     {
@@ -599,6 +608,7 @@ export default function MatchAnalyses({
         !!review &&
         (review.loadingShots ||
           (askedOdds && review.hasVega && probabilities.loading)),
+      bench: !!review && askedOdds && probabilities.loading,
       pressing: pending.pressing || loading || !!review?.loadingShots,
       sequences: pending.sequences || loading,
       threat: !!review && (loading || review.loadingShots),
@@ -680,6 +690,45 @@ export default function MatchAnalyses({
     return <Skeleton label={td("match.loadingAnalyses")} lines={5} />;
   if (!options.length) return <Empty>{td("match.noAnalysesAvailable")}</Empty>;
   const openPlayer = (id) => id && f.setPlayer(`${match.id}:${id}`);
+  const strip = review && options.length > 1 && (
+    <div
+      className="ma-topics"
+      role="group"
+      aria-label={td("match.tab.analysis")}
+    >
+      {options.map((key) => (
+        <button
+          key={key}
+          type="button"
+          data-topic={key}
+          aria-pressed={key === current}
+          onClick={() => choose(key)}
+        >
+          {td(topics[key])}
+          {key in RESERVED && <LockMark feature="matchAnalysis" />}
+        </button>
+      ))}
+    </div>
+  );
+  if (locked && current in RESERVED)
+    return (
+      <div
+        ref={panel}
+        tabIndex={-1}
+        className={`${s.stack} ma-analyses`}
+        data-current-topic={review ? current : undefined}
+      >
+        {strip}
+        <PlanLock
+          feature="matchAnalysis"
+          title={td(topics[current])}
+          parts={options
+            .filter((key) => key in RESERVED && key !== current)
+            .map((key) => td(topics[key]))}
+          art={RESERVED[current]}
+        />
+      </div>
+    );
   return (
     <div
       ref={panel}
@@ -697,26 +746,8 @@ export default function MatchAnalyses({
           {studioStyles}
         </style>
       )}
-      {review && options.length > 1 && (
-        <div
-          className="ma-topics"
-          role="group"
-          aria-label={td("match.tab.analysis")}
-        >
-          {options.map((key) => (
-            <button
-              key={key}
-              type="button"
-              data-topic={key}
-              aria-pressed={key === current}
-              onClick={() => choose(key)}
-            >
-              {td(topics[key])}
-            </button>
-          ))}
-        </div>
-      )}
-      {review && current !== "models" && current !== "turns" && (
+      {strip}
+      {review && !["models", "turns", "bench"].includes(current) && (
         <LensTools
           {...{ layers, layer, lens, range, match }}
           onLayer={(layer) => change({ layer, finish: null })}
@@ -738,6 +769,13 @@ export default function MatchAnalyses({
             {...{ match, game, images }}
             players={people}
           />
+        </Suspense>
+      )}
+      {current === "bench" && (
+        <Suspense
+          fallback={<Skeleton label={td("match.loadingAnalyses")} lines={5} />}
+        >
+          <Bench key={match.id} match={match} live={past} />
         </Suspense>
       )}
       {current === "chances" &&
