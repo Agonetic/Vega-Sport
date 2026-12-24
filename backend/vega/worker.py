@@ -30,6 +30,7 @@ from .jobs import LeaseLost, ack, claim, fail, release
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
 from .pitchapi import DbPacer, PitchClient, PitchError
+from .seasons import SPRINTS, provider_edition, vega_edition
 from .store import CONNECTION, Store, StoreError, connect, connect_local, migrate
 
 DEFAULT_LANES = ("score", "details", "reference")
@@ -1611,21 +1612,42 @@ class Worker:
             "SELECT competition_id, native_label FROM core.competition_seasons WHERE id=%s",
             (edition,),
         ).fetchone()
-        key = self._provider_key("competition", competition)
-        result = self.fetch(
-            "league_matches",
-            "/leagues/" + key + "/matches",
-            {"season": label, "status": "all"},
-            job=job,
-        )
-        identity = result.data.get("league", {}) if isinstance(result.data, dict) else {}
-        if identity.get("id") != key or identity.get("season", label) != label:
-            raise StoreError("CALENDAR_IDENTITY_MISMATCH")
-        batch = normalize_result("league_matches", result)
+        league, asked = provider_edition(self._provider_key("competition", competition), label)
+
+        def calendar(label):
+            return label, self.fetch("league_matches", "/leagues/" + league + "/matches", {"season": label, "status": "all"}, job=job)
+
+        try:
+            answers = [calendar(asked)]
+        except PitchError as error:
+            if league not in SPRINTS or "/" not in asked or error.code != "RESOURCE_NOT_FOUND":
+                raise
+            # A provider that labels a season of two years by the year of each match (seasons.SPRINTS): its second year
+            # may not be open yet.
+            first, second = asked.split("/")
+            answers = [calendar(first)]
+            try:
+                answers.append(calendar(second))
+            except PitchError as later:
+                if later.code != "RESOURCE_NOT_FOUND":
+                    raise
+        batch = None
+        for answered, result in answers:
+            identity = result.data.get("league", {}) if isinstance(result.data, dict) else {}
+            if identity.get("id") != league or identity.get("season", answered) != answered:
+                raise StoreError("CALENDAR_IDENTITY_MISMATCH")
+            part = normalize_result("league_matches", result)
+            for row in part.rows.get("core.matches", []):
+                if "provider_competition_id" not in row:
+                    row["provider_competition_id"], row["provider_season"] = vega_edition(
+                        league, row.get("provider_season", answered), row.get("match_date"))
+                row.setdefault("provider_season", answered)
+            if batch is None:
+                batch = part
+            else:
+                batch.rows["core.matches"].extend(part.rows.get("core.matches", []))
+                batch.references.extend(part.references)
         self.hydrate(batch)
-        for row in batch.rows.get("core.matches", []):
-            row.setdefault("provider_competition_id", key)
-            row.setdefault("provider_season", label)
         self._save_calendar(batch, job, family="league_matches")
         self.conn.execute(
             """INSERT INTO ops.collection_progress(source, competition_season_id, family, expected, done, last_success_at)
@@ -1639,7 +1661,7 @@ class Worker:
             data = self.fetch("league", "/leagues", job=job).data
             entries = scope.kept(data.get("leagues", []) if isinstance(data, dict) else [])
         else:
-            key = self._provider_key("competition", job["entity_id"])
+            key, _ = provider_edition(self._provider_key("competition", job["entity_id"]), None)
             entries = [self.fetch("league", "/leagues/" + key, job=job).data]
         with self.conn.transaction():
             self._own(job)

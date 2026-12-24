@@ -34,6 +34,7 @@ from functools import partial
 from urllib.parse import urlencode
 
 from ..models import _is_league
+from ..seasons import SPRINTS
 from . import SourceError, _TRANSLITERATE, lock_scope, normalize
 
 URL = "https://sportscore.com/api/widget/standings/"
@@ -101,6 +102,8 @@ LEAGUES = {
     "l_4QexZg": "portuguese-primeria-liga",
     "l_4V6jPs": "brazilian-campeonato-paulista-a1",
     "l_4WFCIZ": "english-premier-league",
+    # MLS's Sprint Season of 2027, a competition of its own in Vega (seasons.SPRINTS): SportScore keeps one address for both.
+    "l_MLS27S": "united-states-major-league-soccer",
 }
 
 # Tables of an accepted observation that a later response may leave out (§2.1, rule 13b), written
@@ -155,10 +158,10 @@ _allsvenskan_proof = None
 UEFA_LEAGUE_PHASES = {"l_0bfbkO": 8, "l_38d9HA": 8, "l_2WZ2tt": 6}
 # Domestic leagues organised into named conferences whose native fixtures carry no m.group_name.
 # First-observation admission requires exact disjoint coverage of the league's roster (>= 4 clubs/conference).
-CONFERENCE_LEAGUES = {"l_0eg6C9": 2, "l_3yVUAO": 2}
+CONFERENCE_LEAGUES = {"l_0eg6C9": 2, "l_3yVUAO": 2, "l_MLS27S": 2}
 # MLS ranks clubs level on points by their wins before the goal difference. SportScore's conference tables follow it, its
 # single table of 30 clubs does not (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md A3).
-WINS_BREAK_TIES = frozenset({"l_0eg6C9"})
+WINS_BREAK_TIES = frozenset({"l_0eg6C9", "l_MLS27S"})
 # A place that leads to the play-offs, as SportScore labels it: "Play Offs: Quarter-finals", "Title Play-offs".
 PLAY_OFF_PLACE = re.compile(r"\bplay[ -]?offs?\b", re.IGNORECASE)
 CONTENT_REFUSALS = frozenset({
@@ -661,14 +664,18 @@ def _one_table_calendar(met):
 
 
 def _known_conferences(conn, edition, count):
-    """{conference: clubs} of the last accepted table that had them, of this edition or an earlier one; {} without one."""
+    """{conference: clubs} of the last accepted table that had them, of this edition or an earlier one; {} without one.
+    A league's Sprint Season also reads the league's (seasons.SPRINTS)."""
     seasons = defaultdict(lambda: defaultdict(set))
     for season, group, team in conn.execute(
         """SELECT cs.season_id, o.group_name, o.team_id
            FROM core.competition_seasons this
-           JOIN core.competition_seasons cs ON cs.competition_id = this.competition_id AND cs.season_id <= this.season_id
+           LEFT JOIN core.provider_ids mine ON mine.entity_type = 'competition' AND mine.provider = 'pitchapi' AND mine.entity_id = this.competition_id
+           LEFT JOIN core.provider_ids league ON league.entity_type = 'competition' AND league.provider = 'pitchapi'
+             AND league.provider_key = %s::jsonb ->> mine.provider_key
+           JOIN core.competition_seasons cs ON cs.competition_id IN (this.competition_id, league.entity_id) AND cs.season_id <= this.season_id
            JOIN core.standings_official o ON o.competition_season_id = cs.id AND o.source = 'sportscore' AND o.stage IS NULL
-           WHERE this.id = %s AND o.group_name IS NOT NULL""", (edition,)
+           WHERE this.id = %s AND o.group_name IS NOT NULL""", (json.dumps({sprint.key: league for league, sprint in SPRINTS.items()}), edition)
     ):
         seasons[season][group].add(team)
     return next((dict(seasons[season]) for season in sorted(seasons, reverse=True) if len(seasons[season]) == count), {})
