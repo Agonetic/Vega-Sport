@@ -31,7 +31,8 @@ export const sceneStyles = `
 .scene-clubs h2{font-size:clamp(30px,3.3vw,44px)}
 .scene-search{position:relative;flex:none;max-width:340px;margin:18px 0 16px}
 .scene-search svg{position:absolute;top:14px;left:15px;color:var(--muted)}
-.signin .scene-search input:not([type="checkbox"]){width:100%;height:44px;padding:0 16px 0 42px;border:0;border-radius:22px;background:var(--veil);box-shadow:inset 0 0 0 1px var(--ring);color:var(--ink-strong);font-size:14px}
+.signin .scene-search input:not([type="checkbox"]){width:100%;height:44px;padding:0 16px 0 42px;border:0;border-radius:22px;background-color:var(--veil);color:var(--ink-strong);font-size:14px;transition:background-color .16s ease}
+.signin .scene-search input:not([type="checkbox"]):focus-visible{outline:2px solid transparent;background-color:var(--veil-strong)}
 .scene-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:8px;margin:0 -4px;padding:2px 4px 26px;overflow:auto;scrollbar-width:none}
 .scene-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;height:clamp(94px,14.2vh,128px);padding:0 6px;border-radius:16px;background:var(--veil);color:var(--ink-strong);font-size:12.5px;font-weight:500;line-height:1.2}
 .scene-grid button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}

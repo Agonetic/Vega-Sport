@@ -268,6 +268,7 @@ club and what its season looks like. The matches are facts of the past, kept in 
 | V4 | A club is followed by someone who only looked, twice, or is lost on the way. | The choice stays on the screen until « Créer le compte » or « Continuer avec Google » is pressed, then joins the browser's favourites once; the first sign-in merge (M3) carries it to the account. |
 | V5 | A club outside the projected leagues breaks the panel. | Its name and crest, and its next matches when there are any. |
 | V6 | The suggested clubs do not load. | The search and the form still work. |
+| V7 | What is typed, filled in by the browser or refused puts lines or coloured blocks around the fields. | A field is one plain fill: lighter while typed in, red when refused, the same under the browser's own filling. Its name moves up once it holds something. No border, no ring; an outline shows only in the high-contrast modes. |
 
 To look at these screens without any account server: `node tests/e2e/support/account-preview.mjs <site> <port>` serves
 the site with a made-up person signed in.
@@ -337,6 +338,7 @@ Back from the payment (`/offres?paiement=ok`), the page waits for the account's 
 
 `/retractation` is the online withdrawal the EU asks for since 19 June 2026. It exists whatever `VEGA_PAYWALL` says, without
 signing in, and is linked from the footer, « Mon compte », the confirmation e-mail and the terms.
+The statement is the form: one sentence (`letter` in `i18n/subscription-server.js`) whose two blanks are typed in place.
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
@@ -348,6 +350,7 @@ signing in, and is linked from the footer, « Mon compte », the confirmation e-
 | L6 | The form is used to send messages to others. | The receipt carries a name (letters only) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
 | L7 | A language lacks a text. | Checked for the 8. |
 | L8 | The terms' page changes shape, and the confirmation e-mail no longer finds their text. | Its marks are checked. |
+| L9 | The form is sent with something missing, or the receipt goes to a mistyped address. | Nothing leaves: each missing blank turns red in its place. The receipt follows the subscription's address until another one is typed (E2E `tests/e2e/accounts-redesign.e2e.mjs`). |
 
 The e-mails of the site (withdrawal) use the variables of the feedback form (`RESEND_API_KEY`, `FEEDBACK_TO_EMAILS`,
 `FEEDBACK_FROM_EMAIL`); those of a subscription are sent by the account API.
