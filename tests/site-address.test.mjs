@@ -6,7 +6,7 @@
 //  A2 NEXT_PUBLIC_SITE_URL is set      → that origin, without its path.
 //  A3 the setting is empty or unusable → the default, never an exception at build time.
 //  A4 one surface keeps an address of its own → every one of them follows SITE_URL.
-//  A5 a retired address comes back in the site's code → refused.
+//  A5 a retired address, or another than the site's (vegasport.app), comes back in the site's code → refused.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -59,7 +59,7 @@ test("A5 the site's code names no retired address", () => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(file);
-      else if (/\.(jsx?|mjs|json|css|txt|xml|webmanifest)$/.test(entry.name) && fs.readFileSync(file, "utf8").includes("vegasport.vercel.app"))
+      else if (/\.(jsx?|mjs|json|css|txt|xml|webmanifest)$/.test(entry.name) && /vegasport\.(?:vercel\.)?app\b/.test(fs.readFileSync(file, "utf8")))
         found.push(path.relative(root, file));
     }
   };
