@@ -1272,7 +1272,8 @@ class Launch(RuntimeFixture):
         self.assertFalse(got.provenance["injury_feed_active"])
         # A self-consistent set of published objects cannot nominate a
         # different independent Panna source calendar.
-        pointer = f"exports/{self.exp}/pins/{limit}.json"
+        # From 22:57 UTC the kickoff is tomorrow and `limit` today, whose calendar is sealed by the quarter hour.
+        pointer = export._pin_key(self.exp, limit, schema.timestamp(sealed["slot"]) if "slot" in sealed else None)
         self.s3.tamper(pointer, WIRE(dict(sealed, source_calendar_sha256="00" * 32)))
         with self.assertRaisesRegex(prep.Unavailable, "INCOMPLETE_HISTORY"):
             prep.prepare(self.inference, oid, sources=export.LiveSources(self.archive, self.exp, config))

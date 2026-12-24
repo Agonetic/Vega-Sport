@@ -18,11 +18,14 @@
  *  2. every term in the name: the larger share of the words they fall in first ("messi"
  *     is 5/7 of Messias, 5/8 of Messineo), then the more terms beginning their word;
  *  3. terms left to the team or the league: the fewest first, then as in 2.
+ * A player stored as "J. Last" whose fuller name answers (full-names.mjs) is judged on that name. One nobody names more fully is a
+ * guess (tier 4), given only when no other player answers.
  * Then the name, then the id. A player's rank in the response is 0, 1, or 2 for the rest
- * (2 and 3). Clubs: 0 exact name or initials, 1 prefix, 2 other.
+ * (2 to 4). Clubs: 0 exact name or initials, 1 prefix, 2 other.
  */
 import { createHash } from "node:crypto";
 import { inEuropeFocus } from "../../../../dashboard/shared/competition-scope.js";
+import { namedPlayers } from "../full-names.mjs";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
 
 const LIMITS = { players: 6, clubs: 4 };
@@ -35,9 +38,9 @@ const textSql = (column) => `regexp_replace(normalize(lower(${column}),NFD),'[̀
 export const WORD_SPLIT = /[\s\-'’.]+/;
 export const WORD_SEPARATORS =
   "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff-'’.";
-// v2: players ranked by relevance (an answer kept under v1 had the prefix order).
+// v2: players ranked by relevance (an answer kept under v1 had the prefix order). v3: those stored as "J. Last" answer their full name.
 const searchTag = (version, season, needle) =>
-  `W/"search-v2-${createHash("sha256").update(JSON.stringify([version, season, needle])).digest("hex")}"`;
+  `W/"search-v3-${createHash("sha256").update(JSON.stringify([version, season, needle])).digest("hex")}"`;
 
 // $1 needle, $2 season, $3 %needle%, $4 needle%, $5 %term% patterns, $6 terms, $7 the
 // season's id (bound, so only that season's partitions are planned and read), $8 the
@@ -69,7 +72,18 @@ const searchTag = (version, season, needle) =>
 // The scan lists those keys before the name: thousands of candidates are sorted on them,
 // and behind a text column each comparison would walk the row to find them (measured on
 // 40,000 names: "an" in 96 ms instead of 120, the same order).
-const searchSql = `/*vega:v2:search*/
+//
+// full: the players a full name means, $11 their ids and $12 the names they are judged on (null: a guess). Without any, which is every
+// other search, the statement does not mention them. At equal relevance they follow those shown under the name typed: a millionth of
+// coverage, less than any two shares of a name differ by.
+const searchSql = (full) => {
+  const judged = full ? "coalesce(f.name,p.search_name)" : "p.search_name";
+  const guess = "f.player_id IS NOT NULL AND f.name IS NULL";
+  const judgement = full
+    ? `CASE WHEN ${guess} THEN 4 ELSE r.tier END AS tier,CASE WHEN ${guess} THEN 0 ELSE cardinality(r.missing) END AS missed,
+    r.coverage-(f.player_id IS NOT NULL)::int*1e-6 AS coverage,r.prefixes,p.player_id,p.name AS label,CASE WHEN ${guess} THEN '{}' ELSE r.missing END AS missing`
+    : "r.tier,cardinality(r.missing) AS missed,r.coverage,r.prefixes,p.player_id,p.name AS label,r.missing";
+  return `/*vega:v2:search*/
 WITH alias_hits AS MATERIALIZED (
  SELECT DISTINCT a.player_id,x.pattern FROM api.player_search_aliases a
  CROSS JOIN LATERAL unnest($6::text[],$5::text[]) AS x(term,pattern)
@@ -85,24 +99,24 @@ WITH alias_hits AS MATERIALIZED (
 ), player_candidates AS MATERIALIZED (
  SELECT c.player_id,k.public_id AS id,c.label AS name,k.image_url,least(c.tier,2) AS rank,c.tier,c.missed,c.coverage,c.prefixes FROM (
   SELECT n.player_id,n.label,n.tier,n.missed,n.coverage,n.prefixes FROM (
-   SELECT r.tier,cardinality(r.missing) AS missed,r.coverage,r.prefixes,p.player_id,p.name AS label,r.missing
-   FROM api.player_keys p
-   CROSS JOIN LATERAL (SELECT array_remove(string_to_array(translate(p.search_name,$9,$10),' '),'') AS words OFFSET 0) w
+   SELECT ${judgement}
+   FROM api.player_keys p${full ? " LEFT JOIN unnest($11::int[],$12::text[]) AS f(player_id,name) ON f.player_id=p.player_id" : ""}
+   CROSS JOIN LATERAL (SELECT array_remove(string_to_array(translate(${judged},$9,$10),' '),'') AS words OFFSET 0) w
    CROSS JOIN LATERAL (
-    SELECT CASE WHEN p.search_name=$1 OR w.words=$8::text[] OR (cardinality($8::text[])=1 AND bool_or(t.alias)) THEN 0
+    SELECT CASE WHEN ${judged}=$1 OR w.words=$8::text[] OR (cardinality($8::text[])=1 AND bool_or(t.alias)) THEN 0
       WHEN bool_and(coalesce(t.fit=2*length(t.term),false)) THEN 1 WHEN bool_and(t.fit IS NOT NULL) THEN 2 ELSE 3 END AS tier,
      coalesce(array_agg(t.pattern) FILTER (WHERE t.fit IS NULL),'{}') AS missing,
      coalesce(sum(length(t.term)) FILTER (WHERE t.fit IS NOT NULL)::float8/sum(t.fit/2),0) AS coverage,
      count(*) FILTER (WHERE t.fit%2=0) AS prefixes
-    FROM (SELECT u.term,u.pattern,u.alias,CASE WHEN u.alias THEN 2*length(u.term) WHEN p.search_name LIKE u.pattern
+    FROM (SELECT u.term,u.pattern,u.alias,CASE WHEN u.alias THEN 2*length(u.term) WHEN ${judged} LIKE u.pattern
        THEN coalesce((SELECT min(2*length(y)+(strpos(y,u.term)>1)::int) FROM unnest(w.words) AS y WHERE strpos(y,u.term)>0),
-         2*length(p.search_name)+1) END AS fit
+         2*length(${judged})+1) END AS fit
      FROM (SELECT x.term,x.pattern,(p.player_id,x.pattern) IN (SELECT player_id,pattern FROM alias_hits) AS alias
        FROM unnest($6::text[],$5::text[]) AS x(term,pattern) OFFSET 0) u OFFSET 0) t) r
    WHERE p.player_id IN (
      SELECT pk.player_id FROM api.player_keys pk WHERE pk.search_name LIKE ANY($5::text[])
      UNION
-     SELECT player_id FROM alias_hits
+     SELECT player_id FROM alias_hits${full ? "\n     UNION SELECT unnest($11::int[])" : ""}
    )
    ORDER BY tier,missed,coverage DESC,prefixes DESC,label OFFSET 0) n
   WHERE CASE
@@ -147,6 +161,8 @@ SELECT g.generation::text AS version,
  coalesce((SELECT json_agg(p ORDER BY p.tier,p.missed,p.coverage DESC,p.prefixes DESC,p.name,p.id) FROM players p),'[]'::json) AS players,
  coalesce((SELECT json_agg(t ORDER BY t.rank,t.name,t.id) FROM clubs t),'[]'::json) AS clubs
 FROM api.publication g`;
+};
+const SEARCH = searchSql(false), SEARCH_FULL_NAMES = searchSql(true);
 
 function result(rows, kind) {
   return rows.slice(0, LIMITS[kind]).map((row) => ({
@@ -186,7 +202,8 @@ export function createSearchRoute(read) {
       if (req.method === "HEAD" || matchesEtag(conditional, etag)) return send(req, null, 200, { etag, ttl: 240, maxBytes: 32 * 1024 });
     }
     const escape = (value) => value.replace(/[\\%_]/g, "\\$&");
-    const [row] = await read(searchSql, [
+    const full = await namedPlayers(read, needle, state.season_id);
+    const [row] = await read(full.length ? SEARCH_FULL_NAMES : SEARCH, [
       needle,
       season,
       `%${escape(needle)}%`,
@@ -197,12 +214,15 @@ export function createSearchRoute(read) {
       words,
       WORD_SEPARATORS,
       " ".repeat(WORD_SEPARATORS.length),
+      ...(full.length ? [full.map((player) => player.player_id), full.map((player) => player.name)] : []),
     ]);
     if (row?.version == null) reject(503, "Catalogue indisponible.");
+    // Guesses come last: given alone, or not at all.
+    const sure = row.players.filter((player) => player.tier < 4), players = sure.length ? sure : row.players;
     const body = {
-      players: result(row.players, "players"),
+      players: result(players, "players"),
       clubs: result(row.clubs, "clubs"),
-      playersHasMore: row.players.length > LIMITS.players,
+      playersHasMore: players.length > LIMITS.players,
       clubsHasMore: row.clubs.length > LIMITS.clubs,
       generation: row.version,
       season,
