@@ -294,7 +294,8 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 | P7 | The plan ends while the page is open. | The refusal locks the block; nothing is asked in a loop. |
 | P8 | The preview opens the paid blocks in production. | Refused there. The server and the browser draw the same first page. |
 | P9 | The site and the gate disagree on a block's plan. | Same grid, checked. |
-| O1, O3 | The plans page promises a feature that does not exist, or a language lacks one. | Each language names exactly the grid's features, and each is locked somewhere on the site. |
+| O1, O3 | The table under the plans promises a feature that does not exist, or a language lacks one. | The ticks are read from the grid, the rows name every feature of it and nothing else in each language, and each feature is locked somewhere on the site. |
+| O5 | A row cannot be found on the site, or free and paid rows are mixed up. | A row that stands for one block bears that block's own title in the 8 languages; on each page the rows go from Free to Pro. |
 | O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
 | O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
 

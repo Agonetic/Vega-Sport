@@ -81,8 +81,9 @@ try {
   };
   /** The passes topic: « locked », « error » or « open », and the reserved reads the gate saw for it. */
   const look = async () => {
+    // The page being left may still send a read: only those of the new one count.
+    await page.goto(SITE + MATCH, { waitUntil: "commit" });
     seen.length = 0;
-    await open(MATCH);
     await passes.click();
     const drawn = page.getByText("Joueur le plus impliqué").first();
     await lock.or(drawn).first().waitFor();

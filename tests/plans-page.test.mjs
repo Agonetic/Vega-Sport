@@ -1,26 +1,71 @@
-// The plans' page (/offres) says what the grid does, in every language (docs/COMPTES_SITE.md section 13).
+// The plans' page (/offres) says what the grid does, in every language (docs/COMPTES_SITE.md section 14).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { FEATURES, LEVELS, PRICES } from "../dashboard/shared/plan-access.js";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
-import { FREE_FEATURES, plansCopy } from "../dashboard/frontend/src/i18n/plans-server.js";
+import { loadServerDetails } from "../dashboard/frontend/src/i18n/details-server.js";
+import { PLAN_TABLE, plansCopy } from "../dashboard/frontend/src/i18n/plans-server.js";
 
 const SRC = new URL("../dashboard/frontend/src/", import.meta.url);
 const holes = (text) => (text.match(/\{\w+\}/g) || []).sort().join();
 
-test("O1 each language names exactly the features of the grid, and the free ones", () => {
+const ROWS = Object.assign({}, ...Object.values(PLAN_TABLE));
+/** The rows named after one block of the site, with the block's own title. */
+const TITLES = {
+  chances: "match.review.chances",
+  turns: "analysis.turns.tab",
+  zones: "match.zonesTitle",
+  network: "match.passNetworksTitle",
+  threat: "analysis.threat.tab",
+  pressing: "match.mx.pressing",
+  sequences: "match.mx.sequences",
+  momentum: "match.vx.momentum",
+  impact: "match.review.impact",
+  gamePlan: "opposition.plan",
+  absence: "analysis.preview.sim",
+  costs: "analysis.preview.costs",
+  fit: "player.proj.heading",
+  actions: "player.actions.title",
+  partners: "player.partners.title",
+  halves: "player.halves.title",
+  faced: "player.faced.title",
+  physical: "player.phys.title",
+  alike: "player.tab.similar",
+  swap: "player.swap.title",
+  circuits: "club.passing.title",
+  changes: "club.subs.title",
+  ages: "club.age.title",
+  clubsAlike: "club.tab.similar",
+};
+
+test("O1 the table names every feature of the grid and nothing else, complete in each language", () => {
+  const features = new Set(Object.values(ROWS).filter(Boolean));
+  assert.deepEqual([...features].sort(), Object.keys(FEATURES).sort());
   const reference = plansCopy("fr");
-  const expected = [...FREE_FEATURES, ...Object.keys(FEATURES)].sort();
   for (const lang of SUPPORTED_LANGUAGES) {
     const copy = plansCopy(lang);
     assert.deepEqual(Object.keys(copy).sort(), Object.keys(reference).sort(), lang);
-    assert.deepEqual(Object.keys(copy.features).sort(), expected, lang);
-    for (const [key, texts] of Object.entries(copy.features))
-      assert.ok(texts.length === 2 && texts.every(Boolean), `${lang} ${key}`);
-    for (const key of ["everything", "trial", "choose"])
+    assert.deepEqual(Object.keys(copy.groups), Object.keys(PLAN_TABLE), lang);
+    assert.deepEqual(Object.keys(copy.pitch), Object.keys(LEVELS), lang);
+    assert.deepEqual(Object.keys(copy.rows).sort(), Object.keys(ROWS).sort(), lang);
+    for (const [id, texts] of Object.entries(copy.rows))
+      assert.ok(texts.length === 2 && texts.every(Boolean), `${lang} ${id}`);
+    for (const key of ["trial", "choose"])
       assert.equal(holes(copy[key]), holes(reference[key]), `${lang} ${key}`);
     if (lang !== "fr") assert.notEqual(copy.metaDescription, reference.metaDescription, lang);
+  }
+});
+
+test("O5 a row bears the title its block has on the site, and each page goes from Free to Pro", async () => {
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const titles = await loadServerDetails(lang);
+    for (const [id, key] of Object.entries(TITLES))
+      assert.equal(plansCopy(lang).rows[id][0], titles[key], `${lang} ${id}`);
+  }
+  for (const [group, rows] of Object.entries(PLAN_TABLE)) {
+    const levels = Object.values(rows).map((feature) => (feature ? FEATURES[feature].level : LEVELS.free));
+    assert.deepEqual(levels, levels.toSorted(), group);
   }
 });
 

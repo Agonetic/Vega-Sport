@@ -1,6 +1,6 @@
 "use client";
-// The three cards of /offres (views/PlansPage.jsx): prices by month or year, and for each plan the one action this
-// visitor has: sign in, pay, manage, or nothing when the plan is already theirs.
+// The head of /offres (views/PlansPage.jsx): the title and the period, then the three plans, each with its price and
+// the one action this visitor has: sign in, pay, manage, or nothing when the plan is already theirs.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PRICES, LEVELS, TRIAL_DAYS } from "../../../shared/plan-access.js";
@@ -25,15 +25,8 @@ const SAVED = Math.min(
   ),
 );
 
-function Tick() {
-  return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-      <path d="M2.2 6.4 4.9 9l5-5.8" />
-    </svg>
-  );
-}
-
-export default function PlanCards({ copy, plans }) {
+/** `title` and `drawings` ({ plan: svg }) are drawn by the server: they cost the browser no code. */
+export default function PlanChoice({ copy, title, drawings }) {
   const { t, locale } = useI18n();
   const level = useLevel();
   const [interval, setInterval] = useState("month");
@@ -133,8 +126,9 @@ export default function PlanCards({ copy, plans }) {
   }
 
   return (
-    <>
-      <div className={s.bar}>
+    <div className={s.head}>
+      <header className={s.intro}>
+        {title}
         <div className={s.switch} role="group" aria-label={copy.period}>
           {INTERVALS.map((key) => (
             <button
@@ -149,65 +143,44 @@ export default function PlanCards({ copy, plans }) {
             </button>
           ))}
         </div>
-      </div>
-      <div className={s.cards}>
-        {plans.map(({ plan, features }, index) => (
-          <section
-            key={plan}
-            className={s.card}
-            data-plan={plan}
-            data-asked={plan === asked || undefined}
-            data-own={level === LEVELS[plan] || undefined}
-            aria-labelledby={`plan-${plan}`}
-          >
-            <h2 id={`plan-${plan}`}>{name(plan)}</h2>
-            <p className={s.price}>
-              <b>{euros(PRICES[plan]?.[interval] ?? 0)}</b>
-              {PRICES[plan] && (
-                <span>
-                  {interval === "year" ? copy.perYear : copy.perMonth}
-                </span>
-              )}
-            </p>
-            <div className={s.action}>
-              {action(plan)}
-              {state?.plan === plan && state.message ? (
-                <p role="status">{state.message}</p>
-              ) : (
-                plan === "plus" &&
-                TRIAL_DAYS > 0 &&
-                (level === 0 || level === LEVELS.free) && (
-                  <p>{fill(copy.trial, { days: TRIAL_DAYS })}</p>
-                )
-              )}
-            </div>
-            <ul>
-              {index > 0 && (
-                <li className={s.before}>
-                  {fill(copy.everything, {
-                    plan: name(plans[index - 1].plan),
-                  })}
-                </li>
-              )}
-              {features.map(([key, [title, detail]]) => (
-                <li key={key} data-feature={key}>
-                  <Tick />
-                  <span>
-                    <b>{title}</b>
-                    {detail}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      </header>
+      {Object.keys(LEVELS).map((plan) => (
+        <section
+          key={plan}
+          className={s.plan}
+          data-plan={plan}
+          data-own={level === LEVELS[plan] || undefined}
+          aria-labelledby={`plan-${plan}`}
+        >
+          {drawings[plan]}
+          <h2 id={`plan-${plan}`}>{name(plan)}</h2>
+          <p className={s.price}>
+            <b>{euros(PRICES[plan]?.[interval] ?? 0)}</b>
+            {PRICES[plan] && (
+              <span>{interval === "year" ? copy.perYear : copy.perMonth}</span>
+            )}
+          </p>
+          <p className={s.pitch}>{copy.pitch[plan]}</p>
+          <div className={s.action}>
+            {action(plan)}
+            {state?.plan === plan && state.message ? (
+              <p role="status">{state.message}</p>
+            ) : (
+              plan === "plus" &&
+              TRIAL_DAYS > 0 &&
+              (level === 0 || level === LEVELS.free) && (
+                <p>{fill(copy.trial, { days: TRIAL_DAYS })}</p>
+              )
+            )}
+          </div>
+        </section>
+      ))}
       <p className={s.terms}>
         {copy.terms}{" "}
         <Link prefetch={false} href="/conditions-generales-de-vente">
           {copy.termsLink}
         </Link>
       </p>
-    </>
+    </div>
   );
 }
