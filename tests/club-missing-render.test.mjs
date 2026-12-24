@@ -48,6 +48,7 @@ async function load(file, stubs) {
 const html = (element) => renderToStaticMarkup(element);
 
 const absences = await import("../dashboard/frontend/src/services/team-absences.js");
+const reasons = await import("../dashboard/frontend/src/services/absence-reasons.js");
 const board = await load("Absences.jsx", {
   react: React,
   "next/link": { __esModule: true, default: ({ href, children, prefetch, ...props }) => e("a", { href, ...props }, children) },
@@ -57,6 +58,7 @@ const board = await load("Absences.jsx", {
   "./UI.jsx": { Card: ({ children }) => children, ClubCrest: () => null, PlayerAvatar: () => null, Skeleton: () => null },
   "./PlayerScoutCharts.jsx": { chartTokens: "" },
   "../services/team-absences.js": absences,
+  "../services/absence-reasons.js": reasons,
 });
 const player = (id, name) => ({ id, name, imageUrl: null, role: "winger" });
 const injury = (id, name, start, expectedReturn, extra = {}) => ({
@@ -118,7 +120,7 @@ test("absents: an empty or invalid day never throws nor reads NaN", () => {
     assert.ok(finite(scale), String(asOf));
     assert.ok(Number.isFinite(scale.at("2027-05-31")));
     assert.equal(absences.returnDistance("2027-05-31", asOf), null, String(asOf));
-    assert.doesNotMatch(absences.absenceTitle(psg.absences[1], asOf), /NaN|Invalid/);
+    assert.doesNotMatch(reasons.absenceTitle(psg.absences[1], asOf), /NaN|Invalid/);
     assert.doesNotMatch(absences.absenceDate("2026-10-21", asOf), /NaN|Invalid/);
     assert.doesNotMatch(html(e(board.AbsenceMark, { absence: psg.absences[1], asOf })), /NaN|Invalid/);
   }

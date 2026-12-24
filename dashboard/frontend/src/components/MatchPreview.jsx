@@ -14,7 +14,8 @@ import {
 import { clubLabel } from "./HomeCommon.jsx";
 import { useMatchContext } from "./MatchContext.jsx";
 import { AbsenceGlyph, useUpcomingAbsences } from "./Absences.jsx";
-import { absenceKind, absenceReason } from "../services/team-absences.js";
+import { absenceKind } from "../services/team-absences.js";
+import { absenceReason } from "../services/absence-reasons.js";
 const ModelPanel = React.lazy(() =>
   import("./MatchAnalyses.jsx").then((m) => ({ default: m.ModelPanel })),
 );
