@@ -156,7 +156,7 @@ La force d'un club n'est pas connue exactement et bougera d'ici la fin de saison
 
 ### Ce que la version 3 change (25 novembre 2026)
 
-Issue [#217](https://github.com/VegaInteligence/Vega-Sport/issues/217) ; cas d'échec et résultats attendus dans [FAILURE_MODES.md, § 91](../09-audit-2026-11/FAILURE_MODES.md) ; mesures dans `docs/calculs/09-audit-2026-11/evidence/projection-lot-1/`.
+Issue [#217](https://github.com/Agonetic/Vega-Sport/issues/217) ; cas d'échec et résultats attendus dans [FAILURE_MODES.md, § 91](../09-audit-2026-11/FAILURE_MODES.md) ; mesures dans `docs/calculs/09-audit-2026-11/evidence/projection-lot-1/`.
 
 **Chaque match compte une fois.** Chaque match régulier d'un championnat est exactement l'un de (`league_ledger` en donne le décompte par édition) :
 

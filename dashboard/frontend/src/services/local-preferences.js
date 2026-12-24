@@ -22,7 +22,7 @@ export const DEVICE_PUSH_EVENT = "vega:device-push";
 export { LANG_COOKIE, LANG_EVENT, LANG_STORAGE_KEY };
 
 const CHOICES = ["light", "dark", "system"];
-const THEME_COLORS = { dark: "#0E0F12", light: "#F6F8FB" };
+const THEME_COLORS = { dark: "#0E0F12", light: "#F2F1ED" };
 
 /** "light" | "dark" | "system" (follow the computer) chosen in the account's settings, else null: not chosen, the
  *  computer's theme is shown (app/layout.jsx; § 76.2). */
@@ -76,9 +76,7 @@ export function applyTheme(theme) {
   try {
     window.__vegaThemeChoice = CHOICES.includes(theme) ? theme : null;
   } catch {}
-  // Before the storage, which a browser may refuse: the icon and the browser's colour follow
-  // the theme shown. Both tags are the theme script's (app/layout.jsx), not React's.
-  window.__vegaSetFavicon?.(next);
+  // Keep the browser colour in sync even if storage is unavailable.
   window.__vegaSetThemeColor?.(next);
   try {
     if (CHOICES.includes(theme)) localStorage.setItem(THEME_KEY, theme);
@@ -87,20 +85,18 @@ export function applyTheme(theme) {
   window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: next }));
 }
 
-/** Restores data-theme, link#vega-icon and meta#vega-theme-color if React recreated the document (#113).
- *  Idempotent no-op when the attribute and both head tags already match the visitor's theme. */
+/** Restores data-theme and meta#vega-theme-color if React recreated the document (#113).
+ *  Idempotent no-op when the attribute and the theme colour already match the visitor's theme. */
 export function restoreTheme() {
-  if (typeof window === "undefined" || typeof document === "undefined") return "dark";
+  if (typeof window === "undefined" || typeof document === "undefined")
+    return "dark";
   const next = shownTheme(readTheme() ?? readMemoryTheme());
   const root = document.documentElement;
   if (root.dataset.theme !== next) root.dataset.theme = next;
-  const icon = document.getElementById("vega-icon");
-  const iconHref = icon?.getAttribute?.("href") ?? icon?.href ?? "";
-  if (!icon || !iconHref.includes(`/icon-${next}.svg`)) {
-    window.__vegaSetFavicon?.(next);
-  }
   const meta = document.getElementById("vega-theme-color");
-  const metaContent = (meta?.getAttribute?.("content") ?? meta?.content ?? "").trim().toUpperCase();
+  const metaContent = (meta?.getAttribute?.("content") ?? meta?.content ?? "")
+    .trim()
+    .toUpperCase();
   if (!meta || metaContent !== THEME_COLORS[next]) {
     window.__vegaSetThemeColor?.(next);
   }
@@ -130,7 +126,9 @@ function readCookieLanguage() {
       const idx = part.indexOf("=");
       if (idx === -1) continue;
       if (part.slice(0, idx).trim() === LANG_COOKIE) {
-        return normalizeLanguage(decodeURIComponent(part.slice(idx + 1).trim()));
+        return normalizeLanguage(
+          decodeURIComponent(part.slice(idx + 1).trim()),
+        );
       }
     }
   } catch {}
@@ -163,7 +161,10 @@ export function applyLanguage(lang, { emit = true, store = true } = {}) {
   if (typeof document !== "undefined") {
     document.documentElement.lang = normalized;
     try {
-      const secure = typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : "";
+      const secure =
+        typeof window !== "undefined" && window.location?.protocol === "https:"
+          ? "; Secure"
+          : "";
       document.cookie = `${LANG_COOKIE}=${normalized}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
     } catch {}
   }
@@ -174,7 +175,8 @@ export function applyLanguage(lang, { emit = true, store = true } = {}) {
       // The copy could not be written: an older one must not stay, it would be taken for the choice on the next
       // page and bring the former language back (I18nProvider, languageCorrection). One already right stays.
       try {
-        if (window.localStorage.getItem(LANG_STORAGE_KEY) !== normalized) window.localStorage.removeItem(LANG_STORAGE_KEY);
+        if (window.localStorage.getItem(LANG_STORAGE_KEY) !== normalized)
+          window.localStorage.removeItem(LANG_STORAGE_KEY);
       } catch {}
     }
   }
@@ -219,11 +221,14 @@ export function readNotificationPrefs() {
 export function writeNotificationPrefs(prefs, { emit = true } = {}) {
   const clean = cleanNotificationPrefs(prefs);
   try {
-    if (clean) window.localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(clean));
+    if (clean)
+      window.localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(clean));
     else window.localStorage.removeItem(NOTIFICATIONS_KEY);
   } catch {}
   if (emit && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(NOTIFICATIONS_EVENT, { detail: clean }));
+    window.dispatchEvent(
+      new CustomEvent(NOTIFICATIONS_EVENT, { detail: clean }),
+    );
   }
   return clean;
 }

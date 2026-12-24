@@ -1,7 +1,7 @@
 "use client";
 // Account onboarding popup over the site (VI-178, GitHub #294; docs/COMPTES_SITE.md section 11).
 // Approved direction (29 Nov 2026): minimalist 540 px centered card on desktop, bottom sheet on mobile,
-// 4 fast steps (Bienvenue, Compétitions, Équipes [Clubs / Sélections], Joueurs), 4 thin progress bars,
+// 4 fast steps (Bienvenue, Compétitions, Équipes [Clubs / Sélections, or Sélections alone: B11], Joueurs), 4 thin progress bars,
 // single quiet « Passer » action, no country choice (automatic, editable in /compte#parametres).
 import "../onboarding.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -12,12 +12,16 @@ import { useFootball } from "../hooks/FootballContext.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import { useHomeCompetitions } from "./HomePreferences.jsx";
 import { inEuropeFocus } from "../../../shared/competition-scope.js";
-import { competitionCountryLabel, countryLabel } from "../services/competition-selector.js";
+import {
+  competitionCountryLabel,
+  countryLabel,
+} from "../services/competition-selector.js";
 import { nationName } from "../services/nations.js";
 import { completeOnboarding } from "../services/account-state.js";
 import {
   competitionPatch,
   filterOnboardingItems,
+  followsClub,
   mergeOnboardingEntries,
   normalizeSuggestedClubs,
   normalizeSuggestedNations,
@@ -26,23 +30,43 @@ import {
 import { searchIdentities } from "../services/global-search-client.js";
 import { json } from "../services/resources.js";
 import { toContract } from "../services/user-preferences.js";
-import { readPreferredCompetition, readTheme } from "../services/local-preferences.js";
+import {
+  readPreferredCompetition,
+  readTheme,
+} from "../services/local-preferences.js";
 import { normalizeText } from "../model.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useI18nExtra } from "../i18n/extra-client.js";
-import { localizeCompetitionCountry, localizeCountry } from "../i18n/countries.js";
+import {
+  localizeCompetitionCountry,
+  localizeCountry,
+} from "../i18n/countries.js";
 
 const STEPS = 4;
 
 const PILLAR_KEYS = [
-  { num: "01", titleKey: "onboarding.pillar1Title", textKey: "onboarding.pillar1Text" },
-  { num: "02", titleKey: "onboarding.pillar2Title", textKey: "onboarding.pillar2Text" },
-  { num: "03", titleKey: "onboarding.pillar3Title", textKey: "onboarding.pillar3Text" },
+  {
+    num: "01",
+    titleKey: "onboarding.pillar1Title",
+    textKey: "onboarding.pillar1Text",
+  },
+  {
+    num: "02",
+    titleKey: "onboarding.pillar2Title",
+    textKey: "onboarding.pillar2Text",
+  },
+  {
+    num: "03",
+    titleKey: "onboarding.pillar3Title",
+    textKey: "onboarding.pillar3Text",
+  },
 ];
 
 function formatClubSubtitle(subtitle, lang) {
   if (!subtitle) return "";
-  return /^[A-Z]{3}$/.test(subtitle) ? localizeCountry(countryLabel(subtitle), lang) : subtitle;
+  return /^[A-Z]{3}$/.test(subtitle)
+    ? localizeCountry(countryLabel(subtitle), lang)
+    : subtitle;
 }
 
 export default function AccountOnboardingDialog() {
@@ -55,13 +79,16 @@ export default function AccountOnboardingDialog() {
 
   const [step, setStep] = useState(0);
   const [teamTab, setTeamTab] = useState("clubs");
+  const [clubKnown, setClubKnown] = useState(false);
   const [compQuery, setCompQuery] = useState("");
   const [teamQuery, setTeamQuery] = useState("");
   const [playerQuery, setPlayerQuery] = useState("");
 
   // Competitions draft: untouched until user interacts so skipping or finishing without touching keeps existing scope.
   const [compTouched, setCompTouched] = useState(false);
-  const [selectedLeagues, setSelectedLeagues] = useState(() => new Set(f.preferences?.favoriteLeagueIds || []));
+  const [selectedLeagues, setSelectedLeagues] = useState(
+    () => new Set(f.preferences?.favoriteLeagueIds || []),
+  );
 
   // Selected clubs, nations, players keyed by id → normalized item.
   const [pickedClubs, setPickedClubs] = useState(() => new Map());
@@ -72,7 +99,11 @@ export default function AccountOnboardingDialog() {
   const [suggestedClubs, setSuggestedClubs] = useState([]);
   const [suggestedNations, setSuggestedNations] = useState([]);
   const [suggestedPlayers, setSuggestedPlayers] = useState([]);
-  const [suggestionsReady, setSuggestionsReady] = useState({ clubs: false, nations: false, players: false });
+  const [suggestionsReady, setSuggestionsReady] = useState({
+    clubs: false,
+    nations: false,
+    players: false,
+  });
 
   // Live search results from /api/search for clubs & players.
   const [clubSearch, setClubSearch] = useState(null);
@@ -104,15 +135,25 @@ export default function AccountOnboardingDialog() {
     json(`/api/rankings/power?${qs({ kind: "clubs", season, limit: "24" })}`)
       .then((body) => alive && setSuggestedClubs(normalizeSuggestedClubs(body)))
       .catch(() => {})
-      .finally(() => alive && setSuggestionsReady((s) => ({ ...s, clubs: true })));
+      .finally(
+        () => alive && setSuggestionsReady((s) => ({ ...s, clubs: true })),
+      );
     json(`/api/nations?${qs({ season })}`)
-      .then((body) => alive && setSuggestedNations(normalizeSuggestedNations(body)))
+      .then(
+        (body) => alive && setSuggestedNations(normalizeSuggestedNations(body)),
+      )
       .catch(() => {})
-      .finally(() => alive && setSuggestionsReady((s) => ({ ...s, nations: true })));
+      .finally(
+        () => alive && setSuggestionsReady((s) => ({ ...s, nations: true })),
+      );
     json(`/api/rankings/level?${qs({ season, universe: "men", limit: "24" })}`)
-      .then((body) => alive && setSuggestedPlayers(normalizeSuggestedPlayers(body)))
+      .then(
+        (body) => alive && setSuggestedPlayers(normalizeSuggestedPlayers(body)),
+      )
       .catch(() => {})
-      .finally(() => alive && setSuggestionsReady((s) => ({ ...s, players: true })));
+      .finally(
+        () => alive && setSuggestionsReady((s) => ({ ...s, players: true })),
+      );
     return () => {
       alive = false;
     };
@@ -130,7 +171,11 @@ export default function AccountOnboardingDialog() {
     setSearchingClubs(true);
     const timer = window.setTimeout(() => {
       searchIdentities(q, season, { signal: controller.signal })
-        .then((body) => !controller.signal.aborted && setClubSearch(normalizeSuggestedClubs(body)))
+        .then(
+          (body) =>
+            !controller.signal.aborted &&
+            setClubSearch(normalizeSuggestedClubs(body)),
+        )
         .catch(() => !controller.signal.aborted && setClubSearch(null))
         .finally(() => !controller.signal.aborted && setSearchingClubs(false));
     }, 180);
@@ -152,9 +197,15 @@ export default function AccountOnboardingDialog() {
     setSearchingPlayers(true);
     const timer = window.setTimeout(() => {
       searchIdentities(q, season, { signal: controller.signal })
-        .then((body) => !controller.signal.aborted && setPlayerSearch(normalizeSuggestedPlayers(body)))
+        .then(
+          (body) =>
+            !controller.signal.aborted &&
+            setPlayerSearch(normalizeSuggestedPlayers(body)),
+        )
         .catch(() => !controller.signal.aborted && setPlayerSearch(null))
-        .finally(() => !controller.signal.aborted && setSearchingPlayers(false));
+        .finally(
+          () => !controller.signal.aborted && setSearchingPlayers(false),
+        );
     }, 180);
     return () => {
       window.clearTimeout(timer);
@@ -167,23 +218,36 @@ export default function AccountOnboardingDialog() {
     const catalog = f?.allCatalog || [];
     const byId = new Map(catalog.map((item) => [item.id, item]));
     const byName = new Map();
-    for (const item of catalog) byName.set(item.name, byName.has(item.name) ? null : item);
+    for (const item of catalog)
+      byName.set(item.name, byName.has(item.name) ? null : item);
     return competitions.map((competition) => {
       const metadata = byId.get(competition.id) || byName.get(competition.name);
       return metadata ? { ...metadata, ...competition } : competition;
     });
   }, [competitions, f?.allCatalog]);
 
-  const europeIds = useMemo(() => detailedCompetitions.filter(inEuropeFocus).map((c) => c.id), [detailedCompetitions]);
+  const europeIds = useMemo(
+    () => detailedCompetitions.filter(inEuropeFocus).map((c) => c.id),
+    [detailedCompetitions],
+  );
   const isEurope =
-    selectedLeagues.size > 0 && selectedLeagues.size === europeIds.length && europeIds.every((id) => selectedLeagues.has(id));
+    selectedLeagues.size > 0 &&
+    selectedLeagues.size === europeIds.length &&
+    europeIds.every((id) => selectedLeagues.has(id));
 
   const visibleCompetitions = useMemo(() => {
     const needle = normalizeText(compQuery).trim();
     if (!needle) return detailedCompetitions;
     return detailedCompetitions.filter((c) =>
       normalizeText(
-        [c.name, c.country, competitionCountryLabel(c), localizeCompetitionCountry(c, lang)].filter(Boolean).join(" "),
+        [
+          c.name,
+          c.country,
+          competitionCountryLabel(c),
+          localizeCompetitionCountry(c, lang),
+        ]
+          .filter(Boolean)
+          .join(" "),
       ).includes(needle),
     );
   }, [detailedCompetitions, compQuery, lang]);
@@ -194,11 +258,15 @@ export default function AccountOnboardingDialog() {
     const base = clubSearch ? [...clubSearch, ...local] : local;
     if (!teamQuery.trim()) {
       // Keep picked items that came from search visible at top of curated list.
-      const extra = [...pickedClubs.values()].filter((p) => !base.some((c) => c.id === p.id));
+      const extra = [...pickedClubs.values()].filter(
+        (p) => !base.some((c) => c.id === p.id),
+      );
       return [...extra, ...base];
     }
     const seen = new Set();
-    return base.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+    return base.filter((item) =>
+      seen.has(item.id) ? false : (seen.add(item.id), true),
+    );
   }, [suggestedClubs, clubSearch, teamQuery, pickedClubs]);
 
   // Visible nations: localize names and filter locally.
@@ -216,7 +284,11 @@ export default function AccountOnboardingDialog() {
   const visibleNations = useMemo(() => {
     const needle = normalizeText(teamQuery).trim();
     const list = needle
-      ? localizedNations.filter((n) => normalizeText(`${n.displayName} ${n.name} ${n.subtitle}`).includes(needle))
+      ? localizedNations.filter((n) =>
+          normalizeText(`${n.displayName} ${n.name} ${n.subtitle}`).includes(
+            needle,
+          ),
+        )
       : localizedNations.slice(0, 24);
     return list;
   }, [localizedNations, teamQuery]);
@@ -226,12 +298,25 @@ export default function AccountOnboardingDialog() {
     const local = filterOnboardingItems(suggestedPlayers, playerQuery);
     const base = playerSearch ? [...playerSearch, ...local] : local;
     if (!playerQuery.trim()) {
-      const extra = [...pickedPlayers.values()].filter((p) => !base.some((c) => c.id === p.id));
+      const extra = [...pickedPlayers.values()].filter(
+        (p) => !base.some((c) => c.id === p.id),
+      );
       return [...extra, ...base];
     }
     const seen = new Set();
-    return base.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+    return base.filter((item) =>
+      seen.has(item.id) ? false : (seen.add(item.id), true),
+    );
   }, [suggestedPlayers, playerSearch, playerQuery, pickedPlayers]);
+
+  // B11: whether clubs are still to be asked for is settled on leaving « Bienvenue », once the saved list is known.
+  const goTo = (next) => {
+    if (step === 0 && next > 0 && followsClub(research?.data)) {
+      setClubKnown(true);
+      setTeamTab("nations");
+    }
+    setStep(next);
+  };
 
   const toggleLeague = (id) => {
     setCompTouched(true);
@@ -253,7 +338,10 @@ export default function AccountOnboardingDialog() {
   };
 
   const totalSelected =
-    (compTouched ? selectedLeagues.size : 0) + pickedClubs.size + pickedNations.size + pickedPlayers.size;
+    (compTouched ? selectedLeagues.size : 0) +
+    pickedClubs.size +
+    pickedNations.size +
+    pickedPlayers.size;
 
   // B5: Skip marks is_onboarded = true without modifying existing browser preferences/favourites.
   async function handleSkip() {
@@ -279,8 +367,18 @@ export default function AccountOnboardingDialog() {
       europeIds,
     });
     const additions = [
-      ...[...pickedClubs.values()].map((c) => ({ id: c.id, kind: "clubs", name: c.name, imageUrl: c.imageUrl })),
-      ...[...pickedNations.values()].map((n) => ({ id: n.id, kind: "nations", name: n.name, imageUrl: n.imageUrl })),
+      ...[...pickedClubs.values()].map((c) => ({
+        id: c.id,
+        kind: "clubs",
+        name: c.name,
+        imageUrl: c.imageUrl,
+      })),
+      ...[...pickedNations.values()].map((n) => ({
+        id: n.id,
+        kind: "nations",
+        name: n.name,
+        imageUrl: n.imageUrl,
+      })),
       ...[...pickedPlayers.values()].map((p) => ({
         id: p.id,
         kind: "players",
@@ -291,7 +389,11 @@ export default function AccountOnboardingDialog() {
     ];
 
     const currentResearch = research?.data;
-    const nextResearch = mergeOnboardingEntries(currentResearch, additions, season);
+    const nextResearch = mergeOnboardingEntries(
+      currentResearch,
+      additions,
+      season,
+    );
     const hasResearchChanges = nextResearch !== currentResearch;
     const hasChanges = Boolean(prefPatch) || hasResearchChanges;
 
@@ -299,7 +401,10 @@ export default function AccountOnboardingDialog() {
     if (prefPatch) {
       f.changeFocus(prefPatch.focus);
       f.setFilters((current) => ({ ...current, league: "all", match: "all" }));
-      f.savePreferences({ favoriteLeagueIds: prefPatch.favoriteLeagueIds, onboardingComplete: true });
+      f.savePreferences({
+        favoriteLeagueIds: prefPatch.favoriteLeagueIds,
+        onboardingComplete: true,
+      });
       nextPreferences = {
         ...f.preferences,
         focus: prefPatch.focus,
@@ -320,7 +425,10 @@ export default function AccountOnboardingDialog() {
         })
       : null;
 
-    const result = await completeOnboarding({ savePreferences: hasChanges, contract: nextContract });
+    const result = await completeOnboarding({
+      savePreferences: hasChanges,
+      contract: nextContract,
+    });
     if (!result.ok) {
       setError(result.error?.message || t("onboarding.saveError"));
       setBusy(false);
@@ -340,17 +448,23 @@ export default function AccountOnboardingDialog() {
   }, [busy]);
 
   const progressBars = (lightOnNight = false) => (
-    <div className="onb-progress" role="group" aria-label={t("onboarding.stepOf", { step: step + 1, total: STEPS })}>
+    <div
+      className="onb-progress"
+      role="group"
+      aria-label={t("onboarding.stepOf", { step: step + 1, total: STEPS })}
+    >
       {Array.from({ length: STEPS }, (_, index) => (
         <button
           key={index}
           type="button"
           className={`onb-progress-bar${lightOnNight ? " is-night" : ""}`}
-          data-state={index === step ? "current" : index < step ? "done" : "todo"}
+          data-state={
+            index === step ? "current" : index < step ? "done" : "todo"
+          }
           aria-label={t("onboarding.stepNum", { step: index + 1 })}
           aria-current={index === step ? "step" : undefined}
           disabled={busy}
-          onClick={() => setStep(index)}
+          onClick={() => goTo(index)}
         />
       ))}
     </div>
@@ -364,6 +478,27 @@ export default function AccountOnboardingDialog() {
           ? t("onboarding.finishCount", { count: totalSelected })
           : t("onboarding.finish")
         : t("onboarding.continue");
+
+  const teamSearch = (
+    <label className={`onb-search${clubKnown ? " onb-search-wide" : ""}`}>
+      <Search size={14} strokeWidth={1.9} aria-hidden="true" />
+      <input
+        type="search"
+        aria-label={
+          teamTab === "clubs"
+            ? t("clubs.searchAria")
+            : t("onboarding.searchNationAria")
+        }
+        placeholder={
+          teamTab === "clubs"
+            ? t("onboarding.clubPlaceholder")
+            : t("onboarding.nationPlaceholder")
+        }
+        value={teamQuery}
+        onChange={(e) => setTeamQuery(e.target.value)}
+      />
+    </label>
+  );
 
   return (
     <div className="onb-veil" role="presentation">
@@ -384,12 +519,23 @@ export default function AccountOnboardingDialog() {
               <AccountArt />
               <div className="onb-hero-top">
                 {progressBars(true)}
-                <button type="button" className="onb-skip is-night" onClick={handleSkip} disabled={busy}>
+                <button
+                  type="button"
+                  className="onb-skip is-night"
+                  onClick={handleSkip}
+                  disabled={busy}
+                >
                   {t("onboarding.skip")}
                 </button>
               </div>
               <div className="onb-hero-brand">
-                <img src="/branding/vega/symbol-dark.svg" alt="" width="17" height="19" aria-hidden="true" />
+                <img
+                  src="/branding/agonetic/symbol-dark.svg"
+                  alt=""
+                  width="32"
+                  height="32"
+                  aria-hidden="true"
+                />
                 <span>Vega Sport</span>
               </div>
             </div>
@@ -417,7 +563,12 @@ export default function AccountOnboardingDialog() {
           <div className="onb-step">
             <div className="onb-topbar">
               {progressBars(false)}
-              <button type="button" className="onb-skip" onClick={handleSkip} disabled={busy}>
+              <button
+                type="button"
+                className="onb-skip"
+                onClick={handleSkip}
+                disabled={busy}
+              >
                 {t("onboarding.skip")}
               </button>
             </div>
@@ -429,7 +580,11 @@ export default function AccountOnboardingDialog() {
                   <span className="brand-dot" aria-hidden="true" />
                 </h2>
                 <div className="onb-controls">
-                  <div className="onb-segment" role="group" aria-label={t("onboarding.quickPicksAria")}>
+                  <div
+                    className="onb-segment"
+                    role="group"
+                    aria-label={t("onboarding.quickPicksAria")}
+                  >
                     <button
                       type="button"
                       aria-pressed={selectedLeagues.size === 0}
@@ -462,7 +617,11 @@ export default function AccountOnboardingDialog() {
                     />
                   </label>
                 </div>
-                <div className="onb-grid" role="group" aria-label={t("nav.competitions")}>
+                <div
+                  className="onb-grid"
+                  role="group"
+                  aria-label={t("nav.competitions")}
+                >
                   {visibleCompetitions.map((competition) => {
                     const selected = selectedLeagues.has(competition.id);
                     return (
@@ -474,10 +633,17 @@ export default function AccountOnboardingDialog() {
                         aria-pressed={selected}
                         onClick={() => toggleLeague(competition.id)}
                       >
-                        <Media name={competition.name} url={competition.imageUrl} kind="club" size={28} />
+                        <Media
+                          name={competition.name}
+                          url={competition.imageUrl}
+                          kind="club"
+                          size={28}
+                        />
                         <span className="onb-tile-text">
                           <strong>{competition.name}</strong>
-                          <small>{localizeCompetitionCountry(competition, lang)}</small>
+                          <small>
+                            {localizeCompetitionCountry(competition, lang)}
+                          </small>
                         </span>
                         {selected && (
                           <span className="onb-check" aria-hidden="true">
@@ -497,44 +663,51 @@ export default function AccountOnboardingDialog() {
             {step === 2 && (
               <>
                 <h2 id={titleId} className="onb-title">
-                  {t("onboarding.yourTeams")}
+                  {t(clubKnown ? "nav.nations" : "onboarding.yourTeams")}
                   <span className="brand-dot" aria-hidden="true" />
                 </h2>
-                <div className="onb-controls">
-                  <div className="onb-segment" role="group" aria-label={t("onboarding.teamTypeAria")}>
-                    <button
-                      type="button"
-                      aria-pressed={teamTab === "clubs"}
-                      onClick={() => {
-                        setTeamTab("clubs");
-                        setTeamQuery("");
-                      }}
+                {clubKnown ? (
+                  teamSearch
+                ) : (
+                  <div className="onb-controls">
+                    <div
+                      className="onb-segment"
+                      role="group"
+                      aria-label={t("onboarding.teamTypeAria")}
                     >
-                      {t("nav.clubs")}{pickedClubs.size ? ` · ${pickedClubs.size}` : ""}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={teamTab === "nations"}
-                      onClick={() => {
-                        setTeamTab("nations");
-                        setTeamQuery("");
-                      }}
-                    >
-                      {t("nav.nations")}{pickedNations.size ? ` · ${pickedNations.size}` : ""}
-                    </button>
+                      <button
+                        type="button"
+                        aria-pressed={teamTab === "clubs"}
+                        onClick={() => {
+                          setTeamTab("clubs");
+                          setTeamQuery("");
+                        }}
+                      >
+                        {t("nav.clubs")}
+                        {pickedClubs.size ? ` · ${pickedClubs.size}` : ""}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={teamTab === "nations"}
+                        onClick={() => {
+                          setTeamTab("nations");
+                          setTeamQuery("");
+                        }}
+                      >
+                        {t("nav.nations")}
+                        {pickedNations.size ? ` · ${pickedNations.size}` : ""}
+                      </button>
+                    </div>
+                    {teamSearch}
                   </div>
-                  <label className="onb-search">
-                    <Search size={14} strokeWidth={1.9} aria-hidden="true" />
-                    <input
-                      type="search"
-                      aria-label={teamTab === "clubs" ? t("clubs.searchAria") : t("onboarding.searchNationAria")}
-                      placeholder={teamTab === "clubs" ? t("onboarding.clubPlaceholder") : t("onboarding.nationPlaceholder")}
-                      value={teamQuery}
-                      onChange={(e) => setTeamQuery(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <div className="onb-grid" role="group" aria-label={teamTab === "clubs" ? t("nav.clubs") : t("nav.nations")}>
+                )}
+                <div
+                  className="onb-grid"
+                  role="group"
+                  aria-label={
+                    teamTab === "clubs" ? t("nav.clubs") : t("nav.nations")
+                  }
+                >
                   {teamTab === "clubs" ? (
                     <>
                       {visibleClubs.map((club) => {
@@ -548,10 +721,19 @@ export default function AccountOnboardingDialog() {
                             aria-pressed={selected}
                             onClick={() => toggleMapItem(setPickedClubs, club)}
                           >
-                            <Media name={club.name} url={club.imageUrl} kind="club" size={28} />
+                            <Media
+                              name={club.name}
+                              url={club.imageUrl}
+                              kind="club"
+                              size={28}
+                            />
                             <span className="onb-tile-text">
                               <strong>{club.name}</strong>
-                              {club.subtitle && <small>{formatClubSubtitle(club.subtitle, lang)}</small>}
+                              {club.subtitle && (
+                                <small>
+                                  {formatClubSubtitle(club.subtitle, lang)}
+                                </small>
+                              )}
                             </span>
                             {selected && (
                               <span className="onb-check" aria-hidden="true">
@@ -580,12 +762,21 @@ export default function AccountOnboardingDialog() {
                             className="onb-tile"
                             data-id={nation.id}
                             aria-pressed={selected}
-                            onClick={() => toggleMapItem(setPickedNations, nation)}
+                            onClick={() =>
+                              toggleMapItem(setPickedNations, nation)
+                            }
                           >
-                            <Media name={nation.displayName} url={nation.imageUrl} kind="club" size={28} />
+                            <Media
+                              name={nation.displayName}
+                              url={nation.imageUrl}
+                              kind="club"
+                              size={28}
+                            />
                             <span className="onb-tile-text">
                               <strong>{nation.displayName}</strong>
-                              {nation.subtitle && <small>{nation.subtitle}</small>}
+                              {nation.subtitle && (
+                                <small>{nation.subtitle}</small>
+                              )}
                             </span>
                             {selected && (
                               <span className="onb-check" aria-hidden="true">
@@ -597,7 +788,9 @@ export default function AccountOnboardingDialog() {
                       })}
                       {!visibleNations.length && (
                         <p className="onb-empty">
-                          {!suggestionsReady.nations ? t("nations.loading") : t("nations.emptyFiltered")}
+                          {!suggestionsReady.nations
+                            ? t("nations.loading")
+                            : t("nations.emptyFiltered")}
                         </p>
                       )}
                     </>
@@ -622,7 +815,11 @@ export default function AccountOnboardingDialog() {
                     onChange={(e) => setPlayerQuery(e.target.value)}
                   />
                 </label>
-                <div className="onb-grid" role="group" aria-label={t("nav.players")}>
+                <div
+                  className="onb-grid"
+                  role="group"
+                  aria-label={t("nav.players")}
+                >
                   {visiblePlayers.map((player) => {
                     const selected = pickedPlayers.has(player.id);
                     return (
@@ -634,7 +831,12 @@ export default function AccountOnboardingDialog() {
                         aria-pressed={selected}
                         onClick={() => toggleMapItem(setPickedPlayers, player)}
                       >
-                        <Media name={player.name} url={player.imageUrl} kind="player" size={32} />
+                        <Media
+                          name={player.name}
+                          url={player.imageUrl}
+                          kind="player"
+                          size={32}
+                        />
                         <span className="onb-tile-text">
                           <strong>{player.name}</strong>
                           {player.subtitle && <small>{player.subtitle}</small>}
@@ -674,7 +876,7 @@ export default function AccountOnboardingDialog() {
                 type="button"
                 className="onb-back"
                 disabled={busy}
-                onClick={() => setStep((current) => Math.max(0, current - 1))}
+                onClick={() => goTo(Math.max(0, step - 1))}
               >
                 {t("onboarding.back")}
               </button>
@@ -685,7 +887,7 @@ export default function AccountOnboardingDialog() {
             className="onb-cta"
             disabled={busy}
             data-busy={busy || undefined}
-            onClick={() => (step < STEPS - 1 ? setStep((current) => current + 1) : handleFinish())}
+            onClick={() => (step < STEPS - 1 ? goTo(step + 1) : handleFinish())}
           >
             <span>{ctaLabel}</span>
             <ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" />

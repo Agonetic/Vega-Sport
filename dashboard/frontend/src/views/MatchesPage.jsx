@@ -3,7 +3,7 @@ import "../calendar.css";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Layout from "../components/Layout.jsx";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { Card, Empty, Pager, AsyncState } from "../components/UI.jsx";
@@ -21,7 +21,11 @@ import {
 } from "../services/match-resources.js";
 import { ResearchLists, useHasSaved } from "../components/ResearchUI.jsx";
 import useFavourites from "../hooks/useFavourites.js";
-import { favouritesFirstWithinDay, involvesFavourite, matchesLeague } from "../services/preference-effects.js";
+import {
+  favouritesFirstWithinDay,
+  involvesFavourite,
+  matchesLeague,
+} from "../services/preference-effects.js";
 import usePreselect from "../hooks/usePreselect.js";
 const WorldCupArchiveMatch = lazy(
   () => import("../components/WorldCupArchiveMatch.jsx"),
@@ -49,12 +53,30 @@ function RemoteDetail({ id }) {
     if (competition && sourceSeason && f.statusKnown && f.manifest) {
       void primeResource(
         `match-nav:${competition}:${sourceSeason}:${pubVersion}`,
-        ({ signal }) => loadMatchNav(f, { league: competition, season: sourceSeason }, { signal }),
+        ({ signal }) =>
+          loadMatchNav(
+            f,
+            { league: competition, season: sourceSeason },
+            { signal },
+          ),
       ).catch(() => {});
     }
   }, [competition, sourceSeason, pubVersion, f.statusKnown, f.manifest, f]);
+  const retained = useRef(null);
+  useEffect(() => {
+    if (resource.value?.id === id) retained.current = resource.value;
+  }, [id, resource.value]);
+  const shown =
+    !resource.value && resource.loading && retained.current?.id === id
+      ? {
+          ...resource,
+          value: retained.current,
+          loading: false,
+          refreshing: true,
+        }
+      : resource;
   return (
-    <AsyncState resource={resource} loading={<MatchSkeleton />}>
+    <AsyncState resource={shown} loading={<MatchSkeleton />}>
       {(match) => (
         <Suspense fallback={<MatchSkeleton />}>
           <MatchDetail key={match.id} match={match} />
@@ -82,21 +104,34 @@ export default function MatchesPage() {
     fixture = f.data.fixtures?.find((m) => m.id === id),
     favouriteClubs = useFavourites().clubs,
     // Effect 3: within a day, a favourite club's result first.
-    results = favouritesFirstWithinDay(f.matches, (m) => m.date, (m) => involvesFavourite(m, favouriteClubs)),
+    results = favouritesFirstWithinDay(
+      f.matches,
+      (m) => m.date,
+      (m) => involvesFavourite(m, favouriteClubs),
+    ),
     pages = Math.max(1, Math.ceil(f.matches.length / 30)),
     current = Math.min(page, pages);
   // Effect 9: the league filter starts on the first followed league (not over the URL's, not after a clear).
   usePreselect("matches", {
-    ready: Boolean(f.preferencesReady && !id && !saved && f.competitions?.length),
+    ready: Boolean(
+      f.preferencesReady && !id && !saved && f.competitions?.length,
+    ),
     candidate: matchesLeague(f.preferences?.favoriteLeagueIds),
     inUrl: Boolean(search.get("league") || search.get("leagues")),
     options: new Set((f.competitions || []).map((c) => c.id)),
     current: f.filters.league,
-    apply: (league) => f.setFilters((v) => ({ ...v, league, leagues: [], match: "all" })),
+    apply: (league) =>
+      f.setFilters((v) => ({ ...v, league, leagues: [], match: "all" })),
   });
   if (calendar)
     return (
-      <Layout path="/matchs/" title={t("nav.calendar")} hideHeading className="calendar-page" loader={<CalendarSkeleton />}>
+      <Layout
+        path="/matchs/"
+        title={t("nav.calendar")}
+        hideHeading
+        className="calendar-page"
+        loader={<CalendarSkeleton />}
+      >
         <CalendarPage saved={saved} />
       </Layout>
     );
@@ -111,14 +146,19 @@ export default function MatchesPage() {
       loader={id && !archived ? <MatchSkeleton /> : undefined}
       subnav={
         !id && (
-          <nav className="matches-view-switch" data-secondary-nav="" aria-label={t("calendar.matchesViewAria")}>
+          <nav
+            className="matches-view-switch"
+            data-secondary-nav=""
+            aria-label={t("calendar.matchesViewAria")}
+          >
             {[
               ...(hasSaved ? [["saved", t("calendar.myMatches")]] : []),
               ["upcoming", t("calendar.upcoming")],
               ["results", t("calendar.results")],
               ...(hasSaved ? [] : [["saved", t("calendar.myMatches")]]),
             ].map(([tab, label]) => (
-              <Link prefetch={false}
+              <Link
+                prefetch={false}
                 key={tab}
                 href={f.href("/matchs/", {
                   tab,
@@ -169,9 +209,7 @@ export default function MatchesPage() {
           {results.slice((current - 1) * 30, current * 30).map((m) => (
             <MatchLink key={m.id} match={m} week={search.get("week")} />
           ))}
-          {!f.matches.length && (
-            <Empty>{t("calendar.noSearchMatches")}</Empty>
-          )}
+          {!f.matches.length && <Empty>{t("calendar.noSearchMatches")}</Empty>}
           <Pager page={current} total={pages} onChange={setPage} />
         </Card>
       )}

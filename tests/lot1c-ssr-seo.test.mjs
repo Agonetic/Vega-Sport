@@ -248,7 +248,7 @@ test("LOT1C-3: robots.js and sitemap.js cover public routes, block private/API p
   assert.equal(fs.existsSync(path.join(FRONTEND, "app/sitemap.js")), true, "app/sitemap.js must exist");
 
   const r = robots();
-  assert.equal(r.sitemap, "https://vegasport.vercel.app/sitemap.xml");
+  assert.equal(r.sitemap, "https://app.agonetic.com/sitemap.xml");
   const disallow = Array.isArray(r.rules) ? r.rules[0].disallow : r.rules.disallow;
   for (const blocked of ["/api/", "/compte", "/connexion", "/rapport", "/data/"]) {
     assert.ok(disallow.includes(blocked), `robots must disallow ${blocked}`);
@@ -260,10 +260,10 @@ test("LOT1C-3: robots.js and sitemap.js cover public routes, block private/API p
     now: new Date("2026-11-29T12:00:00Z"),
   });
   const urls = entries.map((e) => e.url);
-  assert.ok(urls.includes("https://vegasport.vercel.app/"), "sitemap must include home");
-  assert.ok(urls.includes("https://vegasport.vercel.app/joueurs"), "sitemap must include /joueurs");
-  assert.ok(urls.includes("https://vegasport.vercel.app/clubs?id=t_0tnX1I"), "sitemap must include dynamic clubs");
-  assert.ok(urls.includes("https://vegasport.vercel.app/joueurs?id=p_2e0FPo"), "sitemap must include dynamic players");
+  assert.ok(urls.includes("https://app.agonetic.com/"), "sitemap must include home");
+  assert.ok(urls.includes("https://app.agonetic.com/joueurs"), "sitemap must include /joueurs");
+  assert.ok(urls.includes("https://app.agonetic.com/clubs?id=t_0tnX1I"), "sitemap must include dynamic clubs");
+  assert.ok(urls.includes("https://app.agonetic.com/joueurs?id=p_2e0FPo"), "sitemap must include dynamic players");
   assert.ok(!urls.some((u) => u.includes("/calendrier") || u.includes("/rapport")), "sitemap must exclude /calendrier and /rapport");
 });
 

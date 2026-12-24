@@ -9,7 +9,8 @@ export const MIN_POINTS = 30;
 export function momentumSpells(points, { count = 3, spell = SPELL } = {}) {
   const buckets = new Map();
   for (const point of points || []) {
-    if (!Number.isFinite(point?.minute) || !Number.isFinite(point?.value)) continue;
+    if (!Number.isFinite(point?.minute) || !Number.isFinite(point?.value))
+      continue;
     const minute = Math.floor(point.minute);
     const entry = buckets.get(minute) || { sum: 0, count: 0 };
     entry.sum += point.value;
@@ -18,7 +19,8 @@ export function momentumSpells(points, { count = 3, spell = SPELL } = {}) {
   }
   if (buckets.size < MIN_POINTS) return [];
   const byMinute = new Map();
-  for (const [minute, { sum, count: n }] of buckets) byMinute.set(minute, sum / n);
+  for (const [minute, { sum, count: n }] of buckets)
+    byMinute.set(minute, sum / n);
   const minutes = [...byMinute.keys()].sort((a, b) => a - b);
   const windows = [];
   for (const from of minutes) {
@@ -34,13 +36,23 @@ export function momentumSpells(points, { count = 3, spell = SPELL } = {}) {
       }
     if (measured === spell) windows.push({ from, to, pressure });
   }
-  windows.sort((a, b) => Math.abs(b.pressure) - Math.abs(a.pressure) || a.from - b.from);
+  windows.sort(
+    (a, b) => Math.abs(b.pressure) - Math.abs(a.pressure) || a.from - b.from,
+  );
   const kept = [];
   for (const window of windows) {
     if (kept.length === count) break;
     if (window.pressure === 0) continue;
-    if (kept.some((other) => window.from <= other.to && other.from <= window.to)) continue;
-    kept.push({ from: window.from, to: window.to, side: window.pressure > 0 ? "home" : "away", pressure: window.pressure });
+    if (
+      kept.some((other) => window.from <= other.to && other.from <= window.to)
+    )
+      continue;
+    kept.push({
+      from: window.from,
+      to: window.to,
+      side: window.pressure > 0 ? "home" : "away",
+      pressure: window.pressure,
+    });
   }
   return kept;
 }

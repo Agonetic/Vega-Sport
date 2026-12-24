@@ -20,28 +20,44 @@ export function FantasyBadges({ badges, compact = false }) {
           {b.isCaptain ? " ©" : ""}
         </span>
       ))}
-      {badges.length > 2 && <span className="fantasy-badge">+{badges.length - 2}</span>}
+      {badges.length > 2 && (
+        <span className="fantasy-badge">+{badges.length - 2}</span>
+      )}
     </span>
   );
 }
 
 function summarizeFixtureLive(liveData, playerIds) {
-  if (!liveData || !Array.isArray(liveData.events) || !playerIds?.size) return null;
-  let goals = 0, assists = 0, reds = 0;
+  if (!liveData || !Array.isArray(liveData.events) || !playerIds?.size)
+    return null;
+  let goals = 0,
+    assists = 0,
+    reds = 0;
   const scorers = [];
   for (const ev of liveData.events) {
     if (ev.cancelled) continue;
     if (ev.type === "goal" && ev.playerId && playerIds.has(ev.playerId)) {
       goals += 1;
-      if (ev.playerName && !scorers.includes(ev.playerName)) scorers.push(ev.playerName);
+      if (ev.playerName && !scorers.includes(ev.playerName))
+        scorers.push(ev.playerName);
     }
-    if (ev.type === "goal" && ev.assistPlayerId && playerIds.has(ev.assistPlayerId)) assists += 1;
-    if (ev.type === "red_card" && ev.playerId && playerIds.has(ev.playerId)) reds += 1;
+    if (
+      ev.type === "goal" &&
+      ev.assistPlayerId &&
+      playerIds.has(ev.assistPlayerId)
+    )
+      assists += 1;
+    if (ev.type === "red_card" && ev.playerId && playerIds.has(ev.playerId))
+      reds += 1;
   }
   return goals || assists || reds ? { goals, assists, reds, scorers } : null;
 }
 
-export function FixtureFantasyBadges({ badges, liveData = null, playerIds = null }) {
+export function FixtureFantasyBadges({
+  badges,
+  liveData = null,
+  playerIds = null,
+}) {
   if (!badges || !badges.length) return null;
   const liveSummary = summarizeFixtureLive(liveData, playerIds);
   return (
@@ -62,8 +78,12 @@ export function FixtureFantasyBadges({ badges, liveData = null, playerIds = null
           title={liveSummary.scorers.join(", ") || undefined}
         >
           {liveSummary.goals > 0 ? `⚽${liveSummary.goals}` : ""}
-          {liveSummary.assists > 0 ? `${liveSummary.goals > 0 ? " " : ""}🅰${liveSummary.assists}` : ""}
-          {liveSummary.reds > 0 ? `${liveSummary.goals > 0 || liveSummary.assists > 0 ? " " : ""}🟥${liveSummary.reds}` : ""}
+          {liveSummary.assists > 0
+            ? `${liveSummary.goals > 0 ? " " : ""}🅰${liveSummary.assists}`
+            : ""}
+          {liveSummary.reds > 0
+            ? `${liveSummary.goals > 0 || liveSummary.assists > 0 ? " " : ""}🟥${liveSummary.reds}`
+            : ""}
         </span>
       )}
     </span>

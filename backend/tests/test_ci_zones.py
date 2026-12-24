@@ -40,7 +40,7 @@ import durations  # noqa: E402
 import python_suites  # noqa: E402
 
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
-REPO, REPO_ID = "VegaInteligence/Vega-Sport", 1441213700
+REPO, REPO_ID = "Agonetic/Vega-Sport", 1441213700
 
 FAKE_GH = """
 import json, os, sys
@@ -455,7 +455,8 @@ class MainBaseTest(unittest.TestCase):
             )
         cls.sha_a, cls.sha_b, cls.sha_head = cls.shas
         fake = cls.bin / "gh"
-        fake.write_text(f"#!{sys.executable}\n{FAKE_GH}")
+        # A shebang cannot safely embed a virtual environment path with spaces.
+        fake.write_text(f"#!/usr/bin/env python3\n{FAKE_GH}")
         fake.chmod(0o755)
 
     @classmethod
@@ -713,7 +714,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("--part", CI)
         # Deploy workflow exposes GHA cache runtime credentials before inline docker buildx (DEP-5 / Codex P1).
         deploy_yml = (ROOT / ".github/workflows/deploy.yml").read_text()
-        self.assertIn("docker/setup-buildx-action@v3", deploy_yml)
+        # Both builders must use the Node 24 releases in CI and deployment.
+        for workflow in (CI, deploy_yml):
+            self.assertRegex(workflow, r"docker/setup-buildx-action@[0-9a-f]{40} # v4\.")
+        self.assertRegex(CI, r"docker/build-push-action@[0-9a-f]{40} # v7\.")
         self.assertIn("crazy-max/ghaction-github-runtime@", deploy_yml)
         self.assertIn("DEPLOY_BUILDX_CACHE: type=gha,scope=worker", deploy_yml)
 
@@ -729,7 +733,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("ref: ${{ github.sha }}", deploy_yml)
         self.assertIn("actions/setup-node@v7", deploy_yml)
         self.assertIn("name: lambda-packages", deploy_yml)
-        self.assertIn("actions/download-artifact@", deploy_yml)
+        # Let the action verify the archive digest, then unpack without its deprecated Buffer API.
+        self.assertRegex(deploy_yml, r"actions/download-artifact@[0-9a-f]{40} # v8\.")
+        self.assertIn("skip-decompress: true", deploy_yml)
+        self.assertIn("steps.download_packages.outcome", deploy_yml)
+        self.assertLess(deploy_yml.index("python3 -m zipfile -e"), deploy_yml.index("python3 infra/aws/package_api.py verify"))
         self.assertIn("continue-on-error: true", deploy_yml)
         self.assertIn("CI_RUN_ID: ${{ steps.ci_gate.outputs.ci_run_id }}", deploy_yml)
         self.assertRegex(

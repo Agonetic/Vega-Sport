@@ -18,7 +18,7 @@ from typing import Any, Mapping, Sequence
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
-from . import level, ml_registry, ml_tacticrl, unified_engine
+from . import level, ml_lem_profiles as lem, ml_registry, ml_tacticrl, unified_engine
 
 GK = level.GOALKEEPER
 GK_WEIGHTS = unified_engine.ROLE_BLOCK_WEIGHTS[GK]
@@ -141,10 +141,13 @@ class FisherProfile:
     coverage_status: str
 
 
-def load_fisher_profile(conn, *, release_id, snapshot_id, player_id, universe, regime, prior_version):
+def load_fisher_profile(conn, *, release_id, snapshot_id, player_id, universe, regime,
+                        prior_version=lem.CANONICAL_GK_PRIOR_VERSION):
+    _require(prior_version == lem.CANONICAL_GK_PRIOR_VERSION, "Score v12 requires the frozen v3.1 dev calibration")
     row = conn.execute(
         """
-        SELECT release_id, universe, regime, prior_version, theta_eb, effective_information, coverage_status
+        SELECT release_id, universe, regime, prior_version, theta_eb, effective_information, coverage_status,
+               prior_id, prior_precision, prior_mean, penalty_policy, theta_raw, posterior_sd
         FROM ml_shadow.goalkeeper_profiles
         WHERE release_id=%s AND snapshot_id=%s AND player_id=%s AND universe=%s AND regime=%s AND prior_version=%s
         """,
@@ -161,7 +164,19 @@ def load_fisher_profile(conn, *, release_id, snapshot_id, player_id, universe, r
         and info["git_sha"] == ml_registry.LEM_V51_GIT_SHA,
         "Wrong keeper evidence release",
     )
-    return FisherProfile(*row)
+    profile = FisherProfile(*row[:7])
+    prior = lem.GoalkeeperPrior(profile.prior_version, *row[7:11])
+    _require(prior == lem.CANONICAL_GK_PRIOR, "Incorrect Fisher calibration")
+    info, raw = profile.effective_information, row[11]
+    _require(math.isfinite(info) and info >= 0 and (info == 0 or raw is not None), "Invalid Fisher information")
+    expected = lem.shrink_goalkeeper_fisher_eb(score_sum=(raw or 0) * info, fisher_information=info)
+    _require(
+        (not info or abs(profile.theta_eb - expected["theta_eb"]) < 1e-12)
+        and abs(row[12] - expected["posterior_sd"]) < 1e-12
+        and profile.coverage_status == expected["coverage_status"],
+        "Fisher posterior differs from the frozen calibration",
+    )
+    return profile
 
 
 @dataclass(frozen=True)
@@ -434,6 +449,7 @@ def compute_cross_fitted_score_v12(
         )
         reason = "missing_challenger_signal"
         if fisher is not None:
+            _require(fisher.prior_version == lem.CANONICAL_GK_PRIOR_VERSION, "Wrong Fisher prior version")
             z = _require_finite(fisher.theta_eb, "theta_eb")
             n = _require_finite(fisher.effective_information, "effective_information")
             _require(
@@ -497,19 +513,40 @@ class ScoutingProfileRow:
     recent_minutes: float
     historical_minutes: float
     opp_adjusted_contribution: float | None
-    atomic_receiving_contribution: float | None
     evidence_coverage: float
     availability_ratio: float | None
     age_years: float | None
     dimensions_json: dict[str, Any]
+    signing_request_sha256: bytes | None = None
 
 
-def validate_scouting_dimensions(doc):
-    """Allow the two legacy labels and only the closed #510 signing dimensions."""
+def persist_scouting_atomic_contributions(
+    conn, *, atomic_release_id, atomic_snapshot_id, manifest, parquet_path, identity_snapshot_path
+) -> int:
+    """Replay the registered Parquet and dated identity map. A float or a claimed hash is insufficient."""
+    with lem.verified_atomic_a2(
+        conn, release_id=atomic_release_id, snapshot_id=atomic_snapshot_id, manifest=manifest,
+        parquet_path=parquet_path, identity_snapshot_path=identity_snapshot_path,
+    ) as (digest, _):
+        # The stage contains only rows reconciled against #508 in this transaction.
+        return conn.execute(
+            """INSERT INTO ml_shadow.scouting_atomic_contributions
+               (atomic_release_id,atomic_snapshot_id,player_id,research_split,role_group,
+                atomic_receiving_contribution,source_artifact_sha256)
+               SELECT %s,%s,player_id,split,role_group,eb,%s FROM pg_temp.lem_atomic
+               WHERE player_id IS NOT NULL ON CONFLICT DO NOTHING""",
+            (atomic_release_id, atomic_snapshot_id, digest),
+        ).rowcount
+
+
+def validate_scouting_dimensions(doc, *, recent_minutes=None, historical_minutes=None, evidence_coverage=None):
+    """Validate one complete signing observation, or a profile without signing evidence."""
     _require(type(doc) is dict, "Expected scouting object")
     for key, value in doc.items():
         if key == "style_cluster":
             _require(value == "deep_progressor", "Unknown style")
+        elif key == "conditional_output":
+            _require(type(value) is dict and value == doc.get("immediate_fit"), "Conflicting conditional output")
         elif key == "conditional_fit_status":
             _require(value in ("EXPLORATORY", "INSUFFICIENT_EVIDENCE", "UNAVAILABLE"), "Invalid fit status")
         else:
@@ -545,8 +582,55 @@ def validate_scouting_dimensions(doc):
                 )
             except (TypeError, ValueError, OverflowError) as exc:
                 raise ScoreV12ContractError(f"Invalid {key} evidence") from exc
-    if "conditional_fit_status" in doc and "immediate_fit" in doc:
-        _require(doc["conditional_fit_status"] == doc["immediate_fit"]["status"], "Conflicting fit statuses")
+    names = set(ml_tacticrl.REQUIRED_SIGNING_DIMENSIONS)
+    if not names.intersection(doc):
+        _require(doc.get("conditional_fit_status", "UNAVAILABLE") == "UNAVAILABLE", "Unbound fit status")
+        return
+    _require(names.issubset(doc), "Incomplete signing evidence")
+    quality, fit = doc["portable_quality"], doc["immediate_fit"]
+    minutes = quality["support_counts"]["observed_minutes"]
+    _require(
+        minutes == fit["support_counts"]["observed_minutes"]
+        and doc.get("conditional_fit_status", fit["status"]) == fit["status"]
+        and all(doc[name]["evidence_release_id"] == quality["evidence_release_id"] for name in names
+                if name != "adaptation_burden" or "lem_v5_snapshot_used" not in doc[name]["metric_values"]),
+        "Conflicting signing support or release",
+    )
+    if any(v is not None for v in (recent_minutes, historical_minutes, evidence_coverage)):
+        recent = _require_finite(recent_minutes, "recent_minutes")
+        historical = _require_finite(historical_minutes, "historical_minutes")
+        coverage = _require_finite(evidence_coverage, "evidence_coverage")
+        _require(
+            recent >= 0 and historical >= 0 and recent + historical == minutes
+            and coverage == min(minutes / 450.0, 1.0),
+            "Profile exposure differs from signing support",
+        )
+
+
+def _verify_scouting_profile(conn, release_id, snapshot_id, profile):
+    p = profile
+    validate_scouting_dimensions(p.dimensions_json, recent_minutes=p.recent_minutes,
+                                 historical_minutes=p.historical_minutes, evidence_coverage=p.evidence_coverage)
+    key = p.signing_request_sha256
+    if "portable_quality" not in p.dimensions_json:
+        _require(key is None, "Unexpected signing request")
+        return
+    _require(type(key) is bytes and len(key) == 32, "Missing signing request")
+    _require(_permitted(conn, release_id)["program"] == "score_v12_scouting", "Wrong scouting release")
+    _source_digest(conn, snapshot_id, _require_utc(p.as_of))
+    try:
+        # Re-authenticate every dimension, including destination-specific counts
+        # and the training-transfer count that a minute threshold cannot prove.
+        report = ml_tacticrl._cached(conn, key)
+    except (ml_tacticrl.TacticRLContractError, ml_registry.ReleasePermissionError) as exc:
+        raise ScoreV12ContractError("Unverified signing report") from exc
+    _require(report is not None and report.request_type == "signing" and report.player_id == p.player_id
+             and report.input_snapshot_id == snapshot_id and report.decision_at == p.as_of,
+             "Wrong player, as-of or signing snapshot")
+    evidence = json.loads(report.input_envelope)["evidence"]
+    _require(evidence["recent_minutes"] == p.recent_minutes and evidence["historical_minutes"] == p.historical_minutes
+             and all(p.dimensions_json[k] == v for k, v in report.result_json["dimensions"].items()),
+             "Profile differs from authenticated signing evidence")
 
 
 @dataclass(frozen=True)
@@ -719,7 +803,7 @@ def persist_scouting_profiles(
     inserted = 0
     with conn.transaction():
         for p in profiles:
-            validate_scouting_dimensions(p.dimensions_json)
+            _verify_scouting_profile(conn, release_id, snapshot_id, p)
             params = dict(
                 vars(p),
                 release_id=release_id,
@@ -737,7 +821,7 @@ def load_scouting_profile(conn, *, release_id, snapshot_id, season_id, player_id
     if row is None:
         return None
     profile = ScoutingProfileRow(*row)
-    validate_scouting_dimensions(profile.dimensions_json)
+    _verify_scouting_profile(conn, release_id, snapshot_id, profile)
     return profile
 
 

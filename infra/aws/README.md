@@ -57,7 +57,7 @@ aws cloudformation deploy --profile statarena --region us-east-2 --stack-name ve
 ```
 
 ```sh
-gh api -X PUT repos/VegaInteligence/Vega-Sport/environments/v2-production
+gh api -X PUT repos/Agonetic/Vega-Sport/environments/v2-production
 ```
 
 `deploy-roles.yaml` creates `vega-v2-deploy` (assumable only by the **Deploy** workflow of this repository, in the `v2-production` environment, through the existing GitHub OIDC provider), `vega-v2-cloudformation` (the service role CloudFormation uses, limited to the `vega-v2-*` resources) and `vega-v2-workload-boundary`, the permissions boundary of every role the stacks create (below, The workload boundary). Both trusts name the workflow: after renaming a workflow, deploy this stack again before the workflow runs.
@@ -407,7 +407,7 @@ It runs the saved queries `vega-v2/api-cache-by-family`, `vega-v2/api-latency-by
 
 On 20 November 2026 the API refused every read for hours (VI-33) and no one was told: the database's three alarms notified no one. Since GH #459, alarms are split into two fail-closed tiers enforced by `backend/tests/test_alerts.py`:
 
-- **Critical (email `ALARM` + `OK`)**: 27 outage, hard-error, storage/memory/CPU/connection, and heartbeat alarms across `alerts.yaml` (25) and `alerts-edge.yaml` (2) notify the region's `vega-v2-alerts` SNS topic on both `ALARM` and return to `OK`. Every newly added alarm defaults to Critical so an outage alarm can never silently notify no one.
+- **Critical alarms** send `ALARM` and `OK` to the regional `vega-v2-alerts` SNS topic. Two exceptions send only `ALARM` because the expiry of a PannaData launch or crash event cannot prove that the task recovered. Every new alarm defaults to Critical.
 - **Warning (CloudWatch dashboard only, zero email)**: 9 non-critical performance, capacity, and diagnostic alarms in `alerts.yaml` (`vega-v2-api-p95`, `vega-v2-api-route-5xx`, `vega-v2-api-copies`, `vega-v2-db-high-swap`, `vega-v2-db-cpu-credits`, `vega-v2-db-cpu-surplus`, `vega-v2-worker-score-lag`, `vega-v2-worker-provider-deferrals`, `vega-v2-live-stale-feed`) omit SNS actions and appear in the dedicated **Warning alarms (dashboard only)** widget on the `vega-v2` CloudWatch Dashboard.
 
 `backend/tests/test_alerts.py` fails when a critical alarm loses its SNS action, a warning alarm sends email or leaves the dashboard, a threshold leaves the number it comes from, a name no longer matches the stack that creates it, or a filter pattern no longer recognises the line the handler writes.
@@ -438,11 +438,63 @@ Two stacks, deployed by `deploy.sh` (step 10, after the read API stack):
 | `vega-v2-api-route-5xx` (GH204) | Warning (dashboard only) | one route answered 10 errors (5xx) or more over a trailing 15-minute window (`1/1 × 900 s`, Contributor Insights rule `vega-v2-api-route-5xx`, GH #450) | diagnostic per-route Contributor Insights view on the dashboard; global 5xx outages page via `vega-v2-api-5xx` and `vega-v2-api-edge-5xx` |
 | `vega-v2-worker-restarts`, `vega-v2-backfill-restarts` (GH204) | Critical (email) | a task of the service stopped by its container or failed to start 3 times or more in 30 minutes (EventBridge rules `vega-v2-*-stops`); a deploy, a lowered count, a hand stop are not counted | `aws ecs describe-services --cluster vega-v2 --services <service>` (events, stopped reason), its log; absent while the service is meant to be off |
 | `vega-v2-backfill-down` (GH204) | Critical (email) | no task of `vega-v2-backfill` for 15 minutes while the Deploy set it to 1 | as the worker's; absent once `BACKFILL_DESIRED_COUNT=0` |
-| `vega-v2-daily-*`, `vega-v2-panna-sync-*` | Critical (email) | standalone daily or PannaData sync task failed to start, exited non-zero, or completed no clean run in 28 hours | inspect `/ecs/vega-v2-worker` and ECS stopped task reasons |
+| `vega-v2-daily-*` | Critical (email) | Standalone daily task failed to start, exited nonzero or completed no clean run in 28 hours | Inspect `/ecs/vega-v2-worker` and ECS stopped task reasons |
+| `vega-v2-panna-sync-launch-stops`, `vega-v2-panna-sync-crash-stops` | Critical (ALARM only) | A PannaData task failed to start or exited nonzero | Inspect ECS stopped task reasons and `asset_error` logs |
+| `vega-v2-panna-sync-missing-success` | Critical (email) | No scheduled import completed without asset errors in 28 hours | Check the daily schedule, task logs and latest `scheduled_sync_complete` |
+| `vega-v2-panna-sync-identity-degraded` | Critical (email) | The scheduled importer reported degraded identity matching | Inspect the selected identity source and Opta coverage before changing the pinned release |
 | `vega-v2-live-read-errors`, `vega-v2-live-launch-stops`, `vega-v2-live-crash-stops`, `vega-v2-live-critical-errors`, `vega-v2-live-scheduler-*` | Critical (email) | live read Lambda errors (`>= 10` in 15 min), live ingestor launch/crash failures, critical live log outcomes, or EventBridge Scheduler errors/drops | only once `LIVE_PROVIDER` is set: check `/ecs/vega-v2-live`, `/aws/lambda/vega-v2-live-read`, and EventBridge Scheduler |
 | `vega-v2-live-stale-feed` | Warning (dashboard only) | active in-play match freshness exceeded 300 s for 5 consecutive minutes (`5/5 × 60 s`, GH #348 / #450) | check `/ecs/vega-v2-live` and live provider latency/quota on the `vega-v2` dashboard; hard live failures still page by email |
 
-Missing data counts as normal (no request, no alarm), except for the probe, the worker, the backfill, and the scheduled daily/Panna sync heartbeats meant to run, whose silence is the failure. The dashboard `vega-v2` (CloudWatch, us-east-2) shows what they watch on one page: the function, the routes in 5xx and each route's p95, the services and their abnormal stops, the base, the distribution (us-east-1), and two alarm status widgets (**Critical alarms (email)** and **Warning alarms (dashboard only)**). Counts, not rates, on the function: a single error at night among three requests rings nothing; the probe sees an outage without traffic.
+Silence is a failure for the probe, worker, backfill and scheduled daily and PannaData heartbeats. The PannaData identity alarm retains its previous state between results. Other alarms treat missing data as normal. The `vega-v2` CloudWatch dashboard in us-east-2 includes the function, route errors and latency, worker services and stops, database, distribution and both severity tiers.
+
+### Dated player comparisons
+
+Migration 249 requires a quiesced deployment. The calculator prepares changed
+matches in short transactions. Reads use current source rows for any match
+that is missing, dirty or has a changed storage generation. A failed page
+stays dirty and retries after a minute. Look for `dated_player_refresh` or
+`dated_player_queue` errors in the worker logs.
+
+To prepare existing history, override the command on one deployed Panna task
+using its calculator credentials. For example, for the first half of 2026/27
+through December 21, use
+
+```text
+--mode dated-player-backfill --season 2026 --since 2026-07-01 --through 2026-12-21 --batch-size 64 --max-batches 64
+```
+
+Dates are inclusive. Limit each run to one season, at most 366 days and
+1–128 batches of 1–128 matches. Inspect the `dated_player_backfill` event.
+Repeat the same window on `status=more` after checking database health.
+Completion requires `status=ok`, `complete=true` and `remaining=0`. A replay
+without intervening corrections should report `refreshed=0`. This operation
+does not advance publication versions or report scheduled import success.
+Check both full profile and directory GET bodies on an origin miss and
+compare their contents with the source path under the same publication.
+
+### PannaData import and identity recovery
+
+The daily EventBridge task uses `--native-identity --report-identity-separately`. It reads the Vega registry without a Reep download. It emits a `scheduled_sync_complete` record in `/ecs/vega-v2-worker`. The two independent signals use the same result.
+
+- `Vega/Worker PannaSyncSuccess` counts zero-error data imports. A run with degraded identity coverage still refreshes the 28-hour data heartbeat. A partial import does not. A real failure can trigger an immediate task alert followed by a stale-data alert if no successful retry completes in time.
+- `Vega/Worker PannaSyncIdentityDegraded` records 1 when the selected identity source is degraded and 0 only after a full successful import with healthy identities. The alarm stays open through quiet periods, unrelated logs and repeated degraded runs. On a new stack it can remain in `INSUFFICIENT_DATA` until the first result.
+
+Roll out the worker and alarms together with the existing schedule state, outside the daily run at 22:00 UTC. Keep the existing heartbeat metric name and namespace to retain its history. Check that the task definition emits the scheduled event and the alerts stack expects it before the next run. Roll back both components together if needed. Ordinary `sync_complete` lines, including manual checks and dry runs, do not reset either signal.
+
+During the transition the filters accept the prior Reep marker and explicit source markers. A native success requires `identity_source=native`, `identity_status=ok`, `reep_status=disabled`, `status=ok` and zero errors. Disabling Reep alone cannot clear the alarm. A failed preservation check stops the sync and triggers the task failure path. Check the [baseline and historical replay procedure](../../docs/IDENTITY_CLI.md#passage-au-registre-natif-opta) before switching the task.
+
+For a manual rehearsal, override the task with `--mode sync --native-identity --scratch /tmp/panna-scratch` and omit the scheduled reporting flag. Compare both `native_identity_guard` events for the same batch. Check `run_additions` for new writes, `batch_additions` for the cumulative total and `concurrent_additions` for other collectors. A held proposal must leave the accepted owner and its availability intact.
+
+After rollout, check the deployed EventBridge target, then verify both alarm states against the real scheduled result. Run `--mode identity-verify` against the original baseline. Keep the seal and investigate any regression before retrying. Data recovery can coincide with a continuing identity incident.
+
+```sh
+aws logs filter-log-events --profile statarena --region us-east-2 \
+  --log-group-name /ecs/vega-v2-worker --log-stream-name-prefix panna-sync/ \
+  --start-time "$(python3 -c 'import time; print(int((time.time() - 48*3600)*1000))')" \
+  --filter-pattern '{ $.event = "scheduled_sync_complete" }' --query 'events[].message'
+aws cloudwatch describe-alarms --profile statarena --region us-east-2 \
+  --alarm-name-prefix vega-v2-panna-sync- --query 'MetricAlarms[].[AlarmName,StateValue,StateReason]'
+```
 
 ### The address
 
@@ -474,7 +526,7 @@ About $3–5 a month: 11 alarms in us-east-2 (12 once the live circuit runs) and
 
 ## Status page
 
-The private status page (repository VegaInteligence/Vega-Status, its own Vercel project) reads `GET /api/ops/status`: the jobs of the last and next 24 hours, the queue, the watched matches, the source runs, the model runs, the provider calls per hour and the data warnings, from the `api.ops_*` views (`backend/sql/043_ops_status.sql`, `backend/sql/050_ops_status_reads.sql`, `backend/sql/051_ops_followed_matches.sql`). Its job queries are bounded by the indexes of `ops.fetch_jobs`; a failed read is logged as `read failed <code> <path>`.
+The private status page (repository Agonetic/Vega-Status, its own Vercel project) reads `GET /api/ops/status`: the jobs of the last and next 24 hours, the queue, the watched matches, the source runs, the model runs, the provider calls per hour and the data warnings, from the `api.ops_*` views (`backend/sql/043_ops_status.sql`, `backend/sql/050_ops_status_reads.sql`, `backend/sql/051_ops_followed_matches.sql`). Its job queries are bounded by the indexes of `ops.fetch_jobs`; a failed read is logged as `read failed <code> <path>`.
 
 - The key is the SSM SecureString `/vega/v2/ops-key` (random, created once by `ci/secrets.sh`). `deploy.sh` passes it to the function as `V2_OPS_KEY` (stack parameter `OpsKey`). Without it the route answers 404; with a wrong `X-Vega-Ops-Key` header, 401.
 - CloudFront's `api/ops/*` behaviour uses the managed CachingDisabled policy and forwards only `X-Vega-Ops-Key` (the function adapter drops `Authorization`, which the origin access control signs).

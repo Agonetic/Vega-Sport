@@ -35,8 +35,17 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to top, var(--vega-night) 6%, rgb(7 8 11 / 0.72) 26%, rgb(7 8 11 / 0) 58%),
-    radial-gradient(110% 80% at 50% 38%, rgb(7 8 11 / 0) 42%, var(--vega-night) 100%);
+    linear-gradient(
+      to top,
+      var(--vega-night) 6%,
+      rgb(7 8 11 / 0.72) 26%,
+      rgb(7 8 11 / 0) 58%
+    ),
+    radial-gradient(
+      110% 80% at 50% 38%,
+      rgb(7 8 11 / 0) 42%,
+      var(--vega-night) 100%
+    );
 }
 @keyframes account-art-drift {
   from {

@@ -240,30 +240,3 @@
     padding: 6px 10px;
   }
 }
-
-/* ---------------------------------------------------------- pass networks */
-g.node {
-  cursor: pointer;
-}
-.node:focus-visible circle {
-  stroke-width: 4;
-}
-.link {
-  stroke: transparent;
-  stroke-width: 14;
-  stroke-linecap: round;
-  cursor: help;
-  outline: none;
-}
-.linkLit {
-  stroke: var(--ink-strong);
-  stroke-opacity: 0.12;
-}
-.rosterItem {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 32px;
-}

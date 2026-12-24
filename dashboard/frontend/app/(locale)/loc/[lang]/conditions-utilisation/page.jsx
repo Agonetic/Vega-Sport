@@ -1,6 +1,11 @@
-import LegalPage, { legalMetadata } from "../../../../../src/views/LegalPage.jsx";
+import LegalPage, {
+  legalMetadata,
+} from "../../../../../src/views/LegalPage.jsx";
 import { terms } from "../../../../../src/content/legal-terms.jsx";
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "../../../../../src/i18n/config.js";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+} from "../../../../../src/i18n/config.js";
 
 export const revalidate = 3600;
 

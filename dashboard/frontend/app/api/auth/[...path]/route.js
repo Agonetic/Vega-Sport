@@ -1,11 +1,17 @@
 // Neon Auth's handler (VI-38): the browser's sign-in, sign-up, session and sign-out, same origin.
 // Accounts off (account-switch.js): every method answers 404, as any unknown URL does.
-import { evictSessionForAuthRequest, neonAuth } from "../../../../src/server/neon-auth.js";
+import {
+  evictSessionForAuthRequest,
+  neonAuth,
+} from "../../../../src/server/neon-auth.js";
 
 export const dynamic = "force-dynamic";
 
 const notFound = () =>
-  Response.json({ error: "Not found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  Response.json(
+    { error: "Not found" },
+    { status: 404, headers: { "cache-control": "no-store" } },
+  );
 
 function handle(method) {
   return async (request, context) => {

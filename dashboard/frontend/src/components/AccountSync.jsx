@@ -7,7 +7,10 @@ import { useEffect } from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
 import { accountsOn, accountSyncOn } from "../services/account-switch.js";
-import { provideLocalPreferences, refreshSession } from "../services/account-state.js";
+import {
+  provideLocalPreferences,
+  refreshSession,
+} from "../services/account-state.js";
 import { currentContract } from "../services/user-preferences.js";
 
 export default function AccountSync() {

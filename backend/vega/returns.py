@@ -203,8 +203,8 @@ SELECT player_id, 'suspension' AS kind, start_date AS start_d, end_date AS end_d
 FROM core.player_suspensions
 WHERE start_date IS NOT NULL AND coalesce(end_date, current_date) >= %(since)s"""
 ROLES = """
-SELECT DISTINCT ON (player_id) player_id, role
-FROM agg.player_power
+SELECT DISTINCT ON (player_id) player_id, position
+FROM agg.player_level
 ORDER BY player_id, season_id DESC"""
 
 

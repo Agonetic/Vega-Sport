@@ -97,7 +97,13 @@ export function playerReadParams(
 ) {
   const filters = f.filters,
     advanced = cohort
-      ? { ...filters.advanced, positions: [], grade: null, minScore: null, conditions: [] }
+      ? {
+          ...filters.advanced,
+          positions: [],
+          grade: null,
+          minScore: null,
+          conditions: [],
+        }
       : filters.advanced || EMPTY_ADVANCED;
   const advQuery = advancedQuery(advanced);
   // Zero-downtime progressive capability: only forward smin when advertised by the API (GH #441).
@@ -115,13 +121,19 @@ export function playerReadParams(
     !isExplicitPublication(generation) &&
     f.manifest?.capabilities?.versionedReads?.players === true;
   const supportsCohortFilters =
-    cohort && f.manifest?.capabilities?.playerCohortFilters === true;
+    f.manifest?.capabilities?.playerCohortFilters === true;
   const cleanTeams =
-    supportsCohortFilters && Array.isArray(teams) && teams.length > 0 && teams.length <= 60
+    cohort &&
+    supportsCohortFilters &&
+    Array.isArray(teams) &&
+    teams.length > 0 &&
+    teams.length <= 60
       ? [...new Set(teams)].sort().join(",")
       : undefined;
   const cleanMinTotalMinutes =
-    supportsCohortFilters && Number.isFinite(minTotalMinutes) && minTotalMinutes > 0
+    supportsCohortFilters &&
+    Number.isFinite(minTotalMinutes) &&
+    minTotalMinutes > 0
       ? Math.floor(minTotalMinutes)
       : undefined;
   return {
@@ -229,7 +241,9 @@ async function readCompactOnce(kind, params, { signal, fetcher }) {
   const query = compactQuery({
     ...named,
     ...(versioned ? { generation: undefined } : {}),
-    ...(kind !== "presence" && mediaRepresentationEnabled() ? { media: 1 } : {}),
+    ...(kind !== "presence" && mediaRepresentationEnabled()
+      ? { media: 1 }
+      : {}),
   });
   const response = await publicApiFetch(
     apiUrl(`/api/read/${kind}?${query}`),
@@ -287,7 +301,9 @@ export async function readPlayerDiscipline(
   { signal, fetcher = fetch } = {},
 ) {
   const ids = [
-      ...new Set(matchIds.filter((id) => /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id))),
+      ...new Set(
+        matchIds.filter((id) => /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id)),
+      ),
     ].sort(),
     totals = { yellow: 0, directRed: 0, secondYellow: 0, covered: 0, total: 0 };
   let generation = compactGeneration(manifest);
@@ -353,7 +369,13 @@ export async function readCompactPages(
   const load = (page) =>
     readCompact(
       kind,
-      { ...params, page, limit, generation, ...(version ? { v: version } : {}) },
+      {
+        ...params,
+        page,
+        limit,
+        generation,
+        ...(version ? { v: version } : {}),
+      },
       { signal, fetcher, recover: false },
     );
   function accept(result, page) {
@@ -376,7 +398,9 @@ export async function readCompactPages(
     if ((params.versioned || !params.generation) && result.meta?.version) {
       version ||= result.meta.version;
       if (result.meta.version !== version)
-        throw new Error("La publication reçue ne correspond pas à la sélection.");
+        throw new Error(
+          "La publication reçue ne correspond pas à la sélection.",
+        );
     } else generation ||= pagination.generation;
     expectedPages = pagination.pages;
     expectedTotal = pagination.total;
@@ -457,8 +481,7 @@ export async function readCompactPages(
     pages.length = 0;
     seen.clear();
     version = expectedPages = expectedTotal = undefined;
-    generation =
-      params.versioned || explicit ? params.generation : undefined;
+    generation = params.versioned || explicit ? params.generation : undefined;
     const result = await readAll();
     return heldPublication(result, held);
   }

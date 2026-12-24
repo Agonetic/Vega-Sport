@@ -95,7 +95,11 @@ function readLabel(text) {
 
 /** A goal label's sides, score and suffix, whatever its layout whitespace (tabs, line breaks, NBSP). */
 export function parseGoalMatch(label) {
-  return readLabel(String(label || "").replace(/\s+/g, " ").trim());
+  return readLabel(
+    String(label || "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
 }
 
 /**
@@ -133,7 +137,10 @@ export function orderedGoals(events) {
   );
 }
 
-function goalGroups(goals, read = (event) => legacyParseGoalMatch(event.match)) {
+function goalGroups(
+  goals,
+  read = (event) => legacyParseGoalMatch(event.match),
+) {
   const groups = [];
   for (const league of goals?.competitions || []) {
     const byMatch = new Map();
@@ -262,7 +269,12 @@ function dayNumber(day) {
 export function goalTwins(matches) {
   const results = new Map();
   for (const match of matches) {
-    if (!String(match.key).startsWith("r:") || match.goals || dayNumber(match.date) === null) continue;
+    if (
+      !String(match.key).startsWith("r:") ||
+      match.goals ||
+      dayNumber(match.date) === null
+    )
+      continue;
     if (!results.has(match.competitionId)) results.set(match.competitionId, []);
     results.get(match.competitionId).push(match);
   }
@@ -270,20 +282,28 @@ export function goalTwins(matches) {
     twins = [];
   for (const goal of matches) {
     const day = dayNumber(goal.date);
-    if (!String(goal.key).startsWith("g:") || !goal.goals || day === null) continue;
+    if (!String(goal.key).startsWith("g:") || !goal.goals || day === null)
+      continue;
     const [h, a] = goal.score || [];
     if (!Number.isInteger(h) || !Number.isInteger(a)) continue;
-    const candidates = (results.get(goal.competitionId) || []).filter((match) => {
-      if (claimed.has(match.key) || match.score?.[0] !== h || match.score?.[1] !== a) return false;
-      const apart = Math.abs(dayNumber(match.date) - day);
-      const home = teamSimilarity(match.team1, goal.team1),
-        away = teamSimilarity(match.team2, goal.team2);
-      return (
-        (apart <= 3 && home > 0 && away > 0) ||
-        (apart <= 1 && (home >= 2 || away >= 2)) ||
-        (apart >= 363 && apart <= 368 && home >= 2 && away >= 2)
-      );
-    });
+    const candidates = (results.get(goal.competitionId) || []).filter(
+      (match) => {
+        if (
+          claimed.has(match.key) ||
+          match.score?.[0] !== h ||
+          match.score?.[1] !== a
+        )
+          return false;
+        const apart = Math.abs(dayNumber(match.date) - day);
+        const home = teamSimilarity(match.team1, goal.team1),
+          away = teamSimilarity(match.team2, goal.team2);
+        return (
+          (apart <= 3 && home > 0 && away > 0) ||
+          (apart <= 1 && (home >= 2 || away >= 2)) ||
+          (apart >= 363 && apart <= 368 && home >= 2 && away >= 2)
+        );
+      },
+    );
     if (candidates.length !== 1) continue;
     claimed.add(candidates[0].key);
     twins.push({ goal: goal.key, result: candidates[0].key, date: goal.date });
@@ -322,12 +342,17 @@ function correctedSeason(results, goals) {
     });
   }
   // The legacy reading's groups number the keys; the corrected one reads a label laid out on several lines.
-  const legacy = goalGroups(goals, (event) => legacyParseGoalMatch(event.match));
+  const legacy = goalGroups(goals, (event) =>
+    legacyParseGoalMatch(event.match),
+  );
   const legacyOf = new Map();
   legacy.forEach((group, index) => {
     for (const event of group.sources) legacyOf.set(event, index);
   });
-  const groups = goalGroups(goals, (event) => legacyParseGoalMatch(event.match) || parseGoalMatch(event.match));
+  const groups = goalGroups(
+    goals,
+    (event) => legacyParseGoalMatch(event.match) || parseGoalMatch(event.match),
+  );
   const used = attachGroups(matches, groups);
   const leagueVotes = new Map();
   for (const [group, match] of used) {
@@ -338,7 +363,9 @@ function correctedSeason(results, goals) {
   }
   // A group's key: the legacy index of the constituent the legacy reading understood, else of its earliest.
   const keyOf = (group) => {
-    const parts = [...new Set(group.sources.map((event) => legacyOf.get(event)))].sort((x, y) => x - y);
+    const parts = [
+      ...new Set(group.sources.map((event) => legacyOf.get(event))),
+    ].sort((x, y) => x - y);
     const understood = parts.filter((index) => legacy[index].parsed);
     return `g:${group.league.id}:${group.date}:${(understood.length ? understood : parts)[0]}`;
   };
@@ -383,16 +410,22 @@ function correctedSeason(results, goals) {
   return { competitions: [...competitions.values()], matches };
 }
 
-const sameScore = (a, b) => (a?.[0] ?? null) === (b?.[0] ?? null) && (a?.[1] ?? null) === (b?.[1] ?? null);
+const sameScore = (a, b) =>
+  (a?.[0] ?? null) === (b?.[0] ?? null) &&
+  (a?.[1] ?? null) === (b?.[1] ?? null);
 
 /** Why the corrected rows of a unit whose keys did not move cannot replace the legacy ones; null when they can. */
 function unitConflict(pairs) {
   for (const [old, now] of pairs) {
     const goalOnly = old.key.startsWith("g:");
     if (goalOnly && !sameScore(old.score, now.score)) return "score_change";
-    if (goalOnly && old.notes.some((note) => !now.notes.includes(note))) return "note_removed";
-    if ((now.goals?.length ?? 0) < (old.goals?.length ?? 0)) return "goals_lost";
-    const sides = new Map((now.goals || []).map((goal) => [goal, goalSide(goal, now)]));
+    if (goalOnly && old.notes.some((note) => !now.notes.includes(note)))
+      return "note_removed";
+    if ((now.goals?.length ?? 0) < (old.goals?.length ?? 0))
+      return "goals_lost";
+    const sides = new Map(
+      (now.goals || []).map((goal) => [goal, goalSide(goal, now)]),
+    );
     for (const goal of old.goals || []) {
       const before = legacySide(goal, old);
       if (!before) continue;
@@ -432,7 +465,8 @@ export function buildArchiveSeason(results, goals, options = {}) {
   }
   for (const m of candidate.matches) {
     join(m.key, m.key);
-    for (const goal of m.goals || []) if (legacyRow.has(goal)) join(legacyRow.get(goal), m.key);
+    for (const goal of m.goals || [])
+      if (legacyRow.has(goal)) join(legacyRow.get(goal), m.key);
   }
   const units = new Map();
   const unit = (key) => {
@@ -445,14 +479,20 @@ export function buildArchiveSeason(results, goals, options = {}) {
 
   const rows = [];
   const held = [];
-  const withSides = (row, side) => ({ ...row, goals: row.goals && row.goals.map((goal) => ({ ...goal, side: side(goal, row) })) });
+  const withSides = (row, side) => ({
+    ...row,
+    goals:
+      row.goals &&
+      row.goals.map((goal) => ({ ...goal, side: side(goal, row) })),
+  });
   for (const { legacy: old, candidate: now } of units.values()) {
     const oldKeys = old.map((m) => m.key).sort(),
       nowKeys = now.map((m) => m.key).sort();
     const byKey = new Map(now.map((m) => [m.key, m]));
-    const reason = oldKeys.join("\n") !== nowKeys.join("\n")
-      ? "absorption"
-      : unitConflict(old.map((m) => [m, byKey.get(m.key)]));
+    const reason =
+      oldKeys.join("\n") !== nowKeys.join("\n")
+        ? "absorption"
+        : unitConflict(old.map((m) => [m, byKey.get(m.key)]));
     if (!reason) {
       for (const m of now) rows.push(withSides(m, goalSide));
       continue;
@@ -460,14 +500,24 @@ export function buildArchiveSeason(results, goals, options = {}) {
     // The published rows stay. A results row keeps its own (results file) values and its published goals.
     for (const m of old) {
       if (m.key.startsWith("r:")) {
-        rows.push({ ...withSides({ ...byKey.get(m.key), goals: m.goals }, legacySide), heldGoals: reason });
+        rows.push({
+          ...withSides({ ...byKey.get(m.key), goals: m.goals }, legacySide),
+          heldGoals: reason,
+        });
         continue;
       }
       const corrected = byKey.get(m.key);
       rows.push({
         ...withSides(m, legacySide),
         held: reason,
-        ...(corrected && { candidate: { team1: corrected.team1, team2: corrected.team2, score: corrected.score, notes: corrected.notes } }),
+        ...(corrected && {
+          candidate: {
+            team1: corrected.team1,
+            team2: corrected.team2,
+            score: corrected.score,
+            notes: corrected.notes,
+          },
+        }),
       });
     }
     const events = [...old, ...now].flatMap((m) => m.goals || []);
@@ -476,7 +526,13 @@ export function buildArchiveSeason(results, goals, options = {}) {
       legacy: oldKeys,
       candidate: nowKeys,
       labels: [...new Set(events.map((event) => event.match))].sort(),
-      sources: [...new Set(events.filter((event) => event.sourceRow != null).map((event) => `${event.sourceFile}:${event.sourceRow}`))].sort(),
+      sources: [
+        ...new Set(
+          events
+            .filter((event) => event.sourceRow != null)
+            .map((event) => `${event.sourceFile}:${event.sourceRow}`),
+        ),
+      ].sort(),
     });
   }
   // The twin pass, over every final row: a held row still counts as a candidate, so it makes a pair ambiguous.
@@ -488,7 +544,11 @@ export function buildArchiveSeason(results, goals, options = {}) {
   for (const twin of goalTwins(rows)) {
     const goalRow = rowOf.get(twin.goal),
       result = rowOf.get(twin.result);
-    const reason = [goalRow, result].some((m) => m.held || m.heldGoals) ? "held" : keep.has(twin.goal) || keep.has(twin.result) ? "kept" : null;
+    const reason = [goalRow, result].some((m) => m.held || m.heldGoals)
+      ? "held"
+      : keep.has(twin.goal) || keep.has(twin.result)
+        ? "kept"
+        : null;
     if (reason) {
       twinsHeld.push({ goal: twin.goal, result: twin.result, reason });
       continue;
@@ -502,7 +562,8 @@ export function buildArchiveSeason(results, goals, options = {}) {
   const final = merged.size ? rows.filter((m) => !merged.has(m.key)) : rows;
   // The published editions first, in their order, then any the corrected rows add.
   const competitions = new Map(legacy.competitions.map((c) => [c.id, c]));
-  for (const c of candidate.competitions) if (!competitions.has(c.id)) competitions.set(c.id, c);
+  for (const c of candidate.competitions)
+    if (!competitions.has(c.id)) competitions.set(c.id, c);
   const usedCompetitions = new Set(final.map((m) => m.competitionId));
   final.sort(
     (a, b) =>
@@ -512,7 +573,11 @@ export function buildArchiveSeason(results, goals, options = {}) {
   held.sort((a, b) => a.legacy[0].localeCompare(b.legacy[0]));
   return {
     season: results?.season || goals?.season || "",
-    competitions: [...competitions.values()].filter((c) => usedCompetitions.has(c.id) || (results?.competitions || []).some((l) => l.id === c.id)),
+    competitions: [...competitions.values()].filter(
+      (c) =>
+        usedCompetitions.has(c.id) ||
+        (results?.competitions || []).some((l) => l.id === c.id),
+    ),
     matches: final,
     absorbed,
     twinsHeld,

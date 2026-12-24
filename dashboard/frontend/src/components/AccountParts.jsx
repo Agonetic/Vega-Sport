@@ -4,13 +4,25 @@
 // deletion, sign-out, sync notices, and accessible toggle switches.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, KeyRound, LogOut, Monitor, Moon, Sun, Trash2 } from "lucide-react";
+import {
+  Download,
+  LogOut,
+  Mail,
+  Monitor,
+  Moon,
+  Sun,
+  Trash2,
+} from "lucide-react";
 import HomeCountryMenu from "./HomeCountryMenu.jsx";
 import { FollowedCompetitionsPicker } from "./CompetitionPicker.jsx";
 import { useAccount } from "../hooks/useAccount.js";
-import { useFootballData, useFootballFilters } from "../hooks/FootballContext.jsx";
+import {
+  useFootballData,
+  useFootballFilters,
+} from "../hooks/FootballContext.jsx";
 import { accountSyncOn } from "../services/account-switch.js";
 import { authClient } from "../services/auth-client.js";
+import { RESEND_WAIT_SECONDS } from "../services/account-code.js";
 import {
   eraseAccount,
   exportAccount,
@@ -23,7 +35,6 @@ import {
   ACCOUNT_TABS,
   authProviders,
   effectiveNotifications,
-  favouriteGroups,
   hashForTab,
   normalizeSessions,
   resolveAccountTarget,
@@ -64,20 +75,10 @@ import {
 } from "../i18n/domain.js";
 
 export const CONFIRM = "SUPPRIMER";
-export const PAGES = { clubs: "/clubs/", nations: "/nations/", players: "/joueurs/" };
-/** Legacy & current section anchors handled by /compte (the header menu's « Paramètres » is #parametres). */
-export const SECTIONS = [
-  ["favoris", "Favoris"],
-  ["parametres", "Paramètres"],
-  ["fantasy", "Fantasy"],
-  ["securite", "Sécurité"],
-  ["abonnement", "Abonnement"],
-  ["notifications", "Notifications"],
-  ["assistants", "Assistants IA"],
-];
-
 function download(data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json",
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -131,7 +132,8 @@ function useFantasyLinks(season) {
   const syncLive = useCallback(
     async (providerId, raw, { subTeamId = "" } = {}) => {
       const parsed = parseFantasyInput(providerId, raw);
-      if (!parsed.ok) return { ok: false, code: "INVALID_ID", reason: parsed.reason };
+      if (!parsed.ok)
+        return { ok: false, code: "INVALID_ID", reason: parsed.reason };
       setSyncingId(providerId);
       try {
         const result = await syncFantasyProvider({
@@ -157,7 +159,10 @@ function useFantasyLinks(season) {
 
   const saveManualSquad = useCallback(
     (providerId, rawId, players, { teamName = "" } = {}) => {
-      const parsed = parseFantasyInput(providerId, rawId || teamName || providerId);
+      const parsed = parseFantasyInput(
+        providerId,
+        rawId || teamName || providerId,
+      );
       if (!parsed.ok) return parsed;
       const next = { ...(readFantasyLinks() || {}), [providerId]: parsed.id };
       const clean = writeFantasyLinks(next) || {};
@@ -243,7 +248,13 @@ function useNotificationSettings(followedClubsCount, fantasyCount = 0) {
   }, []);
 
   const summary = useMemo(
-    () => effectiveNotifications({ prefs, devicePushEnabled: devicePush, followedClubsCount, fantasyCount }),
+    () =>
+      effectiveNotifications({
+        prefs,
+        devicePushEnabled: devicePush,
+        followedClubsCount,
+        fantasyCount,
+      }),
     [prefs, devicePush, followedClubsCount, fantasyCount],
   );
 
@@ -278,7 +289,13 @@ function useAuthMethods(ready) {
 
 /** Better Auth's active sessions (listSessions, revokeSession, revokeOtherSessions). */
 function useActiveSessions(ready, currentSession) {
-  const [state, setState] = useState({ loaded: false, error: false, current: null, others: [], all: [] });
+  const [state, setState] = useState({
+    loaded: false,
+    error: false,
+    current: null,
+    others: [],
+    all: [],
+  });
   const [busyToken, setBusyToken] = useState("");
   const [revokingAll, setRevokingAll] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -290,13 +307,25 @@ function useActiveSessions(ready, currentSession) {
     try {
       const client = await authClient();
       if (!client?.listSessions) {
-        setState({ loaded: true, error: true, current: null, others: [], all: [] });
+        setState({
+          loaded: true,
+          error: true,
+          current: null,
+          others: [],
+          all: [],
+        });
         return;
       }
       const answer = await client.listSessions();
       setState(normalizeSessions(answer, currentRef.current));
     } catch {
-      setState({ loaded: true, error: true, current: null, others: [], all: [] });
+      setState({
+        loaded: true,
+        error: true,
+        current: null,
+        others: [],
+        all: [],
+      });
     }
   }, [ready]);
 
@@ -350,7 +379,15 @@ function useActiveSessions(ready, currentSession) {
     }
   }, [refresh]);
 
-  return { ...state, busyToken, revokingAll, actionError, refresh, revoke, revokeOthers };
+  return {
+    ...state,
+    busyToken,
+    revokingAll,
+    actionError,
+    refresh,
+    revoke,
+    revokeOthers,
+  };
 }
 
 /** Reads GET /api/account/billing when sync is enabled; falls back cleanly to session level. */
@@ -376,7 +413,10 @@ function useAccountBilling(ready, sync, level) {
     };
   }, [ready, sync, level]);
 
-  const view = useMemo(() => resolveBillingView({ level: level ?? 1, billing: raw }), [level, raw]);
+  const view = useMemo(
+    () => resolveBillingView({ level: level ?? 1, billing: raw }),
+    [level, raw],
+  );
   return { billing: view, billingLoading: loading };
 }
 
@@ -386,8 +426,11 @@ function useCompetitions(f) {
     const byId = new Map();
     for (const season of f.manifest?.seasons || [])
       for (const chunk of season.chunks || [])
-        for (const competition of chunk.competitions || []) if (!byId.has(competition.id)) byId.set(competition.id, competition);
-    if (!byId.size) for (const competition of f.competitions || []) byId.set(competition.id, competition);
+        for (const competition of chunk.competitions || [])
+          if (!byId.has(competition.id)) byId.set(competition.id, competition);
+    if (!byId.size)
+      for (const competition of f.competitions || [])
+        byId.set(competition.id, competition);
     const ordered = orderedCompetitions([...byId.values()]);
     const chosen = new Set(f.preferences.favoriteLeagueIds || []);
     return ordered.filter((competition) => chosen.has(competition.id));
@@ -412,24 +455,33 @@ export function useAccountPage() {
     return () => window.clearTimeout(timer);
   }, [account.status, account.sync, f.preferences]);
 
-  const [opened, setOpened] = useState(() => new Set());
-  const summary = useMemo(() => accountSummary(contract, { shown: Infinity }), [contract]);
-  const groups = useMemo(() => favouriteGroups(summary.favourites, opened), [summary.favourites, opened]);
+  const summary = useMemo(
+    () => accountSummary(contract, { shown: Infinity }),
+    [contract],
+  );
   const competitions = useCompetitions(f);
 
   const seen = useRef(false);
   useEffect(() => {
     if (account.status === "signed-in") seen.current = true;
-    if (account.status === "signed-out" && !leaving) router.replace(seen.current ? "/" : signInHref(ACCOUNT_PATH));
+    if (account.status === "signed-out" && !leaving)
+      router.replace(seen.current ? "/" : signInHref(ACCOUNT_PATH));
   }, [account.status, leaving, router]);
 
   const ready = account.status === "signed-in";
   const authMethods = useAuthMethods(ready);
   const sessions = useActiveSessions(ready, account.session);
-  const { billing, billingLoading } = useAccountBilling(ready, sync, account.level);
+  const { billing, billingLoading } = useAccountBilling(
+    ready,
+    sync,
+    account.level,
+  );
   const fantasy = useFantasyLinks(f.season);
   const fantasyCount = Object.keys(fantasy.links || {}).length;
-  const notifications = useNotificationSettings(summary.counts.clubs, fantasyCount);
+  const notifications = useNotificationSettings(
+    summary.counts.clubs,
+    fantasyCount,
+  );
 
   async function leave(force = false) {
     setLeaving(true);
@@ -456,11 +508,9 @@ export function useAccountPage() {
     billingLoading,
     syncState: sync ? account.sync.state : "unavailable",
     syncNote: localizeSyncNote(account.sync, sync, t),
-    groups,
     followedClubsCount: summary.counts.clubs,
     fantasyCount,
     competitions,
-    showAll: (kind) => setOpened((now) => new Set(now).add(kind)),
     theme,
     chooseTheme,
     password: authMethods.hasPassword,
@@ -478,7 +528,13 @@ export function useAccountPage() {
 }
 
 /** Accessible on/off switch: the pill language's track (quiet off, filled on) and a round thumb. */
-export function ToggleSwitch({ checked, onChange, disabled = false, label, id }) {
+export function ToggleSwitch({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+  id,
+}) {
   return (
     <button
       id={id}
@@ -498,11 +554,20 @@ export function ToggleSwitch({ checked, onChange, disabled = false, label, id })
 /** The sync's state when it does not work, else an empty marker (data-state: the E2E reads it). */
 export function SyncNote({ page }) {
   return (
-    <div className="account-syncblock" data-state={page.syncState} aria-live="polite">
+    <div
+      className="account-syncblock"
+      data-state={page.syncState}
+      aria-live="polite"
+    >
       {page.syncNote && (
         <p className="account-sync-note">
           {page.syncNote.text}
-          {page.syncNote.detail && <span className="account-sync-detail"> · {page.syncNote.detail}</span>}
+          {page.syncNote.detail && (
+            <span className="account-sync-detail">
+              {" "}
+              · {page.syncNote.detail}
+            </span>
+          )}
         </p>
       )}
     </div>
@@ -520,7 +585,12 @@ export function UnsavedNotice({ page }) {
         <button className="account-link" type="button" onClick={page.keep}>
           {t("account.cancel")}
         </button>
-        <button className="account-link account-link-strong" type="button" onClick={() => page.leave(true)} disabled={page.leaving}>
+        <button
+          className="account-link account-link-strong"
+          type="button"
+          onClick={() => page.leave(true)}
+          disabled={page.leaving}
+        >
           {t("account.signOutAnyway")}
         </button>
       </span>
@@ -531,7 +601,12 @@ export function UnsavedNotice({ page }) {
 export function SignOutButton({ page, className = "" }) {
   const { t } = useI18n();
   return (
-    <button className={`account-signout ${className}`.trim()} type="button" onClick={() => page.leave(false)} disabled={page.leaving}>
+    <button
+      className={`account-signout ${className}`.trim()}
+      type="button"
+      onClick={() => page.leave(false)}
+      disabled={page.leaving}
+    >
       <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
       <span>{t("account.signOut")}</span>
     </button>
@@ -542,13 +617,22 @@ export function SignOutButton({ page, className = "" }) {
 export function ThemeChoice({ page }) {
   const { t } = useI18n();
   return (
-    <div className="account-choice" role="group" aria-label={t("account.theme")}>
+    <div
+      className="account-choice"
+      role="group"
+      aria-label={t("account.theme")}
+    >
       {[
         ["system", t("account.themeSystem"), Monitor],
         ["light", t("account.themeLight"), Sun],
         ["dark", t("account.themeDark"), Moon],
       ].map(([key, text, Icon]) => (
-        <button key={key} type="button" aria-pressed={page.theme === key} onClick={() => page.chooseTheme(key)}>
+        <button
+          key={key}
+          type="button"
+          aria-pressed={page.theme === key}
+          onClick={() => page.chooseTheme(key)}
+        >
           <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
           {text}
         </button>
@@ -560,7 +644,10 @@ export function ThemeChoice({ page }) {
 /** The home country, « Automatique » first (the detected country applies). */
 export function CountryChoice({ page }) {
   const { f } = page;
-  const countries = useMemo(() => menuCountries(f.manifest?.competitions || []), [f.manifest]);
+  const countries = useMemo(
+    () => menuCountries(f.manifest?.competitions || []),
+    [f.manifest],
+  );
   const choice = f.preferences.homeCountry || "";
   return (
     <div className="account-country">
@@ -599,84 +686,76 @@ export function CompetitionsChoice({ page, children }) {
   );
 }
 
-/** « Changer le mot de passe » → the current one and a new one (Better Auth's changePassword, through /api/auth). */
-export function PasswordAction({ className = "", onChanged, buttonClassName = "account-btn-outline account-btn-sm" }) {
+/** Request a one-time link for the signed-in address. No credentials in account settings. */
+export function PasswordResetAction({ email }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
 
-  async function submit(event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = window.setTimeout(
+      () => setCooldown(false),
+      RESEND_WAIT_SECONDS * 1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  async function send() {
+    if (busy || cooldown || !email) return;
     setBusy(true);
     setError("");
+    setSent(false);
     try {
       const client = await authClient();
-      const { error: failure } = await client.changePassword({
-        currentPassword: String(data.get("current") || ""),
-        newPassword: String(data.get("new") || ""),
-        revokeOtherSessions: true,
+      const result = await client.requestPasswordReset({
+        email,
+        redirectTo: new URL("/api/recuperation", window.location.origin).href,
       });
-      if (failure) setError(localizeAuthError(failure, t));
-      else {
-        setOpen(false);
-        setDone(true);
-        onChanged?.();
-      }
-    } catch (thrown) {
-      setError(localizeAuthError(thrown, t));
+      if (result.error) throw result.error;
+      setSent(true);
+      setCooldown(true);
+    } catch (failure) {
+      setError(localizeAuthError(failure, t));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
-  if (!open)
-    return (
-      <div className={`account-action account-action-inline ${className}`.trim()}>
-        {done && (
-          <span className="account-done" role="status">
-            {t("account.passwordUpdatedBadge")}
-          </span>
-        )}
-        <button className={buttonClassName} type="button" onClick={() => (setOpen(true), setDone(false))}>
-          <KeyRound size={14} strokeWidth={1.8} aria-hidden="true" />
-          <span>{t("account.changePassword")}</span>
-        </button>
-      </div>
-    );
-
   return (
-    <form className={`account-action account-form account-form-password ${className}`.trim()} onSubmit={submit}>
-      <div className="account-form-fields">
-        <label className="signin-field">
-          <span>{t("account.currentPassword")}</span>
-          <input name="current" type="password" autoComplete="current-password" required autoFocus />
-        </label>
-        <label className="signin-field">
-          <span>{t("account.newPassword")}</span>
-          <input name="new" type="password" autoComplete="new-password" minLength={8} required />
-        </label>
-      </div>
-      {error && (
-        <p className="account-error" role="alert">
-          {error}
-        </p>
+    <div className="account-action account-reset">
+      <button
+        className="account-btn-outline account-btn-sm"
+        type="button"
+        onClick={send}
+        disabled={busy || cooldown || !email}
+        aria-busy={busy}
+      >
+        <Mail size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span>{t("account.sendResetLink")}</span>
+      </button>
+      {sent && (
+        <span className="account-done" role="status">
+          {t("account.resetLinkSent", { email })}
+        </span>
       )}
-      <span className="account-actions">
-        <button className="account-btn-ghost" type="button" onClick={() => (setOpen(false), setError(""))}>
-          {t("account.cancel")}
-        </button>
-        <button className="account-button" type="submit" disabled={busy}>
-          {t("account.save")}
-        </button>
-      </span>
-    </form>
+      {error && (
+        <span className="account-error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }
 
 /** « Exporter mes données »: the account's JSON. */
-export function ExportAction({ className = "", buttonClassName = "account-btn-outline account-btn-sm" }) {
+export function ExportAction({
+  className = "",
+  buttonClassName = "account-btn-outline account-btn-sm",
+  children,
+}) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -686,15 +765,22 @@ export function ExportAction({ className = "", buttonClassName = "account-btn-ou
     try {
       download(await exportAccount());
     } catch (thrown) {
-      setError(localizeServiceError(thrown?.message, t) || t("account.exportFailed"));
+      setError(
+        localizeServiceError(thrown?.message, t) || t("account.exportFailed"),
+      );
     }
     setBusy(false);
   }
   return (
     <div className={`account-action ${className}`.trim()}>
-      <button className={buttonClassName} type="button" onClick={run} disabled={busy}>
+      <button
+        className={buttonClassName}
+        type="button"
+        onClick={run}
+        disabled={busy}
+      >
         <Download size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span>{t("account.exportData")}</span>
+        <span>{children ?? t("account.exportData")}</span>
       </button>
       {error && (
         <p className="account-error" role="alert">
@@ -706,7 +792,11 @@ export function ExportAction({ className = "", buttonClassName = "account-btn-ou
 }
 
 /** « Supprimer mon compte », behind the typed « SUPPRIMER ». */
-export function DeleteAction({ page, className = "", buttonClassName = "account-button account-button-danger" }) {
+export function DeleteAction({
+  page,
+  className = "",
+  buttonClassName = "account-button account-button-danger",
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -733,7 +823,11 @@ export function DeleteAction({ page, className = "", buttonClassName = "account-
   if (!open)
     return (
       <div className={`account-action ${className}`.trim()}>
-        <button className={buttonClassName} type="button" onClick={() => setOpen(true)}>
+        <button
+          className={buttonClassName}
+          type="button"
+          onClick={() => setOpen(true)}
+        >
           <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
           <span>{t("account.deleteAccount")}</span>
         </button>
@@ -741,7 +835,10 @@ export function DeleteAction({ page, className = "", buttonClassName = "account-
     );
 
   return (
-    <form className={`account-action account-form account-form-danger ${className}`.trim()} onSubmit={erase}>
+    <form
+      className={`account-action account-form account-form-danger ${className}`.trim()}
+      onSubmit={erase}
+    >
       <label className="signin-field">
         <span>{t("account.deleteConfirmPrompt", { word: CONFIRM })}</span>
         <input
@@ -771,7 +868,11 @@ export function DeleteAction({ page, className = "", buttonClassName = "account-
         >
           {t("account.cancel")}
         </button>
-        <button className="account-button account-button-danger" type="submit" disabled={typed.trim() !== CONFIRM || busy}>
+        <button
+          className="account-button account-button-danger"
+          type="submit"
+          disabled={typed.trim() !== CONFIRM || busy}
+        >
           {t("account.deletePermanent")}
         </button>
       </span>
@@ -788,7 +889,7 @@ const RELEASE = ["wheel", "touchstart", "keydown", "pointerdown"];
  * #abonnement, #notifications, #assistants) plus header-menu jumps (`vega:account-section`).
  */
 export function useAccountTabs(ready) {
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState("follow");
   const scrollTargetRef = useRef(null);
 
   useEffect(() => {
@@ -805,7 +906,10 @@ export function useAccountTabs(ready) {
 
     const go = (event) => {
       release();
-      const asked = event?.type === "vega:account-section" ? event.detail : window.location.hash.slice(1);
+      const asked =
+        event?.type === "vega:account-section"
+          ? event.detail
+          : window.location.hash.slice(1);
       const target = resolveAccountTarget(asked);
       setActiveTab(target.tab);
       scrollTargetRef.current = target.anchor;
@@ -818,11 +922,18 @@ export function useAccountTabs(ready) {
       release = () => {
         observer.disconnect();
         clearTimeout(timer);
-        RELEASE.forEach((name) => window.removeEventListener(name, release, true));
+        RELEASE.forEach((name) =>
+          window.removeEventListener(name, release, true),
+        );
         release = () => {};
       };
       observer.observe(document.body);
-      RELEASE.forEach((name) => window.addEventListener(name, release, { capture: true, passive: true }));
+      RELEASE.forEach((name) =>
+        window.addEventListener(name, release, {
+          capture: true,
+          passive: true,
+        }),
+      );
     };
 
     go();
@@ -845,6 +956,8 @@ export function useAccountTabs(ready) {
   const selectTab = useCallback((tabId) => {
     if (!ACCOUNT_TABS.some((tab) => tab.id === tabId)) return;
     scrollTargetRef.current = null;
+    // A tab switch from a scrolled settings panel opens the next panel at its start.
+    window.scrollTo({ top: 0 });
     setActiveTab(tabId);
     try {
       const nextHash = hashForTab(tabId);
@@ -854,25 +967,4 @@ export function useAccountTabs(ready) {
   }, []);
 
   return { activeTab, selectTab };
-}
-
-/** Legacy hook kept exported for backwards compatibility. */
-export function useSectionHash(ready, onSection) {
-  const latest = useRef(onSection);
-  latest.current = onSection;
-  useEffect(() => {
-    if (!ready) return undefined;
-    const go = (event) => {
-      const asked = event?.type === "vega:account-section" ? event.detail : window.location.hash.slice(1);
-      const id = SECTIONS.some(([key]) => key === asked) ? asked : null;
-      latest.current(id);
-    };
-    go();
-    window.addEventListener("hashchange", go);
-    window.addEventListener("vega:account-section", go);
-    return () => {
-      window.removeEventListener("hashchange", go);
-      window.removeEventListener("vega:account-section", go);
-    };
-  }, [ready]);
 }

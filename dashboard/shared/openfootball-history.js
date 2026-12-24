@@ -31,7 +31,10 @@ export function historicalRows(season, competition = "all", query = "") {
   return rows;
 }
 
-const isPair = (value) => Array.isArray(value) && value.length === 2 && value.every((item) => Number.isInteger(item) && item >= 0);
+const isPair = (value) =>
+  Array.isArray(value) &&
+  value.length === 2 &&
+  value.every((item) => Number.isInteger(item) && item >= 0);
 
 /** Two non-negative integer goals, or [null, null]: half a pair is no score. */
 export function historicalPair(value) {
@@ -51,9 +54,11 @@ const SCORE_PARTS = ["ft", "ht", "et", "p"];
 export function openFootballScore(score) {
   if (score === undefined || score === null) return null;
   const parts = scoreObject(score);
-  if (!parts || typeof parts !== "object" || Array.isArray(parts)) throw invalidScore();
+  if (!parts || typeof parts !== "object" || Array.isArray(parts))
+    throw invalidScore();
   const keys = Object.keys(parts);
-  if (keys.some((key) => !SCORE_PARTS.includes(key) || !isPair(parts[key]))) throw invalidScore();
+  if (keys.some((key) => !SCORE_PARTS.includes(key) || !isPair(parts[key])))
+    throw invalidScore();
   if (!keys.length) return null;
   // A half time or a shoot-out without the match's score is incomplete.
   if (!keys.includes("ft") && !keys.includes("et")) throw invalidScore();
@@ -61,7 +66,9 @@ export function openFootballScore(score) {
 }
 
 function invalidScore() {
-  return Object.assign(new Error("Invalid OpenFootball score"), { code: "INVALID_SCORE" });
+  return Object.assign(new Error("Invalid OpenFootball score"), {
+    code: "INVALID_SCORE",
+  });
 }
 
 /** Show the final match score, with extra time distinguished from penalties. */

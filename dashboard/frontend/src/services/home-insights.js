@@ -10,6 +10,8 @@ import { involvesFavourite, preferenceOrder } from "./preference-effects.js";
 import { ahead } from "./home-upcoming.js";
 import { LIVE_SPAN_MS } from "./live-client.js";
 import { forecastPercentages, matchForecast } from "./cup-matches.js";
+import { byClock, halfOf, placeOf } from "./match-clock.js";
+import { shotCurveLabel, shotTrajectoryPath } from "./match-shots.js";
 
 export const CHAMPIONS_LEAGUE_ID = "l_0bfbkO";
 export const EUROPA_LEAGUE_ID = "l_38d9HA";
@@ -110,9 +112,7 @@ export function matchdayWindow(matches, now, { archive = false } = {}) {
   const today = parisDay(now),
     lastDay = Number.isFinite(last) ? parisDay(last) : "";
   const latest =
-    !archive &&
-    Boolean(lastDay) &&
-    lastDay < fixtureWeek(today).start;
+    !archive && Boolean(lastDay) && lastDay < fixtureWeek(today).start;
   return {
     ...fixtureWeek(archive || latest ? lastDay : today),
     current: !archive,
@@ -270,7 +270,12 @@ export const internationalLabel = (tournament) =>
  * of both lists. The visitor's country (home-priority.js, `leagues`: its competitions, null without one): under
  * "location" its results lead the clubs of each day, before the cut; under "importance" it only breaks ties.
  */
-export function weekTicker(results, internationals = [], ranks = new Map(), { leagues = null, priority = HOME_PRIORITY, favourites = null } = {}) {
+export function weekTicker(
+  results,
+  internationals = [],
+  ranks = new Map(),
+  { leagues = null, priority = HOME_PRIORITY, favourites = null } = {},
+) {
   // Effect 1 (preference-effects.js): a favourite club's result leads its day, then the priority's order.
   const clubOrder = preferenceOrder({
     favourite: (m) => involvesFavourite(m, favourites),
@@ -290,15 +295,18 @@ export function weekTicker(results, internationals = [], ranks = new Map(), { le
     .slice(0, 4)
     .map(({ day, nations, clubs }) => ({
       day,
-      matches: [
-        ...nations,
-        ...clubs.sort(clubOrder),
-      ].slice(0, 8),
+      matches: [...nations, ...clubs.sort(clubOrder)].slice(0, 8),
     }));
 }
 
 // Statuses after which a match is no longer under way, whatever its kick-off.
-const OVER = new Set(["finished", "postponed", "canceled", "abandoned", "awarded"]);
+const OVER = new Set([
+  "finished",
+  "postponed",
+  "canceled",
+  "abandoned",
+  "awarded",
+]);
 /**
  * A match of the strip that is not a result, at `now`: "upcoming" while its kick-off is ahead and the feed has not
  * started it (the « À l'affiche » rule, home-upcoming.js), then "live" when the feed says in_play or, the feed still
@@ -327,19 +335,38 @@ export function scoreboardTicker(
   results,
   internationals = [],
   ranks = new Map(),
-  { leagues = null, priority = HOME_PRIORITY, favourites = null, upcoming = null, now = Date.now() } = {},
+  {
+    leagues = null,
+    priority = HOME_PRIORITY,
+    favourites = null,
+    upcoming = null,
+    now = Date.now(),
+  } = {},
 ) {
-  const past = weekTicker(results, internationals, ranks, { leagues, priority, favourites });
+  const past = weekTicker(results, internationals, ranks, {
+    leagues,
+    priority,
+    favourites,
+  });
   const none = { days: past, anchor: null, ahead: false };
   if (!upcoming || !Array.isArray(upcoming.billboard)) return none;
   const today = parisDay(now);
   const end =
     upcoming.window?.end ||
-    upcoming.billboard.reduce((last, m) => (typeof m?.day === "string" && m.day > last ? m.day : last), today);
-  const known = new Set([...(results || []), ...(internationals || [])].map((m) => m.id));
+    upcoming.billboard.reduce(
+      (last, m) => (typeof m?.day === "string" && m.day > last ? m.day : last),
+      today,
+    );
+  const known = new Set(
+    [...(results || []), ...(internationals || [])].map((m) => m.id),
+  );
   const seen = new Set(),
     byDay = new Map();
-  for (const m of [...upcoming.billboard, ...(upcoming.matches || []), ...(upcoming.local || [])]) {
+  for (const m of [
+    ...upcoming.billboard,
+    ...(upcoming.matches || []),
+    ...(upcoming.local || []),
+  ]) {
     const id = m?.fixture?.id;
     if (id == null || seen.has(id)) continue;
     seen.add(id);
@@ -367,11 +394,23 @@ export function scoreboardTicker(
   // favourites -> local Top-7/UEFA -> live Top-7/UEFA -> local lower-tier (live or upcoming) -> rest,
   // so neither live nor upcoming local tier-2 matches (e.g. Ligue 2) displace live Big-5/Top-7/UEFA matches.
   const liveLocationTier = (m) =>
-    isFav(m) ? 0 : isLocalTop(m) ? 1 : isLiveTop(m) ? 2 : isLocal(m, leagues) ? 3 : 4;
+    isFav(m)
+      ? 0
+      : isLocalTop(m)
+        ? 1
+        : isLiveTop(m)
+          ? 2
+          : isLocal(m, leagues)
+            ? 3
+            : 4;
   const choiceForDay = (list) => {
-    const useLiveLocation = priority === "location" && list.some((m) => m.tick === "live");
+    const useLiveLocation =
+      priority === "location" && list.some((m) => m.tick === "live");
     if (!useLiveLocation) {
-      return (a, b) => rule(a, b) || a.time - b.time || String(a.id).localeCompare(String(b.id));
+      return (a, b) =>
+        rule(a, b) ||
+        a.time - b.time ||
+        String(a.id).localeCompare(String(b.id));
     }
     return (a, b) =>
       liveLocationTier(a) - liveLocationTier(b) ||
@@ -380,15 +419,21 @@ export function scoreboardTicker(
       String(a.id).localeCompare(String(b.id));
   };
   const shown = (a, b) =>
-    Number(b.tick === "live") - Number(a.tick === "live") || a.time - b.time || heavier(a, b) || String(a.id).localeCompare(String(b.id));
-  const days = new Map(past.map((d) => [d.day, { day: d.day, matches: [...d.matches] }]));
+    Number(b.tick === "live") - Number(a.tick === "live") ||
+    a.time - b.time ||
+    heavier(a, b) ||
+    String(a.id).localeCompare(String(b.id));
+  const days = new Map(
+    past.map((d) => [d.day, { day: d.day, matches: [...d.matches] }]),
+  );
   for (const [day, list] of byDay) {
     const picked = list.sort(choiceForDay(list)).slice(0, 8).sort(shown);
     if (days.has(day)) days.get(day).matches.push(...picked);
     else days.set(day, { day, matches: picked });
   }
   const ordered = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
-  const anchor = ordered.flatMap((d) => d.matches).find((m) => m.tick)?.id ?? null;
+  const anchor =
+    ordered.flatMap((d) => d.matches).find((m) => m.tick)?.id ?? null;
   return { days: ordered, anchor, ahead: true };
 }
 
@@ -396,7 +441,12 @@ export function scoreboardTicker(
 export function tickForecast(m) {
   const own = matchForecast(m?.forecast);
   const forecast = own || matchForecast(m?.fixture?.forecast);
-  return forecast ? forecastPercentages(forecast, own ? m.forecast.isLive : m.fixture.forecast.isLive) : null;
+  return forecast
+    ? forecastPercentages(
+        forecast,
+        own ? m.forecast.isLive : m.fixture.forecast.isLive,
+      )
+    : null;
 }
 
 /** Whether a match is rich and prominent enough to take over Match of the Week. */
@@ -448,11 +498,7 @@ export function matchOfTheWeekScore(match, ranks = new Map()) {
       2 * Math.min(loser, 3) + Math.min(Math.max(goals - 2, 0), 5) + closeness;
   }
   return (
-    competition +
-    clubs +
-    rankPoints +
-    spectacle +
-    (match.shots?.length ? 1 : 0)
+    competition + clubs + rankPoints + spectacle + (match.shots?.length ? 1 : 0)
   );
 }
 
@@ -490,7 +536,7 @@ export function xgTimeline(match) {
     .sort((a, b) => a.minute - b.minute);
   const lines = { home: [[0, 0]], away: [[0, 0]] },
     total = { home: 0, away: 0 },
-    goals = [],
+    scored = [],
     events = [];
   for (const shot of shots) {
     const side = shotSide(shot, match),
@@ -516,21 +562,28 @@ export function xgTimeline(match) {
           ? "away"
           : "home"
         : side;
-      goals.push({
-        side: scorer,
-        minute,
-        player: shot.playerName || "",
-        playerId: shot.playerId || "",
-        shotId: shot.id || "",
-        ownGoal: Boolean(shot.isOwnGoal),
-        penalty: shot.situation === "Penalty",
-        xg: total[scorer],
-      });
+      scored.push([
+        shot,
+        {
+          side: scorer,
+          minute,
+          player: shot.playerName || "",
+          playerId: shot.playerId || "",
+          shotId: shot.id || "",
+          ownGoal: Boolean(shot.isOwnGoal),
+          penalty: shot.situation === "Penalty",
+          xg: total[scorer],
+        },
+      ]);
     }
   }
   const end = Math.max(90, ...shots.map((s) => s.minute));
   lines.home.push([end, total.home]);
   lines.away.push([end, total.away]);
+  // The line follows the axis, which is the minute; the scorers follow the match.
+  const goals = scored
+    .sort(([a], [b]) => byClock(a, b))
+    .map(([, goal]) => goal);
   return { lines, total, goals, events, end };
 }
 const SITUATIONS = {
@@ -547,22 +600,135 @@ const BODY_PARTS = {
   Header: "de la tête",
   OtherBodyParts: "autre surface",
 };
-export function shotOutcome(shot) {
-  if (shot.isOwnGoal) return "Contre son camp";
-  if (shot.isGoal) return "But";
-  if (shot.type === "Post") return "Sur le poteau";
-  if (shot.isBlocked) return "Contré";
+export function shotOutcome(shot, t) {
+  if (shot.isOwnGoal) return t ? t("home.shotOwn") : "Contre son camp";
+  if (shot.isGoal) return t ? t("common.goal") : "But";
+  if (shot.type === "Post") return t ? t("home.shotPost") : "Sur le poteau";
+  if (
+    shot.isBlocked ||
+    (shot.type === "AttemptSaved" && shot.isOnTarget === false)
+  )
+    return t ? t("home.shotBlocked") : "Contré";
   if (shot.type === "AttemptSaved" || shot.isOnTarget)
-    return shot.isOnTarget === false ? "Contré" : "Arrêté";
-  return "Non cadré";
+    return t ? t("home.shotSaved") : "Arrêté";
+  return t ? t("home.shotOff") : "Non cadré";
 }
+
+const SHOT_BODY = {
+  RightFoot: "chart.body.rightFoot",
+  LeftFoot: "chart.body.leftFoot",
+  Header: "chart.body.header",
+  OtherBodyParts: "chart.body.other",
+};
+const SHOT_SITUATION = {
+  RegularPlay: "chart.sit.regularPlay",
+  FromCorner: "chart.sit.corner",
+  SetPiece: "chart.sit.setPiece",
+  FastBreak: "chart.sit.fastBreak",
+  FreeKick: "chart.sit.freeKick",
+  ThrowInSetPiece: "chart.sit.throwIn",
+  Penalty: "chart.sit.penalty",
+  IndividualPlay: "chart.sit.individual",
+};
+
+/** One event identity for the list, pitch and xG trace. A shot can have a
+ * position but no xG, or xG but no position. Never invent the missing value.
+ * Running scores require a complete set of goals, including own goals. */
+export function homeShotReview(match, t, td) {
+  const seen = new Set();
+  const played = (match.shots || []).filter((s) => placeOf(s) !== "penalties");
+  const shots = played.map((s, i) => {
+    let id = String(s.id ?? "");
+    if (!id || seen.has(id)) id = "local-" + i;
+    while (seen.has(id)) id += "-";
+    seen.add(id);
+    return id === s.id ? s : { ...s, id };
+  });
+  const normalized = { ...match, shots };
+  const timeline = xgTimeline(normalized);
+  const mapped = new Map(shotMapPoints(normalized).map((p) => [p.id, p]));
+  const score = { home: 0, away: 0 };
+  const xg = { home: 0, away: 0 },
+    xgAt = new Map();
+  const rows = shots
+    .filter((s) => shotSide(s, match))
+    .sort(byClock)
+    .map((s) => {
+      const side = shotSide(s, match);
+      const beneficiary = s.isOwnGoal
+        ? side === "home"
+          ? "away"
+          : "home"
+        : side;
+      const goal = Boolean(s.isGoal || s.isOwnGoal);
+      if (goal) score[beneficiary]++;
+      if (!s.isOwnGoal && Number.isFinite(s.xg)) xg[side] += s.xg;
+      xgAt.set(s.id, { ...xg });
+      return {
+        ...mapped.get(s.id),
+        id: s.id,
+        side,
+        goal,
+        minute: s.minute,
+        minuteAdded: s.minuteAdded,
+        period: s.period ?? null,
+        player: s.playerName,
+        playerId: s.playerId,
+        body:
+          td && SHOT_BODY[s.shotType]
+            ? td(SHOT_BODY[s.shotType])
+            : BODY_PARTS[s.shotType] || "",
+        situation:
+          td && SHOT_SITUATION[s.situation]
+            ? td(SHOT_SITUATION[s.situation])
+            : SITUATIONS[s.situation] || "",
+        outcome: shotOutcome(s, t),
+        xg: !s.isOwnGoal && Number.isFinite(s.xg) ? s.xg : null,
+        score: score.home + "–" + score.away,
+      };
+    });
+  const complete =
+    score.home === match.home.score &&
+    score.away === match.away.score &&
+    rows.every((s) => Number.isFinite(s.minute));
+  const byId = new Map(rows.map((s) => [s.id, s]));
+  for (const event of timeline.events) {
+    const row = byId.get(event.id);
+    event.outcome = row.outcome;
+    event.minuteAdded = row.minuteAdded;
+    event.period = row.period;
+    // Both sides' xG once this shot is taken: the line follows the minutes, not the match.
+    event.sofar = xgAt.get(event.id);
+  }
+  for (const goal of timeline.goals) {
+    const row = byId.get(goal.shotId);
+    goal.minuteAdded = row.minuteAdded;
+    goal.period = row.period;
+  }
+  if (!complete) for (const s of rows) s.score = null;
+  return { timeline, rows };
+}
+
+/** The half-time score of a review's rows; null when the goals do not make the final score or one has no known half. */
+export function halfTimeScore(rows) {
+  const goals = rows.filter((row) => row.goal);
+  if (
+    !rows[0]?.score ||
+    goals.some((row) => !halfOf(row) && !(row.minute > 90))
+  )
+    return null;
+  return goals.filter((row) => halfOf(row) === "first").at(-1)?.score ?? "0–0";
+}
+
 /** Keep plotted shot coordinates within the 105 × 68 m pitch rectangle (FAILURE_MODES § 90). */
 export const onPitch = (x, y) => [
   Math.min(105, Math.max(0, x)),
   Math.min(68, Math.max(0, y)),
 ];
 
-/** Shots placed on one pitch: the home team attacks left, the visitors right. */
+/** Shots placed on one pitch: the home team attacks left, the visitors right.
+ * In acting_ltr, y = 0 is the attacker's right touchline and y = 68 the left; SVG y grows downward,
+ * so home (attacking left) maps (x, y) → (105 - x, y) and away (attacking right) maps (x, y) → (x, 68 - y). */
 export function shotMapPoints(match) {
   return (match?.shots || [])
     .filter(
@@ -574,7 +740,7 @@ export function shotMapPoints(match) {
     )
     .map((s) => {
       const home = shotSide(s, match) === "home",
-        flip = (x, y) => onPitch(...(home ? [105 - x, 68 - y] : [x, y])),
+        flip = (x, y) => onPitch(...(home ? [105 - x, y] : [x, 68 - y])),
         [x, y] = flip(s.x, s.y);
       // The real end of the shot: where it was blocked, else where it crossed the goal line.
       const end =
@@ -585,17 +751,20 @@ export function shotMapPoints(match) {
           : Number.isFinite(s.goalCrossedY)
             ? flip(105, s.goalCrossedY)
             : null;
+      const trajectory = shotTrajectoryPath(s, { flip });
       return {
         side: home ? "home" : "away",
         x,
         y,
         end,
+        trajectory,
         measured: Boolean(end),
         height:
           Number.isFinite(s.goalCrossedZ) && !s.isBlocked
             ? s.goalCrossedZ
             : null,
         xg: Number.isFinite(s.xg) ? s.xg : 0,
+        agoneticXgot: Number.isFinite(s.agoneticXgot) ? s.agoneticXgot : null,
         goal: Boolean(s.isGoal),
         minute: s.minute,
         player: s.playerName || "",
@@ -604,6 +773,15 @@ export function shotMapPoints(match) {
         outcome: shotOutcome(s),
         situation: SITUATIONS[s.situation] || "",
         body: BODY_PARTS[s.shotType] || "",
+        curveLabel: shotCurveLabel(s),
+        verticalLabel: s.verticalLabel ?? s.vertical_label ?? null,
+        shotTechnique: s.shotTechnique ?? s.shot_technique ?? null,
+        isDeflected: Boolean(s.isDeflected ?? s.is_deflected),
+        swerveSignedM: Number.isFinite(s.swerveSignedM)
+          ? s.swerveSignedM
+          : Number.isFinite(s.swerve_signed_m)
+            ? s.swerve_signed_m
+            : null,
       };
     });
 }
@@ -813,7 +991,11 @@ export function weekPerformances(
 }
 /** Whether a performance is strong and prominent enough to take over Player of the Week. */
 export function isPlayerWorthShowing(perf, { hasPrestigeScope = false } = {}) {
-  if (!perf || !Number.isFinite(perf.gradeZ) || perf.gradeZ < WORTH_SHOWING_GRADE_Z)
+  if (
+    !perf ||
+    !Number.isFinite(perf.gradeZ) ||
+    perf.gradeZ < WORTH_SHOWING_GRADE_Z
+  )
     return false;
   if (!hasPrestigeScope) return true;
   return PRESTIGE_IDS.has(leagueOf(perf));

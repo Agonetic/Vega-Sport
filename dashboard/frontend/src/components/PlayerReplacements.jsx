@@ -5,7 +5,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useId, useMemo, useState } from "react";
-import { useFootballData, useFootballFilters } from "../hooks/FootballContext.jsx";
+import {
+  useFootballData,
+  useFootballFilters,
+} from "../hooks/FootballContext.jsx";
 import { searchIdentities } from "../services/global-search-client.js";
 import {
   AGE_FILTERS,
@@ -250,7 +253,10 @@ function ComponentDetail({ part, reference, candidate }) {
     const max =
       Math.max(
         0.05,
-        ...SHARE_SPECS.flatMap(([k]) => [r.shares?.[k] ?? 0, c.shares?.[k] ?? 0]),
+        ...SHARE_SPECS.flatMap(([k]) => [
+          r.shares?.[k] ?? 0,
+          c.shares?.[k] ?? 0,
+        ]),
       ) * 1.15;
     return (
       <Pairs
@@ -294,7 +300,12 @@ function ComponentDetail({ part, reference, candidate }) {
             (v) => fmt(v, 1),
             Math.max(1, r.defensiveP90 ?? 0, c.defensiveP90 ?? 0) * 1.15,
           ],
-          [td("player.stats.colPosPct"), r.defensive, c.defensive, (v) => fmt(v)],
+          [
+            td("player.stats.colPosPct"),
+            r.defensive,
+            c.defensive,
+            (v) => fmt(v),
+          ],
         ]}
       />
     );
@@ -349,7 +360,12 @@ function ComponentDetail({ part, reference, candidate }) {
             (v) => fmt(v, 2),
             Math.max(0.1, r.cardPointsP90 ?? 0, c.cardPointsP90 ?? 0) * 1.15,
           ],
-          [td("player.repl.disciplineScore"), r.discipline, c.discipline, (v) => fmt(v)],
+          [
+            td("player.repl.disciplineScore"),
+            r.discipline,
+            c.discipline,
+            (v) => fmt(v),
+          ],
         ]}
       />
     );
@@ -523,7 +539,11 @@ function CompareWithReference({ reference, candidate, season }) {
     f = useFootballData(),
     flt = useFootballFilters(),
     { t, td } = useI18n();
-  const selectionCtx = { season: f.season, focus: f.focus, filters: flt.filters };
+  const selectionCtx = {
+    season: f.season,
+    focus: f.focus,
+    filters: flt.filters,
+  };
   const entry = (p) =>
     playerSelection(
       { id: p.id, name: p.name, imageUrl: p.image_url },
@@ -669,7 +689,8 @@ function Comparison({ reference, candidate, season, inline = false }) {
         </div>
       </dl>
       <div className={s.actions}>
-        <Link prefetch={false}
+        <Link
+          prefetch={false}
           className="button"
           href={f.href("/joueurs/", { id: candidate.id, q: "" })}
         >
@@ -716,7 +737,9 @@ export default function PlayerReplacements({ fallback }) {
   const reference = data?.reference;
   const ageItems = AGE_FILTERS.map(([id]) => [
     id,
-    id === "all" ? td("player.repl.ageAll") : td("player.repl.ageMax", { age: id }),
+    id === "all"
+      ? td("player.repl.ageAll")
+      : td("player.repl.ageMax", { age: id }),
   ]);
   const valueItems = VALUE_FILTERS.map(([id]) => [
     id,
@@ -754,11 +777,14 @@ export default function PlayerReplacements({ fallback }) {
                 <span>{td("player.bio.ageYears", { age: reference.age })}</span>
               )}
               {reference.value_eur != null && (
-                <span>{formatMarketAmount(reference.value_eur, locale, td)}</span>
+                <span>
+                  {formatMarketAmount(reference.value_eur, locale, td)}
+                </span>
               )}
               {reference.grade != null && (
                 <span>
-                  {td("player.cmp.gradeShort")} <Grade value={reference.grade} scale={10} />
+                  {td("player.cmp.gradeShort")}{" "}
+                  <Grade value={reference.grade} scale={10} />
                 </span>
               )}
             </p>
@@ -858,7 +884,9 @@ export default function PlayerReplacements({ fallback }) {
                         <small>
                           {subtitle(row, t)}
                           {row.levelGap != null && (
-                            <span className={s.tag}>{td("player.repl.weakerLeague")}</span>
+                            <span className={s.tag}>
+                              {td("player.repl.weakerLeague")}
+                            </span>
                           )}
                         </small>
                       </span>
@@ -887,7 +915,11 @@ export default function PlayerReplacements({ fallback }) {
                       {formatMarketAmount(row.value_eur, locale, td)}
                     </span>
                     <span>
-                      {row.grade == null ? "—" : <Grade value={row.grade} scale={10} />}
+                      {row.grade == null ? (
+                        "—"
+                      ) : (
+                        <Grade value={row.grade} scale={10} />
+                      )}
                     </span>
                   </button>
                   {reference && row.id === selected?.id && (

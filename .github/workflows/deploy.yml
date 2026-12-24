@@ -172,19 +172,23 @@ jobs:
           emit("")
           PY
       - name: Download CI lambda-packages
+        id: download_packages
         if: steps.ci_packages.outputs.run_id != ''
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: lambda-packages
-          path: ${{ runner.temp }}/prebuilt-packages
+          # Download the verified ZIP intact. The action's built-in extractor calls deprecated Buffer().
+          skip-decompress: true
+          path: ${{ runner.temp }}/ci-download
           run-id: ${{ steps.ci_packages.outputs.run_id }}
           github-token: ${{ github.token }}
       - name: Verify prebuilt CI packages
         id: prebuilt
         if: inputs.components != 'worker' && inputs.components != 'alerts'
         run: |
-          if [ -n "${{ steps.ci_packages.outputs.run_id }}" ] && \
+          if [ "${{ steps.download_packages.outcome }}" = "success" ] && \
+             python3 -m zipfile -e "$RUNNER_TEMP"/ci-download/* "$RUNNER_TEMP/prebuilt-packages" && \
              python3 infra/aws/package_api.py verify "$RUNNER_TEMP/prebuilt-packages" --commit "${{ steps.ci_gate.outputs.deploy_sha }}" --offline; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
             echo "dir=$RUNNER_TEMP/prebuilt-packages" >> "$GITHUB_OUTPUT"
@@ -193,9 +197,13 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "dir=" >> "$GITHUB_OUTPUT"
           fi
+      # Older CI-green commits predate the helper and still own their original login flow.
+      - name: Prepare the worker registry credential helper
+        if: inputs.components != 'api' && inputs.components != 'alerts' && hashFiles('infra/aws/ci/prepare_ecr.sh') != ''
+        run: bash infra/aws/ci/prepare_ecr.sh
       # Skip Docker Buildx + GHA cache runtime on api/alerts deploys that never build a worker image (DEP-W2-2).
       - if: inputs.components != 'api' && inputs.components != 'alerts'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Expose ACTIONS_RESULTS_URL / ACTIONS_CACHE_URL & ACTIONS_RUNTIME_TOKEN for inline `docker buildx --cache-* type=gha` (DEP-5).
       - if: inputs.components != 'api' && inputs.components != 'alerts'
         uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0

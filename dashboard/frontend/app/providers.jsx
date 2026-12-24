@@ -1,11 +1,22 @@
 "use client";
 import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { FootballProvider, useFootball } from "../src/hooks/FootballContext.jsx";
-import { StaticRenderContext, useStaticQuery } from "../src/hooks/useStaticRender.js";
+import {
+  FootballProvider,
+  useFootball,
+} from "../src/hooks/FootballContext.jsx";
+import {
+  StaticRenderContext,
+  useStaticQuery,
+} from "../src/hooks/useStaticRender.js";
 import { EntityRouteContext } from "../src/hooks/useEntityRoute.js";
 import { ResearchProvider } from "../src/hooks/ResearchContext.jsx";
-import { publicPathname, routeEntitySegment, routeExists, routeNeedsSeason } from "../src/services/route-data.js";
+import {
+  publicPathname,
+  routeEntitySegment,
+  routeExists,
+  routeNeedsSeason,
+} from "../src/services/route-data.js";
 import ResourceBootstrap from "../src/components/ResourceBootstrap.jsx";
 import { MediaProvider } from "../src/components/MediaContext.jsx";
 import PreferencesSync from "../src/components/PreferencesSync.jsx";
@@ -16,6 +27,9 @@ import { useBackMemory } from "../src/services/back-navigation.js";
 import { seedBootstrapResources } from "../src/services/resources.js";
 import LoadingPage from "../src/components/LoadingPage.jsx";
 import DetailsSeed from "../src/components/DetailsSeed.jsx";
+import * as shared from "../src/shared-modules.js";
+
+export const sharedModules = shared;
 
 const ENTITY_BOOTSTRAPPED_PATHS = new Set(["/joueurs", "/clubs", "/matchs"]);
 const DIRECTORY_BOOTSTRAPPED_PATHS = new Set([
@@ -29,7 +43,11 @@ const DIRECTORY_BOOTSTRAPPED_PATHS = new Set([
 ]);
 
 function routeHasServerBootstrap(rawPathname, params) {
-  if (/^\/loc\/[a-z]{2}\/(?:home-shell|(?:joueurs|clubs|matchs)\/s)(?:\/|$)/.test(rawPathname || "")) {
+  if (
+    /^\/loc\/[a-z]{2}\/(?:home-shell|(?:joueurs|clubs|matchs)\/s)(?:\/|$)/.test(
+      rawPathname || "",
+    )
+  ) {
     return false;
   }
   const normalized = publicPathname(rawPathname);
@@ -70,28 +88,62 @@ export default function Providers({
   // A static page (renderedAt given by its route): hydrate as its HTML was made, without the query (GH #439).
   // `staticQuery`: the part of the address the HTML was made with (src/server/listing-route.jsx).
   const staticRender = useMemo(
-    () => (renderedAt == null ? null : { renderedAt, query: staticQuery ? new URLSearchParams(staticQuery) : null }),
+    () =>
+      renderedAt == null
+        ? null
+        : {
+            renderedAt,
+            query: staticQuery ? new URLSearchParams(staticQuery) : null,
+          },
     [renderedAt, staticQuery],
   );
   if (home || scoped) {
     const seed = (
-      <BootstrapSeed rawPathname={rawPathname} pathname={pathname} bootstrap={bootstrap}>
+      <BootstrapSeed
+        rawPathname={rawPathname}
+        pathname={pathname}
+        bootstrap={bootstrap}
+      >
         {children}
       </BootstrapSeed>
     );
     // A player's, a club's or a match's own page (`entity`) tells its bars so: the path cannot, it differs
     // between Vercel's render and the browser's (src/hooks/useEntityRoute.js).
-    const routed = entity ? <EntityRouteContext.Provider value={true}>{seed}</EntityRouteContext.Provider> : seed;
+    const routed = entity ? (
+      <EntityRouteContext.Provider value={true}>
+        {seed}
+      </EntityRouteContext.Provider>
+    ) : (
+      seed
+    );
     // A page's own details pack (a non-French listing page, src/server/listing-route.jsx). Seeded here rather than by
     // the route: a page that imports DetailsSeed itself gets chunks of its own, a copy of its directory's code (35 KB
     // gzip over CI's JavaScript budget, 10 December 2026).
-    const page = details && detailsLang ? <DetailsSeed lang={detailsLang} details={details}>{routed}</DetailsSeed> : routed;
-    return staticRender ? <StaticRenderContext.Provider value={staticRender}>{page}</StaticRenderContext.Provider> : page;
+    const page =
+      details && detailsLang ? (
+        <DetailsSeed lang={detailsLang} details={details}>
+          {routed}
+        </DetailsSeed>
+      ) : (
+        routed
+      );
+    return staticRender ? (
+      <StaticRenderContext.Provider value={staticRender}>
+        {page}
+      </StaticRenderContext.Provider>
+    ) : (
+      page
+    );
   }
   useBackMemory();
   if (!routeExists(pathname)) return children;
   return (
-    <DataProviders rawPathname={rawPathname} pathname={pathname} bootstrap={bootstrap} persistent>
+    <DataProviders
+      rawPathname={rawPathname}
+      pathname={pathname}
+      bootstrap={bootstrap}
+      persistent
+    >
       {children}
     </DataProviders>
   );
@@ -115,7 +167,11 @@ function BootstrapSeed({ children, rawPathname, pathname, bootstrap }) {
 
   if (ownsInitialProvidersRef.current) {
     return (
-      <DataProviders rawPathname={rawPathname} pathname={pathname} bootstrap={bootstrap}>
+      <DataProviders
+        rawPathname={rawPathname}
+        pathname={pathname}
+        bootstrap={bootstrap}
+      >
         {children}
       </DataProviders>
     );
@@ -133,9 +189,16 @@ function BootstrapSeed({ children, rawPathname, pathname, bootstrap }) {
   return children;
 }
 
-function DataProviders({ children, rawPathname, pathname, bootstrap, persistent = false }) {
+function DataProviders({
+  children,
+  rawPathname,
+  pathname,
+  bootstrap,
+  persistent = false,
+}) {
   const params = useStaticQuery(useSearchParams());
-  const deferToPageBootstrap = persistent && routeHasServerBootstrap(rawPathname || pathname, params);
+  const deferToPageBootstrap =
+    persistent && routeHasServerBootstrap(rawPathname || pathname, params);
   return (
     <ResourceBootstrap bootstrap={bootstrap}>
       <MediaProvider media={bootstrap?.media}>

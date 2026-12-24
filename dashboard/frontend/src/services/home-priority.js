@@ -51,7 +51,8 @@ export function localLeagues(country, ...collections) {
   const ids = new Set();
   for (const collection of collections)
     for (const competition of collection || [])
-      if (competition?.id && competition.country === country) ids.add(competition.id);
+      if (competition?.id && competition.country === country)
+        ids.add(competition.id);
   return ids;
 }
 
@@ -65,7 +66,13 @@ export const isLocal = (record, leagues) =>
  * visitor's chosen scope (`scopeIds`, null: every league); once each, the billboard's record kept. null when there is
  * no home-local answer (`local`): the caller then keeps the choice of before.
  */
-export function localMatches({ billboard = [], local, window, scopeIds = null, leagues }) {
+export function localMatches({
+  billboard = [],
+  local,
+  window,
+  scopeIds = null,
+  leagues,
+}) {
   if (!local || !leagues) return null;
   const seen = new Set(),
     out = [];

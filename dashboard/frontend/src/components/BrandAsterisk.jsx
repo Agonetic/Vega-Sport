@@ -1,14 +1,17 @@
-// The logo's asterisk alone, from the wordmark's own outline (src/brand-mark.js): set after a title as after
-// « Vega ». The legal pages' titles (Legal.jsx, LegalAsterisk) and the consent banner's title (Consent.jsx).
-import { WORDMARK } from "../brand-mark.js";
-
-// The asterisk's box inside the wordmark's drawing.
+// Editorial punctuation for the legal and consent headings.
+const SIGN =
+  "M1979.03 129.94L1955.95 52.74C1950.93 35.95 1957.14 17.83 1971.4 7.64C1985.66 -2.55 2004.81 -2.55 2019.07 7.64C2033.33 17.83 2039.54 35.95 2034.52 52.74L2011.44 129.94L2066.75 71.35C2078.78 58.61 2097.58 54.92 2113.53 62.18C2129.48 69.43 2139.06 86.02 2137.37 103.46C2135.67 120.91 2123.08 135.34 2106.03 139.39L2027.64 158L2106.03 176.61C2123.08 180.66 2135.67 195.09 2137.37 212.54C2139.06 229.98 2129.48 246.57 2113.53 253.82C2097.58 261.08 2078.78 257.39 2066.75 244.65L2011.44 186.06L2034.52 263.26C2039.54 280.05 2033.33 298.17 2019.07 308.36C2004.81 318.55 1985.66 318.55 1971.4 308.36C1957.14 298.17 1950.93 280.05 1955.95 263.26L1979.03 186.06L1923.72 244.65C1911.69 257.39 1892.89 261.08 1876.94 253.82C1860.99 246.57 1851.41 229.98 1853.1 212.54C1854.8 195.09 1867.39 180.66 1884.44 176.61L1962.83 158L1884.44 139.39C1867.39 135.34 1854.8 120.91 1853.1 103.46C1851.41 86.02 1860.99 69.43 1876.94 62.18C1892.89 54.92 1911.69 58.61 1923.72 71.35L1979.03 129.94Z";
 const SIGN_BOX = "1849 -5 292 326";
 
 export default function BrandAsterisk({ className }) {
   return (
-    <svg className={className} viewBox={SIGN_BOX} aria-hidden="true" focusable="false">
-      <path d={WORDMARK.sign} />
+    <svg
+      className={className}
+      viewBox={SIGN_BOX}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={SIGN} />
     </svg>
   );
 }

@@ -21,7 +21,6 @@ from .catalog import (
     OPTA_SUB_POSITION_ID,
     OPTA_TO_PLAYER_STATS,
     camel_to_snake,
-    infer_opta_shot_period,
     normalize_country_code,
     normalize_opta_own_goal_teams,
     normalize_opta_shot_coords,
@@ -34,6 +33,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
+from .halves import ACTIONS, KeptHalves, Row
 from .reconcile import (
     _in_transaction,
     _name_keys,
@@ -210,6 +210,9 @@ def _lock_and_verify_current_opta_matches(conn, pairs: set[tuple[str, int]]) -> 
 def _opta_team_map(conn) -> dict[str, int]:
     from .reep import load_quarantined_reep_keys
 
+    from .native_identity import native_holds
+
+    native = native_holds(conn, "team")
     quarantined = load_quarantined_reep_keys(conn, "team", "opta")
     merged = dict(conn.execute("SELECT id, merged_into FROM core.teams WHERE merged_into IS NOT NULL").fetchall())
     out: dict[str, int] = {}
@@ -226,13 +229,17 @@ def _opta_team_map(conn) -> dict[str, int]:
             while tid in merged and tid not in seen:
                 seen.add(tid)
                 tid = merged[tid]
-            out[pkey] = tid
+            if not native or not native.blocked(pkey, tid):
+                out[pkey] = tid
     return out
 
 
 def _opta_player_map(conn) -> dict[str, int]:
     from .reep import load_quarantined_reep_keys
 
+    from .native_identity import native_holds
+
+    native = native_holds(conn, "player")
     quarantined = load_quarantined_reep_keys(conn, "player", "opta")
     merged = dict(conn.execute("SELECT id, merged_into FROM core.players WHERE merged_into IS NOT NULL").fetchall())
     out: dict[str, int] = {}
@@ -249,7 +256,8 @@ def _opta_player_map(conn) -> dict[str, int]:
             while pid in merged and pid not in seen:
                 seen.add(pid)
                 pid = merged[pid]
-            out[pkey] = pid
+            if not native or not native.blocked(pkey, pid):
+                out[pkey] = pid
     return out
 
 
@@ -444,6 +452,11 @@ def _resolve_coach(conn, raw_official: str | None, cache: dict[str, int]) -> int
 # BLOC A: Fixtures, Players Bio, Squads
 # ---------------------------------------------------------------------------
 
+def _require_native_batch(conn):
+    if not conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'')").fetchone()[0]:
+        raise ValueError("NATIVE_IDENTITY_GUARD_REQUIRED")
+
+
 def load_fixtures(
     conn,
     path: Path,
@@ -452,9 +465,13 @@ def load_fixtures(
     *,
     dry_run: bool = False,
     reep_index=None,
+    verified_asset=None,
+    identity_only: bool = False,
 ) -> tuple[int, int, dict]:
     pf = pq.ParquetFile(path)
     eligible = []
+    calendar = []
+    calendar_competitions = set()
     total_rows = 0
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
         cols = batch.to_pydict()
@@ -467,6 +484,14 @@ def load_fixtures(
             comp = safe_str(cols["competition"][i]) if "competition" in cols else None
             season_raw = safe_str(cols["season"][i]) if "season" in cols else None
             mday = parse_date(cols["match_date"][i]) if "match_date" in cols else None
+            if verified_asset and comp:
+                # Winter breaks and date-only future fixtures still establish
+                # the source's competition scope, independently of our joins.
+                calendar_competitions.add(comp)
+            if verified_asset and mday and "2026-12-08" <= mday.isoformat() <= "2027-06-30":
+                calendar.append(dict(match_id=mid, competition=comp, match_date=mday,
+                                     **{k: safe_str(cols[k][i]) if k in cols else None
+                                        for k in ("home_team_id", "away_team_id", "match_status")}))
             sid = resolve_season_id(comp, season_raw, mday)
             if sid is None:
                 continue
@@ -496,6 +521,13 @@ def load_fixtures(
             })
 
     comp_codes = {fx["competition"] for fx in eligible if fx["competition"]}
+    if identity_only:
+        # A deferred checkpoint already owns the complete fixture import.
+        # Only unbound team keys can benefit from schedule evidence here.
+        _require_native_batch(conn)
+        with conn.transaction():
+            _, team_stats = reconcile_teams(conn, eligible, country_cache)
+        return total_rows, team_stats["newly_linked"], {"identity_only": True, "teams": team_stats}
     if dry_run:
         with conn.transaction():
             conn.execute("SET TRANSACTION READ ONLY")
@@ -525,11 +557,16 @@ def load_fixtures(
         for k in match_stats:
             match_stats[k] += chunk_stats.get(k, 0)
 
+    if (verified_asset and verified_asset.get("sha256") and verified_asset.get("updated_at")
+            and conn.execute("SELECT to_regclass('ops.opta_source_calendars')").fetchone()[0]):
+        with conn.transaction():
+            pin_opta_calendar(conn, calendar, competitions=calendar_competitions, asset_sha256=verified_asset["sha256"],
+                              published=verified_asset["updated_at"])
     written = match_stats["created"] + match_stats["updated"] + match_stats["matched_existing"]
     return total_rows, written, {"eligible_fixtures": len(eligible), "teams": team_stats, "matches": match_stats}
 
 
-def read_players_bio_map(path: Path) -> tuple[int, list[dict], dict[str, dict]]:
+def read_players_bio_map(path: Path, *, native_identity: bool = False) -> tuple[int, list[dict], dict[str, dict]]:
     """Read opta_players.parquet into (total_rows, bio_rows, bio_map) without mutating RDS."""
     pf = pq.ParquetFile(path)
     bio_rows = []
@@ -561,18 +598,29 @@ def read_players_bio_map(path: Path) -> tuple[int, list[dict], dict[str, dict]]:
                 "country_code": normalize_country_code(cols["nationality"][i]) if "nationality" in cols else None,
                 "height_cm": safe_smallint(cols[h_col][i]) if h_col else None,
             }
+            # The public profile builder fills DOB, nationality and height from
+            # legacy Reep. None may independently establish a native identity.
+            if native_identity:
+                entry.update(dob=None, country_code=None, height_cm=None)
             bio_rows.append(entry)
             bio_map[pid] = entry
     return total_rows, bio_rows, bio_map
 
 
-def load_players_bio(conn, path: Path, country_cache: set[str]) -> tuple[int, int, dict[str, dict]]:
-    total_rows, bio_rows, bio_map = read_players_bio_map(path)
+def load_players_bio(conn, path: Path, country_cache: set[str], *, native_identity: bool = False) -> tuple[int, int, dict[str, dict]]:
+    total_rows, bio_rows, bio_map = read_players_bio_map(path, native_identity=native_identity)
+    if native_identity:
+        # Names support independent lineup and roster checks. No global
+        # name/DOB pre-link, and no rewrite of an existing profile here.
+        return total_rows, 0, bio_map
     _, stats = reconcile_players_from_bios_chunked(conn, bio_rows, country_cache)
     return total_rows, stats["enriched"] + stats["linked_by_dob"], bio_map
 
 
-def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int]) -> tuple[int, int]:
+def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int], *,
+                verified_asset: dict | None = None, bio_map: dict | None = None) -> tuple[int, int]:
+    from .native_identity import persist_squads
+
     pf = pq.ParquetFile(path)
     team_map = _opta_team_map(conn)
     comp_map = dict(
@@ -580,6 +628,7 @@ def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int
     )
     total_rows = 0
     pairs: set[tuple[int, int, int]] = set()
+    members = []
     for batch in pf.iter_batches(batch_size=BATCH_SIZE):
         cols = batch.to_pydict()
         n = batch.num_rows
@@ -589,12 +638,19 @@ def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int
             season_raw = safe_str(cols["season"][i]) if "season" in cols else None
             tid_raw = safe_str(cols["team_id"][i]) if "team_id" in cols else None
             sid = resolve_season_id(league, season_raw)
+            if verified_asset is not None:
+                # Preserve raw keys before filtering by the known club/edition.
+                pid = safe_str(cols["player_id"][i]) if "player_id" in cols else None
+                bio = (bio_map or {}).get(pid, {})
+                members.append((pid, tid_raw, league, season_raw, sid, bio.get("full_name") or bio.get("player_name")))
             if sid is None or not tid_raw or tid_raw not in team_map or league not in comp_map:
                 continue
             pairs.add((team_map[tid_raw], comp_map[league], sid))
     written = 0
-    if pairs:
-        with conn.transaction():
+    with conn.transaction():
+        if verified_asset is not None:
+            written = persist_squads(conn, path, verified_asset, members)
+        if pairs:
             editions = {
                 (cid, sid): eid
                 for eid, cid, sid in conn.execute("SELECT id, competition_id, season_id FROM core.competition_seasons")
@@ -606,11 +662,11 @@ def load_squads(conn, path: Path, country_cache: set[str], season_cache: set[int
                 if ed:
                     ts_pairs.append((tid, ed))
             if ts_pairs:
-                conn.execute(
+                result = conn.execute(
                     "INSERT INTO core.team_seasons(team_id, competition_season_id) SELECT * FROM unnest(%s::integer[], %s::integer[]) ON CONFLICT DO NOTHING",
                     ([p[0] for p in ts_pairs], [p[1] for p in ts_pairs]),
                 )
-                written = len(ts_pairs)
+                written += result.rowcount if verified_asset is not None else len(ts_pairs)
     return total_rows, written
 
 
@@ -627,6 +683,8 @@ def _reconcile_players_two_pass(
     country_cache: set[str],
     *,
     reep_index=None,
+    unlinked_only: bool = False,
+    protected_lineups: dict[int, set[str | None]] | None = None,
 ) -> dict[str, int]:
     """Pass 1 global player reconciliation across ALL matches in a Parquet file before writing rows (PN-36/PN-61).
 
@@ -635,12 +693,13 @@ def _reconcile_players_two_pass(
     """
     from .reep import load_quarantined_reep_keys, load_unverified_reep_opta_players
 
+    native = conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'') IS NOT NULL").fetchone()[0]
     already_linked = _opta_player_map(conn)
     quarantined_opids = load_quarantined_reep_keys(conn, "player", "opta")
 
     # PN-61 / P0-2: Identify active Stage 0 Reep Opta player links not yet PitchAPI-lineup verified so we NEVER strip
     # their (vega_match_id, vega_team_id, shirt_number) observations before verification on a PitchAPI match!
-    reep_unverified_opids = load_unverified_reep_opta_players(conn)
+    reep_unverified_opids = set() if unlinked_only else load_unverified_reep_opta_players(conn)
 
     # For general unlinked player reconciliation (excludes matches already marked opta-owned)
     pitch_mids = {
@@ -712,6 +771,8 @@ def _reconcile_players_two_pass(
 
     avail = set(pf.schema_arrow.names)
     scan_cols = [c for c in ("match_id", "team_id", "player_id", "player_name", "shirt_number") if c in avail]
+    if native and "minutes_played" in avail:
+        scan_cols.append("minutes_played")
     unlinked_obs: dict[str, list[dict]] = defaultdict(list)
     unlinked_fallback: dict[str, dict] = {}
     reep_verify_obs: dict[str, list[dict]] = defaultdict(list)
@@ -729,9 +790,17 @@ def _reconcile_players_two_pass(
             if not omid or omid not in match_map:
                 continue
             opid = safe_str(cols["player_id"][i]) if "player_id" in cols else None
+            if native and protected_lineups is not None and match_map[omid][0] in pitch_mids:
+                # Provenance belongs to the whole fixture. Record missing
+                # keys across ALL batches before writing even its first row.
+                tid = team_map.get(safe_str(cols["team_id"][i]) or "") if has_team else None
+                if not tid or opid not in already_linked:
+                    protected_lineups[match_map[omid][0]].add(opid if tid else None)
             if not opid or opid in quarantined_opids:
                 continue
             if opid in already_linked:
+                if unlinked_only:
+                    continue
                 if opid in reep_unverified_opids:
                     vtid = team_map.get(safe_str(cols["team_id"][i]) or "") if has_team else None
                     vmid, _sid = match_map[omid]
@@ -761,8 +830,17 @@ def _reconcile_players_two_pass(
                 "player_name": safe_str(cols["player_name"][i]) if has_name else None,
                 "shirt_number": safe_smallint(cols["shirt_number"][i]) if has_shirt else None,
             }
+            if native:
+                minutes = safe_smallint(cols["minutes_played"][i]) if "minutes_played" in cols else None
+                obs["played"] = minutes > 0 if minutes is not None and minutes >= 0 else None
             if vmid in pitch_mids or (reep_index is not None and vmid in reep_verify_pitch_mids):
                 bucket = unlinked_obs[opid]
+                if native:
+                    prior = next((r for r in bucket if r["vega_match_id"] == vmid), None)
+                    if prior is not None:
+                        if any(prior[k] != obs[k] for k in ("vega_team_id", "player_name", "shirt_number", "played")):
+                            prior["conflicting_copy"] = True
+                        continue
                 if len(bucket) < 25:
                     bucket.append(obs)
             elif opid not in unlinked_fallback:
@@ -778,7 +856,8 @@ def _reconcile_players_two_pass(
         unlinked_and_verify_obs.extend(rows)
 
     linked_bio_rows: list[dict] = []
-    if bio_map:
+    from .native_identity import native_holds
+    if bio_map and native_holds(conn, "player") is None:
         for opid in sorted(linked_seen):
             if opid in bio_map and opid not in reep_verify_obs:
                 b = bio_map[opid]
@@ -787,7 +866,9 @@ def _reconcile_players_two_pass(
     if not unlinked_and_verify_obs and not linked_bio_rows:
         return already_linked
 
-    if _in_transaction(conn):
+    # Native matching compares all candidates across the file before opening
+    # its own retryable write transaction. An existing caller owns its scope.
+    if native or _in_transaction(conn):
         global_obs = list(unlinked_and_verify_obs)
         for b in linked_bio_rows:
             global_obs.append({"player_id": b["player_id"]})
@@ -821,17 +902,35 @@ def load_lineups(
     country_cache: set[str],
     *,
     reep_index=None,
+    recover_identities: bool = False,
+    identity_only: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
 ) -> tuple[int, int]:
     match_map = _opta_effective_match_map(conn)
+    if identity_only:
+        # No enrichment of existing players and no second pass over lineup
+        # facts, including matches inside the normal incremental window.
+        _require_native_batch(conn)
+        pf = pq.ParquetFile(path)
+        _reconcile_players_two_pass(conn, pf, match_map, _opta_team_map(conn), bio_map, country_cache,
+                                    unlinked_only=True)
+        return pf.metadata.num_rows, 0
+    # PN-119. A deferred identity can predate the write window. Pass 2 stays incremental.
+    identity_matches = match_map if recover_identities else None
     skip_mids = _settled_skip_mids_by_provenance(conn, recent_days, "lineups", sync_started_at=sync_started_at)
     if skip_mids:
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
     team_map = _opta_team_map(conn)
     pf = pq.ParquetFile(path)
     # PN-36: Global Pass 1 reconciles all players across all competitions before writing any lineup row.
-    pmap = _reconcile_players_two_pass(conn, pf, match_map, team_map, bio_map, country_cache, reep_index=reep_index)
+    protected = defaultdict(set)
+    pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
+                                       team_map, bio_map, country_cache, reep_index=reep_index,
+                                       protected_lineups=protected)
+    incomplete = {mid for mid, keys in protected.items() if any(key not in pmap for key in keys)}
+    if incomplete:
+        match_map = {key: pair for key, pair in match_map.items() if pair[0] not in incomplete}
     # Zero-downtime deploy guard (Fable P2 #7): only write opta_player_key if Migration 197 has been applied!
     has_opta_player_key = bool(
         conn.execute(
@@ -1286,6 +1385,13 @@ def _dedupe_retired_observations(
     return accepted, []
 
 
+def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int, sort_key) -> list[tuple]:
+    """The event rows of a match in the order of play, with the half stored for them, else the one that is certain (PN-126, PN-134)."""
+    halves = kept.events(vmid, [Row(r[3], r[4], r[1], r[2], r[6]) for r in evs])
+    return sorted(((*r[:5], half, *r[6:]) for r, half in zip(evs, halves)),
+                  key=lambda r: (kept.rank(vmid, r[3], r[4], r[6], r[5]), sort_key(r)))
+
+
 def load_events(
     conn,
     path: Path,
@@ -1300,14 +1406,6 @@ def load_events(
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
     team_map = _opta_team_map(conn)
     player_map = _opta_player_map(conn)
-    et_mids = {
-        int(r[0])
-        for r in conn.execute(
-            """SELECT id FROM core.matches
-               WHERE home_score_et IS NOT NULL OR away_score_et IS NOT NULL
-                  OR home_penalty_score IS NOT NULL OR away_penalty_score IS NOT NULL"""
-        ).fetchall()
-    }
     pf = pq.ParquetFile(path)
     total_rows = 0
     by_match_current: dict[tuple[int, int, str], list[tuple]] = defaultdict(list)
@@ -1342,8 +1440,7 @@ def load_events(
                 pid = player_map.get(safe_str(cols["player_id"][i]) or "")
                 # PN-94: Do not store assist_player_id in related_player_id (eventsBody renders related_id as sub_in_player).
                 rel = None
-            period = infer_opta_shot_period(minute, has_et=(vmid in et_mids))
-            row_tup = (minute if minute is not None else -1, second, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, ev_id)
+            row_tup = (minute if minute is not None else -1, second, vtid, ev_type, minute, None, pid, rel, is_og, is_pen, ev_id)
             if not is_ret:
                 by_match_current[(sid, vmid, omid)].append(row_tup)
             else:
@@ -1449,13 +1546,15 @@ def load_events(
                         ).fetchall()
                     }
 
+            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
+                              + [(s, m) for s, m, _items in retired_entries], "match_events")
             verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk:
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     verified_to_replace.append((sid, vmid))
-                    evs = sorted(payload, key=_ev_sort_key)
+                    evs = _with_kept_halves(payload, kept, vmid, _ev_sort_key)
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -1480,6 +1579,7 @@ def load_events(
                             context=f"season={sid};conflicts={conflicts[:5]}"[:500],
                         )
                         continue
+                    evs = _with_kept_halves(evs, kept, vmid, _ev_sort_key)
                 touched.add((vmid, sid))
                 ms = match_scores.get(vmid)
                 if ms is not None:
@@ -1798,10 +1898,22 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
     """Bump core.matches.revision, queue ops.dirty_scopes (before ops.resource_versions!), and journal agg.shot_xg purge (PN-80)."""
     if not touched_sid_mids:
         return
-    mids = sorted({int(m) for _s, m in touched_sid_mids})
+    mids = {int(m) for _s, m in touched_sid_mids}
+    _bump_matches_tx(conn, mids, calculate=mids)
+    _journal_shots_agg_tx(conn, touched_sid_mids, asset_prefix=asset_prefix)
+
+
+def _journal_shots_agg_tx(conn, sid_mids: list[tuple[int, int]], *, asset_prefix: str) -> None:
+    with conn.cursor() as cur:
+        _record_shots_agg_pending_tx(cur, f"{asset_prefix}:{min(m for _s, m in sid_mids)}:{uuid.uuid4().hex[:8]}", sid_mids)
+
+
+def _bump_matches_tx(conn, changed: set[int], *, calculate: set[int], players: set[int] = frozenset()) -> None:
+    """Bump the `changed` matches with their editions and `players`; queue the teams of `calculate` before the versions."""
+    mids = sorted(changed)
     conn.execute("UPDATE core.matches SET revision = revision + 1, updated_at = now() WHERE id = ANY(%s)", (mids,))
     m_meta = conn.execute(
-        """SELECT competition_season_id, home_team_id, away_team_id
+        """SELECT competition_season_id, home_team_id, away_team_id, id
            FROM core.matches
            WHERE id = ANY(%s) AND competition_season_id IS NOT NULL""",
         (mids,),
@@ -1809,9 +1921,9 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
     eds = sorted({int(r[0]) for r in m_meta})
     team_ed_pairs = sorted({
         (int(ed), int(tid))
-        for ed, htid, atid in m_meta
+        for ed, htid, atid, mid in m_meta
         for tid in (htid, atid)
-        if tid is not None
+        if tid is not None and mid in calculate
     })
     if team_ed_pairs:
         # R6-P0-1: Enqueue scoped 'team_season' (never 'competition_season' -> STANDINGS_STALE_SQL!).
@@ -1823,7 +1935,8 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
                SET revision = ops.dirty_scopes.revision + 1, queued_at = now()""",
             ([ed for ed, _ in team_ed_pairs], [tid for _, tid in team_ed_pairs]),
         )
-    ver_pairs = sorted({("home", 1)} | {("match", m) for m in mids} | {("competition_season", e) for e in eds})
+    ver_pairs = sorted({("home", 1)} | {("match", m) for m in mids} | {("competition_season", e) for e in eds}
+                       | {("player", int(p)) for p in players})
     conn.execute(
         """INSERT INTO ops.resource_versions(resource_kind, resource_id)
            SELECT k::ops.resource_kind, i FROM unnest(%s::text[], %s::integer[]) AS t(k, i)
@@ -1831,8 +1944,6 @@ def _bump_shots_invalidation_tx(conn, touched_sid_mids: list[tuple[int, int]], *
            SET version = ops.resource_versions.version + 1, updated_at = now()""",
         ([k for k, _ in ver_pairs], [i for _, i in ver_pairs]),
     )
-    with conn.cursor() as cur:
-        _record_shots_agg_pending_tx(cur, f"{asset_prefix}:{mids[0]}:{uuid.uuid4().hex[:8]}", touched_sid_mids)
 
 
 def _map_body_part(raw: str | None) -> str | None:
@@ -1893,14 +2004,6 @@ def load_shot_events(
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
     team_map = _opta_team_map(conn)
     player_map = _opta_player_map(conn)
-    et_mids = {
-        int(r[0])
-        for r in conn.execute(
-            """SELECT id FROM core.matches
-               WHERE home_score_et IS NOT NULL OR away_score_et IS NOT NULL
-                  OR home_penalty_score IS NOT NULL OR away_penalty_score IS NOT NULL"""
-        ).fetchall()
-    }
     pf = pq.ParquetFile(path)
     total_rows = 0
     by_match_current: dict[tuple[int, int, str], list[tuple]] = defaultdict(list)
@@ -1939,9 +2042,8 @@ def load_shot_events(
             situation = _map_situation(safe_str(cols["situation"][i])) if "situation" in cols else None
             is_og = bool(cols["is_own_goal"][i]) if "is_own_goal" in cols and cols["is_own_goal"][i] is not None else False
             is_blk = bool(cols["is_blocked"][i]) if "is_blocked" in cols and cols["is_blocked"][i] is not None else False
-            period = infer_opta_shot_period(minute, has_et=(vmid in et_mids))
             row_tup = (
-                minute if minute is not None else -1, second, ev_id, vtid, period, minute, vpid, x, y, xg, xgot,
+                minute if minute is not None else -1, second, ev_id, vtid, None, minute, vpid, x, y, xg, xgot,
                 is_on_target, gy, gz, outcome, situation, body_part, is_blk, is_og,
             )
             if not is_ret:
@@ -2048,13 +2150,15 @@ def load_shot_events(
                         ).fetchall()
                     }
 
+            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
+                              + [(s, m) for s, m, _items in retired_entries], "shots")
             verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk_:
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     verified_to_replace.append((sid, vmid))
-                    shots = sorted(payload, key=_sh_sort_key)
+                    shots = payload
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -2079,6 +2183,8 @@ def load_shot_events(
                             context=f"season={sid};conflicts={conflicts[:5]}"[:500],
                         )
                         continue
+                halves = kept.shots(vmid, [(s[2], Row("shot", s[5], s[1], s[3], s[6], None, s[15] == "penalty", s[14] == "goal")) for s in shots])
+                shots = sorted(((*s[:4], half, *s[5:]) for s, half in zip(shots, halves)), key=_sh_sort_key)
                 touched.add((vmid, sid))
                 for shot_no, s in enumerate(shots, start=1):
                     if shot_no > 32767:
@@ -2789,6 +2895,57 @@ def load_shot_aggregates(
     return total_rows, written
 
 
+def _record_stats_candidates(conn, pf, matches, teams, pmap):
+    """Keep stats-only discoveries retryable without changing any lineup verdict."""
+    from .native_identity import native_holds
+
+    fields = ["match_id", "team_id", "player_id"]
+    if not matches or not set(fields).issubset(pf.schema_arrow.names):
+        return
+    unknown = set()
+    for batch in pf.iter_batches(batch_size=BATCH_SIZE, columns=fields):
+        cols = batch.to_pydict()
+        for mid, team, raw in zip(*(cols[k] for k in fields)):
+            key = safe_str(raw)
+            if key and key not in pmap and safe_str(mid) in matches and safe_str(team) in teams:
+                unknown.add(key)
+    if not unknown:
+        return
+    unknown.difference_update(native_holds(conn, "player").blocked_keys)
+    conn.execute("""
+        INSERT INTO ops.native_identity_candidates(entity_type,provider_key,candidate_ids,reason)
+        SELECT 'player',k,'{}'::integer[],'unconfirmed_lineup' FROM unnest(%s::text[]) u(k)
+        WHERE NOT EXISTS (SELECT 1 FROM core.provider_ids p WHERE p.entity_type='player'
+                          AND p.provider='opta' AND p.provider_key=u.k)
+        ORDER BY k ON CONFLICT DO NOTHING
+    """, (sorted(unknown),))
+
+
+def _protect_pending_minutes(conn, match_map, pmap):
+    """Keep independent stats on a disputed player's games, even if a
+    subsequent Opta file omits the player or splits teammates across batches.
+    Provenance belongs to the whole fixture, not just the player row.
+    """
+    from .native_identity import INDEPENDENT_MINUTES_SQL
+
+    waiting = {pid for key, ids in conn.execute("""
+        SELECT provider_key,candidate_ids FROM ops.native_identity_candidates
+        WHERE entity_type='player' AND cardinality(candidate_ids)>0
+    """) if key not in pmap for pid in ids}
+    if not waiting:
+        return match_map
+    seasons = defaultdict(set)
+    for mid, sid in match_map.values():
+        seasons[sid].add(mid)
+    protected = set()
+    for sid, ids in seasons.items():
+        games = sorted(ids)
+        for pos in range(0, len(games), 512):
+            protected.update(mid for mid, _, pid, _ in conn.execute(
+                INDEPENDENT_MINUTES_SQL, (sid, games[pos:pos+512])) if pid in waiting)
+    return {key: pair for key, pair in match_map.items() if pair[0] not in protected}
+
+
 def load_player_stats(
     conn,
     path: Path,
@@ -2796,10 +2953,13 @@ def load_player_stats(
     country_cache: set[str],
     *,
     reep_index=None,
+    recover_identities: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
 ) -> tuple[int, int]:
     match_map = _opta_effective_match_map(conn)
+    # Same identity scope as load_lineups. Keep settled facts out of the write pass.
+    identity_matches = match_map if recover_identities else None
     skip_mids = _settled_skip_mids_by_provenance(conn, recent_days, "player_stats", sync_started_at=sync_started_at)
     if skip_mids:
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
@@ -2834,8 +2994,15 @@ def load_player_stats(
         "duels_won", "aerials", "aerials_won", "claims", "claims_won", "sweeper_actions", "launches",
     ]
 
-    # PN-36: Global Pass 1 reconciles all players across all competitions before writing any stat row.
-    pmap = _reconcile_players_two_pass(conn, pf, match_map, team_map, bio_map, country_cache, reep_index=reep_index)
+    # Only the verified lineup path may authorize native player claims. A
+    # shorter stats file cannot clear a transfer, participation or name veto.
+    if conn.execute("SELECT nullif(current_setting('vega.native_identity_batch',true),'') IS NOT NULL").fetchone()[0]:
+        pmap = _opta_player_map(conn)
+        _record_stats_candidates(conn, pf, identity_matches if recover_identities else match_map, team_map, pmap)
+        match_map = _protect_pending_minutes(conn, match_map, pmap)
+    else:
+        pmap = _reconcile_players_two_pass(conn, pf, identity_matches if recover_identities else match_map,
+                                           team_map, bio_map, country_cache, reep_index=reep_index)
     # Include both PitchAPI-annotated GKs (core.players.position_id) and Opta-only GKs who started at slot 11.
     gk_player_ids = {
         int(r[0])
@@ -3665,13 +3832,15 @@ def load_xmetrics(
                                             AND ox.team_id = t.team_id AND ox.xgot IS NOT NULL
                                         ) AS has_ox_xgot,
                                         (
-                                          SELECT sum(sh.xg)::real FROM core.shots sh
+                                          SELECT sum(sh.xg)::real FROM core.shots sh  -- PN-138: no shoot-out kick
                                           WHERE sh.season_id = t.season_id AND sh.match_id = t.match_id
+                                            AND sh.period IS DISTINCT FROM 'penalties'
                                             AND sh.team_id = t.team_id AND sh.xg IS NOT NULL
                                         ) AS sh_xg,
                                         (
                                           SELECT sum(sh.xgot)::real FROM core.shots sh
                                           WHERE sh.season_id = t.season_id AND sh.match_id = t.match_id
+                                            AND sh.period IS DISTINCT FROM 'penalties'
                                             AND sh.team_id = t.team_id AND sh.xgot IS NOT NULL
                                         ) AS sh_xgot
                                  FROM core.team_match_stats t
@@ -3771,7 +3940,9 @@ def load_match_actions(
     allow_retired_replay: bool = False,
     recent_days: int | None = None,
     sync_started_at=None,
+    halves=None,
 ) -> tuple[int, int]:
+    """`halves`, a defaultdict of RawHalves, receives the periods of the matches loaded (halves.settle_opta_halves)."""
     match_map, retired_match_keys = _opta_match_map_with_status(conn)
     candidate_settled = _settled_historical_matches(conn, recent_days, sync_started_at=sync_started_at)
     checked_present: dict[int, bool] = {}
@@ -3999,6 +4170,10 @@ def load_match_actions(
                     for r in rows:
                         copy.write_row(r)
             written += len(rows)
+        if halves is not None:
+            for r in rows:
+                if r[10] in ACTIONS:
+                    halves[(r[9], r[1])].add(r[10], r[0], r[3], r[4], r[12], r[11])
 
     return total_rows, written
 
@@ -5234,7 +5409,8 @@ def repair_opta_events(
       1. Inverted substitutions (player_id=player_off_id, related_player_id=player_on_id);
       2. Goal assist_player_id leaked into related_player_id (must be NULL on non-substitutions);
       3. Opta "second_yellow" misclassified as "yellow_card" (must be "second_yellow");
-      4. Broken period mapping (NULL minute -> NULL; ET >90' on ET matches -> "extra_time").
+      4. Broken period mapping (NULL minute -> NULL; ET >90' on ET matches -> "extra_time"). A half settled from
+         the raw file is kept (PN-126); repair_opta_halves settles the others.
 
     Strictly skips any match whose 'events' family is owned by a non-Opta provider (e.g. PitchAPI).
     Only rewrites and bumps core.matches.revision + ops.resource_versions on matches whose
@@ -5304,11 +5480,9 @@ def repair_opta_events(
                    WHERE pi.entity_type = 'match' AND pi.provider = 'opta' AND pi.is_current"""
             ).fetchone()[0]
         )
-        opta_matches: dict[str, tuple[int, int, int | None, bool]] = {}
-        for omid, vmid, sid, ed_id, has_et in conn.execute(
-            """SELECT pi.provider_key, m.id, m.season_id, m.competition_season_id,
-                      (m.home_score_et IS NOT NULL OR m.away_score_et IS NOT NULL
-                       OR m.home_penalty_score IS NOT NULL OR m.away_penalty_score IS NOT NULL)
+        opta_matches: dict[str, tuple[int, int, int | None]] = {}
+        for omid, vmid, sid, ed_id in conn.execute(
+            """SELECT pi.provider_key, m.id, m.season_id, m.competition_season_id
                FROM core.provider_ids pi
                JOIN core.matches m ON m.id = pi.entity_id
                WHERE pi.entity_type = 'match' AND pi.provider = 'opta' AND pi.is_current
@@ -5335,7 +5509,7 @@ def repair_opta_events(
                    )
                  )"""
         ).fetchall():
-            opta_matches[str(omid)] = (int(vmid), int(sid), int(ed_id) if ed_id is not None else None, bool(has_et))
+            opta_matches[str(omid)] = (int(vmid), int(sid), int(ed_id) if ed_id is not None else None)
 
         summary["skipped_non_opta"] += max(0, total_opta_current - len(opta_matches))
         if not opta_matches:
@@ -5379,7 +5553,7 @@ def repair_opta_events(
                     omid = safe_str(cols["match_id"][i])
                     if not omid or omid not in wave_map:
                         continue
-                    vmid, sid, ed_id, has_et = wave_map[omid]
+                    vmid, sid, ed_id = wave_map[omid]
                     ev_type, is_og, is_pen = _map_event_type(safe_str(cols["event_type"][i]))
                     if not ev_type:
                         continue
@@ -5393,9 +5567,8 @@ def repair_opta_events(
                     else:
                         pid = player_map.get(safe_str(cols["player_id"][i]) or "")
                         rel = None
-                    period = infer_opta_shot_period(minute, has_et=has_et)
                     by_match[(sid, vmid, omid, ed_id)].append(
-                        (minute if minute is not None else -1, second, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, ev_id)
+                        (minute if minute is not None else -1, second, vtid, ev_type, minute, None, pid, rel, is_og, is_pen, ev_id)
                     )
 
             wave_keys = sorted(by_match.keys(), key=lambda k: (k[0], k[1], k[2]))
@@ -5418,11 +5591,12 @@ def repair_opta_events(
                         (r[3], r[4], r[5], r[6], r[7], r[8], bool(r[9]), bool(r[10]))
                     )
 
+                kept = KeptHalves(conn, [(k[0], k[1]) for k in chunk_keys], "match_events")
                 diff_entries: list[tuple[int, int, str, int | None, list[tuple], set[int]]] = []
                 for key in chunk_keys:
                     sid, vmid, omid, ed_id = key
                     raw_evs = by_match.pop(key)
-                    evs_sorted = sorted(raw_evs, key=_ev_sort_key)[:32767]
+                    evs_sorted = _with_kept_halves(raw_evs, kept, vmid, _ev_sort_key)[:32767]
                     want_sig = [
                         (vtid, ev_type, minute, period, pid, rel, bool(is_og), bool(is_pen))
                         for _, _, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, _eid in evs_sorted
@@ -5544,3 +5718,55 @@ def repair_opta_events(
                 conn.execute("SELECT pg_advisory_unlock(hashtextextended('vega_v2_panna_sync', 0))")
             except Exception:
                 pass
+
+
+def collect_opta_f9(conn, body):
+    """Read one complete UTF-8 snapshot from the dedicated Opta transport.
+    The existing bulk historical Parquet path never supplies a live XI.
+    """
+    from datetime import datetime, timezone
+    from ..ml_observations import capture_opta_lineup
+    raw = body.read(1024 * 1024 + 1)
+    received = datetime.now(timezone.utc)
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Oversized Opta lineup")
+    return capture_opta_lineup(conn, json.loads(raw), collector_received_at=received)
+
+
+def pin_opta_calendar(conn, fixtures, *, asset_sha256, published, competitions=None):
+    """Pin raw post-freeze F9 fixture identities independently of reconciliation.
+    Asset time bounds calendar coverage only. It is never XI publication time.
+    """
+    from datetime import date, timezone
+    from psycopg.types.json import Jsonb
+    from ..ml_observations import _ensure_utc_dt
+    from ..ml_registry import parse_sha256, compute_manifest_sha256
+    from .reconcile import _is_recognized_unplayed_raw, _map_status
+
+    stamp = _ensure_utc_dt(published, field_name="asset_updated_at")
+    codes = sorted(competitions if competitions is not None else {f["competition"] for f in fixtures})
+    if stamp is None or not codes:
+        return
+    first = date(2026, 12, 8)
+    # Include the observed prefix of the publication day. Its full source
+    # list (including unfinished fixtures) is distinct from a closed-day pin.
+    # The exporter checks published_at before using an asset for either.
+    last = min(stamp.astimezone(timezone.utc).date(), date(2027, 6, 30))
+    if first > last:
+        return
+    days = {(first+timedelta(days=i)).isoformat(): [] for i in range((last-first).days+1)}
+    for f in fixtures:
+        day = f["match_date"]
+        if day is not None and first <= day <= last:
+            status = _map_status(f["match_status"])
+            # Reconciliation's default must not hide an unknown result on an open day.
+            if status == "not_started" and not _is_recognized_unplayed_raw(f["match_status"]):
+                status = "unknown"
+            days[day.isoformat()].append([f["competition"], f["match_id"], f["home_team_id"],
+                                          f["away_team_id"], status])
+    for values in days.values():
+        values.sort(key=lambda item: str(item[1]))
+    conn.execute("""INSERT INTO ops.opta_source_calendars
+        (asset_sha256,published_at,through_day,days,calendar_sha256,competitions)
+        VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (parse_sha256(asset_sha256), stamp, last, Jsonb(days), compute_manifest_sha256([codes, days]), codes))

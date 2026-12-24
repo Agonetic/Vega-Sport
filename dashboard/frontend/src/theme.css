@@ -1,5 +1,5 @@
 /* STATARENA design tokens: one semantic palette per theme, shared scales.
-   Dark keeps cool neutral surfaces; light uses the kit off-white and navy ink.
+   Dark keeps cool neutral surfaces; light uses Agonetic Paper and Ink.
    Analytics blue is reserved for selection and key signals. */
 :root {
   --font:
@@ -90,13 +90,13 @@ html[data-theme="dark"] {
 }
 html[data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f8fb;
+  --bg: #f2f1ed;
   --surface: #ffffff;
   --surface-raised: #ffffff;
   --surface-subtle: #eff2f6;
   --surface-hover: #f5f7fa;
   --segment-on: #ffffff;
-  --ink: #0d2134;
+  --ink: #121517;
   --ink-strong: #081726;
   --muted: #55677b;
   --muted-light: #6f8094;

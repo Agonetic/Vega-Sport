@@ -461,6 +461,27 @@ LINEUP_AS_OF_SQL = """
 """
 
 
+def current_opta_players(conn, players):
+    """Resolve canonical roots independently of the provider keys on the sheet."""
+    rows = conn.execute("""SELECT canonical_id,provider_key,valid_from FROM ml_shadow.current_opta_players
+                           WHERE canonical_id=ANY(%s::integer[])""", (players,))
+    return {pid: (key, valid_from) for pid, key, valid_from in rows}
+
+
+def bound_opta_players(conn, players, identity, stamp=None):
+    """Read only the links frozen under this digest by the publication clock."""
+    rows = conn.execute("""
+        SELECT m.canonical_id,m.provider_key,m.valid_from
+        FROM ml_shadow.opta_identity_mappings m
+        JOIN ml_shadow.input_players p ON p.id=m.canonical_id AND p.merged_into IS NULL
+        WHERE m.identity_map_sha256=%(identity)s AND m.entity_type='player'
+          AND m.canonical_id=ANY(%(players)s::integer[])
+          AND m.bound_at<=coalesce(%(stamp)s::timestamptz,statement_timestamp())
+          AND (m.valid_until IS NULL OR coalesce(%(stamp)s::timestamptz,statement_timestamp())<m.valid_until)
+    """, dict(identity=identity, players=players, stamp=stamp))
+    return {pid: (key, valid_from) for pid, key, valid_from in rows}
+
+
 def _xi_rejection(row, team_id, cutoff, require_published_at):
     status = row["confirmation_status"]
     if status != "confirmed":
@@ -526,3 +547,101 @@ def get_admissible_lineup_as_of(
                   published_at=result["provider_published_at"], received_at=result["collector_received_at"],
                   observed_at=result["collector_received_at"], lineup_hash=result["payload_sha256"])
     return result
+
+
+def opta_identities(conn, kind, *, as_of, keys=None, ids=None):
+    """Bidirectionally unique identities provable at the requested instant.
+
+    008 permits many retired aliases. Neither retired aliases, merged roots nor
+    a current link established after the observation can supply an older key.
+    """
+    if (keys is None) == (ids is None) or kind not in ("competition", "match", "team", "player"):
+        raise ValueError("Invalid Opta identity request")
+    values = list(keys if keys is not None else ids)
+    if len(values) > 512 or len(values) != len(set(values)) or None in values:
+        raise ValueError("Ambiguous Opta identity request")
+    query = """SELECT provider_key,entity_id,valid_from FROM ml_shadow.input_opta_ids
+               WHERE entity_type=%s AND valid_from<=%s AND """
+    query += "provider_key=ANY(%s::text[])" if keys is not None else "entity_id=ANY(%s::int[])"
+    rows = conn.execute(query, (kind, as_of, values)).fetchall()
+    if (len(rows) != len(values) or len({r[0] for r in rows}) != len(rows)
+            or len({r[1] for r in rows}) != len(rows)):
+        raise ValueError("Missing or ambiguous dated Opta identity")
+    return {(key if keys is not None else eid): (eid if keys is not None else key)
+            for key, eid, valid_from in rows}
+
+
+def capture_opta_lineup(conn, document, *, collector_received_at):
+    """One complete, provider-stamped F9 snapshot. Never infer publication
+    from the HTTP Date header, a release's mtime or a persisted confirmed flag.
+    A known fixture receives a negative revision on either-side mapping failure.
+    """
+    from .ml_matchnet_inputs import _opta
+    from .panna.catalog import opta_position_id
+
+    source = document.get("source")
+    if source not in ("opta", "opta_f9"):
+        raise ValueError("Not an Opta feed")
+    received = _ensure_utc_dt(collector_received_at, field_name="collector_received_at")
+    key = _opta(document["match_id"])
+    with conn.transaction():
+        mid = opta_identities(conn, "match", keys=[key], as_of=received)[key]
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,233))", (key,))
+        fixture = conn.execute("""SELECT season_id,home_team_id,away_team_id,kickoff_at,competition_season_id,
+                                         match_date,status,clock_timestamp()
+                                  FROM ml_shadow.input_fixtures WHERE id=%s""", (mid,)).fetchone()
+        if not fixture:
+            raise ValueError("Missing Opta fixture")
+        sid, home, away, kickoff, edition, day, status, now = fixture
+        if status != "not_started" or not kickoff or home == away or not home or not away or received > now:
+            raise ValueError("Invalid prospective fixture or collector clock")
+        record_schedule_revision(conn, season_id=sid, match_id=mid, competition_season_id=edition,
+                                 home_team_id=home, away_team_id=away, scheduled_kickoff_at=kickoff,
+                                 status=status, match_date=day, source=source, observed_at=received, received_at=received)
+        pub, evidence = None, {}
+        try:
+            pub = _ensure_utc_dt(document.get("provider_published_at"), field_name="provider_published_at")
+            if (not pub or pub > received or document.get("confirmed") is not True
+                    or len(document["teams"]) != 2 or pub >= kickoff):
+                raise ValueError("Unconfirmed or missing Opta publication")
+            opta_identities(conn, "match", keys=[key], as_of=pub)
+            sides = {team["side"]: team for team in document["teams"]}
+            if set(sides) != {"home", "away"}:
+                raise ValueError("Invalid Opta sides")
+            teams = opta_identities(conn, "team", as_of=pub, keys=[_opta(t["team_id"]) for t in sides.values()])
+            people = opta_identities(conn, "player", as_of=pub,
+                keys=[_opta(p["player_id"]) for t in sides.values() for p in t["players"]])
+            for side, tid in (("home", home), ("away", away)):
+                team = sides[side]
+                if teams[team["team_id"]] != tid:
+                    raise ValueError("Wrong Opta team")
+                starters, bench, raw, positions = [], [], {}, {}
+                for player in team["players"]:
+                    pid = people[player["player_id"]]
+                    starter = player["is_starter"]
+                    role = player["position"]
+                    if type(starter) is not bool or (starter and (
+                            role.lower() == "substitute" or player.get("sub_on_minute") not in (None, 0))):
+                        raise ValueError("Conflicting starter")
+                    slot = opta_position_id(role, player.get("position_side"), player.get("sub_position"),
+                                            team.get("formation"))
+                    (starters if starter else bench).append(pid)
+                    raw[str(pid)] = player["player_id"]
+                    positions[str(pid)] = dict(side=side, team_id=tid, position_id=slot,
+                                               is_goalkeeper=slot == 11, opta_position=role)
+                row = dict(starter_ids=starters, bench_ids=bench, source_player_ids=raw, positions=positions,
+                           confirmation_status="confirmed", side=side, collector_received_at=received,
+                           provider_published_at=pub)
+                if _xi_rejection(row, tid, received, True):
+                    raise ValueError("Invalid Opta XI")
+                evidence[side] = row
+        except (ValueError, KeyError, TypeError, AttributeError):
+            evidence.clear()
+        results = []
+        for side, tid in (("home", home), ("away", away)):
+            row = evidence.get(side, dict(starter_ids=[], bench_ids=[], side=side,
+                confirmation_status="withdrawn" if document.get("confirmed") is False else "unavailable",
+                provider_published_at=pub, collector_received_at=received))
+            results.append(record_lineup_observation(conn, season_id=sid, match_id=mid, team_id=tid,
+                                                       source=source, **row))
+        return dict(match_id=mid, confirmed=bool(evidence), inserted=sum(r["inserted"] for r in results))

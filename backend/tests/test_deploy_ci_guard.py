@@ -17,7 +17,7 @@ GATE = ROOT / "infra/aws/ci/check_deploy_ci.py"
 # "workflows/deploy.yml" alone: a name that changed_suites.py can read (no leading dot), so that a change of the
 # workflow runs this module's zone too.
 WORKFLOW = ROOT / ".github" / "workflows/deploy.yml"
-REPO, REPO_ID = "VegaInteligence/Vega-Sport", 1441213700
+REPO, REPO_ID = "Agonetic/Vega-Sport", 1441213700
 OTHER_SHA = "1" * 40
 # The fake gh and aws: each call logged as [name, *argv]; gh answers what the test wrote, aws always fails.
 FAKE = """
@@ -64,7 +64,7 @@ class GateTest(unittest.TestCase):
                      "-F", "per_page=100"]
         for name in ("gh", "aws"):
             fake = cls.bin / name
-            fake.write_text(f"#!{sys.executable}\n{FAKE}")
+            fake.write_text(f"#!/usr/bin/env python3\n{FAKE}")
             fake.chmod(0o755)
 
     @classmethod
@@ -243,7 +243,7 @@ class LatestGreenAncestorTest(unittest.TestCase):
         subprocess.run([*git, "checkout", "-q", "main"], cwd=cls.checkout, check=True)
         for name in ("gh", "aws"):
             fake = cls.bin / name
-            fake.write_text(f"#!{sys.executable}\n{FAKE}")
+            fake.write_text(f"#!/usr/bin/env python3\n{FAKE}")
             fake.chmod(0o755)
 
     @classmethod
@@ -342,6 +342,92 @@ class LatestGreenAncestorTest(unittest.TestCase):
         self.assertNotEqual(done_head.returncode, 0)
         self.assertEqual(len(calls_head), 1)
         self.assertEqual(out_head, [])
+
+
+class RegistryHelperTest(unittest.TestCase):
+    """Model the worker runner without an AWS session, Docker daemon or registry."""
+
+    registry = "111111111111.dkr.ecr.us-east-2.amazonaws.com"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.settings = self.root / "job.env"
+        self.env = {
+            "PATH": f"{self.root}:/usr/bin:/bin",
+            "HOME": str(self.root),
+            "RUNNER_TEMP": str(self.root),
+            "GITHUB_ENV": str(self.settings),
+            "AWS_REGION": "us-east-2",
+            "CFN_ROLE": "arn:aws:iam::111111111111:role/test",
+            "REGISTRY": self.registry,
+        }
+        self.tool("sudo", "exit 93")
+        self.tool("aws", 'echo aws >> "$HOME/calls"; echo fake-login')
+        self.tool("docker", 'read -r value; test "$value" = fake-login; echo "docker $*" >> "$HOME/calls"')
+        self.tool("docker-credential-ecr-login", """
+test "$1" = get && test "$AWS_ECR_DISABLE_CACHE" = true || exit 12
+read -r server
+echo "helper $server" >> "$HOME/calls"
+test "$server" = "$REGISTRY" || exit 13
+echo fake-response
+exit "${HELPER_EXIT:-0}"
+""")
+
+    def tool(self, name, body):
+        path = self.root / name
+        path.write_text("#!/bin/bash\nset -eu\n" + body + "\n")
+        path.chmod(0o700)
+
+    def prepare(self):
+        subprocess.run(["bash", "infra/aws/ci/prepare_ecr.sh"], cwd=ROOT, env=self.env, check=True)
+        self.env.update(line.split("=", 1) for line in self.settings.read_text().splitlines())
+
+    def authenticate(self):
+        return subprocess.run(
+            ["bash", "-c", "VEGA_V2_SOURCE_HELPERS=1 source infra/aws/deploy.sh; registry_login"],
+            cwd=ROOT, env=self.env, text=True, capture_output=True,
+        )
+
+    def test_worker_helper_is_scoped_and_failure_never_falls_back_to_login(self):
+        self.prepare()
+        config = Path(self.env["DOCKER_CONFIG"])
+        self.assertEqual(config.parent, self.root)
+        self.assertEqual(config.stat().st_mode & 0o077, 0)
+        for status in ("0", "7"):
+            self.env["HELPER_EXIT"] = status
+            result = self.authenticate()
+            self.assertEqual(result.returncode, int(status), result.stderr)
+            self.assertNotIn("fake-response", result.stdout + result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), ["helper " + self.registry] * 2)
+        self.assertEqual(json.loads((config / "config.json").read_text()), {"credHelpers": {self.registry: "ecr-login"}})
+        self.assertFalse((self.root / ".docker").exists())
+
+    def test_registry_mismatch_stops_before_requesting_a_token(self):
+        self.prepare()
+        self.env["REGISTRY"] = "other.example.invalid"
+        self.assertNotEqual(self.authenticate().returncode, 0)
+        self.assertFalse((self.root / "calls").exists())
+
+    def test_workstation_keeps_password_stdin_and_no_job_configuration(self):
+        result = self.authenticate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [
+            "aws", "docker login --username AWS --password-stdin " + self.registry,
+        ])
+        self.assertFalse(self.settings.exists())
+
+    def test_helper_precedes_buildx_and_role_and_only_runs_for_image_modes(self):
+        workflow = WORKFLOW.read_text()
+        helper = workflow.index("run: bash infra/aws/ci/prepare_ecr.sh")
+        self.assertLess(workflow.index("Check out verified CI-green commit"), helper)
+        self.assertLess(helper, workflow.index("docker/setup-buildx-action@"))
+        self.assertLess(helper, workflow.index("aws-actions/configure-aws-credentials@"))
+        step = workflow[workflow.rfind("\n      - ", 0, helper):helper]
+        self.assertIn("inputs.components != 'api' && inputs.components != 'alerts'", step)
+        deploy = (ROOT / "infra/aws/deploy.sh").read_text()
+        self.assertEqual(deploy.count("\n    registry_login\n"), 2, "push and migration comparison")
 
 
 class WorkflowTest(unittest.TestCase):

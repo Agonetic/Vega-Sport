@@ -1,10 +1,19 @@
 "use client";
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import useActorRead from "../hooks/useActorRead.js";
 import { useResource } from "../services/resources.js";
-import { actorReadParams, currentPlayerSeason } from "../services/actor-reads.js";
+import {
+  actorReadParams,
+  currentPlayerSeason,
+} from "../services/actor-reads.js";
 import {
   compactGeneration,
   supportsCompactRead,
@@ -31,7 +40,11 @@ import {
   nationalTeamName,
 } from "../services/national-flags.js";
 import { PositionsPitch } from "./PlayerScoutCharts.jsx";
-import { availability, injuryRows, usePlayerInjuries } from "../services/player-availability.js";
+import {
+  availability,
+  injuryRows,
+  usePlayerInjuries,
+} from "../services/player-availability.js";
 import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
@@ -87,7 +100,9 @@ function selection(history, td, t, lang, locale) {
     termLabel: "Sélection",
     label: "Sélection",
     displayLabel: td("player.bio.selection"),
-    value: td("player.bio.caps", { count: formatLocalizedNumber(caps, 0, locale) }),
+    value: td("player.bio.caps", {
+      count: formatLocalizedNumber(caps, 0, locale),
+    }),
     note: `${t(pluralKey("common.goal", goals), { count: formatLocalizedNumber(goals, 0, locale) })} · ${localizeCountry(nationalTeamName(team, season), lang)}`,
   };
 }
@@ -107,9 +122,15 @@ function Facts({ items, label }) {
     <dl className={s.facts} aria-label={label}>
       {items.map((item) => (
         <div key={item.termLabel || item.label}>
-          <dt><Term label={item.termLabel || item.label}>{item.displayLabel || item.label}</Term></dt>
+          <dt>
+            <Term label={item.termLabel || item.label}>
+              {item.displayLabel || item.label}
+            </Term>
+          </dt>
           <dd>{item.displayValue ?? item.value}</dd>
-          {(item.displayNote ?? item.note) && <small title={item.title}>{item.displayNote ?? item.note}</small>}
+          {(item.displayNote ?? item.note) && (
+            <small title={item.title}>{item.displayNote ?? item.note}</small>
+          )}
         </div>
       ))}
     </dl>
@@ -118,7 +139,14 @@ function Facts({ items, label }) {
 
 /** What the player's head and tiles show (§ 87): the facts, the nation, the main competition, the market value,
  *  the positions held and the availability, read once for both. */
-export function usePlayerScoutData({ id, profile, record, season, team, playingTime }) {
+export function usePlayerScoutData({
+  id,
+  profile,
+  record,
+  season,
+  team,
+  playingTime,
+}) {
   const { t, td, lang, locale } = useI18n();
   const { facts: published } = playerFacts(record);
   const f = useFootball();
@@ -129,7 +157,12 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
     Boolean(id) && marketServed,
   );
   const market = marketServed ? marketRead : MARKET_VALUES_UNSERVED;
-  const valuation = localizeMarketValuation(market.value?.history, record, locale, td);
+  const valuation = localizeMarketValuation(
+    market.value?.history,
+    record,
+    locale,
+    td,
+  );
   const timeTeam = playingTime?.team;
   const playerMeta = f.data?.meta;
   const generation = compactGeneration(f.manifest);
@@ -144,19 +177,20 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
   // the primary player profile requests on the browser API queue.
   const historyReady = Boolean(
     id &&
-      f.manifest &&
-      (complete ||
-        !supportsCompactRead(f.manifest, "player") ||
-        (!f.loading && Boolean(f.data || f.error))),
+    f.manifest &&
+    (complete ||
+      !supportsCompactRead(f.manifest, "player") ||
+      (!f.loading && Boolean(f.data || f.error))),
   );
   // The season the page has just read is not read again (GH129): the history takes it, as PlayerSeasonStats does.
   const history = useResource(
     `${playerHistoryKey(f.manifest, id)}:selection`,
-    ({ signal }) => loadPlayerHistory(f.manifest, id, {
-      signal,
-      selectionOnly: true,
-      cachedSeason: (value) => currentPlayerSeason(f, id, value),
-    }),
+    ({ signal }) =>
+      loadPlayerHistory(f.manifest, id, {
+        signal,
+        selectionOnly: true,
+        cachedSeason: (value) => currentPlayerSeason(f, id, value),
+      }),
     historyReady,
   );
   const nation = useMemo(
@@ -229,20 +263,23 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
     note: td("player.bio.unavailable"),
   };
   if (time?.percentage != null) {
-    timeFact.value = formatLocalizedNumber(time.percentage, 1, locale, { unit: "%" });
+    timeFact.value = formatLocalizedNumber(time.percentage, 1, locale, {
+      unit: "%",
+    });
     const minutes = `${formatLocalizedNumber(time.minutes, 0, locale)} / ${formatLocalizedNumber(time.totalMinutes, 0, locale)} ${lang === "ru" ? "мин" : "min"}`;
     timeFact.note =
-      timeTeam.id === team?.id
-        ? td("player.bio.perMatch90", { minutes })
-        : td("player.bio.teamPerMatch90", { team: timeTeam.name, minutes });
+      timeTeam.id === team?.id ? minutes : `${timeTeam.name} · ${minutes}`;
     timeFact.title = td("player.bio.finishedMatches", {
       team: timeTeam.name,
       count: formatLocalizedNumber(time.matches, 0, locale),
     });
     if (time.recovered) {
-      timeFact.title += td(pluralKey("player.bio.recoveredHalves", time.recovered), {
-        count: formatLocalizedNumber(time.recovered, 0, locale),
-      });
+      timeFact.title += td(
+        pluralKey("player.bio.recoveredHalves", time.recovered),
+        {
+          count: formatLocalizedNumber(time.recovered, 0, locale),
+        },
+      );
     }
   } else if (time?.incompleteCalendar) {
     timeFact.note = td("player.bio.incompleteCal");
@@ -252,7 +289,9 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
       matches: time.matches,
     });
   } else if (calendar.loading) {
-    timeFact.note = <Skeleton kind="inline" label={td("player.bio.loadingPlayingTime")} />;
+    timeFact.note = (
+      <Skeleton kind="inline" label={td("player.bio.loadingPlayingTime")} />
+    );
   }
   // The contract's end is shown by its month alone: no date and club line under it.
   const facts = [
@@ -270,17 +309,33 @@ export function usePlayerScoutData({ id, profile, record, season, team, playingT
     timeFact,
   ];
   const injuries = usePlayerInjuries(id);
-  const absent = injuries.value ? availability(injuryRows(injuries.value)) : null;
+  const absent = injuries.value
+    ? availability(injuryRows(injuries.value))
+    : null;
   if (nation) facts.splice(Math.min(4, facts.length), 0, nation);
   const role = profile?.role;
   const league = mainCompetition(profile, season);
   const positions = heldPositions(profile, td, t);
-  return { facts, nation, role, league, positions, valuation, market, injuries, absent };
+  return {
+    facts,
+    nation,
+    role,
+    league,
+    positions,
+    valuation,
+    market,
+    injuries,
+    absent,
+    fixtures: complete ? calendar.value?.fixtures : null,
+  };
 }
 
 /** The tiles and the honours the overview shows (§ 87): provided by the profile's layout, which reads them. */
 const ScoutExtras = createContext(null);
 export const PlayerScoutExtras = ScoutExtras.Provider;
+export function usePlayerFixtures() {
+  return useContext(ScoutExtras)?.fixtures || [];
+}
 export function PlayerScoutExtrasTiles() {
   return useContext(ScoutExtras)?.tiles || null;
 }
@@ -307,10 +362,22 @@ export default function PlayerScoutRail({
     ? localizeCountry(nationalTeamName(nation.team, nation.season), lang)
     : null;
   return (
-    <header className={`card player-head ${s.head}`} aria-label={td("player.rail.identityAria")} {...more.fold}>
+    <header
+      className={`card player-head ${s.head}`}
+      aria-label={td("player.rail.identityAria")}
+      {...more.fold}
+    >
       {showIdentity && (
-        <div className={s.identity}>
-          <div className={s.portrait}>
+        <div className={s.identity + " ps-identity"}>
+          {team?.imageUrl && (
+            <span className="ps-crest" aria-hidden="true">
+              <Media name={team.name} url={team.imageUrl} initials={false} />
+            </span>
+          )}
+          <span className="ps-outline" aria-hidden="true">
+            {identity.name.split(" ").at(-1)}
+          </span>
+          <div className={s.portrait + " ps-photo"}>
             <Media
               name={identity.name}
               url={identity.imageUrl}
@@ -318,11 +385,6 @@ export default function PlayerScoutRail({
               className="player-avatar season-player-portrait"
               priority
             />
-            {team?.imageUrl && (
-              <span className={s.portraitCrest} title={team.name}>
-                <Media name={team.name} url={team.imageUrl} />
-              </span>
-            )}
           </div>
           <div className={s.who}>
             <h1 className="player-profile-name">{identity.name}</h1>
@@ -331,7 +393,9 @@ export default function PlayerScoutRail({
                 {role?.label && localizePositionBucket(role.label, t)}
                 {role?.peers && (
                   <span className={s.peers}>
-                    {td("player.rail.comparedTo", { peers: localizePeerGroup(role, td) })}
+                    {td("player.rail.comparedTo", {
+                      peers: localizePeerGroup(role, td),
+                    })}
                   </span>
                 )}
               </p>
@@ -339,7 +403,11 @@ export default function PlayerScoutRail({
             <div className={s.chips}>
               {nation &&
                 (nation.teamId ? (
-                  <Link prefetch={false} className={`${s.chip} ${s.chipLink}`} href={f.href("/nations/", { id: nation.teamId })}>
+                  <Link
+                    prefetch={false}
+                    className={`${s.chip} ${s.chipLink}`}
+                    href={f.href("/nations/", { id: nation.teamId })}
+                  >
                     <NationalFlag name={nation.team} season={nation.season} />
                     {nationLabel}
                   </Link>
@@ -350,8 +418,14 @@ export default function PlayerScoutRail({
                   </span>
                 ))}
               {team && (
-                <Link prefetch={false} className={`${s.chip} ${s.chipLink}`} href={f.href("/clubs/", { id: team.id })}>
-                  {team.imageUrl && <Media name={team.name} url={team.imageUrl} />}
+                <Link
+                  prefetch={false}
+                  className={`${s.chip} ${s.chipLink}`}
+                  href={f.href("/clubs/", { id: team.id })}
+                >
+                  {team.imageUrl && (
+                    <Media name={team.name} url={team.imageUrl} />
+                  )}
                   {team.name}
                 </Link>
               )}
@@ -362,7 +436,10 @@ export default function PlayerScoutRail({
         </div>
       )}
       <div className={`${s.headFold} phone-fold-row`}>
-        <PhoneFoldToggle {...more.toggle} label={td("player.rail.sheetLabel")} />
+        <PhoneFoldToggle
+          {...more.toggle}
+          label={td("player.rail.sheetLabel")}
+        />
       </div>
       <div className="phone-fold-part">
         <Facts items={facts} label={td("player.rail.sheetLabel")} />
@@ -380,7 +457,11 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
     <div className={`player-tiles ${s.scoutTiles}`}>
       <section className={s.scoutTile}>
         <p className={s.railTitle}>
-          <i className={s.railName}><Term label="Valeur marchande">{td("player.tile.marketValue")}</Term></i>
+          <i className={s.railName}>
+            <Term label="Valeur marchande">
+              {td("player.tile.marketValue")}
+            </Term>
+          </i>
         </p>
         <div className={s.scoutTileBody}>
           <div className={s.value}>{valuation?.amount ?? "—"}</div>
@@ -393,7 +474,10 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
           ) : (
             <p className={s.valueMeta}>
               {market?.loading ? (
-                <Skeleton kind="inline" label={td("player.tile.loadingMarket")} />
+                <Skeleton
+                  kind="inline"
+                  label={td("player.tile.loadingMarket")}
+                />
               ) : market?.error ? (
                 td("player.tile.dataUnavailable")
               ) : (
@@ -405,33 +489,49 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
       </section>
       <section className={s.scoutTile}>
         <p className={s.railTitle}>
-          <i className={s.railName}><Term label="Score Vega">{td("player.tile.vegaIndex")}</Term></i>{" "}
+          <i className={s.railName}>
+            <Term label="Score Vega">{td("player.tile.vegaIndex")}</Term>
+          </i>{" "}
           <span>{td("player.tile.outOf100")}</span>
         </p>
         <div className={s.scoutTileBody}>
           <div className={`${s.indexRow} ${s.indexRowPair}`}>
             <div>
               <strong>{vega?.value ?? "—"}</strong>
-              <span><Term label="Niveau actuel">{td("player.tile.currentLevel")}</Term></span>
+              <span>
+                <Term label="Niveau actuel">
+                  {td("player.tile.currentLevel")}
+                </Term>
+              </span>
             </div>
             <div>
-              <strong>{vega?.rank ? formatOrdinal(vega.rank, lang) : "—"}</strong>
+              <strong>
+                {vega?.rank ? formatOrdinal(vega.rank, lang) : "—"}
+              </strong>
               <span>
                 {vega?.of
-                  ? td("player.tile.ofPosition", { count: formatLocalizedNumber(vega.of, 0, locale) })
+                  ? td("player.tile.ofPosition", {
+                      count: formatLocalizedNumber(vega.of, 0, locale),
+                    })
                   : td("player.tile.atPosition")}
                 {vega?.women ? td("player.tile.amongWomen") : ""}
               </span>
             </div>
           </div>
           {vega?.parts && <p className={s.valueMeta}>{vega.parts}</p>}
-          {vega?.provisional && <p className={s.valueMeta}>{vega.provisional}</p>}
+          {vega?.provisional && (
+            <p className={s.valueMeta}>{vega.provisional}</p>
+          )}
           {vega?.signal && <p className={s.valueMeta}>{vega.signal}</p>}
         </div>
       </section>
       <section className={s.scoutTile}>
         <p className={s.railTitle}>
-          <i className={s.railName}><Term label="Postes occupés">{td("player.tile.positionsHeld")}</Term></i>{" "}
+          <i className={s.railName}>
+            <Term label="Postes occupés">
+              {td("player.tile.positionsHeld")}
+            </Term>
+          </i>{" "}
           <span>{season}</span>
         </p>
         <div className={s.scoutTileBody}>
@@ -444,7 +544,9 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
       </section>
       <section className={s.scoutTile}>
         <p className={s.railTitle}>
-          <i className={s.railName}><Term label="Disponibilité">{td("player.tile.availability")}</Term></i>{" "}
+          <i className={s.railName}>
+            <Term label="Disponibilité">{td("player.tile.availability")}</Term>
+          </i>{" "}
           <span>{td("player.tile.last12Months")}</span>
         </p>
         <div className={s.scoutTileBody}>
@@ -453,13 +555,21 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
           ) : (
             <div className={s.indexRow}>
               <div>
-                <strong>{absent ? formatLocalizedNumber(absent.count, 0, locale) : "—"}</strong>
-                <span>{td(pluralKey("player.tile.absence", absent?.count ?? 0))}</span>
+                <strong>
+                  {absent
+                    ? formatLocalizedNumber(absent.count, 0, locale)
+                    : "—"}
+                </strong>
+                <span>
+                  {td(pluralKey("player.tile.absence", absent?.count ?? 0))}
+                </span>
               </div>
               <div>
                 <strong>
                   {absent
-                    ? td("player.tile.weeksShort", { count: formatLocalizedNumber(absent.weeks, 0, locale) })
+                    ? td("player.tile.weeksShort", {
+                        count: formatLocalizedNumber(absent.weeks, 0, locale),
+                      })
                     : "—"}
                 </strong>
                 <span>{td("player.tile.cumulOut")}</span>
@@ -467,7 +577,9 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
               <div>
                 <strong>
                   {absent?.current != null
-                    ? td("player.tile.daysShort", { count: formatLocalizedNumber(absent.current, 0, locale) })
+                    ? td("player.tile.daysShort", {
+                        count: formatLocalizedNumber(absent.current, 0, locale),
+                      })
                     : "—"}
                 </strong>
                 <span>
@@ -482,7 +594,11 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
           )}
         </div>
         {onTab && (
-          <button type="button" className={s.railLink} onClick={() => onTab("evolution")}>
+          <button
+            type="button"
+            className={s.railLink}
+            onClick={() => onTab("evolution")}
+          >
             {td("player.tile.injuryHistoryLink")}
           </button>
         )}
@@ -524,7 +640,11 @@ export function PlayerScoutStrip({
     ? profile.stats.assists.sum
     : null;
   const items = [
-    team?.name && { termLabel: "Club", label: td("club.leagueTable.club"), value: team.name },
+    team?.name && {
+      termLabel: "Club",
+      label: td("club.leagueTable.club"),
+      value: team.name,
+    },
     profile?.matches && {
       termLabel: "Matchs",
       label: td("player.tab.games"),
@@ -562,13 +682,17 @@ export function PlayerScoutStrip({
         />
         <strong>{identity.name}</strong>
         {profile?.role?.label && (
-          <span className={s.pos}>{localizePositionBucket(profile.role.label, t)}</span>
+          <span className={s.pos}>
+            {localizePositionBucket(profile.role.label, t)}
+          </span>
         )}
       </div>
       <dl className={s.floatingFacts}>
         {items.map((item) => (
           <div key={item.termLabel}>
-            <dt><Term label={item.termLabel}>{item.label}</Term></dt>
+            <dt>
+              <Term label={item.termLabel}>{item.label}</Term>
+            </dt>
             <dd>{item.value}</dd>
           </div>
         ))}

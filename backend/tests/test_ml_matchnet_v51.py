@@ -5,6 +5,12 @@ unknown fields, missing dates, reordered same-day matches, dirty stints, stale
 public data and invalid XIs. A slow runner, duplicate delivery, missed deadline
 or lost mirror cannot create a new canonical forecast or change its timestamp.
 Run the PG lifecycle even without Modal. Only the native CLI test needs Modal.
+Hold calendar and source pin fixed while changing a numeric mark or a stint.
+Re-pin histories with individually plausible but cumulatively false minutes.
+Rehash receipts with missing or forged fixed markets and verify without a pin.
+On a T60 miss, settle the referenced J2 record and exclude superseded schedules.
+Keep every key unique and syntactically valid while swapping two, inventing
+one, or moving one binding a microsecond beyond publication. No CLI may run.
 """
 
 from contextlib import contextmanager
@@ -31,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required
 from ml_matchnet_release import BUNDLE_ROOT, UV_RUNNER
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES
-from vega import ml_archive, ml_grid, ml_ledger, ml_matchnet_v51 as mn, ml_observations, ml_registry
+from vega import ml_archive, ml_grid, ml_ledger, ml_matchnet_inputs, ml_matchnet_v51 as mn, ml_observations, ml_registry, ml_settlement
 
 try:
     import psycopg
@@ -61,7 +67,7 @@ def coverage(data):
     days = {(start + DAY * i).isoformat(): [] for i in range((end - start).days + 1)}
     for row in data["completed"]:
         days[row["match"]["match_date"]].append(row["match"]["match_id"])
-    return dict(days=days, available_at=data["latest"],
+    return dict(days=days, available_at=data["latest"], history_content_sha256=HASH(data["completed"]).hex(),
                 public_snapshot_sha256=HASH(data["public_snapshot"]).hex() if "public_snapshot" in data else None)
 
 
@@ -84,7 +90,7 @@ def completed(mid):
 
 def inputs(h="J2"):
     data = dict(match_id="990001", horizon=h, kickoff="2027-01-03T14:00:00Z",
-                latest="2026-12-10T12:00:00Z", fixture_asof="2026-12-09T12:00:00Z",
+                latest="2026-12-31T12:00:00Z" if h == "J2" else "2027-01-02T12:00:00Z", fixture_asof="2026-12-09T12:00:00Z",
                 fixture=FIXTURE.copy(), completed=[completed("game-z"), completed("game-a")],
                 history_through="2026-12-31" if h == "J2" else "2027-01-02")
     if h == "T60":
@@ -171,7 +177,11 @@ class CliFixture:
                     digest, _ = ml_archive.archive_input(obj, data)
                     grid = [[0.] * 17 for _ in range(17)]
                     grid[1][0] = 1.
-                    markets = dict(result=[1., 0., 0.], btts=0., over=0., fixed={})
+                    # A certain 1-0 result. At -1 the entire stake pushes,
+                    # so the frozen runner clips zero to the lower bound.
+                    fixed = {str(line): 1e-6 if line <= -1 else 1.-1e-6
+                             for line in (-1.5, -1., -.75, -.5, -.25, 0., .25, .5, .75, 1., 1.5)}
+                    markets = dict(result=[1., 0., 0.], btts=0., over=0., fixed=fixed)
                     stamp = datetime.now(UTC)
                     if self.late:
                         stamp = datetime.fromisoformat(data["kickoff"]) - ml_ledger.HORIZON_OFFSETS[data["horizon"]]
@@ -190,9 +200,36 @@ class CliFixture:
         return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(value), stderr="")
 
 
+class RehearsalClock(datetime):
+    """Simulated H1 issuance clock. Keep all calendar days observable in the test."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2027, 1, 1, 12, 0, 0, tzinfo=UTC).astimezone(tz)
+
+
+def rehearsal_cli(bundle, op, ledger, source, timeout):
+    # The frozen runner samples its own wall clock. Supply only the controlled
+    # issue instant in the child. Replay and settlement still run unmodified.
+    stamp = json.loads(source.read_bytes())["latest"]
+    program = f"""
+from programs.p02_vega_matchnet.v5_1 import shadow
+class Clock(shadow.datetime):
+    @classmethod
+    def now(cls, tz):
+        return cls.fromisoformat({stamp!r}).astimezone(tz)
+shadow.datetime = Clock
+shadow.main()
+"""
+    return bundle.run(["-c", program, op, "--root", ".", "--digest", bundle.manifest_sha256_hex,
+                       "--ledger", str(ledger), "--input", str(source)], timeout)
+
+
 class Offline(CliFixture, unittest.TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(mn, "datetime", RehearsalClock))
+        self.enterContext(patch(__name__ + ".datetime", RehearsalClock))
         self.ledger = self.directory / "ledger"
         self.adapter = self.make_adapter()
 
@@ -253,6 +290,30 @@ class Offline(CliFixture, unittest.TestCase):
             self.adapter.replay(**args)
         self.assertEqual(self.calls, ["verify", "issue", "replay", "replay"])
 
+    def test_unpinned_receipt_requires_complete_grid_derived_markets(self):
+        data = inputs()
+        issued = self.adapter.issue(data, ledger=self.ledger, **evidence(data))
+        path = mn._record_path(self.ledger, data["match_id"], "J2")
+        # Half-stake settlement matters for the four quarter-goal lines.
+        grid = [[0.] * 17 for _ in range(17)]
+        grid[1][0], grid[0][0], grid[0][1] = .5, .3, .2
+        fixed = {"-1.5": 1e-6, "-1.0": 1e-6, "-0.75": 1/3, "-0.5": .5, "-0.25": .5/.85,
+                 "0.0": .5/.7, "0.25": .65/.85, "0.5": .8, "0.75": .8/.9, "1.0": 1.-1e-6, "1.5": 1.-1e-6}
+        markets = dict(result=[.5, .3, .2], btts=0., over=0., fixed=fixed)
+
+        def verify(value):
+            record = dict(issued.record, grid=grid, markets=value)
+            path.write_bytes(WIRE(dict(record=record, sha256=HASH(record).hex())) + b"\n")
+            return mn._read_receipt(self.ledger, data["match_id"], "J2", issued.input_sha256, self.digest)
+
+        self.assertEqual(verify(markets).record["markets"], markets)
+        for bad in ({}, dict(markets, fixed={}), dict(markets, fixed={"0.0": .5/.7}),
+                    dict(markets, fixed=fixed | {"0": .5/.7}), dict(markets, fixed=fixed | {"0.25": .65}),
+                    dict(markets, fixed=fixed | {"0.75": True}), dict(markets, result=[]),
+                    dict(markets, btts=1e-11), dict(markets, over=.1)):
+            with self.subTest(markets=bad), self.assertRaises(ml_archive.ArchiveIntegrityError):
+                verify(bad)
+
     def test_runner_cannot_finish_a_second_late_or_borrow_another_deadline(self):
         self.late = True
         data = inputs("T60")
@@ -266,6 +327,102 @@ class Offline(CliFixture, unittest.TestCase):
 
 
 class Filtration(unittest.TestCase):
+    def test_elementwise_dated_opta_binding_including_bench(self):
+        publication = datetime(2026, 12, 10, 11, tzinfo=UTC)
+        later = publication + timedelta(microseconds=1)
+        raw = {str(i): f"p{i:023d}" for i in range(1, 13)}
+        sheet = dict(starter_ids=tuple(range(1, 12)), bench_ids=(12,), source_player_ids=raw,
+                     provider_published_at=publication)
+        mapping = {int(k): (v, publication) for k, v in raw.items()}
+        validate = ml_matchnet_inputs.validate_opta_squad
+        validate(sheet, mapping, publication)
+        for case, keys, evidence, cutoff in (
+            ("swap", raw | {"1": raw["2"], "2": raw["1"]}, mapping, publication),
+            ("unknown", raw | {"3": "z"*24}, mapping, publication),
+            ("bench", raw | {"12": "z"*24}, mapping, publication),
+            ("missing", raw, {k: v for k, v in mapping.items() if k != 4}, publication),
+            ("late publication link", raw, mapping | {2: (raw["2"], later)}, later),
+            ("late cutoff link", raw, mapping, publication - timedelta(microseconds=1)),
+        ):
+            with self.subTest(case=case), self.assertRaises(mn.MatchNetFiltrationError):
+                validate(dict(sheet, source_player_ids=keys), evidence, cutoff)
+
+    def test_stint_duration_and_timeline_have_one_match_wide_error_budget(self):
+        for n, elapsed, declared in ((16000, 90., 60.), (6, 89.75, 89.74), (6, 90., 90.01)):
+            data = inputs()
+            row = data["completed"][0]
+            st = row["match"]["stints"][0]
+            row["match"]["stints"] = [
+                dict(st, t0=i*elapsed/n, t1=(i+1)*elapsed/n, dur=declared/n) for i in range(n)]
+            row["stint_xg_clean"] = [[0., 0.]] * n
+            with self.subTest(n=n, elapsed=elapsed, declared=declared), self.assertRaisesRegex(
+                    mn.MatchNetFiltrationError, "stint"):
+                mn.validate_matchnet_issue_input(data, **evidence(data))
+
+    def test_cancelling_stint_errors_cannot_hide_cumulative_drift(self):
+        data = inputs()
+        row = data["completed"][0]
+        stints = [dict(row["match"]["stints"][0], t0=i*15., t1=(i+1)*15., dur=15.) for i in range(6)]
+        row["match"]["stints"] = stints
+        row["stint_xg_clean"] = [[0., 0.]] * len(stints)
+        stints[-1]["dur"] -= .001
+        mn.validate_matchnet_issue_input(data, **evidence(data))
+        for i, st in enumerate(stints):
+            st.update(dur=15. + (.0015 if i % 2 else -.0015))
+        with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
+            mn.validate_matchnet_issue_input(data, **evidence(data))
+        for st in stints:
+            st.update(dur=15.)
+        stints[1].update(t0=15.0015, dur=14.9985)
+        stints[2].update(t0=29.9985, dur=15.0015)
+        with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
+            mn.validate_matchnet_issue_input(data, **evidence(data))
+
+    def test_pure_opta_rounding_and_short_fragments(self):
+        data = inputs()
+        row = data["completed"][0]
+        # The builder rounds endpoints and differences independently to
+        # three decimals. Four discrepancies of 0.001 minutes cancel exactly.
+        times = [0, 601, 1202, 1801, 2400, 3001, 3602, 4201, 5400]
+        stints = [dict(row["match"]["stints"][0], t0=round(a/60, 3), t1=round(b/60, 3),
+                       dur=round((b-a)/60, 3)) for a, b in zip(times, times[1:])]
+        row["match"]["stints"] = stints
+        row["stint_xg_clean"] = [[0., 0.]] * len(stints)
+        mn.validate_matchnet_issue_input(data, **evidence(data))
+        stints[0].update(t1=.01, dur=.01)
+        stints[1].update(t0=.01, dur=stints[1]["t1"] - .01)
+        with self.assertRaisesRegex(mn.MatchNetFiltrationError, "stint"):
+            mn.validate_matchnet_issue_input(data, **evidence(data))
+
+    def test_empty_days_must_have_started_even_with_a_matching_pin(self):
+        for horizon in ("J2", "T60"):
+            data = inputs(horizon)
+            inventory = coverage(data)
+            inventory["available_at"] = "2026-12-10T12:00:00Z"
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "calendar"):
+                mn.validate_matchnet_issue_input(data, coverage=inventory, expected_coverage_sha256=HASH(inventory))
+
+    def test_calendar_pins_stints_and_numerical_clean_xg(self):
+        for horizon in ("J2", "T60"):
+            data = inputs(horizon)
+            proof = evidence(data)
+            mn.validate_matchnet_issue_input(data, **proof)
+            changed = deepcopy(data)
+            changed["completed"][0]["stint_xg_clean"][0][0] += 0.5
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "history content"):
+                mn.validate_matchnet_issue_input(changed, **proof)
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "calendar digest"):
+                mn.validate_matchnet_issue_input(changed, coverage=coverage(changed),
+                                                 expected_coverage_sha256=proof["expected_coverage_sha256"])
+            changed = deepcopy(data)
+            changed["completed"][0]["match"]["stints"][0]["h_shots"] = 4
+            with self.assertRaisesRegex(mn.MatchNetFiltrationError, "history content"):
+                mn.validate_matchnet_issue_input(changed, **proof)
+            unsigned = coverage(data)
+            del unsigned["history_content_sha256"]
+            with self.assertRaises(mn.MatchNetFiltrationError):
+                mn.validate_matchnet_issue_input(data, coverage=unsigned, expected_coverage_sha256=HASH(unsigned))
+
     def test_closed_objects_at_every_depth(self):
         data = inputs()
         data.update(public_snapshot=refreshed(), latest="2027-01-01T12:00:00Z")
@@ -307,12 +464,13 @@ class Filtration(unittest.TestCase):
             with self.subTest(fields=list(change)), self.assertRaises(mn.MatchNetFiltrationError):
                 mn.validate_matchnet_issue_input(bad, **evidence(bad))
         for mutate in (
-            lambda r: r.update(available_at="2026-12-12T15:00:00Z"),
+            lambda r: r.update(available_at="2027-01-01T15:00:00Z"),
             lambda r: r.update(stint_xg_clean=[]),
             lambda r: r.update(stint_xg_clean=[[0, -0.5]]),
             lambda r: r["match"].pop("home_goals_90"),
             lambda r: r["match"].update(match_id="990001"),
             lambda r: r["match"]["stints"][0].update(dur=0),
+            lambda r: (r["match"]["stints"][0].pop("t0"), r["match"]["stints"][0].pop("t1")),
             lambda r: r["match"]["stints"][0].update(h_players=["foo"]*11),
             lambda r: r["match"]["stints"][0].update(n_h=10),
             lambda r: r["match"]["stints"][0].update(a_players=[p[0] for p in xi("h")]),
@@ -332,7 +490,7 @@ class Filtration(unittest.TestCase):
     def test_t60_rejects_bad_positions_repeated_ids_and_late_publication(self):
         data = inputs("T60")
         mn.validate_matchnet_issue_input(data, **evidence(data))
-        for change in (dict(xi_published="2026-12-10T12:00:01Z"), dict(h_starters=xi("a")),
+        for change in (dict(xi_published="2027-01-02T12:00:01Z"), dict(h_starters=xi("a")),
                        dict(h_starters=xi("h")[:-1]), dict(h_starters=xi("h")[:1]*11),
                        dict(h_starters=xi("h")[:-1]+[["H", "UNK"]]),
                        dict(a_starters=xi("a")[:-1]+[["A", {"pannadata": 2}]])):
@@ -353,6 +511,10 @@ class Postgres(CliFixture, ReleaseFixture):
         cls.addClassCleanup(cls.db.execute, "DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
         cls.secret = os.urandom(32)
         cls.db.execute("INSERT INTO ml_shadow.receipt_keys(key_id,secret) VALUES ('adapter',%s)", (cls.secret,))
+        cls.db.execute("INSERT INTO core.players(id,name) SELECT p,'player'||p FROM generate_series(10100,10210) p")
+        cls.db.execute("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,updated_at)
+            SELECT 'player','opta',side||lpad(i::text,23,'0'),base+i,now()-interval '30 days'
+            FROM (VALUES ('h',10100),('a',10200)) sides(side,base) CROSS JOIN generate_series(0,10) i""")
 
     @contextmanager
     def role(self, group):
@@ -418,7 +580,7 @@ class Postgres(CliFixture, ReleaseFixture):
             horizon=horizon, eligibility_rule_sha256=HASH(["rule"]), schedule_snapshot_sha256=sched["schedule_hash"])
         return opp["opportunity_id"]
 
-    def observe(self, mid, received, source="opta", status="confirmed"):
+    def observe(self, mid, received, source="opta", status="confirmed", home_keys=None):
         with self.role("observation_collector"):
             for team, side in ((101, "home"), (102, "away")):
                 players = list(range(team*100, team*100+11))
@@ -426,7 +588,8 @@ class Postgres(CliFixture, ReleaseFixture):
                     self.db, season_id=2026, match_id=mid, team_id=team, source=source, side=side,
                     confirmation_status=status, starter_ids=players, bench_ids=[],
                     provider_published_at=received-timedelta(seconds=2), collector_received_at=received,
-                    source_player_ids={p: xi(side[0])[i][0] for i, p in enumerate(players)},
+                    source_player_ids={p: xi(side[0])[i][0] for i, p in enumerate(players)}
+                                      | (home_keys if home_keys and side == "home" else {}),
                     positions={p: dict(team_id=team, side=side, position_id=11 if i == 0 else 34, is_goalkeeper=i == 0)
                                for i, p in enumerate(players)})
 
@@ -478,24 +641,83 @@ class Postgres(CliFixture, ReleaseFixture):
         with patch.object(mn, "_database_now", return_value=late):
             again = mn.issue_matchnet_v51_challenger(self.writer, **self.args(t60, ko, "T60", late))
         self.assertEqual(again, first)
-        events = self.db.execute("""SELECT event_type,system_id,reason_code FROM ml_shadow.forecast_opportunity_events
+        events = self.db.execute("""SELECT event_type,system_id,reason_code,evidence_sha256 FROM ml_shadow.forecast_opportunity_events
                                     WHERE opportunity_id=%s AND event_type='missed'""", (t60,)).fetchall()
-        self.assertEqual(events, [("missed", "matchnet_v51", "MISSING_CONFIRMED_XI")])
+        self.assertEqual(events, [("missed", "matchnet_v51", "MISSING_CONFIRMED_XI", result["record_sha256"])])
         self.assertEqual(self.db.execute("SELECT issue_id,xmin FROM ml_shadow.forecast_issues WHERE match_id=%s",
                                          (mid,)).fetchall(), [(issue, row[2])])
         self.assertEqual(self.calls.count("issue"), 1)
         self.assertEqual(len(list((self.ledger / "records").glob("*.json"))), 1)
         with self.role("evaluator"):
+            ml_ledger.record_match_outcome(self.db, season_id=2026, match_id=mid, source="opta", status="finished",
+                home_goals_90=2, away_goals_90=1, regulation_complete=True, observed_at=ko+timedelta(hours=2))
+            report = ml_settlement._horizon(self.db, self.exp, "T60", ko+DAY, 1)
+            cohort = report["cohorts"]["matchnet_v51"]
+            self.assertEqual((cohort["missed"], cohort["operational_fallback"]["n"], cohort["paired_common"]["n"]),
+                             (1, 1, 0))
             replay = mn.replay_and_verify_matchnet_issue(
                 self.db, archive=self.archive, issue_id=issue, adapter=mn.MatchNetSubprocessAdapter(self.verified))
             self.assertEqual((replay["verified"], replay["grid_size"], replay["max_abs_diff"]), (True, 17, 0.))
             self.assertEqual(replay["native_receipt_sha256"], json.loads(native)["sha256"])
-        plan = self.writer.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + mn.FALLBACK_SQL, (t60,)).fetchone()[0][0]
+        params = dict(oid=t60, system="matchnet_v51", exclude=list(ml_ledger.SCHEDULE_EXCLUSIONS))
+        plan = self.writer.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + ml_ledger.FALLBACK_SQL,
+                                   params).fetchone()[0][0]
         self.assertEqual(plan["Plan"]["Temp Written Blocks"], 0)
         self.assertEqual(plan["Plan"]["Actual Rows"], 1)
         self.assertLessEqual(plan["Plan"]["Actual Loops"], 1)
         if path := os.getenv("VEGA_MATCHNET_V51_EVIDENCE"):
             (Path(path) / "fallback-plan.json").write_text(json.dumps(plan, indent=2))
+            (Path(path) / "fallback-settlement.json").write_text(json.dumps(dict(
+                j2_issue_id=str(issue), j2_record_sha256=result["record_sha256"].hex(),
+                t60_opportunity_id=str(t60), miss_evidence_sha256=events[0][3].hex(), cohort=cohort), indent=2))
+        for event in ("postponed", "cancelled", "superseded_schedule", "replaced_by", "non_exact_kickoff_excluded"):
+            with self.subTest(event=event), self.writer.transaction(force_rollback=True):
+                ml_ledger.record_opportunity_event(self.writer, opportunity_id=j2, event_type=event,
+                    reason_code=event, evidence_sha256=HASH([event]))
+                self.assertIsNone(self.writer.execute(ml_ledger.FALLBACK_SQL, params).fetchone())
+
+    def test_excluded_j2_is_never_recorded_as_a_fallback(self):
+        mid, ko = 990107, self.now() + timedelta(hours=48, minutes=1)
+        j2 = self.schedule(mid, ko, "J2")
+        t60 = self.schedule(mid, ko, "T60")
+        issued = mn.issue_matchnet_v51_challenger(self.writer, **self.args(j2, ko, "J2"))
+        ml_ledger.record_opportunity_event(self.writer, opportunity_id=j2, event_type="superseded_schedule",
+            reason_code="changed", evidence_sha256=HASH(["changed"]))
+        deadline = ko - timedelta(hours=1)
+        with patch.object(mn, "_database_now", return_value=deadline):
+            miss = mn.issue_matchnet_v51_challenger(self.writer, **self.args(t60, ko, "T60", deadline))
+        self.assertIsNone(miss["operational_fallback_issue_id"])
+        self.assertNotEqual(self.writer.execute("""SELECT evidence_sha256 FROM ml_shadow.forecast_opportunity_events
+            WHERE opportunity_id=%s AND event_type='missed'""", (t60,)).fetchone()[0], issued["record_sha256"])
+
+    def test_bad_opta_pairs_cannot_reach_the_native_publisher(self):
+        home = xi("h")
+        for i, change in enumerate(({10100: home[1][0], 10101: home[0][0]}, {10100: "z"*24}, {})):
+            mid = 990120 + i
+            ko = self.now() + timedelta(minutes=61)
+            opp = self.schedule(mid, ko, "T60")
+            # The honest player links are dated 30 days ago. An otherwise
+            # valid sheet published before that date cannot use them.
+            self.observe(mid, self.now() if change else self.now()-31*DAY, home_keys=change)
+            args = self.args(opp, ko, "T60")
+            with self.subTest(change=change):
+                result = mn.issue_matchnet_v51_challenger(self.writer, **args)
+                self.assertEqual(result["status"], "pending")
+                self.assertFalse(self.db.execute("SELECT FROM ml_shadow.input_snapshots WHERE snapshot_id=%s",
+                                                 (args["input_snapshot_id"],)).fetchall())
+        self.assertEqual(self.calls, ["verify"])
+
+    def test_existing_map_cannot_be_substituted_at_direct_preparation(self):
+        mid, ko = 990124, self.now() + timedelta(minutes=61)
+        opp = self.schedule(mid, ko, "T60")
+        self.observe(mid, self.now())
+        args = self.args(opp, ko, "T60")
+        args["identity_map_sha256"] = HASH(["prior"])
+        self.db.execute("""INSERT INTO ml_shadow.opta_identity_mappings
+            (identity_map_sha256,canonical_id,provider_key,valid_from)
+            VALUES (%s,10100,%s,now()-interval '1 day')""", (args["identity_map_sha256"], "z"*24))
+        self.assertEqual(mn.issue_matchnet_v51_challenger(self.writer, **args)["status"], "pending")
+        self.assertEqual(self.calls, ["verify"])
 
     def test_live_t60_observations_and_unresolved_misses(self):
         mid = 990102
@@ -557,23 +779,27 @@ class ModalRestart(unittest.TestCase):
         ml_registry.validate_release_manifest(manifest, expected_manifest_sha256=
                                               "9eae5ded2c5b0577b87a8c4886e097314a298441fdd1cfd247f51d80ffefc354")
         adapter = mn.MatchNetSubprocessAdapter(verified, runner_argv=UV_RUNNER)
-        metrics = dict(release_sha256=PIN, stage_sha256=STAGE, cli_verify=verified.runtime_replay,
+        metrics = dict(clock="synthetic", release_sha256=PIN, stage_sha256=STAGE, cli_verify=verified.runtime_replay,
                        registry_sha256=manifest.manifest_sha256.hex(), receipts={})
         probes = json.loads((root / "offline_restart.json").read_bytes())
         with tempfile.TemporaryDirectory() as td:
             ledger = Path(td)
             receipts = {}
-            day = max(date(2027, 1, 3), datetime.now(UTC).date() + 3*DAY)
+            day = date(2027, 1, 3)
             kickoff = day.isoformat() + "T18:00:00Z"
             for probe in probes:
                 data = probe["input"]
                 h = data["horizon"]
                 # Controlled empty post-freeze calendar, not real prospective evidence.
-                data.update(match_id="fixture-511", kickoff=kickoff, latest="2026-12-10T12:00:00Z",
+                data.update(match_id="fixture-511", kickoff=kickoff, latest=inputs(h)["latest"],
                             history_through=(day - DAY * (3 if h == "J2" else 1)).isoformat())
                 if h == "T60":
                     data["xi_published"] = "2026-12-10T11:58:00Z"
-                result = adapter.issue(data, ledger=ledger, **evidence(data))
+                clock = datetime.fromisoformat(data["latest"])
+                with (patch.object(mn, "datetime", wraps=datetime) as wall,
+                      patch.object(type(verified), "cli", rehearsal_cli)):
+                    wall.now.return_value = clock
+                    result = adapter.issue(data, ledger=ledger, **evidence(data))
                 receipts[h] = result
                 self.assertEqual((ledger / "inputs" / (result.input_sha256 + ".json")).read_bytes(), WIRE(data))
                 self.assertEqual(result.input_sha256, HASH(data).hex())
@@ -585,6 +811,8 @@ class ModalRestart(unittest.TestCase):
             self.assertEqual(set(receipts), {"J2", "T60"})
             self.assertEqual(len(list((ledger / "records").glob("*.json"))), 2)
             del adapter
+            wall = self.enterContext(patch.object(mn, "datetime", wraps=datetime))
+            wall.now.return_value = datetime.fromisoformat(kickoff)
             restarted = mn.MatchNetSubprocessAdapter(verified)
             for h, result in receipts.items():
                 replay = restarted.replay(ledger=ledger, match_id="fixture-511", horizon=h,

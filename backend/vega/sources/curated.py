@@ -313,24 +313,47 @@ def cup_logos(conn):
     return written, unmatched
 
 
+# The widget URL changed. Installations that already own the former slug keep
+# that stable key. The standings adapter uses LEAGUES for HTTP independently.
+FORMER_WIDGET_SLUGS = {
+    "l_45VZuL": ("argentine-division-1",),
+    "l_4QexZg": ("portuguese-primera-liga",),
+}
+
+
 def sportscore_ids(conn):
-    """The reviewed PitchAPI-to-SportScore competition mapping (sportscore.LEAGUES, a copy
-    of main's sportscore-standings.js) as SportScore provider ids."""
+    """Seed missing competition keys. Never move a slug or replace a retained key."""
+    from . import SourceError
     from .sportscore import LEAGUES
 
     written = unmatched = 0
     for key, slug in sorted(LEAGUES.items()):
         row = conn.execute(
-            "SELECT entity_id FROM core.provider_ids WHERE entity_type = 'competition' AND provider = 'pitchapi' AND provider_key = %s", (key,)
+            """SELECT entity_id FROM core.provider_ids WHERE entity_type = 'competition'
+               AND provider = 'pitchapi' AND provider_key = %s AND is_current""", (key,)
         ).fetchone()
         if not row:
             unmatched += 1
             continue
-        written += conn.execute(
-            """INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('competition', 'sportscore', %s, %s)
-               ON CONFLICT (entity_type, provider, provider_key) DO UPDATE SET entity_id = EXCLUDED.entity_id""",
-            (slug, row[0]),
-        ).rowcount
+        owner, = row
+        routes = [slug, *FORMER_WIDGET_SLUGS.get(key, ())]
+        existing = conn.execute(
+            """SELECT provider_key, entity_id, is_current FROM core.provider_ids
+               WHERE entity_type='competition' AND provider='sportscore'
+                 AND (entity_id=%s OR provider_key=ANY(%s))""", (owner, routes)
+        ).fetchall()
+        if existing:
+            if (any(entity != owner for _, entity, _ in existing)
+                    or not any(current and name in routes for name, _, current in existing)):
+                raise SourceError("SPORTSCORE_ID_CONFLICT")
+            continue
+        # A concurrent claim must be checked on the next pass, never overwritten.
+        if not conn.execute(
+            """INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id)
+               VALUES ('competition', 'sportscore', %s, %s) ON CONFLICT DO NOTHING""", (slug, owner)
+        ).rowcount:
+            raise SourceError("SPORTSCORE_ID_CONFLICT")
+        written += 1
     return written, unmatched
 
 

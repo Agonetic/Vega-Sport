@@ -61,6 +61,10 @@ export function fixtureCompetition(fixture, index) {
       (typeof fixture?.league === "string" ? fixture.league : "") ||
       "Compétition",
     country: country ? countryLabel(country) : "",
-    imageUrl: editionArtworkUrl(id, league.image_url || league.imageUrl || info.imageUrl || "", fixture?.editionArtwork),
+    imageUrl: editionArtworkUrl(
+      id,
+      league.image_url || league.imageUrl || info.imageUrl || "",
+      fixture?.editionArtwork,
+    ),
   };
 }

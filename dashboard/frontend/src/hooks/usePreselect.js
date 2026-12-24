@@ -9,7 +9,9 @@ import { PRESELECT_KEY as KEY } from "../services/user-preferences.js"; // forgo
 function read() {
   try {
     const value = JSON.parse(window.sessionStorage.getItem(KEY) || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value
+      : {};
   } catch {
     return {};
   }
@@ -29,7 +31,10 @@ export function recordPreselectionChange(key, current) {
 }
 
 /** `ready`: the preferences and the control's options are known; `current`: the control's value now. */
-export default function usePreselect(key, { ready, candidate, inUrl, options, current, apply }) {
+export default function usePreselect(
+  key,
+  { ready, candidate, inUrl, options, current, apply },
+) {
   const done = useRef(false),
     applied = useRef(null),
     previous = useRef(current);
@@ -37,7 +42,12 @@ export default function usePreselect(key, { ready, candidate, inUrl, options, cu
     if (!ready || done.current) return;
     done.current = true;
     const memory = read();
-    const value = preselect({ inUrl, cleared: memory[key]?.cleared === true, candidate, options });
+    const value = preselect({
+      inUrl,
+      cleared: memory[key]?.cleared === true,
+      candidate,
+      options,
+    });
     if (!value) return;
     applied.current = value;
     write(preselectMemory(memory, { key, applied: value }));

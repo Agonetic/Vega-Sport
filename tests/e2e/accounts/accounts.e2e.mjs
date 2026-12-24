@@ -19,11 +19,18 @@ import { startAuthStandIn } from "./auth-stand-in.mjs";
 import { startAccountApiStandIn } from "./account-api-stand-in.mjs";
 
 /** No theme button in the header since § 76.2: a theme change goes through the account's settings (/compte). */
-const flipTheme = (page) =>
-  page.evaluate(() => {
+const flipTheme = async (page) => {
+  await page.locator("#account-tab-settings").click();
+  await page.evaluate(() => {
     const want = document.documentElement.dataset.theme === "light" ? "Sombre" : "Clair";
     [...document.querySelectorAll('[role="group"][aria-label="Thème"] button')].find((b) => b.textContent.trim() === want)?.click();
   });
+};
+/** The settings hold the export and the deletion. */
+const openData = async (page) => {
+  await page.locator("#account-tab-settings").click();
+  await page.locator("#donnees .account-action").first().waitFor({ timeout: 20000 });
+};
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright");
 
@@ -332,11 +339,10 @@ try {
       wordmark: document.querySelector(".signin-wordmark")?.getAttribute("href"),
       close: document.querySelector(".signin-close")?.getAttribute("href"),
       header: document.querySelectorAll(".topbar").length,
-      art: document.querySelector(".signin-brand .account-art")?.getAttribute("aria-hidden"),
-      images: [...document.querySelectorAll(".account-art image, .account-art img")].length,
     }));
     record("S9", "no site header; the wordmark goes home and « Fermer » back to ?next=", { wordmark: "/", close: nextParam, header: 0 }, links, links.wordmark === "/" && links.close === nextParam && links.header === 0);
-    record("S8", "the drawing is inline and hidden from screen readers", { art: "true", images: 0 }, { art: links.art, images: links.images }, links.art === "true" && links.images === 0);
+    const scene = await A.page.locator(".scene-score").waitFor({ timeout: 20000 }).then(() => true, () => false);
+    record("V1", "a finished match is played again beside the form", true, scene, scene);
     await A.page.locator('input[name="email"]').fill(email);
     await A.page.locator('input[name="password"]').fill("brouillon");
     await A.page.locator(".signin-eye").click();
@@ -496,7 +502,8 @@ try {
     await until(async () => /À jour/.test(await state(A.page)));
 
     // Export.
-    const [download] = await Promise.all([A.page.waitForEvent("download", { timeout: 20000 }), A.page.getByRole("button", { name: "Exporter mes données" }).click()]);
+    await openData(A.page);
+    const [download] = await Promise.all([A.page.waitForEvent("download", { timeout: 20000 }), A.page.getByRole("button", { name: "Télécharger" }).click()]);
     const file = path.join(DIR, "export.json");
     await download.saveAs(file);
     const exported = JSON.parse((await import("node:fs")).readFileSync(file, "utf8"));
@@ -650,15 +657,40 @@ try {
       record("C1c", "/compte#securite opened directly keeps its hash and lands on the section", { hash: "#securite", top: "56 … 136" }, direct, direct.hash === "#securite" && direct.top >= 56 && direct.top <= 136);
 
       // C2: the password row only for a credential account.
-      await open(L.page, "/compte");
+      await open(L.page, "/compte#securite");
       await L.page.locator(".account").waitFor({ timeout: 30000 });
-      const shown = await until(async () => (await L.page.getByRole("button", { name: "Changer le mot de passe" }).count()) === 1, { timeout: 15000 });
-      record("C2a", "an account with a password is offered « Changer le mot de passe »", 1, await L.page.getByRole("button", { name: "Changer le mot de passe" }).count(), Boolean(shown));
+      const shown = await until(async () => (await L.page.getByRole("button", { name: "Recevoir un lien par e-mail" }).count()) === 1, { timeout: 15000 });
+      record("C2a", "an account with a password is offered « Recevoir un lien par e-mail »", 1, await L.page.getByRole("button", { name: "Recevoir un lien par e-mail" }).count(), Boolean(shown));
+      // A settings click can only request a link. No credentials in the dashboard,
+      // no false success on failure and no immediate duplicate send.
+      let requests = 0;
+      let payload;
+      await L.page.route("**/api/auth/request-password-reset", async (route) => {
+        requests += 1;
+        payload = route.request().postDataJSON();
+        return route.fulfill({
+          status: requests === 1 ? 503 : 200,
+          json: requests === 1 ? { code: "INTERNAL_SERVER_ERROR" } : { status: true },
+        });
+      });
+      const resetLink = L.page.getByRole("button", { name: "Recevoir un lien par e-mail" });
+      await resetLink.click();
+      await L.page.locator("#securite [role=alert]").first().waitFor();
+      await resetLink.click();
+      await L.page.locator("#securite [role=status]").first().waitFor();
+      const fields = await L.page.locator('#securite input[type="password"]').count();
+      const limited = await resetLink.isDisabled();
+      const linkOnly = Object.keys(payload).sort().join(",") === "email,redirectTo" &&
+        payload.email === await L.page.locator(".account-hero p").getAttribute("title") &&
+        payload.redirectTo === SITE + "/api/recuperation";
+      record("C2-link", "send a link to the signed-in address, retry once after failure", true,
+        { requests, fields, limited, linkOnly }, requests === 2 && fields === 0 && limited && linkOnly);
+      await L.page.unroute("**/api/auth/request-password-reset");
       await L.page.route("**/api/auth/list-accounts**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }));
-      await open(L.page, "/compte");
+      await L.page.reload({ waitUntil: "domcontentloaded" });
       await L.page.locator(".account").waitFor({ timeout: 30000 });
       await L.page.waitForTimeout(4000);
-      const hidden = await L.page.getByRole("button", { name: "Changer le mot de passe" }).count();
+      const hidden = await L.page.getByRole("button", { name: "Recevoir un lien par e-mail" }).count();
       record("C2b", "list-accounts failing: no password row", 0, hidden, hidden === 0);
       await L.page.unroute("**/api/auth/list-accounts**");
 
@@ -669,7 +701,7 @@ try {
       record("C3", "a working sync says nothing", { state: "synced", notes: 0 }, quiet, quiet.state === "synced" && quiet.notes === 0);
 
       // C4: six clubs, then « Afficher l’autre ».
-      const clubs = L.page.locator(".account-favourites").first();
+      const clubs = L.page.locator("#favoris .account-favourites");
       const before = await clubs.locator("a").count();
       const more = L.page.getByRole("button", { name: "Afficher l’autre" });
       const hasMore = await more.count();
@@ -699,13 +731,12 @@ try {
       await until(async () => new URL(P.page.url()).pathname === "/compte", { timeout: 30000 });
       await P.page.locator(".account").waitFor({ timeout: 30000 });
       await P.page.waitForTimeout(1500);
-      const empty = await P.page.evaluate(() => {
-        const p = document.querySelector(".lettre-empty");
-        const next = p?.nextElementSibling;
-        const gap = p && next ? Math.round(next.getBoundingClientRect().top - p.getBoundingClientRect().bottom) : null;
-        return { text: (p?.textContent || "").replace(/\s+/g, " ").trim(), links: [...(p?.querySelectorAll("a") || [])].map((a) => new URL(a.href).pathname.replace(/\/$/, "")), lists: document.querySelectorAll(".account-favourites").length, gap };
-      });
-      record("C5", "no favourite: « Aucun favori. » and the ways to add one, the competitions a group's distance below", { text: "Aucun favori. …", links: ["/clubs", "/joueurs", "/nations"], lists: 0, gap: "≥ 40" }, empty, empty.text.startsWith("Aucun favori.") && JSON.stringify(empty.links) === JSON.stringify(["/clubs", "/joueurs", "/nations"]) && empty.lists === 0 && empty.gap >= 40);
+      const empty = await P.page.evaluate(() => ({
+        none: [...document.querySelectorAll(".follow-section")].filter((n) => n.querySelector(".follow-none")).map((n) => n.id),
+        add: document.querySelectorAll("#favoris header button, #follow-players header button").length,
+        lists: document.querySelectorAll(".account-favourites").length,
+      }));
+      record("F10", "nothing followed: each part says so, with « Ajouter »", { add: 2, lists: 0 }, empty, ["follow-matches", "follow-players", "favoris"].every((id) => empty.none.includes(id)) && empty.add === 2 && empty.lists === 0);
       await shot(P.page, "15-compte-sans-favori-telephone.png");
       const tapButton = P.page.locator("button.account-entry-in");
       await tapButton.tap();
@@ -795,6 +826,7 @@ try {
           await until(async () => /Arrêtée/.test(await state(c.page)), { timeout: 20000 });
           await capture(c.page, `compte-synchro-arretee-${suffix}.png`);
           await api.db.query("UPDATE account.preferences SET document = $2::jsonb WHERE account_id = $1", [ownerId, JSON.stringify(kept.document)]);
+          await openData(c.page);
           await c.page.getByRole("button", { name: "Supprimer mon compte" }).click();
           await c.page.locator('input[name="confirm"]').fill("SUPPRIMER");
           api.control.deletion = false;

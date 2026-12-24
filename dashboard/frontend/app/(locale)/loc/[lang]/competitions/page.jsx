@@ -7,7 +7,12 @@ export const dynamic = "force-static";
 export const revalidate = 300;
 
 export async function generateMetadata({ params }) {
-  return localizedPageMetadata("nav.competitions", "/competitions", "Compétitions", (await params)?.lang);
+  return localizedPageMetadata(
+    "nav.competitions",
+    "/competitions",
+    "Compétitions",
+    (await params)?.lang,
+  );
 }
 
 export default function CompetitionsRoute() {

@@ -7,6 +7,7 @@
  */
 import { normalizePlayerLevel, playerLevelKey } from "./player-resources.js";
 import { useResource, json } from "./resources.js";
+import { awardRows } from "./award-rows.js";
 import { archiveSeason } from "./home-insights.js";
 
 /**
@@ -37,7 +38,12 @@ export function awardCriteria(entry) {
 }
 
 /** True when a Ballon d'Or season is finished and its winner is settled (never "Leading the race"). */
-export function isAwardSeasonSettled(season, seasons = [], defaultSeason = null, now = Date.now()) {
+export function isAwardSeasonSettled(
+  season,
+  seasons = [],
+  defaultSeason = null,
+  now = Date.now(),
+) {
   const latest = defaultSeason || seasons?.[0]?.id || null;
   return archiveSeason(season, latest, now);
 }
@@ -58,24 +64,35 @@ export function isPublishedAwardRanking(rows) {
 const tagRankingRows = (rows, rankingSource) =>
   Array.isArray(rows) ? rows.map((row) => ({ ...row, rankingSource })) : null;
 
-const isNotFound = (error) => error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "");
+const isNotFound = (error) =>
+  error?.status === 404 || /\bHTTP 404\b/.test(error?.message || "");
 
 export function useBallonDorRanking(season, enabled = true) {
-  const resource = useResource(
+  return useAwardResource(season, enabled).value ?? null;
+}
+
+export function useAwardResource(season, enabled = true) {
+  return useResource(
     `power-ranking:players:${season || "none"}`,
     () =>
-      json("/api/rankings/award?" + new URLSearchParams({ season, limit: "30" }))
-        .then((body) => tagRankingRows(body.rows, "award"))
+      json(
+        "/api/rankings/award?" + new URLSearchParams({ season, limit: "30" }),
+      )
+        .then(awardRows)
         // Before the season's award race is published (HTTP 404), fall back to the top-30 level ranking.
         .catch((error) => {
           if (!isNotFound(error)) return Promise.reject(error);
-          return json("/api/rankings/level?" + new URLSearchParams({ season, universe: "men", limit: "30" }))
+          return json(
+            "/api/rankings/level?" +
+              new URLSearchParams({ season, universe: "men", limit: "30" }),
+          )
             .then((body) => tagRankingRows(body.rows, "level"))
-            .catch((fallbackErr) => (isNotFound(fallbackErr) ? null : Promise.reject(fallbackErr)));
+            .catch((fallbackErr) =>
+              isNotFound(fallbackErr) ? null : Promise.reject(fallbackErr),
+            );
         }),
     Boolean(season) && enabled,
   );
-  return resource.value ?? null;
 }
 
 /**
@@ -87,20 +104,29 @@ export function useBallonDorRanking(season, enabled = true) {
 export const playerPowerResource = (season, id) => [
   playerLevelKey(season, id),
   ({ signal } = {}) =>
-    json("/api/rankings/level/player?" + new URLSearchParams({ season, player: id }), { signal })
+    json(
+      "/api/rankings/level/player?" +
+        new URLSearchParams({ season, player: id }),
+      { signal },
+    )
       .then((body) => normalizePlayerLevel(body?.player || null))
       .catch((error) => (isNotFound(error) ? null : Promise.reject(error))),
 ];
 
 export function usePlayerPower(season, id) {
-  const enabled = Boolean(season && /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""));
+  const enabled = Boolean(
+    season && /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
+  );
   const resource = useResource(...playerPowerResource(season, id), enabled);
   if (!enabled || resource.error) return null;
   return resource.value === undefined ? undefined : resource.value;
 }
 
 const points = (value) =>
-  value.toLocaleString(globalThis.__vegaActiveLocale?.() || "fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  value.toLocaleString(globalThis.__vegaActiveLocale?.() || "fr-FR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 
 /**
  * The two parts of a player's power ranking total, as one sentence for his page: what he
@@ -120,15 +146,22 @@ export function vegaParts(power) {
  * the regulars the player is ahead of; null for a season without a run.
  */
 export function useBreakouts(season) {
-  const resource = useResource(
+  return useBreakoutResource(season).value ?? null;
+}
+
+export function useBreakoutResource(season) {
+  return useResource(
     `power-ranking:breakouts:${season || "none"}`,
     () =>
       json("/api/rankings/breakouts?" + new URLSearchParams({ season }))
         .then((body) => breakoutEntries(body))
-        .catch((error) => (/\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error))),
+        .catch((error) =>
+          /\bHTTP 404\b/.test(error?.message || "")
+            ? null
+            : Promise.reject(error),
+        ),
     Boolean(season),
   );
-  return resource.value ?? null;
 }
 
 export function breakoutEntries(body) {
@@ -137,7 +170,11 @@ export function breakoutEntries(body) {
 
 /** One sentence for a flagged player's page; null when he is not flagged. */
 export function breakoutSignal(breakout) {
-  if (!Number.isFinite(breakout?.percentile) || !Number.isFinite(breakout?.minutes)) return null;
+  if (
+    !Number.isFinite(breakout?.percentile) ||
+    !Number.isFinite(breakout?.minutes)
+  )
+    return null;
   const ahead = Math.min(99, Math.round(breakout.percentile));
   return `Révélation : en ${breakout.minutes.toLocaleString(globalThis.__vegaActiveLocale?.() || "fr-FR")} minutes, son rendement par 90 minutes le place devant ${ahead} % des titulaires à son poste.`;
 }

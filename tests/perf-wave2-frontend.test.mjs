@@ -23,7 +23,7 @@ const HASH = "a".repeat(64);
 const CLOUDFRONT_CREST = `https://dngp6kh9jx2bl.cloudfront.net/data/sources/v2/images/${HASH}.webp`;
 const CREST_FALLBACK = `/api/crest/data/sources/v2/images/${HASH}.webp`;
 
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 const UPSTREAM = "https://abc.lambda-url.us-east-2.on.aws";
 const SAME_ORIGIN = {
   "sec-fetch-site": "same-origin",

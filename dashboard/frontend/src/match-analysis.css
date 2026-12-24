@@ -395,71 +395,43 @@
   margin-top: 20px;
 }
 .match-view-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
   width: fit-content;
-  max-width: 100%;
   position: sticky;
   top: var(--secondary-nav-top, calc(var(--header-h) + 8px));
   z-index: 32;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin: 16px auto 20px;
-  padding: 3px;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(var(--pill-track), var(--pill-track)), var(--bg);
-  box-shadow: inset 0 0 0 1px var(--pill-quiet);
-}
-.match-view-tabs::-webkit-scrollbar {
-  display: none;
+  margin: 16px auto;
 }
 .match-view-tabs[data-overflow-right] {
   mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
 }
 .match-view-tabs button {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
   gap: 7px;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--pill-text, var(--text-md));
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background-color 0.16s ease,
-    color 0.16s ease;
 }
 .match-view-tabs button .icon {
   width: 15px;
   color: var(--muted-light);
 }
-.match-view-tabs button:hover {
-  background: var(--pill-quiet);
-  color: var(--ink-strong);
-}
-.match-view-tabs button[aria-selected="true"] {
-  background: var(--pill-fill);
-  color: var(--pill-ink);
-  font-weight: 600;
-}
 .match-view-tabs button[aria-selected="true"] .icon {
   color: var(--pill-ink);
 }
-.match-view-tabs button:focus-visible {
-  outline: 2px solid var(--pill-focus);
-  outline-offset: 2px;
-}
 .match-view-panel {
   min-width: 0;
+}
+/* Places held while the page loads, so that what arrives takes its place instead of pushing what is drawn
+   (layout shift, 15 Dec 2026; services/match-reserve.js, MatchReserved.jsx). Sizes are those measured on
+   the blocks they stand for. */
+/* While a section loads, the panel keeps the rest of the screen: the footer below is not pushed. */
+.match-view-panel:has([data-page-loading]) {
+  min-height: 100vh;
+}
+/* The finished match's leaders: their cards measure 139 to 158 px, on one, two or four columns. */
+.match-leaders-strip[data-reserved] > .card {
+  min-height: 144px;
+}
+/* The upcoming match's strip: one tile for the whole row. */
+.match-kpis[data-reserved] {
+  grid-template-columns: minmax(0, 1fr);
 }
 .match-overview-grid {
   display: grid;
@@ -506,6 +478,9 @@
 }
 .match-shot-pitch {
   max-height: 420px;
+}
+.match-shot-path {
+  transition: opacity 0.2s ease-out;
 }
 .match-goal-mouth {
   max-height: 300px;
@@ -598,7 +573,7 @@
   .match-overview-grid
     > .card
     > .card-body
-    > :is(.comparison-stats, .match-goals, .context-players),
+    > :is(.comparison-stats, .context-players),
   .match-overview-grid > .card > .card-body > .comparison-stats > .stat-rows {
     display: flex;
     flex: 1 1 auto;
@@ -636,13 +611,6 @@
     > .match-leaders-card
     .match-leaders-list
     > .match-player-row {
-    flex: 1 1 auto;
-  }
-  /* The goals keep their separators touching: each row grows, its content centred. */
-  .match-overview-grid > .card > .card-body > .match-goals {
-    justify-content: flex-start;
-  }
-  .match-overview-grid > .card > .card-body > .match-goals > li {
     flex: 1 1 auto;
   }
 }
@@ -952,62 +920,6 @@
   font-size: var(--text-md);
   font-weight: 600;
 }
-.match-goals {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.match-goals li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-.match-goals li:last-child {
-  border: 0;
-}
-.goal-minute {
-  min-width: 32px;
-  color: var(--accent-dark);
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
-.goal-ball {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-}
-.goal-ball .icon {
-  width: 15px;
-}
-.match-goals button {
-  text-align: left;
-  padding: 0;
-  flex: 1;
-}
-.match-goals strong,
-.match-goals button span {
-  display: block;
-}
-.match-goals strong {
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-  font-weight: 500;
-}
-.match-goals button span {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.match-goals li > .icon {
-  width: 16px;
-  color: var(--muted-light);
-}
 .match-player-row {
   display: flex;
   align-items: center;
@@ -1248,11 +1160,6 @@
   .match-view-tabs {
     margin: 14px 0 16px;
   }
-  .match-view-tabs button {
-    min-height: 36px;
-    padding: 0 12px;
-    font-size: var(--text-sm);
-  }
   .match-view-tabs button .icon {
     width: 14px;
   }
@@ -1312,5 +1219,12 @@
   }
   .match-detail .xg-timeline .chart-axis {
     font-size: 16px;
+  }
+}
+/* The held strip on a wide screen: the form tile's two rows of pills (18 + 4 + 18) set the strip's height;
+   from 760px down they sit in one row (MatchPreview.module.css). */
+@media (min-width: 761px) {
+  .match-kpis[data-reserved] strong {
+    min-height: 40px;
   }
 }

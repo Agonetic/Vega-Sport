@@ -55,7 +55,9 @@ export function translateDetail(details, key, vars) {
   const raw = details?.[key] ?? detailsFr[key] ?? key;
   if (!vars || typeof raw !== "string") return raw;
   return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name) =>
-    vars[name] === undefined || vars[name] === null ? match : String(vars[name]),
+    vars[name] === undefined || vars[name] === null
+      ? match
+      : String(vars[name]),
   );
 }
 
@@ -275,7 +277,9 @@ function localizeSingleStage(part, td, locale) {
   let m;
   if ((m = /^(\d+)(?:ʳᵉ|re|ᵉ|e)\s+journée$/i.exec(s))) {
     const num = Number(m[1]);
-    return num === 1 ? td("comp.round.matchdayFirst") : td("comp.round.matchdayOrd", { num });
+    return num === 1
+      ? td("comp.round.matchdayFirst")
+      : td("comp.round.matchdayOrd", { num });
   }
   if ((m = /^Journée\s+(\d+)$/i.exec(s))) {
     return td("comp.round.matchdayNum", { num: Number(m[1]) });
@@ -287,7 +291,9 @@ function localizeSingleStage(part, td, locale) {
       year: "numeric",
       timeZone: "UTC",
     });
-    return td("comp.round.weekOf", { date: formatted || `${m[1]}/${m[2]}/${m[3]}` });
+    return td("comp.round.weekOf", {
+      date: formatted || `${m[1]}/${m[2]}/${m[3]}`,
+    });
   }
   if ((m = /^Groupe\s+(.+)$/i.exec(s))) {
     return td("comp.round.group", { name: m[1].trim() });
@@ -301,11 +307,15 @@ function localizeSingleStage(part, td, locale) {
   if ((m = /^([A-Za-zÀ-ÿ]+)\s+(\d{4})$/.exec(s))) {
     const monthIndex = FRENCH_MONTHS[m[1].toLowerCase()];
     if (monthIndex != null) {
-      const formatted = formatLocalizedDate(new Date(Date.UTC(Number(m[2]), monthIndex, 15)), locale, {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      });
+      const formatted = formatLocalizedDate(
+        new Date(Date.UTC(Number(m[2]), monthIndex, 15)),
+        locale,
+        {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        },
+      );
       return formatted ? formatted[0].toUpperCase() + formatted.slice(1) : s;
     }
   }
@@ -319,7 +329,9 @@ export function localizeRoundLabel(raw, td, locale = "fr-FR") {
 
   let m;
   if ((m = /^Play-offs · (.+)$/.exec(s))) {
-    return td("comp.round.playoffsPrefix", { label: localizeRoundLabel(m[1], td, locale) });
+    return td("comp.round.playoffsPrefix", {
+      label: localizeRoundLabel(m[1], td, locale),
+    });
   }
   if ((m = /^Phase de ligue · (\d+)(?:ʳᵉ|re|ᵉ|e)\s+journée$/i.exec(s))) {
     const num = Number(m[1]);
@@ -350,13 +362,19 @@ export function localizeMatchdaySummary(group, td, locale = "fr-FR") {
     .filter((time) => Number.isFinite(time));
   let days = "";
   if (times.length) {
-    const fmt = getDateFormatter(locale, { timeZone: "Europe/Paris", day: "numeric", month: "short" });
+    const fmt = getDateFormatter(locale, {
+      timeZone: "Europe/Paris",
+      day: "numeric",
+      month: "short",
+    });
     const first = normalizeSpaces(fmt.format(new Date(Math.min(...times))));
     const last = normalizeSpaces(fmt.format(new Date(Math.max(...times))));
     days = first === last ? first : `${first} – ${last}`;
   }
   const n = matches.length;
-  const played = matches.filter((m) => m.status === "finished" || m.finished === true).length;
+  const played = matches.filter(
+    (m) => m.status === "finished" || m.finished === true,
+  ).length;
   const state =
     played === n
       ? td(pluralKey("match.matchesPlayed", n), { count: n })
@@ -371,11 +389,11 @@ export function localizeLiveStatus(status, t, td) {
   const labelMap = {
     "Résultat provisoire": td("match.live.provisionalResult"),
     "Match arrêté": td("match.live.matchAbandoned"),
-    "Reporté": t("calendar.postponed"),
-    "Annulé": t("calendar.canceled"),
-    "Forfait": t("calendar.awarded"),
-    "Interrompu": t("calendar.suspended"),
-    "Terminé": t("common.finished"),
+    Reporté: t("calendar.postponed"),
+    Annulé: t("calendar.canceled"),
+    Forfait: t("calendar.awarded"),
+    Interrompu: t("calendar.suspended"),
+    Terminé: t("common.finished"),
     "Mi-temps": td("match.live.halfTime"),
     "En direct · Tirs au but": td("match.live.liveShootout"),
     "En direct": t("common.live"),
@@ -384,21 +402,25 @@ export function localizeLiveStatus(status, t, td) {
   const clockMap = {
     Terminé: t("common.finished"),
     Arrêté: td("match.live.abandoned"),
-    "Reporté": t("calendar.postponed"),
-    "Annulé": t("calendar.canceled"),
-    "Forfait": t("calendar.awarded"),
-    "Interrompu": t("calendar.suspended"),
+    Reporté: t("calendar.postponed"),
+    Annulé: t("calendar.canceled"),
+    Forfait: t("calendar.awarded"),
+    Interrompu: t("calendar.suspended"),
     "Mi-temps": td("match.live.halfTime"),
     "Tirs au but": td("match.shootoutTitle"),
     "En direct": t("common.live"),
   };
   let label = labelMap[status.label] || status.label;
   if (/^En direct · /.test(status.label) && !labelMap[status.label]) {
-    label = td("match.live.liveClock", { clock: status.label.replace(/^En direct · /, "") });
+    label = td("match.live.liveClock", {
+      clock: status.label.replace(/^En direct · /, ""),
+    });
   } else if (/^Interrompu · /.test(status.label) && !labelMap[status.label]) {
     label = `${t("calendar.suspended")} · ${status.label.replace(/^Interrompu · /, "")}`;
   } else if (/^Fil en pause · /.test(status.label) && !labelMap[status.label]) {
-    label = td("match.live.feedPausedClock", { clock: status.label.replace(/^Fil en pause · /, "") });
+    label = td("match.live.feedPausedClock", {
+      clock: status.label.replace(/^Fil en pause · /, ""),
+    });
   }
   return {
     ...status,
@@ -457,8 +479,10 @@ export function localizeLiveDetail(raw, td) {
   if (raw === "Annulé (VAR)") return td("match.live.cancelledVar");
   if (raw === "Penalty") return td("match.live.penalty");
   if (raw === "Contre son camp") return td("match.live.ownGoalShort");
-  if (raw.startsWith("à la place de ")) return td("match.live.subFor", { player: raw.slice(14) });
-  if (raw.startsWith("Passe de ")) return td("match.live.assistBy", { player: raw.slice(9) });
+  if (raw.startsWith("à la place de "))
+    return td("match.live.subFor", { player: raw.slice(14) });
+  if (raw.startsWith("Passe de "))
+    return td("match.live.assistBy", { player: raw.slice(9) });
   return raw;
 }
 
@@ -466,7 +490,8 @@ export function localizeCountdown(kickoff, now, td) {
   const at = Date.parse(kickoff || "");
   if (!Number.isFinite(at) || !Number.isFinite(now) || at <= now) return null;
   const minutes = Math.ceil((at - now) / 60000);
-  if (minutes < 60) return td("match.preview.inMinutes", { minutes: Math.max(1, minutes) });
+  if (minutes < 60)
+    return td("match.preview.inMinutes", { minutes: Math.max(1, minutes) });
   if (minutes < 24 * 60) {
     return td("match.preview.inHoursMinutes", {
       hours: Math.floor(minutes / 60),
@@ -479,17 +504,35 @@ export function localizeCountdown(kickoff, now, td) {
 export function localizeHeadToHeadNote(note, td) {
   if (!note || !td) return note;
   let m;
-  if ((m = /^(.+) reste sur (\d+) victoires de suite contre (.+)\.$/.exec(note))) {
+  if (
+    (m = /^(.+) reste sur (\d+) victoires de suite contre (.+)\.$/.exec(note))
+  ) {
     return td("match.h2hWinsStreak", { team: m[1], count: m[2], other: m[3] });
   }
-  if ((m = /^Les (\d+) dernières confrontations se sont terminées sur un nul\.$/.exec(note))) {
+  if (
+    (m =
+      /^Les (\d+) dernières confrontations se sont terminées sur un nul\.$/.exec(
+        note,
+      ))
+  ) {
     return td("match.h2hDrawsStreak", { count: m[1] });
   }
-  if ((m = /^(.+) n’a battu (.+) dans aucune des (\d+) confrontations collectées\.$/.exec(note))) {
+  if (
+    (m =
+      /^(.+) n’a battu (.+) dans aucune des (\d+) confrontations collectées\.$/.exec(
+        note,
+      ))
+  ) {
     return td("match.h2hNeverBeat", { team: m[1], other: m[2], count: m[3] });
   }
-  if ((m = /^(.+) n’a plus battu (.+) depuis (\d+) confrontations\.$/.exec(note))) {
-    return td("match.h2hWinlessStreak", { team: m[1], other: m[2], count: m[3] });
+  if (
+    (m = /^(.+) n’a plus battu (.+) depuis (\d+) confrontations\.$/.exec(note))
+  ) {
+    return td("match.h2hWinlessStreak", {
+      team: m[1],
+      other: m[2],
+      count: m[3],
+    });
   }
   return note;
 }
@@ -558,13 +601,25 @@ export function localizeNationsColumn(column, td, lang) {
     };
   }
   if (key === "sf") {
-    return { ...column, label: td("comp.nations.col.finalFour"), title: td("comp.nations.title.sf") };
+    return {
+      ...column,
+      label: td("comp.nations.col.finalFour"),
+      title: td("comp.nations.title.sf"),
+    };
   }
   if (key === "final") {
-    return { ...column, label: td("comp.round.final"), title: td("comp.nations.title.final") };
+    return {
+      ...column,
+      label: td("comp.round.final"),
+      title: td("comp.nations.title.final"),
+    };
   }
   if (key === "win") {
-    return { ...column, label: td("comp.round.winner"), title: td("comp.nations.title.win") };
+    return {
+      ...column,
+      label: td("comp.round.winner"),
+      title: td("comp.nations.title.win"),
+    };
   }
   if (key === "next_a" || key === "next_b" || key === "next_c") {
     const leagueLetter = key.slice(-1).toUpperCase();
@@ -697,7 +752,9 @@ export function localizeSituationKey(key, td, fallback) {
 
 export function localizeShotSituation(raw, td) {
   if (!raw || raw === "—") return raw || "—";
-  const key = FRENCH_SITUATION_TO_KEY[raw] || (raw in FRENCH_SITUATION_TO_KEY ? raw : null);
+  const key =
+    FRENCH_SITUATION_TO_KEY[raw] ||
+    (raw in FRENCH_SITUATION_TO_KEY ? raw : null);
   return key ? localizeSituationKey(key, td, raw) : raw;
 }
 
@@ -707,7 +764,12 @@ export function localizePartOf(matches, total, td) {
   return td("club.partOfMatches", { part: matches, total });
 }
 
-export function formatClubMetric(metric, value, locale = "fr-FR", { total = false } = {}) {
+export function formatClubMetric(
+  metric,
+  value,
+  locale = "fr-FR",
+  { total = false } = {},
+) {
   if (!metric || value == null || Number.isNaN(value)) return "—";
   const digits = total ? 0 : metric.digits;
   const text = formatNumberCached(value, locale, digits, digits);
@@ -859,7 +921,10 @@ const ABSENCE_PARTS = [
   [["neck"], "neck"],
   [["rib", "ribs"], "rib"],
   [["achilles tendon", "achilles"], "achilles"],
-  [["abdominal", "abdominal muscles", "abdominal muscle", "abdomen"], "abdominal"],
+  [
+    ["abdominal", "abdominal muscles", "abdominal muscle", "abdomen"],
+    "abdominal",
+  ],
   [["pelvis", "pelvic"], "pelvis"],
   [["leg", "lower leg"], "leg"],
   [["arm", "forearm"], "arm"],
@@ -884,14 +949,20 @@ const ABSENCE_PART_RE = [...ABSENCE_PART_MAP.keys()]
 const ABSENCE_HARM_RULES = [
   [`^(${ABSENCE_PART_RE}) injury$`, "injury"],
   [`^injury (?:to|of) (?:the )?(${ABSENCE_PART_RE})$`, "injury"],
-  [`^(${ABSENCE_PART_RE}) (?:problems|problem|pain|complaint|complaints)$`, "pain"],
+  [
+    `^(${ABSENCE_PART_RE}) (?:problems|problem|pain|complaint|complaints)$`,
+    "pain",
+  ],
   [`^(${ABSENCE_PART_RE}) (?:surgery|operation)$`, "surgery"],
   [`^surgery (?:on|to) (?:the )?(${ABSENCE_PART_RE})$`, "surgery"],
   [`^(?:broken|fractured) (${ABSENCE_PART_RE})$`, "fracture"],
   [`^(${ABSENCE_PART_RE}) (?:fracture|break)$`, "fracture"],
   [`^(?:bruised|contused) (${ABSENCE_PART_RE})$`, "contusion"],
   [`^(${ABSENCE_PART_RE}) (?:bruise|contusion|bruising)$`, "contusion"],
-  [`^(?:bruise|contusion) (?:on|of|to) (?:the )?(${ABSENCE_PART_RE})$`, "contusion"],
+  [
+    `^(?:bruise|contusion) (?:on|of|to) (?:the )?(${ABSENCE_PART_RE})$`,
+    "contusion",
+  ],
   [`^torn (${ABSENCE_PART_RE})(?: muscle)?$`, "tear"],
   [`^(${ABSENCE_PART_RE})(?: muscle)? (?:tear|rupture)$`, "tear"],
   [`^(${ABSENCE_PART_RE}) (?:strain|pull|strained)$`, "strain"],
@@ -905,17 +976,29 @@ const ABSENCE_HARM_RULES = [
   [`^edema (?:in|of) (?:the )?(${ABSENCE_PART_RE})$`, "edema"],
 ].map(([pattern, harm]) => [new RegExp(pattern), harm]);
 
-export function localizeAbsenceReason(absence, td, lang = DEFAULT_LANGUAGE, fallbackFr = null) {
+export function localizeAbsenceReason(
+  absence,
+  td,
+  lang = DEFAULT_LANGUAGE,
+  fallbackFr = null,
+) {
   const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
   if (code === "fr" || !td) return fallbackFr;
-  const key = String(absence?.label || "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (key === "corona virus" || key === "coronavirus" || key === "covid-19") return "Covid-19";
+  const key = String(absence?.label || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  if (key === "corona virus" || key === "coronavirus" || key === "covid-19")
+    return "Covid-19";
   if (ABSENCE_EXACT_KEYS[key]) return td(ABSENCE_EXACT_KEYS[key]);
   for (const [regex, harm] of ABSENCE_HARM_RULES) {
     const m = key.match(regex);
     if (m) {
       const partId = ABSENCE_PART_MAP.get(m[1].replace(/\s+/g, " "));
-      if (partId) return td(`absence.harm.${harm}`, { part: td(`absence.part.${partId}`) });
+      if (partId)
+        return td(`absence.harm.${harm}`, {
+          part: td(`absence.part.${partId}`),
+        });
     }
   }
   const kind = absence?.kind;
@@ -926,12 +1009,15 @@ export function localizeAbsenceReason(absence, td, lang = DEFAULT_LANGUAGE, fall
 }
 
 const DAY_MS = 86_400_000;
-const parseUtcDay = (iso) => Date.parse(`${String(iso || "").slice(0, 10)}T00:00:00Z`);
+const parseUtcDay = (iso) =>
+  Date.parse(`${String(iso || "").slice(0, 10)}T00:00:00Z`);
 const isKnownDay = (iso) => Boolean(iso) && Number.isFinite(parseUtcDay(iso));
 
 export function localizeAbsenceDate(iso, asOf, locale = "fr-FR") {
   if (!isKnownDay(iso)) return null;
-  const sameYear = Boolean(asOf && String(asOf).slice(0, 4) === String(iso).slice(0, 4));
+  const sameYear = Boolean(
+    asOf && String(asOf).slice(0, 4) === String(iso).slice(0, 4),
+  );
   return formatLocalizedDate(
     new Date(parseUtcDay(iso)),
     locale,
@@ -946,16 +1032,21 @@ export function localizeReturnDistance(iso, asOf, td) {
   const days = Math.round((parseUtcDay(iso) - parseUtcDay(asOf)) / DAY_MS);
   if (days < 0) return null;
   if (days === 0) return td ? td("absence.today") : "aujourd’hui";
-  if (days < 14) return td ? td("absence.inDays", { count: days }) : `dans ${days} j`;
+  if (days < 14)
+    return td ? td("absence.inDays", { count: days }) : `dans ${days} j`;
   const weeks = Math.round(days / 7);
   return td ? td("absence.inWeeks", { count: weeks }) : `dans ${weeks} sem.`;
 }
 
 export function localizeAbsenceScale(rows, asOf, locale = "fr-FR") {
-  const start = parseUtcDay(isKnownDay(asOf) ? asOf : new Date().toISOString().slice(0, 10));
+  const start = parseUtcDay(
+    isKnownDay(asOf) ? asOf : new Date().toISOString().slice(0, 10),
+  );
   const latest = Math.max(
     start + 42 * DAY_MS,
-    ...(rows || []).filter((a) => isKnownDay(a.expectedReturn)).map((a) => parseUtcDay(a.expectedReturn)),
+    ...(rows || [])
+      .filter((a) => isKnownDay(a.expectedReturn))
+      .map((a) => parseUtcDay(a.expectedReturn)),
   );
   const last = new Date(latest);
   let end = Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1);
@@ -963,12 +1054,15 @@ export function localizeAbsenceScale(rows, asOf, locale = "fr-FR") {
   end = Math.min(end, Date.UTC(cap.getUTCFullYear(), cap.getUTCMonth() + 9, 1));
   const span = end - start;
   const ticks = [];
-  for (let d = new Date(start); ; ) {
+  for (let d = new Date(start); ;) {
     const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
     if (next >= end) break;
     ticks.push({
       at: (next - start) / span,
-      label: formatLocalizedDate(new Date(next), locale, { month: "short", timeZone: "UTC" }),
+      label: formatLocalizedDate(new Date(next), locale, {
+        month: "short",
+        timeZone: "UTC",
+      }),
     });
     d = new Date(next);
   }
@@ -979,14 +1073,31 @@ export function localizeAbsenceScale(rows, asOf, locale = "fr-FR") {
   };
 }
 
-export function localizeAbsenceTitle(absence, asOf, td, lang, locale, fallbackReason) {
-  const reason = localizeAbsenceReason(absence, td, lang, fallbackReason) || fallbackReason || "";
+export function localizeAbsenceTitle(
+  absence,
+  asOf,
+  td,
+  lang,
+  locale,
+  fallbackReason,
+) {
+  const reason =
+    localizeAbsenceReason(absence, td, lang, fallbackReason) ||
+    fallbackReason ||
+    "";
   if (absence?.kind === "suspension") {
     const n = absence.matchesRemaining;
-    const comp = absence?.competition?.name || absence?.competition?.code || null;
-    const where = comp ? td("absence.titleSuspInComp", { competition: comp }) : "";
+    const comp =
+      absence?.competition?.name || absence?.competition?.code || null;
+    const where = comp
+      ? td("absence.titleSuspInComp", { competition: comp })
+      : "";
     return n
-      ? td(pluralKey("absence.titleSuspRemaining", n), { reason, count: n, where })
+      ? td(pluralKey("absence.titleSuspRemaining", n), {
+          reason,
+          count: n,
+          where,
+        })
       : `${reason}${where}`;
   }
   return absence?.expectedReturn
@@ -1016,8 +1127,12 @@ export function localizeStadiumPlan(plan, td) {
   if (!plan || !td) return plan;
   return {
     ...plan,
-    title: STADIUM_PLAN_TITLES[plan.title] ? td(STADIUM_PLAN_TITLES[plan.title]) : plan.title,
-    format: STADIUM_PLAN_FORMATS[plan.format] ? td(STADIUM_PLAN_FORMATS[plan.format]) : plan.format,
+    title: STADIUM_PLAN_TITLES[plan.title]
+      ? td(STADIUM_PLAN_TITLES[plan.title])
+      : plan.title,
+    format: STADIUM_PLAN_FORMATS[plan.format]
+      ? td(STADIUM_PLAN_FORMATS[plan.format])
+      : plan.format,
   };
 }
 
@@ -1094,9 +1209,21 @@ const PEER_GROUP_KEYS = Object.freeze({
 });
 
 export function localizePeerGroup(roleOrPeers, td) {
-  if (!td) return typeof roleOrPeers === "string" ? roleOrPeers : roleOrPeers?.peers || "joueurs du même poste";
-  const raw = typeof roleOrPeers === "string" ? roleOrPeers : roleOrPeers?.group || roleOrPeers?.peers;
-  const key = PEER_GROUP_KEYS[raw] || PEER_GROUP_KEYS[String(raw || "").trim().toLowerCase()];
+  if (!td)
+    return typeof roleOrPeers === "string"
+      ? roleOrPeers
+      : roleOrPeers?.peers || "joueurs du même poste";
+  const raw =
+    typeof roleOrPeers === "string"
+      ? roleOrPeers
+      : roleOrPeers?.group || roleOrPeers?.peers;
+  const key =
+    PEER_GROUP_KEYS[raw] ||
+    PEER_GROUP_KEYS[
+      String(raw || "")
+        .trim()
+        .toLowerCase()
+    ];
   return key ? td(key) : td("player.peers.default");
 }
 
@@ -1221,10 +1348,18 @@ function parseFrenchDmy(raw) {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
-export function localizeBioFact(item, td, t, lang = DEFAULT_LANGUAGE, locale = "fr-FR") {
+export function localizeBioFact(
+  item,
+  td,
+  t,
+  lang = DEFAULT_LANGUAGE,
+  locale = "fr-FR",
+) {
   if (!item || !td) return item;
   const termLabel = item.termLabel || item.label;
-  const displayLabel = BIO_LABEL_KEYS[termLabel] ? td(BIO_LABEL_KEYS[termLabel]) : item.label;
+  const displayLabel = BIO_LABEL_KEYS[termLabel]
+    ? td(BIO_LABEL_KEYS[termLabel])
+    : item.label;
   let displayValue = item.value;
   let displayNote = item.note;
 
@@ -1240,7 +1375,12 @@ export function localizeBioFact(item, td, t, lang = DEFAULT_LANGUAGE, locale = "
       displayValue = `${formatLocalizedNumber(meters, 2, locale)} ${lang === "ru" ? "м" : "m"}`;
     }
   } else if (termLabel === "Pied fort") {
-    const footKey = FOOT_TD_KEYS[String(item.value || "").trim().toLowerCase()];
+    const footKey =
+      FOOT_TD_KEYS[
+        String(item.value || "")
+          .trim()
+          .toLowerCase()
+      ];
     if (footKey) displayValue = td(footKey);
   } else if (termLabel === "Nationalité") {
     displayValue = localizeCountry(item.value, lang);
@@ -1251,7 +1391,9 @@ export function localizeBioFact(item, td, t, lang = DEFAULT_LANGUAGE, locale = "
     if (isoVal) {
       displayValue = formatShortIsoDate(isoVal, locale);
     } else {
-      const seasonM = /^Saison\s+(.+)\s+(\d{4})$/.exec(String(item.value || "").trim());
+      const seasonM = /^Saison\s+(.+)\s+(\d{4})$/.exec(
+        String(item.value || "").trim(),
+      );
       if (seasonM) {
         displayValue = td("player.bio.contractSeason", {
           competition: seasonM[1],
@@ -1260,7 +1402,9 @@ export function localizeBioFact(item, td, t, lang = DEFAULT_LANGUAGE, locale = "
       }
     }
     if (typeof displayNote === "string") {
-      const obsM = /^(.+?)\s*·\s*Relevé du\s+(\d{2}\/\d{2}\/\d{4})$/.exec(displayNote);
+      const obsM = /^(.+?)\s*·\s*Relevé du\s+(\d{2}\/\d{2}\/\d{4})$/.exec(
+        displayNote,
+      );
       if (obsM) {
         const obsIso = parseFrenchDmy(obsM[2]);
         displayNote = td("player.bio.contractObserved", {
@@ -1350,7 +1494,8 @@ export function localizeShotOutcome(outcome, td) {
 }
 
 export function formatMarketAmount(euros, locale = "fr-FR", td) {
-  if (typeof euros !== "number" || !Number.isFinite(euros) || euros < 0) return "—";
+  if (typeof euros !== "number" || !Number.isFinite(euros) || euros < 0)
+    return "—";
   if (euros < 1e3) {
     return `${formatLocalizedNumber(euros, 0, locale)} €`;
   }
@@ -1367,12 +1512,16 @@ export function localizeMarketValuation(history, record, locale = "fr-FR", td) {
   }
   const rawVal = record?.market_value_eur ?? record?.market_value;
   if (typeof rawVal === "number" && Number.isFinite(rawVal) && rawVal >= 0) {
-    const updatedIso = typeof record?.market_value_updated_at === "string"
-      ? record.market_value_updated_at.slice(0, 10)
-      : null;
+    const updatedIso =
+      typeof record?.market_value_updated_at === "string"
+        ? record.market_value_updated_at.slice(0, 10)
+        : null;
     return {
       amount: formatMarketAmount(rawVal, locale, td),
-      updated: updatedIso && /^\d{4}-\d{2}-\d{2}$/.test(updatedIso) ? formatShortIsoDate(updatedIso, locale) : null,
+      updated:
+        updatedIso && /^\d{4}-\d{2}-\d{2}$/.test(updatedIso)
+          ? formatShortIsoDate(updatedIso, locale)
+          : null,
     };
   }
   return null;
@@ -1402,7 +1551,14 @@ export function localizeTransferTip(move, td, locale = "fr-FR") {
     title: move.from ? `${move.from.name} → ${move.club.name}` : move.club.name,
     rows: [
       [kindLabel, formatShortIsoDate(move.date, locale)],
-      ...(move.feeEur ? [[td("player.transfer.fee"), formatMarketAmount(move.feeEur, locale, td)]] : []),
+      ...(move.feeEur
+        ? [
+            [
+              td("player.transfer.fee"),
+              formatMarketAmount(move.feeEur, locale, td),
+            ],
+          ]
+        : []),
     ],
   };
 }
@@ -1414,11 +1570,15 @@ export function localizeTransferNote(move, td, locale = "fr-FR") {
       ? td(TRANSFER_NOTE_KEYS[move.kind])
       : null;
   const datePart = move.date
-    ? formatLocalizedDate(new Date(`${String(move.date).slice(0, 10)}T00:00:00Z`), locale, {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      })
+    ? formatLocalizedDate(
+        new Date(`${String(move.date).slice(0, 10)}T00:00:00Z`),
+        locale,
+        {
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        },
+      )
     : null;
   return [datePart, detail].filter(Boolean).join(" · ");
 }
@@ -1434,7 +1594,11 @@ export function localizeVegaParts(power, td, locale = "fr-FR") {
 }
 
 export function localizeBreakoutSignal(breakout, td, locale = "fr-FR") {
-  if (!Number.isFinite(breakout?.percentile) || !Number.isFinite(breakout?.minutes) || !td) {
+  if (
+    !Number.isFinite(breakout?.percentile) ||
+    !Number.isFinite(breakout?.minutes) ||
+    !td
+  ) {
     return null;
   }
   const ahead = Math.min(99, Math.round(breakout.percentile));
@@ -1450,8 +1614,12 @@ const shareList = (values) => {
   return sum ? values.map((v) => (100 * v) / sum) : values.map(() => null);
 };
 const dominantShare = (values) => {
-  const ranked = values.map((share, index) => ({ share, index })).sort((a, b) => b.share - a.share);
-  return ranked[0].share >= 45 && ranked[0].share - ranked[1].share >= 10 ? ranked[0].index : null;
+  const ranked = values
+    .map((share, index) => ({ share, index }))
+    .sort((a, b) => b.share - a.share);
+  return ranked[0].share >= 45 && ranked[0].share - ranked[1].share >= 10
+    ? ranked[0].index
+    : null;
 };
 
 export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
@@ -1461,7 +1629,9 @@ export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
   if (zones?.actions && zones.matches >= 5) {
     const thirds = shareList(zones.thirds);
     const sides = shareList(zones.sides);
-    const third = dominantShare(shareList(thirds.map((sh, i) => sh / THIRD_CELLS_SHARE[i])));
+    const third = dominantShare(
+      shareList(thirds.map((sh, i) => sh / THIRD_CELLS_SHARE[i])),
+    );
     const side = dominantShare(sides);
     const where = [
       third == null ? null : td(`player.style.third${third}`),
@@ -1469,7 +1639,9 @@ export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
     ].filter(Boolean);
     lines.push({
       key: "zones",
-      title: where.length ? td("player.style.mostlyWhere", { where: where.join(", ") }) : td("player.style.spreadPresence"),
+      title: where.length
+        ? td("player.style.mostlyWhere", { where: where.join(", ") })
+        : td("player.style.spreadPresence"),
       text: td("player.style.zoneText", {
         finalThird: formatLocalizedNumber(thirds[2], 0, locale),
         right: formatLocalizedNumber(sides[0], 0, locale),
@@ -1504,7 +1676,9 @@ export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
             });
     const parts = [
       feetText,
-      td("player.style.headersPct", { pct: formatLocalizedNumber(header, 0, locale) }),
+      td("player.style.headersPct", {
+        pct: formatLocalizedNumber(header, 0, locale),
+      }),
     ].filter(Boolean);
     lines.push({
       key: "foot",
@@ -1517,7 +1691,12 @@ export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
     const inside = (100 * shots.insideBox) / shots.shots;
     lines.push({
       key: "box",
-      title: inside >= 80 ? td("player.style.boxClose") : inside <= 50 ? td("player.style.boxFar") : td("player.style.boxMixed"),
+      title:
+        inside >= 80
+          ? td("player.style.boxClose")
+          : inside <= 50
+            ? td("player.style.boxFar")
+            : td("player.style.boxMixed"),
       text: td("player.style.boxText", {
         pct: formatLocalizedNumber(inside, 0, locale),
         inside: formatLocalizedNumber(shots.insideBox, 0, locale),
@@ -1528,7 +1707,9 @@ export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
   const p = styleValue.passes;
   const passes = p
     ? {
-        text: td("player.style.passText", { share: formatLocalizedNumber(p.share, 1, locale) }),
+        text: td("player.style.passText", {
+          share: formatLocalizedNumber(p.share, 1, locale),
+        }),
         rank:
           p.percentile == null
             ? null
@@ -1543,7 +1724,9 @@ export function localizeStyleReadings(styleValue, td, locale = "fr-FR") {
                   cohort: localizePeerGroup(p.cohort?.label, td),
                   comp: p.competition,
                 }),
-        note: td("player.style.passNote", { count: formatLocalizedNumber(p.networks, 0, locale) }),
+        note: td("player.style.passNote", {
+          count: formatLocalizedNumber(p.networks, 0, locale),
+        }),
       }
     : null;
   return { lines, passes };
@@ -1561,8 +1744,13 @@ const PHYSICAL_UNIT_KEYS = Object.freeze({
 export function localizePhysicalRow(key, td, fallback) {
   if (!key || !td) return fallback || { label: key, unit: "" };
   const label = td(`player.phys.row.${key}`);
-  const unit = PHYSICAL_UNIT_KEYS[key] ? td(PHYSICAL_UNIT_KEYS[key]) : fallback?.unit || "";
-  return { label: label !== `player.phys.row.${key}` ? label : fallback?.label || key, unit };
+  const unit = PHYSICAL_UNIT_KEYS[key]
+    ? td(PHYSICAL_UNIT_KEYS[key])
+    : fallback?.unit || "";
+  return {
+    label: label !== `player.phys.row.${key}` ? label : fallback?.label || key,
+    unit,
+  };
 }
 
 const SPEED_ZONE_KEYS = Object.freeze({
@@ -1606,13 +1794,21 @@ export function localizeSwapLine(answer, td, t, locale = "fr-FR") {
   if (!answer?.out?.name || !answer.in?.name || !td) return null;
   const line = {
     key: answer.in.id,
-    title: td("player.swap.lineTitle", { inName: answer.in.name, outName: answer.out.name }),
+    title: td("player.swap.lineTitle", {
+      inName: answer.in.name,
+      outName: answer.out.name,
+    }),
     club: answer.club?.name || null,
   };
-  if (answer.reason === "goalkeeper") return { ...line, text: td("player.swap.reasonGk") };
+  if (answer.reason === "goalkeeper")
+    return { ...line, text: td("player.swap.reasonGk") };
   if (answer.reason === "role") {
-    const inPos = (t ? localizePositionBucket(answer.inPosition, t) : answer.inPosition || "").toLowerCase();
-    const outPos = (t ? localizePositionBucket(answer.position, t) : answer.position || "").toLowerCase();
+    const inPos = (
+      t ? localizePositionBucket(answer.inPosition, t) : answer.inPosition || ""
+    ).toLowerCase();
+    const outPos = (
+      t ? localizePositionBucket(answer.position, t) : answer.position || ""
+    ).toLowerCase();
     return {
       ...line,
       text: td("player.swap.reasonRole", {
@@ -1623,10 +1819,12 @@ export function localizeSwapLine(answer, td, t, locale = "fr-FR") {
       }),
     };
   }
-  if (answer.reason === "minutes") return { ...line, text: td("player.swap.reasonMinutes") };
+  if (answer.reason === "minutes")
+    return { ...line, text: td("player.swap.reasonMinutes") };
   const estimate = answer.estimate;
   const league = answer.club?.league;
-  if (!estimate || !league || !Number.isFinite(estimate.pointsPerMatch)) return null;
+  if (!estimate || !league || !Number.isFinite(estimate.pointsPerMatch))
+    return null;
   const fmtPts = (val, decimals) =>
     td(Math.abs(val) < 2 ? "player.swap.pts_one" : "player.swap.pts_other", {
       value: formatLocalizedNumber(val, decimals, locale, { signed: true }),
@@ -1647,8 +1845,12 @@ export function localizeSwapLine(answer, td, t, locale = "fr-FR") {
       season,
     }),
     detail: td("player.swap.detail", {
-      inRate: formatLocalizedNumber(answer.in.rate, 2, locale, { signed: true }),
-      outRate: formatLocalizedNumber(answer.out.rate, 2, locale, { signed: true }),
+      inRate: formatLocalizedNumber(answer.in.rate, 2, locale, {
+        signed: true,
+      }),
+      outRate: formatLocalizedNumber(answer.out.rate, 2, locale, {
+        signed: true,
+      }),
       elo: formatLocalizedNumber(estimate.elo, 0, locale, { signed: true }),
       club: answer.club.name,
     }),
@@ -1658,12 +1860,23 @@ export function localizeSwapLine(answer, td, t, locale = "fr-FR") {
 export function localizeReturnSummary(answer, td, t, locale = "fr-FR") {
   const absence = answer?.absence;
   if (!absence?.days || !answer.matchesBack || !td) return null;
-  const backDate = absence.returnedOn ? formatShortIsoDate(absence.returnedOn, locale) : null;
-  const ranks = [td("player.return.rank1"), td("player.return.rank2"), td("player.return.rank3")];
+  const backDate = absence.returnedOn
+    ? formatShortIsoDate(absence.returnedOn, locale)
+    : null;
+  const ranks = [
+    td("player.return.rank1"),
+    td("player.return.rank2"),
+    td("player.return.rank3"),
+  ];
   const curve = (answer.curve || [])
     .filter((pt) => pt.match >= 1 && pt.match <= 3 && Number.isFinite(pt.share))
     .sort((a, b) => a.match - b.match)
-    .map((pt) => td("player.return.curveItem", { pct: Math.round(pt.share * 100), rank: ranks[pt.match - 1] }));
+    .map((pt) =>
+      td("player.return.curveItem", {
+        pct: Math.round(pt.share * 100),
+        rank: ranks[pt.match - 1],
+      }),
+    );
   return {
     headline: td("player.return.headline", {
       days: td(pluralKey("player.return.days", absence.days), {
@@ -1683,12 +1896,25 @@ export function localizeReturnSummary(answer, td, t, locale = "fr-FR") {
       minutesBack: formatLocalizedNumber(answer.minutesBack, 0, locale),
       usual: formatLocalizedNumber(answer.usualMinutes, 0, locale),
     }),
-    base: curve.length ? td("player.return.base", { curve: curve.join(", ") }) : null,
+    base: curve.length
+      ? td("player.return.base", { curve: curve.join(", ") })
+      : null,
   };
 }
 
-export function localizeFacedSummary(answer, td, lang = DEFAULT_LANGUAGE, locale = "fr-FR") {
-  if (!answer || !(answer.shots > 0) || !Number.isFinite(answer.xgot) || !Number.isFinite(answer.prevented) || !td) {
+export function localizeFacedSummary(
+  answer,
+  td,
+  lang = DEFAULT_LANGUAGE,
+  locale = "fr-FR",
+) {
+  if (
+    !answer ||
+    !(answer.shots > 0) ||
+    !Number.isFinite(answer.xgot) ||
+    !Number.isFinite(answer.prevented) ||
+    !td
+  ) {
     return null;
   }
   const place =
@@ -1699,7 +1925,9 @@ export function localizeFacedSummary(answer, td, lang = DEFAULT_LANGUAGE, locale
           minShots: formatLocalizedNumber(answer.minShots, 0, locale),
         })
       : answer.minShots
-        ? td("player.faced.noPlace", { minShots: formatLocalizedNumber(answer.minShots, 0, locale) })
+        ? td("player.faced.noPlace", {
+            minShots: formatLocalizedNumber(answer.minShots, 0, locale),
+          })
         : "";
   const shotsPart = td(pluralKey("player.faced.shots", answer.shots), {
     count: formatLocalizedNumber(answer.shots, 0, locale),
@@ -1707,9 +1935,16 @@ export function localizeFacedSummary(answer, td, lang = DEFAULT_LANGUAGE, locale
   const goalsPart = td(pluralKey("player.faced.goals", answer.goals), {
     count: formatLocalizedNumber(answer.goals, 0, locale),
   });
-  const preventedPart = td(Math.abs(answer.prevented) < 2 ? "player.faced.prevented_one" : "player.faced.prevented_other", {
-    value: formatLocalizedNumber(answer.prevented, 1, locale, { signed: true }),
-  });
+  const preventedPart = td(
+    Math.abs(answer.prevented) < 2
+      ? "player.faced.prevented_one"
+      : "player.faced.prevented_other",
+    {
+      value: formatLocalizedNumber(answer.prevented, 1, locale, {
+        signed: true,
+      }),
+    },
+  );
   return {
     headline: `${shotsPart} · ${goalsPart}`,
     reading: td("player.faced.reading", {
@@ -1730,9 +1965,15 @@ export function localizeReportSlideTitle(kind, index, td, fallback = "") {
 }
 
 /** Localized X/social thread companion text matching `services/reports.js` `reportThread`. */
-export function localizeReportThread(report, td, lang = DEFAULT_LANGUAGE, locale = "fr-FR") {
+export function localizeReportThread(
+  report,
+  td,
+  lang = DEFAULT_LANGUAGE,
+  locale = "fr-FR",
+) {
   if (!report || !td) return "";
-  const fmt = (value, digits = 0) => (value == null ? "—" : formatLocalizedNumber(value, digits, locale));
+  const fmt = (value, digits = 0) =>
+    value == null ? "—" : formatLocalizedNumber(value, digits, locale);
   const parts = [];
   if (report.kind === "player") {
     const p = report.player;
@@ -1752,8 +1993,12 @@ export function localizeReportThread(report, td, lang = DEFAULT_LANGUAGE, locale
     const assistsCount = s.totals.assists ?? 0;
     parts.push(
       td("report.thread.playerSeason", {
-        goals: td(pluralKey("report.thread.goals", goalsCount), { count: fmt(s.totals.goals, 0) }),
-        assists: td(pluralKey("report.thread.assists", assistsCount), { count: fmt(s.totals.assists, 0) }),
+        goals: td(pluralKey("report.thread.goals", goalsCount), {
+          count: fmt(s.totals.goals, 0),
+        }),
+        assists: td(pluralKey("report.thread.assists", assistsCount), {
+          count: fmt(s.totals.assists, 0),
+        }),
         matches: fmt(s.matches, 0),
       }),
     );
@@ -1772,19 +2017,33 @@ export function localizeReportThread(report, td, lang = DEFAULT_LANGUAGE, locale
     }
     parts.push(
       td("report.thread.clubRecord", {
-        wins: td(pluralKey("report.thread.wins", r.wins), { count: fmt(r.wins, 0) }),
-        draws: td(pluralKey("report.thread.draws", r.draws), { count: fmt(r.draws, 0) }),
-        losses: td(pluralKey("report.thread.losses", r.losses), { count: fmt(r.losses, 0) }),
+        wins: td(pluralKey("report.thread.wins", r.wins), {
+          count: fmt(r.wins, 0),
+        }),
+        draws: td(pluralKey("report.thread.draws", r.draws), {
+          count: fmt(r.draws, 0),
+        }),
+        losses: td(pluralKey("report.thread.losses", r.losses), {
+          count: fmt(r.losses, 0),
+        }),
       }),
     );
-    if (o) parts.push(td("report.thread.titleChance", { pct: fmt(o.title, 0) }));
+    if (o)
+      parts.push(td("report.thread.titleChance", { pct: fmt(o.title, 0) }));
   } else {
     const m = report.match;
     const best = report.playerOfMatch;
     const subject = `${m.home.name} ${m.home.score ?? ""}–${m.away.score ?? ""} ${m.away.name}`;
     parts.push(td("report.thread.inSixImages", { subject }));
-    if (report.xg) parts.push(`xG ${fmt(report.xg.home, 2)}–${fmt(report.xg.away, 2)}.`);
-    if (best) parts.push(td("report.thread.potm", { name: best.name, grade: fmt(matchGradeForDisplay(best), 0) }));
+    if (report.xg)
+      parts.push(`xG ${fmt(report.xg.home, 2)}–${fmt(report.xg.away, 2)}.`);
+    if (best)
+      parts.push(
+        td("report.thread.potm", {
+          name: best.name,
+          grade: fmt(matchGradeForDisplay(best), 0),
+        }),
+      );
   }
   return `${parts.join(" ")}\n${SITE_HOST}`;
 }

@@ -7,6 +7,8 @@ let client = null;
 /** The Better Auth client of @neon/auth, or null with accounts off. */
 export function authClient() {
   if (!accountsOn()) return Promise.resolve(null);
-  client ??= import("@neon/auth/next").then(({ createAuthClient }) => createAuthClient());
+  client ??= import("@neon/auth/next").then(({ createAuthClient }) =>
+    createAuthClient(),
+  );
   return client;
 }

@@ -39,7 +39,10 @@ export default function useImageIntent(key, enabled = true, margin) {
       setSeen(key);
       return;
     }
-    const observer = getSharedObserver(margin ?? `${Math.max(400, Math.round((window.innerHeight || 800) / 100) * 100)}px 0px`);
+    const observer = getSharedObserver(
+      margin ??
+        `${Math.max(400, Math.round((window.innerHeight || 800) / 100) * 100)}px 0px`,
+    );
     const onVisible = () => setSeen(key);
     callbackMap.set(node, onVisible);
     observer.observe(node);

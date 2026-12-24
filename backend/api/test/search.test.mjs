@@ -81,7 +81,7 @@ test("search: season membership, short queries, validation and 304", { skip }, a
   assert.equal(again.response.status, 304);
   // The tag an answer of the previous ranking (v1) carried is not this answer's.
   const v1 = `W/"search-v1-${createHash("sha256").update(JSON.stringify([first.body.generation, "2025/2026", "elie"])).digest("hex")}"`;
-  assert.match(first.response.headers.get("etag"), /^W\/"search-v2-/);
+  assert.match(first.response.headers.get("etag"), /^W\/"search-v3-/);
   assert.equal((await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": v1 })).response.status, 200);
 });
 

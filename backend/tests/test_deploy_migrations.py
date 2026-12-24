@@ -6,8 +6,14 @@ those of this tree up to 154 (the merged tree only adds 155, 156, 157, 159 and 1
 PostgreSQL (VEGA_V2_DEPLOY_TEST_DSN, database vega_v2_deploy_test): the real `python -m vega.migrate` of a copy of this
 backend holding the files up to 154 only, rows of what 159 and 160 read written then, then the real `python -m
 vega.migrate` of this tree, twice. The reads after it under vega_read.
+
+Pre-deploy checksum failures: pending 232–240 must not require a stop or apply SQL.
+Matching history must pass, an altered intermediate checksum must identify both
+digests, and an older image must reject unknown versions. Even with component
+passwords configured, verification must work in read-only mode and preserve xmin.
 """
 
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -189,7 +195,38 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # Receipt verification is offline.
          "238_ml_shadow_receipt_recovery.sql",
          # Operational PR 2 (Ops C+E+F): grant vega_ml_writer SELECT(issue_id, mirrored_at) on forecast_receipt_mirrors (-- vega:online).
-         "239_ml_shadow_mirror_timing.sql"]
+         "239_ml_shadow_mirror_timing.sql",
+         "240_ml_shadow_export_inputs.sql",
+         "241_ml_shadow_admission.sql",
+         "242_ml_shadow_sidecars.sql",
+         # GH #467 Lot A: covering index on agg.player_level(player_id, season_id DESC) and rewire 7 api.* role readers off agg.player_power (offline CREATE INDEX).
+         "243_score_vega_role_readers.sql",
+         # Match analysis timeline and prior-game shot baselines.
+         "244_match_analysis_actions.sql",
+         # Agonetic post-shot trajectory qualifiers & xGOT sidecar (agg.shot_trajectories, archive guard, api views; -- vega:online).
+         "245_shot_trajectories.sql",
+         "246_native_squad_identity.sql",
+         "247_identity_baseline.sql",
+         "248_dated_player_inputs.sql",
+         "249_dated_player_projection.sql",
+         "250_independent_fixture_results.sql",
+         "251_identity_corrections.sql",
+         # Read API, 22 Dec 2026 (docs/audits/2026-12-22): merged players (view), the forecasts' clock (view) and the
+         # competitions' seasons (view redefined, same rows), a nation's players (function redefined, same rows).
+         "252_merged_players.sql",
+         "253_lean_fixture_and_competition_reads.sql",
+         "254_nation_players_once.sql",
+         # The pass links of Opta matches (one table, four statement triggers, three reads with the same rows).
+         "255_opta_pass_links.sql",
+         # 256 (§93) only widens the CHECK on agg.player_grade_exclusions.reason with no_observed_actions.
+         "256_no_observed_actions.sql",
+         # 257 rebuilds the key of agg.dated_player_facts, which the calculator writes: beside the old one, then exchanged.
+         # Its four functions are new, read-only and planned apart.
+         "257_dated_player_facts_narrow_key.sql",
+         # 258 adds one view, api.player_full_names (-- vega:online).
+         "258_player_full_names.sql",
+         # 259 redefines two functions and two views with the same columns: the half decides, not the minute.
+         "259_halves_not_minutes.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
@@ -211,14 +248,85 @@ POWER_RUN_COLUMNS = ["id", "kind", "season_id", "method_version", "elo_initial",
 FRIENDLY = 9621
 
 
+def run_cli(backend, *args, **settings):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("V2_")}
+    env.update(V2_MIGRATION_DATABASE_URL=DSN, PYTHONPATH=str(backend), PYTHONDONTWRITEBYTECODE="1", **settings)
+    return subprocess.run([sys.executable, "-m", "vega.migrate", *args], cwd=backend, env=env,
+                          capture_output=True, text=True, timeout=600)
+
+
 def migrate(backend):
     """The production migration task's command, on `backend` (a copy of backend/ with its sql/ and vega/)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("V2_")}
-    env.update(V2_MIGRATION_DATABASE_URL=DSN, PYTHONPATH=str(backend), PYTHONDONTWRITEBYTECODE="1")
-    done = subprocess.run([sys.executable, "-m", "vega.migrate"], cwd=backend, env=env, capture_output=True, text=True, timeout=600)
+    done = run_cli(backend)
     if done.returncode:
         raise AssertionError(done.stdout + done.stderr)
     return done.stdout.strip().splitlines()[-1]
+
+
+def deployment_db():
+    from vega.store import connect_local
+
+    target = urlparse(DSN)
+    if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_deploy_test":
+        raise RuntimeError("dedicated local deployment DB required")
+    db = connect_local(DSN)
+    db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+    return db
+
+
+@required(DSN and psycopg, "requires a disposable local deployment DB (VEGA_V2_DEPLOY_TEST_DSN) and psycopg")
+class ChecksumPreflightTest(unittest.TestCase):
+    def verify(self, backend, code, counts, **settings):
+        query = "SELECT version, checksum, applied_at, xmin FROM ops.schema_migrations ORDER BY version"
+        before = self.db.execute(query).fetchall()
+        done = run_cli(backend, "--verify-checksums", PGOPTIONS="-c default_transaction_read_only=on",
+                       V2_ACCOUNT_PASSWORD="unused", V2_PANNA_PASSWORD="unused", V2_ML_WRITER_PASSWORD="unused", **settings)
+        self.assertEqual(self.db.execute(query).fetchall(), before)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.strip(), f"migration checksums {counts}")
+        if not code:
+            self.assertEqual(done.stderr, "")
+        return done.stderr
+
+    def test_preflight_across_shadow_deployment(self):
+        self.db = self.enterContext(deployment_db())
+        self.addCleanup(self.db.execute, "DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+        previous = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(ROOT / "vega", previous / "vega", ignore=shutil.ignore_patterns("__pycache__"))
+        (previous / "sql").mkdir()
+        for path in (ROOT / "sql").glob("*.sql"):
+            if path.name < "232":
+                shutil.copyfile(path, previous / "sql" / path.name)
+        migrate(previous)
+        added = [name for name in ADDED if name >= "232"]
+        self.verify(ROOT, 0, f"unknown=0 changed=0 pending={len(added)}")
+        self.assertEqual(run_cli(ROOT, "--online").returncode, 3)
+        self.assertIn(f"migrations applied={len(added)} ", migrate(ROOT))
+        self.verify(ROOT, 0, "unknown=0 changed=0 pending=0")
+        self.verify(ROOT, 0, "unknown=0 changed=0 pending=2", V2_VECTOR="1")
+        unknown = self.verify(previous, 4, f"unknown={len(added)} changed=0 pending=0")
+        self.assertIn("MIGRATIONS_UNKNOWN", unknown)
+        for name in added:
+            self.assertIn(name, unknown)
+
+        name = "234_ml_shadow_forecast_ledger.sql"
+        expected = hashlib.sha256((ROOT / "sql" / name).read_bytes()).hexdigest()
+        self.db.execute("UPDATE ops.schema_migrations SET checksum=%s WHERE version=%s", (bytes(32), name))
+        changed = self.verify(ROOT, 1, "unknown=0 changed=1 pending=0")
+        self.assertEqual(changed.strip(), f"MIGRATION_CHECKSUM_CHANGED {name} sha256 expected={expected[:12]} applied=000000000000")
+
+        # A newer database can also have drift in a file this older image knows.
+        self.db.execute("UPDATE ops.schema_migrations SET checksum=%s WHERE version='231_match_forecast_terms.sql'", (bytes(32),))
+        mixed = self.verify(previous, 4, f"unknown={len(added)} changed=1 pending=0")
+        self.assertIn("MIGRATIONS_UNKNOWN", mixed)
+        self.assertIn("MIGRATION_CHECKSUM_CHANGED 231_match_forecast_terms.sql", mixed)
+
+    def test_verify_cannot_be_combined_with_apply(self):
+        for args in (("--online", "--verify-checksums"), ("--verify-checksums", "--online")):
+            with self.subTest(args=args):
+                done = run_cli(ROOT, *args, PGOPTIONS="-c default_transaction_read_only=on")
+                self.assertEqual(done.returncode, 2)
+                self.assertIn("--verify-checksums", done.stderr)
 
 
 @required(DSN and psycopg, "requires a disposable local deployment DB (VEGA_V2_DEPLOY_TEST_DSN) and psycopg")
@@ -227,11 +335,7 @@ class DeploymentMigrationsTest(unittest.TestCase):
     def setUpClass(cls):
         from vega.store import connect_local
 
-        target = urlparse(DSN)
-        if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_deploy_test":
-            raise RuntimeError("dedicated local deployment DB required")
-        db = cls.db = connect_local(DSN)
-        db.execute("DROP SCHEMA IF EXISTS ml_shadow,api,ops,agg,core CASCADE")
+        db = cls.db = deployment_db()
         tmp = Path(tempfile.mkdtemp(prefix="vega-deploy-migrations-"))
         cls.addClassCleanup(shutil.rmtree, tmp, True)
         production = tmp / "backend"
@@ -327,6 +431,12 @@ class DeploymentMigrationsTest(unittest.TestCase):
         self.assertEqual([v for v, *_ in self.migrations_after if v not in {w for w, *_ in self.migrations_before}], ADDED)
         self.assertEqual([r for r in self.migrations_after if r[0] < "155"], self.migrations_before)
         self.assertEqual(self.migrations_again, self.migrations_after)
+        # 241 owns the private, dated player mapping. The exporter in 240 owns input_opta_ids.
+        self.assertEqual(self.db.execute("""SELECT
+            has_table_privilege('vega_read','ml_shadow.opta_identity_mappings','SELECT'),
+            has_table_privilege('vega_ml_writer','ml_shadow.opta_identity_mappings','INSERT'),
+            has_function_privilege('vega_ml_writer','ml_shadow.bind_opta_players(bytea,integer[])','EXECUTE')
+        """).fetchone(), (False, False, True))
         # The reads of 154 and of the candidate, under the read role.
         for sql in ("SELECT count(*) FROM api.home_internationals('2026-10-05', '2026-10-11')", "SELECT count(*) FROM api.standings",
                     f"SELECT count(*) FROM api.nation_matches({NATIONS[0]})", "SELECT count(*) FROM api.player_grade_status",

@@ -20,9 +20,15 @@ import {
 /** Keep the same space for later list rows, including flags drawn as CSS backgrounds. */
 export function NearbyImage({ children, className, size }) {
   const [ref, nearby] = useImageIntent(true, true, "400px 480px");
-  return nearby ? children : (
-    <span ref={ref} aria-hidden="true" className={className}
-      style={size ? { width: size, height: size, flex: "none" } : undefined} />
+  return nearby ? (
+    children
+  ) : (
+    <span
+      ref={ref}
+      aria-hidden="true"
+      className={className}
+      style={size ? { width: size, height: size, flex: "none" } : undefined}
+    />
   );
 }
 
@@ -50,13 +56,12 @@ export function Media({
     kind === "player" ||
     (!kind && /(^|\s)player-avatar(\s|$)/.test(className || ""));
   const base = MEDIA_CLASS[kind] || "";
-  const classes =
-    [
-      base && !(className || "").split(/\s+/).includes(base) ? base : "",
-      className ?? (base ? "" : "crest"),
-    ]
-      .filter(Boolean)
-      .join(" ");
+  const classes = [
+    base && !(className || "").split(/\s+/).includes(base) ? base : "",
+    className ?? (base ? "" : "crest"),
+  ]
+    .filter(Boolean)
+    .join(" ");
   // Source changes remount the attempt state, including a deferred first reveal.
   const image = (
     <MediaSource
@@ -72,9 +77,13 @@ export function Media({
       priority={priority}
     />
   );
-  return defer && !priority && !label
-    ? <NearbyImage className={classes} size={size}>{image}</NearbyImage>
-    : image;
+  return defer && !priority && !label ? (
+    <NearbyImage className={classes} size={size}>
+      {image}
+    </NearbyImage>
+  ) : (
+    image
+  );
 }
 /** A club's crest from its read ({ name, imageUrl }). */
 export function ClubCrest({ club, ...props }) {
@@ -235,7 +244,12 @@ function MediaSource({
 }
 function MediaImage({ direct, dimension, priority = false, ...props }) {
   return direct ? (
-    <DirectMediaImage key={props.src} {...props} dimension={dimension} priority={priority} />
+    <DirectMediaImage
+      key={props.src}
+      {...props}
+      dimension={dimension}
+      priority={priority}
+    />
   ) : (
     <ApiImage {...props} priority={priority} />
   );
@@ -277,25 +291,44 @@ const SKELETON_WIDTHS = ["92%", "76%", "84%", "62%", "88%", "70%"];
  * screen readers only. `kind`: "block" (lines of text), "table" (full rows) or "inline" (a
  * short line inside a sentence). Extra props (data-page-loading…) go to the outer element.
  */
-export function Skeleton({ label, lines = 3, kind = "block", className = "", ...rest }) {
+export function Skeleton({
+  label,
+  lines = 3,
+  kind = "block",
+  className = "",
+  ...rest
+}) {
   const { t } = useI18n();
   const resolvedLabel = label ?? t("ui.loading");
   if (kind === "inline")
     return (
-      <span className={`skeleton-inline ${className}`.trim()} role="status" {...rest}>
+      <span
+        className={`skeleton-inline ${className}`.trim()}
+        role="status"
+        {...rest}
+      >
         <span className="sr-only">{resolvedLabel}</span>
         <span className="skeleton-line" aria-hidden="true" />
       </span>
     );
   return (
-    <div className={`skeleton skeleton-${kind} ${className}`.trim()} role="status" aria-busy="true" {...rest}>
+    <div
+      className={`skeleton skeleton-${kind} ${className}`.trim()}
+      role="status"
+      aria-busy="true"
+      {...rest}
+    >
       <span className="sr-only">{resolvedLabel}</span>
       {Array.from({ length: lines }, (_, i) => (
         <span
           key={i}
           className="skeleton-line"
           aria-hidden="true"
-          style={kind === "table" ? undefined : { width: SKELETON_WIDTHS[i % SKELETON_WIDTHS.length] }}
+          style={
+            kind === "table"
+              ? undefined
+              : { width: SKELETON_WIDTHS[i % SKELETON_WIDTHS.length] }
+          }
         />
       ))}
     </div>
@@ -319,10 +352,15 @@ export function AsyncState({ resource, children, loading }) {
 /** Vega's score (/100) or match grade (/10 when scale === 10). */
 export function Grade({ value, title, scale = 100 }) {
   const { t } = useI18n();
-  const shown = scale === 10 ? number(matchGrade10(value), 1) : number(value, 0);
-  const fallbackTitle = scale === 10 ? t("ui.vegaGradeOutOf10") : t("ui.vegaGradeOutOf100");
+  const shown =
+    scale === 10 ? number(matchGrade10(value), 1) : number(value, 0);
+  const fallbackTitle =
+    scale === 10 ? t("ui.vegaGradeOutOf10") : t("ui.vegaGradeOutOf100");
   return (
-    <span className={`rating-pill${value >= GRADE_HIGH ? " rating-high" : ""}`} title={title ?? fallbackTitle}>
+    <span
+      className={`rating-pill${value >= GRADE_HIGH ? " rating-high" : ""}`}
+      title={title ?? fallbackTitle}
+    >
       {shown}
     </span>
   );
@@ -421,7 +459,11 @@ export function Modal({
     >
       <div className={`modal-header${header ? " modal-custom-header" : ""}`}>
         {header || <h2>{label}</h2>}
-        <button className="modal-close" onClick={onClose} aria-label={t("ui.close")}>
+        <button
+          className="modal-close"
+          onClick={onClose}
+          aria-label={t("ui.close")}
+        >
           <Icon name="close" />
         </button>
       </div>

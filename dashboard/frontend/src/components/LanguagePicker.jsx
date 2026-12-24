@@ -52,7 +52,11 @@ export default function LanguagePicker({ variant = "footer", id }) {
         type="button"
         ref={buttonRef}
         id={id}
-        className={isFooter ? "lang-trigger lang-trigger-footer" : "lang-trigger lang-trigger-account"}
+        className={
+          isFooter
+            ? "lang-trigger lang-trigger-footer"
+            : "lang-trigger lang-trigger-account"
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -63,7 +67,12 @@ export default function LanguagePicker({ variant = "footer", id }) {
       >
         {isFooter && <Globe size={14} strokeWidth={1.7} aria-hidden="true" />}
         <span>{meta.native}</span>
-        <ChevronDown className="lang-caret" size={13} strokeWidth={1.8} aria-hidden="true" />
+        <ChevronDown
+          className="lang-caret"
+          size={13}
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
       </button>
       {open && (
         <div

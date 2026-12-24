@@ -1,166 +1,164 @@
 "use client";
-// /compte tabbed account settings shell: the Garamond monogram hero (name, address, plan, sign-out), a sticky
-// pill tab bar (Profile, Security, Billing & Subscription, Notifications, AI assistants) whose filled pill slides
-// to the chosen tab, with full keyboard & #hash anchor support, hosting the modular tab panels.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bell, CreditCard, LockKeyhole, Sparkles, Trophy, UserRound } from "lucide-react";
+// /compte: who is signed in, then what the person follows, Fantasy and the settings (docs/COMPTES_SITE.md, section 12).
+import { lazy, Suspense, useRef, useState } from "react";
+import { Check, Pencil } from "lucide-react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { accountInitial } from "../services/account-summary.js";
+import { localizeAuthError } from "../i18n/domain.js";
 import { ACCOUNT_TABS } from "../services/account-page.js";
-import { SignOutButton, SyncNote, UnsavedNotice, useAccountTabs } from "./AccountParts.jsx";
-import AccountProfileTab from "./account/AccountProfileTab.jsx";
+import { accountInitial } from "../services/account-summary.js";
+import {
+  CompetitionsChoice,
+  SignOutButton,
+  SyncNote,
+  UnsavedNotice,
+  useAccountTabs,
+} from "./AccountParts.jsx";
+import Boundary from "./Boundary.jsx";
+import { Skeleton } from "./UI.jsx";
 import AccountFantasySection from "./account/AccountFantasySection.jsx";
-import AccountSecurityTab from "./account/AccountSecurityTab.jsx";
-import AccountBillingTab from "./account/AccountBillingTab.jsx";
-import AccountNotificationsTab from "./account/AccountNotificationsTab.jsx";
-import AccountAssistantsTab from "./account/AccountAssistantsTab.jsx";
+import AccountSettingsTab from "./account/AccountSettingsTab.jsx";
+const AccountFollowTab = lazy(() =>
+  import("./FollowedViews.jsx").then((m) => ({ default: m.AccountFollowTab })),
+);
 
-const TAB_META = Object.freeze({
-  profile: { Icon: UserRound, labelKey: "account.tab.profile" },
-  fantasy: { Icon: Trophy, labelKey: "account.tab.fantasy" },
-  security: { Icon: LockKeyhole, labelKey: "account.tab.security" },
-  billing: { Icon: CreditCard, labelKey: "account.tab.billing" },
-  notifications: { Icon: Bell, labelKey: "account.tab.notifications" },
-  assistants: { Icon: Sparkles, labelKey: "account.tab.assistants" },
-});
+const LABELS = {
+  follow: "account.tab.follow",
+  fantasy: "account.tab.fantasy",
+  settings: "account.settings",
+};
 
-const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-
-/** The filled pill under the chosen tab: measured from the tab, kept in place when the bar resizes. */
-function useTabIndicator(listRef, tabRefs, activeTab, lang) {
-  const [box, setBox] = useState(null);
-
-  const measure = useCallback(() => {
-    const tab = tabRefs.current[activeTab];
-    if (!tab || !listRef.current) return;
-    setBox({ left: tab.offsetLeft, width: tab.offsetWidth });
-  }, [activeTab, listRef, tabRefs]);
-
-  useIsoLayoutEffect(() => {
-    measure();
-  }, [measure, lang]);
-
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list || typeof ResizeObserver !== "function") return undefined;
-    const observer = new ResizeObserver(() => measure());
-    observer.observe(list);
-    document.fonts?.ready?.then(() => measure()).catch(() => {});
-    return () => observer.disconnect();
-  }, [listRef, measure]);
-
-  // On a phone the bar scrolls sideways: bring the chosen tab into view, centred.
-  useEffect(() => {
-    const list = listRef.current;
-    const tab = tabRefs.current[activeTab];
-    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
-    const left = Math.max(0, tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2);
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    list.scrollTo({ left, behavior: still ? "auto" : "smooth" });
-  }, [activeTab, listRef, tabRefs]);
-
-  return box;
+/** The name, changed where it is read. */
+function Name({ page }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const editing = draft !== null;
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    if (draft.trim() === (page.name || "").trim()) return setDraft(null);
+    setBusy(true);
+    const out = await page.saveName(draft);
+    setBusy(false);
+    if (out.ok) setDraft(null);
+    else
+      setError(
+        localizeAuthError(out.error, t) || t("account.profile.nameSaveFailed"),
+      );
+  }
+  return (
+    <>
+      <h1 className="account-heading">
+        {editing ? (
+          <form onSubmit={save}>
+            <input
+              name="displayName"
+              type="text"
+              autoFocus
+              maxLength={80}
+              autoComplete="name"
+              aria-label={t("account.profile.nameLabel")}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setDraft(null);
+                  setError("");
+                }
+              }}
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              aria-label={t("account.save")}
+            >
+              <Check size={18} aria-hidden="true" />
+            </button>
+          </form>
+        ) : (
+          <>
+            {page.name || t("account.title")}
+            <button
+              type="button"
+              aria-label={t("account.editName")}
+              onClick={() => setDraft(page.name || "")}
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </h1>
+      {error && (
+        <p className="account-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
 }
 
 export default function AccountLetter({ page }) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const { activeTab, selectTab } = useAccountTabs(page.ready);
-  const tabRefs = useRef({});
-  const listRef = useRef(null);
-  const indicator = useTabIndicator(listRef, tabRefs, activeTab, lang);
-  const monogram = accountInitial(page.user);
-  const name = (page.name || "").trim();
+  const tabs = useRef({});
 
-  function handleTabKeyDown(event, index) {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") {
-      return;
-    }
+  function onKeyDown(event, index) {
+    const last = ACCOUNT_TABS.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowLeft: index ? index - 1 : last,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined) return;
     event.preventDefault();
-    const count = ACCOUNT_TABS.length;
-    const nextIndex =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? count - 1
-          : event.key === "ArrowRight"
-            ? (index + 1) % count
-            : (index - 1 + count) % count;
-    const nextTab = ACCOUNT_TABS[nextIndex];
-    selectTab(nextTab.id);
-    tabRefs.current[nextTab.id]?.focus();
+    const { id } = ACCOUNT_TABS[next];
+    selectTab(id);
+    tabs.current[id]?.focus({ preventScroll: true });
   }
 
   return (
-    <div className="account account-lettre account-shell">
-      <header className="account-hero account-header">
-        <div className="account-header-top">
-          <div className="account-header-identity">
-            <span className="account-avatar" aria-hidden="true">
-              <span>{monogram}</span>
-            </span>
-            <div className="account-header-copy">
-              <h1 className="lettre-title account-heading">
-                {t("account.title")}
-                <span className="brand-dot" aria-hidden="true" />
-              </h1>
-              <p className="account-subtitle">{t("account.subtitle")}</p>
-              <div className="lettre-who account-header-meta">
-                {name && <span className="account-header-name">{name}</span>}
-                <span className="lettre-address">{page.email}</span>
-                <span className="lettre-plan account-pill account-pill-plan" data-level={page.billing.level}>
-                  {page.plan}
-                </span>
-              </div>
-            </div>
-          </div>
-          <SignOutButton page={page} className="lettre-signout" />
+    <div className="account">
+      <header className="account-hero">
+        <span className="account-initial" aria-hidden="true">
+          {accountInitial(page.user)}
+        </span>
+        <div>
+          <Name page={page} />
+          <p title={page.email}>
+            <b>{page.plan}</b> · {page.email}
+          </p>
         </div>
-        <SyncNote page={page} />
-        <UnsavedNotice page={page} />
+        <SignOutButton page={page} />
       </header>
-
-      <div className="account-tabs-wrap" data-secondary-nav="wrap">
-        <div
-          ref={listRef}
-          className="account-tabs"
-          role="tablist"
-          aria-label={t("account.tabsAria")}
-          data-indicator={indicator ? "on" : undefined}
-        >
-          {indicator && (
-            <span
-              className="account-tabs-indicator"
-              aria-hidden="true"
-              style={{ transform: `translateX(${indicator.left}px)`, width: `${indicator.width}px` }}
-            />
-          )}
-          {ACCOUNT_TABS.map((tab, index) => {
-            const { Icon, labelKey } = TAB_META[tab.id];
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabRefs.current[tab.id] = el;
-                }}
-                id={`account-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`account-panel-${tab.id}`}
-                tabIndex={selected ? 0 : -1}
-                className="account-tab"
-                onClick={() => selectTab(tab.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-              >
-                <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-                <span>{t(labelKey)}</span>
-              </button>
-            );
-          })}
-        </div>
+      <div
+        className="account-tabs"
+        role="tablist"
+        aria-label={t("account.tabsAria")}
+      >
+        {ACCOUNT_TABS.map(({ id }, index) => (
+          <button
+            key={id}
+            ref={(node) => {
+              tabs.current[id] = node;
+            }}
+            id={`account-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === id}
+            aria-controls={`account-panel-${id}`}
+            tabIndex={activeTab === id ? 0 : -1}
+            onClick={() => selectTab(id)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+          >
+            {t(LABELS[id])}
+          </button>
+        ))}
       </div>
-
+      <SyncNote page={page} />
+      <UnsavedNotice page={page} />
       <div
         key={activeTab}
         id={`account-panel-${activeTab}`}
@@ -168,12 +166,33 @@ export default function AccountLetter({ page }) {
         aria-labelledby={`account-tab-${activeTab}`}
         className="account-tabpanel"
       >
-        {activeTab === "profile" && <AccountProfileTab page={page} onSelectTab={selectTab} />}
-        {activeTab === "fantasy" && <AccountFantasySection page={page} />}
-        {activeTab === "security" && <AccountSecurityTab page={page} />}
-        {activeTab === "billing" && <AccountBillingTab page={page} />}
-        {activeTab === "notifications" && <AccountNotificationsTab page={page} />}
-        {activeTab === "assistants" && <AccountAssistantsTab page={page} />}
+        <Boundary
+          fallback={
+            <p className="account-error" role="alert">
+              {t("errors.loadFailed")}{" "}
+              <button
+                type="button"
+                className="account-link"
+                onClick={() => window.location.reload()}
+              >
+                {t("errors.retry")}
+              </button>
+            </p>
+          }
+        >
+          <Suspense
+            fallback={<Skeleton label={t("account.loading")} lines={4} />}
+          >
+            {activeTab === "follow" && (
+              <AccountFollowTab
+                page={page}
+                editCompetitions={<CompetitionsChoice page={page} />}
+              />
+            )}
+            {activeTab === "fantasy" && <AccountFantasySection page={page} />}
+            {activeTab === "settings" && <AccountSettingsTab page={page} />}
+          </Suspense>
+        </Boundary>
       </div>
     </div>
   );

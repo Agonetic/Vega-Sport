@@ -1,6 +1,8 @@
 "use client";
 import React from "react";
 import { isNumber, number } from "../services/format.js";
+import { minuteOf, placeOf } from "../services/match-clock.js";
+import { shotTrajectoryTagKeys } from "../services/match-shots.js";
 import { Empty } from "./UI.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import tStyles from "./MatchTabs.module.css";
@@ -29,8 +31,7 @@ function ScatterPlotView({
   const valid = appearances.filter(
     (r) => isNumber(r[xKey]) && isNumber(r[yKey]),
   );
-  if (!valid.length)
-    return <Empty>{td("chart.scatterUnavailable")}</Empty>;
+  if (!valid.length) return <Empty>{td("chart.scatterUnavailable")}</Empty>;
   const shown =
       valid.length > 1200
         ? Array.from(
@@ -199,10 +200,10 @@ function shotOutcome(s, td) {
   if (s.isOnTarget === false) return resolvePair(td, OUTCOMES.Miss);
   return td ? td("chart.shot.shot") : "Tir";
 }
-const shotMinute = (s) =>
-  isNumber(s.minute)
-    ? `${number(s.minute)}${isNumber(s.minuteAdded) && s.minuteAdded > 0 ? `+${number(s.minuteAdded)}` : ""}′`
-    : "—";
+const shotMinute = (s) => {
+  const minute = minuteOf(s);
+  return minute == null ? "—" : `${minute}′`;
+};
 const xgText = (v, t) =>
   isNumber(v) ? number(v, 2) : t ? t("metrics.missing") : "Non renseigné";
 export const shotText = (s, t, td) =>
@@ -213,16 +214,33 @@ export const eventId = (match, s) =>
 export function ShotCard({ match, shot }) {
   const { t, td } = useI18n();
   const home = shot.teamId === match.home.id;
-  const team = home ? match.home : shot.teamId === match.away.id ? match.away : null;
+  const team = home
+    ? match.home
+    : shot.teamId === match.away.id
+      ? match.away
+      : null;
+  const trajectoryTags = shotTrajectoryTagKeys(shot).map((key) => t(key));
   const rows = [
     ["xG", xgText(shot.xg, t)],
     [td("chart.outcomeLabel"), shotOutcome(shot, td)],
-    BODY_PARTS[shot.bodyPart] && [td("chart.bodyPartLabel"), resolvePair(td, BODY_PARTS[shot.bodyPart])],
-    SITUATIONS[shot.situation] && [td("chart.situationLabel"), resolvePair(td, SITUATIONS[shot.situation])],
+    BODY_PARTS[shot.bodyPart] && [
+      td("chart.bodyPartLabel"),
+      resolvePair(td, BODY_PARTS[shot.bodyPart]),
+    ],
+    SITUATIONS[shot.situation] && [
+      td("chart.situationLabel"),
+      resolvePair(td, SITUATIONS[shot.situation]),
+    ],
+    trajectoryTags.length > 0 && [
+      t("home.shotTrajectoryLabel"),
+      trajectoryTags.join(" · "),
+    ],
   ].filter(Boolean);
   return (
     <div data-shot-card>
-      <p className={tStyles.bubbleHead}>{shot.playerName || td("chart.unknownPlayer")}</p>
+      <p className={tStyles.bubbleHead}>
+        {shot.playerName || td("chart.unknownPlayer")}
+      </p>
       <p className={tStyles.bubbleNote}>
         {team && (
           <i
@@ -309,8 +327,12 @@ export function ShotMap({ match, teamId = "all", onPlayer = () => {} }) {
       (s) => teamId === "all" || s.teamId === teamId,
     ),
     located = shots.filter((s) => isNumber(s.x) && isNumber(s.y));
-  if (!located.length) return <Empty>{td("match.shotCoordsUnavailable")}</Empty>;
-  const mapLabel = td("chart.shotMapAria", { home: match.home.name, away: match.away.name });
+  if (!located.length)
+    return <Empty>{td("match.shotCoordsUnavailable")}</Empty>;
+  const mapLabel = td("chart.shotMapAria", {
+    home: match.home.name,
+    away: match.away.name,
+  });
   return (
     <figure className="chart-figure">
       <div className="chart-legend">
@@ -326,11 +348,7 @@ export function ShotMap({ match, teamId = "all", onPlayer = () => {} }) {
             </span>
           ))}
       </div>
-      <svg
-        viewBox="0 0 660 443"
-        role="img"
-        aria-label={mapLabel}
-      >
+      <svg viewBox="0 0 660 443" role="img" aria-label={mapLabel}>
         <title>{mapLabel}</title>
         <desc>{td("chart.shotMapDesc")}</desc>
         <rect
@@ -358,8 +376,8 @@ export function ShotMap({ match, teamId = "all", onPlayer = () => {} }) {
             key={s.id || i}
             match={match}
             shot={s}
-            x={26 + (s.x / 105) * 608}
-            y={22 + (s.y / 68) * 394}
+            x={26 + (Math.min(105, Math.max(0, s.x)) / 105) * 608}
+            y={22 + ((68 - Math.min(68, Math.max(0, s.y))) / 68) * 394}
             onPlayer={onPlayer}
             bubble={bubble}
           />
@@ -373,7 +391,9 @@ export function ShotMap({ match, teamId = "all", onPlayer = () => {} }) {
           [shots.length - located.length, td("chart.coordsMissing")],
         ].filter(([n]) => n > 0);
         return gaps.length ? (
-          <figcaption>{gaps.map(([n, label]) => `${n} ${label}`).join(" · ")}</figcaption>
+          <figcaption>
+            {gaps.map(([n, label]) => `${n} ${label}`).join(" · ")}
+          </figcaption>
         ) : null;
       })()}
     </figure>
@@ -425,7 +445,8 @@ export function XgTimeline({
   if (match.coverage?.shots === false || !match.shots?.length)
     return <Empty>{td("match.shotsUnavailable")}</Empty>;
   const selected = match.shots.filter(
-      (s) => teamId === "all" || s.teamId === teamId,
+      (s) =>
+        (teamId === "all" || s.teamId === teamId) && placeOf(s) !== "penalties",
     ),
     valid = selected
       .filter((s) => isNumber(s.xg) && isNumber(s.minute) && !s.isOwnGoal)
@@ -460,16 +481,8 @@ export function XgTimeline({
       { length: Math.round(max / step) + 1 },
       (_, i) => i * step,
     ),
-    extra =
-      extraTime ||
-      match.shots.some(
-        (s) =>
-          s.period === "extra_time" || (isNumber(s.minute) && s.minute > 90),
-      ),
-    duration = Math.max(
-      extra ? 120 : 90,
-      Math.ceil(Math.max(90, ...valid.map((s) => s.minute)) / 15) * 15,
-    ),
+    extra = extraTime || match.shots.some((s) => placeOf(s) === "extra"),
+    duration = Math.max(extra ? 120 : 90, ...valid.map((s) => s.minute)),
     timeStep = extra ? 15 : Math.max(15, Math.ceil(duration / 6 / 15) * 15),
     x = (minute) => 44 + (minute / duration) * plot,
     end = match.status === "finished" ? `H${x(duration)}` : "",
@@ -597,9 +610,16 @@ export function XgTimeline({
         ))}
       </div>
       <figcaption>
-        {td("chart.xgCaption", { differs: differs ? td("chart.xgDiffers") : "" })}
+        {td("chart.xgCaption", {
+          differs: differs ? td("chart.xgDiffers") : "",
+        })}
         {excludedCount > 0 && (
-          <> {td(pluralKey("chart.eventsExcluded", excludedCount), { count: excludedCount })}</>
+          <>
+            {" "}
+            {td(pluralKey("chart.eventsExcluded", excludedCount), {
+              count: excludedCount,
+            })}
+          </>
         )}
       </figcaption>
     </figure>

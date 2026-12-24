@@ -657,6 +657,64 @@ class OpenMatchdayGuardTest(SnapshotDatabase):
             self.assertIsNone(self.x("SELECT entity_id FROM core.provider_ids WHERE provider='open_matchday' AND provider_key=%s",
                                      (retired[1],)).fetchone())
 
+    def test_operator_restores_only_the_reviewed_schedule_change(self):
+        # A legacy move replaced one sealed key. Verify both observations and the
+        # original parent, refuse unrelated drift, keep the newer date usable and
+        # prove that replay writes nothing. No private identity can leave the CLI.
+        from contextlib import redirect_stdout, redirect_stderr
+        import io
+        from vega import worker
+        from vega.panna.identity_guard import baseline_report
+
+        self.addCleanup(self.x, """TRUNCATE ops.identity_baseline_keys, ops.identity_baseline,
+                        ops.identity_baseline_decisions, ops.identity_baseline_names, ops.provider_links""")
+        self.assertTrue(baseline_report(self.db, create=True)["ok"])
+        old, mid = self.before[1][:2]
+        new = old.replace("2026-11-29", "2026-12-03")
+        change = FIXTURES.replace("2026-11-29", "2026-12-03")
+        proof = hashlib.sha256((old + "\n" + new).encode()).hexdigest()
+
+        def cli(*args):
+            output = io.StringIO()
+            # Use exactly the scheduled collector's privileges.
+            with patch.dict(os.environ, {"V2_DATABASE_URL": DSN}), redirect_stdout(output), redirect_stderr(output), \
+                    patch.object(worker, "connect", side_effect=lambda dsn: psycopg.connect(
+                        dsn, autocommit=True, options="-c role=vega_collect")):
+                rc = worker.main(["--restore-fixture-date", *args])
+            self.assertNotRegex(output.getvalue(), "North FC|South FC|ENG_5|postgresql")
+            return rc, json.loads(output.getvalue())["status"]
+
+        def keys():
+            return self.x("""SELECT provider_key, is_current, xmin::text,updated_at FROM core.provider_ids
+                             WHERE entity_type='match' AND entity_id=%s ORDER BY provider_key""", (mid,)).fetchall()
+
+        self.x("UPDATE core.provider_ids SET provider_key=%s WHERE provider_key=%s", (new, old))
+        unstable = keys()
+        self.assertEqual(cli(proof), (1, "error"))  # the match still carries the old date
+        self.x("UPDATE core.matches SET match_date='2026-12-03' WHERE id=%s", (mid,))
+        self.assertFalse(baseline_report(self.db)["ok"])
+        for args in ((), ("0" * 64,), (proof, "--migrate")):
+            self.assertEqual(cli(*args), (1, "error"))
+        other = self.before[0][0]
+        self.x("UPDATE core.provider_ids SET is_current=false WHERE provider_key=%s", (other,))
+        self.assertEqual(cli(proof), (1, "error"))
+        self.x("UPDATE core.provider_ids SET is_current=true WHERE provider_key=%s", (other,))
+        # A competing claim on the old key must also veto the restoration.
+        self.x("""INSERT INTO ops.provider_links(entity_type,provider,provider_key,entity_id,rule)
+                  VALUES ('match','open_matchday',%s,%s,'other')""", (old, self.before[0][1]))
+        self.assertEqual(cli(proof), (1, "error"))
+        self.x("DELETE FROM ops.provider_links WHERE provider_key=%s", (old,))
+        self.assertEqual(keys(), unstable)
+        self.assertEqual(cli(proof), (0, "restored"))
+        after = keys()
+        self.assertEqual([k[:2] for k in after], [(old, True), (new, False)])
+        self.assertTrue(baseline_report(self.db)["ok"])
+        self.assertEqual(cli(proof), (0, "unchanged"))
+        self.assertEqual(keys(), after)
+        self.assertEqual(self.read([league()], self.files(fixtures=change), NOW + timedelta(days=1)), ("ok", 2, 0))
+        self.assertEqual(keys(), after)
+        self.assertEqual(self.x("SELECT count(*) FROM core.matches").fetchone()[0], 2)
+
     @staticmethod
     def blocked(observer, waiter, timeout=5):
         limit = monotonic() + timeout
@@ -1039,7 +1097,7 @@ class CupLogoKeysTest(unittest.TestCase):
         logos = json.loads((REPO / "dashboard/shared/cup-logos.json").read_text())["logos"]
         for key in logos:
             self.assertTrue(key.startswith("l_") or key.split(":", 1)[0] in curated.CUP_FAMILY, key)
-        archives = dict(re.findall(r'"([A-Z]{3}_CUP_[a-z0-9-]+)": \{ key: "([a-z-]+)"',
+        archives = dict(re.findall(r'"([A-Z]{3}_CUP_[a-z0-9-]+)": \{\s*key: "([a-z-]+)"',
                                    (REPO / "dashboard/frontend/src/services/cup-archives.js").read_text()))
         self.assertEqual(sorted(archives.values()), sorted(cups.NATIONAL_CUP_ARCHIVES))
         site = {(f"open-matchday:{folder}", f"cup:open-cups:{key}") for folder, key in archives.items()}

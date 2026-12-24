@@ -1,11 +1,14 @@
 import React from "react";
+import { number } from "../services/format.js";
 import { parisDay } from "../services/fixtures.js";
+import { minuteOf } from "../services/match-clock.js";
 import { formatOrdinal, languageMeta } from "../i18n/engine.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 
 export const ordinal = (n, lang = "fr") => formatOrdinal(n, lang);
 export const lastName = (name = "") =>
   String(name).trim().split(/\s+/).at(-1) || name;
+// Short display labels from the Overview design. Links retain their actual club IDs.
 const dayFormatters = new Map();
 const weekdayFormatters = new Map();
 function dayFormatFor(lang = "fr") {
@@ -35,7 +38,9 @@ function weekdayFormatFor(lang = "fr") {
   return fmt;
 }
 export const shortDay = (day, lang = "fr") =>
-  day ? dayFormatFor(lang).format(new Date(day.slice(0, 10) + "T12:00:00Z")) : "";
+  day
+    ? dayFormatFor(lang).format(new Date(day.slice(0, 10) + "T12:00:00Z"))
+    : "";
 /** "Aujourd’hui", "Demain" or the weekday of a kickoff, in Paris time. */
 export function relativeDay(time, now, lang = "fr", t) {
   const day = parisDay(time),
@@ -52,17 +57,23 @@ export function countdown(time, now, t) {
   const days = Math.round(hours / 24);
   return t ? t("common.inDays", { days }) : `Dans ${days} j`;
 }
-export function FormDots({ form = [], label }) {
+export function FormDots({ form = [], label, letters = false }) {
   const { t } = useI18n();
   if (!form.length) return null;
-  const words = { W: t("common.win"), D: t("common.draw"), L: t("common.loss") };
+  const words = {
+    W: t("common.win"),
+    D: t("common.draw"),
+    L: t("common.loss"),
+  };
   return (
     <span
       className="home-form"
       aria-label={`${label || t("common.form")} : ${form.map((r) => words[r]).join(", ")}`}
     >
       {form.map((r, i) => (
-        <i key={i} className={`home-form-${r}`} />
+        <i key={i} className={`home-form-${r}`} title={words[r]}>
+          {letters && words[r]?.[0].toUpperCase()}
+        </i>
       ))}
     </span>
   );
@@ -94,11 +105,16 @@ export function fixtureHref(f, fixture) {
 /** Tooltip placed in percent of its positioned parent, flipped near the edges. */
 export function ChartTip({ x, y, children }) {
   if (x == null) return null;
-  const side = x > 65 ? " is-left" : x < 35 ? " is-right" : "";
+  const dx = x > 65 ? "calc(-100% + 16px)" : x < 35 ? "-16px" : "-50%";
+  const dy = y < 30 ? "14px" : "calc(-100% - 12px)";
   return (
     <span
-      className={`home-tip${side}${y < 30 ? " is-below" : ""}`}
-      style={{ left: `${x}%`, top: `${y}%` }}
+      className="home-tip"
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        transform: `translate(${dx}, ${dy})`,
+      }}
       role="status"
     >
       {children}
@@ -111,3 +127,25 @@ export function openPerformance(f, matchId, playerId) {
   if (playerId && (f.compactPerformanceAvailable || f.byAppearance.has(id)))
     f.setPlayer(id);
 }
+
+export function shotMinute(shot) {
+  const minute = minuteOf(shot);
+  return minute == null ? "—" : `${minute}′`;
+}
+export function shotValue(shot) {
+  return Number.isFinite(shot.xg) ? number(shot.xg, 3) : "—";
+}
+export function shotLabel(shot) {
+  return [
+    shotMinute(shot),
+    shot.player,
+    shot.outcome,
+    shot.body,
+    shot.score,
+    shotValue(shot) + " xG",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export { clubLabel } from "../services/club-names.js";

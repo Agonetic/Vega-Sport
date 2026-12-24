@@ -8,7 +8,10 @@ import {
   decodeHomeState,
 } from "../../../../../src/services/home-bootstrap-preferences.js";
 import { safeJsonLd, websiteJsonLd } from "../../../../../src/server/seo.js";
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "../../../../../src/i18n/config.js";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+} from "../../../../../src/i18n/config.js";
 import { loadMessages, translate } from "../../../../../src/i18n/engine.js";
 
 export async function generateMetadata({ params }) {
@@ -16,7 +19,7 @@ export async function generateMetadata({ params }) {
   try {
     const messages = await loadMessages(lang);
     return {
-      title: translate(messages, "nav.home"),
+      title: translate(messages, "nav.home", undefined, lang),
       alternates: { canonical: "/" },
     };
   } catch {
@@ -57,7 +60,9 @@ export default async function HomeDynamicPage({ params, searchParams }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(websiteJsonLd(resolved?.lang)) }}
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd(websiteJsonLd(resolved?.lang)),
+        }}
       />
       <Providers home bootstrap={bootstrap}>
         <Page />

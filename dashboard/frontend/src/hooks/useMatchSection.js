@@ -7,19 +7,36 @@
 import { useEffect, useRef } from "react";
 import { useFootball } from "./FootballContext.jsx";
 import { useResource } from "../services/resources.js";
-import { matchReadSource, matchResourceKey } from "../services/match-resources.js";
+import {
+  matchReadSource,
+  matchResourceKey,
+} from "../services/match-resources.js";
 
-export default function useMatchSection(match, section, enabled = true, { every = 0 } = {}) {
+export default function useMatchSection(
+  match,
+  section,
+  enabled = true,
+  { every = 0 } = {},
+) {
   const f = useFootball();
   // A timed read goes past the client's kept answer (and its kept error, a 404 before the line-ups exist).
   const forced = useRef(false);
   const active = Boolean(enabled && match?.id && f.statusKnown && f.client);
   const resource = useResource(
-    matchResourceKey(f.manifest || f.client, "section", match, section, matchReadSource(f.manifest, f.configured), 0),
+    matchResourceKey(
+      f.manifest || f.client,
+      "section",
+      match,
+      section,
+      matchReadSource(f.manifest, f.configured),
+      0,
+    ),
     async ({ signal }) => {
       const force = forced.current;
       forced.current = false;
-      const entry = (await f.client.ensureEndpoint(match, section, force, { signal })) || f.client.payloads.get(`${match.id}:${section}`);
+      const entry =
+        (await f.client.ensureEndpoint(match, section, force, { signal })) ||
+        f.client.payloads.get(`${match.id}:${section}`);
       if (entry?.error) throw new Error(entry.error);
       return entry;
     },

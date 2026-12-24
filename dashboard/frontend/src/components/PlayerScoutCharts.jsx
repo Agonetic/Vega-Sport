@@ -242,7 +242,13 @@ function AxisLabel({ x, y, angle, lines, className, extra }) {
 const GROW = 1.3;
 const cap = (width) => ({ "--chart-cap": `${Math.round(width)}px` });
 
-export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
+export function PercentilePizza({
+  items,
+  cohort,
+  size = 560,
+  grow = GROW,
+  label,
+}) {
   const t = useTip();
   const { td, lang, locale } = useI18n();
   const [active, setActive] = useState(null);
@@ -256,7 +262,7 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
       <svg
         viewBox={`0 0 ${size} ${size}`}
         role="img"
-        aria-label={td("player.chart.pizzaAria")}
+        aria-label={label || td("player.chart.pizzaAria")}
       >
         {[25, 50, 75, 100].map((p) => (
           <circle
@@ -280,7 +286,8 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
             inside ? end - 15 : Math.min(end + 14, r1 - 2),
             mid,
           );
-          const [tx, ty] = polar(c, c, r1 + 20, mid);
+          const flank = size < 500 && Math.abs(Math.cos(mid)) > 0.9;
+          const [tx, ty] = polar(c, c, r1 + (flank ? 10 : 20), mid);
           const content = (
             <TipBody
               title={item.label}
@@ -351,7 +358,7 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
                 x={tx}
                 y={ty}
                 angle={mid}
-                lines={wrap(item.label)}
+                lines={wrap(item.label, flank ? 10 : 14)}
                 className={s.axisTextStrong}
               />
             </g>
@@ -366,12 +373,19 @@ export function PercentilePizza({ items, cohort, size = 560, grow = GROW }) {
 
 /* --------------------------------------------------------- radar chart */
 
-export function RadarChart({ axes, series, size = 420, showValues = true }) {
+export function RadarChart({
+  axes,
+  series,
+  size = 420,
+  showValues = true,
+  onAxisSelect,
+  selectedAxis,
+}) {
   const t = useTip();
   const { td } = useI18n();
   const [active, setActive] = useState(null);
   const c = size / 2,
-    r = size * 0.32;
+    r = size * (onAxisSelect ? 0.292 : 0.32);
   const step = (Math.PI * 2) / axes.length;
   const angle = (i) => -Math.PI / 2 + i * step;
   const point = (i, value) => polar(c, c, (r * value) / 100, angle(i));
@@ -381,7 +395,7 @@ export function RadarChart({ axes, series, size = 420, showValues = true }) {
     <div className={s.chart} ref={t.ref} style={cap(size * GROW)}>
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        role="img"
+        role={onAxisSelect ? "group" : "img"}
         aria-label={td("player.chart.radarAria")}
       >
         {[25, 50, 75, 100].map((p) => (
@@ -438,7 +452,7 @@ export function RadarChart({ axes, series, size = 420, showValues = true }) {
                   key={`${item.name}-${axis.key}`}
                   cx={x}
                   cy={y}
-                  r={active === axis.key ? 5.5 : 4}
+                  r={active === axis.key || selectedAxis === axis.key ? 5.5 : 4}
                   fill={item.color}
                   stroke="var(--mq-gap)"
                   strokeWidth="2"
@@ -448,7 +462,7 @@ export function RadarChart({ axes, series, size = 420, showValues = true }) {
           )}
         {axes.map((axis, i) => {
           const a = angle(i);
-          const [tx, ty] = polar(c, c, r + 22, a);
+          const [tx, ty] = polar(c, c, r + (onAxisSelect ? 15 : 22), a);
           const content = (
             <TipBody
               title={axis.label}
@@ -466,9 +480,36 @@ export function RadarChart({ axes, series, size = 420, showValues = true }) {
               {...tipHandlers(t, content, (on) =>
                 setActive(on ? axis.key : null),
               )}
-              style={{ outline: "none" }}
+              style={{ outline: "none", cursor: onAxisSelect && "pointer" }}
+              {...(onAxisSelect && {
+                role: "button",
+                "data-axis": axis.key,
+                "aria-label": axis.label,
+                "aria-pressed": selectedAxis === axis.key,
+                onClick: () => onAxisSelect(axis.key),
+                onKeyDown(event) {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onAxisSelect(axis.key);
+                  }
+                },
+              })}
             >
-              <path d={wedge(c, c, 0.1, r + 16, a0, a1)} className={s.hit} />
+              <path
+                d={wedge(c, c, 0.1, r + 16, a0, a1)}
+                className={s.hit}
+                style={
+                  onAxisSelect
+                    ? {
+                        cursor: "pointer",
+                        fill:
+                          selectedAxis === axis.key
+                            ? "var(--ps-tint)"
+                            : undefined,
+                      }
+                    : undefined
+                }
+              />
               <AxisLabel
                 x={tx}
                 y={ty}
@@ -576,8 +617,22 @@ function PitchLines({ stroke = 0.35, radius = 0 }) {
   };
   return (
     <g>
-      <rect x="0" y="0" width="105" height="68" rx={radius || undefined} fill="var(--mq-pitch)" />
-      <rect x="0.5" y="0.5" width="104" height="67" rx={radius ? radius - 0.5 : undefined} {...line} />
+      <rect
+        x="0"
+        y="0"
+        width="105"
+        height="68"
+        rx={radius || undefined}
+        fill="var(--mq-pitch)"
+      />
+      <rect
+        x="0.5"
+        y="0.5"
+        width="104"
+        height="67"
+        rx={radius ? radius - 0.5 : undefined}
+        {...line}
+      />
       <line x1="52.5" y1="0.5" x2="52.5" y2="67.5" {...line} />
       <circle cx="52.5" cy="34" r="9.15" {...line} />
       <rect x="0.5" y="13.85" width="16" height="40.3" {...line} />
@@ -608,15 +663,16 @@ export function PositionsPitch({ positions, total }) {
   const [active, setActive] = useState(null);
   const max = Math.max(0, ...positions.map((p) => p.minutes || 0));
   const denom =
-    total > 0
-      ? total
-      : positions.reduce((sum, p) => sum + (p.minutes || 0), 0);
+    total > 0 ? total : positions.reduce((sum, p) => sum + (p.minutes || 0), 0);
   const shareOf = (minutes) =>
     denom > 0 ? Math.round(((minutes || 0) / denom) * 100) : 0;
   const pct = (share) => formatLocalizedNumber(share, 0, locale, { unit: "%" });
   const ranked = [...positions].sort((a, b) => b.minutes - a.minutes);
   const listed = ranked.filter((p) => shareOf(p.minutes) > 0);
-  const rows = (listed.length ? listed : ranked.slice(0, 1)).slice(0, POSITION_ROWS);
+  const rows = (listed.length ? listed : ranked.slice(0, 1)).slice(
+    0,
+    POSITION_ROWS,
+  );
   return (
     <div className={s.positions} ref={tip.ref}>
       <div className={s.positionsPitch}>
@@ -640,7 +696,9 @@ export function PositionsPitch({ positions, total }) {
           {/* Largest first: the smallest bubble is drawn last, never hidden by a neighbour. */}
           {ranked.map((p) => {
             const ratio = max > 0 ? p.minutes / max : 0;
-            const r = POSITION_R_MIN + (POSITION_R_MAX - POSITION_R_MIN) * Math.sqrt(ratio);
+            const r =
+              POSITION_R_MIN +
+              (POSITION_R_MAX - POSITION_R_MIN) * Math.sqrt(ratio);
             // The goalkeeper's spot (x = 6 %) is pulled in so his bubble stays on the pitch.
             const x = Math.max(r + 1, Math.min(105 - r - 1, (p.x / 100) * 105));
             const y = (p.y / 100) * 68;
@@ -648,7 +706,10 @@ export function PositionsPitch({ positions, total }) {
               <TipBody
                 title={p.label}
                 rows={[
-                  [t("report.minutes"), formatLocalizedNumber(p.minutes, 0, locale)],
+                  [
+                    t("report.minutes"),
+                    formatLocalizedNumber(p.minutes, 0, locale),
+                  ],
                   [td("player.chart.timeShare"), pct(shareOf(p.minutes))],
                 ]}
               />
@@ -659,7 +720,9 @@ export function PositionsPitch({ positions, total }) {
                 key={p.code}
                 className={`${s.positionMark}${active && !on ? ` ${s.dimmed}` : ""}`}
                 data-active={on || undefined}
-                {...tipHandlers(tip, content, (state) => setActive(state ? p.code : null))}
+                {...tipHandlers(tip, content, (state) =>
+                  setActive(state ? p.code : null),
+                )}
               >
                 <circle className={s.positionRing} cx={x} cy={y} r={r + 1.6} />
                 <circle
@@ -781,7 +844,11 @@ export function ShotMap({ shots }) {
             const goal = shot.outcome === "goal";
             const content = (
               <TipBody
-                title={SHOT_KEYS[shot.outcome] ? td(SHOT_KEYS[shot.outcome]) : shot.outcome}
+                title={
+                  SHOT_KEYS[shot.outcome]
+                    ? td(SHOT_KEYS[shot.outcome])
+                    : shot.outcome
+                }
                 rows={[
                   ["xG", formatLocalizedNumber(shot.xg, 2, locale)],
                   [td("player.chart.distance"), `${shot.x} m`],
@@ -791,7 +858,7 @@ export function ShotMap({ shots }) {
             return (
               <circle
                 key={i}
-                cx={shot.y}
+                cx={68 - Math.min(68, Math.max(0, shot.y))}
                 cy={shot.x}
                 r={radius}
                 fill={goal ? "var(--accent)" : "transparent"}
@@ -831,7 +898,7 @@ export function InjuryTimeline({ seasons, injuries }) {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "52px 1fr",
+          gridTemplateColumns: "52px minmax(0,1fr)",
           gap: "6px 10px",
           alignItems: "center",
         }}
@@ -840,14 +907,21 @@ export function InjuryTimeline({ seasons, injuries }) {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(12, 1fr)",
+            gridTemplateColumns: "repeat(12,minmax(0,1fr))",
             color: "var(--muted-light)",
             fontSize: "var(--text-2xs)",
           }}
         >
           {SEASON_MONTH_INDEXES.map((m) => (
-            <span key={m} style={{ textAlign: "center" }}>
-              {formatMonthShort(m, locale)}
+            <span
+              key={m}
+              title={formatMonthShort(m, locale)}
+              style={{ textAlign: "center" }}
+            >
+              {formatMonthShort(m, locale).slice(0, 1)}
+              <span className="ps-month-end">
+                {formatMonthShort(m, locale).slice(1)}
+              </span>
             </span>
           ))}
         </div>
@@ -881,9 +955,18 @@ export function InjuryTimeline({ seasons, injuries }) {
                     <TipBody
                       title={item.label}
                       rows={[
-                        [td("player.filter.from"), formatShortIsoDate(item.start, locale)],
-                        [td("player.filter.to"), formatShortIsoDate(item.end, locale)],
-                        [td("player.chart.duration"), td("player.tile.daysShort", { count: length })],
+                        [
+                          td("player.filter.from"),
+                          formatShortIsoDate(item.start, locale),
+                        ],
+                        [
+                          td("player.filter.to"),
+                          formatShortIsoDate(item.end, locale),
+                        ],
+                        [
+                          td("player.chart.duration"),
+                          td("player.tile.daysShort", { count: length }),
+                        ],
                         ...(item.missed != null
                           ? [[td("player.chart.missedMatches"), item.missed]]
                           : []),
@@ -973,8 +1056,8 @@ const monthStart = (time, step = 0) => {
 
 /** One thin square column per match, placed at its real date: filled when he started,
  * outlined when he came on, a dot under a match played after `shortRest` days or fewer,
- * a gap of `gapDays` or more named, the last `windowDays` shaded. Drawn at its measured
- * width, so its text keeps its size on every screen. `games`: { date, value, starter, rest }. */
+ * a gap of `gapDays` or more named, the last `windowDays` shaded. Measure the panel,
+ * not the SVG, so it can also shrink when the adjacent rest table reflows. */
 export function CalendarColumns({
   games,
   ticks = [0, 45, 90],
@@ -987,12 +1070,12 @@ export function CalendarColumns({
 }) {
   const t = useTip();
   const { td, locale } = useI18n();
-  const [width, setWidth] = useState(0);
+  const [[width, height], setSize] = useState([0, 0]);
   const [active, setActive] = useState(null);
   useEffect(() => {
     const box = t.ref.current;
     if (!box) return undefined;
-    const measure = () => setWidth(Math.round(box.clientWidth));
+    const measure = () => setSize([box.clientWidth, box.clientHeight]);
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(measure);
@@ -1000,13 +1083,13 @@ export function CalendarColumns({
     return () => observer.disconnect();
   }, [t.ref]);
   const phone = width > 0 && width < 520;
-  const height = phone ? 150 : 176;
+  const style = { minHeight: phone ? 150 : 176 };
   if (!width || !games.length)
     return (
       <div
         className={s.calendar}
         ref={t.ref}
-        style={{ height }}
+        style={style}
         aria-label={ariaLabel}
         role="img"
       />
@@ -1073,9 +1156,10 @@ export function CalendarColumns({
   };
 
   return (
-    <div className={s.calendar} ref={t.ref}>
+    <div className={s.calendar} ref={t.ref} style={style}>
       <svg
         data-chart="minutes"
+        style={{ position: "absolute", inset: 0 }}
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
@@ -1239,6 +1323,8 @@ export function LineChart({
   xTicks,
   leftMargin = 36,
   badges = [],
+  onPick,
+  selected,
 }) {
   const t = useTip();
   const { td, locale } = useI18n();
@@ -1303,6 +1389,11 @@ export function LineChart({
     points.forEach((_, i) => {
       if (Math.abs(x(i) - vx) < Math.abs(x(best) - vx)) best = i;
     });
+    if (event.type === "click") {
+      onPick?.(points[best]);
+      t.hide();
+      return;
+    }
     setActive(best);
     t.show(event, pointTip(best));
   };
@@ -1377,7 +1468,7 @@ export function LineChart({
             key={i}
             cx={x(i)}
             cy={y(p.y)}
-            r={active === i ? 5 : 3.5}
+            r={selected === i ? 7 : active === i ? 5 : 3.5}
             fill={color}
             stroke="var(--mq-gap)"
             strokeWidth="2"
@@ -1457,6 +1548,8 @@ export function LineChart({
           width={iw + 20}
           height={ih}
           className={s.hit}
+          onClick={onPick ? pick : undefined}
+          style={onPick ? { cursor: "pointer" } : undefined}
           onPointerDown={pick}
           onPointerMove={pick}
           onPointerLeave={() => {
@@ -1527,7 +1620,12 @@ export function SegmentBar({ items, format }) {
                   [td("player.chart.distPer90"), format(item.value)],
                   [
                     td("player.chart.share"),
-                    formatLocalizedNumber(Math.round((item.value / total) * 100), 0, locale, { unit: "%" }),
+                    formatLocalizedNumber(
+                      Math.round((item.value / total) * 100),
+                      0,
+                      locale,
+                      { unit: "%" },
+                    ),
                   ],
                 ]}
               />,

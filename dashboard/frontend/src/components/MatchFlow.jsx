@@ -10,7 +10,11 @@ import MatchWinProbability from "./MatchWinProbability.jsx";
 import MatchMomentum from "./MatchMomentum.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { probabilityLines, useMatchWinProbability, withLive } from "../services/forecasts.js";
+import {
+  probabilityLines,
+  useMatchWinProbability,
+  withLive,
+} from "../services/forecasts.js";
 import { momentumPanels } from "../services/match-momentum.js";
 import { isNumber } from "../services/format.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -30,41 +34,84 @@ const FLOW_LABEL_KEYS = {
 /** Whether the summary's shots draw a cumulative xG: at least one shot with a minute and an xG. */
 export const hasXgLine = (match) =>
   match?.coverage?.shots !== false &&
-  (match?.shots || []).some((s) => isNumber(s.xg) && isNumber(s.minute) && !s.isOwnGoal);
+  (match?.shots || []).some(
+    (s) => isNumber(s.xg) && isNumber(s.minute) && !s.isOwnGoal,
+  );
 
 /** `live`: the feed's state while it runs the match (drawn by the probability view). */
-export default function MatchFlow({ match, live = null, now, minMinute, extraTime = false }) {
+export default function MatchFlow({
+  match,
+  live = null,
+  now,
+  minMinute,
+  extraTime = false,
+  renderSummary,
+  summaryView,
+  hasVega = false,
+}) {
   const f = useFootballData();
   const { td } = useI18n();
   const answer = useMatchWinProbability(match.id);
   const momentum = useMatchSection(match, "momentum");
   const events = useMatchSection(match, "events");
   const [choice, setChoice] = useState(null);
-  const chart = probabilityLines(withLive(answer, live, match, { now, minMinute }));
+  const chart = probabilityLines(
+    withLive(answer, live, match, { now, minMinute }),
+  );
   const has = {
     probability: Boolean(chart),
     xg: hasXgLine(match),
-    momentum: Boolean(momentumPanels(momentum.data?.points, events.data?.events, { homeId: match.home.id })),
+    momentum: Boolean(
+      momentumPanels(momentum.data?.points, events.data?.events, {
+        homeId: match.home.id,
+      }),
+    ),
   };
-  const offered = FLOW_VIEWS.filter(([key]) => has[key]).map(([key]) => [key, td(FLOW_LABEL_KEYS[key])]);
+  const offered = FLOW_VIEWS.filter(([key]) => has[key]).map(([key]) => [
+    key,
+    td(FLOW_LABEL_KEYS[key]),
+  ]);
+  if (renderSummary && hasVega) offered.unshift(["vega", td("match.xgVega")]);
   if (!offered.length) return null;
-  const view = offered.some(([key]) => key === choice) ? choice : offered[0][0];
+  const requested = summaryView ?? choice;
+  const view = offered.some(([key]) => key === requested)
+    ? requested
+    : offered[0][0];
+  const alternate =
+    view === "probability" ? (
+      <MatchWinProbability match={match} chart={chart} bare />
+    ) : view === "momentum" ? (
+      <MatchMomentum
+        match={match}
+        points={momentum.data?.points}
+        events={events.data?.events}
+        bare
+      />
+    ) : null;
+  if (renderSummary) return renderSummary({ view, offered, alternate });
   return (
     <Card
       title={td("match.flowTitle")}
       className="match-overview-wide match-flow-card"
       action={
         offered.length > 1 && (
-          <Segments label={td("match.flowAria")} value={view} onChange={setChoice} items={offered} />
+          <Segments
+            label={td("match.flowAria")}
+            value={view}
+            onChange={setChoice}
+            items={offered}
+          />
         )
       }
     >
-      {view === "probability" && <MatchWinProbability match={match} chart={chart} bare />}
+      {alternate}
       {view === "xg" && (
-        <XgTimeline match={match} onPlayer={f.setPlayer} maxHeight={290} extraTime={extraTime} />
-      )}
-      {view === "momentum" && (
-        <MatchMomentum match={match} points={momentum.data?.points} events={events.data?.events} bare />
+        <XgTimeline
+          match={match}
+          onPlayer={f.setPlayer}
+          maxHeight={290}
+          extraTime={extraTime}
+        />
       )}
     </Card>
   );

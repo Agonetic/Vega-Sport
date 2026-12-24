@@ -35,7 +35,7 @@ import pyarrow.parquet as pq
 
 from ..open_matchday_restore import IDS as _OMD_PROTECTED_IDS
 from ..sources import normalize
-from .catalog import normalize_country_code
+from .catalog import is_transient_download_error, normalize_country_code
 
 # ---------------------------------------------------------------------------
 # Pinned Supply Chain & Attribution Constants (PN-60, PN-62, F16, F18)
@@ -827,6 +827,8 @@ def _read_bounded_bytes(url: str, *, max_bytes: int, deadline: float, fetcher, m
             raise
         except Exception as exc:
             last_exc = exc
+            if not is_transient_download_error(exc):
+                break
             if attempt + 1 < max_retries:
                 sleep_s = min(0.5 * (2 ** attempt) + random.uniform(0, 0.25), max(0.0, deadline - time.monotonic()))
                 if sleep_s > 0:
@@ -885,6 +887,8 @@ def _download_verified_file(
         except Exception as exc:
             part.unlink(missing_ok=True)
             last_exc = exc
+            if not is_transient_download_error(exc):
+                break
             if attempt + 1 < max_retries:
                 sleep_s = min(0.5 * (2 ** attempt) + random.uniform(0, 0.25), max(0.0, deadline - time.monotonic()))
                 if sleep_s > 0:
@@ -2109,6 +2113,22 @@ def _build_reep_index_impl(
     return idx
 
 
+def require_opta_coverage(index: ReepIndex, *, required_kinds: tuple[str, ...]) -> None:
+    """Require reciprocal links for each named kind, or any usable Opta key for a narrow import or audit."""
+    targets = {"team": ("transfermarkt",), "player": ("transfermarkt",), "match": ("fbref", "understat")}
+    missing = []
+    for kind in required_kinds or targets:
+        scope = index.slices.get(kind)
+        keys = scope.ext_to_rid.get("opta", {}) if scope else {}
+        if not required_kinds:
+            if any(index.resolve_reep_id(kind, "opta", key)[0] for key in keys):
+                return
+        elif not any(index.resolve_1to1(kind, "opta", key, provider) for key in keys for provider in targets[kind]):
+            missing.append(kind)
+    if missing or not required_kinds:
+        raise ReepSchemaError("missing_opta_coverage:" + ",".join(missing or targets))
+
+
 def collect_db_candidate_keys(
     conn,
     *,
@@ -2292,8 +2312,18 @@ def load_reep_created_keys(conn, entity_type: str) -> set[tuple[str, str]]:
     return out
 
 
+def load_retired_native_keys(conn, entity_type: str) -> set[tuple[str, str]]:
+    """Only explicit batch rollbacks are unusable. Historical aliases remain valid."""
+    if not conn.execute("SELECT to_regclass('ops.native_identity_additions') IS NOT NULL").fetchone()[0]:
+        return set()
+    return set(conn.execute(
+        """SELECT provider::text, provider_key FROM ops.native_identity_additions
+           WHERE entity_type=%s AND retired_at IS NOT NULL""", (entity_type,)
+    ))
+
+
 def load_quarantined_reep_keys(conn, entity_type: str, target_provider: str) -> set[str]:
-    """Return target_keys quarantined in ops.reep_links, ops.provider_links, OR pending REEP_% hard-veto reviews (P0-1)."""
+    """Return quarantines, pending REEP hard vetoes and explicit administrative rollbacks."""
     out: set[str] = {
         r[0]
         for r in conn.execute(
@@ -2317,6 +2347,7 @@ def load_quarantined_reep_keys(conn, entity_type: str, target_provider: str) -> 
         (entity_type, target_provider),
     ):
         out.add(k)
+    out.update(key for provider, key in load_retired_native_keys(conn, entity_type) if provider == target_provider)
     return out
 
 
@@ -2462,6 +2493,9 @@ def _load_entity_guard_state(conn, entity_type: str) -> _EntityGuardState:
             if (prov, pkey) in bad_keys:
                 blocked_eids.add(eid)
 
+    # A rejected addition blocks this key alone. Do not propagate it to
+    # other, independently accepted keys of the same owner.
+    q_keys.update(load_retired_native_keys(conn, entity_type))
     return _EntityGuardState(
         blocked_entity_ids=blocked_eids,
         quarantined_keys=q_keys,

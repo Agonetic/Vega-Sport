@@ -25,7 +25,9 @@ export default function MatchupTactique({ match, matchup }) {
   const [pinnedLane, setPinnedLane] = useState(null);
 
   const available = matchup?.availableMetrics || ["gi"];
-  const activeMetric = available.includes(metric) ? metric : available[0] || "gi";
+  const activeMetric = available.includes(metric)
+    ? metric
+    : available[0] || "gi";
 
   const model = useMemo(
     () => computeMatchupModel(matchup, dir, activeMetric),
@@ -42,7 +44,8 @@ export default function MatchupTactique({ match, matchup }) {
 
   const laneLabel = (key) => td(`match.preview.lane.${key}`);
   const laneShort = (key) => td(`match.preview.laneShort.${key}`);
-  const laneShortLabel = (key) => td(`match.preview.matchupLaneShortLabel.${key}`);
+  const laneShortLabel = (key) =>
+    td(`match.preview.matchupLaneShortLabel.${key}`);
   const slotLabel = (slot) => td(`match.preview.matchupSlot.${slot}`);
   const statusLabel = (st) => td(`match.preview.matchupStatus.${st}`);
   const metricShort = td(`match.preview.matchupMetric.${activeMetric}`);
@@ -55,14 +58,31 @@ export default function MatchupTactique({ match, matchup }) {
   const prim = model.primaryLane;
   const frontSlot = prim.slots[0];
   const frontVal = number(model.values[frontSlot], 2);
-  const topShorts = [...new Set(model.top3.map((t) => laneShort(t.laneKey)))].join(" & ");
-  const topList = model.top3.map((t) => `${slotLabel(t.slot)} ${number(t.value, 2)}`).join(" · ");
+  const topShorts = [
+    ...new Set(model.top3.map((t) => laneShort(t.laneKey))),
+  ].join(" & ");
+  const topList = model.top3
+    .map((t) => `${slotLabel(t.slot)} ${number(t.value, 2)}`)
+    .join(" · ");
 
   const dirItems = [
-    ["home", td("match.preview.matchupAttackTab", { team: shortClub(match.home?.name) })],
-    ["away", td("match.preview.matchupAttackTab", { team: shortClub(match.away?.name) })],
+    [
+      "home",
+      td("match.preview.matchupAttackTab", {
+        team: shortClub(match.home?.name),
+      }),
+    ],
+    [
+      "away",
+      td("match.preview.matchupAttackTab", {
+        team: shortClub(match.away?.name),
+      }),
+    ],
   ];
-  const metricItems = available.map((k) => [k, td(`match.preview.matchupMetric.${k}`)]);
+  const metricItems = available.map((k) => [
+    k,
+    td(`match.preview.matchupMetric.${k}`),
+  ]);
 
   return (
     <Card
@@ -109,11 +129,16 @@ export default function MatchupTactique({ match, matchup }) {
               <i className={s.keyAtt} aria-hidden="true" />
               <ClubCrest club={attTeam} size={16} />
               {td("match.preview.matchupAttackOf", { team: attName })} ·{" "}
-              <b>{td("match.preview.matchupActionsCount", { count: number(model.att.total) })}</b>
+              <b>
+                {td("match.preview.matchupActionsCount", {
+                  count: number(model.att.total),
+                })}
+              </b>
             </span>
             <span>
               <i className={s.keyDef} aria-hidden="true" />
-              {td("match.preview.matchupConcededBy", { team: defName })} · <b>{metricUnit}</b>
+              {td("match.preview.matchupConcededBy", { team: defName })} ·{" "}
+              <b>{metricUnit}</b>
               <ClubCrest club={defTeam} size={16} />
             </span>
           </figcaption>
@@ -131,7 +156,12 @@ export default function MatchupTactique({ match, matchup }) {
             })}
           >
             {/* Subtle static half-pitch geometry (lane dividers handled by CSS grid borders) */}
-            <svg className={s.pitchLines} viewBox="0 0 480 288" preserveAspectRatio="none" aria-hidden="true">
+            <svg
+              className={s.pitchLines}
+              viewBox="0 0 480 288"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
               <path d="M16 288V12h448v276" />
               <rect x="214" y="4" width="52" height="8" rx="1.5" />
               <rect x="176" y="12" width="128" height="32" />
@@ -143,7 +173,9 @@ export default function MatchupTactique({ match, matchup }) {
               {model.lanes.map((lane) => {
                 const isMax = lane.share === model.maxShare;
                 const isOn = activeLane === lane.key;
-                const tintPct = Math.round(4 + (lane.share / model.maxShare) * 9);
+                const tintPct = Math.round(
+                  4 + (lane.share / model.maxShare) * 9,
+                );
                 return (
                   <div
                     key={lane.key}
@@ -188,12 +220,22 @@ export default function MatchupTactique({ match, matchup }) {
                     >
                       <span className={s.laneName}>
                         {laneShortLabel(lane.key)}
-                        {isMax && <em className={s.laneArrow} aria-hidden="true">↑</em>}
+                        {isMax && (
+                          <em className={s.laneArrow} aria-hidden="true">
+                            ↑
+                          </em>
+                        )}
                       </span>
                       <strong className={s.laneShare}>{lane.share} %</strong>
-                      <small className={s.laneCount}>{number(lane.actions)}</small>
+                      <small className={s.laneCount}>
+                        {number(lane.actions)}
+                      </small>
                       <span className={s.laneBar} aria-hidden="true">
-                        <i style={{ width: `${Math.round((lane.share / model.maxShare) * 100)}%` }} />
+                        <i
+                          style={{
+                            width: `${Math.round((lane.share / model.maxShare) * 100)}%`,
+                          }}
+                        />
                       </span>
                     </div>
                   </div>
@@ -218,11 +260,16 @@ export default function MatchupTactique({ match, matchup }) {
               })}
             </p>
             <p className={s.takeawaySub}>
-              {td(model.aligned ? "match.preview.matchupFlawAligned" : "match.preview.matchupFlawReal", {
-                lanes: topShorts,
-                defence: defName,
-                list: topList,
-              })}
+              {td(
+                model.aligned
+                  ? "match.preview.matchupFlawAligned"
+                  : "match.preview.matchupFlawReal",
+                {
+                  lanes: topShorts,
+                  defence: defName,
+                  list: topList,
+                },
+              )}
             </p>
           </div>
 
@@ -251,7 +298,11 @@ export default function MatchupTactique({ match, matchup }) {
                   </span>
 
                   <span className={s.rowTrack} aria-hidden="true">
-                    <i style={{ width: `${Math.round((lane.share / model.maxShare) * 100)}%` }} />
+                    <i
+                      style={{
+                        width: `${Math.round((lane.share / model.maxShare) * 100)}%`,
+                      }}
+                    />
                   </span>
 
                   <span className={s.rowConceded}>
@@ -263,7 +314,9 @@ export default function MatchupTactique({ match, matchup }) {
                           <React.Fragment key={slot}>
                             {idx > 0 && " · "}
                             {slotLabel(slot)}{" "}
-                            <b className={s[`val_${cls}`]}>{number(model.values[slot], 2)}</b>
+                            <b className={s[`val_${cls}`]}>
+                              {number(model.values[slot], 2)}
+                            </b>
                           </React.Fragment>
                         );
                       })}
@@ -275,7 +328,9 @@ export default function MatchupTactique({ match, matchup }) {
           </div>
 
           <p className={s.footnote}>
-            {td("match.preview.matchupFootnote", { count: matchup.sampleMatches })}
+            {td("match.preview.matchupFootnote", {
+              count: matchup.sampleMatches,
+            })}
           </p>
         </div>
       </div>

@@ -96,6 +96,18 @@ async function revalidated(path, headers, first) {
   assert.match(statements[0], /api\.data_version\(/, `${path}: the 304's statement is the version`);
 }
 
+/** VACUUM (ANALYZE) until every page of the table is marked visible to all, which an index-only read needs (FAILURE_MODES_DIRECTORY_FILTERS.md,
+ * D): with the indexes cleaned even for a few dead rows, whose pages are left out otherwise; again while another session, an automatic
+ * ANALYZE for one, holds a snapshot older than the last rows written. */
+export async function vacuum(client, table, { within = 20_000 } = {}) {
+  for (const end = Date.now() + within; ; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    await client.query(`VACUUM (ANALYZE, INDEX_CLEANUP ON) ${table}`);
+    const { rows: [{ hidden }] } = await client.query("SELECT relpages-relallvisible hidden FROM pg_class WHERE oid=$1::regclass", [table]);
+    if (hidden <= 0) return;
+    assert.ok(Date.now() < end, `${table}: ${hidden} pages not visible to all after ${within} ms: another session keeps an old snapshot`);
+  }
+}
+
 /** A handler of its own on the test base whose statements are recorded (GH141): `ask(path, headers, method)` gives the
  * status, tag, freshness, Server-Timing, body (null for a 304 or a HEAD) and the statements the request ran. */
 export function counting() {

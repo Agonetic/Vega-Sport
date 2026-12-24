@@ -804,9 +804,9 @@ try {
       {
         path: "/classement-joueurs",
         titleIncludes: "Золотой мяч",
-        readySelector: ".podium-place, .rank-list .rank-row",
-        markers: ["Золотой мяч", "Места с 4-го по 30-е", "Как строится рейтинг"],
-        leakedFr: ["Ballon d’Or", "Rangs 4 à 30", "Comment le classement est construit", "Avant-centre", "Défenseur central"],
+        readySelector: ".award-page .rb-banner",
+        markers: ["Гонка", "Рейтинг", "Открытия сезона"],
+        leakedFr: ["Ballon d’Or", "Révélations", "Classement", "En tête de la course", "Avant-centre", "Défenseur central"],
       },
       {
         path: "/matchs",

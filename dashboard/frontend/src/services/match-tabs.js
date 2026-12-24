@@ -5,10 +5,19 @@
  * player (goals, cards, the minute he came on or went off, his Vega grade).
  */
 
+import {
+  isOwnGoalEvent,
+  placeStarters,
+  playersMeasured,
+} from "./match-gaps.js";
 import { GRADE_SEASON_MINUTES, matchGradeForDisplay } from "./grades.js";
+import { byClock, minuteOf, placeOf } from "./match-clock.js";
 
 const num = (value) => {
-  const n = typeof value === "number" ? value : Number.parseFloat(String(value ?? "").replace(",", "."));
+  const n =
+    typeof value === "number"
+      ? value
+      : Number.parseFloat(String(value ?? "").replace(",", "."));
   return Number.isFinite(n) ? n : null;
 };
 
@@ -18,7 +27,8 @@ export function teamStatsByPeriod(payload) {
   for (const period of payload?.periods || []) {
     const stats = (out[period.period] = {});
     for (const group of period.groups || [])
-      for (const item of group.items || []) stats[item.key] = { home: num(item.home), away: num(item.away) };
+      for (const item of group.items || [])
+        stats[item.key] = { home: num(item.home), away: num(item.away) };
   }
   return out;
 }
@@ -29,7 +39,8 @@ const CARD = { yellowcard: "yellow", secondyellow: "second", redcard: "red" };
  * Companion `redcard` rows emitted alongside a `secondyellow` for the same dismissal are deduplicated. */
 export function cardsOf(events, match) {
   const raw = (events || []).filter((e) => CARD[e.event_type]);
-  const slotOf = (e) => `${e.team_id || ""}:${e.minute}:${e.minute_added ?? 0}`;
+  const slotOf = (e) =>
+    `${e.team_id || ""}:${e.period || ""}:${e.minute}:${e.minute_added ?? 0}`;
   // Track each secondyellow dismissal individually so it consumes at most one companion redcard.
   const unmatchedByPlayer = new Map();
   const unmatchedBySlot = new Map();
@@ -56,7 +67,8 @@ export function cardsOf(events, match) {
   });
   // Pass 2: match unidentified companion redcards 1-to-1 against remaining unmatched secondyellows at the same slot.
   raw.forEach((e, idx) => {
-    if (dropIndex.has(idx) || CARD[e.event_type] !== "red" || e.player?.id) return;
+    if (dropIndex.has(idx) || CARD[e.event_type] !== "red" || e.player?.id)
+      return;
     const slot = slotOf(e);
     const rem = unmatchedBySlot.get(slot) || 0;
     if (rem > 0) {
@@ -66,12 +78,18 @@ export function cardsOf(events, match) {
   });
   return raw
     .filter((_, idx) => !dropIndex.has(idx))
+    .sort(byClock)
     .map((e) => ({
-      minute: e.minute, added: e.minute_added ?? null, kind: CARD[e.event_type],
-      side: e.team_id === match?.home?.id ? "home" : e.team_id === match?.away?.id ? "away" : null,
+      minute: minuteOf(e),
+      kind: CARD[e.event_type],
+      side:
+        e.team_id === match?.home?.id
+          ? "home"
+          : e.team_id === match?.away?.id
+            ? "away"
+            : null,
       player: e.player || null,
-    }))
-    .sort((a, b) => a.minute - b.minute || (a.added ?? 0) - (b.added ?? 0));
+    }));
 }
 
 /** Yellow and red cards by side; a second yellow counts as a red. */
@@ -99,7 +117,13 @@ export function shootersOf(shots, teamId, limit = 3) {
     if (s.teamId !== teamId || s.isOwnGoal || SHOOTOUT_PERIODS.has(s.period))
       continue;
     const key = s.playerId || s.playerName;
-    const row = by.get(key) || { id: s.playerId || null, name: s.playerName || "—", shots: 0, xg: 0, goals: 0 };
+    const row = by.get(key) || {
+      id: s.playerId || null,
+      name: s.playerName || "—",
+      shots: 0,
+      xg: 0,
+      goals: 0,
+    };
     row.shots++;
     if (row.xg !== null)
       row.xg =
@@ -122,22 +146,43 @@ export function shootersOf(shots, teamId, limit = 3) {
 /* ------------------------------------------------------------- players */
 
 const KEYS = {
-  minutes: "minutes_played", grade: "vega_grade", goals: "goals", assists: "assists", xg: "expected_goals",
-  xa: "expected_assists", shots: "total_shots", shotsOnTarget: "ShotsOnTarget", chancesCreated: "chances_created",
-  passes: "accurate_passes", touches: "touches", dribbles: "dribbles_succeeded", tackles: "matchstats.headers.tackles",
-  interceptions: "interceptions", recoveries: "recoveries", duelsWon: "duel_won", duelsLost: "duel_lost",
-  defensiveActions: "defensive_actions", saves: "saves", goalsPrevented: "goals_prevented", fouls: "fouls",
+  minutes: "minutes_played",
+  grade: "vega_grade",
+  goals: "goals",
+  ownGoals: "owngoal",
+  assists: "assists",
+  xg: "expected_goals",
+  xa: "expected_assists",
+  shots: "total_shots",
+  shotsOnTarget: "ShotsOnTarget",
+  chancesCreated: "chances_created",
+  passes: "accurate_passes",
+  touches: "touches",
+  dribbles: "dribbles_succeeded",
+  tackles: "matchstats.headers.tackles",
+  interceptions: "interceptions",
+  recoveries: "recoveries",
+  duelsWon: "duel_won",
+  duelsLost: "duel_lost",
+  defensiveActions: "defensive_actions",
+  saves: "saves",
+  goalsPrevented: "goals_prevented",
+  fouls: "fouls",
 };
 
 /** One row per player of the players family: his figures by name, a fraction as value and total. */
 export function playerRows(payload) {
-  return (Array.isArray(payload) ? payload : []).map((entry) => {
+  const rows = (Array.isArray(payload) ? payload : []).map((entry) => {
     const found = {};
     for (const group of entry.stats || [])
-      for (const item of Object.values(group.stats || {})) if (item?.key && item.stat) found[item.key] = item.stat;
+      for (const item of Object.values(group.stats || {}))
+        if (item?.key && item.stat) found[item.key] = item.stat;
     const row = {
-      id: entry.player?.id || null, name: entry.player?.name || "—", imageUrl: entry.player?.image_url || null,
-      teamId: entry.team_id, keeper: "saves" in found,
+      id: entry.player?.id || null,
+      name: entry.player?.name || "—",
+      imageUrl: entry.player?.image_url || null,
+      teamId: entry.team_id,
+      keeper: "saves" in found,
     };
     for (const [name, key] of Object.entries(KEYS)) {
       const stat = found[key];
@@ -146,6 +191,10 @@ export function playerRows(payload) {
     }
     return row;
   });
+  // Zeros everywhere are no measure when nobody took a shot (services/match-gaps.js).
+  return playersMeasured(rows)
+    ? rows
+    : rows.map((row) => ({ ...row, xg: null, xa: null }));
 }
 
 /* ------------------------------------------------------------ coverage */
@@ -156,7 +205,10 @@ export function playerRows(payload) {
  * that the provider does not have, which is not an inconsistency.
  */
 export function teamStatsFlagged(match) {
-  return match?.coverage?.teamStatsReliable === false && (match.stats?.length ?? 0) > 0;
+  return (
+    match?.coverage?.teamStatsReliable === false &&
+    (match.stats?.length ?? 0) > 0
+  );
 }
 
 /* ------------------------------------------------------------- line-ups */
@@ -167,27 +219,57 @@ export function teamStatsFlagged(match) {
  */
 export function lineupView(payload, events, rows, grades, images) {
   const byId = new Map((rows || []).map((r) => [r.id, r]));
-  const goals = new Map(), owns = new Map(), cards = new Map(), off = new Map(), on = new Map();
-  const add = (map, id, value) => id && map.set(id, [...(map.get(id) || []), value]);
+  const goals = new Map(),
+    owns = new Map(),
+    cards = new Map(),
+    off = new Map(),
+    on = new Map(),
+    cameOn = new Map();
+  const add = (map, id, value) =>
+    id && map.set(id, [...(map.get(id) || []), value]);
   for (const e of events || []) {
     const id = e.player?.id;
-    if (e.event_type === "goal") add(e.is_own_goal ? owns : goals, id, e.minute);
-    else if (CARD[e.event_type]) add(cards, id, { minute: e.minute, kind: CARD[e.event_type] });
+    if (e.event_type === "goal") {
+      if (placeOf(e) !== "penalties")
+        add(isOwnGoalEvent(e, byId.get(id)) ? owns : goals, id, minuteOf(e));
+    } else if (CARD[e.event_type])
+      add(cards, id, { minute: minuteOf(e), kind: CARD[e.event_type] });
     else if (e.event_type === "substitution") {
-      if (id) off.set(id, { minute: e.minute, by: e.sub_in_player || null });
-      if (e.sub_in_player?.id) on.set(e.sub_in_player.id, { minute: e.minute, for: e.player || null });
+      if (id) off.set(id, { minute: minuteOf(e), by: e.sub_in_player || null });
+      if (e.sub_in_player?.id) {
+        on.set(e.sub_in_player.id, {
+          minute: minuteOf(e),
+          for: e.player || null,
+        });
+        cameOn.set(e.sub_in_player.id, e);
+      }
     }
   }
   const person = (p) => {
-    const row = byId.get(p.player_id), grade = grades?.get?.(p.player_id);
+    const row = byId.get(p.player_id),
+      grade = grades?.get?.(p.player_id);
     return {
-      id: p.player_id || null, name: p.name, shirt: p.shirt_number || null, captain: Boolean(p.is_captain),
-      x: p.pitch_x, y: p.pitch_y, positionId: p.position_id ?? null,
+      id: p.player_id || null,
+      name: p.name,
+      shirt: p.shirt_number || null,
+      captain: Boolean(p.is_captain),
+      x: p.pitch_x,
+      y: p.pitch_y,
+      positionId: p.position_id ?? null,
       // The line-up's own photo (FAILURE_MODES § 67) is there before the statistics and the grades.
-      imageUrl: row?.imageUrl || grade?.imageUrl || p.image_url || images?.get?.(p.player_id) || null,
-      grade: matchGradeForDisplay(grade, row?.grade), minutes: row?.minutes ?? grade?.minutes ?? null,
-      goals: goals.get(p.player_id) || [], ownGoals: owns.get(p.player_id) || [], cards: cards.get(p.player_id) || [],
-      off: off.get(p.player_id) || null, on: on.get(p.player_id) || null,
+      imageUrl:
+        row?.imageUrl ||
+        grade?.imageUrl ||
+        p.image_url ||
+        images?.get?.(p.player_id) ||
+        null,
+      grade: matchGradeForDisplay(grade, row?.grade),
+      minutes: row?.minutes ?? grade?.minutes ?? null,
+      goals: goals.get(p.player_id) || [],
+      ownGoals: owns.get(p.player_id) || [],
+      cards: cards.get(p.player_id) || [],
+      off: off.get(p.player_id) || null,
+      on: on.get(p.player_id) || null,
     };
   };
   const side = (key) => {
@@ -195,11 +277,15 @@ export function lineupView(payload, events, rows, grades, images) {
     if (!lineup) return null;
     const subs = (lineup.subs || []).map(person);
     return {
-      team: payload[`${key}_team`] || null, formation: lineup.formation || null, confirmed: lineup.confirmed ?? null,
+      team: payload[`${key}_team`] || null,
+      formation: lineup.formation || null,
+      confirmed: lineup.confirmed ?? null,
       coach: lineup.coach?.name || null,
-      starters: (lineup.starters || []).map(person),
+      ...placeStarters((lineup.starters || []).map(person), lineup.formation),
       // Those who came on first, in the order they came on; then the bench that stayed there.
-      entered: subs.filter((p) => p.on).sort((a, b) => a.on.minute - b.on.minute),
+      entered: subs
+        .filter((p) => p.on)
+        .sort((a, b) => byClock(cameOn.get(a.id), cameOn.get(b.id))),
       bench: subs.filter((p) => !p.on),
     };
   };
@@ -226,21 +312,55 @@ export function probableView(payload) {
     if (!probable?.starters?.length) return null;
     const absent = (probable.absent || []).map((a) => ({
       key: a.player_id || a.name,
-      player: { id: a.player_id || null, name: a.name, imageUrl: a.image_url || null, role: null },
-      kind: a.kind || null, label: a.label || null, expectedReturn: a.expectedReturn || null,
+      player: {
+        id: a.player_id || null,
+        name: a.name,
+        imageUrl: a.image_url || null,
+        role: null,
+      },
+      kind: a.kind || null,
+      label: a.label || null,
+      expectedReturn: a.expectedReturn || null,
       matchesRemaining: a.matchesRemaining ?? null,
     }));
     const kindOf = new Map(absent.map((a) => [a.player.id, a.kind]));
     return {
-      state: "probable", formation: probable.formation || null, basis: probable.basis || null, coach: null,
-      starters: (probable.starters || []).map((p) => ({
-        id: p.player_id || null, name: p.name, shirt: p.shirt_number || null, captain: false,
-        x: p.pitch_x, y: p.pitch_y, positionId: p.position_id ?? null, imageUrl: p.image_url || null, grade: null, minutes: null,
-        goals: [], ownGoals: [], cards: [], off: null, on: null, probable: true,
-        share: counts && Number.isFinite(p.share) ? p.share : null,
-        replaces: p.replaces ? { id: p.replaces.player_id || null, name: p.replaces.name, kind: kindOf.get(p.replaces.player_id) || null } : null,
-      })),
-      absent, entered: [], bench: [],
+      state: "probable",
+      formation: probable.formation || null,
+      basis: probable.basis || null,
+      coach: null,
+      ...placeStarters(
+        probable.starters.map((p) => ({
+          id: p.player_id || null,
+          name: p.name,
+          shirt: p.shirt_number || null,
+          captain: false,
+          x: p.pitch_x,
+          y: p.pitch_y,
+          positionId: p.position_id ?? null,
+          imageUrl: p.image_url || null,
+          grade: null,
+          minutes: null,
+          goals: [],
+          ownGoals: [],
+          cards: [],
+          off: null,
+          on: null,
+          probable: true,
+          share: counts && Number.isFinite(p.share) ? p.share : null,
+          replaces: p.replaces
+            ? {
+                id: p.replaces.player_id || null,
+                name: p.replaces.name,
+                kind: kindOf.get(p.replaces.player_id) || null,
+              }
+            : null,
+        })),
+        probable.formation,
+      ),
+      absent,
+      entered: [],
+      bench: [],
     };
   };
   return { home: side("home"), away: side("away") };
@@ -254,29 +374,60 @@ export function lineupSides(view, probable) {
   const pick = (key) => {
     const provided = view?.[key];
     // Official only when the provider says so: an eleven whose confirmation is unknown is its forecast.
-    if (provided) return { ...provided, state: provided.confirmed === true ? "official" : "forecast" };
+    if (provided)
+      return {
+        ...provided,
+        state: provided.confirmed === true ? "official" : "forecast",
+      };
     return probable?.[key] || null;
   };
   return { home: pick("home"), away: pick("away") };
 }
 
 // The line-ups are read again every minute from 90 minutes before the kick-off to 30 minutes after it.
-export const LINEUPS_WATCH = { every: 60_000, before: 90 * 60_000, after: 30 * 60_000 };
+export const LINEUPS_WATCH = {
+  every: 60_000,
+  before: 90 * 60_000,
+  after: 30 * 60_000,
+};
 const kickoffOf = (match) => Date.parse(match?.timeUtc || "");
 
 /** Not kicked off yet at `now` (the status first; it may lag behind the clock, then the kick-off and the score). */
 export function lineupsBeforeKickoff(match, now) {
   if (match?.status === "not_started") return true;
-  if (["finished", "awarded", "postponed", "canceled", "abandoned", "in_play", "live", "inplay"].includes(match?.status)) return false;
+  if (
+    [
+      "finished",
+      "awarded",
+      "postponed",
+      "canceled",
+      "abandoned",
+      "in_play",
+      "live",
+      "inplay",
+    ].includes(match?.status)
+  )
+    return false;
   const kickoff = Date.parse(match?.timeUtc || match?.date || "");
-  return Number.isFinite(kickoff) && kickoff > now && match?.home?.score == null && match?.away?.score == null;
+  return (
+    Number.isFinite(kickoff) &&
+    kickoff > now &&
+    match?.home?.score == null &&
+    match?.away?.score == null
+  );
 }
 
 /** Whether the line-ups (GET …/lineups, `payload`) are read again at `now`: within the watch, until both are official. */
 export function lineupsWatched(match, payload, now) {
   const kickoff = kickoffOf(match);
-  const official = payload?.home?.confirmed === true && payload?.away?.confirmed === true;
-  return Number.isFinite(kickoff) && !official && now >= kickoff - LINEUPS_WATCH.before && now <= kickoff + LINEUPS_WATCH.after;
+  const official =
+    payload?.home?.confirmed === true && payload?.away?.confirmed === true;
+  return (
+    Number.isFinite(kickoff) &&
+    !official &&
+    now >= kickoff - LINEUPS_WATCH.before &&
+    now <= kickoff + LINEUPS_WATCH.after
+  );
 }
 
 /** Our probable eleven is read before the kick-off only, while a side lacks the provider's eleven. */
@@ -288,7 +439,10 @@ export function probableWanted(before, payload) {
 export function probableImages(payload) {
   const images = new Map();
   for (const key of ["home", "away"])
-    for (const p of [...(payload?.[key]?.starters || []), ...(payload?.[key]?.absent || [])])
+    for (const p of [
+      ...(payload?.[key]?.starters || []),
+      ...(payload?.[key]?.absent || []),
+    ])
       if (p.player_id && p.image_url) images.set(p.player_id, p.image_url);
   return images;
 }
@@ -308,18 +462,23 @@ export const BOARD_COLUMNS = [
   { key: "passes", label: "Passes réussies", total: "passesTotal" },
   { key: "dribbles", label: "Dribbles réussis", total: "dribblesTotal" },
   { key: "duelsWon", label: "Duels gagnés" },
-  { key: "recovered", label: "Tacles + interc.", hint: "Tacles et interceptions réunis." },
+  {
+    key: "recovered",
+    label: "Tacles + interc.",
+    hint: "Tacles et interceptions réunis.",
+  },
   { key: "recoveries", label: "Récupérations" },
   { key: "saves", label: "Arrêts" },
 ];
 
 /** Every player who came on, with his grade, the minute he came on or went off. */
 export function boardRows(payload, events, grades) {
-  const on = new Map(), off = new Map();
+  const on = new Map(),
+    off = new Map();
   for (const e of events || [])
     if (e.event_type === "substitution") {
-      if (e.player?.id) off.set(e.player.id, e.minute);
-      if (e.sub_in_player?.id) on.set(e.sub_in_player.id, e.minute);
+      if (e.player?.id) off.set(e.player.id, minuteOf(e));
+      if (e.sub_in_player?.id) on.set(e.sub_in_player.id, minuteOf(e));
     }
   return playerRows(payload)
     .filter((r) => r.minutes > 0)
@@ -347,21 +506,42 @@ export function boardRows(payload, events, grades) {
 export function sortRows(rows, { key, direction }) {
   const sign = direction === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = a[key], y = b[key];
-    if (x == null && y == null) return (b.grade ?? -1) - (a.grade ?? -1) || a.name.localeCompare(b.name, "fr");
+    const x = a[key],
+      y = b[key];
+    if (x == null && y == null)
+      return (
+        (b.grade ?? -1) - (a.grade ?? -1) || a.name.localeCompare(b.name, "fr")
+      );
     if (x == null) return 1;
     if (y == null) return -1;
-    return sign * (x - y) || (b.grade ?? -1) - (a.grade ?? -1) || a.name.localeCompare(b.name, "fr");
+    return (
+      sign * (x - y) ||
+      (b.grade ?? -1) - (a.grade ?? -1) ||
+      a.name.localeCompare(b.name, "fr")
+    );
   });
 }
 
 /** The best grade (requiring GRADE_SEASON_MINUTES when available), and the most dangerous, present and solid players of the match. */
 export function leaders(rows) {
-  const top = (key) => [...rows].filter((r) => r[key] != null).sort((a, b) => b[key] - a[key])[0] || null;
+  const top = (key) =>
+    [...rows]
+      .filter((r) => r[key] != null)
+      .sort((a, b) => b[key] - a[key])[0] || null;
   const graded = [...rows].filter((r) => r.grade != null);
-  const eligible = graded.filter((r) => r.minutes == null || r.minutes >= GRADE_SEASON_MINUTES);
-  const gradeLeader = (eligible.length ? eligible : graded).sort((a, b) => b.grade - a.grade)[0] || null;
-  return { grade: gradeLeader, threat: top("threat"), passes: top("passes"), duels: top("duelsWon") };
+  const eligible = graded.filter(
+    (r) => r.minutes == null || r.minutes >= GRADE_SEASON_MINUTES,
+  );
+  const gradeLeader =
+    (eligible.length ? eligible : graded).sort(
+      (a, b) => b.grade - a.grade,
+    )[0] || null;
+  return {
+    grade: gradeLeader,
+    threat: top("threat"),
+    passes: top("passes"),
+    duels: top("duelsWon"),
+  };
 }
 
 /* --------------------------------------------------------- team style */
@@ -375,38 +555,69 @@ export function styleGroups(teams, match) {
   const away = (teams || []).find((t) => t.team?.id === match?.away?.id);
   if (!home || !away) return null;
   const row = (label, get, more = {}) => {
-    const h = get(home), a = get(away);
+    const h = get(home),
+      a = get(away);
     return h == null || a == null ? null : { label, home: h, away: a, ...more };
   };
   const groups = [
-    ["Construction", [
-      row("Possession", (t) => t.territory?.possession_pct, { unit: " %" }),
-      row("Passes par action", (t) => t.tempo?.passes_per_sequence, { digits: 1 }),
-      row("Attaques directes", (t) => t.tempo?.direct_attacks),
-      row("Réussite des passes", (t) => t.passing?.pass_accuracy, { unit: " %" }),
-    ]],
-    ["Progression", [
-      row("Passes vers l’avant", (t) => t.passing?.progressive_passes),
-      row("Courses vers l’avant", (t) => t.carrying?.progressive_carries),
-      row("Entrées dans le dernier tiers", (t) => t.territory?.final_third_entries),
-      row("Entrées dans la surface", (t) => t.territory?.box_entries),
-    ]],
-    ["Création", [
-      row("Actions menant à un tir", (t) => t.creation?.sca),
-      row("Actions menant à un but", (t) => t.creation?.gca),
-      row("Passes clés", (t) => t.passing?.key_passes),
-    ]],
-    ["Pressing et territoire", [
-      row("Territoire (field tilt)", (t) => t.territory?.field_tilt, { unit: " %" }),
-      row("PPDA", (t) => t.defending?.ppda, { digits: 1, lower: true }),
-      row("Ballons repris haut", (t) => t.defending?.high_turnovers),
-      row("Repris dans les 5 s", (t) => t.defending?.counterpress_regains_5s),
-    ]],
-    ["Valeur des actions", [
-      row("Valeur offensive", (t) => t.possession_value?.vaep_offensive, { digits: 2 }),
-      row("Valeur défensive", (t) => t.possession_value?.vaep_defensive, { digits: 2 }),
-    ]],
+    [
+      "Construction",
+      [
+        row("Possession", (t) => t.territory?.possession_pct, { unit: " %" }),
+        row("Passes par action", (t) => t.tempo?.passes_per_sequence, {
+          digits: 1,
+        }),
+        row("Attaques directes", (t) => t.tempo?.direct_attacks),
+        row("Réussite des passes", (t) => t.passing?.pass_accuracy, {
+          unit: " %",
+        }),
+      ],
+    ],
+    [
+      "Progression",
+      [
+        row("Passes vers l’avant", (t) => t.passing?.progressive_passes),
+        row("Courses vers l’avant", (t) => t.carrying?.progressive_carries),
+        row(
+          "Entrées dans le dernier tiers",
+          (t) => t.territory?.final_third_entries,
+        ),
+        row("Entrées dans la surface", (t) => t.territory?.box_entries),
+      ],
+    ],
+    [
+      "Création",
+      [
+        row("Actions menant à un tir", (t) => t.creation?.sca),
+        row("Actions menant à un but", (t) => t.creation?.gca),
+        row("Passes clés", (t) => t.passing?.key_passes),
+      ],
+    ],
+    [
+      "Pressing et territoire",
+      [
+        row("Territoire (field tilt)", (t) => t.territory?.field_tilt, {
+          unit: " %",
+        }),
+        row("PPDA", (t) => t.defending?.ppda, { digits: 1, lower: true }),
+        row("Ballons repris haut", (t) => t.defending?.high_turnovers),
+        row("Repris dans les 5 s", (t) => t.defending?.counterpress_regains_5s),
+      ],
+    ],
+    [
+      "Valeur des actions",
+      [
+        row("Valeur offensive", (t) => t.possession_value?.vaep_offensive, {
+          digits: 2,
+        }),
+        row("Valeur défensive", (t) => t.possession_value?.vaep_defensive, {
+          digits: 2,
+        }),
+      ],
+    ],
   ];
-  const out = groups.map(([title, rows]) => ({ title, rows: rows.filter(Boolean) })).filter((g) => g.rows.length);
+  const out = groups
+    .map(([title, rows]) => ({ title, rows: rows.filter(Boolean) }))
+    .filter((g) => g.rows.length);
   return out.length ? out : null;
 }

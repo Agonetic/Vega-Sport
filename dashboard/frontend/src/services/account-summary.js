@@ -13,7 +13,8 @@ const firstSign = (value) => text(value).match(/[\p{L}\p{N}]/u)?.[0] ?? "";
 
 /** One capital for the monogram: from the name, else from the address before « @ »; "" when nothing reads. */
 export function accountInitial(user) {
-  const sign = firstSign(user?.name) || firstSign(text(user?.email).split("@")[0]);
+  const sign =
+    firstSign(user?.name) || firstSign(text(user?.email).split("@")[0]);
   return sign.toLocaleUpperCase("fr");
 }
 
@@ -24,16 +25,34 @@ export function accountInitial(user) {
  * (detection), "none" or a code.
  */
 export function accountSummary(contract, { shown = FAVOURITES_SHOWN } = {}) {
-  const limit = shown === Infinity || (Number.isInteger(shown) && shown > 0) ? shown : FAVOURITES_SHOWN;
-  const c = contract && typeof contract === "object" && !Array.isArray(contract) ? contract : {};
+  const limit =
+    shown === Infinity || (Number.isInteger(shown) && shown > 0)
+      ? shown
+      : FAVOURITES_SHOWN;
+  const c =
+    contract && typeof contract === "object" && !Array.isArray(contract)
+      ? contract
+      : {};
   const seen = Object.fromEntries(KINDS.map((kind) => [kind, new Set()]));
   const listed = [];
   for (const one of list(c.lists)) {
     for (const entry of list(one?.entries)) {
       const kind = entry?.kind;
-      if (!KINDS.includes(kind) || typeof entry.id !== "string" || !entry.id || seen[kind].has(entry.id)) continue;
+      if (
+        !KINDS.includes(kind) ||
+        typeof entry.id !== "string" ||
+        !entry.id ||
+        seen[kind].has(entry.id)
+      )
+        continue;
       seen[kind].add(entry.id);
-      if (LISTED.includes(kind)) listed.push({ kind, id: entry.id, name: text(entry.name), imageUrl: text(entry.imageUrl) });
+      if (LISTED.includes(kind))
+        listed.push({
+          kind,
+          id: entry.id,
+          name: text(entry.name),
+          imageUrl: text(entry.imageUrl),
+        });
     }
   }
   return {
@@ -43,6 +62,11 @@ export function accountSummary(contract, { shown = FAVOURITES_SHOWN } = {}) {
     leagues: list(c.leagues).length,
     views: list(c.views).length,
     templates: list(c.templates).length,
-    country: c.country === "none" ? "none" : typeof c.country === "string" && /^[A-Z]{3}$/.test(c.country) ? c.country : "auto",
+    country:
+      c.country === "none"
+        ? "none"
+        : typeof c.country === "string" && /^[A-Z]{3}$/.test(c.country)
+          ? c.country
+          : "auto",
   };
 }

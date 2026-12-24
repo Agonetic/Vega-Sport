@@ -13,7 +13,7 @@ const line = (width, height) => (
 );
 
 /**
- * A nation's page while it loads, in the page's shape (FAILURE_MODES § 86): the head with its six figures, the three
+ * A nation's page while it loads, in the page's shape (FAILURE_MODES § 86): the head with its six figures, the four
  * tabs' track, then the Elo chart beside the coming matches, in grey. The site shell shows it before the page's code
  * and data arrive, so it stays light.
  */
@@ -32,8 +32,12 @@ export default function NationSkeleton({ label }) {
       <div data-skeleton-part="head">
         <TeamHeroSkeleton />
       </div>
-      <TeamSkeletonTabs widths={[128, 84, 92]} />
-      <div className="team-skeleton-cards" aria-hidden="true" data-skeleton-part="main">
+      <TeamSkeletonTabs widths={[128, 84, 92, 130]} />
+      <div
+        className="team-skeleton-cards"
+        aria-hidden="true"
+        data-skeleton-part="main"
+      >
         <div className={s.skeletonGrid}>
           <div className={`team-skeleton-card ${s.skeletonCard}`}>
             {line("36%", "1.2em")}

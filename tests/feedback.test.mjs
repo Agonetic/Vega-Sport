@@ -14,7 +14,7 @@ import {
   sanitizePagePath,
 } from "../dashboard/frontend/src/server/feedback.js";
 
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 const SAME_ORIGIN = {
   "sec-fetch-site": "same-origin",
   origin: SITE,
@@ -247,7 +247,7 @@ test("POST /api/feedback sends one Resend email to both configured recipients an
   assert.doesNotMatch(req.body.subject, /[\r\n]/);
   assert.match(req.body.subject, /Kylian Mbappé/);
   assert.match(req.body.subject, /😞/);
-  assert.match(req.body.text, /https:\/\/vegasport\.vercel\.app\/joueurs\?id=p_abc123/);
+  assert.match(req.body.text, /https:\/\/app\.agonetic\.com\/joueurs\?id=p_abc123/);
   assert.match(req.body.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(req.body.html, /<script>/);
 

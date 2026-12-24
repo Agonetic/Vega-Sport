@@ -7,6 +7,8 @@ import { CompetitionPicker } from "./CompetitionPicker.jsx";
  * Everything comes from /api/nations: a fact the base lacks (a coach, a score of an old final)
  * is left out, never filled in. */
 import React, {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -14,11 +16,21 @@ import React, {
   useState,
 } from "react";
 import BackLink from "./BackLink.jsx";
-import Icon from "./Icon.jsx";
 import NationSkeleton from "./NationSkeleton.jsx";
 import Link from "next/link";
-import { Empty, Media, Segments } from "./UI.jsx";
-import { NationsRankingView } from "./PowerRankingUI.jsx";
+import { Empty, Media, Pager, Segments } from "./UI.jsx";
+import {
+  Banner,
+  Facts,
+  Panel,
+  Nearby,
+  PageButtons,
+  fmt,
+  Delta,
+  useBoard,
+  useBoardLabels,
+} from "./RatingBoard.jsx";
+import { loadDetails } from "../i18n/details-registry.js";
 import RankingSkeleton from "./RankingSkeleton.jsx";
 import { BookmarkButton, ResearchTabs } from "./ResearchUI.jsx";
 import { useResearch } from "../hooks/ResearchContext.jsx";
@@ -55,7 +67,7 @@ import {
 } from "../services/tournament-runs.js";
 import { matchCarousel } from "../services/nation-carousel.js";
 import { scorerLine } from "../services/international-scorers.js";
-import { trophyArt } from "../services/trophy-art.js";
+import { trophyArt, trophyArtDimensions } from "../services/trophy-art.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import { localizeCountry } from "../i18n/countries.js";
@@ -118,9 +130,10 @@ function Record({ wins, draws, losses }) {
 
 /* ---------------------------------------------------------------- index */
 
-export function NationIndex({ query: externalQuery, onQueryChange } = {}) {
+export function NationIndex({ query, onQueryChange, actions }) {
   const f = useFootballData();
   const { t, lang } = useI18n();
+  const labels = useBoardLabels();
   const nations = useNations(f.season);
   const research = useResearch();
   const saved = useMemo(
@@ -137,9 +150,6 @@ export function NationIndex({ query: externalQuery, onQueryChange } = {}) {
   // Effect 8: opens on « Favoris » when a nation is saved (as Clubs on « Mes clubs »), until the visitor picks.
   const [picked, setScope] = useState(null);
   const scope = picked ?? nationsOpeningScope(saved.size);
-  const [localQuery, setLocalQuery] = useState("");
-  const query = externalQuery ?? localQuery;
-  const setQuery = onQueryChange ?? setLocalQuery;
   const data = nations.value;
   const rows = useMemo(() => {
     const all = data?.nations || [];
@@ -156,20 +166,25 @@ export function NationIndex({ query: externalQuery, onQueryChange } = {}) {
           ).includes(needle),
       );
   }, [data, scope, query, saved, lang]);
-  if (nations.loading && !data) {
-    return <RankingSkeleton kind="power" label={t("nations.loading")} />;
-  }
-  if (nations.error) {
+  if (nations.error || !data) {
     return (
-      <p role="alert" className="notice notice-warning">
-        {t("nations.unavailable")}{" "}
-        {String(nations.error.message || nations.error)}
-      </p>
+      <>
+        <div className="nations-toolbar">{actions}</div>
+        {nations.error ? (
+          <p role="alert" className="notice notice-warning">
+            {t("nations.unavailable")}{" "}
+            <button type="button" onClick={nations.retry}>
+              {t("errors.retry")}
+            </button>
+          </p>
+        ) : nations.loading ? (
+          <RankingSkeleton kind="power" label={t("nations.loading")} />
+        ) : (
+          <Empty>{t("nations.empty")}</Empty>
+        )}
+      </>
     );
   }
-  if (!data) return <Empty>{t("nations.empty")}</Empty>;
-  const ranked = scope === "ranked";
-  const hasSearch = Boolean(query.trim());
   const emptyMessage =
     scope === "saved" && !saved.size
       ? t("nations.emptySaved")
@@ -177,51 +192,382 @@ export function NationIndex({ query: externalQuery, onQueryChange } = {}) {
   const countLabel = t("ranking.nationsCount", { count: number(rows.length) });
   return (
     <>
-      <div
-        className="power-tabs"
-        data-secondary-nav={externalQuery !== undefined ? "wrap" : undefined}
-      >
-        {externalQuery === undefined && (
-          <label className={`home-settings-search ${s.search}`}>
-            <Icon name="search" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("nations.searchPlaceholder")}
-              aria-label={t("nations.searchPlaceholder")}
-            />
-          </label>
-        )}
-        <Segments
-          label={t("nations.scopeAria")}
-          value={scope}
-          onChange={setScope}
-          items={[
-            ["ranked", t("nations.rankedSeason", { count: data.ranked })],
-            ["all", t("nations.allTeams", { count: data.nations.length })],
-            ["saved", t("nations.myTeams", { count: saved.size })],
-          ]}
-        />
+      <div className="nations-toolbar" data-secondary-nav="wrap">
+        {actions}
+        <div
+          className="segmented-control"
+          role="group"
+          aria-label={t("nations.scopeAria")}
+        >
+          {[
+            [
+              "ranked",
+              t("nations.rankedSeason", { count: data.ranked }),
+              labels.standings,
+            ],
+            [
+              "all",
+              t("nations.allTeams", { count: data.nations.length }),
+              t("ui.all"),
+            ],
+            [
+              "saved",
+              t("nations.myTeams", { count: saved.size }),
+              t("research.favorites"),
+            ],
+          ].map(([key, title, compact]) => (
+            <button
+              type="button"
+              key={key}
+              aria-label={title}
+              aria-pressed={scope === key}
+              onClick={() => setScope(key)}
+            >
+              <span className="nations-long">{title}</span>
+              <span className="nations-short">{compact}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      <NationsRankingView
+      <NationBoard
         rows={rows}
-        ranked={ranked}
-        showTop3={ranked && !hasSearch}
-        emptyMessage={emptyMessage}
-        title={t("nations.worldRankingTitle")}
-        countLabel={countLabel}
+        all={data.nations
+          .filter((n) => n.ranking)
+          .map((n) => ({ ...n, elo: n.ranking.elo }))}
+        scope={[scope, query, f.season].join("|")}
+        empty={emptyMessage}
+        count={countLabel}
+        reveal={() => {
+          onQueryChange("");
+          setScope("ranked");
+        }}
       />
     </>
   );
 }
 
+function resultGap(item) {
+  return Number.isFinite(item?.results) && Number.isFinite(item.expected)
+    ? item.results - item.expected
+    : null;
+}
+
+function NationBoard({ rows, all, scope, count, empty, reveal }) {
+  const { t, td, lang, details } = useI18n();
+  const labels = useBoardLabels();
+  const f = useFootballData();
+  const [sort, setSort] = useState("elo");
+  const [direction, setDirection] = useState(-1);
+  const [target, setTarget] = useState(null);
+  // Match the profile and six peer rows, keeping the chart directly below.
+  const size = 12;
+  // A directory entry's top-level Elo is the latest known rating, including
+  // later seasons. Only the season ranking can be compared on this board.
+  const value = (team) =>
+    sort === "gap" ? resultGap(team.ranking) : team.ranking?.[sort];
+  const ordered = [...rows].sort((a, b) => {
+    const x = value(a),
+      y = value(b);
+    return (
+      (x == null) - (y == null) ||
+      (x != null && direction * (x - y)) ||
+      (a.ranking?.rank ?? Infinity) - (b.ranking?.rank ?? Infinity)
+    );
+  });
+  const preferred =
+    ordered.find((n) => n.id === target) ||
+    (sort === "elo" &&
+      direction === -1 &&
+      ordered.slice(0, size).find((n) => n.name === "France"));
+  const board = useBoard(ordered, [scope, sort, direction, target].join("|"), {
+    size,
+    preferred,
+  });
+  const selected = board.selected;
+  const current = useNation(selected?.id, f.season);
+  const label = (c) => displayNation(c.name, lang);
+  const route = (c) => f.href("/nations/", { id: c.id });
+  const heading = (key, title, hint) => (
+    <th
+      aria-sort={
+        sort !== key ? "none" : direction === 1 ? "ascending" : "descending"
+      }
+    >
+      <button
+        type="button"
+        title={hint}
+        onClick={() => {
+          setDirection(sort === key ? -direction : -1);
+          setSort(key);
+          setTarget(null);
+        }}
+      >
+        {title}
+        {sort === key && (
+          <span aria-hidden="true">{direction === 1 ? " ↑" : " ↓"}</span>
+        )}
+      </button>
+    </th>
+  );
+  useEffect(() => {
+    if (!details) void loadDetails(lang);
+  }, [details, lang]);
+  if (!selected) return <Empty>{empty}</Empty>;
+  const r = selected.ranking;
+  const peer = all.find((n) => n.id === selected.id);
+  return (
+    <div className="rb nations-board">
+      <div className="rb-columns">
+        <Panel
+          title={t("nations.worldRankingTitle")}
+          tools={<span className="rb-sub">{count}</span>}
+        >
+          <table className="rb-table nations-list">
+            <thead>
+              <tr>
+                <th>{t("nations.colTeam")}</th>
+                <th className="rb-wide" title={t("home.matchesPlayed")}>
+                  {t("competitions.colPlayed")}
+                </th>
+                <th className="nations-record">{t("nations.recordShort")}</th>
+                <th className="rb-wide">{labels.expected}</th>
+                <th className="rb-wide">{labels.result}</th>
+                {heading(
+                  "gap",
+                  labels.gap,
+                  t("nations.colResultsMinusExpectedHint"),
+                )}
+                {heading("eloChange", "Δ Elo", t("nations.colEvolutionHint"))}
+                {heading("elo", "Elo", t("nations.colElo"))}
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map((team) => {
+                const item = team.ranking;
+                return (
+                  <tr
+                    key={team.id}
+                    {...board.rowProps(team)}
+                    hidden={!board.visible.includes(team)}
+                  >
+                    <td>
+                      <span className="rb-inline">
+                        <button
+                          {...board.pickProps(team)}
+                          aria-label={label(team)}
+                        >
+                          <span
+                            className="rb-number"
+                            title={
+                              item?.provisional
+                                ? t("ranking.provisionalRank")
+                                : undefined
+                            }
+                          >
+                            {item?.rank ?? "–"}
+                            {item?.provisional ? "*" : ""}
+                          </span>
+                          <NationalFlag name={team.name} />
+                        </button>
+                        <Link
+                          href={route(team)}
+                          title={label(team)}
+                          className="rb-name"
+                          prefetch={false}
+                        >
+                          {label(team)}
+                        </Link>
+                      </span>
+                    </td>
+                    <td className="rb-wide">{item?.matches ?? "–"}</td>
+                    <td
+                      className="nations-record"
+                      title={t("nations.colRecord")}
+                    >
+                      {item ? <Record {...item} /> : "–"}
+                    </td>
+                    <td className="rb-wide">{fmt(item?.expected, 2)}</td>
+                    <td className="rb-wide">{fmt(item?.results)}</td>
+                    <td>
+                      <Delta value={resultGap(item)} digits={2} />
+                    </td>
+                    <td>
+                      <Delta value={item?.eloChange} />
+                    </td>
+                    <td className="rb-score">{fmt(item?.elo, 0)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <PageButtons {...board} />
+        </Panel>
+        <div className="rb-detail">
+          <Panel
+            accent
+            title={labels.profile}
+            detail={board.detail}
+            tools={board.back}
+          >
+            <Banner
+              entry={selected}
+              title={label(selected)}
+              mark={<NationalFlag name={selected.name} />}
+              subtitle={[
+                r && "#" + r.rank,
+                r?.provisional && t("ranking.provisionalRank"),
+                f.season,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              href={route(selected)}
+              actions={
+                <BookmarkButton
+                  kind="nations"
+                  id={selected.id}
+                  name={label(selected)}
+                  imageUrl={selected.imageUrl}
+                  season={f.season}
+                  compact
+                />
+              }
+            />
+            {r ? (
+              <>
+                <Facts
+                  items={[
+                    ["Elo", fmt(r.elo, 0)],
+                    ["Δ Elo", <Delta value={r.eloChange} />],
+                    [
+                      t("nations.recordShort"),
+                      [r.wins, r.draws, r.losses].join("–"),
+                    ],
+                  ]}
+                />
+                <div className="nation-outcome">
+                  {[
+                    [labels.result, r.results],
+                    [labels.expected, r.expected],
+                  ].map(([key, v]) => (
+                    <div key={key}>
+                      <span>{key}</span>
+                      <span className="nation-scale">
+                        <i
+                          style={{
+                            width:
+                              r.matches && Number.isFinite(v)
+                                ? (100 * v) / r.matches + "%"
+                                : 0,
+                          }}
+                        />
+                      </span>
+                      <strong>{fmt(v, 2)}</strong>
+                    </div>
+                  ))}
+                  <div>
+                    <span>
+                      <Term hint={t("nations.colResultsMinusExpectedHint")}>
+                        {t("nations.colResultsMinusExpected")}
+                      </Term>
+                    </span>
+                    <Delta value={resultGap(r)} digits={2} />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="rb-sub">
+                {details && td("nation.hero.unrankedSeason")}
+              </p>
+            )}
+            <Link href={route(selected)} prefetch={false} className="rb-nav">
+              {labels.profile} · {label(selected)} ↗
+            </Link>
+          </Panel>
+          {r && (
+            <Nearby
+              rows={all}
+              selected={peer}
+              metric="elo"
+              limit={6}
+              select={(n) => {
+                const row = ordered.find((c) => c.id === n.id);
+                if (row) board.select(row);
+                else {
+                  board.reset();
+                  setTarget(n.id);
+                  reveal();
+                }
+              }}
+              title={labels.near}
+              subject={t("nations.colTeam")}
+              render={(team) => (
+                <>
+                  <NationalFlag name={team.name} />
+                  <span className="rb-name">{label(team)}</span>
+                </>
+              )}
+            />
+          )}
+        </div>
+      </div>
+      {current.value?.id === selected.id && details ? (
+        <DirectoryHistory
+          key={selected.id + f.season}
+          nation={current.value}
+          season={f.season}
+        />
+      ) : current.error || (!current.loading && !current.value) ? (
+        <p role="alert">
+          {t("nations.unavailable")}{" "}
+          <button type="button" onClick={current.retry}>
+            {t("errors.retry")}
+          </button>
+        </p>
+      ) : current.loading ? (
+        <p role="status">{t("nations.loading")}</p>
+      ) : null}
+    </div>
+  );
+}
+
+// The API sends all seasons. Finals in July can belong to the previous
+// season, so include its last played fixture even when it falls after June.
+function seasonHistory(nation, season) {
+  const matches = nation.matches.filter((m) => m.season === season);
+  const end = matches.reduce(
+    (date, m) => (m.status === "finished" && m.date > date ? m.date : date),
+    season.slice(-4) + "-06-30",
+  );
+  return {
+    ...nation,
+    elo: nation.elo.filter((p) => p.date && p.date <= end),
+    matches,
+    tournaments: (nation.tournaments || []).filter((run) => {
+      const final = run.games.at(-1)?.date;
+      return final && final <= end;
+    }),
+  };
+}
+
+function DirectoryHistory({ nation, season }) {
+  const history = seasonHistory(nation, season);
+  return (
+    <div className="rb-history">
+      <NationHistory nation={history} directory />
+    </div>
+  );
+}
+
 /* ----------------------------------------------------------------- page */
+
+const NationAnalysis = lazy(() => import("./NationAnalysis.jsx"));
 
 const NATION_TAB_SPECS = [
   ["overview", "nation.tab.overview"],
+  ["analysis", "analysis.tab"],
   ["matches", "nation.tab.matches"],
   ["players", "nation.tab.players"],
+  ["tournaments", "nation.overview.majorTournaments"],
 ];
 const TAB_KEYS = NATION_TAB_SPECS.map(([key]) => key);
 /** The Elo card's recent window: the last matches. */
@@ -289,7 +635,10 @@ function MatchRow({ match, id, withScorers = false, ...rest }) {
   return match.id ? (
     <Link
       className={s.match}
-      href={f.href("/matchs/", { id: match.id })}
+      href={f.href("/matchs/", {
+        id: match.id,
+        season: match.season || f.season,
+      })}
       prefetch={false}
       {...rest}
     >
@@ -302,7 +651,7 @@ function MatchRow({ match, id, withScorers = false, ...rest }) {
   );
 }
 
-function EloChart({ points, height, wide = false }) {
+function EloChart({ points, height, wide = false, compact = false }) {
   const { td, locale } = useI18n();
   if (points.length < 2)
     return <p className={s.muted}>{td("nation.eloEmpty")}</p>;
@@ -315,7 +664,7 @@ function EloChart({ points, height, wide = false }) {
       .size > 1;
   return (
     <LineChart
-      width={wide ? 1000 : 640}
+      width={compact ? 360 : wide ? 1000 : 640}
       height={height}
       points={points.map((p) => ({
         x: p.date ? axisDate(p.date, years, locale) : "",
@@ -325,6 +674,19 @@ function EloChart({ points, height, wide = false }) {
       domain={[lo, hi]}
       ticks={[0, 1, 2, 3, 4].map((i) => Math.round(lo + i * step))}
       labelEvery={Math.max(1, Math.ceil(points.length / 7))}
+      xTicks={
+        compact
+          ? Array.from({ length: Math.min(points.length, 4) }, (_, i) => {
+              const value = Math.round(
+                (i * (points.length - 1)) / Math.min(points.length - 1, 3),
+              );
+              return {
+                value,
+                label: axisDate(points[value].date, years, locale),
+              };
+            })
+          : undefined
+      }
       format={(value) => fmtNum(value, 0, false, locale)}
       leftMargin={44}
       ariaLabel={td("nation.eloAria")}
@@ -359,7 +721,49 @@ function PlayersTable({ nationId, players, limit }) {
   const absences = absenceView(useTeamAbsences(nationId).value, {
     suspensions: false,
   });
-  const rows = limit ? players.rows.slice(0, limit) : players.rows;
+  const [sort, setSort] = useState({ key: "minutes", descending: true });
+  const ranked = [...players.rows].sort((a, b) => {
+    const x = a[sort.key],
+      y = b[sort.key];
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return (sort.descending ? y - x : x - y) || b.minutes - a.minutes;
+  });
+  const rows = limit ? ranked.slice(0, limit) : ranked;
+  const clubLink = (club, className) =>
+    club && (
+      <Link
+        href={f.href("/clubs/", { id: club.id })}
+        prefetch={false}
+        className={className}
+      >
+        {club.name}
+      </Link>
+    );
+  const hasXg = players.rows.some((p) => p.xg != null);
+  const column = (key, label) => {
+    const active = sort.key === key;
+    return (
+      <th
+        scope="col"
+        aria-sort={
+          active ? (sort.descending ? "descending" : "ascending") : "none"
+        }
+      >
+        <button
+          type="button"
+          className={s.sort}
+          onClick={() =>
+            setSort({ key, descending: !active || !sort.descending })
+          }
+        >
+          {label}
+          {active && (
+            <span aria-hidden="true">{sort.descending ? " ↓" : " ↑"}</span>
+          )}
+        </button>
+      </th>
+    );
+  };
   return (
     <div className="table-scroll">
       <table className={`data-table ${s.table}`}>
@@ -372,14 +776,10 @@ function PlayersTable({ nationId, players, limit }) {
                 {td("club.squadTable.mp")}
               </Term>
             </th>
-            <th scope="col">{td("nation.players.colMin")}</th>
-            <th scope="col">{td("club.shots.fig.goals")}</th>
-            <th scope="col">
-              <Term label="PD">{td("club.squadTable.assists")}</Term>
-            </th>
-            <th scope="col">
-              <Term>xG</Term>
-            </th>
+            {column("minutes", td("nation.players.colMin"))}
+            {column("goals", td("club.shots.fig.goals"))}
+            {column("assists", td("club.squadTable.assists"))}
+            {hasXg && column("xg", "xG")}
           </tr>
         </thead>
         <tbody>
@@ -404,24 +804,16 @@ function PlayersTable({ nationId, players, limit }) {
                     />
                   </span>
                 </Link>
+                {clubLink(p.club, s.clubMobile)}
               </th>
-              <td className={s.muted}>
-                {p.club ? (
-                  <Link
-                    href={f.href("/clubs/", { id: p.club.id })}
-                    prefetch={false}
-                  >
-                    {p.club.name}
-                  </Link>
-                ) : (
-                  "—"
-                )}
-              </td>
+              <td className={s.muted}>{clubLink(p.club) || "—"}</td>
               <td>{p.matches}</td>
               <td>{formatNumber(p.minutes)}</td>
               <td>{p.goals}</td>
               <td>{p.assists}</td>
-              <td>{p.xg == null ? "—" : fmtNum(p.xg, 2, false, locale)}</td>
+              {hasXg && (
+                <td>{p.xg == null ? "—" : fmtNum(p.xg, 2, false, locale)}</td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -439,14 +831,49 @@ function medalWords(tone, count, td) {
   return td("nation.medal.bronze", { count });
 }
 
+// Use the score before any shootout, as in the API's season record.
+function tournamentRecord(run, id) {
+  let wins = 0,
+    draws = 0,
+    losses = 0,
+    goalsFor = 0,
+    goalsAgainst = 0;
+  for (const match of run.games) {
+    if (
+      match.status !== "finished" ||
+      match.homeScore == null ||
+      match.awayScore == null
+    )
+      continue;
+    const { own, other } = sideOf(match, id);
+    if (own === other) draws++;
+    else if (own > other) wins++;
+    else losses++;
+    goalsFor += own;
+    goalsAgainst += other;
+  }
+  return {
+    played: wins + draws + losses,
+    wdl: [wins, draws, losses].join("–"),
+    goalsFor,
+    goalsAgainst,
+  };
+}
+
 /* The nation's runs (mock-up validated 18 Nov 2026, proposal A): a row per competition with its own medals, a tile per
  * edition with a gauge when its stage is known. A tile opens the edition's available view, with the nation followed. */
-function Tournaments({ runs, nation }) {
+function Tournaments({ runs, nation, preview = false }) {
   const f = useFootballData();
   const { td, lang } = useI18n();
+  // Count every medal, even when only the last six editions are in view.
+  const recent = preview ? new Set(runs.slice(-6)) : null;
   return (
     <div className={s.tournaments}>
       {runsByTournament(runs).map((group) => {
+        const editions = recent
+          ? group.runs.filter((run) => recent.has(run))
+          : group.runs;
+        if (!editions.length) return null;
         const art = trophyArt({
           title: group.label,
           trophyYear: group.runs.at(-1).year,
@@ -455,7 +882,19 @@ function Tournaments({ runs, nation }) {
         return (
           <div key={group.tournament} className={s.tournament}>
             <div className={s.tournamentName}>
-              {art && <img src={art} alt="" />}
+              {art &&
+                (() => {
+                  const dims = trophyArtDimensions(art);
+                  return (
+                    <img
+                      src={art}
+                      width={dims?.width}
+                      height={dims?.height}
+                      alt=""
+                      decoding="async"
+                    />
+                  );
+                })()}
               <div>
                 {groupLabel}
                 <span className={s.medals}>
@@ -475,19 +914,23 @@ function Tournaments({ runs, nation }) {
                     },
                   )}
                 </span>
+                <small className={s.runRecord}>
+                  {td("club.hero.wdlLegend")}
+                </small>
               </div>
             </div>
             <div className={s.runs}>
-              {group.runs.map((run) => {
+              {editions.map((run) => {
                 const page = tournamentEdition(run.tournament, run.year);
                 const stage = localizeRunStage(runStage(run), td, lang);
                 const depth = runDepth(run);
                 const tone = runTone(run);
                 const runLabel = localizeNationCompetition(run.label, td);
-                const title = td(pluralKey("nation.runTitle", run.matches), {
+                const record = tournamentRecord(run, nation.id);
+                const title = td(pluralKey("nation.runTitle", record.played), {
                   label: runLabel,
                   stage,
-                  count: run.matches,
+                  count: record.played,
                 });
                 const body = (
                   <>
@@ -508,6 +951,16 @@ function Tournaments({ runs, nation }) {
                     >
                       {stage}
                     </span>
+                    {record.played > 0 && (
+                      <small
+                        className={s.runRecord}
+                        aria-label={
+                          td("club.hero.wdlLegend") + " " + record.wdl
+                        }
+                      >
+                        {record.wdl}
+                      </small>
+                    )}
                   </>
                 );
                 return page ? (
@@ -608,7 +1061,10 @@ function MatchTile({ match, id }) {
     <Link
       className={s.tile}
       data-final={final}
-      href={f.href("/matchs/", { id: match.id })}
+      href={f.href("/matchs/", {
+        id: match.id,
+        season: match.season || f.season,
+      })}
       prefetch={false}
     >
       {body}
@@ -756,26 +1212,21 @@ function NationSeasonSelect({ season }) {
 function NationHero({ nation, last }) {
   const { td, lang, locale } = useI18n();
   const played = nation.matches.filter(
-    (m) => m.status === "finished" && m.homeScore != null,
+    (m) =>
+      m.status === "finished" && m.homeScore != null && m.awayScore != null,
   );
   const current = played[0];
+  // A shootout decides qualification, but counts as a draw in the season record.
   const form = played
     .slice(0, 6)
-    .map((m) => sideOf(m, nation.id))
+    .map((m) => {
+      const side = sideOf(m, nation.id);
+      return side.pens ? { ...side, result: "N" } : side;
+    })
     .reverse();
   const r = nation.ranking,
     rec = nation.record;
-  const lastGoals = last
-    ? last.games.reduce(
-        (sum, g) => {
-          const side = sideOf(g, nation.id);
-          return side.own == null
-            ? sum
-            : [sum[0] + side.own, sum[1] + side.other];
-        },
-        [0, 0],
-      )
-    : null;
+  const lastRecord = last && tournamentRecord(last, nation.id);
   const localizedName = displayNation(nation.name, lang);
   return (
     <>
@@ -831,7 +1282,12 @@ function NationHero({ nation, last }) {
             key: "elo",
             label: td("nation.hero.vegaElo"),
             // Unranked this season (a team of the past): its last known Elo; `nation.elo` is the history.
-            value: fmtNum(r ? r.elo : nation.elo?.at?.(-1)?.elo, 0, false, locale),
+            value: fmtNum(
+              r ? r.elo : nation.elo?.at?.(-1)?.elo,
+              0,
+              false,
+              locale,
+            ),
             note:
               r?.eloChange != null
                 ? td("nation.hero.thisSeason", {
@@ -888,8 +1344,8 @@ function NationHero({ nation, last }) {
               ? localizeNationCompetition(last.label, td)
               : td("nation.hero.majorTournament"),
             value: last ? localizeRunStage(last.stage, td, lang) : "—",
-            note: last
-              ? `${td(pluralKey("absence.matchesCount", last.matches), { count: last.matches })} · ${lastGoals[0]}–${lastGoals[1]}`
+            note: lastRecord?.played
+              ? `${td(pluralKey("absence.matchesCount", lastRecord.played), { count: lastRecord.played })} · ${lastRecord.goalsFor}\u2060–\u2060${lastRecord.goalsAgainst}`
               : null,
           },
         ]}
@@ -899,16 +1355,38 @@ function NationHero({ nation, last }) {
 }
 
 /** The Elo after each ranked match: the recent window, or the whole history. */
-function EloCard({ nation, wide }) {
-  const { td } = useI18n();
+function EloCard({ nation, wide, directory }) {
+  const { td, locale, lang } = useI18n();
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 500px)");
+    const update = () => setCompact(phone.matches);
+    update();
+    phone.addEventListener("change", update);
+    return () => phone.removeEventListener("change", update);
+  }, []);
+  const last = nation.elo.at(-1);
   const [period, setPeriod] = useState("recent");
-  const points = period === "all" ? nation.elo : nation.elo.slice(-RECENT_ELO);
+  const points =
+    period === "all"
+      ? nation.elo
+      : period === "recent"
+        ? nation.elo.slice(-RECENT_ELO)
+        : nation.elo.filter((p) => p.date?.slice(0, 4) >= period);
   const first = nation.elo.find((p) => p.date)?.date?.slice(0, 4);
   return (
     <Card
       title={td("nation.elo.title")}
       term="Évolution de l’Elo"
-      text={td("nation.elo.text")}
+      text={
+        directory && last?.date
+          ? [
+              displayNation(nation.name, lang),
+              formatShortDate(last.date, locale),
+              fmtNum(last.elo, 0, false, locale),
+            ].join(" · ")
+          : td("nation.elo.text")
+      }
       className={s.fill}
       action={
         nation.elo.length > RECENT_ELO && (
@@ -918,6 +1396,13 @@ function EloCard({ nation, wide }) {
             onChange={setPeriod}
             items={[
               ["recent", td("nation.elo.recent")],
+              ...["2020", "2000"]
+                .filter(
+                  (year) =>
+                    first < year &&
+                    nation.elo.at(-2)?.date?.slice(0, 4) >= year,
+                )
+                .map((year) => [year, year + "–"]),
               [
                 "all",
                 first
@@ -929,14 +1414,21 @@ function EloCard({ nation, wide }) {
         )
       }
     >
-      <FillChart base={240} cap={640 * 1.3}>
-        {(height) => <EloChart points={points} height={height} wide={wide} />}
+      <FillChart base={compact ? 200 : 240} cap={640 * 1.3}>
+        {(height) => (
+          <EloChart
+            points={points}
+            height={height}
+            wide={wide}
+            compact={compact}
+          />
+        )}
       </FillChart>
     </Card>
   );
 }
 
-function Overview({ nation, last, onTab }) {
+function NationHistory({ nation, directory = false }) {
   const { td } = useI18n();
   const upcoming = nation.matches
     .filter((m) => m.status === "not_started")
@@ -947,10 +1439,10 @@ function Overview({ nation, last, onTab }) {
     .filter((m) => m.status === "finished" && m.homeScore != null)
     .slice(0, MATCH_ROWS - upcoming.length);
   return (
-    <div className={s.stack}>
+    <>
       {upcoming.length || results.length ? (
         <div className={s.grid2}>
-          <EloCard nation={nation} />
+          <EloCard nation={nation} directory={directory} />
           <Card
             title={
               upcoming.length ? (
@@ -994,52 +1486,119 @@ function Overview({ nation, last, onTab }) {
           </Card>
         </div>
       ) : (
-        <EloCard nation={nation} wide />
+        <EloCard nation={nation} directory={directory} wide />
       )}
-      <MatchCarousel nation={nation} />
-      {nation.players && (
-        <Card
-          title={td("nation.overview.playersTitle", {
-            competition: localizeNationCompetition(
-              nation.players.competition,
-              td,
-            ),
-          })}
-          text={td("nation.overview.playersText")}
-          action={
-            <button
-              type="button"
-              className={s.link}
-              onClick={() => onTab("players")}
-            >
-              {td("comp.hist.allNPlayers", {
-                count: nation.players.rows.length,
-              })}
-            </button>
-          }
-        >
-          <PlayersTable
-            nationId={nation.id}
-            players={nation.players}
-            limit={5}
-          />
-        </Card>
-      )}
-      {nation.tournaments.length > 0 && (
-        <Card
-          title={td("nation.overview.majorTournaments")}
-          term="Grands tournois"
-        >
-          <Tournaments runs={nation.tournaments} nation={nation} />
-        </Card>
-      )}
+    </>
+  );
+}
+
+// Only the latest competition with player data is returned by the API.
+function PlayersCard({ nation, onTab }) {
+  const { td } = useI18n();
+  const players = nation.players;
+  if (!players?.rows?.length)
+    return <Empty>{td("nation.noPlayerStats")}</Empty>;
+  const competition = /\b\d{4}\b/.test(players.competition)
+    ? players.competition
+    : competitionLabel(players);
+  return (
+    <Card
+      title={td("nation.overview.playersTitle", {
+        competition: localizeNationCompetition(competition, td),
+      })}
+      text={td("nation.overview.playersText")}
+      action={
+        onTab && (
+          <button
+            type="button"
+            className={s.link}
+            onClick={() => onTab("players")}
+          >
+            {td("comp.hist.allNPlayers", { count: players.rows.length })}
+          </button>
+        )
+      }
+    >
+      <PlayersTable
+        nationId={nation.id}
+        players={players}
+        limit={onTab ? 5 : undefined}
+      />
+    </Card>
+  );
+}
+
+function Overview({ nation, onTab }) {
+  const { td } = useI18n();
+  return (
+    <div className={s.stack}>
+      <NationHistory nation={nation} />
+      <div
+        className={
+          nation.tournaments.length && nation.players?.rows?.length
+            ? s.grid2
+            : s.stack
+        }
+      >
+        {nation.players?.rows?.length > 0 && (
+          <PlayersCard nation={nation} onTab={onTab} />
+        )}
+        {nation.tournaments.length > 0 && (
+          <Card
+            action={
+              <button className={s.link} onClick={() => onTab("tournaments")}>
+                {td("club.stats.all")} ↗
+              </button>
+            }
+            title={td("nation.overview.majorTournaments")}
+            term="Grands tournois"
+          >
+            <Tournaments preview runs={nation.tournaments} nation={nation} />
+          </Card>
+        )}
+      </div>
     </div>
   );
 }
 
+function TournamentArchive({ nation }) {
+  const { t, td } = useI18n();
+  const [kind, setKind] = useState("all");
+  const groups = runsByTournament(nation.tournaments);
+  if (!groups.length) return <Empty>{t("ui.noData")}</Empty>;
+  return (
+    <div className={s.stack}>
+      <div className={s.archiveFilter}>
+        <Segments
+          label={td("nation.overview.majorTournaments")}
+          value={kind}
+          onChange={setKind}
+          items={[
+            ["all", td("club.stats.all")],
+            ...groups.map((g) => [
+              g.tournament,
+              localizeNationCompetition(g.label, td),
+            ]),
+          ]}
+        />
+      </div>
+      <Tournaments
+        runs={
+          kind === "all"
+            ? nation.tournaments
+            : nation.tournaments.filter((run) => run.tournament === kind)
+        }
+        nation={nation}
+      />
+    </div>
+  );
+}
 function Matches({ nation }) {
-  const { td, formatNumber } = useI18n();
+  const { t, td, formatNumber } = useI18n();
   const [competition, setCompetition] = useState("all");
+  const [page, setPage] = useState(1);
+  const size = 10;
+  if (!nation.matches.length) return <Empty>{t("ui.noData")}</Empty>;
   const labels = [...new Set(nation.matches.map(competitionLabel))];
   const rows = nation.matches.filter(
     (m) => competition === "all" || competitionLabel(m) === competition,
@@ -1048,14 +1607,17 @@ function Matches({ nation }) {
     <Card
       title={td("club.lastMatches.allMatches")}
       text={td("nation.matches.collectedText", {
-        count: formatNumber(nation.matches.length),
+        count: formatNumber(rows.length),
       })}
     >
       {labels.length > 1 && (
         <div className={s.filters}>
           <CompetitionPicker
             value={competition}
-            onChange={setCompetition}
+            onChange={(v) => {
+              setCompetition(v);
+              setPage(1);
+            }}
             competitions={labels.map((name) => ({
               id: name,
               name: localizeNationCompetition(name, td),
@@ -1064,24 +1626,39 @@ function Matches({ nation }) {
         </div>
       )}
       <div className={s.matches}>
-        {rows.map((m, i) => (
+        {rows.slice((page - 1) * size, page * size).map((m, i) => (
           <MatchRow
             key={m.id || `${m.date}:${i}`}
             match={m}
             id={nation.id}
+            data-match={m.id || m.date}
             withScorers
           />
         ))}
       </div>
+      <Pager
+        page={page}
+        total={Math.ceil(rows.length / size)}
+        onChange={setPage}
+      />
     </Card>
   );
 }
 
 export function NationProfile({ id }) {
   const f = useFootballData();
-  const { td } = useI18n();
+  const { td, lang } = useI18n();
   const nation = useNation(id, f.season);
   const [tab, setTab] = useTabParam("nationView", TAB_KEYS);
+  const tabsRoot = useRef(null);
+  const openTab = (next) => {
+    setTab(next);
+    // When entering from a preview below the fold, start at the new panel.
+    const root = tabsRoot.current;
+    if (root && root.getBoundingClientRect().top < 0) {
+      root.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  };
   const tabs = useMemo(
     () => NATION_TAB_SPECS.map(([key, msgKey]) => [key, td(msgKey)]),
     [td],
@@ -1114,19 +1691,20 @@ export function NationProfile({ id }) {
         <Empty>{td("nation.notFound")}</Empty>
       </>
     );
-  const last = lastTournament(value);
+  const history = seasonHistory(value, value.season || f.season);
+  const last = lastTournament(history);
   return (
     <>
-      <div className="team-layout">
-        <NationHero nation={value} last={last} />
-        <div>
+      <div className={`team-layout ${s.profile}`}>
+        <NationHero nation={history} last={last} />
+        <div ref={tabsRoot} className={s.tabsRoot}>
           <ResearchTabs
             animated
             secondaryNav
             label={td("nation.tabsAria")}
             items={tabs}
             value={tab}
-            onChange={setTab}
+            onChange={openTab}
             panelId="nation-panel"
           />
           <div
@@ -1136,25 +1714,26 @@ export function NationProfile({ id }) {
             className={s.panel}
           >
             {tab === "overview" && (
-              <Overview nation={value} last={last} onTab={setTab} />
+              <Overview key={history.season} nation={history} onTab={openTab} />
             )}
-            {tab === "matches" && <Matches nation={value} />}
-            {tab === "players" &&
-              (value.players ? (
-                <Card
-                  title={td("nation.overview.playersTitle", {
-                    competition: localizeNationCompetition(
-                      value.players.competition,
-                      td,
-                    ),
-                  })}
-                  text={td("nation.overview.playersText")}
-                >
-                  <PlayersTable nationId={value.id} players={value.players} />
-                </Card>
-              ) : (
-                <Empty>{td("nation.noPlayerStats")}</Empty>
-              ))}
+            {tab === "analysis" && (
+              <Suspense fallback={<NationSkeleton />}>
+                <NationAnalysis
+                  key={`${value.id}:${history.season}`}
+                  nation={history}
+                  matches={value.matches}
+                  nameOf={(name) => displayNation(name, lang)}
+                />
+              </Suspense>
+            )}
+            {tab === "matches" && (
+              <div className={s.stack}>
+                <MatchCarousel nation={value} />
+                <Matches nation={value} />
+              </div>
+            )}
+            {tab === "players" && <PlayersCard nation={value} />}
+            {tab === "tournaments" && <TournamentArchive nation={value} />}
           </div>
         </div>
       </div>

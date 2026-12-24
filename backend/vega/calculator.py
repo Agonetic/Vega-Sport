@@ -11,7 +11,7 @@ import time
 from psycopg import pq, sql
 
 from .club_indicators import PAIRED, paired_columns
-from . import preview_insights
+from . import dated_players, opta_pass_links, preview_insights
 from .schema_contract import PLAYER_STATS_COLUMNS
 from .store import dirty_scope_order
 from .metric_catalog import (
@@ -480,7 +480,10 @@ WHERE m.competition_season_id = %(cs)s AND m.season_id = %(sid)s AND m.status = 
   AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
   AND (%(all)s OR m.home_team_id = ANY(%(teams)s::integer[]) OR m.away_team_id = ANY(%(teams)s::integer[]))
 ORDER BY m.id,
-  CASE e.period::text WHEN 'first_half' THEN 1 WHEN 'second_half' THEN 2 WHEN 'extra_time' THEN 3 ELSE 4 END,
+  -- An unknown half (Opta without a raw file) stands at its likely place, as in panna/halves.event_rank.
+  CASE WHEN e.period = 'first_half' OR (e.period IS NULL AND e.minute <= 46) THEN 1
+       WHEN e.period = 'extra_time' OR (e.period IS NULL AND e.minute > 90) THEN 3 ELSE 2 END,
+  CASE WHEN e.period = 'extra_time' THEN e.seq END,  -- its two periods share one name: 105+2, then 106
   e.minute, e.minute_added NULLS FIRST, e.seq
 """
 
@@ -521,7 +524,7 @@ def _match_states(home, away, final, goals, *, extra_time=False):
     if len(goals) != final[0] + final[1]:
         return None
     went_et = bool(extra_time) or any(
-        period == "extra_time" or (period is None and minute > 90)
+        period == "extra_time" or (period is None and minute > 102)  # 91 to 102 may be stoppage time
         for minute, _, _, period in goals
     )
     timeline = []
@@ -818,4 +821,9 @@ def process_dirty(conn, *, limit=500, deferred_rollups=None, now=None):
                 deferred_rollups[cs] = (first_seen, ts)
             elif work["full"]:
                 deferred_rollups.pop(cs, None)
+    # The appearance queue has independent invalidations (e.g. grade
+    # corrections). Drain it even without edition work, preserving the
+    # existing dirty-scope count consumed by the worker.
+    dated_players.drain(conn, limit=min(limit, 64))
+    opta_pass_links.drain(conn, limit=min(limit, 32))
     return processed

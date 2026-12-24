@@ -1,8 +1,11 @@
 /* The nation pages: the index of national teams and one nation's page, drawn like a club's. */
-.page,
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+.tabsRoot {
+  scroll-margin-top: var(--header-h);
 }
 .panel {
   padding-top: 16px;
@@ -18,25 +21,28 @@
   font-size: var(--text-sm);
 }
 
-/* Index: one bar, then the table. */
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 0 0 12px;
-  /* No line under the filters: the table after them brings its own. */
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: none;
-}
-.search {
-  flex: 0 1 300px;
+/* Keep the player and the scoring columns together on narrow screens. */
+.panel .table {
   min-width: 0;
 }
-.tableCard {
-  padding: 6px 8px;
+.panel .table :is(td, th):nth-child(n + 3) {
+  text-align: right;
+  white-space: nowrap;
 }
+.sort {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  min-height: 28px;
+}
+.clubMobile {
+  display: none;
+}
+.archiveFilter {
+  overflow-x: auto;
+  min-width: 0;
+}
+
 .table td,
 .table th {
   font-variant-numeric: tabular-nums;
@@ -51,11 +57,6 @@
 }
 .who:hover {
   color: var(--accent);
-}
-.mark {
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
 }
 .flag {
   display: inline-grid;
@@ -113,39 +114,6 @@
 .form {
   display: inline-flex;
   gap: 4px;
-}
-
-/* Rail figures. */
-.facts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--border);
-}
-.facts > div {
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px;
-  background: var(--surface);
-}
-.facts dt {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.facts dd {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: var(--text-lg);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.facts small {
-  color: var(--muted-light);
-  font-size: var(--text-xs);
 }
 
 /* Overview. */
@@ -243,32 +211,6 @@ a.match:hover {
 .arrows button:disabled {
   opacity: 0.3;
   cursor: default;
-}
-.jump {
-  display: flex;
-  gap: 18px;
-  margin: 0 0 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.jump::-webkit-scrollbar {
-  display: none;
-}
-.jump button {
-  flex: none;
-  padding: 0 0 4px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.jump button[aria-selected="true"] {
-  border-bottom-color: var(--ink-strong);
-  color: var(--ink-strong);
 }
 .rail {
   position: relative;
@@ -470,6 +412,12 @@ a.run:focus-visible {
   transform: translateY(-1px);
   outline: none;
 }
+.runRecord {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .runYear {
   color: var(--ink-strong);
   font-size: 16px;
@@ -542,20 +490,61 @@ a.run:focus-visible {
   }
 }
 @media (max-width: 640px) {
-  .bar {
-    flex-wrap: nowrap;
-    margin-inline: calc(var(--page-gutter) * -1);
-    padding: 8px var(--page-gutter);
-    overflow-x: auto;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    scrollbar-width: none;
+  :root
+    main:global(.workspace.nation-page)
+    .profile
+    :global(.research-tabs.research-tabs) {
+    width: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
   }
-  .search {
-    flex: 0 0 200px;
-    height: 40px;
-    border-radius: 0;
+  :root
+    main:global(.workspace.nation-page)
+    .profile
+    :global(.team-fig)
+    :is(dt, small) {
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  :root .profile .panel :global(.segmented-control) button {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+  :root main:global(.workspace.nation-page) .profile :global(.team-fig) {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+  .profile .sort {
+    min-width: 40px;
+  }
+  .panel .table :is(td, th) {
+    padding: 6px 3px;
+    font-size: 11px;
+  }
+  .panel .table :is(td, th):nth-child(2) {
+    display: none;
+  }
+  .clubMobile {
+    display: block;
+    font-size: 10px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .who {
+    gap: 5px;
+  }
+  .who,
+  .clubMobile {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .archiveFilter :global(.segmented-control) {
+    width: max-content;
   }
   .match {
     grid-template-columns: 56px minmax(0, 1fr) auto 24px;
@@ -628,17 +617,26 @@ a.run:focus-visible {
   text-transform: uppercase;
 }
 
-/* The identity column's action: save the nation, across the column. Two classes, so the
-   shared toolbar's flex row (research.css) cannot win on stylesheet order. */
-.railActions.railActions {
-  display: grid;
-  margin: 0;
+@media (max-width: 365px) {
+  .panel .table :is(td, th):nth-child(3),
+  .table .avatar {
+    display: none;
+  }
+  .profile .form b {
+    min-width: 14px;
+    width: 14px;
+  }
+  .profile .form {
+    gap: 1px;
+  }
+  .profile .teams b {
+    white-space: normal;
+  }
+  .profile .match {
+    grid-template-columns: 44px minmax(0, 1fr) auto 16px;
+    gap: 6px;
+  }
 }
-.railActions.railActions > * {
-  justify-content: center;
-  width: 100%;
-}
-
 /* ------------------------------------------------------------------ the nation's page (FAILURE_MODES § 86)
    As the club's (ClubScout.module.css): the results round, the match tiles and the runs on the veil. */
 :global(.team-page) .record b,

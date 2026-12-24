@@ -193,13 +193,33 @@
     margin: 0 -14px;
   }
 
-  .table th:first-child,
-  .table td:first-child {
+  .table {
+    min-width: 100%;
+  }
+  .table :is(th, td) {
+    padding-inline: 6px;
+  }
+  .table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--bg);
+    white-space: normal;
     padding-left: 14px;
   }
-
-  .table th:last-child,
-  .table td:last-child {
-    padding-right: 14px;
+  .playerLink {
+    width: 125px;
+    gap: 6px;
+  }
+  .who b {
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  .who small {
+    font-size: 10px;
+  }
+  .scoreCell {
+    flex-direction: column;
+    gap: 2px;
   }
 }

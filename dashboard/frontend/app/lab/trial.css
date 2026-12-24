@@ -1,0 +1,69 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f4f6fa;
+  color: #131c2c;
+  font:
+    500 14px/1.45 "STATARENA Inter",
+    Arial,
+    sans-serif;
+}
+.access {
+  min-height: 90vh;
+  display: grid;
+  place-items: center;
+}
+.access form {
+  background: white;
+  border: 1px solid #e1e6ee;
+  border-radius: 16px;
+  width: min(94%, 372px);
+  padding: 30px;
+}
+.access form div {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: -0.03em;
+}
+.access img {
+  background: #0b111c;
+  padding: 5px;
+  border-radius: 8px;
+  width: 42px;
+  height: 42px;
+}
+.access h1 {
+  margin: 18px 0;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.access input,
+.access button {
+  width: 100%;
+  padding: 12px;
+  border-radius: 9px;
+  font: inherit;
+}
+.access input {
+  font-size: 16px;
+  border: 1px solid #c5cfdd;
+  margin: 6px 0 16px;
+}
+.access button {
+  border: 0;
+  background: #245ad1;
+  color: white;
+  font-weight: 650;
+  cursor: pointer;
+}
+.access button:disabled {
+  opacity: 0.55;
+}
+[role="alert"] {
+  color: #a12428;
+  margin: 10px 0;
+}

@@ -16,11 +16,15 @@ export default function PlayerSearchResults() {
   );
   if (!players.length) return null;
   return (
-    <section className="player-search-results" aria-label={t("players.foundHeading")}>
+    <section
+      className="player-search-results"
+      aria-label={t("players.foundHeading")}
+    >
       <h2>{t("players.foundHeading")}</h2>
       <div className="player-search-list">
         {players.map((player) => (
-          <Link prefetch={false}
+          <Link
+            prefetch={false}
             key={player.id}
             className="player-search-result"
             href={f.href("/joueurs/", { id: player.id, q: "" })}
@@ -32,7 +36,9 @@ export default function PlayerSearchResults() {
             />
             <span className="player-copy">
               <strong>{player.name}</strong>
-              <span className="player-meta">{player.team || t("home.colPlayer")}</span>
+              <span className="player-meta">
+                {player.team || t("home.colPlayer")}
+              </span>
             </span>
             <span className="player-search-action">
               {t("players.viewProfile")} <Icon name="arrow" />

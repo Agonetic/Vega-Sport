@@ -2,7 +2,10 @@
 // backend/account/src/front.mjs, the Neon JWT added here. Every other /api/* URL stays with app/api/[...path].
 import { handleAccountRequest } from "../../../../src/server/account-proxy.js";
 import { neonAuth, sessionToken } from "../../../../src/server/neon-auth.js";
-import { accountApiOrigin, accountFeatures } from "../../../../src/services/account-switch.js";
+import {
+  accountApiOrigin,
+  accountFeatures,
+} from "../../../../src/services/account-switch.js";
 
 export const dynamic = "force-dynamic";
 

@@ -99,6 +99,7 @@ jobs:
           POSTGRES_PASSWORD: v2-ci-only
           POSTGRES_DB: postgres
           POSTGRES_INITDB_ARGS: >-
+            --auth-local=peer --auth-host=scram-sha-256
             -c shared_preload_libraries=pg_stat_statements
             -c fsync=off
             -c full_page_writes=off
@@ -106,7 +107,7 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --tmpfs /var/lib/postgresql:rw,size=2g
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "PGPASSWORD=$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U postgres -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PYTHONPATH: backend
     steps:
@@ -196,6 +197,17 @@ jobs:
         working-directory: dashboard
       - name: Site tests
         run: node --test tests/*.test.mjs
+      - name: Restore Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dashboard/frontend/.next/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-next-${{ hashFiles('dashboard/bun.lock') }}-
+
+      - name: Prepare build cache on a cold runner
+        run: mkdir -p dashboard/frontend/.next/cache
+
       - name: Site build
         run: bun run build
         working-directory: dashboard
@@ -259,9 +271,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
+      # Exercise the worker runner setup without AWS credentials or a registry login.
+      - name: Verify the ECR helper on the deployment architecture
+        env:
+          AWS_REGION: us-east-2
+          CFN_ROLE: arn:aws:iam::111111111111:role/ci-test
+        run: bash infra/aws/ci/prepare_ecr.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: backend/Dockerfile
@@ -337,10 +355,21 @@ jobs:
         id: fmt
         if: github.event_name == 'pull_request'
         run: |
-          changed=$(git diff --name-only --diff-filter=ACM HEAD^1 HEAD -- 'dashboard/frontend/src/**/*.{js,jsx,css}' 'dashboard/frontend/app/**/*.{js,jsx,css}' 'dashboard/shared/**/*.{js,mjs,json}' || true)
-          if [ -n "$changed" ]; then
+          # Git does not expand {js,jsx} in a pathspec: list each extension. With :(glob), ** also matches no folder.
+          files="$RUNNER_TEMP/prettier-files.txt"
+          git diff --name-only --diff-filter=ACM HEAD^1 HEAD -- \
+            ':(glob)dashboard/frontend/src/**/*.js' \
+            ':(glob)dashboard/frontend/src/**/*.jsx' \
+            ':(glob)dashboard/frontend/src/**/*.css' \
+            ':(glob)dashboard/frontend/app/**/*.js' \
+            ':(glob)dashboard/frontend/app/**/*.jsx' \
+            ':(glob)dashboard/frontend/app/**/*.css' \
+            ':(glob)dashboard/shared/**/*.js' \
+            ':(glob)dashboard/shared/**/*.mjs' \
+            ':(glob)dashboard/shared/**/*.json' > "$files"
+          if [ -s "$files" ]; then
+            cat "$files"
             echo "has_files=true" >> "$GITHUB_OUTPUT"
-            printf '%s\n' "$changed" > "$RUNNER_TEMP/prettier-files.txt"
           else
             echo "has_files=false" >> "$GITHUB_OUTPUT"
           fi

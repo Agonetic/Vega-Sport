@@ -210,7 +210,7 @@ class GateAOfflineValidationTest(ReleaseFixture):
 
 
 @required(DSN and psycopg, "requires disposable local agg DB (VEGA_V2_AGG_TEST_DSN) and psycopg")
-class MlShadowRegistryPgTest(ReleaseFixture):
+class RegistryPgFixture(ReleaseFixture):
     @classmethod
     def setUpClass(cls):
         target = urlparse(DSN)
@@ -258,6 +258,8 @@ class MlShadowRegistryPgTest(ReleaseFixture):
                               (SELECT count(*) FROM ml_shadow.release_events e WHERE e.release_id=r.release_id)
                          FROM ml_shadow.model_releases r WHERE release_id = %s""", (self.rid,)).fetchone()
 
+
+class MlShadowRegistryPgTest(RegistryPgFixture):
     def test_effective_role_allowlists_and_ordinary_writer_denials(self):
         self.x("RESET ROLE")
         refs = {"ml_shadow.input_teams", "ml_shadow.input_players", "ml_shadow.input_competitions",
@@ -301,6 +303,7 @@ class MlShadowRegistryPgTest(ReleaseFixture):
                      OR proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
                      OR has_function_privilege('vega_ml_writer',oid,'EXECUTE') IS DISTINCT FROM
                         (oid IN ('ml_shadow.admit_forecast_issue(ml_shadow.forecast_issues)'::regprocedure,
+                                 'ml_shadow.bind_opta_players(bytea,integer[])'::regprocedure,
                                  'ml_shadow.begin_lem_import(uuid,text,text,bytea,bytea,bigint)'::regprocedure,
                                  'ml_shadow.account_lem_batch()'::regprocedure,
                                  'ml_shadow.finish_lem_import(uuid,boolean,bytea,bytea,bigint,bigint,bigint,bigint)'::regprocedure))
@@ -440,7 +443,8 @@ class MlShadowRegistryPgTest(ReleaseFixture):
         missing = self.make_manifest(parents=(uuid4(),))
         with self.assertRaises(registry.GateAValidationError):
             self.admit(missing, expected_manifest_sha256=missing.manifest_sha256)
-        self.admit()
+        self.admit(replace(self.manifest, scientific_status="shadow_admitted",
+                           permitted_uses=["completed_match_serving", "historical_asof"]), gate_results=[_gate()])
         child = replace(self.make_manifest(parents=(self.rid,)), scientific_status="shadow_admitted",
                         permitted_uses=["completed_match_serving"])
         self.admit(child, expected_manifest_sha256=child.manifest_sha256, gate_results=[_gate()])

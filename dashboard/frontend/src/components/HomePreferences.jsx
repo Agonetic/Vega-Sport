@@ -25,7 +25,12 @@ export function useCompetitionDraft(competitions, initialIds) {
       competitions.map((c) => ({
         competition: c,
         searchText: normalizeText(
-          [c.name, c.country, competitionCountryLabel(c), localizeCompetitionCountry(c, lang)]
+          [
+            c.name,
+            c.country,
+            competitionCountryLabel(c),
+            localizeCompetitionCountry(c, lang),
+          ]
             .filter(Boolean)
             .join(" "),
         ),
@@ -36,7 +41,9 @@ export function useCompetitionDraft(competitions, initialIds) {
   const visible = useMemo(
     () =>
       search
-        ? indexed.filter((item) => item.searchText.includes(search)).map((item) => item.competition)
+        ? indexed
+            .filter((item) => item.searchText.includes(search))
+            .map((item) => item.competition)
         : competitions,
     [indexed, competitions, search],
   );
@@ -86,12 +93,12 @@ export function useHomeCompetitions(f) {
   const { t } = useI18n();
   const competitions = useMemo(() => {
     const byId = new Map();
-    for (const season of f.manifest.seasons || [])
+    for (const season of f.manifest?.seasons || [])
       for (const chunk of season.chunks || [])
         for (const competition of chunk.competitions || [])
           if (!byId.has(competition.id)) byId.set(competition.id, competition);
     if (!byId.size)
-      for (const competition of f.competitions)
+      for (const competition of f.competitions || [])
         byId.set(competition.id, competition);
     return orderedCompetitions([...byId.values()]);
   }, [f.manifest, f.competitions]);

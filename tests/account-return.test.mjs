@@ -21,7 +21,7 @@ import {
 import { returnErrorMessage } from "../dashboard/frontend/src/services/account-messages.js";
 import { HINT_KEY } from "../dashboard/frontend/src/services/account-hint.js";
 
-const ORIGIN = "https://vegasport.vercel.app";
+const ORIGIN = "https://app.agonetic.com";
 const storage = (hint) => ({ getItem: (key) => (hint && key === HINT_KEY ? "1" : null) });
 
 test("G1 the social sign-in returns to the page, or to /connexion with the same next on an error", () => {

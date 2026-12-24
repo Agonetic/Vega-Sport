@@ -53,7 +53,8 @@ export function setBroadcastCountryOverride(code) {
   cachedOverride = normalized;
   if (typeof window !== "undefined") {
     try {
-      if (normalized) window.sessionStorage.setItem(OVERRIDE_STORAGE_KEY, normalized);
+      if (normalized)
+        window.sessionStorage.setItem(OVERRIDE_STORAGE_KEY, normalized);
       else window.sessionStorage.removeItem(OVERRIDE_STORAGE_KEY);
     } catch {}
   }

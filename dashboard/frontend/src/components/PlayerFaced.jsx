@@ -23,7 +23,11 @@ export default function PlayerFaced({ id, enabled = true }) {
       <div className={s.cardHead}>
         <div>
           <h3 id={heading}>{td("player.faced.title")}</h3>
-          <p>{td("player.faced.allComps", { headline: summary.headline })}</p>
+          <p>
+            {(lang === "fr"
+              ? "Échantillon de tirs documentés · "
+              : "Tracked shots sample · ") + summary.headline}
+          </p>
         </div>
       </div>
       <p className={s.note}>{summary.reading}</p>

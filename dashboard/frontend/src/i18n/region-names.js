@@ -2,7 +2,11 @@
 // do not edit, run it again. Every region's name in the site's languages, the same on the server and in every
 // browser (GH #443): Intl.DisplayNames answers from each runtime's own data, so a static page's HTML named Macao,
 // Palestine or China otherwise than its hydration (React #418). Hong Kong, Macao and Palestine by their short names.
-import { DEFAULT_LANGUAGE, normalizeLanguage, SUPPORTED_LANGUAGES } from "./config.js";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+  SUPPORTED_LANGUAGES,
+} from "./config.js";
 
 // code|fr|en|es|de|it|nl|pt|ru
 const ROWS = `AC|Île de l’Ascension|Ascension Island|Isla de la Ascensión|Ascension|Isola Ascensione|Ascension|Ilha de Ascensão|о-в Вознесения
@@ -290,11 +294,15 @@ let table = null;
 /** A region's name (ISO 3166-1 alpha-2, any case) in one of the site's languages; "" for a code it does not know. */
 export function regionName(code, lang = DEFAULT_LANGUAGE) {
   if (typeof code !== "string") return "";
-  table ||= new Map(ROWS.split("\n").map((row) => {
-    const [key, ...names] = row.split("|");
-    return [key, names];
-  }));
+  table ||= new Map(
+    ROWS.split("\n").map((row) => {
+      const [key, ...names] = row.split("|");
+      return [key, names];
+    }),
+  );
   const names = table.get(code.trim().toUpperCase());
   if (!names) return "";
-  return names[SUPPORTED_LANGUAGES.indexOf(normalizeLanguage(lang) || DEFAULT_LANGUAGE)];
+  return names[
+    SUPPORTED_LANGUAGES.indexOf(normalizeLanguage(lang) || DEFAULT_LANGUAGE)
+  ];
 }

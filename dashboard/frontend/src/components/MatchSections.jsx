@@ -14,6 +14,7 @@ import {
   matchReadSource,
   matchResourceKey,
 } from "../services/match-resources.js";
+import { minuteOf } from "../services/match-clock.js";
 import { teamStatsFlagged } from "../services/match-tabs.js";
 import PlayerMetrics, { periodLabel } from "./PlayerMetrics.jsx";
 import { MATCH_SECTIONS, number, isNumber } from "../services/format.js";
@@ -82,7 +83,9 @@ export function Lineups({ payload }) {
               <div
                 className="formation-pitch"
                 role="img"
-                aria-label={td("match.startersPlacementAria", { team: team.name || "" })}
+                aria-label={td("match.startersPlacementAria", {
+                  team: team.name || "",
+                })}
               >
                 <div className="formation-center" />
                 {(lineup.starters || [])
@@ -132,10 +135,13 @@ export function Lineups({ payload }) {
                         </span>
                         <span>{p.name}</span>
                         {p.player_id && (
-                          <Link prefetch={false}
+                          <Link
+                            prefetch={false}
                             className="inline-link"
                             href={f.href("/joueurs/", { id: p.player_id })}
-                            aria-label={td("match.viewPlayerProfileAria", { name: p.name })}
+                            aria-label={td("match.viewPlayerProfileAria", {
+                              name: p.name,
+                            })}
                           >
                             {td("match.profile")}
                           </Link>
@@ -241,12 +247,22 @@ export function PlayerStats({
 }
 export function normalizeShots(payload) {
   return (payload.periods || [])
-    .flatMap((p) => (p.shots || []).map((s) => ({ ...s, period: p.period ?? null })))
+    .flatMap((p) =>
+      (p.shots || []).map((s) => ({ ...s, period: p.period ?? null })),
+    )
     .map((s) => ({
       id: s.id,
       period: s.period,
       goalY: s.goal_crossed_y,
       goalZ: s.goal_crossed_z,
+      blockedX: s.blocked_x,
+      blockedY: s.blocked_y,
+      curveLabel: s.curve_label ?? null,
+      verticalLabel: s.vertical_label ?? null,
+      shotTechnique: s.shot_technique ?? null,
+      isDeflected: Boolean(s.is_deflected),
+      swerveSignedM: s.swerve_signed_m ?? null,
+      agoneticXgot: s.agonetic_xgot ?? null,
       playerId: s.player?.id,
       playerName: s.player?.name,
       teamId: s.team_id,
@@ -288,22 +304,32 @@ export function Shots({ match, payload, onPlayer = () => {} }) {
         <table className="data-table">
           <thead>
             <tr>
-              <th><Term label="Minute">{t("report.minuteCol")}</Term></th>
-              <th><Term label="Joueur">{t("home.colPlayer")}</Term></th>
-              <th><Term label="Événement">{td("match.eventCol")}</Term></th>
-              <th><Term label="xG">xG</Term></th>
+              <th>
+                <Term label="Minute">{t("report.minuteCol")}</Term>
+              </th>
+              <th>
+                <Term label="Joueur">{t("home.colPlayer")}</Term>
+              </th>
+              <th>
+                <Term label="Événement">{td("match.eventCol")}</Term>
+              </th>
+              <th>
+                <Term label="xG">xG</Term>
+              </th>
               {withVega && (
                 <th>
                   <Term label="xG Vega">{td("match.xgVega")}</Term>
                 </th>
               )}
-              <th><Term label="xGOT">xGOT</Term></th>
+              <th>
+                <Term label="xGOT">xGOT</Term>
+              </th>
             </tr>
           </thead>
           <tbody>
             {shots.map((s, i) => (
               <tr key={s.id || i}>
-                <td>{number(s.minute)}′</td>
+                <td>{minuteOf(s)}′</td>
                 <td>{s.playerName}</td>
                 <td>{s.isOwnGoal ? td("match.ogCaps") : s.type}</td>
                 <td>{number(s.xg, 3)}</td>
@@ -352,10 +378,7 @@ export function Events({ payload, match }) {
         const team = teams[e.team?.id || e.team_id];
         return (
           <li key={e.id || i} data-kind={eventKind(e)} data-side={team?.side}>
-            <strong className="event-minute">
-              {number(e.minute)}
-              {e.minute_added ? `+${number(e.minute_added)}` : ""}′
-            </strong>
+            <strong className="event-minute">{minuteOf(e)}′</strong>
             <span className="event-marker" />
             <div>
               <strong>{labelFor(e)}</strong>
@@ -517,7 +540,9 @@ export function Heatmap({ match, payload, initialSelection = "" }) {
               fill="light-dark(#1d6fd6, #3b8eff)"
               fillOpacity={0.12 + (n / max) * 0.8}
             >
-              <title>{td("match.heatmapCellTooltip", { count: n, x, y })}</title>
+              <title>
+                {td("match.heatmapCellTooltip", { count: n, x, y })}
+              </title>
             </rect>
           ))}
           <path
@@ -550,7 +575,9 @@ export function PassNetworks({ payload }) {
             <svg
               viewBox="0 0 400 310"
               role="img"
-              aria-label={td("match.networkAria", { name: network.team?.name || "" })}
+              aria-label={td("match.networkAria", {
+                name: network.team?.name || "",
+              })}
             >
               <rect
                 x="15"
@@ -580,7 +607,13 @@ export function PassNetworks({ payload }) {
                       stroke={color}
                       strokeWidth={Math.min(8, Math.max(1, e.passes / 3))}
                     >
-                      <title>{td("match.networkEdgeTooltip", { from: from.player.name, to: to.player.name, passes: e.passes })}</title>
+                      <title>
+                        {td("match.networkEdgeTooltip", {
+                          from: from.player.name,
+                          to: to.player.name,
+                          passes: e.passes,
+                        })}
+                      </title>
                     </line>
                   );
                 })}
@@ -726,7 +759,9 @@ export function MatchSections({
     >
       {showNavigation && (
         <div className="archive-select">
-          <label htmlFor="match-data-section">{td("match.analysisLabel")}</label>
+          <label htmlFor="match-data-section">
+            {td("match.analysisLabel")}
+          </label>
           <SelectPill
             controlId="match-data-section"
             label={td("match.tabsAria")}
@@ -740,7 +775,9 @@ export function MatchSections({
               setVersion(0);
             }}
           />
-          <span>{td("match.analysesCount", { count: MATCH_ANALYSES.length })}</span>
+          <span>
+            {td("match.analysesCount", { count: MATCH_ANALYSES.length })}
+          </span>
         </div>
       )}
       <AsyncState

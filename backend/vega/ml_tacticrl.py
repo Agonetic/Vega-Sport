@@ -1,4 +1,4 @@
-"""Closed, replay-only TacticRL v3.1 decision cache (Vega-Prediction 8696b4a).
+"""Closed, replay-only TacticRL v3.1 decision cache (historical 8696b4a and Point 1 5f18d3c).
 
 Only the factual anchor and descriptive evidence cross this boundary. The canonical
 document is rebuilt from typed, independently qualified dimensions on write and read.
@@ -21,7 +21,7 @@ import numpy as np
 
 from . import ml_grid, ml_ledger, ml_lem_atlas_livewp as livewp, ml_lem_profiles as lem, ml_registry
 
-TACTICRL_SCHEMA_VERSION = "vega-tactic-rl-v3.1-shadow-v2"
+TACTICRL_SCHEMA_VERSION = "vega-tactic-rl-v3.1-shadow-v3"
 EURO_CONVERSION_POLICY = "PROHIBITED_UNTIL_CAUSAL_CERTIFICATION"
 CONDITIONAL_PRODUCTION_MIN_MINUTES = 180
 
@@ -34,7 +34,7 @@ REQUIRED_SIGNING_DIMENSIONS: tuple[str, ...] = (
     "adaptation_burden",
 )
 
-# Signed Vega-TacticRL v3.1 (commit 8696b4a) capability manifest.
+# Both v3.1 releases share this capability manifest.
 DEFAULT_V31_CAPABILITY_MANIFEST: dict[str, dict[str, Any]] = {
     "repertoire_m3_conditional_club": {
         "status": "SUPPORTED",
@@ -251,7 +251,7 @@ def solve_two_marginal_ipf(
 ) -> TwoMarginalIPFResult:
     """Genuine alternating two-marginal IPF solving min KL(J || J_0) s.t. J1 = pi_b and J^T 1 = G.
 
-    Matches `Vega-Prediction/programs/p03_vega_tactic_rl/v3_worldmodel/proposal3_ipf_anchoring.py`
+    Matches `Agonetic-Research/programs/p03_vega_tactic_rl/v3_worldmodel/proposal3_ipf_anchoring.py`
     and independently verifies BOTH margins below `verify_tol` (`1e-10`) on the returned
     normalized conditional branch arrays (Astra §14.5 & §25 Gate C).
     """
@@ -426,10 +426,16 @@ class DecisionReportPayload:
     decision_status: str
     schema_version: str
     result_json: dict[str, Any]
+    input_envelope: bytes
+    engine_result_sha256: bytes
     dimensions: tuple[DecisionDimensionPayload, ...]
 
 
-M3_COMMIT = "8696b4a911d1450dfb351b8b88213b8badf9390e"
+# The historical reports use MatchNet v5 and LiveWP v2. Each shadow anchor
+# still needs its own independently verified ledger issue or checkpoint.
+M3_HISTORICAL_COMMIT = "8696b4a911d1450dfb351b8b88213b8badf9390e"
+M3_COMMIT = "5f18d3cc3544d7ac92a4ca49c1e632de0fcaee86"
+M3_ALLOWED_COMMITS = frozenset({M3_HISTORICAL_COMMIT, M3_COMMIT})
 CAPABILITY_SHA = capability_manifest_sha256()
 MATCH_DIMENSIONS = ("factual_forecast", "club_repertoire", "tactical_intervention", "hold_counterfactual")
 BUILDUP_CHOICES = ("buildup_short_central", "buildup_wide_left", "buildup_wide_right", "buildup_direct_long")
@@ -530,13 +536,17 @@ def _wire(obj):
     return obj
 
 
-def _input_digest(inputs, evidence):
+def _input_bytes(inputs, evidence):
     _require(inputs.request_type in VALID_REQUEST_TYPES, "Invalid request type")
     _require(inputs.capability_manifest_sha256 == CAPABILITY_SHA, "Unrecognized M3 capabilities")
     for k, v in vars(inputs).items():
         if k.endswith("_sha256") and (k != "anchor_issue_sha256" or v is not None):
             _require(type(v) is bytes and len(v) == 32, "Invalid digest " + k)
-    return _canonical_sha256(_wire(dict(identity=vars(inputs), evidence=evidence)))
+    return _canonical_json_bytes(_wire(dict(identity=vars(inputs), evidence=evidence)))
+
+
+def _input_digest(inputs, evidence):
+    return hashlib.sha256(_input_bytes(inputs, evidence)).digest()
 
 
 def _request_digest(digest):
@@ -807,16 +817,153 @@ def _document(r, cutoff, manifest):
     )
 
 
+def _engine_artifact(r):
+    return _canonical_json_bytes(dict(input_sha256=r.input_sha256.hex(), result=r.result_json))
+
+
 def _report_digest(r):
-    # The canonical document already contains all child payloads and their releases.
-    # Exclude only the surrogate ID, which differs on idempotent retries.
-    return _canonical_sha256(
-        _wire({k: v for k, v in vars(r).items() if k not in ("report_id", "report_sha256", "dimensions")})
+    # Fixed-width commitments cover all input metadata and the entire closed
+    # result, including child payloads. The retry's surrogate ID is excluded.
+    return hashlib.sha256(r.request_sha256 + r.input_sha256 + r.engine_result_sha256).digest()
+
+
+def _decode(raw):
+    _require(type(raw) is bytes and 0 < len(raw) <= 65536, "Invalid M3 envelope")
+    try:
+        doc = json.loads(raw)
+        _require(type(doc) is dict and _canonical_json_bytes(doc) == raw, "Noncanonical M3 envelope")
+    except (ValueError, RecursionError, OverflowError) as exc:
+        raise TacticRLContractError("Malformed M3 envelope") from exc
+    return doc
+
+
+def admit_engine_result(conn, *, artifact: bytes, expected_sha256: bytes) -> None:
+    """Release admin only. Supply the offline producer's bytes and independently trusted pin.
+
+    The cache writer cannot issue or replace this receipt. Cache hits check it
+    again so even a fully rehashed writer payload needs an admitted result.
+    """
+    doc = _decode(artifact)
+    _keys(doc, ("input_sha256", "result"))
+    key = _digest_text(doc["input_sha256"])
+    _require(hashlib.sha256(artifact).digest() == expected_sha256, "Untrusted engine artifact")
+    with conn.transaction():
+        if not conn.execute(
+            """INSERT INTO ml_shadow.decision_engine_receipts(input_sha256,engine_result_sha256,artifact)
+               VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""", (key, expected_sha256, artifact)
+        ).rowcount:
+            row = conn.execute(
+                "SELECT engine_result_sha256,artifact FROM ml_shadow.decision_engine_receipts WHERE input_sha256=%s",
+                (key,),
+            ).fetchone()
+            _require(row == (expected_sha256, artifact), "Conflicting immutable engine result")
+
+
+def _signing_commitment(r, e, dims):
+    _keys(e, ("model_release_id", "input_snapshot_id", "source_sha256", "observed_minutes",
+              "recent_minutes", "historical_minutes", "n_train_transfers", "destination_profile_available",
+              "has_projection", "portable_profile", "conditional_production", "adaptation_sha256",
+              "role_group", "m1_release_id", "family_a_sha256"))
+    minutes = _number(e["observed_minutes"])
+    transfers = _count(e["n_train_transfers"])
+    _require(_number(e["recent_minutes"]) + _number(e["historical_minutes"]) == minutes,
+             "Inconsistent minute windows")
+    _require(type(e["destination_profile_available"]) is bool and type(e["has_projection"]) is bool,
+             "Invalid destination support")
+    eligible = minutes >= 180 and transfers >= 100 and e["destination_profile_available"] and e["has_projection"]
+    pq, fit = dims["portable_quality"], dims["immediate_fit"]
+    projected = e["conditional_production"]
+    if eligible:
+        _numbers(projected, PRODUCTION)
+    else:
+        _require(projected is None, "Suppressed projection must remain sealed")
+    expected_fit = dict(projected, conditional_min_minutes=180) if eligible else {}
+    _require(
+        pq.status == _quality(minutes) == r.decision_status
+        and pq.support_counts == dict(observed_minutes=minutes)
+        and _canonical_json_bytes(pq.metric_values) == _canonical_json_bytes(e["portable_profile"])
+        and fit.status == ("EXPLORATORY" if eligible else INSUFFICIENT)
+        and fit.support_counts == dict(observed_minutes=minutes, n_train_transfers=transfers)
+        and fit.metric_values == expected_fit,
+        "Signing dimensions differ from engine evidence",
     )
+    adaptation = dims["adaptation_burden"]
+    _require(_digest_text(e["adaptation_sha256"]) == _canonical_sha256(_json_dimension(adaptation))
+             and (e["destination_profile_available"] or not adaptation.metric_values),
+             "Inconsistent destination evidence")
+    _digest_text(e["family_a_sha256"])
+    if "lem_v5_snapshot_used" in adaptation.metric_values:
+        _require(e["role_group"] in (*lem.ROLES, "FWD") and e["m1_release_id"] == str(adaptation.evidence_release_id),
+                 "Unbound Family A evidence")
 
 
-def validate_decision_report(report: DecisionReportPayload) -> None:
-    r = report
+def _validate_envelope(r):
+    doc = _decode(r.input_envelope)
+    _keys(doc, ("identity", "evidence"))
+    identity, e = doc["identity"], doc["evidence"]
+    _keys(identity, (f.name for f in fields(CacheIdentityInputs)))
+    _require(type(e) is dict and e.get("model_release_id") == str(r.model_release_id)
+             and "input_snapshot_id" in e and e["input_snapshot_id"] == _wire(r.input_snapshot_id),
+             "Unbound M3 release or input snapshot")
+    _digest_text(e.get("source_sha256"))
+    for name in ("request_type", "decision_at", "match_id", "season_id", "acting_team_id",
+                 "player_id", "destination_team_id", "incumbent_player_id", "event_revision",
+                 "capability_manifest_sha256"):
+        expected = _wire(getattr(r, name))
+        _require(type(identity[name]) is type(expected) and identity[name] == expected, "M3 identity mismatch: " + name)
+    _require(identity["decision_cutoff"] == r.result_json["decision_cutoff"]
+             and identity["m3_release_sha256"] == r.result_json["provenance"]["model_release_sha256"],
+             "M3 cutoff or manifest mismatch")
+    # Reconstitute the actual typed cache inputs, including the T60 anchor
+    # used by a projected halftime report, before recomputing its cache key.
+    typed = dict(identity, decision_at=r.decision_at)
+    for k, v in identity.items():
+        if k.endswith("_sha256") and (k != "anchor_issue_sha256" or v is not None):
+            typed[k] = _digest_text(v)
+    if typed["anchor_issue_id"] is not None:
+        try:
+            typed["anchor_issue_id"] = UUID(typed["anchor_issue_id"])
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise TacticRLContractError("Invalid cache anchor") from exc
+    inputs = CacheIdentityInputs(**typed)
+    dims = {d.dimension: d for d in r.dimensions}
+    if r.request_type == "signing":
+        _require(identity["anchor_issue_id"] is None and identity["anchor_issue_sha256"] is None,
+                 "Unexpected signing anchor")
+        _signing_commitment(r, e, dims)
+    else:
+        fc = dims["factual_forecast"]
+        if r.request_type == "prematch":
+            _keys(e, ("model_release_id", "input_snapshot_id", "source_sha256", "m2_release_id", "grid_sha256"))
+            if r.anchor_mode == EXACT:
+                _require(identity["anchor_issue_id"] == str(r.anchor_issue_id)
+                         and identity["anchor_issue_sha256"] == fc.uncertainty["record_sha256"]
+                         and e["grid_sha256"] == fc.uncertainty["grid_sha256"]
+                         and e["m2_release_id"] == str(fc.evidence_release_id), "Unbound MatchNet grid")
+        else:
+            _keys(e, ("model_release_id", "input_snapshot_id", "source_sha256", "m1_release_id",
+                      "checkpoint_sha256", "input_state_sha256", "repertoire_model_sha256"))
+            if r.anchor_mode == PROJECTED:
+                _require(e["input_state_sha256"] == fc.uncertainty["input_state_sha256"]
+                         and e["m1_release_id"] == str(fc.evidence_release_id), "Unbound halftime state")
+            rep = dims["club_repertoire"]
+            if rep.status == "SUPPORTED":
+                _require(e["repertoire_model_sha256"] == rep.uncertainty["weights_sha256"], "Unbound repertoire")
+    # Hash the canonical input document independently of the supplied digests.
+    digest = _input_digest(inputs, e)
+    _require(
+        all(type(v) is bytes and len(v) == 32 for v in
+            (r.input_sha256, r.request_sha256, r.engine_result_sha256, r.report_sha256))
+        and r.input_sha256 == digest == hashlib.sha256(r.input_envelope).digest()
+        and r.request_sha256 == _request_digest(digest)
+        and r.engine_result_sha256 == hashlib.sha256(_engine_artifact(r)).digest()
+        and r.report_sha256 == _report_digest(r),
+        "Decision report integrity mismatch",
+    )
+    return inputs, e
+
+
+def _validate_decision_commitment(r: DecisionReportPayload):
     _require(
         r.request_type in VALID_REQUEST_TYPES
         and r.schema_version == TACTICRL_SCHEMA_VERSION
@@ -850,18 +997,20 @@ def validate_decision_report(report: DecisionReportPayload) -> None:
         obj == expected and _canonical_json_bytes(obj) == _canonical_json_bytes(expected),
         "Noncanonical Gate F payload",
     )
-    _require(
-        type(r.input_sha256) is bytes
-        and len(r.input_sha256) == 32
-        and r.request_sha256 == _request_digest(r.input_sha256)
-        and r.report_sha256 == _report_digest(r),
-        "Decision report integrity mismatch",
-    )
+    return _validate_envelope(r)
+
+
+def validate_decision_report(report: DecisionReportPayload, *, conn=None) -> None:
+    """Verify the complete commitment and, when connected, independent engine admission."""
+    inputs, evidence = _validate_decision_commitment(report)
+    if conn is not None:
+        _verify_sources(conn, report, inputs, evidence)
 
 
 def _build(inputs, model, snapshot, report_id, dims, **evidence):
     signing = inputs.request_type == "signing"
-    digest = _input_digest(inputs, dict(model_release_id=model, input_snapshot_id=snapshot, **evidence))
+    raw = _input_bytes(inputs, dict(model_release_id=model, input_snapshot_id=snapshot, **evidence))
+    digest = hashlib.sha256(raw).digest()
     mode = dims[0].uncertainty.get("anchor_mode", "UNAVAILABLE")
     r = DecisionReportPayload(
         report_id or uuid4(),
@@ -885,9 +1034,12 @@ def _build(inputs, model, snapshot, report_id, dims, **evidence):
         dims[0].status if signing else "ABSTAIN",
         TACTICRL_SCHEMA_VERSION,
         {},
+        raw,
+        b"",
         tuple(dims),
     )
     r = replace(r, result_json=_document(r, inputs.decision_cutoff, inputs.m3_release_sha256.hex()))
+    r = replace(r, engine_result_sha256=hashlib.sha256(_engine_artifact(r)).digest())
     r = replace(r, report_sha256=_report_digest(r))
     validate_decision_report(r)
     return r
@@ -900,7 +1052,7 @@ def _release(conn, rid, program, use, manifest=None):
         raise TacticRLContractError("Release lacks required permission: " + use) from exc
     _require(info["program"] == program, "Wrong model program")
     if program == "m3_tacticrl":
-        _require(info["git_sha"] == M3_COMMIT, "Wrong TacticRL release")
+        _require(info["git_sha"] in M3_ALLOWED_COMMITS, "Wrong TacticRL release")
     if program == "m1_lem":
         _require(
             info["git_sha"] == ml_registry.LEM_V51_GIT_SHA and info["model_version"] == "vega-lem-v5.1",
@@ -992,6 +1144,7 @@ def build_signing_report(
     destination_profile_available: bool,
     conditional_production: Mapping[str, float] | None,
     n_train_transfers: int = 0,
+    recent_minutes: float | None = None,
     destination_context: Mapping[str, Any] | None = None,
     conn=None,
     m1_release_id: UUID | None = None,
@@ -1018,6 +1171,8 @@ def build_signing_report(
             if value is not None:
                 _number(value, minimum=None)
         _profile(profile, minutes)
+    # Two disjoint windows of the engine's cumulative, pre-decision exposure.
+    recent = minutes if recent_minutes is None else _number(recent_minutes, maximum=minutes)
     quality = _quality(minutes)
     if conditional_production is not None:
         _numbers(conditional_production, PRODUCTION)
@@ -1072,14 +1227,21 @@ def build_signing_report(
         input_snapshot_id,
         report_id,
         dims,
-        portable_profile=portable_profile,
-        conditional_production=conditional_production,
+        # Keep suppressed projections and raw Family A evidence out of the
+        # inference-readable record, while still committing to every input.
+        source_sha256=_canonical_sha256(_wire([portable_profile, conditional_production, destination_context, pair])),
+        observed_minutes=minutes,
+        recent_minutes=recent,
+        historical_minutes=minutes - recent,
+        portable_profile=dims[0].metric_values,
+        conditional_production=conditional_production if supported else None,
         n_train_transfers=n_train_transfers,
         destination_profile_available=destination_profile_available,
-        destination_context=destination_context,
+        has_projection=conditional_production is not None,
+        adaptation_sha256=_canonical_sha256(_json_dimension(dims[-1])),
         role_group=role_group,
         m1_release_id=m1_release_id,
-        family_a=pair,
+        family_a_sha256=_canonical_sha256(_wire(pair)),
     )
 
 
@@ -1233,8 +1395,7 @@ def build_prematch_report(
         factual,
         m2_release_id=m2_release_id,
         grid_sha256=grid_sha,
-        branch_grids=branch_grids,
-        pi_b=pi_b,
+        source_sha256=_canonical_sha256(_wire([branch_grids, pi_b])),
     )
 
 
@@ -1519,8 +1680,9 @@ def build_halftime_report(
         report_id,
         factual,
         rep,
-        checkpoint=cp,
-        input_state=state,
+        checkpoint_sha256=_canonical_sha256(_wire(cp)),
+        source_sha256=_canonical_sha256(state),
+        input_state_sha256=cp["input_state_sha256"] if cp else None,
         m1_release_id=m1_release_id,
         repertoire_model_sha256=ml_registry.compute_manifest_sha256(repertoire_model)
         if repertoire_model is not None
@@ -1561,8 +1723,13 @@ def dimension_params(report_id, d):
     )
 
 
-def _verify_sources(conn, r):
-    """Recheck mutable release gates even on a hit against immutable content."""
+def _verify_sources(conn, r, inputs, evidence):
+    """The writer cannot mint the engine pin. Recheck it and all mutable gates on hits."""
+    row = conn.execute(
+        "SELECT engine_result_sha256 FROM ml_shadow.decision_engine_receipts WHERE input_sha256=%s",
+        (r.input_sha256,),
+    ).fetchone()
+    _require(row == (r.engine_result_sha256,), "Unverified engine result")
     _release(
         conn,
         r.model_release_id,
@@ -1574,7 +1741,10 @@ def _verify_sources(conn, r):
     if r.request_type == "signing":
         d = dims["adaptation_burden"]
         if "lem_v5_snapshot_used" in d.metric_values:
-            _release(conn, d.evidence_release_id, "m1_lem", "historical_asof")
+            metrics, counts, pair = _family_a(conn, inputs, d.evidence_release_id, evidence["role_group"])
+            _require(metrics and all(d.metric_values.get(k) == v for k, v in metrics.items())
+                     and d.support_counts == counts and _canonical_sha256(_wire(pair)).hex() == evidence["family_a_sha256"],
+                     "Cached transport differs from Family A")
         return
     d = dims["factual_forecast"]
     if r.anchor_mode == EXACT:
@@ -1589,6 +1759,8 @@ def _verify_sources(conn, r):
             r.result_json["decision_cutoff"],
             r.decision_at,
             r.input_snapshot_id,
+            inputs.m2_release_sha256,
+            inputs.m2_state_sha256,
         )
         _require(
             eligible
@@ -1597,7 +1769,7 @@ def _verify_sources(conn, r):
             "Cached forecast differs from MatchNet issue",
         )
     if r.anchor_mode == PROJECTED:
-        _release(conn, d.evidence_release_id, "m1_lem", "retrospective_research")
+        _release(conn, d.evidence_release_id, "m1_lem", "retrospective_research", inputs.m1_release_sha256)
         rep = dims["club_repertoire"]
         if rep.status == "SUPPORTED":
             pin = ml_registry.verify_artifact_regime(
@@ -1607,6 +1779,8 @@ def _verify_sources(conn, r):
         cp = _checkpoint(conn, d.evidence_release_id, r.season_id, r.match_id, r.event_revision)
         _require(
             cp
+            and _canonical_sha256(_wire(cp)).hex() == evidence["checkpoint_sha256"]
+            and cp["prematch_issue_id"] == inputs.anchor_issue_id
             and cp["input_state_sha256"].hex() == d.uncertainty["input_state_sha256"]
             and cp["checkpoint_at"] == r.decision_at
             and cp["coverage_status"] == "ok"
@@ -1635,8 +1809,7 @@ def _cached(conn, key):
     dims = tuple(DecisionDimensionPayload(*child[:5], tuple(child[5]), child[6]) for child in children)
     r = DecisionReportPayload(*row, dims)
     _require(r.request_sha256 == key, "Wrong cache entry")
-    validate_decision_report(r)
-    _verify_sources(conn, r)
+    validate_decision_report(r, conn=conn)
     return r
 
 
@@ -1659,9 +1832,9 @@ def load_cached_decision_report(conn: Any, request_sha256: bytes) -> dict[str, A
 
 
 def persist_decision_report(conn: Any, report: DecisionReportPayload) -> tuple[UUID, bool]:
-    validate_decision_report(report)
+    inputs, evidence = _validate_decision_commitment(report)
     with conn.transaction():
-        _verify_sources(conn, report)
+        _verify_sources(conn, report, inputs, evidence)
         row = conn.execute(INSERT_REPORT, report_params(report)).fetchone()
         if row is None:
             old = _cached(conn, report.request_sha256)

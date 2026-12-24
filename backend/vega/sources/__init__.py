@@ -86,7 +86,7 @@ def due(conn, now, adapter_name, adapter):
     return [scope for scope, period in adapter.scopes(now).items() if is_due(scope, period)]
 
 
-def run_due(conn, get, now=None, *, names=None):
+def run_due(conn, get, now=None, *, names=None, retry_scope=None):
     """Run every adapter scope whose period has elapsed; one failure never stops the others."""
     instant = now or datetime.now(timezone.utc)
     results = {}
@@ -94,6 +94,13 @@ def run_due(conn, get, now=None, *, names=None):
         if names and name not in names:
             continue
         scopes = due(conn, instant, name, adapter)
+        if retry_scope is not None:
+            if retry_scope not in scopes or not conn.execute(
+                "SELECT 1 FROM ops.source_runs WHERE source=%s AND scope=%s AND status='error'",
+                (name, retry_scope),
+            ).fetchone():
+                continue
+            scopes = [retry_scope]
         # An adapter whose scopes due together read the same file reads it once for them, outside any transaction
         # (prepare_due: {scope: what its run receives as `prepared`}, or None); a failure of that read is each scope's.
         shared, shared_error = None, None

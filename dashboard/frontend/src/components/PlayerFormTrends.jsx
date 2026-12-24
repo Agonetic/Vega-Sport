@@ -3,6 +3,7 @@
    over their last ten matches, and those whose playing time is rising, on the page's season
    and competitions. */
 import Link from "next/link";
+import "../i18n/details-client.js";
 import React from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { compactScope, directoryScopeIds } from "../services/compact-reads.js";
@@ -45,7 +46,12 @@ function Curve({ values, low, high, falling }) {
 }
 
 const gap = (value, unit = "", locale = "fr-FR", minDigits = 0) =>
-  `${value > 0 ? "+" : value < 0 ? "−" : "±"}${Math.abs(value).toLocaleString(locale, { minimumFractionDigits: minDigits, maximumFractionDigits: 1 }).replace(/[\u00a0\u2009\u202f]/g, " ")}${unit}`;
+  `${value > 0 ? "+" : value < 0 ? "−" : "±"}${Math.abs(value)
+    .toLocaleString(locale, {
+      minimumFractionDigits: minDigits,
+      maximumFractionDigits: 1,
+    })
+    .replace(/[\u00a0\u2009\u202f]/g, " ")}${unit}`;
 
 /** The list of one trend; Performances' « Forme » filter chooses it (PlayerDirectory). */
 export default function PlayerFormTrends({ trend = "up" }) {
@@ -62,7 +68,8 @@ export default function PlayerFormTrends({ trend = "up" }) {
     <div className={r.root}>
       {read.error ? (
         <div role="alert" className="notice notice-warning">
-          {String(read.error)} <button onClick={read.retry}>{t("errors.retry")}</button>
+          {String(read.error)}{" "}
+          <button onClick={read.retry}>{t("errors.retry")}</button>
         </div>
       ) : !data ? (
         <Skeleton
@@ -85,7 +92,9 @@ export default function PlayerFormTrends({ trend = "up" }) {
                     : td("player.form.colGrade10")}
                 </th>
                 <th className={s.num}>
-                  {minutes ? td("player.form.colBefore") : td("player.form.colPrev5")}
+                  {minutes
+                    ? td("player.form.colBefore")
+                    : td("player.form.colPrev5")}
                 </th>
                 <th className={s.num}>{td("player.form.colLast5")}</th>
                 <th className={s.num}>{td("player.form.colDelta")}</th>
@@ -97,7 +106,8 @@ export default function PlayerFormTrends({ trend = "up" }) {
                 return (
                   <tr key={row.id} data-form-row={row.id} data-gap={delta}>
                     <td>
-                      <Link prefetch={false}
+                      <Link
+                        prefetch={false}
                         className={r.who}
                         href={f.href("/joueurs/", { id: row.id, q: "" })}
                       >
@@ -110,7 +120,9 @@ export default function PlayerFormTrends({ trend = "up" }) {
                           <strong>{row.name}</strong>
                           <small>
                             {[
-                              row.position ? localizePositionBucket(row.position, t) : null,
+                              row.position
+                                ? localizePositionBucket(row.position, t)
+                                : null,
                               row.team?.name,
                             ]
                               .filter(Boolean)
@@ -134,7 +146,11 @@ export default function PlayerFormTrends({ trend = "up" }) {
                     <td className={s.num}>
                       {minutes
                         ? `${row.minutes_before}′`
-                        : formatLocalizedNumber(matchGrade10(row.grade_before), 1, locale)}
+                        : formatLocalizedNumber(
+                            matchGrade10(row.grade_before),
+                            1,
+                            locale,
+                          )}
                     </td>
                     <td className={s.num}>
                       {minutes ? (
@@ -148,7 +164,11 @@ export default function PlayerFormTrends({ trend = "up" }) {
                         className={`${r.delta} ${delta > 0 ? r.good : r.bad}`}
                       >
                         {gap(
-                          minutes ? delta : Number.isFinite(delta) ? delta / 10 : delta,
+                          minutes
+                            ? delta
+                            : Number.isFinite(delta)
+                              ? delta / 10
+                              : delta,
                           minutes ? "′" : "",
                           locale,
                           minutes ? 0 : 1,

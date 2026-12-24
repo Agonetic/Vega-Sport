@@ -1,27 +1,23 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/branding/vega-banner-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset=".github/branding/vega-banner-light.svg">
-  <img src=".github/branding/vega-banner-dark.svg" alt="Vega Intelligence" width="100%">
-</picture>
+<img src=".github/branding/github-social-preview-1280x640.png" alt="Agonetic" width="520">
 
 # Vega Sport — Application et backend
 
-Vega Sport est **l'application d'analyse sportive de Vega Intelligence**, actuellement centrée sur le football : matchs, compétitions, clubs et joueurs, avec ses propres calculs (centiles, rôles, classements de puissance).
+Vega Sport est **l'application d'analyse sportive d’Agonetic**, actuellement centrée sur le football : matchs, compétitions, clubs et joueurs, avec ses propres calculs (centiles, rôles, classements de puissance).
 
 Ce dépôt contient **le frontend du dashboard et le backend qui l'alimente** : interface Next.js dans `dashboard/frontend`, API de lecture, worker et migrations PostgreSQL dans `backend`, infrastructure AWS dans `infra/aws`. Le site est hébergé sur Vercel ; il lit l'API via CloudFront et Lambda, sur une base RDS que le worker remplit et recalcule en continu.
 
-## Place dans les projets Vega
+## Place dans les projets Agonetic
 
 | Dépôt | Rôle |
 | --- | --- |
-| [Vega-Sport](https://github.com/VegaInteligence/Vega-Sport) — ce dépôt | Application : frontend du dashboard, collecte, calculs, base, API et infrastructure |
-| [Vega-Prediction](https://github.com/VegaInteligence/Vega-Prediction) | Recherche : articles, méthodes, algorithmes, jeux de données et expériences reproductibles |
-| [Vega-Business](https://github.com/VegaInteligence/Vega-Business) | Site de présentation de Vega Intelligence, de ses activités et de ses méthodes ; liens vers l'application |
-| [Vega-Status](https://github.com/VegaInteligence/Vega-Status) | Dashboard opérationnel : collecte, file de tâches, calculs et qualité des données du backend de Sport |
+| [Vega-Sport](https://github.com/Agonetic/Vega-Sport) — ce dépôt | Application : frontend du dashboard, collecte, calculs, base, API et infrastructure |
+| [Agonetic-Research](https://github.com/Agonetic/Agonetic-Research) | Recherche : articles, méthodes, algorithmes, jeux de données et expériences reproductibles |
+| [Agonetic-Business](https://github.com/Agonetic/Agonetic-Business) | Site de présentation d’Agonetic, de ses activités et de ses méthodes ; liens vers l'application |
+| [Vega-Status](https://github.com/Agonetic/Vega-Status) | Dashboard opérationnel : collecte, file de tâches, calculs et qualité des données du backend de Sport |
 
-Les pages et interactions de l'application se développent ici, avec les données et les contrats API dont elles dépendent. Une méthode étudiée dans Vega-Prediction est intégrée explicitement dans Sport, avec sa validation, lorsqu'elle doit alimenter l'application.
+Les pages et interactions de l'application se développent ici, avec les données et les contrats API dont elles dépendent. Une méthode étudiée dans Agonetic-Research est intégrée explicitement dans Sport, avec sa validation, lorsqu'elle doit alimenter l'application.
 
-Vega-Status lit `GET /api/ops/status`, dont la route et les vues SQL sont maintenues dans ce dépôt. Les changements de ce contrat se coordonnent entre Sport et Status. Vega-Business présente le projet et renvoie vers les rubriques de l'application ; ses pages et son déploiement sont maintenus dans son propre dépôt.
+Vega-Status lit `GET /api/ops/status`, dont la route et les vues SQL sont maintenues dans ce dépôt. Les changements de ce contrat se coordonnent entre Sport et Status. Agonetic-Business présente le projet et renvoie vers les rubriques de l'application ; ses pages et son déploiement sont maintenus dans son propre dépôt.
 
 ## Contribuer
 

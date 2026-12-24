@@ -6,15 +6,29 @@
 import { json, useResource } from "./resources.js";
 import { gradeOf, weightedMeanGrade } from "./grades.js";
 import { isNumber } from "./format.js";
-import { plainLeagueTable, preferredOverallTables, resultDerived } from "./competition-standings.js";
+import {
+  plainLeagueTable,
+  preferredOverallTables,
+  resultDerived,
+} from "./competition-standings.js";
 
 /**
  * The competition's table as the API serves it, if the page may show it: the season in play, and a table computed from
  * the results only for a plain league phase, the Classement tab's own rule (split and play-off formats are withheld).
  */
 export function previewTable(value, match) {
-  if (!value?.tables?.length || (value.season && match?.season && String(value.season) !== String(match.season))) return null;
-  if (resultDerived(value) && !plainLeagueTable({ id: match?.leagueId }, value.tables, match?.season)) return null;
+  if (
+    !value?.tables?.length ||
+    (value.season &&
+      match?.season &&
+      String(value.season) !== String(match.season))
+  )
+    return null;
+  if (
+    resultDerived(value) &&
+    !plainLeagueTable({ id: match?.leagueId }, value.tables, match?.season)
+  )
+    return null;
   return value;
 }
 
@@ -24,7 +38,10 @@ export function useCompetitionTable(match, enabled = true) {
   const on = Boolean(enabled && id && match?.season);
   const resource = useResource(
     "preview-table:" + (id || "none"),
-    () => json("/api/standings?" + new URLSearchParams({ competition: id })).catch(() => null),
+    () =>
+      json("/api/standings?" + new URLSearchParams({ competition: id })).catch(
+        () => null,
+      ),
     on,
   );
   return on ? previewTable(resource.value, match) : null;
@@ -48,7 +65,8 @@ export function countdown(kickoff, now) {
   if (!Number.isFinite(at) || !Number.isFinite(now) || at <= now) return null;
   const minutes = Math.ceil((at - now) / 60000);
   if (minutes < 60) return `dans ${Math.max(1, minutes)} min`;
-  if (minutes < 24 * 60) return `dans ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+  if (minutes < 24 * 60)
+    return `dans ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
   return `dans ${Math.floor(minutes / (24 * 60))} j`;
 }
 
@@ -91,29 +109,57 @@ export function formMeans(rows) {
   };
 }
 
-const rowGrade = (row) => (isNumber(row.grade) ? row.grade : isNumber(row.gradeZ) ? gradeOf(row.gradeZ) : null);
+const rowGrade = (row) =>
+  isNumber(row.grade)
+    ? row.grade
+    : isNumber(row.gradeZ)
+      ? gradeOf(row.gradeZ)
+      : null;
 
 /**
  * A club's player in form (§ 81.3): the best mean grade over his last five matches of the season played 30 minutes or
  * more before the kick-off, three such matches at least; ties to the most minutes. Null without one.
  */
 export function inForm(data, club) {
-  const valid = new Map((club?.games || []).filter((m) => m.status === "finished").map((m) => [m.id, m]));
+  const valid = new Map(
+    (club?.games || [])
+      .filter((m) => m.status === "finished")
+      .map((m) => [m.id, m]),
+  );
   const byPlayer = new Map();
   for (const row of data?.appearances || []) {
-    if (row.teamId !== club?.id || !valid.has(row.matchId) || !(row.minutes >= 30) || rowGrade(row) === null) continue;
+    if (
+      row.teamId !== club?.id ||
+      !valid.has(row.matchId) ||
+      !(row.minutes >= 30) ||
+      rowGrade(row) === null
+    )
+      continue;
     if (!byPlayer.has(row.playerId)) byPlayer.set(row.playerId, []);
     byPlayer.get(row.playerId).push(row);
   }
   let best = null;
   for (const [playerId, rows] of byPlayer) {
-    const last = rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 5);
+    const last = rows
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
+      .slice(0, 5);
     if (last.length < 3) continue;
     const grade = weightedMeanGrade(last, { minMinutes: 30, weighted: true });
     if (grade === null) continue;
     const minutes = last.reduce((t, r) => t + r.minutes, 0);
-    if (!best || grade > best.grade || (grade === best.grade && minutes > best.minutes))
-      best = { id: playerId, name: last[0].name || "Joueur", imageUrl: last[0].imageUrl, grade, minutes, matches: last.length };
+    if (
+      !best ||
+      grade > best.grade ||
+      (grade === best.grade && minutes > best.minutes)
+    )
+      best = {
+        id: playerId,
+        name: last[0].name || "Joueur",
+        imageUrl: last[0].imageUrl,
+        grade,
+        minutes,
+        matches: last.length,
+      };
   }
   return best;
 }
@@ -128,8 +174,16 @@ export const profileCount = (profile, key) => {
 
 /** The model's grid read (§ 81.1): over 2.5 goals, both sides scoring, each side's goals 0 to 4 and 5+, the likeliest cell. */
 export function gridReading(grid) {
-  if (!Array.isArray(grid) || grid.length < 2 || !grid.every((row) => Array.isArray(row) && row.length === grid.length)) return null;
-  let over = 0, both = 0, likely = [0, 0], top = -1;
+  if (
+    !Array.isArray(grid) ||
+    grid.length < 2 ||
+    !grid.every((row) => Array.isArray(row) && row.length === grid.length)
+  )
+    return null;
+  let over = 0,
+    both = 0,
+    likely = [0, 0],
+    top = -1;
   const home = grid.map((row) => row.reduce((a, b) => a + b, 0));
   const away = grid[0].map((_, j) => grid.reduce((t, row) => t + row[j], 0));
   grid.forEach((row, i) =>
@@ -147,11 +201,17 @@ export function gridReading(grid) {
 
 /** The table's rows around each club: two above, two below, the two slices joined when they meet. */
 export function tableSlices(rows, ids, reach = 2) {
-  const ordered = [...(rows || [])].filter((r) => Number.isFinite(r.position)).sort((a, b) => a.position - b.position);
-  const marks = ids.map((id) => ordered.findIndex((r) => r.id === id)).filter((i) => i >= 0).sort((a, b) => a - b);
+  const ordered = [...(rows || [])]
+    .filter((r) => Number.isFinite(r.position))
+    .sort((a, b) => a.position - b.position);
+  const marks = ids
+    .map((id) => ordered.findIndex((r) => r.id === id))
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b);
   const spans = [];
   for (const at of marks) {
-    const lo = Math.max(0, at - reach), hi = Math.min(ordered.length - 1, at + reach);
+    const lo = Math.max(0, at - reach),
+      hi = Math.min(ordered.length - 1, at + reach);
     const last = spans.at(-1);
     if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi);
     else spans.push([lo, hi]);

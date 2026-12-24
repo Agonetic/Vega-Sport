@@ -5,6 +5,7 @@
  * and collapsible full-squad expansion. Strictly displays "—" when a metric is unavailable. */
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { clubLabel } from "./HomeCommon.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { Card, Grade, PlayerAvatar, Segments } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -31,8 +32,8 @@ const pctTone = (v, hi, mid) => {
 
 function shortClub(name) {
   if (!name) return "";
-  const clean = String(name).trim();
-  return clean.length <= 12 ? clean : clean.slice(0, 11) + "…";
+  const clean = clubLabel(name).trim();
+  return clean.length <= 15 ? clean : clean.slice(0, 14) + "…";
 }
 
 export default function MatchKeyPlayers({ match, rows, season }) {
@@ -50,7 +51,8 @@ export default function MatchKeyPlayers({ match, rows, season }) {
 
   const visible = expanded ? filtered : filtered.slice(0, INITIAL_LIMIT);
   const hiddenCount = Math.max(0, filtered.length - INITIAL_LIMIT);
-  const playerHref = (id) => f.href("/joueurs/", { id, season: season || "", league: "", q: "" });
+  const playerHref = (id) =>
+    f.href("/joueurs/", { id, season: season || "", league: "", q: "" });
 
   return (
     <Card
@@ -91,8 +93,12 @@ export default function MatchKeyPlayers({ match, rows, season }) {
           </thead>
           <tbody>
             {visible.map((row) => {
-              const roleLabel = row.position ? localizePositionBucket(row.position, t) : null;
-              const last5Tip = row.last5.map((g) => (isNumber(g) ? number(g, 1) : "—")).join(" · ");
+              const roleLabel = row.position
+                ? localizePositionBucket(row.position, t)
+                : null;
+              const last5Tip = row.last5
+                .map((g) => (isNumber(g) ? number(g, 1) : "—"))
+                .join(" · ");
               const vs = row.vsOpponent;
               const vsTitle = vs
                 ? td("match.preview.vsOppTooltip", {
@@ -102,27 +108,47 @@ export default function MatchKeyPlayers({ match, rows, season }) {
                   })
                 : td("match.preview.vsOppNone");
               const rotCls =
-                row.rotation === "high" ? s.bad : row.rotation === "medium" ? s.mid : "";
+                row.rotation === "high"
+                  ? s.bad
+                  : row.rotation === "medium"
+                    ? s.mid
+                    : "";
               return (
-                <tr key={`${row.side}:${row.id}`} className={row.absent ? s.rowAbsent : undefined}>
+                <tr
+                  key={`${row.side}:${row.id}`}
+                  className={row.absent ? s.rowAbsent : undefined}
+                >
                   <td>
-                    <Link className={s.playerLink} href={playerHref(row.id)} prefetch={false}>
+                    <Link
+                      className={s.playerLink}
+                      href={playerHref(row.id)}
+                      prefetch={false}
+                    >
                       <PlayerAvatar player={row} size={28} />
                       <span className={s.who}>
                         <b>
                           {row.name}
                           {row.absent && (
-                            <em className={s.absentTag}>{td("match.preview.absentBadge")}</em>
+                            <em className={s.absentTag}>
+                              {td("match.preview.absentBadge")}
+                            </em>
                           )}
                         </b>
-                        <small>{[roleLabel, row.teamName].filter(Boolean).join(" · ")}</small>
+                        <small>
+                          {[roleLabel, clubLabel(row.teamName)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
                       </span>
                     </Link>
                   </td>
                   <td>
                     {isNumber(row.score) ? (
                       <span className={s.scoreCell}>
-                        <Grade value={row.score} title={t("players.scoreTitle")} />
+                        <Grade
+                          value={row.score}
+                          title={t("players.scoreTitle")}
+                        />
                         <small>{row.rank ? `#${row.rank}` : "–"}</small>
                       </span>
                     ) : (
@@ -132,8 +158,12 @@ export default function MatchKeyPlayers({ match, rows, season }) {
                   <td>
                     <span
                       className={s.spark}
-                      title={td("match.preview.last5GradesTip", { grades: last5Tip })}
-                      aria-label={td("match.preview.last5GradesTip", { grades: last5Tip })}
+                      title={td("match.preview.last5GradesTip", {
+                        grades: last5Tip,
+                      })}
+                      aria-label={td("match.preview.last5GradesTip", {
+                        grades: last5Tip,
+                      })}
                     >
                       {row.last5.map((g, idx) => (
                         <i
@@ -148,22 +178,41 @@ export default function MatchKeyPlayers({ match, rows, season }) {
                       ))}
                     </span>
                   </td>
-                  <td className={row.absent ? s.dash : pctTone(row.toScorePct, 18, 10)}>
+                  <td
+                    className={
+                      row.absent ? s.dash : pctTone(row.toScorePct, 18, 10)
+                    }
+                  >
                     {isNumber(row.toScorePct) ? `${row.toScorePct} %` : "—"}
                   </td>
-                  <td className={row.absent || !isNumber(row.assistPct) ? s.dash : undefined}>
+                  <td
+                    className={
+                      row.absent || !isNumber(row.assistPct)
+                        ? s.dash
+                        : undefined
+                    }
+                  >
                     {isNumber(row.assistPct) ? `${row.assistPct} %` : "—"}
                   </td>
                   <td className={!isNumber(row.xgiPer90) ? s.dash : undefined}>
                     {isNumber(row.xgiPer90) ? number(row.xgiPer90, 2) : "—"}
                   </td>
-                  <td className={row.absent ? s.dash : pctTone(row.minsPct, 75, 55)}>
+                  <td
+                    className={
+                      row.absent ? s.dash : pctTone(row.minsPct, 75, 55)
+                    }
+                  >
                     {isNumber(row.minsPct) ? `${row.minsPct} %` : "—"}
                   </td>
                   <td className={rotCls || s.dash}>
-                    {row.rotation ? td(`match.preview.rotation.${row.rotation}`) : "—"}
+                    {row.rotation
+                      ? td(`match.preview.rotation.${row.rotation}`)
+                      : "—"}
                   </td>
-                  <td title={vsTitle} className={!isNumber(vs?.xgiPer90) ? s.dash : undefined}>
+                  <td
+                    title={vsTitle}
+                    className={!isNumber(vs?.xgiPer90) ? s.dash : undefined}
+                  >
                     {isNumber(vs?.xgiPer90) ? number(vs.xgiPer90, 2) : "—"}
                   </td>
                   <td className={s.chevCell}>
@@ -187,7 +236,10 @@ export default function MatchKeyPlayers({ match, rows, season }) {
         <footer className={s.footer}>
           <span className={s.countNote}>
             {expanded
-              ? td("match.preview.playersShown", { shown: visible.length, total: filtered.length })
+              ? td("match.preview.playersShown", {
+                  shown: visible.length,
+                  total: filtered.length,
+                })
               : td("match.preview.morePlayersCount", { count: hiddenCount })}
           </span>
           <button

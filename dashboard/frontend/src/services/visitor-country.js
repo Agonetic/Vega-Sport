@@ -44,7 +44,11 @@ export function writeCachedVisitorCountry(country, now = Date.now()) {
   } catch {}
 }
 
-export function fetchVisitorCountry({ signal, fetcher = fetch, timeoutMs = 2500 } = {}) {
+export function fetchVisitorCountry({
+  signal,
+  fetcher = fetch,
+  timeoutMs = 2500,
+} = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   const cached = readCachedVisitorCountry();
   if (cached.country && cached.fresh) return Promise.resolve(cached.country);
@@ -52,7 +56,10 @@ export function fetchVisitorCountry({ signal, fetcher = fetch, timeoutMs = 2500 
   if (!run) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    run = fetcher("/api/visitor-country", { cache: "no-store", signal: controller.signal })
+    run = fetcher("/api/visitor-country", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((response) => (response.ok ? response.json() : {}))
       .then((body) => {
         const country = ISO2.test(body?.country || "") ? body.country : null;
@@ -62,7 +69,8 @@ export function fetchVisitorCountry({ signal, fetcher = fetch, timeoutMs = 2500 
       .catch(() => null)
       .finally(() => {
         clearTimeout(timer);
-        if (inflightByFetcher.get(fetcher) === run) inflightByFetcher.delete(fetcher);
+        if (inflightByFetcher.get(fetcher) === run)
+          inflightByFetcher.delete(fetcher);
       });
     inflightByFetcher.set(fetcher, run);
   }

@@ -137,7 +137,9 @@ export default function HomeSettings({ f }) {
             className="home-settings-panel"
             data-pane={open}
             role="dialog"
-            aria-label={open === "season" ? t("home.seasonLabel") : t("nav.competitions")}
+            aria-label={
+              open === "season" ? t("home.seasonLabel") : t("nav.competitions")
+            }
           >
             <div ref={pane} key={open} className={`home-settings-pane${slide}`}>
               {open === "season" ? (

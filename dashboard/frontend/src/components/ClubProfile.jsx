@@ -23,8 +23,7 @@ export function ClubFacts({ club, matches, more = [] }) {
     home = finished.find((m) => m.home?.id === club.id);
   const result = useResource(
     `club-facts:${club.id}:${club.country || "none"}:${latest?.id || "none"}:${home?.id || "none"}`,
-    () =>
-      loadClubFacts(club.id, matches, fetch),
+    () => loadClubFacts(club.id, matches, fetch),
   );
   const value = result.value,
     wiki = value?.wiki;
@@ -53,7 +52,9 @@ export function ClubFacts({ club, matches, more = [] }) {
                   target="_blank"
                   rel="noreferrer"
                   title={td("club.facts.photoCredit", {
-                    credit: [photo.author, photo.license].filter(Boolean).join(" · "),
+                    credit: [photo.author, photo.license]
+                      .filter(Boolean)
+                      .join(" · "),
                   })}
                 >
                   <Media
@@ -70,19 +71,27 @@ export function ClubFacts({ club, matches, more = [] }) {
                 />
               )}
               <div className="club-fact-copy">
-                <span className="club-fact-label">{td("club.facts.coach")}</span>
-                <strong>{coach?.name || td("club.facts.notSpecifiedMasc")}</strong>
+                <span className="club-fact-label">
+                  {td("club.facts.coach")}
+                </span>
+                <strong>
+                  {coach?.name || td("club.facts.notSpecifiedMasc")}
+                </strong>
                 {!isWikiCoach && (
                   <small>
                     {coach
-                      ? td("club.facts.observedOn", { date: formatShortDate(coach.date, locale) })
+                      ? td("club.facts.observedOn", {
+                          date: formatShortDate(coach.date, locale),
+                        })
                       : td("club.facts.noData")}
                   </small>
                 )}
               </div>
             </div>
             <div className="club-fact">
-              <span className="club-fact-label">{td("club.facts.stadium")}</span>
+              <span className="club-fact-label">
+                {td("club.facts.stadium")}
+              </span>
               {stadium ? (
                 <button
                   type="button"
@@ -102,15 +111,22 @@ export function ClubFacts({ club, matches, more = [] }) {
                 <small>
                   {stadium
                     ? td("club.facts.lastHomeMatch", {
-                        date: formatShortDate(value.observedStadium.date, locale),
+                        date: formatShortDate(
+                          value.observedStadium.date,
+                          locale,
+                        ),
                       })
                     : td("club.facts.noData")}
                 </small>
               )}
             </div>
             <div className="club-fact">
-              <span className="club-fact-label">{td("club.facts.founded")}</span>
-              <strong>{wiki?.founded || td("club.facts.notSpecifiedFem")}</strong>
+              <span className="club-fact-label">
+                {td("club.facts.founded")}
+              </span>
+              <strong>
+                {wiki?.founded || td("club.facts.notSpecifiedFem")}
+              </strong>
               {!wiki?.founded && <small>{td("club.facts.noData")}</small>}
             </div>
             {more.map((fact) => (
@@ -150,47 +166,49 @@ export function ClubRoster({ clubId, appearances, href, season }) {
       title={td("club.roster.title")}
       action={
         <span className="club-roster-count">
-          {td("club.roster.countSeason", { count: formatNumber(total), season })}
+          {td("club.roster.countSeason", {
+            count: formatNumber(total),
+            season,
+          })}
         </span>
       }
     >
       <p className="club-roster-note">{td("club.roster.note")}</p>
       {total ? (
-        ROSTER_GROUPS.filter(([key]) => groups[key].length > 0).map(
-          ([key]) => (
-            <section className="club-roster-section" key={key}>
-              <h3>
-                {td(`club.roster.group.${key}`)} <span>{groups[key].length}</span>
-              </h3>
-              <div className="club-roster">
-                {groups[key].map(({ row, role }) => (
-                  <Link prefetch={false}
-                    className="roster-player"
-                    key={row.playerId}
-                    href={href("/joueurs/", { id: row.playerId })}
-                  >
-                    <Media
-                      name={row.name}
-                      url={row.imageUrl}
-                      className="player-avatar"
-                    />
-                    <span>
-                      <strong>{row.name}</strong>
-                      <small>
-                        {role?.label
-                          ? localizePositionBucket(role.label, t)
-                          : td("club.roleUnknown")}
-                        {row.shirtNumber
-                          ? ` · ${td("match.shirtNumber", { number: row.shirtNumber })}`
-                          : ""}
-                      </small>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          ),
-        )
+        ROSTER_GROUPS.filter(([key]) => groups[key].length > 0).map(([key]) => (
+          <section className="club-roster-section" key={key}>
+            <h3>
+              {td(`club.roster.group.${key}`)} <span>{groups[key].length}</span>
+            </h3>
+            <div className="club-roster">
+              {groups[key].map(({ row, role }) => (
+                <Link
+                  prefetch={false}
+                  className="roster-player"
+                  key={row.playerId}
+                  href={href("/joueurs/", { id: row.playerId })}
+                >
+                  <Media
+                    name={row.name}
+                    url={row.imageUrl}
+                    className="player-avatar"
+                  />
+                  <span>
+                    <strong>{row.name}</strong>
+                    <small>
+                      {role?.label
+                        ? localizePositionBucket(role.label, t)
+                        : td("club.roleUnknown")}
+                      {row.shirtNumber
+                        ? ` · ${td("match.shirtNumber", { number: row.shirtNumber })}`
+                        : ""}
+                    </small>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))
       ) : (
         <p>{td("club.roster.empty")}</p>
       )}

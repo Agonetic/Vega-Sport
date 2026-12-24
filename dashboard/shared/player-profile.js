@@ -1,5 +1,4 @@
-const isNumber = (value) =>
-  typeof value === "number" && Number.isFinite(value);
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 // The fewest graded matches (20 minutes or more) for the ranking by season grade.
 export const MIN_GRADED_MATCHES = 5;
 

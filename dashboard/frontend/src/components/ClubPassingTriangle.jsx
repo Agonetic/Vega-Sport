@@ -28,7 +28,8 @@ export default function ClubPassingTriangle({ id, season }) {
             <div key={fact.label}>
               <dt>{label}</dt>
               <dd>
-                {formatNumber(fact.passes)} <small>{td("club.passing.passesUnit")}</small>
+                {formatNumber(fact.passes)}{" "}
+                <small>{td("club.passing.passesUnit")}</small>
               </dd>
               <small>{fact.players}</small>
             </div>

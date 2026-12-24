@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { Empty, Media, Skeleton } from "./UI.jsx";
+import { StandingsTableSkeleton } from "./CompetitionSkeleton.jsx";
 import { PhoneFoldToggle, usePhoneFold } from "./PhoneFold.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalFlagCode } from "../services/national-flags.js";
@@ -47,7 +48,7 @@ import { useLeagueFates } from "../services/league-fates.js";
 import { Term } from "./Hint.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
-const zoneLabel = (zone, t) => {
+export const zoneLabel = (zone, t) => {
   const key = `competitions.zone.${zone}`;
   const translated = t(key);
   return translated === key ? ZONES[zone]?.label || zone : translated;
@@ -116,7 +117,10 @@ export function ZoneLegend({ zones, places, observed = false }) {
   if (!items.length) return null;
   return (
     <div className="standings-legend-fold" {...legend.fold}>
-      <PhoneFoldToggle {...legend.toggle} label={t("competitions.legendToggle")} />
+      <PhoneFoldToggle
+        {...legend.toggle}
+        label={t("competitions.legendToggle")}
+      />
       <div
         className="standings-legend phone-fold-part"
         aria-label={t("competitions.legendToggle")}
@@ -129,24 +133,33 @@ export function ZoneLegend({ zones, places, observed = false }) {
         ))}
         {observed ? (
           <small>{t("competitions.legendObserved")}</small>
-        ) : places?.rank && (
-          <small>
-            {lang === "fr" ? (
-              <>
-                Places européennes selon le classement UEFA des pays ({places.rank}
-                <sup>{places.rank === 1 ? "er" : "e"}</sup>
-                {places.performanceSpot ? ", place de performance européenne" : ""}
-                {places.provisional ? ", provisoire" : ""}), hors vainqueurs de
-                coupe.
-              </>
-            ) : (
-              t("competitions.legendUefa", {
-                rank: formatOrdinal(places.rank, lang),
-                perf: places.performanceSpot ? t("competitions.legendPerfSpot") : "",
-                prov: places.provisional ? t("competitions.legendProvisional") : "",
-              })
-            )}
-          </small>
+        ) : (
+          places?.rank && (
+            <small>
+              {lang === "fr" ? (
+                <>
+                  Places européennes selon le classement UEFA des pays (
+                  {places.rank}
+                  <sup>{places.rank === 1 ? "er" : "e"}</sup>
+                  {places.performanceSpot
+                    ? ", place de performance européenne"
+                    : ""}
+                  {places.provisional ? ", provisoire" : ""}), hors vainqueurs
+                  de coupe.
+                </>
+              ) : (
+                t("competitions.legendUefa", {
+                  rank: formatOrdinal(places.rank, lang),
+                  perf: places.performanceSpot
+                    ? t("competitions.legendPerfSpot")
+                    : "",
+                  prov: places.provisional
+                    ? t("competitions.legendProvisional")
+                    : "",
+                })
+              )}
+            </small>
+          )
         )}
       </div>
     </div>
@@ -168,7 +181,57 @@ function clubHref(f, competition, season, cup, row, club) {
       : f.season,
   });
 }
+// Keep the full table for rank, zones and qualification calculations. Scope
+// only the displayed rows, and only if both clubs resolve unambiguously.
+function useMatchRange(compact, teams, rows = [], clubs = []) {
+  const { td } = useI18n();
+  const [all, setAll] = useState(false);
+  const positions =
+    compact && teams.length === 2 && rows.length > 12
+      ? teams.map((team) =>
+          rows.flatMap((row, i) =>
+            isMatchTeam(row, clubs[i], [team]) ? [i] : [],
+          ),
+        )
+      : [];
+  const enabled =
+    positions.length === 2 &&
+    positions.every((p) => p.length === 1) &&
+    positions[0][0] !== positions[1][0];
+  const visible = (i) =>
+    !enabled ||
+    all ||
+    i === 0 ||
+    positions.some(([index]) => Math.abs(index - i) <= 2);
+  return {
+    visible,
+    gap: (i) => (i > 0 && !visible(i - 1)) || undefined,
+    controls: enabled && (
+      <div
+        className="ma-topics"
+        role="group"
+        aria-label={td("match.tab.standings")}
+      >
+        {["nearby", "all"].map((key) => (
+          <button
+            type="button"
+            key={key}
+            data-table-scope={key}
+            aria-pressed={all === (key === "all")}
+            onClick={() => setAll(key === "all")}
+          >
+            {td(
+              key === "all" ? "match.review.allTable" : "match.review.nearby",
+            )}
+          </button>
+        ))}
+      </div>
+    ),
+  };
+}
+
 function ResultStandings({
+  compact,
   matches,
   source,
   highlightTeams,
@@ -186,17 +249,23 @@ function ResultStandings({
     competitionId: competition?.id,
     fates,
   });
+  const range = useMatchRange(compact, highlightTeams, table.rows);
   if (table.complexSchedule)
     return <Empty>{t("competitions.complexFormat")}</Empty>;
   if (!table.played)
     return <Empty>{t("competitions.noResultsForStandings")}</Empty>;
   return (
     <div className="competition-standings">
+      {range.controls}
       <div className="standings-meta">
         <span>
           {t("competitions.matchesCounted", { count: number(table.played) })}
           {table.lastDate
-            ? t("competitions.lastMatchOn", { date: formatDate ? formatDate(table.lastDate) : date(table.lastDate) })
+            ? t("competitions.lastMatchOn", {
+                date: formatDate
+                  ? formatDate(table.lastDate)
+                  : date(table.lastDate),
+              })
             : ""}
         </span>
       </div>
@@ -213,7 +282,9 @@ function ResultStandings({
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col"><Term label="Équipe">{t("calendar.team")}</Term></th>
+              <th scope="col">
+                <Term label="Équipe">{t("calendar.team")}</Term>
+              </th>
               <th scope="col">
                 <Term label="Pts">{t("competitions.colPts")}</Term>
               </th>
@@ -241,44 +312,53 @@ function ResultStandings({
             </tr>
           </thead>
           <tbody>
-            {table.rows.map((row, index) => (
-              <tr
-                key={row.id}
-                data-match-team={
-                  isMatchTeam(row, null, highlightTeams) || undefined
-                }
-                data-followed={followedTeam(row, null, followed) || undefined}
-                data-zone={zones[index] || undefined}
-                title={zones[index] ? zoneLabel(zones[index], t) : undefined}
-              >
-                <td>{index + 1}</td>
-                <th scope="row">
-                  <Link prefetch={false}
-                    className="standings-team"
-                    href={clubHref(f, competition, season, false, row, row)}
+            {table.rows.map(
+              (row, index) =>
+                range.visible(index) && (
+                  <tr
+                    data-rank-gap={range.gap(index)}
+                    key={row.id}
+                    data-match-team={
+                      isMatchTeam(row, null, highlightTeams) || undefined
+                    }
+                    data-followed={
+                      followedTeam(row, null, followed) || undefined
+                    }
+                    data-zone={zones[index] || undefined}
+                    title={
+                      zones[index] ? zoneLabel(zones[index], t) : undefined
+                    }
                   >
-                    {competition.id === WORLD_CUP_ID &&
-                    nationalFlagCode(row.name, season) ? (
-                      <NationalFlag name={row.name} season={season} />
-                    ) : (
-                      <Media name={row.name} url={row.imageUrl} />
-                    )}{" "}
-                    <span>{row.name}</span>
-                  </Link>
-                </th>
-                <td className="standings-points">{row.points}</td>
-                <td>{row.played}</td>
-                <td>{row.wins}</td>
-                <td>{row.draws}</td>
-                <td>{row.losses}</td>
-                <td>{row.goalsFor}</td>
-                <td>{row.goalsAgainst}</td>
-                <td>
-                  {row.difference > 0 ? "+" : ""}
-                  {row.difference}
-                </td>
-              </tr>
-            ))}
+                    <td>{index + 1}</td>
+                    <th scope="row">
+                      <Link
+                        prefetch={false}
+                        className="standings-team"
+                        href={clubHref(f, competition, season, false, row, row)}
+                      >
+                        {competition.id === WORLD_CUP_ID &&
+                        nationalFlagCode(row.name, season) ? (
+                          <NationalFlag name={row.name} season={season} />
+                        ) : (
+                          <Media name={row.name} url={row.imageUrl} />
+                        )}{" "}
+                        <span>{row.name}</span>
+                      </Link>
+                    </th>
+                    <td className="standings-points">{row.points}</td>
+                    <td>{row.played}</td>
+                    <td>{row.wins}</td>
+                    <td>{row.draws}</td>
+                    <td>{row.losses}</td>
+                    <td>{row.goalsFor}</td>
+                    <td>{row.goalsAgainst}</td>
+                    <td>
+                      {row.difference > 0 ? "+" : ""}
+                      {row.difference}
+                    </td>
+                  </tr>
+                ),
+            )}
           </tbody>
         </table>
       </div>
@@ -293,6 +373,7 @@ function ResultStandings({
   );
 }
 function SportscoreTable({
+  compact,
   table,
   index,
   multiple,
@@ -333,12 +414,21 @@ function SportscoreTable({
     );
   }, [table.rows, matches]);
   const display = (value) => (value == null ? "—" : number(value));
+  const range = useMatchRange(
+    compact && !multiple,
+    highlightTeams,
+    table.rows,
+    clubs,
+  );
   const tableTitle = table.name ? localizeStandingsGroup(table.name, t) : "";
   return (
     <section className="standings-group">
+      {range.controls}
       {/* The base names its own single table after the league: the card already does. */}
       {(multiple || (tableTitle && !derived)) && (
-        <h3>{tableTitle || t("competitions.tableIndex", { index: index + 1 })}</h3>
+        <h3>
+          {tableTitle || t("competitions.tableIndex", { index: index + 1 })}
+        </h3>
       )}
       <div
         className="table-scroll standings-scroll"
@@ -361,7 +451,9 @@ function SportscoreTable({
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col"><Term label="Équipe">{t("calendar.team")}</Term></th>
+              <th scope="col">
+                <Term label="Équipe">{t("calendar.team")}</Term>
+              </th>
               <th scope="col">
                 <Term label="Pts">{t("competitions.colPts")}</Term>
               </th>
@@ -390,6 +482,7 @@ function SportscoreTable({
           </thead>
           <tbody>
             {table.rows.map((row, i) => {
+              if (!range.visible(i)) return null;
               const key = normalizeText(row.name).replace(/[^a-z0-9]/g, "");
               const club = clubs[i];
               const identity = (
@@ -410,6 +503,7 @@ function SportscoreTable({
               return (
                 <tr
                   key={key + ":" + i}
+                  data-rank-gap={range.gap(i)}
                   data-match-team={
                     isMatchTeam(row, club, highlightTeams) || undefined
                   }
@@ -419,7 +513,8 @@ function SportscoreTable({
                 >
                   <td>{display(row.position)}</td>
                   <th scope="row">
-                    <Link prefetch={false}
+                    <Link
+                      prefetch={false}
                       className="standings-team"
                       href={clubHref(f, competition, season, cup, row, club)}
                     >
@@ -454,23 +549,9 @@ function SportscoreTable({
   );
 }
 
-export default function CompetitionStandings({
-  competition,
-  season,
-  matches,
-  source,
-  fixturesLoading = false,
-  fixturesError,
-  onRetry,
-  onNeedFixtures,
-  onStandings,
-  highlightTeams = [],
-  // Read the table the API serves for this season, whichever it is (the official one,
-  // else the one the base computes from the results), before any fixture is loaded.
-  served = false,
-}) {
+// Standings and projections must read the same edition, rank and points adjustments.
+export function usePublishedStandings(competition, season, served) {
   const f = useFootballData();
-  const { t } = useI18n();
   const latest = competition?.seasons?.[0];
   const current = Boolean(latest) && String(latest) === String(season);
   const historicUefa = !current && hasUefaStandings(competition.id, season);
@@ -478,13 +559,16 @@ export default function CompetitionStandings({
     competition.id === WORLD_CUP_ID ||
     FEATURED_EUROPE_IDS.includes(competition.id) ||
     competition.cupWorker;
+  const linkClub = (row) => clubHref(f, competition, season, cup, row, row);
   const servedSeason = served && !cup;
+  const expectTable =
+    servedSeason &&
+    (Boolean(SPORTSCORE_LEAGUES[competition.id]) ||
+      SIMPLE_LEAGUES.has(competition.id));
   const enabled =
     historicUefa ||
     (current && Boolean(SPORTSCORE_LEAGUES[competition.id])) ||
     servedSeason;
-  const places = useEuropeanPlaces(competition, season);
-  const fates = useLeagueFates(competition.id, seasonLabel(season)).value;
   const external = useResource(
     "sportscore-standings:" +
       competition.id +
@@ -507,6 +591,31 @@ export default function CompetitionStandings({
     },
     enabled,
   );
+  return { linkClub, external, enabled, current, cup, expectTable };
+}
+
+export default function CompetitionStandings({
+  renderLeague,
+  competition,
+  season,
+  matches,
+  source,
+  fixturesLoading = false,
+  fixturesError,
+  onRetry,
+  onNeedFixtures,
+  onStandings,
+  highlightTeams = [],
+  compact = false,
+  // Read the table the API serves for this season, whichever it is (the official one,
+  // else the one the base computes from the results), before any fixture is loaded.
+  served = false,
+}) {
+  const { t } = useI18n();
+  const { linkClub, external, enabled, current, cup, expectTable } =
+    usePublishedStandings(competition, season, served);
+  const places = useEuropeanPlaces(competition, season);
+  const fates = useLeagueFates(competition.id, seasonLabel(season)).value;
   const [selectedStage, setSelectedStage] = useState(null);
   useEffect(() => {
     setSelectedStage(null);
@@ -526,8 +635,15 @@ export default function CompetitionStandings({
     if (external.value) onStandings?.(external.value);
   }, [external.value, onStandings]);
   if (enabled && external.loading)
-    return (
-      <Skeleton data-page-loading="" label={t("competitions.loadingStandings")} kind="table" lines={8} />
+    return expectTable ? (
+      <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
+    ) : (
+      <Skeleton
+        data-page-loading=""
+        label={t("competitions.loadingStandings")}
+        kind="table"
+        lines={8}
+      />
     );
   if (enabled && readable) {
     const activePhase =
@@ -535,6 +651,19 @@ export default function CompetitionStandings({
         phaseLayout.phases.find((phase) => phase.stage === selectedStage)) ||
       phaseLayout.phases[0];
     const tables = activePhase?.tables || [];
+    if (
+      renderLeague &&
+      !phaseLayout.hasPhases &&
+      tables.length === 1 &&
+      tables[0].rows.length
+    ) {
+      const { zones } = standingZones(tables[0].rows, {
+        european: places?.places || [],
+        competitionId: competition.id,
+        fates,
+      });
+      return renderLeague(tables[0].rows, derived, linkClub, zones);
+    }
     const counted =
       tables.reduce(
         (sum, table) =>
@@ -563,11 +692,14 @@ export default function CompetitionStandings({
         )}
         {derived && (
           <div className="standings-meta">
-            <span>{t("competitions.matchesCounted", { count: number(counted) })}</span>
+            <span>
+              {t("competitions.matchesCounted", { count: number(counted) })}
+            </span>
           </div>
         )}
         {tables.map((table, index) => (
           <SportscoreTable
+            compact={compact}
             key={(activePhase?.stage || "single") + ":" + (table.name || index)}
             table={table}
             index={index}
@@ -582,17 +714,24 @@ export default function CompetitionStandings({
             derived={derived}
           />
         ))}
-        {!phaseLayout.hasPhases && tables.length > 1 && tables.some((table) => !table.name) && (
-          <p className="standings-note">
-            {t("competitions.unnamedPhases")}
-          </p>
-        )}
+        {!phaseLayout.hasPhases &&
+          tables.length > 1 &&
+          tables.some((table) => !table.name) && (
+            <p className="standings-note">{t("competitions.unnamedPhases")}</p>
+          )}
       </div>
     );
   }
   if (fixturesLoading)
-    return (
-      <Skeleton data-page-loading="" label={t("competitions.loadingStandings")} kind="table" lines={8} />
+    return expectTable ? (
+      <StandingsTableSkeleton label={t("competitions.loadingStandings")} />
+    ) : (
+      <Skeleton
+        data-page-loading=""
+        label={t("competitions.loadingStandings")}
+        kind="table"
+        lines={8}
+      />
     );
   if (fixturesError)
     return (
@@ -603,12 +742,15 @@ export default function CompetitionStandings({
         </button>
       </div>
     );
+  if (renderLeague && matches?.length && standingsFromFixtures(matches).played)
+    return renderLeague([], true, linkClub);
   if (
     SIMPLE_LEAGUES.has(competition.id) ||
     hasCompleteHomeAwaySchedule(matches)
   )
     return (
       <ResultStandings
+        compact={compact}
         matches={matches}
         source={source}
         highlightTeams={highlightTeams}

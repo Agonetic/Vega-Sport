@@ -1,45 +1,75 @@
+import { readFileSync } from "node:fs";
 import { ImageResponse } from "next/og";
-import { BRAND_IVORY, BRAND_NIGHT, MARK } from "../../../src/brand-mark.js";
+import { BRAND_SHARE_IMAGE } from "../../../src/brand-config.js";
 
-// The app icons (apple-touch-icon, site.webmanifest): the logo, the asterisk alone, on its
-// tile, in the logo's two colours (docs/brand/README.md).
-const SIZES = [180, 192, 512];
-// The share picture is a file; this address stays for the pages that still name it.
-const SHARE = "/branding/vega/share-1200x630.jpg";
+// Keep the original API usable by previously installed clients, including
+// the optional light tile. New manifests reference the kit PNGs directly.
+const icons = new Map([
+  [
+    180,
+    readFileSync(
+      new URL("../../../public/apple-touch-icon.png", import.meta.url),
+    ),
+  ],
+  [
+    192,
+    readFileSync(
+      new URL(
+        "../../../public/branding/agonetic/icon-192.png",
+        import.meta.url,
+      ),
+    ),
+  ],
+  [
+    512,
+    readFileSync(
+      new URL(
+        "../../../public/branding/agonetic/icon-512.png",
+        import.meta.url,
+      ),
+    ),
+  ],
+]);
+const mark = readFileSync(
+  new URL(
+    "../../../public/branding/agonetic/symbol-light.svg",
+    import.meta.url,
+  ),
+);
 
 export function GET(request) {
-  const url = new URL(request.url);
-  const params = url.searchParams;
-  // A path, not an address: the visitor's own origin stays, whatever host the server sees.
+  const params = new URL(request.url).searchParams;
   if (params.get("kind") !== "icon")
-    return new Response(null, { status: 308, headers: { Location: SHARE } });
-  const n = Number(params.get("size"));
-  const side = SIZES.includes(n) ? n : 512;
-  const light = params.get("theme") === "light";
-  const tile = light ? BRAND_IVORY : BRAND_NIGHT;
-  const ink = light ? BRAND_NIGHT : BRAND_IVORY;
-  // The asterisk takes 58 % of the tile's height: a platform that rounds the tile or cuts it
-  // into a circle leaves it whole.
-  const height = Math.round(side * 0.58);
-  const width = Math.round((height * MARK.width) / MARK.height);
+    return new Response(null, {
+      status: 308,
+      headers: { Location: BRAND_SHARE_IMAGE },
+    });
+
+  const requested = Number(params.get("size"));
+  const side = icons.has(requested) ? requested : 512;
+  if (params.get("theme") !== "light")
+    return new Response(icons.get(side), {
+      headers: { "Content-Type": "image/png" },
+    });
+
+  const width = Math.round(side * 0.66);
   return new ImageResponse(
     <div
       style={{
         display: "flex",
         width: "100%",
         height: "100%",
-        justifyContent: "center",
         alignItems: "center",
-        background: tile,
+        justifyContent: "center",
+        background: "#F2F1ED",
       }}
     >
-      <svg
+      <img
+        alt=""
+        src={"data:image/svg+xml;base64," + mark.toString("base64")}
         width={width}
-        height={height}
-        viewBox={`0 0 ${MARK.width} ${MARK.height}`}
-      >
-        <path d={MARK.sign} fill={ink} />
-      </svg>
+        height={width}
+      />
     </div>,
     { width: side, height: side },
   );

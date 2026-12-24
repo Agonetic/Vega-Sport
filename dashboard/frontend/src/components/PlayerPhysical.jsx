@@ -1,23 +1,21 @@
 "use client";
 
+import { RestComparison } from "./PlayerContextCompare.jsx";
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 /* The « Physique » tab: his match load of the season (every player: minutes, starts, rest
  * between matches, the last four weeks) and, where his competition is tracked
  * (/api/players/{id}/physical), his figures per 90 minutes placed among the players of his
  * role, his top speed match by match and his distance split by pace. */
 import React, { useId, useMemo, useState } from "react";
-import { Skeleton } from "./UI.jsx";
 import {
   CalendarColumns,
   DistributionStrip,
-  fmt,
   Legend,
   LineChart,
   PercentileBadge,
   SegmentBar,
   TipBody,
 } from "./PlayerScoutCharts.jsx";
-import { number } from "../services/format.js";
 import {
   LOAD_WINDOW_DAYS,
   matchLoad,
@@ -44,7 +42,8 @@ function formatPhysical(key, value, locale) {
   if (!row) return formatLocalizedNumber(value, 0, locale);
   const num = formatLocalizedNumber(value * row.scale, row.digits, locale);
   if (key === "distance") return `${num} km`;
-  if (key === "running" || key === "sprinting" || key === "walking") return `${num} m`;
+  if (key === "running" || key === "sprinting" || key === "walking")
+    return `${num} m`;
   if (key === "topSpeed") return `${num} km/h`;
   return num;
 }
@@ -56,7 +55,9 @@ function Metrics({ block }) {
     <section className={s.panel} aria-labelledby={heading}>
       <div className={s.panelTitle}>
         <h3 id={heading}>
-          <Term label="Indicateurs physiques">{td("player.phys.metricsTitle")}</Term>
+          <Term label="Indicateurs physiques">
+            {td("player.phys.metricsTitle")}
+          </Term>
         </h3>
         <p>
           {block.cohort
@@ -69,44 +70,74 @@ function Metrics({ block }) {
       </div>
       <div className={s.distRows}>
         {block.metrics
-          .filter((metric) => PHYSICAL_ROWS[metric.key] && (metric.key !== "walking" || metric.value != null))
+          .filter(
+            (metric) =>
+              PHYSICAL_ROWS[metric.key] &&
+              (metric.key !== "walking" || metric.value != null),
+          )
           .map((metric) => {
-          const row = PHYSICAL_ROWS[metric.key];
-          const loc = localizePhysicalRow(metric.key, td, row);
-          const scaled = (v) => (v == null ? null : v * row.scale);
-          const strip = metric.percentile != null && [metric.p10, metric.p25, metric.median, metric.p75, metric.p90].every((v) => v != null);
-          return (
-            <div className={s.distRow} key={metric.key}>
-              <div className={s.distLabel}>
-                <strong>
-                  <Term label={row.label}>{loc.label}</Term>
-                </strong>
-                <small>
-                  {loc.unit}
-                  {metric.median != null && block.cohort
-                    ? td("player.phys.medianSuffix", { value: formatPhysical(metric.key, metric.median, locale) })
-                    : ""}
-                </small>
-              </div>
-              <div>
-                {strip && (
-                  <DistributionStrip
-                    showLabels={false}
-                    metric={{
-                      label: loc.label,
-                      value: scaled(metric.value),
-                      percentile: metric.percentile,
-                      decimals: row.digits,
-                      dist: [metric.p10, metric.p25, metric.median, metric.p75, metric.p90].map(scaled),
-                    }}
-                  />
+            const row = PHYSICAL_ROWS[metric.key];
+            const loc = localizePhysicalRow(metric.key, td, row);
+            const scaled = (v) => (v == null ? null : v * row.scale);
+            const strip =
+              metric.percentile != null &&
+              [
+                metric.p10,
+                metric.p25,
+                metric.median,
+                metric.p75,
+                metric.p90,
+              ].every((v) => v != null);
+            return (
+              <div className={s.distRow} key={metric.key}>
+                <div className={s.distLabel}>
+                  <strong>
+                    <Term label={row.label}>{loc.label}</Term>
+                  </strong>
+                  <small>
+                    {loc.unit}
+                    {metric.median != null && block.cohort
+                      ? td("player.phys.medianSuffix", {
+                          value: formatPhysical(
+                            metric.key,
+                            metric.median,
+                            locale,
+                          ),
+                        })
+                      : ""}
+                  </small>
+                </div>
+                <div>
+                  {strip && (
+                    <DistributionStrip
+                      showLabels={false}
+                      metric={{
+                        label: loc.label,
+                        value: scaled(metric.value),
+                        percentile: metric.percentile,
+                        decimals: row.digits,
+                        dist: [
+                          metric.p10,
+                          metric.p25,
+                          metric.median,
+                          metric.p75,
+                          metric.p90,
+                        ].map(scaled),
+                      }}
+                    />
+                  )}
+                </div>
+                <span className={s.distValue}>
+                  {formatPhysical(metric.key, metric.value, locale)}
+                </span>
+                {metric.percentile != null ? (
+                  <PercentileBadge value={metric.percentile} />
+                ) : (
+                  <span />
                 )}
               </div>
-              <span className={s.distValue}>{formatPhysical(metric.key, metric.value, locale)}</span>
-              {metric.percentile != null ? <PercentileBadge value={metric.percentile} /> : <span />}
-            </div>
-          );
-        })}
+            );
+          })}
       </div>
     </section>
   );
@@ -117,24 +148,36 @@ function TopSpeed({ block }) {
   const heading = useId();
   const points = block.games
     .filter((g) => g.topSpeed != null)
-    .map((g) => ({ x: formatDayMonthIso(g.date, locale), y: g.topSpeed, game: g }));
+    .map((g) => ({
+      x: formatDayMonthIso(g.date, locale),
+      y: g.topSpeed,
+      game: g,
+    }));
   const median = block.metrics.find((m) => m.key === "topSpeed")?.median;
   const left = block.games.length - points.length;
   if (points.length < 2) return null;
-  const low = Math.floor(Math.min(...points.map((p) => p.y), median ?? Infinity) - 1);
-  const high = Math.ceil(Math.max(...points.map((p) => p.y), median ?? -Infinity) + 1);
+  const low = Math.floor(
+    Math.min(...points.map((p) => p.y), median ?? Infinity) - 1,
+  );
+  const high = Math.ceil(
+    Math.max(...points.map((p) => p.y), median ?? -Infinity) + 1,
+  );
   return (
     <section className={s.panel} aria-labelledby={heading}>
       <div className={s.panelTitle}>
         <h3 id={heading}>
-          <Term label="Vitesse de pointe par match">{td("player.phys.topSpeedTitle")}</Term>
+          <Term label="Vitesse de pointe par match">
+            {td("player.phys.topSpeedTitle")}
+          </Term>
         </h3>
         <p>
           {td("player.phys.topSpeedSub", {
             max: formatLocalizedNumber(block.maxSpeed, 1, locale),
             median:
               median != null && block.cohort
-                ? td("player.phys.topSpeedMedian", { value: formatLocalizedNumber(median, 1, locale) })
+                ? td("player.phys.topSpeedMedian", {
+                    value: formatLocalizedNumber(median, 1, locale),
+                  })
                 : "",
             left: left
               ? td(pluralKey("player.phys.topSpeedLeft", left), {
@@ -149,18 +192,34 @@ function TopSpeed({ block }) {
           width={520}
           points={points}
           domain={[low, high]}
-          ticks={Array.from({ length: high - low + 1 }, (_, i) => low + i).filter((v, i, all) => all.length <= 8 || i % 2 === 0)}
+          ticks={Array.from(
+            { length: high - low + 1 },
+            (_, i) => low + i,
+          ).filter((v, i, all) => all.length <= 8 || i % 2 === 0)}
           labelEvery={Math.max(1, Math.ceil(points.length / 8))}
-          reference={median != null && block.cohort ? { y: median, label: td("player.chart.median") } : undefined}
+          reference={
+            median != null && block.cohort
+              ? { y: median, label: td("player.chart.median") }
+              : undefined
+          }
           format={(v) => formatLocalizedNumber(v, 1, locale)}
           ariaLabel={td("player.phys.topSpeedTitle")}
           tip={(point) => (
             <TipBody
               title={`${point.game.opponent || t("metrics.periodShort.All")} · ${formatDayMonthIso(point.game.date, locale)}`}
               rows={[
-                [td("player.phys.maxSpeedTip"), `${formatLocalizedNumber(point.y, 1, locale)} km/h`],
-                [t("report.minutes"), formatLocalizedNumber(point.game.minutes, 0, locale)],
-                [td("player.chart.distance"), `${formatLocalizedNumber(point.game.distance / 1000, 1, locale)} km`],
+                [
+                  td("player.phys.maxSpeedTip"),
+                  `${formatLocalizedNumber(point.y, 1, locale)} km/h`,
+                ],
+                [
+                  t("report.minutes"),
+                  formatLocalizedNumber(point.game.minutes, 0, locale),
+                ],
+                [
+                  td("player.chart.distance"),
+                  `${formatLocalizedNumber(point.game.distance / 1000, 1, locale)} km`,
+                ],
               ]}
             />
           )}
@@ -179,7 +238,9 @@ function Zones({ block }) {
     <section className={s.panel} aria-labelledby={heading}>
       <div className={s.panelTitle}>
         <h3 id={heading}>
-          <Term label="Distance par allure">{td("player.phys.zonesTitle")}</Term>
+          <Term label="Distance par allure">
+            {td("player.phys.zonesTitle")}
+          </Term>
         </h3>
         <p>{td("player.phys.unit.m90")}</p>
       </div>
@@ -197,14 +258,17 @@ function Zones({ block }) {
   );
 }
 
-function MatchLoad({ load }) {
+function MatchLoad({ load, rows, group }) {
   const { t, td, locale } = useI18n();
   const heading = useId();
   if (!load) return <p className={s.note}>{td("player.phys.noLoad")}</p>;
   const formatDays = (n) =>
-    td(Math.abs(n) < 2 ? "player.return.days_one" : "player.return.days_other", {
-      count: formatLocalizedNumber(n, n % 1 ? 1 : 0, locale),
-    });
+    td(
+      Math.abs(n) < 2 ? "player.return.days_one" : "player.return.days_other",
+      {
+        count: formatLocalizedNumber(n, n % 1 ? 1 : 0, locale),
+      },
+    );
   const kpis = [
     [
       "Matchs joués",
@@ -268,55 +332,89 @@ function MatchLoad({ load }) {
         ))}
       </div>
       {load.games.length >= 2 && (
-        <section className={s.panel} aria-labelledby={heading}>
-          <div className={s.panelTitle}>
-            <h3 id={heading}>
-              <Term label="Minutes par match">{td("player.phys.minutesByMatch")}</Term>
-            </h3>
-            <Legend
-              items={[
-                ["swatchColumn", td("player.phys.starter")],
-                ["swatchColumnOff", td("player.phys.sub")],
-                ["swatchRest", td("player.phys.shortRestLegend", { days: SHORT_REST_DAYS })],
-              ]}
-            />
-          </div>
-          <div className={s.panelBody}>
-            <CalendarColumns
-              games={load.games.map((game) => ({ ...game, value: game.minutes }))}
-              tickLabel={(v) => (v ? `${v}′` : "0")}
-              shortRest={SHORT_REST_DAYS}
-              windowDays={LOAD_WINDOW_DAYS}
-              ariaLabel={td("player.phys.calAria")}
-              tip={(game) => (
-                <TipBody
-                  title={`${game.league || t("metrics.periodShort.All")} · ${formatDayMonthIso(game.date, locale)}`}
-                  rows={[
-                    [t("report.minutes"), formatLocalizedNumber(game.minutes, 0, locale)],
-                    [
-                      td("player.phys.starter"),
-                      game.starter == null
-                        ? "—"
-                        : game.starter
-                          ? td("player.phys.yes")
-                          : td("player.phys.no"),
-                    ],
-                    [
-                      td("player.phys.restBefore"),
-                      game.rest == null ? "—" : formatDays(game.rest),
-                    ],
-                  ]}
-                />
-              )}
-            />
-          </div>
-        </section>
+        <div
+          className={
+            load.games.some((g) => g.starter && g.rest > 0)
+              ? s.grid2
+              : undefined
+          }
+        >
+          <section
+            className={s.panel}
+            style={{ display: "flex", flexDirection: "column" }}
+            aria-labelledby={heading}
+          >
+            <div className={s.panelTitle}>
+              <h3 id={heading}>
+                <Term label="Minutes par match">
+                  {td("player.phys.minutesByMatch")}
+                </Term>
+              </h3>
+              <Legend
+                items={[
+                  ["swatchColumn", td("player.phys.starter")],
+                  ["swatchColumnOff", td("player.phys.sub")],
+                  [
+                    "swatchRest",
+                    td("player.phys.shortRestLegend", {
+                      days: SHORT_REST_DAYS,
+                    }),
+                  ],
+                ]}
+              />
+            </div>
+            <div
+              className={s.panelBody}
+              style={{ display: "flex", flex: "auto", paddingBottom: 0 }}
+            >
+              <CalendarColumns
+                games={load.games.map((game) => ({
+                  ...game,
+                  value: game.minutes,
+                }))}
+                tickLabel={(v) => (v ? `${v}′` : "0")}
+                shortRest={SHORT_REST_DAYS}
+                windowDays={LOAD_WINDOW_DAYS}
+                ariaLabel={td("player.phys.calAria")}
+                tip={(game) => (
+                  <TipBody
+                    title={`${game.league || t("metrics.periodShort.All")} · ${formatDayMonthIso(game.date, locale)}`}
+                    rows={[
+                      [
+                        t("report.minutes"),
+                        formatLocalizedNumber(game.minutes, 0, locale),
+                      ],
+                      [
+                        td("player.phys.starter"),
+                        game.starter == null
+                          ? "—"
+                          : game.starter
+                            ? td("player.phys.yes")
+                            : td("player.phys.no"),
+                      ],
+                      [
+                        td("player.phys.restBefore"),
+                        game.rest == null ? "—" : formatDays(game.rest),
+                      ],
+                    ]}
+                  />
+                )}
+              />
+            </div>
+          </section>
+          <RestComparison
+            rows={rows}
+            group={group}
+            games={load.games}
+            threshold={SHORT_REST_DAYS}
+          />
+        </div>
       )}
     </>
   );
 }
 
-export default function PlayerPhysical({ id, season, rows }) {
+export default function PlayerPhysical({ id, season, rows, group }) {
   const { td, locale } = useI18n();
   const physical = usePlayerPhysical(id, season);
   const load = useMemo(() => matchLoad(rows), [rows]);
@@ -340,17 +438,32 @@ export default function PlayerPhysical({ id, season, rows }) {
                   }),
                   minutes: formatLocalizedNumber(block.minutes, 0, locale),
                   partial:
-                    block.tracked != null && block.finished && block.tracked < block.finished
+                    block.tracked != null &&
+                    block.finished &&
+                    block.tracked < block.finished
                       ? td("player.phys.trackedPartial", {
-                          tracked: formatLocalizedNumber(block.tracked, 0, locale),
-                          finished: formatLocalizedNumber(block.finished, 0, locale),
+                          tracked: formatLocalizedNumber(
+                            block.tracked,
+                            0,
+                            locale,
+                          ),
+                          finished: formatLocalizedNumber(
+                            block.finished,
+                            0,
+                            locale,
+                          ),
                         })
                       : "",
                 })}
               </p>
             </div>
             {blocks.length > 1 && (
-              <CompetitionPicker value={block.name} competitions={blocks.map(({ name }) => ({ id: name, name }))} allLabel={null} onChange={setChosen} />
+              <CompetitionPicker
+                value={block.name}
+                competitions={blocks.map(({ name }) => ({ id: name, name }))}
+                allLabel={null}
+                onChange={setChosen}
+              />
             )}
           </div>
           <div className={s.grid2}>
@@ -366,7 +479,9 @@ export default function PlayerPhysical({ id, season, rows }) {
         <div className={s.sectionHead}>
           <div>
             <h2>
-              <Term label="Charge de matchs">{td("player.phys.loadTitle")}</Term>
+              <Term label="Charge de matchs">
+                {td("player.phys.loadTitle")}
+              </Term>
             </h2>
             <p>
               {td("player.phys.loadSub", {
@@ -381,7 +496,7 @@ export default function PlayerPhysical({ id, season, rows }) {
             </p>
           </div>
         </div>
-        <MatchLoad load={load} />
+        <MatchLoad load={load} rows={rows} group={group} />
       </div>
     </>
   );

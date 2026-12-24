@@ -58,6 +58,7 @@ export default function ReportPage() {
   return (
     <Layout
       path="/rapport/"
+      showTitle={Boolean(report)}
       title={
         report
           ? t("report.titleNamed", { title: report.title })

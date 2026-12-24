@@ -42,7 +42,12 @@ class PannaFargateInfraTest(unittest.TestCase):
         self.assertIn("RequiresCompatibilities: [FARGATE]", task)
         self.assertIn("EphemeralStorage:", task)
         self.assertIn("EntryPoint: [python, -m, vega.panna]", task)
-        self.assertIn("Command: [--mode, sync, --with-reep, --scratch, /tmp/panna-scratch]", task)
+        # A stale task default or inherited Reep environment can silently
+        # revert the schedule or prevent the native heartbeat from running.
+        self.assertIn("Command: [--mode, sync, --native-identity, --report-identity-separately, --scratch, /tmp/panna-scratch]", task)
+        self.assertNotIn("--with-reep", task)
+        self.assertNotIn("VEGA_REEP_", task)
+        self.assertNotIn("--replay-squads", task)
         self.assertIn("V2_DATABASE_URL", task)
         self.assertIn("CollectUrlParameter", task)
         self.assertNotIn("S3", task)
@@ -199,6 +204,125 @@ class PannaSyncMetadataRetryTest(unittest.TestCase):
                     panna_sync._materialize_with_metadata_retry(stale_asset, sc, allow_refresh=True)
             self.assertIn("SIZE_MISMATCH:", str(ctx.exception))
             self.assertEqual(list(sc.iterdir()), [])
+
+
+class PannaDownloadRecoveryTest(unittest.TestCase):
+    def test_silent_early_eof_restarts_transfer(self):
+        from http.client import HTTPResponse
+
+        class ShortBody:
+            def makefile(self, mode):
+                return io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nshort")
+
+        response = HTTPResponse(ShortBody())
+        response.begin()
+        asset = PannaSyncMetadataRetryTest()._remote_asset(b"verified")
+        with tempfile.TemporaryDirectory() as td, patch("time.sleep"), \
+                patch("urllib.request.urlopen", side_effect=[response, _FakeHTTPResponse(b"verified")]) as fetch:
+            path, _, _, size = panna_sync._materialize_ephemeral(asset, Path(td))
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual((path.read_bytes(), size), (b"verified", 8))
+
+    def test_interrupted_asset_then_504_then_verified_success(self):
+        from http.client import IncompleteRead
+        from urllib.error import HTTPError
+
+        class Interrupted(_FakeHTTPResponse):
+            def read(self, size):
+                if self.tell():
+                    raise IncompleteRead(b"truncated")
+                return super().read(size)
+
+        asset = PannaSyncMetadataRetryTest()._remote_asset(b"verified")
+        sequence = [Interrupted(b"partial"), HTTPError(asset["url"], 504, "timeout", {}, None),
+                    _FakeHTTPResponse(b"verified")]
+        with tempfile.TemporaryDirectory() as td, patch("time.sleep") as sleep, \
+                patch("urllib.request.urlopen", side_effect=sequence) as fetch:
+            _, (path, _, digest, size) = panna_sync._materialize_with_metadata_retry(asset, Path(td))
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+            self.assertEqual(list(Path(td).iterdir()), [path])
+            self.assertEqual((path.read_bytes(), size, digest), (b"verified", 8, hashlib.sha256(b"verified").hexdigest()))
+
+    def test_retry_limit_and_permanent_failures(self):
+        from urllib.error import HTTPError, URLError
+        import ssl
+
+        asset = PannaSyncMetadataRetryTest()._remote_asset(b"verified")
+        for failure, attempts in [(TimeoutError(), 3), (HTTPError(asset["url"], 503, "busy", {}, None), 3),
+                                  (HTTPError(asset["url"], 404, "gone", {}, None), 1),
+                                  (URLError(ssl.SSLCertVerificationError()), 1), (OSError("disk full"), 1)]:
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as td, patch("time.sleep"), \
+                    patch("urllib.request.urlopen", side_effect=failure) as fetch:
+                with self.assertRaises(type(failure)):
+                    panna_sync._materialize_with_metadata_retry(asset, Path(td))
+                self.assertEqual(fetch.call_count, attempts)
+                self.assertEqual(list(Path(td).iterdir()), [])
+
+    def test_catalog_retry_is_per_tag(self):
+        from vega.panna.catalog import discover_github_assets
+        from urllib.error import HTTPError
+
+        with patch("time.sleep"), patch("urllib.request.urlopen", side_effect=[
+            _FakeHTTPResponse(b'{"assets":[]}'), HTTPError("https://example.test", 502, "busy", {}, None),
+            _FakeHTTPResponse(b'{"assets":[{"name":"summary.parquet"}]}'),
+        ]) as fetch:
+            result = discover_github_assets(releases=("opta-latest", "fbref-latest"))
+            self.assertEqual([x["name"] for x in result], ["summary.parquet"])
+            self.assertEqual(fetch.call_count, 3)
+
+
+class DatedBackfill(unittest.TestCase):
+    """The manual projection command must be narrow, resumable and silent to nightly alarms.
+
+    Never open the collector or fall through to a full sync. Invalid periods,
+    accidental identity flags, missing calculator credentials or excessive batch
+    sizes stop before connecting. A resumable partial result is not completion.
+    """
+
+    args = ["--mode", "dated-player-backfill", "--season", "2026",
+            "--since", "2026-08-01", "--through", "2026-12-21"]
+
+    def test_refuse_unscoped_or_mixed_runs_before_connect(self):
+        import os
+        from contextlib import redirect_stderr
+        from vega.panna import __main__ as cli
+        with patch.object(cli.psycopg, "connect") as connect, redirect_stderr(io.StringIO()), \
+                patch.dict(os.environ, {"V2_CALC_DATABASE_URL":"calc", "V2_DATABASE_URL":"collector"}):
+            for bad in (self.args[:2], self.args[:-2], self.args[:-1]+["2025-01-01"],
+                        self.args+["--max-batches","0"], self.args+["--batch-size","129"],
+                        self.args+["--report-identity-separately"], self.args+["--with-reep"],
+                        self.args+["--force"], self.args+["--dry-run"]):
+                with self.subTest(bad=bad):
+                    self.assertNotEqual(cli.main(bad), 0)
+            with patch.dict(os.environ, {"V2_CALC_DATABASE_URL":""}):
+                self.assertNotEqual(cli.main(self.args), 0)
+            connect.assert_not_called()
+
+    def test_resumable_backfill_uses_only_calculator_and_never_heartbeats(self):
+        import json
+        import os
+        import sys
+        from contextlib import redirect_stdout
+        from datetime import date
+        from unittest.mock import Mock
+        from vega.panna import __main__ as cli
+
+        module = Mock()
+        out = io.StringIO()
+        with patch.object(cli.psycopg, "connect") as connect, redirect_stdout(out), \
+                patch.dict(os.environ, {"V2_CALC_DATABASE_URL":"calc", "V2_DATABASE_URL":"collector"}), \
+                patch.dict(sys.modules, {"vega.dated_players":module}):
+            module.backfill.return_value = {"status":"more", "remaining":9, "refreshed":3}
+            self.assertEqual(cli.main(self.args+["--batch-size","16","--max-batches","2"]), 0)
+            module.backfill.assert_called_once_with(connect.return_value.__enter__.return_value,
+                season=2026, since=date(2026,8,1), through=date(2026,12,21), batch_size=16, max_batches=2)
+            self.assertEqual(connect.call_args.args[0], "calc")
+            self.assertTrue(connect.call_args.kwargs["autocommit"])
+            report = json.loads(out.getvalue())
+            self.assertEqual((report["event"],report["complete"],report["remaining"]),
+                             ("dated_player_backfill", False, 9))
+            self.assertNotIn("scheduled_sync_complete", out.getvalue())
 
 
 if __name__ == "__main__":

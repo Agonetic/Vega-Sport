@@ -1,4 +1,5 @@
 import { isNumber } from "./format.js";
+import { placeOf } from "./match-clock.js";
 import { percentile } from "./player-profile.js";
 import { aggregateSeasonPlayers } from "./season-player.js";
 
@@ -159,6 +160,13 @@ function addStat(stats, key, value) {
   stat.sum += value;
   stat.count++;
 }
+// The quarter of an hour of a goal, the first half's stoppage in its last and extra time in the match's; null in the shoot-out.
+function quarterOf(shot) {
+  const range = { first: [0, 2], second: [3, 5], extra: [5, 5] }[placeOf(shot)];
+  if (!range || !isNumber(shot.minute)) return null;
+  const quarter = Math.floor((shot.minute - 0.01) / 15);
+  return Math.min(range[1], Math.max(range[0], quarter));
+}
 export function clubSummary(
   data,
   clubId,
@@ -237,10 +245,9 @@ export function clubSummary(
         leagueId: match.leagueId,
         forClub: shot.teamId === clubId,
       });
-      if (shot.isGoal && !shot.isOwnGoal && isNumber(shot.minute)) {
-        times[shot.teamId === clubId ? "for" : "against"][
-          Math.min(5, Math.max(0, Math.floor((shot.minute - 0.01) / 15)))
-        ]++;
+      const quarter = quarterOf(shot);
+      if (shot.isGoal && !shot.isOwnGoal && quarter != null) {
+        times[shot.teamId === clubId ? "for" : "against"][quarter]++;
         times.observed++;
       }
     }
@@ -367,7 +374,10 @@ export function clubSquad(data, club, options = {}) {
   const profiles = aggregateSeasonPlayers(rows)
     .map((p) => {
       const s = Number(scores[p.id]);
-      return { ...p, score: scores[p.id] != null && Number.isFinite(s) ? s : null };
+      return {
+        ...p,
+        score: scores[p.id] != null && Number.isFinite(s) ? s : null,
+      };
     })
     .sort(
       (a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name, "fr"),
@@ -426,7 +436,12 @@ export function clubCompetitions(data, clubId) {
 }
 export function upcomingClubMatches(club, now = Date.now(), limit = 3) {
   return club.games
-    .filter((m) => m.status === "not_started" || m.status === "in_play" || m.status === "suspended")
+    .filter(
+      (m) =>
+        m.status === "not_started" ||
+        m.status === "in_play" ||
+        m.status === "suspended",
+    )
     .filter((m) => {
       if (m.status === "in_play" || m.status === "suspended") return true;
       const time = Date.parse(m.timeUtc || m.date || "");

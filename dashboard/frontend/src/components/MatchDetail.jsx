@@ -3,6 +3,12 @@ import "../competitions-pills.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import BackLink from "./BackLink.jsx";
 import MatchNav from "./MatchNav.jsx";
+import MatchPaths from "./MatchPaths.jsx";
+import { sectionStyles } from "./match-section-styles.js";
+import MatchSummary, {
+  SummaryBanner,
+  useSummaryReview,
+} from "./MatchSummary.jsx";
 import TopBarDetailActions from "./TopBarDetailActions.jsx";
 import { editionArtworkUrl } from "../services/competition-artwork.js";
 import React, {
@@ -39,17 +45,21 @@ import {
 } from "./UI.jsx";
 import Icon from "./Icon.jsx";
 import { normalizeShots } from "./MatchSections.jsx";
+const MatchStandings = lazy(() => import("./MatchStandings.jsx"));
 const MatchTable = lazy(() => import("./MatchTable.jsx"));
 import MatchShotMap from "./MatchShotMap.jsx";
 import { StatRow } from "./StatRows.jsx";
 const MatchContext = lazy(() => import("./MatchContext.jsx"));
 // Before the kick-off (FAILURE_MODES § 81): the scoreboard's strip and the « Avant-match » tab.
-const MatchPreview = lazy(() => import("./MatchPreview.jsx"));
-const PreviewStrip = lazy(() =>
-  import("./MatchPreview.jsx").then((m) => ({ default: m.PreviewStrip })),
+// Both behind their held places until their first reads are in (MatchPreviewHeld.jsx).
+const HeldMatchPreview = lazy(() => import("./MatchPreviewHeld.jsx"));
+const HeldPreviewStrip = lazy(() =>
+  import("./MatchPreviewHeld.jsx").then((m) => ({
+    default: m.HeldPreviewStrip,
+  })),
 );
 const MatchHighlights = lazy(() => import("./MatchHighlights.jsx"));
-import MatchFlow from "./MatchFlow.jsx";
+import MatchFlow, { hasXgLine } from "./MatchFlow.jsx";
 import { MatchAbsences } from "./Absences.jsx";
 import { useMatchWinProbability } from "../services/forecasts.js";
 import {
@@ -60,17 +70,30 @@ import {
 } from "../services/match-preview.js";
 import MatchKpis from "./MatchKpis.jsx";
 const MatchLineups = lazy(() => import("./MatchLineups.jsx"));
-import MatchPlayersBoard, { MatchLeaders } from "./MatchPlayersBoard.jsx";
+import MatchPlayersBoard from "./MatchPlayersBoard.jsx";
+import MatchLeadersSlot from "./MatchLeadersSlot.jsx";
+import { PreviewStripPlaceholder } from "./MatchReserved.jsx";
+import {
+  holdsOverviewRest,
+  useHoldWindow,
+  winProbabilityKey,
+} from "../services/match-reserve.js";
+const MatchRewind = lazy(() =>
+  import("./MatchAnalyses.jsx").then((m) => ({ default: m.MatchRewind })),
+);
 const MatchAnalyses = lazy(() => import("./MatchAnalyses.jsx"));
 const MatchLive = lazy(() => import("./MatchLive.jsx"));
 const MatchBroadcastStrip = lazy(() =>
-  import("./MatchBroadcast.jsx").then((m) => ({ default: m.MatchBroadcastStrip })),
+  import("./MatchBroadcast.jsx").then((m) => ({
+    default: m.MatchBroadcastStrip,
+  })),
 );
 import { isBroadcastEligibleMatch } from "../services/broadcaster-helpers.js";
 import {
   cleanLivePlayerName,
   effectiveLiveMinute,
   liveMatchViews,
+  liveMinute,
   liveRunning,
   resolveProvisionalFallbackDoc,
   liveShootout,
@@ -79,12 +102,20 @@ import {
 import {
   LINEUPS_WATCH,
   lineupsBeforeKickoff,
+  teamStatsByPeriod,
   teamStatsFlagged,
 } from "../services/match-tabs.js";
+import { comparableShots, shotWindow } from "../services/match-summary.js";
 import { periodShort } from "./PlayerMetrics.jsx";
 import { number, isNumber } from "../services/format.js";
 import { groupedStats, periodStats } from "../services/match-data.js";
-import { json, updateResource, useResource } from "../services/resources.js";
+import { measuredStats, withoutEmptyXg } from "../services/match-gaps.js";
+import {
+  json,
+  updateResource,
+  useResource,
+  useResourceState,
+} from "../services/resources.js";
 import { matchGradeForDisplay } from "../services/grades.js";
 import {
   gradeTitle,
@@ -122,13 +153,50 @@ const views = [
   ["lineups", "match.tab.lineups", "pitch"],
   ["stats", "match.tab.stats", "filters"],
   ["analyses", "match.tab.analysis", "target"],
-  // The competition's table and its projection, a tab of their own again (FAILURE_MODES § 63).
   ["standings", "match.tab.standings", "trophy"],
   ["context", "match.tab.preview", "calendar"],
 ];
 /** The former tabs' addresses open the tab that holds them now. */
 const FORMER_VIEWS = { shots: "overview", players: "lineups" };
-function MatchStatistics({ match }) {
+function ShotQuality({ review, payload, period }) {
+  const { td } = useI18n();
+  if (!review?.hasVega || !period || teamStatsFlagged(review.match))
+    return null;
+  if (period !== "All" && !review.periods.length) return null;
+  const windowed = shotWindow(
+    review,
+    period === "All" ? "all" : period,
+    "vega",
+  );
+  const totals = teamStatsByPeriod(payload);
+  const shots = comparableShots(
+    review,
+    windowed,
+    totals.All?.total_shots,
+  )?.total_shots;
+  if (!shots || !(shots.home + shots.away)) return null;
+  const { total } = windowed.timeline;
+  return (
+    <dl className="ms-quality">
+      {[
+        [td("match.xgVega"), (side) => number(total[side], 2)],
+        [
+          td("match.review.perShot"),
+          (side) => (shots[side] ? number(total[side] / shots[side], 3) : "—"),
+        ],
+      ].map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value("home")}</dd>
+          <dd>{value("away")}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const NOT_COLLECTED = new Set(["NOT_COLLECTED", "RESOURCE_NOT_FOUND"]);
+function MatchStatistics({ match, review }) {
   const f = useFootball(),
     { t, td } = useI18n(),
     [period, setPeriod] = useState("All"),
@@ -147,15 +215,20 @@ function MatchStatistics({ match }) {
             Boolean(f.client.payloads.get(`${match.id}:stats`)?.error),
             { signal },
           )) || f.client.payloads.get(`${match.id}:stats`);
+        // Figures the match does not have are no failure: nothing to retry.
+        if (NOT_COLLECTED.has(entry.code) && !match.stats?.length)
+          return { periods: [] };
         if (entry.error) throw new Error(entry.error);
-        return entry.data;
+        return withoutEmptyXg(entry.data);
       },
       f.statusKnown,
     );
   const display = (payload) => {
     const periods = (payload?.periods || []).filter((p) => p.groups?.length),
       selected = periods.find((p) => p.period === period) || periods[0],
-      groups = groupedStats(selected ? periodStats(selected) : match),
+      groups = groupedStats(
+        selected ? periodStats(selected) : measuredStats(match.stats),
+      ),
       possession = groups.find((g) => g.title === "Possession")?.rows[0],
       sections = groups.filter((g) => g.title !== "Possession");
     if (!sections.length && !possession)
@@ -185,6 +258,13 @@ function MatchStatistics({ match }) {
             />
           )}
         </header>
+        {review && (
+          <ShotQuality
+            review={review}
+            payload={payload}
+            period={selected?.period}
+          />
+        )}
         {possession && (
           <dl className="stat-rows stats-possession">
             <StatRow match={match} stat={possession} />
@@ -450,7 +530,7 @@ function LiveTimeline({ events, match }) {
             </strong>
             <span>
               {e.minute != null
-                ? `${e.minute}${e.minuteAdded ? `+${e.minuteAdded}` : ""}’`
+                ? liveMinute(e.minute, e.minuteAdded, e.period)
                 : ""}
               {e.type === "penalty_goal"
                 ? playerName
@@ -849,6 +929,8 @@ export default function MatchDetail({ match: initialMatch }) {
     : defaultView;
   const selectView = (value) => {
     const url = new URL(window.location.href);
+    url.searchParams.delete("network");
+    url.searchParams.delete("passView");
     if (value === defaultView) url.searchParams.delete("view");
     else url.searchParams.set("view", value);
     window.history.replaceState(null, "", url.pathname + url.search);
@@ -973,6 +1055,16 @@ export default function MatchDetail({ match: initialMatch }) {
     : null;
   // Each team in its crest's colour, blue and violet without one (hugo, 25 Nov; § 64).
   const teamColours = useCrestColours(match.home, match.away);
+  // The Résumé without the summary's xG: its « minute par minute » card only comes with the match's
+  // probabilities, above the shots and the grades, which wait for it (services/match-reserve.js).
+  const winProbability = useResourceState(winProbabilityKey(match.id));
+  const holdOpen = useHoldWindow(match.id);
+  const overviewRestHeld = holdsOverviewRest({
+    matchId: match.id,
+    hasXg: hasXgLine(match),
+    probability: winProbability,
+    open: holdOpen,
+  });
   // Before the kick-off, each side's place in the competition and the time left (§ 81.2).
   // Deferred while the brief cold live probe is pending so a live match never fires a wasted standings call.
   const table = useCompetitionTable(match, upcoming && !liveProbePending);
@@ -1019,8 +1111,32 @@ export default function MatchDetail({ match: initialMatch }) {
       inPlayNoCore,
       isFinishedStatus,
     });
+  const lineupView = askedView === "players" ? "players" : "pitch";
+  const review = useSummaryReview(
+    match,
+    match.status === "finished" &&
+      !running &&
+      !liveProbePending &&
+      Number.isFinite(match.home.score) &&
+      Number.isFinite(match.away.score),
+  );
+  if (search.get("rewind") === "1" && match.status === "finished")
+    return (
+      <Suspense fallback={null}>
+        <MatchRewind {...{ match, review, past, teamColours }} />
+      </Suspense>
+    );
   return (
-    <div className="match-detail" style={teamColours}>
+    <div
+      className="match-detail"
+      data-summary={review ? "" : undefined}
+      style={teamColours}
+    >
+      {review && (
+        <style href="vega-match-sections" precedence="match-summary">
+          {sectionStyles}
+        </style>
+      )}
       <TopBarDetailActions
         bookmark={{
           kind: "matches",
@@ -1034,6 +1150,19 @@ export default function MatchDetail({ match: initialMatch }) {
         }}
       />
       <MatchNav
+        renderBanner={
+          review
+            ? (picker) => (
+                <SummaryBanner
+                  review={review}
+                  picker={picker}
+                  phoneTitle={phoneTitle}
+                  afterNote={afterNote}
+                  href={(team) => teamHref(f, match, team)}
+                />
+              )
+            : undefined
+        }
         match={match}
         competition={competition}
         currentLive={live}
@@ -1103,173 +1232,179 @@ export default function MatchDetail({ match: initialMatch }) {
           </>
         }
       />
-      <section
-        className="match-scoreboard"
-        aria-label={td("match.scoreboardAria")}
-      >
-        <h1
-          className="sr-only"
-          data-phone-title={phoneTitle}
-          data-phone-anchor=".scoreboard-main"
+      {!review && (
+        <section
+          className="match-scoreboard"
+          aria-label={td("match.scoreboardAria")}
         >
-          {homeName} — {awayName}
-        </h1>
-        <div className="scoreboard-main">
-          <Link
-            prefetch={false}
-            className="scoreboard-team"
-            href={teamHref(f, match, match.home)}
+          <h1
+            className="sr-only"
+            data-phone-title={phoneTitle}
+            data-phone-anchor=".scoreboard-main"
           >
-            <Media name={homeName} url={match.home.imageUrl} priority />
-            <div>
-              <strong>{homeName}</strong>
-              <span>
-                <em className="scoreboard-venue">{t("filters.venue.home")}</em>
-                {match.home.formation ? (
-                  <>
-                    <em className="scoreboard-venue-sep">{" · "}</em>
-                    <em className="scoreboard-formation">
-                      {match.home.formation}
-                    </em>
-                  </>
-                ) : (
-                  ""
-                )}
-                {homeStanding ? (
-                  <>
-                    <em
-                      className={
-                        match.home.formation
-                          ? "scoreboard-sep"
-                          : "scoreboard-venue-sep"
-                      }
-                    >
-                      {" · "}
-                    </em>
-                    {homeStanding}
-                  </>
-                ) : (
-                  ""
-                )}
-              </span>
-            </div>
-          </Link>
-          <div className="scoreboard-center">
-            <span
-              className={`match-status${isFinishedStatus ? " is-finished" : ""}${liveState?.tone === "live" ? " is-live" : ""}${liveState?.tone === "pause" ? " is-pause" : ""}${liveState?.tone === "stale" ? " is-stale" : ""}`}
+            {homeName} — {awayName}
+          </h1>
+          <div className="scoreboard-main">
+            <Link
+              prefetch={false}
+              className="scoreboard-team"
+              href={teamHref(f, match, match.home)}
             >
-              <span />
-              {status}
-              {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
-              {(match.timeUtc || match.date) && (
-                <> · {formatShortDate(match.timeUtc || match.date, locale)}</>
-              )}
-              {time && !upcoming && !isOffUnplayed && <> · {time}</>}
-            </span>
-            <div
-              className="scoreboard-score"
-              data-live={liveScore && !liveOver ? "" : undefined}
-            >
-              {liveScore ? (
-                <>
-                  <strong>{number(liveScore.home)}</strong>
-                  <span>–</span>
-                  <strong>{number(liveScore.away)}</strong>
-                </>
-              ) : upcoming ? (
-                <span className="scoreboard-upcoming">{time || "—"}</span>
-              ) : isOffUnplayed ||
-                (running && live.status === "abandoned" && !liveScore) ? (
-                <span className="scoreboard-upcoming">{time || "—"}</span>
-              ) : liveProbePending ? (
-                <span className="scoreboard-upcoming">—</span>
-              ) : (
-                <>
-                  <strong>{number(match.home.score)}</strong>
-                  <span>–</span>
-                  <strong>{number(match.away.score)}</strong>
-                </>
-              )}
-            </div>
-            {left && (
-              <span className="scoreboard-countdown" data-countdown="">
-                {left}
-              </span>
-            )}
-            {afterNote && (
-              <span className="scoreboard-shootout">{afterNote}</span>
-            )}
-          </div>
-          <Link
-            prefetch={false}
-            className="scoreboard-team scoreboard-away"
-            href={teamHref(f, match, match.away)}
-          >
-            <Media name={awayName} url={match.away.imageUrl} priority />
-            <div>
-              <strong>{awayName}</strong>
-              <span>
-                <em className="scoreboard-venue">{t("filters.venue.away")}</em>
-                {match.away.formation ? (
-                  <>
-                    <em className="scoreboard-venue-sep">{" · "}</em>
-                    <em className="scoreboard-formation">
-                      {match.away.formation}
-                    </em>
-                  </>
-                ) : (
-                  ""
-                )}
-                {awayStanding ? (
-                  <>
-                    <em
-                      className={
-                        match.away.formation
-                          ? "scoreboard-sep"
-                          : "scoreboard-venue-sep"
-                      }
-                    >
-                      {" · "}
-                    </em>
-                    {awayStanding}
-                  </>
-                ) : (
-                  ""
-                )}
-              </span>
-            </div>
-          </Link>
-        </div>
-        {showBroadcast && (
-          <Suspense fallback={null}>
-            <MatchBroadcastStrip match={match} />
-          </Suspense>
-        )}
-        <LiveTimeline events={liveEvents} match={match} />
-        {view === "live" ? null : liveStats ? (
-          <div className="match-kpis" data-live="">
-            {liveStats.map((s) => (
-              <div key={s.key}>
-                <span>{localizeMatchStatLabel(s.label, t, td)}</span>
-                <strong>
-                  <b className="home-number">{s.home}</b>
-                  <i>–</i>
-                  <b className="away-number">{s.away}</b>
-                </strong>
+              <Media name={homeName} url={match.home.imageUrl} priority />
+              <div>
+                <strong>{homeName}</strong>
+                <span>
+                  <em className="scoreboard-venue">
+                    {t("filters.venue.home")}
+                  </em>
+                  {match.home.formation ? (
+                    <>
+                      <em className="scoreboard-venue-sep">{" · "}</em>
+                      <em className="scoreboard-formation">
+                        {match.home.formation}
+                      </em>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                  {homeStanding ? (
+                    <>
+                      <em
+                        className={
+                          match.home.formation
+                            ? "scoreboard-sep"
+                            : "scoreboard-venue-sep"
+                        }
+                      >
+                        {" · "}
+                      </em>
+                      {homeStanding}
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
               </div>
-            ))}
+            </Link>
+            <div className="scoreboard-center">
+              <span
+                className={`match-status${isFinishedStatus ? " is-finished" : ""}${liveState?.tone === "live" ? " is-live" : ""}${liveState?.tone === "pause" ? " is-pause" : ""}${liveState?.tone === "stale" ? " is-stale" : ""}`}
+              >
+                <span />
+                {status}
+                {/* The date in the status line (§ 63.6): the scoreboard has no line above the teams. */}
+                {(match.timeUtc || match.date) && (
+                  <> · {formatShortDate(match.timeUtc || match.date, locale)}</>
+                )}
+                {time && !upcoming && !isOffUnplayed && <> · {time}</>}
+              </span>
+              <div
+                className="scoreboard-score"
+                data-live={liveScore && !liveOver ? "" : undefined}
+              >
+                {liveScore ? (
+                  <>
+                    <strong>{number(liveScore.home)}</strong>
+                    <span>–</span>
+                    <strong>{number(liveScore.away)}</strong>
+                  </>
+                ) : upcoming ? (
+                  <span className="scoreboard-upcoming">{time || "—"}</span>
+                ) : isOffUnplayed ||
+                  (running && live.status === "abandoned" && !liveScore) ? (
+                  <span className="scoreboard-upcoming">{time || "—"}</span>
+                ) : liveProbePending ? (
+                  <span className="scoreboard-upcoming">—</span>
+                ) : (
+                  <>
+                    <strong>{number(match.home.score)}</strong>
+                    <span>–</span>
+                    <strong>{number(match.away.score)}</strong>
+                  </>
+                )}
+              </div>
+              {left && (
+                <span className="scoreboard-countdown" data-countdown="">
+                  {left}
+                </span>
+              )}
+              {afterNote && (
+                <span className="scoreboard-shootout">{afterNote}</span>
+              )}
+            </div>
+            <Link
+              prefetch={false}
+              className="scoreboard-team scoreboard-away"
+              href={teamHref(f, match, match.away)}
+            >
+              <Media name={awayName} url={match.away.imageUrl} priority />
+              <div>
+                <strong>{awayName}</strong>
+                <span>
+                  <em className="scoreboard-venue">
+                    {t("filters.venue.away")}
+                  </em>
+                  {match.away.formation ? (
+                    <>
+                      <em className="scoreboard-venue-sep">{" · "}</em>
+                      <em className="scoreboard-formation">
+                        {match.away.formation}
+                      </em>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                  {awayStanding ? (
+                    <>
+                      <em
+                        className={
+                          match.away.formation
+                            ? "scoreboard-sep"
+                            : "scoreboard-venue-sep"
+                        }
+                      >
+                        {" · "}
+                      </em>
+                      {awayStanding}
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
+              </div>
+            </Link>
           </div>
-        ) : upcoming && !liveProbePending ? (
-          <Suspense fallback={null}>
-            <PreviewStrip match={match} />
-          </Suspense>
-        ) : running ||
-          inPlayNoCore ||
-          liveProbePending ||
-          isOffUnplayed ? null : (
-          <MatchKpis match={match} />
-        )}
-      </section>
+          {showBroadcast && (
+            <Suspense fallback={null}>
+              <MatchBroadcastStrip match={match} />
+            </Suspense>
+          )}
+          <LiveTimeline events={liveEvents} match={match} />
+          {view === "live" ? null : liveStats ? (
+            <div className="match-kpis" data-live="">
+              {liveStats.map((s) => (
+                <div key={s.key}>
+                  <span>{localizeMatchStatLabel(s.label, t, td)}</span>
+                  <strong>
+                    <b className="home-number">{s.home}</b>
+                    <i>–</i>
+                    <b className="away-number">{s.away}</b>
+                  </strong>
+                </div>
+              ))}
+            </div>
+          ) : upcoming && !liveProbePending ? (
+            <Suspense fallback={<PreviewStripPlaceholder />}>
+              <HeldPreviewStrip match={match} />
+            </Suspense>
+          ) : running ||
+            inPlayNoCore ||
+            liveProbePending ||
+            isOffUnplayed ? null : (
+            <MatchKpis match={match} />
+          )}
+        </section>
+      )}
       {teamStatsFlagged(match) && (
         <p role="status" className="notice notice-warning">
           {td("match.statsInconsistent")}
@@ -1301,11 +1436,41 @@ export default function MatchDetail({ match: initialMatch }) {
         {view === "overview" &&
           (liveProbePending ? (
             <Skeleton data-page-loading="" label={td("match.loadingContext")} />
+          ) : review ? (
+            <>
+              <MatchSummary
+                key={match.id}
+                review={review}
+                probabilities={past}
+                grades={grades}
+                leading={leading}
+                onStats={
+                  tabs.some(([key]) => key === "stats")
+                    ? () => selectView("stats")
+                    : null
+                }
+                onNetwork={
+                  tabs.some(([key]) => key === "analyses")
+                    ? () => selectView("analyses")
+                    : null
+                }
+              />
+              <Suspense fallback={null}>
+                <MatchHighlights match={match} />
+              </Suspense>
+              {tabs.some(([key]) => key === "analyses") && (
+                <MatchPaths
+                  match={match}
+                  review={review}
+                  search={search.toString()}
+                />
+              )}
+            </>
           ) : (
             <div className="match-overview-grid">
               {/* The finished match's best grade and three leaders open its Résumé (FAILURE_MODES § 63). */}
               {match.status === "finished" && !running && (
-                <MatchLeaders match={match} />
+                <MatchLeadersSlot match={match} />
               )}
               <MatchFlow
                 match={match}
@@ -1314,42 +1479,52 @@ export default function MatchDetail({ match: initialMatch }) {
                 minMinute={activeMinFloor}
                 extraTime={past?.extraTime === true}
               />
-              {match.summaryVersion ? (
-                <SummaryShots match={match} />
+              {overviewRestHeld ? (
+                <Skeleton
+                  data-page-loading=""
+                  className="match-overview-wide"
+                  label={td("match.loadingContext")}
+                />
               ) : (
-                <MatchShotMap match={match} />
-              )}
-              <Card
-                title={td("match.bestGrades")}
-                className="match-leaders-card"
-                footer={
-                  <button
-                    className="inline-link"
-                    onClick={() => selectView("lineups")}
+                <>
+                  {match.summaryVersion ? (
+                    <SummaryShots match={match} />
+                  ) : (
+                    <MatchShotMap match={match} />
+                  )}
+                  <Card
+                    title={td("match.bestGrades")}
+                    className="match-leaders-card"
+                    footer={
+                      <button
+                        className="inline-link"
+                        onClick={() => selectView("lineups")}
+                      >
+                        {td("match.allPlayers")}
+                        <Icon name="arrow" />
+                      </button>
+                    }
                   >
-                    {td("match.allPlayers")}
-                    <Icon name="arrow" />
-                  </button>
-                }
-              >
-                <div className="match-leaders-list">
-                  {leading.map((r, i) => (
-                    <MatchPlayer
-                      key={r.id}
-                      row={r}
-                      rank={i + 1}
-                      grade={grades.get(playerOf(r))}
-                    />
-                  ))}
-                </div>
-                {!leading.length && (
-                  <Empty>{td("match.noGradesCollected")}</Empty>
-                )}
-              </Card>
-              {match.status === "finished" && !running && (
-                <Suspense fallback={null}>
-                  <MatchHighlights match={match} />
-                </Suspense>
+                    <div className="match-leaders-list">
+                      {leading.map((r, i) => (
+                        <MatchPlayer
+                          key={r.id}
+                          row={r}
+                          rank={i + 1}
+                          grade={grades.get(playerOf(r))}
+                        />
+                      ))}
+                    </div>
+                    {!leading.length && (
+                      <Empty>{td("match.noGradesCollected")}</Empty>
+                    )}
+                  </Card>
+                  {match.status === "finished" && !running && (
+                    <Suspense fallback={null}>
+                      <MatchHighlights match={match} />
+                    </Suspense>
+                  )}
+                </>
               )}
             </div>
           ))}
@@ -1369,29 +1544,77 @@ export default function MatchDetail({ match: initialMatch }) {
                 label={td("match.loadingContext")}
               />
             ) : upcoming ? (
-              <MatchPreview match={match} />
+              <HeldMatchPreview match={match} />
             ) : (
-              <MatchContext match={match} />
+              <MatchContext
+                match={match}
+                kickoff={review ? past?.points?.[0] : null}
+              />
             )}
           </Suspense>
         )}
-        <Suspense fallback={<Skeleton data-page-loading="" label={td("match.loadingContext")} />}>
-          {view === "standings" && <MatchTable match={match} />}
-          {view === "stats" && <MatchStatistics match={match} />}
+        <Suspense
+          fallback={
+            <Skeleton data-page-loading="" label={td("match.loadingContext")} />
+          }
+        >
+          {view === "standings" &&
+            (review ? (
+              <MatchStandings match={match} compact />
+            ) : (
+              <MatchTable match={match} />
+            ))}
+          {view === "stats" && (
+            <MatchStatistics match={match} review={review} />
+          )}
           {view === "lineups" &&
             (liveProbePending ? (
-              <Skeleton data-page-loading="" label={td("match.loadingContext")} />
+              <Skeleton
+                data-page-loading=""
+                label={td("match.loadingContext")}
+              />
             ) : (
               <div className="match-lineups-view">
-                <MatchLineups
-                  key={`${match.id}:lineups`}
-                  match={match}
-                  before={upcoming}
-                  now={now}
-                  live={live}
-                />
-                {!upcoming && <MatchAbsences match={match} started />}
+                {review && (
+                  <div
+                    className="ma-topics"
+                    role="group"
+                    aria-label={td("match.tab.lineups")}
+                  >
+                    {["pitch", "players"].map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        data-lineup-view={key}
+                        aria-pressed={lineupView === key}
+                        onClick={() =>
+                          selectView(key === "pitch" ? "lineups" : "players")
+                        }
+                      >
+                        {td(
+                          key === "pitch"
+                            ? "match.network.pitch"
+                            : "match.tab.players",
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(!review || lineupView === "pitch") && (
+                  <>
+                    <MatchLineups
+                      metrics={!!review}
+                      key={`${match.id}:lineups`}
+                      match={match}
+                      before={upcoming}
+                      now={now}
+                      live={live}
+                    />
+                    {!upcoming && <MatchAbsences match={match} started />}
+                  </>
+                )}
                 {!upcoming &&
+                  (!review || lineupView === "players") &&
                   ((!running && !inPlayNoCore) ||
                     (live?.families?.events === "core" &&
                       live?.families?.stats === "core") ||
@@ -1403,7 +1626,16 @@ export default function MatchDetail({ match: initialMatch }) {
                   )}
               </div>
             ))}
-          {view === "analyses" && <MatchAnalyses key={`${match.id}:analyses`} match={match} />}
+          {view === "analyses" && (
+            <MatchAnalyses
+              past={past}
+              network={search.get("network")}
+              passView={search.get("passView")}
+              key={`${match.id}:analyses`}
+              match={match}
+              review={review}
+            />
+          )}
         </Suspense>
       </div>
     </div>

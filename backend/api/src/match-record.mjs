@@ -11,7 +11,8 @@ const SHOT_FIELDS = `'id',x.id,'playerId',x.player_public_id,'playerName',x.play
  'keeperId',x.keeper_public_id,'keeperName',x.keeper_name,'period',x.period,'x',x.x,'y',x.y,'xg',x.xg,
  'xgot',x.xgot,'minute',x.minute,'goalCrossedY',x.goal_crossed_y,'goalCrossedZ',x.goal_crossed_z,'blockedX',x.blocked_x,
  'blockedY',x.blocked_y,'minuteAdded',x.minute_added,'isGoal',x.is_goal,'isOwnGoal',x.is_own_goal,'isOnTarget',x.is_on_target,
- 'isBlocked',x.is_blocked,'insideBox',x.inside_box`;
+ 'isBlocked',x.is_blocked,'insideBox',x.inside_box,'curveLabel',x.curve_label,'verticalLabel',x.vertical_label,
+ 'shotTechnique',x.shot_technique,'isDeflected',x.is_deflected,'swerveSignedM',x.swerve_signed_m,'agoneticXgot',x.agonetic_xgot`;
 
 /** SQL columns of a match record for the match row `f` of api.fixtures. */
 // `players` and `teamStats` false: a card that shows neither (the home's result rows)

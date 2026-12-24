@@ -5,7 +5,21 @@ import Icon from "./Icon.jsx";
 
 // `bare`: the trigger joins a track its parent draws (the competition page's bar, § 82) instead of its own.
 // `display`: what the trigger shows when it differs from `text` (a shorter word on a phone); `text` stays its name.
-export default function SettingsPicker({ pane, icon, label, text, display, disabled, triggerClassName, controlId, value, optionCount, className = "", bare = false, children }) {
+export default function SettingsPicker({
+  pane,
+  icon,
+  label,
+  text,
+  display,
+  disabled,
+  triggerClassName,
+  controlId,
+  value,
+  optionCount,
+  className = "",
+  bare = false,
+  children,
+}) {
   const id = useId();
   const trigger = useRef(null);
   const dialog = useRef(null);
@@ -16,11 +30,6 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
     if (!open) return;
     const box = dialog.current;
     const button = trigger.current;
-    // Only lock body scroll on mobile sheets (<= 640px); desktop popovers must not trigger
-    // full-document overflow reflow and scrollbar layout shift.
-    const isMobileSheet = window.matchMedia("(max-width: 640px)").matches;
-    const prevOverflow = isMobileSheet ? document.body.style.overflow : null;
-    if (isMobileSheet) document.body.style.overflow = "hidden";
     box.showModal();
     const position = () => {
       // Batch all geometry reads before style writes to prevent forced reflow.
@@ -41,7 +50,6 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
       observer.disconnect();
       window.removeEventListener("resize", position);
       box.close();
-      if (isMobileSheet) document.body.style.overflow = prevOverflow;
       button.focus({ preventScroll: true });
     };
   }, [open]);
@@ -63,13 +71,19 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
     >
       {!triggerClassName && icon && <Icon name={icon} />}
       <span>{display ?? text}</span>
-      {!triggerClassName && <Icon name="chevron" className="home-settings-chevron" />}
+      {!triggerClassName && (
+        <Icon name="chevron" className="home-settings-chevron" />
+      )}
     </button>
   );
 
   return (
     <div className={`settings-picker ${className}`.trim()}>
-      {triggerClassName || bare ? button : <div className="home-settings">{button}</div>}
+      {triggerClassName || bare ? (
+        button
+      ) : (
+        <div className="home-settings">{button}</div>
+      )}
       {open && (
         <dialog
           id={id}
@@ -85,7 +99,12 @@ export default function SettingsPicker({ pane, icon, label, text, display, disab
           onClick={(event) => {
             if (event.target !== event.currentTarget) return;
             const box = event.currentTarget.getBoundingClientRect();
-            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+            if (
+              event.clientX < box.left ||
+              event.clientX > box.right ||
+              event.clientY < box.top ||
+              event.clientY > box.bottom
+            )
               close();
           }}
         >

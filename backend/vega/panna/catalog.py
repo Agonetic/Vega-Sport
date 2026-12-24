@@ -1,9 +1,12 @@
 """PannaData GitHub Releases catalog, season windowing (2021/22+), and column contracts."""
 
 from datetime import date, datetime, timezone
+from http.client import IncompleteRead
 import json
 import math
 import re
+import time
+import urllib.error
 import urllib.request
 
 from ..seasons import sporting_season
@@ -103,20 +106,6 @@ def normalize_opta_shot_coords(
         out_gz = round(gz * OPTA_GOALMOUTH_Z_SCALE, 4)
     return out_x, out_y, out_gy, out_gz
 
-
-def infer_opta_shot_period(minute: int | None, *, has_et: bool = False) -> str | None:
-    """Infer valid `core.period` enum for an Opta shot (PN-79 / F17).
-
-    Returns None when minute is NULL; keeps 2H stoppage time (>90') as 'second_half'
-    unless the parent match actually went to extra time / penalties (`has_et=True`).
-    """
-    if minute is None:
-        return None
-    if minute <= 45:
-        return "first_half"
-    if minute > 90 and has_et:
-        return "extra_time"
-    return "second_half"
 
 # Opta competition code -> (canonical name, country ISO3 or None, kind, tier, calendar_year, is_national, known PitchAPI aliases)
 COMPETITIONS = {
@@ -679,6 +668,30 @@ def asset_sort_key(asset: dict) -> tuple[int, str]:
     return (999, name)
 
 
+def is_transient_download_error(exc: Exception) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (408, 429, 500, 502, 503, 504)
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    return isinstance(exc, (TimeoutError, ConnectionError, IncompleteRead))
+
+
+def retry_download(read):
+    """Retry a whole idempotent GET. File validation and local errors remain terminal."""
+    for attempt in range(3):
+        try:
+            return read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, IncompleteRead) as exc:
+            if not is_transient_download_error(exc) or attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+
+def _read_release(req):
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def discover_github_assets(token: str | None = None, releases: tuple[str, ...] = ("opta-latest", "fbref-latest", "understat-latest")) -> list[dict]:
     """Fetch release metadata from GitHub API and return A+B+C+D assets in dependency order."""
     headers = {"User-Agent": "vega-sport-panna-sync", "Accept": "application/vnd.github+json"}
@@ -688,8 +701,7 @@ def discover_github_assets(token: str | None = None, releases: tuple[str, ...] =
     for tag in releases:
         url = f"{GITHUB_API}/repos/{REPO}/releases/tags/{tag}"
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            rel = json.loads(resp.read().decode("utf-8"))
+        rel = retry_download(lambda: _read_release(req))
         for a in rel.get("assets", []):
             name = a.get("name", "")
             if classify_asset(tag, name) is None:

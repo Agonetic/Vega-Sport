@@ -55,6 +55,10 @@ const KEPT = new Set([
 ]);
 export const POOL_STAT_KEYS = TEAM_STAT_KEYS.filter(([key]) => KEPT.has(key));
 
+/** A side's kept statistics in the order of POOL_STAT_KEYS, or NULL when it has none. */
+const POOL_VALUES = (alias) =>
+  `CASE WHEN ${alias}.team_id IS NOT NULL THEN json_build_array(${POOL_STAT_KEYS.map(([, column]) => `${alias}.for_${column}`).join(",")}) END`;
+
 const strip = (row) => (row ? Object.fromEntries(Object.entries(row).filter(([k]) => k.startsWith("for_")).map(([k, v]) => [k.slice(4), v])) : null);
 const num = (v) => (v == null ? null : Number(v));
 
@@ -77,8 +81,8 @@ const inEditions = (alias, seasonParam, leagues) =>
 // plays most (a club promoted mid-history keeps one league).
 const POOL_SQL = (scopeParam, leagues) => `pool AS MATERIALIZED (
   SELECT DISTINCT ON (team_id) team_id,league_id FROM (
-    SELECT x.home_internal_id team_id,x.league_id FROM api.fixtures x WHERE ${inEditions("x", scopeParam, leagues)}
-    UNION ALL SELECT x.away_internal_id,x.league_id FROM api.fixtures x WHERE ${inEditions("x", scopeParam, leagues)}) s
+    SELECT s.team_id,e.league_id FROM api.home_match_dates x JOIN api.edition_keys e ON e.competition_season_id=x.competition_season_id
+    CROSS JOIN LATERAL (VALUES (x.home_internal_id),(x.away_internal_id)) s(team_id) WHERE ${inEditions("x", scopeParam, leagues)}) s
   WHERE team_id IS NOT NULL GROUP BY team_id,league_id ORDER BY team_id,count(*) DESC,league_id)`;
 
 export function createEuropeRoute(read, { clock = Date.now } = {}) {
@@ -135,10 +139,14 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
          uefa AS (SELECT r.internal_team_id team_id,r.points FROM api.ranking_entries r
            WHERE r.internal_team_id IS NOT NULL AND r.edition_id=(SELECT edition_id FROM api.ranking_editions
              WHERE kind='uefa-clubs' AND provider='UEFA' ORDER BY edition DESC LIMIT 1)),
+         -- What the summary keeps of a match: no name, logo, referee or stadium, looked up for 1,600 matches otherwise.
          f AS MATERIALIZED (
-           SELECT x.*,d.team_stats_ok FROM api.fixtures x JOIN api.match_detail_state d ON d.season_id=x.season_id AND d.match_id=x.match_id
+           SELECT x.*,d.team_stats_ok FROM api.home_match_dates x JOIN api.match_detail_state d ON d.season_id=x.season_id AND d.match_id=x.match_id
            WHERE ${inEditions("x", seasonParam, allLeagues)} AND x.status='finished' AND d.detail_collected
              AND (x.home_internal_id IN (SELECT team_id FROM pool) OR x.away_internal_id IN (SELECT team_id FROM pool))
+         ), teams AS MATERIALIZED (
+           SELECT k.team_id,k.public_id FROM api.team_keys k
+           WHERE k.team_id=ANY(ARRAY(SELECT home_internal_id FROM f UNION SELECT away_internal_id FROM f))
          )
          SELECT publication.*,
            (SELECT coalesce(json_agg(json_build_object('id',k.public_id,'name',k.name,'imageUrl',k.image_url,'country',k.country,
@@ -148,30 +156,29 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
             LEFT JOIN api.power_clubs w ON w.team_key=p.team_id AND w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') clubs,
            (SELECT coalesce(json_object_agg(w.team_id,w.elo),'{}'::json) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') levels,
            (SELECT max(w.computed_at) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') levels_at,
-           (SELECT coalesce(json_agg(r ORDER BY r.day,r.id),'[]'::json) FROM (
-             SELECT f.day,f.id,row_to_json(f) AS fixture,
-               to_json(th) AS home_stats,
-               to_json(ta) AS away_stats,
-               f.team_stats_ok,
-               row_to_json(sc) AS scoring
+           (SELECT coalesce(json_agg(json_build_array(mk.public_id,e.league_id,f.day,
+               to_char(f.kickoff_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),f.status,h.public_id,f.score_home,a.public_id,f.score_away,
+               f.team_stats_ok,${POOL_VALUES("th")},${POOL_VALUES("ta")},
+               sc.own_goals_for_home,sc.penalties_home,sc.own_goals_for_away,sc.penalties_away) ORDER BY f.day,mk.public_id),'[]'::json)
              FROM f
+             JOIN api.match_keys mk ON mk.match_id=f.match_id
+             JOIN api.edition_keys e ON e.competition_season_id=f.competition_season_id
+             LEFT JOIN teams h ON h.team_id=f.home_internal_id LEFT JOIN teams a ON a.team_id=f.away_internal_id
              LEFT JOIN api.match_team_sides th ON th.season_id=${SEASON_ID(seasonParam)} AND th.match_id=f.match_id AND th.team_id=f.home_internal_id AND th.period='all'
              LEFT JOIN api.match_team_sides ta ON ta.season_id=${SEASON_ID(seasonParam)} AND ta.match_id=f.match_id AND ta.team_id=f.away_internal_id AND ta.period='all'
              LEFT JOIN api.match_scoring sc ON sc.season_id=${SEASON_ID(seasonParam)} AND sc.match_id=f.match_id
-           ) r) records
+           ) records
          FROM publication`,
         values,
       );
       checkReadGeneration(params, snapshot?.generation);
-      const side = (f, scoring, name) => ({
-        id: f[name + "_team_id"], name: f[name + "_name"], imageUrl: f[name + "_image_url"], score: f["score_" + name],
-        ...sideScoring(scoring, name),
-      });
-      const matches = (snapshot.records || []).map(({ fixture: f, home_stats, away_stats, team_stats_ok, scoring }) => ({
-        id: f.id, leagueId: f.league_id, date: f.day, timeUtc: f.time_utc, status: f.status,
-        home: side(f, scoring, "home"), away: side(f, scoring, "away"),
-        coverage: { teamStatsReliable: Boolean(team_stats_ok) },
-        stats: teamStats(strip(home_stats), strip(away_stats), POOL_STAT_KEYS).map(({ key, home, away }) => ({ key, home, away })),
+      const matches = (snapshot.records || []).map(([id, leagueId, date, timeUtc, status, homeId, homeScore, awayId, awayScore, reliable, own, other,
+        ownGoalsForHome, penaltiesHome, ownGoalsForAway, penaltiesAway]) => ({
+        id, leagueId, date, timeUtc, status,
+        home: { id: homeId, score: homeScore, ownGoalsFor: ownGoalsForHome, penaltyAttempts: penaltiesHome },
+        away: { id: awayId, score: awayScore, ownGoalsFor: ownGoalsForAway, penaltyAttempts: penaltiesAway },
+        coverage: { teamStatsReliable: Boolean(reliable) },
+        stats: POOL_STAT_KEYS.flatMap(([key], i) => own?.[i] != null || other?.[i] != null ? [{ key, home: own?.[i] ?? null, away: other?.[i] ?? null }] : []),
       }));
       const data = summarizeEuropeMatches({
         season: label,

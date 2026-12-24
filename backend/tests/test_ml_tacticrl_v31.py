@@ -4,6 +4,8 @@ Fail closed on unknown paths, revoked labels even inside otherwise valid objects
 or null required fields, conflicting child rows, forged digests and stale permissions.
 Exercise real ledger clocks, incomplete or incoherent halftime evidence, sub-threshold
 minutes/transfers, March quarantine, self-inclusion, cache collisions and retry writes.
+Keep historical and Point 1 releases distinct. Reject unpinned commits and swapped
+manifests even with a valid engine receipt. Check report bytes, cohorts and anchor vintages.
 Optional sibling checks run pinned research code read-only. Set VEGA_M3_EVIDENCE to
 an existing temporary directory to retain PG18 JSON plans and numerical comparisons.
 """
@@ -46,6 +48,20 @@ except ImportError:
     psycopg = None
 
 DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN")
+_RESEARCH = ROOT.parents[1] / "Agonetic-Research"
+if not _RESEARCH.is_dir():
+    _RESEARCH = ROOT.parents[1] / "Vega-Prediction"
+REFERENCE = Path(os.environ.get("VEGA_M3_REFERENCE_ROOT", _RESEARCH)).resolve()
+WORLD = Path("programs/p03_vega_tactic_rl/v3_worldmodel")
+HAS_SIBLING = (REFERENCE / ".git").exists() and (REFERENCE / WORLD).is_dir()
+HAS_REFERENCE = HAS_SIBLING and find_spec("sklearn") is not None
+HISTORICAL_PIN = "8696b4a911d1450dfb351b8b88213b8badf9390e"
+PIN = "5f18d3cc3544d7ac92a4ca49c1e632de0fcaee86"
+POINT1_REPORTS = {
+    "proposal4_virtual_signing_report.json": "60f706aa0a2cefa67c3c8e6c0858777db02e6236bbea93dba7bbbb19263ae2bf",
+    "proposal3_ipf_v31_report.json": "ba1518484aabf1633e46f426900d0ec6faa6086bf836b52308c69dc1693e1638",
+    "historical_replays_v31.json": "cd43317639d8590097ff7aeca5557da9b9e51651b93517e94d554987c49f4030",
+}
 _REL_M1 = UUID("20261212-0000-4000-8000-000000000061")
 _REL_M2 = UUID("20261212-0000-4000-8000-000000000062")
 _REL_M3 = UUID("20261212-0000-4000-8000-000000000063")
@@ -219,6 +235,28 @@ class TacticRLOfflineContractTests(unittest.TestCase):
                 first_half_consistent=True,
             )
 
+    def test_rehashed_graft_and_substituted_engine_output_fail_offline(self):
+        # A weak report's cache key must never authenticate stronger evidence.
+        weak = signing(minutes=1)
+        strong = signing(minutes=450)
+        self.assertEqual((weak.decision_status, strong.decision_status), (m3.INSUFFICIENT, "SUPPORTED"))
+        with self.assertRaises(m3.TacticRLContractError):
+            m3.validate_decision_report(graft(weak, strong))
+        for changed in (weak, signing(score=0.9), signing(n_train_transfers=101),
+                        signing(conditional_production=dict(PRODUCTION, cond_shots_xg_p90=0.8))):
+            # Also swap the envelope and recompute the engine hash. Semantics
+            # must be checked even when every supplied checksum agrees.
+            bad = replace(changed, input_envelope=strong.input_envelope, input_sha256=strong.input_sha256,
+                          request_sha256=strong.request_sha256)
+            bad = replace(bad, engine_result_sha256=hashlib.sha256(engine_artifact(bad)).digest())
+            with self.assertRaises(m3.TacticRLContractError):
+                m3.validate_decision_report(replace(bad, report_sha256=m3._report_digest(bad)))
+        prematch = missing()
+        for bad in (replace(prematch, acting_team_id=99), replace(prematch, decision_at=strong.decision_at + timedelta(days=1)),
+                    replace(prematch, input_envelope=b"{}"), replace(prematch, engine_result_sha256=_sha("other"))):
+            with self.assertRaises(m3.TacticRLContractError):
+                m3.validate_decision_report(replace(bad, report_sha256=m3._report_digest(bad)))
+
     def test_content_address_changes_for_all_effective_evidence(self):
         base = _base_cache_inputs("signing")
         samples = [
@@ -284,6 +322,42 @@ class TacticRLOfflineContractTests(unittest.TestCase):
             self.assertNotEqual(base, m3.compute_request_sha256(cache, **(inputs | {k: v})))
         self.assertEqual(base, m3.compute_request_sha256(cache, **dict(reversed(inputs.items()))))
 
+    def test_only_historical_and_point1_releases(self):
+        self.assertEqual(m3.M3_COMMIT, PIN)
+        self.assertEqual(m3.M3_ALLOWED_COMMITS, {HISTORICAL_PIN, PIN})
+
+    @unittest.skipUnless(HAS_SIBLING, "optional Vega-Prediction sibling absent")
+    def test_point1_reports_cohorts_and_historical_anchors(self):
+        reports = {}
+        for name, digest in POINT1_REPORTS.items():
+            path = WORLD / "reports" / name
+            raw = subprocess.check_output(["git", "-C", str(REFERENCE), "show", f"{PIN}:{path}"])
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, name)
+            self.assertEqual((REFERENCE / path).read_bytes(), raw, name)
+            reports[name] = json.loads(raw)
+
+        signing = reports["proposal4_virtual_signing_report.json"]
+        summary = signing["cohort_summary"]
+        for cohort in (summary, signing["blind_cohort_audit"], signing["provenance"]["coverage_counts"]):
+            totals = cohort["n_blind_transfers_total"], cohort["n_unique_players_total"]
+            self.assertEqual(totals, (1675, 1058))
+            for split, expected in (("held_out_all", (604, 469)), ("held_out_cond180", (338, 310))):
+                counts = cohort["by_split"][split]
+                self.assertEqual((counts["n_transfers"], counts["n_unique_players"]), expected, split)
+
+        ipf = reports["proposal3_ipf_v31_report.json"]["vintage_and_quarantine_disclosure"]
+        replays = reports["historical_replays_v31.json"]
+        prematch = replays["replay_1_prematch_J2_and_T60"]
+        halftime = replays["replay_2_halftime_truncated_period1"]["halftime_report"]
+        anchors = [r["anchor_disclosure"] for r in (prematch["J2"], prematch["T60"], halftime)]
+        for disclosure in (ipf, *anchors):
+            self.assertIs(disclosure["historical_replay_only"], True)
+            sources = disclosure["cross_model_vintage"]
+            self.assertEqual((sources["matchnet"], sources["livewp"]), ("MatchNet v5", "LiveWP v2"))
+            self.assertEqual(sources["excluded"], ["MatchNet v5.1", "LiveWP v2.1 Arm 4"])
+        self.assertIs(prematch["J2"]["anchor_disclosure"]["j2_decision_time_quarantined"], True)
+        evidence("point1", dict(commit=PIN, sha256=POINT1_REPORTS, cohort=summary))
+
     def test_reviewed_offline_migration(self):
         from vega.migrate import ONLINE
 
@@ -306,10 +380,6 @@ REVOKED = """RECOMMENDED_ADJUSTMENT DELIBERATE_HOLD tactical_uplift_pts fairValu
  adjusted_forecast historical_analogues_failure refit_epistemic_sd_pts teammate_arrows
  unlocked_tactical_plans opponent_adaptation named_ht_substitution_advice H1 H3 H5 diagnostics
  unknownLabel""".split()
-PIN = "8696b4a911d1450dfb351b8b88213b8badf9390e"
-REFERENCE = Path(os.environ.get("VEGA_M3_REFERENCE_ROOT", ROOT.parents[1] / "Vega-Prediction"))
-WORLD = Path("programs/p03_vega_tactic_rl/v3_worldmodel")
-HAS_REFERENCE = (REFERENCE / WORLD / "engine.py").is_file() and find_spec("sklearn") is not None
 
 
 def evidence(name, payload):
@@ -337,6 +407,17 @@ def missing(**kwargs):
             | kwargs
         )
     )
+
+
+def graft(weak, strong):
+    bad = replace(strong, input_sha256=weak.input_sha256, request_sha256=weak.request_sha256)
+    return replace(bad, report_sha256=m3._report_digest(bad))
+
+
+def engine_artifact(r):
+    # Independent offline producer fixture. In deployment the release admin
+    # receives this pin separately, before the cache writer runs.
+    return ml_registry.canonical_manifest_bytes(dict(input_sha256=r.input_sha256.hex(), result=r.result_json))
 
 
 def dimensions(r):
@@ -437,15 +518,13 @@ def weights(model):
 
 
 def reference():
-    # The sibling may be on a newer branch. Verify the actual source, including the
-    # transitive Model 3 dependencies, against the audited Git object before import.
-    subprocess.run(["git", "-C", str(REFERENCE), "diff", "--quiet", PIN, "--", str(WORLD / "*.py")], check=True)
-    # Later revisions renamed a local in the unrelated Asian handicap scorer.
-    markets = "programs/p02_vega_matchnet/v4/multi_market.py"
-    source = subprocess.check_output(["git", "-C", str(REFERENCE), "show", PIN + ":" + markets])
-    assert (REFERENCE / markets).read_bytes().split(b"def ah_settlement_arrays")[0] == source.split(
-        b"def ah_settlement_arrays"
-    )[0]
+    # Point 1 also uses MatchNet's event clock for the halftime quarantine.
+    matchnet = "programs/p02_vega_matchnet"
+    subprocess.run(
+        ["git", "-C", str(REFERENCE), "diff", "--quiet", PIN, "--", str(WORLD / "*.py"),
+         f"{matchnet}/v4/multi_market.py", f"{matchnet}/v2/pure_opta_extractor.py"],
+        check=True,
+    )
     sys.path.insert(0, str(REFERENCE))
     old = sys.dont_write_bytecode
     try:
@@ -705,7 +784,9 @@ class PinnedChecks(unittest.TestCase):
         state = cp["input_state"]
         match = str(cp["match_id"])
         path = Path(directory) / "p1.parquet"
-        pd.DataFrame([dict(e, match_id=match) for e in state["events"]]).to_parquet(path)
+        # The archive's independent XI check compares Opta IDs directly against the sheets.
+        events = pd.DataFrame([dict(e, match_id=match) for e in state["events"]])
+        events.astype({"team_id": str, "player_id": str}).to_parquet(path)
         # Drive the actual anchor provider with a historical LiveWP WDL, using the
         # released lagged-XGF fallback in the absence of T60 intensities.
         mn = bridges.MatchNetv5AnchorBridge(Path(directory) / "missing")
@@ -744,7 +825,8 @@ class PinnedChecks(unittest.TestCase):
                 )
         archive = SimpleNamespace(sides_df=pd.DataFrame(sides), lineups_df=pd.DataFrame(sheets))
         runner = engine.VegaTacticRLEngine(archive=archive, anchor_provider=engine.AnchorProvider(mn, lwp))
-        with patch.dict(engine.COMP_EVENTS_FILES, EPL=path):
+        # Use the extractor's offline import path without initializing Modal volumes.
+        with patch.dict(engine.COMP_EVENTS_FILES, EPL=path), patch.dict(sys.modules, modal=None):
             expected = runner.evaluate_halftime(match)
             archive.sides_df.loc[1, "active_ht_ids"] = "15"
             invalid = runner.evaluate_halftime(match)
@@ -769,13 +851,6 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
         super().setUpClass()
         cls.secret = os.urandom(32)
         cls.db.execute("INSERT INTO ml_shadow.receipt_keys(key_id,secret) VALUES ('local-test',%s)", (cls.secret,))
-        # Use the parent's real bundle/manifest admission path with a deterministic
-        # replay fixture. No direct registry inserts or fabricated authorizations.
-        fixture = registry.ReleaseFixture()
-        fixture.db = cls.db
-        fixture.setUp()
-        cls.addClassCleanup(fixture.doCleanups)
-        manifest = fixture.make_manifest(version="vega-tactic-rl-v3.1.1")
         rng = np.random.default_rng(42)
         cls.model = dict(
             mean=[0.0] * 15,
@@ -784,38 +859,60 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             w_gate=rng.normal(size=(16, 3)).tolist(),
             club_offsets={},
         )
+        cls.r3, cls.msha = cls.register_m3(PIN)
+        cls.historical = cls.register_m3(HISTORICAL_PIN)
+
+    @classmethod
+    def register_m3(cls, git_sha, *, reports=None):
+        # Use the real registry admission path even for the unpinned negative control.
+        fixture = registry.ReleaseFixture()
+        fixture.db = cls.db
+        fixture.setUp()
+        cls.addClassCleanup(fixture.doCleanups)
+        manifest = fixture.make_manifest(version="vega-tactic-rl-v3.1.1")
         name = "repertoire_m3"
         path = fixture.directory / name
         path.write_bytes(ml_registry.canonical_manifest_bytes(cls.model))
         sha = ml_registry.compute_file_sha256(path)
         key = "weights-research_replay"
         art = next(a for a in manifest.artifacts if a.artifact_name == key)
+        paths = {name: path}
+        artifacts = [replace(art, artifact_name=name, sha256=sha)]
+        template = manifest.manifest_payload["artifacts"][key]
+        inventory = {name: dict(template, sha256=sha.hex())}
+        for filename, report_sha in (reports or {}).items():
+            paths[filename] = REFERENCE / WORLD / "reports" / filename
+            metadata = dict(
+                object_uri="s3://frozen/" + filename, row_count=None, minimum_date=None, maximum_date=None
+            )
+            artifacts.append(replace(art, artifact_name=filename, sha256=bytes.fromhex(report_sha), **metadata))
+            inventory[filename] = dict(template, sha256=report_sha, **metadata)
         payload = dict(
             manifest.manifest_payload,
             program="m3_tacticrl",
-            git_sha=PIN,
-            artifacts={name: dict(manifest.manifest_payload["artifacts"][key], sha256=sha.hex())},
+            git_sha=git_sha,
+            artifacts=inventory,
         )
-        cls.msha = ml_registry.compute_manifest_sha256(payload)
-        cls.r3 = manifest.release_id
+        digest = ml_registry.compute_manifest_sha256(payload)
         release = replace(
             manifest,
             program="m3_tacticrl",
-            git_sha=PIN,
+            git_sha=git_sha,
             scientific_status="retrospective_only",
             permitted_uses=("retrospective_research",),
             manifest_payload=payload,
-            manifest_sha256=cls.msha,
-            artifacts=[replace(art, artifact_name=name, sha256=sha)],
+            manifest_sha256=digest,
+            artifacts=artifacts,
         )
         with cls.db.transaction():
             cls.db.execute("SET LOCAL ROLE vega_ml_release_admin")
             fixture.admit(
                 release,
-                expected_manifest_sha256=cls.msha,
-                artifact_paths={name: path},
+                expected_manifest_sha256=digest,
+                artifact_paths=paths,
                 gate_results=[registry._gate()],
             )
+        return release.release_id, digest
 
     def setUp(self):
         super().setUp()
@@ -829,13 +926,11 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             "SELECT manifest_sha256 FROM ml_shadow.model_releases WHERE release_id=%s", (rid,)
         ).fetchone()[0]
 
-    def sign(self, **changes):
-        return signing(
-            **(
-                dict(input_snapshot_id=None, model_release_id=self.r3, cache_inputs=self.inputs("signing"))
-                | changes
-            )
-        )
+    def sign(self, *, release=None, **changes):
+        rid, digest = release or (self.r3, self.msha)
+        inputs = _base_cache_inputs("signing", m3_release_sha256=digest)
+        defaults = dict(input_snapshot_id=None, model_release_id=rid, cache_inputs=inputs)
+        return signing(**(defaults | changes))
 
     def issue_args(self, horizon, grid=None, confirmed=True, bench_conflict=False):
         f = ledger.GateDProspectiveLedgerE2ETest()
@@ -846,8 +941,8 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
         if horizon == "T60" and confirmed:
             for side in ("home", "away"):
                 if side == "away" and bench_conflict:
-                    # The two XIs independently pass #506. One home starter is
-                    # also on the away bench, which engine._valid_sheets rejects.
+                    # The two XIs independently pass #506. MatchNet must refuse
+                    # this cross-side conflict before TacticRL can use the issue.
                     ids = [*range(10200, 10211), 10100]
                     with f.role("observation_collector"):
                         ledger.ml_observations.record_lineup_observation(
@@ -896,7 +991,14 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             anchor_grid_shape=(17, 17),
         )
 
+    def attest(self, r):
+        raw = engine_artifact(r)
+        with psycopg.connect(DSN) as admin:
+            admin.execute("SET LOCAL ROLE vega_ml_release_admin")
+            m3.admit_engine_result(admin, artifact=raw, expected_sha256=hashlib.sha256(raw).digest())
+
     def roundtrip(self, r):
+        self.attest(r)
         persist = m3.persist_decision_report
         self.assertEqual(persist(self.writer, r), (r.report_id, True))
 
@@ -917,6 +1019,45 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             hit = m3.load_cached_decision_report(self.db, r.request_sha256)
             self.assertEqual(hit["result_json"], r.result_json)
             self.assertEqual(hit["report_id"], r.report_id)
+
+    def test_release_pins_are_distinct_and_enforced_by_python_and_sql(self):
+        current = self.sign(minutes=451)
+        historical = self.sign(minutes=451, release=self.historical)
+        assert_distinct(self, [current, historical])
+        self.roundtrip(historical)
+        self.roundtrip(current)
+
+        # The registry and engine receipt are valid. Only the release pin or manifest is wrong.
+        historical_id, historical_sha = self.historical
+        unpinned_id, unpinned_sha = self.register_m3(PIN[:-1] + "0")
+        for rid, digest, error in (
+            (unpinned_id, unpinned_sha, "Wrong TacticRL release"),
+            (self.r3, historical_sha, "Release digest mismatch"),
+            (historical_id, self.msha, "Release digest mismatch"),
+        ):
+            bad = self.sign(release=(rid, digest))
+            self.attest(bad)
+            with self.subTest(release=rid):
+                with self.assertRaisesRegex(m3.TacticRLContractError, error):
+                    m3.persist_decision_report(self.writer, bad)
+                with self.assertRaisesRegex(psycopg.errors.CheckViolation, "Unverified M3 release"):
+                    self.writer.execute(m3.INSERT_REPORT, m3.report_params(bad))
+
+    @unittest.skipUnless(HAS_SIBLING, "optional Vega-Prediction sibling absent")
+    def test_point1_artifact_admission_and_persistence(self):
+        report = self.sign(release=self.register_m3(PIN, reports=POINT1_REPORTS))
+        self.roundtrip(report)
+        rows = self.db.execute(
+            """SELECT m.git_sha, a.artifact_name, encode(a.sha256,'hex')
+               FROM ml_shadow.decision_reports r
+               JOIN ml_shadow.model_releases m ON m.release_id=r.model_release_id
+               JOIN ml_shadow.release_artifacts a ON a.release_id=m.release_id
+               WHERE r.report_id=%s AND a.regime='research_replay' AND a.artifact_name<>'repertoire_m3'""",
+            (report.report_id,),
+        ).fetchall()
+        self.assertCountEqual(rows, [(PIN, name, sha) for name, sha in POINT1_REPORTS.items()])
+        evidence("point1_pg", dict(server=self.db.info.server_version, report=report.report_id,
+                                   dimensions=len(report.dimensions), artifacts=rows))
 
     def test_issue_proof_before_ipf_and_permission_recheck_at_cache_hit(self):
         samples = []
@@ -980,9 +1121,8 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
         fallback = m3.build_prematch_report(**self.issue_args("T60", confirmed=False))
         self.assertEqual(fallback.result_json["normal_management_forecast"], {})
         self.assertEqual(fallback.anchor_mode, "UNAVAILABLE")
-        conflict = m3.build_prematch_report(**self.issue_args("T60", bench_conflict=True))
-        self.assertEqual(conflict.result_json["normal_management_forecast"], {})
-        self.assertEqual(conflict.anchor_mode, "UNAVAILABLE")
+        with self.assertRaisesRegex(ledger.ml_ledger.LedgerValidationError, "MatchNet"):
+            self.issue_args("T60", bench_conflict=True)
 
     def halftime(self, cp, *, model=None, persist=True):
         if persist:
@@ -1152,6 +1292,101 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             {"rejected": count},
         )
 
+    def test_scouting_commits_to_the_complete_authenticated_signing_exposure(self):
+        from vega import ml_score_v12_scouting as score
+
+        self.write_bindings([("player", "x", 1)])
+        self.admit_files([], program="score_v12_scouting", stamp=reps.STAMP)
+        when = self.inputs("signing").decision_at
+        sid = reps.MlLemProfilesRepsPgTest.snapshot(self, when)
+        r = self.sign(input_snapshot_id=sid, recent_minutes=150)
+        self.roundtrip(r)
+        historical = self.sign(input_snapshot_id=sid, recent_minutes=150, release=self.historical)
+        self.roundtrip(historical)
+        dims = dict(r.result_json["dimensions"], conditional_fit_status="EXPLORATORY")
+        key = dict(release_id=self.rid, snapshot_id=sid)
+        player = dict(player_id=r.player_id, season_id=2026)
+        profile = score.ScoutingProfileRow(**player, role_group="MF", as_of=when, ability_percentile=None,
+            ability_uncertainty_sd=None, recent_minutes=150, historical_minutes=300, opp_adjusted_contribution=None,
+            evidence_coverage=1.0, availability_ratio=None, age_years=None, dimensions_json=dims,
+            signing_request_sha256=r.request_sha256)
+        mixed = dict(dims, portable_quality=self.sign(minutes=1).result_json["dimensions"]["portable_quality"])
+        transfers = deepcopy(dims)
+        transfers["immediate_fit"]["support_counts"]["n_train_transfers"] += 1
+        adaptation = deepcopy(dims)
+        adaptation["adaptation_burden"] = self.sign(destination_context=dict(same_league_move=True,
+            n_same_role_regulars_pre=2, incumbent_pre_mins_10m=120)).result_json["dimensions"]["adaptation_burden"]
+        self.assertFalse(self.writer.execute("SELECT ml_shadow.scouting_dimensions_valid(%s::jsonb)",
+                                             (json.dumps(mixed),)).fetchone()[0])
+        for change in (dict(dimensions_json=mixed), dict(dimensions_json=transfers), dict(dimensions_json=adaptation),
+                       dict(recent_minutes=1), dict(recent_minutes=151, historical_minutes=299),
+                       dict(historical_minutes=299), dict(evidence_coverage=0.1), dict(signing_request_sha256=None),
+                       dict(signing_request_sha256=historical.request_sha256)):
+            bad = replace(profile, **change)
+            with self.assertRaises(score.ScoreV12ContractError):
+                score.persist_scouting_profiles(self.writer, **key, profiles=[bad])
+            params = dict(vars(bad), **key, dimensions_json=psycopg.types.json.Jsonb(bad.dimensions_json))
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                self.writer.execute(score._PROFILE.insert, params)
+        self.assertEqual(score.persist_scouting_profiles(self.writer, **key, profiles=[profile]), 1)
+        self.assertEqual(score.persist_scouting_profiles(self.writer, **key, profiles=[profile]), 0)
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("SET LOCAL ROLE vega_ml_inference")
+            self.assertEqual(score.load_scouting_profile(self.db, **key, **player), profile)
+        with self.db.transaction(force_rollback=True):
+            x = self.db.execute
+            x("ALTER TABLE ml_shadow.scouting_profiles DISABLE TRIGGER USER")
+            x("ALTER TABLE ml_shadow.scouting_profiles DROP CONSTRAINT scouting_profiles_dimensions_json_check")
+            x("UPDATE ml_shadow.scouting_profiles SET dimensions_json=%s::jsonb WHERE snapshot_id=%s",
+              (json.dumps(mixed), sid))
+            x("SET LOCAL ROLE vega_ml_inference")
+            with self.assertRaises(score.ScoreV12ContractError):
+                score.load_scouting_profile(self.db, **key, **player)
+
+    def test_immutable_engine_admission_and_one_minute_key_graft(self):
+        a, b = self.sign(minutes=1, score=0.25), self.sign(minutes=450, score=0.25)
+        forged = graft(a, b)
+        with self.assertRaises(m3.TacticRLContractError):
+            m3.persist_decision_report(self.writer, b)
+        raw = engine_artifact(b)
+        with self.assertRaises(m3.TacticRLContractError):
+            m3.admit_engine_result(self.db, artifact=raw, expected_sha256=_sha("wrong"))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            m3.admit_engine_result(self.writer, artifact=raw, expected_sha256=hashlib.sha256(raw).digest())
+        self.attest(a)
+        self.attest(b)
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.db.transaction():
+            self.db.execute("SET LOCAL ROLE vega_ml_inference")
+            self.db.execute("SELECT artifact FROM ml_shadow.decision_engine_receipts")
+        with self.assertRaises(m3.TacticRLContractError):
+            m3.validate_decision_report(forged)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.writer.execute(m3.INSERT_REPORT, m3.report_params(forged))
+        with self.assertRaises(m3.TacticRLContractError):
+            self.attest(forged)
+        self.roundtrip(b)
+        with self.assertRaises(psycopg.errors.RestrictViolation), self.db.transaction():
+            self.db.execute("DELETE FROM ml_shadow.decision_engine_receipts WHERE input_sha256=%s", (a.input_sha256,))
+        # Simulate damaged storage, retaining all five legitimate B children.
+        with self.db.transaction(force_rollback=True):
+            x = self.db.execute
+            x("ALTER TABLE ml_shadow.decision_reports DISABLE TRIGGER USER")
+            for (name,) in x("""SELECT conname FROM pg_constraint WHERE contype='c'
+                              AND conrelid='ml_shadow.decision_reports'::regclass""").fetchall():
+                x(f'ALTER TABLE ml_shadow.decision_reports DROP CONSTRAINT "{name}"')
+            x("""UPDATE ml_shadow.decision_reports SET input_sha256=%s,request_sha256=%s,report_sha256=%s
+                 WHERE report_id=%s""", (a.input_sha256, a.request_sha256, forged.report_sha256, b.report_id))
+            x("SET LOCAL ROLE vega_ml_inference")
+            with self.assertRaises(m3.TacticRLContractError):
+                m3.load_cached_decision_report(self.db, a.request_sha256)
+        self.roundtrip(a)
+        with self.assertRaises(m3.TacticRLContractError):
+            m3.persist_decision_report(self.writer, forged)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.writer.execute(m3.INSERT_REPORT, m3.report_params(forged))
+        evidence("cache_graft", dict(weak=a.request_sha256.hex(), strong=b.request_sha256.hex(),
+                                     rejected=["validator", "SQL", "cache_read", "retry", "receipt_conflict"]))
+
     def test_sql_closure_cache_conflict_immutability_and_corrupted_reads(self):
         a, b = self.sign(score=0.1), self.sign(score=0.8)
         self.roundtrip(a)
@@ -1267,15 +1502,28 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             seed = missing(model_release_id=self.r3, cache_inputs=self.inputs("prematch", match_id=89001))
             self.roundtrip(seed)
             x("SET LOCAL work_mem='4MB'")
-            x(
-                """INSERT INTO ml_shadow.decision_reports
-               SELECT p.* FROM ml_shadow.decision_reports r CROSS JOIN generate_series(1000001,1030000) i
-               CROSS JOIN LATERAL jsonb_populate_record(r,jsonb_build_object('report_id',gen_random_uuid(),'match_id',i,
-                  'request_sha256',sha256(convert_to(i::text,'UTF8')))) p WHERE r.report_id=%s""",
-                (seed.report_id,),
-            )
+            # Generate 30k distinct input and result commitments for the plan fixture.
+            x("""CREATE TEMP TABLE scale_reports ON COMMIT DROP AS
+                SELECT i,raw,h,sha256(convert_to(r.schema_version,'UTF8')||h) AS req,
+                       convert_to(replace(convert_from(a.artifact,'UTF8'),encode(r.input_sha256,'hex'),
+                                          encode(h,'hex')),'UTF8') AS art
+                FROM ml_shadow.decision_reports r JOIN ml_shadow.decision_engine_receipts a USING(input_sha256)
+                CROSS JOIN generate_series(1000001,1030000) i
+                CROSS JOIN LATERAL (SELECT convert_to(replace(convert_from(r.input_envelope,'UTF8'),
+                    '"match_id":89001','"match_id":'||i),'UTF8') AS raw) e
+                CROSS JOIN LATERAL (SELECT sha256(raw) AS h) d WHERE r.report_id=%s""", (seed.report_id,))
+            x("""INSERT INTO ml_shadow.decision_engine_receipts(input_sha256,engine_result_sha256,artifact)
+                 SELECT h,sha256(art),art FROM scale_reports""")
+            x("""INSERT INTO ml_shadow.decision_reports
+                 SELECT p.* FROM ml_shadow.decision_reports r CROSS JOIN scale_reports s
+                 CROSS JOIN LATERAL jsonb_populate_record(r,jsonb_build_object(
+                    'report_id',gen_random_uuid(),'match_id',i,'input_sha256',h,'request_sha256',req,
+                    'input_envelope',raw,'engine_result_sha256',sha256(art),
+                    'report_sha256',sha256(req||h||sha256(art)))) p WHERE r.report_id=%s""", (seed.report_id,))
             x("ANALYZE ml_shadow.decision_reports")
             r = self.sign(score=0.985)
+            self.attest(r)
+            x("RESET ROLE")
             explain(
                 "archive",
                 "SELECT 1 FROM ml_shadow.decision_reports WHERE match_id=%s LIMIT 1",

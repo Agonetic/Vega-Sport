@@ -257,7 +257,7 @@ class DeployFlowTest(unittest.TestCase):
                # reason against the product files before it (an older deploy.sh refuses keep).
                "IMAGE_TAG": self.repo.head, "WORKER_DESIRED_COUNT": os.environ.get("VEGA_DEPLOY_FLOW_WORKER_COUNT", "keep"),
                "CFN_ROLE": f"arn:aws:iam::{ACCOUNT}:role/vega-v2-cloudformation",
-               "GITHUB_RUN_ID": f"7{self.scenarios:02d}{len(list(self.tmp.glob('run-*'))):03d}", "GITHUB_REPOSITORY": "VegaInteligence/Vega-Sport",
+               "GITHUB_RUN_ID": f"7{self.scenarios:02d}{len(list(self.tmp.glob('run-*'))):03d}", "GITHUB_REPOSITORY": "Agonetic/Vega-Sport",
                # Simulated waits are immediate (a stack in progress, a replayed RunTask).
                "CLOSE_PAUSE": "0", "MIGRATE_REPLAY_PAUSE": "0"}
         for key in ("DOCKER_CONTEXT", "DOCKER_HOST"):

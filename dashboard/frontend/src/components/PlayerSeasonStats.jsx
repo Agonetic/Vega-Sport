@@ -24,7 +24,10 @@ import { currentPlayerSeason } from "../services/actor-reads.js";
 import { loadPlayerCompetitionFixtures } from "../services/player-competition-fixtures.js";
 import { playerCompetitionHistory } from "../services/player-competition-history.js";
 import { playerCompetitionHref } from "../services/player-competition-navigation.js";
-import { compactGeneration, supportsCompactRead } from "../services/compact-reads.js";
+import {
+  compactGeneration,
+  supportsCompactRead,
+} from "../services/compact-reads.js";
 import { UEFA_NATIONS_ID } from "../services/uefa-nations-snapshot.js";
 import { number } from "../services/format.js";
 import { nationalTeamName } from "../services/national-flags.js";
@@ -175,7 +178,10 @@ function SeasonTable({
               {discipline &&
                 DISCIPLINE_COLUMNS.map(([key, color]) => (
                   <th key={key} scope="col">
-                    <CardHeading color={color} text={td(`player.compMatches.${key}`)} />
+                    <CardHeading
+                      color={color}
+                      text={td(`player.compMatches.${key}`)}
+                    />
                   </th>
                 ))}
             </tr>
@@ -341,12 +347,12 @@ export default function PlayerSeasonStats({ id, season }) {
     playerMeta.generation === compactGeneration(f.manifest);
   const seasonReady = Boolean(
     f.manifest &&
-      id &&
-      season &&
-      (season !== f.season ||
-        currentComplete ||
-        !supportsCompactRead(f.manifest, "player") ||
-        (!f.loading && Boolean(f.data || f.error))),
+    id &&
+    season &&
+    (season !== f.season ||
+      currentComplete ||
+      !supportsCompactRead(f.manifest, "player") ||
+      (!f.loading && Boolean(f.data || f.error))),
   );
   const history = useResource(
     playerHistoryKey(f.manifest, id, season),
@@ -380,9 +386,7 @@ export default function PlayerSeasonStats({ id, season }) {
               caption={td("player.seasonStats.captionSeason", { season })}
             />
           ) : (
-            <p className="club-note">
-              {td("player.seasonStats.emptySeason")}
-            </p>
+            <p className="club-note">{td("player.seasonStats.emptySeason")}</p>
           )
         }
       </AsyncState>
@@ -472,7 +476,8 @@ function PerformanceRows({
   const nativeMatches = useMemo(() => {
     const ids = new Set(cardMatchIds);
     return matches.filter(
-      (match) => ids.has(match.id) && /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(match.id),
+      (match) =>
+        ids.has(match.id) && /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(match.id),
     );
   }, [matches, cardMatchIds]);
   const disciplineEnabled = Boolean(
@@ -516,16 +521,24 @@ function PerformanceRows({
                   linkMatches
                 />
                 {fixtureEnabled && fixtures.loading && (
-                  <Skeleton label={td("player.seasonStats.loadingSheets")} lines={2} />
+                  <Skeleton
+                    label={td("player.seasonStats.loadingSheets")}
+                    lines={2}
+                  />
                 )}
                 {fixtures.error && (
                   <p role="alert">
                     {td("player.seasonStats.sheetsError")}{" "}
-                    <button onClick={fixtures.retry}>{t("errors.retry")}</button>
+                    <button onClick={fixtures.retry}>
+                      {t("errors.retry")}
+                    </button>
                   </p>
                 )}
                 {disciplineEnabled && discipline.loading && (
-                  <Skeleton label={td("player.seasonStats.loadingCards")} lines={2} />
+                  <Skeleton
+                    label={td("player.seasonStats.loadingCards")}
+                    lines={2}
+                  />
                 )}
               </>
             ) : (
@@ -654,8 +667,7 @@ export function PlayerPerformanceStats({ id, children }) {
   };
   const selectCompetition = (value) => {
     const url = new URL(window.location.href);
-    if (value === "all")
-      url.searchParams.delete("performanceCompetition");
+    if (value === "all") url.searchParams.delete("performanceCompetition");
     else url.searchParams.set("performanceCompetition", value);
     url.searchParams.set("performanceSeason", "all");
     window.history.replaceState(null, "", url);
@@ -669,17 +681,37 @@ export function PlayerPerformanceStats({ id, children }) {
         <div className="player-performance-filters">
           <CompetitionPicker
             value={competition}
-            competitions={competition !== "all" && !competitionOptions.some(({ id }) => id === competition)
-              ? [{ id: competition, name: selectedCompetitionName, disabled: !validCompetition }, ...competitionOptions]
-              : competitionOptions}
+            competitions={
+              competition !== "all" &&
+              !competitionOptions.some(({ id }) => id === competition)
+                ? [
+                    {
+                      id: competition,
+                      name: selectedCompetitionName,
+                      disabled: !validCompetition,
+                    },
+                    ...competitionOptions,
+                  ]
+                : competitionOptions
+            }
             onChange={selectCompetition}
           />
           <SeasonSelect
             value={season}
             allLabel={td("player.seasonStats.allSeasons")}
             seasons={[
-              ...(!season ? [{ value: "", label: td("player.seasonStats.seasonOptUnavail"), disabled: true }] : []),
-              ...(season && season !== "all" && !seasons.includes(season) ? [season] : []),
+              ...(!season
+                ? [
+                    {
+                      value: "",
+                      label: td("player.seasonStats.seasonOptUnavail"),
+                      disabled: true,
+                    },
+                  ]
+                : []),
+              ...(season && season !== "all" && !seasons.includes(season)
+                ? [season]
+                : []),
               ...seasons,
             ]}
             onChange={selectSeason}
@@ -691,7 +723,8 @@ export function PlayerPerformanceStats({ id, children }) {
       </div>
       {routing.error && (
         <p role="alert">
-          {routing.error} <button onClick={routing.retry}>{t("errors.retry")}</button>
+          {routing.error}{" "}
+          <button onClick={routing.retry}>{t("errors.retry")}</button>
         </p>
       )}
       {!validCompetition ? (

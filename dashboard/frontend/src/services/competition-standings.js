@@ -2,16 +2,53 @@ import { FEATURED_EUROPE_IDS } from "./competition-selector.js";
 import { seasonStartYear } from "./standings-zones.js";
 // Preferred first divisions in the available PitchAPI catalogue.
 export const COUNTRY_LEAGUES = {
-  FR: "l_3FJFUl", GB: "l_4WFCIZ", DE: "l_1Isor4", ES: "l_0ErfuF",
-  IT: "l_0ALvwF", PT: "l_4QexZg", NL: "l_4H43wr", BE: "l_2L6d1F",
-  CH: "l_4d6Bwl", AT: "l_3zsMpo", TR: "l_0S1uaf", HR: "l_2tFk9k",
-  CZ: "l_0F4I4F", DK: "l_49Zmno", FI: "l_3Ci5Cg", GR: "l_3xwVF2",
-  IE: "l_1eJSA7", IS: "l_1TTHxD", IL: "l_16Sq13",
-  NO: "l_0uqFK8", PL: "l_214sqK", RO: "l_0kSJLz", RU: "l_2Mh0jT",
-  RS: "l_2xBPKk", SK: "l_4MU9Yh",
+  FR: "l_3FJFUl",
+  GB: "l_4WFCIZ",
+  DE: "l_1Isor4",
+  ES: "l_0ErfuF",
+  IT: "l_0ALvwF",
+  PT: "l_4QexZg",
+  NL: "l_4H43wr",
+  BE: "l_2L6d1F",
+  CH: "l_4d6Bwl",
+  AT: "l_3zsMpo",
+  TR: "l_0S1uaf",
+  HR: "l_2tFk9k",
+  CZ: "l_0F4I4F",
+  DK: "l_49Zmno",
+  FI: "l_3Ci5Cg",
+  GR: "l_3xwVF2",
+  IE: "l_1eJSA7",
+  IS: "l_1TTHxD",
+  IL: "l_16Sq13",
+  NO: "l_0uqFK8",
+  PL: "l_214sqK",
+  RO: "l_0kSJLz",
+  RU: "l_2Mh0jT",
+  RS: "l_2xBPKk",
+  SK: "l_4MU9Yh",
 };
 // Provider country codes are not always ISO alpha-3 (for example ENG and NED).
-const PROVIDER_COUNTRIES = { TH: "THA", AU: "AUS", US: "USA", BR: "BRA", AR: "ARG", JP: "JPN", KR: "KOR", MX: "MEX", CA: "CAN", CO: "COL", PE: "PER", QA: "QAT", AE: "UAE", SA: "KSA", ZA: "RSA", CL: "CHI", PY: "PAR", UY: "URU" };
+const PROVIDER_COUNTRIES = {
+  TH: "THA",
+  AU: "AUS",
+  US: "USA",
+  BR: "BRA",
+  AR: "ARG",
+  JP: "JPN",
+  KR: "KOR",
+  MX: "MEX",
+  CA: "CAN",
+  CO: "COL",
+  PE: "PER",
+  QA: "QAT",
+  AE: "UAE",
+  SA: "KSA",
+  ZA: "RSA",
+  CL: "CHI",
+  PY: "PAR",
+  UY: "URU",
+};
 export const DEFAULT_LEAGUE = COUNTRY_LEAGUES.FR;
 export const PREFERRED_COMPETITION_KEY = "statarena.preferred-competition.v1";
 /** The visitor's country as the hosting saw it on an earlier visit (`/api/visitor-country`). */
@@ -20,13 +57,35 @@ export const VISITOR_COUNTRY_KEY = "statarena.visitor-country.v1";
 // The result-derived table is suitable only for straightforward league phases.
 // Cups and leagues with split/playoff phases require a dedicated standings source.
 export const SIMPLE_LEAGUES = new Set([
-  "l_3FJFUl", "l_0275VP", "l_4WFCIZ", "l_4DWyTT", "l_0ahLw8",
-  "l_1W6idJ", "l_1Isor4", "l_3hvsne", "l_47077Y", "l_0ErfuF",
-  "l_3kyHLd", "l_0ALvwF", "l_0jy5yE", "l_4QexZg", "l_4H43wr",
-  "l_49KZaB", "l_0S1uaf", "l_1BFfna",
+  "l_3FJFUl",
+  "l_0275VP",
+  "l_4WFCIZ",
+  "l_4DWyTT",
+  "l_0ahLw8",
+  "l_1W6idJ",
+  "l_1Isor4",
+  "l_3hvsne",
+  "l_47077Y",
+  "l_0ErfuF",
+  "l_3kyHLd",
+  "l_0ALvwF",
+  "l_0jy5yE",
+  "l_4QexZg",
+  "l_4H43wr",
+  "l_49KZaB",
+  "l_0S1uaf",
+  "l_1BFfna",
   // Verified pure single-table leagues without intra-league playoffs (GH #432 / VI-223).
-  "l_3wr44B", "l_0Lpz1f", "l_0aEfof", "l_1D8Xrl", "l_0uqFK8",
-  "l_1XsMdH", "l_1eJSA7", "l_214sqK", "l_2Mh0jT", "l_2tFk9k",
+  "l_3wr44B",
+  "l_0Lpz1f",
+  "l_0aEfof",
+  "l_1D8Xrl",
+  "l_0uqFK8",
+  "l_1XsMdH",
+  "l_1eJSA7",
+  "l_214sqK",
+  "l_2Mh0jT",
+  "l_2tFk9k",
   "l_4auCPk",
 ]);
 
@@ -46,17 +105,33 @@ export function preferredCompetition(catalog, saved, country) {
     if (id && available.has(id)) return id;
   }
   const providerCountry = PROVIDER_COUNTRIES[country];
-  const local = providerCountry ? catalog.filter((competition) => competition.country === providerCountry) : [];
+  const local = providerCountry
+    ? catalog.filter((competition) => competition.country === providerCountry)
+    : [];
   if (local.length) {
-    const firstDivision = local.find((competition) => /(?:league|liga|division|ligue|série|serie)\s*(?:1|one|a)\b/i.test(competition.name || ""));
+    const firstDivision = local.find((competition) =>
+      /(?:league|liga|division|ligue|série|serie)\s*(?:1|one|a)\b/i.test(
+        competition.name || "",
+      ),
+    );
     return (firstDivision || local[0]).id;
   }
   if (available.has(DEFAULT_LEAGUE)) return DEFAULT_LEAGUE;
-  return catalog.find((competition) => SIMPLE_LEAGUES.has(competition.id))?.id || catalog[0]?.id || null;
+  return (
+    catalog.find((competition) => SIMPLE_LEAGUES.has(competition.id))?.id ||
+    catalog[0]?.id ||
+    null
+  );
 }
 
 function validTeam(team) {
-  return team && typeof team.id === "string" && team.id && typeof team.name === "string" && team.name;
+  return (
+    team &&
+    typeof team.id === "string" &&
+    team.id &&
+    typeof team.name === "string" &&
+    team.name
+  );
 }
 function validScore(value) {
   return Number.isInteger(value) && value >= 0;
@@ -64,21 +139,68 @@ function validScore(value) {
 
 // No deductions, administrative decisions, head-to-head or playoff rules can be
 // inferred from scores. Callers must label this as a result-derived table.
-export function standingsFromFixtures(fixtures) {
+export function standingsFromFixtures(
+  fixtures,
+  { venue, last, keepLog = false } = {},
+) {
   const matches = new Map();
   for (const fixture of fixtures || []) {
     if (!fixture?.id) continue;
     const previous = matches.get(fixture.id);
-    if (!previous || (previous.status !== "finished" && fixture.status === "finished")) matches.set(fixture.id, fixture);
+    if (
+      !previous ||
+      (previous.status !== "finished" && fixture.status === "finished")
+    )
+      matches.set(fixture.id, fixture);
   }
-  const teams = new Map(), pairCounts = new Map();
-  let played = 0, excluded = 0, lastDate = null, complexSchedule = false;
+  const teams = new Map(),
+    pairCounts = new Map();
+  let played = 0,
+    excluded = 0,
+    lastDate = null,
+    complexSchedule = false;
   function teamRow(team) {
-    if (!teams.has(team.id)) teams.set(team.id, { id: team.id, name: team.name, imageUrl: team.image_url || team.imageUrl || "", played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0 });
+    if (!teams.has(team.id))
+      teams.set(team.id, {
+        id: team.id,
+        name: team.name,
+        imageUrl: team.image_url || team.imageUrl || "",
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        points: 0,
+      });
     return teams.get(team.id);
   }
-  for (const match of matches.values()) {
-    const home = match.home_team, away = match.away_team;
+  // Count recent matches separately for each side. Postponements often leave
+  // two opponents on different matchdays when they meet.
+  const ordered = last
+    ? [...matches.values()].sort(
+        (a, b) =>
+          String(b.date || "").localeCompare(String(a.date || "")) ||
+          String(b.id).localeCompare(String(a.id)),
+      )
+    : matches.values();
+  function record(row, scored, conceded) {
+    row.played++;
+    row.goalsFor += scored;
+    row.goalsAgainst += conceded;
+    if (scored > conceded) {
+      row.wins++;
+      row.points += 3;
+    } else if (scored < conceded) {
+      row.losses++;
+    } else {
+      row.draws++;
+      row.points++;
+    }
+  }
+  for (const match of ordered) {
+    const home = match.home_team,
+      away = match.away_team;
     if (!validTeam(home) || !validTeam(away) || home.id === away.id) {
       if (match.status === "finished") excluded++;
       continue;
@@ -86,21 +208,48 @@ export function standingsFromFixtures(fixtures) {
     const pair = [home.id, away.id].sort().join("|");
     pairCounts.set(pair, (pairCounts.get(pair) || 0) + 1);
     if (pairCounts.get(pair) > 2) complexSchedule = true;
-    const h = teamRow(home), a = teamRow(away);
-    if (match.status !== "finished") continue;
-    if (!validScore(match.score_home) || !validScore(match.score_away)) { excluded++; continue; }
-    const hs = match.score_home, as = match.score_away;
-    h.played++; a.played++;
-    h.goalsFor += hs; h.goalsAgainst += as;
-    a.goalsFor += as; a.goalsAgainst += hs;
-    if (hs > as) { h.wins++; a.losses++; h.points += 3; }
-    else if (hs < as) { a.wins++; h.losses++; a.points += 3; }
-    else { h.draws++; a.draws++; h.points++; a.points++; }
+    const h = teamRow(home),
+      a = teamRow(away);
+    if (match.status !== "finished") {
+      if (keepLog && match.status === "not_started") {
+        (h.upcoming ??= []).push(match);
+        (a.upcoming ??= []).push(match);
+      }
+      continue;
+    }
+    if (!validScore(match.score_home) || !validScore(match.score_away)) {
+      excluded++;
+      continue;
+    }
+    const hs = match.score_home,
+      as = match.score_away;
+    const countHome = venue !== "away" && (!last || h.played < last);
+    const countAway = venue !== "home" && (!last || a.played < last);
+    if (!countHome && !countAway) continue;
+    if (countHome) record(h, hs, as);
+    if (countAway) record(a, as, hs);
+    if (keepLog) {
+      if (countHome) (h.log ??= []).push(match);
+      if (countAway) (a.log ??= []).push(match);
+    }
     played++;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(match.date || "") && (!lastDate || match.date > lastDate)) lastDate = match.date;
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(match.date || "") &&
+      (!lastDate || match.date > lastDate)
+    )
+      lastDate = match.date;
   }
-  const rows = [...teams.values()].map((row) => ({ ...row, difference: row.goalsFor - row.goalsAgainst }));
-  rows.sort((a, b) => b.points - a.points || b.difference - a.difference || b.goalsFor - a.goalsFor || a.name.localeCompare(b.name, "fr"));
+  const rows = [...teams.values()].map((row) => ({
+    ...row,
+    difference: row.goalsFor - row.goalsAgainst,
+  }));
+  rows.sort(
+    (a, b) =>
+      b.points - a.points ||
+      b.difference - a.difference ||
+      b.goalsFor - a.goalsFor ||
+      a.name.localeCompare(b.name, "fr"),
+  );
   return { rows, played, excluded, lastDate, complexSchedule };
 }
 
@@ -181,7 +330,10 @@ export function standingsPhaseGroups(tables) {
     if (stage != null && !order.includes(stage)) order.push(stage);
   }
   if (order.length < 2) {
-    return { hasPhases: false, phases: [{ stage: order[0] ?? null, tables: list }] };
+    return {
+      hasPhases: false,
+      phases: [{ stage: order[0] ?? null, tables: list }],
+    };
   }
   return {
     hasPhases: true,
@@ -230,11 +382,21 @@ export function localizeStandingsGroup(name, t) {
   if (!raw || typeof t !== "function") return raw;
   const low = raw.toLowerCase().replace(/[-–—]/g, " ").replace(/\s+/g, " ");
   let key = null;
-  if (/^(?:title|championship|champions'?)\s+(?:play ?offs?|group|round)$/.test(low)) {
+  if (
+    /^(?:title|championship|champions'?)\s+(?:play ?offs?|group|round)$/.test(
+      low,
+    )
+  ) {
     key = "competitions.splitGroup.titlePlayoffs";
-  } else if (/^(?:relegation|play ?out)\s*(?:play ?offs?|group|round)?$/.test(low)) {
+  } else if (
+    /^(?:relegation|play ?out)\s*(?:play ?offs?|group|round)?$/.test(low)
+  ) {
     key = "competitions.splitGroup.relegationPlayoffs";
-  } else if (/^(?:europe|conference(?: league)?|uefa|qualification)\s+(?:play ?offs?|group|round)$/.test(low)) {
+  } else if (
+    /^(?:europe|conference(?: league)?|uefa|qualification)\s+(?:play ?offs?|group|round)$/.test(
+      low,
+    )
+  ) {
     key = "competitions.splitGroup.europePlayoffs";
   }
   if (key) {

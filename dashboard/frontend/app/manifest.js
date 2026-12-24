@@ -10,16 +10,22 @@ export default function manifest() {
     theme_color: "#0E0F12",
     icons: [
       {
-        src: "/api/vega-image?kind=icon&size=192",
+        src: "/branding/agonetic/icon-192.png",
         sizes: "192x192",
         type: "image/png",
-        purpose: "any maskable",
+        purpose: "any",
       },
       {
-        src: "/api/vega-image?kind=icon&size=512",
+        src: "/branding/agonetic/icon-512.png",
         sizes: "512x512",
         type: "image/png",
-        purpose: "any maskable",
+        purpose: "any",
+      },
+      {
+        src: "/branding/agonetic/maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };

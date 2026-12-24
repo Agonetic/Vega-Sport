@@ -150,7 +150,7 @@ LEFT JOIN core.match_coverage c ON c.season_id = m.season_id AND c.match_id = m.
 WHERE m.season_id = %(season)s AND m.status = 'finished'
   AND (c.match_id IS NULL OR c.events = 'ok')
 """
-_ROLES = "SELECT player_id, role, coalesce(universe, 'men') FROM agg.player_power WHERE season_id = %(season)s"
+_ROLES = "SELECT player_id, position, coalesce(universe, 'men') FROM agg.player_level WHERE season_id = %(season)s"
 
 
 def players_of(stats, possession, points, roles, *, covered_matches=None):

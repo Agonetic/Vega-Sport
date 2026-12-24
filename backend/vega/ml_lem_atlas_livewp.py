@@ -299,20 +299,25 @@ def load_livewp_serving_bundle(
     *,
     expected_sha256: bytes | str | None = None,
 ) -> dict[str, Any]:
-    """Verify the exact bytes being scored. Default to the v5.1 release receipt's SHA-256."""
+    """Accept the two replay receipts. An explicit digest can only narrow the pins."""
     fp = Path(path)
     if not fp.is_file():
         raise LiveWpContractError(f"LiveWP serving file not found: {fp}")
     try:
-        expected = (
-            ml_registry.LIVEWP_V21_SHA256 if expected_sha256 is None else ml_registry.parse_sha256(expected_sha256)
-        )
         raw = fp.read_bytes()
-        if hashlib.sha256(raw).digest() != expected:
+        digest = hashlib.sha256(raw).digest()
+        if digest not in ml_registry.LIVEWP_V21_PINS or (
+            expected_sha256 is not None and digest != ml_registry.parse_sha256(expected_sha256)
+        ):
             raise LiveWpContractError(f"LiveWP artifact SHA-256 mismatch for {fp}")
         model = json.loads(raw)
     except (OSError, ml_registry.GateAValidationError, json.JSONDecodeError) as exc:
         raise LiveWpContractError(str(exc)) from exc
+    return validate_livewp_bundle(model)
+
+
+def validate_livewp_bundle(model: dict[str, Any]) -> dict[str, Any]:
+    """Shape validation only. Admission requires load_livewp_serving_bundle."""
     if str(model.get("schema_version", "")).strip() != LIVEWP_SCHEMA_VERSION:
         raise LiveWpContractError(
             f"Unsupported LiveWP schema_version={model.get('schema_version')!r}; expected {LIVEWP_SCHEMA_VERSION!r}"

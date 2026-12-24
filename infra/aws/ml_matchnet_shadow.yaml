@@ -1,12 +1,16 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Frozen MatchNet v5.1 CPU service and private prospective archive. Create
-  at zero tasks, publish the image and provision the inference SecureString
-  before enabling a single runner. No public listener or scheduler.
+  Private MatchNet v5.1 runner, scheduler, export and prospective archive.
+  Provision the independently pinned export config and ML SecureStrings before activation.
 Parameters:
+  SchedulerImage: {Type: String, AllowedPattern: '.+@sha256:[a-f0-9]{64}', Description: Immutable backend worker image}
+  Vpc: {Type: 'AWS::EC2::VPC::Id'}
+  ExperimentId: {Type: String, AllowedPattern: '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'}
+  ExportConfigSha256: {Type: String, AllowedPattern: '[a-f0-9]{64}'}
+  ReceiptKeyId: {Type: String, MinLength: 1}
   ImageTag: {Type: String, AllowedPattern: '[a-f0-9]{12,64}', Description: Immutable MatchNet image identity}
   DesiredCount: {Type: Number, Default: 0, AllowedValues: [0, 1]}
-  Subnets: {Type: 'List<AWS::EC2::Subnet::Id>', Description: Public subnets with outbound HTTPS}
+  Subnets: {Type: 'List<AWS::EC2::Subnet::Id>', Description: Two private subnets in distinct zones with NAT or service endpoints}
   SecurityGroup: {Type: 'AWS::EC2::SecurityGroup::Id', Description: Task security group with no inbound rules}
   SecretsRevision: {Type: String, Default: '', AllowedPattern: '([a-f0-9]{64})?'}
   ManifestSha256:
@@ -14,6 +18,8 @@ Parameters:
     AllowedValues: [a3bee4dfb73d8dfaf46328372dfe59e5753e01c8e690c474758a0157d656ea76]
     Description: Independently supplied SHA-256 of the frozen release.json
   RetentionDays: {Type: Number, Default: 365, MinValue: 1, MaxValue: 36500}
+Conditions:
+  Active: !Equals [!Ref DesiredCount, 1]
 Resources:
   Repository:
     Type: AWS::ECR::Repository
@@ -88,13 +94,18 @@ Resources:
       Tags: [{Key: project, Value: vega-v2}]
       ManagedPolicyArns: [!Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy']
       Policies:
-        - PolicyName: InferenceSecret
+        - PolicyName: MLTaskSecrets
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action: ['ssm:GetParameters']
-                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/inference-database-url'
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/inference-database-url'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/writer-database-url'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/receipt-verifier-database-url'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/receipt-key-hex'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/socket-key-hex'
   InferenceRole:
     Type: AWS::IAM::Role
     Properties:
@@ -128,7 +139,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: ['s3:GetObject', 's3:PutObject']
-                Resource: !Sub '${ArchiveBucket.Arn}/releases/${ManifestSha256}/*'
+                Resource: [!Sub '${ArchiveBucket.Arn}/releases/${ManifestSha256}/*', !Sub '${ArchiveBucket.Arn}/releases/${ExportConfigSha256}/export.json']
   ReceiptVerifierRole:
     Type: AWS::IAM::Role
     Properties:
@@ -165,11 +176,21 @@ Resources:
                   - !Sub '${ArchiveBucket.Arn}/inputs/*'
                   - !Sub '${ArchiveBucket.Arn}/receipts/*'
                   - !Sub '${ArchiveBucket.Arn}/matchnet/receipts/*'
+                  - !Sub '${ArchiveBucket.Arn}/matchnet/staging/*'
+              - Effect: Allow
+                Action: ['elasticfilesystem:ClientMount', 'elasticfilesystem:ClientWrite']
+                Resource: !GetAtt Ledger.Arn
+                Condition: {StringEquals: {'elasticfilesystem:AccessPointArn': !GetAtt LedgerAccess.Arn}}
+              - Effect: Allow
+                Action: ['s3:GetObject']
+                Resource:
+                  - !Sub '${ArchiveBucket.Arn}/releases/${ExportConfigSha256}/export.json'
+                  - !Sub '${ArchiveBucket.Arn}/exports/${ExperimentId}/*'
               # The initial receipt probe must distinguish 404 from 403.
               - Effect: Allow
                 Action: ['s3:ListBucket']
                 Resource: !GetAtt ArchiveBucket.Arn
-                Condition: {StringLike: {'s3:prefix': 'receipts/*'}}
+                Condition: {StringLike: {'s3:prefix': ['receipts/*', 'matchnet/staging/*', !Sub 'exports/${ExperimentId}/*']}}
   EvaluatorRole:
     Type: AWS::IAM::Role
     Properties:
@@ -194,6 +215,141 @@ Resources:
                 Resource:
                   - !Sub '${ArchiveBucket.Arn}/daily-digests/*'
                   - !Sub '${ArchiveBucket.Arn}/replay-results/*'
+  Ledger:
+    Type: AWS::EFS::FileSystem
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Encrypted: true
+      BackupPolicy: {Status: ENABLED}
+      FileSystemTags: [{Key: project, Value: vega-v2}]
+      FileSystemPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: ['elasticfilesystem:Client*']
+            Resource: '*'
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+          - Effect: Deny
+            Principal: '*'
+            Action: ['elasticfilesystem:Client*']
+            Resource: '*'
+            Condition: {'Null': {'elasticfilesystem:AccessPointArn': 'true'}}
+  LedgerAccess:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref Ledger
+      PosixUser: {Uid: '10001', Gid: '10001'}
+      RootDirectory:
+        Path: /matchnet
+        CreationInfo: {OwnerUid: '10001', OwnerGid: '10001', Permissions: '0700'}
+  LedgerGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Vpc
+      GroupDescription: Private NFS from the dedicated ML task only
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref SecurityGroup}
+  LedgerTargetA:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref Ledger
+      SubnetId: !Select [0, !Ref Subnets]
+      SecurityGroups: [!Ref LedgerGroup]
+  LedgerTargetB:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref Ledger
+      SubnetId: !Select [1, !Ref Subnets]
+      SecurityGroups: [!Ref LedgerGroup]
+  # Separate issuer and calendar trust domains. No export write permission
+  # on the serving task and no signing secret on the scheduled export task.
+  ExportRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: SealDatedInputs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['s3:GetObject']
+                Resource: !Sub '${ArchiveBucket.Arn}/releases/${ExportConfigSha256}/export.json'
+              - Effect: Allow
+                Action: ['s3:GetObject', 's3:PutObject']
+                Resource: !Sub '${ArchiveBucket.Arn}/exports/${ExperimentId}/*'
+              - Effect: Allow
+                Action: ['s3:ListBucket']
+                Resource: !GetAtt ArchiveBucket.Arn
+                Condition: {StringLike: {'s3:prefix': !Sub 'exports/${ExperimentId}/*'}}
+  ExportTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: vega-v2-ml-export
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '512'
+      Memory: '2048'
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt ExportRole.Arn
+      ContainerDefinitions:
+        - Name: exporter
+          Image: !Ref SchedulerImage
+          EntryPoint: [python, -m, vega.ml_exporter]
+          Command: [--experiment-id, !Ref ExperimentId]
+          Essential: true
+          ReadonlyRootFilesystem: true
+          Environment:
+            - {Name: V2_ML_ARCHIVE_BUCKET, Value: !Ref ArchiveBucket}
+            - {Name: V2_ML_EXPORT_CONFIG_SHA256, Value: !Ref ExportConfigSha256}
+          Secrets:
+            - {Name: V2_ML_INFERENCE_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/inference-database-url'}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: exporter}
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: events.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: StartExporter
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: 'ecs:RunTask'
+                Resource: !Ref ExportTask
+                Condition: {ArnEquals: {'ecs:cluster': !GetAtt Cluster.Arn}}
+              - Effect: Allow
+                Action: 'iam:PassRole'
+                Resource: [!GetAtt ExportRole.Arn, !GetAtt ExecutionRole.Arn]
+                Condition: {StringEquals: {'iam:PassedToService': ecs-tasks.amazonaws.com}}
+  ExportSchedule:
+    Type: AWS::Events::Rule
+    DependsOn: ArchivePolicy
+    Properties:
+      ScheduleExpression: rate(15 minutes)
+      State: !If [Active, ENABLED, DISABLED]
+      Targets:
+        - Id: DailyPrefix
+          Arn: !GetAtt Cluster.Arn
+          RoleArn: !GetAtt ScheduleRole.Arn
+          EcsParameters:
+            TaskDefinitionArn: !Ref ExportTask
+            TaskCount: 1
+            LaunchType: FARGATE
+            NetworkConfiguration:
+              AwsVpcConfiguration:
+                AssignPublicIp: DISABLED
+                SecurityGroups: [!Ref SecurityGroup]
+                Subnets: !Ref Subnets
   MatchNetTask:
     Type: AWS::ECS::TaskDefinition
     Properties:
@@ -204,16 +360,26 @@ Resources:
       Memory: '4096'
       RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
       ExecutionRoleArn: !GetAtt ExecutionRole.Arn
-      TaskRoleArn: !GetAtt InferenceRole.Arn
-      Volumes: [{Name: work}]
+      # ECS grants IAM at task scope. The model child receives no credential
+      # URI. Only the scheduler receives DB URLs and the receipt key.
+      TaskRoleArn: !GetAtt WriterRole.Arn
+      Volumes:
+        - Name: work
+        - Name: ledger
+          EFSVolumeConfiguration:
+            FilesystemId: !Ref Ledger
+            TransitEncryption: ENABLED
+            AuthorizationConfig: {AccessPointId: !Ref LedgerAccess, IAM: ENABLED}
       ContainerDefinitions:
         - Name: matchnet
           Image: !Sub '${Repository.RepositoryUri}:${ImageTag}'
           Essential: true
-          Command: [serve, --ledger, /work/ledger, --socket, /work/matchnet.sock]
+          Command: [serve, --ledger, !Sub '/ledger/${ExperimentId}', --socket, /work/matchnet.sock]
           StopTimeout: 60
           ReadonlyRootFilesystem: true
-          MountPoints: [{SourceVolume: work, ContainerPath: /work, ReadOnly: false}]
+          MountPoints:
+            - {SourceVolume: work, ContainerPath: /work, ReadOnly: false}
+            - {SourceVolume: ledger, ContainerPath: /ledger, ReadOnly: false}
           HealthCheck:
             Command: [CMD, python, -I, -B, /app/entrypoint.py, healthcheck, --socket, /work/matchnet.sock]
             StartPeriod: 180
@@ -222,18 +388,43 @@ Resources:
             Retries: 3
           Environment:
             - {Name: V2_SECRETS_REVISION, Value: !Ref SecretsRevision}
-            - {Name: V2_ML_ARCHIVE_BUCKET, Value: !Ref ArchiveBucket}
             - {Name: VEGA_MATCHNET_BUNDLE_ROOT, Value: /opt/matchnet/bundle}
             - {Name: VEGA_MATCHNET_MANIFEST_SHA256, Value: !Ref ManifestSha256}
           Secrets:
-            - {Name: V2_ML_INFERENCE_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/inference-database-url'}
+            - {Name: V2_ML_SOCKET_KEY_HEX, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/socket-key-hex'}
           LogConfiguration:
             LogDriver: awslogs
             Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: matchnet}
+        - Name: scheduler
+          Image: !Ref SchedulerImage
+          User: '10001'
+          EntryPoint: [python, -m, vega.ml_scheduler]
+          Command: [--experiment-id, !Ref ExperimentId, --socket, /work/matchnet.sock, --ledger, /ledger, --max-fixtures, '32']
+          DependsOn: [{ContainerName: matchnet, Condition: HEALTHY}]
+          Essential: true
+          ReadonlyRootFilesystem: true
+          MountPoints:
+            - {SourceVolume: work, ContainerPath: /work, ReadOnly: false}
+            - {SourceVolume: ledger, ContainerPath: /ledger, ReadOnly: false}
+          Environment:
+            - {Name: TMPDIR, Value: /work}
+            - {Name: V2_ML_RECEIPT_KEY_ID, Value: !Ref ReceiptKeyId}
+            - {Name: V2_ML_ARCHIVE_BUCKET, Value: !Ref ArchiveBucket}
+            - {Name: V2_ML_EXPORT_CONFIG_SHA256, Value: !Ref ExportConfigSha256}
+            - {Name: V2_SECRETS_REVISION, Value: !Ref SecretsRevision}
+          Secrets:
+            - {Name: V2_ML_INFERENCE_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/inference-database-url'}
+            - {Name: V2_ML_WRITER_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/writer-database-url'}
+            - {Name: V2_ML_RECEIPT_VERIFIER_DATABASE_URL, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/receipt-verifier-database-url'}
+            - {Name: V2_ML_RECEIPT_KEY_HEX, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/receipt-key-hex'}
+            - {Name: V2_ML_SOCKET_KEY_HEX, ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vega/v2/ml/socket-key-hex'}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: scheduler}
       Tags: [{Key: project, Value: vega-v2}]
   Service:
     Type: AWS::ECS::Service
-    DependsOn: ArchivePolicy
+    DependsOn: [ArchivePolicy, LedgerTargetA, LedgerTargetB]
     Properties:
       ServiceName: vega-v2-ml-matchnet
       Cluster: !Ref Cluster
@@ -246,7 +437,7 @@ Resources:
         DeploymentCircuitBreaker: {Enable: true, Rollback: true}
       NetworkConfiguration:
         AwsvpcConfiguration:
-          AssignPublicIp: ENABLED
+          AssignPublicIp: DISABLED
           SecurityGroups: [!Ref SecurityGroup]
           Subnets: !Ref Subnets
       Tags: [{Key: project, Value: vega-v2}]

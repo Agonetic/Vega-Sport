@@ -4,7 +4,10 @@ import { useSearchParams } from "next/navigation";
 import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import useFavourites from "../hooks/useFavourites.js";
-import { favouritesFirstWithinDay, involvesFavourite } from "../services/preference-effects.js";
+import {
+  favouritesFirstWithinDay,
+  involvesFavourite,
+} from "../services/preference-effects.js";
 import { Media, Pager } from "./UI.jsx";
 import Icon from "./Icon.jsx";
 import {
@@ -44,7 +47,8 @@ function Fixture({ entry, week, compact, competitions }) {
     { fixture, kickoff, day } = entry,
     competition = fixtureCompetition(fixture, competitions);
   return (
-    <Link prefetch={false}
+    <Link
+      prefetch={false}
       className={`fixture-link${compact ? " fixture-tile" : ""}`}
       href={f.href("/matchs/", {
         id: fixture.id,
@@ -75,7 +79,10 @@ function Fixture({ entry, week, compact, competitions }) {
       <span className="fixture-teams">
         {[fixture.home_team, fixture.away_team].map((team, i) => (
           <span className="fixture-team" key={i}>
-            <Media name={team?.name || t("calendar.team")} url={team?.image_url} />
+            <Media
+              name={team?.name || t("calendar.team")}
+              url={team?.image_url}
+            />
             <strong>{team?.name || t("calendar.teamTbd")}</strong>
           </span>
         ))}
@@ -139,7 +146,16 @@ export default function UpcomingMatches({
           (entry) => entry.day,
           (entry) => involvesFavourite(entry.fixture, favouriteClubs),
         );
-  }, [f.data.fixtures, week.start, now, league, query, favoriteLeagueIds, compact, favouriteClubs]);
+  }, [
+    f.data.fixtures,
+    week.start,
+    now,
+    league,
+    query,
+    favoriteLeagueIds,
+    compact,
+    favouriteClubs,
+  ]);
   // The home preview always lists Champions League matches first.
   const preview = useMemo(
     () =>
@@ -171,7 +187,9 @@ export default function UpcomingMatches({
   return (
     <section
       className={`upcoming-section${compact ? " upcoming-preview" : " weekly-calendar"}`}
-      aria-label={compact ? t("calendar.upcomingThisWeek") : t("calendar.upcomingMatches")}
+      aria-label={
+        compact ? t("calendar.upcomingThisWeek") : t("calendar.upcomingMatches")
+      }
     >
       <div className="upcoming-heading">
         <div>
@@ -182,33 +200,45 @@ export default function UpcomingMatches({
           </h2>
           <span className="upcoming-meta">
             <span>
-              {t(pluralKey("common.match", entries.length), { count: entries.length })}
+              {t(pluralKey("common.match", entries.length), {
+                count: entries.length,
+              })}
               {paginated ? t("calendar.onThisPage") : ""}
             </span>
             <span>{t("calendar.parisTimeCap")}</span>
           </span>
         </div>
         {compact ? (
-          <Link prefetch={false} className="inline-link" href={calendarHref(week.start)}>
+          <Link
+            prefetch={false}
+            className="inline-link"
+            href={calendarHref(week.start)}
+          >
             {t("calendar.allUpcoming")} <Icon name="arrow" />
           </Link>
         ) : (
-          <nav className="week-navigation" aria-label={t("calendar.chooseWeekAria")}>
-            <Link prefetch={false}
+          <nav
+            className="week-navigation"
+            aria-label={t("calendar.chooseWeekAria")}
+          >
+            <Link
+              prefetch={false}
               className="button button-secondary week-arrow"
               aria-label={t("calendar.prevWeek")}
               href={calendarHref(shiftDay(week.start, -7))}
             >
               <Icon name="back" />
             </Link>
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               className={`button ${current ? "button-primary" : "button-secondary"}`}
               aria-current={current ? "date" : undefined}
               href={calendarHref(currentWeek.start)}
             >
               {t("calendar.thisWeek")}
             </Link>
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               className="button button-secondary week-arrow"
               aria-label={t("calendar.nextWeek")}
               href={calendarHref(shiftDay(week.start, 7))}
@@ -283,7 +313,8 @@ export default function UpcomingMatches({
             <p>{t("calendar.moreOnNextPage")}</p>
           )}
           {f.season !== f.manifest.defaultSeason ? (
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               className="button button-secondary"
               href={f.href("/matchs/", {
                 tab: "upcoming",
@@ -296,7 +327,8 @@ export default function UpcomingMatches({
               {t("calendar.currentSeason")} <Icon name="arrow" />
             </Link>
           ) : (
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               className="button button-secondary"
               href={calendarHref(shiftDay(week.start, 7))}
             >

@@ -107,7 +107,9 @@ export function goalsBesideXg(club) {
  */
 export function compareGaps(self, other, keys) {
   return (keys || [])
-    .filter((key) => finite(self?.centiles?.[key]) && finite(other?.centiles?.[key]))
+    .filter(
+      (key) => finite(self?.centiles?.[key]) && finite(other?.centiles?.[key]),
+    )
     .map((key) => ({ key, diff: self.centiles[key] - other.centiles[key] }));
 }
 

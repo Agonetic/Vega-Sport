@@ -113,6 +113,9 @@ function resolveInternalTarget(cleanPath, searchParams, { lang, country, homeCoo
   if (entityPattern) {
     const rawId = (searchParams.get("id") || "").trim();
     if (entityPattern.test(rawId)) {
+      // A cold rewind link must never render the result in HTML or metadata.
+      if (cleanPath === "/matchs" && searchParams.get("rewind") === "1")
+        return `${INTERNAL_PREFIX}/${lang}/matchs/d`;
       // Soft-nav entity clicks (`RSC: 1`) hit the build-time static `/s` shell (~35 ms CDN HIT) instead of
       // stalling 1.5-3.5 s on cold per-entity ISR misses (while cold HTML loads & bots keep full `/e/[id]` SSR).
       if (isRsc) return `${INTERNAL_PREFIX}/${lang}${cleanPath}/s`;
@@ -148,6 +151,8 @@ function resolveInternalTarget(cleanPath, searchParams, { lang, country, homeCoo
 export function proxy(request) {
   const pathname = request.nextUrl?.pathname || "/";
   const cleanPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+
+  if (cleanPath === "/lab") return NextResponse.next();
 
   // Never expose internal `/loc/<lang>/...` URLs externally.
   if (cleanPath === INTERNAL_PREFIX || cleanPath.startsWith(`${INTERNAL_PREFIX}/`)) {

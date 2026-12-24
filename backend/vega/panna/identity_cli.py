@@ -213,6 +213,15 @@ def _bump_resource_version(conn, resource_kind: str, resource_id: int) -> None:
     )
 
 
+def _approve_corrections(conn, actor: str) -> None:
+    """Record the provider keys this transaction changes as approved (ops.identity_corrections, migration 251).
+
+    Call it only inside the transaction of a supported operator command. The nightly Opta import compares each
+    key with its last approved state. Without this record, a corrected key looks lost and stops every import.
+    """
+    conn.execute("SELECT set_config('vega.identity_correction', %s, true)", (actor,))
+
+
 def _has_reep_links_table(conn) -> bool:
     return bool(conn.execute("SELECT to_regclass('ops.reep_links') IS NOT NULL").fetchone()[0])
 
@@ -892,6 +901,7 @@ def resolve_identity_review(
     if dry_run:
         return _run_body()
     with conn.transaction():
+        _approve_corrections(conn, resolved_by.strip() or "manual")
         return _run_body()
 
 
@@ -1332,6 +1342,7 @@ def manage_entity_alias(
     if dry_run:
         return _run_body()
     with conn.transaction():
+        _approve_corrections(conn, "entity-alias")
         return _run_body()
 
 
@@ -1742,6 +1753,7 @@ def unhijack_team(
         return plan
 
     with conn.transaction():
+        _approve_corrections(conn, "unhijack-team")
         plan, isolated_amateur_mids, touched_editions = _run_beat1()
 
     # === BEAT 2 (agg): self-healing PK-ordered purge of merged dup + isolated amateur team_elo ===
@@ -3163,6 +3175,7 @@ def rotate_team_key(
         sorted_lock_eds = sorted(all_lock_ed_ids)
         try:
             with conn.transaction():
+                _approve_corrections(conn, "rotate-team-key")
                 conn.execute("SET LOCAL lock_timeout = '10s'")
                 if sorted_lock_eds:
                     conn.execute(

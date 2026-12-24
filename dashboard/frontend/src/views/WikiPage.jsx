@@ -11,7 +11,12 @@ import {
   normalizeLanguage,
 } from "../i18n/config.js";
 import { buildWikiData, wikiCopy } from "../i18n/wiki-server.js";
-import { BRAND_NAME, BRAND_SHARE_IMAGE, SITE_URL } from "../brand-config.js";
+import {
+  BRAND_NAME,
+  BRAND_SHARE_IMAGE,
+  ORGANIZATION_NAME,
+  SITE_URL,
+} from "../brand-config.js";
 import { safeJsonLd } from "../server/seo.js";
 
 function interpolate(template, vars = {}) {
@@ -42,7 +47,7 @@ export function wikiMetadata(lang = DEFAULT_LANGUAGE) {
           url: BRAND_SHARE_IMAGE,
           width: 1200,
           height: 630,
-          alt: copy.metaTitle,
+          alt: ORGANIZATION_NAME,
         },
       ],
     },

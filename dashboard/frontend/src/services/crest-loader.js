@@ -2,6 +2,7 @@
  * and same-origin /api/crest/[...path] fallback (docs/audits/2026-12-01/perf-wave2-frontend-failure-modes.md). */
 import { safeResolvedMedia } from "./resolved-media.js";
 import { crestColours } from "./crest-colours.js";
+export { matchColours } from "./crest-colours.js";
 
 const SIDE = 48;
 const MAX_CACHE_ENTRIES = 256;
@@ -40,8 +41,12 @@ function extractCanvasColours(source, width, height, documentImpl) {
   }
 }
 
-function loadImageColours(src, { crossOrigin = null, ImageImpl, documentImpl }) {
-  if (!src || typeof ImageImpl !== "function") return Promise.resolve({ ok: false });
+function loadImageColours(
+  src,
+  { crossOrigin = null, ImageImpl, documentImpl },
+) {
+  if (!src || typeof ImageImpl !== "function")
+    return Promise.resolve({ ok: false });
   return new Promise((resolve) => {
     const image = new ImageImpl();
     // crossOrigin MUST be assigned before src so the browser sends an Origin header on the fetch.

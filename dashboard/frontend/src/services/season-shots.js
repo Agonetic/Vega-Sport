@@ -3,12 +3,56 @@ export function shotOutcome(s) {
   if (s.isGoal) return "But";
   if (s.isBlocked || ["BlockedShot", "Blocked"].includes(s.type))
     return "Bloqué";
-  if (s.type === "Post") return "Poteau";
+  if (s.type === "Post" || s.type === "post") return "Poteau";
   if (s.isOnTarget === true || s.type === "AttemptSaved")
     return "Cadré sans but";
-  if (["Miss", "MissedShots", "MissedShot"].includes(s.type))
+  if (["miss", "Miss", "MissedShots", "MissedShot"].includes(s.type))
     return "Non cadré";
   return "Résultat inconnu";
+}
+
+const situations = new Map([
+  ["regularplay", "regularPlay"],
+  ["individualplay", "individual"],
+  ["fastbreak", "fastBreak"],
+  ["fromcorner", "corner"],
+  ["setpiece", "setPiece"],
+  ["throwinsetpiece", "throwIn"],
+  ["freekick", "freeKick"],
+  ["penalty", "penalty"],
+]);
+export function shotSituation(value) {
+  return (
+    situations.get(String(value).replaceAll("_", "").toLowerCase()) ?? "other"
+  );
+}
+
+/** Match by fixture before comparing appearance xG with map xG. The two
+ * series need not agree even when every attempt has coordinates and xG. */
+export function matchedShotGames(rows, shots) {
+  const byGame = new Map();
+  for (const shot of shots) {
+    if (shot.isOwnGoal || !shot.matchId) continue;
+    if (!byGame.has(shot.matchId)) byGame.set(shot.matchId, []);
+    byGame.get(shot.matchId).push(shot);
+  }
+  const games = [];
+  for (const row of rows) {
+    const attempts = byGame.get(row.matchId) || [];
+    if (
+      !row.matchId ||
+      !Number.isFinite(row.xg) ||
+      row.shots !== attempts.length ||
+      !attempts.every((s) => Number.isFinite(s.xg))
+    )
+      continue;
+    games.push({
+      ...row,
+      attempts,
+      mapXg: attempts.reduce((sum, s) => sum + s.xg, 0),
+    });
+  }
+  return games.sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 export function shotPosition(s) {
   const frame = s.coordinateFrame ?? s.coordinate_frame;
@@ -50,7 +94,11 @@ export function strikeQuality(shots) {
     if (!shot || shot.isOwnGoal || !Number.isFinite(shot.xg)) continue;
     const framed = shot.isGoal === true || shot.isOnTarget === true;
     if (framed && !Number.isFinite(shot.xgot)) continue;
-    const after = framed ? shot.xgot : Number.isFinite(shot.xgot) ? shot.xgot : 0;
+    const after = framed
+      ? shot.xgot
+      : Number.isFinite(shot.xgot)
+        ? shot.xgot
+        : 0;
     value += after - shot.xg;
     counted++;
     // The source also marks a blocked shot as on target, with an xGOT of 0: it never reached the goal.

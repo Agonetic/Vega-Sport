@@ -4,6 +4,11 @@
 // the league's and whose matches are played before, between and after the league's.
 //
 // The cup is written after the seed and before the tests; the next test file seeds again.
+//
+// A Score Vega directory page can read every qualifying photo before LIMIT.
+// Deferring metadata must keep merged players out of totals, retain an entire
+// score-and-matches tie across a page boundary and preserve the public-ID
+// tiebreaker, missing-level fallback, empty pages and the exact power payload.
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
@@ -134,6 +139,7 @@ const SCOPE_REQUESTS = [
   "&group=O",
   "&minutes=0&pos=M,A",
   "&ranking=grade",
+  "&ranking=score&limit=2",
   "&minutes=0&limit=2&page=2",
   "&q=elie&stats=goals:1",
 ];
@@ -465,5 +471,79 @@ test("single-pass main_role + lazy identity fallback: bidirectional EXCEPT ALL p
     await owner.query("DELETE FROM agg.player_list_editions WHERE competition_season_id=$1", [NOISE_EDITION]);
     await owner.query("DELETE FROM core.competition_seasons WHERE id=$1", [NOISE_EDITION]);
     await owner.query("DELETE FROM core.players WHERE id BETWEEN 90001 AND $1", [90000 + NOISE_ROWS]);
+  }
+});
+
+test("a seasonal score page keeps complete ties without opening every candidate photo", { skip }, async () => {
+  const params = new URLSearchParams(`season=2025/2026&leagues=${CUP},${LEAGUE}&ranking=score&limit=23`);
+  const filters = parsePlayerRead(params);
+  const editions = await resolveEditions(context.reader.read, filters.scope);
+  const generate = (offset, whole = false) => playerRollupQuery(
+    { ...filters, offset, whole }, params, editions, { includePower: true },
+  );
+  const nodes = n => [n, ...(n.Plans || []).flatMap(nodes)];
+  await owner.query("BEGIN");
+  try {
+    // Copy complete typed rows from the fixture, including the hidden support
+    // counts. Fifty players share each score and match total. Equal names
+    // force a public-ID comparison, including both provider and Vega IDs.
+    await owner.query(`
+      INSERT INTO core.assets(id,kind,source_url)
+        SELECT i,'photo','https://fixture.test/'||i FROM generate_series(700001,710000) i;
+      INSERT INTO core.players(id,name,photo_asset_id)
+        SELECT i,'Player '||(i%7),i FROM generate_series(700001,710000) i;
+      INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+        SELECT 'player','pitchapi','p_'||i,i FROM generate_series(700001,710000) i WHERE i%2=0;
+      INSERT INTO agg.player_list_editions
+        SELECT b.* FROM agg.player_list_editions r CROSS JOIN generate_series(700001,701500) i
+        CROSS JOIN LATERAL jsonb_populate_record(r,jsonb_build_object('player_id',i)) b
+        WHERE r.competition_season_id=1 AND r.player_id=101;
+      INSERT INTO agg.player_power
+        SELECT b.* FROM agg.player_power r CROSS JOIN generate_series(700001,701500) i
+        CROSS JOIN LATERAL jsonb_populate_record(r,jsonb_build_object(
+          'player_id',i,'rank',i,'role_rank',i,'score',95-(i-700001)/50)) b
+        WHERE r.season_id=2025 AND r.player_id=101 AND i%17<>0;
+      INSERT INTO agg.player_level
+        SELECT b.* FROM agg.player_level r CROSS JOIN generate_series(700001,701500) i
+        CROSS JOIN LATERAL jsonb_populate_record(r,jsonb_build_object(
+          'player_id',i,'rank',i,'position_rank',i,'score',95-(i-700001)/50)) b
+        WHERE r.season_id=2025 AND r.player_id=101 AND i%11<>0;
+      UPDATE core.players SET merged_into=101 WHERE id=700001;
+      ANALYZE core.players, core.assets, core.provider_ids, agg.player_list_editions, agg.player_level, agg.player_power;
+      SET LOCAL ROLE vega_read;
+      SET LOCAL work_mem='4MB';
+      SET LOCAL max_parallel_workers_per_gather=0;
+      SET LOCAL jit=off`);
+    const snapshot = (sql) => `SELECT to_jsonb(s)-'power',
+        (SELECT jsonb_agg(p ORDER BY p) FROM jsonb_array_elements(s.power) p)
+      FROM (${sql}) s`;
+    const parity = async (offset) => {
+      // The unoptimized whole-selection path is the reference. It sees the
+      // identical limit/offset here and computes absolute result_order first.
+      const current = generate(offset), reference = generate(offset, true);
+      assert.deepEqual(current.values, reference.values);
+      const diff = await owner.query(`WITH a AS (${snapshot(current.sql)}), b AS (${snapshot(reference.sql)})
+        (TABLE a EXCEPT ALL TABLE b) UNION ALL (TABLE b EXCEPT ALL TABLE a)`, current.values);
+      assert.deepEqual(diff.rows, [], `offset ${offset}`);
+    };
+    const { sql, values } = generate(0);
+    const [page] = (await owner.query(sql, values)).rows;
+    assert.ok(page.total > 1400);
+    assert.equal(page.players.length, 23);
+    assert.ok(page.players.every(row => row.p.internal_id !== 700001));
+    for (const offset of [0, 23, 46, 1518]) await parity(offset);
+    const plan = (await owner.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`, values)).rows[0]["QUERY PLAN"][0].Plan;
+    assert.equal(plan["Temp Written Blocks"], 0);
+    const filtered = nodes(plan).find(n => n["Subplan Name"] === "CTE filtered");
+    assert.ok(filtered && filtered["Actual Rows"] > 1400);
+    assert.ok(!nodes(filtered).some(n => n["Relation Name"] === "assets" && n["Actual Loops"]),
+      "counting ranked players opened unpaged photo assets");
+    const photoRows = nodes(plan).filter(n => n["Relation Name"] === "assets")
+      .reduce((sum, n) => sum + n["Actual Loops"] * (n["Actual Rows"] + (n["Rows Removed by Filter"] || 0)), 0);
+    assert.ok(photoRows < 200, `read ${photoRows} assets for a page of 23`);
+    await owner.query("RESET ROLE; DELETE FROM agg.player_level WHERE season_id=2025; SET LOCAL ROLE vega_read");
+    await parity(23); // Seasons with only legacy power scores.
+  } finally {
+    await owner.query("ROLLBACK");
   }
 });

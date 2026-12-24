@@ -57,6 +57,44 @@ function latestStart(years) {
   return values.length ? Math.max(...values) : null;
 }
 
+// Exact intrinsic pixel dimensions of every asset in public/trophies/*.webp so
+// trophy <img> tags declare explicit width/height and never trigger layout shifts.
+const DIMENSIONS = {
+  "ballon-or.webp": { width: 180, height: 240 },
+  "bundesliga.webp": { width: 240, height: 240 },
+  "champions-league.webp": { width: 181, height: 240 },
+  "club-world-cup-2025.webp": { width: 216, height: 240 },
+  "club-world-cup.webp": { width: 123, height: 240 },
+  "copa-america.webp": { width: 145, height: 240 },
+  "copa-del-rey.webp": { width: 180, height: 240 },
+  "coupe-ligue.webp": { width: 172, height: 240 },
+  "euro-modern.webp": { width: 160, height: 240 },
+  "europa-league.webp": { width: 160, height: 240 },
+  "fa-cup.webp": { width: 180, height: 240 },
+  "fifa-best.webp": { width: 105, height: 240 },
+  "finalissima.webp": { width: 143, height: 240 },
+  "golden-shoe.webp": { width: 240, height: 160 },
+  "intercontinental-2024.webp": { width: 80, height: 240 },
+  "liga-current.webp": { width: 180, height: 240 },
+  "liga.webp": { width: 180, height: 240 },
+  "ligue1-2024.webp": { width: 117, height: 240 },
+  "ligue1-classic.webp": { width: 185, height: 240 },
+  "mls-cup.webp": { width: 160, height: 240 },
+  "olympic-2008.webp": { width: 240, height: 237 },
+  "premier-league.webp": { width: 192, height: 240 },
+  "serie-a.webp": { width: 146, height: 240 },
+  "spanish-supercup.webp": { width: 142, height: 240 },
+  "supporters-shield.webp": { width: 240, height: 240 },
+  "uefa-supercup.webp": { width: 180, height: 240 },
+  "world-cup.webp": { width: 177, height: 240 },
+};
+
+export function trophyArtDimensions(src) {
+  if (typeof src !== "string") return null;
+  const file = src.split("/").pop();
+  return file && Object.hasOwn(DIMENSIONS, file) ? DIMENSIONS[file] : null;
+}
+
 export function trophyArt(item) {
   const name = normalize(item?.title);
   const year = latestStart(item?.years) ?? item?.trophyYear ?? null;

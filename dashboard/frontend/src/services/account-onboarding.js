@@ -20,7 +20,8 @@ const CLUB_ID = /^t_[A-Za-z0-9]+$/;
 const PLAYER_ID = /^p_[A-Za-z0-9]+$/;
 const IMAGE_URL = /^https:\/\//;
 
-const barePath = (pathname) => (typeof pathname === "string" ? pathname.replace(/\/+$/, "") || "/" : "/");
+const barePath = (pathname) =>
+  typeof pathname === "string" ? pathname.replace(/\/+$/, "") || "/" : "/";
 
 const foldText = (value) =>
   typeof value === "string"
@@ -31,13 +32,28 @@ const foldText = (value) =>
         .trim()
     : "";
 
-const safeImage = (value) => (typeof value === "string" && IMAGE_URL.test(value) ? value : "");
+const safeImage = (value) =>
+  typeof value === "string" && IMAGE_URL.test(value) ? value : "";
 
 /** B1: whether the onboarding popup should open right now. */
-export function shouldShowOnboarding({ pathname, status, isOnboarded, syncOn } = {}) {
+export function shouldShowOnboarding({
+  pathname,
+  status,
+  isOnboarded,
+  syncOn,
+} = {}) {
   if (!syncOn || status !== "signed-in" || isOnboarded !== false) return false;
   return !ONBOARDING_EXCLUDED_PATHS.has(barePath(pathname));
 }
+
+/** B11: whether a club is already followed, in any list (chosen at sign-up, or before the account). */
+export const followsClub = (research) =>
+  Array.isArray(research?.lists) &&
+  research.lists.some(
+    (list) =>
+      Array.isArray(list?.entries) &&
+      list.entries.some((entry) => entry?.kind === "clubs"),
+  );
 
 /**
  * B4: appends valid onboarding selections (clubs, nations, players) to the active list without
@@ -45,13 +61,19 @@ export function shouldShowOnboarding({ pathname, status, isOnboarded, syncOn } =
  * is nothing new to add.
  */
 export function mergeOnboardingEntries(research, additions, season = "") {
-  if (!research || !Array.isArray(research.lists) || !research.lists.length) return research;
+  if (!research || !Array.isArray(research.lists) || !research.lists.length)
+    return research;
   if (!Array.isArray(additions) || !additions.length) return research;
-  const activeId = research.lists.some((list) => list.id === research.activeList)
+  const activeId = research.lists.some(
+    (list) => list.id === research.activeList,
+  )
     ? research.activeList
     : research.lists[0].id;
-  const target = research.lists.find((list) => list.id === activeId) || research.lists[0];
-  const seen = new Set((target.entries || []).map((entry) => `${entry.kind}:${entry.id}`));
+  const target =
+    research.lists.find((list) => list.id === activeId) || research.lists[0];
+  const seen = new Set(
+    (target.entries || []).map((entry) => `${entry.kind}:${entry.id}`),
+  );
   const toAdd = [];
   for (const raw of additions) {
     const cleaned = cleanEntry({
@@ -68,7 +90,9 @@ export function mergeOnboardingEntries(research, additions, season = "") {
   return {
     ...research,
     lists: research.lists.map((list) =>
-      list.id !== target.id ? list : { ...list, entries: [...(list.entries || []), ...toAdd] },
+      list.id !== target.id
+        ? list
+        : { ...list, entries: [...(list.entries || []), ...toAdd] },
     ),
   };
 }
@@ -77,11 +101,24 @@ export function mergeOnboardingEntries(research, additions, season = "") {
  * B5, B10: returns the preferences patch for competitions only when the user modified their
  * competitions during onboarding, else null (never alters onboardingComplete when skipped/untouched).
  */
-export function competitionPatch({ touched = false, selectedIds = [], europeIds = [] } = {}) {
+export function competitionPatch({
+  touched = false,
+  selectedIds = [],
+  europeIds = [],
+} = {}) {
   if (!touched) return null;
-  const ids = [...new Set(Array.isArray(selectedIds) ? selectedIds.filter((id) => typeof id === "string") : [])];
+  const ids = [
+    ...new Set(
+      Array.isArray(selectedIds)
+        ? selectedIds.filter((id) => typeof id === "string")
+        : [],
+    ),
+  ];
   const europe = Array.isArray(europeIds) ? europeIds : [];
-  const isEurope = ids.length > 0 && ids.length === europe.length && europe.every((id) => ids.includes(id));
+  const isEurope =
+    ids.length > 0 &&
+    ids.length === europe.length &&
+    europe.every((id) => ids.includes(id));
   return {
     focus: isEurope ? "europe" : "all",
     favoriteLeagueIds: ids,
@@ -104,33 +141,52 @@ function dedupeItems(rows, mapRow) {
 
 /** B7: normalizes rows from /api/rankings/power?kind=clubs or /api/search (`clubs`). */
 export function normalizeSuggestedClubs(body) {
-  const rows = Array.isArray(body) ? body : body?.rows ?? body?.clubs;
+  const rows = Array.isArray(body) ? body : (body?.rows ?? body?.clubs);
   return dedupeItems(rows, (row) => {
     const id = row?.teamId || row?.id;
     const name = row?.team || row?.name;
-    if (typeof id !== "string" || !CLUB_ID.test(id) || typeof name !== "string" || !name.trim()) return null;
+    if (
+      typeof id !== "string" ||
+      !CLUB_ID.test(id) ||
+      typeof name !== "string" ||
+      !name.trim()
+    )
+      return null;
     return {
       id,
       kind: "clubs",
       name: name.trim(),
-      subtitle: typeof (row.league || row.meta || row.country) === "string" ? (row.league || row.meta || row.country).trim() : "",
+      subtitle:
+        typeof (row.league || row.meta || row.country) === "string"
+          ? (row.league || row.meta || row.country).trim()
+          : "",
       imageUrl: safeImage(row.imageUrl || row.teamImageUrl),
     };
   });
 }
 
-/** B7: normalizes rows from /api/nations. */
+/** B7, B12: normalizes rows from /api/nations, which wraps them in `data`. */
 export function normalizeSuggestedNations(body) {
-  const rows = Array.isArray(body) ? body : body?.nations ?? body?.rows;
+  const own = body?.data ?? body;
+  const rows = Array.isArray(own) ? own : (own?.nations ?? own?.rows);
   return dedupeItems(rows, (row) => {
     const id = row?.id || row?.teamId;
     const name = row?.name || row?.team;
-    if (typeof id !== "string" || !CLUB_ID.test(id) || typeof name !== "string" || !name.trim()) return null;
+    if (
+      typeof id !== "string" ||
+      !CLUB_ID.test(id) ||
+      typeof name !== "string" ||
+      !name.trim()
+    )
+      return null;
     return {
       id,
       kind: "nations",
       name: name.trim(),
-      subtitle: typeof (row.confederation || row.country || row.meta) === "string" ? (row.confederation || row.country || row.meta).trim() : "",
+      subtitle:
+        typeof (row.confederation || row.country || row.meta) === "string"
+          ? (row.confederation || row.country || row.meta).trim()
+          : "",
       imageUrl: safeImage(row.imageUrl),
     };
   });
@@ -138,16 +194,25 @@ export function normalizeSuggestedNations(body) {
 
 /** B7: normalizes rows from /api/rankings/power?kind=players or /api/search (`players`). */
 export function normalizeSuggestedPlayers(body) {
-  const rows = Array.isArray(body) ? body : body?.rows ?? body?.players;
+  const rows = Array.isArray(body) ? body : (body?.rows ?? body?.players);
   return dedupeItems(rows, (row) => {
     const id = row?.playerId || row?.id;
     const name = row?.name;
-    if (typeof id !== "string" || !PLAYER_ID.test(id) || typeof name !== "string" || !name.trim()) return null;
+    if (
+      typeof id !== "string" ||
+      !PLAYER_ID.test(id) ||
+      typeof name !== "string" ||
+      !name.trim()
+    )
+      return null;
     return {
       id,
       kind: "players",
       name: name.trim(),
-      subtitle: typeof (row.team || row.meta) === "string" ? (row.team || row.meta).trim() : "",
+      subtitle:
+        typeof (row.team || row.meta) === "string"
+          ? (row.team || row.meta).trim()
+          : "",
       imageUrl: safeImage(row.imageUrl),
     };
   });
@@ -158,5 +223,7 @@ export function filterOnboardingItems(items, query) {
   const list = Array.isArray(items) ? items : [];
   const needle = foldText(query);
   if (!needle) return list;
-  return list.filter((item) => foldText(`${item?.name || ""} ${item?.subtitle || ""}`).includes(needle));
+  return list.filter((item) =>
+    foldText(`${item?.name || ""} ${item?.subtitle || ""}`).includes(needle),
+  );
 }

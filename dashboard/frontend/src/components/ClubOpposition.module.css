@@ -1,0 +1,65 @@
+.root {
+  padding: 18px 0;
+  min-width: 0;
+}
+.toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+.picker > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.picker button[aria-haspopup] {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 22px;
+}
+.title {
+  padding: 14px 0;
+  font-size: var(--text-md);
+  border-top: 1px solid var(--border-strong);
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  column-gap: 22px;
+}
+.suggestions button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-width: 0;
+  gap: 12px;
+  padding: 13px 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.suggestions button:hover {
+  background: var(--surface-subtle);
+}
+.suggestions button span {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 641px) {
+  .picker:nth-child(2) [role="dialog"] {
+    left: auto;
+    right: 0;
+  }
+}
+@media (max-width: 700px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .picker {
+    width: 100%;
+  }
+}

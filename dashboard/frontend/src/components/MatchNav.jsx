@@ -140,7 +140,6 @@ const OFF_STATUS_KEYS = {
 const offStatusLabel = (match, t) =>
   OFF_STATUS_KEYS[match?.status] ? t(OFF_STATUS_KEYS[match.status]) : null;
 
-
 function Tile({
   match,
   group,
@@ -183,7 +182,9 @@ function Tile({
     coreScore && !showLive && hx != null && ax != null && hx + ax > 0;
   const computedLiveForecast =
     showLive && tick?.tone !== "over"
-      ? liveForecast(match.forecast, match.rates, liveData, inplayModel, { now })
+      ? liveForecast(match.forecast, match.rates, liveData, inplayModel, {
+          now,
+        })
       : null;
   const activeForecast = isFinished
     ? null
@@ -198,16 +199,21 @@ function Tile({
       : coreScore || offLabel
         ? null
         : match.forecast || null;
-  const odds = matchForecast(activeForecast) ? forecastPercentages(activeForecast, activeForecast.isLive) : null;
+  const odds = matchForecast(activeForecast)
+    ? forecastPercentages(activeForecast, activeForecast.isLive)
+    : null;
   const isLiveOdds = Boolean(activeForecast?.isLive);
   const oddsAriaSuffix = odds
-    ? `, ${t(isLiveOdds ? "home.liveForecastAria" : "home.preMatchForecastAria", {
-        home: match.home.name,
-        homePct: odds.home,
-        drawPct: odds.draw,
-        away: match.away.name,
-        awayPct: odds.away,
-      })}`
+    ? `, ${t(
+        isLiveOdds ? "home.liveForecastAria" : "home.preMatchForecastAria",
+        {
+          home: match.home.name,
+          homePct: odds.home,
+          drawPct: odds.draw,
+          away: match.away.name,
+          awayPct: odds.away,
+        },
+      )}`
     : "";
   const sideScore = (side, idx) =>
     hasLiveScore ? tick.scores[idx] : coreScore ? side.score : null;
@@ -273,10 +279,7 @@ function Tile({
               <small className={s.xg}>{number(i ? ax : hx, 2)} xG</small>
             )}
             {!showXg && odds && (
-              <small
-                className={s.prob}
-                data-side={i === 0 ? "home" : "away"}
-              >
+              <small className={s.prob} data-side={i === 0 ? "home" : "away"}>
                 {`${i === 0 ? odds.home : odds.away} %`}
               </small>
             )}
@@ -644,7 +647,15 @@ function windowOf(groups, id, around = 6) {
   return at < 0 ? [] : order.slice(Math.max(0, at - around), at + around + 1);
 }
 
-function Thread({ tiles, position, current, href, liveByMatch, now, inplayModel }) {
+function Thread({
+  tiles,
+  position,
+  current,
+  href,
+  liveByMatch,
+  now,
+  inplayModel,
+}) {
   const { td } = useI18n();
   const strip = useRef(null);
   // The current tile in the middle of the strip, without moving the page.
@@ -684,6 +695,7 @@ export default function MatchHead({
   back,
   logo,
   actions,
+  renderBanner,
   currentLive = null,
 }) {
   const f = useFootballData();
@@ -848,13 +860,18 @@ export default function MatchHead({
   }, [liveScores, currentLive, match.id]);
   const href = useMatchHref(league, season);
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [match.id]);
+  const [showThread, setShowThread] = useState(false);
+  useEffect(() => {
+    setOpen(false);
+    setShowThread(false);
+  }, [match.id]);
   const name = match.league || competition?.name || t("ui.competition");
+  const compact = Boolean(renderBanner);
   const label = (
     <>
-      {logo}
+      {!compact && logo}
       <span className={s.centerName}>{name}</span>
-      {season && <span className={s.centerSeason}>{season}</span>}
+      {season && !compact && <span className={s.centerSeason}>{season}</span>}
       {position && (
         <>
           <span className={s.centerDot} aria-hidden="true">
@@ -867,38 +884,51 @@ export default function MatchHead({
     </>
   );
   const loading = Boolean(league && season) && resource.loading && !navData;
+  const picker = position ? (
+    <button
+      type="button"
+      className={s.center}
+      data-match-picker=""
+      data-league={league || undefined}
+      onClick={() => setOpen(true)}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      {label}
+    </button>
+  ) : (
+    <span
+      className={`${s.center} ${s.centerStatic}`}
+      data-league={league || undefined}
+    >
+      {label}
+    </span>
+  );
   return (
     <div className="match-head">
       <div className={s.top}>
         <div className={s.crumbs}>
           {back}
-          {position ? (
+          {!compact && picker}
+          {compact && position && (
             <button
               type="button"
-              className={s.center}
-              data-match-picker=""
-              data-league={league || undefined}
-              onClick={() => setOpen(true)}
-              aria-haspopup="dialog"
-              aria-expanded={open}
+              className="ms-fixture-toggle"
+              aria-expanded={showThread}
+              aria-label={td("match.competitionMatchesAria")}
+              title={td("match.competitionMatchesAria")}
+              onClick={() => setShowThread((value) => !value)}
             >
-              {label}
+              <Icon name="calendar" />
             </button>
-          ) : (
-            <span
-              className={`${s.center} ${s.centerStatic}`}
-              data-league={league || undefined}
-            >
-              {label}
-            </span>
           )}
         </div>
         <div className={`${s.actions} match-head-actions`}>{actions}</div>
       </div>
-      {loading && (
+      {loading && !compact && (
         <div className={s.threadLoading} data-loading aria-hidden="true" />
       )}
-      {position && (
+      {position && (!compact || showThread) && (
         <Thread
           tiles={tiles}
           position={position}
@@ -909,6 +939,7 @@ export default function MatchHead({
           inplayModel={f.manifest?.inplayModel}
         />
       )}
+      {renderBanner?.(picker)}
       {open && position && (
         <Picker
           title={`${name} · ${season}`}

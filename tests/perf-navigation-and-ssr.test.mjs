@@ -15,7 +15,7 @@ import {
 import { publicPathname } from "../dashboard/frontend/src/services/route-data.js";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const SITE = "https://vegasport.vercel.app";
+const SITE = "https://app.agonetic.com";
 
 async function loadProxy() {
   const NextResponseMock = {
@@ -103,22 +103,20 @@ test("PERF-NAV-1: proxy routes RSC soft-nav to static shells while keeping cold 
 });
 
 test("PERF-NAV-2: browserHomeBootstrapMatches treats onboarded default-europe users as compatible with shared ISR bootstrap", (t) => {
-  const prevWindow = globalThis.window;
-  const prevLocal = globalThis.localStorage;
-  const prevSession = globalThis.sessionStorage;
   const store = new Map();
   const sStore = new Map();
-  globalThis.window = { location: { search: "" } };
-  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null) };
-  globalThis.sessionStorage = { getItem: (k) => (sStore.has(k) ? sStore.get(k) : null) };
-  t.after(() => {
-    if (prevWindow === undefined) delete globalThis.window;
-    else globalThis.window = prevWindow;
-    if (prevLocal === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevLocal;
-    if (prevSession === undefined) delete globalThis.sessionStorage;
-    else globalThis.sessionStorage = prevSession;
-  });
+  for (const [name, value] of Object.entries({
+    window: { location: { search: "" } },
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null) },
+    sessionStorage: { getItem: (k) => (sStore.has(k) ? sStore.get(k) : null) },
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  }
 
   const manifest = { defaultSeason: "2026/2027" };
   const bootstrap = {
@@ -208,7 +206,7 @@ test("PERF-NAV-3: navigation-prefetch normalizes route targets and prefetches ma
   assert.deepEqual(calls, ["/api/matches/m_0SaNeC/summary"]);
 });
 
-test("PERF-EDGE-1: next.config.mjs adds edge API redirects and geolocation routes use Edge runtime", async () => {
+test("PERF-EDGE-1: API redirects stay at the edge and geolocation remains request-specific", async () => {
   const savedOrigin = process.env.NEXT_PUBLIC_API_ORIGIN;
   process.env.NEXT_PUBLIC_API_ORIGIN = "https://dngp6kh9jx2bl.cloudfront.net";
   try {
@@ -242,7 +240,21 @@ test("PERF-EDGE-1: next.config.mjs adds edge API redirects and geolocation route
     "dashboard/frontend/app/api/consent-region/route.js",
     "dashboard/frontend/app/api/visitor-country/route.js",
   ]) {
-    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
-    assert.match(src, /export\s+const\s+runtime\s*=\s*["']edge["']/, `${rel} must run on Vercel Edge runtime`);
+    const route = await import(`../${rel}`);
+    assert.equal(route.runtime, "nodejs");
+    assert.equal(route.dynamic, "force-dynamic");
+    const isCountry = rel.includes("visitor-country");
+    for (const [headers, country, consent] of [
+      [{ "x-vercel-ip-country": "fr", "x-vercel-ip-continent": "EU" }, "FR", "required"],
+      [{ "x-vercel-ip-country": "US", "x-vercel-ip-continent": "NA" }, "US", "none"],
+      [{ "cf-ipcountry": "jp" }, "JP", "required"],
+      [{ "x-vercel-ip-country": "XX" }, null, "required"],
+      [{}, null, "required"],
+    ]) {
+      const response = await route.GET(new Request(SITE, { headers }));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await response.json(), isCountry ? { country } : { consent });
+    }
   }
 });

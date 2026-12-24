@@ -115,45 +115,7 @@ html[data-theme="light"] {
   justify-content: center;
   width: fit-content;
   max-width: 100%;
-  margin: 0 auto 18px;
-}
-/* The views (Classement, Matchs, Projection, Joueurs) in the home's track, the chosen one filled. */
-:root .competitions-page .edition-head--page .segmented-control {
-  display: inline-flex;
-  gap: 2px;
-  max-width: 100%;
-  padding: 3px;
-  overflow-x: auto;
-  border: 0;
-  border-radius: 999px;
-  background: var(--pill-track);
-  box-shadow: inset 0 0 0 1px var(--pill-quiet);
-  scrollbar-width: none;
-}
-:root .competitions-page .edition-head--page .segmented-control button {
-  flex: none;
-  height: 34px;
-  min-height: 0;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted);
-  font-size: var(--pill-text);
-  font-weight: 500;
-}
-:root .competitions-page .edition-head--page .segmented-control button:hover {
-  background: var(--pill-quiet);
-  color: var(--ink-strong);
-}
-:root
-  .competitions-page
-  .edition-head--page
-  .segmented-control
-  button[aria-pressed="true"] {
-  background: var(--pill-fill);
-  color: var(--pill-ink);
+  margin: 0 auto 16px;
 }
 /* The followed team (a nation's cup) a quiet pill beside the views. */
 :root .competitions-page .edition-head--page .edition-followed {
@@ -165,7 +127,7 @@ html[data-theme="light"] {
 /* Ligue 1, the Premier League and the Champions League are drawn in black: light on the dark page. */
 html[data-theme="dark"]
   .competitions-page
-  .edition-title:is(
+  :is(.edition-title, .ls-title):is(
     [data-league="l_3FJFUl"],
     [data-league="l_4WFCIZ"],
     [data-league="l_0bfbkO"]
@@ -216,7 +178,7 @@ html[data-theme="dark"]
   grid-template-columns: none;
 }
 
-/* ----------------------------------------------------------------- the standings and the column beside them */
+/* ----------------------------------------------------------------- the standings and match highlights */
 :root .competitions-page .competition-detail.card {
   border: 0;
   border-radius: 0;
@@ -224,33 +186,6 @@ html[data-theme="dark"]
 }
 :root .competitions-page .competition-detail > .card-body {
   padding: 0;
-}
-/* hugo, 27 Nov 2026: the standings' card goes down to the foot of the column beside it, no gap under the table. */
-:root .competitions-page .competition-detail-layout--overview {
-  align-items: stretch;
-}
-:root
-  .competitions-page
-  .competition-detail-layout--overview
-  > .competition-detail {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-}
-:root
-  .competitions-page
-  .competition-detail-layout--overview
-  > .competition-detail
-  > .card-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-:root
-  .competitions-page
-  .competition-detail-layout--overview
-  .competition-standings {
-  flex: 1;
 }
 :root :is(.competitions-page, .match-table-view) .competition-standings {
   padding: 6px 14px 10px;
@@ -428,8 +363,8 @@ html[data-theme="dark"]
   background: transparent;
 }
 :root :is(.competitions-page, .match-table-view) .matchday-arrow.button {
-  width: 32px;
-  height: 32px;
+  width: var(--pill-h);
+  height: var(--pill-h);
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -729,32 +664,6 @@ html[data-theme="dark"]
   color: var(--pill-quiet-ink);
   font-size: var(--pill-text);
   font-weight: 500;
-}
-
-/* Pages: « Précédents » and « Suivants » as pills, the count between them. */
-:root :is(.competitions-page, .match-table-view) .pagination {
-  justify-content: center;
-  margin: 12px 0 2px;
-}
-:root :is(.competitions-page, .match-table-view) .pagination .button {
-  height: var(--pill-h);
-  min-height: 0;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--pill-quiet);
-  box-shadow: none;
-  color: var(--pill-quiet-ink);
-  font-size: var(--pill-text);
-}
-:root
-  :is(.competitions-page, .match-table-view)
-  .pagination
-  .button:hover:not(:disabled) {
-  background: var(--pill-quiet-hover);
-}
-:root :is(.competitions-page, .match-table-view) .pagination .button:disabled {
-  opacity: 0.4;
 }
 
 /* Every grade of the page a pill, green from 70 as on the home and in the lineups. */
@@ -1281,30 +1190,10 @@ html[data-theme="dark"]
     display: none;
   }
   :root .competitions-page .edition-head--page .segmented-control {
-    display: flex;
-    gap: 4px;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
     box-shadow: none;
   }
+  /* Keep the four league views on one line even on a 320px phone. */
   :root .competitions-page .edition-head--page .segmented-control button {
-    height: 36px;
-    padding: 0 8px;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  :root
-    .competitions-page
-    .edition-head--page
-    .segmented-control
-    button[aria-pressed="true"] {
-    background: transparent;
-    color: var(--ink-strong);
-    box-shadow: inset 0 -2px 0 var(--accent-dark);
+    padding-inline: clamp(2px, calc(10vw - 30px), 8px);
   }
 }

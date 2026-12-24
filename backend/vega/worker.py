@@ -25,7 +25,7 @@ import traceback
 
 import psycopg
 
-from . import calculator, media, models, planner, profiles, schedule, scope, webhooks
+from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
 from .jobs import LeaseLost, ack, claim, fail, release
 from .normalize import NormalizedFamily, NormalizationError, normalize_family, normalize_result, response_receipt
 from .pilot import DETAILS, safe_code
@@ -753,8 +753,13 @@ class Worker:
         family = job["family"]
         try:
             if family in ("team", "player"):
-                key = self._provider_key(family, job["entity_id"])
-                profiles.record_failure(self.store, family, key, code, lease, retry=retry)
+                try:
+                    key = profiles.current_key(self.conn, family, job["entity_id"])
+                    profiles.record_failure(self.store, family, key, code, lease, retry=retry)
+                except StoreError as error:
+                    if str(error) != "UNRESOLVED_REFERENCE":
+                        raise
+                    profiles.finish_unlinked(self.conn, family, job["entity_id"], lease, now=self.clock())
                 return
             with self.conn.transaction():
                 if job["entity_type"] == "match":
@@ -1399,6 +1404,7 @@ class Worker:
             groups[(row.get("provider_competition_id"), row.get("provider_season"))].append(row)
         with self.conn.transaction():
             self._own(job)
+            fixture_results.capture(self.conn, batch, family=family)
             self.store.save_references(
                 NormalizedFamily(references=batch.references, unknown_paths=batch.unknown_paths),
                 family=family,
@@ -1618,14 +1624,23 @@ class Worker:
 
     def profile(self, job):
         kind = job["family"]
-        key = self._provider_key(kind, job["entity_id"])
+        key = profiles.current_key(self.conn, kind, job["entity_id"])
         result = self.fetch(kind, "/" + kind + "s/" + key, job=job)
-        if result.coverage == "unavailable":
-            # No profile under the plan in use (pitchapi.py): an answer, not a failure.
-            profiles.record_unavailable(self.store, kind, key, (job["id"], job["lease_token"]))
-            return
-        batch = normalize_family(kind, result.data)
-        profiles.save_profile(self.store, kind, key, batch, (job["id"], job["lease_token"]))
+        lease = (job["id"], job["lease_token"])
+        # Never hold locks across HTTP. A merge or rotation may have happened
+        # while the provider was answering, even for an unavailable profile.
+        with self.conn.transaction():
+            if profiles.current_key(self.conn, kind, job["entity_id"], lock=True) != key:
+                self._own(job)
+                now = self.clock()
+                if not release(self.conn, *lease, now=now, run_after=now, code="PROFILE_KEY_CHANGED"):
+                    raise LeaseLost("lease lost")
+                return
+            if result.coverage == "unavailable":
+                profiles.record_unavailable(self.store, kind, key, lease)
+                return
+            batch = normalize_family(kind, result.data)
+            profiles.save_profile(self.store, kind, key, batch, lease)
 
     def summary(self, job):
         mid = job["entity_id"]
@@ -1636,6 +1651,7 @@ class Worker:
         now = self.clock()
         with self.conn.transaction():
             self._own(job)
+            fixture_results.capture(self.conn, batch, family="summary")
             edition, competition, before = self.conn.execute(
                 "SELECT m.competition_season_id, cs.competition_id, f.fingerprint FROM core.matches m JOIN core.competition_seasons cs ON cs.id=m.competition_season_id LEFT JOIN ops.family_state f ON f.match_id=m.id AND f.family='summary' WHERE m.id=%s",
                 (mid,),
@@ -2518,8 +2534,75 @@ def report(worker, path, *, jobs, seconds):
         handle.write("\n".join(lines) + "\n")
 
 
+def retry_standings(argv):
+    """Retry one failed, due standings scope under the daily lock, without running models."""
+    from . import sources
+    from .sources import http, sportscore
+
+    if len(argv) != 2 or argv[0] != "--retry-standings":
+        return {"status": "error"}
+    scope = argv[1]
+    if scope == "sportscore_ids":
+        name = "vega"
+    elif scope in sportscore.scopes(_now()):
+        name = "sportscore"
+    else:
+        return {"status": "error"}
+    with connect(os.environ["V2_DATABASE_URL"]) as conn:
+        if not try_acquire_daily_lock(conn):
+            return {"status": "error", "code": "DAILY_LOCKED"}
+        results = sources.run_due(conn, http.json_getter(), names={name}, retry_scope=scope)
+        if not results:
+            return {"status": "skipped"}
+        outcome = results[name, scope]
+        if outcome != "ok":
+            return {"status": "error", "code": outcome}
+        return {"status": "ok"}
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--restore-fixture-date", metavar="DIGEST", help="restore one reviewed fixture key after a historic date change")
+    if any(arg.startswith("--restore-fixture-date") for arg in argv):
+        from .sources.fixture_identity import restore_date
+
+        status = "error"
+        try:
+            if (len(argv) == 2 and argv[0] == "--restore-fixture-date" and len(argv[1]) == 64
+                    and all(c in "0123456789abcdef" for c in argv[1])):
+                with connect(os.environ["V2_DATABASE_URL"]) as conn:
+                    if try_acquire_daily_lock(conn):
+                        status = restore_date(conn, argv[1])
+        except Exception:
+            status = "error"
+        print(json.dumps({"event": "fixture_date_restore", "status": status}), flush=True)
+        return 1 if status == "error" else 0
+    parser.add_argument("--retry-standings", metavar="SCOPE", help="retry one failed, due SportScore table or sportscore_ids")
+    if any(arg.startswith("--retry-standings") for arg in argv):
+        try:
+            result = retry_standings(argv)
+        except Exception:
+            result = {"status": "error"}
+        print(json.dumps({"event": "standings_retry", **result}), flush=True)
+        return 1 if result["status"] == "error" else 0
+    parser.add_argument("--capture-fixture-results", metavar="LEAGUES",
+                        help="only capture independent results for 1–8 comma-separated current league keys")
+    # Reject mixed modes before parsing or logging any provider value.
+    if any(arg.startswith("--capture-fixture-results") for arg in argv):
+        try:
+            if len(argv) != 2 or argv[0] != "--capture-fixture-results":
+                raise ValueError("FIXTURE_SELECTION_REQUIRED")
+            client = PitchClient(os.environ["PITCHAPI_API_KEY"], retries=0, max_requests=8)
+            try:
+                with connect(os.environ["V2_DATABASE_URL"]) as conn:
+                    report_data = fixture_results.capture_leagues(conn, client, argv[1])
+            finally:
+                client.close()
+        except Exception:
+            report_data = {"status": "error"}
+        print(json.dumps({"event": "fixture_results_capture", **report_data}), flush=True)
+        return 0 if report_data["status"] == "ok" else 1
     parser.add_argument("--lanes", default=",".join(DEFAULT_LANES))
     parser.add_argument("--until-idle", action="store_true", help="exit once every lane is empty")
     parser.add_argument("--max-jobs", type=int)

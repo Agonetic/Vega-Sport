@@ -59,7 +59,15 @@ export function sessionCookieKey(cookieHeader) {
   }
   if (!matched.length) return null;
   matched.sort((a, b) =>
-    a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : a[0] < b[0] ? -1 : 1,
+    a[0] === b[0]
+      ? a[1] < b[1]
+        ? -1
+        : a[1] > b[1]
+          ? 1
+          : 0
+      : a[0] < b[0]
+        ? -1
+        : 1,
   );
   const canonical = matched
     .map(([name, value]) => `${name.length}:${name}=${value.length}:${value}`)
@@ -70,7 +78,9 @@ export function sessionCookieKey(cookieHeader) {
 async function runFresh(fetcher) {
   try {
     const found = await fetcher();
-    return found && typeof found === "object" ? found : { error: "unavailable" };
+    return found && typeof found === "object"
+      ? found
+      : { error: "unavailable" };
   } catch {
     return { error: "unavailable" };
   }
@@ -80,8 +90,13 @@ async function runFresh(fetcher) {
  * Creates a bounded, zero-TTL in-flight token coalescer.
  * No JWT is ever retained after its in-flight promise settles.
  */
-export function createSessionTokenCoalescer({ maxInflight = DEFAULT_MAX_INFLIGHT } = {}) {
-  const cap = Number.isInteger(maxInflight) && maxInflight > 0 ? maxInflight : DEFAULT_MAX_INFLIGHT;
+export function createSessionTokenCoalescer({
+  maxInflight = DEFAULT_MAX_INFLIGHT,
+} = {}) {
+  const cap =
+    Number.isInteger(maxInflight) && maxInflight > 0
+      ? maxInflight
+      : DEFAULT_MAX_INFLIGHT;
   const inflight = new Map();
 
   function evict(cookieHeader) {
@@ -129,7 +144,9 @@ export const sessionTokenCoalescer = createSessionTokenCoalescer();
 export function shouldEvictAuthRequest(request, response = null) {
   if (request?.url) {
     try {
-      const pathname = new URL(request.url).pathname.replace(/\/+$/, "").toLowerCase();
+      const pathname = new URL(request.url).pathname
+        .replace(/\/+$/, "")
+        .toLowerCase();
       const segment = pathname.slice(pathname.lastIndexOf("/") + 1);
       if (AUTH_EVICT_SEGMENTS.has(segment)) return true;
     } catch {}
@@ -150,7 +167,11 @@ export function shouldEvictAuthRequest(request, response = null) {
 }
 
 /** Detaches any active in-flight read promise when an `/api/auth/*` request signs out or rotates cookies. */
-export function evictSessionForAuthRequest(request, response = null, coalescer = sessionTokenCoalescer) {
+export function evictSessionForAuthRequest(
+  request,
+  response = null,
+  coalescer = sessionTokenCoalescer,
+) {
   if (!shouldEvictAuthRequest(request, response)) return false;
   return coalescer.evict(request?.headers?.get?.("cookie") ?? null);
 }

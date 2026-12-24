@@ -163,7 +163,9 @@ const own = (key) => (row) => row.own?.[key];
 const opp = (key) => (row) => row.opp?.[key];
 const share = (key) =>
   ratioOf((x) =>
-    known(x.own?.[key], x.opp?.[key]) ? [x.own[key], x.own[key] + x.opp[key]] : null,
+    known(x.own?.[key], x.opp?.[key])
+      ? [x.own[key], x.own[key] + x.opp[key]]
+      : null,
   );
 
 export const POOL_METRICS = {
@@ -192,14 +194,18 @@ export const POOL_METRICS = {
     better: 1,
     ...meanOf((x) => {
       const scoring = scoringOf(x);
-      return scoring && finite(x.own?.xg) ? x.gf - scoring.ownGoalsFor - x.own.xg : null;
+      return scoring && finite(x.own?.xg)
+        ? x.gf - scoring.ownGoalsFor - x.own.xg
+        : null;
     }),
   },
   keeper: {
     better: 1,
     ...meanOf((x) => {
       const scoring = scoringOf(x);
-      return scoring && finite(x.opp?.xgot) ? x.opp.xgot - (x.ga - scoring.ownGoalsAgainst) : null;
+      return scoring && finite(x.opp?.xgot)
+        ? x.opp.xgot - (x.ga - scoring.ownGoalsAgainst)
+        : null;
     }),
   },
   conversion: {
@@ -220,7 +226,9 @@ export const POOL_METRICS = {
   xgot: { better: 1, ...meanOf(own("xgot")) },
   placement: {
     better: 1,
-    ...meanOf((x) => (known(x.own?.xgot, x.own?.xg) ? x.own.xgot - x.own.xg : null)),
+    ...meanOf((x) =>
+      known(x.own?.xgot, x.own?.xg) ? x.own.xgot - x.own.xg : null,
+    ),
   },
   cleanSheets: {
     better: 1,
@@ -228,17 +236,31 @@ export const POOL_METRICS = {
   },
   possession: { better: 0, ...meanOf(own("possession")) },
   passes: { better: 0, ...meanOf(own("passes")) },
-  passAccuracy: { better: 1, ...ratioOf((x) => [x.own?.passesAccurate, x.own?.passes]) },
+  passAccuracy: {
+    better: 1,
+    ...ratioOf((x) => [x.own?.passesAccurate, x.own?.passes]),
+  },
   fieldTilt: { better: 1, ...share("oppHalfPasses") },
   boxShare: { better: 1, ...share("touchesBox") },
-  directness: { better: 0, ...ratioOf((x) => [x.own?.longBalls, x.own?.passesAccurate]) },
+  directness: {
+    better: 0,
+    ...ratioOf((x) => [x.own?.longBalls, x.own?.passesAccurate]),
+  },
   crosses: { better: 0, ...meanOf(own("crosses")) },
   ppda: {
     better: -1,
     ...ratioOf(
       (x) =>
-        known(x.opp?.ownHalfPasses, x.own?.tackles, x.own?.interceptions, x.own?.fouls)
-          ? [x.opp.ownHalfPasses, x.own.tackles + x.own.interceptions + x.own.fouls]
+        known(
+          x.opp?.ownHalfPasses,
+          x.own?.tackles,
+          x.own?.interceptions,
+          x.own?.fouls,
+        )
+          ? [
+              x.opp.ownHalfPasses,
+              x.own.tackles + x.own.interceptions + x.own.fouls,
+            ]
           : null,
       1,
     ),
@@ -246,8 +268,10 @@ export const POOL_METRICS = {
   defActions: {
     better: 0,
     ...meanOf((x) =>
-      known(x.own?.tackles, x.own?.interceptions, x.own?.possession) && x.own.possession < 100
-        ? ((x.own.tackles + x.own.interceptions) * 50) / (100 - x.own.possession)
+      known(x.own?.tackles, x.own?.interceptions, x.own?.possession) &&
+      x.own.possession < 100
+        ? ((x.own.tackles + x.own.interceptions) * 50) /
+          (100 - x.own.possession)
         : null,
     ),
   },
@@ -261,19 +285,37 @@ export const POOL_METRICS = {
   cornersAgainst: { better: -1, ...meanOf(opp("corners")) },
   yellow: { better: -1, ...meanOf(own("yellow")) },
   red: { better: -1, ...totalOf(own("red")) },
-  distance: { better: 0, ...meanOf((x) => (finite(x.own?.distance) ? x.own.distance / 1000 : null)) },
-  running: { better: 0, ...meanOf((x) => (finite(x.own?.running) ? x.own.running / 1000 : null)) },
+  distance: {
+    better: 0,
+    ...meanOf((x) => (finite(x.own?.distance) ? x.own.distance / 1000 : null)),
+  },
+  running: {
+    better: 0,
+    ...meanOf((x) => (finite(x.own?.running) ? x.own.running / 1000 : null)),
+  },
   sprinting: { better: 0, ...meanOf(own("sprinting")) },
-  walking: { better: 0, ...meanOf((x) => (finite(x.own?.walking) ? x.own.walking / 1000 : null)) },
+  walking: {
+    better: 0,
+    ...meanOf((x) => (finite(x.own?.walking) ? x.own.walking / 1000 : null)),
+  },
   sprints: { better: 0, ...meanOf(own("sprints")) },
 };
 
 const SHOT_METRICS = ["xgPerShot", "finishing", "keeper", "conversion"];
-const PHYSICAL_METRICS = ["distance", "running", "sprinting", "walking", "sprints"];
+const PHYSICAL_METRICS = [
+  "distance",
+  "running",
+  "sprinting",
+  "walking",
+  "sprints",
+];
 const MIN_MEASURED = 5;
 const POOL_PHASES = [
   { key: "attack", keys: ["xg", "bigChances", "touchesBox", "xgPerShot"] },
-  { key: "defence", keys: ["xga", "bigChancesAgainst", "touchesBoxAgainst", "shotsAgainst"] },
+  {
+    key: "defence",
+    keys: ["xga", "bigChancesAgainst", "touchesBoxAgainst", "shotsAgainst"],
+  },
   { key: "control", keys: ["fieldTilt", "boxShare", "passAccuracy"] },
   { key: "pressing", keys: ["ppda", "duels", "aerials"] },
   { key: "setpieces", keys: ["xgSet", "xgSetAgainst", "corners"] },
@@ -313,16 +355,23 @@ function teamRows(matches, clubId, leagueId) {
         m.status === "finished" &&
         (m.home?.id === clubId || m.away?.id === clubId) &&
         (!leagueId ||
-          (leagueId instanceof Set ? leagueId.has(m.leagueId) : m.leagueId === leagueId)) &&
+          (leagueId instanceof Set
+            ? leagueId.has(m.leagueId)
+            : m.leagueId === leagueId)) &&
         Number.isInteger(m.home.score) &&
         Number.isInteger(m.away.score),
     )
-    .sort((a, b) => String(a.timeUtc || a.date).localeCompare(String(b.timeUtc || b.date)))
+    .sort((a, b) =>
+      String(a.timeUtc || a.date).localeCompare(String(b.timeUtc || b.date)),
+    )
     .map((m) => {
       const side = m.home.id === clubId ? "home" : "away";
       const other = side === "home" ? "away" : "home";
-      const reliable = m.coverage?.teamStatsReliable !== false && m.stats?.length;
-      const statMap = reliable ? new Map(m.stats.map((stat) => [stat.key, stat])) : null;
+      const reliable =
+        m.coverage?.teamStatsReliable !== false && m.stats?.length;
+      const statMap = reliable
+        ? new Map(m.stats.map((stat) => [stat.key, stat]))
+        : null;
       const read = (s) =>
         Object.fromEntries(
           Object.entries(EUROPE_STATS).map(([name, key]) => {
@@ -386,18 +435,25 @@ function recordOf(rows) {
 
 function valuesOf(rows) {
   return Object.fromEntries(
-    Object.entries(POOL_METRICS).map(([key, metric]) => [key, metric.get(rows)]),
+    Object.entries(POOL_METRICS).map(([key, metric]) => [
+      key,
+      metric.get(rows),
+    ]),
   );
 }
 
 function coverageOf(rows) {
   return Object.fromEntries(
-    Object.entries(POOL_METRICS).map(([key, metric]) => [key, metric.count(rows)]),
+    Object.entries(POOL_METRICS).map(([key, metric]) => [
+      key,
+      metric.count(rows),
+    ]),
   );
 }
 
 function rankCohort(clubs, { perMatch = false } = {}) {
-  const per = (club, value) => (perMatch ? value / (club.record.matches || 1) : value);
+  const per = (club, value) =>
+    perMatch ? value / (club.record.matches || 1) : value;
   clubs.sort(
     (a, b) =>
       per(b, b.record.points) - per(a, a.record.points) ||
@@ -406,7 +462,9 @@ function rankCohort(clubs, { perMatch = false } = {}) {
       a.name.localeCompare(b.name, "fr"),
   );
   clubs.forEach((club, i) => (club.position = i + 1));
-  const covered = !perMatch && clubs.every((club) => club.pairedMatches === club.record.matches);
+  const covered =
+    !perMatch &&
+    clubs.every((club) => club.pairedMatches === club.record.matches);
   const xptsKey = (club) =>
     club.pairedMatches > 0
       ? covered
@@ -427,7 +485,8 @@ function rankCohort(clubs, { perMatch = false } = {}) {
     ]),
   );
   const scarce = (key) =>
-    (SHOT_METRICS.includes(key) || PHYSICAL_METRICS.includes(key)) && distributions[key].length < MIN_MEASURED;
+    (SHOT_METRICS.includes(key) || PHYSICAL_METRICS.includes(key)) &&
+    distributions[key].length < MIN_MEASURED;
   for (const club of clubs) {
     club.centiles = Object.fromEntries(
       Object.entries(POOL_METRICS).map(([key, metric]) => [
@@ -445,10 +504,14 @@ function rankCohort(clubs, { perMatch = false } = {}) {
     );
     club.phases = Object.fromEntries(
       POOL_PHASES.map((phase) => {
-        const vals = phase.keys.map((k) => club.centiles[k]).filter((v) => v != null);
+        const vals = phase.keys
+          .map((k) => club.centiles[k])
+          .filter((v) => v != null);
         return [
           phase.key,
-          vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null,
+          vals.length
+            ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
+            : null,
         ];
       }),
     );
@@ -471,7 +534,9 @@ function rankCohort(clubs, { perMatch = false } = {}) {
   }
   const stats = Object.fromEntries(
     Object.keys(POOL_METRICS).map((key) => {
-      const sorted = scarce(key) ? [] : [...distributions[key]].sort((a, b) => a - b);
+      const sorted = scarce(key)
+        ? []
+        : [...distributions[key]].sort((a, b) => a - b);
       return [
         key,
         {
@@ -491,7 +556,9 @@ function rankCohort(clubs, { perMatch = false } = {}) {
 
 function summarizeRows(rows, { includeMetrics = true } = {}) {
   const rec = recordOf(rows);
-  const xptsTotal = rows.filter((x) => finite(x.xpts)).reduce((t, x) => t + x.xpts, 0);
+  const xptsTotal = rows
+    .filter((x) => finite(x.xpts))
+    .reduce((t, x) => t + x.xpts, 0);
   const paired = pairedFields(rows);
   return {
     played: rec.matches,
@@ -522,7 +589,11 @@ export function summarizeEuropeMatches({
   season,
   generation = null,
   builtAt = null,
-  level = { kind: "elo", label: "Elo du classement de puissance", scope: "clubs" },
+  level = {
+    kind: "elo",
+    label: "Elo du classement de puissance",
+    scope: "clubs",
+  },
   leagues = [],
   uefa = [],
   clubs = [],
@@ -544,9 +615,12 @@ export function summarizeEuropeMatches({
   const uefaIds = uefa.map((c) => c.id);
   const summarizedClubs = clubs.map((club) => {
     const clubMatches = byClub.get(club.id) || [];
-    const domRows = teamRows(clubMatches, club.id, club.leagueId);
     const eurScope = new Set([club.leagueId, ...uefaIds]);
     const eurRows = teamRows(clubMatches, club.id, eurScope);
+    // The league's rows are among them, in the same order: expected points are worked out once.
+    const domRows = eurRows.filter(
+      (row) => row.match.leagueId === club.leagueId,
+    );
     return {
       ...club,
       domestic: summarizeRows(domRows, { includeMetrics: false }),
@@ -607,7 +681,9 @@ export function buildEuropePoolFromSummary(summary) {
   const strength = new Map();
   const clubs = [];
   for (const league of summary.leagues || []) {
-    const members = (summary.clubs || []).filter((c) => c.leagueId === league.id);
+    const members = (summary.clubs || []).filter(
+      (c) => c.leagueId === league.id,
+    );
     const domCohort = rankCohort(
       members
         .filter((m) => (m.domestic?.played || 0) > 0)

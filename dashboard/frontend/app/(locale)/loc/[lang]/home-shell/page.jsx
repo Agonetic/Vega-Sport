@@ -1,7 +1,10 @@
 import "../../../../../src/match-analysis.css";
 import Page from "../../../../../src/views/OverviewPage.jsx";
 import Providers from "../../../../providers.jsx";
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "../../../../../src/i18n/config.js";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+} from "../../../../../src/i18n/config.js";
 import { loadMessages, translate } from "../../../../../src/i18n/engine.js";
 
 // Build-time static shell for client-side soft navigations (`RSC: 1`) back to `/`:
@@ -17,7 +20,7 @@ export async function generateMetadata({ params }) {
   try {
     const messages = await loadMessages(lang);
     return {
-      title: translate(messages, "nav.home"),
+      title: translate(messages, "nav.home", undefined, lang),
       alternates: { canonical: "/" },
     };
   } catch {

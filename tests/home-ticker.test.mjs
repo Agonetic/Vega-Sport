@@ -245,7 +245,9 @@ const { anchorTicker } = await compile("components/HomeMatchday.jsx", {
   "../services/forecasts.js": {},
   "../services/resources.js": {},
   "../services/format.js": {},
+  "../services/grades.js": {},
   "../services/fixtures.js": {},
+  "../services/match-shots.js": {},
   "../services/home-insights.js": {},
   "./HomeCommon.jsx": {},
 });

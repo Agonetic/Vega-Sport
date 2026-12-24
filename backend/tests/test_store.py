@@ -1,4 +1,11 @@
-"""Transactional integration tests against a disposable local DB only."""
+"""Transactional integration tests against a disposable local DB only.
+
+PitchAPI sometimes supplies the player's name after its first lineup.
+Even an unchanged lineup can carry fresh spelling evidence. A display
+name, a retired provider key or a merged player must never supply it.
+Preserve Opta's canonical name and any existing same-spelling claim.
+Repeated lineups must avoid per-player SQL round trips and tuple rewrites.
+"""
 
 import os, sys, unittest
 from pathlib import Path
@@ -54,6 +61,92 @@ class StoreTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.db.execute("DROP SCHEMA IF EXISTS ops,agg,core CASCADE")
         cls.db.close()
+
+    def test_pitchapi_names_follow_current_unmerged_keys_only(self):
+        x = self.db.execute
+        entity = self.store.entity
+        with self.db.transaction():
+            x("SET LOCAL ROLE vega_collect")
+            named = entity("player", "p_aa0001", {"name": "First Spelling"})
+            entity("player", "p_aa0001", {"name": "New Spelling"})
+            entity("player", "p_aa0001", {"name": "  "})
+            hidden = entity("player", "p_aa0002", {})
+            x("UPDATE core.players SET name='Display only' WHERE id=%s", (hidden,))
+            entity("player", "p_aa0002", {"shirt_number": 6})
+            x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id,is_current)
+                 VALUES('player','pitchapi','p_aa0003',%s,false)""", (hidden,))
+            self.assertEqual(entity("player", "p_aa0003", {"name": "Retired key"}), hidden)
+            merged = entity("player", "p_aa0004", {})
+            x("UPDATE core.players SET merged_into=%s WHERE id=%s", (hidden, merged))
+            self.assertEqual(entity("player", "p_aa0004", {"name": "Merged key"}), hidden)
+            dual = entity("player", "p_aa0005", {})
+            x("UPDATE core.players SET name='Opta canonical' WHERE id=%s", (dual,))
+            x("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
+                 VALUES('player','opta','opta-five',%s)""", (dual,))
+            entity("player", "p_aa0005", {"name": "Pitch Spelling"})
+            x("""INSERT INTO core.entity_names(entity_type,entity_id,name,normalized,kind,source)
+                 VALUES('player',%s,'Prior Claim','prior claim','source_spelling','opta')""", (hidden,))
+            entity("player", "p_aa0002", {"name": "PRIOR CLAIM"})
+        self.assertEqual(x("SELECT id,name FROM core.players WHERE id=ANY(%s) ORDER BY id",
+                           ([named, hidden, dual],)).fetchall(),
+                         [(named, "New Spelling"), (hidden, "PRIOR CLAIM"), (dual, "Opta canonical")])
+        self.assertEqual(x("""SELECT entity_id,name,normalized,source FROM core.entity_names
+                              WHERE entity_type='player' AND kind='source_spelling'
+                              ORDER BY entity_id,normalized""").fetchall(),
+                         [(named, "First Spelling", "first spelling", "pitchapi"),
+                          (named, "New Spelling", "new spelling", "pitchapi"),
+                          (hidden, "Prior Claim", "prior claim", "opta"),
+                          (dual, "Pitch Spelling", "pitch spelling", "pitchapi")])
+
+    def test_unchanged_lineup_accepts_late_spellings_in_one_write(self):
+        x = self.db.execute
+        self.store.save_references(self.normalize("league", {
+            "id": "l_123456", "name": "League", "country_code": "FRA", "season": "2025/2026",
+        }))
+        edition = x("SELECT id FROM core.competition_seasons").fetchone()[0]
+        teams = {"home_team": {"id": "t_123456", "name": "Home"}, "away_team": {"id": "t_abcdef", "name": "Away"}}
+        match = {**teams, "id": "m_123456", "status": "finished", "date": "2026-01-01",
+                 "score_home": 1, "score_away": 0}
+        mid = self.store.save_matches(self.normalize("summary", match, match_id="m_123456"), edition)[0]
+
+        def lineups(with_names):
+            players = [{"player_id": f"p_{n:06d}", **({"name": f" Player {n} "} if with_names else {})}
+                       for n in range(1, 12)]
+            return self.normalize("lineups", {
+                **teams, "home": {"starters": players, "subs": []}, "away": {"starters": [], "subs": []},
+            }, match_id="m_123456")
+
+        def evidence():
+            return x("""SELECT name,normalized,xmin::text,ctid,updated_at FROM core.entity_names
+                        WHERE entity_type='player' AND kind='source_spelling' AND source='pitchapi'
+                        ORDER BY name""").fetchall()
+
+        class Recorded:
+            def __getattr__(recorder, name):
+                return getattr(self.db, name)
+
+            def execute(recorder, query, *args, **kwargs):
+                if "core.entity_names" in str(query):
+                    name_queries.append(str(query))
+                return x(query, *args, **kwargs)
+
+        self.assertTrue(self.store.save_family(mid, "lineups", lineups(False)))
+        self.assertEqual(evidence(), [])
+        # A player whose display name already matches still needs independent evidence.
+        x("UPDATE core.players SET name=' Player 1 ' WHERE id=(SELECT entity_id FROM core.provider_ids "
+          "WHERE entity_type='player' AND provider='pitchapi' AND provider_key='p_000001')")
+        name_queries = []
+        store = self.Store(Recorded())
+        with self.db.transaction():
+            x("SET LOCAL ROLE vega_collect")
+            self.assertFalse(store.save_family(mid, "lineups", lineups(True)))
+        names = evidence()
+        self.assertEqual([(r[0], r[1]) for r in names], sorted((f"Player {n}", f"player {n}") for n in range(1, 12)))
+        self.assertEqual(len(name_queries), 1)
+        name_queries.clear()
+        self.assertFalse(store.save_family(mid, "lineups", lineups(True)))
+        self.assertEqual(evidence(), names)
+        self.assertLessEqual(len(name_queries), 1)
 
     def test_transactional_lifecycle(self):
         from vega.store import StoreError

@@ -347,10 +347,15 @@ class Store:
     @contextlib.contextmanager
     def _tx_cache(self):
         """Savepoint-safe transaction-scoped cache frame (discarded on rollback, merged on commit)."""
-        frame = {"resolve": {}, "key_current": {}, "countries": set(), "assets": {}, "opta": {}}
+        frame = {"resolve": {}, "key_current": {}, "countries": set(), "assets": {}, "opta": {},
+                 "player_spellings": {}}
         self._cache_stack.append(frame)
         try:
             yield frame
+            # Flush before commit, while the key and entity locks still hold.
+            # One statement covers a whole lineup, even on a fingerprint hit.
+            if frame["player_spellings"]:
+                self._write_player_spellings(frame["player_spellings"])
         except BaseException:
             self._cache_stack.pop()
             raise
@@ -954,6 +959,16 @@ class Store:
             list(row.values()),
         ).fetchone()
 
+    def _write_player_spellings(self, spellings):
+        ids, names = zip(*spellings)
+        self.conn.execute(
+            """INSERT INTO core.entity_names(entity_type, entity_id, name, normalized, kind, source)
+               SELECT 'player', id, name, lower(name), 'source_spelling', 'pitchapi'
+               FROM unnest(%s::integer[], %s::text[]) AS observed(id, name)
+               ON CONFLICT DO NOTHING""",
+            (list(ids), list(names)),
+        )
+
     def entity(self, kind, key, fields):
         if kind == "match":
             return
@@ -1175,6 +1190,15 @@ class Store:
                         ),
                         [*updates.values(), ident],
                     )
+        # A current PitchAPI-only player can acquire an Opta link later.
+        # Keep the actual incoming spelling even if the display name was
+        # unchanged. Retired and merged keys returned before this point.
+        if kind == "player" and not is_opta and isinstance(row.get("name"), str) and row["name"].strip():
+            spelling = (ident, row["name"].strip())
+            if self._cache_stack:
+                self._cache_stack[-1]["player_spellings"][spelling] = None
+            else:
+                self._write_player_spellings([spelling])
         self._cache_set("resolve", (kind, key), ident)
         self._cache_set("key_current", (kind, key), True)
         if changed and kind in ("team", "player", "competition"):

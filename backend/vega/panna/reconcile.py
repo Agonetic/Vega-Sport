@@ -18,6 +18,7 @@ from ..sources import alias_seed, normalize
 from ..sources.curated import CLUB_ALIASES
 from ..sources.identity import NATION_SPELLINGS, club_parts
 from .catalog import COMPETITIONS, competition_meta, normalize_country_code, parse_date, resolve_season_id, safe_int, safe_real, safe_smallint, safe_str
+from .halves import seat_events
 
 # Bidirectional normalized alias lookup built from the unified legacy seed (`data/team_aliases_seed.json`).
 # At runtime, `core.entity_names` (including `kind='historical'` and `kind='alias'`) is also loaded from DB
@@ -236,6 +237,25 @@ def _player_names_compatible(
     # Preserves "L. Díaz" / "Luis Díaz Marulanda" and "H. Son" / "Son Heung-Min";
     # REJECTS "Kim Min-Jae" / "Kim Kyeong-Min", "Salah Mohsen" / "Mohamed Salah", "Abdulelah" / "Abdulmalik".
     return _tokens_match_injective(short, long, allow_skeleton=skel)
+
+
+def _native_compatible_spellings(observed, full, aliases):
+    """Only independent aliases may agree. A contrary full name vetoes the owner."""
+    def complete(name):
+        return name and not _is_abbreviated_player_name(name) and len(_name_tokens(name)) >= 2
+
+    reference = full if complete(full) else observed
+    if complete(reference) and any(
+        complete(alias) and not _player_names_compatible(reference, alias, same_shirt=False, allow_skeleton=True)
+        for alias in aliases
+    ):
+        return []
+    return [
+        alias for alias in aliases
+        if _player_names_compatible(observed, alias, same_shirt=True, allow_skeleton=True)
+        and (not full or _is_abbreviated_player_name(full)
+             or _player_names_compatible(full, alias, same_shirt=False, allow_skeleton=True))
+    ]
 
 
 def _is_weak_player_name(name_a: str, name_b: str) -> bool:
@@ -791,19 +811,26 @@ def apply_resolved_reviews(conn, provider: str = "opta") -> int:
 
 def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) -> dict[str, int]:
     """Map every Opta competition code to a single core.competitions.id (PN-41: deterministic ranking, zero duplicates)."""
+    from .native_identity import native_holds
+    from .reep import load_retired_native_keys
+
+    retired = {k for provider, k in load_retired_native_keys(conn, "competition") if provider == "opta"}
     # Load ALL Opta competition mappings (including non-current aliases like Saudi_League alongside Saudi_Pro_League)
     linked: dict[str, int] = {}
     used_comp_ids: set[int] = set()
     for pkey, eid, is_cur in conn.execute(
         "SELECT provider_key, entity_id, is_current FROM core.provider_ids WHERE entity_type='competition' AND provider='opta' ORDER BY is_current DESC"
     ).fetchall():
+        if pkey in retired:
+            continue
         linked.setdefault(pkey, eid)
         if is_cur:
             used_comp_ids.add(eid)
-    missing = sorted(c for c in comp_codes if c and c not in linked)
+    missing = sorted(c for c in comp_codes if c and c not in linked and c not in retired)
     if not missing:
         return linked
 
+    native = native_holds(conn, "competition")
     existing = conn.execute(
         "SELECT id, name, country_code, kind::text FROM core.competitions ORDER BY id"
     ).fetchall()
@@ -834,6 +861,8 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
         comp_index.append((cid, cname, names, ccountry, ckind))
 
     for code in missing:
+        if native and code in native.blocked_keys:
+            continue
         name, country, kind, tier, cal_year, _is_nat, aliases = competition_meta(code)
         target_names = {normalize(name), normalize(code.replace("_", " "))} | {normalize(a) for a in aliases}
         target_womens = bool(_WOMENS_COMP_RE.search(code) or _WOMENS_COMP_RE.search(name))
@@ -873,6 +902,12 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
             unused_hits.sort(reverse=True)
             cid = unused_hits[0][4]
         elif alias_hits:
+            if native:
+                # The native ledger accepts current additions only. A review
+                # with candidates is captured privately by the guard trigger.
+                record_review(conn, "competition", "opta", code, name,
+                              [hit[4] for hit in alias_hits], "COMPETITION_ALIAS")
+                continue
             alias_hits.sort(reverse=True)
             cid = alias_hits[0][4]
             is_current_link = False
@@ -895,6 +930,44 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
     return linked
 
 
+_DIRECT_PITCH_RESULTS_SQL = """
+    SELECT m.id, m.match_date, m.home_team_id, m.away_team_id, m.home_score, m.away_score,
+           p.provider_key, o.provider_key
+    FROM core.matches m
+    JOIN core.provider_ids p ON p.entity_type='match' AND p.entity_id=m.id
+        AND p.provider='pitchapi' AND p.is_current
+    LEFT JOIN core.provider_ids o ON o.entity_type='match' AND o.entity_id=m.id
+        AND o.provider='opta' AND o.is_current
+    WHERE m.season_id=%(season)s::smallint AND m.source='pitchapi' AND m.status='finished'
+      AND m.match_date IS NOT NULL AND m.home_team_id<>m.away_team_id
+      AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+      AND (%(days)s::date[] IS NULL OR m.match_date=ANY(%(days)s::date[]))
+      AND NOT EXISTS (SELECT 1 FROM core.match_redirects r WHERE r.old_match_id=m.id)
+    ORDER BY m.match_date DESC,m.id DESC LIMIT %(limit)s
+"""
+
+
+def direct_pitch_results(conn, season, *, limit=None, days=None, holds=None):
+    """Unheld direct observations. Only the retry signal can sample recent rows.
+
+    Voting requests every result on the selected days, including conflicting
+    ones, so neither the row order nor a partial day can choose a winner.
+    """
+    from .native_identity import _identity_holds
+
+    if days is None and limit is None:
+        raise ValueError("A direct schedule read requires days or a row limit")
+    if days is not None and not days:
+        return []
+    holds = holds or _identity_holds(conn, "match")
+    params = dict(season=season, days=sorted(days) if days is not None else None, limit=limit)
+    return [
+        (mid, day, home, away, hs, vs)
+        for mid, day, home, away, hs, vs, pitch, opta in conn.execute(_DIRECT_PITCH_RESULTS_SQL, params)
+        if not holds.blocked(opta, mid) and ("pitchapi", pitch) not in holds.provider_keys
+    ]
+
+
 def reconcile_teams(
     conn,
     fixtures: list[dict],
@@ -905,8 +978,10 @@ def reconcile_teams(
 ) -> tuple[dict[str, int], dict]:
     """Reconcile all Opta team IDs in `fixtures` against core.teams (PN-35, PN-42, PN-58: Stage 0 + schedule-first & anti-hijack)."""
     from .reep import is_womens_text, load_quarantined_reep_keys, team_age_band_from_names
+    from .native_identity import _bindings, hold_candidates, native_claims, native_holds
 
-    if not dry_run:
+    native = native_holds(conn, "team")
+    if not dry_run and native is None:
         apply_resolved_reviews(conn, "opta")
 
     quarantined_reep_tids = load_quarantined_reep_keys(conn, "team", "opta")
@@ -934,6 +1009,9 @@ def reconcile_teams(
         if pkey in quarantined_reep_tids:
             continue
         root_tid = _active_team_root(raw_tid)
+        if native and native.blocked(pkey, root_tid):
+            native.blocked_keys.add(pkey)
+            continue
         linked.setdefault(pkey, root_tid)
         if is_cur:
             used_vega_ids.add(root_tid)
@@ -972,12 +1050,14 @@ def reconcile_teams(
 
     stats = {"already_linked": 0, "newly_linked": 0, "auto_created": 0, "ambiguous": 0, "ignored": 0}
     unlinked = []
-    for opta_tid in sorted(team_names):
+    # Nameless keys cannot win a native claim but can still dispute a fixture.
+    team_keys = team_names.keys() | team_schedule.keys() if native else team_names.keys()
+    for opta_tid in sorted(team_keys):
         if opta_tid in quarantined_reep_tids:
             stats["ambiguous"] += 1
         elif opta_tid in linked:
             stats["already_linked"] += 1
-        elif opta_tid in ignored_keys:
+        elif opta_tid in ignored_keys or (native and opta_tid in native.blocked_keys):
             stats["ignored"] += 1
         else:
             unlinked.append(opta_tid)
@@ -1000,8 +1080,28 @@ def reconcile_teams(
         if core:
             core_to_teams[core].append((tid, forms))
 
-    for tid, ename in conn.execute("SELECT entity_id, name FROM core.entity_names WHERE entity_type='team'"):
+    independent_names = defaultdict(set)
+    meetings = ()
+    if native:
+        from .native_schedule import historical_schedule
+
+        meetings = historical_schedule(conn, datetime.now(timezone.utc).date(), spellings=independent_names)
+        # A provider's own calendar spelling must participate in the whole
+        # ambiguity check, even when another feed supplied the display name.
+        for tid, spellings in independent_names.items():
+            if tid not in vega_teams:
+                continue
+            for name in sorted(spellings):
+                vega_teams[tid]["all_names"].add(name)
+                keys, core, forms = _name_keys(name)
+                for k in keys:
+                    name_to_teams[k].add(tid)
+                if core:
+                    core_to_teams[core].append((tid, forms))
+    for tid, ename, source in conn.execute("SELECT entity_id, name, source FROM core.entity_names WHERE entity_type='team'"):
         if tid in vega_teams:
+            if native and source == "pitchapi":
+                independent_names[tid].add(ename)
             vega_teams[tid]["all_names"].add(ename)
             keys, core, forms = _name_keys(ename)
             for k in keys:
@@ -1015,30 +1115,59 @@ def reconcile_teams(
     vega_team_matches_by_day: dict[int, dict[date, list[tuple[bool, int, int | None, int | None]]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    for mday, htid, atid, hs, as_ in conn.execute(
-        """SELECT m.match_date,
-                  coalesce(th.merged_into, m.home_team_id),
-                  coalesce(ta.merged_into, m.away_team_id),
-                  m.home_score, m.away_score
-           FROM core.matches m
-           LEFT JOIN core.teams th ON th.id = m.home_team_id
-           LEFT JOIN core.teams ta ON ta.id = m.away_team_id
-           WHERE m.season_id >= 2021 AND m.match_date IS NOT NULL"""
-    ):
-        if htid and atid:
-            vega_matches_by_day[mday].append((htid, atid, hs, as_))
-            vega_team_matches_by_day[htid][mday].append((True, atid, hs, as_))
-            vega_team_matches_by_day[atid][mday].append((False, htid, hs, as_))
-
+    if native:
+        # A calendar-year competition and a season crossing New Year can
+        # both play on the same UTC day. Preserve both sides of any dispute.
+        days = defaultdict(set)
+        for key in unlinked:
+            for day, _, opp, _, hs, vs in team_schedule[key]:
+                if opp in linked and hs is not None and vs is not None:
+                    for season in (day.year - 1, day.year):
+                        if season >= 2021:
+                            days[season].add(day)
+        held = native_holds(conn, "match")
+        results = defaultdict(set)
+        for day, home, away, hs, vs in meetings:
+            results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
+        for season, selected in days.items():
+            for _, day, home, away, hs, vs in direct_pitch_results(conn, season, days=selected, holds=held):
+                results[day, min(home,away), max(home,away)].add((home,away,hs,vs))
+        for (day, _, _), pairs in results.items():
+            if len(pairs) == 1:
+                vega_matches_by_day[day].append(next(iter(pairs)))
+    else:
+        for mday, htid, atid, hs, as_ in conn.execute(
+            """SELECT m.match_date,
+                      coalesce(th.merged_into, m.home_team_id),
+                      coalesce(ta.merged_into, m.away_team_id),
+                      m.home_score, m.away_score
+               FROM core.matches m
+               LEFT JOIN core.teams th ON th.id = m.home_team_id
+               LEFT JOIN core.teams ta ON ta.id = m.away_team_id
+               WHERE m.season_id >= 2021 AND m.match_date IS NOT NULL"""
+        ):
+            if htid and atid:
+                vega_matches_by_day[mday].append((htid, atid, hs, as_))
+                vega_team_matches_by_day[htid][mday].append((True, atid, hs, as_))
+                vega_team_matches_by_day[atid][mday].append((False, htid, hs, as_))
     pitch_bound = {
-        r[0]
-        for r in conn.execute(
-            """SELECT coalesce(t.merged_into, p.entity_id)
+        direct if native else root
+        for root, direct in conn.execute(
+            """SELECT coalesce(t.merged_into, p.entity_id), p.entity_id
                FROM core.provider_ids p
                LEFT JOIN core.teams t ON t.id = p.entity_id
                WHERE p.entity_type='team' AND p.provider='pitchapi' AND p.is_current"""
         )
     }
+    if native:
+        # A historical alias can still read facts, but only current, independent
+        # endpoints can corroborate an unbound team on the other side.
+        opponents = {opp for key in unlinked for _, _, opp, *_ in team_schedule[key] if opp in linked}
+        trusted_opponents = {
+            key for key, binding in _bindings(conn, "team", opponents, holds=native).items()
+            if binding.entity == linked[key] and binding.entity in pitch_bound
+            and not (binding.blocked or binding.legacy or binding.pitch_held)
+        }
     tier3_team_ids = {
         r[0]
         for r in conn.execute(
@@ -1154,9 +1283,12 @@ def reconcile_teams(
         age_band: str | None = None,
     ) -> Counter:
         votes: Counter = Counter()
+        seen_opponents = set()
         for mday, is_home, opp_id, opp_name, hs, as_ in team_schedule[opta_tid]:
             opp_linked = linked.get(opp_id) if opp_id else None
-            for delta in (0, -1, 1, -2, 2):
+            if native and (hs is None or as_ is None or opp_id not in trusted_opponents):
+                continue
+            for delta in ((0,) if native else (0, -1, 1, -2, 2)):
                 for vm_h, vm_a, vm_hs, vm_as in vega_matches_by_day.get(mday + timedelta(days=delta), ()):
                     if hs is not None and as_ is not None and vm_hs is not None and vm_as is not None:
                         if (hs, as_) != (vm_hs, vm_as):
@@ -1183,6 +1315,10 @@ def reconcile_teams(
                     elif opp_name and cand_opp in vega_teams:
                         opp_ok = any(_names_compatible(opp_name, vn) for vn in vega_teams[cand_opp]["all_names"])
                     if opp_ok:
+                        if native:
+                            if (cand_self, cand_opp) in seen_opponents:
+                                continue
+                            seen_opponents.add((cand_self, cand_opp))
                         votes[cand_self] += 1
         return votes
 
@@ -1236,7 +1372,7 @@ def reconcile_teams(
     # Precompute traits & competition priority for every unlinked Opta team (PN-42)
     traits: dict[str, dict] = {}
     for opta_tid in unlinked:
-        canonical_name = team_names[opta_tid].most_common(1)[0][0]
+        canonical_name = team_names[opta_tid].most_common(1)[0][0] if team_names[opta_tid] else ""
         comps = team_comps[opta_tid]
         country, is_nat = _infer_team_traits(opta_tid, canonical_name)
         is_youth = _is_youth_name(canonical_name)
@@ -1282,6 +1418,36 @@ def reconcile_teams(
                     ):
                         return True
         return False
+
+    if native:
+        # A name alone, a competing claimant, or a schedule with no known
+        # opponent stays provisional. Never create a duplicate in Phase B.
+        possible = {}
+        votes_by_key = {}
+        proposals = {}
+        for key in unlinked:
+            tr = traits[key]
+            flags = dict(is_youth=tr["is_youth"], womens_only=tr["womens_only"], non_euro_comp=tr["non_euro_comp"])
+            names = _name_candidates(tr["name"], tr["country"], tr["is_nat"], **flags)
+            votes = _schedule_votes(key, tr["is_nat"], **flags)
+            possible[key] = set(votes) | names
+            votes_by_key[key] = votes
+            if len(votes) == 1 and len(names) == 1 and set(votes) == names:
+                target = next(iter(names))
+                # All names can dispute a claim. Only a PitchAPI spelling
+                # may confirm it, for both direct and historical results.
+                if (votes[target] >= 2 and target in pitch_bound and target not in native.blocked_entities
+                        and tr["name"] and any(_names_compatible(tr["name"], n) for n in independent_names[target])):
+                    proposals[key] = target
+        counts = Counter(target for targets in possible.values() for target in targets)
+        claims = [(k,t,votes_by_key[k][t]) for k,t in proposals.items() if counts[t] == 1]
+        accepted = {k:t for k,t,_ in claims} if dry_run else native_claims(conn, "team", claims)
+        linked.update(accepted)
+        pending = [(k,ids,"unconfirmed_schedule") for k,ids in possible.items() if k not in accepted]
+        if not dry_run:
+            hold_candidates(conn, "team", pending)
+        stats.update(newly_linked=len(accepted), ambiguous=len(pending))
+        return linked, stats
 
     # Phase 0 (PN-58/PN-59): Reep v1 deterministic Stage 0 team bridge (schedule-first, stub-safe, zero Stage 0 renames).
     remaining = list(unlinked)
@@ -1525,17 +1691,22 @@ def reconcile_teams(
     return linked, stats
 
 
-def _resolve_venue(conn, venue_id: str | None, venue_name: str | None, lat: float | None, lon: float | None, cache: dict[str, int]) -> int | None:
+def _resolve_venue(conn, venue_id: str | None, venue_name: str | None, lat: float | None, lon: float | None, cache: dict[str, int | None]) -> int | None:
+    from .reep import load_retired_native_keys
+
     if not venue_name:
         return None
     key = venue_id or f"name:{normalize(venue_name)}"
     if key in cache:
         return cache[key]
     found = conn.execute(
-        "SELECT entity_id FROM core.provider_ids WHERE entity_type='venue' AND provider='opta' AND provider_key=%s",
+        "SELECT entity_id, is_current FROM core.provider_ids WHERE entity_type='venue' AND provider='opta' AND provider_key=%s",
         (key,),
     ).fetchone()
     if found:
+        if not found[1] and ("opta", key) in load_retired_native_keys(conn, "venue"):
+            cache[key] = None
+            return None
         cache[key] = found[0]
         return found[0]
     by_name = conn.execute("SELECT id FROM core.venues WHERE lower(name)=lower(%s) LIMIT 1", (venue_name,)).fetchone()
@@ -1559,17 +1730,22 @@ def _resolve_venue(conn, venue_id: str | None, venue_name: str | None, lat: floa
     return vid
 
 
-def _resolve_referee(conn, ref_id: str | None, ref_name: str | None, cache: dict[str, int]) -> int | None:
+def _resolve_referee(conn, ref_id: str | None, ref_name: str | None, cache: dict[str, int | None]) -> int | None:
+    from .reep import load_retired_native_keys
+
     if not ref_name:
         return None
     key = ref_id or f"name:{normalize(ref_name)}"
     if key in cache:
         return cache[key]
     found = conn.execute(
-        "SELECT entity_id FROM core.provider_ids WHERE entity_type='referee' AND provider='opta' AND provider_key=%s",
+        "SELECT entity_id, is_current FROM core.provider_ids WHERE entity_type='referee' AND provider='opta' AND provider_key=%s",
         (key,),
     ).fetchone()
     if found:
+        if not found[1] and ("opta", key) in load_retired_native_keys(conn, "referee"):
+            cache[key] = None
+            return None
         cache[key] = found[0]
         return found[0]
     by_name = conn.execute("SELECT id FROM core.referees WHERE lower(name)=lower(%s) LIMIT 1", (ref_name,)).fetchone()
@@ -2040,12 +2216,12 @@ def reconcile_matches(
             ).fetchone()
         qual_round_cache[edition_id] = int(rid_q[0])
         return int(rid_q[0])
-    venue_cache: dict[str, int] = dict(
+    venue_cache: dict[str, int | None] = dict(
         conn.execute(
             "SELECT provider_key, entity_id FROM core.provider_ids WHERE entity_type='venue' AND provider='opta' AND is_current"
         ).fetchall()
     )
-    ref_cache: dict[str, int] = dict(
+    ref_cache: dict[str, int | None] = dict(
         conn.execute(
             "SELECT provider_key, entity_id FROM core.provider_ids WHERE entity_type='referee' AND provider='opta' AND is_current"
         ).fetchall()
@@ -3065,7 +3241,10 @@ def _mark_match_dirty(conn, match_id: int, edition_id: int, home_team_id: int | 
 
 
 def _load_opta_player_links(conn) -> tuple[dict[str, int], set[int]]:
-    """Load ALL Opta player keys (current AND historical is_current=false aliases), following core.players.merged_into (PN-46)."""
+    """Load current and historical Opta aliases, excluding explicit batch rollbacks."""
+    from .reep import load_retired_native_keys
+
+    retired = load_retired_native_keys(conn, "player")
     merged_map = dict(
         conn.execute("SELECT id, merged_into FROM core.players WHERE merged_into IS NOT NULL").fetchall()
     )
@@ -3084,7 +3263,7 @@ def _load_opta_player_links(conn) -> tuple[dict[str, int], set[int]]:
            WHERE entity_type = 'player' AND provider = 'opta'
            ORDER BY is_current DESC, updated_at DESC"""
     ):
-        if pkey not in linked:
+        if pkey not in linked and ("opta", pkey) not in retired:
             linked[pkey] = _root_pid(eid)
     return linked, set(linked.values())
 
@@ -3713,6 +3892,9 @@ def reconcile_players_for_appearances(
 ) -> dict[str, int]:
     """Resolve Opta player IDs using Stage 0 Reep proposals, non-greedy mutual-best lineup corroboration, DOB veto, coverage check, claim-before-enrich, or batched creation (PN-36/PN-46/PN-58/PN-61)."""
     from .ownership import _names_match_strict
+    from .native_identity import (
+        hold_candidates, independent_lineup_rows, native_claims, native_holds, pitch_player_spellings, roster_vetoes,
+    )
     from .reep import (
         RULE_REEP_BRIDGE,
         _has_reep_links_table,
@@ -3727,8 +3909,10 @@ def reconcile_players_for_appearances(
         validate_player_proposal_path_b,
     )
 
+    native = native_holds(conn, "player")
     if state is None or "linked" not in state:
-        apply_resolved_reviews(conn, "opta")
+        if native is None:
+            apply_resolved_reviews(conn, "opta")
         linked, used_vega_ids = _load_opta_player_links(conn)
         dob_index: dict[date, list[tuple[int, str]]] = defaultdict(list)
         vega_players: dict[int, tuple[str | None, date | None, str | None, int | None]] = {}
@@ -3753,6 +3937,8 @@ def reconcile_players_for_appearances(
 
     # Load quarantined and active Reep Opta player keys (PN-61: quarantined keys halt fact writes & never spawn duplicates!)
     quarantined_reep_opids = load_quarantined_reep_keys(conn, "player", "opta")
+    if native:
+        quarantined_reep_opids.update(key for key,pid in linked.items() if native.blocked(key,pid))
     for q_opid in quarantined_reep_opids:
         linked.pop(q_opid, None)
 
@@ -3784,6 +3970,8 @@ def reconcile_players_for_appearances(
         opid = app["player_id"]
         if not opid or opid in quarantined_reep_opids:
             continue
+        if native and opid not in linked and opid in native.blocked_keys:
+            continue
         all_pids.add(opid)
         if opid not in linked:
             by_opta_pid[opid].append(app)
@@ -3792,6 +3980,7 @@ def reconcile_players_for_appearances(
 
     reep_unverified_opids = load_unverified_reep_opta_players(conn)
     reep_unverified_skip_enrich: set[str] = set()
+    native_contradictions = []
     if linked_apps_by_opid:
         linked_check_mids = sorted({
             a["vega_match_id"]
@@ -3884,11 +4073,18 @@ def reconcile_players_for_appearances(
                 elif not is_reep_link and diff_sh > 0 and same_sh == 0:
                     suspect_opids.append((opid, vpid, sample_detail))
 
-            for opid, vpid, ver_cnt in verified_reep_opids:
-                mark_reep_player_lineup_verified(conn, opid, vpid, ver_cnt)
+            if native is None:
+                for opid, vpid, ver_cnt in verified_reep_opids:
+                    mark_reep_player_lineup_verified(conn, opid, vpid, ver_cnt)
 
             for opid, vpid, detail in suspect_opids:
                 if opid not in reep_active_opids and vpid in has_opta_hist:
+                    continue
+                if native:
+                    # Keep early contradictions atomic with the late claims.
+                    native_contradictions.append((opid, [vpid], "contradictory_lineup"))
+                    linked.pop(opid, None)
+                    quarantined_reep_opids.add(opid)
                     continue
                 b = bio_map.get(opid) or {}
                 cname = b.get("player_name") or next((r.get("player_name") for r in linked_apps_by_opid[opid] if r.get("player_name")), opid)
@@ -3934,7 +4130,7 @@ def reconcile_players_for_appearances(
                     reep_unverified_skip_enrich.add(opid)
 
     # Enrich already-linked players once per sync in strictly ascending core.players.id order (PN-85; skip unverified Reep links!)
-    if bio_map:
+    if bio_map and native is None:
         already_enrich = sorted(
             (
                 (linked[opid], opid)
@@ -3964,14 +4160,48 @@ def reconcile_players_for_appearances(
                 )
                 enriched_pids.add(opid)
 
+    def publish_native(claims, possible):
+        # No writes or open transaction during the whole-file comparison.
+        # Re-read roster conflicts and live ownership on each write attempt.
+        def write():
+            contested = roster_vetoes(conn, claims)
+            accepted = native_claims(conn, "player", [row for row in claims if row[0] not in contested])
+            hold_candidates(conn, "player", native_contradictions + [
+                (k,ids,"provider_disagreement" if k in contested else "unconfirmed_lineup")
+                for k,ids in possible.items() if k not in accepted
+            ])
+            return accepted
+
+        accepted = write() if _in_transaction(conn) else _run_tx_with_retry(
+            conn, write, label="reconcile_players_appearances",
+        )
+        linked.update(accepted)
+        used_vega_ids.update(accepted.values())
+        return linked
+
     if not by_opta_pid:
+        if native_contradictions:
+            return publish_native([], {})
         return linked
 
     # Fetch existing active core.lineup_players on the matched Vega matches touched by unlinked players
     touched_mids = sorted({a["vega_match_id"] for rows in by_opta_pid.values() for a in rows if a.get("vega_match_id")})
     match_lineups: dict[tuple[int, int], list[tuple[int, str, int | None]]] = defaultdict(list)
     match_player_teams: dict[int, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
-    if touched_mids:
+    if native:
+        # A display name can originate in Opta. Leave the legacy name slot
+        # empty and use only independently sourced aliases for new claims.
+        actors = set()
+        pitch_played = {}
+        for mid, tid, pid, shirt, played in independent_lineup_rows(conn, touched_mids, with_minutes=True):
+            if pid in vega_players:
+                actors.add(pid)
+                if played is not None:
+                    pitch_played[mid, tid, pid] = played
+                match_lineups[mid, tid].append((pid, "", shirt))
+                match_player_teams[mid][pid].add(tid)
+        pitch_names = pitch_player_spellings(conn, actors, holds=native)
+    elif touched_mids:
         for i in range(0, len(touched_mids), 5000):
             chunk = touched_mids[i : i + 5000]
             for mid, tid, pid, pname, shirt in conn.execute(
@@ -4009,9 +4239,11 @@ def reconcile_players_for_appearances(
     shirt_edges: dict[str, dict[int, int]] = defaultdict(dict)      # opid -> {vpid: shirt_only_cnt}
     global_vetoed_pairs: set[tuple[str, int]] = set()               # retained across ALL stages including DOB fallback (Astra P1 #8)!
     quarantined_opids: set[str] = set()
+    uncertain: dict[str, set[int]] = defaultdict(set)
 
     # Stage 0 (PN-58/PN-61): Appearance-gated Reep v1 proposals BEFORE heuristic stages!
-    if reep_index is not None and by_opta_pid:
+    corroboration = {}
+    if native is None and reep_index is not None and by_opta_pid:
         # R2-P0-3 (Case 3C): Stage 0 Path A reads un-overwritten PitchAPI core.lineup_players rows on family_state='ok'
         # matches EVEN WHEN another player already set ops.family_provenance(mid,'lineups','opta')!
         stage0_lineups: dict[tuple[int, int], list[tuple[int, str, int | None]]] = defaultdict(list)
@@ -4204,18 +4436,25 @@ def reconcile_players_for_appearances(
         bio_full_name = (bio.get("full_name") or bio_name) if bio else None
         obs_fallback = next((r["player_name"] for r in rows if r.get("player_name")), None)
         canonical_name = bio_name or obs_fallback
-        dob = bio.get("dob") if bio else None
+        dob = bio.get("dob") if bio and native is None else None
         country = bio.get("country_code") if bio else None
         height = bio.get("height_cm") if bio else None
         opta_meta[opid] = (canonical_name, bio_name, dob, country, height, bio_full_name)
 
         # Deduplicate appearances per (match_id, team_id)
         mt_obs: dict[tuple[int, int], tuple[str, int | None]] = {}
+        participation = {}
+        conflicting_copy = False
         for r in rows:
             mid, tid = r.get("vega_match_id"), r.get("vega_team_id")
-            if not mid or not tid or (mid, tid) in mt_obs:
+            if not mid or not tid:
                 continue
-            mt_obs[(mid, tid)] = (r.get("player_name") or canonical_name or "", r.get("shirt_number"))
+            observation = (r.get("player_name") or canonical_name or "", r.get("shirt_number"))
+            if native and (r.get("conflicting_copy") or mt_obs.get((mid, tid), observation) != observation):
+                conflicting_copy = True
+            mt_obs.setdefault((mid, tid), observation)
+            if native and r.get("played") is not None:
+                participation[mid, tid] = r["played"]
 
         pitch_mts = [mt for mt in mt_obs if mt in match_lineups]
         if not pitch_mts:
@@ -4228,10 +4467,39 @@ def reconcile_players_for_appearances(
         cand_shirt_only: Counter = Counter()
         cand_vetoed: set[int] = set()
         cand_vname: dict[int, str] = {}
+        exact_alias = set()
 
         for mt in pitch_mts:
             obs_name, shirt = mt_obs[mt]
             for vpid, vname, vshirt in match_lineups[mt]:
+                if native:
+                    aliases = pitch_names.get(vpid, ())
+                    same = _valid_same_shirt(shirt, vshirt)
+                    # A weaker rival still disputes the claim, even when
+                    # the other player already owns a different Opta key.
+                    if same or any(_names_match_strict(obs_name, n) for n in aliases):
+                        uncertain[opid].add(vpid)
+                    if vpid in used_vega_ids:
+                        continue
+                    cand_shared[vpid] += 1
+                    if mt in participation and pitch_played.get((*mt, vpid), participation[mt]) != participation[mt]:
+                        cand_vetoed.add(vpid)
+                        continue
+                    if not same:
+                        if shirt and vshirt and shirt > 0 and vshirt > 0:
+                            cand_vetoed.add(vpid)
+                        continue
+                    compatible = _native_compatible_spellings(obs_name, bio_full_name, aliases)
+                    if not compatible:
+                        cand_vetoed.add(vpid)
+                        continue
+                    # Multiple spellings in one game are a single observation.
+                    cand_same_shirt[vpid] += 1
+                    if (not _is_abbreviated_player_name(canonical_name)
+                            and len(_name_tokens(canonical_name or "")) >= 2
+                            and any(normalize(canonical_name) == normalize(n) for n in compatible)):
+                        exact_alias.add(vpid)
+                    continue
                 if vpid in used_vega_ids:
                     continue
                 cand_vname[vpid] = vname
@@ -4281,6 +4549,14 @@ def reconcile_players_for_appearances(
             # Shirt-conflict ratio veto (Fable P2): tolerate isolated noisy shirt only with >= 3 same-shirt matches & <= 20% conflict rate!
             sh_conf = cand_shirt_conflict.get(vpid, 0)
             sh_same = cand_same_shirt.get(vpid, 0)
+            if native:
+                if (conflicting_copy or vpid in native.blocked_entities or not sh_same
+                        or (sh_same < 2 and vpid not in exact_alias) or shared_cnt * 4 < n_pitch_mts * 3
+                        or any(match_player_teams[mid].get(vpid, set()) - {team} for mid, team in pitch_mts)):
+                    continue
+                name_edges[opid][vpid] = sh_same
+                corroboration[opid,vpid] = sh_same
+                continue
             if sh_conf > 0 and (sh_same < 3 or (sh_conf / (sh_same + sh_conf)) > 0.20):
                 global_vetoed_pairs.add((opid, vpid))
                 continue
@@ -4373,6 +4649,15 @@ def reconcile_players_for_appearances(
                                 )
                                 quarantined_opids.add(opid)
                 break
+
+    if native:
+        # Require mutual uniqueness, even if a different player has a weaker
+        # name or shirt signal. Never fall through to Opta-only creation.
+        possible = {k: uncertain[k] | set(name_edges.get(k, {})) for k in by_opta_pid}
+        counts = Counter(pid for targets in possible.values() for pid in targets)
+        claims = [(k,pid,corroboration[k,pid]) for k,edges in name_edges.items() for pid in edges
+                  if possible[k] == {pid} and counts[pid] == 1]
+        return publish_native(claims, possible)
 
     # Pass 2a: Name+lineup mutual-best assignment (order-independent!)
     _assign_mutual_best(name_edges, record_ties=True)
@@ -8525,6 +8810,7 @@ def _execute_match_merges(
                            WHERE d.season_id = %s AND d.match_id = %s AND d.seq = tm.old_seq AND tm.new_seq IS NOT NULL""",
                         (sid, c_mid, sid, c_mid, sid, d_mid, c_mid, sid, d_mid),
                     )
+                    seat_events(cur, sid, [c_mid])
 
                 # 8c. core.shots: preserve distinct & conflicting provider_shot_key observations and strict 1-to-1
                 #     unkeyed counterparts (PN-56e / Astra R3 P0-8 / R4 P0-9 / R5 P0-6).
@@ -12724,6 +13010,7 @@ def repair_zeroed_team_xmetrics(conn, *, dry_run: bool = False, chunk_size: int 
                     sum(xgot) FILTER (WHERE xgot IS NOT NULL) AS sh_xgot
              FROM core.shots
              WHERE season_id >= 2021 AND team_id IS NOT NULL
+               AND period IS DISTINCT FROM 'penalties'  -- PN-138
              GROUP BY 1, 2, 3
            ),
            pm AS (
@@ -12768,6 +13055,7 @@ def repair_zeroed_team_xmetrics(conn, *, dry_run: bool = False, chunk_size: int 
                             sum(xgot) FILTER (WHERE xgot IS NOT NULL) AS sh_xgot
                      FROM core.shots
                      WHERE match_id = ANY(%s) AND season_id >= 2021 AND team_id IS NOT NULL
+                       AND period IS DISTINCT FROM 'penalties'
                      GROUP BY 1, 2, 3
                    ),
                    pm AS (

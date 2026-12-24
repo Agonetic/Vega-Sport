@@ -53,7 +53,9 @@
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 
 a.stripChip:hover {
@@ -98,7 +100,9 @@ a.stripChip:focus-visible {
   font-weight: 550;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 
 .countryBtn:hover {
@@ -296,7 +300,9 @@ a.stripChip:focus-visible {
   background: var(--pill-track, rgb(255 255 255 / 0.04));
   color: var(--ink-strong);
   text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 a.channelCard:hover {

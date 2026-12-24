@@ -14,14 +14,15 @@ import logging
 from typing import Any, Mapping, Sequence
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from . import forecast, ml_grid, ml_observations, ml_registry
+from . import forecast, ml_grid, ml_matchnet_inputs, ml_observations, ml_registry
 from .ml_evaluation import (
     CalendarBlocks, EVALUATION_PAGE_SQL as EVALUATION_PAGE_SQL,
+    DuplicateConflictError as DuplicateConflictError,
     paired_block_bootstrap as paired_block_bootstrap, settle,
 )
 from .ml_archive import (
     ArchiveIntegrityError, ExternalReceiptArchive, LocalReceiptArchive as LocalReceiptArchive, archive_input,
-    put_verified, read_receipt, receipt_key, write_daily_digest, write_receipt,
+    lookup_receipt_key, put_verified, read_receipt, write_daily_digest, write_receipt,
 )
 
 log = logging.getLogger(__name__)
@@ -32,17 +33,104 @@ HORIZON_OFFSETS: dict[str, timedelta] = {
 }
 DEFAULT_EARLY_TOLERANCE = timedelta(seconds=60)
 WRITER_VERSION = "vega-ml-ledger-v2"
+CHALLENGER_SYSTEM_ID = "matchnet_v51"
 INCUMBENT_SYSTEM_ID = "incumbent_forecast_v4"
+FORECAST_SYSTEMS = (CHALLENGER_SYSTEM_ID, INCUMBENT_SYSTEM_ID)
+NATIVE_SUPPORT = {
+    CHALLENGER_SYSTEM_ID: (17, "truncate_and_renormalize"),
+    INCUMBENT_SYSTEM_ID: (11, "tail_bin_lumped"),
+}
 MISSING_CONFIRMED_XI_FALLBACK = "MISSING_CONFIRMED_XI"
 EXCLUDED_J2_LINEUP_HASH = hashlib.sha256(b"vega:j2:target_xi_physically_excluded").digest()
+SCHEDULE_EXCLUSIONS = ("postponed", "cancelled", "superseded_schedule", "replaced_by", "non_exact_kickoff_excluded")
+
+FALLBACK_SQL = """
+    SELECT i.issue_id, i.record_sha256
+    FROM ml_shadow.forecast_opportunities t
+    JOIN ml_shadow.forecast_issues i ON i.experiment_id=t.experiment_id AND i.season_id=t.season_id
+        AND i.match_id=t.match_id AND i.horizon='J2' AND i.is_canonical_primary
+        AND i.system_id=%(system)s AND i.fallback_code IS NULL AND i.fallback_model_id IS NULL
+    JOIN ml_shadow.forecast_opportunities j ON j.opportunity_id=i.opportunity_id
+        AND j.schedule_revision=t.schedule_revision AND j.schedule_snapshot_sha256=t.schedule_snapshot_sha256
+        AND j.scheduled_kickoff_at=t.scheduled_kickoff_at
+    WHERE t.opportunity_id=%(oid)s AND t.horizon='T60' AND t.opportunity_kind='primary'
+      AND NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunity_events ev
+                      WHERE ev.opportunity_id=j.opportunity_id AND ev.event_type=ANY(%(exclude)s))
+"""
 
 
 class LedgerValidationError(ValueError):
     """Raised when an opportunity, issue, or evaluation violates prospective ledger invariants."""
 
 
-class DuplicateConflictError(RuntimeError):
-    """A different release, forecast or source tried to reuse a canonical key."""
+# The explicit RAISE sites in 234/238 have no named constraint. Match both
+# the originating function and its exact primary diagnostic. In particular,
+# 23514 also covers the session isolation guard and receipt authentication
+# (clock skew or unavailable key), neither of which condemns signed bytes.
+_RECEIPT_CHECKS = {
+    "apply_forecast_scope()": {
+        "Missing, changed, withdrawn or late confirmed XI": "XI_CHANGED",
+        "Invalid MatchNet XI identity binding": "XI_IDENTITY",
+        "Invalid MatchNet XI source or squad": "XI_SOURCE",
+        "Overlapping or unmapped MatchNet XI squads": "XI_SQUADS",
+        "MatchNet requires both confirmed XIs": "XI_INCOMPLETE",
+        "Supplemental forecast requires both confirmed XIs": "XI_SUPPLEMENTAL",
+        "Confirmed XI evidence digest mismatch": "XI_DIGEST_MISMATCH",
+        "Unequal evidence cutoffs for paired primary issues": "UNEQUAL_EVIDENCE_CUTOFFS",
+        "Outside forecast issuance window": "DEADLINE_EXCEEDED",
+    },
+    "admit_forecast_issue(bytea)": {
+        "Invalid frozen receipt scope or issuance window": "INVALID_SCOPE_OR_WINDOW",
+        "Unexpected native support or tail policy": "INVALID_NATIVE_SUPPORT",
+        "Closed forecast opportunity": "CLOSED_OPPORTUNITY",
+        "Stale forecast schedule": "STALE_SCHEDULE",
+        "Stale or unbound forecast input": "INVALID_INPUT_BINDING",
+        "Restored forecast digest mismatch": "RESTORED_DIGEST_MISMATCH",
+    },
+    "require_forecast_releases(uuid[])": {
+        "Inadmissible prospective release": "INADMISSIBLE_RELEASE",
+    },
+}
+
+
+class ReceiptRejected(RuntimeError):
+    """A verified publication failed a definitive SQL admission check."""
+
+    PREFIX = "RECEIPT_REJECTED:23514:"
+
+    def __init__(self, reason, receipt_sha256):
+        super().__init__(reason)
+        self.reason = reason
+        self.receipt_sha256 = receipt_sha256
+
+    @property
+    def attempt_code(self):
+        # 234's failed attempts have one immutable error field. Keep the
+        # signed-envelope digest here so the miss can still pin the J2 hash.
+        return f"{self.PREFIX}{self.reason}:{self.receipt_sha256.hex()}"
+
+    @classmethod
+    def from_attempt(cls, code):
+        reason, _, digest = code.removeprefix(cls.PREFIX).partition(":")
+        if not any(reason in checks.values() for checks in _RECEIPT_CHECKS.values()):
+            raise ArchiveIntegrityError("Unknown receipt rejection")
+        return cls(reason, ml_registry.parse_sha256(digest))
+
+    def miss_reason(self, horizon):
+        if horizon == "T60" and self.reason in ("XI_CHANGED", "XI_IDENTITY", "XI_SOURCE", "XI_SQUADS", "XI_INCOMPLETE"):
+            return MISSING_CONFIRMED_XI_FALLBACK
+        return self.reason
+
+
+def _receipt_rejection(diag):
+    frames = (diag.context or "").splitlines()
+    if (diag.sqlstate != "23514" or diag.constraint_name or not frames
+            or "ml_shadow.admit_forecast_issue(bytea)" not in frames[-1]):
+        return None
+    for function, checks in _RECEIPT_CHECKS.items():
+        if "ml_shadow." + function in frames[0]:
+            return checks.get(diag.message_primary)
+    return None
 
 
 class ReplayMismatchError(RuntimeError):
@@ -55,7 +143,7 @@ def _require_utc(dt: datetime, field_name: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def _canonical_sha256(payload: Mapping[str, Any]) -> bytes:
+def _canonical_sha256(payload: Mapping[str, Any] | list[str]) -> bytes:
     return ml_registry.compute_manifest_sha256(payload)
 
 
@@ -88,9 +176,11 @@ def register_experiment(
     protocol_sha256: bytes | str, challenger_release_id: UUID | str, incumbent_release_id: UUID | str,
     first_eligible_kickoff: datetime, last_eligible_kickoff_exclusive: datetime,
     eligibility_rule_sha256: bytes | str, issuance_tolerance: timedelta = DEFAULT_EARLY_TOLERANCE,
-    challenger_system_id: str = "matchnet_v51", incumbent_system_id: str = INCUMBENT_SYSTEM_ID,
+    challenger_system_id: str = CHALLENGER_SYSTEM_ID, incumbent_system_id: str = INCUMBENT_SYSTEM_ID,
 ) -> UUID:
     """Freeze the protocol under vega_ml_release_admin. Both releases must pass all required gates."""
+    if (challenger_system_id, incumbent_system_id) != FORECAST_SYSTEMS:
+        raise LedgerValidationError("Expected the frozen MatchNet and Forecast-v4 system IDs")
     return conn.execute(
         """SELECT ml_shadow.register_forecast_experiment(
                %s,%s,%s,%s,%s,%s,%s,'{"J2_hours":48,"T60_minutes":60}'::jsonb,%s,%s,%s,%s)""",
@@ -165,38 +255,25 @@ def register_opportunity(
         opportunity_kind=opportunity_kind,
     )
 
+    payload = (opp_id, exp_id, int(season_id), int(match_id), int(competition_id), universe,
+               int(schedule_revision), ko, horizon, opportunity_kind, target_ts, open_ts, elig_sha, sched_sha, parent_id)
+    # Compare an existing key before the BEFORE INSERT trigger can reject a
+    # changed protocol field. ON CONFLICT still handles concurrent first writes.
     inserted = conn.execute(
-        """INSERT INTO ml_shadow.forecast_opportunities (
+        """WITH candidate AS (SELECT %s::uuid AS id)
+           INSERT INTO ml_shadow.forecast_opportunities (
              opportunity_id, experiment_id, season_id, match_id, competition_id,
              universe, schedule_revision, scheduled_kickoff_at, horizon, opportunity_kind,
              target_issue_at, window_open_at, eligibility_rule_sha256,
              schedule_snapshot_sha256, parent_opportunity_id
-           ) VALUES (
-             %s, %s, %s, %s, %s,
-             %s, %s, %s, %s, %s,
-             %s, %s, %s,
-             %s, %s
            )
+           SELECT c.id, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+           FROM candidate c
+           WHERE NOT EXISTS (SELECT FROM ml_shadow.forecast_opportunities o WHERE o.opportunity_id=c.id)
            ON CONFLICT (experiment_id, season_id, match_id, schedule_revision, horizon, opportunity_kind)
            DO NOTHING
            RETURNING opportunity_id""",
-        (
-            opp_id,
-            exp_id,
-            int(season_id),
-            int(match_id),
-            int(competition_id),
-            universe,
-            int(schedule_revision),
-            ko,
-            horizon,
-            opportunity_kind,
-            target_ts,
-            open_ts,
-            elig_sha,
-            sched_sha,
-            parent_id,
-        ),
+        payload,
     ).fetchone()
 
     if inserted is not None:
@@ -206,21 +283,22 @@ def register_opportunity(
                ) VALUES (%s, 'registered', %s, %s)""",
             (opp_id, f"REGISTERED_{horizon}_{opportunity_kind.upper()}", sched_sha),
         )
-        return {"status": "registered", "opportunity_id": opp_id, "target_issue_at": target_ts, "window_open_at": open_ts}
-
-    existing = conn.execute(
-        """SELECT opportunity_id, target_issue_at, window_open_at
-           FROM ml_shadow.forecast_opportunities
-           WHERE experiment_id = %s AND season_id = %s AND match_id = %s
-             AND schedule_revision = %s AND horizon = %s AND opportunity_kind = %s""",
-        (exp_id, int(season_id), int(match_id), int(schedule_revision), horizon, opportunity_kind),
-    ).fetchone()
-    return {
-        "status": "already_registered",
-        "opportunity_id": existing[0],
-        "target_issue_at": existing[1].astimezone(timezone.utc),
-        "window_open_at": existing[2].astimezone(timezone.utc),
-    }
+    else:
+        # A separate statement sees a concurrent winner after ON CONFLICT waited.
+        existing = conn.execute(
+            """SELECT opportunity_id, experiment_id, season_id, match_id, competition_id,
+                      universe, schedule_revision, scheduled_kickoff_at, horizon, opportunity_kind,
+                      target_issue_at, window_open_at, eligibility_rule_sha256,
+                      schedule_snapshot_sha256, parent_opportunity_id
+               FROM ml_shadow.forecast_opportunities
+               WHERE experiment_id = %s AND season_id = %s AND match_id = %s
+                 AND schedule_revision = %s AND horizon = %s AND opportunity_kind = %s""",
+            (exp_id, int(season_id), int(match_id), int(schedule_revision), horizon, opportunity_kind),
+        ).fetchone()
+        if existing != payload:
+            raise DuplicateConflictError(f"Divergent forecast opportunity {opp_id}")
+    return dict(status="registered" if inserted else "already_registered", inserted=inserted is not None,
+                opportunity_id=opp_id, target_issue_at=target_ts, window_open_at=open_ts)
 
 
 def record_opportunity_event(
@@ -250,6 +328,33 @@ def record_opportunity_event(
         (opp_id, event_type, rep_id, reason_code.strip(), ev_sha, system_id),
     ).fetchone()
     return int(row[0])
+
+
+def forecast_miss(conn, opp, system, reason, *, recorded_evidence=None, rejected_receipt_sha256=None):
+    """Append once under the opportunity lock, or read back an already recorded miss.
+
+    Only the original J2 record checksum links a miss to settlement. On replay
+    never attach a J2 issue that was absent when the miss was recorded.
+    Without a fallback, pin the rejected receipt itself when available.
+    """
+    oid = opp["opportunity_id"]
+    previous = None
+    if reason == MISSING_CONFIRMED_XI_FALLBACK and opp["horizon"] == "T60":
+        previous = conn.execute(FALLBACK_SQL, dict(oid=oid, system=system, exclude=list(SCHEDULE_EXCLUSIONS))).fetchone()
+        if recorded_evidence is not None and previous and previous[1] != recorded_evidence:
+            previous = None
+    if recorded_evidence is None:
+        if previous:
+            evidence = previous[1]
+        elif rejected_receipt_sha256 is not None:
+            evidence = ml_registry.parse_sha256(rejected_receipt_sha256)
+        else:
+            evidence = _canonical_sha256([str(oid), system, reason, opp["schedule_snapshot_sha256"].hex()])
+        record_opportunity_event(conn, opportunity_id=oid, system_id=system, event_type="missed",
+                                 reason_code=reason, evidence_sha256=evidence)
+    return dict(status="missed", reason_code=reason, opportunity_id=oid,
+                operational_fallback_issue_id=previous[0] if previous else None,
+                operational_fallback_horizon="J2" if previous else None)
 
 
 def register_postponement_replacement(
@@ -374,6 +479,15 @@ def register_supplemental_confirmed_xi_opportunity(
     return supp
 
 
+def confirmed_lineup_digest(cutoff, home, away):
+    """Same ordered UTF-8 bytes as apply_forecast_scope. A missing side has no claim."""
+    stamp = _require_utc(cutoff, "deadline_at").strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    parts = ["vega:xi:v1", stamp]
+    for obs in (home, away):
+        parts.append(f"{obs['observation_id']}:{obs['payload_sha256'].hex()}" if obs["admissible"] else "-")
+    return hashlib.sha256("|".join(parts).encode("utf-8")).digest()
+
+
 def resolve_horizon_lineups(
     conn,
     *,
@@ -393,6 +507,8 @@ def resolve_horizon_lineups(
             "sheets_disjoint": False,
             "home_xi_status": "excluded_j2",
             "away_xi_status": "excluded_j2",
+            "home_xi_observation_id": None,
+            "away_xi_observation_id": None,
             "home_xi_published_at": None,
             "away_xi_published_at": None,
             "home_xi_received_at": None,
@@ -432,14 +548,7 @@ def resolve_horizon_lineups(
     if not away_obs["admissible"]:
         missing.append(f"away_xi:{away_obs['reason']}")
 
-    snap_sha = _canonical_sha256({
-        "horizon": "T60",
-        "deadline_at": _require_utc(deadline_at, "deadline_at").isoformat(),
-        "home_hash": home_obs["lineup_hash"].hex() if home_obs["lineup_hash"] else None,
-        "away_hash": away_obs["lineup_hash"].hex() if away_obs["lineup_hash"] else None,
-        "home_admissible": home_obs["admissible"],
-        "away_admissible": away_obs["admissible"],
-    })
+    snap_sha = confirmed_lineup_digest(deadline_at, home_obs, away_obs)
     return {
         "xi_complete": both_ok,
         # TacticRL requires uniquely assigned substitutes as well as starters.
@@ -448,6 +557,8 @@ def resolve_horizon_lineups(
             away_obs["starter_ids"] + away_obs["bench_ids"]),
         "home_xi_status": "confirmed" if home_obs["admissible"] else "fallback_missing",
         "away_xi_status": "confirmed" if away_obs["admissible"] else "fallback_missing",
+        "home_xi_observation_id": home_obs["observation_id"] if home_obs["admissible"] else None,
+        "away_xi_observation_id": away_obs["observation_id"] if away_obs["admissible"] else None,
         "home_xi_published_at": home_obs["provider_published_at"] if home_obs["admissible"] else None,
         "away_xi_published_at": away_obs["provider_published_at"] if away_obs["admissible"] else None,
         "home_xi_received_at": home_obs["collector_received_at"] if home_obs["admissible"] else None,
@@ -462,6 +573,58 @@ def resolve_horizon_lineups(
         "home_observation": home_obs if home_obs["admissible"] else None,
         "away_observation": away_obs if away_obs["admissible"] else None,
     }
+
+
+def valid_matchnet_squads(conn, lineup, *, cutoff=None, identity=None, retry=None, inputs=None):
+    """Check both sheets, including substitutes, against independent dated links.
+
+    Inference reads the current registry. A writer supplying an identity digest
+    also pins the links before publication. A retry may only use prior pins.
+    """
+    players = []
+    sheets = []
+    for side in ("home", "away"):
+        obs = lineup[side + "_observation"]
+        if obs is None:
+            continue
+        if obs["source"] not in ("opta", "opta_f9") or obs["side"] != side:
+            return False
+        players.extend(obs["starter_ids"] + obs["bench_ids"])
+        sheets.append(obs)
+    native = inputs is not None and ("h_starters" in inputs or "a_starters" in inputs)
+    if native and len(sheets) != 2:
+        return False
+    if not players:
+        return True  # Explicit missing-XI fallback with no confirmed side.
+    if len(set(players)) != len(players):
+        return False
+    if retry is None:
+        mapping = ml_observations.current_opta_players(conn, players)
+    else:
+        mapping = ml_observations.bound_opta_players(conn, players, identity, retry)
+    try:
+        for obs in sheets:
+            received = obs["collector_received_at"]
+            ml_matchnet_inputs.validate_opta_squad(obs, mapping, min(cutoff, received) if cutoff else received)
+            if native:
+                # The generic ledger may receive an already projected CLI payload.
+                starters = inputs.get(obs["side"][0] + "_starters")
+                if (not isinstance(starters, (list, tuple)) or len(starters) != 11
+                        or any(not isinstance(slot, (list, tuple)) or not slot or slot[0] != mapping[pid][0]
+                               for pid, slot in zip(obs["starter_ids"], starters))):
+                    return False
+        if len({key for key, _ in mapping.values()}) != len(players):
+            return False
+        if identity is not None and retry is None:
+            # Roll back the entire set on a concurrent change or a conflict
+            # under this digest, even when the caller returns a pending XI.
+            with conn.transaction():
+                conn.execute("SELECT ml_shadow.bind_opta_players(%s,%s::integer[])", (identity, players))
+                ml_matchnet_inputs.require(ml_observations.bound_opta_players(conn, players, identity) == mapping,
+                                           "Conflicting MatchNet XI identity binding")
+    except ml_matchnet_inputs.MatchNetFiltrationError:
+        return False
+    return True
 
 
 def _json_field(value):
@@ -483,6 +646,12 @@ def _native_markets(grid):
     return markets
 
 
+def _require_native_support(candidate):
+    if (candidate["grid_rows"] != candidate["grid_cols"]
+            or NATIVE_SUPPORT.get(candidate["system_id"]) != (candidate["grid_rows"], candidate["tail_policy"])):
+        raise LedgerValidationError("Wrong native grid or tail policy for frozen system")
+
+
 def _candidate(
     *, opportunity_id: UUID | str, system_id: str, release_id: UUID | str, input_snapshot_id: UUID | str,
     grid: Sequence[Sequence[float]], tail_policy: str, computed_at: datetime,
@@ -495,8 +664,6 @@ def _candidate(
     """The candidate has no authority over issued_at, scope or the final record digest."""
     oid = ml_registry.parse_uuid(opportunity_id)
     system = system_id.strip()
-    if not system or tail_policy not in ml_grid.TAIL_POLICIES:
-        raise LedgerValidationError("Invalid system or native tail policy")
     payload, grid_hash, n = ml_grid.encode_score_grid(grid)
     markets = _native_markets(grid)
     data = dict(
@@ -518,10 +685,13 @@ def _candidate(
         grid_cols=n, tail_policy=tail_policy, axis_order=ml_grid.AXIS_ORDER,
         idempotency_key=f"{oid}:{system}", writer_version=writer_version,
     )
+    _require_native_support(data)
     for side in ("home", "away"):
         data[side + "_xi_status"] = lineup_info[side + "_xi_status"]
-        for field in ("_xi_published_at", "_xi_received_at"):
+        for field in ("_xi_published_at", "_xi_received_at", "_xi_observation_id"):
             data[side + field] = lineup_info.get(side + field)
+        if (data[side + "_xi_status"] == "confirmed") != (data[side + "_xi_observation_id"] is not None):
+            raise LedgerValidationError(f"Invalid confirmed lineup evidence: {side}_xi_observation_id")
     for field in ("p_home", "p_draw", "p_away", "p_over_25", "p_btts", "expected_home_goals", "expected_away_goals"):
         data[field] = markets[field]
     return data
@@ -573,26 +743,26 @@ def _check_window(window, stamp):
 
 
 def _scope(opp):
-    return dict(experiment_id=str(opp["experiment_id"]), fixture=f"{opp['season_id']}-{opp['match_id']}",
+    # Preserve the original wire format and path on revision one.
+    extra = {"replacement_id": str(opp["opportunity_id"])} if opp["schedule_revision"] > 1 else {}
+    return dict(**extra, experiment_id=str(opp["experiment_id"]), fixture=f"{opp['season_id']}-{opp['match_id']}",
                 horizon=opp["horizon"], opportunity_kind=opp["opportunity_kind"])
 
 
-def _bind(conn, opp, data, inputs, identity, archive):
+def _bind(conn, opp, data, inputs, identity, archive, lineup_info):
     system = data["system_id"]
     challenger = system == opp["challenger_system_id"]
     if system not in (opp["challenger_system_id"], opp["incumbent_system_id"]) or data["release_id"] != (
         opp["challenger_release_id"] if challenger else opp["incumbent_release_id"]
     ):
         raise LedgerValidationError("Release and system do not match frozen experiment")
-    if (data["grid_rows"], data["tail_policy"]) != (
-        (17, "truncate_and_renormalize") if challenger else (11, "tail_bin_lumped")
-    ):
-        raise LedgerValidationError("Wrong native grid or tail policy for frozen system")
+    if challenger != (system == CHALLENGER_SYSTEM_ID):
+        raise LedgerValidationError("System does not match frozen challenger or incumbent role")
     if opp["closed"]:
         raise LedgerValidationError("Opportunity closed for this system")
     if not data["filter_state_uri"].strip() or data["filter_state_uri"].lower().startswith("inline:"):
         raise LedgerValidationError("A durable filter state URI is required")
-    ml_registry.verify_release_permitted(conn, data["release_id"], "prospective_shadow")
+    release = ml_registry.verify_release_permitted(conn, data["release_id"], "prospective_shadow")
     observed = data["latest_observation_at"]
     available = data["latest_available_at"]
     if max(observed, available) > data["computed_at"] or data["computed_at"] > datetime.now(timezone.utc):
@@ -619,10 +789,25 @@ def _bind(conn, opp, data, inputs, identity, archive):
     lineup = resolve_horizon_lineups(
         conn, horizon=opp["horizon"], season_id=opp["season_id"], match_id=opp["match_id"],
         home_team_id=schedule["home_team_id"], away_team_id=schedule["away_team_id"], deadline_at=available)
-    for field in ("lineup_snapshot_sha256", "home_xi_status", "away_xi_status", "home_xi_received_at",
+    if opp["horizon"] == "T60" and (challenger or release["program"] == "m2_matchnet"):
+        if not valid_matchnet_squads(conn, lineup, cutoff=min(observed, available), identity=identity, inputs=inputs):
+            raise LedgerValidationError("MatchNet requires disjoint, fully mapped Opta squads")
+        if (not lineup["xi_complete"] and (lineup["home_observation"] or lineup["away_observation"])
+                and data["fallback_code"] != MISSING_CONFIRMED_XI_FALLBACK):
+            raise LedgerValidationError("Partial MatchNet XI requires the missing-XI fallback")
+    for field in ("lineup_snapshot_sha256", "home_xi_observation_id", "away_xi_observation_id",
+                  "home_xi_status", "away_xi_status", "home_xi_received_at",
                   "away_xi_received_at", "home_xi_published_at", "away_xi_published_at"):
         if lineup[field] != data[field]:
             raise LedgerValidationError(f"Invalid confirmed lineup evidence: {field}")
+    for side in ("home", "away"):
+        observation = side + "_observation"
+        if observation in lineup_info and lineup_info[observation] != lineup.get(observation):
+            raise LedgerValidationError(f"Invalid confirmed lineup evidence: {observation}")
+        starters = side + "_starters"
+        if starters in inputs and (not isinstance(inputs[starters], (list, tuple))
+                                   or tuple(inputs[starters]) != tuple(lineup[starters])):
+            raise LedgerValidationError(f"Invalid confirmed lineup evidence: {starters}")
     if opp["opportunity_kind"] != "primary" and not lineup["xi_complete"]:
         raise LedgerValidationError("Supplemental issuance requires both XIs")
     if lineup["fallback_code"] and not data["fallback_code"]:
@@ -681,10 +866,11 @@ def prepare_forecast(conn, *, archive: ExternalReceiptArchive, input_manifest: M
                         identity_map_sha256=identity.hex(), source_manifest_sha256=stored["source_manifest_sha256"].hex(),
                         source_manifest_uri=stored["source_manifest_uri"],
                         candidate={k: _json_field(v) for k, v in data.items()})
-        return _bind(conn, opp, data, input_manifest, identity, archive)
+        return _bind(conn, opp, data, input_manifest, identity, archive, prediction["lineup_info"])
 
 
 def _publish(prepared, archive, stamp, record_sha=None):
+    _require_native_support(prepared["candidate"])
     _check_window(prepared, stamp)
     record = {k: v for k, v in prepared.items() if k not in ("window_open_at", "deadline")}
     record.update(issued_at=_json_field(stamp), record_sha256=record_sha.hex() if record_sha else None)
@@ -693,7 +879,7 @@ def _publish(prepared, archive, stamp, record_sha=None):
 
 def _archived_retry(archive, prepared):
     """Only absence of the receipt itself authorizes first publication."""
-    key = receipt_key(prepared)
+    key = lookup_receipt_key(archive, prepared)
     try:
         record, raw = read_receipt(archive, key)
     except FileNotFoundError:
@@ -725,15 +911,25 @@ def publish_external_forecast(prepared: dict, *, archive: ExternalReceiptArchive
         raise
 
 
-def reconcile_archived_receipt_to_ledger(conn, *, archive: ExternalReceiptArchive, receipt_key: str) -> dict:
+def reconcile_archived_receipt_to_ledger(conn, *, archive: ExternalReceiptArchive, receipt_key: str,
+                                         opportunity_id=None) -> dict:
     """Mirror an authenticated publication under vega_ml_receipt_verifier, even after its deadline."""
     import psycopg
 
     record, raw = read_receipt(archive, receipt_key)
+    # A primary archive key spans schedule revisions. Never attribute a
+    # different opportunity's receipt (or its rejection) to this revision.
+    if opportunity_id is not None and record["candidate"]["opportunity_id"] != str(opportunity_id):
+        raise ArchiveIntegrityError("Receipt belongs to another forecast opportunity")
     try:
         with conn.transaction():
-            row = conn.execute("""SELECT issue_id,issued_at,grid_sha256,record_sha256,inserted
-                                  FROM ml_shadow.admit_forecast_issue(%s::bytea)""", (raw,)).fetchone()
+            try:
+                row = conn.execute("""SELECT issue_id,issued_at,grid_sha256,record_sha256,inserted
+                                      FROM ml_shadow.admit_forecast_issue(%s::bytea)""", (raw,)).fetchone()
+            except psycopg.errors.CheckViolation as exc:
+                if reason := _receipt_rejection(exc.diag):
+                    raise ReceiptRejected(reason, hashlib.sha256(raw).digest()) from exc
+                raise
             if (row[1] != datetime.fromisoformat(record["issued_at"])
                     or _json_field(row[2]) != record["candidate"]["grid_sha256"]):
                 raise ArchiveIntegrityError("Mirror timestamp or grid checksum mismatch")
@@ -768,7 +964,7 @@ def _duplicate(archive, opp, data, inputs, identity, stored):
         changed.append("canonical_input")
     if changed:
         raise DuplicateConflictError("Divergent forecast: " + ", ".join(changed))
-    key = receipt_key(dict(**_scope(opp), candidate=data))
+    key = lookup_receipt_key(archive, dict(**_scope(opp), candidate=data))
     record, raw = read_receipt(archive, key)
     _check_record(record, stored)
     return dict(status="duplicate_noop", receipt_key=key, receipt_sha256=hashlib.sha256(raw).digest(),
@@ -813,7 +1009,7 @@ def issue_forecast(
                     raise LedgerValidationError("Computation finished after the issuance deadline")
                 if issued_at is not None:
                     _check_window(opp, _require_utc(issued_at, "issued_at"))
-                prepared = _bind(conn, opp, data, input_manifest, identity, archive)
+                prepared = _bind(conn, opp, data, input_manifest, identity, archive, prediction["lineup_info"])
                 _check_window(opp, datetime.now(timezone.utc))
                 try:
                     with conn.transaction():
@@ -1019,17 +1215,23 @@ def verify_deterministic_replay(
             cur.execute("SET LOCAL bytea_output='hex'")
             cur.execute("SET LOCAL extra_float_digits=3")
             row = cur.execute(
-                """SELECT i.*,o.opportunity_kind,s.identity_map_sha256,s.source_manifest_sha256,s.source_manifest_uri,
-                          (to_jsonb(i)-'record_sha256')::text AS wire
+                """SELECT i.*,o.opportunity_kind,o.schedule_revision,s.identity_map_sha256,s.source_manifest_sha256,s.source_manifest_uri,
+                          (to_jsonb(i)-'record_sha256')::text AS wire,
+                          CASE WHEN i.home_xi_observation_id IS NULL AND i.away_xi_observation_id IS NULL THEN
+                            (to_jsonb(i)-'record_sha256'-'home_xi_observation_id'-'away_xi_observation_id')::text
+                          END AS pre_241_wire
                    FROM ml_shadow.forecast_issues i
                    JOIN ml_shadow.forecast_opportunities o USING(opportunity_id)
                    JOIN ml_shadow.input_snapshots s ON s.snapshot_id=i.input_snapshot_id
                    WHERE i.issue_id=%s""", (iid,)).fetchone()
     if not row:
         raise LookupError(f"Unknown issue_id {iid}")
-    if hashlib.sha256(row["wire"].encode()).digest() != row["record_sha256"]:
+    # Migration 241 appended two nullable columns. An immutable older
+    # issue commits to the original composite, with neither field present.
+    if not any(w and hashlib.sha256(w.encode()).digest() == row["record_sha256"]
+               for w in (row["wire"], row["pre_241_wire"])):
         raise ReplayMismatchError(f"Record checksum mismatch for {iid}")
-    key = receipt_key(dict(**_scope(row), candidate=row))
+    key = lookup_receipt_key(archive, dict(**_scope(row), candidate=row))
     record, raw = read_receipt(archive, key)
     _check_record(record, row)
     payload, grid_hash, n = ml_grid.encode_score_grid(replayed_grid, expected_size=row["grid_rows"])
@@ -1134,6 +1336,8 @@ def record_benchmark_odds(
         "captured_at": cap.isoformat(),
         "odds": [float(odds_home), float(odds_draw), float(odds_away)],
     })
+    key = (int(season_id), int(match_id), horizon, bookmaker.strip(), cap)
+    payload = (float(odds_home), float(odds_draw), float(odds_away), p_h, p_d, p_a, overround, shash)
     row = conn.execute(
         """INSERT INTO ml_shadow.forecast_benchmark_odds (
              season_id, match_id, horizon, bookmaker, captured_at,
@@ -1142,8 +1346,15 @@ def record_benchmark_odds(
            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (season_id, match_id, horizon, bookmaker, captured_at) DO NOTHING
            RETURNING benchmark_id""",
-        (int(season_id), int(match_id), horizon, bookmaker.strip(), cap, odds_home, odds_draw, odds_away, p_h, p_d, p_a, overround, shash),
+        key + payload,
     ).fetchone()
+    if row is None:
+        existing = conn.execute("""
+            SELECT odds_home, odds_draw, odds_away, p_home_novig, p_draw_novig, p_away_novig, overround, source_hash
+            FROM ml_shadow.forecast_benchmark_odds
+            WHERE season_id=%s AND match_id=%s AND horizon=%s AND bookmaker=%s AND captured_at=%s""", key).fetchone()
+        if existing != payload:
+            raise DuplicateConflictError(f"Divergent benchmark odds for {key}")
     return {"inserted": row is not None, "benchmark_id": int(row[0]) if row else None, "overround": overround}
 
 
@@ -1165,6 +1376,8 @@ def record_benchmark_prediction(
     cap = _require_utc(captured_at, "captured_at")
     if abs((p_home + p_draw + p_away) - 1.0) > 1e-6:
         raise LedgerValidationError("Benchmark 1X2 probabilities must sum to 1.0 within 1e-6")
+    p_over_25 = None if p_over_25 is None else float(p_over_25)
+    p_btts = None if p_btts is None else float(p_btts)
     shash = _canonical_sha256({
         "season_id": int(season_id),
         "match_id": int(match_id),
@@ -1173,6 +1386,8 @@ def record_benchmark_prediction(
         "captured_at": cap.isoformat(),
         "probs": [float(p_home), float(p_draw), float(p_away), p_over_25, p_btts],
     })
+    key = (int(season_id), int(match_id), horizon, provider.strip(), cap)
+    payload = (float(p_home), float(p_draw), float(p_away), p_over_25, p_btts, shash)
     row = conn.execute(
         """INSERT INTO ml_shadow.forecast_benchmark_predictions (
              season_id, match_id, horizon, provider, captured_at,
@@ -1180,9 +1395,19 @@ def record_benchmark_prediction(
            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (season_id, match_id, horizon, provider, captured_at) DO NOTHING
            RETURNING prediction_id""",
-        (int(season_id), int(match_id), horizon, provider.strip(), cap, p_home, p_draw, p_away, p_over_25, p_btts, shash),
+        key + payload,
     ).fetchone()
+    if row is None:
+        existing = conn.execute("""
+            SELECT p_home, p_draw, p_away, p_over_25, p_btts, source_hash
+            FROM ml_shadow.forecast_benchmark_predictions
+            WHERE season_id=%s AND match_id=%s AND horizon=%s AND provider=%s AND captured_at=%s""", key).fetchone()
+        if existing != payload:
+            raise DuplicateConflictError(f"Divergent benchmark prediction for {key}")
     return {"inserted": row is not None, "prediction_id": int(row[0]) if row else None}
+
+
+record_external_prediction = record_benchmark_prediction
 
 
 def compute_time_block_se(

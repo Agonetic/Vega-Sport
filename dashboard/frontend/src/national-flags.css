@@ -9,11 +9,19 @@
   box-shadow: 0 0 0 1px var(--border);
   vertical-align: middle;
 }
-.fi.national-flag::before { content: none; }
+.fi.national-flag::before {
+  content: none;
+}
 /* The flags the library has not: Yugoslavia's plain tricolour (the kingdom, then 1992–2006) and its star (1946–1991),
    the Soviet Union, East Germany and Zaire, drawn for the size of an icon. */
 .fi.national-flag.fi-yu-1992 {
-  background-image: linear-gradient(to bottom, #003893 33.333%, #fff 33.333%, #fff 66.667%, #de0000 66.667%);
+  background-image: linear-gradient(
+    to bottom,
+    #003893 33.333%,
+    #fff 33.333%,
+    #fff 66.667%,
+    #de0000 66.667%
+  );
 }
 .fi.national-flag.fi-yu-1946 {
   background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 640 480%22%3E%3Cpath fill=%22%23003893%22 d=%22M0 0h640v160H0z%22/%3E%3Cpath fill=%22%23fff%22 d=%22M0 160h640v160H0z%22/%3E%3Cpath fill=%22%23de0000%22 d=%22M0 320h640v160H0z%22/%3E%3Cpath fill=%22%23de0000%22 stroke=%22%23fcd115%22 stroke-width=%2213%22 stroke-linejoin=%22miter%22 d=%22M320.0 90.0L353.7 193.6L462.7 193.6L374.5 257.7L408.2 361.4L320.0 297.3L231.8 361.4L265.5 257.7L177.3 193.6L286.3 193.6z%22/%3E%3C/svg%3E");

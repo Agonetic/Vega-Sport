@@ -81,6 +81,10 @@ export function playerDirectoryRanking(
 export const playerDirectoryView = (value) =>
   ["replace", "lists"].includes(value) ? value : "table";
 
+export const MINUTE_THRESHOLDS = [0, 270, 450, 900];
+export const playerMinuteThreshold = (value) =>
+  MINUTE_THRESHOLDS.includes(Number(value)) ? Number(value) : 0;
+
 export const playerLeagueIds = (value = "") =>
   [
     ...new Set(
@@ -109,6 +113,7 @@ export function playerLeaderboardHref(f, ranking, scopeIds) {
     league: ids.length === 1 ? ids[0] : "",
     leagues: ids.length > 1 ? ids.join(",") : "",
     minutes: "1",
+    minTotalMinutes: "",
     id: "",
     q: "",
     pos: "",
