@@ -277,6 +277,11 @@ The grid of what each plan opens is `dashboard/shared/plan-access.js`. Two switc
 Order to open: the site first, then the edge. In the other order the site of the moment would ask for reads that are
 refused. To close: the edge first (`off`, Deploy), then the site.
 
+Changing the value of `/vega/v2/pass-key/k1` takes a Deploy of `all`. With `api` alone, or `auto` when it resolves to `api`,
+the gate gets the new key while the account API still signs with the old one: every subscriber is refused until a Deploy of
+`all`. Even with `all`, the reserved reads are refused for the minutes between the API's step and the account API's: both
+stacks can hold two keys (FAILURE_MODES.md, P10), but `deploy.sh` passes `k1` only.
+
 ```sh
 aws ssm put-parameter --profile statarena --region us-east-2 --name /vega/v2/paywall --type String --value on
 ```
