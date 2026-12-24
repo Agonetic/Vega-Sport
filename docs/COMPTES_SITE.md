@@ -328,6 +328,7 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 | R5 | The question is malformed or too large. | 400 or 413, never an exception. |
 | R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
 | R7 | The similar profiles change with the move. | Same order, same rules as before. |
+| R10 | A player is compared with everybody of the position in all competitions (7,274 defenders in 2025/2026): the question is over the limits, and the list is empty without a word. | `similar-profiles` takes 15,000 rows and 2 MB; the other kinds keep 512 KB. |
 | R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
 | R9 | A spreadsheet shows the CSV in one column, garbled, or runs a name as a formula. | UTF-8 mark; « ; » and a decimal comma where the language writes one; quotes doubled, leading `=+-@` dropped. |
 
