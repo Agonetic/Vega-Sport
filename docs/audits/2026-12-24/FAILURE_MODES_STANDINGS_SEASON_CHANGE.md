@@ -36,6 +36,8 @@ most (MLS), and 1.00 against 0.54 (USL 2026).
   derbies): nothing is adopted, `UNVERIFIED_TABLE`.
 - **A7.** Every club is scheduled against every other: no conferences any more, the single table is accepted.
 - **A8.** A club new to the league, or that changed conference: it goes where the calendar places it.
+  Scheduled as much against one conference as the other, it has no place: nothing is adopted, never a guess.
+- **A13.** The calendar moves so many clubs that a club would follow rivals who left themselves: no split fits it, nothing is adopted.
 - **A9.** A club is missing from the single table: `INCOMPLETE_TABLE`, as before.
 - **A10.** Last season's final table is still sent once the new edition is open: refused, nothing stored.
 - **A11.** The other leagues: nothing changes, same rows, same codes.

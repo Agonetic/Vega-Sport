@@ -346,6 +346,35 @@ class ConferenceTest(SeasonChangeBase):
         self.read(self.single(), OPENING)
         self.assertConferences(self.stored())
 
+    def test_a8_a_club_scheduled_as_much_against_both_conferences_is_not_guessed(self):
+        self.real_league(USL)
+        first, second = self.conferences.values()
+        guest = self.club("t_newone", "Sporting Jacksonville")
+        self.edition(NEW, 2027, "2027", [*first, *second, guest])
+        for clubs in (first, second):
+            for pairs in once_each(clubs):
+                for home, away in pairs:
+                    self.fixture(NEW, home, away, KICKOFF)
+        for club in (*first, *second):
+            self.fixture(NEW, guest, club, KICKOFF + timedelta(days=30))
+        first.append(guest)
+        self.refused(self.single(), OPENING, "UNVERIFIED_TABLE")
+        self.assertEqual(self.stored(), {})
+
+    def test_a13_a_calendar_that_fits_no_split_is_not_forced(self):
+        self.real_league(USL)
+        stay, west = self.conferences.values()
+        follower, stay = stay[0], stay[1:]  # meets nobody but the clubs that leave the West
+        leavers, west = west[:7], west[7:]
+        meetings = [(a, b) for clubs in (stay, leavers, west) for pairs in once_each(clubs) for a, b in pairs]
+        meetings += [(a, b) for a in leavers for b in stay] + [(follower, club) for club in leavers]
+        meetings += [(club, leavers[(n * 2 + k) % 7]) for n, club in enumerate(west) for k in range(2)]
+        self.edition(NEW, 2027, "2027", [follower, *stay, *leavers, *west])
+        for home, away in meetings:
+            self.fixture(NEW, home, away, KICKOFF)
+        self.refused(self.single(), OPENING, "UNVERIFIED_TABLE")
+        self.assertEqual(self.stored(), {})
+
     def test_a8_the_real_usl_calendar_keeps_its_conferences(self):
         self.real_league(USL)
         self.db.execute("DELETE FROM core.standings_official")

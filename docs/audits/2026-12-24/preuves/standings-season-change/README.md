@@ -35,7 +35,7 @@ On a local base with the 30 clubs, the 2026 conferences and the 2027 calendar of
 - one table at the opening: accepted, 30 rows without a conference;
 - the conferences back after two rounds: `INCOMPLETE_TABLE`, the table stays frozen.
 
-The 14 tests of `ConferenceTest` keep both, with the calendars that must not be split. The rank in a conference was checked on the real
+The 16 tests of `ConferenceTest` keep both, with the calendars that must not be split. The rank in a conference was checked on the real
 table of 24 December: points, wins, goal difference, goals give back both tables SportScore published until 6 December, 30 ranks of 30.
 Goal difference first, the order of the single table, misplaces four clubs of the East.
 
