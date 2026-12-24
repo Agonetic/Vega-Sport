@@ -89,7 +89,7 @@ PAUSE_FIRST, PAUSE_MAX = timedelta(hours=1), timedelta(hours=24)
 GIVE_UP_AFTER, GIVE_UP_BLOCKS = timedelta(days=7), 8
 SILENCE_STOP = 5  # requests in a row without an answer: a refusal that does not say so (panna/FAILURE_MODES.md PN-183)
 SCHEMA_STOP = 20  # unreadable responses in a row: the format changed, the reader stops a day
-PLAN_EVERY, LINK_EVERY = timedelta(hours=1), timedelta(hours=24)
+PLAN_EVERY = timedelta(hours=1)
 CLUB_VOTES, CLUB_SHARE, SPAN_MARGIN = 3, 0.6, 30
 SEARCH_CANDIDATES, SEARCH_MATCHES = 3, 5
 MIN_TOKEN = 3
@@ -1302,7 +1302,7 @@ class Reader:
         try:
             with self.conn.transaction():
                 self.conn.execute("SET LOCAL lock_timeout = '5s'")
-                written = getattr(self, f"write_{kind}")(units, data)
+                getattr(self, f"write_{kind}")(units, data)
             self._schema_errors = 0
             self.cleared()
             self.counts[kind] += len(units)

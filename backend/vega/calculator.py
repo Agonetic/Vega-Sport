@@ -19,7 +19,6 @@ from .metric_catalog import (
     PLAYER_BASE,
     PLAYER_METRICS,
     PLAYER_RATIOS,
-    TEAM_ADVANCED,
     TEAM_BASE,
     TEAM_METRICS,
     TEAM_RATIOS,

@@ -108,8 +108,6 @@ INDICATORS = {
     "red_pm": ("t.for_red_cards_sum::double precision / nullif(t.for_red_cards_n, 0)", "t.for_red_cards_n"),
     "red_total": _same("red_total", "t.for_red_cards_n"),
 }
-# The indicators version 2 reads on a paired support; the others are version 1's expression.
-REDEFINED = tuple(key for key, (value, _) in INDICATORS.items() if key in VERSION_1 and value != VERSION_1[key])
 
 
 def zonal_ppda(actions, team_id, opponent_id):
