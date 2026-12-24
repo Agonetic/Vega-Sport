@@ -110,14 +110,6 @@ html[data-theme="light"] :is(.fc-root, .fs-root) {
   margin-inline-start: auto;
   text-align: end;
 }
-@keyframes fc-shim {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
 
 /* ── Multi-league Switcher Pills ──────────────────────────────────────── */
 .fantasy-club-empty {

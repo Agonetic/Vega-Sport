@@ -301,18 +301,6 @@
   height: 0;
   border-top: 2px dashed var(--muted);
 }
-.swatchRing {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--muted);
-  border-radius: 50%;
-}
-.swatchDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--tone, var(--accent));
-}
 
 /* Percentile badge: tinted pill, number always visible. */
 .badge {
