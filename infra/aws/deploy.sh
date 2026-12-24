@@ -426,7 +426,8 @@ paywall_preflight() {
   PAYWALL_KEYS="k1:$key"
   echo "paywall: on: the reserved reads need a pass (api.yaml, EdgeGate)"
 }
-case "$COMPONENTS" in all|api|auto) paywall_preflight ;; esac
+# Read only by a run that updates the API; an auto run waits until it resolves to one.
+case "$COMPONENTS" in all|api) paywall_preflight ;; esac
 # --- end of the paywall preflight ---
 # --- PannaData's login (GH278, backend/panna/README.md) ---
 # One switch: SSM /vega/v2/panna-deploy (String), on or off, set by the owner. Absent, nothing of PannaData is touched.
@@ -986,6 +987,7 @@ if [ "$COMPONENTS" = auto ]; then
     COMPONENTS=$AUTO_COMPONENT
     echo "deploy: auto: selected $COMPONENTS ($AUTO_REASON)"
   fi
+  case "$COMPONENTS" in all|api) paywall_preflight ;; esac
   if [ "$COMPONENTS" = all ]; then
     load_pitchapi_key
     account_preflight
