@@ -18,7 +18,10 @@ import { editionArtworkUrl } from "../services/competition-artwork.js";
 import { hasDomesticPlayoffs } from "../services/knockout-bracket.js";
 import { seasonLabel } from "../services/format.js";
 import { json, useResource } from "../services/resources.js";
-import { SIMPLE_LEAGUES } from "../services/competition-standings.js";
+import {
+  SIMPLE_LEAGUES,
+  standingsOfSeason,
+} from "../services/competition-standings.js";
 import { LeagueHeader } from "./LeagueHeader.jsx";
 import SeasonBoard from "./SeasonBoard.jsx";
 import {
@@ -330,7 +333,9 @@ export default function CompetitionEdition({
         "/api/standings?competition=" +
           encodeURIComponent(competition.id) +
           (isCurrentSeason ? "" : "&season=" + encodeURIComponent(season)),
-      ).catch(() => null),
+      )
+        .then((body) => standingsOfSeason(body, season))
+        .catch(() => null),
     needBracketStandings,
   );
   const effectiveStandings = scopedStandings || bracketStandings.value || null;

@@ -53,7 +53,7 @@ const football = () => ({
 });
 
 /** CompetitionStandings with its real services; reads are recorded, never sent. */
-async function standings(table, reads, source = "SportScore") {
+async function standings(table, reads, source = "SportScore", season) {
   const stubs = {
     // The « i » beside a value (Hint.jsx) renders its name alone here.
     "./Hint.jsx": { Hint: () => null, Term: ({ children }) => children },
@@ -74,7 +74,7 @@ async function standings(table, reads, source = "SportScore") {
         reads.push({ key, enabled });
         if (!enabled) return { loading: true };
         loader();
-        return table ? { value: { source, tables: [table] } } : { value: { source, tables: [] } };
+        return { value: { source, ...(season && { season }), tables: table ? [table] : [] } };
       },
       json: (url) => reads.push({ url }),
     },
@@ -153,6 +153,46 @@ test("the current season keeps its read without a season; a cup is not read this
     e(Standings, { competition: { id: "l_0bfbkO", name: "Champions League", seasons: ["2026/2027", "2019/2020"] }, season: "2019/2020", matches: [], served: true }),
   );
   assert.equal(reads.some((r) => r.url), false);
+});
+
+test("B1 a season without a table says so, instead of showing the table of the season before", async () => {
+  // Brazil on 24 December 2026: 2027 is open, without a match or a table, and the API answers with the latest table it has.
+  const brazil = { id: "l_1D8Xrl", name: "Serie A", seasons: ["2027", "2026"] };
+  const colombia = { id: "l_1xXulJ", name: "Primera A", seasons: ["2027", "2026"] };
+  for (const competition of [brazil, colombia]) {
+    const reads = [], sent = [];
+    let asked = 0;
+    const Standings = await standings({ name: "", rows: ROWS }, reads, "SportScore", "2026");
+    let html = renderToStaticMarkup(e(Standings, { competition, season: "2027", matches: [], served: true, onNeedFixtures: () => asked++, onStandings: (value) => sent.push(value) }));
+    assert.doesNotMatch(html, /Alpha|standings-table/, competition.name);
+    assert.match(html, /data-empty/);
+    html = renderToStaticMarkup(e(Standings, { competition, season: "2026", matches: [], served: true }));
+    assert.match(html, /Alpha/, "its own season keeps it");
+  }
+});
+
+test("B2 B4 one season under two labels, or an answer without a season: the table stays", async () => {
+  const labels = [["2026", "2026"], ["2026/2027", "2026/2027"], ["2026-2027", "2026/2027"], ["2026", "2026/2027"], [undefined, "2026/2027"]];
+  for (const [sent, season] of labels) {
+    const Standings = await standings({ name: "", rows: ROWS }, [], "SportScore", sent);
+    const html = renderToStaticMarkup(e(Standings, { competition: { ...BUNDESLIGA, seasons: [season, "2025"] }, season, matches: [], served: true }));
+    assert.match(html, /Alpha/, `${sent} for ${season}`);
+  }
+});
+
+test("B3 the rule shared by the page, its bracket and a club's page", async () => {
+  const { standingsOfSeason } = await import("../dashboard/frontend/src/services/competition-standings.js");
+  const body = { season: "2026", tables: [{ name: "", rows: ROWS }] };
+  assert.equal(standingsOfSeason(body, "2026"), body);
+  assert.equal(standingsOfSeason(body, "2026/2027"), body);
+  assert.equal(standingsOfSeason(body, "2027"), null);
+  assert.equal(standingsOfSeason(body, "2025"), null);
+  assert.equal(standingsOfSeason({ ...body, season: undefined }, "2027").tables, body.tables);
+  assert.equal(standingsOfSeason({ ...body, season: "Intl_Friendlies_2026" }, "Intl_Friendlies_2026").tables, body.tables);
+  assert.equal(standingsOfSeason(null, "2027"), null);
+  const component = (file) => fs.readFile(path.join(root, "dashboard/frontend/src/components", file), "utf8");
+  assert.match(await component("CompetitionEdition.jsx"), /then\(\(body\) => standingsOfSeason\(body, season\)\)/);
+  assert.match(await component("StandingsClubProfile.jsx"), /&season=\$\{encodeURIComponent\(season\)\}/);
 });
 
 test("without the option nothing changes: a past league season is not read from the API", async () => {

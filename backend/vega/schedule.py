@@ -13,7 +13,8 @@ When enabled (`VEGA_SCHEDULE_WINDOWS=1` or `--schedule-windows`), this module re
    time (`20:00-22:00 UTC`) completely free of scheduled heavy batch runs.
 
 Real-time score/detail collection, incremental match grades & rollups (`calc_loop`),
-live lineup forecasts, and lightweight `probable_lineups` are never gated by this module.
+live lineup forecasts, lightweight `probable_lineups`, and the official tables a result has
+overtaken (`official_standings`) are never gated by this module.
 """
 
 from datetime import datetime, timezone

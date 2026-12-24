@@ -954,6 +954,32 @@ class Worker:
                 return counts
         return None
 
+    def official_standings(self, now=None, *, stop=None):
+        """The official tables a result has overtaken (sportscore.overtaken), read within minutes at any hour: the night
+        import alone left Vega's own table, without the points deductions, until the next night. Light: one request per
+        competition that just played, in the media child of --side-work ecs, never a DailyTask."""
+        if self.source_get is None:
+            return {}
+        from . import sources
+        from .sources import sportscore
+
+        instant = now or self.clock()
+        outcomes = {}
+        try:
+            overtaken = sportscore.overtaken(self.conn, instant)
+        except psycopg.Error as error:
+            if self.conn.closed:
+                raise
+            print(f"official standings error={error_code(error)}", flush=True)  # asked again at the next tick
+            return outcomes
+        for scope, period in overtaken.items():
+            if stop is not None and stop():
+                break
+            for (name, read), outcome in sources.run_due(self.conn, self.source_get, instant, names={"sportscore"}, scopes={scope: period}).items():
+                outcomes[read] = outcome
+                print(f"source={name} scope={read} outcome={outcome} after=result", flush=True)
+        return outcomes
+
     def daily(self, *, stop=None):
         """Levels, competition strength, squad profiles, similarities and power rankings
         (models.refresh_daily) for the seasons due_seasons() names, after the action values
@@ -2387,9 +2413,9 @@ def side_loop(worker, *, stop, daily_every=SIDE_DAILY_EVERY, media_every=SIDE_ME
 
 
 def media_loop(worker, *, stop, media_every=SIDE_MEDIA_EVERY, sleep=time.sleep, clock=time.monotonic):
-    """Dedicated lightweight image-mirroring & highlights loop for --side-work ecs (W11-11).
+    """Dedicated lightweight standings, image-mirroring & highlights loop for --side-work ecs (W11-11).
 
-    Keeps sequential external HTTP work (image downloads + YouTube/broadcaster highlight polling)
+    Keeps sequential external HTTP work (overtaken tables + image downloads + YouTube/broadcaster highlight polling)
     completely off the collector loop without opening calc_conn or running heavy daily computation.
     Ends with psycopg.OperationalError when the DB is lost.
     """
@@ -2399,6 +2425,8 @@ def media_loop(worker, *, stop, media_every=SIDE_MEDIA_EVERY, sleep=time.sleep, 
             raise psycopg.OperationalError("connection lost")
         tick = clock()
         if tick - last_media >= media_every:
+            if hasattr(worker, "official_standings") and not stop():
+                worker.official_standings(stop=stop)
             worker.mirror()
             if hasattr(worker, "match_highlights") and not stop():
                 worker.match_highlights(stop=stop)
