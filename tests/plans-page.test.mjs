@@ -62,6 +62,8 @@ test("O5 a row bears the title its block has on the site, and each page goes fro
     const titles = await loadServerDetails(lang);
     for (const [id, key] of Object.entries(TITLES))
       assert.equal(plansCopy(lang).rows[id][0], titles[key], `${lang} ${id}`);
+    const tools = JSON.parse(fs.readFileSync(new URL(`../public/i18n/tools/${lang}.json`, SRC), "utf8"));
+    assert.equal(plansCopy(lang).rows.reliability[0], tools["truth.tab"], lang);
   }
   for (const [group, rows] of Object.entries(PLAN_TABLE)) {
     const levels = Object.values(rows).map((feature) => (feature ? FEATURES[feature].level : LEVELS.free));

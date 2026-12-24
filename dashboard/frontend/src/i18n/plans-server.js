@@ -27,6 +27,7 @@ export const PLAN_TABLE = {
   players: {
     profile: null,
     percentiles: null,
+    reliability: null,
     compare: null,
     career: null,
     fit: null,
@@ -139,6 +140,10 @@ const COPY = {
       percentiles: [
         "Statistiques avancées",
         "Chaque chiffre face aux joueurs du même poste",
+      ],
+      reliability: [
+        "Fiabilité",
+        "Ce que valent ses chiffres une fois la chance écartée",
       ],
       compare: ["Comparaison", "Plusieurs joueurs ou saisons côte à côte"],
       career: ["Carrière et marché", "Clubs, transferts et valeur marchande"],
@@ -299,6 +304,10 @@ const COPY = {
         "Advanced statistics",
         "Every number against players in the same position",
       ],
+      reliability: [
+        "Reliability",
+        "What their figures are worth once luck is set aside",
+      ],
       compare: ["Comparison", "Several players or seasons side by side"],
       career: ["Career and market", "Clubs, transfers and market value"],
       fit: ["Where could they fit?", "The clubs whose level they match"],
@@ -445,6 +454,10 @@ const COPY = {
       percentiles: [
         "Estadísticas avanzadas",
         "Cada dato frente a los jugadores de su puesto",
+      ],
+      reliability: [
+        "Fiabilidad",
+        "Lo que valen sus datos una vez descartada la suerte",
       ],
       compare: ["Comparación", "Varios jugadores o temporadas lado a lado"],
       career: ["Carrera y mercado", "Clubes, traspasos y valor de mercado"],
@@ -611,6 +624,10 @@ const COPY = {
         "Erweiterte Statistiken",
         "Jede Zahl im Vergleich zu Spielern derselben Position",
       ],
+      reliability: [
+        "Verlässlichkeit",
+        "Was seine Zahlen ohne das Glück wert sind",
+      ],
       compare: ["Vergleich", "Mehrere Spieler oder Saisons nebeneinander"],
       career: ["Karriere und Markt", "Clubs, Transfers und Marktwert"],
       fit: ["Wo passt er hin?", "Die Clubs, deren Niveau er hätte"],
@@ -757,6 +774,10 @@ const COPY = {
       percentiles: [
         "Statistiche avanzate",
         "Ogni numero rispetto ai giocatori dello stesso ruolo",
+      ],
+      reliability: [
+        "Affidabilità",
+        "Quanto valgono i suoi numeri tolta la fortuna",
       ],
       compare: ["Confronto", "Più giocatori o stagioni fianco a fianco"],
       career: ["Carriera e mercato", "Club, trasferimenti e valore di mercato"],
@@ -917,6 +938,10 @@ const COPY = {
         "Geavanceerde statistieken",
         "Elk cijfer naast spelers op dezelfde positie",
       ],
+      reliability: [
+        "Betrouwbaarheid",
+        "Wat zijn cijfers waard zijn zonder het geluk",
+      ],
       compare: ["Vergelijking", "Meerdere spelers of seizoenen naast elkaar"],
       career: ["Carrière en markt", "Clubs, transfers en marktwaarde"],
       fit: ["Waar past hij?", "De clubs waarvan hij het niveau heeft"],
@@ -1067,6 +1092,7 @@ const COPY = {
         "Estatísticas avançadas",
         "Cada número diante dos jogadores da mesma posição",
       ],
+      reliability: ["Fiabilidade", "O que valem seus números sem a sorte"],
       compare: ["Comparação", "Vários jogadores ou temporadas lado a lado"],
       career: [
         "Carreira e mercado",
@@ -1216,6 +1242,10 @@ const COPY = {
       percentiles: [
         "Расширенная статистика",
         "Каждый показатель на фоне игроков той же позиции",
+      ],
+      reliability: [
+        "Надёжность",
+        "Чего стоят его показатели без учёта везения",
       ],
       compare: ["Сравнение", "Несколько игроков или сезонов рядом"],
       career: ["Карьера и рынок", "Клубы, переходы и рыночная стоимость"],
