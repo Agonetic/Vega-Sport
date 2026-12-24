@@ -361,7 +361,11 @@ def observe(state, now, fixtures, previews, pulses, model):
         state[mid].update(absent=True, live=None, score=None)
 
 
-def summarize(rows, stage_name, candidate):
+def winner(home, away):
+    return 0 if home > away else 2 if home < away else 1
+
+
+def summarize(rows, stage_name, candidate, reference="current", outcome=winner):
     scores = []
     captured = 0
     for r in rows:
@@ -371,9 +375,8 @@ def summarize(rows, stage_name, candidate):
         captured += 1
         if r["score"] is None:
             continue
-        h, a = r["score"]
-        y = 0 if h > a else 2 if h < a else 1
-        scores.append((loss(obs["current"], y), loss(obs[candidate], y)))
+        y = outcome(*r["score"])
+        scores.append((loss(obs[reference], y), loss(obs[candidate], y)))
     result = dict(
         stage=stage_name,
         model=candidate,

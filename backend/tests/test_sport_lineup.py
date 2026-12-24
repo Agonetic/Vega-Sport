@@ -69,6 +69,7 @@ class Lineup(unittest.TestCase):
         before = copy.deepcopy(ROW)
         out = self.forecast()
         self.assertEqual([round(p, 9) for p in out["wdl"]], [0.6, 0.2, 0.2])
+        self.assertEqual(out["over"], 0)
         self.assertEqual(ROW, before)
         sent = self.calls[0]
         self.assertEqual(sent["h_starters"], [[key("h", i), ROLES[i]] for i in range(11)])
@@ -78,12 +79,22 @@ class Lineup(unittest.TestCase):
         # The same eleven and history never call the model twice. A swap or new history does.
         again = self.forecast(row=dict(ROW, lineup=out))
         self.assertEqual((again, len(self.calls)), (out, 1))
+        # A forecast from a worker that did not keep the goals is asked again.
+        old = {k: v for k, v in out.items() if k != "over"}
+        self.assertEqual(self.forecast(row=dict(ROW, lineup=old)), out)
+        self.assertEqual(len(self.calls), 2)
         self.forecast(row=dict(ROW, key="new history", lineup=out))
         roster = copy.deepcopy(ROSTER)
         roster["h"][key("h", 30)] = ["Late Change", 30, "Striker"]
         swap = self.broken(lambda p: p["home"]["starters"][10].update(name="L. Change", shirt_number="30"))
         self.forecast(swap, dict(READY, roster=roster), dict(ROW, lineup=out))
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_goals_of_the_line_up_grid(self):
+        grid = [[0.0] * 17 for _ in range(17)]
+        grid[2][1], grid[0][3], grid[2][0], grid[1][1] = 0.4, 0.1, 0.2, 0.3
+        self.answer["grid"] = grid
+        self.assertAlmostEqual(self.forecast()["over"], 0.5)
 
     def test_unusable_line_ups(self):
         def start(p, i=1, **new):
