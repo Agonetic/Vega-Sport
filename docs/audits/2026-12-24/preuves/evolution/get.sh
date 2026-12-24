@@ -1,0 +1,2 @@
+B=https://dngp6kh9jx2bl.cloudfront.net; Q="season=2026%2F2027"
+for l in "$@"; do ( for p in 1 2 3; do curl -s --compressed "$B/api/read/league?$Q&league=$l&detail=summary&played=1&limit=100&page=$p" -o api/$l-p$p.json; done ) & (curl -s --compressed "$B/api/fixtures/season?league=$l&$Q&detail=nav" -o api/$l-fx.json; curl -s --compressed "$B/api/forecasts/season?competition=$l&$Q" -o api/$l-proj.json; curl -s --compressed "$B/api/standings?league=$l&$Q" -o api/$l-table.json) & done; wait

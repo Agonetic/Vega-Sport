@@ -1,6 +1,6 @@
 "use client";
 // Is the club's place deserved, who would add points, and what does each match weigh?
-import React, { useMemo, useState } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useLeagueSeason from "../hooks/useLeagueSeason.js";
@@ -37,6 +37,8 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+
+const ClubEvolution = lazy(() => import("./ClubEvolution.jsx"));
 
 const sum = (list, value) => list.reduce((t, item) => t + value(item), 0);
 /** Under this many matches a season says nothing about luck. */
@@ -432,7 +434,7 @@ function Stakes({ dossier }) {
   );
 }
 
-export default function ClubAnalysis({ dossier, detailState }) {
+function Deserved({ dossier, detailState, nav }) {
   const f = useFootballData();
   const { td } = useI18n();
   const [venue, setVenue] = useState("all");
@@ -458,6 +460,7 @@ export default function ClubAnalysis({ dossier, detailState }) {
     replayed = list.length ? replayPoints(list) : null;
   return (
     <Analysis data-club-analysis="">
+      {nav}
       {enough && (
         <Findings
           items={[
@@ -558,5 +561,43 @@ export default function ClubAnalysis({ dossier, detailState }) {
         <Stakes dossier={dossier} />
       </div>
     </Analysis>
+  );
+}
+
+const VIEWS = [
+  ["analysis", "analysis.evo.deserved"],
+  ["evolution", "analysis.evo.tab"],
+];
+
+/** « Analyse » holds two views; `view` is the page's own `?clubView=`. */
+export default function ClubAnalysis({ view, onView, ...props }) {
+  const { t, td } = useI18n();
+  const nav = (
+    <nav className="an-views" aria-label={td("analysis.tab")}>
+      {VIEWS.map(([key, label]) => (
+        <button
+          type="button"
+          key={key}
+          data-view={key}
+          aria-current={view === key ? "true" : undefined}
+          onClick={() => onView(key)}
+        >
+          {td(label)}
+        </button>
+      ))}
+    </nav>
+  );
+  if (view !== "evolution") return <Deserved {...props} nav={nav} />;
+  return (
+    <Suspense
+      fallback={
+        <Analysis>
+          {nav}
+          <Skeleton label={t("ui.loading")} lines={10} />
+        </Analysis>
+      }
+    >
+      <ClubEvolution key={props.dossier.id} {...props} nav={nav} />
+    </Suspense>
   );
 }
