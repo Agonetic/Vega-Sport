@@ -40,6 +40,9 @@ most (MLS), and 1.00 against 0.54 (USL 2026).
 - **A13.** The calendar moves so many clubs that a club would follow rivals who left themselves: no split fits it, nothing is adopted.
 - **A9.** A club is missing from the single table: `INCOMPLETE_TABLE`, as before.
 - **A10.** Last season's final table is still sent once the new edition is open: refused, nothing stored.
+- **A14.** SportScore opens the next season, all at zero, while Vega's finished edition is still the current one and has the same clubs (MLS,
+  USL, Canada): the final table stays, `WRONG_EDITION`. A lower count opens a new phase only when the edition still has matches to play, or
+  when it is exactly what was played since the last table (Liga MX between its two halves).
 - **A11.** The other leagues: nothing changes, same rows, same codes.
 - **A12.** Today's edition: the single table, refused every night since 20 December, is a plain repeat of the stored conferences.
 

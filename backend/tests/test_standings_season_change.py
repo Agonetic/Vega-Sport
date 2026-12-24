@@ -402,6 +402,35 @@ class ConferenceTest(SeasonChangeBase):
         self.refused(self.single(OLD, group="2026"), OPENING, "WRONG_EDITION")
         self.assertEqual(self.stored(), {})
 
+    def zeros(self, *clubs, group=""):
+        return self.answer((group, [dict(dict.fromkeys(FIELDS, 0), team=self.names[club], pos=n, pts=0) for n, club in enumerate(clubs, 1)]))
+
+    def test_a14_the_next_season_at_zero_does_not_erase_a_finished_one(self):
+        self.real_league(MLS)
+        self.play(OLD, OPENING)
+        self.db.execute("""UPDATE core.standings_official o SET basis = (SELECT results FROM core.table_results(%s) r WHERE r.team_id = o.team_id)""", (OLD,))
+        # The final, played after the last table: two clubs have a result since.
+        self.fixture(OLD, self.conferences["East"][0], self.conferences["West"][0], datetime(2026, 12, 19, 20, tzinfo=timezone.utc), (1, 0))
+        before = self.served(OLD)
+        for body in (self.zeros(*(club for clubs in self.conferences.values() for club in clubs), group="2027"),
+                     self.answer(*((name, self.zeros(*clubs)["tables"][0]["rows"]) for name, clubs in self.conferences.items()))):
+            self.refused(body, datetime(2027, 1, 20, 3, 11, tzinfo=timezone.utc), "WRONG_EDITION")
+            self.assertEqual(self.served(OLD), before)
+
+    def test_a14_a_second_half_of_season_still_opens_at_zero(self):
+        self.league(PLAIN, country="NOR")
+        clubs = [self.club(f"t_half{n}", name) for n, name in enumerate(("Aster City", "Birch Town", "Cedar Athletic", "Dune Rovers"), 1)]
+        self.conferences = {None: clubs}
+        self.edition(NEW, 2027, "2027", clubs)
+        for n, pairs in enumerate(once_each(clubs)):
+            for home, away in pairs:
+                self.fixture(NEW, home, away, KICKOFF + timedelta(days=7 * n))
+                self.fixture(NEW, away, home, KICKOFF + timedelta(days=90 + 7 * n))
+        self.play(NEW, KICKOFF + timedelta(days=30))
+        self.read(self.single(), KICKOFF + timedelta(days=30))
+        self.assertEqual(self.read(self.zeros(*clubs), KICKOFF + timedelta(days=80)), (4, 0))
+        self.assertEqual({row[4] for row in self.served(NEW)}, {0})
+
     def test_a11_a_league_of_one_table_is_read_as_before(self):
         self.league(PLAIN, country="NOR")
         clubs = [self.club(f"t_plain{n}", name) for n, name in enumerate(("Aster City", "Birch Town", "Cedar Athletic", "Dune Rovers"), 1)]
