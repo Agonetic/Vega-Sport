@@ -1,7 +1,7 @@
 /**
  * A report of a player, a club or a match (/rapport/?id=…), shared by the page and the
- * server's images (src/server/report-cards.jsx): the six titles, an image's address, the
- * file names and the text of the thread on X.
+ * server's images (src/server/report-cards.jsx): the six titles, the addresses of the report
+ * and of its images, the file names and the text of the thread on X.
  */
 import { matchGradeForDisplay } from "./grades.js";
 import { SITE_HOST } from "../brand-config.js";
@@ -33,9 +33,7 @@ export const REPORT_TITLES = {
   ],
 };
 
-export function reportImageUrl(id, n, season) {
-  return `/api/rapport/image?${new URLSearchParams({ id, n: String(n), ...(season ? { season } : {}) })}`;
-}
+export { reportImageUrl, reportUrl } from "./report-urls.js";
 
 export function reportSlug(report) {
   const name = (report?.title || "rapport")

@@ -218,7 +218,9 @@ class DeployFlowTest(unittest.TestCase):
             "account": ACCOUNT, "region": "us-east-2", "python": sys.executable, "images_dir": str(self.tmp / f"images-{self.scenarios:02d}"),
             "params": params,
             "stacks": {
-                "vega-v2-deploy-roles": stack({"DeployRoleArn": f"arn:aws:iam::{ACCOUNT}:role/vega-v2-deploy", "DeployGrants": "2"}),
+                # WorkloadBoundary: the permissions boundary the stacks' roles name, which a run that deploys roles requires.
+                "vega-v2-deploy-roles": stack({"DeployRoleArn": f"arn:aws:iam::{ACCOUNT}:role/vega-v2-deploy", "DeployGrants": "2",
+                                               "WorkloadBoundary": f"arn:aws:iam::{ACCOUNT}:policy/vega-v2-workload-boundary"}),
                 "vega-v2-database": stack({"DatabaseEndpoint": ENDPOINT, "WorkerSecurityGroup": "sg-0worker", "ApiSecurityGroup": "sg-0api"}),
                 "vega-v2-worker": {**stack({"RepositoryUri": f"{ACCOUNT}.dkr.ecr.us-east-2.amazonaws.com/vega-v2-worker",
                                             "MigrationTaskDefinition": f"arn:aws:ecs:us-east-2:{ACCOUNT}:task-definition/vega-v2-migrate:1"}, worker_params),
