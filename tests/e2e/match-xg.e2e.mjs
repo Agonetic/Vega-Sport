@@ -8,7 +8,7 @@ const engines = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "p
 const [root = "http://127.0.0.1:3313", screen = "chromium-1440"] = process.argv.slice(2), [engine, width] = screen.split("-"), phone = +width < 600;
 const Q = "season=2026%2F2027&focus=all", API = "https://dngp6kh9jx2bl.cloudfront.net";
 const MATCHES = { "Arsenal – Real Madrid": "id=m_2ATpSk&competition=l_0bfbkO", "Lyon – Marseille": "id=m_2idWzA&competition=l_3FJFUl", "Lorient – Lille, a shot missing": "id=m_4aNtHe&competition=l_3FJFUl", "Man City – Chelsea, an own goal": "id=m_0chCVz&competition=l_4WFCIZ" };
-const failures = [], browser = await engines[engine].launch();
+const failures = [], notes = [], browser = await engines[engine].launch();
 const figure = (v) => (+v).toFixed(2).replace(".", ",");
 async function visit(name, path, run) {
   const context = await browser.newContext({ viewport: { width: +width, height: phone ? 844 : 1000 }, locale: "fr", colorScheme: "dark", ...(phone ? { isMobile: true, hasTouch: true } : {}) });
@@ -47,7 +47,10 @@ for (const [name, query] of Object.entries(MATCHES)) {
   }));
 }
 jobs.push(() => visit("signing, SG-8", `/clubs?season=2026%2F2027&focus=europe&id=t_1cpjqO&clubView=signing`, async (page) => {
-  await page.locator(".tool-signings button").first().waitFor();
+  const locked = page.locator("main").getByText("Réservé à l’offre Pro").first();
+  await page.locator(".tool-signings button").first().or(locked).first().waitFor();
+  // With the plans on, a visitor without an account does not see the tool.
+  if (await locked.isVisible()) return void notes.push("« Recruter » is locked here: its age was not read");
   const ages = async () => (await page.locator(".tool-signings small .an-cut").allInnerTexts()).map((t) => +/(\d+) ans/.exec(t)?.[1]);
   const shown = await ages();
   assert.ok(shown.length && shown.every((a) => a <= 30), `ages ${shown}`);
@@ -61,5 +64,5 @@ jobs.push(() => visit("signing, SG-8", `/clubs?season=2026%2F2027&focus=europe&i
 const total = jobs.length;
 await Promise.all(Array.from({ length: 4 }, async () => { for (let job; (job = jobs.shift()); ) await job(); }));
 await browser.close();
-console.log(failures.length ? failures.sort().join("\n") : `ok ${screen}, ${total} views`);
+console.log([failures.length ? failures.sort().join("\n") : `ok ${screen}, ${total - notes.length} views`, ...notes].join("\n"));
 process.exitCode = failures.length ? 1 : 0;
