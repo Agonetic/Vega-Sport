@@ -485,6 +485,8 @@ export async function eraseAccount() {
   try {
     await (current?.api ?? createAccountApi()).erase();
   } catch (error) {
+    // Found at Stripe and written on the account just now: the page then shows where to cancel it.
+    if (error?.code === "SUBSCRIPTION_ACTIVE") refreshLevel();
     return { ok: false, error };
   }
   leaving = true;
