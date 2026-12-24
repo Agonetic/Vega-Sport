@@ -83,6 +83,34 @@ export function compactQuery(values) {
   ).toString();
 }
 
+/** The clubs' directory is read by pages of this many clubs. */
+export const CLUBS_PAGE_SIZE = 24;
+
+/**
+ * The clubs' directory's question, first page. The server asks it before the page does (directory-bootstrap.js): one
+ * function for both, or the answer it sends is under another name and the page reads it again.
+ */
+export function clubsReadParams(
+  manifest,
+  { season, leagues = "all", q = "", country, competition },
+) {
+  const generation = compactGeneration(manifest);
+  const versioned =
+    !isExplicitPublication(generation) &&
+    manifest?.capabilities?.versionedReads?.clubs === true;
+  return {
+    season,
+    leagues,
+    generation,
+    ...(versioned ? { versioned: 1 } : {}),
+    q,
+    country,
+    competition,
+    page: 1,
+    limit: CLUBS_PAGE_SIZE,
+  };
+}
+
 export function playerReadParams(
   f,
   {

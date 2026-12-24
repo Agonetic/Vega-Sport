@@ -3,6 +3,7 @@
  * Failure modes documented in docs/audits/2026-12-07/site-optimizations-lot5-failure-modes.md.
  */
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 /* ----------------------------------------------------------- OPT-5A */
@@ -214,4 +215,30 @@ test("OPT-5F: /api/vitals route enforces strict schema/size/rate limits and WebV
   });
   assert.equal(burst.result.status, 204);
   assert.ok(burst.lines.length >= 1 && burst.lines.length <= route.LOG_QUOTA + 1);
+});
+
+test("the clubs' directory is seeded under the question the page asks", async () => {
+  const { prepareDirectoryBootstrap } = await import("../dashboard/frontend/src/server/directory-bootstrap.js");
+  const { clubsReadParams, compactQuery } = await import("../dashboard/frontend/src/services/compact-reads.js");
+  const manifest = {
+    storage: "aws-relational",
+    publicationVersion: "pub-500",
+    defaultSeason: "2026/2027",
+    capabilities: { compactReads: { clubs: true }, versionedReads: { clubs: true }, resolvedMedia: true },
+    competitions: [{ id: "l_3FJFUl", name: "Ligue 1", country: "France" }],
+    seasons: [{ id: "2026/2027", chunks: [{ leagueId: "l_3FJFUl", sourceDigest: "a", meta: { matchCount: 1 } }] }],
+  };
+  const asked = [];
+  const boot = await prepareDirectoryBootstrap("clubs", async (url) => {
+    asked.push(url);
+    if (url.startsWith("/api/dashboard/manifest")) return manifest;
+    return { meta: { generation: "pub-500" }, data: { clubs: [] }, pagination: { page: 1, pages: 1, total: 0 } };
+  }, Date.parse("2026-12-07T12:00:00Z"));
+  // The page opens on every competition, whatever the visitor's focus: a narrower question was answered, then asked
+  // again in full by the page (24 December 2026).
+  const read = new URL(asked.find((url) => url.startsWith("/api/read/clubs")), "https://api.invalid").searchParams;
+  assert.deepEqual([read.get("leagues"), read.get("season"), read.get("limit")], ["all", "2026/2027", "24"]);
+  assert.ok(Object.hasOwn(boot.resources, `compact:clubs:${compactQuery(clubsReadParams(manifest, { season: "2026/2027" }))}:`));
+  const page = await readFile(new URL("../dashboard/frontend/src/views/ClubsPage.jsx", import.meta.url), "utf8");
+  assert.match(page, /clubsParams = clubsReadParams\(f\.manifest, \{\s*season: f\.season,\s*leagues: opposition\s*\?[^:]+: "all",/);
 });

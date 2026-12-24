@@ -15,14 +15,12 @@ import {
 import { parisDay } from "../services/fixtures.js";
 import { archiveSeasons } from "../../../shared/archive.js";
 import {
+  clubsReadParams,
   compactGeneration,
   compactQuery,
-  compactScope,
-  directoryScopeIds,
   playerReadParams,
   supportsCompactRead,
 } from "../services/compact-reads.js";
-import { isExplicitPublication } from "../services/publication-change.js";
 import { EMPTY_ADVANCED } from "../services/advanced-filters.js";
 import {
   PLAYER_RANKINGS,
@@ -389,24 +387,9 @@ export async function prepareDirectoryBootstrap(
           }
         } else if (kind === "clubs") {
           if (supportsCompactRead(manifest, "clubs")) {
-            const compactGen = compactGeneration(manifest);
-            const versionedClubs =
-              !isExplicitPublication(compactGen) &&
-              manifest?.capabilities?.versionedReads?.clubs === true;
-            const params = {
-              season,
-              leagues: compactScope(
-                directoryScopeIds(manifest, season, "europe"),
-              ),
-              generation: compactGen,
-              ...(versionedClubs ? { versioned: 1 } : {}),
-              q: "",
-              country: undefined,
-              competition: undefined,
-              page: 1,
-              limit: 24,
-            };
-            const { versioned: _v, ...named } = params;
+            const params = clubsReadParams(manifest, { season });
+            const { versioned: versionedClubs, ...named } = params;
+            const compactGen = params.generation;
             const httpQuery = compactQuery({
               ...named,
               ...(versionedClubs ? { generation: undefined } : {}),

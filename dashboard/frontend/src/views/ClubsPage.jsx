@@ -44,12 +44,12 @@ import { useResourceBootstrap } from "../services/resource-bootstrap.js";
 import useCompactRead from "../hooks/useCompactRead.js";
 import useDebouncedValue from "../hooks/useDebouncedValue.js";
 import {
-  compactGeneration,
+  CLUBS_PAGE_SIZE,
+  clubsReadParams,
   compactQuery,
   compactScope,
   directoryScopeIds,
 } from "../services/compact-reads.js";
-import { isExplicitPublication } from "../services/publication-change.js";
 import { normalizeText } from "../services/format.js";
 import {
   countryLabel,
@@ -59,8 +59,6 @@ import {
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCountry } from "../i18n/countries.js";
 const EMPTY_FIXTURES = [];
-// The bootstrap directory also supplies the initial opposition suggestions.
-const DIRECTORY_PAGE_SIZE = 24;
 
 function ClubsViewSwitch({
   activeView = "explore",
@@ -205,25 +203,17 @@ export default function ClubsPage({ Profile = DeferredProfile }) {
       !stylesView &&
       !fromStandings &&
       !(opposition && teamA && teamB),
-    generation = compactGeneration(f.manifest),
-    versionedClubs =
-      !isExplicitPublication(generation) &&
-      f.manifest?.capabilities?.versionedReads?.clubs === true,
     preselectionReady = f.preferencesReady !== false,
     bootstrap = useResourceBootstrap(),
-    clubsParams = {
+    clubsParams = clubsReadParams(f.manifest, {
       season: f.season,
       leagues: opposition
         ? compactScope(directoryScopeIds(f.manifest, f.season, f.focus))
         : "all",
-      generation,
-      ...(versionedClubs ? { versioned: 1 } : {}),
       q: remoteQuery,
       country: country === "all" ? undefined : country,
       competition: competitionId === "all" ? undefined : competitionId,
-      page: 1,
-      limit: DIRECTORY_PAGE_SIZE,
-    },
+    }),
     hasBootstrappedDirectory = Boolean(
       bootstrap?.resources &&
       Object.hasOwn(
@@ -465,7 +455,8 @@ export default function ClubsPage({ Profile = DeferredProfile }) {
             <ClubOpposition
               teamA={teamA}
               teamB={teamB}
-              suggestions={clubs.slice(0, DIRECTORY_PAGE_SIZE)}
+              // The directory's first page also supplies the first suggestions.
+              suggestions={clubs.slice(0, CLUBS_PAGE_SIZE)}
               loading={remoteDirectory && directory.loading}
             />
           </Suspense>
