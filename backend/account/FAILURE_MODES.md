@@ -241,7 +241,7 @@ a valid Neon session except the preflight:
 | X4 | The order of the two erasures. | AWS first (one transaction: tombstone, then the account row and its cascade), Neon second. The other order would leave rows that no one can ever erase again: once the Neon user is gone the person can no longer sign in to ask. |
 | X5 | Neon refuses or fails after the AWS rows are gone (timeout of 5 s, 5xx, 423, 429, a wrong key). | `502 IDENTITY_DELETE_FAILED` with `erased: true` and `retry` (true for timeouts, 423, 429 and 5xx). The person can still sign in at Neon and repeat `DELETE /account`: the AWS step finds nothing and succeeds, the Neon call is made again. Meanwhile every other route answers `410` (S16). |
 | X6 | Neon answers 404 on a retry (the first call deleted the user but its answer was lost). | Success: the user is gone. |
-| X7 | A live subscription (active, trialing or past due, period not ended) exists. | `409 SUBSCRIPTION_ACTIVE`, nothing erased: deleting the rows would leave a person billed by Stripe with no account to cancel from. Cancelling first is the person's step (Stripe's portal, a later stage). |
+| X7 | A live subscription (active, trialing or past due, period not ended) exists. | `409 SUBSCRIPTION_ACTIVE`, nothing erased: deleting the rows would leave a person billed by Stripe with no account to cancel from. Cancelling first is the person's step (Stripe's portal, a later stage). One that waits for a payment is stopped by the deletion itself (K11). |
 | X8 | After a deletion, something of the account remains on AWS. | Zero rows for the id in every account table except `erasures`, which holds the id and the instant only. |
 | X9 | A second device, with a still valid token, saves after the deletion. | `410 ACCOUNT_ERASED`, nothing stored (S16). |
 | X10 | The whole path, as the site will drive it: sign in, read `null`, write the site's complete example, read it back deep-equal, a second device writes with a stale `If-Match` and is refused, then with the current one, export, delete, everything gone. | `test/account-api.e2e.test.mjs` runs it with Function URL events through the real front, the real store and a local PostgreSQL, a token signed by a key made in the test and served through an injected key-set fetcher, and a recorded Neon client. It writes `evidence.json` (setup, inputs, exact rerun command, expected and actual results, the front's log lines, the row counts before and after) to `VEGA_ACCOUNT_E2E_EVIDENCE` or, by default, `<tmp>/vega-account-e2e/<run>/`. |
@@ -361,7 +361,7 @@ test mode (`DEPLOYMENT.md`, section 7).
 | K8 | Stripe or the base does not answer. | The event gets a 5xx and is sent again; the buyer is told to try again; no key or message of Stripe's in the answer. |
 | K9 | The Stripe account sells something else. | Ignored. One of our prices without a known plan is an error, never a free pass. |
 | K10 | From test mode to live. | New customers are made; what a test card bought ends a day after the purchase, however often it is read again. |
-| K11 | The account is deleted. | Refused while it still renews, as Stripe says it and not only the base; allowed once cancelled, and what is unpaid is stopped. An open payment page is closed. What gets paid all the same is stopped and refunded, with an alert in the log. |
+| K11 | The account is deleted. | The open payment pages are closed, then Stripe is asked. Refused while a subscription still renews, as Stripe says it and not only the base; allowed once cancelled. One that waits for a payment (refused, given up, paused) is stopped, cancelled or not. What was read is written, should an event be late. What goes on all the same, paid or taken up again after the deletion, is stopped, with an alert in the log; a period begun within the days of a withdrawal is refunded, an older one is not. |
 | K12 | Half of the configuration. | The payments alone stay closed, and the log names what is missing. |
 | K13 | Half of the parameters, or a wrong value, at the Deploy. | It stops before any change. |
 | K14 | Stripe renews, and says so an hour late or not at all. | The plan stays open two days past its term; the daily run reads what was missed. Not for a subscription that ends. |
@@ -375,7 +375,9 @@ test mode (`DEPLOYMENT.md`, section 7).
 | R4 | The unused part after a change of plan. | Line by line, never more than was paid. |
 | R5 | A withdrawal after a change of plan, planned or made, or after a refund made by hand in Stripe. | The planned change is dropped, the unused days are given back once, less what was already refunded. |
 | R6 | A contract of the United Kingdom, from 1 January 2027. | The 14 days run again after a trial and at each yearly renewal (DMCC Act 2024). |
-| R7 | A person holds two subscriptions by accident. | One withdrawal stops and refunds both. |
+| R7 | A person holds two subscriptions by accident, and withdraws. | Both are left: the statement does not say which one. When one is past its 14 days, that one goes on and the answer is « late », with what the other gave back: a person answers. |
+| R8 | The money is given back and the subscription stopped, then Stripe, the base or the last answer fails. | « Done » all the same: a cancellation is read again at Stripe before it is called a failure, and the event or the daily run writes the base. |
+| R9 | Stripe refuses the refund (a payment disputed at the bank). | The subscription stops all the same, and a person sees to the money, however often the statement is sent. An answer that only asks for another try (409, 424, 429) is no refusal: nothing stops before the refund is made. |
 | M1, M2 | An e-mail sent twice, or never. | Each is stamped on the subscription; one that failed goes with the daily run (08:00 UTC). It never stops a plan from opening. |
 | M3 | A reminder the law asks for is missed, or goes to somebody who left. | Trial 3 days before, year 35 days before, month every half year. |
 | M4 | A text missing in a language. | Checked for the 8. |
@@ -386,6 +388,7 @@ test mode (`DEPLOYMENT.md`, section 7).
 | M10 | The reminder names the price of today when a change is planned. | It names the plan and the price it renews into. |
 | M11 | A confirmation sent after a cancellation announces a payment. | It says when the access ends. Dates as each country writes them. |
 | M12 | The person changed the site's language since the order. | The e-mails follow the language kept on the account; that of the order without one. |
+| M13 | An account is deleted, and its subscription cannot be stopped yet. | No e-mail goes to it. The next daily run stops it. |
 | P1 | The setup script run twice. | Nothing twice. |
 
 Known limits: a withdrawal more than 14 days after the subscription began is « late », also when the person moved up to Pro

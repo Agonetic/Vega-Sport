@@ -24,6 +24,8 @@ export const TOLERANCE = 300;
 const HELD = new Set(["trialing", "active", "past_due", "unpaid", "paused"]);
 /** Those that open a plan and still take money. */
 const PAYING = new Set(["trialing", "active", "past_due"]);
+/** Those that wait for a payment: refused, given up, or without a card to ask. */
+const OWING = new Set(["past_due", "unpaid", "paused"]);
 /** Days added to the 14: a period that ends on a weekend or a holiday runs to the next working day. */
 const GRACE_DAYS = 3;
 /** Days a plan that renews stays open past its period, while Stripe's news of the renewal is late. */
@@ -31,6 +33,8 @@ const LATE_DAYS = 2;
 /** 1 Jan 2027: in the United Kingdom, 14 days run again from the end of a trial and from each yearly renewal. */
 const UK_RENEWALS = 1_798_761_600;
 const GONE = "resource_missing";
+/** What Stripe would refuse again (docs.stripe.com/api/errors): 409, 424 and 429 only ask for another try. */
+const isRefusal = ({ status }) => status >= 400 && status < 500 && ![409, 424, 429].includes(status);
 
 /** A refusal that has its own answer (`code` of front.mjs), or a failure of Stripe (`status` 0: no answer). */
 export class BillingError extends Error {
@@ -189,17 +193,22 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
   /** The refunds already made on a payment, by us or by hand. */
   const refundsOf = async (payment) => (await list("refunds", { payment_intent: payment })).filter(({ status }) => status !== "failed" && status !== "canceled");
 
+  /** Stops a subscription at once, for good. The answer may be all that was lost: read again before it is a failure. */
+  async function stop({ id, schedule }, reason) {
+    // One held by a schedule cannot be stopped as the others are. Not released, it is the cancellation that fails.
+    if (schedule) await call("POST", `subscription_schedules/${schedule.id ?? schedule}/release`).catch(() => {});
+    const comment = `${reason} ${new Date(now() * 1000).toISOString()}`;
+    await call("DELETE", `subscriptions/${id}`, { prorate: false, invoice_now: false, cancellation_details: { comment } }).catch(async (error) => {
+      if ((await call("GET", `subscriptions/${id}`)).status !== "canceled") throw error;
+    });
+  }
+
   /**
    * Stops a subscription at once and gives back what was not used: { refunded, paid }, in cents. Asked again after a
-   * try that stopped halfway, it pays what that try owed, not a day less, and nothing twice.
+   * try that stopped halfway, it pays what that try owed, not a day less, and nothing twice. `refusal`: Stripe said no
+   * to a refund (a payment disputed at the bank). It stops all the same, and a person sees to the money.
    */
   async function settle(sub, reason) {
-    const schedule = sub.schedule?.id ?? sub.schedule;
-    // A subscription held by a schedule cannot be stopped as we stop the others.
-    if (schedule)
-      await call("POST", `subscription_schedules/${schedule}/release`).catch((error) => {
-        if (error.stripeCode !== GONE) throw error;
-      });
     const invoices = (await list("invoices", { subscription: sub.id, status: "paid", expand: ["data.payments"] })).sort((a, b) => b.created - a.created);
     const payments = [];
     for (const { id, amount_paid, payments: made } of invoices) {
@@ -211,16 +220,23 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     const total = (refunds) => refunds.reduce((sum, { amount }) => sum + amount, 0);
     const unused = invoices.reduce((sum, invoice) => sum + unusedPart(invoice, now()), 0);
     const due = ours.length ? Number(ours[0].metadata.vega_due ?? total(before)) : Math.min(paid, Math.max(0, Math.ceil(unused - 1e-9)));
-    let owed = Math.max(0, due - total(before)), refunded = total(before);
+    let owed = Math.max(0, due - total(before)), refunded = total(before), refusal = null;
     for (const { invoice, payment, left, refunds } of payments) {
       const amount = Math.min(owed, left - total(refunds));
       if (amount <= 0) continue;
-      await call("POST", "refunds", { payment_intent: payment, amount, metadata: { vega_withdrawal: sub.id, vega_due: due } }, `vega-withdrawal-${invoice}-${due}`);
+      try {
+        await call("POST", "refunds", { payment_intent: payment, amount, metadata: { vega_withdrawal: sub.id, vega_due: due } }, `vega-withdrawal-${invoice}-${due}`);
+      } catch (error) {
+        if (!isRefusal(error)) throw error;
+        refusal = error;
+        break;
+      }
       owed -= amount;
       refunded += amount;
     }
-    await call("DELETE", `subscriptions/${sub.id}`, { prorate: false, invoice_now: false, cancellation_details: { comment: `${reason} ${new Date(now() * 1000).toISOString()}` } });
-    return { refunded, paid };
+    // The note is read again by a second statement (`withdraw`): what was refused is never said to be done.
+    await stop(sub, refusal ? `refund refused, ${reason}` : reason);
+    return { refunded, paid, refusal };
   }
 
   const levelOf = (price) => LEVELS[price.metadata?.vega_plan] ?? 0;
@@ -228,7 +244,8 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
   const accountOf = ({ customer, metadata }) => customer?.metadata?.vega_account ?? (customer?.deleted ? metadata?.vega_account : undefined);
   /**
    * Writes a subscription, just read from Stripe, on its account. False: not one of ours, or its account is gone. One
-   * paid by an account that was deleted meanwhile is stopped and given back: nobody could cancel it any more.
+   * that still renews on a deleted account is stopped, for nobody could cancel it any more; a period begun within the
+   * days of a withdrawal is given back, an older one is not.
    */
   async function record(sub, readAt, next) {
     const accountId = accountOf(sub);
@@ -262,8 +279,11 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     } catch (error) {
       if (!(error instanceof StoreRefusal && error.code === "ACCOUNT_ERASED")) throw error;
       if (HELD.has(sub.status) && !isEnding(sub)) {
-        const { refunded } = await settle(sub, "account deleted");
-        log(JSON.stringify({ alert: "a deleted account still paid: stopped", subscription: sub.id, refunded }));
+        const isRecent = now() - sub.items.data[0].current_period_start <= (WITHDRAWAL_DAYS + GRACE_DAYS) * DAY;
+        let refunded = 0, refusal = null;
+        if (isRecent) ({ refunded, refusal } = await settle(sub, "account deleted"));
+        else await stop(sub, "account deleted");
+        log(JSON.stringify({ alert: "a deleted account still paid: stopped", subscription: sub.id, refunded, ...(refusal && { refund: "refused" }) }));
       }
       return false;
     }
@@ -382,23 +402,27 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
 
     /**
      * Before an account is deleted: nothing may take money after it. { isPaying: true }: a subscription still renews,
-     * and the person cancels it first. Open payment pages are closed, and a subscription that opens nothing is stopped.
+     * and the person cancels it first. Open payment pages are closed, and a subscription that waits for a payment is
+     * stopped, cancelled or not: Stripe would go on trying the card.
      */
     async leave({ accountId }) {
       const { customerId: customer } = await store.call("getCustomer", { accountId });
       if (!customer) return { isPaying: false };
-      const held = (await subscriptionsOf(customer)).filter((sub) => HELD.has(sub.status) && !isEnding(sub));
-      const paying = held.filter(({ status }) => PAYING.has(status));
+      await closePages(customer);
+      const readAt = clock(), all = await subscriptionsOf(customer);
+      const paying = all.filter((sub) => HELD.has(sub.status) && !OWING.has(sub.status) && !isEnding(sub));
       if (paying.length) {
         for (const { id } of paying) await refresh(id);
         return { isPaying: true };
       }
-      for (const { id } of held) await call("DELETE", `subscriptions/${id}`, { prorate: false, invoice_now: false });
-      const open = await list("checkout/sessions", { customer, status: "open" }).catch((error) => {
-        if (error.stripeCode === GONE) return [];
-        throw error;
-      });
-      for (const { id } of open) await call("POST", `checkout/sessions/${id}/expire`);
+      // Each is written as it stands: an event may be late, and the base keeps an account whose plan it believes to renew.
+      for (const sub of all) {
+        if (!OWING.has(sub.status)) await record(sub, readAt).catch(() => {});
+        else {
+          await stop(sub, "account deleted");
+          await refresh(sub.id);
+        }
+      }
       return { isPaying: false };
     },
 
@@ -422,9 +446,10 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     },
 
     /**
-     * The right to withdraw (14 days): what was not used is refunded, then the subscription stops at once.
+     * The right to withdraw (14 days): what was not used is refunded, then the subscription stops at once. Two that run
+     * side by side are both left: the statement does not say which one. A refund refused throws, once all is stopped.
      * { outcome: "done", refunded, paid, currency, again } (`again`: it was done before, nothing new) |
-     * { outcome: "late" } | { outcome: "none" }.
+     * { outcome: "late" } (with these sums if another one was in time) | { outcome: "none" }.
      */
     async withdraw({ accountId }) {
       const { customerId } = await store.call("getCustomer", { accountId });
@@ -440,16 +465,21 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
         return { outcome: "done", refunded, paid: paid.reduce((sum, { amount_paid }) => sum + amount_paid, 0), currency: last.currency, again: true };
       }
       // All of them: whoever paid twice by accident withdraws once.
-      const open = held.filter((one) => canWithdraw(one, now()));
-      if (!open.length) return { outcome: "late" };
-      let refunded = 0, paid = 0;
-      for (const sub of open) {
-        const settled = await settle(sub, "withdrawal");
-        refunded += settled.refunded;
-        paid += settled.paid;
-        await refresh(sub.id);
+      const left = held.filter((one) => canWithdraw(one, now()));
+      let refunded = 0, paid = 0, refusal = null;
+      for (const sub of left) {
+        const one = await settle(sub, "withdrawal");
+        refunded += one.refunded;
+        paid += one.paid;
+        refusal ??= one.refusal;
+        // Given back and stopped: a failure here would say the opposite. Stripe's event writes it, or the daily run.
+        await refresh(sub.id).catch(() => {});
       }
-      return { outcome: "done", refunded, paid, currency: open[0].currency };
+      if (refusal) throw refusal;
+      const sums = { refunded, paid, currency: held[0].currency };
+      // One too old goes on: it is not said that all has stopped.
+      if (left.length < held.length) return { outcome: "late", ...(left.length && sums) };
+      return { outcome: "done", ...sums };
     },
 
     /**
@@ -463,9 +493,10 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
         const page = await call("GET", "subscriptions", { limit: 100, starting_after: after, expand: ["data.customer"], ...which });
         const look = async (sub) => {
           const next = await nextOf(sub);
-          const isOurs = await record(sub, readAt, next).catch(() => {
+          const isOurs = await record(sub, readAt, next).catch((error) => {
             unwritten += 1;
-            return true;
+            // Stripe's failure is the one of a deleted account whose subscription could not be stopped: it gets no mail.
+            return !(error instanceof BillingError);
           });
           if (isOurs) sent += await sendOwed(sub, next).catch(() => 0);
         };
