@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
+import random
 import sys
 import unittest
 from unittest.mock import patch
@@ -466,6 +467,40 @@ class MatcherTest(unittest.TestCase):
         leg2 = _fixture(match_id=402, kickoff_at=KICKOFF, home_name="Arsenal", away_name="Chelsea", home_score=2, away_score=2)
         ambiguous = _video(video_id="vidAmbig001", title="Arsenal vs Chelsea | Highlights", published_at=KICKOFF + timedelta(hours=3))
         self.assertEqual(match_videos_to_fixtures([ambiguous], [leg1, leg2]), {})
+
+    def test_a_channel_s_videos_are_each_examined_once(self):
+        """Whether a video is rejected, and its title normalised, do not depend on the fixture: worked out once per video, and
+        the fixtures get the videos they get when every pair is scored from scratch (score_match called alone)."""
+        draw = random.Random(20261224)
+        clubs = [("Real Madrid", "レアル・マドリード"), ("FC Barcelona", "バルセロナ"), ("AC Milan", "ميلان"), ("Inter Milan", "إنتر ميلان"),
+                 ("Arsenal", "Арсенал"), ("Chelsea", "첼시"), ("Borussia Dortmund", "Дортмунд"), ("Sporting CP", "Sporting CP B"),
+                 ("Paris Saint-Germain", "PSG"), ("Atlético Madrid", "ATLETICO MADRID")]
+        fixtures = []
+        for k in range(24):
+            home, away = draw.sample(clubs, 2)
+            fixtures.append(_fixture(match_id=200 + k, home_name=home[0], away_name=away[0], home_score=draw.randint(0, 3),
+                                     away_score=draw.randint(0, 3), kickoff_at=KICKOFF - timedelta(hours=draw.randint(0, 150))))
+        names = {name: other for name, other in clubs}
+        cues = ("Highlights", "Résumé", "ハイライト", "ملخص", "Обзор матча", "Matchday 12", "", "Women Highlights", "Press Conference", "#shorts")
+        videos = []
+        for k in range(120):
+            f = draw.choice(fixtures)
+            home, away = (draw.choice((n, names[n])) for n in (f.home_name, f.away_name))
+            scores = draw.choice(("", f"{f.home_score}-{f.away_score}", f"{draw.randint(0, 4)}-{draw.randint(0, 4)}"))
+            videos.append(_video(
+                video_id=f"video{k:06d}", title=f"{home} {scores or 'vs'} {away} | {draw.choice(cues)}",
+                description=draw.choice(("", "All the goals and highlights of the match.")),
+                published_at=f.kickoff_at + timedelta(minutes=draw.choice((60, 79, 80, 200, 2000, 7 * 1440, 7 * 1440 + 1))),
+                duration_seconds=draw.choice((None, 40, 100, 300, 1000, 3000)), embeddable=draw.random() < 0.7))
+        rejected, score = highlights.is_rejected_video, highlights.score_match
+        with (patch.object(highlights, "is_rejected_video", side_effect=lambda video: (False, None)),
+              patch.object(highlights, "score_match", side_effect=lambda video, fixture, *_: None if rejected(video)[0] else score(video, fixture))):
+            expected = match_videos_to_fixtures(videos, fixtures)
+        self.assertGreater(len(expected), 8)
+        self.assertGreater(sum(rejected(video)[0] for video in videos), 20)
+        with patch.object(highlights, "is_rejected_video", wraps=highlights.is_rejected_video) as examined:
+            self.assertEqual(match_videos_to_fixtures(videos, fixtures), expected)
+        self.assertEqual([c.args[0].video_id for c in examined.call_args_list], [v.video_id for v in videos])
 
 
 class FetcherTest(unittest.TestCase):

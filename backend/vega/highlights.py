@@ -672,18 +672,17 @@ def highlight_cues(title, description=""):
     return title_cue, extended, desc_cue
 
 
-def score_match(video, fixture):
-    """Score how confidently `video` is an official highlight of `fixture`, or return None."""
-    rejected, _ = is_rejected_video(video)
-    if rejected:
+def score_match(video, fixture, titles=None):
+    """Score how confidently `video` is an official highlight of `fixture`, or return None. `titles`: its title as
+    normalize_text and normalize_unicode_text give it, from a caller that has already seen it is not rejected."""
+    if titles is None and is_rejected_video(video)[0]:
         return None
     if video.published_at < fixture.kickoff_at + MIN_PUBLISH_AFTER_KICKOFF:
         return None
     if video.published_at > fixture.kickoff_at + MAX_PUBLISH_AFTER_KICKOFF:
         return None
 
-    norm_title = normalize_text(video.title)
-    unicode_title = normalize_unicode_text(video.title)
+    norm_title, unicode_title = titles or (normalize_text(video.title), normalize_unicode_text(video.title))
     home_aliases = fixture.home_aliases or team_aliases(fixture.home_name)
     away_aliases = fixture.away_aliases or team_aliases(fixture.away_name)
     home_b = normalize_text(fixture.home_name).endswith(" b")
@@ -773,9 +772,13 @@ def match_videos_to_fixtures(videos, fixtures):
     # First assign each video to its unambiguous best fixture.
     per_fixture: dict[int, list[tuple[float, VideoCandidate]]] = {}
     for video in videos:
+        # The same for every fixture: worked out once per video.
+        if is_rejected_video(video)[0]:
+            continue
+        titles = (normalize_text(video.title), normalize_unicode_text(video.title))
         scored = []
         for fixture in fixtures:
-            pts = score_match(video, fixture)
+            pts = score_match(video, fixture, titles)
             if pts is not None:
                 scored.append((pts, fixture.match_id))
         if not scored:
