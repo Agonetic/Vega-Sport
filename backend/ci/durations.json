@@ -29,6 +29,7 @@
 "api/goal-times-halves.test.mjs": 0.2,
 "api/grade-readers.test.mjs": 0.8,
 "api/grade-status-plan.test.mjs": 0.6,
+"api/home-calendar-year.test.mjs": 2.4,
 "api/home-cups.test.mjs": 1.1,
 "api/home-favourites.test.mjs": 6.0,
 "api/home-importance.test.mjs": 1.3,
