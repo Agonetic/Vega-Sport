@@ -4,7 +4,7 @@ Measured on 24 December 2026. Rules: `backend/vega/panna/FAILURE_MODES.md` secti
 
 ## Cause
 
-Opta sends the period of every goal, card and substitution, the kind of each goal (ordinary, penalty, own goal) and the score after extra time. PannaData's script reads that answer and keeps none of the three (`extract_match_events` in its public `opta_scraper.py`). Where it also publishes a raw file, we get the half back. For about 30,700 matches since 2021 it publishes none.
+Opta's answer says more than the files we read. PannaData's script receives the kind of each goal (ordinary, penalty, own goal) and, by its author's notes, its period, and writes neither (`extract_match_events` in its public `opta_scraper.py`; pull request 218 there). Cards and substitutions come from the same answer; we have not seen one ourselves. Where it also publishes a raw file, we get the half back. For about 30,700 matches since 2021 it publishes none.
 
 After the rules of section 21, 27,061 events of the source files still had no half: 19,389 yellow cards, 5,116 substitutions, 1,599 goals and 957 sendings-off, in 15,739 matches. **This is a count of the files, not of production.**
 
