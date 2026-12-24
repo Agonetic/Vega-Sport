@@ -27,13 +27,13 @@ import {
   WORLD_CUP_ID,
   WORLD_CUP_ARCHIVE_ID,
   awaitsCupIndex,
+  completeCatalogue,
   findCompetition,
   mergeCupCatalog,
   competitionEditions,
   editionHolder,
   editionView,
   listedCompetitions,
-  withSprintSeasons,
 } from "../services/cup-catalog.js";
 import { parisDay } from "../services/fixtures.js";
 import {
@@ -232,10 +232,10 @@ export default function CompetitionsPage() {
   const nativeCatalog = useMemo(
     () =>
       competitionDirectory(
-        withSprintSeasons(catalogSource, f.manifest.competitions),
+        completeCatalogue(catalogSource, f.manifest.competitions, id),
         f.manifest.seasons,
       ),
-    [catalogSource, f.manifest.competitions, f.manifest.seasons],
+    [catalogSource, f.manifest.competitions, f.manifest.seasons, id],
   );
   const expandedCatalog = useMemo(
     () =>

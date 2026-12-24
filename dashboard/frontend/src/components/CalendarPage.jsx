@@ -50,6 +50,7 @@ import {
   groupByCompetition,
   PROVISIONAL_SPAN_MS,
   readWeek,
+  seasonAfter,
   seasonBounds,
   sharedRound,
   weekFilters,
@@ -724,8 +725,20 @@ export default function CalendarPage({ saved = false, record = false }) {
   const todayLabel = t("common.today");
   const matchCount = (n) => t(pluralKey("common.match", n), { count: n });
   const bounds = useMemo(
-    () => seasonBounds(f.manifest, f.season),
-    [f.manifest, f.season],
+    () =>
+      seasonBounds(
+        f.manifest,
+        f.season,
+        Boolean(
+          seasonAfter({
+            manifest: f.manifest,
+            season: f.season,
+            focus: f.focus,
+            league: f.filters.league,
+          }),
+        ),
+      ),
+    [f.manifest, f.season, f.focus, f.filters.league],
   );
   const place = calendarPlace({
     day: search.get("day"),

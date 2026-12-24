@@ -598,18 +598,21 @@ export function editionHolder(competition, edition, catalog, day) {
   return catalog.find((item) => item.id === id) || competition;
 }
 
-/** A season's competitions, with the sister of a league or of a Sprint Season that only the whole catalogue holds. */
-export function withSprintSeasons(competitions, whole = []) {
+/**
+ * The competitions of the open season, with those only the whole catalogue holds: the one asked for, and the sister of
+ * a league or of a Sprint Season.
+ */
+export function completeCatalogue(competitions, whole = [], asked) {
   const held = new Set(competitions.map((item) => item.id));
-  const sisters = whole.filter((item) => {
+  const others = whole.filter((item) => {
     const sprint = sprintOf(item.id);
     return (
-      sprint &&
       !held.has(item.id) &&
-      (held.has(sprint.league) || held.has(sprint.id))
+      (item.id === asked ||
+        (sprint && (held.has(sprint.league) || held.has(sprint.id))))
     );
   });
-  return sisters.length ? [...competitions, ...sisters] : competitions;
+  return others.length ? [...competitions, ...others] : competitions;
 }
 
 /** The competitions a list names: a Sprint Season is found in its league's page. */
