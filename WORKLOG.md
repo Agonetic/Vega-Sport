@@ -48,6 +48,16 @@ Wire the two largest RDS-proven, zero-migration model upgrades live in productio
 ## Next Action
 Commit, push, open PR, wait for full GitHub Actions PG 18 CI green, squash-merge into `main`, and verify live AWS deployment.
 
+# Terms of sale by region (24 December 2026, `claude/cgv-par-region`)
+
+- Goal (user, 24 Dec): bring the terms of sale and the other legal pages up to date for the paid plans, with a European version (14-day withdrawal etc.), so that each region has a version valid there.
+- Decision: one commercial rule everywhere (14 days to withdraw, online; immediate access on request, the part used stays due, never trial days; cancel any time from « Mon compte », effect at the end of the paid period; 30 days' notice of a price change). Four versions, picked from the buyer's country (`src/content/legal-regions.js`): Europe (French, binding, `/conditions-generales-de-vente`), United Kingdom, United States, other countries (English, binding, under `/conditions-generales-de-vente/…`). A « Version » switcher on each.
+- Law checked at its sources (EUR-Lex, legislation.gov.uk) or concordant summaries where the source refused automated reads (Légifrance, leginfo): EU online withdrawal function (Directive 2023/2673, from 19 June 2026; France: ordonnance 2026-2, décret 2026-3), UK subscription rules from 1 January 2027 (DMCC Act 2024, SI 2026/1275), California's automatic renewal law as amended from 1 July 2025. ODR platform closed: no link.
+- Also: privacy page (Stripe, subscription data, withdrawal declarations), terms of use (paid plans exist), facts of « En bref » in 8 languages; the proxy now serves the three new addresses (without it they fell to the app shell).
+- Requirements for the payment page (consent sentence in 8 languages, summary next to the button, `/retractation`, reminder emails): `/mnt/project-files/pages-legales/regions/paiement-exigences.md`, sent to the paywall thread (PR 614), which builds `/retractation`.
+- Validated locally: `tests/legal-regions.test.mjs` and `tests/e2e/legal-regions.e2e.mjs` red on `main` (23 of 30 e2e checks failed), green on the branch (30 of 30); unit suite 1,533 passing (the 3 known Node 22 perf tests aside).
+- Open: owner fields (prices, company number, VAT, mediator, publisher), and the points for a lawyer listed in the PR.
+
 # React error 418 on the entity pages (9 December 2026, `claude/hydration-418`)
 
 - Goal (user, 9 Dec): find and fix React error 418 on a player's, a club's and a match's page in production (24 loads of 24 at 16:15 UTC).

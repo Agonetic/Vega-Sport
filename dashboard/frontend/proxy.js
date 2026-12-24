@@ -23,6 +23,10 @@ const PUBLIC_ROUTES = new Set([
   "/competitions",
   "/compte",
   "/conditions-generales-de-vente",
+  // The regional versions of the terms of sale (src/content/legal-regions.js).
+  "/conditions-generales-de-vente/etats-unis",
+  "/conditions-generales-de-vente/international",
+  "/conditions-generales-de-vente/royaume-uni",
   "/conditions-utilisation",
   "/confidentialite",
   "/connexion",

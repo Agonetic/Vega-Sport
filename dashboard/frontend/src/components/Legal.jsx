@@ -53,7 +53,13 @@ export function typeset(node) {
  * it shows (legal.css) and so the E2E finds it (`data-legal-field`). `before` is the separator that goes with
  * it (« , »): an optional field the owner chose not to publish (false) leaves out both.
  */
-export function LegalField({ name, before = "" }) {
+/** « 6,99 € » as an English text writes it: « €6.99 ». Any other value is left as written. */
+function englishAmount(value) {
+  const match = /^(\d+)(?:,(\d+))? €$/.exec(value);
+  return match ? `€${match[1]}${match[2] ? `.${match[2]}` : ""}` : value;
+}
+
+export function LegalField({ name, before = "", lang }) {
   // The owner's four facts, then the sales terms' own (legalSale).
   const sale = !(name in legalFieldLabels) && name in legalSaleLabels;
   if (!(name in legalFieldLabels) && !sale)
@@ -73,6 +79,8 @@ export function LegalField({ name, before = "" }) {
     const shown =
       legalFieldKinds[name] === "email" ? (
         <a href={`mailto:${value}`}>{value}</a>
+      ) : lang === "en" ? (
+        englishAmount(value)
       ) : (
         value
       );
@@ -89,6 +97,20 @@ export function LegalField({ name, before = "" }) {
       <span className="legal-field" data-legal-field={name}>
         [À compléter{NBSP}: {label}]
       </span>
+    </>
+  );
+}
+
+/**
+ * The publisher as the texts name it: its name, then who runs it (« Agonetic (exploité par …) »), so that a trade
+ * name never stands alone for the person or company behind it. `lang="en"` writes « operated by ».
+ */
+export function LegalPublisher({ lang }) {
+  return (
+    <>
+      <LegalField name="publisherName" /> (
+      {lang === "en" ? "operated by" : "exploité par"}{" "}
+      <LegalField name="publisherOperator" />)
     </>
   );
 }

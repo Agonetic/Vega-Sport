@@ -249,6 +249,9 @@ const LEGAL_PATHS = [
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
   "/retractation",
+  "/conditions-generales-de-vente/royaume-uni",
+  "/conditions-generales-de-vente/etats-unis",
+  "/conditions-generales-de-vente/international",
 ];
 
 const EXCLUDED_SITEMAP_PATHS = new Set(["/calendrier", "/rapport"]);
