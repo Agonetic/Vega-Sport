@@ -27,6 +27,9 @@ import { useBackMemory } from "../src/services/back-navigation.js";
 import { seedBootstrapResources } from "../src/services/resources.js";
 import LoadingPage from "../src/components/LoadingPage.jsx";
 import DetailsSeed from "../src/components/DetailsSeed.jsx";
+import * as shared from "../src/shared-modules.js";
+
+export const sharedModules = shared;
 
 const ENTITY_BOOTSTRAPPED_PATHS = new Set(["/joueurs", "/clubs", "/matchs"]);
 const DIRECTORY_BOOTSTRAPPED_PATHS = new Set([
