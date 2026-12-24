@@ -1,4 +1,4 @@
-// E2E — the paywall end to end (docs/COMPTES_SITE.md section 14, W1 to W12), on a site built with VEGA_PAYWALL=on.
+// E2E — the paywall end to end (docs/COMPTES_SITE.md section 14, W1 to W13), on a site built with VEGA_PAYWALL=on.
 //
 // Real: the site, the account front and store (account-api-stand-in.mjs) on a local PostgreSQL, the pass they sign, and
 // the gate that checks it (backend/account/src/gate.mjs with the shipped rules, which edge-gate.test.mjs holds equal to
@@ -8,7 +8,7 @@
 //   PHASES=paywall VEGA_FX=<replay> tests/e2e/accounts/run.sh <evidence dir>
 import http from "node:http";
 import { createRequire } from "node:module";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { startAuthStandIn } from "./auth-stand-in.mjs";
 import { startAccountApiStandIn } from "./account-api-stand-in.mjs";
@@ -98,6 +98,21 @@ try {
     await lock.or(drawn).first().waitFor();
     return { state: (await lock.count()) ? await lock.getAttribute("data-state") : "open", reads: seen.map((r) => r.status) };
   };
+  /** The shots by zone, the same for every plan, and their CSV button: a way to the plans, or the file. */
+  const zones = async () => {
+    await open(MATCH);
+    await page.locator('[data-topic="chances"]').click();
+    await page.locator('[data-layer="shots"]').click();
+    await page.locator(".vx-zone-table tbody tr").first().waitFor();
+    return page.locator('[data-export="zones"]');
+  };
+  /** The file asked straight from the server with this browser's session. */
+  const bareFile = () =>
+    page.evaluate(async () => {
+      const rows = [{ side: "home", zone: "six", shots: 1, goals: 0, mean: null, xg: 0.1 }];
+      const answer = await fetch("/api/analyses/shot-zones-file", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows }) });
+      return answer.status;
+    });
   const cta = (plan) => page.locator(`[data-plan="${plan}"] button, [data-plan="${plan}"] a`).first();
 
   const bare = await fetch(`http://127.0.0.1:8766/api/matches/m_3qap9x/advanced/network`);
@@ -140,6 +155,8 @@ try {
   const plus = await look();
   record("W5", "once paid: open, every reserved read accepted", { state: "open", reads: "200 only" }, plus, plus.state === "open" && plus.reads.length >= 2 && plus.reads.every((s) => s === 200));
   await page.screenshot({ path: path.join(DIR, "2-plus.png") });
+  await (await zones()).and(page.locator("a")).waitFor();
+  const refused = { link: new URL(await page.locator('[data-export="zones"]').getAttribute("href"), SITE).search, file: await bareFile() };
   await open("/joueurs?playersView=replace");
   const pro = await page.locator('[data-plan-lock="replacements"]').waitFor().then(() => true, () => false);
   record("W6", "Plus does not open what Pro opens", true, pro, pro);
@@ -148,6 +165,19 @@ try {
   await cta("pro").click();
   await page.waitForURL("https://billing.stripe.com/**");
   record("W7", "a subscriber changes plan in the portal, never through a second checkout", 1, stripe.kept.sessions.size, stripe.kept.sessions.size === 1);
+
+  const { price } = sub.items.data[0];
+  sub.items.data[0].price = [...stripe.kept.prices.values()].find((p) => p.lookup_key === "vega_pro_year");
+  await tell("customer.subscription.updated", sub);
+  await (await zones()).and(page.locator("button:enabled")).waitFor();
+  const saved = page.waitForEvent("download");
+  await page.locator('[data-export="zones"]').click();
+  const file = readFileSync(await (await saved).path(), "utf8").split("\r\n");
+  const exported = { ...refused, pro: await bareFile(), head: file[0], rows: file.length - 1 };
+  const due = { link: "?offre=pro", file: 403, pro: 200, head: "side,zone,shots,prior_mean,goals,vega_xg", rows: 12 };
+  record("W13", "the CSV of the shots by zone: refused to Plus by the server, saved with Pro, the table open to both", due, exported, JSON.stringify(exported) === JSON.stringify(due));
+  sub.items.data[0].price = price;
+  await tell("customer.subscription.updated", sub);
 
   api.control.down = true;
   const down = await look();
@@ -179,4 +209,4 @@ try {
 }
 const bad = steps.filter((s) => !s.ok).length;
 console.log(`${steps.length - bad}/${steps.length} ok`);
-process.exit(failure || bad || steps.length < 12 ? 1 : 0);
+process.exit(failure || bad || steps.length < 13 ? 1 : 0);

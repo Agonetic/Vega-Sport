@@ -130,6 +130,10 @@
   margin: 0;
   opacity: 1;
 }
+.failed {
+  color: var(--muted);
+  font-size: 12px;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;

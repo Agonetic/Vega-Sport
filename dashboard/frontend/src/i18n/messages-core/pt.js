@@ -1023,9 +1023,7 @@ export default {
   "notFound.replay": "Jogar novamente",
   "notFound.help":
     "Clique ou toque no gol para chutar. Teclado: setas para mirar, Enter para chutar.",
-  "csv.exportUnavailable": "Exportação indisponível: {message}",
-  "csv.playersFilename": "vega-jogadores.csv",
-  "csv.performancesFilename": "vega-atuacoes.csv",
+  "csv.exportUnavailable": "Exportação indisponível. Tente novamente.",
   "account.plan.founder": "Fundador",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

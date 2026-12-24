@@ -1,5 +1,5 @@
 /**
- * The analyses the site works out from public figures and that a plan opens: POST /api/analyses/{kind}
+ * The analyses and files the site makes from public figures and that a plan opens: POST /api/analyses/{kind}
  * (docs/COMPTES_SITE.md section 14). A calculation shipped to every browser cannot be refused, so these run here and
  * answer only once the account's level is known. The reserved reads of the API are refused at the edge instead
  * (infra/aws/api.yaml, EdgeGate); both follow dashboard/shared/plan-access.js. Tests: tests/reserved-analyses.test.mjs.
@@ -10,6 +10,7 @@
 import { FEATURES } from "../../../shared/plan-access.js";
 import { handleAccountRequest } from "./account-proxy.js";
 import { matchPlan } from "./opposition-plan.js";
+import { shotZonesFile, ZONES } from "./shot-zones-file.js";
 import { similarProfiles } from "./similar-profiles.js";
 
 export const MAX_BODY = 512 * 1024;
@@ -126,6 +127,26 @@ const KINDS = {
         : null;
     },
     answer: similarProfiles,
+  },
+  "shot-zones-file": {
+    feature: "exports",
+    read({ rows } = {}) {
+      const isCount = (v) => Number.isInteger(v) && v >= 0;
+      return listOf(
+        rows,
+        2 * ZONES.length,
+        (row) =>
+          (row?.side === "home" || row?.side === "away") &&
+          ZONES.includes(row.zone) &&
+          isCount(row.shots) &&
+          isCount(row.goals) &&
+          isFigure(row.mean) &&
+          isFigure(row.xg),
+      )
+        ? { rows }
+        : null;
+    },
+    answer: shotZonesFile,
   },
 };
 

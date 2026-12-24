@@ -1027,9 +1027,7 @@ export default {
   "notFound.replay": "Nochmal spielen",
   "notFound.help":
     "Klicke oder tippe ins Tor zum Schießen. Tastatur: Pfeiltasten zum Zielen, Eingabe zum Schießen.",
-  "csv.exportUnavailable": "Export nicht verfügbar: {message}",
-  "csv.playersFilename": "vega-spieler.csv",
-  "csv.performancesFilename": "vega-leistungen.csv",
+  "csv.exportUnavailable": "Export nicht verfügbar. Versuche es erneut.",
   "account.plan.founder": "Gründer",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

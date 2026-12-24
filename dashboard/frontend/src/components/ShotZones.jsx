@@ -102,29 +102,6 @@ function Half({ team, club, rows, focus, choose }) {
   );
 }
 
-function save(rows) {
-  const lines = [
-    ["side", "zone", "shots", "prior_mean", "goals", "vega_xg"],
-    ...rows.map((r) => [
-      r.side,
-      r.key,
-      r.shots.length,
-      r.avg ?? "",
-      r.goals,
-      r.raw ?? "",
-    ]),
-  ];
-  const url = URL.createObjectURL(
-    new Blob([lines.map((row) => row.join(",")).join("\r\n")], {
-      type: "text/csv",
-    }),
-  );
-  const link = document.createElement("a");
-  link.download = "vega-zones.csv";
-  link.href = url;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export default function ShotZones({
   match,
   review,
@@ -234,7 +211,20 @@ export default function ShotZones({
           </button>
           <ExportButton
             data-export="zones"
-            onClick={() => save(tables.flatMap((t) => t.rows))}
+            kind="shot-zones-file"
+            name="vega-zones.csv"
+            question={() => ({
+              rows: tables.flatMap((t) =>
+                t.rows.map((r) => ({
+                  side: r.side,
+                  zone: r.key,
+                  shots: r.shots.length,
+                  goals: r.goals,
+                  mean: r.avg,
+                  xg: r.raw,
+                })),
+              ),
+            })}
           />
           <Hint label={td("match.vx.shots")} text={td("match.vx.zoneHelp")} />
         </div>

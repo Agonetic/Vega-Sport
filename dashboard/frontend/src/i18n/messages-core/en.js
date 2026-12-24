@@ -1017,9 +1017,7 @@ export default {
   "notFound.replay": "Play again",
   "notFound.help":
     "Click or tap the goal to shoot. Keyboard: arrow keys to aim, Enter to shoot.",
-  "csv.exportUnavailable": "Export unavailable: {message}",
-  "csv.playersFilename": "vega-players.csv",
-  "csv.performancesFilename": "vega-performances.csv",
+  "csv.exportUnavailable": "Export unavailable. Try again.",
   "account.plan.founder": "Founder",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

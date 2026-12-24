@@ -1029,9 +1029,7 @@ export default {
   "notFound.replay": "Gioca ancora",
   "notFound.help":
     "Clicca o tocca la porta per tirare. Tastiera: frecce per mirare, Invio per tirare.",
-  "csv.exportUnavailable": "Esportazione non disponibile: {message}",
-  "csv.playersFilename": "vega-giocatori.csv",
-  "csv.performancesFilename": "vega-prestazioni.csv",
+  "csv.exportUnavailable": "Esportazione non disponibile. Riprova.",
   "account.plan.founder": "Fondatore",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

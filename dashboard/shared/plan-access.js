@@ -10,7 +10,7 @@
  * `reads`: the reads that serve the feature alone, with every path under them, `*` for one segment.
  * `analysis`: worked out on the site's server from public facts and answered to the plan alone
  *   (frontend/src/server/reserved-analyses.js): neither its method nor its result reaches another browser.
- * `exports` has neither: it saves a table that the free plan already shows, so its button is a convenience.
+ * `exports`: the same server makes the file and refuses it without the plan; the table on screen is free.
  * `query`: the read belongs to the feature only when one of these parameters is present.
  */
 export const LEVELS = { free: 1, plus: 2, pro: 3 };
@@ -51,7 +51,7 @@ export const FEATURES = {
   },
   simulator: { level: 3, reads: ["/api/forecasts/swap"] },
   matchPlan: { level: 3, reads: [], analysis: "match-plan" },
-  exports: { level: 3, reads: [] },
+  exports: { level: 3, reads: [], analysis: "shot-zones-file" },
 };
 
 /** The reserved reads, one per line: { path, level, query? }. */

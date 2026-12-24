@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterAppearances, filterMatches, seasonLabel, sortRows, per90, sumKnown, csvString, escapeHtml} from '../dashboard/frontend/src/model.js';
+import {filterAppearances, filterMatches, seasonLabel, sortRows, per90, sumKnown, escapeHtml} from '../dashboard/frontend/src/model.js';
 
 const rows = [
   {id:'a', name:'Álex', team:'Liège', leagueId:'A', season:'2026', matchId:'m1', minutes:45, xg:0, grade:70},
@@ -35,12 +35,6 @@ test('per-90 transformations preserve missingness and never transform Vega grade
 test('a player search resolves the correct match without depending on the minutes filter', () => {
   const matches=[{id:'m1',leagueId:'A',season:'2026',home:{name:'Liège'},away:{name:'Riga'}},{id:'m2',leagueId:'B',season:'2026/2027',home:{name:'Lille'},away:{name:'Lens'}}];
   assert.deepEqual(filterMatches(matches,rows,{...filters,query:'clement'}).map(x=>x.id),['m2']);
-});
-test('CSV keeps blanks for unknown values, real zeros, UTF-8 and protects formula-like text', () => {
-  const csv=csvString(['Joueur','xG'],[['=HYPERLINK("x")',null],['Álex',0],['M\nN',1]]);
-  assert.ok(csv.startsWith('\ufeff'));
-  assert.ok(csv.includes('"\'=HYPERLINK(""x"")";'));
-  assert.ok(csv.includes('"Álex";"0"'));
 });
 test('untrusted names are escaped in generated markup', () => {
   assert.equal(escapeHtml('<img src=x onerror="alert(1)">'),'&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');

@@ -1029,9 +1029,7 @@ export default {
   "notFound.replay": "Opnieuw spelen",
   "notFound.help":
     "Klik of tik op het doel om te schieten. Toetsenbord: pijltjes om te richten, Enter om te schieten.",
-  "csv.exportUnavailable": "Exporteren niet beschikbaar: {message}",
-  "csv.playersFilename": "vega-spelers.csv",
-  "csv.performancesFilename": "vega-prestaties.csv",
+  "csv.exportUnavailable": "Exporteren niet beschikbaar. Probeer het opnieuw.",
   "account.plan.founder": "Oprichter",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

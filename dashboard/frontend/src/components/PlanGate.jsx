@@ -2,13 +2,15 @@
 // What a block shows when the visitor's plan does not open it (docs/COMPTES_SITE.md section 14). With the paywall off,
 // PlanGate renders its children and the marks render nothing. A locked block is never mounted, so it asks nothing.
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { PRICES } from "../../../shared/plan-access.js";
 import { useAccess, useLevel } from "../hooks/useAccess.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { signInHref } from "../services/account-links.js";
 import { refreshLevel } from "../services/account-state.js";
 import { PLANS_PATH, planOf } from "../services/plan-access.js";
+import { askAnalysis } from "../services/reserved-analysis.js";
+import { download } from "../services/resources.js";
 import { Skeleton } from "./UI.jsx";
 import s from "./PlanGate.module.css";
 
@@ -241,9 +243,14 @@ function SignInLink() {
   );
 }
 
-/** The CSV button of a block; without the plan it leads to the plans, with its lock. */
-export function ExportButton({ onClick, ...rest }) {
+/**
+ * The CSV button of a block; without the plan it leads to the plans, with its lock. The site's server makes the file
+ * and refuses it without the plan (server/reserved-analyses.js): `kind`, and `question()`, the figures to write.
+ */
+export function ExportButton({ kind, name, question, ...rest }) {
+  const { t } = useI18n();
   const access = useAccess("exports");
+  const [state, setState] = useState("");
   const locked = access === "locked";
   const icon = (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -252,16 +259,30 @@ export function ExportButton({ onClick, ...rest }) {
   );
   if (!locked)
     return (
-      <button
-        type="button"
-        aria-label="CSV"
-        title="CSV"
-        disabled={access !== "open"}
-        onClick={onClick}
-        {...rest}
-      >
-        {icon}
-      </button>
+      <>
+        <button
+          type="button"
+          aria-label="CSV"
+          title="CSV"
+          disabled={access !== "open" || state === "busy"}
+          onClick={async () => {
+            setState("busy");
+            try {
+              const file = await askAnalysis(kind, JSON.stringify(question()));
+              download(name, file, "text/csv;charset=utf-8");
+              setState("");
+            } catch {
+              setState("failed");
+            }
+          }}
+          {...rest}
+        >
+          {icon}
+        </button>
+        <span role="status" className={s.failed}>
+          {state === "failed" && t("csv.exportUnavailable")}
+        </span>
+      </>
     );
   return (
     <Link

@@ -1030,9 +1030,7 @@ export default {
   "notFound.replay": "Volver a jugar",
   "notFound.help":
     "Haz clic o toca la portería para tirar. Teclado: flechas para apuntar, Intro para disparar.",
-  "csv.exportUnavailable": "Exportación no disponible: {message}",
-  "csv.playersFilename": "vega-jugadores.csv",
-  "csv.performancesFilename": "vega-actuaciones.csv",
+  "csv.exportUnavailable": "Exportación no disponible. Inténtalo de nuevo.",
   "account.plan.founder": "Fundador",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

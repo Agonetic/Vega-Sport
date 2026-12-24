@@ -299,9 +299,9 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 | O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
 | O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
 
-End to end (`paywall.e2e.mjs`), W1 to W12, with the real Stripe code in front of a stand-in of Stripe: a visitor and a free account are locked and nothing is asked; signing in from
+End to end (`paywall.e2e.mjs`), W1 to W13, with the real Stripe code in front of a stand-in of Stripe: a visitor and a free account are locked and nothing is asked; signing in from
 a lock comes back to the page; the order says its conditions, then names the account, the plan and the period; paid, the page says so and the blocks open; Plus does not
-open Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; the online withdrawal
+open Pro, whose CSV is refused to it and saved once on Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; the online withdrawal
 stops the subscription, and a plan that has ended locks again.
 
 What is refused, and by whom. A lock drawn by the site protects nothing, so each paid figure is refused by a server:
@@ -310,7 +310,7 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
   `/advanced` is reserved whole; the three figures its summary shows to everyone (field tilt, box entries, xT) have
   their own public read, `/territory`.
 - **On the site's server** (`POST /api/analyses/{kind}`, `src/server/reserved-analyses.js`): the match plan and the
-  similar profiles, worked out from public facts. The level comes from the account API, never from the browser.
+  similar profiles, worked out from public facts, and the CSV export (Pro), whose file is made there. The level comes from the account API, never from the browser.
 
 | # | What can go wrong (`tests/reserved-analyses.test.mjs`) | Expected outcome |
 | --- | --- | --- |
@@ -321,9 +321,9 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 | R5 | The question is malformed or too large. | 400 or 413, never an exception. |
 | R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
 | R7 | The similar profiles change with the move. | Same order, same rules as before. |
+| R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
 
-Two limits, by nature. The CSV export (Pro) saves a table that a free visitor already reads: the button is a convenience,
-the figures are free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
+Two limits, by nature. The export refuses the file, not the table on screen, which stays free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
 without our result or our method.
 
 ## 15. Buying and withdrawing (`tests/withdrawal.test.mjs`, E2E phase `paywall`)

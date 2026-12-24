@@ -1,4 +1,4 @@
-// The analyses the site works out for the plans that open them (docs/COMPTES_SITE.md section 14, R1 to R7).
+// The analyses the site works out for the plans that open them (docs/COMPTES_SITE.md section 14, R1 to R8).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,7 +23,14 @@ const SIMILAR = {
   target: "p_a",
   rows: ["p_a", "p_b", "p_c"].map((id, n) => [id, ...STYLE_KEYS.map(() => 50 + 10 * n)]),
 };
-const QUESTIONS = { "match-plan": PLAN, "similar-profiles": SIMILAR };
+const ZONES = {
+  rows: [
+    { side: "home", zone: "six", shots: 3, goals: 1, mean: 1.5, xg: 0.42 },
+    { side: "away", zone: "outside", shots: 0, goals: 0, mean: null, xg: 0 },
+    { side: "away", zone: "left", shots: 2, goals: 0, mean: null, xg: null },
+  ],
+};
+const QUESTIONS = { "match-plan": PLAN, "similar-profiles": SIMILAR, "shot-zones-file": ZONES };
 const post = (body, headers = {}) =>
   new Request("https://site.example/api/analyses/x", {
     method: "POST",
@@ -47,7 +54,7 @@ const ask = async (kind, level, { mode = "on", body = QUESTIONS[kind], ...header
 };
 
 test("R1 a plan that does not open an analysis gets a refusal, and nothing of the answer", async () => {
-  for (const [kind, feature] of [["match-plan", "matchPlan"], ["similar-profiles", "similar"]]) {
+  for (const [kind, feature] of [["match-plan", "matchPlan"], ["similar-profiles", "similar"], ["shot-zones-file", "exports"]]) {
     const { level: wanted } = FEATURES[feature];
     for (const level of [null, 0, 1, 2, 3, 4]) {
       const { status, body, headers } = await ask(kind, level);
@@ -94,7 +101,7 @@ test("R6 the calculations are in no file the browser can receive", () => {
   for (const file of files)
     assert.doesNotMatch(
       fs.readFileSync(path.join(SRC, file), "utf8"),
-      /from\s+["'][^"']*server\/(?:opposition-plan|similar-profiles|reserved-analyses)/,
+      /from\s+["'][^"']*server\/(?:opposition-plan|similar-profiles|shot-zones-file|reserved-analyses)/,
       file,
     );
 });
@@ -110,4 +117,21 @@ test("R7 similar profiles: the closest first, too few shared figures left out, a
   for (const role of ROLE_PROFILES)
     assert.equal(roles[role.id].length > 0, role.keys.every((key) => STYLE_KEYS.includes(key)), role.id);
   assert.deepEqual(similarProfiles({ keys: STYLE_KEYS, target: "p_z", rows }), { all: [], roles: {} });
+});
+
+test("R8 the CSV is Pro, holds the figures asked and nothing else, and the browser makes none", async () => {
+  assert.equal(FEATURES.exports.level, 3);
+  assert.equal((await ask("shot-zones-file", 2)).status, 403);
+  const { body } = await ask("shot-zones-file", 3);
+  assert.deepEqual(body.data.split("\r\n"), [
+    "side,zone,shots,prior_mean,goals,vega_xg",
+    "home,six,3,1.5,1,0.42",
+    "away,outside,0,,0,0",
+    "away,left,2,,0,",
+  ]);
+  const [row] = ZONES.rows;
+  for (const wrong of [{}, { rows: Array(13).fill(row) }, ...[{ side: "=1" }, { zone: "=1+1" }, { shots: -1 }, { goals: "1" }, { xg: "x" }].map((bad) => ({ rows: [{ ...row, ...bad }] }))])
+    assert.equal((await ask("shot-zones-file", 3, { body: wrong })).status, 400, JSON.stringify(wrong));
+  const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.jsx?$/.test(f));
+  assert.deepEqual(files.filter((f) => /text\/csv/.test(fs.readFileSync(path.join(SRC, f), "utf8"))), [path.join("components", "PlanGate.jsx")]);
 });

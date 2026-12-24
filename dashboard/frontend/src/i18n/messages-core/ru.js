@@ -1016,9 +1016,7 @@ export default {
   "notFound.replay": "Сыграть ещё",
   "notFound.help":
     "Нажмите на ворота, чтобы пробить. С клавиатуры: стрелки для прицела, Enter для удара.",
-  "csv.exportUnavailable": "Экспорт недоступен: {message}",
-  "csv.playersFilename": "vega-players.csv",
-  "csv.performancesFilename": "vega-performances.csv",
+  "csv.exportUnavailable": "Экспорт недоступен. Повторите попытку.",
   "account.plan.founder": "Основатель",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",

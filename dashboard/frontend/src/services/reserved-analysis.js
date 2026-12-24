@@ -16,7 +16,7 @@ function nameOf(text) {
   return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${text.length}`;
 }
 
-async function ask(kind, body, signal) {
+export async function askAnalysis(kind, body, signal) {
   const response = await fetch(`/api/analyses/${kind}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -36,7 +36,7 @@ export function useReservedAnalysis(kind, question) {
   const body = question ? JSON.stringify(question) : "";
   return useResource(
     `analysis:${kind}:${nameOf(body)}`,
-    ({ signal } = {}) => ask(kind, body, signal),
+    ({ signal } = {}) => askAnalysis(kind, body, signal),
     Boolean(body),
   );
 }

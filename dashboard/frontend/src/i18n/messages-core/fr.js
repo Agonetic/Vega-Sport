@@ -1026,9 +1026,7 @@ export default {
   "notFound.replay": "Rejouer",
   "notFound.help":
     "Cliquez ou touchez la cage pour tirer. Au clavier : flèches pour viser, Entrée pour tirer.",
-  "csv.exportUnavailable": "Export indisponible : {message}",
-  "csv.playersFilename": "statarena-joueurs.csv",
-  "csv.performancesFilename": "statarena-performances.csv",
+  "csv.exportUnavailable": "Export indisponible. Réessayez.",
   "account.plan.founder": "Fondateur",
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
