@@ -1,6 +1,6 @@
 "use client";
 /* Full-width "Joueurs clés" table (validated Piste A design):
- * Team filter (Both | Home | Away), Vega Score (/100) + club rank, 5-match sparklines,
+ * Team filter (Both | Home | Away), Agonetic Score (/100) + club rank, 5-match sparklines,
  * EB to-score %, assist %, xGI/90, Mins %, Rotation risk, historical vs-opponent xGI/90,
  * and collapsible full-squad expansion. Strictly displays "—" when a metric is unavailable. */
 import React, { useMemo, useState } from "react";

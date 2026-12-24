@@ -3,7 +3,7 @@
  * Feature #4 — Transfer / Waiver Upgrade Finder Drawer:
  * Opens inline beneath any row in the Squad table (or as a mobile bottom sheet <= 640px)
  * comparing the outgoing player against the Top 5 same-position, same-league replacements
- * ranked by expected fantasy pts (xPts), next-4 Vega Elo FDR, value/price, and ownership.
+ * ranked by expected fantasy pts (xPts), next-4 Agonetic Elo FDR, value/price, and ownership.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";

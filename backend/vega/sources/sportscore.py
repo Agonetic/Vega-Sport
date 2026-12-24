@@ -18,10 +18,10 @@ designates is missing evidence (UNMATCHED_TEAMS). No row is ever given to a team
 The first table also needs the league roster or positive evidence of the native group phase.
 The writer reads and replaces SportScore's rows without a stage only (OWN).
 
-Each accepted row keeps its basis: the club's results Vega counted when it was observed
+Each accepted row keeps its basis: the club's results Agonetic counted when it was observed
 (core.table_results, migration 138). api.standings serves SportScore's table, and no other
 provider's, until the current results supersede it and a current, adequately covered
-Vega table is ready (migration 150). A valid repeat advances the observation time when
+Agonetic table is ready (migration 150). A valid repeat advances the observation time when
 the table still qualifies, including a fresh organiser proof for a short Swedish calendar.
 """
 
@@ -102,7 +102,7 @@ LEAGUES = {
     "l_4QexZg": "portuguese-primeria-liga",
     "l_4V6jPs": "brazilian-campeonato-paulista-a1",
     "l_4WFCIZ": "english-premier-league",
-    # MLS's Sprint Season of 2027, a competition of its own in Vega (seasons.SPRINTS): SportScore keeps one address for both.
+    # MLS's Sprint Season of 2027, a competition of its own in Agonetic (seasons.SPRINTS): SportScore keeps one address for both.
     "l_MLS27S": "united-states-major-league-soccer",
 }
 
@@ -130,7 +130,7 @@ MANAGED_STAGES = frozenset({"regular", "playoffs", "apertura", "clausura"})
 # verified multi-phase stages (regular / playoffs / apertura / clausura). Rows of another
 # provider or of any unmanaged stage are neither read, replaced nor dated here (§2.2).
 OWN = "competition_season_id = %s AND source = 'sportscore' AND (stage IS NULL OR stage IN ('regular', 'playoffs', 'apertura', 'clausura'))"
-# The counts of a row, never negative; in core.table_results' order, the basis: what Vega counted
+# The counts of a row, never negative; in core.table_results' order, the basis: what Agonetic counted
 # of a club when its row was observed.
 RESULTS = ("played", "won", "drawn", "lost", "goals_for", "goals_against")
 OUTCOMES = ("won", "drawn", "lost")
@@ -169,7 +169,7 @@ CONTENT_REFUSALS = frozenset({
     "DUPLICATE_ROW", "WRONG_EDITION", "UNMATCHED_TEAMS", "UNVERIFIED_EDITION", "INCOMPLETE_TABLE",
     "UNVERIFIED_TABLE", "MISSING_FIELD", "PLAYED_DECREASED",
 })
-# The matches of rounds Vega's table counts that the edition has kicked off by an instant, per club.
+# The matches of rounds Agonetic's table counts that the edition has kicked off by an instant, per club.
 KICKED_OFF = """SELECT x.team_id, count(*) FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
   CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) AS x(team_id)
   WHERE m.competition_season_id = %s AND m.kickoff_at <= %s AND m.status <> 'canceled' AND x.team_id IS NOT NULL
@@ -732,7 +732,7 @@ def check(tables):
     keys = [(stage, group) for stage, group, _ in unpacked]
     if len(unpacked) > 1 and len(set(keys)) != len(keys):
         # Tables without a name are phases the source does not tell apart (FAILURE_MODES.md §43.1):
-        # never named by Vega without provenance, never merged.
+        # never named by Agonetic without provenance, never merged.
         if keys.count((None, None)) > 1:
             raise SourceError("DUPLICATE_GROUP", f"{keys.count((None, None))} tables without a name: phases the source does not name")
         dup = next(k for k in keys if keys.count(k) > 1)
@@ -1184,7 +1184,7 @@ def qualify(conn, edition, fresh, counted, now, verify):
     absent = sorted(team for team, results in counted.items() if results[0] > 0 and team not in played)
     if absent:
         names = _team_names(conn, absent)
-        raise SourceError("INCOMPLETE_TABLE", f"edition {edition}: clubs of Vega's table missing: "
+        raise SourceError("INCOMPLETE_TABLE", f"edition {edition}: clubs of Agonetic's table missing: "
                           + ", ".join(f"{names[t]} ({counted[t][0]} counted)" for t in absent))
     return fetched_proof
 

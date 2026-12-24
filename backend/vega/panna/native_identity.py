@@ -1,4 +1,4 @@
-"""Dated Vega roster observations and independently corroborated, additive Opta links."""
+"""Dated Agonetic roster observations and independently corroborated, additive Opta links."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass

@@ -18,7 +18,7 @@
 
 `seasonTotals` et `seasonLeaders` dans [home-insights.js](../../../dashboard/frontend/src/services/home-insights.js#L564), même calcul en SQL dans [home.mjs](../../../backend/api/src/routes/home.mjs).
 
-Totaux saison par joueur (matchs avec minutes > 0) : matchs, minutes, buts, passes décisives, xG et xA (**seulement s'ils couvrent tous les matchs**, sinon `null`), note Vega du z moyen pondéré par les minutes des matchs d’au moins 20 minutes dont le z est connu. Le club affiché est le dernier club national : un match européen ne change pas de club. Un but ou une passe décisive absents y comptent pour 0 (convention de l'accueil, antérieure à l'audit) : un xG complet ne prouve pas des buts complets, et l'écart « Efficaces » / « Maladroits » de l'accueil, faute de profil apparié, se lit sur ces totaux tels quels.
+Totaux saison par joueur (matchs avec minutes > 0) : matchs, minutes, buts, passes décisives, xG et xA (**seulement s'ils couvrent tous les matchs**, sinon `null`), note Agonetic du z moyen pondéré par les minutes des matchs d’au moins 20 minutes dont le z est connu. Le club affiché est le dernier club national : un match européen ne change pas de club. Un but ou une passe décisive absents y comptent pour 0 (convention de l'accueil, antérieure à l'audit) : un xG complet ne prouve pas des buts complets, et l'écart « Efficaces » / « Maladroits » de l'accueil, faute de profil apparié, se lit sur ces totaux tels quels.
 
 | Liste | Taille | Règle |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Totaux saison par joueur (matchs avec minutes > 0) : matchs, minutes, buts, pass
 | Passeurs | 10 | comme l'annuaire |
 | Efficaces | 8 | comme l'annuaire |
 | Maladroits | 8 | comme l'annuaire |
-| Notes | 10 | note Vega de saison, minutes notées ≥ `max(450, arrondi(0,4 × minutes max))` |
+| Notes | 10 | note Agonetic de saison, minutes notées ≥ `max(450, arrondi(0,4 × minutes max))` |
 
 ## Joueur de la semaine
 
@@ -36,7 +36,7 @@ Totaux saison par joueur (matchs avec minutes > 0) : matchs, minutes, buts, pass
 3. tri par note ↓, puis buts ↓, puis nom ;
 4. le joueur de la semaine est le premier issu d'un **championnat du Top 5 ou d'une coupe UEFA** ; à défaut, le premier tout court.
 
-## Classement Ballon d'Or et Score Vega
+## Classement Ballon d'Or et Score Agonetic
 
 - **Course au Ballon d'Or** (`/api/rankings/award`) : voir la spécification unique **[Ballon d'Or](../08-modeles-vega/02-ballon-dor.md)**. L'ouverture de la course sur l'accueil est décrite dans [Accueil](../06-accueil-et-matchs/01-accueil.md).
-- **Score Vega** (`/api/rankings/level`) : voir la spécification unique **[Score Vega](../08-modeles-vega/01-score-vega.md)**.
+- **Score Agonetic** (`/api/rankings/level`) : voir la spécification unique **[Score Agonetic](../08-modeles-vega/01-score-vega.md)**.

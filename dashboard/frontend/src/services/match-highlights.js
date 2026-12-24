@@ -37,7 +37,7 @@ const SAFE_EXTERNAL_HOSTS = new Set([
 const SAFE_THUMB_HOST_RE =
   /^(?:i\d*\.ytimg\.com|i\.mycdn\.me|[a-z0-9-]+\.userapi\.com|[a-z0-9-]+\.hdslb\.com)$/;
 
-// Vega 3-letter country code -> ISO-2 territory code (including UK home nations -> GB).
+// Agonetic 3-letter country code -> ISO-2 territory code (including UK home nations -> GB).
 const VEGA_TO_ISO2 = {
   ARG: "AR",
   AUS: "AU",

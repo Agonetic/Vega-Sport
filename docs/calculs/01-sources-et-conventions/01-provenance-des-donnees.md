@@ -1,6 +1,6 @@
 # Provenance des données
 
-Toutes les statistiques de match viennent de **PitchAPI**. Vega les lit à trois niveaux : le tir, l'équipe dans un match, le joueur dans un match. Aucune valeur « attendue » (xG, xA, xGOT, buts évités) n'est recalculée : Vega n'a pas de modèle de tir.
+Toutes les statistiques de match viennent de **PitchAPI**. Agonetic les lit à trois niveaux : le tir, l'équipe dans un match, le joueur dans un match. Aucune valeur « attendue » (xG, xA, xGOT, buts évités) n'est recalculée : Agonetic n'a pas de modèle de tir.
 
 Code de lecture : build_dashboard_data.py (ancien backend, supprimé le 10 novembre 2026) (`PLAYER_METRICS`, `build_snapshot`). Les mêmes colonnes sont typées en base par relational_metric_ddl.py (ancien backend, supprimé le 10 novembre 2026).
 
@@ -8,7 +8,7 @@ Code de lecture : build_dashboard_data.py (ancien backend, supprimé le 10 novem
 
 Chaque tir conserve ses champs source, dont :
 
-| Champ Vega | Champ PitchAPI | Sens |
+| Champ Agonetic | Champ PitchAPI | Sens |
 | --- | --- | --- |
 | `xg` | `expected_goals` | Probabilité que ce tir devienne un but, estimée par PitchAPI avant la frappe |
 | `xgot` | `expected_goals_on_target` | Valeur du tir après placement, pour les tirs cadrés |
@@ -45,9 +45,9 @@ Clés utilisées par les calculs du profil club ([club-scout.js](../../../dashbo
 
 ## Niveau joueur dans un match
 
-Vega calcule la note du joueur sur 100 à partir de sa contribution dans la rencontre. Le champ `rating_title` des anciennes archives PitchAPI a été retiré des tables de lecture par la migration 108. [Note du match](../08-modeles-vega/04-note-du-match.md)
+Agonetic calcule la note du joueur sur 100 à partir de sa contribution dans la rencontre. Le champ `rating_title` des anciennes archives PitchAPI a été retiré des tables de lecture par la migration 108. [Note du match](../08-modeles-vega/04-note-du-match.md)
 
-| Champ Vega | Champ PitchAPI |
+| Champ Agonetic | Champ PitchAPI |
 | --- | --- |
 | `minutes` | `minutes_played` |
 | `goals`, `assists` | `goals`, `assists` |

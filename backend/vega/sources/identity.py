@@ -4,7 +4,7 @@ A team first seen in a complementary cup source (OpenFootball, OpenLigaDB, Inter
 Results, the open matchday feed) is the same team as a PitchAPI one when the rule below
 names exactly one:
 - national teams: the PitchAPI national team of the same normalized name, or of a name
-  Vega knows for it (core.entity_names);
+  Agonetic knows for it (core.entity_names);
 - clubs: the PitchAPI club of the same normalized name, or of a reviewed spelling
   (curated.CLUB_ALIASES), in the same country when both countries are known.
 
@@ -554,8 +554,8 @@ def duplicates(conn):
 # (curated.CLUB_ALIASES) was written on Ecuador's Barcelona SC only, FC Barcelona holding the spelling as UEFA's; the
 # merges then gave Barcelona SC FC Barcelona's teams of a Copa del Rey archive and of two European archives, with their
 # keys and matches. The fifteen matches, as production stored them on 18 November 2026 (the audit's barcelone-15.csv;
-# UEFA's club 50080 and the RFEF's records name FC Barcelona): each by its Vega id or its provider key, the side, its
-# day, the opponent and the score. The cup matches' Vega ids were 2250, 2263, 2271, 2272, 2275 and 2276.
+# UEFA's club 50080 and the RFEF's records name FC Barcelona): each by its Agonetic id or its provider key, the side, its
+# day, the opponent and the score. The cup matches' Agonetic ids were 2250, 2263, 2271, 2272, 2275 and 2276.
 SIDE_CORRECTIONS = {
     "barcelona-740": {
         "from": "t_2fucJi", "to": "t_32jSEF", "name": "FC Barcelona",

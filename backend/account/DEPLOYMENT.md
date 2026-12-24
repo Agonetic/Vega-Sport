@@ -315,7 +315,7 @@ put() { aws ssm put-parameter --profile statarena --region us-east-2 --overwrite
 put --type SecureString --name /vega/v2/stripe-secret-key --value file:///tmp/stripe-key
 put --type SecureString --name /vega/v2/stripe-webhook-secret --value file://stripe-webhook-secret.txt
 put --type SecureString --name /vega/v2/resend-api-key --value file:///tmp/resend-key
-put --type String --name /vega/v2/mail-from --value 'Vega Sport <hello@agonetic.com>'
+put --type String --name /vega/v2/mail-from --value 'Agonetic Sport <hello@agonetic.com>'
 rm /tmp/stripe-key /tmp/resend-key stripe-webhook-secret.txt; unset STRIPE_SECRET_KEY
 ```
 

@@ -27,10 +27,10 @@ export const saleIntl = {
   language: "en",
   title: "Terms of Sale — Other countries",
   description:
-    "Terms of sale of Vega Sport subscriptions for consumers outside Europe, the United Kingdom and the United States: plans and prices, trial, renewal, cancelling, the 14-day withdrawal and your local rights.",
+    "Terms of sale of Agonetic Sport subscriptions for consumers outside Europe, the United Kingdom and the United States: plans and prices, trial, renewal, cancelling, the 14-day withdrawal and your local rights.",
   updated: "2026-12-24",
   intro:
-    "These terms apply to Vega Sport's paid subscriptions, monthly or yearly, if you live outside Europe, the United Kingdom and the United States.",
+    "These terms apply to Agonetic Sport's paid subscriptions, monthly or yearly, if you live outside Europe, the United Kingdom and the United States.",
   siblings: [
     { path: "/conditions-utilisation/", title: "Conditions d'utilisation" },
     { path: "/confidentialite/", title: "Confidentialité" },
@@ -71,10 +71,10 @@ export const saleIntl = {
         <>
           <p>
             These terms of sale govern the sale of paid subscriptions to the
-            Vega Sport website (<a href={SITE_URL}>{SITE_URL}</a>) by <Name />{" "}
-            (see <Ref to="seller" />) to consumers who live outside the European
-            Union and the European Economic Area, the United Kingdom and the
-            United States, that is people acting for personal purposes.
+            Agonetic Sport website (<a href={SITE_URL}>{SITE_URL}</a>) by{" "}
+            <Name /> (see <Ref to="seller" />) to consumers who live outside the
+            European Union and the European Economic Area, the United Kingdom
+            and the United States, that is people acting for personal purposes.
           </p>
           <p>
             They add to the{" "}
@@ -115,9 +115,9 @@ export const saleIntl = {
       body: (
         <>
           <p>
-            Vega Sport has a free plan and paid subscriptions. The plans open at
-            a given time, and what each one includes, are shown on the “Offres”
-            (plans) page before you subscribe.
+            Agonetic Sport has a free plan and paid subscriptions. The plans
+            open at a given time, and what each one includes, are shown on the
+            “Offres” (plans) page before you subscribe.
           </p>
           <LegalTable
             caption="Plans and prices"
@@ -162,8 +162,8 @@ export const saleIntl = {
       body: (
         <>
           <p>
-            You need a Vega Sport account and must be an adult under the law of
-            your country. The steps are:
+            You need an Agonetic Sport account and must be an adult under the
+            law of your country. The steps are:
           </p>
           <ul>
             <li>

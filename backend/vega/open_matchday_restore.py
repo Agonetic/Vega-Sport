@@ -117,7 +117,7 @@ REFS = {
 # 183 added (the season marks' triggers, the receipt tables and their functions) and keeps 182: an applied restore marks
 # the tables it writes whole, as after 182; no table, no column, nothing naming a match. 185 (GH278 S1) adds the value
 # opta to core.provider: no relation. 186 (GH278 S1) adds core.observation_batches and core.match_score_observations
-# (keyed by a source's own match key, text: no column naming a Vega match, so independent of the restored ids) and
+# (keyed by a source's own match key, text: no column naming an Agonetic match, so independent of the restored ids) and
 # core.match_score_selections (match_id, integer, REFERENCES core.matches ON DELETE CASCADE), the pair another source's
 # observation governs, which names a match (ADDED_DEPENDENCIES, checked for occupancy like the others; S1 never selects
 # on a parent of Open Matchday, so none of the restored matches has a row there), and functions; no column of
@@ -190,7 +190,7 @@ REFS = {
 # 204 (GH #402 / VI-210, P0-2) updates read views/functions (api.match_inplay_events, api.home_weight_v2,
 # api.club_squad, api.keeper_shot_totals, api.player_shot_profile, api.player_pass_share, api.player_pass_partners,
 # api.team_pass_edges, api.team_change_matches); no new table, no column of core.matches or agg.power_runs.
-# 205 (GH #125 / VI-66) adds additive Score Vega v10 / Award v2 columns on agg.player_level*, agg.player_award,
+# 205 (GH #125 / VI-66) adds additive Score Agonetic v10 / Award v2 columns on agg.player_level*, agg.player_award,
 # canonical core.competition_prestige(competition_id) table (no match_id column), and appends read columns to
 # api.player_levels and api.award_race; no column of core.matches or agg.power_runs.
 # 214 (GH #449 / VI-231) adds nullable family text on agg.player_award_honours, appends family to api.award_honours,
@@ -231,17 +231,17 @@ REFS = {
 # view and opta_identity_mappings table carry player IDs only, with no match or edition reference. The five tables
 # carrying match_id are registered in ADDED_DEPENDENCIES and guarded by archive_removed_match_id triggers; none holds
 # rows for the 35 restored Open Matchday matches; no column of core.matches or agg.power_runs.
-# 235 (Phase 2 / PRs 11-16) adds the Vega-LEM v5.1 isolated ml_shadow sidecar tables (shot_predictions,
+# 235 (Phase 2 / PRs 11-16) adds the Agonetic-LEM v5.1 isolated ml_shadow sidecar tables (shot_predictions,
 # ingestion_exclusions, goalkeeper_match_evidence, goalkeeper_profiles, player_contributions, representation_snapshots,
 # representation_contributions, lem_import_runs, similarity_neighbors, live_probability_checkpoints).
 # The four tables carrying match_id or (entity_type, entity_id)
 # are registered in ADDED_DEPENDENCIES and guarded by archive_removed_* triggers; none holds rows for the 35 restored
 # Open Matchday matches; no column of core.matches or agg.power_runs.
-# 236 (Phase 3 / PRs 20-21) adds Vega-TacticRL v3.1 isolated ml_shadow serving & caching tables (decision_reports,
+# 236 (Phase 3 / PRs 20-21) adds Agonetic-TacticRL v3.1 isolated ml_shadow serving & caching tables (decision_reports,
 # decision_dimensions, repertoire_profiles); only ml_shadow.decision_reports has match_id, in
 # ADDED_DEPENDENCIES, and is guarded by archive_removed_match_id; none holds rows for the 35 restored Open Matchday
 # matches; no column of core.matches or agg.power_runs.
-# 237 (Phase 3 / PRs 19 & 22) adds Score Vega v12 pure-A0 challenger and scouting evidence tables in ml_shadow
+# 237 (Phase 3 / PRs 19 & 22) adds Score Agonetic v12 pure-A0 challenger and scouting evidence tables in ml_shadow
 # (player_ability_candidates, scouting_profiles, scouting_atomic_contributions, player_market_context). These use
 # release, snapshot, decision digest and player keys. No match_id, competition_season_id or (entity_type, entity_id).
 # 238 (Phase 1 / PR 7) adds isolated HMAC receipt-key & mirror tables (ml_shadow.receipt_keys,

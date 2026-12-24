@@ -219,9 +219,9 @@ test("P9 status, JSON body and the export's disposition pass through", async () 
   assert.equal(out.response.headers.get("access-control-allow-origin"), null);
   assert.equal(out.response.headers.get("set-cookie"), null);
   const exported = await call("GET", "/api/account/export", {}, {
-    answer: () => new Response(JSON.stringify({ format: "vega-account-export" }), { status: 200, headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="vega-account-export.json"' } }),
+    answer: () => new Response(JSON.stringify({ format: "vega-account-export" }), { status: 200, headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="agonetic-account-export.json"' } }),
   });
-  assert.equal(exported.response.headers.get("content-disposition"), 'attachment; filename="vega-account-export.json"');
+  assert.equal(exported.response.headers.get("content-disposition"), 'attachment; filename="agonetic-account-export.json"');
   for (const [status, code] of [[503, "DELETION_UNAVAILABLE"], [409, "SUBSCRIPTION_ACTIVE"], [410, "ACCOUNT_ERASED"]]) {
     const erase = await call("DELETE", "/api/account", { headers: sameOrigin }, {
       answer: () => new Response(JSON.stringify({ ok: false, error: { code, message: "m", retry: false } }), { status, headers: { "content-type": "application/json" } }),

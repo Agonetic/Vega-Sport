@@ -235,7 +235,7 @@ const ownLogo = (item) =>
   typeof item.image_url === "string" && item.image_url
     ? { imageUrl: item.image_url }
     : {};
-/** A Vega competition id (PitchAPI's key, else l_v and seven digits), as /api/cups/index publishes it. */
+/** An Agonetic competition id (PitchAPI's key, else l_v and seven digits), as /api/cups/index publishes it. */
 const COMPETITION_ID = /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/;
 /** The edition's competition by its canonical id (the API's `competition_id`, the edition's FK), never by a name (VI-30). */
 const ownIdentity = (item) =>

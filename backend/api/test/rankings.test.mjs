@@ -55,7 +55,7 @@ test("why a level's rank is provisional: the minutes bar, the unmeasured league,
   assert.equal(levelReason({ universe: "women", eligible: true, linked: false, measured: true }), null);
 });
 
-test("the players' level of a season (Score Vega v9.1), read beside the power ranking", { skip }, async () => {
+test("the players' level of a season (Score Agonetic v9.1), read beside the power ranking", { skip }, async () => {
   // FAILURE_MODES §49, 49t: the level's rows, under the read role; the power ranking's answer (next test) is unchanged.
   // §54, 54m: the keeper without goals prevented on half his minutes is provisional, with his own reason.
   const { response, body } = await get("/api/rankings/level?season=2025/2026");
@@ -103,7 +103,7 @@ test("the players' level of a season (Score Vega v9.1), read beside the power ra
   assert.equal((await get("/api/rankings/level/player?season=2025/2026")).response.status, 400);
 });
 
-test("60q: the Ballon d'Or race on the level (Score Vega v9.1 and the three criteria), read beside the v8 race", { skip }, async () => {
+test("60q: the Ballon d'Or race on the level (Score Agonetic v9.1 and the three criteria), read beside the v8 race", { skip }, async () => {
   // FAILURE_MODES §60, 60q: the ranked players in their order, the raw parts served with the score. 60ab: the seed's
   // failed run of the next day follows the published race, which is still the one served, with its method.
   const { response, body } = await get("/api/rankings/award?season=2025/2026");
@@ -226,7 +226,7 @@ test("power rankings of players and clubs for a season", { skip }, async () => {
   // A season the player is not ranked in (the seed ranks only p_aaaab1 in 2024/2025, for his rate over two seasons).
   assert.equal((await get("/api/rankings/power/player?season=2024/2025&player=p_aaaab4")).response.status, 404);
   assert.equal((await get("/api/rankings/power/player?season=2025/2026&player=aaaab1")).response.status, 400);
-  // His Vega score season by season, oldest first (the player page's index history).
+  // His Agonetic score season by season, oldest first (the player page's index history).
   const history = (await get("/api/rankings/power/history?player=p_aaaab1")).body;
   assert.equal(history.id, "p_aaaab1");
   assert.deepEqual(history.seasons.map((r) => r.season), [...history.seasons.map((r) => r.season)].sort());
@@ -266,7 +266,7 @@ test("power rankings of players and clubs for a season", { skip }, async () => {
   assert.equal((await get("/api/rankings/round?competition=l_3FJFUl&season=2025/2026&round=w2025-09-02")).response.status, 404); // still open
   assert.equal((await get("/api/rankings/round?competition=l_3FJFUl&season=2025/2026&round=x1")).response.status, 400);
   assert.equal((await get("/api/rankings/rounds?competition=l_3FJFUl&season=2024/2025")).response.status, 404);
-  // A coming match's odds: each bookmaker (its opening line, its margin), the market's consensus, the best prices, Vega's forecast and fair odds.
+  // A coming match's odds: each bookmaker (its opening line, its margin), the market's consensus, the best prices, Agonetic's forecast and fair odds.
   const odds = (await get("/api/forecasts/odds?match=m_aaaaa6")).body;
   assert.deepEqual(odds.bookmakers.map((b) => [b.name, b.home, b.draw, b.away, b.opening.home]), [["Betclic", 2, 3.4, 3.5, 2.1], ["Winamax", 1.95, 3.35, 3.6, 1.95]]);
   const expectedConsensus = consensusOdds([{ home: 2, draw: 3.4, away: 3.5 }, { home: 1.95, draw: 3.35, away: 3.6 }]);

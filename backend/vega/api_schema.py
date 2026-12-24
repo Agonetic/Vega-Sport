@@ -6,7 +6,7 @@ a test fails when the committed migration drifts from this output.
 Rules from the validated document: a view reads tables (never another view), keeps
 season_id and indexed keys visible so filters prune partitions, and shared formulas are
 SQL functions. Public identifiers are the current ones (p_, t_, l_, m_); an entity
-without a PitchAPI key gets a Vega key of another length, so the two never collide.
+without a PitchAPI key gets an Agonetic key of another length, so the two never collide.
 """
 
 import re

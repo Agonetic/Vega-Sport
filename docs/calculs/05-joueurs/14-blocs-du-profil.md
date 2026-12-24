@@ -15,7 +15,7 @@ Ces cinq blocs montraient des valeurs de maquette. Ils sont maintenant calculés
 - Données : distance, distance en course, distance en sprint, nombre de sprints et vitesse de pointe de chaque match suivi. Seules certaines compétitions sont suivies (au 16 novembre : Ligue des champions 2024/25 et 2025/26, Premier League 2026/27 sur 93 des 100 matchs).
 - Chaque valeur est ramenée à 90 minutes : 90 × Σ valeur / Σ minutes, sur les matchs qui la donnent.
 - Vitesse de pointe : une valeur au-dessus de 38 km/h est écartée (aucun joueur suivi n'y arrive ; 24 valeurs au-dessus de 100 dans la base), comme une valeur sur moins de 20 minutes. Le centile porte sur la **médiane** des pointes de match, pas sur le maximum de la saison : le maximum grandit avec le nombre de matchs. Le maximum est affiché à part.
-- Comparaison : les joueurs du même rôle du classement Vega suivis au moins 450 minutes dans la même compétition et la même saison. Si le rôle en compte moins de 30, sa ligne (défenseurs, milieux, attaquants) ; un gardien n'est comparé qu'aux gardiens. Moins de 10 joueurs : pas de centile.
+- Comparaison : les joueurs du même rôle du classement Agonetic suivis au moins 450 minutes dans la même compétition et la même saison. Si le rôle en compte moins de 30, sa ligne (défenseurs, milieux, attaquants) ; un gardien n'est comparé qu'aux gardiens. Moins de 10 joueurs : pas de centile.
 - Centile : part des joueurs en dessous, les égalités comptées pour moitié.
 - « Reste de la distance » : distance − course − sprint, sans seuil de vitesse connu.
 - Accélérations, décélérations et baisse en deuxième mi-temps : pas de donnée, rien n'est affiché.

@@ -1,4 +1,4 @@
-"""Names curated by Vega (dashboard/shared on main), written as core.entity_names.
+"""Names curated by Agonetic (dashboard/shared on main), written as core.entity_names.
 
 Player search aliases (shared/player-aliases.js): an alias belongs to one provider
 identity, never to every player with that name. An alias whose player is not known
@@ -226,7 +226,7 @@ def country_names(conn):
     return written, 0
 
 
-# Site keys of shared/cup-logos.json -> the Vega key of the cup-source competition.
+# Site keys of shared/cup-logos.json -> the Agonetic key of the cup-source competition.
 CUP_FAMILY = {
     "open-cup": "cup:open-cups:",
     "openligadb": "cup:openligadb:",

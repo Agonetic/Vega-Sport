@@ -1,6 +1,6 @@
-# Private model jobs in Vega-Sport
+# Private model jobs in Agonetic-Sport
 
-The vega-sport app runs in Modal production-1, environment main. It reads the published Vega-Sport fixture API and invokes the private vega-lem, vega-matchnet and vega-tacticrl functions. The worker has no database credentials. It writes private reports to vega-sport-private-reports and reads the vega-sport-inbox volume. The existing public forecast, publication ledger and account API remain unchanged.
+The vega-sport app runs in Modal production-1, environment main. It reads the published Agonetic-Sport fixture API and invokes the private vega-lem, vega-matchnet and vega-tacticrl functions. The worker has no database credentials. It writes private reports to vega-sport-private-reports and reads the vega-sport-inbox volume. The existing public forecast, publication ledger and account API remain unchanged.
 
 ## Automatic jobs
 

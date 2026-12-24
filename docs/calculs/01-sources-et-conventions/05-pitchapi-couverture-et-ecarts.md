@@ -1,12 +1,12 @@
 # PitchAPI : couverture complète, métriques physiques et écarts par rapport au contrat publié
 
-Ce document vérifie l'intégralité du contrat publié sur **`https://pitchapi.dev`** (`llms-full.txt` et `openapi.json`, vérifiés le **7 décembre 2026** : **45 opérations**, **88 définitions de métriques**, **22 champs de tir**, **9 types de valeurs joueur**) face au collecteur réel de Vega-Sport (`backend/vega/pitchapi.py`, `normalize.py`, `schema_contract.py`, `live/pitchapi_adapter.py`, `live/model.py`).
+Ce document vérifie l'intégralité du contrat publié sur **`https://pitchapi.dev`** (`llms-full.txt` et `openapi.json`, vérifiés le **7 décembre 2026** : **45 opérations**, **88 définitions de métriques**, **22 champs de tir**, **9 types de valeurs joueur**) face au collecteur réel d'Agonetic-Sport (`backend/vega/pitchapi.py`, `normalize.py`, `schema_contract.py`, `live/pitchapi_adapter.py`, `live/model.py`).
 
 ---
 
 ## 1. Synthèse : récupérons-nous toutes les données PitchAPI ?
 
-| Périmètre PitchAPI | Contrat `pitchapi.dev` | Collecte Vega-Sport | Verdict |
+| Périmètre PitchAPI | Contrat `pitchapi.dev` | Collecte Agonetic-Sport | Verdict |
 | --- | --- | --- | --- |
 | **Tirs (`/matches/{id}/shots`)** | 22 champs (`x`, `y`, `expected_goals`, `expected_goals_on_target`, `goal_crossed_y/z`, `blocked_x/y`, `is_on_target`, `is_inside_box`, `is_blocked`, `is_own_goal`, `is_saved_off_line`, `keeper`, `situation`, `shot_type`, `event_type`, `minute`, `minute_added`) | **22 / 22 champs ingérés** dans `core.shots` ([normalize.py](../../../backend/vega/normalize.py#L646-L771)) | **100 % collecté.** L'écart est uniquement côté affichage : `GoalMouth` (`goal_crossed_y/z`) n'est rendu que pour les tirs au but dans `MatchShotMap.jsx`. |
 | **Stats joueur & physiques (`/players`, `/players/halves`)** | 9 formats `stat.type` (`integer`, `double`, `fraction`, `fractionWithPercentage`, `percentage`, `distanceWithPercentage`, `distance`, `speed`, `fantasyPoints` + `boolean` ignoré), dont le groupe `physical_metrics` | **9 / 9 formats gérés** ([normalize.py](../../../backend/vega/normalize.py#L352-L374)) et **6 / 6 clés physiques ingérées** ([schema_contract.py](../../../backend/vega/schema_contract.py#L112-L154), [074_source_fields.sql](../../../backend/sql/074_source_fields.sql)) | **100 % collecté** (`.total` de `physical_metrics_walking` mappé vers `distance_m` dans `PLAYER_TOTAL_KEYS`). |
@@ -21,7 +21,7 @@ Ce document vérifie l'intégralité du contrat publié sur **`https://pitchapi.
 
 ## 2. Vitesse et distance des joueurs : ce que nous avons réellement
 
-Oui : **Vega-Sport collecte, stocke et affiche déjà la vitesse et la distance des joueurs** issues de PitchAPI lorsqu'elles sont présentes dans le flux.
+Oui : **Agonetic-Sport collecte, stocke et affiche déjà la vitesse et la distance des joueurs** issues de PitchAPI lorsqu'elles sont présentes dans le flux.
 
 ### Correspondance exacte (`schema_contract.py` + `normalize.py`)
 
@@ -41,12 +41,12 @@ Oui : **Vega-Sport collecte, stocke et affiche déjà la vitesse et la distance 
 
 ---
 
-## 3. Ce que PitchAPI propose encore et que Vega-Sport ne capte pas (Live, Exports)
+## 3. Ce que PitchAPI propose encore et qu'Agonetic-Sport ne capte pas (Live, Exports)
 
 ### A. Données Live écartées par `live/pitchapi_adapter.py`
 Sur `GET /v1/matches/{id}/live` et `GET /v1/matches/{id}/live/stream`, PitchAPI envoie déjà dans chaque `LiveSnapshot` :
 - **`lineups` & `on_pitch`** : compositions live complètes (`formation`, `confirmed`, `coach`, `starters`, `subs`), statut exact de chaque joueur (`on_pitch`, `bench`, `subbed_off`), `subbed_on_minute`, `subbed_off_minute`, `red_card_minute`.
-- **`lineups.*.starters[].stats`** : ligne statistique **live par joueur** pendant le match (buts, tirs, passes, etc. — hors note fournisseur qui reste exclue chez Vega).
+- **`lineups.*.starters[].stats`** : ligne statistique **live par joueur** pendant le match (buts, tirs, passes, etc. — hors note fournisseur qui reste exclue chez Agonetic).
 - **`stats_halves`** : statistiques d'équipe live découpées par mi-temps (`first` / `second`).
 - **Stats équipe live hors allowlist** : [live/model.py](../../../backend/vega/live/model.py#L19-L36) filtre uniquement 16 clés dans `TEAM_STATS`, alors que le snapshot live PitchAPI transporte aussi les stats de pressing, duels et passes par zone.
 - **`events[].detail`** : précision factuelle d'événement (ex. `header`, `Tactical`).
@@ -57,7 +57,7 @@ Sur `GET /v1/matches/{id}/live` et `GET /v1/matches/{id}/live/stream`, PitchAPI 
 ---
 
 ## 4. Champs volontairement écartés côté post-match (normal)
-- `rating_title` (supprimé par la migration `108` : remplacé par la Note du match Vega).
+- `rating_title` (supprimé par la migration `108` : remplacé par la Note du match Agonetic).
 - `creation.chances_created` dans `/advanced` (doublon exact de `passing.key_passes` selon la doc PitchAPI).
 - `xg_and_xa` et `shot_accuracy` dans `/players` (dérivés directement de `xg`, `xa`, `shots_on_target` et `total_shots`).
 - Statuts `boolean` (ex. indicateur `shotmap`, explicitement à ignorer selon la doc PitchAPI).

@@ -429,8 +429,8 @@ class ReepBridgeE2ETest(unittest.TestCase):
                 ("R_T_CROSS", "team", "Cross Target Team", "men", "ENG"),
                 # Players
                 ("R_P_CLEAN", "player", "Bukayo Saka", "men", "ENG"),
-                ("R_P_QID_A", "player", "QID Owner In Vega", "men", "ENG"),
-                ("R_P_QID_B", "player", "QID Owner Outside Vega", "men", "ENG"),
+                ("R_P_QID_A", "player", "QID Owner In Agonetic", "men", "ENG"),
+                ("R_P_QID_B", "player", "QID Owner Outside Agonetic", "men", "ENG"),
                 ("R_P_MULTI_OPTA", "player", "Split Opta Player", "men", "ENG"),
                 ("R_P_FB_COLLIDE", "player", "FBref Namespace Collide", "men", "ENG"),
                 ("R_P_FB_OK", "player", "FBref Single Player", "men", "ENG"),
@@ -449,7 +449,7 @@ class ReepBridgeE2ETest(unittest.TestCase):
                 # Clean player
                 ("R_P_CLEAN", "transfermarkt", "spieler", "433177", "player"),
                 ("R_P_CLEAN", "opta", "person", "optap1111111111111111111", "player"),
-                # Subset-bijection mirage: Q99999 maps to R_P_QID_A (in Vega) AND R_P_QID_B (outside Vega!)
+                # Subset-bijection mirage: Q99999 maps to R_P_QID_A (in Agonetic) AND R_P_QID_B (outside Agonetic!)
                 ("R_P_QID_A", "opta", "person", "optap2222222222222222222", "player"),
                 ("R_P_QID_B", "opta", "person", "optap3333333333333333333", "player"),
                 # rid -> multi_ext on opta:person
@@ -791,7 +791,7 @@ class ReepBridgeE2ETest(unittest.TestCase):
                 "away_team_id": "optatopp0000000000000001", "away_team": "Brighton",
                 "home_score": 2, "away_score": 0,
             },
-            # Contradiction: Fulham plays Brighton on 2025-11-22 while Vega Fulham played Brentford on 2025-11-22!
+            # Contradiction: Fulham plays Brighton on 2025-11-22 while Agonetic Fulham played Brentford on 2025-11-22!
             {
                 "match_id": "optamt200000000000000002", "season_id": 2025, "competition": "EPL", "match_date": date(2025, 11, 22),
                 "home_team_id": "optatcon0000000000000002", "home_team": "Fulham FC",
@@ -1867,7 +1867,7 @@ class ReepBridgeE2ETest(unittest.TestCase):
                 "INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id, is_current) VALUES ('team','transfermarkt','11002',%s,true)",
                 (t_unk,),
             )
-            # 3) Men's Reep team vs women's WSL Vega team -> VETO!
+            # 3) Men's Reep team vs women's WSL Agonetic team -> VETO!
             t_mw = store.entity("team", "t_mw11", {"name": "Chelsea", "country_code": "ENG", "is_national": False})
             self.db.execute(
                 "INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id, is_current) VALUES ('team','transfermarkt','11003',%s,true)",

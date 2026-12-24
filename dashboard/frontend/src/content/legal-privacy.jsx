@@ -24,11 +24,11 @@ export const privacy = {
   path: "/confidentialite",
   title: "Confidentialité",
   description:
-    "Les données que Vega Sport traite, avec ou sans compte, la connexion avec Google, les prestataires, les cookies, la suppression du compte et vos droits.",
+    "Les données qu'Agonetic Sport traite, avec ou sans compte, la connexion avec Google, les prestataires, les cookies, la suppression du compte et vos droits.",
   updated: "2026-12-24",
   intro: (
     <>
-      Cette page explique quelles données le site Vega Sport (
+      Cette page explique quelles données le site Agonetic Sport (
       <a href={SITE_URL}>{SITE_URL}</a>) traite, et comment vous pouvez agir.
     </>
   ),
@@ -222,7 +222,7 @@ export const privacy = {
           <p>
             Si vous choisissez « Continuer avec Google », vous êtes envoyé sur
             la page de Google. Google vous y montre les informations qu'il
-            partage avec Vega Sport et vous demande votre accord.
+            partage avec Agonetic Sport et vous demande votre accord.
           </p>
           <p>
             Données que Neon Auth reçoit de Google et garde pour votre compte :
@@ -665,7 +665,7 @@ export const privacy = {
             nom, photo, nationalité, date de naissance, taille, pied fort, club,
             carrière, contrats, valeurs marchandes, blessures et absences,
             statistiques de match, ainsi que des notes et classements calculés
-            par Vega.
+            par Agonetic.
           </p>
           <p>
             Ces informations viennent de sources publiques et de fournisseurs de

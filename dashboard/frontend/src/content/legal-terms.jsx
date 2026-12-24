@@ -13,7 +13,7 @@ export const terms = {
   path: "/conditions-utilisation",
   title: "Conditions d’utilisation",
   description:
-    "Les conditions d'utilisation de Vega Sport : le service, le compte, la gratuité, les données, notes et prévisions, les sources, la propriété intellectuelle et la responsabilité.",
+    "Les conditions d'utilisation d'Agonetic Sport : le service, le compte, la gratuité, les données, notes et prévisions, les sources, la propriété intellectuelle et la responsabilité.",
   updated: "2026-12-24",
   // The other legal pages, linked in the banner.
   siblings: [
@@ -52,7 +52,7 @@ export const terms = {
       body: (
         <>
           <p>
-            Ces conditions s'appliquent au site Vega Sport (
+            Ces conditions s'appliquent au site Agonetic Sport (
             <a href={SITE_URL}>{SITE_URL}</a>
             ).
           </p>
@@ -78,9 +78,9 @@ export const terms = {
       body: (
         <>
           <p>
-            Vega Sport propose des statistiques, des analyses, des notes et des
-            prévisions sur le football : matchs, joueurs, clubs, sélections et
-            compétitions, pour l'essentiel gratuitement (voir la{" "}
+            Agonetic Sport propose des statistiques, des analyses, des notes et
+            des prévisions sur le football : matchs, joueurs, clubs, sélections
+            et compétitions, pour l'essentiel gratuitement (voir la{" "}
             <Ref to="offres" />
             ).
           </p>
@@ -151,9 +151,9 @@ export const terms = {
       body: (
         <>
           <p>
-            Les statistiques, les notes (par exemple la Note Vega ou le Score
-            Vega), les classements, les probabilités et les prévisions sont
-            fournis à titre d'information.
+            Les statistiques, les notes (par exemple la Note Agonetic ou le
+            Score Agonetic), les classements, les probabilités et les prévisions
+            sont fournis à titre d'information.
           </p>
           <ul>
             <li>
@@ -171,10 +171,10 @@ export const terms = {
             </li>
             <li>
               Avant certains matchs, le site peut afficher les cotes de
-              bookmakers agréés en France, à côté des cotes calculées par Vega.
-              C'est une information, pas une incitation à parier. Jouer comporte
-              des risques : endettement, isolement, dépendance. Pour être aidé,
-              appelez le{" "}
+              bookmakers agréés en France, à côté des cotes calculées par
+              Agonetic. C'est une information, pas une incitation à parier.
+              Jouer comporte des risques : endettement, isolement, dépendance.
+              Pour être aidé, appelez le{" "}
               <a href="tel:+33974751313">09&nbsp;74&nbsp;75&nbsp;13&nbsp;13</a>{" "}
               (appel non surtaxé). Interdit aux moins de 18 ans.
             </li>
@@ -235,8 +235,8 @@ export const terms = {
       body: (
         <>
           <p>
-            Les textes, les visuels, les calculs et les méthodes propres à Vega
-            Sport appartiennent à leur éditeur.
+            Les textes, les visuels, les calculs et les méthodes propres à
+            Agonetic Sport appartiennent à leur éditeur.
           </p>
           <p>
             Les noms, marques, blasons et logos des clubs, des compétitions et

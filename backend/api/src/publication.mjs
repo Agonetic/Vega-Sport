@@ -35,7 +35,7 @@ export function parseReadScope(params) {
   return { season, leagueIds };
 }
 
-/** `alias` must expose `season` (Vega label) and `league_id` (public competition id);
+/** `alias` must expose `season` (Agonetic label) and `league_id` (public competition id);
  * with `seasonId`, also `season_id`: the season's id is pinned, so only its partitions
  * are read (the appearance reads). */
 export function scopeWhere(alias, scope, values, { seasonId = false } = {}) {

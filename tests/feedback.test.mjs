@@ -24,7 +24,7 @@ const SAME_ORIGIN = {
 const VALID_ENV = {
   RESEND_API_KEY: "re_test_123456",
   FEEDBACK_TO_EMAILS: "owner1@example.com, owner2@example.com",
-  FEEDBACK_FROM_EMAIL: "Vega Sport <feedback@vegasport.example>",
+  FEEDBACK_FROM_EMAIL: "Agonetic Sport <feedback@vegasport.example>",
   NEXT_PUBLIC_SITE_URL: SITE,
 };
 
@@ -49,8 +49,8 @@ test("parseRecipients and resolveFromEmail validate, trim, and deduplicate addre
   assert.equal(resolveFromEmail(""), null);
   assert.equal(resolveFromEmail("bad\r\nheader@example.com"), null);
   assert.equal(
-    resolveFromEmail("Vega Sport <feedback@example.com>"),
-    "Vega Sport <feedback@example.com>",
+    resolveFromEmail("Agonetic Sport <feedback@example.com>"),
+    "Agonetic Sport <feedback@example.com>",
   );
   assert.equal(sanitizePagePath("/joueurs?id=p_abc123"), "/joueurs?id=p_abc123");
   assert.equal(sanitizePagePath("//evil.example/phish"), "/");
@@ -167,7 +167,7 @@ test("the public feedback form and the server require a usable sender and recipi
       { FEEDBACK_TO_EMAILS: "no-address" },
       { FEEDBACK_FROM_EMAIL: "" },
       { FEEDBACK_FROM_EMAIL: "bad" },
-      { FEEDBACK_FROM_EMAIL: "Vega <onboarding@Resend.dev>" },
+      { FEEDBACK_FROM_EMAIL: "Agonetic <onboarding@Resend.dev>" },
       {},
     ].entries()) {
       __resetFeedbackRateLimitForTests();
@@ -242,7 +242,7 @@ test("POST /api/feedback sends one Resend email to both configured recipients an
   assert.equal(req.url, RESEND_ENDPOINT);
   assert.equal(req.method, "POST");
   assert.equal(req.headers.authorization, "Bearer re_test_123456");
-  assert.equal(req.body.from, "Vega Sport <feedback@vegasport.example>");
+  assert.equal(req.body.from, "Agonetic Sport <feedback@vegasport.example>");
   assert.deepEqual(req.body.to, ["owner1@example.com", "owner2@example.com"]);
   assert.doesNotMatch(req.body.subject, /[\r\n]/);
   assert.match(req.body.subject, /Kylian Mbappé/);

@@ -85,7 +85,7 @@ export function writeMail(kind, sub, { site, contact, terms = [], lang: asked = 
   const copy = MAILS[lang], { price } = itemOf(sub);
   const day = (at) => new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "Europe/Paris" }).format(at * 1000);
   const values = {
-    plan: `Vega Sport ${price.metadata.vega_plan === "pro" ? "Pro" : "Plus"}`,
+    plan: `Agonetic Sport ${price.metadata.vega_plan === "pro" ? "Pro" : "Plus"}`,
     price: new Intl.NumberFormat(lang, { style: "currency", currency: price.currency }).format(price.unit_amount / 100),
     every: price.recurring.interval === "year" ? copy.perYear : copy.perMonth,
     date: day(periodEnd(sub)),

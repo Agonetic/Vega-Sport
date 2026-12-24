@@ -1,7 +1,7 @@
 /**
  * The account API's front: a Lambda Function URL handler (payload 2.0), outside the VPC. It
  * verifies the Neon session, routes the request, asks the store through the seam
- * (store-client.mjs) and signs the Vega pass. Never cached, never behind the read API's gate.
+ * (store-client.mjs) and signs the Agonetic pass. Never cached, never behind the read API's gate.
  * Failure modes: FAILURE_MODES.md, sections 8 (H1 to H16), 9 and 13.
  *
  * Routes, all requiring a valid Neon session in X-Vega-Session but the preflight:
@@ -73,7 +73,7 @@ const CODES = {
   NO_CUSTOMER: [409, false, "Aucun abonnement à gérer."],
   PAYMENTS_FAILED: [502, true, "Le service de paiement n'a pas répondu. Réessayez."],
   DELETION_UNAVAILABLE: [503, false, "La suppression du compte n'est pas encore disponible."],
-  IDENTITY_DELETE_FAILED: [502, true, "Vos données Vega sont effacées ; la suppression de l'identifiant de connexion a échoué. Réessayez."],
+  IDENTITY_DELETE_FAILED: [502, true, "Vos données Agonetic sont effacées ; la suppression de l'identifiant de connexion a échoué. Réessayez."],
   STORE_UNAVAILABLE: [503, true, "Comptes momentanément indisponibles."],
   NOT_CONFIGURED: [503, false, "Comptes non configurés."],
   INTERNAL: [500, false, "Erreur interne."],
@@ -156,7 +156,7 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
         format: "vega-account-export",
         v: 1,
         exportedAt: new Date(clock() * 1000).toISOString(),
-        identity: "Your e-mail address, name and sign-in methods are held by Neon Auth, not by Vega's servers; this export holds everything Vega's servers keep about your account.",
+        identity: "Your e-mail address, name and sign-in methods are held by Neon Auth, not by Agonetic's servers; this export holds everything Agonetic's servers keep about your account.",
         ...held,
       };
       return reply(200, body, { "content-disposition": 'attachment; filename="vega-account-export.json"' });

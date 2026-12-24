@@ -1,21 +1,21 @@
-# Calculs de Vega — comment chaque chiffre est obtenu
+# Calculs d'Agonetic — comment chaque chiffre est obtenu
 
-Ce dossier explique, formule par formule, comment le site calcule ce qu'il affiche : xG, xA, xGOT, points attendus (xPts), probabilités de victoire, centiles, indices Vega, similarités, classements, sélections éditoriales de l'accueil.
+Ce dossier explique, formule par formule, comment le site calcule ce qu'il affiche : xG, xA, xGOT, points attendus (xPts), probabilités de victoire, centiles, indices Agonetic, similarités, classements, sélections éditoriales de l'accueil.
 
-Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs de décembre 2026 (bascule Score Vega v10 / Trophée Saison v2, modèles Phase 2 RDS : xG calibré, xPts tir par tir avec repli rebonds, attaque/défense bivariée, CTMC temps réel, embeddings par sous-espace gardien/champ, PPDA zonal et repli Opta `core.match_actions` pour zones/passes/mi-temps). Chaque page renvoie aux fichiers et aux fonctions concernés ; si le code change, le code fait foi.
+Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs de décembre 2026 (bascule Score Agonetic v10 / Trophée Saison v2, modèles Phase 2 RDS : xG calibré, xPts tir par tir avec repli rebonds, attaque/défense bivariée, CTMC temps réel, embeddings par sous-espace gardien/champ, PPDA zonal et repli Opta `core.match_actions` pour zones/passes/mi-temps). Chaque page renvoie aux fichiers et aux fonctions concernés ; si le code change, le code fait foi.
 
-## Ce que Vega calcule, et ce qu'il ne calcule pas
+## Ce qu'Agonetic calcule, et ce qu'il ne calcule pas
 
 | Valeur | Origine |
 | --- | --- |
-| xG, xG hors penalty, xG en jeu / sur CPA, xGOT, xA, buts évités | **Fournies par PitchAPI**. Vega lit, additionne et compare ces valeurs ; son propre xG ([Le xG de Vega](02-metriques-attendues/05-xg-vega.md)) les double sans les remplacer à l'affichage. |
-| Points attendus (xPts), probabilités victoire / nul / défaite | **Calculés par Vega** à partir des xG d'équipe (loi de Poisson). |
-| Écarts « réel − attendu » (finition, gardien, qualité de frappe, points) | **Calculés par Vega**. |
-| Totaux, moyennes par match, valeurs par 90 minutes, taux | **Calculés par Vega** à partir des observations par match. |
-| Centiles, rangs, indice Vega club et joueur, similarités, tags de style | **Calculés par Vega**, toujours relativement à un groupe de comparaison. |
-| Classements dérivés des résultats, zones européennes | **Calculés par Vega** quand aucun classement officiel n'est utilisé. |
+| xG, xG hors penalty, xG en jeu / sur CPA, xGOT, xA, buts évités | **Fournies par PitchAPI**. Agonetic lit, additionne et compare ces valeurs ; son propre xG ([Le xG d'Agonetic](02-metriques-attendues/05-xg-vega.md)) les double sans les remplacer à l'affichage. |
+| Points attendus (xPts), probabilités victoire / nul / défaite | **Calculés par Agonetic** à partir des xG d'équipe (loi de Poisson). |
+| Écarts « réel − attendu » (finition, gardien, qualité de frappe, points) | **Calculés par Agonetic**. |
+| Totaux, moyennes par match, valeurs par 90 minutes, taux | **Calculés par Agonetic** à partir des observations par match. |
+| Centiles, rangs, indice Agonetic club et joueur, similarités, tags de style | **Calculés par Agonetic**, toujours relativement à un groupe de comparaison. |
+| Classements dérivés des résultats, zones européennes | **Calculés par Agonetic** quand aucun classement officiel n'est utilisé. |
 | Classements FIFA, coefficients UEFA | **Collectés** par le worker (`backend/vega/sources/fifa.py`, `uefa.py`), jamais recalculés. |
-| Score Vega, Ballon d'Or, Joueur de la saison, Note du match, Elo clubs/sélections et Elo championnats | **Calculés par Vega** (`backend/vega/level.py`, `award.py`, `rounds.py`, `power.py`, `arrival_grades.py`). Un seul document de référence par modèle dans **[Modèles Vega & Elo](08-modeles-vega/01-score-vega.md)**. |
+| Score Agonetic, Ballon d'Or, Joueur de la saison, Note du match, Elo clubs/sélections et Elo championnats | **Calculés par Agonetic** (`backend/vega/level.py`, `award.py`, `rounds.py`, `power.py`, `arrival_grades.py`). Un seul document de référence par modèle dans **[Modèles Agonetic & Elo](08-modeles-vega/01-score-vega.md)**. |
 
 ## Sections
 
@@ -30,7 +30,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 - [xG, xG hors penalty, xGOT](02-metriques-attendues/01-xg-npxg-xgot.md)
 - [xA — passes décisives attendues](02-metriques-attendues/02-xa.md)
 - [Buts évités (gardien)](02-metriques-attendues/03-buts-evites.md)
-- [Le xG de Vega](02-metriques-attendues/05-xg-vega.md)
+- [Le xG d'Agonetic](02-metriques-attendues/05-xg-vega.md)
 
 ### 3. Résultats et points attendus
 - [Points attendus (xPts) et victoires attendues](03-resultats-et-points-attendus/01-points-attendus-xpts.md)
@@ -39,7 +39,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 
 ### 4. Clubs
 - [Indicateurs d'équipe](04-clubs/01-indicateurs-club.md) — les 46 indicateurs du profil club et leur formule.
-- [Centiles, rangs et indice Vega club](04-clubs/02-centiles-rangs-et-indice-vega.md)
+- [Centiles, rangs et indice Agonetic club](04-clubs/02-centiles-rangs-et-indice-vega.md)
 - [Référentiels et niveau européen](04-clubs/03-referentiels-et-niveau-europeen.md)
 - [Style, tags et clubs similaires](04-clubs/04-style-et-similarite.md)
 - [États de match, tirs et effectif](04-clubs/05-etats-de-match-tirs-et-effectif.md)
@@ -47,7 +47,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 ### 5. Joueurs
 - [Agrégation d'une saison](05-joueurs/01-agregation-saison.md) — totaux, par match, par 90, taux.
 - [Centiles et cohortes](05-joueurs/02-centiles-et-cohortes.md) — par match et par saison.
-- [Indices Vega et profils de rôle](05-joueurs/03-indices-vega-et-roles.md)
+- [Indices Agonetic et profils de rôle](05-joueurs/03-indices-vega-et-roles.md)
 - [Similarité, radar, pizza et traits](05-joueurs/04-similarite-radar-et-traits.md)
 - [Classements joueurs](05-joueurs/05-classements-joueurs.md) — meilleures notes, buteurs, efficaces, maladroits.
 - [Compatibilité par niveau](05-joueurs/06-compatibilite-par-niveau.md) — onglet Projection : le joueur face aux titulaires de chaque club.
@@ -69,10 +69,10 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 - [Non calculé ou fictif](07-limites/01-non-calcule-fictif-demo.md)
 - [Points d'attention relevés dans le code](07-limites/02-points-d-attention.md)
 
-### 8. Modèles Vega & Elo (un seul document de référence par modèle)
-- [Score Vega](08-modeles-vega/01-score-vega.md) — note globale de niveau par 90 minutes (`v11`, toutes compétitions clubs + sélections, fenêtre glissante continue 24 mois $H = 240$ j, moteur hybride 9 postes, enjeux doux, filtre garbage time, a priori club léger `PSI = 5,0`).
+### 8. Modèles Agonetic & Elo (un seul document de référence par modèle)
+- [Score Agonetic](08-modeles-vega/01-score-vega.md) — note globale de niveau par 90 minutes (`v11`, toutes compétitions clubs + sélections, fenêtre glissante continue 24 mois $H = 240$ j, moteur hybride 9 postes, enjeux doux, filtre garbage time, a priori club léger `PSI = 5,0`).
 - [Ballon d'Or](08-modeles-vega/02-ballon-dor.md) — course rétrospective de la saison (`v3`, Article 4 `60 / 30 / 10`, même moteur 9 postes en volume cumulé, pleins enjeux + momentum, `env_bonus = 0`, parité P95 et trophées acquis uniquement).
-- [Joueur de la saison d'une compétition](08-modeles-vega/03-joueur-de-la-saison.md) — moteur Score Vega restreint aux seuls matchs d'une compétition-saison donnée (zéro autre compétition, zéro saison $N-1$, zéro a priori club, priors $c_E$ unifiés et padding KO).
+- [Joueur de la saison d'une compétition](08-modeles-vega/03-joueur-de-la-saison.md) — moteur Score Agonetic restreint aux seuls matchs d'une compétition-saison donnée (zéro autre compétition, zéro saison $N-1$, zéro a priori club, priors $c_E$ unifiés et padding KO).
 - [Note du match](08-modeles-vega/04-note-du-match.md) — note individuelle sur 100 sur un match seul (`v2`, moteur 9 postes centré/standardisé, alignement entrées en jeu, BLP sans inflation, discipline post-quantile, parité `arrival_grades.py` et Note moyenne).
 - [Elo des clubs et des sélections](08-modeles-vega/05-elo-clubs-et-selections.md) — force Elo continue (`agg.team_elo`), protocole `v2` (marge bornée normalisée, rappel conservatif, avantage domicile, signal hybride xG, attaque/défense) et pont hybride Clubs ↔ Sélections par effectifs.
 - [Elo des championnats](08-modeles-vega/06-elo-championnats.md) — niveaux de ligues (`agg.league_levels` & `agg.league_level_seasons`), hotfix membres courants `v4.1`, filtre d'espace d'états `v5`, migration anti-circulaire `league_moves` `v11` et univers féminin.
@@ -92,7 +92,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 
 | Domaine | Fichier |
 | --- | --- |
-| Profil club, xPts, indicateurs, centiles, indice Vega, niveau européen | [club-scout.js](../../dashboard/frontend/src/services/club-scout.js) |
+| Profil club, xPts, indicateurs, centiles, indice Agonetic, niveau européen | [club-scout.js](../../dashboard/frontend/src/services/club-scout.js) |
 | Résumé club (fiche match, effectif) | [club-analysis.js](../../dashboard/frontend/src/services/club-analysis.js) |
 | Agrégation saison joueur | [season-player.js](../../dashboard/frontend/src/services/season-player.js) |
 | Cohortes, indices, similarité joueur | [scouting.js](../../dashboard/frontend/src/services/scouting.js) |
@@ -103,7 +103,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 | Lecture des données fournisseur | build_dashboard_data.py (ancien backend, supprimé le 10 novembre 2026) |
 | Agrégats saison côté base | 025_player_season_rollups.sql (ancien backend, supprimé le 10 novembre 2026), [performance.mjs](../../backend/api/src/routes/performance.mjs), [calculator.py](../../backend/vega/calculator.py), migrations 128–131 |
 | Indicateurs club du serveur (version 2) | [club_indicators.py](../../backend/vega/club_indicators.py) |
-| Évaluation datée du xG de Vega | [evaluate_xg.py](../../backend/tools/evaluate_xg.py) |
+| Évaluation datée du xG d'Agonetic | [evaluate_xg.py](../../backend/tools/evaluate_xg.py) |
 | Évaluation des pronostics de match (pronostics gardés, API, rejeu daté, cotes de clôture) | [evaluate_forecast.py](../../backend/tools/evaluate_forecast.py) |
 
 ## Audit du 16 novembre 2026

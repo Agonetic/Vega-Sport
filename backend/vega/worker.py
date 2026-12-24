@@ -158,7 +158,7 @@ def emit_metric(step, ms, *, outcome="ok", lane=None, lag_seconds=None, jobs_don
 
 
 def _held(data, field):
-    """A PitchAPI payload without the items (matches, leagues) of a league Vega does not
+    """A PitchAPI payload without the items (matches, leagues) of a league Agonetic does not
     hold (scope.REMOVED): they are neither written nor their teams read."""
     if isinstance(data, dict) and isinstance(data.get(field), list):
         return dict(data, **{field: scope.kept(data[field])})
@@ -189,7 +189,7 @@ def due_seasons(conn, now):
       next day, nor for a match of the season to change.
     - a season with matches still to play and no forecast of them (forecast.py: the
       forecasts are new to it, or its last pass stopped before them), after the same wait.
-    - a season played in the last 400 days whose shots have no Vega expected goals (xg.py:
+    - a season played in the last 400 days whose shots have no Agonetic expected goals (xg.py:
       the values are new to it), after the same wait, when a model exists or the base
       holds enough shots to fit one.
     - a season played in the last 400 days without the players' profile vectors of the
@@ -273,7 +273,7 @@ def due_seasons(conn, now):
 def _run_award_upgrades(worker, now, stop):
     """Run fast award-only upgrades (e.g. v2.1 -> v2.2) before stale_rankings(); returns the set of
     seasons that failed or are waiting on retry backoff so they do not fall through to a full
-    Score Vega recompute when their only stale component is the compatible award."""
+    Score Agonetic recompute when their only stale component is the compatible award."""
     from . import award
 
     _, upg = worker._daily_step(("award upgrade",), now, lambda: award.upgradeable(worker.calc_conn), persist_success=False)
@@ -292,7 +292,7 @@ def _run_award_upgrades(worker, now, stop):
 
 def _filter_deferred_award_stale(worker, now, stale, deferred):
     """Remove seasons from `stale` whose award-only upgrade is in retry backoff unless they are
-    also stale for a non-award reason (Score Vega power, level, or national Elo)."""
+    also stale for a non-award reason (Score Agonetic power, level, or national Elo)."""
     if not deferred or not stale:
         return stale
     from . import power
@@ -957,7 +957,7 @@ class Worker:
 
     def official_standings(self, now=None, *, stop=None):
         """The official tables a result has overtaken (sportscore.overtaken), read within minutes at any hour: the night
-        import alone left Vega's own table, without the points deductions, until the next night. Light: one request per
+        import alone left Agonetic's own table, without the points deductions, until the next night. Light: one request per
         competition that just played, in the media child of --side-work ecs, never a DailyTask."""
         if self.source_get is None:
             return {}
@@ -1200,7 +1200,7 @@ class Worker:
         # Every season's player ranking is of the present method: a season the rules above leave
         # out (no match in 400 days, an archive season) is ranked again, its ranking alone, most
         # recent first and STALE_RANKINGS a pass. Without player statistics it is a quick, empty run.
-        # After them come, oldest first (power.stale_rankings), the years whose level (Score Vega v9.1)
+        # After them come, oldest first (power.stale_rankings), the years whose level (Score Agonetic v9.1)
         # is missing, of another version or other settings, or older than the year before's (a
         # year's level reads the year before's), and the years whose ranking read another national
         # Elo than the one the step above published (§56).
@@ -1208,7 +1208,7 @@ class Worker:
 
         # Fast award-only upgrade (e.g. v2.1 -> v2.2 trophy weights): when level is already current
         # and stored individual VOR is version-compatible, reread honours & cards in seconds before
-        # power.stale_rankings() would otherwise schedule a full Score Vega recompute.
+        # power.stale_rankings() would otherwise schedule a full Score Agonetic recompute.
         award_deferred = _run_award_upgrades(self, now, stop)
         if stop():
             return seasons
@@ -2569,7 +2569,7 @@ REPORT_QUERIES = (
 def report(worker, path, *, jobs, seconds):
     """Measurements only: counts, codes, field paths and timings, never provider values."""
     lines = [
-        "# Vega worker loop",
+        "# Agonetic worker loop",
         "",
         f"UTC: {datetime.now(timezone.utc).isoformat()}",
         f"Lanes: {', '.join(worker.lanes)}",

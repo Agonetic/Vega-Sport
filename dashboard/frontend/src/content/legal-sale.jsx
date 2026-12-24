@@ -27,10 +27,10 @@ export const sale = {
   path: "/conditions-generales-de-vente",
   title: "Conditions générales de vente",
   description:
-    "Les conditions de vente des abonnements Vega Sport : offres et prix, souscription, paiement avec Stripe, essai, renouvellement, résiliation, droit de rétractation en ligne, garanties et médiation.",
+    "Les conditions de vente des abonnements Agonetic Sport : offres et prix, souscription, paiement avec Stripe, essai, renouvellement, résiliation, droit de rétractation en ligne, garanties et médiation.",
   updated: "2026-12-24",
   intro:
-    "Ces conditions régissent la vente des abonnements payants de Vega Sport, au mois ou à l'année.",
+    "Ces conditions régissent la vente des abonnements payants d'Agonetic Sport, au mois ou à l'année.",
   // The other legal pages, linked in the banner.
   siblings: [
     { path: "/conditions-utilisation/", title: "Conditions d'utilisation" },
@@ -74,7 +74,7 @@ export const sale = {
         <>
           <p>
             Ces conditions générales de vente (« CGV ») régissent la vente des
-            abonnements payants du site Vega Sport (
+            abonnements payants du site Agonetic Sport (
             <a href={SITE_URL}>{SITE_URL}</a>
             ), édité par <Name /> (voir la <Ref to="vendeur" />
             ), à des consommateurs, c'est-à-dire des personnes qui agissent à
@@ -133,9 +133,9 @@ export const sale = {
       body: (
         <>
           <p>
-            Vega Sport propose une offre gratuite et des abonnements payants.
-            Les offres ouvertes à un moment donné, et le détail des fonctions de
-            chacune, sont présentés avant la souscription.
+            Agonetic Sport propose une offre gratuite et des abonnements
+            payants. Les offres ouvertes à un moment donné, et le détail des
+            fonctions de chacune, sont présentés avant la souscription.
           </p>
           <LegalTable
             caption="Les offres et leurs prix"
@@ -200,7 +200,7 @@ export const sale = {
       body: (
         <>
           <p>
-            Pour souscrire, il faut un compte Vega Sport et être majeur. Les
+            Pour souscrire, il faut un compte Agonetic Sport et être majeur. Les
             étapes sont les suivantes :
           </p>
           <ul>

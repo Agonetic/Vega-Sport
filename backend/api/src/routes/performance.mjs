@@ -1,6 +1,6 @@
 /**
  * GET /api/read/performance — one player's match, its percentiles among the season's
- * performances of the same line, and his Vega grade's rank in the match. Same parameters and
+ * performances of the same line, and his Agonetic grade's rank in the match. Same parameters and
  * same response as relational-performance.js on main, read from api.player_appearances.
  *
  * The profile itself is computed by shared/player-profile.js (imported, not copied):

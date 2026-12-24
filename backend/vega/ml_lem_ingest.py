@@ -1,4 +1,4 @@
-"""Vega-LEM v5.1 shot admission. No outcome labels, mutable provider lookup or inferred clocks.
+"""Agonetic-LEM v5.1 shot admission. No outcome labels, mutable provider lookup or inferred clocks.
 
 The release administrator pins the provider's effective-dated CSV and the shot
 Parquet together in 232. Use UTF-8 CSV with IDENTITY_COLUMNS in order, ISO dates
@@ -77,7 +77,7 @@ _SHOT_READ_COLUMNS = list(SHOT_BRIDGE_REQUIRED_COLUMNS)
 
 
 class LemAdmissionError(ValueError):
-    """Raised when a Vega-LEM v5.1 artifact fails Gate A validation or regime checks."""
+    """Raised when an Agonetic-LEM v5.1 artifact fails Gate A validation or regime checks."""
 
 
 def _parse_date(val: Any) -> date | None:
@@ -101,7 +101,7 @@ def validate_v51_manifest(
     require_chronological: bool = True,
     allowed_regimes: frozenset[str] | None = None,
 ) -> dict[str, Any]:
-    """Validate a Vega-LEM v5.1 JSON manifest and verify the Parquet file digest & Arrow schema."""
+    """Validate an Agonetic-LEM v5.1 JSON manifest and verify the Parquet file digest & Arrow schema."""
     path = Path(parquet_path)
     if not path.is_file():
         raise LemAdmissionError(f"Parquet file not found: {path}")
@@ -109,7 +109,7 @@ def validate_v51_manifest(
     schema_ver = str(manifest.get("schema_version", "")).strip()
     if schema_ver != EXPECTED_SCHEMA_VERSION:
         raise LemAdmissionError(
-            f"Unsupported schema_version {schema_ver!r}; Vega-LEM v5.1 requires {EXPECTED_SCHEMA_VERSION!r}"
+            f"Unsupported schema_version {schema_ver!r}; Agonetic-LEM v5.1 requires {EXPECTED_SCHEMA_VERSION!r}"
         )
 
     declared_sha = manifest.get("sha256")

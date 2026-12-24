@@ -98,7 +98,7 @@ try {
       assert.equal(await el("[data-duel] [data-technical]").count(), 8);
       assert.doesNotMatch(
         await el("[data-duel]").innerText(),
-        /Vega Labs|Rapport/i,
+        /Agonetic Labs|Rapport/i,
       );
       const quality = el("[data-technical=xgPerShot]");
       const fullQuality = await quality.innerText();

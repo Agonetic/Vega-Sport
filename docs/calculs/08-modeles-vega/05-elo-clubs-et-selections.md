@@ -1,6 +1,6 @@
 # Elo des clubs et des sélections (`agg.team_elo`)
 
-> **Objet** : maintenir en continu une force **Elo** pré-match et post-match pour chaque **club** et chaque **équipe nationale** du monde, sur une échelle où `400` points d'écart correspondent à un rapport de chances de `10` contre `1` sur les **points attendus** ($E = P(V) + \tfrac{1}{2}P(N)$). Cet Elo alimente les attentes pré-match ($\Delta_{\text{Elo}}$), la difficulté adversaire ($\text{opp}_m$), l'a priori club de **[Score Vega v11](01-score-vega.md)**, les pronostics de match, et le niveau des **[championnats](06-elo-championnats.md)**.
+> **Objet** : maintenir en continu une force **Elo** pré-match et post-match pour chaque **club** et chaque **équipe nationale** du monde, sur une échelle où `400` points d'écart correspondent à un rapport de chances de `10` contre `1` sur les **points attendus** ($E = P(V) + \tfrac{1}{2}P(N)$). Cet Elo alimente les attentes pré-match ($\Delta_{\text{Elo}}$), la difficulté adversaire ($\text{opp}_m$), l'a priori club de **[Score Agonetic v11](01-score-vega.md)**, les pronostics de match, et le niveau des **[championnats](06-elo-championnats.md)**.
 >
 > **Code de référence** : `backend/vega/power.py` (`elo_updates`, `nation_updates`, `elo_passes`, `refresh_elo`), stocké dans `agg.team_elo` et `agg.team_power`. *(Audité à 3 voix : Astra 6.2 + Fable 5.2 + Antigravity.)*
 
@@ -11,7 +11,7 @@
 - **Deux graphes disjoints** : les **clubs** et les **sélections nationales** ne se rencontrent jamais ; ils sont déroulés en deux passes dédiées (`elo_updates` pour les clubs ; `nation_updates` pour les sélections). Les clubs féminins forment également un graphe séparé (voir [Elo des championnats](06-elo-championnats.md)).
 - **Périmètre des matchs** :
   - **Clubs** : toutes les compétitions officielles (PitchAPI, Opta, open-matchday, coupes nationales et continentales UEFA/CONMEBOL/CONCACAF/CAF/AFC, Coupe du Monde des Clubs).
-  - **Sélections** : tous les matchs internationaux FIFA A reconnus (**amicaux inclus au poids `0,50`** dans le calcul de l'Elo sélections, tandis que **Score Vega v11 et Ballon d'Or v3 restent strictement limités aux compétitions officielles hors amicaux**).
+  - **Sélections** : tous les matchs internationaux FIFA A reconnus (**amicaux inclus au poids `0,50`** dans le calcul de l'Elo sélections, tandis que **Score Agonetic v11 et Ballon d'Or v3 restent strictement limités aux compétitions officielles hors amicaux**).
   - **Exclus** : matchs club vs sélection, tournois non-FIFA (`CONIFA`, `Island Games`, etc.), archives pré-ère live, équipes « à déterminer ».
 - **Déduplication inter-sources** : un match entre les mêmes équipes canoniques à `±3` jours est candidat à la déduplication uniquement après vérification de l'orientation domicile/extérieur, du score, de l'édition et du tour/manche (empêche d'avaler un vrai aller-retour ou double confrontation en 72 h).
 - **Convention de résultat** : temps réglementaire + prolongations (`home_score` / `away_score` post-ET) ; une séance de **tirs au but compte comme un nul (`0,5`)**. *(Note sur le protocole `v2` : les prolongations ne fournissent jamais de multiplicateur de marge de buts ; prérequis BDD : vérifier que `home_score_90` / `away_score_90` — ou un indicateur de prolongations issu de `core.match_events` — sont bien alimentés sur PitchAPI et Opta, pas uniquement sur `open-cups`.)*
@@ -30,7 +30,7 @@ $$R_A \leftarrow R_A + K\,I_m\,(r_A - E_A), \qquad R_B \leftarrow R_B - K\,I_m\,
 
 ### B. Cinq évolutions candidates `club-elo-v2` *(strictement soumises à validation out-of-sample rolling-origin)*
 
-> **Garde-fou d'audit (P0)** : tout changement de `club-elo-v2` ou de ses constantes calibrées (`CLUB_MARGIN_LAM = 0.5`, `CLUB_MARGIN_A = -1.7686`, `CLUB_MARGIN_B = 0.6031` ajustés par moindres carrés non linéaires, `POOLED_HOME_PRIOR = 250`) décale l'ensemble des $\Delta_{\text{Elo}}$ historiques ; il impose donc un **bump atomique** `(elo_version, params, α/β, grade_refs)` — assuré en base par la table dédiée `agg.club_elo_runs` (migration `-- vega:online` `226_club_elo_runs.sql`, dont le tuple complet `(version, margin_lam, margin_a, margin_b, pooled_home_prior)` est comparé par `worker.elo_due()` et `power.stale_rankings()`) — et une vérification que la moyenne PL / Top 5 reste à `±5` Elo (ou ré-ancrage de `1780`). *(À plus long terme, le successeur recherche identifié pour remplacer Elo clubs + pronostics de match est le modèle d'état continu `Vega-MatchNet v2 / CT-THSSM` validé sur `Agonetic-Research`.)*
+> **Garde-fou d'audit (P0)** : tout changement de `club-elo-v2` ou de ses constantes calibrées (`CLUB_MARGIN_LAM = 0.5`, `CLUB_MARGIN_A = -1.7686`, `CLUB_MARGIN_B = 0.6031` ajustés par moindres carrés non linéaires, `POOLED_HOME_PRIOR = 250`) décale l'ensemble des $\Delta_{\text{Elo}}$ historiques ; il impose donc un **bump atomique** `(elo_version, params, α/β, grade_refs)` — assuré en base par la table dédiée `agg.club_elo_runs` (migration `-- vega:online` `226_club_elo_runs.sql`, dont le tuple complet `(version, margin_lam, margin_a, margin_b, pooled_home_prior)` est comparé par `worker.elo_due()` et `power.stale_rankings()`) — et une vérification que la moyenne PL / Top 5 reste à `±5` Elo (ou ré-ancrage de `1780`). *(À plus long terme, le successeur recherche identifié pour remplacer Elo clubs + pronostics de match est le modèle d'état continu `Agonetic-MatchNet v2 / CT-THSSM` validé sur `Agonetic-Research`.)*
 
 1. **Multiplicateur de marge de buts borné ET normalisé à espérance nulle *(P0)*** :
    - **Pourquoi le `G(Δg)` brut est biaisé** : un multiplicateur brut $G \ge 1$ sans normalisation (a) gonfle silencieusement $K_{\text{eff}}$ (`20 → ~22,8`), et (b) introduit un **biais systématique de sur-notation des favoris** ($\mathbb{E}[G(r - E) \mid x] = \mathrm{Cov}(G, r \mid x) > 0$, environ `+25` Elo à l'équilibre pour les favoris en club et `+80` Elo pour les favoris de sélections face aux petites nations !).
@@ -59,7 +59,7 @@ $$R_A \leftarrow R_A + K\,I_m\,(r_A - E_A), \qquad R_B \leftarrow R_B - K\,I_m\,
    - Par antisymétrie ($\sigma(-u) = 1 - \sigma(u)$), **$r_A^{\text{hyb}} + r_B^{\text{hyb}} \equiv 1$ strictement** (zéro dérive de masse Elo) : amortit les victoires « hold-up » (`1–0` sur `0,4 xG` vs `2,8 xG`) tout en laissant `65–80 %` du poids au résultat réel.
 5. **Décomposition Attaque ($A_i$) & Défense ($D_i$) par club** :
    - Maintenir en parallèle de l'Elo global deux indices régularisés en continu par club (Elo/Poisson sur buts + `xG`, ajustés à l'adversaire et au terrain, soumis au même protocole rolling-origin).
-   - Double débouché : (i) classements dédiés **Attaque / Défense** côté site, et (ii) centrage du Ledger offensif des modèles joueurs ([Score Vega v11](01-score-vega.md), [Ballon d'Or v3](02-ballon-dor.md), [Note du match v2](04-note-du-match.md)) sur la **force défensive adverse $D_{\text{opp}}$** plutôt que sur le seul Elo global $\text{Elo}_{\text{opp}}$ (distingue un club offensif perméable d'un bloc défensif hermétique à Elo global égal — activation conditionnée au backtest comparatif).
+   - Double débouché : (i) classements dédiés **Attaque / Défense** côté site, et (ii) centrage du Ledger offensif des modèles joueurs ([Score Agonetic v11](01-score-vega.md), [Ballon d'Or v3](02-ballon-dor.md), [Note du match v2](04-note-du-match.md)) sur la **force défensive adverse $D_{\text{opp}}$** plutôt que sur le seul Elo global $\text{Elo}_{\text{opp}}$ (distingue un club offensif perméable d'un bloc défensif hermétique à Elo global égal — activation conditionnée au backtest comparatif).
 
 ---
 
@@ -74,7 +74,7 @@ $$R_A \leftarrow R_A + K\,I_m\,(r_A - E_A), \qquad R_B \leftarrow R_B - K\,I_m\,
 
 ---
 
-## 4. Pont d'échelle Clubs ↔ Sélections *(VERROUILLÉ — pour Score Vega v11 & Ballon d'Or v3)*
+## 4. Pont d'échelle Clubs ↔ Sélections *(VERROUILLÉ — pour Score Agonetic v11 & Ballon d'Or v3)*
 
 Les clubs et sélections n'ayant aucun match commun, **les joueurs sont l'unique monnaie commune identifiée** entre les deux graphes. On verrouille le **pont hybride calibré par la composition d'effectif (Option C)** :
 

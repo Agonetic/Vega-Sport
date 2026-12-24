@@ -2,7 +2,7 @@
  * What the match page's header, line-ups, players and analyses read from the match's
  * families (/api/matches/{id}/{family}): the team statistics by period, the cards, the
  * players' figures in one row each, and each side's line-up with what happened to every
- * player (goals, cards, the minute he came on or went off, his Vega grade).
+ * player (goals, cards, the minute he came on or went off, his Agonetic grade).
  */
 
 import {

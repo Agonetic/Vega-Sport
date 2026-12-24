@@ -96,7 +96,7 @@ export function useAwardResource(season, enabled = true) {
 }
 
 /**
- * One player's Score Vega level of a season, for his page (/api/rankings/level/player):
+ * One player's Score Agonetic level of a season, for his page (/api/rankings/level/player):
  * { score, role, position, roleRank, roleCount, ownContribution, clubLevel, … };
  * null for a player or a season without one, undefined while it loads.
  */

@@ -1435,7 +1435,7 @@ def load_events(
             second = safe_smallint(cols["second"][i]) or 0
             vtid = team_map.get(safe_str(cols["team_id"][i]) or "")
             if ev_type == "substitution":
-                # PN-94: Canonical Vega match_events contract (normalize.py / match-families.mjs / PlayerMatchSections.jsx):
+                # PN-94: Canonical Agonetic match_events contract (normalize.py / match-families.mjs / PlayerMatchSections.jsx):
                 # player_id = player going OFF (player_off_id), related_player_id = player coming ON (player_on_id).
                 pid = player_map.get(safe_str(cols["player_off_id"][i]) or "") if "player_off_id" in cols else None
                 rel = player_map.get(safe_str(cols["player_on_id"][i]) or "") if "player_on_id" in cols else None
@@ -2037,7 +2037,7 @@ def load_shot_events(
             xgot = safe_real(cols["xgot"][i]) if "xgot" in cols else None
             raw_gy = safe_real(cols["goalmouth_y"][i]) if "goalmouth_y" in cols else None
             raw_gz = safe_real(cols["goalmouth_z"][i]) if "goalmouth_z" in cols else None
-            # PN-79 / OP-02: Scale raw Opta [0..100] coords -> Vega 105x68m frame & null (0,0) sentinels!
+            # PN-79 / OP-02: Scale raw Opta [0..100] coords -> Agonetic 105x68m frame & null (0,0) sentinels!
             x, y, gy, gz = normalize_opta_shot_coords(raw_x, raw_y, raw_gy, raw_gz, thin_feed=(xg is None))
             is_goal = bool(cols["is_goal"][i]) if "is_goal" in cols and cols["is_goal"][i] is not None else False
             type_id = safe_smallint(cols["type_id"][i]) if "type_id" in cols else None
@@ -4264,7 +4264,7 @@ def _external_league_compatible(
     comp_kind: str | None,
     comp_tier: int | None,
 ) -> bool:
-    """Verify FBref/Understat league label is compatible with the Vega match's competition (P1-3 / R2-P0-1 / R3-P1-2)."""
+    """Verify FBref/Understat league label is compatible with the Agonetic match's competition (P1-3 / R2-P0-1 / R3-P1-2)."""
     if not ext_league:
         return True
     from .catalog import COMPETITIONS, FBREF_LEAGUE_TO_OPTA, UNDERSTAT_LEAGUE_TO_OPTA
@@ -4349,7 +4349,7 @@ def _external_league_compatible(
 
 
 def _match_external_fixtures(conn, provider: str, rows: list[dict], *, reep_index=None) -> int:
-    """Match FBref/Understat metadata rows to existing Vega matches (season_id >= 2021) via Stage 0 Reep + date ± 1d + teams (PN-55/PN-59).
+    """Match FBref/Understat metadata rows to existing Agonetic matches (season_id >= 2021) via Stage 0 Reep + date ± 1d + teams (PN-55/PN-59).
 
     Enforces exact PN-55 archive/cup/open_matchday boundary, competition/edition compatibility, played-vs-unplayed status check,
     two-way uniqueness, non-circular Reep anchors, post-claim team bindings, and atomic claim-with-RETURNING under Phase 2 lock order.
@@ -4391,7 +4391,7 @@ def _match_external_fixtures(conn, provider: str, rows: list[dict], *, reep_inde
         if name:
             _index_team(tid, name)
 
-    # Load active, PN-55-clean Vega matches (season >= 2021) with competition metadata for P1-3 edition verification
+    # Load active, PN-55-clean Agonetic matches (season >= 2021) with competition metadata for P1-3 edition verification
     by_day: dict = defaultdict(list)
     vega_match_info: dict[int, tuple] = {}
     for mid, sid, ed_id, mday, htid, atid, hs, as_, st, cname, ccountry, ckind, ctier in conn.execute(
@@ -4483,7 +4483,7 @@ def _match_external_fixtures(conn, provider: str, rows: list[dict], *, reep_inde
             r_league = r.get("league")
             hname, aname = r.get("home_team"), r.get("away_team")
 
-            # Direct match bridge: ext_id -> reep(fbref|understat) -> opta:match -> active Vega match
+            # Direct match bridge: ext_id -> reep(fbref|understat) -> opta:match -> active Agonetic match
             direct = reep_index.resolve_1to1("match", provider, ext_id, "opta")
             if direct is not None:
                 m_rid, opta_mid = direct
@@ -4535,7 +4535,7 @@ def _match_external_fixtures(conn, provider: str, rows: list[dict], *, reep_inde
                         if len(hits) == 1:
                             s0_by_ext[ext_id].append(hits[0])
 
-        # Enforce two-way uniqueness (1:1 external match <-> Vega match)
+        # Enforce two-way uniqueness (1:1 external match <-> Agonetic match)
         s0_by_vmid: dict[int, list[str]] = defaultdict(list)
         unique_s0: dict[str, tuple] = {}
         for ext_id, cands in s0_by_ext.items():

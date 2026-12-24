@@ -36,7 +36,7 @@ ATTRIBUTION = {
     "url": REPOSITORY,
     "license": "CC-BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/legalcode)",
     "coverage": "World Cups 1930–2022: stadiums, referees, managers and scorers; line-ups, cards and substitutions from 1970; "
-                "squads and awards. Modified: values typed, each match paired with the match of the same day and teams in the Vega base.",
+                "squads and awards. Modified: values typed, each match paired with the match of the same day and teams in the Agonetic base.",
 }
 # The files read, each as the commit holds it (SHA-256 of its bytes).
 FILES = {

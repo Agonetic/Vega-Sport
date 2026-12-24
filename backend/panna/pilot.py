@@ -1,4 +1,4 @@
-"""S1 (backend/panna/FAILURE_MODES.md section 8): one Opta key's half-time pair applied to one existing Vega match.
+"""S1 (backend/panna/FAILURE_MODES.md section 8): one Opta key's half-time pair applied to one existing Agonetic match.
 
 `python -m panna pilot check | apply | revert`. The scope manifest (the report of the real object: its digest, the
 ordinals of the key's rows, the key, the match, the maximum row count, the digest of the rows' 13 lexical fields, the
@@ -37,7 +37,7 @@ class ScopeRefused(Exception):
 
 
 def add_parser(sub, add_database):
-    pilot = sub.add_parser("pilot", help="S1: one Opta key's half-time pair on one Vega match (scope manifest only)")
+    pilot = sub.add_parser("pilot", help="S1: one Opta key's half-time pair on one Agonetic match (scope manifest only)")
     steps = pilot.add_subparsers(dest="step", required=True)
     for name, text in (("check", "verify the scope manifest against the object; with a database, the decision it would get"),
                        ("apply", "load the key's segment and publish its pair (one key, one match)")):

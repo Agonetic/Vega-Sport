@@ -259,7 +259,7 @@ export function NationsRankingView({
                 )}
                 <th scope="col">{t("nations.colTeam")}</th>
                 <th scope="col" className="is-num">
-                  <Term label="Elo Vega">{t("nations.colElo")}</Term>
+                  <Term label="Elo Agonetic">{t("nations.colElo")}</Term>
                 </th>
                 {ranked ? (
                   <>

@@ -1,4 +1,4 @@
-"""Shadow-only Score Vega v12 and scouting evidence.
+"""Shadow-only Score Agonetic v12 and scouting evidence.
 
 The unit is v11 own Elo (blocks + starts), before the club prior and /100 curve.
 Fitting happens offline. ScoreFold holds the exact registry-pinned bytes of a

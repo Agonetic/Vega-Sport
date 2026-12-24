@@ -497,7 +497,7 @@ class AccountDeployTest(unittest.TestCase):
     PAYMENTS = {"/vega/v2/stripe-secret-key": ("SecureString", "sk_test_" + "a" * 24, "StripeSecretKey"),
                 "/vega/v2/stripe-webhook-secret": ("SecureString", "whsec_" + "b" * 32, "StripeWebhookSecret"),
                 "/vega/v2/resend-api-key": ("SecureString", "re_" + "c" * 20, "ResendApiKey"),
-                "/vega/v2/mail-from": ("String", "Vega Sport <hello@agonetic.com>", "MailFrom")}
+                "/vega/v2/mail-from": ("String", "Agonetic Sport <hello@agonetic.com>", "MailFrom")}
 
     def test_k12_payments_reach_the_stack_masked(self):
         state = prepared(base_state())

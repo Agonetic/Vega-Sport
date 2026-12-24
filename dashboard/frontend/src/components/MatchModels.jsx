@@ -241,7 +241,7 @@ export function ModelPanel({ match, past, answer, canReplay }) {
             <thead>
               <tr>
                 <th>{td("match.vx.outcome")}</th>
-                <th>Vega</th>
+                <th>Agonetic</th>
                 <th>{td("match.vx.fair")}</th>
                 <th>{td(manual ? "match.vx.manual" : "match.vx.net")}</th>
                 <th>Δ</th>
@@ -350,8 +350,8 @@ export function ModelPanel({ match, past, answer, canReplay }) {
                       <td>
                         {
                           {
-                            current: "Vega",
-                            lem: "Vega LEM",
+                            current: "Agonetic",
+                            lem: "Agonetic LEM",
                             matchnet: "MatchNet",
                           }[k]
                         }

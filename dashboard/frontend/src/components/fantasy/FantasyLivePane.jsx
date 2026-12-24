@@ -2,7 +2,7 @@
 /**
  * Feature #5 — Live Matchday Fantasy Points Pane:
  * Displays live/latest gameweek points for the user's XI and bench using either official
- * Pulselive `event/{gw}/live/` stats or Vega's real-time match event estimator.
+ * Pulselive `event/{gw}/live/` stats or Agonetic's real-time match event estimator.
  */
 import React from "react";
 import Link from "next/link";

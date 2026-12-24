@@ -39,7 +39,7 @@ ATTRIBUTION = {
                "training products using automated bots/scrapers/AI », « for the purposes of league match prediction only ».",
     "coverage": "League seasons 2000/01–2020/21, top division of England, Spain, Germany, Italy, France, Portugal and the "
                 "Netherlands and the second (England: second to fourth): half-time scores, match statistics where given, "
-                "referees (England), 1X2 prices. Modified: values typed, each match paired with the archived match of the Vega base.",
+                "referees (England), 1X2 prices. Modified: values typed, each match paired with the archived match of the Agonetic base.",
 }
 # A division: its country as the archives name it (competition_seasons.archive_country) and its level.
 DIVISIONS = {

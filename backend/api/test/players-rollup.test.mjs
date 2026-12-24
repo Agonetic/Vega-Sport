@@ -5,7 +5,7 @@
 //
 // The cup is written after the seed and before the tests; the next test file seeds again.
 //
-// A Score Vega directory page can read every qualifying photo before LIMIT.
+// A Score Agonetic directory page can read every qualifying photo before LIMIT.
 // Deferring metadata must keep merged players out of totals, retain an entire
 // score-and-matches tie across a page boundary and preserve the public-ID
 // tiebreaker, missing-level fallback, empty pages and the exact power payload.
@@ -27,7 +27,7 @@ const CUP_MATCHES = [
   [9014, 4, 1, null, "ok"],
 ];
 // (player, match, team, minutes, level, goals, xg, shots, passes ok, passes, duels won, duels lost, position, starter): the level is
-// what the source once rated, kept for the rows' shape; the cup's matches have no Vega grade.
+// what the source once rated, kept for the rows' shape; the cup's matches have no Agonetic grade.
 const CUP_STATS = [
   // Élie Durand plays the cup for another club and in midfield, then for his league club.
   [101, 9011, 3, 90, 8.0, 1, 0.6, 3, 30, 40, 4, 2, 61, true],
@@ -246,7 +246,7 @@ test("a whole selection's pages, kept by rank, are those LIMIT … OFFSET keeps"
 });
 
 // api.match_keys gives a match's public id by the rule of api.public_id: the provider's
-// current key, else the Vega key.
+// current key, else the Agonetic key.
 test("a match's key is the public id the function gives, with or without a provider's key", { skip }, async () => {
   await owner.query("BEGIN");
   try {
@@ -486,7 +486,7 @@ test("a seasonal score page keeps complete ties without opening every candidate 
   try {
     // Copy complete typed rows from the fixture, including the hidden support
     // counts. Fifty players share each score and match total. Equal names
-    // force a public-ID comparison, including both provider and Vega IDs.
+    // force a public-ID comparison, including both provider and Agonetic IDs.
     await owner.query(`
       INSERT INTO core.assets(id,kind,source_url)
         SELECT i,'photo','https://fixture.test/'||i FROM generate_series(700001,710000) i;

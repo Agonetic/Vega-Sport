@@ -95,7 +95,7 @@ export function deletionMessage(error) {
     case "SUBSCRIPTION_ACTIVE":
       return "Un abonnement est en cours : résiliez-le avant de supprimer le compte. Rien n'a été effacé.";
     case "IDENTITY_DELETE_FAILED":
-      return "Vos données Vega sont effacées, mais l'identifiant de connexion n'a pas pu l'être. Réessayez.";
+      return "Vos données Agonetic sont effacées, mais l'identifiant de connexion n'a pas pu l'être. Réessayez.";
     case "ACCOUNT_ERASED":
       return "Ce compte a déjà été supprimé.";
     default:

@@ -1,4 +1,4 @@
-"""Verification tests for GitHub #467 Lot A: rewiring Score Vega role readers from agg.player_power to agg.player_level.
+"""Verification tests for GitHub #467 Lot A: rewiring Score Agonetic role readers from agg.player_power to agg.player_level.
 
 Covers:
 1. Offline registration & static cleanliness (migration 243 registered in open_matchday_restore and test_deploy_migrations,
@@ -113,13 +113,13 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
                VALUES (1, 'Olympique Alpha', 'FRA', false),
                       (2, 'Stade Beta', 'FRA', false)"""
         )
-        # Team 1 has a PitchAPI key; Team 2 is Vega-native (tests t_v* fallback parity in player_embedding_people).
+        # Team 1 has a PitchAPI key; Team 2 is Agonetic-native (tests t_v* fallback parity in player_embedding_people).
         x(
             """INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id)
                VALUES ('team', 'pitchapi', 't_alpha1', 1),
                       ('team', 'transfermarkt', '583', 1)"""
         )
-        # Players 1..40: player 1 has PitchAPI + Transfermarkt keys, player 2 is Vega-native on Team 2,
+        # Players 1..40: player 1 has PitchAPI + Transfermarkt keys, player 2 is Agonetic-native on Team 2,
         # player 3 has team_id IS NULL in agg.player_level, player 4 is a goalkeeper.
         x("INSERT INTO core.players(id, name) SELECT g, 'Player ' || g FROM generate_series(1, 40) g")
         x(

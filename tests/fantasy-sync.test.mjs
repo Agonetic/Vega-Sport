@@ -16,7 +16,7 @@ function mockJsonResponse(body, status = 200) {
   });
 }
 
-test("Pulselive live sync (FPL & Liga Portugal) matches players and resolves Vega club IDs", async () => {
+test("Pulselive live sync (FPL & Liga Portugal) matches players and resolves Agonetic club IDs", async () => {
   clearFantasyCache();
   const fetcher = async (url) => {
     const u = String(url);

@@ -395,7 +395,7 @@ PREREQUISITES
       *) problems+=("payments: only ${payments[*]} of stripe-secret-key, stripe-webhook-secret, resend-api-key and mail-from exist under /vega/v2/: all four or none (backend/account/DEPLOYMENT.md, section 7)") ;;
     esac
     value=$(ssm_value /vega/v2/mail-from); pattern='^[^<>@]+ <[^<>@ ]+@[a-z0-9.-]+>$'
-    [ -z "$value" ] || [[ $value =~ $pattern ]] || problems+=("/vega/v2/mail-from: malformed (SSM String, a name and an address: Vega Sport <hello@agonetic.com>)")
+    [ -z "$value" ] || [[ $value =~ $pattern ]] || problems+=("/vega/v2/mail-from: malformed (SSM String, a name and an address: Agonetic Sport <hello@agonetic.com>)")
     # Absent, the stack is created at step 11; present, CloudFormation must be able to update it.
     status=$(aws cloudformation describe-stacks --stack-name vega-v2-account --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
     case "$status" in

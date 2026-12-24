@@ -13,6 +13,7 @@ import {
 import { buildWikiData, wikiCopy } from "../dashboard/frontend/src/i18n/wiki-server.js";
 import {
   countWikiByCategory,
+  currentWikiTerm,
   filterWikiEntries,
   normalizeWikiText,
   splitHighlightSegments,
@@ -57,11 +58,11 @@ test("WIKI-2: search ranks exact notations, French/English aliases, and accent-i
   assert.ok(xg.length > 0);
   assert.equal(xg[0].id, "xg", `Expected "xg" first for query "xG", got ${xg[0].id}`);
 
-  const scoreVega = filterWikiEntries(entries, { query: "score vega" });
-  assert.equal(scoreVega[0].id, "score-vega", `Expected "score-vega" first, got ${scoreVega[0]?.id}`);
+  const scoreVega = filterWikiEntries(entries, { query: "score agonetic" });
+  assert.equal(scoreVega[0].id, "score-agonetic", `Expected "score-agonetic" first, got ${scoreVega[0]?.id}`);
 
   const noteVega = filterWikiEntries(entries, { query: "note /10" });
-  assert.equal(noteVega[0].id, "note-vega", `Expected "note-vega" first, got ${noteVega[0]?.id}`);
+  assert.equal(noteVega[0].id, "note-agonetic", `Expected "note-agonetic" first, got ${noteVega[0]?.id}`);
 
   const ppda = filterWikiEntries(entries, { query: "PPDA" });
   assert.equal(ppda[0].id, "ppda");
@@ -139,4 +140,15 @@ test("WIKI-4: all 8 locales have complete chrome, categories, metadata, and stri
     }
   }
   assert.deepEqual(badImports, [], `Client files must not import wiki-server/wiki-entries: ${badImports}`);
+});
+
+test("WIKI-5: links and searches from before the brand's new name still find their entry", () => {
+  const { entries } = buildWikiData("fr");
+  const ids = new Set(entries.map((entry) => entry.id));
+  for (const former of ["score-vega", "note-vega", "elo-vega", "indice-vega-club", "indice-vega-role", "xg-vega"]) {
+    assert.ok(!ids.has(former), `${former} should carry the new name`);
+    assert.ok(ids.has(currentWikiTerm(former)), `the former link #${former} leads nowhere`);
+  }
+  assert.equal(filterWikiEntries(entries, { query: "score vega" })[0].id, "score-agonetic");
+  assert.equal(currentWikiTerm("Las Vegas"), "Las Vegas");
 });

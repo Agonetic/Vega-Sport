@@ -20,7 +20,7 @@ const SHARE_IMAGE = BRAND_SHARE_IMAGE;
 const SEO_COPY = Object.freeze({
   fr: {
     playerDesc:
-      "Classements, notes Vega, profils et statistiques détaillées des joueurs de football.",
+      "Classements, notes Agonetic, profils et statistiques détaillées des joueurs de football.",
     clubDesc:
       "Analyses, Power Ranking, style de jeu, effectifs et statistiques des clubs européens.",
     matchDesc:
@@ -29,7 +29,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Joueur`,
     clubStats: (name, season) => `${name} — Analyse & stats ${season}`,
     clubFallback: (name) => `${name} — Club`,
-    vegaGrade: (g) => `Score Vega ${g}`,
+    vegaGrade: (g) => `Score Agonetic ${g}`,
     matches: (n) => `${n} matchs`,
     goals: (n) => `${n} buts`,
     assists: (n) => `${n} passes décisives`,
@@ -38,11 +38,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} buts marqués, ${ga} encaissés`,
     scoreLabel: (h, a) => `Score ${h}–${a}`,
     matchDate: (date) => `Match du ${date}`,
-    matchFooter: "Statistiques complètes, tirs et notes Vega",
+    matchFooter: "Statistiques complètes, tirs et notes Agonetic",
   },
   en: {
     playerDesc:
-      "Rankings, Vega grades, profiles and detailed football player statistics.",
+      "Rankings, Agonetic grades, profiles and detailed football player statistics.",
     clubDesc:
       "Analysis, Power Ranking, playing style, squads and European club statistics.",
     matchDesc:
@@ -51,7 +51,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Player`,
     clubStats: (name, season) => `${name} — ${season} analysis & stats`,
     clubFallback: (name) => `${name} — Club`,
-    vegaGrade: (g) => `Vega Score ${g}`,
+    vegaGrade: (g) => `Agonetic Score ${g}`,
     matches: (n) => `${n} matches`,
     goals: (n) => `${n} goals`,
     assists: (n) => `${n} assists`,
@@ -60,11 +60,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} goals scored, ${ga} conceded`,
     scoreLabel: (h, a) => `Score ${h}–${a}`,
     matchDate: (date) => `Match on ${date}`,
-    matchFooter: "Full statistics, shot map and Vega grades",
+    matchFooter: "Full statistics, shot map and Agonetic grades",
   },
   es: {
     playerDesc:
-      "Rankings, notas Vega, perfiles y estadísticas detalladas de futbolistas.",
+      "Rankings, notas Agonetic, perfiles y estadísticas detalladas de futbolistas.",
     clubDesc:
       "Análisis, Power Ranking, estilo de juego, plantillas y estadísticas de clubes europeos.",
     matchDesc:
@@ -73,7 +73,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Jugador`,
     clubStats: (name, season) => `${name} — Análisis y estadísticas ${season}`,
     clubFallback: (name) => `${name} — Club`,
-    vegaGrade: (g) => `Puntuación Vega ${g}`,
+    vegaGrade: (g) => `Puntuación Agonetic ${g}`,
     matches: (n) => `${n} partidos`,
     goals: (n) => `${n} goles`,
     assists: (n) => `${n} asistencias`,
@@ -82,11 +82,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} goles a favor, ${ga} en contra`,
     scoreLabel: (h, a) => `Resultado ${h}–${a}`,
     matchDate: (date) => `Partido del ${date}`,
-    matchFooter: "Estadísticas completas, tiros y notas Vega",
+    matchFooter: "Estadísticas completas, tiros y notas Agonetic",
   },
   de: {
     playerDesc:
-      "Rankings, Vega-Noten, Profile und detaillierte Fußballspieler-Statistiken.",
+      "Rankings, Agonetic-Noten, Profile und detaillierte Fußballspieler-Statistiken.",
     clubDesc:
       "Analysen, Power Ranking, Spielstil, Kader und Statistiken europäischer Klubs.",
     matchDesc:
@@ -95,7 +95,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Spieler`,
     clubStats: (name, season) => `${name} — Analyse & Statistiken ${season}`,
     clubFallback: (name) => `${name} — Klub`,
-    vegaGrade: (g) => `Vega-Wert ${g}`,
+    vegaGrade: (g) => `Agonetic-Wert ${g}`,
     matches: (n) => `${n} Spiele`,
     goals: (n) => `${n} Tore`,
     assists: (n) => `${n} Vorlagen`,
@@ -104,11 +104,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} Tore erzielt, ${ga} Gegentore`,
     scoreLabel: (h, a) => `Ergebnis ${h}–${a}`,
     matchDate: (date) => `Spiel am ${date}`,
-    matchFooter: "Vollständige Statistiken, Schüsse und Vega-Noten",
+    matchFooter: "Vollständige Statistiken, Schüsse und Agonetic-Noten",
   },
   it: {
     playerDesc:
-      "Classifiche, voti Vega, profili e statistiche dettagliate dei calciatori.",
+      "Classifiche, voti Agonetic, profili e statistiche dettagliate dei calciatori.",
     clubDesc:
       "Analisi, Power Ranking, stile di gioco, rose e statistiche dei club europei.",
     matchDesc:
@@ -117,7 +117,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Giocatore`,
     clubStats: (name, season) => `${name} — Analisi e statistiche ${season}`,
     clubFallback: (name) => `${name} — Club`,
-    vegaGrade: (g) => `Punteggio Vega ${g}`,
+    vegaGrade: (g) => `Punteggio Agonetic ${g}`,
     matches: (n) => `${n} partite`,
     goals: (n) => `${n} gol`,
     assists: (n) => `${n} assist`,
@@ -126,11 +126,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} gol fatti, ${ga} subiti`,
     scoreLabel: (h, a) => `Risultato ${h}–${a}`,
     matchDate: (date) => `Partita del ${date}`,
-    matchFooter: "Statistiche complete, tiri e voti Vega",
+    matchFooter: "Statistiche complete, tiri e voti Agonetic",
   },
   nl: {
     playerDesc:
-      "Ranglijsten, Vega-cijfers, profielen en uitgebreide spelersstatistieken.",
+      "Ranglijsten, Agonetic-cijfers, profielen en uitgebreide spelersstatistieken.",
     clubDesc:
       "Analyses, Power Ranking, speelstijl, selecties en statistieken van Europese clubs.",
     matchDesc:
@@ -139,7 +139,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Speler`,
     clubStats: (name, season) => `${name} — Analyse & statistieken ${season}`,
     clubFallback: (name) => `${name} — Club`,
-    vegaGrade: (g) => `Vega-score ${g}`,
+    vegaGrade: (g) => `Agonetic-score ${g}`,
     matches: (n) => `${n} wedstrijden`,
     goals: (n) => `${n} doelpunten`,
     assists: (n) => `${n} assists`,
@@ -148,11 +148,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} doelpunten voor, ${ga} tegen`,
     scoreLabel: (h, a) => `Stand ${h}–${a}`,
     matchDate: (date) => `Wedstrijd op ${date}`,
-    matchFooter: "Volledige statistieken, schoten en Vega-cijfers",
+    matchFooter: "Volledige statistieken, schoten en Agonetic-cijfers",
   },
   pt: {
     playerDesc:
-      "Rankings, notas Vega, perfis e estatísticas detalhadas de jogadores de futebol.",
+      "Rankings, notas Agonetic, perfis e estatísticas detalhadas de jogadores de futebol.",
     clubDesc:
       "Análises, Power Ranking, estilo de jogo, elencos e estatísticas de clubes europeus.",
     matchDesc:
@@ -161,7 +161,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Jogador`,
     clubStats: (name, season) => `${name} — Análise e estatísticas ${season}`,
     clubFallback: (name) => `${name} — Clube`,
-    vegaGrade: (g) => `Pontuação Vega ${g}`,
+    vegaGrade: (g) => `Pontuação Agonetic ${g}`,
     matches: (n) => `${n} jogos`,
     goals: (n) => `${n} gols`,
     assists: (n) => `${n} assistências`,
@@ -170,11 +170,11 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} gols pró, ${ga} contra`,
     scoreLabel: (h, a) => `Placar ${h}–${a}`,
     matchDate: (date) => `Jogo em ${date}`,
-    matchFooter: "Estatísticas completas, finalizações e notas Vega",
+    matchFooter: "Estatísticas completas, finalizações e notas Agonetic",
   },
   ru: {
     playerDesc:
-      "Рейтинги, оценки Vega, профили и подробная статистика футболистов.",
+      "Рейтинги, оценки Agonetic, профили и подробная статистика футболистов.",
     clubDesc:
       "Аналитика, рейтинг силы, стиль игры, составы и статистика европейских клубов.",
     matchDesc:
@@ -183,7 +183,7 @@ const SEO_COPY = Object.freeze({
     playerFallback: (name) => `${name} — Игрок`,
     clubStats: (name, season) => `${name} — анализ и статистика ${season}`,
     clubFallback: (name) => `${name} — Клуб`,
-    vegaGrade: (g) => `Балл Vega ${g}`,
+    vegaGrade: (g) => `Балл Agonetic ${g}`,
     matches: (n) => `${n} матчей`,
     goals: (n) => `${n} голов`,
     assists: (n) => `${n} передач`,
@@ -192,7 +192,7 @@ const SEO_COPY = Object.freeze({
     goalsRecord: (gf, ga) => `${gf} забито, ${ga} пропущено`,
     scoreLabel: (h, a) => `Счёт ${h}–${a}`,
     matchDate: (date) => `Матч ${date}`,
-    matchFooter: "Полная статистика, удары и оценки Vega",
+    matchFooter: "Полная статистика, удары и оценки Agonetic",
   },
 });
 

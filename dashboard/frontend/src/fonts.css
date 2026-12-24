@@ -42,7 +42,7 @@
 
 /* EB Garamond variable, self-hosted (public/fonts, SIL OFL 1.1): the logo's letters (docs/brand/README.md). */
 @font-face {
-  font-family: "Vega Garamond";
+  font-family: "Agonetic Garamond";
   font-style: normal;
   font-display: swap;
   font-weight: 400 800;
@@ -53,7 +53,7 @@
     U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Vega Garamond";
+  font-family: "Agonetic Garamond";
   font-style: normal;
   font-display: swap;
   font-weight: 400 800;
@@ -63,7 +63,7 @@
 
 :root,
 html[data-theme="dark"] {
-  --account-serif: "Vega Garamond", "EB Garamond", Garamond, Georgia, serif;
+  --account-serif: "Agonetic Garamond", "EB Garamond", Garamond, Georgia, serif;
   --account-cta: var(--vega-ivory);
   --account-cta-ink: var(--vega-night);
   --account-ok: #6fd3a0;

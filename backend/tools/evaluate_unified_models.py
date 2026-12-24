@@ -1,4 +1,4 @@
-"""Strictly causal Out-of-Sample Empirical Evaluation & Ablation Harness for Vega Unified Models.
+"""Strictly causal Out-of-Sample Empirical Evaluation & Ablation Harness for Agonetic Unified Models.
 
 Supports two data modes:
   1. `--source local-csv --data-dir /path/to/vg-values-data`
@@ -6,7 +6,7 @@ Supports two data modes:
      (1.89M appearances, 797 clubs, 50k players, 175k transfers, 2012-2026) PLUS controlled
      ground-truth ablations for event-level features (xGOT, possession, block covariance).
   2. `--source rds --dsn "$VEGA_EVALUATE_DSN"`
-     Connects strictly read-only (`default_transaction_read_only = on`) to a Vega PostgreSQL
+     Connects strictly read-only (`default_transaction_read_only = on`) to an Agonetic PostgreSQL
      database to run the exact same OOS calibration & ablation diagnostics on production history.
 
 Writes canonical JSON + SHA-256 digest so `make_assets.py` consumes verified outputs directly.
@@ -616,7 +616,7 @@ def run_rds_readonly_stub(dsn: str) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Out-of-sample empirical evaluation harness for Vega unified models.")
+    parser = argparse.ArgumentParser(description="Out-of-sample empirical evaluation harness for Agonetic unified models.")
     parser.add_argument("--source", choices=("local-csv", "rds"), default="local-csv")
     parser.add_argument("--data-dir", type=Path, default=Path("/home/romai/Perso/Vega/vg-values-data-20261110"))
     parser.add_argument("--dsn", type=str, default=None)

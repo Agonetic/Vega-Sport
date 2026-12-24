@@ -101,7 +101,7 @@ export function useUpcoming(ids) {
   return { matches, settled };
 }
 
-/** A player's last grades, his Score Vega and the absence he has today. */
+/** A player's last grades, his Score Agonetic and the absence he has today. */
 export function usePlayerNotes(id) {
   const season = useSeason();
   const read = useAnswer(

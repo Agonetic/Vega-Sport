@@ -162,7 +162,7 @@ function DirectoryTable({
     assists: t("directory.assists"),
     xg: "xG",
     xa: "xA",
-    score: "Vega",
+    score: "Agonetic",
     finishingDelta: "Δ",
     time: "Min",
     club: t("home.club"),

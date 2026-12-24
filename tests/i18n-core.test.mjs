@@ -183,7 +183,7 @@ test("I18N-2: all 8 locale message catalogs have 100% key and placeholder parity
 test("I18N-3: translate interpolation and Intl locale formatting work across locales", async () => {
   const en = await loadMessages("en");
   const ru = await loadMessages("ru");
-  assert.equal(translate({ greeting: "Hello {name} ({count})" }, "greeting", { name: "Vega", count: 3 }), "Hello Vega (3)");
+  assert.equal(translate({ greeting: "Hello {name} ({count})" }, "greeting", { name: "Agonetic", count: 3 }), "Hello Agonetic (3)");
   assert.equal(translate(en, "nav.home"), "Overview");
   assert.equal(translate(ru, "nav.home"), "Обзор");
   assert.match(formatLocaleNumber(12480.5, "en", { maximumFractionDigits: 1 }), /12,480\.5/);
@@ -401,7 +401,7 @@ test("I18N-11: zero-bloat detail i18n JSON packs have 100% parity, zero missing 
   }
 
   // Fallback and interpolation contract
-  assert.equal(translateDetail({ "sample.x": "Hello {name}" }, "sample.x", { name: "Vega" }), "Hello Vega");
+  assert.equal(translateDetail({ "sample.x": "Hello {name}" }, "sample.x", { name: "Agonetic" }), "Hello Agonetic");
   assert.equal(translateDetail({}, "nonexistent.key"), "nonexistent.key");
 
   // Walk frontend sources for static t("...") / td("...") missing keys and server-only boundary

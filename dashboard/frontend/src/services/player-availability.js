@@ -1,5 +1,5 @@
 /**
- * A player's injuries (/api/players/{id}/injuries) and his Vega score season by season
+ * A player's injuries (/api/players/{id}/injuries) and his Agonetic score season by season
  * (/api/rankings/level/history): the career tab's injuries and index, and the rail's
  * availability. A player without any has none (HTTP 404 or an empty list: null).
  */

@@ -203,7 +203,7 @@ const ORDER = {
 const WITHDRAWAL = {
   fr: {
     title: "Rétractation",
-    meta: "Renoncer à un abonnement Vega Sport dans les 14 jours, en ligne et sans connexion.",
+    meta: "Renoncer à un abonnement Agonetic Sport dans les 14 jours, en ligne et sans connexion.",
     intro:
       "Vous avez 14 jours après votre souscription pour renoncer à votre abonnement, sans donner de raison. Il s’arrête alors tout de suite et vous êtes remboursé de la part non utilisée. Les jours d’essai ne sont jamais facturés.",
     signedIn:
@@ -213,7 +213,7 @@ const WITHDRAWAL = {
     name: "Votre nom",
     account: "E-mail de l’abonnement",
     receipt: "E-mail où recevoir l’accusé de réception",
-    statement: "Je renonce à mon contrat d’abonnement à Vega Sport.",
+    statement: "Je renonce à mon contrat d’abonnement à Agonetic Sport.",
     confirm: "Confirmer la rétractation",
     sending: "Envoi…",
     received:
@@ -237,7 +237,7 @@ const WITHDRAWAL = {
   },
   en: {
     title: "Withdrawal",
-    meta: "Withdraw from a Vega Sport subscription within 14 days, online and without signing in.",
+    meta: "Withdraw from an Agonetic Sport subscription within 14 days, online and without signing in.",
     intro:
       "You have 14 days after subscribing to withdraw, without giving a reason. The subscription then stops at once and the unused part is refunded. Trial days are never charged.",
     signedIn:
@@ -247,7 +247,7 @@ const WITHDRAWAL = {
     name: "Your name",
     account: "Email of the subscription",
     receipt: "Email for the acknowledgement",
-    statement: "I withdraw from my Vega Sport subscription contract.",
+    statement: "I withdraw from my Agonetic Sport subscription contract.",
     confirm: "Confirm withdrawal",
     sending: "Sending…",
     received:
@@ -271,7 +271,7 @@ const WITHDRAWAL = {
   },
   es: {
     title: "Desistimiento",
-    meta: "Desistir de una suscripción a Vega Sport en 14 días, en línea y sin iniciar sesión.",
+    meta: "Desistir de una suscripción a Agonetic Sport en 14 días, en línea y sin iniciar sesión.",
     intro:
       "Tienes 14 días desde la suscripción para desistir, sin dar ningún motivo. La suscripción se detiene de inmediato y se te devuelve la parte no utilizada. Los días de prueba nunca se cobran.",
     signedIn:
@@ -281,7 +281,7 @@ const WITHDRAWAL = {
     name: "Tu nombre",
     account: "Correo de la suscripción",
     receipt: "Correo para el acuse de recibo",
-    statement: "Desisto de mi contrato de suscripción a Vega Sport.",
+    statement: "Desisto de mi contrato de suscripción a Agonetic Sport.",
     confirm: "Confirmar el desistimiento",
     sending: "Enviando…",
     received:
@@ -305,7 +305,7 @@ const WITHDRAWAL = {
   },
   pt: {
     title: "Desistência",
-    meta: "Desistir de uma assinatura Vega Sport em 14 dias, on-line e sem entrar na conta.",
+    meta: "Desistir de uma assinatura Agonetic Sport em 14 dias, on-line e sem entrar na conta.",
     intro:
       "Tem 14 dias após a assinatura para desistir, sem indicar motivo. A assinatura termina de imediato e a parte não utilizada é reembolsada. Os dias de teste nunca são cobrados.",
     signedIn:
@@ -315,7 +315,7 @@ const WITHDRAWAL = {
     name: "O seu nome",
     account: "E-mail da assinatura",
     receipt: "E-mail para receber a confirmação",
-    statement: "Desisto do meu contrato de assinatura do Vega Sport.",
+    statement: "Desisto do meu contrato de assinatura do Agonetic Sport.",
     confirm: "Confirmar a desistência",
     sending: "Enviando…",
     received:
@@ -339,7 +339,7 @@ const WITHDRAWAL = {
   },
   de: {
     title: "Widerruf",
-    meta: "Ein Vega-Sport-Abonnement innerhalb von 14 Tagen online und ohne Anmeldung widerrufen.",
+    meta: "Ein Agonetic-Sport-Abonnement innerhalb von 14 Tagen online und ohne Anmeldung widerrufen.",
     intro:
       "Sie können innerhalb von 14 Tagen nach Abschluss ohne Angabe von Gründen widerrufen. Das Abonnement endet dann sofort, der nicht genutzte Anteil wird erstattet. Probetage werden nie berechnet.",
     signedIn:
@@ -349,7 +349,7 @@ const WITHDRAWAL = {
     name: "Ihr Name",
     account: "E-Mail des Abonnements",
     receipt: "E-Mail für die Eingangsbestätigung",
-    statement: "Ich widerrufe meinen Abonnementvertrag mit Vega Sport.",
+    statement: "Ich widerrufe meinen Abonnementvertrag mit Agonetic Sport.",
     confirm: "Widerruf bestätigen",
     sending: "Wird gesendet…",
     received:
@@ -374,7 +374,7 @@ const WITHDRAWAL = {
   },
   nl: {
     title: "Herroeping",
-    meta: "Een Vega Sport-abonnement binnen 14 dagen herroepen, online en zonder in te loggen.",
+    meta: "Een Agonetic Sport-abonnement binnen 14 dagen herroepen, online en zonder in te loggen.",
     intro:
       "Je kunt binnen 14 dagen na het afsluiten herroepen, zonder reden op te geven. Het abonnement stopt dan meteen en je krijgt het ongebruikte deel terug. Proefdagen worden nooit in rekening gebracht.",
     signedIn:
@@ -384,7 +384,7 @@ const WITHDRAWAL = {
     name: "Je naam",
     account: "E-mailadres van het abonnement",
     receipt: "E-mailadres voor de ontvangstbevestiging",
-    statement: "Ik herroep mijn abonnementsovereenkomst met Vega Sport.",
+    statement: "Ik herroep mijn abonnementsovereenkomst met Agonetic Sport.",
     confirm: "Herroeping bevestigen",
     sending: "Versturen…",
     received:
@@ -408,7 +408,7 @@ const WITHDRAWAL = {
   },
   it: {
     title: "Recesso",
-    meta: "Recedere da un abbonamento Vega Sport entro 14 giorni, online e senza accedere.",
+    meta: "Recedere da un abbonamento Agonetic Sport entro 14 giorni, online e senza accedere.",
     intro:
       "Hai 14 giorni dalla sottoscrizione per recedere, senza dare motivazioni. L’abbonamento si ferma subito e la parte non usata viene rimborsata. I giorni di prova non sono mai addebitati.",
     signedIn:
@@ -418,7 +418,7 @@ const WITHDRAWAL = {
     name: "Il tuo nome",
     account: "E-mail dell’abbonamento",
     receipt: "E-mail per la conferma di ricezione",
-    statement: "Recedo dal mio contratto di abbonamento a Vega Sport.",
+    statement: "Recedo dal mio contratto di abbonamento ad Agonetic Sport.",
     confirm: "Conferma il recesso",
     sending: "Invio…",
     received:
@@ -442,7 +442,7 @@ const WITHDRAWAL = {
   },
   ru: {
     title: "Отказ от договора",
-    meta: "Отказ от подписки Vega Sport в течение 14 дней, онлайн и без входа в аккаунт.",
+    meta: "Отказ от подписки Agonetic Sport в течение 14 дней, онлайн и без входа в аккаунт.",
     intro:
       "В течение 14 дней после оформления можно отказаться от подписки без объяснения причин. Она сразу прекращается, а неиспользованная часть возвращается. Пробные дни никогда не оплачиваются.",
     signedIn:
@@ -452,7 +452,7 @@ const WITHDRAWAL = {
     name: "Ваше имя",
     account: "E-mail подписки",
     receipt: "E-mail для подтверждения получения",
-    statement: "Я отказываюсь от договора подписки на Vega Sport.",
+    statement: "Я отказываюсь от договора подписки на Agonetic Sport.",
     confirm: "Подтвердить отказ",
     sending: "Отправка…",
     received:

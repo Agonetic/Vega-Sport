@@ -3,6 +3,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Link2, RotateCcw, Search, X } from "lucide-react";
 import {
   countWikiByCategory,
+  currentWikiTerm,
   filterWikiEntries,
   normalizeWikiText,
   splitHighlightSegments,
@@ -138,7 +139,7 @@ export default function WikiExplorer({
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
   const [visibleCategory, setVisibleCategory] = useState(
-    categories[0]?.id || "vega",
+    categories[0]?.id || "agonetic",
   );
   const [copiedId, setCopiedId] = useState(null);
   const [highlightedId, setHighlightedId] = useState(null);
@@ -159,8 +160,8 @@ export default function WikiExplorer({
     const params = new URLSearchParams(window.location.search);
     const initialQ = (params.get("q") || "").trim();
     if (initialQ) setQuery(initialQ);
-    const initialHash = decodeURIComponent(
-      window.location.hash.replace(/^#/, ""),
+    const initialHash = currentWikiTerm(
+      decodeURIComponent(window.location.hash.replace(/^#/, "")),
     ).trim();
     if (initialHash && entriesById.has(initialHash)) {
       setHighlightedId(initialHash);

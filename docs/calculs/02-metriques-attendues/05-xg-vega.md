@@ -1,6 +1,6 @@
-# Le xG de Vega
+# Le xG d'Agonetic
 
-Un second calcul des buts attendus, fait par Vega à partir de ce que la base sait de chaque tir ([xg.py](../../../backend/vega/xg.py)). Il ne remplace pas le xG de la source, que le site continue d'afficher partout : il le double, et servirait de secours si la source changeait.
+Un second calcul des buts attendus, fait par Agonetic à partir de ce que la base sait de chaque tir ([xg.py](../../../backend/vega/xg.py)). Il ne remplace pas le xG de la source, que le site continue d'afficher partout : il le double, et servirait de secours si la source changeait.
 
 ## Ce que le modèle lit
 
@@ -27,7 +27,7 @@ Le modèle est ajusté une fois, puis de nouveau quand la base détient un quart
 
 **Un réajustement refusé** (17 novembre 2026, étape 7). Quand ce seuil est franchi, le modèle courant n'est plus lu ; si le nouvel ajustement est refusé, rien n'est écrit, comme convenu (ni modèle ni score). Jusqu'au prochain ajustement réussi :
 - les xG déjà calculés restent ;
-- les tirs arrivés depuis restent sans xG de Vega ;
+- les tirs arrivés depuis restent sans xG d'Agonetic ;
 - un tir modifié à la source garde son score précédent ;
 - pendant un changement de version, les scores restent ceux de la version précédente, qui n'est plus lue.
 
@@ -40,16 +40,16 @@ Modèle ajusté sur les 387 486 tirs hors penalty de 2025/2026, jugé sur les 30
 | Modèle | Perte logarithmique | Somme des xG | Buts |
 | --- | --- | --- | --- |
 | La même probabilité pour tous les tirs | 0,3148 | | |
-| **xG de Vega** | **0,2694** | 27 887 | 28 804 |
+| **xG d'Agonetic** | **0,2694** | 27 887 | 28 804 |
 | xG de la source | 0,2530 | 29 082 | 28 804 |
 
-Le xG de Vega fait les trois quarts du chemin entre l'absence de modèle et le xG de la source. Par dixième de tirs rangés selon le xG de Vega, la moyenne prévue suit la part de buts observée (de 0,015 prévu pour 0,020 observé dans le dixième le plus faible à 0,339 pour 0,336 dans le plus fort), avec une légère sous-estimation entre 0,08 et 0,18. Tir par tir, sa corrélation avec le xG de la source est de 0,83 ; sur le total d'une équipe dans un match, de 0,92.
+Le xG d'Agonetic fait les trois quarts du chemin entre l'absence de modèle et le xG de la source. Par dixième de tirs rangés selon le xG d'Agonetic, la moyenne prévue suit la part de buts observée (de 0,015 prévu pour 0,020 observé dans le dixième le plus faible à 0,339 pour 0,336 dans le plus fort), avec une légère sous-estimation entre 0,08 et 0,18. Tir par tir, sa corrélation avec le xG de la source est de 0,83 ; sur le total d'une équipe dans un match, de 0,92.
 
 Coefficients de cet ajustement : constante −1,375 ; angle +1,027 ; distance −0,167 ; distance² / 100 +0,155 ; angle × distance / 10 +1,467 ; tête +0,114 et tête × distance / 10 −1,374 ; autre partie du corps −0,177 ; corner −0,706 ; coup de pied arrêté −0,414 ; contre-attaque +0,510 ; coup franc +0,608 ; touche −0,478 ; action individuelle −0,377. En service, le modèle est ajusté sur toutes les saisons détenues : ses coefficients (dans `agg.xg_models`) diffèrent un peu de ceux-ci.
 
 ## Où il se lit
 
-Sur la fiche d'un match, onglet « Tirs & xG » : la colonne « xG Vega » du tableau des tirs, à côté du xG de la source (`expected_goals_vega` dans la lecture des tirs du match). Les totaux, les cartes et les classements du site restent calculés avec le xG de la source.
+Sur la fiche d'un match, onglet « Tirs & xG » : la colonne « xG Agonetic » du tableau des tirs, à côté du xG de la source (`expected_goals_vega` dans la lecture des tirs du match). Les totaux, les cartes et les classements du site restent calculés avec le xG de la source.
 
 ## Évaluation datée et prudence (version 2)
 
@@ -61,4 +61,4 @@ Aucune amélioration prédictive n'est revendiquée : les contraintes sont une p
 
 - Deux saisons de tirs seulement sont dans la base aujourd'hui ; l'ajustement sera refait à mesure que l'historique arrive.
 - Sans la position des défenseurs et du gardien, le modèle ne distingue pas une occasion nette d'un tir contré depuis le même endroit.
-- Un tir sans coordonnées, ou placé hors du terrain, n'a pas de xG de Vega.
+- Un tir sans coordonnées, ou placé hors du terrain, n'a pas de xG d'Agonetic.

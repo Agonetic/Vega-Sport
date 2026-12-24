@@ -67,7 +67,7 @@ export default {
   "follow.players": "Vos joueurs",
   "follow.lastMatches": "6 derniers matchs",
   "follow.last": "Dernier",
-  "follow.score": "Score Vega {score}",
+  "follow.score": "Score Agonetic {score}",
   "follow.out": "Absent",
   "follow.outUntil": "Absent, retour {date}",
   "follow.form": "Forme",
@@ -86,7 +86,7 @@ export default {
   "onboarding.pillar1Title": "Matchs & probabilités",
   "onboarding.pillar1Text":
     "xG tir par tir, compositions, réseaux de passes et pronostics sur 77+ compétitions.",
-  "onboarding.pillar2Title": "Joueurs & Score Vega",
+  "onboarding.pillar2Title": "Joueurs & Score Agonetic",
   "onboarding.pillar2Text":
     "Centiles par rôle, course au Ballon d’Or, comparaisons et profils similaires.",
   "onboarding.pillar3Title": "Un site réglé sur vos favoris",
@@ -163,7 +163,7 @@ export default {
   "account.del.subscriptionActive":
     "Un abonnement est en cours : résiliez-le avant de supprimer le compte. Rien n'a été effacé.",
   "account.del.identityFailed":
-    "Vos données Vega sont effacées, mais l'identifiant de connexion n'a pas pu l'être. Réessayez.",
+    "Vos données Agonetic sont effacées, mais l'identifiant de connexion n'a pas pu l'être. Réessayez.",
   "account.del.alreadyErased": "Ce compte a déjà été supprimé.",
   "account.del.unreachable":
     "Le serveur des comptes ne répond pas. Rien n'a été effacé ; réessayez.",
@@ -204,13 +204,13 @@ export default {
     "Un abonnement payant est encore actif. Résiliez-le d'abord depuis l'onglet Abonnement avant de supprimer votre compte.",
   "account.security.passwordTitle": "Mot de passe",
   "account.security.oauthOnlyNote":
-    "Votre connexion passe par Google ; aucun mot de passe Vega n'est défini.",
+    "Votre connexion passe par Google ; aucun mot de passe Agonetic n'est défini.",
   "account.security.passwordUnknown":
     "Vérification de votre méthode de connexion…",
   "account.security.methodsTitle": "Méthodes de connexion",
   "account.security.methodEmailPassword": "E-mail et mot de passe",
   "account.security.exportSubtitle":
-    "Téléchargez une copie JSON des données Vega associées à votre compte.",
+    "Téléchargez une copie JSON des données Agonetic associées à votre compte.",
   "account.security.currentDeviceFallback": "Cet appareil",
   "account.sessions.thisDevice": "Session actuelle",
   "account.sessions.loadError": "Impossible de charger vos sessions actives.",
@@ -229,7 +229,7 @@ export default {
   "account.billing.planDesc.pro":
     "Chaque compétition couverte, à pleine profondeur analytique, plus les outils avancés.",
   "account.billing.planDesc.founder":
-    "Accès complet fondateur à l'ensemble des analyses et futures fonctionnalités Vega Sport.",
+    "Accès complet fondateur à l'ensemble des analyses et futures fonctionnalités Agonetic Sport.",
   "account.billing.status.free": "Gratuit",
   "account.billing.status.active": "Actif",
   "account.billing.status.trialing": "Essai",
@@ -325,15 +325,15 @@ export default {
   "fantasyClub.manageAction": "Gérer sur /compte",
   "fantasyClub.evaluatedCount": "{evaluated}/{total} joueurs évalués",
   "fantasyClub.startersBasis": "Base : {count} titulaires",
-  "fantasyClub.kpiExpected": "Attendu (Vega xPts)",
+  "fantasyClub.kpiExpected": "Attendu (Agonetic xPts)",
   "fantasyClub.deltaHint":
     "Écart entre performance réelle et attendu (xG + xA)",
   "fantasyClub.deltaDue": "Sous-performe son xG+xA : rebond attendu",
   "fantasyClub.deltaHot": "Sur-performe son xG+xA actuellement",
   "fantasyClub.deltaOnPar": "En ligne avec les statistiques attendues",
-  "fantasyClub.kpiGrade": "Note Vega moyenne",
+  "fantasyClub.kpiGrade": "Note Agonetic moyenne",
   "fantasyClub.kpiGradeHint": "Moyenne de match du XI sur la saison",
-  "fantasyClub.kpiVegaScore": "Score Vega moyen",
+  "fantasyClub.kpiVegaScore": "Score Agonetic moyen",
   "fantasyClub.kpiVegaScoreHint": "Niveau intrinsèque moyen du XI",
   "fantasyClub.kpiAvgMinHint": "Temps de jeu moyen par match",
   "fantasyClub.kpiOutput": "Production réelle",
@@ -421,7 +421,7 @@ export default {
   "fantasyClub.criteria.carFSFC": "FS (+0,5) / FC (-0,3)",
   "fantasyClub.rank.title": "Classement & mini-ligues",
   "fantasyClub.rank.privateNotice":
-    "{league} ne publie pas de classement externe sans connexion privée : Vega évalue directement les performances de ton effectif selon le barème officiel.",
+    "{league} ne publie pas de classement externe sans connexion privée : Agonetic évalue directement les performances de ton effectif selon le barème officiel.",
   "fantasyClub.rank.lastRound": "Dernière journée : {pts} pts",
   "fantasyClub.rank.refreshHint":
     "Actualise ton équipe pour charger ton classement général et tes mini-ligues.",
@@ -440,13 +440,13 @@ export default {
   "account.fantasy.bookmarkletTitle": "Envoyer depuis votre ligue en 1 clic",
   "account.fantasy.bookmarkletDesc":
     "Glissez ce bouton dans votre barre de favoris, ouvrez votre équipe (MPG, LaLiga, Biwenger, Kickbase, Bundesliga, Fantacalcio, MLS, UCL…), puis cliquez dessus.",
-  "account.fantasy.bookmarkletBtn": "Envoyer vers Vega Fantasy",
+  "account.fantasy.bookmarkletBtn": "Envoyer vers Agonetic Fantasy",
   "account.fantasy.bookmarkletCopy": "Copier le bookmarklet",
   "account.fantasy.bookmarkletCopied": "Copié !",
   "account.fantasy.bookmarkletPrivacy":
     "S’exécute localement dans votre navigateur — aucun mot de passe ni jeton n’est jamais demandé.",
   "account.fantasy.importBanner":
-    "Effectif importé depuis votre ligue ({count} noms détectés) — association aux joueurs Vega…",
+    "Effectif importé depuis votre ligue ({count} noms détectés) — association aux joueurs Agonetic…",
   "account.notif.fantasyTitle": "Rappels Fantasy",
   "account.notif.linkedFantasy_one": "{count} ligue Fantasy liée",
   "account.notif.linkedFantasy_other": "{count} ligues Fantasy liées",
@@ -496,9 +496,11 @@ export default {
   "fantasyClub.history.chip.freehit": "Free Hit",
   "fantasyClub.history.chip.bboost": "Bench Boost",
   "fantasyClub.history.chip.3xc": "Triple Cap.",
-  "fantasyClub.planner.captainTitle": "Conseiller Capitaine (Elo Vega × xPts)",
+  "fantasyClub.planner.captainTitle":
+    "Conseiller Capitaine (Elo Agonetic × xPts)",
   "fantasyClub.planner.benchTitle": "Ordre de banc conseillé",
-  "fantasyClub.planner.fdrTitle": "Calendrier & difficulté Elo Vega (5 matchs)",
+  "fantasyClub.planner.fdrTitle":
+    "Calendrier & difficulté Elo Agonetic (5 matchs)",
   "fantasyClub.planner.fdrLegend": "1 = favorable · 5 = très difficile",
   "fantasyClub.planner.avgFdr": "FDR moy.",
   "fantasyClub.planner.nextProj": "Proj. J+1",
@@ -512,7 +514,7 @@ export default {
   "fantasyClub.upgrade.action": "Améliorer",
   "fantasyClub.upgrade.title": "Remplaçants pour {name}",
   "fantasyClub.upgrade.subtitle":
-    "Même poste et même ligue, classés par xPts attendus et calendrier Elo Vega.",
+    "Même poste et même ligue, classés par xPts attendus et calendrier Elo Agonetic.",
   "fantasyClub.upgrade.loading": "Recherche des meilleures alternatives…",
   "fantasyClub.upgrade.empty":
     "Aucune alternative disponible pour ce poste actuellement.",
@@ -523,7 +525,7 @@ export default {
   "fantasyClub.live.statusLive": "En direct",
   "fantasyClub.live.statusFinal": "Dernière journée",
   "fantasyClub.live.estimatedNote":
-    "Estimation temps réel depuis les événements live Vega.",
+    "Estimation temps réel depuis les événements live Agonetic.",
   "fantasyClub.live.kpiTotal": "Total journée",
   "fantasyClub.live.kpiPlaying": "En jeu",
   "fantasyClub.live.kpiDone": "Terminés",

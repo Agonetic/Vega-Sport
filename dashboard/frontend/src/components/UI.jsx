@@ -349,7 +349,7 @@ export function AsyncState({ resource, children, loading }) {
     children(resource.value)
   );
 }
-/** Vega's score (/100) or match grade (/10 when scale === 10). */
+/** Agonetic's score (/100) or match grade (/10 when scale === 10). */
 export function Grade({ value, title, scale = 100 }) {
   const { t } = useI18n();
   const shown =

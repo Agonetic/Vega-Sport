@@ -7,7 +7,7 @@ Implements the exact mathematical specifications in:
 All `club-elo-v2` candidates remain strictly gated by rolling-origin out-of-sample evaluation
 (`evaluate_elo_predictions`) before replacing production `club-elo-v1` updates; the hybrid
 Club<->Nation bridge (`fit_club_nation_bridge`, `match_translation_rho`, `league_translation`)
-is locked for Score Vega v11 and Ballon d'Or v3.
+is locked for Score Agonetic v11 and Ballon d'Or v3.
 """
 
 from __future__ import annotations
@@ -373,7 +373,7 @@ def match_translation_rho(
 
 
 def match_opp_multiplier(opp_elo: float, ref_elo: float, *, award: bool = False) -> float:
-    """Opponent strength multiplier opp_m: [0.90, 1.10] for Score Vega/JDS, [0.95, 1.05] for Ballon d'Or."""
+    """Opponent strength multiplier opp_m: [0.90, 1.10] for Score Agonetic/JDS, [0.95, 1.05] for Ballon d'Or."""
     lo, hi = (0.95, 1.05) if award else (0.90, 1.10)
     return max(lo, min(hi, 1.0 + (float(opp_elo) - float(ref_elo)) / 2000.0))
 

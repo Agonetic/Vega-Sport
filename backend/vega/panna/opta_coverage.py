@@ -1,4 +1,4 @@
-"""Aggregate coverage of the Vega registry with no dependency on a remote release.
+"""Aggregate coverage of the Agonetic registry with no dependency on a remote release.
 
 Count current keys, not provider rows or name matches. The registry has a unique
 current key per (type, entity, provider). Provenance records describe direct

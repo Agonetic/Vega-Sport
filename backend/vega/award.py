@@ -1,4 +1,4 @@
-"""The Ballon d'Or race on the Score Vega v9.1 with the three criteria, stage 1 (issue #105,
+"""The Ballon d'Or race on the Score Agonetic v9.1 with the three criteria, stage 1 (issue #105,
 docs/calculs/09-audit-2026-11/FAILURE_MODES.md §60, docs/calculs/10-score-vega-v9/04).
 
 The owner's weights: individual performance 60 %, collective performances and trophies 30 %,
@@ -1268,7 +1268,7 @@ FROM core.matches m JOIN core.rounds r ON r.id = m.round_id
 WHERE m.competition_season_id = ANY(%(editions)s) AND m.status <> 'canceled'"""
 # The final tables of the leagues, from the base tables of these editions alone (the table of the whole league first):
 # the official one (sportscore) when its ranks do not contradict themselves (api.standings's rule) and it counts, club
-# by club, the matches Vega's own table counts when Vega has one; else Vega's. api.standings reads every official
+# by club, the matches Agonetic's own table counts when Agonetic has one; else Agonetic's. api.standings reads every official
 # table through that rule whatever edition is asked (§60, 60ad): the race reads nothing of the api schema.
 STANDINGS = """
 WITH official AS (
@@ -2301,7 +2301,7 @@ def reread(conn, season):
 def upgradeable(conn):
     """Years whose published level is current (version AND settings) and whose published award run
     has identical individual-VOR settings on a compatible version: can be upgraded in seconds via
-    award.reread() without re-running Score Vega."""
+    award.reread() without re-running Score Agonetic."""
     from psycopg.types.json import Jsonb
 
     cur = settings()

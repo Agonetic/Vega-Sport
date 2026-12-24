@@ -1,4 +1,4 @@
-"""Vega-Sport private Modal worker. Read the published Vega fixtures and keep scores private."""
+"""Agonetic-Sport private Modal worker. Read the published Agonetic fixtures and keep scores private."""
 
 import json
 import os
@@ -539,7 +539,7 @@ def _retry_read(exc):
 
 
 def _live_version(observation):
-    """Revision counters restart when Vega begins tracking a new generation."""
+    """Revision counters restart when Agonetic begins tracking a new generation."""
     from vega.sport_stream import LiveRejected
 
     generation = observation.get("generation", 0)

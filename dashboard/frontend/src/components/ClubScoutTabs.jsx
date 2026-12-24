@@ -149,7 +149,7 @@ export function ClubHeroWho({ club }) {
 
 /**
  * The club's head (FAILURE_MODES § 86, piste B): what the identity column said first, across the page. `segments`:
- * the bar's season and referential; then « Favoris » and « Rapport »; under them the league's rank, the Vega index,
+ * the bar's season and referential; then « Favoris » and « Rapport »; under them the league's rank, the Agonetic index,
  * the record, the goals, the xPts and the form.
  */
 export function ClubHero({ dossier, segments }) {

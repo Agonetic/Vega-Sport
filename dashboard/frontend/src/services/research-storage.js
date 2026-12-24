@@ -151,7 +151,7 @@ export function cleanSettings(value = {}) {
     return valid.length ? valid.slice(0, 32) : fallback;
   };
   let columns = keys(value.columns, DEFAULT_COLUMNS, true);
-  // One-time migration for returning users whose saved columns predate first-class Score Vega (GH #441).
+  // One-time migration for returning users whose saved columns predate first-class Score Agonetic (GH #441).
   if (value.scoreColumnMigrated !== true && !columns.includes("score")) {
     columns = ["score", ...columns].slice(0, 32);
   }

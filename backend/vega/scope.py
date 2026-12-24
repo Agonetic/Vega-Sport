@@ -1,4 +1,4 @@
-"""The competitions Vega does not hold.
+"""The competitions Agonetic does not hold.
 
 The user removed these on 18 November 2026: leagues outside the product's scope (Asia but
 Saudi Arabia and Qatar, most of South America, Africa), the second divisions it does not
@@ -68,7 +68,7 @@ def league_key(item):
 
 
 def kept(items):
-    """The payload items (matches or leagues) of a league Vega holds."""
+    """The payload items (matches or leagues) of a league Agonetic holds."""
     return [item for item in items if league_key(item) not in REMOVED]
 
 

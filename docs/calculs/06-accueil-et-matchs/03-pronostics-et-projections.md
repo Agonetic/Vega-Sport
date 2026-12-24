@@ -32,16 +32,16 @@ Mesuré en lecture seule avec [evaluate_forecast.py](../../../backend/tools/eval
 | | Perte logarithmique, 1-N-2 | Brier | Plus de 2,5 buts |
 |---|---:|---:|---:|
 | Fréquences des matchs lus, les mêmes pour tous | 1,0722 | 0,6488 | 0,6878 |
-| Vega | 0,9790 | 0,5819 | 0,6824 |
+| Agonetic | 0,9790 | 0,5819 | 0,6824 |
 | Cotes de clôture | 0,9622 | 0,5714 | 0,6667 |
 
-- **Écart** : +0,0169 pour Vega, intervalle à 95 % de +0,0109 à +0,0242 (rééchantillonnage des matchs). La forme, absente de ce point, vaut environ 0,005 sur les matchs non vus (plus bas).
-- **Nuls** : 23,1 % annoncés, 25,0 % joués (24,7 % pour le marché). Là où le marché donne 27 % ou plus (1 104 matchs), Vega annonce 25,6 %, le marché 29,3 %, et 30,6 % se sont joués.
-- **Nombre de buts** : sur « plus de 2,5 buts », Vega fait à peine mieux que la fréquence (0,6824 contre 0,6878) ; le marché, 0,6667. Le modèle attend 2,8 à 2,9 buts par match dans les sept championnats ; il s'en est joué de 2,58 (Serie A) à 3,33 (Eredivisie). Un facteur par championnat mesuré sur une saison et appliqué à l'autre dégrade pourtant le pronostic (+0,004 et +0,003, mesuré le 27 novembre sur le premier relevé) : ce n'est pas la correction.
-- **Désaccords** : quand Vega et le marché diffèrent de plus de 10 points sur la victoire à domicile (519 matchs, 17 %), 1,0649 pour Vega contre 1,0128 ; à moins de 3 points (1 029 matchs), 0,9535 contre 0,9494.
+- **Écart** : +0,0169 pour Agonetic, intervalle à 95 % de +0,0109 à +0,0242 (rééchantillonnage des matchs). La forme, absente de ce point, vaut environ 0,005 sur les matchs non vus (plus bas).
+- **Nuls** : 23,1 % annoncés, 25,0 % joués (24,7 % pour le marché). Là où le marché donne 27 % ou plus (1 104 matchs), Agonetic annonce 25,6 %, le marché 29,3 %, et 30,6 % se sont joués.
+- **Nombre de buts** : sur « plus de 2,5 buts », Agonetic fait à peine mieux que la fréquence (0,6824 contre 0,6878) ; le marché, 0,6667. Le modèle attend 2,8 à 2,9 buts par match dans les sept championnats ; il s'en est joué de 2,58 (Serie A) à 3,33 (Eredivisie). Un facteur par championnat mesuré sur une saison et appliqué à l'autre dégrade pourtant le pronostic (+0,004 et +0,003, mesuré le 27 novembre sur le premier relevé) : ce n'est pas la correction.
+- **Désaccords** : quand Agonetic et le marché diffèrent de plus de 10 points sur la victoire à domicile (519 matchs, 17 %), 1,0649 pour Agonetic contre 1,0128 ; à moins de 3 points (1 029 matchs), 0,9535 contre 0,9494.
 - **Favori** : calibré (annoncé entre 70 et 80 %, 74,5 % en moyenne : 74,8 % de victoires ; au-dessus de 80 %, 85,2 % annoncés, 84,1 % joués).
 
-Limites : sept premières divisions seulement ; les cinq coefficients sont ceux d'aujourd'hui, ajustés sur une base qui contient ces matchs, et les niveaux de départ de l'Elo sont ceux de tout l'historique (les deux favorisent Vega) ; la cote de clôture est la référence la plus dure ; les 38 matchs sans point ne sont pas tirés au hasard. Les fichiers de football-data.co.uk des saisons en cours ne sont pas dans la base : l'outil les lit, donnés à la main. Un premier relevé, le 27 novembre, mêlait les 61 matchs partis des compositions : 0,9801 contre 0,9631 sur 3 081 matchs, le même écart.
+Limites : sept premières divisions seulement ; les cinq coefficients sont ceux d'aujourd'hui, ajustés sur une base qui contient ces matchs, et les niveaux de départ de l'Elo sont ceux de tout l'historique (les deux favorisent Agonetic) ; la cote de clôture est la référence la plus dure ; les 38 matchs sans point ne sont pas tirés au hasard. Les fichiers de football-data.co.uk des saisons en cours ne sont pas dans la base : l'outil les lit, donnés à la main. Un premier relevé, le 27 novembre, mêlait les 61 matchs partis des compositions : 0,9801 contre 0,9631 sur 3 081 matchs, le même écart.
 
 ## L'Elo et le modèle attaque/défense (`forecast-v4`, 8 décembre 2026)
 
@@ -506,7 +506,7 @@ Pour un match à venir, la fiche montre les cotes « résultat final » des book
 
 - **Chances implicites d'un bookmaker** : $p_i = \dfrac{1/c_i}{\sum_j 1/c_j}$ pour chaque issue $i$ de cote $c_i$. La somme $\sum_j 1/c_j - 1$ est sa **marge** ; la diviser l'enlève.
 - **Chances du marché** : la moyenne de ces chances sur les bookmakers.
-- **Cote juste de Vega** : $1 / p$, la cote sans marge que donnerait le pronostic Vega (§ ci-dessus). Elle se lit à côté des cotes des bookmakers ; le site ne recommande aucun pari.
+- **Cote juste d'Agonetic** : $1 / p$, la cote sans marge que donnerait le pronostic Agonetic (§ ci-dessus). Elle se lit à côté des cotes des bookmakers ; le site ne recommande aucun pari.
 - **Ouverture** : la première cote lue de chaque bookmaker reste en mémoire, pour voir comment elle a bougé.
 - Le message de prévention exigé en France accompagne chaque affichage de cotes.
 

@@ -149,7 +149,7 @@ Le plus haut score l'emporte ; à égalité, le match le plus récent (puis l'id
 ### 3. Garde-fous d'éligibilité et repli sur la semaine précédente
 
 - **Filtre prestige + carte des tirs en live** (`isMatchWorthShowing` / `featured_curr_worth`) : dès que le périmètre inclut le Top 5 ou les coupes UEFA (`has_prestige`, cas par défaut Top 7 Europe + UEFA et « Toutes les compétitions »), un match ne peut prendre la place de Match de la semaine que s'il dispose de sa carte des tirs (`api.match_shots`) **et** appartient au Top 5, à une coupe UEFA ou implique un grand club (`FEATURED_CLUB_IDS`). Un 6–6 de 2. Bundesliga sans grand club est donc exclu d'office en live, et reste également derrière les grandes affiches en score brut (archives / repli).
-- **Repli indépendant** (`prev_featured`) : si la semaine en cours n'a pas encore de match éligible (ex. lundi matin ou premiers matchs sans tirs / hors prestige), l'accueil conserve le Match de la semaine éligible de la **semaine jouée précédente**, indépendamment du Joueur de la semaine (`potw_curr_worth` / `prev_potw`, qui demande une note Vega ≥ 70 soit $z \ge 1{,}4719$ et la même priorité Top 5 / UEFA).
+- **Repli indépendant** (`prev_featured`) : si la semaine en cours n'a pas encore de match éligible (ex. lundi matin ou premiers matchs sans tirs / hors prestige), l'accueil conserve le Match de la semaine éligible de la **semaine jouée précédente**, indépendamment du Joueur de la semaine (`potw_curr_worth` / `prev_potw`, qui demande une note Agonetic ≥ 70 soit $z \ge 1{,}4719$ et la même priorité Top 5 / UEFA).
 
 ### Exemples (hors bonus +1 de carte des tirs)
 

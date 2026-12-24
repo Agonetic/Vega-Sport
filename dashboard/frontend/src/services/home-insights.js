@@ -91,7 +91,7 @@ export const finishedMatch = (match) =>
 
 // Legacy constant retained for backwards compatibility; live fallback keeps the latest played week of the season.
 export const LATEST_WEEK_DAYS = 14;
-// Vega grade >= 70 (GRADE_HIGH, top ~7 % of full matches: 100 / (1 + 10^(-z/4)) >= 70).
+// Agonetic grade >= 70 (GRADE_HIGH, top ~7 % of full matches: 100 / (1 + 10^(-z/4)) >= 70).
 export const WORTH_SHOWING_GRADE_Z = 1.4719;
 
 /**
@@ -954,7 +954,7 @@ export function bestDefences(progress, limit = 3) {
     .slice(0, limit);
 }
 
-/** Best Vega grade per player in the window, 60 minutes or more (by the normal score z). */
+/** Best Agonetic grade per player in the window, 60 minutes or more (by the normal score z). */
 export function weekPerformances(
   appearances,
   window,
@@ -1258,7 +1258,7 @@ export function ballonDorRaceOpen({
   return stages.quarter.length >= 8 && stages.quarter.every(Boolean);
 }
 
-/** Vega grades of a player's last games of the season, oldest first. */
+/** Agonetic grades of a player's last games of the season, oldest first. */
 export function recentGrades(appearances, playerId, season, count = 6) {
   return (appearances || [])
     .filter(

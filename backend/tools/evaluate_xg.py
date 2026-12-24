@@ -1,4 +1,4 @@
-"""Evaluate Vega's xG fits on a dated, versioned, immutable input (VI-23 B9, calculation audit of
+"""Evaluate Agonetic's xG fits on a dated, versioned, immutable input (VI-23 B9, calculation audit of
 16 November 2026; docs/calculs/09-audit-2026-11/FAILURE_MODES.md §10.1).
 
 Two commands:

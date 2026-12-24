@@ -1,4 +1,4 @@
-"""Offline Tactical Atlas comparables and Vega-LEM 5.1 LiveWP v2.1 replay.
+"""Offline Tactical Atlas comparables and Agonetic-LEM 5.1 LiveWP v2.1 replay.
 
 All three LiveWP arms score supplied checkpoint features. The release's
 "primary" arm is the reference for replay, never a live-serving permission.
@@ -667,7 +667,7 @@ def persist_livewp_checkpoint(
 ) -> dict[str, Any]:
     """Persist replay/shadow only. A supplied hash is a pin, never a substitute for the inputs."""
     if serving_status not in ("replay_only", "shadow") or arm not in LIVEWP_ARM_DIMS:
-        raise LiveWpContractError("Vega-LEM v5.1 LiveWP is REPLAY_ONLY for every arm")
+        raise LiveWpContractError("Agonetic-LEM v5.1 LiveWP is REPLAY_ONLY for every arm")
     if input_state is None:
         raise LiveWpContractError("LiveWP persistence requires the complete replay state")
     rid = ml_registry.parse_uuid(release_id, field_name="release_id")
@@ -730,7 +730,7 @@ def persist_livewp_checkpoint(
             or release["model_version"] != "vega-lem-v5.1"
             or release["git_sha"] != ml_registry.LEM_V51_GIT_SHA
         ):
-            raise LiveWpContractError("Unapproved Vega-LEM v5.1 replay release")
+            raise LiveWpContractError("Unapproved Agonetic-LEM v5.1 replay release")
         inserted = conn.execute(
             """INSERT INTO ml_shadow.live_probability_checkpoints (
                  release_id, season_id, match_id, arm, checkpoint_id, event_revision,

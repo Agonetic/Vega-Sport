@@ -1,4 +1,4 @@
-// Run against a Vega season with a featured match, shot data and season leaders.
+// Run against an Agonetic season with a featured match, shot data and season leaders.
 // PLAYWRIGHT_CORE=... node tests/e2e/overview-review.e2e.mjs URL OUTPUT
 // Set EXPECT_LOGIN=1 on an account-enabled build to check the signed-out
 // header, login page and return URL. No credentials are entered.

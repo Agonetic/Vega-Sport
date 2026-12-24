@@ -1,5 +1,5 @@
 /**
- * What each plan opens: the one grid of Vega Sport. Three readers, no copy:
+ * What each plan opens: the one grid of Agonetic Sport. Three readers, no copy:
  *   - the site, to lock a block and to write the plans page (frontend/src/services/plan-access.js);
  *   - the account API's rules (backend/account/src/access-rules.mjs), applied by the gate;
  *   - the CloudFront function that runs the gate (infra/aws/api.yaml, EdgeGate), held equal by a test.

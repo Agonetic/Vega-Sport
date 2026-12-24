@@ -166,7 +166,7 @@ const detailsFr = {
   "match.vx.field": "Field tilt",
   "match.vx.wins": "Interventions",
   "match.vx.xt": "+xT",
-  "match.vx.xg": "xG Vega",
+  "match.vx.xg": "xG Agonetic",
   "match.vx.high": "Après récupération haute",
   "match.vx.regains": "Possessions récupérées haut",
   "match.vx.follow": "Avec tir en 10 s",
@@ -182,7 +182,7 @@ const detailsFr = {
     "Attaques sans tir avec passage dans la surface ou au moins 0,03 xT gagné. Classement par menace créée.",
   "match.vx.window": "Période",
   "match.vx.red": "Expulsion",
-  "match.vx.market": "Vega et le marché",
+  "match.vx.market": "Agonetic et le marché",
   "match.vx.opening": "Ouverture",
   "match.vx.latest": "Dernier relevé",
   "match.vx.close": "Clôture",
@@ -202,7 +202,7 @@ const detailsFr = {
   "match.vx.spread": "Écart entre modèles",
   "match.vx.reliability": "Calibration historique · 1",
   "match.vx.thin": "Échantillon insuffisant",
-  "match.vx.recalc": "Recalcul Vega",
+  "match.vx.recalc": "Recalcul Agonetic",
   "match.vx.rewind": "Rejouer le match",
   "match.vx.none": "Aucune action compatible sur cette période",
   "match.vx.chains": "Possessions avec tir",
@@ -243,7 +243,7 @@ const detailsFr = {
   "match.mx.loss": "Perte",
   "match.mx.previous": "Action précédente",
   "match.mx.next": "Action suivante",
-  "match.mx.shotHeight": "Hauteur des barres en xG Vega",
+  "match.mx.shotHeight": "Hauteur des barres en xG Agonetic",
   "match.mx.rebuilt": "Séquences reconstituées",
   "match.mx.method":
     "Actions avant chaque tir, jusqu’à un changement de contrôle, un arrêt de jeu ou un intervalle de plus de 15 s. Les passes manquées sont en pointillés.",
@@ -263,7 +263,7 @@ const detailsFr = {
   "match.review.next": "Tir suivant",
   "match.review.periodShare": "{share} % de ses xG sur la période",
   "match.review.assumptions":
-    "Chaque tir conserve sa probabilité de but selon les xG Vega. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score.",
+    "Chaque tir conserve sa probabilité de but selon les xG Agonetic. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score.",
   "match.review.fraction": "{share} % des xG de l’équipe",
   "match.review.fromShots": "À tirs identiques",
   "match.review.outcomes": "Probabilités de résultat",
@@ -272,7 +272,7 @@ const detailsFr = {
     "{team} a créé {gap} xG de plus avec {fewer} de moins",
   "match.review.without": "Sans les tirs à {time}",
   "match.review.whyWithout":
-    "Le rejeu utilise les xG Vega de chaque tir. La dernière ligne retire tous les tirs des deux équipes à la minute sélectionnée et conserve les autres occasions. Ce calcul suppose les tirs indépendants.",
+    "Le rejeu utilise les xG Agonetic de chaque tir. La dernière ligne retire tous les tirs des deux équipes à la minute sélectionnée et conserve les autres occasions. Ce calcul suppose les tirs indépendants.",
   "match.review.winShort": "Victoire",
   "match.review.areas":
     "La couleur indique l’équipe qui a réalisé le plus d’actions dans chaque zone. Son intensité mesure l’écart entre les deux équipes.",
@@ -280,8 +280,8 @@ const detailsFr = {
   "match.review.swing":
     "Probabilité de victoire de l’équipe qui marque, avant et après le but",
   "match.review.profile": "Territoire et occasions",
-  "match.review.share": "Part des xG Vega",
-  "match.review.perShot": "xG Vega / tir",
+  "match.review.share": "Part des xG Agonetic",
+  "match.review.perShot": "xG Agonetic / tir",
   "match.review.quality": "Qualité des tirs",
   "match.review.inPlay": "Dans le jeu",
   "match.review.allShots": "Tous les tirs",
@@ -294,8 +294,8 @@ const detailsFr = {
   "match.review.matrix": "Grille des scores",
   "match.review.replay": "Probabilités à tirs identiques",
   "match.review.method":
-    "Chaque tir conserve sa probabilité de but selon les xG Vega. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score. Les cases 5+ regroupent cinq buts ou plus.",
-  "match.review.situations": "Origine des occasions · xG Vega",
+    "Chaque tir conserve sa probabilité de but selon les xG Agonetic. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score. Les cases 5+ regroupent cinq buts ou plus.",
+  "match.review.situations": "Origine des occasions · xG Agonetic",
   "match.review.filtered": "Buts sur ces tirs",
   "match.review.other": "Autres situations",
   "match.review.mode": "Score le plus probable",
@@ -415,8 +415,8 @@ const detailsFr = {
   "match.oddsOperator": "Opérateur",
   "match.oddsDrawShort": "N",
   "match.oddsOpening": "À l’ouverture : {value}",
-  "match.oddsVegaFair": "Vega (cote juste)",
-  "match.oddsCompareTitle": "Vega {vega} · marché {market}",
+  "match.oddsVegaFair": "Agonetic (cote juste)",
+  "match.oddsCompareTitle": "Agonetic {vega} · marché {market}",
   "match.oddsMarketNote":
     "Probabilités du marché, marge des opérateurs retirée : {home} · {draw} · {away}. En gras, la meilleure cote de chaque issue.",
   "match.oddsWarning":
@@ -528,7 +528,7 @@ const detailsFr = {
   "match.halfAria": "Mi-temps",
   "match.allMetricsTitle": "{name} · toutes les métriques",
   "match.eventCol": "Événement",
-  "match.xgVega": "xG Vega",
+  "match.xgVega": "xG Agonetic",
   "match.ogCaps": "CSC",
   "match.eventFallback": "Événement",
   "match.noEvents": "Aucun événement renseigné.",
@@ -973,13 +973,13 @@ const detailsFr = {
   "comp.round.selectAria": "Journée",
   "comp.round.porsTitle": "Joueur de la saison",
   "comp.round.afterRoundNote":
-    "Après {round} · note Vega moyenne de ses matchs, resserrée vers 50 tant qu’il a peu joué",
+    "Après {round} · note Agonetic moyenne de ses matchs, resserrée vers 50 tant qu’il a peu joué",
   "comp.round.notEnoughMatches":
     "Pas encore assez de matchs joués pour départager les joueurs.",
   "comp.round.seasonGradeTitle": "Note moyenne dans ce championnat, sur 10",
   "comp.round.totrTitle": "Équipe de la journée",
   "comp.round.totrNote":
-    "{formation} · les meilleures notes Vega de la journée, à partir de 60 minutes",
+    "{formation} · les meilleures notes Agonetic de la journée, à partir de 60 minutes",
   "comp.round.totrEmpty":
     "Pas assez de matchs notés dans cette journée pour composer une équipe.",
   "comp.round.totrAria": "Équipe de {round}, {formation}",
@@ -987,7 +987,7 @@ const detailsFr = {
   "comp.round.matchGradeTitle": "Note du match sur 10",
   "comp.race.afterRound": "Après {round}",
   "comp.race.rankedNote":
-    "{count} joueurs classés · note Vega moyenne de ses matchs, resserrée vers 50 tant qu’il a peu joué",
+    "{count} joueurs classés · note Agonetic moyenne de ses matchs, resserrée vers 50 tant qu’il a peu joué",
   "comp.race.unavailable": "Course indisponible.",
   "comp.race.tableAria": "Course au joueur de la saison",
   "comp.race.pagesAria": "Pages de la course",
@@ -1879,7 +1879,7 @@ const detailsFr = {
   "nation.tab.matches": "Matchs",
   "nation.tab.players": "Joueurs",
   "nation.eloEmpty": "Pas assez de matchs classés pour tracer l’Elo.",
-  "nation.eloAria": "Elo Vega après chaque match",
+  "nation.eloAria": "Elo Agonetic après chaque match",
   "nation.eloMatchFallback": "Match",
   "nation.eloResult": "Résultat",
   "nation.players.colMpHint": "Matchs joués au tournoi.",
@@ -1894,10 +1894,10 @@ const detailsFr = {
   "nation.olderMatchesAria": "Matchs plus anciens",
   "nation.hero.aria": "Identité de la sélection",
   "nation.hero.subtitle": "Sélection nationale",
-  "nation.hero.vegaRank": "Classement Vega",
+  "nation.hero.vegaRank": "Classement Agonetic",
   "nation.hero.ofNations": "sur {count} sélections",
   "nation.hero.unrankedSeason": "non classée cette saison",
-  "nation.hero.vegaElo": "Elo Vega",
+  "nation.hero.vegaElo": "Elo Agonetic",
   "nation.hero.thisSeason": "{delta} cette saison",
   "nation.hero.matchesWdl_one": "{count} match · {wdl}",
   "nation.hero.matchesWdl_other": "{count} matchs · {wdl}",
@@ -2036,7 +2036,7 @@ const detailsFr = {
   "player.tile.loadingMarket": "Chargement de la valeur marchande…",
   "player.tile.dataUnavailable": "Données indisponibles",
   "player.tile.noEstimate": "Aucune estimation disponible",
-  "player.tile.vegaIndex": "Score Vega",
+  "player.tile.vegaIndex": "Score Agonetic",
   "player.tile.outOf100": "sur 100",
   "player.tile.currentLevel": "Niveau actuel",
   "player.tile.ofPosition": "sur {count} au poste",
@@ -2065,9 +2065,9 @@ const detailsFr = {
   "player.provisional.league":
     "Rang provisoire : le niveau de son championnat n’est encore mesuré qu’à peu près.",
   "player.provisional.no_league":
-    "Rang provisoire : son club ne joue dans aucun championnat suivi par Vega ; son niveau ne vient que de ses matchs de coupe d’Europe.",
+    "Rang provisoire : son club ne joue dans aucun championnat suivi par Agonetic ; son niveau ne vient que de ses matchs de coupe d’Europe.",
   "player.provisional.national":
-    "Rang provisoire : il n’est connu que par ses matchs en sélection, sans club suivi par Vega.",
+    "Rang provisoire : il n’est connu que par ses matchs en sélection, sans club suivi par Agonetic.",
   "player.provisional.keeper_data":
     "Rang provisoire : données d’arrêts partielles sur ses matchs dans le but ; son indice repose surtout sur ses titularisations et le niveau de son club.",
   "player.filter.aria": "Filtres du joueur",
@@ -2406,7 +2406,7 @@ const detailsFr = {
   "player.actions.xtHint": "Le danger des zones où il amène le ballon",
   "player.actions.offDef": " · offensif {off} · défensif {def}",
   "player.actions.note":
-    "Valeurs calculées action par action. Elles ne sont pas corrigées du niveau du championnat : le joueur est situé parmi les joueurs de sa propre compétition{unplaced}. Le score Vega ne les utilise pas.",
+    "Valeurs calculées action par action. Elles ne sont pas corrigées du niveau du championnat : le joueur est situé parmi les joueurs de sa propre compétition{unplaced}. Le score Agonetic ne les utilise pas.",
   "player.actions.unplaced":
     ", trop peu nombreux à son poste pour lui donner un rang",
   "player.halves.title": "Par mi-temps",
@@ -2719,13 +2719,13 @@ const detailsFr = {
   "player.career.totalClub": "Total club",
   "player.career.noTeamApps":
     "Aucune apparition collectée par équipe pour ce joueur.",
-  "player.vegaHist.title": "Évolution de l’indice Vega",
-  "player.vegaHist.sub": "Score Vega sur 100, saison par saison",
+  "player.vegaHist.title": "Évolution de l’indice Agonetic",
+  "player.vegaHist.sub": "Score Agonetic sur 100, saison par saison",
   "player.vegaHist.loading": "Chargement de l’indice par saison…",
   "player.vegaHist.oneSeason":
     "Une seule saison classée : {score} en {season}.",
   "player.vegaHist.none": "Pas encore de saison classée.",
-  "player.vegaHist.aria": "Score Vega par saison",
+  "player.vegaHist.aria": "Score Agonetic par saison",
   "player.vegaHist.indexLabel": "Indice",
   "player.vegaHist.provisional": " (provisoire)",
   "player.injuries.title": "Blessures",
@@ -2789,19 +2789,19 @@ const detailsFr = {
   "player.proj.depthLead":
     "Titulaires à {level} : {name} serait {verdict} ({gap}), {rank} sur {depth} au poste.",
   "player.proj.depthCaption":
-    "Joueurs de {club} au poste, classés par indice Vega",
+    "Joueurs de {club} au poste, classés par indice Agonetic",
   "player.proj.noTop7":
     "Aucun championnat du Top 7 européen n’est publié pour cette saison.",
   "player.proj.clubsUnavail": "Clubs indisponibles.",
   "player.proj.loading": "Lecture des clubs et des joueurs du même poste…",
   "player.proj.noOwn":
-    "Score Vega indisponible pour {name} : il faut au moins {min} minutes et des indicateurs renseignés sur tous ses matchs.",
+    "Score Agonetic indisponible pour {name} : il faut au moins {min} minutes et des indicateurs renseignés sur tous ses matchs.",
   "player.proj.clubDescNone": "{club} : aucun titulaire mesurable au poste",
   "player.proj.clubDesc": "{club} : titulaires à {level}, écart {gap}{short}",
   "player.proj.shortTag": " · échantillon court",
   "player.proj.heading": "Où peut-il jouer ?",
   "player.proj.lead":
-    "Score Vega {value} ({role}) face aux {peers} {scope} · saison {season}",
+    "Score Agonetic {value} ({role}) face aux {peers} {scope} · saison {season}",
   "player.proj.scopeTop7": "du Top 7 européen",
   "player.proj.scopeCompared": "comparés",
   "player.proj.leaguePicker": "Championnat projeté",
@@ -3007,8 +3007,10 @@ const detailsFr = {
   "report.slide.match.4": "Avant le match",
   "report.slide.match.5": "Le joueur du match",
   "report.thread.inSixImages": "{subject} en six images.",
-  "report.thread.playerPower": "Score Vega {score}/100, {rank} du classement.",
-  "report.thread.clubPower": "Score Vega {score}/100, {rank} du Power Ranking.",
+  "report.thread.playerPower":
+    "Score Agonetic {score}/100, {rank} du classement.",
+  "report.thread.clubPower":
+    "Score Agonetic {score}/100, {rank} du Power Ranking.",
   "report.thread.playerSeason":
     "{goals} et {assists} en {matches} matchs cette saison.",
   "report.thread.goals_one": "{count} but",
@@ -3158,7 +3160,7 @@ const detailsFr = {
   "match.preview.keyPlayersFilterAria": "Filtrer les joueurs clés par équipe",
   "match.preview.bothTeams": "Les deux",
   "match.preview.colPlayer": "Joueur",
-  "match.preview.colVegaScore": "Score Vega",
+  "match.preview.colVegaScore": "Score Agonetic",
   "match.preview.colLast5": "5 derniers",
   "match.preview.colToScore": "Buteur %",
   "match.preview.colAssist": "Passeur %",
@@ -3510,9 +3512,9 @@ const detailsFr = {
   "analysis.player.swap": "{club} sans {player}",
   "analysis.player.few": "Pas encore assez de matchs pour une analyse",
   "analysis.player.findFirst":
-    "Score Vega, {rank} du classement. Aucun des {count} meilleurs à son poste déjà classés à son âge ne faisait mieux.",
+    "Score Agonetic, {rank} du classement. Aucun des {count} meilleurs à son poste déjà classés à son âge ne faisait mieux.",
   "analysis.player.findScore":
-    "Score Vega, {rank} du classement, comparé aux {count} meilleurs à son poste",
+    "Score Agonetic, {rank} du classement, comparé aux {count} meilleurs à son poste",
   "analysis.player.findGoals":
     "buts et xG hors penalty : {share} de chances de faire autant ou mieux",
   "analysis.player.findTrend":
@@ -3539,7 +3541,7 @@ const detailsFr = {
   "analysis.nation.moves": "Ce que chaque match a changé, en Elo",
   "analysis.nation.competition": "Compétition",
   "analysis.nation.findLine":
-    "{line} : Score Vega moyen {score}, parmi les meilleures nations",
+    "{line} : Score Agonetic moyen {score}, parmi les meilleures nations",
   "analysis.nation.findBest":
     "points Elo, le plus gros gain depuis 2021 : {match} ({year})",
   "analysis.nation.findWorst":

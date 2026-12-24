@@ -24,7 +24,7 @@ def ids(index):
 
 
 def _vega(db, edition, rows, at):
-    """Vega's own table of an edition, as the calculator writes it (a group stage per group)."""
+    """Agonetic's own table of an edition, as the calculator writes it (a group stage per group)."""
     db.execute("DELETE FROM agg.standings WHERE competition_season_id=%s", (edition,))
     for r in rows:
         db.execute(

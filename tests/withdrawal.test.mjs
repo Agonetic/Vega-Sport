@@ -7,7 +7,7 @@ import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
 import { orderCopy, withdrawalCopy } from "../dashboard/frontend/src/i18n/subscription-server.js";
 import { __resetWithdrawalsForTests, handleWithdrawal } from "../dashboard/frontend/src/server/withdrawal.js";
 
-const ENV = { RESEND_API_KEY: "re_x", FEEDBACK_TO_EMAILS: "team@site.example", FEEDBACK_FROM_EMAIL: "Vega Sport <hello@site.example>" };
+const ENV = { RESEND_API_KEY: "re_x", FEEDBACK_TO_EMAILS: "team@site.example", FEEDBACK_FROM_EMAIL: "Agonetic Sport <hello@site.example>" };
 const STATEMENT = { name: "Jeanne d’Arc-Dupont", account: "jeanne@mail.example", receipt: "jeanne@mail.example", own: true, lang: "fr" };
 const AT = Date.UTC(2026, 11, 24, 17, 5, 9);
 

@@ -1,4 +1,4 @@
-"""Incremental, resumable orchestrator for PannaData (blocs A+B+C+D) sync into Vega RDS."""
+"""Incremental, resumable orchestrator for PannaData (blocs A+B+C+D) sync into Agonetic RDS."""
 
 from collections import defaultdict
 from datetime import datetime, timezone

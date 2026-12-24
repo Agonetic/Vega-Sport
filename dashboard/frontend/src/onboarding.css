@@ -1,6 +1,6 @@
 /* Account onboarding popup (VI-178, GitHub #294; docs/COMPTES_SITE.md section 11).
    Approved design (29 Nov 2026): minimalist 540 px centered card on desktop, bottom sheet on mobile,
-   Vega Garamond serif heading with .brand-dot, night pitch header on step 1, clean pill controls and
+   Agonetic Garamond serif heading with .brand-dot, night pitch header on step 1, clean pill controls and
    quiet tiles built exclusively on theme.css and account.css tokens. */
 
 .onb-veil {

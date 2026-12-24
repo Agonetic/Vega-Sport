@@ -21,7 +21,7 @@ DAY = re.compile(r"(\d{4}-\d{2}-\d{2})(?:Z|[T ][0-9:.]+(?:Z|[+-]00:?00)?)?")
 class Edition:
     state: str  # in, out, unresolved, dated
     reason: str
-    season: int | None = None  # the Vega season id (its starting year)
+    season: int | None = None  # the Agonetic season id (its starting year)
 
 
 def vega_start(label, league_name=None):

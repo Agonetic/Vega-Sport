@@ -25,7 +25,7 @@ if [ -n "${PITCHAPI_API_KEY:-}" ]; then
   printf '%s' "$PITCHAPI_API_KEY" > "$work/pitchapi"
   put /vega/v2/pitchapi-key "$work/pitchapi"
 fi
-# The key of the read API's /api/ops/status, read by the private status page (Vega Status).
+# The key of the read API's /api/ops/status, read by the private status page (Agonetic Status).
 openssl rand -hex 32 | tr -d '\n' > "$work/ops"
 put /vega/v2/ops-key "$work/ops"
 # VI-35: the key the site's server sends as X-Vega-Edge-Key, out of the distribution's

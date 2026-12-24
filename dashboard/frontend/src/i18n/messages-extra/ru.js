@@ -67,7 +67,7 @@ export default {
   "follow.players": "Ваши игроки",
   "follow.lastMatches": "6 последних матчей",
   "follow.last": "Последний",
-  "follow.score": "Vega Score {score}",
+  "follow.score": "Agonetic Score {score}",
   "follow.out": "Отсутствует",
   "follow.outUntil": "Нет до {date}",
   "follow.form": "Форма",
@@ -86,7 +86,7 @@ export default {
   "onboarding.pillar1Title": "Матчи и вероятности",
   "onboarding.pillar1Text":
     "xG по каждому удару, составы, сети передач и прогнозы более чем в 77 турнирах.",
-  "onboarding.pillar2Title": "Игроки и Score Vega",
+  "onboarding.pillar2Title": "Игроки и Score Agonetic",
   "onboarding.pillar2Text":
     "Перцентили по позиции, гонка за Золотой мяч, сравнения и похожие профили.",
   "onboarding.pillar3Title": "Настроен под ваше избранное",
@@ -159,7 +159,7 @@ export default {
   "account.del.subscriptionActive":
     "Есть активная подписка: отмените её перед удалением аккаунта. Данные не удалены.",
   "account.del.identityFailed":
-    "Данные Vega удалены, но учётную запись входа удалить не удалось. Попробуйте снова.",
+    "Данные Agonetic удалены, но учётную запись входа удалить не удалось. Попробуйте снова.",
   "account.del.alreadyErased": "Этот аккаунт уже удалён.",
   "account.del.unreachable":
     "Сервер аккаунтов не отвечает. Данные не удалены; попробуйте снова.",
@@ -200,12 +200,12 @@ export default {
     "У вас есть активная подписка. Сначала отмените её в разделе «Подписка и оплата».",
   "account.security.passwordTitle": "Пароль",
   "account.security.oauthOnlyNote":
-    "Вы входите через Google; отдельный пароль Vega не задан.",
+    "Вы входите через Google; отдельный пароль Agonetic не задан.",
   "account.security.passwordUnknown": "Проверка способов входа…",
   "account.security.methodsTitle": "Способы входа",
   "account.security.methodEmailPassword": "Почта и пароль",
   "account.security.exportSubtitle":
-    "Скачайте JSON-копию всех данных Vega, связанных с вашим аккаунтом.",
+    "Скачайте JSON-копию всех данных Agonetic, связанных с вашим аккаунтом.",
   "account.security.currentDeviceFallback": "Это устройство",
   "account.sessions.thisDevice": "Текущая сессия",
   "account.sessions.loadError": "Не удалось загрузить активные сессии.",
@@ -224,7 +224,7 @@ export default {
   "account.billing.planDesc.pro":
     "Все лиги с максимальной глубиной аналитики и расширенными инструментами.",
   "account.billing.planDesc.founder":
-    "Полный доступ основателя ко всей аналитике и будущим функциям Vega Sport.",
+    "Полный доступ основателя ко всей аналитике и будущим функциям Agonetic Sport.",
   "account.billing.status.free": "Бесплатный",
   "account.billing.status.active": "Активна",
   "account.billing.status.trialing": "Пробный период",
@@ -318,15 +318,15 @@ export default {
   "fantasyClub.manageAction": "Настроить в /compte",
   "fantasyClub.evaluatedCount": "Оценено {evaluated}/{total} игроков",
   "fantasyClub.startersBasis": "Основа: {count} игроков старта",
-  "fantasyClub.kpiExpected": "Ожидаемо (Vega xPts)",
+  "fantasyClub.kpiExpected": "Ожидаемо (Agonetic xPts)",
   "fantasyClub.deltaHint":
     "Разница между реальными и ожидаемыми очками (xG + xA)",
   "fantasyClub.deltaDue": "Ниже xG+xA: ожидается рост",
   "fantasyClub.deltaHot": "Опережает xG+xA",
   "fantasyClub.deltaOnPar": "На уровне ожидаемых показателей",
-  "fantasyClub.kpiGrade": "Средняя оценка Vega",
+  "fantasyClub.kpiGrade": "Средняя оценка Agonetic",
   "fantasyClub.kpiGradeHint": "Средняя оценка старта за сезон",
-  "fantasyClub.kpiVegaScore": "Средний Score Vega",
+  "fantasyClub.kpiVegaScore": "Средний Score Agonetic",
   "fantasyClub.kpiVegaScoreHint": "Средний уровень стартового состава",
   "fantasyClub.kpiAvgMinHint": "Средние минуты за матч",
   "fantasyClub.kpiOutput": "Реальный вклад",
@@ -416,7 +416,7 @@ export default {
   "fantasyClub.criteria.carFSFC": "FS (+0,5) / FC (-0,3)",
   "fantasyClub.rank.title": "Рейтинг и мини-лиги",
   "fantasyClub.rank.privateNotice":
-    "{league} скрывает таблицы лиг за приватным входом: Vega оценивает ваш состав напрямую по официальным правилам.",
+    "{league} скрывает таблицы лиг за приватным входом: Agonetic оценивает ваш состав напрямую по официальным правилам.",
   "fantasyClub.rank.lastRound": "Последний тур: {pts} очк.",
   "fantasyClub.rank.refreshHint":
     "Обновите команду, чтобы загрузить общий рейтинг и мини-лиги.",
@@ -435,13 +435,13 @@ export default {
   "account.fantasy.bookmarkletTitle": "Отправка состава из вашей лиги в 1 клик",
   "account.fantasy.bookmarkletDesc":
     "Перетащите кнопку на панель закладок, откройте состав (MPG, LaLiga, Biwenger, Kickbase, Bundesliga, Fantacalcio, MLS, UCL…) и нажмите её.",
-  "account.fantasy.bookmarkletBtn": "Отправить в Vega Fantasy",
+  "account.fantasy.bookmarkletBtn": "Отправить в Agonetic Fantasy",
   "account.fantasy.bookmarkletCopy": "Копировать букмарклет",
   "account.fantasy.bookmarkletCopied": "Скопировано!",
   "account.fantasy.bookmarkletPrivacy":
     "Работает локально в браузере — никогда не запрашивает пароли и токены.",
   "account.fantasy.importBanner":
-    "Состав получен ({count} имён) — сопоставление с игроками Vega…",
+    "Состав получен ({count} имён) — сопоставление с игроками Agonetic…",
   "account.notif.fantasyTitle": "Уведомления о дедлайне Fantasy",
   "account.notif.linkedFantasy_one": "Подключена {count} фэнтези-лига",
   "account.notif.linkedFantasy_other": "Подключено {count} фэнтези-лиг",
@@ -490,9 +490,10 @@ export default {
   "fantasyClub.history.chip.freehit": "Free Hit",
   "fantasyClub.history.chip.bboost": "Bench Boost",
   "fantasyClub.history.chip.3xc": "Triple Cap.",
-  "fantasyClub.planner.captainTitle": "Советник капитана (Эло Vega × xPts)",
+  "fantasyClub.planner.captainTitle": "Советник капитана (Эло Agonetic × xPts)",
   "fantasyClub.planner.benchTitle": "Рекомендуемый порядок скамейки",
-  "fantasyClub.planner.fdrTitle": "Сложность календаря по Эло Vega (5 матчей)",
+  "fantasyClub.planner.fdrTitle":
+    "Сложность календаря по Эло Agonetic (5 матчей)",
   "fantasyClub.planner.fdrLegend": "1 = легко · 5 = очень сложно",
   "fantasyClub.planner.avgFdr": "Ср. FDR",
   "fantasyClub.planner.nextProj": "Прогн. Т+1",
@@ -506,7 +507,7 @@ export default {
   "fantasyClub.upgrade.action": "Заменить",
   "fantasyClub.upgrade.title": "Варианты усиления вместо {name}",
   "fantasyClub.upgrade.subtitle":
-    "Та же позиция и лига, сортировка по ожидаемым xPts и календарю Эло Vega.",
+    "Та же позиция и лига, сортировка по ожидаемым xPts и календарю Эло Agonetic.",
   "fantasyClub.upgrade.loading": "Поиск лучших альтернатив…",
   "fantasyClub.upgrade.empty":
     "Подходящих замен на эту позицию пока не найдено.",
@@ -517,7 +518,7 @@ export default {
   "fantasyClub.live.statusLive": "В эфире",
   "fantasyClub.live.statusFinal": "Последний тур",
   "fantasyClub.live.estimatedNote":
-    "Оценка в реальном времени по лайв-событиям Vega.",
+    "Оценка в реальном времени по лайв-событиям Agonetic.",
   "fantasyClub.live.kpiTotal": "Итого за тур",
   "fantasyClub.live.kpiPlaying": "В игре",
   "fantasyClub.live.kpiDone": "Завершены",

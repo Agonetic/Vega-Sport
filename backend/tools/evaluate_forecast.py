@@ -1,4 +1,4 @@
-"""Judge Vega's match forecasts on what was played (docs/calculs/09-audit-2026-11/FAILURE_MODES.md §89.2).
+"""Judge Agonetic's match forecasts on what was played (docs/calculs/09-audit-2026-11/FAILURE_MODES.md §89.2).
 
 Six commands, around one input schema and one report:
   evaluate_forecast.py from-log --write-input FILE

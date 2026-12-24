@@ -20,7 +20,7 @@ import {
 import { localizeCountry } from "../dashboard/frontend/src/i18n/countries.js";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
 
-test("country normalization handles ISO-2, ISO-3, Vega codes, and UK home nations", () => {
+test("country normalization handles ISO-2, ISO-3, Agonetic codes, and UK home nations", () => {
   assert.equal(normalizeBroadcastCountry("FR"), "FRA");
   assert.equal(normalizeBroadcastCountry("fr"), "FRA");
   assert.equal(normalizeBroadcastCountry("RU"), "RUS");

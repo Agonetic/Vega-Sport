@@ -226,7 +226,7 @@ export function advancedChips(advanced) {
   if (isNumber(advanced.minScore))
     chips.push({
       key: "smin",
-      label: `Score Vega ≥ ${String(advanced.minScore).replace(".", ",")}`,
+      label: `Score Agonetic ≥ ${String(advanced.minScore).replace(".", ",")}`,
       clear: (a) => ({ ...a, minScore: null }),
     });
   if (isNumber(advanced.grade))

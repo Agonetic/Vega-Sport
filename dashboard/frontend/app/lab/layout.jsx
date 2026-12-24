@@ -3,7 +3,7 @@ import "../../src/brand-tokens.css";
 import "./trial.css";
 
 export const metadata = {
-  title: "Prediction lab · Vega Sport",
+  title: "Prediction lab · Agonetic Sport",
   robots: { index: false, follow: false, nocache: true },
   referrer: "no-referrer",
   icons: { icon: "/branding/agonetic/favicon.svg" },

@@ -1,4 +1,4 @@
-"""S1: the half-time pair of one existing Vega match published from PannaData's Opta fixture (backend/panna/FAILURE_MODES.md
+"""S1: the half-time pair of one existing Agonetic match published from PannaData's Opta fixture (backend/panna/FAILURE_MODES.md
 section 8, GH278.S1-a to t, and the amended GH278-ai and GH278-al, written before these tests and the code).
 
 End to end on a disposable local PostgreSQL 18 (VEGA_V2_PANNA_S1_TEST_DSN, database vega_v2_panna_s1_test), cloned for

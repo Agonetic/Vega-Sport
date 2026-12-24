@@ -471,7 +471,7 @@ _WOMENS_SIGNAL_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Complete ISO-3166-1 alpha-2 / alpha-3 <-> FIFA / Vega country code canonicalization (P1-6, P2-7 / R2-P2-2)
+# Complete ISO-3166-1 alpha-2 / alpha-3 <-> FIFA / Agonetic country code canonicalization (P1-6, P2-7 / R2-P2-2)
 _ISO2_TO_FIFA: dict[str, str] = {
     "AD": "AND", "AE": "UAE", "AF": "AFG", "AG": "ATG", "AI": "AIA", "AL": "ALB",
     "AM": "ARM", "AO": "ANG", "AQ": "ATA", "AR": "ARG", "AS": "ASA", "AT": "AUT",
@@ -672,7 +672,7 @@ def reep_player_gender_compatible(
 ) -> tuple[bool, bool]:
     """Tri-state player gender compatibility returning (compatible, is_hard_contradiction) (R2-P1-1).
 
-    core.players has no gender column, so a women's player seeded with 0 prior Vega matches has vega_gender=None;
+    core.players has no gender column, so a women's player seeded with 0 prior Agonetic matches has vega_gender=None;
     reep_gender='women' + opta_gender='women' + vega_gender=None is valid (NOT a contradiction)!
     Only explicit men-vs-women contradictions return is_hard_contradiction=True (for global_vetoed_pairs).
     """
@@ -2139,7 +2139,7 @@ def collect_db_candidate_keys(
     extra_understat_teams: set[str] | None = None,
     extra_understat_players: set[str] | None = None,
 ) -> dict[str, dict[str, set[str]]]:
-    """Collect active Vega provider keys so build_reep_index projects global maps to compact memory footprint."""
+    """Collect active Agonetic provider keys so build_reep_index projects global maps to compact memory footprint."""
     try:
         cands: dict[str, dict[str, set[str]]] = {
             "team": defaultdict(set),
@@ -3466,7 +3466,7 @@ def _evaluate_entity_anchors(
     tier0b_providers: tuple[str, ...] = ("wikidata",),
     target_provider: str = "opta",
 ) -> tuple[tuple[str, str, str, str, str] | None, str | None, list[str]]:
-    """Evaluate ALL anchors on one Vega entity with quarantined anchors counted as dissent-only.
+    """Evaluate ALL anchors on one Agonetic entity with quarantined anchors counted as dissent-only.
 
     Returns (winner_tuple, veto_reason, veto_target_keys) where:
       winner_tuple = (reep_id, target_key, anchor_tier, anchor_provider, anchor_key)
@@ -3563,7 +3563,7 @@ def propose_forward_teams(
     guard = _load_entity_guard_state(conn, "team")
     _, pn55_teams = load_pn55_protected_matches_and_teams(conn)
 
-    # Load all current anchors + all current provider sets per active Vega team
+    # Load all current anchors + all current provider sets per active Agonetic team
     anchors_by_tid: dict[int, list[tuple[str, str]]] = defaultdict(list)
     providers_by_tid: dict[int, set[str]] = defaultdict(set)
     existing_opta_keys: dict[str, tuple[int, bool]] = {}
@@ -3580,7 +3580,7 @@ def propose_forward_teams(
             if prov in ("transfermarkt", "uefa", "fifa", "wikidata"):
                 anchors_by_tid[eid].append((prov, pkey))
 
-    # Load Vega team competition names (from both team_seasons and matches) for tri-state gender inference & stub detection
+    # Load Agonetic team competition names (from both team_seasons and matches) for tri-state gender inference & stub detection
     vega_team_comps: dict[int, set[str]] = defaultdict(set)
     vega_team_has_matches: set[int] = set()
     for tid, cname in conn.execute(
@@ -3617,7 +3617,7 @@ def propose_forward_teams(
     bijection_ok_cnt = 0
     vetoes_ok_cnt = 0
 
-    # Map opta_tid -> list of valid Vega team proposals (to detect 2-to-1 collisions!)
+    # Map opta_tid -> list of valid Agonetic team proposals (to detect 2-to-1 collisions!)
     raw_by_opta: dict[str, list[tuple[int, str, str, str, str]]] = defaultdict(list)
 
     for vtid, info in sorted(vega_teams.items()):
@@ -3715,7 +3715,7 @@ def propose_forward_teams(
                 out.veto_counts["gender_or_age_band_veto"] += 1
                 continue
 
-            # 2. Age-band / reserve exact parity (Opta vs Vega AND vs Reep canonical_name!)
+            # 2. Age-band / reserve exact parity (Opta vs Agonetic AND vs Reep canonical_name!)
             r_band = extract_team_age_band(meta.canonical_name) if meta and meta.canonical_name else o_band
             if o_band != v_band or (meta and meta.canonical_name and r_band != v_band):
                 out.veto_counts["gender_or_age_band_veto"] += 1
@@ -3761,7 +3761,7 @@ def propose_forward_teams(
                     sched_confirmed = True
                     sched_cnt = best_cnt
                 else:
-                    # Another Vega team has schedule votes (or tie) -> NEVER override schedule with Stage 0!
+                    # Another Agonetic team has schedule votes (or tie) -> NEVER override schedule with Stage 0!
                     out.veto_counts["schedule_contradiction"] += 1
                     continue
             else:
@@ -4064,7 +4064,7 @@ def propose_forward_players(
                 out.veto_counts["name_conflict"] += 1
                 continue
 
-        # 3. Gender veto (tri-state against Vega player competitions)
+        # 3. Gender veto (tri-state against Agonetic player competitions)
         v_gender = infer_gender_signal(v_names, vega_player_comps.get(vpid, set()))
         reep_g = meta.gender if meta else None
         if reep_g == "women" and v_gender == "men":
@@ -4311,7 +4311,7 @@ def run_reep_audit(
 
         precision, sample_disagreements = _audit_existing_dual_linked_precision(conn, reep_index)
 
-        # Forward Teams proposal dry-run (all unclaimed active Vega teams)
+        # Forward Teams proposal dry-run (all unclaimed active Agonetic teams)
         used_tids = {
             r[0]
             for r in conn.execute(

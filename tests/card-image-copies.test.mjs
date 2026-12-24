@@ -1,5 +1,5 @@
 // The portraits and crests of the report and Open Graph cards (src/server/safe-card-image.js, used by /api/rapport/image
-// and /api/og). Written before the change: since 6 Dec 2026 (OPT-1D) the fetcher reads only Vega's own origins, and most
+// and /api/og). Written before the change: since 6 Dec 2026 (OPT-1D) the fetcher reads only Agonetic's own origins, and most
 // portraits and crests of the API's data are on the provider's CDN (cdn.pitchapi.dev), so the cards drew initials. On
 // 10 Dec every one of 1,102 provider images of the published seasons had a copy on the API's origin, the same bytes,
 // at the address its file name gives (the file is named by the SHA-256 of its bytes): the pages already show that copy
@@ -9,7 +9,7 @@
 // Failure modes and expected outcomes (the network replaced by a fetcher that records what it is asked):
 //  C1 A provider's portrait or crest (players, teams; WebP, PNG, JPEG): one read, of its copy on the API's origin
 //     (data/sources/v2/images/<hash>.<ext>), redirects refused; the card gets a PNG data URL.
-//  C2 A reference to an image Vega packed itself (media.vega.invalid/sha256/<hash>.<ext>): read from its copy the same way.
+//  C2 A reference to an image Agonetic packed itself (media.vega.invalid/sha256/<hash>.<ext>): read from its copy the same way.
 //  C3 The copy's answer passes the same guards: a missing copy (403 or 404), an SVG sent as a WebP, a length over the
 //     cap give no image (the card draws the initials), and the provider is never asked instead.
 //  C4 Nothing is fetched for an address outside the site's image gate (src/services/image-source.js): another or a
@@ -81,7 +81,7 @@ test("C1 a provider's portrait or crest is read from its copy on the API's origi
   }
 });
 
-test("C2 an image Vega packed itself is read from its copy", async () => {
+test("C2 an image Agonetic packed itself is read from its copy", async () => {
   const hash = "ab".repeat(32);
   const { calls, fetcher } = recording(await image("png"));
   assert.ok(await fetchCardImageDataUrl(`https://media.vega.invalid/sha256/${hash}.png`, { fetcher }));
@@ -133,7 +133,7 @@ test("C4 nothing is fetched for an address outside the site's image gate", async
   assert.deepEqual(calls, []);
 });
 
-test("C5 only a provider address's hash and extension reach the address read; Vega's own addresses are read as they are", async () => {
+test("C5 only a provider address's hash and extension reach the address read; Agonetic's own addresses are read as they are", async () => {
   const png = await image("png");
   // A dot segment in the provider's path: the address read is still built from the hash alone.
   let { calls, fetcher } = recording(png);

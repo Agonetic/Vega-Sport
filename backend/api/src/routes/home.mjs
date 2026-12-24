@@ -65,7 +65,7 @@ export const UPCOMING_OFFERED = 12;
 export const HOME_STALE = { revalidate: 300, error: 1800 };
 // Keep the latest played week of the season when the current week has no result yet (no 14-day blanking).
 const LATEST_WEEK_LOOKBACK_DAYS = 3650;
-// Vega grade >= 70 (GRADE_HIGH, top ~7% of full matches: 100 / (1 + 10^(-z/4)) >= 70).
+// Agonetic grade >= 70 (GRADE_HIGH, top ~7% of full matches: 100 / (1 + 10^(-z/4)) >= 70).
 const WORTH_SHOWING_GRADE_Z = 1.4719;
 // The order of the offered upcoming matches: v1's editorial weight. Switching to v2 is
 // "weight2 DESC NULLS LAST,kickoff,id" (VI-48, after the user validates it).

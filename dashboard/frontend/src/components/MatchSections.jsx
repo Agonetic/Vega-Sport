@@ -292,7 +292,7 @@ export function Shots({ match, payload, onPlayer = () => {} }) {
   const { t, td } = useI18n();
   const shots = normalizeShots(payload),
     normalized = { ...match, shots };
-  // Vega's own reading of each chance, when the base has scored the match's shots.
+  // Agonetic's own reading of each chance, when the base has scored the match's shots.
   const withVega = shots.some((s) => isNumber(s.vegaXg));
   return (
     <>
@@ -318,7 +318,7 @@ export function Shots({ match, payload, onPlayer = () => {} }) {
               </th>
               {withVega && (
                 <th>
-                  <Term label="xG Vega">{td("match.xgVega")}</Term>
+                  <Term label="xG Agonetic">{td("match.xgVega")}</Term>
                 </th>
               )}
               <th>

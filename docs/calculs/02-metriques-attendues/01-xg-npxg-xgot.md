@@ -9,9 +9,9 @@
 | **xG en jeu ouvert / sur phase arrêtée** | Le xG d'équipe séparé selon l'origine de l'action. |
 | **xGOT** (xG cadrés, *expected goals on target*) | La valeur d'un tir cadré après prise en compte de son placement. Un tir non cadré a un xGOT nul ou absent. |
 
-Ces valeurs sont **calculées par PitchAPI** ; Vega ne les modifie pas (voir [Provenance](../01-sources-et-conventions/01-provenance-des-donnees.md)).
+Ces valeurs sont **calculées par PitchAPI** ; Agonetic ne les modifie pas (voir [Provenance](../01-sources-et-conventions/01-provenance-des-donnees.md)).
 
-## Ce que Vega en fait
+## Ce qu'Agonetic en fait
 
 ### Pour une équipe dans un match
 Valeur lue : statistique d'équipe `expected_goals` (et ses variantes). Elle n'est utilisée que si `teamStatsReliable` n'est pas faux.

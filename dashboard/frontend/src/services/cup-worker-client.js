@@ -13,7 +13,7 @@ export async function cupWorkerSnapshot(
 ) {
   if (fallbackUrl && !fallbackUrl.startsWith("/api/"))
     throw new Error("Route de données invalide.");
-  // A cup of the complementary sources is read by its Vega id (api-routes.js).
+  // A cup of the complementary sources is read by its Agonetic id (api-routes.js).
   const cup = await cupId(kind, competition, async (url) => {
     const response = await publicApiFetch(apiUrl(url));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

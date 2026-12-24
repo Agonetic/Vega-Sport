@@ -197,7 +197,7 @@ test("fantasy squad syncs to ready-made ResearchContext watchlist and builds O(1
   assert.equal(squad.players[0].matched, true);
   assert.equal(squad.players[1].matched, false);
 
-  // Upserts dedicated fantasy-fpl watchlist with matched Vega players only.
+  // Upserts dedicated fantasy-fpl watchlist with matched Agonetic players only.
   const withList = syncSquadToResearchLists(EMPTY_RESEARCH, "fpl", squad, "2026/2027");
   const fplList = withList.lists.find((l) => l.id === fantasyListId("fpl"));
   assert.ok(fplList);

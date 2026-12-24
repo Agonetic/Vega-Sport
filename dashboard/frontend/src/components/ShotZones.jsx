@@ -212,7 +212,7 @@ export default function ShotZones({
           <ExportButton
             data-export="zones"
             kind="shot-zones-file"
-            name="vega-zones.csv"
+            name="agonetic-zones.csv"
             question={() => ({
               rows: tables.flatMap((t) =>
                 t.rows.map((r) => ({

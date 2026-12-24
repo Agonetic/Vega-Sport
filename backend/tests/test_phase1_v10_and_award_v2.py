@@ -1,4 +1,4 @@
-"""Strict TDD tests for GH #125 / VI-66: Score Vega v10, Award v2, and Walk-Forward Harnesses.
+"""Strict TDD tests for GH #125 / VI-66: Score Agonetic v10, Award v2, and Walk-Forward Harnesses.
 
 Written BEFORE implementation against docs/FAILURE_MODES_GH125_SCORE_V10_AND_AWARD_V2.md.
 """

@@ -12,7 +12,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 
 /**
  * A coming match's odds: each licensed bookmaker's full-time result prices (1 · N · 2), the
- * best of each, and Vega's own forecast as fair odds (1 / chance) beside the market's chances.
+ * best of each, and Agonetic's own forecast as fair odds (1 / chance) beside the market's chances.
  * French law asks every page that shows gambling operators' offers to carry the prevention
  * message below.
  */
@@ -59,7 +59,7 @@ export default function MatchOdds({ match }) {
             {odds.vega && (
               <tr className="match-odds-vega">
                 <th scope="row">
-                  <Term label="Vega (cote juste)">
+                  <Term label="Agonetic (cote juste)">
                     {td("match.oddsVegaFair")}
                   </Term>
                 </th>

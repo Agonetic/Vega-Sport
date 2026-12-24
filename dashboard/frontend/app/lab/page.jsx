@@ -141,7 +141,7 @@ export default function Lab() {
             height="32"
             alt=""
           />{" "}
-          Vega Sport
+          Agonetic Sport
         </div>
         <h1>Prediction lab</h1>
         <label htmlFor="access">Access key</label>

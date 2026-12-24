@@ -29,10 +29,10 @@ export const saleUs = {
   language: "en",
   title: "Terms of Sale — United States",
   description:
-    "Terms of sale of Vega Sport subscriptions for consumers in the United States: plans and prices, automatic renewal, free trial, notices, online cancellation and the 14-day refund.",
+    "Terms of sale of Agonetic Sport subscriptions for consumers in the United States: plans and prices, automatic renewal, free trial, notices, online cancellation and the 14-day refund.",
   updated: "2026-12-24",
   intro:
-    "These terms apply to Vega Sport's paid subscriptions, monthly or yearly, if you live in the United States.",
+    "These terms apply to Agonetic Sport's paid subscriptions, monthly or yearly, if you live in the United States.",
   siblings: [
     { path: "/conditions-utilisation/", title: "Conditions d'utilisation" },
     { path: "/confidentialite/", title: "Confidentialité" },
@@ -73,10 +73,10 @@ export const saleUs = {
         <>
           <p>
             These terms of sale govern the sale of paid subscriptions to the
-            Vega Sport website (<a href={SITE_URL}>{SITE_URL}</a>) by <Name />{" "}
-            (see <Ref to="seller" />) to consumers who live in the United States
-            or its territories, that is people buying for personal, family or
-            household purposes.
+            Agonetic Sport website (<a href={SITE_URL}>{SITE_URL}</a>) by{" "}
+            <Name /> (see <Ref to="seller" />) to consumers who live in the
+            United States or its territories, that is people buying for
+            personal, family or household purposes.
           </p>
           <p>
             They add to the{" "}
@@ -120,9 +120,9 @@ export const saleUs = {
       body: (
         <>
           <p>
-            Vega Sport has a free plan and paid subscriptions. The plans open at
-            a given time, and what each one includes, are shown on the “Offres”
-            (plans) page before you subscribe.
+            Agonetic Sport has a free plan and paid subscriptions. The plans
+            open at a given time, and what each one includes, are shown on the
+            “Offres” (plans) page before you subscribe.
           </p>
           <LegalTable
             caption="Plans and prices"

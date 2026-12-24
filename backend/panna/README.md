@@ -12,7 +12,7 @@ typed rows travel, by `COPY`, to the base. GitHub #278, Linear VI-177. Rules and
 | `opta_fixtures` | `opta_fixtures.parquet`, 13 columns | one fixture (`match_id`) | the fixtures of the window whose day has come |
 | `opta_events` | the 116 `events_<competition>.parquet`, 17 columns | the events of one fixture | the events of those fixtures, and of unknown fixtures whose own season is in the window |
 
-- **Window:** Vega season 2021/22 onwards (split labels from `2021-2022`, calendar leagues from `2021`, named
+- **Window:** Agonetic season 2021/22 onwards (split labels from `2021-2022`, calendar leagues from `2021`, named
   tournaments through `vega.seasons.sporting_season`, qualifiers and friendlies by their day from 2021-01-01), up to
   the run's as-of. Fixtures after the as-of are deferred and written by the first run whose as-of reaches them.
 - **Types:** as in the source. `events_EPL.parquet` and `events_Scottish_Premiership.parquet` store six integer
@@ -140,11 +140,11 @@ published pair, the Opta key and the provider value `opta`. The next Deploys lea
 stays `off`. Nothing of the football schemas references them. A bad load alone: its segments are content-addressed,
 so a corrected generation of the source adds its new segments and the manifest makes it current; nothing is deleted.
 
-## S1: one fixture's half-time pair on one Vega match (`pilot`)
+## S1: one fixture's half-time pair on one Agonetic match (`pilot`)
 
 The first business write (FAILURE_MODES.md section 8, the dictionary Hugo approved on 28 Nov 2026): the half-time
 pair of one Opta fixture, read from its stored segment, published into the existing cells
-`core.matches.home_score_ht` and `away_score_ht` of one existing Vega match, with its provenance. Five tables:
+`core.matches.home_score_ht` and `away_score_ht` of one existing Agonetic match, with its provenance. Five tables:
 `core.observation_batches`, `core.match_score_observations` (both lexemes of each pair kept, the goals when
 `^[0-9]{1,3}$`), `core.match_score_selections` (which observation governs a match's phase) in
 `backend/sql/186_match_score_observations.sql`, after the enum value `opta` alone in `185_core_provider_opta.sql`;

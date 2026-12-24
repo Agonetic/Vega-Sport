@@ -1,4 +1,4 @@
-"""TDD tests for GH #431 / VI-222: Score Vega v10.1, Award v2.1 & Opta position repair."""
+"""TDD tests for GH #431 / VI-222: Score Agonetic v10.1, Award v2.1 & Opta position repair."""
 
 import os
 import unittest

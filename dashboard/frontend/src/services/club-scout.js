@@ -163,7 +163,7 @@ function cachedLoad(key, loader) {
 
 /**
  * One league, every club read with the same indicators: positions, centiles,
- * ranks and Vega indices are computed once per league and shared.
+ * ranks and Agonetic indices are computed once per league and shared.
  *
  * `whole`: the API reads a league's matches in one read (/api/read/league). Each
  * club's rows are taken from them, where each club was read on its own: twenty
@@ -1788,7 +1788,7 @@ export const STYLE_AXES = [
     high: "Très actif sans ballon",
   },
 ];
-/** Vega club indices: centile means per phase of play. */
+/** Agonetic club indices: centile means per phase of play. */
 export const PHASES = [
   {
     key: "attack",
@@ -2075,7 +2075,7 @@ function buildCohort({
 }
 
 /**
- * Positions, centiles, ranks and Vega indices of a pool of clubs. One league
+ * Positions, centiles, ranks and Agonetic indices of a pool of clubs. One league
  * ranks on totals; a mixed pool (several leagues, or a club from another
  * league) ranks per match, since clubs have not played the same games.
  */

@@ -1357,7 +1357,7 @@ try {
           "Состав",
           "Сравнение",
           "Похожие клубы",
-          "Индекс Vega",
+          "Индекс Agonetic",
           "Баланс",
           "Голы",
           "Форма",
@@ -1376,7 +1376,7 @@ try {
           "Comparaison",
           "Clubs similaires",
           "Force Club",
-          "Indice Vega",
+          "Indice Agonetic",
           "Derniers matchs",
           "Prochains matchs",
           "Entraîneur",
@@ -1439,8 +1439,8 @@ try {
         const main = document.querySelector("main")?.innerText || "";
         const expectedRu = [
           "Национальная сборная",
-          "Рейтинг Vega",
-          "Vega Elo",
+          "Рейтинг Agonetic",
+          "Agonetic Elo",
           "Баланс",
           "Голы",
           "Форма",
@@ -1454,7 +1454,7 @@ try {
         ];
         const forbiddenFr = [
           "Sélection nationale",
-          "Classement Vega",
+          "Classement Agonetic",
           "Vue d’ensemble",
           "Grands tournois",
           "Derniers résultats",
@@ -1544,7 +1544,7 @@ try {
       "Statistiques",
       "Stats avancées",
       "Valeur marchande",
-      "Indice Vega",
+      "Indice Agonetic",
       "Profil par rôle",
       "Postes occupés",
       "Disponibilité",

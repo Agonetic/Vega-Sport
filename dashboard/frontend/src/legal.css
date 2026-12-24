@@ -1,6 +1,6 @@
 /* The legal pages (/confidentialite, /conditions-utilisation; src/views/LegalPage.jsx).
    The account screens' voice (account.css): the night banner with its drawing, EB Garamond for the title and the
-   section numbers, the logo's asterisk after the title. The text itself in Inter, on the tokens of theme.css. */
+   section numbers, the former logo's asterisk after the title. The text itself in Inter, on the tokens of theme.css. */
 
 .legal {
   --legal-measure: 40rem;
@@ -52,7 +52,7 @@
   line-height: 1;
   overflow-wrap: anywhere;
 }
-/* The asterisk as in « Vega* »: 0.48 of the capitals' height, its top at theirs, close to the last letter. */
+/* The former logo's asterisk: 0.48 of the capitals' height, its top at theirs, close to the last letter. */
 .legal-asterisk {
   display: inline-block;
   width: 0.3em;

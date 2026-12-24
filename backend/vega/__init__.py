@@ -1,1 +1,1 @@
-"""Vega backend worker: planning, collection, normalisation and calculations."""
+"""Agonetic backend worker: planning, collection, normalisation and calculations."""

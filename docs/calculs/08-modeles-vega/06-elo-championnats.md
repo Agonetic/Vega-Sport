@@ -2,7 +2,7 @@
 
 > **Objet** : estimer sur une **échelle Elo commune** le niveau structurel et l'incertitude de chaque championnat du monde, afin que :
 > 1. chaque nouveau club démarre son Elo au vrai niveau de sa ligue d'entrée (`entry_level`),
-> 2. chaque championnat dispose d'un niveau courant exact (`level`) et d'un historique par saison (`league_level_seasons`) pour alimenter `league_translation` (**[Score Vega v11](01-score-vega.md)**, **[Ballon d'Or v3](02-ballon-dor.md)**), `league_factor` (trophées domestiques) et `dom_club_weight`,
+> 2. chaque championnat dispose d'un niveau courant exact (`level`) et d'un historique par saison (`league_level_seasons`) pour alimenter `league_translation` (**[Score Agonetic v11](01-score-vega.md)**, **[Ballon d'Or v3](02-ballon-dor.md)**), `league_factor` (trophées domestiques) et `dom_club_weight`,
 > 3. chaque championnat porte un statut honnête **mesuré** vs **provisoire** (avec incertitude `se_j` réaliste).
 >
 > **Code de référence** : `backend/vega/power.py` (`level_pass`, `league_model`, `move_evidence`, `league_moves`, `league_seasons`), stocké dans `agg.league_levels`, `agg.league_level_seasons`, `agg.league_moves`, `agg.league_move_sets`. *(Audité à 3 voix : Astra 6.2 + Fable 5.2 + Antigravity.)*
@@ -25,7 +25,7 @@ On sépare définitivement les **trois grandeurs** :
 
 ### Une saison qui vient de commencer (10 décembre 2026)
 
-Les « membres actuels » $M_j(u)$ sont les clubs qui ont joué la dernière saison du championnat dans la base. Tant que cette saison ne compte que ses premiers matchs, ces clubs ne sont pas le championnat : lu sur son match d'ouverture, un championnat de 20 clubs dont les deux premiers s'affrontent passait de 1 807,5 à 1 942,5 (+135 Elo) le temps d'une journée, et la ligne de la saison dans `agg.league_level_seasons`, que le Score Vega lit en premier, portait la même valeur.
+Les « membres actuels » $M_j(u)$ sont les clubs qui ont joué la dernière saison du championnat dans la base. Tant que cette saison ne compte que ses premiers matchs, ces clubs ne sont pas le championnat : lu sur son match d'ouverture, un championnat de 20 clubs dont les deux premiers s'affrontent passait de 1 807,5 à 1 942,5 (+135 Elo) le temps d'une journée, et la ligne de la saison dans `agg.league_level_seasons`, que le Score Agonetic lit en premier, portait la même valeur.
 
 La dernière saison d'un championnat ne vaut pour lui qu'une fois **ouverte** (`power.season_is_open`) :
 
@@ -110,7 +110,7 @@ $$R_i = \ell_{j(i,s)} + u_i \qquad \left(\sum_{i \in j} u_i = 0\right)$$
   avec référence féminine nommée, `Elo_max` domestique féminin séparé, et statut **provisoire** tant que la couverture inter-ligues (UWCL, WSL, Liga F, Frauen-Bundesliga + transferts féminins) n'identifie pas les écarts entre championnats féminins.
 
 ### B. Courbes aval (`league_translation` vs `facteur_rivaux`) — valeurs exactes
-- **`league_translation`** (`1780 / 340`, plancher `0,35` atteint à `1 431,6` Elo) : lit la moyenne Elo de la ligue ($L_{j,s}$) et pondère uniquement les performances individuelles positives (*Score Vega v11* & *Ballon d'Or v3* `I`).
+- **`league_translation`** (`1780 / 340`, plancher `0,35` atteint à `1 431,6` Elo) : lit la moyenne Elo de la ligue ($L_{j,s}$) et pondère uniquement les performances individuelles positives (*Score Agonetic v11* & *Ballon d'Or v3* `I`).
 - **`facteur_rivaux` (trophées domestiques — remplace la moyenne globale de ligue pour `C*`)** : afin de refléter la **difficulté réelle à remporter le titre** dans les championnats polarisés (où le PSG ou le Bayern dominent leurs poursuivants) tout en récompensant automatiquement un outsider qui les détrône, on évalue la moyenne Elo des **3 meilleurs adversaires du club dans sa ligue** ($E_{\text{rivaux}}(i, j, s) = \text{moyenne Elo des 3 meilleurs clubs de } M_{j,s} \setminus \{i\}$) avec échelle `240` et référence gelée $E_{\text{rivaux},\max}$ (ex. PL `~1 920` Elo) :
   $$\text{facteur\_rivaux}(i, j, s) = \exp\!\left(-\left(\frac{\max(0,\; E_{\text{rivaux},\max} - E_{\text{rivaux}}(i, j, s))}{240}\right)^2\right)$$
   *(Exemples illustratifs à $E_{\text{rivaux},\max} = 1\,920$ : PL `1,000 → 0,50` · LaLiga `0,984 → 0,49` · Serie A `0,869 → 0,43` · Bundesliga Bayern `0,746 → 0,37` vs outsider battant le Bayern `0,895 → 0,45` · Ligue 1 PSG `0,605 → 0,30` vs outsider battant le PSG `0,811 → 0,41`.)*

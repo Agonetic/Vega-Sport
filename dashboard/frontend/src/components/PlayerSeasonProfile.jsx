@@ -124,7 +124,7 @@ const TAB_KEYS = [
   ["evolution", "player.tab.evolution"],
   ["projection", "player.tab.projection"],
 ];
-// Why a player's rank in Vega's ranking is provisional (the API's provisionalReason).
+// Why a player's rank in Agonetic's ranking is provisional (the API's provisionalReason).
 const PROVISIONAL_KEYS = {
   minutes: "player.provisional.minutes",
   league: "player.provisional.league",
@@ -495,7 +495,7 @@ export default function PlayerSeasonProfile({
     window.history.replaceState(null, "", url.pathname + url.search);
   };
   const cohort = cohorts.groups.get(profile.role?.group);
-  // Rail « Score Vega »: the player's official Score Vega of the season and
+  // Rail « Score Agonetic »: the player's official Score Agonetic of the season and
   // his rank among the ranked players of his position; never synthesized client-side when absent.
   const power = usePlayerPower(f.season, id);
   const vega = useMemo(() => {
@@ -517,7 +517,7 @@ export default function PlayerSeasonProfile({
         signal: localizeBreakoutSignal(power.breakout, td, locale),
       };
     }
-    // Below the ranking's minutes: no official Score Vega, but he may be flagged as a breakout.
+    // Below the ranking's minutes: no official Score Agonetic, but he may be flagged as a breakout.
     const signal = localizeBreakoutSignal(power?.breakout, td, locale);
     return signal ? { signal } : null;
   }, [power, td, locale]);

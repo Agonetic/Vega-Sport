@@ -5,7 +5,7 @@ Documented failure modes tested (RED before implementation):
       Euro, Copa America, AFCON, Asian Cup, and Gold Cup all shared prestige 1.20 (0.667),
       while UCL shared 0.500 with Premier League and UEL (0.267) sat below Ligue 1 (0.304).
       v2.2 enforces the locked canonical COMPETITION_VALUE hierarchy completely decoupled from
-      power.PRESTIGE / power.CUP_PRESTIGE (Score Vega & nation Elo stay 100% untouched).
+      power.PRESTIGE / power.CUP_PRESTIGE (Score Agonetic & nation Elo stay 100% untouched).
   - AW22-2 (Provider-dependent Club World Cup & silent DB numeric prestige override):
       Opta seeded Club_World_Cup at 1.15 (0.500) while open-cups gave 1.10 (0.333), and
       core.competition_prestige.prestige overrode Python constants.
@@ -28,7 +28,7 @@ Documented failure modes tested (RED before implementation):
       Euro + PL (71.3/100), UCL treble PSG (69.9/100), Libertadores + Brasileirao (< PL alone),
       and settings() persists the full calibrated table for staleness detection.
   - AW22-7 (Award-only v2.1 -> v2.2 reread upgrade & additive migration 214):
-      reread() accepts compatible v2.1 runs (reusing stored individual VOR without full Score Vega
+      reread() accepts compatible v2.1 runs (reusing stored individual VOR without full Score Agonetic
       recompute) while still refusing incompatible v2 runs; migration 214 is additive & reviewed.
 """
 
@@ -87,7 +87,7 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
         self.assertGreater(award.LEAGUE_VALUE, cv["europa_league"])
         self.assertGreater(cv["europa_league"], award.LEAGUE_VALUE * award.league_factor(1682.3, 1825.8))
 
-        # power.PRESTIGE and power.CUP_PRESTIGE remain completely untouched (Score Vega decoupled)
+        # power.PRESTIGE and power.CUP_PRESTIGE remain completely untouched (Score Agonetic decoupled)
         self.assertEqual(power.PRESTIGE["l_1XLtP0"], 1.30)
         self.assertEqual(power.PRESTIGE["l_0bfbkO"], 1.15)
         self.assertEqual(power.PRESTIGE["l_38d9HA"], 1.08)
@@ -357,7 +357,7 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
             deferred = worker_mod._run_award_upgrades(w, now, lambda: False)
             self.assertEqual(deferred, {2024})
             stale = worker_mod._filter_deferred_award_stale(w, now, [2024, 2023], deferred)
-            self.assertEqual(stale, [2023], "Season 2024 must wait for award-upgrade retry instead of falling through to full Score Vega recompute")
+            self.assertEqual(stale, [2023], "Season 2024 must wait for award-upgrade retry instead of falling through to full Score Agonetic recompute")
 
     def test_aw22_6_real_ballon_dor_scenario_benchmarks_and_settings_versioning(self):
         strongest = 1825.8
