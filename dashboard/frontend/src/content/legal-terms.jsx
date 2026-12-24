@@ -4,7 +4,7 @@
 // Inside a body: <p>, <ul>/<li>, <strong>, links, <LegalTable>, <LegalField> and <Ref to="id" /> (Legal.jsx).
 import Link from "next/link";
 import { BadgeEuro, Info, UserRound } from "lucide-react";
-import { LegalField, legalRefs } from "../components/Legal.jsx";
+import { LegalField, LegalPublisher, legalRefs } from "../components/Legal.jsx";
 import { SITE_URL } from "../brand-config.js";
 
 const Ref = legalRefs(() => terms.sections);
@@ -57,7 +57,7 @@ export const terms = {
             ).
           </p>
           <p>
-            Le site est édité par <LegalField name="publisherName" />
+            Le site est édité par <LegalPublisher />
             <LegalField name="publisherAddress" before=", " />. Contact :{" "}
             <LegalField name="contactEmail" />.
           </p>

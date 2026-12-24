@@ -4,7 +4,10 @@
 // null, the pages carry the line « Version provisoire … » under their banner (src/views/LegalPage.jsx).
 // publisherAddress may also be false: the address is then left out, with the comma before it.
 export const legalIdentity = {
-  publisherName: null,
+  // Agonetic: the name hugo gave on 24 December 2026; there is no company yet (no SIRET), so the person or
+  // company behind it (publisherOperator) stays to be filled. Never write a legal form here.
+  publisherName: "Agonetic",
+  publisherOperator: null,
   publisherAddress: null,
   contactEmail: null,
   applicableLaw: null,
@@ -13,6 +16,7 @@ export const legalIdentity = {
 /** What each field shows while it is empty: « [À compléter : <label>] ». */
 export const legalFieldLabels = {
   publisherName: "nom ou raison sociale de l’éditeur",
+  publisherOperator: "personne ou société qui exploite Agonetic",
   publisherAddress: "adresse postale de l’éditeur",
   contactEmail: "adresse e-mail de contact",
   applicableLaw: "droit applicable et tribunaux compétents",
@@ -35,14 +39,16 @@ export function missingLegalFields(identity = legalIdentity) {
 // consumer mediator, and the prices, none validated yet (25 November 2026). Same rule as above: a string replaces
 // the field « [À compléter : …] »; while one is null, the sales terms carry the « Version provisoire » line. None may
 // be false. A price is written as shown: « 6,99 € ».
+// Prices accepted by hugo on 24 December 2026 (Plus 6,99 € / 69 €, Pro 19,99 € / 199 €); the English versions
+// show them as « €6.99 » (LegalField lang="en").
 export const legalSale = {
   companyId: null,
   vatStatus: null,
   mediator: null,
-  pricePlusMonthly: null,
-  pricePlusYearly: null,
-  priceProMonthly: null,
-  priceProYearly: null,
+  pricePlusMonthly: "6,99 €",
+  pricePlusYearly: "69 €",
+  priceProMonthly: "19,99 €",
+  priceProYearly: "199 €",
 };
 
 export const legalSaleLabels = {

@@ -6,11 +6,16 @@
 // No arbitration clause and no class action waiver. Written in English: the page marks it lang="en" (LegalPage.jsx).
 import Link from "next/link";
 import { BellRing, CalendarX2, RefreshCw, Undo2 } from "lucide-react";
-import { LegalField, LegalTable, legalRefs } from "../components/Legal.jsx";
+import {
+  LegalField,
+  LegalPublisher,
+  LegalTable,
+  legalRefs,
+} from "../components/Legal.jsx";
 import { SITE_URL } from "../brand-config.js";
 
 const Ref = legalRefs(() => saleUs.sections);
-const Name = () => <LegalField name="publisherName" />;
+const Name = () => <LegalPublisher lang="en" />;
 const Address = () => <LegalField name="publisherAddress" before=", " />;
 const Email = () => <LegalField name="contactEmail" />;
 const Withdraw = () => (
@@ -133,14 +138,14 @@ export const saleUs = {
               [
                 "Plus",
                 "Everything in Free, and the features reserved for Plus.",
-                <LegalField key="pm" name="pricePlusMonthly" />,
-                <LegalField key="py" name="pricePlusYearly" />,
+                <LegalField key="pm" name="pricePlusMonthly" lang="en" />,
+                <LegalField key="py" name="pricePlusYearly" lang="en" />,
               ],
               [
                 "Pro",
                 "Everything in Plus, and the features reserved for Pro.",
-                <LegalField key="rm" name="priceProMonthly" />,
-                <LegalField key="ry" name="priceProYearly" />,
+                <LegalField key="rm" name="priceProMonthly" lang="en" />,
+                <LegalField key="ry" name="priceProYearly" lang="en" />,
               ],
             ]}
           />
