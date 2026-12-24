@@ -228,12 +228,16 @@ def halves(rows, actions, facts) -> list[str | None]:
     """The period of each of `rows` (panna/halves.Row, with the scorer's side) by the report, None when it does not say."""
     if not actions or not _agrees(actions, facts):
         return [None] * len(rows)
-    out = []
+    out, extra = [], any(a.minute > 90 for a in actions)
     for row in rows:
         kind, found = OURS.get(row.kind), set()
         if kind and row.minute is not None and row.team in (facts.home, facts.away):
             found = {a.period for a in actions if a.kind == kind and (a.home != a.own) == (row.team == facts.home)
                      and 0 <= a.clock - row.minute <= 1}
+            # A change between two periods is printed in either one (PN-171).
+            edge = row.minute if (kind == "substitution" and row.minute == 45) or (extra and row.minute == 90) else None
+            if edge and any(a.kind == kind and (a.minute, a.added) == (edge, 0) for a in actions):
+                found = set()
         out.append(found.pop() if len(found) == 1 else None)
     return out
 

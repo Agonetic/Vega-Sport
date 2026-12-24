@@ -65,7 +65,7 @@ class PureTest(unittest.TestCase):
         facts = Facts(1, 2, at_90=(1, 0), final=(1, 0))
         goal = mr.Action("goal", True, 10, 0)
         ask = lambda minute, *actions, team=1, kind="yellow_card": mr.halves(  # noqa: E731
-            [Row(kind, minute, None, team, 7)], [goal, *(mr.Action("card", *a) for a in actions)], facts)[0]
+            [Row(kind, minute, None, team, 7)], [goal, *(mr.Action("substitution" if kind == "substitution" else "card", *a) for a in actions)], facts)[0]
         self.assertEqual(ask(47, (True, 45, 2)), "first_half")
         self.assertEqual(ask(47, (True, 45, 3)), "first_half")  # Opta 47:20, the report's 48th minute
         self.assertEqual(ask(47, (True, 48, 0)), "second_half")
@@ -76,6 +76,15 @@ class PureTest(unittest.TestCase):
         self.assertIsNone(ask(47, (True, 45, 5)))
         self.assertIsNone(ask(47, (True, 45, 2), kind="goal"))
         self.assertIsNone(ask(None, (True, 45, 2)))
+        # A change made at the break is printed 46, at times 45, as one made in the 45th minute.
+        self.assertIsNone(ask(45, (True, 45, 0), kind="substitution"))
+        self.assertEqual(ask(45, (True, 46, 0), kind="substitution"), "second_half")
+        self.assertEqual(ask(45, (True, 45, 1), kind="substitution"), "first_half")
+        self.assertEqual(ask(45, (True, 45, 0)), "first_half")
+        # A change at 90:00 is made before extra time, when there is one; the report prints 90 for both.
+        self.assertEqual(ask(90, (True, 90, 0), kind="substitution"), "second_half")
+        self.assertIsNone(ask(90, (True, 90, 0), (False, 105, 0), kind="substitution"))
+        self.assertEqual(ask(90, (True, 90, 1), (False, 105, 0), kind="substitution"), "second_half")
         # Goals that are not our score: another match, an award, a thin report.
         self.assertEqual(mr.halves([Row("yellow_card", 47, None, 1, 7)], [mr.Action("card", True, 45, 2)], facts), [None])
 
