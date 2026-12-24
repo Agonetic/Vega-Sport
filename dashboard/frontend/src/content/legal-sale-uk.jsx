@@ -389,7 +389,12 @@ export const saleUk = {
               <Email />, for example with the model form in <Ref to="form" />.
               You are in time if you send it before the 14 days end.
             </li>
-            <li>The subscription stops when we receive your statement.</li>
+            <li>
+              If you are signed in, the subscription stops and the refund starts
+              as soon as you confirm. Otherwise we check that the statement
+              comes from the subscriber before stopping it; the refund period
+              still runs from when we receive it.
+            </li>
             <li>
               We refund you within 14 days of receiving it, by the means of
               payment you used, at no cost to you.

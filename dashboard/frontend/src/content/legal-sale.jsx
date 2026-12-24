@@ -334,10 +334,13 @@ export const sale = {
             <li>
               Passer à une offre supérieure prend effet tout de suite. Vous
               payez la différence pour le reste de la période en cours, au
-              prorata, et votre période de 14 jours pour vous rétracter de ce
-              changement court à partir de ce jour : une rétractation vous
-              ramène à l'offre précédente et vous rembourse la différence, moins
-              la part déjà fournie.
+              prorata. Pendant les 14 jours qui suivent la souscription, une
+              rétractation arrête tout l'abonnement, montée d'offre comprise (
+              <Ref to="retractation" />
+              ). Pour vous rétracter d'une montée d'offre faite plus tard, dans
+              les 14 jours qui la suivent, écrivez à <Email /> : vous revenez à
+              l'offre précédente et la différence vous est remboursée, moins la
+              part déjà fournie.
             </li>
             <li>
               Passer à une offre inférieure, ou du paiement à l'année au
@@ -419,7 +422,11 @@ export const sale = {
               temps si vous l'envoyez avant la fin du délai de 14 jours.
             </li>
             <li>
-              L'abonnement prend fin dès la réception de votre déclaration.
+              Si vous êtes connecté, l'abonnement s'arrête et le remboursement
+              part dès votre confirmation. Sinon, nous vérifions que la
+              déclaration vient du titulaire de l'abonnement avant de l'arrêter
+              ; le délai de remboursement court quand même à partir de sa
+              réception.
             </li>
             <li>
               Vous êtes remboursé au plus tard 14 jours après l'envoi de votre

@@ -297,7 +297,12 @@ export const saleIntl = {
               withdrawal”. We send you an acknowledgement by email straight
               away. You can also write to <Email />.
             </li>
-            <li>The subscription stops when we receive your statement.</li>
+            <li>
+              If you are signed in, the subscription stops and the refund starts
+              as soon as you confirm. Otherwise we check that the statement
+              comes from the subscriber before stopping it; the refund period
+              still runs from when we receive it.
+            </li>
             <li>
               Because you asked for access to start straight away, you pay for
               the paid days used until you withdraw; trial days are never

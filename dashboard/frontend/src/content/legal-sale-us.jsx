@@ -258,8 +258,9 @@ export const saleUs = {
             <li>three days before a free trial ends;</li>
             <li>for a yearly subscription, 35 days before each renewal;</li>
             <li>
-              once a year for every subscription, with the plan, how often you
-              are charged and the amount, and how to cancel;
+              at least once a year for every subscription (every six months for
+              a monthly one), with the plan, how often you are charged and the
+              amount, and how to cancel;
             </li>
             <li>
               30 days before a price change, with the new price and the date it
@@ -330,7 +331,12 @@ export const saleUs = {
               then press “Confirm withdrawal”. We send you an acknowledgment by
               email straight away. You can also write to <Email />.
             </li>
-            <li>The subscription stops when we receive your request.</li>
+            <li>
+              If you are signed in, the subscription stops and the refund starts
+              as soon as you confirm. Otherwise we check that the request comes
+              from the subscriber before stopping it; the refund period still
+              runs from when we receive it.
+            </li>
             <li>
               We refund what you paid, less the paid days already used, within
               14 days, to the payment method you used. Trial days are never
