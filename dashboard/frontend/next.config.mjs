@@ -1,9 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { securityHeaders } from "./security-headers.mjs";
-import { buildFlags } from "./src/services/account-switch.js";
+import { buildFlags, paywallProblem } from "./src/services/account-switch.js";
 import { feedbackConfigured } from "./src/server/feedback.js";
 const directory = path.dirname(fileURLToPath(import.meta.url));
+const wrong = paywallProblem();
+if (wrong) throw new Error(wrong);
 /** @type {import('next').NextConfig} */
 const config = {
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",

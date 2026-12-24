@@ -281,13 +281,14 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 
 | `VEGA_PAYWALL` | The site |
 | --- | --- |
-| absent | As before: everything open, `/offres` is a 404. On a Vercel preview, absent means `preview`. |
+| `off` or absent | As before: everything open, `/offres` is a 404. On a Vercel preview, absent means `preview`; in production the word has to be written (P13). |
 | `preview` | Plays a plan without an account: `/?plan=visitor`, `free`, `plus`, `pro` or `founder`, kept for the tab. The data are not protected. Refused in production. |
 | `on` | The level is the account's. To be set with the switch at the edge, in the order of `backend/account/DEPLOYMENT.md` section 6. |
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
 | P1 | The paywall changes the site while it is off. | Every block is open; a reserved read goes as before, without a pass. |
+| P13 | In production, `VEGA_PAYWALL` is missing or mistyped, or is `on` while a setting of the accounts is missing: the switch reads as off, and the three analyses answer everyone. | The build stops and names the setting (`paywallProblem`, called by `next.config.mjs`); the site already online stays. |
 | P2 | The wrong level. | Visitor 0, free 1, Plus 2, Pro 3, founder 4; while the account loads or cannot be read, unknown. |
 | P3 | A person who paid is sold what they have, because the level is not known yet. | An unknown level waits; an account out of reach shows the failure and « Réessayer », never a price. |
 | P4 | A locked block still asks for its data. | The read is not sent. |
