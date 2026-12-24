@@ -343,11 +343,10 @@ function Curve({ answer }) {
   const { td } = useI18n();
   const points = answer?.points || [];
   if (points.length < 2) return null;
-  const H = 150,
-    end = points.at(-1).minute;
+  const end = points.at(-1).minute;
   return (
-    <Chart height={H} label={td("analysis.day.curve")}>
-      {(w) => {
+    <Chart height={150} fill label={td("analysis.day.curve")}>
+      {(w, H) => {
         const x = scale(points[0].minute, end, 0, w),
           y = scale(0, 1, H - 18, 6);
         const home = points.map((p) => [x(p.minute), y(p.home)]),

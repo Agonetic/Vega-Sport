@@ -79,7 +79,7 @@ export function playerDirectoryRanking(
 // Explorer and Indices were replaced by Remplaçant (VI-39); « En forme » became the « Forme »
 // filter of Performances (VI-40): their old links open Performances.
 export const playerDirectoryView = (value) =>
-  ["replace", "lists"].includes(value) ? value : "table";
+  ["finds", "compare", "replace", "lists"].includes(value) ? value : "table";
 
 export const MINUTE_THRESHOLDS = [0, 270, 450, 900];
 export const playerMinuteThreshold = (value) =>

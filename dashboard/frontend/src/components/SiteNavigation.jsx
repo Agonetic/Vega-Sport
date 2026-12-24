@@ -11,7 +11,10 @@ import {
   CalendarDays,
   ChartColumn,
   ChevronDown,
+  Compass,
   Flag,
+  Gem,
+  GitCompareArrows,
   House,
   Medal,
   Shield,
@@ -47,6 +50,9 @@ const ITEM_LABEL_KEYS = {
   "power-players": "nav.players",
   "power-nations": "nav.nations",
   "player-ranking": "nav.playerRanking",
+  finds: "nav.finds",
+  compare: "research.compare",
+  styles: "nav.styles",
 };
 export function translateNavSection(section, t) {
   const key = SECTION_LABEL_KEYS[section.key];
@@ -67,6 +73,9 @@ const ICONS = {
   ranking: ChartColumn,
   medal: Medal,
   calendar: CalendarDays,
+  finds: Gem,
+  compare: GitCompareArrows,
+  styles: Compass,
 };
 export function NavIcon({ name, size = 18 }) {
   const Symbol = ICONS[name] || Trophy;

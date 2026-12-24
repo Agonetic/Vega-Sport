@@ -58,6 +58,9 @@ function Person({ player, images, club, onPlayer }) {
 
 // Every denominator is derived from the same directed exchanges. Player
 // involvement includes either end of a pass. A duo counts each pass once.
+/** Links at hand: beside a pitch, the list shows those that fit (match-network-styles.js). */
+const LINKS = 11;
+
 export default function NetworkReading({
   graph,
   club,
@@ -77,9 +80,10 @@ export default function NetworkReading({
   const [first = leader, second] = pin;
   const involved = pairs.filter((p) => p.a === first || p.b === first);
   const pair = second && involved.find((p) => p.a === second || p.b === second);
-  const best = pin.length ? involved[0] : pairs[0];
-  const a = best && pin.length && best.b === first ? best.b : best?.a;
-  const b = best && best.a === a ? best.b : best?.a;
+  const best = (pin.length ? involved : pairs).slice(0, LINKS).map((link) => {
+    const a = pin.length && link.b === first ? link.b : link.a;
+    return { link, a, b: link.a === a ? link.b : link.a };
+  });
   const name = (id) => byId.get(id).player.name;
   const title = pair ? "duo" : pin.length ? "player" : "leader";
   const personProps = { club, images, onPlayer };
@@ -177,24 +181,29 @@ export default function NetworkReading({
             count={volume(first)}
             total={total}
           />
-          {best && (
+          {best.length > 0 && (
             <div className="pn-best">
               <h4>
                 {pin.length
                   ? td("match.mainPartner")
                   : td("match.network.link")}
               </h4>
-              <button
-                type="button"
-                className="pn-partner"
-                onClick={() => pick([a, b])}
-              >
-                <span>
-                  {name(a)} ↔ {name(b)}
-                </span>
-                <b>{td("match.passesCount", { count: number(best.passes) })}</b>
-                <Icon name="arrow" />
-              </button>
+              {best.map(({ link, a, b }) => (
+                <button
+                  type="button"
+                  className="pn-partner"
+                  key={a + b}
+                  onClick={() => pick([a, b])}
+                >
+                  <span>
+                    {name(a)} ↔ {name(b)}
+                  </span>
+                  <b>
+                    {td("match.passesCount", { count: number(link.passes) })}
+                  </b>
+                  <Icon name="arrow" />
+                </button>
+              ))}
             </div>
           )}
         </>

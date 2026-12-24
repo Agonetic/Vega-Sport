@@ -48,6 +48,8 @@
 
 .axes {
   display: grid;
+  flex: 1;
+  align-content: space-between;
   gap: 10px;
   margin: 4px 0;
 }

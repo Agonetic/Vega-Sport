@@ -19,6 +19,8 @@ const ModelPanel = React.lazy(() =>
   import("./MatchAnalyses.jsx").then((m) => ({ default: m.ModelPanel })),
 );
 const PreviewAnalysis = React.lazy(() => import("./PreviewAnalysis.jsx"));
+const TrackRecord = React.lazy(() => import("./TrackRecord.jsx"));
+const Bench = React.lazy(() => import("./tools/Bench.jsx"));
 import MatchOdds from "./MatchOdds.jsx";
 import OppositionCard from "./OppositionCard.jsx";
 import MatchupTactique from "./MatchupTactique.jsx";
@@ -29,7 +31,9 @@ import {
   projectionRows,
   share,
   shareTriplet,
+  hasBench,
   useMatchForecast,
+  useMatchWinProbability,
   useSeasonProjection,
 } from "../services/forecasts.js";
 import {
@@ -247,7 +251,7 @@ function greatAbsent(match, clubs, absents, t, td, locale) {
   };
 }
 
-function ModelVerdictCard({ match, answer, reading, clubs, absents }) {
+function ModelVerdictCard({ match, answer, reading, clubs, absents, onBench }) {
   const { t, td } = useI18n();
 
   const [vote, setVote] = useState(null);
@@ -371,6 +375,13 @@ function ModelVerdictCard({ match, answer, reading, clubs, absents }) {
             </div>
           </>
         )}
+        <React.Suspense fallback={null}>
+          <TrackRecord
+            match={match}
+            chance={Math.max(f.home, f.draw, f.away)}
+            onBench={onBench}
+          />
+        </React.Suspense>
       </dl>
 
       {reading.elevens.length > 0 && (
@@ -1422,6 +1433,7 @@ function Pair({ children }) {
 const previewViews = [
   "overview",
   "analysis",
+  "bench",
   "form",
   "players",
   "style",
@@ -1474,6 +1486,8 @@ export default function MatchPreview({ match }) {
   const table = useCompetitionTable(match);
   const insights = useMatchPreviewInsights(match.id).value;
   const ready = Boolean(clubs.value);
+  const live = useMatchWinProbability(match.id),
+    benched = hasBench(live);
   const [view, setView] = useTabParam("preview", previewViews);
   const playerRows = useMemo(
     () => (ready ? keyPlayerRows(match, clubs, absents, insights) : []),
@@ -1506,6 +1520,7 @@ export default function MatchPreview({ match }) {
   const sections = [
     ["overview", reading ? td("match.preview.forecastSr") : t("common.form")],
     reading && ["analysis", td("analysis.tab")],
+    benched && ["bench", td("match.bench")],
     reading && hasForm && ["form", t("common.form")],
     hasPlayers && ["players", td("match.tab.players")],
     hasStyle && [
@@ -1540,6 +1555,7 @@ export default function MatchPreview({ match }) {
               reading={reading}
               clubs={clubs}
               absents={absents}
+              onBench={benched ? () => setView("bench") : undefined}
             />
             {gridReading(reading.forecast.grid) && (
               <ForecastDistribution match={match} forecast={reading.forecast} />
@@ -1570,6 +1586,17 @@ export default function MatchPreview({ match }) {
                   clubs={clubs}
                   absents={absents}
                 />
+              </React.Suspense>
+            </div>
+          )}
+          {current === "bench" && (
+            <div className={s.section} data-preview-section="bench">
+              <React.Suspense
+                fallback={
+                  <Skeleton label={td("match.preview.loading")} lines={8} />
+                }
+              >
+                <Bench key={match.id} match={match} live={live} />
               </React.Suspense>
             </div>
           )}

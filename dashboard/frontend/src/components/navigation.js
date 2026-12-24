@@ -11,6 +11,15 @@ const link = (key, label) => ({
   label: label || page(key).title,
 });
 
+/** A view of a page with its own entry in a menu. */
+const view = (key, owner, query, label) => ({
+  key,
+  path: page(owner).path,
+  query,
+  label,
+  icon: key,
+});
+
 /** The sections, in reading order. A section with `items` is a menu; `short` is its name
  * where room is short (the phone's tab bar, the header under 761px). */
 export const SECTIONS = [
@@ -28,7 +37,11 @@ export const SECTIONS = [
     key: "teams",
     label: "Équipes",
     icon: "shield",
-    items: [link("clubs"), { ...link("nations"), icon: "flag" }],
+    items: [
+      link("clubs"),
+      { ...link("nations"), icon: "flag" },
+      view("styles", "clubs", { clubsView: "styles" }, "Styles de jeu"),
+    ],
   },
   {
     key: "players",
@@ -36,6 +49,8 @@ export const SECTIONS = [
     icon: "players",
     items: [
       link("players", "Tous les joueurs"),
+      view("finds", "players", { playersView: "finds" }, "Pépites"),
+      view("compare", "players", { playersView: "compare" }, "Comparer"),
       { ...link("player-ranking"), icon: "medal" },
     ],
   },
@@ -109,11 +124,21 @@ export function competitionHref(href, id) {
   return `${url.pathname}${url.search}`;
 }
 
+/** The other entries that open a view of this page. */
+const viewsOf = (path) =>
+  SECTIONS.flatMap((section) => section.items || []).filter(
+    (item) => item.query && item.path === path,
+  );
+
 /** A menu item's destination, merging any item-specific query params (e.g. ?tab=nations). */
 export function itemHref(href, item) {
-  const base = href(item.path);
-  if (!item.query) return base;
+  const base = href(item.path),
+    views = viewsOf(item.path);
+  if (!item.query && !views.length) return base;
   const url = new URL(base, "https://vega.local");
+  for (const { query } of views)
+    for (const key of Object.keys(query)) url.searchParams.delete(key);
+  if (!item.query) return `${url.pathname}${url.search}`;
   for (const [key, value] of Object.entries(item.query)) {
     if (value === "" || value == null) url.searchParams.delete(key);
     else url.searchParams.set(key, value);
@@ -157,9 +182,17 @@ export function activePowerTab(searchParams) {
   if (searchParams?.get?.("role")) return "players";
   return "clubs";
 }
-/** Whether a link points at the page shown (matching ?tab= for Power Ranking tiles). */
+const asks = (item, searchParams) =>
+  item.query.tab
+    ? activePowerTab(searchParams) === item.query.tab
+    : Object.entries(item.query).every(
+        ([key, value]) => searchParams?.get?.(key) === value,
+      );
+/** Whether a link points at the page shown, or at its view when the item names one. */
 export function isCurrent(path, item, searchParams = null) {
   if (bare(currentPage(path)?.path) !== bare(item.path)) return false;
-  if (item.query?.tab) return activePowerTab(searchParams) === item.query.tab;
-  return true;
+  if (item.query) return asks(item, searchParams);
+  return !viewsOf(item.path).some(
+    (view) => !view.query.tab && asks(view, searchParams),
+  );
 }

@@ -11,6 +11,9 @@
 //  H4 Framing: X-Frame-Options DENY, and frame-ancestors 'none' in the policy.
 //  H5 Permissions-Policy turns off what the site never uses; geolocation only for the
 //     official stadium map that asks for it (stadium-plans.js, allowGeolocation).
+//  H7 A page of another site that opened this one keeps a handle on it (window.opener), and
+//     the scripts of the page may write to it: Cross-Origin-Opener-Policy cuts it. The value
+//     leaves alone the windows this site opens itself (Vercel's toolbar on previews).
 //  C1 A directive that allows everything: no "*", no bare scheme (https:, http:, wss:).
 //  C2 A needed origin forgotten: the API's distribution (NEXT_PUBLIC_API_ORIGIN and
 //     API_ORIGIN) for reads and images, the live WebSocket (AppSync Events), the map
@@ -59,6 +62,7 @@ test("H1 one rule carries every header on every path", async () => {
   assert.equal(all[0].missing, undefined);
   for (const key of [
     "Strict-Transport-Security",
+    "Cross-Origin-Opener-Policy",
     "X-Content-Type-Options",
     "Referrer-Policy",
     "X-Frame-Options",
@@ -104,6 +108,10 @@ test("H5 permissions: off, geolocation for the map that asks for it only", () =>
   ];
   assert.ok(asking.length >= 1);
   assert.match(policy, new RegExp(`(^|, )geolocation=\\(${asking.map((o) => `"${o}"`).join(" ")}\\)`));
+});
+
+test("H7 no handle for the site that opened this one", () => {
+  assert.equal(production()["Cross-Origin-Opener-Policy"], "same-origin-allow-popups");
 });
 
 test("C1 no directive allows everything", () => {

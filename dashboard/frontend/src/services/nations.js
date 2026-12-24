@@ -23,6 +23,16 @@ export function useNations(season) {
   );
 }
 
+/** No match moves a national team's Elo by as much: past it, the scale has changed (WK-1). */
+const BREAK = 100;
+/** The end of an Elo history that is on one scale, the present one. */
+export function sameScale(points = []) {
+  const start = points.findLastIndex(
+    (p, i) => i && Math.abs(p.elo - points[i - 1].elo) > BREAK,
+  );
+  return start < 0 ? points : points.slice(start);
+}
+
 /** One nation's shared read: its key and loader. */
 export const nationResource = (id, season) => [
   `nation:${id}:${season}`,

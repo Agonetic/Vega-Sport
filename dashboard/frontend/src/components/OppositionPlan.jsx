@@ -44,7 +44,7 @@ function MiniHistory({ team, label, sample, digits, unit, max, colour }) {
   );
 }
 
-function Advice({ entry, us, them, phase, live }) {
+function Advice({ entry, us, them, phase, live, odd }) {
   const { td } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const {
@@ -78,9 +78,20 @@ function Advice({ entry, us, them, phase, live }) {
   const max = Math.max(...subject.values, ...baseline.values);
   const comparisonColour = pressure != null ? "var(--muted)" : "var(--att)";
   return (
-    <article className={s.advice} data-advice={key}>
+    <article
+      className={s.advice}
+      data-advice={key}
+      data-odd={odd ? "" : undefined}
+    >
       <div className={s.adviceHeading}>
-        <h5>{td(play)}</h5>
+        <h5>
+          {odd && (
+            <small>
+              {td(attacking ? "match.inAttack" : "match.inDefence")}
+            </small>
+          )}
+          {td(play)}
+        </h5>
         <span className={s.strength} data-strength={strength}>
           {td(`opposition.${strength}`)}
         </span>
@@ -236,6 +247,20 @@ export default function OppositionPlan({
   season,
 }) {
   const { td } = useI18n();
+  const entries = Object.fromEntries(
+    ["attack", "defence"].map((phase) => [
+      phase,
+      plan[phase].filter(
+        (entry) => !adjustments[phase] || entry.key !== "quality",
+      ),
+    ]),
+  );
+  // Side by side while both have one; what is left spans both columns, never a hole beside it.
+  const level = Math.min(
+    ...["attack", "defence"].map(
+      (phase) => entries[phase].length + (adjustments[phase] ? 1 : 0),
+    ),
+  );
   return (
     <div data-opposition-plan="">
       <div className={s.plan}>
@@ -253,18 +278,17 @@ export default function OppositionPlan({
                   status={live.status}
                 />
               )}
-              {plan[phase]
-                .filter((entry) => !change || entry.key !== "quality")
-                .map((entry) => (
-                  <Advice
-                    key={entry.key}
-                    entry={entry}
-                    phase={phase}
-                    live={live}
-                    us={us}
-                    them={them}
-                  />
-                ))}
+              {entries[phase].map((entry, i) => (
+                <Advice
+                  key={entry.key}
+                  odd={level > 0 && i + (change ? 1 : 0) >= level}
+                  entry={entry}
+                  phase={phase}
+                  live={live}
+                  us={us}
+                  them={them}
+                />
+              ))}
             </section>
           );
         })}
