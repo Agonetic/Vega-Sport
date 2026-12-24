@@ -29,7 +29,7 @@ export function packStyles(cohorts, leagues) {
       (l) => cohorts?.find((c) => c.league.id === l.id)?.clubs.length,
     )
   )
-    throw new Error("No clubs");
+    throw Object.assign(new Error("No clubs"), { absent: true });
   return {
     clubs: styleEntries(cohorts).map(({ club, level }) => [
       club.id,

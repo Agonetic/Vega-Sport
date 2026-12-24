@@ -11,6 +11,9 @@ import * as i18nConfig from "../dashboard/frontend/src/i18n/config.js";
 import * as homePrefs from "../dashboard/frontend/src/services/home-bootstrap-preferences.js";
 import * as viewPages from "../dashboard/frontend/src/services/view-pages.js";
 import { publicPathname } from "../dashboard/frontend/src/services/route-data.js";
+import * as findsList from "../dashboard/frontend/src/services/finds-list.js";
+import * as stylesList from "../dashboard/frontend/src/services/styles-list.js";
+import { EUROPE_FOCUS } from "../dashboard/shared/competition-scope.js";
 import { PROFILES, rate } from "../dashboard/frontend/src/services/finds.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
@@ -260,4 +263,70 @@ test("SP-13 a tool's page is made with the season alone, whatever the directory'
     assert.deepEqual(Object.keys(made.resources), ["manifest"]);
     assert.equal(made.state.season, "2026/2027");
   }
+});
+
+/** The site's routes over an API that counts what it is asked. */
+async function keptLists(t, answer, cohort) {
+  const asked = [], { fetch } = globalThis;
+  globalThis.fetch = async (url, options = {}) => { asked.push([String(url).replace(/^https:..[^/]+/, ""), new Headers(options.headers)]); return answer(String(url)); };
+  t.after(() => { globalThis.fetch = fetch; });
+  let now = 1e9;
+  const kept = await compile("server/kept-list.js", {
+    "next/constants": { PHASE_PRODUCTION_BUILD: "phase-production-build" },
+    "../api-origin.js": { API_ORIGIN: "https://api.example" },
+    "../../../shared/competition-scope.js": { EUROPE_FOCUS },
+    "../services/club-scout.js": { publicationOf: (f) => ({ ...f, whole: true }), readLeagueCohort: async (league, _p, _progress, { fetcher }) => { const r = await fetcher(`/api/read/league?league=${league.id}`); if (!r.ok) throw Object.assign(new Error("down"), { status: r.status }); return cohort(league); } },
+    "../services/finds-list.js": findsList,
+    "../services/styles-list.js": stylesList,
+  });
+  const at = (list) => kept.keptAnswer(list, { clock: () => now });
+  return { asked, reads: () => asked.filter(([url]) => !url.includes("manifest")).length, wait: (ms) => (now += ms), finds: (season, role) => at({ season, role }), styles: (season) => at({ season }) };
+}
+const MANIFEST = { defaultSeason: "2026/2027", seasons: [{ id: "2026/2027" }, { id: "2021/2022" }] };
+const reply = (body, status = 200) => Response.json(body, { status });
+
+test("SP-14 a season nobody publishes costs no read, and the answer can be kept", async (t) => {
+  const site = await keptLists(t, (url) => (url.includes("manifest") ? reply(MANIFEST) : assert.fail(url)), () => null);
+  for (const answer of [await site.styles("2098-2099"), await site.finds("2098-2099", "O"), await site.styles("nothing"), await site.finds("2026-2027", "G")]) assert.equal(answer.status, 404);
+  assert.equal(site.reads(), 0);
+});
+
+test("SP-14 a published season that holds nobody is an answer too, not a failure", async (t) => {
+  const site = await keptLists(t, (url) => reply(url.includes("manifest") ? MANIFEST : { data: { players: [] } }), (league) => ({ league, clubs: [] }));
+  assert.equal((await site.finds("2021-2022", "O")).status, 404);
+  assert.equal((await site.styles("2021-2022")).status, 404);
+});
+
+test("SP-14 after a failure the same address waits before it reads again; the others do not", async (t) => {
+  let down = true;
+  const site = await keptLists(t, (url) => (url.includes("manifest") ? reply(MANIFEST) : down ? reply({}, 503) : reply({ data: { players: PLAYERS } })), () => null);
+  await assert.rejects(site.styles("2021-2022"));
+  const first = site.reads();
+  assert.equal(first, 5);
+  for (let i = 0; i < 20; i++) await assert.rejects(site.styles("2021-2022"));
+  assert.equal(site.reads(), first);
+  await assert.rejects(site.finds("2026-2027", "O"));
+  assert.equal(site.reads(), first + 1);
+  down = false;
+  site.wait(61000);
+  assert.equal((await site.finds("2026-2027", "O")).status, 200);
+});
+
+test("SP-14 these reads never carry the key that lifts the API's limit", async (t) => {
+  process.env.VEGA_API_EDGE_KEY = "k".repeat(40);
+  t.after(() => delete process.env.VEGA_API_EDGE_KEY);
+  const site = await keptLists(t, (url) => reply(url.includes("manifest") ? MANIFEST : { data: { players: PLAYERS } }), () => null);
+  assert.equal((await site.finds("2026-2027", "O")).status, 200);
+  assert.ok(site.asked.length >= 2 && site.asked.every(([, headers]) => !headers.has("x-vega-edge-key")));
+});
+
+test("SP-8 a build without the API answers, without a list", async (t) => {
+  process.env.NEXT_PHASE = "phase-production-build";
+  t.after(() => delete process.env.NEXT_PHASE);
+  const site = await keptLists(t, () => reply({}, 503), () => null);
+  const answer = await site.styles("2026-2027");
+  assert.equal(answer.status, 200);
+  assert.throws(() => stylesList.unpackStyles("x"));
+  const body = await answer.json();
+  assert.throws(() => stylesList.unpackStyles(body), /./);
 });

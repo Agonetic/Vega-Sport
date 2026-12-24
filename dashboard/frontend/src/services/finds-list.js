@@ -61,7 +61,9 @@ const measures = (role) => [
 export function pack(players, role) {
   const list = players && eligible(players),
     keys = measures(role);
-  if (!list?.length) throw new Error("No players");
+  if (!list) throw new Error("No answer");
+  if (!list.length)
+    throw Object.assign(new Error("No players"), { absent: true });
   return {
     keys,
     players: list.map((p) => [

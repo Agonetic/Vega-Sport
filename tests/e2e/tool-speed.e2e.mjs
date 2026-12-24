@@ -65,7 +65,7 @@ jobs.push(async () => {
   const page = await open(chrome, 1440, `/joueurs?season=2024%2F2025&focus=europe&playersView=finds&poste=D`, TOOLS.finds[1]);
   check("another season, SP-4", () => assert.deepEqual([...new Set(page.calls)].filter((c) => c !== "/api/finds/2026-2027/O"), ["/api/finds/2024-2025/D"]));
 });
-for (const [address, status] of [["/api/finds/2026-2027/G", 404], ["/api/finds/2026-2029/O", 404], ["/api/styles/nothing", 404]])
+for (const [address, status] of [["/api/finds/2026-2027/G", 404], ["/api/finds/2026-2029/O", 404], ["/api/styles/nothing", 404], ["/api/styles/2098-2099", 404], ["/api/finds/2098-2099/O", 404]])
   jobs.push(async () => { const { status: got } = await fetch(root + address); check(`${address}, SP-9`, () => assert.equal(got, status)); });
 await Promise.all(Array.from({ length: 4 }, async () => { for (let job; (job = jobs.shift()); ) await job().catch((e) => failures.push(e.message.slice(0, 160))); }));
 await Promise.all([chrome.close(), safari.close()]);

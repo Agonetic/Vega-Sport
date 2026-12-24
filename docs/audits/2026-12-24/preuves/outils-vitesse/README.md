@@ -37,6 +37,10 @@ Both builds served locally, loads interleaved, same slow-phone profile, medians 
 
 The tool's whole text was compared between the two builds on Pépites (forwards, midfielders, defenders of 2024/2025), Styles de jeu (2026/2027 and 2024/2025), Précision and Comparer, and with the site's lists refused: identical in the nine cases.
 
+## What a stranger can make the site read
+
+The security review of the pull request found that `/api/styles/2098-2099` cost ten reads of the API at each request (SP-14). On the corrected build, served locally: 404 in 18 ms the first time, then 3 ms from the cache, and no read of the API. A published season never asked before (2021/2022) is read once: 5.0 s for the styles, 2.6 s for the players' read alone. During a network cut both answered an error after 9 s, then recovered after the minute's pause.
+
 ## Not settled
 
 - The first request for a past season or for a role nobody opened since the last deployment still waits for the API (3.2 s measured on 2024/2025).

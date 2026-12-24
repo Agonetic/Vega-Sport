@@ -132,7 +132,6 @@ test("the key stays on the server", async () => {
     "src/server/directory-bootstrap.js",
     "src/server/entity-bootstrap.js",
     "src/server/home-bootstrap.js",
-    "src/server/kept-list.js",
     "src/server/report-data.js",
     "src/server/safe-card-image.js",
   ]);
