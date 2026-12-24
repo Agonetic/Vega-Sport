@@ -393,3 +393,4 @@ Without a raw file, some halves have no answer in any PannaData file (section 21
 - **PN-178**. A goal's shot takes the half of the goal, as in PN-132.
 - **PN-179**. The reports share the reader's pace, pauses and stops: never a second process, never a request while it is refused. They come after the players' own pages within a priority. A list or a report whose form changed writes nothing.
 - **PN-180**. A report names the own goals that no shot nor figure does. Our goal is one when an own goal of the report fits its scorer's side and its clock and no ordinary goal does. It is then a known own goal of section 22: believed only if the goals give the score.
+- **PN-181**. A competition's list can miss a match: a play-off under another code, a cup whose code is unknown. Once the lists of its competition have been read, the match is looked for in the list of one of its clubs, all competitions together, when that club is known. The rules of PN-173 decide there too.

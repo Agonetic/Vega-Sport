@@ -1255,7 +1255,7 @@ class Reader:
                 data = self.get(f"/player/{keys[0]}/absence")
             elif kind == "fixtures":
                 code, year = keys[0].split(":")
-                data = self.get(f"/competition/{code}/fixtures", [("season", year)])
+                data = self.get(f"/{'club' if code.isdigit() else 'competition'}/{code}/fixtures", [("season", year)])
             elif kind == "report":
                 data = self.get(f"/game/{keys[0]}")
             else:

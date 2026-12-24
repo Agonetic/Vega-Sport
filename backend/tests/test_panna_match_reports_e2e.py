@@ -47,6 +47,10 @@ class Provider:
             self.asked.append(f"{parts[1]}:{params['season']}")
             if (key := self.asked[-1]) in self.lists:
                 data = {"fixtures": [{"gameDay": 1, "games": self.lists[key]}]}
+        elif parts[0] == "club" and parts[-1] == "fixtures":
+            self.asked.append(f"{parts[1]}:{params['season']}")
+            if (key := self.asked[-1]) in self.lists:
+                data = {"games": self.lists[key]}
         elif parts[0] == "game":
             self.asked.append(parts[1])
             data = self.games.get(parts[1])
@@ -189,6 +193,19 @@ class MatchReportsTest(OptaFilesCase):
         self.read(provider)
         self.assertEqual([k for k in provider.asked if k in "123"], ["1"])
         self.assertEqual(self.db.execute("SELECT count(*), count(match_id) FROM ops.provider_games").fetchone(), (3, 3))
+
+    def test_a_match_missing_from_the_list_is_looked_for_at_its_club(self):
+        """PN-181: a play-off under another code; the list of the competition first, one club's then, once."""
+        mid = self.match("om", score=(1, 0))
+        self.sync(events=self.EVENTS)
+        provider = Provider({"FR1:2026": [listed("1", TODAY - timedelta(days=40), (3, 3))], f"{HOME}:2026": [listed("4646290", self.DAY)]},
+                            {"4646290": report("4646290", self.ACTIONS)})
+        self.read(provider)
+        self.assertNotIn(f"{HOME}:2026", provider.asked)
+        self.read(provider)
+        self.assertEqual([k for k in provider.asked if k in ("FR1:2026", f"{HOME}:2026", "4646290")], ["FR1:2026", f"{HOME}:2026", "4646290"])
+        self.sync(events=[("other", "goal", 3, 0, H, "h1", None)])
+        self.assertEqual(self.halves(mid), self.AFTER)
 
     def test_goals_that_do_not_give_the_score_ask_for_a_report(self):
         """PN-175: a match without game states."""

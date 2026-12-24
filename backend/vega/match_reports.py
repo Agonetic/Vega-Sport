@@ -20,7 +20,30 @@ CLUB_RESULTS = 3
 # The Opta competition -> Transfermarkt's codes: the leagues and cups that need reports (PN-175). A code is checked by its
 # own results: a list whose clubs and scores are not ours links nothing.
 CODES = {
-    "Ligue_1": ("FR1",),
+    # Leagues without a raw file.
+    "Bulgarian_First_League": ("BU1",), "Ukrainian_Premier_League": ("UKR1",), "Cyprus_First": ("ZYP1",), "Botola_Pro": ("MAR1",),
+    "Bosnian_Premier": ("BOS1",), "Maltese_Premier": ("MAL1",), "Slovenian_Liga": ("SL1",), "Armenian_Premier": ("ARM1",),
+    "Tunisian_Ligue_1": ("TUN1",), "NZ_National_League": ("NZNL", "NNLP"), "Kazakhstan_Premier": ("KAS1",), "Azerbaijan_Premier": ("AZ1",),
+    "Ligat_Haal": ("ISR1", "ISRF", "ISRP", "ISRA"), "NB_I": ("UNG1",), "Romanian_Liga_I": ("RO1",), "Macedonian_First": ("MAZ1",),
+    "Veikkausliiga": ("FI1",), "Icelandic_Premier": ("IS1",), "Irish_Premier": ("IR1",), "Ligue_1": ("FR1",), "EPL": ("GB1",), "Serie_A": ("IT1",),
+    "Championship": ("GB2",), "League_One": ("GB3",), "League_Two": ("GB4",), "Primeira_Liga": ("PO1",), "Super_Lig": ("TR1",), "Eredivisie": ("NL1",),
+    "Danish_Superliga": ("DK1",), "Croatian_HNL": ("KR1",), "Czech_Liga": ("TS1",),
+    # National cups.
+    "Turkish_Cup": ("TRP",), "Taca_de_Portugal": ("POPO",), "Taca_da_Liga": ("POCP",), "Coupe_de_France": ("FRC",), "Trophee_Champions": ("FRCH",),
+    "Svenska_Cupen": ("SEC",), "Scottish_Cup": ("SFA",), "Scottish_League_Cup": ("SCP",), "Polish_Cup": ("POPU",), "FA_Cup": ("FAC",), "League_Cup": ("CGB",),
+    "DBU_Pokalen": ("DKP",), "KNVB_Beker": ("NLP",), "Schweizer_Pokal": ("SCC",), "Suomen_Cup": ("FIS",), "Cupa_Romaniei": ("ROMP",),
+    "Ukrainian_Cup": ("UKRP",), "Slovenian_Cup": ("SLP",), "Austrian_Cup": ("ofb",), "Belgian_Cup": ("CCB",), "Greek_Cup": ("GRP",), "Magyar_Kupa": ("UNGP",),
+    "Copa_del_Rey": ("CDR",), "Supercopa": ("SUC",), "Coppa_Italia": ("CIT",), "Croatian_Cup": ("KRC",), "Czech_Cup": ("TSP",), "Bulgarian_Cup": ("BULP",),
+    "Azerbaijan_Cup": ("ASPK",), "Serbian_Cup": ("SERP",), "DFB_Pokal": ("DFB",), "Tunisian_Cup": ("TUNP",), "UAE_Presidents_Cup": ("UAEP",),
+    # Continental clubs, with their qualifying rounds.
+    "UCL": ("CL", "CLQ"), "UEL": ("EL", "ELQ"), "Conference_League": ("UCOL", "ECLQ"), "UEFA_Super_Cup": ("USC",), "CAF_CL": ("ACL",),
+    "CAF_Confederation_Cup": ("CAFC",), "OFC_Champions_League": ("OCL",), "AFC_Champions_League_Elite": ("ACLE", "ACEQ"), "Club_World_Cup": ("KLUB",),
+    "FIFA_Intercontinental_Cup": ("FIC1",), "Concacaf_Champions_Cup": ("CCL",), "CONMEBOL_Libertadores": ("CLI",),
+    # National teams.
+    "Intl_Friendlies": ("FS",), "CAF_WC_Qualifiers": ("WMQ2",), "AFC_WC_Qualifiers": ("WMQ1",), "Concacaf_WC_Qualifiers": ("WMQ3",), "UEFA_WC_Qualifiers": ("WMQ6",),
+    "AFCON_Qualifiers": ("AFCQ",), "Asian_Cup_Qualifiers": ("ACQU",), "AFC_Asian_Cup": ("AFAC",), "Gulf_Cup_of_Nations": ("AGUC",), "AFCON": ("AFCN",),
+    "Concacaf_Nations_League": ("CNLA", "CNLB", "CNLC", "CNLQ", "CNNF"), "UEFA_Nations_League": ("UNLA", "UNLB", "UNLC", "UNLD", "UNFI"),
+    "UEFA_Euros": ("EURO",), "World_Cup": ("FIWC",), "Copa_America": ("COPA",), "CONCACAF_Gold_Cup": ("GOCU",),
 }
 
 
@@ -36,6 +59,7 @@ class Game(NamedTuple):
     minutes: int
     shoot_out: bool
     winner: str | None
+    code: str | None = None
 
 
 class Action(NamedTuple):
@@ -89,11 +113,11 @@ def _minutes(record) -> int:
 
 
 def parse_games(data) -> list[Game]:
-    """The finished games of /competition/{code}/fixtures; ValueError when its form changed."""
-    if not isinstance(data, dict) or not isinstance(data.get("fixtures"), list):
+    """The finished games of /competition/{code}/fixtures or /club/{id}/fixtures; ValueError when its form changed."""
+    if not isinstance(data, dict) or not isinstance(data.get("fixtures", data.get("games")), list):
         raise ValueError("no fixtures")
     out = []
-    for game in (g for day in data["fixtures"] for g in day["games"]):
+    for game in data["games"] if "fixtures" not in data else [g for day in data["fixtures"] for g in day["games"]]:
         if not game.get("isFinished"):
             continue
         try:
@@ -102,7 +126,7 @@ def parse_games(data) -> list[Game]:
                 continue
             out.append(Game(str(int(game["id"])), date.fromisoformat(game["baseDetails"]["date"]["dateTimeUTC"][:10]), _club(game["homeClub"]),
                             _club(game["awayClub"]), _number(score["home"], 0, 99), _number(score["away"], 0, 99), _minutes(game),
-                            score["additionType"] == SHOOT_OUT, str(winner) if winner else None))
+                            score["additionType"] == SHOOT_OUT, str(winner) if winner else None, game["baseDetails"].get("competitionId")))
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"game: {error}") from None
     return out
@@ -272,6 +296,31 @@ def _in_need(conn, now, sid: int) -> list[tuple]:
     return conn.execute(_IN_NEED, {"sid": sid, "before": (now - MIN_AGE).date(), "codes": list(CODES)}).fetchall()
 
 
+def _at_their_clubs(conn, wanted: dict[int, set[str]]) -> set[str]:
+    """The club lists to read for the matches that the lists `wanted` of their competition, all read, do not have (PN-181)."""
+    read = {key for key, in conn.execute(
+        "SELECT provider_key FROM ops.transfermarkt_reads WHERE kind = 'fixtures' AND read_at IS NOT NULL AND provider_key = ANY(%s)",
+        (sorted(set().union(*wanted.values())) if wanted else [],)).fetchall()}
+    missing = [mid for mid, keys in wanted.items() if keys <= read]
+    out = set()
+    for mid, day, first, second in conn.execute(
+        """WITH known AS (
+             SELECT entity_id AS team, provider_key AS club FROM core.provider_ids i
+             WHERE entity_type = 'team' AND provider = 'transfermarkt' AND is_current
+               AND NOT EXISTS (SELECT 1 FROM ops.provider_links l WHERE l.entity_type = 'team' AND l.provider = 'transfermarkt'
+                               AND l.provider_key = i.provider_key AND l.quarantined_at IS NOT NULL)
+             UNION SELECT m.home_team_id, g.home_club FROM ops.provider_games g JOIN core.matches m ON m.id = g.match_id
+             UNION SELECT m.away_team_id, g.away_club FROM ops.provider_games g JOIN core.matches m ON m.id = g.match_id),
+           one AS (SELECT team, min(club) AS club FROM known GROUP BY team HAVING count(DISTINCT club) = 1)
+           SELECT m.id, m.match_date, h.club, a.club FROM core.matches m
+           LEFT JOIN one h ON h.team = m.home_team_id LEFT JOIN one a ON a.team = m.away_team_id
+           WHERE m.id = ANY(%s) AND NOT EXISTS (SELECT 1 FROM ops.provider_games g WHERE g.match_id = m.id)""", (missing,)).fetchall():
+        if club := first or second:
+            years = {key.split(":")[1] for key in wanted[mid]}
+            out.update(f"{club}:{year}" for year in years)
+    return out
+
+
 def enqueue(conn, now, current: int) -> int:
     """Queue the lists of the seasons with a match in need, and the reports of those already linked."""
     queued = 0
@@ -281,12 +330,13 @@ def enqueue(conn, now, current: int) -> int:
             continue
         starts = dict(conn.execute("SELECT competition_season_id, min(match_date) FROM core.matches WHERE season_id = %s AND competition_season_id = ANY(%s) GROUP BY 1",
                                    (sid, list({n[5] for n in needs}))).fetchall())
-        lists = set()
-        for _mid, _sid, day, code, kind, edition in needs:
+        wanted = {}
+        for mid, _sid, day, code, kind, edition in needs:
             first = starts[edition]
             # A season inside one calendar year is the provider's year before; a national-team competition has no rule.
             years = {day.year - 1, day.year} if kind == "international" else {sid - 1 if first.year == sid and first.month <= 6 else sid}
-            lists.update(f"{theirs}:{year}" for theirs in CODES[code] for year in years)
+            wanted[mid] = {f"{theirs}:{year}" for theirs in CODES[code] for year in years}
+        lists = set().union(*wanted.values()) | _at_their_clubs(conn, wanted)
         queued += _queue(conn, now, "fixtures", lists, current, sid) + _queue_reports(conn, now, current, sid, [n[0] for n in needs])
     return queued
 
@@ -302,7 +352,7 @@ def write_games(conn, code: str, year: int, games: list[Game], now, current: int
              minutes = EXCLUDED.minutes, shoot_out = EXCLUDED.shoot_out, winner_club = EXCLUDED.winner_club
            WHERE (o.played_on, o.home_score, o.away_score, o.minutes, o.shoot_out, o.winner_club)
              IS DISTINCT FROM (EXCLUDED.played_on, EXCLUDED.home_score, EXCLUDED.away_score, EXCLUDED.minutes, EXCLUDED.shoot_out, EXCLUDED.winner_club)""",
-        [(g.key, code, year, g.day, g.home, g.away, g.home_score, g.away_score, g.minutes, g.shoot_out, g.winner) for g in games])
+        [(g.key, g.code or code, year, g.day, g.home, g.away, g.home_score, g.away_score, g.minutes, g.shoot_out, g.winner) for g in games])
     if not games:
         return 0
     ours = [key for key, theirs in CODES.items() if code in theirs]
@@ -311,10 +361,10 @@ def write_games(conn, code: str, year: int, games: list[Game], now, current: int
            FROM core.matches m
            JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
            JOIN core.provider_ids c ON c.entity_type = 'competition' AND c.provider = 'opta' AND c.entity_id = cs.competition_id AND c.is_current
-           WHERE c.provider_key = ANY(%s) AND m.match_date BETWEEN %s AND %s AND m.status = 'finished'
+           WHERE (c.provider_key = ANY(%s) OR %s) AND m.match_date BETWEEN %s AND %s AND m.status = 'finished'
              AND m.home_team_id IS NOT NULL AND m.away_team_id IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM core.archive_match_attestations a WHERE a.match_id = m.id)""",
-        (ours, min(g.day for g in games) - timedelta(days=1), max(g.day for g in games) + timedelta(days=1))).fetchall()
+        (ours, code.isdigit(), min(g.day for g in games) - timedelta(days=1), max(g.day for g in games) + timedelta(days=1))).fetchall()
     clubs = dict(conn.execute(
         """SELECT i.entity_id, i.provider_key FROM core.provider_ids i
            WHERE i.entity_type = 'team' AND i.provider = 'transfermarkt' AND i.is_current AND i.entity_id = ANY(%s)
