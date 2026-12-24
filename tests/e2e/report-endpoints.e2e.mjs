@@ -28,7 +28,7 @@
 //     NEON_AUTH_COOKIE_SECRET=<32 characters> node node_modules/next/dist/bin/next dev frontend --hostname 127.0.0.1 --port 3471
 //   PLAYWRIGHT_CORE=<playwright-core> node tests/e2e/report-endpoints.e2e.mjs http://127.0.0.1:3471 http://127.0.0.1:3472 <evidence dir>
 // Ids: REPORT_PLAYER, REPORT_CLUB, REPORT_MATCH (defaults below, read from the public API on 10 December 2026);
-// PRODUCTION (default https://vegasport.vercel.app) for R2. Some 50 reads of the public API in all.
+// PRODUCTION (default https://app.agonetic.com) for R2. Some 50 reads of the public API in all.
 // It writes evidence.json (setup, inputs, expected, actual, reads, console) and screenshots; exit code 1 when a
 // check fails.
 import { createRequire } from "node:module";
@@ -41,7 +41,7 @@ const [base = "http://127.0.0.1:3471", recorder = "http://127.0.0.1:3472", out =
   process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const API = "https://dngp6kh9jx2bl.cloudfront.net";
-const production = process.env.PRODUCTION || "https://vegasport.vercel.app";
+const production = process.env.PRODUCTION || "https://app.agonetic.com";
 const ids = {
   player: process.env.REPORT_PLAYER || "p_2ud1kC",
   club: process.env.REPORT_CLUB || "t_4XayA9",

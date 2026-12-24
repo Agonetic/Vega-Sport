@@ -1,14 +1,15 @@
 """The CloudFormation templates of infra/aws as Python data, and IAM's evaluation of their policies, without PyYAML.
 
-The suites install backend/requirements.txt only (no YAML library: backend/ci/python_suites.py). The text helpers of
-test_deploy_grants.py read the `- Sid:` statements of deploy-roles.yaml and keep a condition as its text; the IAM tests
-of the stacks' roles need more: statements without a Sid, Resource lists made of !If and !GetAtt, conditions written as
-blocks. This module reads the YAML the templates are written in, and that only: block mappings and sequences, flow
-collections over one or several lines, plain and quoted scalars, literal and folded block scalars, comments, and the
-short forms of the intrinsic functions (!Ref, !Sub, !GetAtt, !If, ...), given in their long form ({"Ref": ...},
-{"Fn::Sub": ...}). Anything else (an anchor, an alias, a tag it does not know, a second document, a line it cannot
-place) raises ValueError: a test never reads less than a template says. test_workload_boundary.py compares what it reads
-with PyYAML's reading of every template, where PyYAML is installed (not in CI).
+The suites run without a YAML library (backend/requirements.txt holds none; ci.yml adds PyYAML to the python-* parts,
+not to the deploy-* ones). The text helpers of test_deploy_grants.py read the `- Sid:` statements of deploy-roles.yaml
+and keep a condition as its text; the IAM tests of the stacks' roles need more: statements without a Sid, Resource lists
+made of !If and !GetAtt, conditions written as blocks. This module reads the YAML the templates are written in, and that
+only: block mappings and sequences, flow collections over one or several lines, plain and quoted scalars, literal and
+folded block scalars, comments, and the short forms of the intrinsic functions (!Ref, !Sub, !GetAtt, !If, ...), given in
+their long form ({"Ref": ...}, {"Fn::Sub": ...}). Anything else (an anchor, an alias, a tag it does not know, a second
+document, a line it cannot place) raises ValueError: a test never reads less than a template says.
+test_workload_boundary.py compares what it reads with PyYAML's reading of every template, where PyYAML is installed
+(CI's python-* parts).
 
 Stack resolves what a policy names as deployed (parameters, !Ref, !GetAtt, !Sub, !ImportValue; a role's name as
 CloudFormation draws it), and allowed() evaluates statements as IAM does: an explicit Deny wins, then an Allow, else

@@ -11,7 +11,7 @@ Failure modes, and what is expected:
 - a behavior left without the policy -> the default behavior, api/league-history (its own cache
   policy, FAILURE_MODES_OPTIMISATIONS.md, GH137), live/config (its own cache policy, GH145), live/* and api/ops/* use it
   (data/*, the image copies, has MediaHeaders). api/ops/* since the security review (10 Dec 2026): the private status
-  page (VegaInteligence/Vega-Status, lib/ops.ts) reads it from its server only, where none of these headers applies, and
+  page (Agonetic/Vega-Status, lib/ops.ts) reads it from its server only, where none of these headers applies, and
   the policy's CORS is what transport.mjs already sends; the behavior still allows no OPTIONS.
 """
 import re

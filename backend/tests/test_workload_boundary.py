@@ -20,8 +20,8 @@ vega-v2-workload-boundary (deploy-roles.yaml, WorkloadBoundary): a role's rights
   fixtures/cfn-handlers.json), and the roles stack names it in its output WorkloadBoundary, which deploy.sh requires
   before a run that deploys roles (test_account_deploy.py runs it).
 
-The templates are read by cfn_template.py (no YAML library in the suites); where PyYAML is installed, its reading of
-every template is compared with that one. Not verifiable here: AWS's own evaluation of these policies.
+The templates are read by cfn_template.py, which needs no YAML library; where PyYAML is installed (CI's python-* parts),
+its reading of every template is compared with that one. Not verifiable here: AWS's own evaluation of these policies.
 """
 import itertools
 import json
@@ -354,8 +354,8 @@ class CloudFormationRoleSetsTheBoundaryTest(unittest.TestCase):
 
 
 class ReaderTest(unittest.TestCase):
-    """cfn_template.py reads every template as PyYAML does, where PyYAML is installed (not in CI: the suites install
-    backend/requirements.txt only); and refuses what it does not read."""
+    """cfn_template.py reads every template as PyYAML does, where PyYAML is installed (ci.yml adds it to the python-*
+    parts; backend/requirements.txt does not hold it); and refuses what it does not read."""
 
     def test_the_reader_refuses_what_it_does_not_read(self):
         for text in ("a: &x 1\nb: *x\n", "a: 1\n---\nb: 2\n", "a: !Foo x\n", "a:\n  b: 1\n   c: 2\n", "a: [1, 2\n", "a: 'x\n"):
@@ -366,7 +366,7 @@ class ReaderTest(unittest.TestCase):
         try:
             import yaml
         except ImportError:
-            self.skipTest("PyYAML is not installed (the suites' requirements do not hold it)")
+            self.skipTest("PyYAML is not installed (backend/requirements.txt does not hold it; ci.yml adds it)")
         import cfn_template
 
         class Loader(yaml.SafeLoader):

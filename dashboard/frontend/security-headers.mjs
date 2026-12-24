@@ -52,7 +52,12 @@ const locating = origins(
 // from elsewhere, no framing by another site, no form sent to another site (each form of
 // the site is sent by script to the site itself; Google's sign-in is a navigation). The
 // rest, scripts first, only observes until nonces exist.
-export const BLOCKING_DIRECTIVES = ["object-src", "base-uri", "frame-ancestors", "form-action"];
+export const BLOCKING_DIRECTIVES = [
+  "object-src",
+  "base-uri",
+  "frame-ancestors",
+  "form-action",
+];
 
 function cspDirectives(env) {
   const development = env.NODE_ENV === "development";
@@ -114,7 +119,8 @@ function cspDirectives(env) {
   return directives;
 }
 
-const policy = (entries) => entries.map(([name, values]) => `${name} ${values.join(" ")}`).join("; ");
+const policy = (entries) =>
+  entries.map(([name, values]) => `${name} ${values.join(" ")}`).join("; ");
 
 export function contentSecurityPolicy(env = process.env) {
   return policy(Object.entries(cspDirectives(env)));
@@ -151,8 +157,14 @@ export function securityHeaders(env = process.env) {
     ...(enforceCsp
       ? [{ key: "Content-Security-Policy", value: contentSecurityPolicy(env) }]
       : [
-          { key: "Content-Security-Policy", value: blockingSecurityPolicy(env) },
-          { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy(env) },
+          {
+            key: "Content-Security-Policy",
+            value: blockingSecurityPolicy(env),
+          },
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: contentSecurityPolicy(env),
+          },
         ]),
     { key: "Reporting-Endpoints", value: `csp="${CSP_REPORT_PATH}"` },
   ];
