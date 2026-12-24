@@ -33,6 +33,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
+from .extra_time import settle_extra_time
 from .halves import ACTIONS, KeptHalves, Row, credit_own_goals
 from .reconcile import (
     _in_transaction,
@@ -1602,6 +1603,8 @@ def load_events(
                     ["season_id", "match_id", "seq"],
                     return_rowcount=True,
                 )
+                # The goals say what extra time added to the file's 90-minute score (PN-150).
+                settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
                 # PN-92B / PN-94: On Opta-owned >11 teams lacking formation_place, flip substitution ev.related_player_id
                 # (subbed-on players) to is_starter=false automatically when remaining starters stay >= 11!
                 # Check over11_teams FIRST from core.lineup_players so 99.9% of daily matches skip scanning match_events (P2 #3),
@@ -2206,7 +2209,8 @@ def load_shot_events(
                 ["season_id", "match_id", "shot_no"],
                 return_rowcount=True,
             )
-            # The events were written first: the shots now name their own goals (PN-144).
+            # The events were written first: the shots now name their own goals (PN-144), before and after the 90th minute.
+            settle_extra_time(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
             credit_own_goals(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
             # PN-80 / OP-03: Bump core.matches.revision, queue ops.dirty_scopes, and journal agg.shot_xg purge!
             _bump_shots_invalidation_tx(conn, [(sid_t, mid_t) for mid_t, sid_t in touched], asset_prefix="load_shots")
@@ -3361,6 +3365,7 @@ def load_player_stats(
                 _mark_family_opta(conn, adv_touched, ("advanced_players",))
             # The figures come last and name the own goals that no shot does (PN-149).
             own_at = pms_target_cols.index("own_goals")
+            settle_extra_time(conn, {(r[0], r[1]) for r in pms_rows})
             credited = credit_own_goals(conn, {(r[0], r[1]) for r in pms_rows if r[own_at]})
             if credited:
                 _bump_matches_tx(conn, credited, calculate=credited)

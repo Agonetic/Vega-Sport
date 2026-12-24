@@ -460,14 +460,16 @@ def seat_events(conn, sid: int, mids, *, facts=None, appended: bool = True, only
     """Put the events of Opta-owned matches in the order of play and credit their own goals, after a repair added some at
     the end (PN-137) or, without `appended`, once their shots or figures may name own goals (PN-144, PN-147).
 
-    Without raw actions the half of a goal was deduced, perhaps from the wrong sides: it is deduced again (PN-145)."""
+    Without raw actions the half of a goal was deduced, perhaps from the wrong sides, and that of a late event perhaps
+    before extra time was known: they are deduced again (PN-145, PN-155)."""
     events = _events(conn, sid, mids)
     facts, evidence = facts or facts_of(conn, events), _own_goal_evidence(conn, sid, events)
     bare, last = _without_raw(conn, [(sid, mid) for mid in events]), _last_shots(conn, sid, events)
     out = {}
     for mid, stored in events.items():
         rows = [Row(e.kind, e.minute, None, e.scorer(facts[mid]), e.player,
-                    None if mid in bare and e.kind == "goal" and e.period != "penalties" else e.period, own=bool(e.own)) for e in stored]
+                    None if mid in bare and e.period != "penalties" and (e.kind == "goal" or (e.minute or 0) > 90) else e.period,
+                    own=bool(e.own)) for e in stored]
         extra = any(row.period == "extra_time" for row in rows) or went_to_extra_time(
             [last.get(mid), *(row.minute for row in rows if row.period != "penalties")], facts[mid])
         settled = settle_match(rows, facts[mid], evidence[mid], extra)
