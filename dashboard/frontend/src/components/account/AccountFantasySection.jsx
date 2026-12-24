@@ -8,7 +8,14 @@
 //   (MLS Fantasy, MPG, LaLiga Fantasy, Biwenger, Bundesliga Fantasy, Kickbase,
 //   Fantacalcio, Scorito, UCL Fantasy, Gran DT, Liga MX, etc.)
 import "../../fantasy-club.css";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import {
   Bookmark,
@@ -279,6 +286,12 @@ function SquadImportBuilder({
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     return buildBookmarkletCode(origin, provider.id);
   }, [provider.id]);
+  // React replaces a `javascript:` address given in the markup by one that only throws: dragged to the bookmarks bar,
+  // the link did nothing. A bookmarklet is such an address by nature, and this one is ours: set on the element itself.
+  const bookmarkletRef = useCallback(
+    (link) => link?.setAttribute("href", bookmarkletHref),
+    [bookmarkletHref],
+  );
   const [players, setPlayers] = useState(() => existingSquad?.players || []);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
@@ -561,7 +574,7 @@ function SquadImportBuilder({
             <a
               className="fs-bm"
               draggable="true"
-              href={bookmarkletHref}
+              ref={bookmarkletRef}
               onClick={(e) => e.preventDefault()}
             >
               <GripVertical size={14} aria-hidden="true" />
