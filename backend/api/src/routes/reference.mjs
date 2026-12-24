@@ -12,6 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { SPLIT_LEAGUES, splitTables } from "../split-tables.mjs";
 
 const LEAGUE = /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/,
   // Accept canonical seasons and bounded native edition labels matching api.standing_rows / api.matchday_rounds while rejecting truncated years like "2025-26" (GH #417 R1).
@@ -42,8 +43,30 @@ export async function standings(req, p, read) {
   return respond(req, await standingsBody(read, competition, season), "support");
 }
 
+/** The tables of a league that splits (split-tables.mjs), from the matches of the season asked for, else of the last one with a result. */
+async function splitBody(read, competition, season) {
+  const matches = await read(
+    `WITH edition AS (
+       SELECT e.competition_season_id,e.season,e.native_label,e.league_name FROM api.editions e
+       WHERE e.league_id=$1 AND e.finished_count>0 AND ($2::text IS NULL OR e.season=$2 OR e.native_label=$2)
+       ORDER BY e.season DESC LIMIT 1)
+     SELECT e.season,e.native_label,e.league_name,f.id,f.day::text AS day,f.status,f.home_team_id,f.home_name,f.home_image_url,f.score_home,
+       f.away_team_id,f.away_name,f.away_image_url,f.score_away
+     FROM edition e JOIN api.fixtures f ON f.season_id=(SELECT k.season_id FROM api.edition_keys k WHERE k.competition_season_id=e.competition_season_id)
+       AND f.competition_season_id=e.competition_season_id
+     WHERE f.day IS NOT NULL AND f.home_team_id IS NOT NULL AND f.away_team_id IS NOT NULL`,
+    [competition, season ?? null],
+  );
+  const side = (r, at) => ({ id: r[`${at}_team_id`], name: r[`${at}_name`], imageUrl: r[`${at}_image_url`], score: r[`score_${at}`] == null ? null : Number(r[`score_${at}`]) });
+  const tables = splitTables(competition, matches.map((r) => ({ id: r.id, day: r.day, status: r.status, home: side(r, "home"), away: side(r, "away") })), new Date().toISOString().slice(0, 10));
+  if (!tables) missing();
+  // `format`: worked out phase by phase, so the site shows it as it is.
+  return { competition: matches[0].league_name, season: season ?? matches[0].native_label ?? matches[0].season, source: "Vega", format: "split", fetchedAt: null, tables };
+}
+
 /** The standings body of a competition (and season), or a 404. */
 export async function standingsBody(read, competition, season) {
+  if (SPLIT_LEAGUES[competition]) return splitBody(read, competition, season);
   // Without a season: the current edition (else the latest one), as the legacy projection.
   // Keep a withheld edition in the selection so it cannot fall through to history: J1's reviewed one (147, 150) and
   // one whose stored ranks contradict themselves (159, FAILURE_MODES.md §43.1).

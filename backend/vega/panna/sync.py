@@ -18,10 +18,11 @@ from .catalog import (
     FBREF_ASSETS, OPTA_CORE_ASSETS, UNDERSTAT_ASSETS, asset_sort_key, classify_asset,
     discover_github_assets, retry_download,
 )
+from ..match_reports import apply_reports
 from .extra_time import settle_scores
 from .shoot_outs import settle_shoot_outs
 from .goal_figures import load_goal_figures
-from .halves import RawHalves, settle_opta_halves
+from .halves import RawHalves, settle_opta_halves, settle_shots_by_order
 from .ingest import (
     _drain_shots_agg_pending,
     load_events,
@@ -828,6 +829,7 @@ def run_sync(
                         recent_days=asset_recent_days,
                         sync_started_at=asset_cutoff,
                     )
+                    details[name] = {"halves_by_order": settle_shots_by_order(conn, local_path)}
                 elif handler == "opta_shots":
                     r_proc, r_writ = load_shot_aggregates(
                         conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff,
@@ -899,9 +901,13 @@ def run_sync(
                     local_path.unlink(missing_ok=True)
 
         # The shoot-outs of the first source's matches, whose kicks come with its shots and not with a file (PN-190).
-        if processed and not (dry_run or identity_only or conn.closed):
-            details["shoot_outs"] = settle_shoot_outs(conn, recent_days=eff_recent_days)
-            _log("shoot_outs", **details["shoot_outs"])
+        if not dry_run and not conn.closed:
+            try:
+                details["shoot_outs"] = settle_shoot_outs(conn, recent_days=eff_recent_days)
+                _log("shoot_outs", **details["shoot_outs"])
+            except Exception as exc:
+                errors += 1
+                _log("shoot_outs_error", error_code=type(exc).__name__.upper()[:60], detail=str(exc)[:300])
 
         if reep_index is not None and reep_reverse_tm and not dry_run and not conn.closed:
             try:
@@ -915,6 +921,14 @@ def run_sync(
             except Exception as exc:
                 _record_reep_load_state("degraded", error=f"{type(exc).__name__}: {str(exc)[:200]}")
                 _log("reep_reverse_tm_warn", detail=str(exc)[:300])
+
+        if not dry_run and not conn.closed:
+            try:
+                details["match_reports"] = apply_reports(conn)  # those read since the last sync (PN-177)
+                _log("match_reports", **details["match_reports"])
+            except Exception as exc:
+                errors += 1
+                _log("match_reports_error", error_code=type(exc).__name__.upper()[:60], detail=str(exc)[:300])
 
         sync_status = "ok" if errors == 0 else "partial"
         reep_status = "disabled"

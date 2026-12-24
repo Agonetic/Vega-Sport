@@ -36,8 +36,7 @@ They play in 2027/2028 while the site is on 2026/2027.
 
 ## Not covered
 
-- The home page reads one season. With all competitions, or a bar of calendar-year leagues only, it shows no match of a 2027 league until July.
-  The followed teams' next matches do not depend on the season, and stay.
+- The home page: since corrected (`FAILURE_MODES_HOME_CALENDAR_YEAR.md`).
 - The page of a club or a player opens on the site's season: a Brazilian club on 2026, with 2027/2028 in its selector.
 
 ## Checked in the browser (24 December 2026)

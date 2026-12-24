@@ -396,7 +396,7 @@ class PureTest(unittest.TestCase):
     def test_sportscore_leagues_match_the_site(self):
         text = (ROOT.parent / "dashboard/frontend/src/services/sportscore-standings.js").read_text()
         body = re.search(r"SPORTSCORE_LEAGUES = Object\.freeze\(\{(.*?)\}\);", text, re.S).group(1)
-        self.assertEqual(dict(re.findall(r'(l_[A-Za-z0-9]{6}): "([a-z0-9-]+)"', body)), sportscore.LEAGUES)
+        self.assertEqual(dict(re.findall(r'(l_[A-Za-z0-9]{6}|l_v\d{7}): "([a-z0-9-]+)"', body)), sportscore.LEAGUES)
 
     def test_national_cup_archives_match_the_site(self):
         archives = (ROOT.parent / "dashboard/frontend/src/services/cup-archives.js").read_text()

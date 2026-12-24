@@ -28,6 +28,7 @@ from .identity_cli import (
     rotate_team_key,
     unhijack_team,
 )
+from ..match_reports import settle_match_reports
 from .extra_time import repair_opta_extra_time
 from .shoot_outs import repair_shoot_outs
 from .goal_figures import refresh_goal_figures
@@ -258,7 +259,7 @@ def main(argv=None) -> int:
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
             "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-opta-halves", "repair-opta-own-goals", "repair-opta-extra-time",
-            "load-opta-goal-figures", "repair-shoot-outs",
+            "load-opta-goal-figures", "repair-shoot-outs", "settle-match-reports",
             "repair-phase3-cleanup",
             "merge-reep-zero-fact-stubs", "purge-phantom-pms", "repair-stranded-pfo",
             "repair-false-dob-merges", "repair-pitchapi-dup-players",
@@ -781,7 +782,7 @@ def main(argv=None) -> int:
             return 0 if summary["status"] == "ok" else 1
 
         score_repairs = {"repair-opta-own-goals": repair_opta_own_goals, "repair-opta-extra-time": repair_opta_extra_time,
-                         "repair-shoot-outs": repair_shoot_outs}
+                         "repair-shoot-outs": repair_shoot_outs, "settle-match-reports": settle_match_reports}
         if args.mode in score_repairs:
             summary = score_repairs[args.mode](conn, dry_run=args.dry_run)
             print(json.dumps(summary, indent=2, default=str))

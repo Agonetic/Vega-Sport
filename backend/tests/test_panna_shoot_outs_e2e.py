@@ -126,7 +126,7 @@ class ShootOutTest(CupFilesCase):
             self.first_source("unknown", (1, 1), "H+ A- H+ A- H+ A-", minute=None, days=13),
             self.first_source("no_goals", (1, 1), "H+ A- H+ A- H+ A-", days=14))
         old = self.first_source("old", (1, 1), "H+ A- H+ A- H+ A-", days=400)
-        self.sync(events=self.OTHER)
+        self.sync()  # a night without a new file
         self.assertEqual([self.shoot_out(m) for m in (won, at_once, given, unknown, no_goals, old)], [(3, 0), (0, 3), (5, 4), (3, 0), (3, 0), (None, None)])
         self.assertEqual([self.scores(m) for m in (won, at_once, unknown, no_goals)],
                          [((2, 2), (1, 1), (2, 2)), self.AT_ONCE, self.as_filed(1, 1), self.as_filed(1, 1)])
