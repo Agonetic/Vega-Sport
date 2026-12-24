@@ -1,6 +1,6 @@
 // A match's and a club's own page stay on screen from the server's HTML on (24 December 2026). Their profile used to be
 // a deferred part of the page: the first data that changed before its code had arrived sent the page already drawn back
-// to its skeleton, for 1 to 4 s.
+// to its skeleton, for 1 to 4 s. Heights are held for the same reason: what is drawn must not move once it is read.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -10,6 +10,7 @@ import { compile, React, renderToStaticMarkup, root } from "./support/render-com
 import * as clock from "../dashboard/frontend/src/services/match-clock.js";
 import { probabilityLines } from "../dashboard/frontend/src/services/forecasts.js";
 import * as summary from "../dashboard/frontend/src/services/match-summary.js";
+import { summaryStyles } from "../dashboard/frontend/src/components/match-summary-styles.js";
 
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
 const babel = requireLocal("next/dist/compiled/babel/core"), preset = requireLocal("next/dist/compiled/babel/preset-react");
@@ -79,6 +80,16 @@ async function clocks(widths) {
   return { heights, titles };
 }
 
+test("the match's clock has its final height before its width is known", async () => {
+  const [wide, narrow] = [/\n\.ms-axis \{[^}]*\bheight:(\d+)px/, /@container\(max-width:(449)px\) \{ \.ms-axis \{ height:(\d+)px; \} \}/].map((rule) => summaryStyles.match(rule));
+  assert.ok(wide && narrow, "the held heights are in the summary's styles");
+  assert.ok(summaryStyles.indexOf(narrow[0]) > summaryStyles.indexOf(wide[0]), "the narrow one comes last, or it never applies");
+  assert.match(summaryStyles, /\.ms-summary \{ container-type:inline-size;/);
+  const held = (width) => Number(width <= Number(narrow[1]) ? narrow[2] : wide[1]);
+  const { heights } = await clocks([340, 361, 449, 450, 581, 710, 960]);
+  for (const [width, height] of heights) assert.equal(held(width), height, `${width} px wide`);
+});
+
 test("a goal's tooltip is in the server's HTML: an empty one is an hydration error, and the page is drawn again", async () => {
   const { titles } = await clocks([710]);
   assert.ok(titles.includes("30′ · Kylian Test") && titles.every(Boolean), JSON.stringify(titles));
@@ -96,4 +107,12 @@ test("a goal's tooltip is in the server's HTML: an empty one is an hydration err
       },
     });
   }
+});
+
+test("the clubs' directory holds the height of its first page while it is read, on a phone", async () => {
+  const page = await read("src/server/ClubDirectoryPage.jsx");
+  const inside = (width) => page.split(`@media(max-width:${width}px){`)[1]?.split("\n}")[0] || "";
+  // Measured on a phone and on a tablet: the ten rows of the ranking with their loading marks.
+  assert.match(inside(930), /\.club-board \.skeleton-table\{min-height:671px\}/);
+  assert.match(inside(600), /\.club-board \.skeleton-table\{min-height:675px\}/);
 });

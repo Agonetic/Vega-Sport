@@ -161,7 +161,9 @@ html[data-theme="light"] .match-detail[data-summary] {
 .ms-summary :is(.ms-odds,.ms-see,.ms-when button) .icon { width:16px; height:16px; }
 .ms-summary .ms-odds { border:1px solid var(--ms-line); }
 .ms-clock { width:100%; min-width:0; margin-top:4px; }
-.ms-axis { display:block; width:100%; overflow:visible; }
+/* The height MatchSummaryTrends draws at, held before it has measured its width (on the server it takes 710 px). */
+.ms-axis { display:block; width:100%; height:306px; overflow:visible; }
+@container(max-width:449px) { .ms-axis { height:281px; } }
 .ms-axis text { font-size:11px; fill:var(--muted); pointer-events:none; font-variant-numeric:tabular-nums; }
 .ms-score-stop { cursor:pointer; }
 .ms-score-stop text,.ms-axis .ms-code { fill:currentColor; font-weight:550; }
