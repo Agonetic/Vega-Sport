@@ -5,7 +5,8 @@
  *
  * What a plan is lives on the prices (metadata `vega_plan`, lookup key `vega_<plan>_<interval>`), written by
  * scripts/stripe-setup.mjs; what they cost and open, in dashboard/shared/plan-access.js. The account id is on the
- * customer (metadata `vega_account`). Card, address, e-mail and invoices stay at Stripe.
+ * customer, and on the subscription should the customer be deleted (metadata `vega_account`). Card, address, e-mail and
+ * invoices stay at Stripe.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { LEVELS, PRICES, TRIAL_DAYS } from "../../../dashboard/shared/plan-access.js";
@@ -116,16 +117,18 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     throw new BillingError("PAYMENTS_FAILED", { status, stripeCode: code });
   }
   const list = async (path, params) => (await call("GET", path, { limit: 100, ...params })).data;
+  /** Nothing, for a customer Stripe does not know: made in the other mode. */
+  const noneIfGone = (error) => {
+    if (error.stripeCode === GONE) return [];
+    throw error;
+  };
 
-  /** Every subscription of a customer, the last one begun first. None for a customer Stripe does not know. */
-  async function subscriptionsOf(customer) {
-    try {
-      return (await list("subscriptions", { customer, status: "all", expand: ["data.customer"] })).sort((a, b) => b.start_date - a.start_date);
-    } catch (error) {
-      if (error.stripeCode === GONE) return [];
-      throw error;
-    }
-  }
+  /** Every subscription of a customer, the last one begun first. */
+  const subscriptionsOf = async (customer) => (await list("subscriptions", { customer, status: "all", expand: ["data.customer"] }).catch(noneIfGone)).sort((a, b) => b.start_date - a.start_date);
+  const openPages = (customer) => list("checkout/sessions", { customer, status: "open" }).catch(noneIfGone);
+  const closePage = ({ id }) => call("POST", `checkout/sessions/${id}/expire`);
+  /** Closes the open payment pages: always before the subscriptions are read, so that one paid meanwhile is among them. */
+  const closePages = async (customer) => void (await Promise.all((await openPages(customer)).map(closePage)));
 
   /**
    * The account's customer at Stripe, made at its first payment, under the address the person signs in with: the
@@ -221,18 +224,20 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
   }
 
   const levelOf = (price) => LEVELS[price.metadata?.vega_plan] ?? 0;
+  /** The account of a subscription: on its customer or, once the customer is deleted (only its id is left), on itself. */
+  const accountOf = ({ customer, metadata }) => customer?.metadata?.vega_account ?? (customer?.deleted ? metadata?.vega_account : undefined);
   /**
    * Writes a subscription, just read from Stripe, on its account. False: not one of ours, or its account is gone. One
    * paid by an account that was deleted meanwhile is stopped and given back: nobody could cancel it any more.
    */
   async function record(sub, readAt, next) {
-    const accountId = sub.customer?.metadata?.vega_account;
+    const accountId = accountOf(sub);
     if (!accountId) return false;
     const level = Math.max(...sub.items.data.map(({ price }) => levelOf(price)));
     if (level < LEVELS.plus) throw new Error("a subscription to no known plan");
     const { price } = sub.items.data[0], end = periodEnd(sub);
-    // A test card costs nothing: what it buys on a real site lasts a day.
-    const last = isTest ? readAt + DAY : Infinity;
+    // A test card costs nothing: what it buys on a real site lasts a day, from the purchase.
+    const last = isTest ? sub.start_date + DAY : Infinity;
     const isLateAllowed = PAYING.has(sub.status) && !isEnding(sub);
     try {
       const { language } = await store.call("recordSubscription", {
@@ -312,16 +317,17 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     /** The payment page: { url, hasTrial }. The site compares `hasTrial` with what it showed. */
     async checkout({ accountId, email = null, plan, interval, locale, terms }) {
       const [customer, price] = await Promise.all([customerOf(accountId, locale, email), priceOf(plan, interval)]);
-      const [held, open] = await Promise.all([subscriptionsOf(customer), list("checkout/sessions", { customer, status: "open" })]);
+      // Two tabs would be two subscriptions.
+      await closePages(customer);
+      const held = await subscriptionsOf(customer);
       const live = held.find(({ status }) => HELD.has(status));
       if (live) {
         // Stripe knows a subscription the base did not: its event was lost. Written now.
         await refresh(live.id);
         throw new BillingError("ALREADY_SUBSCRIBED");
       }
-      // Two tabs would be two subscriptions.
-      await Promise.all(open.map(({ id }) => call("POST", `checkout/sessions/${id}/expire`)));
-      const hasTrial = plan === "plus" && TRIAL_DAYS > 0 && held.length === 0 && !(await hadTrial(email, customer));
+      // An address that cannot be looked up does not cost the purchase.
+      const hasTrial = plan === "plus" && TRIAL_DAYS > 0 && held.length === 0 && !(await hadTrial(email, customer).catch(() => false));
       const mine = await call("POST", "checkout/sessions", {
         mode: "subscription",
         customer,
@@ -335,11 +341,11 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
         adaptive_pricing: { enabled: false },
         consent_collection: { terms_of_service: "required" },
         custom_text: { terms_of_service_acceptance: { message: CONSENT[locale].replace("{url}", site + TERMS[terms]) } },
-        subscription_data: { metadata: { vega_lang: locale, vega_terms: terms }, ...(hasTrial && { trial_period_days: TRIAL_DAYS }) },
+        subscription_data: { metadata: { vega_account: accountId, vega_lang: locale, vega_terms: terms }, ...(hasTrial && { trial_period_days: TRIAL_DAYS }) },
       });
-      // Two orders at the same instant did not see each other above: the last page made is the one that stays.
-      const [last = mine, ...others] = (await list("checkout/sessions", { customer, status: "open" })).sort((a, b) => b.created - a.created || (a.id < b.id ? 1 : -1));
-      await Promise.all(others.map(({ id }) => call("POST", `checkout/sessions/${id}/expire`).catch(() => {})));
+      // Two orders at the same instant did not see each other above: the last page made is the one that stays, for both.
+      const [last = mine, ...others] = (await openPages(customer).catch(() => [])).sort((a, b) => b.created - a.created || (a.id < b.id ? 1 : -1));
+      await Promise.all(others.map((page) => closePage(page).catch(() => {})));
       return { url: last.url, hasTrial };
     },
 
@@ -446,12 +452,15 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
       return { outcome: "done", refunded, paid, currency: open[0].currency };
     },
 
-    /** Once a day: the mails due, and each subscription written again, should an event have been lost. */
+    /**
+     * Once a day: the mails due, and each subscription written again, should an event have been lost. The cancelled ones
+     * are asked for by name, those whose period is not over: the base would keep their plan open until then.
+     */
     async daily() {
       let after, sent = 0, read = 0, unwritten = 0;
-      do {
+      for (const which of [{}, { status: "canceled", current_period_end: { gt: now() } }]) do {
         const readAt = clock();
-        const page = await call("GET", "subscriptions", { limit: 100, starting_after: after, expand: ["data.customer"] });
+        const page = await call("GET", "subscriptions", { limit: 100, starting_after: after, expand: ["data.customer"], ...which });
         const look = async (sub) => {
           const next = await nextOf(sub);
           const isOurs = await record(sub, readAt, next).catch(() => {
@@ -461,7 +470,7 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
           if (isOurs) sent += await sendOwed(sub, next).catch(() => 0);
         };
         read += page.data.length;
-        const ours = page.data.filter(({ customer }) => customer?.metadata?.vega_account);
+        const ours = page.data.filter(accountOf);
         // A few at a time: the store has eight copies, shared with everybody's requests.
         for (let i = 0; i < ours.length; i += 4) await Promise.all(ours.slice(i, i + 4).map(look));
         after = page.has_more ? page.data.at(-1).id : null;

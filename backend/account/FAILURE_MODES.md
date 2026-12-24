@@ -354,13 +354,13 @@ test mode (`DEPLOYMENT.md`, section 7).
 | K1 | The payment page sells something else than the site: price, trial, terms, no box to tick. | Price by lookup key, 7 days for Plus only, the terms of the buyer's region in their language, consent required. |
 | K2 | Events arrive twice, late or out of order. | Each one reads the subscription at Stripe again: the last state wins. |
 | K3 | Somebody else than Stripe sends an event. | `400`, nothing written: signature of the raw body, 5 minutes of tolerance. |
-| K4 | A second subscription, when the base missed the first. | Stripe is asked too before a payment page is given, and an older open page is closed. |
-| K5 | A trial taken again, on another plan, after a cancellation, or under another account of the same address. | One per account and per e-mail address, ever. The answer says whether the trial was given (`hasTrial`), so the site never announces free days that Stripe will not give. |
+| K4 | A second subscription: the base missed the first, a page is paid while another is asked for, two are asked for at the same moment. | The open pages are closed, then Stripe is asked too, before a payment page is given: one paid meanwhile is seen. Of two made at the same moment, the last one stays. |
+| K5 | A trial taken again, on another plan, after a cancellation, or under another account of the same address. | One per account and per e-mail address, ever. The answer says whether the trial was given (`hasTrial`), so the site never announces free days that Stripe will not give. An address that cannot be looked up does not cost the purchase. |
 | K6 | The price at Stripe is not the one shown. | No payment page. |
 | K7 | A change of plan, or a cancellation. | Up: at once. Down or cancelled: at the end of what is paid. |
 | K8 | Stripe or the base does not answer. | The event gets a 5xx and is sent again; the buyer is told to try again; no key or message of Stripe's in the answer. |
 | K9 | The Stripe account sells something else. | Ignored. One of our prices without a known plan is an error, never a free pass. |
-| K10 | From test mode to live. | New customers are made; what a test card bought ends within a day. |
+| K10 | From test mode to live. | New customers are made; what a test card bought ends a day after the purchase, however often it is read again. |
 | K11 | The account is deleted. | Refused while it still renews, as Stripe says it and not only the base; allowed once cancelled, and what is unpaid is stopped. An open payment page is closed. What gets paid all the same is stopped and refunded, with an alert in the log. |
 | K12 | Half of the configuration. | The payments alone stay closed, and the log names what is missing. |
 | K13 | Half of the parameters, or a wrong value, at the Deploy. | It stops before any change. |
@@ -368,6 +368,8 @@ test mode (`DEPLOYMENT.md`, section 7).
 | K15 | « Mon compte » shows a state older than Stripe's. | `POST /account/billing` reads Stripe again, then answers as `GET`. Stripe silent: the last state known. |
 | K16 | The portal does not take the change asked for (a payment late, a change already planned). | It opens on its first page. |
 | K17 | Two orders at the same instant, which do not see each other. | The open pages are listed again once made: the last one stays, the others are closed. |
+| K18 | A subscription stops before its term, and the event is lost. | The daily run asks for the cancelled ones too, until their period is over: the plan closes, and the e-mail that tells the end goes if it had failed (for three days). |
+| K19 | The customer is deleted in Stripe's Dashboard. | Stripe stops its subscriptions and keeps its id alone: the account is read on the subscription, by the event and by the daily run. The plan closes; the person can buy again, or delete the account. |
 | R1, R2 | A withdrawal that stops halfway, or asked twice. | Refunded once, for the days not used; the trial costs nothing. |
 | R3 | A withdrawal after 14 days. | Nothing stopped, nothing refunded, « late »: a person answers. 3 days of margin (weekends, holidays). |
 | R4 | The unused part after a change of plan. | Line by line, never more than was paid. |
@@ -387,6 +389,4 @@ test mode (`DEPLOYMENT.md`, section 7).
 | P1 | The setup script run twice. | Nothing twice. |
 
 Known limits: a withdrawal more than 14 days after the subscription began is « late », also when the person moved up to Pro
-since: a person decides whether the difference is owed. The e-mails are in the language of the day of the purchase. An address
-changed in the portal is the invoices', not the account's. The e-mail that tells the end after a refused payment is not sent
-again when it fails.
+since: a person decides whether the difference is owed. An address changed in the portal is the invoices', not the account's.
