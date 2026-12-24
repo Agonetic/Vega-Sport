@@ -1324,12 +1324,21 @@ def _stored_has_rank_conflict(stored):
     return False
 
 
-def compare(conn, edition, retired, fresh, stored, members, names, counted):
+def _still_playing(conn, edition, now):
+    """Whether the edition has a match of a counted round to come."""
+    return conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
+             WHERE m.competition_season_id = %s AND m.kickoff_at > %s AND m.status = 'not_started'
+               AND coalesce(r.stage, 'regular') IN ('regular', 'group'))""", (edition, now)).fetchone()[0]
+
+
+def compare(conn, edition, retired, fresh, stored, members, names, counted, now_at):
     """The accepted table's knowledge the response keeps (§2.1, rules 13-15); SourceError otherwise.
     retired is the edition's (LEAGUES key, season label); fresh and stored are {(group, team): row}
     (a stored row with its basis), members the edition's teams, names {team: a row name}, counted
     {team: core.table_results' results}."""
     accepted, now = _clubs_by_table(stored), _clubs_by_table(fresh)
+    _compare_rows = partial(_compare_club_rows, conn, now_at)
     keys = _public_ids(conn, {team for _, team in stored})
 
     def may_leave(table, team):
@@ -1427,9 +1436,9 @@ def compare(conn, edition, retired, fresh, stored, members, names, counted):
     _compare_rows(edition, fresh, stored, names, counted, remap=remap)
 
 
-def _compare_rows(edition, fresh, stored, names, counted, *, remap=None):
+def _compare_club_rows(conn, now, edition, fresh, stored, names, counted, *, remap=None):
     """Rules 14-15: each club's row keeps what was known of it, and its played count, unless attested."""
-    by_team = {}
+    by_team, restarted = {}, {}
     for (group, team), row in stored.items():
         by_team.setdefault(team, row)
     for (group, team), row in fresh.items():
@@ -1449,6 +1458,14 @@ def _compare_rows(edition, fresh, stored, names, counted, *, remap=None):
             if row["played"] != counted_now and (since is None or row["played"] > since):
                 raise SourceError("PLAYED_DECREASED", f"edition {edition}: {names[team]}: played {direct['played']} -> {row['played']}, "
                                   f"{counted_now} counted" + (f", {since} since the observation" if since is not None else ""))
+            if row["played"] != counted_now:
+                restarted[team] = (row["played"], since)
+    # A phase counted from the observation holds what was played since, or opens before matches to come. Otherwise the
+    # season is over and the table is the next one's, with the same clubs (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md A14).
+    new_phase = any(since for _, since in restarted.values()) and all(played == since for played, since in restarted.values())
+    if restarted and not new_phase and not _still_playing(conn, edition, now):
+        raise SourceError("WRONG_EDITION", f"edition {edition}: a table that starts again, with no match left to play: "
+                          + ", ".join(f"{names[t]} {played} played" for t, (played, _) in sorted(restarted.items())))
 
 
 def _publish(conn, edition):
@@ -1619,7 +1636,7 @@ def run(conn, get, scope, now):
         members -= _argentina_clubs(conn, edition)[1]
     if not stored:
         _first_observation(conn, key, edition, season, native_label, kind, name, country, resolved, teams, members, placeholders=placeholders)
-    compare(conn, edition, (key, season), fresh, stored, members, {team: row["name"] for (_, team), row in fresh.items()}, counted)
+    compare(conn, edition, (key, season), fresh, stored, members, {team: row["name"] for (_, team), row in fresh.items()}, counted, now)
     if {k: {f: r[f] for f in FIELDS} for k, r in fresh.items()} == {k: {f: r[f] for f in FIELDS} for k, r in stored.items()}:
         repeat(conn, edition, stored, observed, counted, now, verify, fetched_proof)
         return 0, 0
