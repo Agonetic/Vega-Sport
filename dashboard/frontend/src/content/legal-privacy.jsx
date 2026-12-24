@@ -313,7 +313,7 @@ export const privacy = {
             Les e-mails liés à l'abonnement (confirmation, factures, rappels
             avant la fin d'un essai ou un renouvellement, changement de prix,
             résiliation, accusé de réception d'une rétractation) sont envoyés
-            par Stripe ou par le site.
+            par Stripe ou par le site, avec le service d'envoi Resend.
           </p>
         </>
       ),
@@ -374,6 +374,11 @@ export const privacy = {
               ],
               ["Google", "Connexion avec Google, si vous la choisissez", "—"],
               [
+                "Resend",
+                "Envoi des e-mails liés à l'abonnement et des accusés de réception des rétractations",
+                "États-Unis",
+              ],
+              [
                 "Stripe",
                 "Paiement des abonnements, factures, espace client, lutte contre la fraude",
                 "États-Unis et Irlande",
@@ -386,9 +391,10 @@ export const privacy = {
             ]}
           />
           <p>
-            Vercel, Neon, Amazon Web Services et Stripe sont des entreprises
-            américaines, et vos données sont traitées aux États-Unis. Chacune
-            publie ses propres engagements en matière de protection des données.
+            Vercel, Neon, Amazon Web Services, Resend et Stripe sont des
+            entreprises américaines, et vos données sont traitées aux
+            États-Unis. Chacune publie ses propres engagements en matière de
+            protection des données.
           </p>
           <p>
             Les images de clubs et de joueurs viennent de nos propres serveurs.
