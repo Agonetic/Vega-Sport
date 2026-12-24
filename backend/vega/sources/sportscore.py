@@ -104,6 +104,22 @@ LEAGUES = {
     "l_4WFCIZ": "english-premier-league",
     # MLS's Sprint Season of 2027, a competition of its own in Vega (seasons.SPRINTS): SportScore keeps one address for both.
     "l_MLS27S": "united-states-major-league-soccer",
+    # Leagues Opta alone brings (OPTA_LEAGUES).
+    "l_v0000260": "armenian-premier-league",
+    "l_v0000265": "azerbaijan-premier-league",
+    "l_v0000267": "bosnia-and-herzegovina-premier-league",
+    "l_v0000270": "bulgarian-first-league",
+    "l_v0000308": "north-macedonia-first-football-league",
+    "l_v0000312": "hungary-fizz-liga",
+    "l_v0000332": "tunisian-professional-league-1",
+    "l_v0000344": "ukrainian-premier-league",
+}
+
+# The leagues PitchAPI does not hold, brought by Opta's files (vega/panna): the id they have on the site, and the key they
+# have in the base. Opta's editions are never marked current: the current one is the last that has started.
+OPTA_LEAGUES = {
+    "l_v0000260": "Armenian_Premier", "l_v0000265": "Azerbaijan_Premier", "l_v0000267": "Bosnian_Premier", "l_v0000270": "Bulgarian_First_League",
+    "l_v0000308": "Macedonian_First", "l_v0000312": "NB_I", "l_v0000332": "Tunisian_Ligue_1", "l_v0000344": "Ukrainian_Premier_League",
 }
 
 # Tables of an accepted observation that a later response may leave out (§2.1, rule 13b), written
@@ -169,16 +185,17 @@ CONTENT_REFUSALS = frozenset({
     "DUPLICATE_ROW", "WRONG_EDITION", "UNMATCHED_TEAMS", "UNVERIFIED_EDITION", "INCOMPLETE_TABLE",
     "UNVERIFIED_TABLE", "MISSING_FIELD", "PLAYED_DECREASED",
 })
-# The matches of rounds Vega's table counts that the edition has kicked off by an instant, per club.
+# The matches of rounds Vega's table counts that the edition has kicked off by an instant, per club. Opta gives a day
+# without an hour: such a match counts from that day.
 KICKED_OFF = """SELECT x.team_id, count(*) FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
   CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) AS x(team_id)
-  WHERE m.competition_season_id = %s AND m.kickoff_at <= %s AND m.status <> 'canceled' AND x.team_id IS NOT NULL
+  WHERE m.competition_season_id = %s AND coalesce(m.kickoff_at, m.match_date::timestamptz) <= %s AND m.status <> 'canceled' AND x.team_id IS NOT NULL
     AND coalesce(r.stage, 'regular') IN ('regular', 'group')
   GROUP BY x.team_id"""
 # Same check including split/playoff rounds for multi-phase editions carrying stage='playoffs' rows (GH #440 P1 #4).
 KICKED_OFF_WITH_PLAYOFFS = """SELECT x.team_id, count(*) FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
   CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) AS x(team_id)
-  WHERE m.competition_season_id = %s AND m.kickoff_at <= %s AND m.status <> 'canceled' AND x.team_id IS NOT NULL
+  WHERE m.competition_season_id = %s AND coalesce(m.kickoff_at, m.match_date::timestamptz) <= %s AND m.status <> 'canceled' AND x.team_id IS NOT NULL
     AND coalesce(r.stage, 'regular') IN ('regular', 'group', 'playoff')
   GROUP BY x.team_id"""
 # A row stored before 138 has no basis: it is behind once a counted match finished after it.
@@ -195,7 +212,7 @@ def scopes(now):
 
 def overtaken(conn, now):
     """The scopes whose current edition has a result its accepted table was read before, and the period to read them at."""
-    return {f"standings:{key}": OVERTAKEN_PERIOD for (key,) in conn.execute(
+    found = conn.execute(
         """SELECT p.provider_key
            FROM core.provider_ids p
            JOIN core.competition_seasons cs ON cs.competition_id = p.entity_id AND cs.is_current
@@ -208,7 +225,21 @@ def overtaken(conn, now):
                  AND m.status = 'finished' AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
                  AND m.first_finished_at > %(since)s AND m.first_finished_at > coalesce(t.read_at, '-infinity')
                  AND coalesce(r.stage, 'regular') IN ('regular', 'group', 'playoff'))
-           ORDER BY p.provider_key""", {"keys": list(LEAGUES), "since": now - OVERTAKEN_FOR, "now": now}).fetchall()}
+           ORDER BY p.provider_key""", {"keys": list(LEAGUES), "since": now - OVERTAKEN_FOR, "now": now}).fetchall()
+    # Opta's results come once a day, with the day of the match alone: a result of the last days, first seen in the last hours.
+    codes = {code: key for key, code in OPTA_LEAGUES.items()}
+    opta = conn.execute(
+        """SELECT DISTINCT p.provider_key
+           FROM core.provider_ids p
+           JOIN core.competition_seasons cs ON cs.competition_id = p.entity_id AND cs.archive_key IS NULL AND cs.cup_key IS NULL
+           JOIN core.matches m ON m.competition_season_id = cs.id AND m.season_id = cs.season_id
+           WHERE p.entity_type = 'competition' AND p.provider = 'opta' AND p.is_current AND p.provider_key = ANY(%(codes)s)
+             AND m.match_date BETWEEN %(now)s::date - 7 AND %(now)s::date
+             AND m.status = 'finished' AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL AND m.first_finished_at > %(since)s
+             AND m.first_finished_at > coalesce((SELECT max(o.as_of) FROM core.standings_official o
+                                                 WHERE o.competition_season_id = cs.id AND o.source = 'sportscore'), '-infinity')
+           ORDER BY 1""", {"codes": list(codes), "since": now - OVERTAKEN_FOR, "now": now}).fetchall()
+    return {f"standings:{key}": OVERTAKEN_PERIOD for key in (*(key for (key,) in found), *(codes[code] for (code,) in opta))}
 
 
 def retry_after(code, period, transient):
@@ -765,6 +796,17 @@ def check(tables):
 # Pairs confirmed by the clubs or organisers, bound to the current PitchAPI identity
 # and its canonical name. "B" and "U23" do not imply equivalence for other clubs.
 REVIEWED_SPELLINGS = {
+    # Leagues Opta alone brings: a club without a PitchAPI key is named by its Opta name alone. Each pair was read on
+    # 24 December 2026 where the club's own results give its row of the table (docs/audits/2026-12-24, tables).
+    (None, "fkvan"): ("FK Van Charentsavan",), (None, "sardarapatfc"): ("Sadarakpat",), (None, "banakikentronakanmarzakanakumb"): ("BKMA",),
+    (None, "fkqbl"): ("FK Gilan Gabala",), (None, "samaxifk"): ("Shamakhi FK",), (None, "fksumqayit"): ("Sumgayit FK",),
+    (None, "fkbskbanjaluka"): ("BSK Banja Luka",), ("t_4QzFe6", "fkboracbanjaluka"): ("Borac Banja Luka",),
+    (None, "fkcska1948sofia"): ("CSKA 1948 Sofia",), ("t_25skqc", "pfkcskasofia"): ("CSKA Sofia",), (None, "pfkbotevplovdiv"): ("Botev Plovdiv",),
+    (None, "pfklokomotivplovdiv1926"): ("Lokomotiv Plovdiv",), (None, "fklokomotivsofia1929"): ("Lokomotiv Sofia",),
+    (None, "kfaresimi1973"): ("KF Arsimi",), (None, "kfshkendija77haracine"): ("Shkendija Haracine",), ("t_2H7cEh", "kfshkendija"): ("Shkendija Tetovo",),
+    (None, "budapestivasassc"): ("Vasas FC",),
+    (None, "eszarzis"): ("Esperance Sportive Zarzis",), (None, "etoilesportivedemetlaoui"): ("Etoile Metlaoui",), (None, "etoilesportivedusahel"): ("Etoile Sahel",),
+    (None, "espoirsportifdehammamsousse"): ("Hamam-Sousse",), (None, "unionsportivedebenguerdane"): ("US Ben Guerdane",),
     # https://www.kaagent.be/nl/nieuws/07-08-2025/jong-kaa-gent-begint-aan-competitie
     # https://sportscore.com/football/team/gent-b/k82rekh3o61repz/
     ("t_1ekXAt", "gentu23"): ("Gent B",),
@@ -1335,7 +1377,7 @@ def _still_playing(conn, edition, now):
     """Whether the edition has a match of a counted round to come."""
     return conn.execute(
         """SELECT EXISTS (SELECT 1 FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
-             WHERE m.competition_season_id = %s AND m.kickoff_at > %s AND m.status = 'not_started'
+             WHERE m.competition_season_id = %s AND coalesce(m.kickoff_at, m.match_date::timestamptz) > %s AND m.status = 'not_started'
                AND coalesce(r.stage, 'regular') IN ('regular', 'group'))""", (edition, now)).fetchone()[0]
 
 
@@ -1527,6 +1569,18 @@ def repeat(conn, edition, stored, observed, counted, now, verify=None, fetched_p
 
 
 def _current_edition(conn, key):
+    if key in OPTA_LEAGUES:
+        return conn.execute(
+            """SELECT cs.id, se.label, cs.native_label, se.id, c.kind::text, c.name, c.country_code
+               FROM core.provider_ids p JOIN core.competition_seasons cs ON cs.competition_id = p.entity_id
+               JOIN core.seasons se ON se.id = cs.season_id
+               JOIN core.competitions c ON c.id = cs.competition_id
+               WHERE p.entity_type = 'competition' AND p.provider = 'opta' AND p.provider_key = %s AND p.is_current
+                 AND cs.archive_key IS NULL AND cs.cup_key IS NULL
+                 AND EXISTS (SELECT 1 FROM core.matches m WHERE m.competition_season_id = cs.id AND m.status = 'finished')
+               ORDER BY se.id DESC LIMIT 1""",
+            (OPTA_LEAGUES[key],),
+        ).fetchone()
     return conn.execute(
         """SELECT cs.id, se.label, cs.native_label, se.id, c.kind::text, c.name, c.country_code
            FROM core.provider_ids p JOIN core.competition_seasons cs ON cs.competition_id = p.entity_id

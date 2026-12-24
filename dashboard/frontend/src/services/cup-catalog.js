@@ -6,6 +6,7 @@ import {
 } from "./cup-archives.js";
 import cupLogos from "../../../shared/cup-logos.json" with { type: "json" };
 import { sprintOf } from "../../../shared/sprint-seasons.js";
+import { LEAGUE_COPIES, twinOf } from "../../../shared/league-twins.js";
 import {
   familyArtworkUrl,
   WORLD_CUP_ARCHIVE_ID,
@@ -244,12 +245,17 @@ const ownIdentity = (item) =>
     ? { canonicalId: item.competition_id }
     : {};
 
+/** The competition that shares a league's page: its Sprint Season, or its twin. */
+export const sisterOf = (id) => sprintOf(id) || twinOf(id);
+
 /** The entry a page asks for: by its own id, else by the canonical id it answers to (FAILURE_MODES_VI30.md V12). */
 export function findCompetition(catalog, id) {
   if (!id) return undefined;
+  const league = LEAGUE_COPIES[id.replace(/^open-matchday:/, "")];
   return (
     catalog.find((c) => c.id === id) ||
-    catalog.find((c) => c.canonicalId === id)
+    catalog.find((c) => c.canonicalId === id) ||
+    (league && catalog.find((c) => c.id === league))
   );
 }
 
@@ -375,6 +381,7 @@ export function supplementalLeagueCatalog(index, native = []) {
     ),
   );
   const heldIds = new Set((native || []).map((c) => c.id));
+  const matchesOf = new Map((native || []).map((c) => [c.id, c.sampleMatches]));
   return index.competitions.flatMap((item) => {
     if (
       !/^[A-Z]{3}_[A-Z0-9]+_[a-z0-9-]+$/i.test(item.folder || "") ||
@@ -388,6 +395,13 @@ export function supplementalLeagueCatalog(index, native = []) {
       return [];
     const season = /^\d{4}\/\d{4}$/.test(item.season || "") ? item.season : "";
     if (!season) return [];
+    // A copy the league has absorbed, once it holds as many matches.
+    if (
+      matchesOf.get(LEAGUE_COPIES[item.folder]) >=
+      (Number(item.tables.results?.rows) || 0) +
+        (Number(item.tables.fixtures?.rows) || 0)
+    )
+      return [];
     // The main source's own competition (the same canonical id, VI-30), then a copy by its name and country.
     if (ownIdentity(item).canonicalId && heldIds.has(item.competition_id))
       return [];
@@ -552,8 +566,8 @@ export function editionView(page) {
 
 /**
  * The editions a competition's page offers, latest first, each with the competition that holds it: the World Cup's
- * collected editions and its archive under one selector, a league and its Sprint Season too, any other competition's
- * own seasons.
+ * collected editions and its archive under one selector, a league and its Sprint Season or its twin too, any other
+ * competition's own seasons.
  */
 export function competitionEditions(competition, catalog = []) {
   if (!competition) return [];
@@ -562,65 +576,72 @@ export function competitionEditions(competition, catalog = []) {
       season: String(season),
       id: item.id,
     }));
-  const sprint = sprintOf(competition.id);
-  const sisters = sprint
-    ? [sprint.league, sprint.id]
+  const sister = sisterOf(competition.id);
+  const sisters = sister
+    ? [sister.league, sister.id]
     : [WORLD_CUP_ID, WORLD_CUP_ARCHIVE_ID];
   if (!sisters.includes(competition.id)) return own(competition);
   const of = (id) =>
     competition.id === id
       ? competition
       : catalog.find((item) => item.id === id);
+  // Two sources write a season "2024/2025" and "2024-2025".
   const seen = new Set();
   return sisters
     .flatMap((id) => own(of(id)))
-    .filter((edition) => !seen.has(edition.season) && seen.add(edition.season))
+    .filter((edition) => {
+      const key = edition.season.replace("-", "/");
+      return !seen.has(key) && seen.add(key);
+    })
     .sort((a, b) => b.season.localeCompare(a.season));
 }
 
 /**
  * The competition that holds the season a page shows: the one asked for, else the last that started. Only a league
- * with a Sprint Season has two (shared/sprint-seasons.js).
+ * with a Sprint Season (shared/sprint-seasons.js) or a twin (shared/league-twins.js) has two.
  */
 export function editionHolder(competition, edition, catalog, day) {
   const sprint = sprintOf(competition?.id);
-  if (!sprint) return competition;
+  const sister = sprint || twinOf(competition?.id);
+  if (!sister) return competition;
   const editions = competitionEditions(competition, catalog);
-  const next = editions.some(
-    (item) => item.id === sprint.league && item.season > sprint.season,
-  );
-  const running = day >= sprint.from && (day < sprint.until || !next);
+  const next =
+    sprint &&
+    editions.some(
+      (item) => item.id === sprint.league && item.season > sprint.season,
+    );
+  const running = sprint && day >= sprint.from && (day < sprint.until || !next);
   const id = edition
     ? editions.find((item) => item.season === edition)?.id
-    : competition.id === sprint.id || running
+    : sprint && (competition.id === sprint.id || running)
       ? sprint.id
-      : sprint.league;
+      : sister.league;
   return catalog.find((item) => item.id === id) || competition;
 }
 
 /**
  * The competitions of the open season, with those only the whole catalogue holds: the one asked for, and the sister of
- * a league or of a Sprint Season.
+ * a league, of a Sprint Season or of a twin.
  */
 export function completeCatalogue(competitions, whole = [], asked) {
   const held = new Set(competitions.map((item) => item.id));
   const others = whole.filter((item) => {
-    const sprint = sprintOf(item.id);
+    const sister = sisterOf(item.id);
     return (
       !held.has(item.id) &&
       (item.id === asked ||
-        (sprint && (held.has(sprint.league) || held.has(sprint.id))))
+        (sister && (held.has(sister.league) || held.has(sister.id))))
     );
   });
   return others.length ? [...competitions, ...others] : competitions;
 }
 
-/** The competitions a list names: a Sprint Season is found in its league's page. */
+/** The competitions a list names: a Sprint Season or a twin is found in its league's page. */
 export const listedCompetitions = (catalog) =>
   catalog.filter((item) => {
-    const sprint = sprintOf(item.id);
+    const sister = sisterOf(item.id);
     return (
-      sprint?.id !== item.id ||
-      !catalog.some((other) => other.id === sprint.league)
+      sister?.id !== item.id ||
+      !catalog.some((other) => other.id === sister.league)
     );
   });

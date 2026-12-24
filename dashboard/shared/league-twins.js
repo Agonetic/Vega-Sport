@@ -1,0 +1,19 @@
+/**
+ * One league, two competitions in the base (docs/audits/2026-12-24/FAILURE_MODES_LEAGUES_WITHOUT_TABLE.md, C). `league` is
+ * the one listed, with its table; `id` is Opta's own, whose matches went to the first one: it only holds older seasons.
+ */
+export const LEAGUE_TWINS = Object.freeze([
+  { league: "l_1TTHxD", id: "l_v0000299" }, // Iceland
+  { league: "l_1eJSA7", id: "l_v0000301" }, // Ireland
+  { league: "l_0aEfof", id: "l_v0000337" }, // United Arab Emirates
+]);
+export const twinOf = (id) =>
+  LEAGUE_TWINS.find((twin) => twin.league === id || twin.id === id);
+/** The folders of open-matchday that copy a league Opta brings (backend/vega/sources/open_matchday.py, COPIES_OPTA). */
+export const LEAGUE_COPIES = Object.freeze({
+  "BIH_1_wwin-liga": "l_v0000267",
+  "BUL_1_efbet-liga": "l_v0000270",
+  "HUN_1_nb-i": "l_v0000312",
+  "MKD_1_1-mfl": "l_v0000308",
+  "UKR_1_premier-league": "l_v0000344",
+});
