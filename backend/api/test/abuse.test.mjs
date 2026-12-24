@@ -23,6 +23,8 @@
 // - the manifest answered the current publication whatever `v` it was sent, each value one more cache entry and one
 //   more MANIFEST_SQL -> the distribution drops `v` on that path (edge-logs.test.mjs runs the function); here, what that
 //   rests on: the manifest's answer does not depend on `v`;
+// - a NUL byte in a parameter (PostgreSQL's text holds none) and a date of the year 0 (its calendar has none) passed the
+//   validation, failed in the base and were answered 503, as an outage is -> refused (400) before any query;
 // - junk parameters reached the function at every request -> a 400 of the API's own validation says the distribution
 //   may answer it again ten seconds (s-maxage=10; CloudFront keeps a 400 only when the origin says so), the browser
 //   not at all, and nothing longer while the function fails (stale-if-error=0, where transport.mjs would add a day);
@@ -237,6 +239,28 @@ test("the manifest answers the current publication whatever `v` is (what the dis
   }
   assert.equal(bodies.size, 1, "one answer");
   assert.equal(calls.length, 4);
+});
+
+test("a value no statement can bind is refused before any query: a NUL byte, the year 0", async () => {
+  const { calls, handle } = counting();
+  const season = "season=2025/2026&leagues=l_3FJFUl";
+  for (const path of [
+    `/api/fixtures?${season}&q=%00`, `/api/fixtures?${season}&q=paris%00`, "/api/assets?url=%00", "/api/assets?url=https://img.example/%00.png",
+    `/api/read/players?${season}&q=%00`, "/api/search?q=%00", "/api/coach-portrait?name=%00", "/api/fixtures?%00=1",
+    `/api/fixtures?${season}&from=0000-01-01`, `/api/fixtures?${season}&to=0000-12-31`,
+    `/api/read/players?${season}&from=0000-01-01`, `/api/read/players?${season}&to=0000-12-31`,
+  ]) {
+    const response = await get(handle, path);
+    assert.equal(response.status, 400, path);
+    assert.equal((await response.json()).error.code, "INVALID_PARAMETER", path);
+  }
+  assert.equal(calls.length, 0, "no statement for any of them");
+  // What a visitor may type or paste is read as before: an accent, an emoji, a tab, the first year of the calendar.
+  for (const path of [`/api/fixtures?${season}&q=%C3%89t%C3%A9%09%F0%9F%98%80`, `/api/fixtures?${season}&from=0001-01-01`]) {
+    calls.length = 0;
+    await get(handle, path);
+    assert.ok(calls.length > 0, path);
+  }
 });
 
 test("a refused parameter may be kept ten seconds by the distribution, never by the browser", async () => {

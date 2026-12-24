@@ -21,7 +21,7 @@
  */
 import { editionArtworkFields } from "../edition-artwork.mjs";
 import { createHash } from "node:crypto";
-import { matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { currentGeneration, editionsVersion, generationParam, versionGate, versionParam } from "../publication.mjs";
 
 const MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/,
@@ -42,7 +42,6 @@ export function finishedMatchTtl(status, kickoffAt, day, now = Date.now()) {
   return Number.isFinite(ms) && now - ms > FINISHED_STABLE_MS ? 3600 : 120;
 }
 const digest = (s) => createHash("sha256").update(s).digest("hex");
-const dateOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 
 export const tag = (req, version) => {
   const url = new URL(req.url);
@@ -70,7 +69,7 @@ export function pageArgs(p, defaultLimit, scope) {
       if (
         cursor.scope !== fingerprint ||
         !MATCH.test(cursor.id) ||
-        !(cursor.day === null || dateOk(cursor.day)) ||
+        !(cursor.day === null || calendarDay(cursor.day)) ||
         typeof cursor.generation !== "string" ||
         cursor.generation.length > 80
       )
@@ -201,8 +200,8 @@ export async function fixturePage(req, p, read) {
   if (
     !["all", "played", "upcoming"].includes(status) ||
     !["asc", "desc"].includes(order) ||
-    (from && !dateOk(from)) ||
-    (to && !dateOk(to)) ||
+    (from && !calendarDay(from)) ||
+    (to && !calendarDay(to)) ||
     (from && to && from > to) ||
     q.length > 200
   )

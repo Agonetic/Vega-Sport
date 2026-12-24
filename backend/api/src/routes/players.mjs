@@ -23,7 +23,7 @@
  *   order of the published partition files).
  */
 import { createHash } from "node:crypto";
-import { matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { namedPlayers } from "../full-names.mjs";
 import { formatPlayerPower, levelReason, playerScoreJoinSql, POSITION_LABEL } from "./rankings.mjs";
 import {
@@ -68,8 +68,6 @@ const conditionKeys = new Set([
   "tackles", "interceptions", "recoveries", "clearances", "saves",
 ]);
 const snake = (value) => value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-const validDay = (value) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 // Membership and ranking compare derived numbers at twelve decimals (legacy rule).
 export const comparisonNumberSql = (expression) => `round((${expression})::numeric,12)`;
@@ -140,7 +138,7 @@ export function parsePlayerRead(params) {
   const teamIds = [...new Set(parsedTeams)].sort();
   const from = params.get("from") || "",
     to = params.get("to") || "";
-  if ((from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to)) reject(400, "Période invalide.");
+  if ((from && !calendarDay(from)) || (to && !calendarDay(to)) || (from && to && from > to)) reject(400, "Période invalide.");
   const match = params.get("match") || "all";
   if (match !== "all" && !/^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(match)) reject(400, "Match invalide.");
   const conditions = (params.get("stats") || "")
