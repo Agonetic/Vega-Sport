@@ -220,7 +220,7 @@ test("H9: CORS answers only the listed origins; another origin is refused before
 
 test("H10: a preflight from an allowed origin, without session, never reaches the store", async () => {
   const { handler, calls } = setup();
-  for (const path of ["/account/session", "/account/onboarding", "/account/preferences", "/account/export", "/account"]) {
+  for (const path of ["/account/session", "/account/onboarding", "/account/checkout", "/account/portal", "/account/preferences", "/account/export", "/account"]) {
     const out = plain(await handler(event("OPTIONS", path, { headers: { Origin: "http://localhost:3000", "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "x-vega-session, content-type" } })));
     assert.equal(out.statusCode, 204, path);
     assert.equal(out.body, "");
@@ -303,7 +303,7 @@ test("GET /account/billing returns billing snapshot with portalAvailable behind 
   const out = plain(await handler(event("GET", "/account/billing", { headers: auth({ sub: "acc-bill" }) })));
   assert.equal(out.statusCode, 200);
   assert.equal(out.headers["cache-control"], "no-store");
-  assert.deepEqual(json(out), { ...billingRow, portalAvailable: false });
+  assert.deepEqual(json(out), { ...billingRow, portalAvailable: false, checkoutAvailable: false });
   assert.deepEqual(calls, [{ command: "getBilling", accountId: "acc-bill" }]);
 });
 

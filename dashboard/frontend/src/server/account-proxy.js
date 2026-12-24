@@ -13,11 +13,14 @@ export const ACCOUNT_ROUTES = Object.freeze({
   session: ["POST"],
   onboarding: ["POST"],
   billing: ["GET"],
+  checkout: ["POST"],
+  portal: ["POST"],
+  withdrawal: ["POST"],
   preferences: ["GET", "PUT"],
   export: ["GET"],
   "": ["DELETE"],
 });
-/** The account API's own bound on a PUT body. */
+/** The account API's own bound on a body. */
 export const MAX_BODY = 4 * 1024 * 1024;
 const READ_ONLY_METHODS = new Set(["GET", "HEAD"]);
 const WRITES = new Set(["POST", "PUT", "DELETE", "PATCH"]);
@@ -133,7 +136,7 @@ export function decideAccountRequest(request) {
   return {
     path: path ? `/account/${path}` : "/account",
     method: request.method,
-    withBody: request.method === "PUT",
+    withBody: request.method === "PUT" || path === "checkout",
     ifMatch,
   };
 }

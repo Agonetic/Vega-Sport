@@ -1,5 +1,5 @@
 // The gate: the decision taken on every request before the shared cache.
-// Failure modes pinned here: backend/account/FAILURE_MODES.md, section 2 (G1 to G16).
+// Failure modes pinned here: backend/account/FAILURE_MODES.md, section 2 (G1 to G18).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -144,10 +144,33 @@ test("G10: the table of rules is checked when it is compiled", () => {
   assert.deepEqual(compileRules([]), []);
 });
 
-test("the shipped table compiles, and reserves nothing until an offer opens", () => {
+test("G17: `*` stands for exactly one segment, and is refused where it could open or close too much", () => {
+  const held = compileRules([{ prefix: "/api/players/*/physical", level: 2 }]);
+  assert.equal(minimumLevel("/api/players/p_1/physical", held), 2);
+  assert.equal(minimumLevel("/api/players/p_1/physical/x", held), 2);
+  for (const path of ["/api/players/physical", "/api/players/p_1/x/physical", "/api/players/p_1", "/api/players/p_1/physicals"]) assert.equal(minimumLevel(path, held), 0, path);
+  for (const prefix of ["/*", "/*/a", "/api/*", "/api/*/*/a", "/api/a*/b"]) assert.throws(() => compileRules([{ prefix, level: 2 }]), /prefix/, prefix);
+});
+
+test("G18: a rule with a condition applies when one of its parameters is named, however it is spelt", () => {
+  const held = compileRules([{ prefix: "/api/players/*/similar", level: 2 }, { prefix: "/api/players/*/similar", level: 3, query: ["limit", "maxAge"] }]);
+  const level = (...params) => minimumLevel("/api/players/p_1/similar", held, params);
+  assert.equal(level(), 2);
+  assert.equal(level("season"), 2);
+  for (const name of ["limit", "LIMIT", "maxAge", "maxage", "%6cimit", "%zz"]) assert.equal(level("season", name), 3, name);
+  assert.equal(level("limits"), 2);
+  for (const query of [[], "limit", [""], ["a b"], [1]]) assert.throws(() => compileRules([{ prefix: "/api/a", level: 2, query }]), /query/);
+  assert.throws(() => compileRules([{ prefix: "/api/a", level: 2, query: ["x"] }, { prefix: "/api/a", level: 3, query: ["y"] }]), /twice/);
+});
+
+test("the shipped table compiles; what the site shows to everyone is in none of its rules", () => {
   const shipped = compileRules(ACCESS_RULES);
-  assert.deepEqual(shipped, []);
-  assert.equal(minimumLevel("/api/read/home", shipped), 0);
+  assert.ok(shipped.length > 10);
+  for (const path of [
+    "/api/read/home", "/api/read/player", "/api/read/club", "/api/read/league", "/api/standings", "/api/fixtures", "/api/search", "/api/forecasts/match", "/api/forecasts/season",
+    "/api/players/p_4NUmpH", "/api/players/p_4NUmpH/style", "/api/players/p_4NUmpH/transfers", "/api/teams/t_1LpqZD", "/api/teams/t_1LpqZD/squad",
+    ...["", "/summary", "/lineups", "/events", "/shots", "/stats", "/players", "/players/halves", "/momentum", "/territory", "/heatmaps"].map((s) => `/api/matches/m_2FVfvL${s}`),
+  ]) assert.equal(minimumLevel(path, shipped, ["season", "limit"]), 0, path);
 });
 
 test("the gate never throws on what a client can send", () => {

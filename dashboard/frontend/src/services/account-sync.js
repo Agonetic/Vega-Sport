@@ -75,6 +75,8 @@ export function createAccountApi({
     session: () => call("POST", "/session"),
     completeOnboarding: () => call("POST", "/onboarding"),
     getBilling: () => call("GET", "/billing"),
+    checkout: (order) => call("POST", "/checkout", { body: order }),
+    portal: () => call("POST", "/portal"),
     getPreferences: () => call("GET", "/preferences"),
     putPreferences: (contract, revision) =>
       call("PUT", "/preferences", { body: contract, ifMatch: revision }),

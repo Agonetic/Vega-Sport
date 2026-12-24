@@ -2,56 +2,21 @@
 import React, { useMemo, useState } from "react";
 import PlayerNeighbours from "./PlayerNeighbours.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import { roleAssessments } from "../services/scouting.js";
 import {
-  similarPlayers,
-  roleAssessments,
-  rankMetric,
-} from "../services/scouting.js";
+  similarShown,
+  useSimilarProfiles,
+} from "../services/similar-profiles.js";
 import {
   neighbourRows,
   usePlayerNeighbours,
 } from "../services/player-neighbours.js";
-import { Empty, Segments } from "./UI.jsx";
+import { Empty, Segments, Skeleton } from "./UI.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeRoleProfile } from "../i18n/details-client.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
 import scout from "./PlayerScout.module.css";
-
-// Match a tactical brief against the same cohort, requiring every role
-// component. The season-wide neighbour score remains on its own scale.
-function roleMatches(profile, cohorts, role) {
-  if (!role) return similarPlayers(profile, cohorts, Infinity);
-  const peers = cohorts.groups.get(profile.role?.group)?.profiles || [];
-  return peers
-    .flatMap((peer) => {
-      if (peer.id === profile.id) return [];
-      const parts = role.parts.map(({ key, value, percentile }) => {
-        const other = rankMetric(peer, key, cohorts);
-        return other.percentile == null
-          ? null
-          : {
-              key,
-              target: value,
-              other: other.value,
-              difference: Math.abs(percentile - other.percentile),
-            };
-      });
-      if (parts.includes(null)) return [];
-      const mean = parts.reduce((s, p) => s + p.difference, 0) / parts.length;
-      return [
-        {
-          profile: peer,
-          similarity: 100 - mean,
-          parts: parts.sort((a, b) => a.difference - b.difference),
-        },
-      ];
-    })
-    .sort(
-      (a, b) =>
-        b.similarity - a.similarity || a.profile.id.localeCompare(b.profile.id),
-    );
-}
 
 export default function PlayerSimilarity({ profile, cohorts }) {
   const f = useFootballData();
@@ -66,9 +31,10 @@ export default function PlayerSimilarity({ profile, cohorts }) {
     [profile, cohorts],
   );
   const role = roles.find((r) => r.id === picked);
+  const local = useSimilarProfiles(profile, cohorts);
   const peers = useMemo(
-    () => roleMatches(profile, cohorts, role),
-    [profile, cohorts, role],
+    () => similarShown(local.value, role?.id, profile, cohorts),
+    [local.value, role?.id, profile, cohorts],
   );
   const global = neighbourRows(answer)
     .filter((r) => r.id !== profile.id)
@@ -97,7 +63,9 @@ export default function PlayerSimilarity({ profile, cohorts }) {
     };
   });
   if (!all.length)
-    return answer === undefined ? null : (
+    return answer === undefined || local.loading ? (
+      <Skeleton label={td("player.loadingPeers")} lines={6} />
+    ) : (
       <Empty>{td("player.sim.empty")}</Empty>
     );
   const both = all.filter((r) => r.both);

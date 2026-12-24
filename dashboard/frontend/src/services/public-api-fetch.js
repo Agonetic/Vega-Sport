@@ -1,3 +1,5 @@
+import { readWithPlan } from "./plan-access.js";
+
 /**
  * How many reads one page sends at once. Four was for the previous backend's capacity;
  * a club's profile queued its fifteen comparison reads behind it, four at a time. The
@@ -179,6 +181,8 @@ export function createPublicApiTransport({
 
 const publicTransport = createPublicApiTransport();
 export const publicApiFetch = (input, options, fetcher, kind) =>
-  publicTransport.read(input, options, fetcher, kind);
+  readWithPlan(input, options, (sent) =>
+    publicTransport.read(input, sent, fetcher, kind),
+  );
 export const acquirePublicImage = (options) =>
   publicTransport.imagePermit(options);

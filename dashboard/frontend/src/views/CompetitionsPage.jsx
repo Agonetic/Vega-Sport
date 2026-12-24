@@ -22,6 +22,7 @@ import CupCompetition from "../components/CupCompetition.jsx";
 import NationsCompetition from "../components/NationsCompetition.jsx";
 import PageFeedback from "../components/PageFeedback.jsx";
 import { inEuropeFocus } from "../../../shared/competition-scope.js";
+import { sprintOf } from "../../../shared/sprint-seasons.js";
 import {
   WORLD_CUP_ID,
   WORLD_CUP_ARCHIVE_ID,
@@ -29,8 +30,12 @@ import {
   findCompetition,
   mergeCupCatalog,
   competitionEditions,
+  editionHolder,
   editionView,
+  listedCompetitions,
+  withSprintSeasons,
 } from "../services/cup-catalog.js";
+import { parisDay } from "../services/fixtures.js";
 import {
   FEATURED_EUROPE_IDS,
   FEATURED_LEAGUE_IDS,
@@ -225,8 +230,12 @@ export default function CompetitionsPage() {
   const cupIndex = fallback ? legacyCupIndex : workerCupIndex;
   const catalogSource = f.allCatalog || f.catalog;
   const nativeCatalog = useMemo(
-    () => competitionDirectory(catalogSource, f.manifest.seasons),
-    [catalogSource, f.manifest.seasons],
+    () =>
+      competitionDirectory(
+        withSprintSeasons(catalogSource, f.manifest.competitions),
+        f.manifest.seasons,
+      ),
+    [catalogSource, f.manifest.competitions, f.manifest.seasons],
   );
   const expandedCatalog = useMemo(
     () =>
@@ -296,7 +305,12 @@ export default function CompetitionsPage() {
         })
       : null);
   // By its own id or the canonical id it answers to (l_v…, VI-30): the URL keeps the id it was asked with.
-  const selected = findCompetition(id ? expandedCatalog : catalog, chosenId);
+  const selected = editionHolder(
+    findCompetition(id ? expandedCatalog : catalog, chosenId),
+    requestedEdition,
+    expandedCatalog,
+    parisDay(Date.now()),
+  );
   // The head is the document's: on a competition's own page it names that competition. Another one chosen here
   // (pushState, no request) kept the first one's title and canonical in the tab, the history and a bookmark.
   // While the page shows another competition than its HTML was made for, the head names that one; back on the
@@ -350,7 +364,7 @@ export default function CompetitionsPage() {
     {
       key: "all",
       label: t("ui.all"),
-      competitions: orderedCompetitions(expandedCatalog),
+      competitions: orderedCompetitions(listedCompetitions(expandedCatalog)),
       grouped: true,
     },
   ];
@@ -517,7 +531,7 @@ export default function CompetitionsPage() {
                 key={`${selected.id}:${requestedEdition}`}
                 competition={selected}
                 initialSeason={requestedEdition || openSeason}
-                {...(isCup(selected)
+                {...(isCup(selected) || sprintOf(selected.id)
                   ? edition
                   : {
                       initialView: edition.initialView,

@@ -89,7 +89,9 @@ class EdgeLogsTemplateTest(unittest.TestCase):
         for pattern in ("api/league-history", "api/ops/*", "api/read/home-favourites", "live/*", "live/config"):
             self.assertIn(association, by_pattern[pattern], pattern)
         self.assertNotIn("FunctionAssociations", by_pattern["data/*"])
-        self.assertIn(association, distribution.split("DefaultCacheBehavior:")[1])
+        # The default behaviour: the same function, or the paywall's gate while it is on (backend/account/FAILURE_MODES.md E6).
+        self.assertIn(association.replace("!GetAtt EdgeFamily.FunctionMetadata.FunctionARN", "!If [PaywallOn, !GetAtt EdgeGate.FunctionMetadata.FunctionARN, "
+                                          "!GetAtt EdgeFamily.FunctionMetadata.FunctionARN]"), distribution.split("DefaultCacheBehavior:")[1])
         # GH #152: Validators kept on private api/read/home-favourites, removed from public defaults so Miss populates cache.
         self.assertIn("CachePolicyId: !Ref Cache\n            OriginRequestPolicyId: !Ref Validators", by_pattern["api/read/home-favourites"])
         self.assertNotIn("OriginRequestPolicyId: !Ref Validators", distribution.split("DefaultCacheBehavior:")[1])

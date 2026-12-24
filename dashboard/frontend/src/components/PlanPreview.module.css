@@ -1,0 +1,41 @@
+.dock {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  overflow-x: auto;
+  border-radius: 999px;
+  background: var(--vega-night);
+  box-shadow:
+    0 0 0 1px rgb(244 241 234 / 0.18),
+    0 12px 32px rgb(7 8 11 / 0.4);
+  translate: -50% 0;
+}
+.dock button {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--vega-ivory);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.dock button[aria-pressed="true"] {
+  background: var(--vega-ivory);
+  color: var(--vega-night);
+}
+@media (max-width: 640px) {
+  .dock {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .dock button {
+    padding: 0 10px;
+  }
+}

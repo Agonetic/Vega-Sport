@@ -97,6 +97,8 @@ import {
   localizePeerGroup,
   localizeVegaParts,
 } from "../i18n/details-client.js";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const Similarity = lazy(() => import("./PlayerSimilarity.jsx"));
 const Projection = lazy(() => import("./PlayerProjection.jsx"));
@@ -271,7 +273,12 @@ export default function PlayerSeasonProfile({
     { t, td, locale, lang } = useI18n(),
     params = useStaticQuery(useSearchParams());
   const tabs = useMemo(
-    () => TAB_KEYS.map(([key, msgKey]) => [key, td(msgKey)]),
+    () =>
+      TAB_KEYS.map(([key, msgKey]) => [
+        key,
+        td(msgKey),
+        TAB_FEATURES[key] && <LockMark feature={TAB_FEATURES[key]} />,
+      ]),
     [td],
   );
   const historyTabs = useMemo(
@@ -415,7 +422,8 @@ export default function PlayerSeasonProfile({
   // Peers restricted to the clubs closest to the player's club in level.
   const [level, setLevel] = useState(true);
   const splitStats = view === "stats" && statsPane !== "metrics";
-  const cohortView = COHORT_VIEWS.has(view) && !splitStats;
+  const similarLocked = useAccess("similar") !== "open" && view === "similar";
+  const cohortView = COHORT_VIEWS.has(view) && !splitStats && !similarLocked;
   const europe = useEuropeLevels(level && cohortView);
   const levelPeers = useMemo(
     () =>
@@ -871,7 +879,7 @@ export default function PlayerSeasonProfile({
             role="tabpanel"
             aria-label={tabs.find(([key]) => key === view)[1]}
           >
-            {view === "similar" && sample}
+            {view === "similar" && !similarLocked && sample}
             <Suspense
               fallback={
                 <Skeleton
@@ -906,8 +914,14 @@ export default function PlayerSeasonProfile({
                     sample={sample}
                     ready={comparisonsReady}
                   />
-                  <PlayerActionValues id={id} />
-                  <PlayerPassPartners id={id} />
+                  <PlanGate
+                    feature="playerDepth"
+                    title={td("player.actions.title")}
+                    parts={[td("player.partners.title")]}
+                  >
+                    <PlayerActionValues id={id} />
+                    <PlayerPassPartners id={id} />
+                  </PlanGate>
                 </>
               )}
               {view === "stats" && (
@@ -971,7 +985,12 @@ export default function PlayerSeasonProfile({
                   ) : statsPane === "context" ? (
                     <div className={scout.grid2 + " ps-splits"}>
                       <PlayerContextCompare key={scopeKey} profile={profile} />
-                      <PlayerHalves id={id} />
+                      <PlanGate
+                        feature="playerDepth"
+                        title={td("player.halves.title")}
+                      >
+                        <PlayerHalves id={id} />
+                      </PlanGate>
                     </div>
                   ) : (
                     <>
@@ -1011,18 +1030,31 @@ export default function PlayerSeasonProfile({
                         <PlayerPresenceCard id={id} rows={rows} />
                       </div>
                       {profile.role?.group === "G" && (
-                        <PlayerFaced id={id} enabled />
+                        <PlanGate
+                          feature="playerDepth"
+                          title={td("player.faced.title")}
+                          art="network"
+                        >
+                          <PlayerFaced id={id} enabled />
+                        </PlanGate>
                       )}
                     </>
                   )}
                 </>
               )}
-              {view === "similar" &&
-                (comparisonsReady ? (
-                  <Similarity profile={profile} cohorts={cohorts} />
-                ) : (
-                  <Skeleton label={td("player.loadingPeers")} lines={2} />
-                ))}
+              {view === "similar" && (
+                <PlanGate
+                  feature="similar"
+                  title={td("player.tab.similar")}
+                  art="orbit"
+                >
+                  {comparisonsReady ? (
+                    <Similarity profile={profile} cohorts={cohorts} />
+                  ) : (
+                    <Skeleton label={td("player.loadingPeers")} lines={2} />
+                  )}
+                </PlanGate>
+              )}
               {view === "evolution" && (
                 <PlayerScoutCareer
                   key={id}
@@ -1035,12 +1067,17 @@ export default function PlayerSeasonProfile({
               {view === "physical" && (
                 <>
                   <PlayerReturn id={id} />
-                  <PlayerPhysical
-                    id={id}
-                    season={f.season}
-                    group={profile.role?.group}
-                    rows={profile.rows}
-                  />
+                  <PlanGate
+                    feature="playerDepth"
+                    title={td("player.tab.physical")}
+                  >
+                    <PlayerPhysical
+                      id={id}
+                      season={f.season}
+                      group={profile.role?.group}
+                      rows={profile.rows}
+                    />
+                  </PlanGate>
                 </>
               )}
               {view === "projection" && (
@@ -1075,6 +1112,8 @@ export default function PlayerSeasonProfile({
     </RankingProvider>
   );
 }
+/** The tabs the visitor's plan may not open (dashboard/shared/plan-access.js). */
+const TAB_FEATURES = { physical: "playerDepth", similar: "similar" };
 const COHORT_VIEWS = new Set([
   "overview",
   "advanced",

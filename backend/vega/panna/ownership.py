@@ -35,6 +35,7 @@ from .catalog import (
     safe_str,
 )
 from .halves import KeptHalves, Row, seat_events
+from .own_goals import other_side
 from .reconcile import (
     _can_delete_agg,
     _is_abbreviated_player_name,
@@ -4119,14 +4120,16 @@ def _apply_joint_opta_parquet_tx(
                 (j_sid, j_mid),
             ).fetchall():
                 used_seqs.add(int(r_ex[0]))
-                existing_ev_sigs[(r_ex[1], r_ex[2], r_ex[3], r_ex[4], r_ex[5], bool(r_ex[6]), bool(r_ex[7]))] += 1
+                # The file has an own goal with the scorer's team; `seat_events` credits it below (PN-146).
+                team_ex = other_side(r_ex[1], kept_ev.facts[j_mid]) if r_ex[6] else r_ex[1]
+                existing_ev_sigs[(team_ex, r_ex[2], r_ex[3], r_ex[4], r_ex[5], bool(r_ex[7]))] += 1
             resolved_evs = []
             for m_ord, sec, otid, ev_type, minute, _period_raw, op_pid, op_rel, is_og, is_pen, ev_id in jp["pq_ev"]:
                 vtid = opta_teams.get(otid) if otid else None
                 vpid = _resolve_pid(op_pid)
                 vrel = _resolve_pid(op_rel)
                 period = kept_ev.event(j_mid, ev_type, minute, sec, vpid)
-                ev_sig = (vtid, ev_type, minute, vpid, vrel, bool(is_og), bool(is_pen))
+                ev_sig = (vtid, ev_type, minute, vpid, vrel, bool(is_pen))
                 # Never duplicate an identical event already present on an adopted existing h_pid!
                 if existing_ev_sigs.get(ev_sig, 0) > 0:
                     existing_ev_sigs[ev_sig] -= 1
@@ -11350,15 +11353,15 @@ def _replay_opta_match_facts_from_parquets(
                                     kept_ev = KeptHalves(cur, [(sid_i, mid_i)], "match_events")
                                     cur.execute("DELETE FROM core.match_events WHERE season_id = %s AND match_id = %s", (sid_i, mid_i))
                                     timed_ev = list(zip(kept_ev.events(
-                                        mid_i, [Row(er[4], er[5], er[6], er[2], er[7]) for er in ins_ev]), ins_ev))
-                                    timed_ev.sort(key=lambda t: (kept_ev.rank(mid_i, t[1][4], t[1][5], t[1][7], t[0]), t[1][5] or 0, t[1][3]))
-                                    for seq_ev, (per_ev, er) in enumerate(timed_ev, 1):
+                                        mid_i, [Row(er[4], er[5], er[6], er[2], er[7], own=er[9]) for er in ins_ev]), ins_ev))
+                                    timed_ev.sort(key=lambda t: (kept_ev.rank(mid_i, t[1][4], t[1][5], t[1][7], t[0][0]), t[1][5] or 0, t[1][3]))
+                                    for seq_ev, ((per_ev, team_ev, own_ev), er) in enumerate(timed_ev, 1):
                                         cur.execute(
                                             """INSERT INTO core.match_events(
                                                  season_id, match_id, team_id, seq, event_type, minute, period,
                                                  player_id, related_player_id, is_own_goal, is_penalty
                                                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                                            (er[0], er[1], er[2], seq_ev, er[4], er[5], per_ev, er[7], er[8], er[9], er[10]),
+                                            (er[0], er[1], team_ev, seq_ev, er[4], er[5], per_ev, er[7], er[8], own_ev, er[10]),
                                         )
                                     eds_ev = {int(m_r[0])} if m_r[0] is not None else set()
                                     cur.execute("UPDATE core.matches SET revision = revision + 1, updated_at = now() WHERE id = %s", (mid_i,))

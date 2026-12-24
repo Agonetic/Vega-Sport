@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState, useId } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
+import { useAccess } from "../hooks/useAccess.js";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { minuteOf } from "../services/match-clock.js";
 import { matchPhases } from "../services/match-phases.js";
@@ -40,13 +41,18 @@ const position = (step, side, end = false) => {
 
 export function useEventWindows(match, rows) {
   // Without shots the actions are not asked, and a read not asked stays `loading`.
-  const asked = match?.status === "finished" && !!rows?.length;
+  const useful = match?.status === "finished" && !!rows?.length;
+  const access = useAccess("matchAnalysis");
+  const asked = useful && access === "open";
   const section = useMatchSection(match, "advanced/actions", asked);
   const data = useMemo(
     () => matchPhases(section.data, rows),
     [section.data, rows],
   );
-  return { data, loading: asked && section.loading };
+  return {
+    data,
+    loading: (asked && section.loading) || (useful && access === "pending"),
+  };
 }
 
 export function Teams({ match, team, setTeam, both = false }) {

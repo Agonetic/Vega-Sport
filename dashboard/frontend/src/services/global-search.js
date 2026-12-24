@@ -1,7 +1,7 @@
 import { compareText, normalizeText } from "../model.js";
 import { positionOf } from "./player-profile.js";
 import { competitionCountryLabel } from "./competition-selector.js";
-import { mergeCupCatalog } from "./cup-catalog.js";
+import { listedCompetitions, mergeCupCatalog } from "./cup-catalog.js";
 import { playerSearchAliases } from "./player-aliases.js";
 import { liftFavourites } from "./preference-effects.js";
 import {
@@ -27,11 +27,13 @@ export function globalCompetitionCatalog(
   workerNative,
 ) {
   const seen = new Set();
-  return mergeCupCatalog(native, supplemental, workerNative).filter((item) => {
-    if (!item?.id || seen.has(item.id)) return false;
-    seen.add(item.id);
-    return true;
-  });
+  return listedCompetitions(
+    mergeCupCatalog(native, supplemental, workerNative).filter((item) => {
+      if (!item?.id || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    }),
+  );
 }
 
 export function searchedEdition(item, query) {

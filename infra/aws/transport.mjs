@@ -8,7 +8,7 @@ const cors = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, HEAD, OPTIONS",
   "access-control-allow-headers":
-    "If-None-Match, If-Modified-Since, Content-Type",
+    "If-None-Match, If-Modified-Since, Content-Type, X-Vega-Pass",
   "access-control-expose-headers":
     "ETag, Content-Length, Cache-Control, Age, X-Cache, X-Data-Source, Server-Timing, Retry-After, X-Amzn-ErrorType",
 };

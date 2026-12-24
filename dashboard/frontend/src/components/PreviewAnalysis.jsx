@@ -45,6 +45,8 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+import { PlanLock } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const finite = Number.isFinite;
 const SIDES = ["home", "away"];
@@ -330,8 +332,9 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
     confirmed,
     loading: squadsLoading,
   } = useSquads(match, clubs, absents);
+  const access = useAccess("simulator");
   const rates = useLineupRates(
-    squads ? season : "",
+    squads && access === "open" ? season : "",
     useMemo(() => SIDES.map((side) => asked(squads?.[side])), [squads]),
   );
 
@@ -468,7 +471,10 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
     (costs?.[side] || []).filter((c) => c.change < 0).slice(0, 3),
   );
   const most = Math.max(0.1, ...listed.flat().map((c) => -c.change));
-  const simulating = Boolean(squads && chances && rates !== null);
+  const shut = access === "locked" || access === "error";
+  const simulating = Boolean(
+    squads && chances && (rates !== null || access === "pending"),
+  );
   // Beside the causes when no line-up is known, on its own row otherwise.
   const seasonBlock = stakes.length > 0 && (
     <Block id="preview-stakes" title={td("analysis.day.changes")}>
@@ -508,7 +514,15 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
           },
         ]}
       />
-      {(squadsLoading || modelLoading || simulating) && (
+      {shut && squads && chances && (
+        <PlanLock
+          feature="simulator"
+          title={td("analysis.preview.sim")}
+          parts={[td("analysis.preview.costs")]}
+          art="network"
+        />
+      )}
+      {!shut && (squadsLoading || modelLoading || simulating) && (
         <div className="an-grid">
           <Block
             id="preview-sim"

@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import useMatchAnalysis, {
+  RESERVED,
   topics,
   territory,
 } from "../hooks/useMatchAnalysis.js";
@@ -8,6 +9,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import { linksFor, passGraph } from "../services/match-pass-network.js";
 import Icon from "./Icon.jsx";
+import { LockArt, LockMark } from "./PlanGate.jsx";
 
 function Grid({ values, cols }) {
   const peak = Math.max(...values.map(Math.abs)) || 1;
@@ -180,7 +182,9 @@ export default function MatchPaths({ match, review, search }) {
   if (!keys.length) return null;
   const query = new URLSearchParams(search);
   query.set("view", "analyses");
-  const best = data.available.passes && featuredNetwork(data.networks);
+  const shut = (key) => data.locked && key in RESERVED;
+  const best =
+    data.available.passes && !shut("passes") && featuredNetwork(data.networks);
   const passQuery = new URLSearchParams(query);
   if (best)
     passQuery.set("network", [best.pairs[0].a, best.pairs[0].b].join(","));
@@ -206,10 +210,23 @@ export default function MatchPaths({ match, review, search }) {
           }}
         >
           <strong>
-            {td(topics[key])}
+            <span>
+              {td(topics[key])}
+              {key in RESERVED && <LockMark feature="matchAnalysis" />}
+            </span>
             <Icon name="arrow" />
           </strong>
-          <Preview best={best} topic={key} data={data} match={match} td={td} />
+          {shut(key) ? (
+            <LockArt kind={RESERVED[key]} />
+          ) : (
+            <Preview
+              best={best}
+              topic={key}
+              data={data}
+              match={match}
+              td={td}
+            />
+          )}
         </a>
       ))}
     </nav>

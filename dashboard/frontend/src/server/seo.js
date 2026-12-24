@@ -11,6 +11,7 @@ import {
   ORGANIZATION_NAME,
   SITE_URL,
 } from "../brand-config.js";
+import { PLANS_PATH, paywallMode } from "../services/plan-access.js";
 import { shareImageUrl } from "./share-image-address.js";
 
 export { SITE_URL };
@@ -247,6 +248,7 @@ const LEGAL_PATHS = [
   "/confidentialite",
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
+  "/retractation",
   "/conditions-generales-de-vente/royaume-uni",
   "/conditions-generales-de-vente/etats-unis",
   "/conditions-generales-de-vente/international",
@@ -516,6 +518,7 @@ export function buildSitemapEntries({
     push(p, p === "/" ? 1.0 : 0.8, p === "/" ? "hourly" : "daily");
   }
   push("/wiki", 0.6, "monthly");
+  if (paywallMode() === "on") push(PLANS_PATH, 0.6, "monthly");
   for (const legal of LEGAL_PATHS) {
     push(legal, 0.3, "monthly");
   }

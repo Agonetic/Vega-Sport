@@ -28,8 +28,10 @@ from .identity_cli import (
     rotate_team_key,
     unhijack_team,
 )
+from .extra_time import repair_opta_extra_time
 from .halves import repair_opta_halves
 from .ingest import repair_opta_events, repair_shot_coords, repair_shot_situations
+from .own_goals import repair_opta_own_goals
 from .ownership import (
     merge_reep_zero_fact_stubs,
     purge_phantom_pms,
@@ -253,7 +255,8 @@ def main(argv=None) -> int:
             "resolve-item", "entity-alias", "unhijack-team", "repair-match-pairs", "rotate-team-key",
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
-            "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-opta-halves", "repair-phase3-cleanup",
+            "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-opta-halves", "repair-opta-own-goals", "repair-opta-extra-time",
+            "repair-phase3-cleanup",
             "merge-reep-zero-fact-stubs", "purge-phantom-pms", "repair-stranded-pfo",
             "repair-false-dob-merges", "repair-pitchapi-dup-players",
             "purge-merged-team-agg", "purge-orphan-forecasts",
@@ -766,6 +769,12 @@ def main(argv=None) -> int:
                 summary = repair_opta_halves(
                     conn, args.opta_actions, events_path=args.opta_events, calc_conn=calc_conn, scratch_dir=args.scratch, dry_run=args.dry_run,
                 )
+            print(json.dumps(summary, indent=2, default=str))
+            return 0 if summary["status"] == "ok" else 1
+
+        if args.mode in ("repair-opta-own-goals", "repair-opta-extra-time"):
+            repair = repair_opta_own_goals if args.mode == "repair-opta-own-goals" else repair_opta_extra_time
+            summary = repair(conn, dry_run=args.dry_run)
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary["status"] == "ok" else 1
 

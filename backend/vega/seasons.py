@@ -5,7 +5,9 @@ The Vega season is always "YYYY/YYYY+1" and its id is the starting year, which o
 season partitions. Tournaments played in June/July belong to the season that ends then.
 """
 
+from datetime import date, datetime, timezone
 import re
+from typing import NamedTuple
 import unicodedata
 
 SEASON = re.compile(r"^([12]\d{3})(?:/([12]\d{3}))?$")
@@ -84,6 +86,48 @@ def sporting_season(native_label, league_key=None, league_name=None):
     if not FIRST_SEASON <= start <= 2100:
         return None
     return f"{start}/{start + 1}"
+
+
+class Sprint(NamedTuple):
+    """The short season a league plays before it changes calendar: a competition of its own in Vega."""
+
+    key: str  # its key in Vega, of a provider key's shape; the provider knows only the league's
+    name: str
+    label: str  # the provider's calendar-year label
+    first: date
+    until: date  # the day the league's split-year seasons begin
+
+
+# A league holds one edition a season. MLS plays two that start in 2027: its Sprint Season (February to May), then
+# 2027-28 (docs/audits/2026-12-24/FAILURE_MODES_MLS_SPRINT_SEASON.md).
+SPRINTS = {"l_0eg6C9": Sprint("l_MLS27S", "MLS Sprint Season", "2027", date(2027, 1, 1), date(2027, 7, 1))}
+_LEAGUE_OF = {sprint.key: league for league, sprint in SPRINTS.items()}
+
+
+def today():
+    return datetime.now(timezone.utc).date()
+
+
+def vega_edition(key, label, day=None):
+    """(competition key, label) in Vega of a provider's edition, for a match of that day when it is known.
+
+    The day decides, since a provider may label a season that spans two years by the year of each match."""
+    sprint = SPRINTS.get(key)
+    if sprint is None or (label is not None and int(label[:4]) < sprint.first.year):
+        return key, label
+    if day is not None and day >= sprint.until:
+        start = day.year if day.month >= 7 else day.year - 1
+        return key, f"{start}/{start + 1}"
+    if label == sprint.label or (day is not None and day >= sprint.first):
+        return sprint.key, sprint.label
+    if label is not None and "/" not in label:
+        return key, f"{int(label) - 1}/{label}"
+    return key, label
+
+
+def provider_edition(key, label):
+    """The provider's (league key, label) of a Vega edition: what to ask it for."""
+    return (_LEAGUE_OF[key], SPRINTS[_LEAGUE_OF[key]].label) if key in _LEAGUE_OF else (key, label)
 
 
 def season_id(label):

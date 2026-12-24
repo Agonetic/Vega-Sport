@@ -5,6 +5,8 @@
 // Neon's deletion is the stand-in's (it deletes the Better Auth user) while `deletion` is on, else absent: the
 // front then answers 503 DELETION_UNAVAILABLE, as in production until a Neon API key exists.
 //
+// `billing(store)`: makes the payment provider for paywall.e2e.mjs, else absent as in production until Stripe is connected.
+//
 //   ACCOUNT_DSN=postgresql://vega_test:local-only@127.0.0.1:5432/vega_site_account_e2e
 import http from "node:http";
 import { readdirSync, readFileSync } from "node:fs";
@@ -45,6 +47,7 @@ export async function startAccountApiStandIn({
   authUrl,
   jwksUrl,
   deleteUser,
+  billing = null,
 } = {}) {
   const { db, files } = await freshBase(dsn);
   const pool = createPool(dsn, { role: "vega_account", max: 4 });
@@ -52,6 +55,8 @@ export async function startAccountApiStandIn({
   const log = [];
   // deletion: Neon's deletion configured; down: every route answers 503; delay: ms before each answer.
   const control = { deletion: false, down: false, delay: 0 };
+  const client = createStoreClient(localInvoker(store.handle));
+  const provider = billing?.(client) ?? null;
   const make = (neon) =>
     createFront({
       verifier: createSessionVerifier({
@@ -64,8 +69,9 @@ export async function startAccountApiStandIn({
       }),
       origins: ["http://127.0.0.1:3100"],
       keyring: createKeyring({ current: "p1", keys: { p1: Buffer.alloc(32, 7) } }),
-      store: createStoreClient(localInvoker(store.handle)),
+      store: client,
       neon,
+      billing: provider,
       log: (line) => log.push(line),
     });
   const withDeletion = make({ deleteUser });

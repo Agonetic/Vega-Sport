@@ -296,18 +296,3 @@ export function topRows(rows, key, count) {
   }
   return best;
 }
-
-/** Export plain values. Text that spreadsheet programs may execute is escaped. */
-export function csvString(headers, rows) {
-  const cell = (value) => {
-    if (value === null || value === undefined) return "";
-    let text = String(value);
-    if (typeof value === "string" && /^[\s]*[=+@\-]/.test(text))
-      text = `'${text}`;
-    return `"${text.replace(/"/g, '""')}"`;
-  };
-  return (
-    "\ufeff" +
-    [headers, ...rows].map((row) => row.map(cell).join(";")).join("\r\n")
-  );
-}

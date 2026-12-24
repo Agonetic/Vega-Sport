@@ -55,12 +55,12 @@ def events_file(path, rows):
 
 
 def shots_file(path, rows):
-    """rows: (match, event id, minute, second, team, player, type), then the situation."""
+    """rows: (match, event id, minute, second, team, player, type), then the situation, then whether it is an own goal."""
     text, num = pa.string(), pa.float64()
     return write(path, [
         {"match_id": m, "event_id": ev, "minute": minute, "second": second, "team_id": team, "player_id": player,
          "type_id": kind, "is_goal": kind == GOAL, "x": 90.0, "y": 50.0, "xg": 0.2, "situation": how[0] if how else "OpenPlay",
-         "body_part": "RightFoot", "is_own_goal": False, "is_blocked": False, "competition": "Ligue_1", "season": "2026-2027"}
+         "body_part": "RightFoot", "is_own_goal": len(how) > 1 and how[1], "is_blocked": False, "competition": "Ligue_1", "season": "2026-2027"}
         for m, ev, minute, second, team, player, kind, *how in rows
     ], [("match_id", text), ("event_id", pa.int64()), ("player_id", text), ("player_name", text), ("team_id", text),
         ("minute", num), ("second", num), ("x", num), ("y", num), ("outcome", num), ("is_goal", pa.bool_()), ("type_id", num),
@@ -82,8 +82,32 @@ def raw_file(path, rows):
         ("period_id", num), ("qualifier_json", text), ("competition", pa.large_string()), ("season", pa.large_string())])
 
 
+def fixtures_file(path, rows):
+    """rows: (match, date, home team, away team, score after 90 minutes, half-time score, competition), then the status."""
+    text = pa.string()
+    names = ("match_id", "match_date", "match_status", "home_team", "away_team", "home_team_id", "away_team_id", "home_score", "away_score",
+             "home_score_ht", "away_score_ht", "competition", "season")
+    return write(path, [
+        dict(zip(names, (m, f"{day}Z", status[0] if status else "Played", home, away, home, away, *map(str, score), *(None if v is None else str(v) for v in ht), competition, "2026-2027")))
+        for m, day, home, away, score, ht, competition, *status in rows
+    ], [(name, text) for name in names])
+
+
+def figures_file(path, rows):
+    """rows: (match, team, player, goals, own goals); an absent figure is null, as in opta_player_stats.parquet."""
+    text, num = pa.string(), pa.float64()
+    return write(path, [
+        {"match_id": m, "team_id": team, "player_id": player, "player_name": player, "goals": goals, "ownGoals": own,
+         "minsPlayed": 90.0, "touches": 40.0, "position": "Defender", "competition": "Ligue_1", "season": "2026-2027"}
+        for m, team, player, goals, own in rows
+    ], [("match_id", text), ("team_id", text), ("player_id", text), ("player_name", text), ("position", text), ("minsPlayed", num),
+        ("touches", num), ("goals", num), ("ownGoals", num), ("competition", text), ("season", text)])
+
+
 @unittest.skipUnless(DSN and psycopg and pq, "VEGA_V2_PANNADATA_E2E_DSN not set")
-class OptaHalvesTest(unittest.TestCase):
+class OptaFilesCase(unittest.TestCase):
+    """A base with two clubs and their players, and one nightly sync of made files (also test_panna_own_goals_e2e)."""
+
     @classmethod
     def setUpClass(cls):
         if not is_disposable_local_dsn(DSN):
@@ -134,8 +158,8 @@ class OptaHalvesTest(unittest.TestCase):
         self.run += 1
         out = self.dir / f"run{self.run}"
         out.mkdir()
-        made = {"opta_events.parquet": (events_file, files.get("events")), "opta_shot_events.parquet": (shots_file, files.get("shots")),
-                "events_Ligue_1.parquet": (raw_file, files.get("raw"))}
+        made = {"opta_fixtures.parquet": (fixtures_file, files.get("fixtures")), "opta_events.parquet": (events_file, files.get("events")), "opta_shot_events.parquet": (shots_file, files.get("shots")),
+                "opta_player_stats.parquet": (figures_file, files.get("figures")), "events_Ligue_1.parquet": (raw_file, files.get("raw"))}
         assets = []
         for name, (make, rows) in made.items():
             if rows is not None:
@@ -163,6 +187,8 @@ class OptaHalvesTest(unittest.TestCase):
                       (SELECT array_agg(v.resource_kind::text || v.resource_id || ':' || v.version ORDER BY 1) FROM ops.resource_versions v)""",
             {"m": list(mids)}).fetchone()
 
+
+class OptaHalvesTest(OptaFilesCase):
     # Modelled on Brentford-Liverpool, 17 October 2026: a red card at 52 in a first half that ran to 55.
     EVENTS = [
         ("om", "goal", 30, 5, H, "h1", None), ("om", "substitution", 45, 0, A, "a1", "a2"), ("om", "yellow_card", 45, 40, H, "h2", None),

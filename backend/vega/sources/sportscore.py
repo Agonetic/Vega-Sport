@@ -34,6 +34,7 @@ from functools import partial
 from urllib.parse import urlencode
 
 from ..models import _is_league
+from ..seasons import SPRINTS
 from . import SourceError, _TRANSLITERATE, lock_scope, normalize
 
 URL = "https://sportscore.com/api/widget/standings/"
@@ -101,6 +102,8 @@ LEAGUES = {
     "l_4QexZg": "portuguese-primeria-liga",
     "l_4V6jPs": "brazilian-campeonato-paulista-a1",
     "l_4WFCIZ": "english-premier-league",
+    # MLS's Sprint Season of 2027, a competition of its own in Vega (seasons.SPRINTS): SportScore keeps one address for both.
+    "l_MLS27S": "united-states-major-league-soccer",
 }
 
 # Tables of an accepted observation that a later response may leave out (§2.1, rule 13b), written
@@ -155,10 +158,10 @@ _allsvenskan_proof = None
 UEFA_LEAGUE_PHASES = {"l_0bfbkO": 8, "l_38d9HA": 8, "l_2WZ2tt": 6}
 # Domestic leagues organised into named conferences whose native fixtures carry no m.group_name.
 # First-observation admission requires exact disjoint coverage of the league's roster (>= 4 clubs/conference).
-CONFERENCE_LEAGUES = {"l_0eg6C9": 2, "l_3yVUAO": 2}
+CONFERENCE_LEAGUES = {"l_0eg6C9": 2, "l_3yVUAO": 2, "l_MLS27S": 2}
 # MLS ranks clubs level on points by their wins before the goal difference. SportScore's conference tables follow it, its
 # single table of 30 clubs does not (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md A3).
-WINS_BREAK_TIES = frozenset({"l_0eg6C9"})
+WINS_BREAK_TIES = frozenset({"l_0eg6C9", "l_MLS27S"})
 # A place that leads to the play-offs, as SportScore labels it: "Play Offs: Quarter-finals", "Title Play-offs".
 PLAY_OFF_PLACE = re.compile(r"\bplay[ -]?offs?\b", re.IGNORECASE)
 CONTENT_REFUSALS = frozenset({
@@ -661,14 +664,18 @@ def _one_table_calendar(met):
 
 
 def _known_conferences(conn, edition, count):
-    """{conference: clubs} of the last accepted table that had them, of this edition or an earlier one; {} without one."""
+    """{conference: clubs} of the last accepted table that had them, of this edition or an earlier one; {} without one.
+    A league's Sprint Season also reads the league's (seasons.SPRINTS)."""
     seasons = defaultdict(lambda: defaultdict(set))
     for season, group, team in conn.execute(
         """SELECT cs.season_id, o.group_name, o.team_id
            FROM core.competition_seasons this
-           JOIN core.competition_seasons cs ON cs.competition_id = this.competition_id AND cs.season_id <= this.season_id
+           LEFT JOIN core.provider_ids mine ON mine.entity_type = 'competition' AND mine.provider = 'pitchapi' AND mine.entity_id = this.competition_id
+           LEFT JOIN core.provider_ids league ON league.entity_type = 'competition' AND league.provider = 'pitchapi'
+             AND league.provider_key = %s::jsonb ->> mine.provider_key
+           JOIN core.competition_seasons cs ON cs.competition_id IN (this.competition_id, league.entity_id) AND cs.season_id <= this.season_id
            JOIN core.standings_official o ON o.competition_season_id = cs.id AND o.source = 'sportscore' AND o.stage IS NULL
-           WHERE this.id = %s AND o.group_name IS NOT NULL""", (edition,)
+           WHERE this.id = %s AND o.group_name IS NOT NULL""", (json.dumps({sprint.key: league for league, sprint in SPRINTS.items()}), edition)
     ):
         seasons[season][group].add(team)
     return next((dict(seasons[season]) for season in sorted(seasons, reverse=True) if len(seasons[season]) == count), {})
@@ -1324,12 +1331,21 @@ def _stored_has_rank_conflict(stored):
     return False
 
 
-def compare(conn, edition, retired, fresh, stored, members, names, counted):
+def _still_playing(conn, edition, now):
+    """Whether the edition has a match of a counted round to come."""
+    return conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
+             WHERE m.competition_season_id = %s AND m.kickoff_at > %s AND m.status = 'not_started'
+               AND coalesce(r.stage, 'regular') IN ('regular', 'group'))""", (edition, now)).fetchone()[0]
+
+
+def compare(conn, edition, retired, fresh, stored, members, names, counted, now_at):
     """The accepted table's knowledge the response keeps (§2.1, rules 13-15); SourceError otherwise.
     retired is the edition's (LEAGUES key, season label); fresh and stored are {(group, team): row}
     (a stored row with its basis), members the edition's teams, names {team: a row name}, counted
     {team: core.table_results' results}."""
     accepted, now = _clubs_by_table(stored), _clubs_by_table(fresh)
+    _compare_rows = partial(_compare_club_rows, conn, now_at)
     keys = _public_ids(conn, {team for _, team in stored})
 
     def may_leave(table, team):
@@ -1427,9 +1443,9 @@ def compare(conn, edition, retired, fresh, stored, members, names, counted):
     _compare_rows(edition, fresh, stored, names, counted, remap=remap)
 
 
-def _compare_rows(edition, fresh, stored, names, counted, *, remap=None):
+def _compare_club_rows(conn, now, edition, fresh, stored, names, counted, *, remap=None):
     """Rules 14-15: each club's row keeps what was known of it, and its played count, unless attested."""
-    by_team = {}
+    by_team, restarted = {}, {}
     for (group, team), row in stored.items():
         by_team.setdefault(team, row)
     for (group, team), row in fresh.items():
@@ -1449,6 +1465,14 @@ def _compare_rows(edition, fresh, stored, names, counted, *, remap=None):
             if row["played"] != counted_now and (since is None or row["played"] > since):
                 raise SourceError("PLAYED_DECREASED", f"edition {edition}: {names[team]}: played {direct['played']} -> {row['played']}, "
                                   f"{counted_now} counted" + (f", {since} since the observation" if since is not None else ""))
+            if row["played"] != counted_now:
+                restarted[team] = (row["played"], since)
+    # A phase counted from the observation holds what was played since, or opens before matches to come. Otherwise the
+    # season is over and the table is the next one's, with the same clubs (FAILURE_MODES_STANDINGS_SEASON_CHANGE.md A14).
+    new_phase = any(since for _, since in restarted.values()) and all(played == since for played, since in restarted.values())
+    if restarted and not new_phase and not _still_playing(conn, edition, now):
+        raise SourceError("WRONG_EDITION", f"edition {edition}: a table that starts again, with no match left to play: "
+                          + ", ".join(f"{names[t]} {played} played" for t, (played, _) in sorted(restarted.items())))
 
 
 def _publish(conn, edition):
@@ -1619,7 +1643,7 @@ def run(conn, get, scope, now):
         members -= _argentina_clubs(conn, edition)[1]
     if not stored:
         _first_observation(conn, key, edition, season, native_label, kind, name, country, resolved, teams, members, placeholders=placeholders)
-    compare(conn, edition, (key, season), fresh, stored, members, {team: row["name"] for (_, team), row in fresh.items()}, counted)
+    compare(conn, edition, (key, season), fresh, stored, members, {team: row["name"] for (_, team), row in fresh.items()}, counted, now)
     if {k: {f: r[f] for f in FIELDS} for k, r in fresh.items()} == {k: {f: r[f] for f in FIELDS} for k, r in stored.items()}:
         repeat(conn, edition, stored, observed, counted, now, verify, fetched_proof)
         return 0, 0
