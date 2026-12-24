@@ -382,7 +382,7 @@ function SignInSteps({ params }) {
       )}
       {coded && <p className="signin-address">{address}</p>}
       <form className="signin-form" onSubmit={submit} noValidate ref={form}>
-        <div className="signin-box" data-coded={coded || undefined}>
+        <div className="signin-box">
           {!coded && (
             <label className="signin-field">
               <span>{t("signin.email")}</span>
@@ -394,6 +394,7 @@ function SignInSteps({ params }) {
                 autoCapitalize="none"
                 spellCheck="false"
                 required
+                placeholder=" "
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 aria-invalid={error && !fromGoogle ? true : undefined}
@@ -602,6 +603,7 @@ function PasswordInput({ current = false, password, setPassword, invalid }) {
         spellCheck="false"
         minLength={current ? undefined : PASSWORD_LENGTH}
         required
+        placeholder=" "
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         aria-invalid={invalid || undefined}
@@ -738,18 +740,17 @@ function PasswordRecovery() {
         </>
       ) : status === "loading" ? null : (
         <form className="signin-form" onSubmit={submit}>
-          <div className="signin-field">
-            <label
-              htmlFor="signin-password"
-              className="account-visually-hidden"
-            >
-              {title}
-            </label>
-            <PasswordInput
-              password={password}
-              setPassword={setPassword}
-              invalid={Boolean(error)}
-            />
+          <div className="signin-box">
+            <div className="signin-field">
+              <div className="signin-password-row">
+                <label htmlFor="signin-password">{t("signin.password")}</label>
+              </div>
+              <PasswordInput
+                password={password}
+                setPassword={setPassword}
+                invalid={Boolean(error)}
+              />
+            </div>
           </div>
           {error && (
             <p className="signin-error" role="alert">
