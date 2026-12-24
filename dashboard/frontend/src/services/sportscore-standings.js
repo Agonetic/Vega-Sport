@@ -58,6 +58,14 @@ export const SPORTSCORE_LEAGUES = Object.freeze({
   l_4WFCIZ: "english-premier-league",
   // MLS's Sprint Season of 2027 (shared/sprint-seasons.js): the same address as MLS.
   l_MLS27S: "united-states-major-league-soccer",
+  l_v0000260: "armenian-premier-league",
+  l_v0000265: "azerbaijan-premier-league",
+  l_v0000267: "bosnia-and-herzegovina-premier-league",
+  l_v0000270: "bulgarian-first-league",
+  l_v0000308: "north-macedonia-first-football-league",
+  l_v0000312: "hungary-fizz-liga",
+  l_v0000332: "tunisian-professional-league-1",
+  l_v0000344: "ukrainian-premier-league",
 });
 
 const safeNumber = (value) =>

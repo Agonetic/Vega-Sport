@@ -251,7 +251,7 @@ function ResultStandings({
     fates,
   });
   const range = useMatchRange(compact, highlightTeams, table.rows);
-  if (table.complexSchedule)
+  if (table.complexSchedule && !SIMPLE_LEAGUES.has(competition?.id))
     return <Empty>{t("competitions.complexFormat")}</Empty>;
   if (!table.played)
     return <Empty>{t("competitions.noResultsForStandings")}</Empty>;
@@ -631,7 +631,9 @@ export default function CompetitionStandings({
   const derived = resultDerived(external.value);
   const readable =
     Boolean(external.value?.tables?.length) &&
-    (!derived || plainLeagueTable(competition, external.value.tables, season));
+    (!derived ||
+      external.value.format === "split" ||
+      plainLeagueTable(competition, external.value.tables, season));
   useEffect(() => {
     if (!enabled || (!external.loading && !readable)) onNeedFixtures?.();
   }, [enabled, external.loading, readable, onNeedFixtures]);
