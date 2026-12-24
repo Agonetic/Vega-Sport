@@ -9,8 +9,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 import tempfile
+import threading
+import time
 import types
 import unittest
+import unittest.mock
 from urllib.parse import urlparse
 
 import psycopg
@@ -1219,6 +1222,76 @@ class WorkerTest(unittest.TestCase):
         )
         self.assertEqual(self.at(start + timedelta(hours=25))["revived"], 1)
         self.assertEqual(self.jobs("m_ffffff", "summary")[-1][1], "failed")
+
+    def test_a_deadlock_is_tried_again_and_the_match_stays_followed(self):
+        """docs/audits/2026-12-24/FAILURE_MODES_STEADY_JOBS.md, A1-A3: a real deadlock, which PostgreSQL ends on the worker's side."""
+        start = self.now
+        kick = start - timedelta(hours=2)
+        self.calendar(match("m_ffffff", kick, "finished", (0, 0)))
+        self.at(start)
+        self.drain()
+        mid = self.mid("m_ffffff")
+        self.worker.lanes = ("score",)
+        self.api.routes["/matches/m_ffffff"] = match("m_ffffff", kick, "finished", (2, 1))
+        before = self.db.execute("SELECT home_score,away_score FROM core.matches WHERE id=%s", (mid,)).fetchone()
+        self.at(start)
+        # The other side holds the match's version, which the worker writes last, then asks for the match, which it holds.
+        other, pid = connect_local(DSN), self.db.info.backend_pid
+        self.addCleanup(other.close)
+        self.db.execute("SET deadlock_timeout='50ms'")
+        self.addCleanup(lambda: self.db.closed or self.db.execute("RESET deadlock_timeout"))
+        other.execute("SET deadlock_timeout='60s'; SET lock_timeout='20s'")
+        self.db.execute("INSERT INTO ops.resource_versions(resource_kind,resource_id) VALUES ('match',%s) ON CONFLICT DO NOTHING", (mid,))
+
+        def cross():
+            watcher = connect_local(DSN)
+            with contextlib.closing(watcher), other.transaction():
+                other.execute("SELECT FROM ops.resource_versions WHERE resource_kind='match' AND resource_id=%s FOR UPDATE", (mid,))
+                held.set()
+                for _ in range(1000):
+                    if watcher.execute("SELECT cardinality(pg_blocking_pids(%s))", (pid,)).fetchone()[0]:
+                        break
+                    time.sleep(0.005)
+                other.execute("SELECT FROM core.matches WHERE id=%s FOR UPDATE", (mid,))
+
+        held = threading.Event()
+        side = threading.Thread(target=cross)
+        side.start()
+        self.assertTrue(held.wait(10))
+        self.assertTrue(self.worker.step())
+        side.join(30)
+        self.assertFalse(side.is_alive())
+        self.assertEqual(self.worker.results[("summary", "DATABASE_40P01")], 1, "the seed must deadlock")
+        family, state, run_after = self.jobs("m_ffffff", "summary")[-1]
+        self.assertEqual(state, "pending")
+        self.assertGreater(run_after, start)
+        self.assertEqual(self.watch("m_ffffff")[0], "scheduled")
+        self.assertEqual(self.db.execute("SELECT home_score,away_score FROM core.matches WHERE id=%s", (mid,)).fetchone(), before)
+        self.now = run_after
+        self.drain()
+        # The same job, then the check a day later that a stored result plans.
+        self.assertEqual([state for _, state, _ in self.jobs("m_ffffff", "summary")], ["done", "pending"])
+        self.assertEqual(self.db.execute("SELECT home_score,away_score FROM core.matches WHERE id=%s", (mid,)).fetchone(), (2, 1))
+
+    def test_a_database_conflict_has_as_many_tries_as_a_provider_error(self):
+        """A4, A5: five tries; a constraint fails at once. Either has a new one the next day."""
+        start = self.now
+        self.calendar(match("m_ffffff", start - timedelta(hours=2), "finished", (0, 0)))
+        self.at(start)
+        self.drain()
+        self.worker.lanes = ("score",)
+        for error, tries in ((psycopg.errors.SerializationFailure, 5), (psycopg.errors.UniqueViolation, 1)):
+            self.db.execute("DELETE FROM ops.fetch_jobs WHERE family='summary'")
+            enqueue(self.db, "score", "summary", entity_type="match", entity_id=self.mid("m_ffffff"), run_after=self.now)
+            seen = 0
+            with unittest.mock.patch.object(self.worker, "summary", side_effect=error("synthetic")):
+                while self.jobs("m_ffffff", "summary")[-1][1] == "pending":
+                    self.now = max(self.now, self.jobs("m_ffffff", "summary")[-1][2])
+                    self.assertTrue(self.worker.step())
+                    seen += 1
+            self.assertEqual((seen, self.jobs("m_ffffff", "summary")[-1][1]), (tries, "failed"), error.__name__)
+            self.now += timedelta(hours=25)
+            self.assertEqual(planner._revive_failed(self.db, self.now), 1, error.__name__)
 
     # A provider key can move while a profile is queued or being read. A second
     # failed lookup must not strand the lease, write to the survivor or hide

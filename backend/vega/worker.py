@@ -44,6 +44,10 @@ TRANSIENT = frozenset(
         "INTERNAL_SERVER_ERROR",
         "INVALID_JSON",
         "INVALID_ENVELOPE",
+        # PostgreSQL ended the transaction to undo a deadlock, or because it could not put it in order: nothing was
+        # written, and the same one succeeds a moment later. Filed as permanent, it waited a day, a summary's watch ended.
+        "DATABASE_40P01",
+        "DATABASE_40001",
     )
 )
 MAX_ATTEMPTS = 5

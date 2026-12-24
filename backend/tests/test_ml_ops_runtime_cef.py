@@ -27,7 +27,7 @@ from uuid import uuid4
 import psycopg
 
 from prerequisites import required
-from template_base import fresh, is_disposable_local_dsn
+from template_base import database_now, fresh, is_disposable_local_dsn
 from test_ml_matchnet_v51 import CliFixture, FIXTURE, HASH, WIRE, completed, xi
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES
 from vega import migrate, ml_archive, ml_grid, ml_ledger as ledger, ml_observations as observations
@@ -155,7 +155,7 @@ class RuntimeFixture(CliFixture, ReleaseFixture):
                                password=self.passwords[f"V2_ML_{role.upper()}_PASSWORD"])
 
     def now(self):
-        return self.db.execute("SELECT clock_timestamp()").fetchone()[0].astimezone(UTC)
+        return database_now(self.db)
 
     def put(self, key, data):
         path = self.root / (key + ".json")
