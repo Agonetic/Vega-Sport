@@ -13,6 +13,7 @@ Failure modes: backend/tests/test_template_base.py.
 """
 
 import atexit
+from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 import re
@@ -134,3 +135,18 @@ def report():
     if spent["clones"]:
         built = f", template built in {spent['built']:.1f} s" if spent["built"] else ""
         print(f"template_base: {spent['clones']} bases cloned in {spent['cloning']:.1f} s{built}", file=sys.stderr)
+
+
+def database_now(db):
+    """The database's time in UTC, once this machine's clock has reached it.
+
+    What a test stamps with it is then checked against datetime.now(). A database in a virtual machine can be some tens of
+    milliseconds ahead: its stamps would be "in the future". In CI both read the same clock, and nothing is waited for.
+    """
+    now = db.execute("SELECT clock_timestamp()").fetchone()[0].astimezone(timezone.utc)
+    ahead = (now - datetime.now(timezone.utc)).total_seconds()
+    if ahead > 1:
+        raise RuntimeError(f"the test database's clock is {ahead:.1f} s ahead of this machine's")
+    if ahead > 0:
+        time.sleep(ahead + 0.001)
+    return now
