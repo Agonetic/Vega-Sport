@@ -104,7 +104,6 @@
 "test_api_capacity": 0.0,
 "test_api_contract": 0.0,
 "test_api_geo_block": 0.0,
-"test_workload_boundary": 0.8,
 "test_api_rate_limit": 0.0,
 "test_api_security_headers": 0.0,
 "test_archive_corrections": 9.3,
@@ -293,6 +292,7 @@
 "test_validated": 0.6,
 "test_webhooks": 0.3,
 "test_worker": 15.2,
+"test_workload_boundary": 0.8,
 "test_writer_replays": 9.6,
 "test_xg": 0.4,
 "test_xg_qualifiers": 0.1
