@@ -102,6 +102,11 @@ test("O4 ?next= keeps a same-origin path only", () => {
     "https://evil.example/",
     "javascript:alert(1)",
     "/%2F%2Fevil.example",
+    // Dot segments: the address they name is the path //evil.example.
+    "/.//evil.example",
+    "/x/..//evil.example/y",
+    "/%2e//evil.example",
+    "/x/%2E%2e///evil.example",
     "/\nx",
     "/\tx",
     " /clubs",

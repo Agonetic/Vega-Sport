@@ -276,10 +276,7 @@ function SquadImportBuilder({
   const [tab, setTab] = useState("search");
   const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
   const bookmarkletHref = useMemo(() => {
-    const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://vegasport.app";
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
     return buildBookmarkletCode(origin, provider.id);
   }, [provider.id]);
   const [players, setPlayers] = useState(() => existingSquad?.players || []);

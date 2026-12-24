@@ -31,6 +31,8 @@ export function safeNext(value) {
     return "/";
   }
   if (parsed.origin !== "https://site.invalid") return "/";
+  // A path of its own once its dot segments are gone ("/x/..//y" is "//y"): "//" would name another site.
+  if (parsed.pathname.startsWith("//")) return "/";
   if (parsed.pathname.replace(/\/+$/, "") === SIGN_IN_PATH) return "/";
   return value;
 }
