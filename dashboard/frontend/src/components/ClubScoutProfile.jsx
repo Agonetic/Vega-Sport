@@ -111,14 +111,18 @@ const TAB_KEYS = [
   ["info", "club.tab.info"],
 ];
 
-/** Tab mirrored in `?clubView=` without a navigation, as before. */
+/** Tab mirrored in `?clubView=` without a navigation, as before. « Analyse » has two views. */
 function useClubTab() {
-  const [tab, setTab] = useState("overview");
+  const [view, setTab] = useState("overview");
   useEffect(() => {
     const requested = new URL(window.location.href).searchParams.get(
       "clubView",
     );
-    if (TAB_KEYS.some(([key]) => key === requested)) setTab(requested);
+    if (
+      requested === "evolution" ||
+      TAB_KEYS.some(([key]) => key === requested)
+    )
+      setTab(requested);
   }, []);
   const change = useCallback((next) => {
     setTab(next);
@@ -127,7 +131,7 @@ function useClubTab() {
     else url.searchParams.set("clubView", next);
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
-  return [tab, change];
+  return [view === "evolution" ? "analysis" : view, change, view];
 }
 
 export default function ClubScoutProfile({ clubId, backHref, club }) {
@@ -230,7 +234,7 @@ const countryOf = (code, lang) =>
 
 function Profile({ dossier: baseDossier, backHref }) {
   const { td, lang } = useI18n();
-  const [tab, setTab] = useClubTab();
+  const [tab, setTab, tabView] = useClubTab();
   const [advancedView, setAdvancedView] = useState("carte");
   const needsDetail =
     tab === "squad" ||
@@ -308,7 +312,12 @@ function Profile({ dossier: baseDossier, backHref }) {
             <Suspense
               fallback={<Skeleton label={td("club.tabsAria")} lines={8} />}
             >
-              <ClubAnalysis dossier={dossier} detailState={detailState} />
+              <ClubAnalysis
+                dossier={dossier}
+                detailState={detailState}
+                view={tabView}
+                onView={setTab}
+              />
             </Suspense>
           )}
           {tab === "stats" && <Statistics dossier={view} base={dossier} />}

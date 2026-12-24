@@ -140,7 +140,7 @@ export function forecastSteps({ model, rho = 0, elo, form, published }) {
 }
 
 /** A small seeded generator: the same page gives the same figures. */
-function generator(seed) {
+export function generator(seed) {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -229,20 +229,9 @@ const RESULTS = [
   [0, 3, 0, 1],
 ];
 
-/**
- * What coming matches change in the final table. The rest of the season is played `runs`
- * times; each time every target is given its three results in turn, everything else kept, so
- * the differences come from that match alone. `reaches(place, club)`: the place counts (0 is
- * first). `clubs`: the two sides of each target unless given.
- * Returns Map(match → Map(club → {now, win, draw, loss})), the results read from the club's
- * side (from the home side's for a club that does not play), or null when the season cannot
- * be replayed.
- */
-export function leagueStakes(
-  matches,
-  { targets, clubs, reaches, official = [], runs = RUNS, seed = 17 },
-) {
-  const wanted = new Set(targets);
+/** The table today and the matches to come with their published goal rates, or null when one of
+ * them has none. */
+function seasonStart(matches, official = []) {
   const index = new Map(),
     points = [],
     margin = [],
@@ -285,6 +274,26 @@ export function leagueStakes(
   for (const row of official)
     if (index.has(row.id) && finite(row.points))
       points[index.get(row.id)] = row.points;
+  return { index, points, margin, scored, played, left, coming };
+}
+
+/**
+ * What coming matches change in the final table. The rest of the season is played `runs`
+ * times; each time every target is given its three results in turn, everything else kept, so
+ * the differences come from that match alone. `reaches(place, club)`: the place counts (0 is
+ * first). `clubs`: the two sides of each target unless given.
+ * Returns Map(match → Map(club → {now, win, draw, loss})), the results read from the club's
+ * side (from the home side's for a club that does not play), or null when the season cannot
+ * be replayed.
+ */
+export function leagueStakes(
+  matches,
+  { targets, clubs, reaches, official = [], runs = RUNS, seed = 17 },
+) {
+  const wanted = new Set(targets);
+  const start = seasonStart(matches, official);
+  if (!start) return null;
+  const { index, points, margin, scored, played, left, coming } = start;
   const asked = coming
     .map((game, order) => ({ ...game, order }))
     .filter((game) => wanted.has(game.match.id))
@@ -383,6 +392,75 @@ export function leagueStakes(
       ];
     }),
   );
+}
+
+/** Poisson goals from one draw: the same draw never gives fewer goals to a higher rate. */
+function goalsAt(u, rate) {
+  let k = 0,
+    p = Math.exp(-rate),
+    sum = p;
+  while (u > sum && k < 15) {
+    k++;
+    p *= rate / k;
+    sum += p;
+  }
+  return k;
+}
+
+/**
+ * A club's final place and points, the rest of the season played `runs` times from the published
+ * goal rates. `shift`: what its level gains, in xG difference per match. Null with nothing left
+ * to play or a match without forecast.
+ */
+export function outlook(
+  matches,
+  { club, shift = 0, official = [], runs = 2500, seed = 21 },
+) {
+  const start = matches && seasonStart(matches, official),
+    me = start?.index.get(club);
+  if (!start?.coming.length || me === undefined) return null;
+  const { points, margin, scored, played, left } = start,
+    n = points.length,
+    random = generator(seed),
+    P = new Float64Array(n),
+    G = new Float64Array(n),
+    level = new Float64Array(n),
+    places = new Array(n).fill(0);
+  const unsure = left.map((rest, i) =>
+    Math.sqrt(rest / Math.max(1, rest + played[i])),
+  );
+  const coming = start.coming.map((game) => {
+    const own = game.h === me ? shift / 2 : game.a === me ? -shift / 2 : 0;
+    return {
+      ...game,
+      home: Math.max(0.12, game.home + own),
+      away: Math.max(0.12, game.away - own),
+    };
+  });
+  let total = 0;
+  for (let run = 0; run < runs; run++) {
+    P.set(points);
+    for (let i = 0; i < n; i++) {
+      G[i] = margin[i] + scored[i] / 1000 + random() / 1e6;
+      level[i] =
+        normal(random) * LEVEL_SPREAD * unsure[i] * (LEVEL_SLOPE / 400);
+    }
+    for (const { h, a, home, away } of coming) {
+      const gap = Math.exp(level[h] - level[a]),
+        gh = goalsAt(random(), home * gap),
+        ga = goalsAt(random(), away / gap);
+      P[h] += gh > ga ? 3 : gh === ga ? 1 : 0;
+      P[a] += ga > gh ? 3 : gh === ga ? 1 : 0;
+      G[h] += gh - ga + gh / 1000;
+      G[a] += ga - gh + ga / 1000;
+    }
+    let above = 0;
+    for (let i = 0; i < n; i++)
+      if (i !== me && (P[i] - P[me] || G[i] - G[me]) > 0) above++;
+    places[above]++;
+    total += P[me];
+  }
+  return { places: places.map((count) => count / runs), points: total / runs };
 }
 
 /** The same for one match: Map(club → {now, win, draw, loss}). */
