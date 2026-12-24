@@ -307,7 +307,7 @@ Resources:
           return FAMILIES[name] === true ? name : 'other';
         }
         const DROP_PARAM = /^(?:utm_|fbclid$|gclid$|mc_cid$|mc_eid$|_ga$|_gl$)/i;
-        // The manifest is the current one whatever `v` a page adds (FootballContext.jsx): there `v` goes, in any form the
+        // The manifest is the current one whatever v a page adds (FootballContext.jsx): there v goes, in any form the
         // API reads as v (CloudFront gives the names as sent, %76 too), so that every value shares one cache entry.
         const MANIFEST = '/api/dashboard/manifest';
         function decodedName(key) {
