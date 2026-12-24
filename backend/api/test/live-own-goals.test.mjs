@@ -13,7 +13,9 @@
 //       route declares;
 //   G8  on PostgreSQL: the statement names the goal left with its scorer's team, flagged or not, and neither the
 //       team-mate's goal of the next minute nor a goal already credited; it reads one season's partitions and writes
-//       no temporary block; the route answers the three matches alike.
+//       no temporary block; the route answers the three matches alike;
+//   G9  /api/matches/{id}/events gives a credited own goal with its scorer's team, flagged: the match page turns it
+//       over itself, and once more would undo it (backend/vega/panna/FAILURE_MODES.md, PN-148).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
@@ -190,4 +192,17 @@ test("G8: on PostgreSQL, the statement names the goal left with its scorer's tea
   for (const table of ["shots", "match_events"])
     assert.equal(new Set(scanned.filter((name) => name.startsWith(table))).size, 1, `${table}: one partition scanned (${scanned})`);
   assert.equal(nodes.reduce((sum, n) => sum + (n["Temp Written Blocks"] || 0), 0), 0, "no temporary block written");
+});
+
+test("G9: the match's events give an own goal with its scorer's team, flagged, however the base credits it", { skip }, async () => {
+  const ask = counting();
+  for (const [key, flag] of [["m_owngl2", true], ["m_owngl1", false]]) {
+    await owner.query("INSERT INTO core.match_coverage(season_id,match_id,events) VALUES (2023,$1,'ok') ON CONFLICT (season_id,match_id) DO UPDATE SET events='ok'", [made[key]]);
+    const { status, body } = await ask(`/api/matches/${key}/events`);
+    assert.equal(status, 200, key);
+    const { rows: teams } = await owner.query("SELECT entity_id, api.public_id('team', entity_id) AS id FROM (VALUES (1),(2)) t(entity_id)");
+    const club = new Map(teams.map((t) => [t.id, t.entity_id]));
+    assert.deepEqual(body.data.events.map((e) => [e.minute, e.event_type, club.get(e.team_id), e.is_own_goal ?? null]),
+      [[10, "goal", 1, false], [55, "goal", 2, flag], [56, "goal", 2, false], [70, "goal", 2, false], [80, "redcard", 2, null]], key);
+  }
 });

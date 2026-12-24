@@ -33,7 +33,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
-from .halves import ACTIONS, KeptHalves, Row
+from .halves import ACTIONS, KeptHalves, Row, credit_own_goals
 from .reconcile import (
     _in_transaction,
     _name_keys,
@@ -1386,10 +1386,12 @@ def _dedupe_retired_observations(
 
 
 def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int, sort_key) -> list[tuple]:
-    """The event rows of a match in the order of play, with the half stored for them, else the one that is certain (PN-126, PN-134)."""
-    halves = kept.events(vmid, [Row(r[3], r[4], r[1], r[2], r[6]) for r in evs])
-    return sorted(((*r[:5], half, *r[6:]) for r, half in zip(evs, halves)),
-                  key=lambda r: (kept.rank(vmid, r[3], r[4], r[6], r[5]), sort_key(r)))
+    """The event rows of a match in the order of play, with the half stored for them, else the one that is certain (PN-126,
+    PN-134), and their proven own goals credited (PN-144)."""
+    told = kept.events(vmid, [Row(r[3], r[4], r[1], r[2], r[6], own=r[8]) for r in evs])
+    # In the file's order: a side credited must not move two goals of one second.
+    order = sorted(zip(evs, told), key=lambda t: (kept.rank(vmid, t[0][3], t[0][4], t[0][6], t[1][0]), sort_key((*t[0][:5], t[1][0], *t[0][6:]))))
+    return [(*r[:2], team, *r[3:5], half, *r[6:8], own, *r[9:]) for r, (half, team, own) in order]
 
 
 def load_events(
@@ -2204,6 +2206,8 @@ def load_shot_events(
                 ["season_id", "match_id", "shot_no"],
                 return_rowcount=True,
             )
+            # The events were written first: the shots now name their own goals (PN-144).
+            credit_own_goals(conn, {(sid_t, mid_t) for mid_t, sid_t in touched})
             # PN-80 / OP-03: Bump core.matches.revision, queue ops.dirty_scopes, and journal agg.shot_xg purge!
             _bump_shots_invalidation_tx(conn, [(sid_t, mid_t) for mid_t, sid_t in touched], asset_prefix="load_shots")
             return cnt
@@ -3355,6 +3359,11 @@ def load_player_stats(
             _mark_family_opta(conn, pms_touched, ("player_stats",))
             if adv_touched:
                 _mark_family_opta(conn, adv_touched, ("advanced_players",))
+            # The figures come last and name the own goals that no shot does (PN-149).
+            own_at = pms_target_cols.index("own_goals")
+            credited = credit_own_goals(conn, {(r[0], r[1]) for r in pms_rows if r[own_at]})
+            if credited:
+                _bump_matches_tx(conn, credited, calculate=credited)
             # PN-91 (P1 #6): Synchronize opta_lineup_details.minutes_played STRICTLY from rows in THIS Opta batch
             # that affirmatively had minsPlayed > 0 (NEVER joining unrelated teammates' pre-existing phantom PMS rows!)
             if pms_pos_mins:

@@ -374,11 +374,17 @@ export function probableLineupsBody(f, sides, players) {
   return body;
 }
 
-export function eventsBody(mid, rows) {
+/**
+ * An own goal goes out with its scorer's team, flagged: the match page turns it over itself. The base holds the side
+ * credited (132_match_scoring.sql), so that team served as it is would be turned over twice (PN-148).
+ */
+export function eventsBody(f, rows) {
+  const scorerTeam = (e) => (!e.is_own_goal ? e.team_id
+    : e.team_id === f.home_team_id ? f.away_team_id : e.team_id === f.away_team_id ? f.home_team_id : e.team_id);
   return {
-    match_id: mid,
+    match_id: f.id,
     events: rows.map((e) => {
-      const out = { minute: e.minute, period: PERIOD[e.period] ?? null, team_id: e.team_id, event_type: EVENT_TYPE[e.event_type] ?? null };
+      const out = { minute: e.minute, period: PERIOD[e.period] ?? null, team_id: scorerTeam(e), event_type: EVENT_TYPE[e.event_type] ?? null };
       if (e.player_id) out.player = person(e.player_id, e.player_name, e.player_image_url);
       if (e.related_id) out.sub_in_player = person(e.related_id, e.related_name, e.related_image_url);
       for (const k of ["is_penalty", "is_own_goal", "minute_added", "score_home", "score_away"]) put(out, k, e[k]);
