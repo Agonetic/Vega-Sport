@@ -181,6 +181,14 @@ class MatchReportsTest(OptaFilesCase):
         self.read(provider)
         self.assertNotIn("4646290", provider.asked)
 
+    def test_a_night_without_a_new_file_applies_the_reports(self):
+        """PN-177: the step does not depend on the files of the night."""
+        mid = self.match("om", score=(1, 0))
+        self.sync(events=self.EVENTS)
+        self.read(self.provider())
+        self.sync()
+        self.assertEqual(self.halves(mid), self.AFTER)
+
     def test_the_raw_file_comes_first(self):
         """PN-172."""
         mid = self.match("om", score=(1, 0))

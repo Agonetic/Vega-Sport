@@ -912,7 +912,7 @@ def run_sync(
                 _record_reep_load_state("degraded", error=f"{type(exc).__name__}: {str(exc)[:200]}")
                 _log("reep_reverse_tm_warn", detail=str(exc)[:300])
 
-        if not dry_run and not identity_only and not conn.closed:
+        if not dry_run and not conn.closed:
             try:
                 details["match_reports"] = apply_reports(conn)  # those read since the last sync (PN-177)
                 _log("match_reports", **details["match_reports"])
