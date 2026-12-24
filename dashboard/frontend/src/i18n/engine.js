@@ -111,10 +111,15 @@ export function translate(messages, key, vars, lang = getActiveLanguage()) {
     getCachedExtra(DEFAULT_LANGUAGE)?.[key] ??
     key;
   if (!vars || typeof raw !== "string") return raw;
-  return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name) =>
-    vars[name] === undefined || vars[name] === null
-      ? match
-      : String(vars[name]),
+  return (
+    raw
+      .replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name) =>
+        vars[name] === undefined || vars[name] === null
+          ? match
+          : String(vars[name]),
+      )
+      // A Russian date ends with its own full stop.
+      .replaceAll("г..", "г.")
   );
 }
 

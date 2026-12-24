@@ -8,13 +8,23 @@ import { useAccess, useLevel } from "../hooks/useAccess.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { signInHref } from "../services/account-links.js";
 import { refreshLevel } from "../services/account-state.js";
-import { PLANS_PATH, planOf } from "../services/plan-access.js";
+import { keepLockedPage, PLANS_PATH, planOf } from "../services/plan-access.js";
 import { askAnalysis } from "../services/reserved-analysis.js";
 import { download } from "../services/resources.js";
 import { Skeleton } from "./UI.jsx";
 import s from "./PlanGate.module.css";
 
-const plansHref = (plan) => `${PLANS_PATH}?offre=${plan}`;
+/** To the plans, the one that opens this block first; the page is kept, to come back to once it is open. */
+function PlansLink({ plan, ...rest }) {
+  return (
+    <Link
+      prefetch={false}
+      href={`${PLANS_PATH}?offre=${plan}`}
+      onClick={keepLockedPage}
+      {...rest}
+    />
+  );
+}
 
 export function LockIcon({ size = 11 }) {
   return (
@@ -214,9 +224,9 @@ export function PlanLock({ feature, title, parts, art = "bars", className }) {
           </div>
         ) : (
           <div className={s.actions}>
-            <Link prefetch={false} className={s.cta} href={plansHref(plan)}>
+            <PlansLink className={s.cta} plan={plan}>
               {t("account.plan.upgrade", { plan: name })}
-            </Link>
+            </PlansLink>
             <span>{t("account.plan.month", { price })}</span>
             {level === 0 && <SignInLink />}
           </div>
@@ -234,8 +244,8 @@ function SignInLink() {
       className={s.signIn}
       href={signInHref("/")}
       onClick={(event) => {
-        const { pathname, search } = window.location;
-        event.currentTarget.href = signInHref(pathname + search);
+        const { pathname, search, hash } = window.location;
+        event.currentTarget.href = signInHref(pathname + search + hash);
       }}
     >
       {t("account.signIn")}
@@ -284,34 +294,46 @@ export function ExportButton({ kind, name, question, ...rest }) {
         </span>
       </>
     );
+  const plan = planOf("exports");
   return (
-    <Link
-      prefetch={false}
+    <PlansLink
       className={s.tool}
-      href={plansHref(planOf("exports"))}
-      title="CSV"
+      plan={plan}
+      title={`CSV · ${t("account.plan.only", { plan: t(`account.plan.${plan}`) })}`}
       {...rest}
     >
       {icon}
       <span className="sr-only">CSV</span>
       <LockMark feature="exports" />
-    </Link>
+    </PlansLink>
   );
 }
 
 /** One line in the place of a small locked block (a fold inside a card). */
 export function PlanRow({ feature, title }) {
+  const { t } = useI18n();
   const plan = planOf(feature);
+  // The accounts did not answer: it may be theirs already, so it asks again and sells nothing.
+  if (useLevel() === "error")
+    return (
+      <button
+        type="button"
+        className={s.row}
+        data-plan-lock={feature}
+        data-state="error"
+        onClick={refreshLevel}
+      >
+        <span>{title}</span>
+        <small>
+          {t("account.plan.failed")} {t("errors.retry")}
+        </small>
+      </button>
+    );
   return (
-    <Link
-      prefetch={false}
-      className={s.row}
-      href={plansHref(plan)}
-      data-plan-lock={feature}
-    >
+    <PlansLink className={s.row} plan={plan} data-plan-lock={feature}>
       <span>{title}</span>
       <PlanBadge plan={plan} />
-    </Link>
+    </PlansLink>
   );
 }
 

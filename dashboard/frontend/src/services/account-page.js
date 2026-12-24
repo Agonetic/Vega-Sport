@@ -215,7 +215,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Resolves the billing tab's view model from session level and optional GET /account/billing payload.
- * Never throws; safely degrades when billing has not been fetched yet.
+ * Never throws. Without `billing` it knows nothing of a subscription: the page says so (`billingState`) rather than
+ * name a plan the person may not have.
  */
 export function resolveBillingView({
   level = 1,
@@ -336,27 +337,6 @@ export function effectiveNotifications({
 export const AI_CONNECTIONS = Object.freeze([
   Object.freeze({ id: "claude", name: "Claude", status: "coming_soon" }),
   Object.freeze({ id: "chatgpt", name: "ChatGPT", status: "coming_soon" }),
-]);
-
-/** Declarative analytics tool tiers for the AI Assistants plan comparison table. */
-export const AI_TOOLS_BY_PLAN = Object.freeze([
-  Object.freeze({ key: "playerStats", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "clubStats", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "matchSummary", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "leagueTable", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "leaderboard", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "findPlayers", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "comparePlayers", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "fixtureRun", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "playingStyle", free: false, plus: false, pro: true }),
-  Object.freeze({ key: "formTrends", free: false, plus: false, pro: true }),
-  Object.freeze({ key: "fantasySquad", free: false, plus: true, pro: true }),
-  Object.freeze({
-    key: "teamVulnerabilities",
-    free: false,
-    plus: false,
-    pro: true,
-  }),
 ]);
 
 /** C3: { state, text, detail } when the sync does not work, else null. Without the account API: unavailable (W2). */

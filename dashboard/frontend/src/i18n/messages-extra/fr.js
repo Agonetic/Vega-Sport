@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Suivi",
   "account.display": "Affichage",
   "account.plan": "Offre",
+  "account.open": "Ouvrir",
   "account.data": "Données",
   "account.editName": "Modifier le nom",
-  "account.read": "Lire",
   "account.download": "Télécharger",
   "account.fantasy.linkAction": "Lier",
   "follow.add": "Ajouter",
@@ -166,7 +166,7 @@ export default {
     "Vos données Vega sont effacées, mais l'identifiant de connexion n'a pas pu l'être. Réessayez.",
   "account.del.alreadyErased": "Ce compte a déjà été supprimé.",
   "account.del.unreachable":
-    "Le serveur des comptes ne répond pas. Rien n'a été effacé ; réessayez.",
+    "Le serveur des comptes n’a pas répondu à temps. La suppression a peut-être abouti : rechargez la page pour le vérifier.",
   "account.del.failed":
     "La suppression a échoué. Rien n'a été effacé ; réessayez.",
   "signin.emailConfirmed": "Adresse confirmée. Connectez-vous.",
@@ -179,6 +179,7 @@ export default {
   "signin.createAccountAction": "Créer un compte",
   "signin.resendCode": "Renvoyer le code",
   "signin.resendCodeWait": "Renvoyer le code ({seconds} s)",
+  "signin.noCode": "Pas de code ? Cette adresse a peut-être déjà un compte.",
   "signin.back": "Retour",
   "account.tabsAria": "Sections du compte",
   "account.tab.fantasy": "Fantasy",
@@ -201,7 +202,9 @@ export default {
   "account.danger.description":
     "Supprime définitivement votre compte ainsi que vos préférences et favoris enregistrés. Cette action est irréversible.",
   "account.danger.activeSubscriptionCopy":
-    "Un abonnement payant est encore actif. Résiliez-le d'abord depuis l'onglet Abonnement avant de supprimer votre compte.",
+    "Un abonnement est en cours. Résiliez-le d’abord avec « Gérer mon abonnement », dans la partie Offre.",
+  "account.danger.endingSubscriptionCopy":
+    "Votre abonnement est résilié mais reste ouvert jusqu’au {date}. Supprimer le compte maintenant y met fin, sans remboursement, et efface vos préférences et favoris. Cette action est irréversible.",
   "account.security.passwordTitle": "Mot de passe",
   "account.security.oauthOnlyNote":
     "Votre connexion passe par Google ; aucun mot de passe Vega n'est défini.",
@@ -223,13 +226,29 @@ export default {
   "account.billing.termsLink": "Conditions générales de vente",
   "account.billing.renewsOn": "Renouvellement prévu le {date}.",
   "account.billing.planDesc.free":
-    "Accès complet au site, suivi de vos clubs, joueurs et compétitions synchronisés entre appareils.",
+    "Matchs, joueurs, clubs et classements. Les analyses en profondeur sont dans Plus et Pro.",
   "account.billing.planDesc.plus":
-    "Analyses avancées, outils de recherche étendus et fonctionnalités de suivi enrichies.",
+    "Tout Gratuit, avec les passes, le pressing, le suivi physique et les profils similaires.",
   "account.billing.planDesc.pro":
-    "Chaque compétition couverte, à pleine profondeur analytique, plus les outils avancés.",
+    "Tout Plus, avec le plan de jeu, les simulations, le recrutement et l’export CSV.",
   "account.billing.planDesc.founder":
-    "Accès complet fondateur à l'ensemble des analyses et futures fonctionnalités Vega Sport.",
+    "Accès fondateur : toutes les analyses du site.",
+  "account.billing.banner.trialing.title": "Essai gratuit",
+  "account.billing.banner.trialing.copyWithDate":
+    "Premier paiement le {date}, sauf si vous résiliez avant.",
+  "account.billing.banner.trialing.copy":
+    "Le premier paiement a lieu à la fin de l’essai.",
+  "account.billing.banner.canceling.title": "Abonnement résilié",
+  "account.billing.banner.canceling.copyWithDate":
+    "Vous gardez l’accès jusqu’au {date}, puis plus rien ne sera prélevé.",
+  "account.billing.banner.canceling.copy":
+    "Vous gardez l’accès jusqu’à la fin de la période payée.",
+  "account.billing.banner.past_due.title": "Paiement refusé",
+  "account.billing.banner.past_due.copy":
+    "Mettez votre carte à jour avec « Gérer mon abonnement » pour garder votre offre.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Mettez votre carte à jour avec « Gérer mon abonnement » pour garder votre offre.",
+  "account.billing.ended": "Votre abonnement a pris fin le {date}.",
   "account.billing.status.free": "Gratuit",
   "account.billing.status.active": "Actif",
   "account.billing.status.trialing": "Essai",
@@ -252,22 +271,6 @@ export default {
     "Activez le push sur cet appareil ou choisissez l’e-mail.",
   "account.ai.comingSoon": "Bientôt disponible",
   "account.ai.connectAction": "Connecter",
-  "account.ai.toolsTitle": "Outils selon l'offre",
-  "account.ai.colTool": "Outil",
-  "account.ai.included": "Inclus",
-  "account.ai.notIncluded": "Non inclus",
-  "account.ai.tool.playerStats": "Statistiques joueur",
-  "account.ai.tool.clubStats": "Statistiques club",
-  "account.ai.tool.matchSummary": "Résumé de match",
-  "account.ai.tool.leagueTable": "Classement de championnat",
-  "account.ai.tool.leaderboard": "Classements et palmarès",
-  "account.ai.tool.findPlayers": "Recherche de joueurs",
-  "account.ai.tool.comparePlayers": "Comparer deux joueurs",
-  "account.ai.tool.fixtureRun": "Calendrier et prévisions",
-  "account.ai.tool.playingStyle": "Style de jeu d'une équipe",
-  "account.ai.tool.formTrends": "Dynamiques de forme",
-  "account.ai.tool.fantasySquad": "Revue d'effectif Fantasy",
-  "account.ai.tool.teamVulnerabilities": "Points faibles d'une équipe",
   "account.fantasy.syncedSummary":
     "Effectif synchronisé ({matched}/{total} joueurs repérés).",
   "account.fantasy.squadSavedSummary":

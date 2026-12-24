@@ -39,6 +39,8 @@ const TITLES = {
   changes: "club.subs.title",
   ages: "club.age.title",
   clubsAlike: "club.tab.similar",
+  atlas: "club.style.mapTitle",
+  season: "league.finalPlace",
 };
 
 test("O1 the table names every feature of the grid and nothing else, complete in each language", () => {

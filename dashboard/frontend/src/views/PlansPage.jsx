@@ -39,7 +39,7 @@ export function plansMetadata(lang = DEFAULT_LANGUAGE) {
 
 function PlanTable({ copy, names }) {
   return (
-    <table className={s.table}>
+    <table className={s.table} aria-label={copy.table}>
       <thead>
         <tr>
           <th scope="col">{copy.table}</th>
@@ -92,7 +92,13 @@ function PlanTable({ copy, names }) {
 
 export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
   const copy = plansCopy(lang);
-  const { rows: _, groups: __, metaDescription: ___, ...labels } = copy;
+  const {
+    rows: _,
+    groups: __,
+    metaDescription: ___,
+    note: ____,
+    ...labels
+  } = copy;
   const messages = await loadServerCoreMessages(lang);
   const each = (value) =>
     Object.fromEntries(PLANS.map((plan) => [plan, value(plan)]));
@@ -115,6 +121,7 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
           copy={copy}
           names={each((plan) => messages[`account.plan.${plan}`])}
         />
+        <p className={s.terms}>{copy.note}</p>
       </article>
     </LegalShell>
   );

@@ -13,22 +13,29 @@ const ORDER = {
     nowYear: "{price} aujourd’hui, puis chaque année.",
     tax: "Prix TTC. Renouvellement automatique jusqu’à résiliation, sans engagement.",
     cancel:
-      "Résiliable à tout moment depuis « Mon compte ». L’accès reste ouvert jusqu’à la fin de la période payée.",
+      "Résiliable à tout moment depuis « Mon compte », avec « Gérer mon abonnement ». L’accès reste ouvert jusqu’à la fin de la période payée.",
     withdraw:
+      "14 jours pour vous rétracter : seule la part déjà utilisée reste due.",
+    withdrawTrial:
       "14 jours pour vous rétracter : seule la part déjà utilisée reste due, jamais les jours gratuits.",
     how: "Comment faire",
     reminderTrial:
       "Un e-mail vous prévient 3 jours avant la fin des jours gratuits.",
     reminderMonth:
-      "Un rappel par e-mail 7 jours avant le paiement, tous les 6 mois.",
+      "Tous les 6 mois, un e-mail vous rappelle votre abonnement 7 jours avant le paiement.",
     reminderYear: "Un rappel par e-mail 35 jours avant chaque renouvellement.",
     change: "Un changement de prix est annoncé par e-mail 30 jours avant.",
     payTrial: "Commencer l’essai, paiement le {date}",
     pay: "S’abonner et payer",
+    leaving: "Ouverture de la page de paiement…",
     back: "Annuler",
     thanks: "Merci. Votre offre s’ouvre dans quelques secondes.",
     opened: "{plan} est ouvert sur votre compte.",
-    slow: "Votre paiement est reçu, l’ouverture prend plus de temps que prévu. Rechargez la page dans une minute.",
+    slow: "Votre offre n’est pas encore ouverte. Réessayez dans une minute : vous ne paierez pas deux fois.",
+    signIn: "Connectez-vous pour retrouver votre offre.",
+    first: "Premier paiement le {date}.",
+    resume: "Revenir à la page",
+    endsTrial: "Met fin à l’essai gratuit : paiement dès aujourd’hui.",
   },
   en: {
     trialMonth: "Free until {date}. {price} on that day, then every month.",
@@ -37,21 +44,27 @@ const ORDER = {
     nowYear: "{price} today, then every year.",
     tax: "Tax included. Renews automatically until you cancel, no commitment.",
     cancel:
-      "Cancel at any time in “My account”. You keep access until the end of the period you paid for.",
-    withdraw:
+      "Cancel at any time in “My account”, with “Manage my subscription”. You keep access until the end of the period you paid for.",
+    withdraw: "14 days to withdraw: you only pay for the part already used.",
+    withdrawTrial:
       "14 days to withdraw: you only pay for the part already used, never for the free days.",
     how: "How it works",
     reminderTrial: "An email tells you 3 days before the free days end.",
     reminderMonth:
-      "An email reminder 7 days before the payment, every 6 months.",
+      "Every 6 months, an email reminds you of your subscription 7 days before the payment.",
     reminderYear: "An email reminder 35 days before each renewal.",
     change: "A price change is announced by email 30 days before.",
     payTrial: "Start the trial, payment on {date}",
     pay: "Subscribe and pay",
+    leaving: "Opening the payment page…",
     back: "Cancel",
     thanks: "Thank you. Your plan opens in a few seconds.",
     opened: "{plan} is open on your account.",
-    slow: "Your payment is received, but opening the plan takes longer than usual. Reload the page in a minute.",
+    slow: "Your plan is not open yet. Try again in a minute: you will not pay twice.",
+    signIn: "Sign in to find your plan.",
+    first: "First payment on {date}.",
+    resume: "Back to the page",
+    endsTrial: "Ends the free trial: payment starts today.",
   },
   es: {
     trialMonth: "Gratis hasta el {date}. Ese día {price}, y después cada mes.",
@@ -60,23 +73,29 @@ const ORDER = {
     nowYear: "{price} hoy, y después cada año.",
     tax: "Impuestos incluidos. Renovación automática hasta que canceles, sin permanencia.",
     cancel:
-      "Cancela cuando quieras en «Mi cuenta». Conservas el acceso hasta el final del periodo pagado.",
-    withdraw:
+      "Cancela cuando quieras en «Mi cuenta», con «Gestionar mi suscripción». Conservas el acceso hasta el final del periodo pagado.",
+    withdraw: "14 días para desistir: solo pagas la parte ya utilizada.",
+    withdrawTrial:
       "14 días para desistir: solo pagas la parte ya utilizada, nunca los días gratis.",
     how: "Cómo hacerlo",
     reminderTrial:
       "Un correo te avisa 3 días antes de que terminen los días gratis.",
     reminderMonth:
-      "Un recordatorio por correo 7 días antes del pago, cada 6 meses.",
+      "Cada 6 meses, un correo te recuerda tu suscripción 7 días antes del pago.",
     reminderYear:
       "Un recordatorio por correo 35 días antes de cada renovación.",
     change: "Un cambio de precio se anuncia por correo 30 días antes.",
     payTrial: "Empezar la prueba, pago el {date}",
     pay: "Suscribirse y pagar",
+    leaving: "Abriendo la página de pago…",
     back: "Cancelar",
     thanks: "Gracias. Tu plan se abre en unos segundos.",
     opened: "{plan} está abierto en tu cuenta.",
-    slow: "Hemos recibido el pago, pero la apertura tarda más de lo previsto. Recarga la página en un minuto.",
+    slow: "Tu plan todavía no está abierto. Inténtalo en un minuto: no pagarás dos veces.",
+    signIn: "Inicia sesión para ver tu plan.",
+    first: "Primer pago el {date}.",
+    resume: "Volver a la página",
+    endsTrial: "Termina la prueba gratuita: el pago empieza hoy.",
   },
   pt: {
     trialMonth: "Grátis até {date}. Nesse dia {price}, depois todos os meses.",
@@ -85,21 +104,27 @@ const ORDER = {
     nowYear: "{price} hoje, depois todos os anos.",
     tax: "Impostos incluídos. Renovação automática até ao cancelamento, sem fidelidade.",
     cancel:
-      "Cancele quando quiser em “Minha conta”. O acesso continua até o fim do período pago.",
-    withdraw:
+      "Cancele quando quiser em “Minha conta”, com “Gerir a minha assinatura”. O acesso continua até o fim do período pago.",
+    withdraw: "14 dias para desistir: só paga a parte já utilizada.",
+    withdrawTrial:
       "14 dias para desistir: só paga a parte já utilizada, nunca os dias grátis.",
     how: "Como fazer",
     reminderTrial: "Um e-mail avisa 3 dias antes do fim dos dias grátis.",
     reminderMonth:
-      "Um lembrete por e-mail 7 dias antes do pagamento, a cada 6 meses.",
+      "A cada 6 meses, um e-mail lembra a sua assinatura 7 dias antes do pagamento.",
     reminderYear: "Um lembrete por e-mail 35 dias antes de cada renovação.",
     change: "Uma alteração de preço é anunciada por e-mail 30 dias antes.",
     payTrial: "Começar o teste, pagamento em {date}",
     pay: "Assinar e pagar",
+    leaving: "A abrir a página de pagamento…",
     back: "Cancelar",
     thanks: "Obrigado. O seu plano abre dentro de segundos.",
     opened: "{plan} está aberto na sua conta.",
-    slow: "O pagamento foi recebido, mas a abertura demora mais do que o previsto. Recarregue a página dentro de um minuto.",
+    slow: "O seu plano ainda não abriu. Tente dentro de um minuto: não pagará duas vezes.",
+    signIn: "Inicie sessão para ver o seu plano.",
+    first: "Primeiro pagamento em {date}.",
+    resume: "Voltar à página",
+    endsTrial: "Termina o teste grátis: o pagamento começa hoje.",
   },
   de: {
     trialMonth:
@@ -110,22 +135,29 @@ const ORDER = {
     nowYear: "Heute {price}, danach jedes Jahr.",
     tax: "Inklusive Steuern. Automatische Verlängerung bis zur Kündigung, ohne Mindestlaufzeit.",
     cancel:
-      "Jederzeit unter „Mein Konto“ kündbar. Der Zugang bleibt bis zum Ende des bezahlten Zeitraums offen.",
+      "Jederzeit unter „Mein Konto“ mit „Abo verwalten“ kündbar. Der Zugang bleibt bis zum Ende des bezahlten Zeitraums offen.",
     withdraw:
+      "14 Tage Widerrufsrecht: Sie zahlen nur den bereits genutzten Anteil.",
+    withdrawTrial:
       "14 Tage Widerrufsrecht: Sie zahlen nur den bereits genutzten Anteil, nie die kostenlosen Tage.",
     how: "So geht es",
     reminderTrial:
       "Eine E-Mail erinnert Sie 3 Tage vor dem Ende der kostenlosen Tage.",
     reminderMonth:
-      "Eine Erinnerung per E-Mail 7 Tage vor der Zahlung, alle 6 Monate.",
+      "Alle 6 Monate erinnert Sie eine E-Mail 7 Tage vor der Zahlung an Ihr Abonnement.",
     reminderYear: "Eine Erinnerung per E-Mail 35 Tage vor jeder Verlängerung.",
     change: "Eine Preisänderung wird 30 Tage vorher per E-Mail angekündigt.",
     payTrial: "Probezeit starten, Zahlung am {date}",
     pay: "Zahlungspflichtig abonnieren",
+    leaving: "Zahlungsseite wird geöffnet…",
     back: "Abbrechen",
     thanks: "Danke. Ihr Angebot öffnet sich in wenigen Sekunden.",
     opened: "{plan} ist in Ihrem Konto freigeschaltet.",
-    slow: "Ihre Zahlung ist eingegangen, die Freischaltung dauert länger als gewohnt. Laden Sie die Seite in einer Minute neu.",
+    slow: "Ihr Tarif ist noch nicht offen. Versuchen Sie es in einer Minute erneut: Sie zahlen nicht zweimal.",
+    signIn: "Melden Sie sich an, um Ihren Tarif zu sehen.",
+    first: "Erste Zahlung am {date}.",
+    resume: "Zurück zur Seite",
+    endsTrial: "Beendet die Testphase: Die Zahlung beginnt heute.",
   },
   nl: {
     trialMonth: "Gratis tot {date}. Die dag {price}, daarna elke maand.",
@@ -134,22 +166,28 @@ const ORDER = {
     nowYear: "Vandaag {price}, daarna elk jaar.",
     tax: "Inclusief btw. Automatische verlenging tot je opzegt, zonder verplichting.",
     cancel:
-      "Altijd opzegbaar via ‘Mijn account’. Je houdt toegang tot het einde van de betaalde periode.",
-    withdraw:
+      "Altijd opzegbaar via ‘Mijn account’, met ‘Mijn abonnement beheren’. Je houdt toegang tot het einde van de betaalde periode.",
+    withdraw: "14 dagen om te herroepen: je betaalt alleen het gebruikte deel.",
+    withdrawTrial:
       "14 dagen om te herroepen: je betaalt alleen het gebruikte deel, nooit de gratis dagen.",
     how: "Hoe het werkt",
     reminderTrial:
       "Een e-mail waarschuwt je 3 dagen voor het einde van de gratis dagen.",
     reminderMonth:
-      "Een herinnering per e-mail 7 dagen voor de betaling, elke 6 maanden.",
+      "Elke 6 maanden herinnert een e-mail je 7 dagen voor de betaling aan je abonnement.",
     reminderYear: "Een herinnering per e-mail 35 dagen voor elke verlenging.",
     change: "Een prijswijziging wordt 30 dagen vooraf per e-mail aangekondigd.",
     payTrial: "Proefperiode starten, betaling op {date}",
     pay: "Abonneren en betalen",
+    leaving: "Betaalpagina wordt geopend…",
     back: "Annuleren",
     thanks: "Bedankt. Je abonnement opent over enkele seconden.",
     opened: "{plan} is geopend op je account.",
-    slow: "Je betaling is ontvangen, maar het openen duurt langer dan verwacht. Herlaad de pagina over een minuut.",
+    slow: "Je abonnement is nog niet open. Probeer het over een minuut opnieuw: je betaalt niet twee keer.",
+    signIn: "Log in om je abonnement te zien.",
+    first: "Eerste betaling op {date}.",
+    resume: "Terug naar de pagina",
+    endsTrial: "Beëindigt de proefperiode: de betaling begint vandaag.",
   },
   it: {
     trialMonth: "Gratis fino al {date}. Quel giorno {price}, poi ogni mese.",
@@ -158,22 +196,28 @@ const ORDER = {
     nowYear: "{price} oggi, poi ogni anno.",
     tax: "Tasse incluse. Rinnovo automatico fino alla disdetta, senza vincoli.",
     cancel:
-      "Disdici quando vuoi da «Il mio account». L’accesso resta aperto fino alla fine del periodo pagato.",
-    withdraw:
+      "Disdici quando vuoi da «Il mio account», con «Gestisci l’abbonamento». L’accesso resta aperto fino alla fine del periodo pagato.",
+    withdraw: "14 giorni per recedere: paghi solo la parte già usata.",
+    withdrawTrial:
       "14 giorni per recedere: paghi solo la parte già usata, mai i giorni gratuiti.",
     how: "Come fare",
     reminderTrial:
       "Un’e-mail ti avvisa 3 giorni prima della fine dei giorni gratuiti.",
     reminderMonth:
-      "Un promemoria via e-mail 7 giorni prima del pagamento, ogni 6 mesi.",
+      "Ogni 6 mesi un’e-mail ti ricorda l’abbonamento 7 giorni prima del pagamento.",
     reminderYear: "Un promemoria via e-mail 35 giorni prima di ogni rinnovo.",
     change: "Una modifica del prezzo è annunciata via e-mail 30 giorni prima.",
     payTrial: "Inizia la prova, pagamento il {date}",
     pay: "Abbonati e paga",
+    leaving: "Apertura della pagina di pagamento…",
     back: "Annulla",
     thanks: "Grazie. La tua offerta si apre tra pochi secondi.",
     opened: "{plan} è aperto sul tuo account.",
-    slow: "Il pagamento è arrivato, ma l’apertura richiede più tempo del previsto. Ricarica la pagina tra un minuto.",
+    slow: "Il tuo piano non è ancora aperto. Riprova tra un minuto: non pagherai due volte.",
+    signIn: "Accedi per ritrovare il tuo piano.",
+    first: "Primo pagamento il {date}.",
+    resume: "Torna alla pagina",
+    endsTrial: "Termina la prova gratuita: il pagamento parte oggi.",
   },
   ru: {
     trialMonth: "Бесплатно до {date}. В этот день {price}, затем каждый месяц.",
@@ -182,21 +226,28 @@ const ORDER = {
     nowYear: "{price} сегодня, затем каждый год.",
     tax: "Налоги включены. Автоматическое продление до отмены, без обязательств.",
     cancel:
-      "Отмена в любой момент в разделе «Мой аккаунт». Доступ сохранится до конца оплаченного периода.",
+      "Отмена в любой момент: «Мой аккаунт», «Управлять подпиской». Доступ сохранится до конца оплаченного периода.",
     withdraw:
+      "14 дней на отказ от договора: оплачивается только использованная часть.",
+    withdrawTrial:
       "14 дней на отказ от договора: оплачивается только использованная часть, но не бесплатные дни.",
     how: "Как это сделать",
     reminderTrial: "Письмо придёт за 3 дня до конца бесплатных дней.",
     reminderMonth:
-      "Напоминание по e-mail за 7 дней до платежа, каждые 6 месяцев.",
+      "Каждые 6 месяцев письмо напомнит о подписке за 7 дней до платежа.",
     reminderYear: "Напоминание по e-mail за 35 дней до каждого продления.",
     change: "Об изменении цены сообщим по e-mail за 30 дней.",
     payTrial: "Начать пробный период, оплата {date}",
     pay: "Подписаться и оплатить",
+    leaving: "Открываем страницу оплаты…",
     back: "Отмена",
     thanks: "Спасибо. Тариф откроется через несколько секунд.",
     opened: "{plan} открыт в вашем аккаунте.",
-    slow: "Платёж получен, но открытие занимает больше времени, чем обычно. Обновите страницу через минуту.",
+    slow: "Тариф ещё не открыт. Повторите через минуту: дважды платить не придётся.",
+    signIn: "Войдите, чтобы увидеть свой тариф.",
+    first: "Первый платёж: {date}.",
+    resume: "Вернуться на страницу",
+    endsTrial: "Завершает пробный период: оплата начинается сегодня.",
   },
 };
 

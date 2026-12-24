@@ -591,7 +591,8 @@ export const privacy = {
                 <>
                   <code>vega.preselect.v1</code>,{" "}
                   <code>statarena:page-seasons:v1</code>,{" "}
-                  <code>vega:back-labels</code>, <code>vega:tabs</code>
+                  <code>vega:back-labels</code>, <code>vega:tabs</code>,{" "}
+                  <code>vega.locked-page</code>, <code>vega.portal</code>
                 </>,
                 "Stockage de session",
                 "Filtres, saisons, pages visitées, onglet en cours",

@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Favoriten",
   "account.display": "Anzeige",
   "account.plan": "Tarif",
+  "account.open": "Öffnen",
   "account.data": "Daten",
   "account.editName": "Namen ändern",
-  "account.read": "Lesen",
   "account.download": "Herunterladen",
   "account.fantasy.linkAction": "Verknüpfen",
   "follow.add": "Hinzufügen",
@@ -166,7 +166,7 @@ export default {
     "Deine Vega-Daten wurden gelöscht, aber die Anmeldedaten konnten nicht entfernt werden. Versuche es erneut.",
   "account.del.alreadyErased": "Dieses Konto wurde bereits gelöscht.",
   "account.del.unreachable":
-    "Der Kontoserver antwortet nicht. Es wurde nichts gelöscht; versuche es erneut.",
+    "Der Kontoserver hat nicht rechtzeitig geantwortet. Die Löschung ist möglicherweise erfolgt: Lade die Seite neu, um das zu prüfen.",
   "account.del.failed":
     "Löschen fehlgeschlagen. Es wurde nichts gelöscht; versuche es erneut.",
   "signin.emailConfirmed": "E-Mail bestätigt. Melde dich an.",
@@ -179,6 +179,8 @@ export default {
   "signin.createAccountAction": "Konto erstellen",
   "signin.resendCode": "Code erneut senden",
   "signin.resendCodeWait": "Code erneut senden ({seconds} s)",
+  "signin.noCode":
+    "Kein Code? Vielleicht gibt es für diese Adresse schon ein Konto.",
   "signin.back": "Zurück",
   "account.tabsAria": "Kontobereiche",
   "account.tab.fantasy": "Fantasy",
@@ -201,7 +203,9 @@ export default {
   "account.danger.description":
     "Entfernt dein Konto sowie alle gespeicherten Einstellungen und Favoriten dauerhaft. Diese Aktion kann nicht rückgängig gemacht werden.",
   "account.danger.activeSubscriptionCopy":
-    "Es besteht ein aktives Abonnement. Kündige es zuerst unter Abrechnung & Abo, bevor du dein Konto löschst.",
+    "Es läuft ein Abo. Kündige es zuerst unter „Abo verwalten“ im Bereich Tarif.",
+  "account.danger.endingSubscriptionCopy":
+    "Dein Abo ist gekündigt, läuft aber noch bis zum {date}. Löschst du das Konto jetzt, endet es ohne Erstattung, und deine Einstellungen und Favoriten werden gelöscht. Das kann nicht rückgängig gemacht werden.",
   "account.security.passwordTitle": "Passwort",
   "account.security.oauthOnlyNote":
     "Du meldest dich über Google an; es ist kein Vega-Passwort hinterlegt.",
@@ -223,13 +227,29 @@ export default {
   "account.billing.termsLink": "Verkaufsbedingungen",
   "account.billing.renewsOn": "Verlängert sich am {date}.",
   "account.billing.planDesc.free":
-    "Voller Website-Zugang mit geräteübergreifend synchronisierten Klubs, Spielern und Wettbewerben.",
+    "Spiele, Spieler, Vereine und Ranglisten. Die tiefen Analysen sind in Plus und Pro.",
   "account.billing.planDesc.plus":
-    "Erweiterte Scouting-Tools, tiefere Analysefilter und erweitertes Tracking.",
+    "Alles aus Kostenlos, dazu Passspiel, Pressing, Laufdaten und ähnliche Profile.",
   "account.billing.planDesc.pro":
-    "Jede abgedeckte Liga in voller Analysetiefe samt erweiterten Werkzeugen.",
+    "Alles aus Plus, dazu Spielplan, Simulationen, Transfersuche und CSV-Export.",
   "account.billing.planDesc.founder":
-    "Voller Gründer-Zugang zu allen Vega-Sport-Analysen und kommenden Funktionen.",
+    "Gründerzugang: alle Analysen der Website.",
+  "account.billing.banner.trialing.title": "Kostenlose Testphase",
+  "account.billing.banner.trialing.copyWithDate":
+    "Erste Zahlung am {date}, wenn du nicht vorher kündigst.",
+  "account.billing.banner.trialing.copy":
+    "Die erste Zahlung erfolgt am Ende der Testphase.",
+  "account.billing.banner.canceling.title": "Abo gekündigt",
+  "account.billing.banner.canceling.copyWithDate":
+    "Du behältst den Zugang bis zum {date}, danach wird nichts mehr abgebucht.",
+  "account.billing.banner.canceling.copy":
+    "Du behältst den Zugang bis zum Ende des bezahlten Zeitraums.",
+  "account.billing.banner.past_due.title": "Zahlung abgelehnt",
+  "account.billing.banner.past_due.copy":
+    "Aktualisiere deine Karte unter „Abo verwalten“, um deinen Tarif zu behalten.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Aktualisiere deine Karte unter „Abo verwalten“, um deinen Tarif zu behalten.",
+  "account.billing.ended": "Dein Abo ist am {date} abgelaufen.",
   "account.billing.status.free": "Kostenlos",
   "account.billing.status.active": "Aktiv",
   "account.billing.status.trialing": "Testphase",
@@ -253,22 +273,6 @@ export default {
     "Push ist aktiviert, aber auf diesem Gerät ausgeschaltet. Aktiviere Push oben oder schalte E-Mail ein.",
   "account.ai.comingSoon": "Demnächst",
   "account.ai.connectAction": "Verbinden",
-  "account.ai.toolsTitle": "Tools nach Tarif",
-  "account.ai.colTool": "Tool",
-  "account.ai.included": "Enthalten",
-  "account.ai.notIncluded": "Nicht enthalten",
-  "account.ai.tool.playerStats": "Spielerstatistiken",
-  "account.ai.tool.clubStats": "Klubstatistiken",
-  "account.ai.tool.matchSummary": "Spielzusammenfassung",
-  "account.ai.tool.leagueTable": "Ligatabelle",
-  "account.ai.tool.leaderboard": "Ranglisten",
-  "account.ai.tool.findPlayers": "Spieler finden",
-  "account.ai.tool.comparePlayers": "Zwei Spieler vergleichen",
-  "account.ai.tool.fixtureRun": "Spielplan & Prognosen",
-  "account.ai.tool.playingStyle": "Spielstil eines Teams",
-  "account.ai.tool.formTrends": "Formkurven",
-  "account.ai.tool.fantasySquad": "Fantasy-Kaderanalyse",
-  "account.ai.tool.teamVulnerabilities": "Schwachstellen eines Teams",
   "account.fantasy.syncedSummary":
     "Kader synchronisiert ({matched}/{total} Spieler zugeordnet).",
   "account.fantasy.squadSavedSummary":

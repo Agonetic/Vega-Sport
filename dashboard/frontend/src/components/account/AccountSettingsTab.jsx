@@ -3,13 +3,10 @@
 // their part (docs/COMPTES_SITE.md, F11).
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Laptop, Smartphone, Tablet } from "lucide-react";
+import { Laptop, Smartphone, Tablet } from "lucide-react";
 import { pluralKey } from "../../i18n/engine.js";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
-import {
-  AI_CONNECTIONS,
-  AI_TOOLS_BY_PLAN,
-} from "../../services/account-page.js";
+import { AI_CONNECTIONS } from "../../services/account-page.js";
 import {
   CountryChoice,
   DeleteAction,
@@ -20,10 +17,14 @@ import {
 } from "../AccountParts.jsx";
 import ConsentSettingsLink from "../ConsentSettingsLink.jsx";
 import LanguagePicker from "../LanguagePicker.jsx";
+import { Skeleton } from "../UI.jsx";
 import { AssistantMark } from "./AccountUI.jsx";
 
+import { useAfterReturn } from "../../hooks/useAfterReturn.js";
+import { saleTermsPath, saleTermsRegion } from "../../content/legal-regions.js";
 import { openPayment } from "../../services/account-state.js";
 import { PLANS_PATH, paywallMode } from "../../services/plan-access.js";
+import { fetchVisitorCountry } from "../../services/visitor-country.js";
 
 const PARTS = [
   ["parametres", "account.display"],
@@ -33,7 +34,6 @@ const PARTS = [
   ["assistants", "account.tab.assistants"],
   ["donnees", "account.data"],
 ];
-const TIERS = ["free", "plus", "pro"];
 const DEVICES = { mobile: Smartphone, tablet: Tablet, desktop: Laptop };
 
 function Row({ title, note, tone, icon, className = "", children }) {
@@ -266,6 +266,17 @@ function Plan({ page }) {
   const { t, formatDate } = useI18n();
   const { billing } = page;
   const [portal, setPortal] = useState(null);
+  useAfterReturn(() => {
+    setPortal(null);
+    page.rereadBilling();
+  });
+  // The terms the visitor's country is under, as on the plans' page.
+  const [terms, setTerms] = useState(saleTermsPath());
+  useEffect(() => {
+    fetchVisitorCountry().then((country) =>
+      setTerms(saleTermsPath(saleTermsRegion(country))),
+    );
+  }, []);
   const date = billing.periodEnd ? formatDate(billing.periodEnd) : "";
   const kind = billing.bannerKind;
   // What the subscription asks to know: a payment due, an end, a trial, else its renewal.
@@ -277,105 +288,77 @@ function Plan({ page }) {
       }`
     : billing.status === "active" && date
       ? t("account.billing.renewsOn", { date })
-      : t(`account.billing.planDesc.${billing.planKey}`);
-  const mine =
-    billing.planKey === "founder"
-      ? "pro"
-      : TIERS.includes(billing.planKey)
-        ? billing.planKey
-        : "free";
+      : `${
+          billing.status === "canceled" && date
+            ? `${t("account.billing.ended", { date })} `
+            : ""
+        }${t(`account.billing.planDesc.${billing.planKey}`)}`;
   return (
     <>
-      <Row
-        title={page.plan}
-        note={note}
-        tone={kind && kind !== "trialing" ? "danger" : undefined}
-      >
-        {billing.status !== "free" && (
-          <span className="settings-tag">
-            {t(`account.billing.status.${billing.status}`)}
-          </span>
-        )}
-        {billing.hasActiveSubscription && (
+      {page.billingState === "read" ? (
+        <Row
+          className="settings-plan"
+          title={page.plan}
+          note={note}
+          tone={kind && kind !== "trialing" ? "danger" : undefined}
+        >
+          {!["free", "canceled"].includes(billing.status) && (
+            <span className="settings-tag">
+              {t(`account.billing.status.${billing.status}`)}
+            </span>
+          )}
+          {billing.hasActiveSubscription && (
+            <button
+              type="button"
+              className="account-btn-outline"
+              disabled={portal === "busy"}
+              onClick={async () => {
+                setPortal("busy");
+                const { ok } = await openPayment(null, "/compte#abonnement");
+                if (!ok) setPortal("failed");
+              }}
+            >
+              {t("account.plan.manage")}
+            </button>
+          )}
+          {paywallMode() && billing.planKey !== "founder" && (
+            <Link
+              prefetch={false}
+              className="account-btn-outline"
+              href={PLANS_PATH}
+            >
+              {t("account.plan.see")}
+            </Link>
+          )}
+        </Row>
+      ) : page.billingState === "failed" ? (
+        <Row
+          className="settings-plan"
+          title={page.plan || t("account.plan")}
+          note={t("account.plan.failed")}
+          tone="danger"
+        >
           <button
             type="button"
             className="account-btn-outline"
-            disabled={portal === "busy"}
-            onClick={async () => {
-              setPortal("busy");
-              const { ok } = await openPayment(null);
-              if (!ok) setPortal("failed");
-            }}
+            onClick={page.rereadBilling}
           >
-            {t("account.plan.manage")}
+            {t("errors.retry")}
           </button>
-        )}
-        {paywallMode() && billing.planKey !== "founder" && (
-          <Link
-            prefetch={false}
-            className="account-btn-outline"
-            href={PLANS_PATH}
-          >
-            {t("account.plan.see")}
-          </Link>
-        )}
-      </Row>
+        </Row>
+      ) : (
+        <div className="settings-row" data-plan-pending="">
+          <Skeleton label={t("account.loading")} lines={1} />
+        </div>
+      )}
       {portal === "failed" && (
         <p className="account-error" role="alert">
           {t("account.plan.manageFailed")}
         </p>
       )}
-      <details className="settings-tools">
-        <summary>
-          {t("account.ai.toolsTitle")}
-          <ChevronDown size={16} aria-hidden="true" />
-        </summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t("account.ai.colTool")}</th>
-              {TIERS.map((tier) => (
-                <th
-                  key={tier}
-                  scope="col"
-                  data-mine={tier === mine || undefined}
-                >
-                  {t(`account.plan.${tier}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {AI_TOOLS_BY_PLAN.map((tool) => (
-              <tr key={tool.key}>
-                <th scope="row">{t(`account.ai.tool.${tool.key}`)}</th>
-                {TIERS.map((tier) => (
-                  <td key={tier}>
-                    {tool[tier] ? (
-                      <Check
-                        size={15}
-                        role="img"
-                        aria-label={t("account.ai.included")}
-                      />
-                    ) : (
-                      <span role="img" aria-label={t("account.ai.notIncluded")}>
-                        –
-                      </span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
       <Row title={t("account.billing.termsLink")}>
-        <Link
-          prefetch={false}
-          className="account-btn-outline"
-          href="/conditions-generales-de-vente"
-        >
-          {t("account.read")}
+        <Link prefetch={false} className="account-btn-outline" href={terms}>
+          {t("account.open")}
         </Link>
       </Row>
       {billing.hasActiveSubscription && (
@@ -385,7 +368,7 @@ function Plan({ page }) {
             className="account-btn-outline"
             href="/retractation"
           >
-            {t("account.read")}
+            {t("account.open")}
           </Link>
         </Row>
       )}
@@ -409,7 +392,7 @@ function Assistants() {
 }
 
 function Data({ page }) {
-  const { t } = useI18n();
+  const { t, formatDate } = useI18n();
   return (
     <>
       <Row title="Cookies">
@@ -430,9 +413,13 @@ function Data({ page }) {
             className="account-data settings-stack"
             title={t("account.deleteAccount")}
             note={
-              page.billing.hasActiveSubscription
-                ? t("account.danger.activeSubscriptionCopy")
-                : t("account.danger.description")
+              page.billing.status === "canceling" && page.billing.periodEnd
+                ? t("account.danger.endingSubscriptionCopy", {
+                    date: formatDate(page.billing.periodEnd),
+                  })
+                : page.billing.hasActiveSubscription
+                  ? t("account.danger.activeSubscriptionCopy")
+                  : t("account.danger.description")
             }
           >
             <DeleteAction

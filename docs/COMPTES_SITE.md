@@ -334,7 +334,18 @@ the button: the price with taxes and its period, the date of the first payment a
 who never subscribed), the renewal, how to cancel, the 14 days, the reminders, and the terms of the visitor's region
 (`content/legal-regions.js`). The button says that it commits to pay. A subscriber changes plan in Stripe's portal, which gives its own price.
 
-Back from the payment (`/offres?paiement=ok`), the page waits for the account's level, up to about 25 seconds.
+Back from the payment (`/offres?paiement=ok`), `awaitPlan` (`services/account-state.js`) reads the account's level until the plan opens,
+about 40 seconds, on whatever page the person walks to meanwhile. Nothing is sold until then, and the address keeps `paiement=ok`, so a
+reload waits again. Once open, the page gives the date of the first payment and the way back to the page whose lock led here.
+
+« Mon compte » reads the subscription apart from the level: while it is read, or when it could not be, no plan and no date is shown,
+and « Réessayer » reads it again. After the portal it is read again until Stripe's word is in.
+
+| # | What can go wrong (`tests/purchase-path.test.mjs`) | Expected outcome |
+| --- | --- | --- |
+| A1 | A state of the subscription shows the name of its key, because a language lacks its text. | Every state the view can give is read in the 8 languages. |
+| A2 | The plan and the period chosen signed out are lost while the account is made. | Both are in the address the sign-in comes back to, tab included. |
+| A3 | The browser refuses its storage. | The way back is not offered; nothing else changes. |
 
 `/retractation` is the online withdrawal the EU asks for since 19 June 2026. It exists whatever `VEGA_PAYWALL` says, without
 signing in, and is linked from the footer, « Mon compte », the confirmation e-mail and the terms.

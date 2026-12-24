@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Following",
   "account.display": "Display",
   "account.plan": "Plan",
+  "account.open": "Open",
   "account.data": "Data",
   "account.editName": "Edit your name",
-  "account.read": "Read",
   "account.download": "Download",
   "account.fantasy.linkAction": "Link",
   "follow.add": "Add",
@@ -162,7 +162,7 @@ export default {
     "Your Vega data was erased, but your login identity could not be removed. Please try again.",
   "account.del.alreadyErased": "This account has already been deleted.",
   "account.del.unreachable":
-    "The account server is not responding. Nothing was deleted; please try again.",
+    "The account server did not answer in time. The deletion may have gone through: reload the page to check.",
   "account.del.failed":
     "Deletion failed. Nothing was deleted; please try again.",
   "signin.emailConfirmed": "Email confirmed. Please sign in.",
@@ -175,6 +175,7 @@ export default {
   "signin.createAccountAction": "Create an account",
   "signin.resendCode": "Resend code",
   "signin.resendCodeWait": "Resend code ({seconds}s)",
+  "signin.noCode": "No code? This address may already have an account.",
   "signin.back": "Back",
   "account.tabsAria": "Account sections",
   "account.tab.fantasy": "Fantasy",
@@ -197,7 +198,9 @@ export default {
   "account.danger.description":
     "Permanently remove your account and all saved preferences and favourites. This action is not reversible.",
   "account.danger.activeSubscriptionCopy":
-    "An active subscription exists. Cancel it from Billing & Subscription before deleting your account.",
+    "A subscription is running. Cancel it first with “Manage my subscription”, in the Plan section.",
+  "account.danger.endingSubscriptionCopy":
+    "Your subscription is cancelled but stays open until {date}. Deleting the account now ends it, without a refund, and erases your preferences and favourites. This cannot be undone.",
   "account.security.passwordTitle": "Password",
   "account.security.oauthOnlyNote":
     "You sign in with Google; no Vega password is set on this account.",
@@ -218,13 +221,29 @@ export default {
   "account.billing.termsLink": "Terms of sale",
   "account.billing.renewsOn": "Renews on {date}.",
   "account.billing.planDesc.free":
-    "Full site access with synced clubs, players, and competitions across devices.",
+    "Matches, players, clubs and rankings. In-depth analysis is in Plus and Pro.",
   "account.billing.planDesc.plus":
-    "Extended scouting tools, deeper analytics filters, and enhanced tracking.",
+    "Everything in Free, with passing, pressing, physical tracking and similar profiles.",
   "account.billing.planDesc.pro":
-    "Every league we cover at full analytical depth, plus advanced tools.",
+    "Everything in Plus, with the game plan, simulations, recruitment and CSV export.",
   "account.billing.planDesc.founder":
-    "Full founder access across all Vega Sport analytics and upcoming features.",
+    "Founder access: every analysis on the site.",
+  "account.billing.banner.trialing.title": "Free trial",
+  "account.billing.banner.trialing.copyWithDate":
+    "First payment on {date}, unless you cancel before.",
+  "account.billing.banner.trialing.copy":
+    "The first payment is taken when the trial ends.",
+  "account.billing.banner.canceling.title": "Subscription cancelled",
+  "account.billing.banner.canceling.copyWithDate":
+    "You keep access until {date}, and nothing will be charged after that.",
+  "account.billing.banner.canceling.copy":
+    "You keep access until the end of the period you paid for.",
+  "account.billing.banner.past_due.title": "Payment declined",
+  "account.billing.banner.past_due.copy":
+    "Update your card with “Manage my subscription” to keep your plan.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Update your card with “Manage my subscription” to keep your plan.",
+  "account.billing.ended": "Your subscription ended on {date}.",
   "account.billing.status.free": "Free",
   "account.billing.status.active": "Active",
   "account.billing.status.trialing": "Trial",
@@ -247,22 +266,6 @@ export default {
     "Push is enabled but turned off on this device. Turn on device push above or enable email.",
   "account.ai.comingSoon": "Coming soon",
   "account.ai.connectAction": "Connect",
-  "account.ai.toolsTitle": "Tools by plan",
-  "account.ai.colTool": "Tool",
-  "account.ai.included": "Included",
-  "account.ai.notIncluded": "Not included",
-  "account.ai.tool.playerStats": "Player stats",
-  "account.ai.tool.clubStats": "Club stats",
-  "account.ai.tool.matchSummary": "Match summary",
-  "account.ai.tool.leagueTable": "League table",
-  "account.ai.tool.leaderboard": "Leaderboards",
-  "account.ai.tool.findPlayers": "Find players",
-  "account.ai.tool.comparePlayers": "Compare two players",
-  "account.ai.tool.fixtureRun": "Fixture run & forecasts",
-  "account.ai.tool.playingStyle": "Team playing style",
-  "account.ai.tool.formTrends": "Form stories",
-  "account.ai.tool.fantasySquad": "Fantasy squad review",
-  "account.ai.tool.teamVulnerabilities": "Team vulnerabilities",
   "account.fantasy.syncedSummary":
     "Squad synced ({matched}/{total} players matched).",
   "account.fantasy.squadSavedSummary":
