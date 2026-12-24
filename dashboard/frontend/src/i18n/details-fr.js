@@ -150,6 +150,7 @@ const detailsFr = {
   "match.vx.territory": "Territoire",
   "match.vx.zoneXt": "+xT dans la zone",
   "match.vx.zoneActions": "Actions dans la zone",
+  "match.vx.individual": "Par joueur",
   "match.vx.contributions": "Valeur par action",
   "match.vx.xtHelp":
     "xT local estimé par zone sur les passes des trois saisons précédentes (UCL). Les gains sont affectés à la zone d’arrivée. La perte correspond à la menace au départ d’une action ratée. Le field tilt compare les passes réussies dans le dernier tiers, hors remises en jeu.",
@@ -3384,6 +3385,8 @@ const detailsFr = {
   "analysis.club.findConceded":
     "xG concédés par match : {count} premiers matchs, puis {count} derniers",
   "analysis.evo.tab": "Évolution",
+  "analysis.signing.tab": "Recruter",
+  "match.bench": "Banc de touche",
   "analysis.evo.deserved": "Points mérités",
   "analysis.evo.few": "Il faut au moins 10 matchs de championnat avec xG",
   "analysis.evo.findLevel": "xG par match depuis le {date}, à adversaire égal",

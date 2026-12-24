@@ -82,7 +82,11 @@ function decodeSegment(value) {
   }
 }
 
-function resolveInternalTarget(cleanPath, searchParams, { lang, country, homeCookie, isRsc = false }) {
+function resolveInternalTarget(
+  cleanPath,
+  searchParams,
+  { lang, country, homeCookie, isRsc = false },
+) {
   if (!PUBLIC_ROUTES.has(cleanPath)) {
     return `${INTERNAL_PREFIX}/${lang}/not-found-page`;
   }
@@ -105,8 +109,11 @@ function resolveInternalTarget(cleanPath, searchParams, { lang, country, homeCoo
     const countryPart = country || "_";
     const canonicalFocus = rawFocus === "europe" ? "" : rawFocus;
     const effectiveSeason = rawSeason || cookieHome.season;
-    if (!canonicalFocus && !effectiveSeason) return `${INTERNAL_PREFIX}/${lang}/home/${countryPart}`;
-    const seasonPart = effectiveSeason ? effectiveSeason.replace("/", "-") : "_";
+    if (!canonicalFocus && !effectiveSeason)
+      return `${INTERNAL_PREFIX}/${lang}/home/${countryPart}`;
+    const seasonPart = effectiveSeason
+      ? effectiveSeason.replace("/", "-")
+      : "_";
     return `${INTERNAL_PREFIX}/${lang}/home/${countryPart}~${canonicalFocus || "_"}~${seasonPart}`;
   }
   const entityPattern = ENTITY_ID_PATTERNS[cleanPath];
@@ -124,7 +131,9 @@ function resolveInternalTarget(cleanPath, searchParams, { lang, country, homeCoo
       if (searchParams.get("v") || !validSeason) {
         return `${INTERNAL_PREFIX}/${lang}${cleanPath}/d`;
       }
-      const slug = rawSeason ? `${rawId}~${rawSeason.replace("/", "-")}` : rawId;
+      const slug = rawSeason
+        ? `${rawId}~${rawSeason.replace("/", "-")}`
+        : rawId;
       return `${INTERNAL_PREFIX}/${lang}${cleanPath}/e/${slug}`;
     }
     return `${INTERNAL_PREFIX}/${lang}${cleanPath}`;
@@ -134,8 +143,11 @@ function resolveInternalTarget(cleanPath, searchParams, { lang, country, homeCoo
     const rawId = (searchParams.get("id") || "").trim();
     // The id's page is made with the id alone: an address that asks for more keeps the directory's page, which
     // waits for the whole address (drawn for the id first, it showed this season's first tab and fired its reads).
-    const asksMore = LISTING_VIEW_PARAMS.some((name) => (searchParams.get(name) || "").trim() !== "");
-    if (listingPattern.test(rawId) && !asksMore) return `${INTERNAL_PREFIX}/${lang}${cleanPath}/e/${rawId}`;
+    const asksMore = LISTING_VIEW_PARAMS.some(
+      (name) => (searchParams.get(name) || "").trim() !== "",
+    );
+    if (listingPattern.test(rawId) && !asksMore)
+      return `${INTERNAL_PREFIX}/${lang}${cleanPath}/e/${rawId}`;
   }
   return `${INTERNAL_PREFIX}/${lang}${cleanPath}`;
 }
@@ -155,19 +167,30 @@ export function proxy(request) {
   if (cleanPath === "/lab") return NextResponse.next();
 
   // Never expose internal `/loc/<lang>/...` URLs externally.
-  if (cleanPath === INTERNAL_PREFIX || cleanPath.startsWith(`${INTERNAL_PREFIX}/`)) {
+  if (
+    cleanPath === INTERNAL_PREFIX ||
+    cleanPath.startsWith(`${INTERNAL_PREFIX}/`)
+  ) {
     let stripped = cleanPath.replace(/^\/loc(?:\/[a-z]{2})?/, "") || "/";
-    const redirectUrl = request.url ? new URL(request.url) : request.nextUrl.clone();
-    const entityMatch = stripped.match(/^\/(joueurs|clubs|matchs)\/e\/([^/]+)$/);
+    const redirectUrl = request.url
+      ? new URL(request.url)
+      : request.nextUrl.clone();
+    const entityMatch = stripped.match(
+      /^\/(joueurs|clubs|matchs)\/e\/([^/]+)$/,
+    );
     if (entityMatch) {
       stripped = `/${entityMatch[1]}`;
-      const [rawId, rawSeason] = (decodeSegment(entityMatch[2]) ?? "").split("~");
+      const [rawId, rawSeason] = (decodeSegment(entityMatch[2]) ?? "").split(
+        "~",
+      );
       if (rawId) redirectUrl.searchParams.set("id", rawId);
       if (/^\d{4}-\d{4}$/.test(rawSeason || "")) {
         redirectUrl.searchParams.set("season", rawSeason.replace("-", "/"));
       }
     } else if (/^\/(?:competitions|nations)\/e\/[^/]+$/.test(stripped)) {
-      const [, section, rawId] = stripped.match(/^\/(competitions|nations)\/e\/([^/]+)$/);
+      const [, section, rawId] = stripped.match(
+        /^\/(competitions|nations)\/e\/([^/]+)$/,
+      );
       stripped = `/${section}`;
       const id = decodeSegment(rawId);
       if (id) redirectUrl.searchParams.set("id", id);
@@ -190,18 +213,22 @@ export function proxy(request) {
     return NextResponse.next();
   }
 
-  const existingCookie = normalizeLanguage(request.cookies.get(LANG_COOKIE)?.value);
+  const existingCookie = normalizeLanguage(
+    request.cookies.get(LANG_COOKIE)?.value,
+  );
   const rawIpCountry =
     request.headers.get("x-vercel-ip-country") ||
     request.headers.get("cf-ipcountry") ||
     "";
   const trimmedCountry = rawIpCountry.trim().toUpperCase();
-  const validIpCountry = /^[A-Z]{2}$/.test(trimmedCountry) && !/^(XX|T1)$/.test(trimmedCountry);
+  const validIpCountry =
+    /^[A-Z]{2}$/.test(trimmedCountry) && !/^(XX|T1)$/.test(trimmedCountry);
   const acceptLanguage = request.headers.get("accept-language") || "";
 
   // Hosted: the hosting's own request id, or a country header (what a local run and the E2E suites send to stand
   // for it). An address the hosting cannot place may come with no country at all.
-  const hosted = Boolean(request.headers.get("x-vercel-id")) || rawIpCountry.trim() !== "";
+  const hosted =
+    Boolean(request.headers.get("x-vercel-id")) || rawIpCountry.trim() !== "";
 
   const lang = resolveLanguage({
     cookieLanguage: existingCookie,
@@ -210,21 +237,34 @@ export function proxy(request) {
     hosted,
   });
   // The browser's language decides before the country, wherever the request is hosted (src/i18n/config.js).
-  const fromBrowser = !existingCookie && hosted && browserLanguage(acceptLanguage) === lang;
-  const langSource = existingCookie ? "cookie" : fromBrowser ? "browser" : validIpCountry ? "ip" : "default";
+  const fromBrowser =
+    !existingCookie && hosted && browserLanguage(acceptLanguage) === lang;
+  const langSource = existingCookie
+    ? "cookie"
+    : fromBrowser
+      ? "browser"
+      : validIpCountry
+        ? "ip"
+        : "default";
 
   const isRsc = Boolean(request.headers.get("rsc"));
-  const targetPath = resolveInternalTarget(cleanPath, request.nextUrl.searchParams, {
-    lang,
-    country: validIpCountry ? trimmedCountry : null,
-    homeCookie: request.cookies.get(HOME_STATE_COOKIE)?.value || "",
-    isRsc,
-  });
+  const targetPath = resolveInternalTarget(
+    cleanPath,
+    request.nextUrl.searchParams,
+    {
+      lang,
+      country: validIpCountry ? trimmedCountry : null,
+      homeCookie: request.cookies.get(HOME_STATE_COOKIE)?.value || "",
+      isRsc,
+    },
+  );
 
   // Preserve the exact incoming origin from request.url so Next.js treats this as an internal
   // pathname rewrite even when bound to `--hostname 127.0.0.1` (where request.nextUrl.host may
   // resolve to `localhost` and otherwise trigger an external proxy loop).
-  const rewriteUrl = request.url ? new URL(request.url) : request.nextUrl.clone();
+  const rewriteUrl = request.url
+    ? new URL(request.url)
+    : request.nextUrl.clone();
   rewriteUrl.pathname = targetPath;
 
   const requestHeaders = new Headers(request.headers);
@@ -236,7 +276,11 @@ export function proxy(request) {
   });
 
   // Persist the resolved language on the first HTML visit that detected it (browser or IP) so later visits keep it.
-  if (!existingCookie && (fromBrowser || validIpCountry) && !request.headers.get("rsc")) {
+  if (
+    !existingCookie &&
+    (fromBrowser || validIpCountry) &&
+    !request.headers.get("rsc")
+  ) {
     response.cookies.set(LANG_COOKIE, lang, {
       path: "/",
       maxAge: 31536000,
@@ -249,7 +293,8 @@ export function proxy(request) {
   // cannot tell it from a choice (the stored copy is the browser's): when the browser asks for another of the 8
   // languages, it says so and the page decides (languageToAdopt). Only where the request is hosted, as for the
   // browser's language above: a local run and the E2E suites keep the cookie they seed.
-  const asked = existingCookie && hosted && !isRsc ? browserLanguage(acceptLanguage) : null;
+  const asked =
+    existingCookie && hosted && !isRsc ? browserLanguage(acceptLanguage) : null;
   if (asked && asked !== existingCookie) {
     response.cookies.set(LANG_ASK_COOKIE, asked, {
       path: "/",
@@ -264,6 +309,6 @@ export function proxy(request) {
 
 export const config = {
   matcher: [
-    "/((?!api|data|_next/static|_next/image|fonts|i18n|branding|trophies|favicon\\.ico|apple-touch-icon\\.png|site\\.webmanifest|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml).*)",
+    "/((?!api|data|_next/static|_next/image|fonts|i18n|styles|branding|trophies|favicon\\.ico|apple-touch-icon\\.png|site\\.webmanifest|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml).*)",
   ],
 };

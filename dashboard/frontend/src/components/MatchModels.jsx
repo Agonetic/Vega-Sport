@@ -296,104 +296,99 @@ export function ModelPanel({ match, past, answer, canReplay }) {
             </div>
           )}
         </section>
-        <section>
-          <table className="vx-table">
-            <thead>
-              <tr>
-                <th>{td("match.vx.trend")}</th>
-                <th>1</th>
-                <th>N</th>
-                <th>2</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                [open, "opening"],
-                [latest, "latest"],
-                [close, "close"],
-              ]
-                .filter(([obj]) => obj)
-                .map(([obj, k]) => (
-                  <tr key={k}>
-                    <td>{td(`match.vx.${k}`)}</td>
-                    {keys.slice(0, 3).map((name) => (
-                      <td key={name}>{percent(obj?.[name])}</td>
-                    ))}
-                  </tr>
-                ))}
-              {past &&
-                !sample &&
-                past.points
-                  ?.filter((p) => p.minute % 15 === 0 && p.minute <= 90)
-                  .map((p) => (
-                    <tr key={p.minute}>
-                      <td>
-                        {p.minute}′　{p.score?.join("–")}
-                      </td>
+        {(past || sample || open || latest || close || xi) && (
+          <section>
+            <table className="vx-table">
+              <thead>
+                <tr>
+                  <th>{td("match.vx.trend")}</th>
+                  <th>1</th>
+                  <th>N</th>
+                  <th>2</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  [open, "opening"],
+                  [latest, "latest"],
+                  [close, "close"],
+                ]
+                  .filter(([obj]) => obj)
+                  .map(([obj, k]) => (
+                    <tr key={k}>
+                      <td>{td(`match.vx.${k}`)}</td>
                       {keys.slice(0, 3).map((name) => (
-                        <td key={name}>{percent(p[name])}</td>
+                        <td key={name}>{percent(obj?.[name])}</td>
                       ))}
                     </tr>
                   ))}
-              {!past && !sample && !open && !latest && !close && (
-                <tr>
-                  <td>Vega</td>
-                  {keys.slice(0, 3).map((k) => (
-                    <td key={k}>{percent(vega[k])}</td>
-                  ))}
-                </tr>
-              )}
-              {xi && (
-                <tr>
-                  <td>Δ XI</td>
-                  {keys.slice(0, 3).map((k) => (
-                    <td key={k}>{delta(xi[k], base?.[k])}</td>
-                  ))}
-                </tr>
-              )}
-              {sample &&
-                Object.entries(sample).map(([k, p]) => (
-                  <tr key={k} data-models={k}>
-                    <td>
-                      {
-                        {
-                          current: "Vega",
-                          lem: "Vega LEM",
-                          matchnet: "MatchNet",
-                        }[k]
-                      }
-                    </td>
-                    {p.map((v, i) => (
-                      <td key={i}>{percent(v)}</td>
+                {past &&
+                  !sample &&
+                  past.points
+                    ?.filter((p) => p.minute % 15 === 0 && p.minute <= 90)
+                    .map((p) => (
+                      <tr key={p.minute}>
+                        <td>
+                          {p.minute}′　{p.score?.join("–")}
+                        </td>
+                        {keys.slice(0, 3).map((name) => (
+                          <td key={name}>{percent(p[name])}</td>
+                        ))}
+                      </tr>
+                    ))}
+                {xi && (
+                  <tr>
+                    <td>Δ XI</td>
+                    {keys.slice(0, 3).map((k) => (
+                      <td key={k}>{delta(xi[k], base?.[k])}</td>
                     ))}
                   </tr>
-                ))}
-              {sample && Object.keys(sample).length > 1 && (
-                <tr>
-                  <td>{td("match.vx.spread")}</td>
-                  {[0, 1, 2].map((i) => {
-                    const ps = Object.values(sample).map((p) => p[i]);
-                    return (
-                      <td key={i}>
-                        {number(100 * (Math.max(...ps) - Math.min(...ps)), 1)}{" "}
-                        pts
+                )}
+                {sample &&
+                  Object.entries(sample).map(([k, p]) => (
+                    <tr key={k} data-models={k}>
+                      <td>
+                        {
+                          {
+                            current: "Vega",
+                            lem: "Vega LEM",
+                            matchnet: "MatchNet",
+                          }[k]
+                        }
                       </td>
-                    );
-                  })}
-                </tr>
-              )}
-            </tbody>
-          </table>
-          {sample && (
-            <div className="vx-key">
-              {td("match.vx.snapshot")} · {time(local.at, locale)}
-            </div>
-          )}
-          <div className="vx-key">
-            {td("match.vx.reliability")} ·{" "}
-            {band?.n >= 30 ? reliability(band) : td("match.vx.thin")}
-          </div>
-        </section>
+                      {p.map((v, i) => (
+                        <td key={i}>{percent(v)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                {sample && Object.keys(sample).length > 1 && (
+                  <tr>
+                    <td>{td("match.vx.spread")}</td>
+                    {[0, 1, 2].map((i) => {
+                      const ps = Object.values(sample).map((p) => p[i]);
+                      return (
+                        <td key={i}>
+                          {number(100 * (Math.max(...ps) - Math.min(...ps)), 1)}{" "}
+                          pts
+                        </td>
+                      );
+                    })}
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            {sample && (
+              <div className="vx-key">
+                {td("match.vx.snapshot")} · {time(local.at, locale)}
+              </div>
+            )}
+            {band?.n >= 30 && (
+              <div className="vx-key">
+                {td("match.vx.reliability")} · {reliability(band)}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </section>
   );

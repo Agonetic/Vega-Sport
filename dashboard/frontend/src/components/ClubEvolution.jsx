@@ -319,20 +319,20 @@ function Luck({ e, k, name, clubs, rebound }) {
         <b>{rare(chance)}</b>
         <span>{td("analysis.evo.luckText")}</span>
       </div>
-      <Chart height={190} label={td("analysis.evo.luck")}>
-        {(w) => {
+      <Chart height={190} fill label={td("analysis.evo.luck")}>
+        {(w, h) => {
           const x = (own / bars.top) * w,
             step = w / 34;
           return (
             <>
               {bars.out.map((count, i) => {
-                const tall = (count / bars.most) * 142;
+                const tall = (count / bars.most) * (h - 48);
                 return (
                   <rect
                     key={i}
                     x={i * step + 1}
                     width={step - 2}
-                    y={170 - tall}
+                    y={h - 20 - tall}
                     height={tall}
                     rx="2"
                     fill={
@@ -343,12 +343,12 @@ function Luck({ e, k, name, clubs, rebound }) {
                   />
                 );
               })}
-              <line className="zr" x1="0" x2={w} y1="170" y2="170" />
+              <line className="zr" x1="0" x2={w} y1={h - 20} y2={h - 20} />
               <line
                 x1={x}
                 x2={x}
                 y1="18"
-                y2="170"
+                y2={h - 20}
                 stroke="var(--ink-strong)"
                 strokeWidth="1.5"
               />
@@ -362,10 +362,10 @@ function Luck({ e, k, name, clubs, rebound }) {
               >
                 {name}
               </text>
-              <text x="0" y="185">
+              <text x="0" y={h - 5}>
                 {td("analysis.evo.luckNone")}
               </text>
-              <text x={w} y="185" textAnchor="end">
+              <text x={w} y={h - 5} textAnchor="end">
                 {td("analysis.evo.luckSharp")}
               </text>
             </>

@@ -9,8 +9,8 @@ export const turnsStyles = `
 .mt-read>b:first-child{min-width:38px;font-size:14px}
 .mt-read span{display:inline-flex;align-items:center;gap:6px}
 .mt-read i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--muted))}
-.mt-plot{position:relative;min-width:0;cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.mt-plot svg{display:block;overflow:visible}
+.mt-plot{flex:1 0 auto;position:relative;min-width:0;cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.mt-plot svg{display:block;overflow:visible;position:absolute;inset:0}
 .mt-plot svg+svg{position:absolute;inset:0;pointer-events:none}
 .mt-plot text{font-size:11px;fill:var(--muted)}
 .mt-plot text[data-strong]{font-size:11.5px;font-weight:600;fill:var(--ink-strong)}

@@ -81,7 +81,7 @@ function heldPositions(profile, td, t) {
     }));
 }
 
-/** National-team caps over every collected season. */
+/** National-team caps over every collected season; the first one is said, for they are not his whole career. */
 function selection(history, td, t, lang, locale) {
   const rows = playerTeamSeasons(history || []).filter(
     (row) => row.kind === "selection",
@@ -92,7 +92,8 @@ function selection(history, td, t, lang, locale) {
     (sum, row) => sum + (row.profile.stats?.goals?.sum || 0),
     0,
   );
-  const { team, season, teamId } = rows[0];
+  const { team, season, teamId } = rows[0],
+    first = rows.map((row) => row.season).sort()[0];
   return {
     team,
     teamId,
@@ -103,7 +104,8 @@ function selection(history, td, t, lang, locale) {
     value: td("player.bio.caps", {
       count: formatLocalizedNumber(caps, 0, locale),
     }),
-    note: `${t(pluralKey("common.goal", goals), { count: formatLocalizedNumber(goals, 0, locale) })} · ${localizeCountry(nationalTeamName(team, season), lang)}`,
+    note: `${t(pluralKey("common.goal", goals), { count: formatLocalizedNumber(goals, 0, locale) })} · ${td("nation.elo.sinceYear", { year: first }).toLocaleLowerCase(lang)}`,
+    title: localizeCountry(nationalTeamName(team, season), lang),
   };
 }
 

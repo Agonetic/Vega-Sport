@@ -10,6 +10,7 @@ import {
   comparisonKey,
   playerSelection,
 } from "../services/research-storage.js";
+import { duelHref } from "../services/duel.js";
 import { fantasyProviderFromListId } from "../services/fantasy-squads.js";
 import { number } from "../services/format.js";
 import { Empty, Media, Modal } from "./UI.jsx";
@@ -372,13 +373,22 @@ export function ResearchComparisonTray({ performanceComparison = false }) {
           </button>
         </span>
       ))}
-      <button
-        className="button button-primary"
-        disabled={r.data.comparison.length < 2}
-        onClick={() => r.setComparing(true)}
-      >
-        {t("research.compare")}
-      </button>
+      {r.data.comparison.length < 2 ? (
+        <Link
+          prefetch={false}
+          className="button button-primary"
+          href={duelHref(f, r.data.comparison[0].id)}
+        >
+          {t("research.compare")}
+        </Link>
+      ) : (
+        <button
+          className="button button-primary"
+          onClick={() => r.setComparing(true)}
+        >
+          {t("research.compare")}
+        </button>
+      )}
       <button
         className="button button-ghost"
         onClick={() =>

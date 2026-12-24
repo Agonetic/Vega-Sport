@@ -16,7 +16,7 @@ export const playerStudyStyles = `
 .ps-outline {inset:auto 4% auto auto;top:-14px;font-size:clamp(72px,10vw,138px);font-weight:770;line-height:1;text-transform:uppercase;letter-spacing:-.083em;color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--ink) 8%,transparent)}
 :root .ps-page .player-head .ps-photo {align-self:end}
 :root .ps-page .player-head .ps-photo .season-player-portrait{width:128px;height:128px;max-width:none;border:0;border-radius:0;background:none;box-shadow:none;object-fit:contain}
-.ps-page .player-head .ps-identity .player-actions{align-items:center}
+.ps-page .player-head .ps-identity .player-actions{align-items:center;margin-top:14px}
 .ps-page .ps-metrics {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:13px 0;background:none;border-block:1px solid var(--ps-line)}
 .ps-page .ps-metrics>div{padding:0 14px;min-width:0;border-left:1px solid var(--ps-line)}
 .ps-page .ps-metrics>div:first-child{padding-left:0;border-left:none}

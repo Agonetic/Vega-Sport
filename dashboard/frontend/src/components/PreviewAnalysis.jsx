@@ -353,7 +353,6 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
   const [out, setOut] = useState(() => new Map());
   // undefined: nothing chosen yet, the costliest absence is shown; null: closed.
   const [choice, setPicked] = useState(undefined);
-  const [team, setTeam] = useState("away");
   const chances = useMemo(() => {
     if (!model || !before) return null;
     return (home, away) =>
@@ -465,8 +464,10 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
     (a, b) => b.odds.win - b.odds.loss - (a.odds.win - a.odds.loss),
   )[0];
   const name = (side) => clubLabel(match[side].name);
-  const listed = (costs?.[team] || []).filter((c) => c.change < 0).slice(0, 6);
-  const most = Math.max(0.1, ...listed.map((c) => -c.change));
+  const listed = SIDES.map((side) =>
+    (costs?.[side] || []).filter((c) => c.change < 0).slice(0, 3),
+  );
+  const most = Math.max(0.1, ...listed.flat().map((c) => -c.change));
   const simulating = Boolean(squads && chances && rates !== null);
   // Beside the causes when no line-up is known, on its own row otherwise.
   const seasonBlock = stakes.length > 0 && (
@@ -637,57 +638,59 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
           </Block>
         )}
         {simulating && (
-          <Block
-            id="preview-costs"
-            title={td("analysis.preview.costs")}
-            tools={
-              <Segments
-                label={td("analysis.preview.costs")}
-                value={team}
-                onChange={setTeam}
-                items={SIDES.map((side) => [side, name(side)])}
-              />
-            }
-          >
+          <Block id="preview-costs" title={td("analysis.preview.costs")}>
             {!costs ? (
               <Skeleton label={t("ui.loading")} lines={6} />
             ) : (
-              <div className="an-rows" data-costs={team}>
-                {listed.map(({ starter, best, change }) => (
-                  <button
-                    type="button"
-                    className="an-row"
-                    key={starter.id}
-                    data-out={starter.id}
-                    style={{
-                      "--cols":
-                        "28px minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr) 44px",
-                      "--phone": "28px minmax(0,1.2fr) minmax(0,1fr) 40px",
-                    }}
-                    onClick={() => {
-                      const free = optionsFor(starter, team)[0];
-                      if (free) swap(starter.id, free);
-                      setPicked(starter.id);
-                      document.getElementById("preview-sim")?.scrollIntoView({
-                        block: "start",
-                        behavior: "smooth",
-                      });
-                    }}
+              <div className="an-rows">
+                {SIDES.flatMap((side, k) => [
+                  <div
+                    className="an-row an-head"
+                    key={side}
+                    style={{ "--cols": "22px minmax(0,1fr)" }}
                   >
-                    <Face name={starter.name} url={starter.imageUrl} />
-                    <strong className="an-cut">{starter.name}</strong>
-                    <small className="an-cut">{best.player.name}</small>
-                    <span
-                      className="an-bar an-wide"
-                      data-mark={team === "away" ? "b" : undefined}
-                      style={{ width: `${(100 * -change) / most}%` }}
-                    />
-                    <output className="an-down">{signed(change)}</output>
-                  </button>
-                ))}
-                {!listed.length && (
-                  <p className="an-note">{td("analysis.preview.noCost")}</p>
-                )}
+                    <Crest team={match[side]} />
+                    <strong className="an-cut">{name(side)}</strong>
+                  </div>,
+                  ...listed[k].map(({ starter, best, change }) => (
+                    <button
+                      type="button"
+                      className="an-row"
+                      key={starter.id}
+                      data-costs={side}
+                      data-out={starter.id}
+                      style={{
+                        "--cols":
+                          "28px minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr) 44px",
+                        "--phone": "28px minmax(0,1.2fr) minmax(0,1fr) 40px",
+                      }}
+                      onClick={() => {
+                        const free = optionsFor(starter, side)[0];
+                        if (free) swap(starter.id, free);
+                        setPicked(starter.id);
+                        document.getElementById("preview-sim")?.scrollIntoView({
+                          block: "start",
+                          behavior: "smooth",
+                        });
+                      }}
+                    >
+                      <Face name={starter.name} url={starter.imageUrl} />
+                      <strong className="an-cut">{starter.name}</strong>
+                      <small className="an-cut">{best.player.name}</small>
+                      <span
+                        className="an-bar an-wide"
+                        data-mark={k ? "b" : undefined}
+                        style={{ width: `${(100 * -change) / most}%` }}
+                      />
+                      <output className="an-down">{signed(change)}</output>
+                    </button>
+                  )),
+                  !listed[k].length && (
+                    <p className="an-note" key={`${side}-none`}>
+                      {td("analysis.preview.noCost")}
+                    </p>
+                  ),
+                ])}
               </div>
             )}
             <p className="an-note">{td("analysis.preview.costsNote")}</p>

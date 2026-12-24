@@ -21,9 +21,6 @@ import {
   useFootballData,
   useFootballFilters,
 } from "../hooks/FootballContext.jsx";
-const LinkedComparison = lazy(
-  () => import("../components/PlayerComparison.jsx"),
-);
 const LazyProfile = lazy(() => import("../components/PlayerSeasonProfile.jsx"));
 import { PAGE_SIZE } from "../services/directory-report.js";
 import PlayerWorkspace from "../components/PlayerWorkspace.jsx";
@@ -59,6 +56,7 @@ import {
   sortPlayerAverages,
 } from "../services/player-directory.js";
 import { EMPTY_ADVANCED } from "../services/advanced-filters.js";
+import { readDuel } from "../services/duel.js";
 import usePreselect from "../hooks/usePreselect.js";
 import { playersLeague } from "../services/preference-effects.js";
 import { PUBLICATION_UNAVAILABLE } from "../services/publication-change.js";
@@ -100,7 +98,6 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
   const { t } = useI18n();
   const params = useStaticQuery(useSearchParams());
   const profileView = params.get("playerView") || "overview";
-  const directoryView = playerDirectoryView(params.get("playersView"));
   const f = useFootball(),
     fData = useFootballData(),
     fFilters = useFootballFilters(),
@@ -136,14 +133,15 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     });
   }, []);
   const id = params.get("id") || f.entityId || null;
-  const duel = [
-    ...new Set(
-      (params.get("duel") || "")
-        .split(",")
-        .filter((key) => /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(key)),
-    ),
-  ].slice(0, 4);
-  const comparing = !id && duel.length >= 2;
+  const duel = readDuel(params.get("duel"));
+  // An address with players to compare opens « Comparer », alone he waits for the other (PL-3).
+  const directoryView =
+    duel.length >= 2
+      ? "compare"
+      : playerDirectoryView(
+          params.get("playersView") || (duel.length && "compare"),
+        );
+  const comparing = !id && directoryView === "compare";
   // Effect 10: the league filter starts on the followed league when exactly one is followed.
   usePreselect("players", {
     ready: Boolean(
@@ -196,6 +194,8 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
   const directoryRead =
     !id &&
     (directoryView === "table" ||
+      // Its clubs' crests stand behind the two players.
+      comparing ||
       (directoryView === "replace" && !params.get("replace")));
   const minimum =
     directoryView === "table" &&
@@ -603,26 +603,10 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
                 }
               />
             )}
-            {comparing && (
-              <Suspense
-                fallback={
-                  <Skeleton label={t("players.loadingComparisons")} lines={4} />
-                }
-              >
-                <LinkedComparison
-                  key={duel.join(",")}
-                  ids={duel}
-                  onClose={() => {
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete("duel");
-                    window.history.replaceState(null, "", url);
-                    window.scrollTo(0, 0);
-                  }}
-                />
-              </Suspense>
-            )}
-            {!id && !comparing && (
+            {!id && (
               <PlayerWorkspace
+                view={directoryView}
+                duel={duel}
                 summaryRows={summaryRows}
                 minimum={minimum}
                 rows={visibleDirectory}
