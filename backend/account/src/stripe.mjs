@@ -10,7 +10,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { LEVELS, PRICES, TRIAL_DAYS } from "../../../dashboard/shared/plan-access.js";
 import { CONSENT } from "./billing-texts.mjs";
-import { createMailer, isEnding, mailsOwed, periodEnd, TERMS, WITHDRAWAL_DAYS, writeMail } from "./mails.mjs";
+import { createMailer, isEnding, mailsOwed, periodEnd, TERMS, termsLines, termsUrl, WITHDRAWAL_DAYS, writeMail } from "./mails.mjs";
 import { withTimeout } from "./session.mjs";
 import { StoreRefusal } from "./store-client.mjs";
 
@@ -159,13 +159,26 @@ export function createStripeBilling({ secretKey, webhookSecret, store, mailer, s
     return { sub, isOurs: await record(sub, readAt) };
   }
 
+  /** The terms a subscription accepted, as the site shows them now: lines, or null. */
+  async function termsOf(sub) {
+    return withTimeout(timeoutMs, async (signal) => {
+      const response = await fetch(termsUrl(sub, site), { headers: { accept: "text/html", "accept-language": "fr" }, signal });
+      return response.ok ? termsLines(await response.text()) : null;
+    }).catch(() => null);
+  }
+
   /** Sends what a subscription is owed. A failure is left to the daily run. */
   async function sendOwed(sub) {
     const to = sub.customer?.email;
     if (!to) return 0;
     let sent = 0;
     for (const { kind, stamp } of mailsOwed(sub, now())) {
-      if (!(await mailer.send(to, writeMail(kind, sub, { site, contact: mailer.contact }), `${sub.id}-${kind}-${stamp}`))) {
+      const terms = kind === "confirm" ? await termsOf(sub) : [];
+      // Two days of tries for a confirmation with its terms; then their address alone, rather than no confirmation.
+      const isLast = now() - sub.start_date > 2 * DAY;
+      if (!terms) log(JSON.stringify({ alert: "the terms could not be read", subscription: sub.id, terms: termsUrl(sub, site), sent: isLast }));
+      const isSent = (terms || isLast) && (await mailer.send(to, writeMail(kind, sub, { site, contact: mailer.contact, terms: terms ?? [] }), `${sub.id}-${kind}-${stamp}`));
+      if (!isSent) {
         log(JSON.stringify({ mail: kind, subscription: sub.id, code: "not_sent" }));
         continue;
       }

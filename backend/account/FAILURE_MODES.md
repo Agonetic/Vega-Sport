@@ -366,6 +366,8 @@ test mode (`DEPLOYMENT.md`, section 7).
 | M1, M2 | An e-mail sent twice, or never. | Each is stamped on the subscription; one that failed goes with the daily run (08:00 UTC). It never stops a plan from opening. |
 | M3 | A reminder the law asks for is missed, or goes to somebody who left. | Trial 3 days before, year 35 days before, month every half year. |
 | M4 | A text missing in a language. | Checked for the 8. |
+| M5 | The confirmation only links to the terms: a page that can change is not a durable medium (CJEU, C-49/11). | The e-mail carries their whole text, of the version accepted, read on the site when it is sent. |
+| M6 | The site does not give the terms, or its page changed shape. | The confirmation waits for the next daily runs, with an alert in the log; after two days it goes with their address alone. |
 | P1 | The setup script run twice. | Nothing twice. |
 
 Known limits: a withdrawal more than 14 days after the subscription began is « late », also when the person moved up to Pro

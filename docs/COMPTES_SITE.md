@@ -347,6 +347,7 @@ signing in, and is linked from the footer, « Mon compte », the confirmation e-
 | L5 | Neither done nor told to anyone. | An error: to be sent again. |
 | L6 | The form is used to send messages to others. | The receipt carries a name (letters only) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
 | L7 | A language lacks a text. | Checked for the 8. |
+| L8 | The terms' page changes shape, and the confirmation e-mail no longer finds their text. | Its marks are checked. |
 
 The e-mails of the site (withdrawal) use the variables of the feedback form (`RESEND_API_KEY`, `FEEDBACK_TO_EMAILS`,
 `FEEDBACK_FROM_EMAIL`); those of a subscription are sent by the account API.

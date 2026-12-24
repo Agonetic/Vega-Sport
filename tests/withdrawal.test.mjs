@@ -1,6 +1,7 @@
-// The online withdrawal (docs/COMPTES_SITE.md section 15, L1 to L7): the statement is never lost, never forged into
+// The online withdrawal (docs/COMPTES_SITE.md section 15, L1 to L8): the statement is never lost, never forged into
 // somebody else's cancellation, and always acknowledged.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { beforeEach, test } from "node:test";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
 import { orderCopy, withdrawalCopy } from "../dashboard/frontend/src/i18n/subscription-server.js";
@@ -116,4 +117,10 @@ test("L7 every language says the same things, with the same holes, and writes it
     const { mails } = await send({ ...STATEMENT, lang }, { api: DONE });
     assert.equal(mails[1].subject, withdrawalCopy(lang).mail[0]);
   }
+});
+
+test("L8 the terms' page keeps the marks by which the confirmation e-mail reads it (backend/account/src/mails.mjs)", () => {
+  const view = fs.readFileSync(new URL("../dashboard/frontend/src/views/LegalPage.jsx", import.meta.url), "utf8");
+  for (const mark of ['<article className="legal">', 'className="legal-facts"', 'className="legal-sibling"', '<span className="legal-heading">'])
+    assert.ok(view.includes(mark), mark);
 });

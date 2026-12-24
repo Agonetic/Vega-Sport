@@ -4,7 +4,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createFrontFromEnv } from "../src/front.mjs";
 import { CONSENT, LANGUAGES, MAILS } from "../src/billing-texts.mjs";
-import { mailsOwed, TERMS, writeMail } from "../src/mails.mjs";
+import { mailsOwed, TERMS, termsLines, writeMail } from "../src/mails.mjs";
 import { isSigned, unusedPart } from "../src/stripe.mjs";
 import { createStore, createPool } from "../src/store.mjs";
 import { localInvoker } from "../src/store-client.mjs";
@@ -25,14 +25,20 @@ after(async () => {
   await db?.end();
 });
 
+/** The terms' page as the site serves it (dashboard/frontend/src/views/LegalPage.jsx). */
+const termsPage = (path) => `<!doctype html><nav>Menu</nav><article class="legal"><header><svg><path d="M0"></path></svg><h1 class="legal-title">Conditions &amp; vente<span>*</span></h1><p class="legal-meta"><time>24 d&#233;cembre</time><a class="legal-sibling" href="/x">Ailleurs<svg></svg></a></p></header><section class="legal-facts"><h2>En bref</h2><ul><li>Fait</li></ul></section><nav>Sommaire</nav>${["Objet", "Prix", "Essai", "Fin", "Droit"]
+  .map((title, i) => `<section class="legal-section"><h2><span class="legal-num">${i + 1}</span><span class="legal-heading">${title}</span></h2><div class="legal-prose"><p>Texte<!-- --> ${path} &lt;${i}&gt;</p><ul><li>Un <a href="/y">lien</a></li></ul><table><tr><td>Plus</td><td>6,99&nbsp;€</td></tr></table></div></section>`)
+  .join("")}</article><script>secret()</script>`;
+
 /** A site with Stripe connected, one signed-in person, and a clock that can be moved. */
 async function open({ key = KEY, env = {}, id = `acc-${++person}` } = {}) {
   const at = { offset: 0 }, clock = () => Date.now() / 1000 + at.offset, whole = () => Math.floor(clock());
   const stripe = createStripeStandIn({ clock }), sent = [], logs = [], signer = makeKey("k1");
   await setUpStripe({ secretKey: key, accountApi: "https://account.example/", fetch: stripe.fetch, say() {} });
   stripe.calls.length = 0;
-  const mail = { fail: false };
+  const mail = { fail: false, noTerms: false };
   const fetch = async (url, options) => {
+    if (url.startsWith(SITE_URL)) return mail.noTerms ? new Response("no", { status: 404 }) : new Response(termsPage(new URL(url).pathname));
     if (!url.startsWith("https://api.resend.com/")) return stripe.fetch(url, options);
     if (mail.fail) return new Response("{}", { status: 500 });
     sent.push({ ...JSON.parse(options.body), key: options.headers["idempotency-key"] });
@@ -285,6 +291,33 @@ test("M2: a mail that fails does not stop the plan from opening, and the daily r
   assert.deepEqual([await s.level(), s.sent.length], [2, 0]);
   s.mail.fail = false;
   assert.deepEqual(await s.handler({ source: "aws.events" }), { read: 1, sent: 1 });
+});
+
+test("M5: the confirmation carries the terms accepted, word for word; no other mail does", { skip }, async () => {
+  const s = await open();
+  await s.buy({ terms: "us", locale: "en" });
+  const [{ text, html }] = s.sent;
+  assert.ok(text.includes("Conditions & vente*\n\n24 décembre\n\n1. Objet\n\nTexte /conditions-generales-de-vente/etats-unis <0>\n\n- Un lien\n\nPlus | 6,99\u00a0€\n\n2. Prix"), text);
+  assert.ok(html.includes("<b>5. Droit</b>") && html.includes("etats-unis &lt;4&gt;"));
+  assert.doesNotMatch(text + html, /Menu|Sommaire|En bref|Ailleurs|secret|<svg/);
+  s.at.offset = 3 * DAY + 60;
+  await s.handler({ source: "aws.events" });
+  assert.equal(s.sent.length, 2);
+  assert.doesNotMatch(s.sent[1].text, /1\. Objet/);
+});
+
+test("M6: the terms cannot be read: the confirmation waits for them two days, then goes with their address", { skip }, async () => {
+  const s = await open();
+  s.mail.noTerms = true;
+  await s.buy();
+  assert.deepEqual([await s.level(), s.sent.length], [2, 0]);
+  assert.match(s.logs.join("\n"), /the terms could not be read/);
+  s.at.offset = DAY;
+  assert.equal((await s.handler({ source: "aws.events" })).sent, 0);
+  s.at.offset = 2 * DAY + 60;
+  assert.equal((await s.handler({ source: "aws.events" })).sent, 1);
+  assert.ok(s.sent[0].text.includes(`${SITE_URL}/conditions-generales-de-vente`));
+  assert.equal(termsLines("<html>404</html>"), null);
 });
 
 test("M3: the reminders the law asks for: a year 35 days before, a month every half year, never to someone who left", () => {

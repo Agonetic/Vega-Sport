@@ -2,7 +2,7 @@
  * The e-mails of a subscription, sent through Resend: confirmation, end of the trial, renewal, cancellation.
  * `mailsOwed` reads them off the subscription alone, so the webhook and the daily run ask the same question and a mail
  * that failed is sent by the next run. What was sent is written on the subscription at Stripe (metadata), which spares
- * the base a table. Failure modes: FAILURE_MODES.md, section 14 (M1 to M4).
+ * the base a table. Failure modes: FAILURE_MODES.md, section 14 (M1 to M6).
  */
 import { MAILS } from "./billing-texts.mjs";
 import { withTimeout } from "./session.mjs";
@@ -18,6 +18,34 @@ export const TERMS = {
   us: "/conditions-generales-de-vente/etats-unis",
   intl: "/conditions-generales-de-vente/international",
 };
+
+const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+const HEADING = "\u0001";
+/**
+ * The lines of a terms page of the site, out of its HTML: { heading, text }. The confirmation carries the terms
+ * themselves: a link to a page that can change is not a durable medium (CJEU, C-49/11). Null when this is no such page.
+ */
+export function termsLines(page) {
+  const article = /<article class="legal">([\s\S]*?)<\/article>/.exec(page)?.[1];
+  if (!article) return null;
+  const lines = article
+    .replace(/<!--[\s\S]*?-->|<(svg|nav|button|script|style)\b[\s\S]*?<\/\1>/g, "")
+    // The summary at the top and the links to the other texts are the page's, not the contract's.
+    .replace(/<section class="legal-facts"[\s\S]*?<\/section>|<a\b[^>]*"legal-sibling"[\s\S]*?<\/a>/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/<\/span><span class="legal-heading">/g, ". ")
+    .replace(/<h[1-6]\b[^>]*>/g, `\n${HEADING}`)
+    .replace(/<li\b[^>]*>/g, "\n- ")
+    .replace(/<\/(?:th|td)>(?=<t[hd]\b)/g, " | ")
+    .replace(/<\/?(?:p|h[1-6]|li|ul|ol|div|section|header|table|caption|tr)\b[^>]*>/g, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, decimal, hex, name) => (name ? (NAMED[name] ?? all) : String.fromCodePoint(decimal ? Number(decimal) : parseInt(hex, 16))))
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && line !== "-" && line !== HEADING)
+    .map((line) => ({ heading: line.startsWith(HEADING), text: line.replace(HEADING, "").trim() }));
+  return lines.filter(({ heading }) => heading).length >= 5 ? lines : null;
+}
 
 const itemOf = (sub) => sub.items.data[0];
 /** The end of the period paid for, or of the trial. */
@@ -48,8 +76,11 @@ export function mailsOwed(sub, now) {
 
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-/** One mail, written: { subject, text, html }. */
-export function writeMail(kind, sub, { site, contact, lang: asked = sub.metadata?.vega_lang }) {
+/** Where the terms this subscription accepted are read. */
+export const termsUrl = (sub, site) => site + (TERMS[sub.metadata?.vega_terms] ?? TERMS.eu);
+
+/** One mail, written: { subject, text, html }. `terms`: termsLines() of the terms accepted, for the confirmation. */
+export function writeMail(kind, sub, { site, contact, terms = [], lang: asked = sub.metadata?.vega_lang }) {
   const lang = Object.hasOwn(MAILS, asked ?? "") ? asked : "fr";
   const copy = MAILS[lang], { price } = itemOf(sub);
   const day = (at) => new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "Europe/Paris" }).format(at * 1000);
@@ -70,17 +101,18 @@ export function writeMail(kind, sub, { site, contact, lang: asked = sub.metadata
     cancelled: [copy.back],
   }[kind].map(fill);
   const lines = [first, ...more, fill(copy.contact)];
-  const terms = TERMS[sub.metadata?.vega_terms] ?? TERMS.eu;
   const links = [
     [copy.account, `${site}/compte`],
-    ...(kind === "confirm" ? [[copy.terms, site + terms], [copy.withdraw, `${site}/retractation`]] : []),
+    ...(kind === "confirm" ? [[copy.terms, termsUrl(sub, site)], [copy.withdraw, `${site}/retractation`]] : []),
   ];
   return {
     subject,
-    text: [...lines, ...links.map(([name, url]) => `${name} : ${url}`)].join("\n\n"),
+    text: [...lines, ...links.map(([name, url]) => `${name} : ${url}`), ...(terms.length ? ["* * *"] : []), ...terms.map(({ text }) => text)].join("\n\n"),
     html: `<!doctype html><html lang="${lang}"><body style="margin:0;padding:32px 24px;font:16px/1.55 system-ui,sans-serif;color:#101820"><div style="max-width:560px;margin:auto">${lines
       .map((line) => `<p>${escape(line)}</p>`)
-      .join("")}<p>${links.map(([name, url]) => `<a href="${url}" style="color:#101820">${escape(name)}</a>`).join("<br>")}</p></div></body></html>`,
+      .join("")}<p>${links.map(([name, url]) => `<a href="${url}" style="color:#101820">${escape(name)}</a>`).join("<br>")}</p>${terms.length ? `<hr style="margin:32px 0;border:0;border-top:1px solid #d5d9de">` : ""}${terms
+      .map(({ heading, text }) => `<p style="font-size:14px">${heading ? `<b>${escape(text)}</b>` : escape(text)}</p>`)
+      .join("")}</div></body></html>`,
   };
 }
 
