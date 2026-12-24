@@ -1064,27 +1064,34 @@ def fetch_channel_videos_china(get, platform_channel_id, api_key, *, since, api_
 
 
 def sync_catalog(conn, now):
-    """Upsert curated broadcaster channels into core.highlight_channels, preserving cached IDs and check times."""
-    rows = {}
+    """Upsert curated broadcaster channels into core.highlight_channels, preserving cached IDs and check times. A channel
+    held as the catalogue has it is not written again. Returns {channel_key: (its YouTube ID, when last checked)}."""
     with conn.transaction():
         conn.execute("SET LOCAL lock_timeout = '30s'")
         for ch in CATALOG:
-            row = conn.execute(
-                """INSERT INTO core.highlight_channels(
+            conn.execute(
+                """INSERT INTO core.highlight_channels AS held(
                      channel_key, broadcaster_name, platform, youtube_channel_id, youtube_handle,
                      platform_channel_id, territories, language, priority, updated_at
                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    ON CONFLICT (channel_key) DO UPDATE SET
                      broadcaster_name = EXCLUDED.broadcaster_name,
                      platform = EXCLUDED.platform,
-                     youtube_channel_id = COALESCE(EXCLUDED.youtube_channel_id, core.highlight_channels.youtube_channel_id),
-                     youtube_handle = COALESCE(EXCLUDED.youtube_handle, core.highlight_channels.youtube_handle),
-                     platform_channel_id = COALESCE(EXCLUDED.platform_channel_id, core.highlight_channels.platform_channel_id),
+                     youtube_channel_id = COALESCE(EXCLUDED.youtube_channel_id, held.youtube_channel_id),
+                     youtube_handle = COALESCE(EXCLUDED.youtube_handle, held.youtube_handle),
+                     platform_channel_id = COALESCE(EXCLUDED.platform_channel_id, held.platform_channel_id),
                      territories = EXCLUDED.territories,
                      language = EXCLUDED.language,
                      priority = EXCLUDED.priority,
                      updated_at = EXCLUDED.updated_at
-                   RETURNING youtube_channel_id, last_checked_at""",
+                   WHERE (held.broadcaster_name, held.platform, held.youtube_channel_id, held.youtube_handle,
+                          held.platform_channel_id, held.territories, held.language, held.priority)
+                      IS DISTINCT FROM
+                         (EXCLUDED.broadcaster_name, EXCLUDED.platform,
+                          COALESCE(EXCLUDED.youtube_channel_id, held.youtube_channel_id),
+                          COALESCE(EXCLUDED.youtube_handle, held.youtube_handle),
+                          COALESCE(EXCLUDED.platform_channel_id, held.platform_channel_id),
+                          EXCLUDED.territories, EXCLUDED.language, EXCLUDED.priority)""",
                 (
                     ch.channel_key,
                     ch.broadcaster_name,
@@ -1097,9 +1104,13 @@ def sync_catalog(conn, now):
                     ch.priority,
                     now,
                 ),
-            ).fetchone()
-            rows[ch.channel_key] = (row[0], row[1])
-    return rows
+            )
+        # Read apart: RETURNING gives nothing for a channel left as it was.
+        rows = conn.execute(
+            "SELECT channel_key, youtube_channel_id, last_checked_at FROM core.highlight_channels WHERE channel_key = ANY(%s)",
+            ([ch.channel_key for ch in CATALOG],),
+        ).fetchall()
+    return {key: (channel_id, checked_at) for key, channel_id, checked_at in rows}
 
 
 def load_recent_fixtures(conn, now):
