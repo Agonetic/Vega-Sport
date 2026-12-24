@@ -14,6 +14,7 @@ import unicodedata
 import psycopg
 from psycopg import sql
 
+from ..seasons import SPRINTS
 from ..sources import alias_seed, normalize
 from ..sources.curated import CLUB_ALIASES
 from ..sources.identity import NATION_SPELLINGS, club_parts
@@ -2227,8 +2228,14 @@ def reconcile_matches(
         ).fetchall()
     )
 
-    stats = {"matched_existing": 0, "created": 0, "skipped_quarantined_team": 0, "quarantined_match": 0, "updated": 0}
+    stats = {"matched_existing": 0, "created": 0, "skipped_quarantined_team": 0, "quarantined_match": 0, "updated": 0, "sprint_not_open": 0}
     seen_opta_mids: set[str] = set()
+    # A league's Sprint Season is a competition of its own (seasons.SPRINTS): its matches never open the league's next season.
+    keys = [key for league, sprint in SPRINTS.items() for key in (league, sprint.key)]
+    held = dict(conn.execute(
+        "SELECT provider_key, entity_id FROM core.provider_ids WHERE entity_type='competition' AND provider='pitchapi' AND provider_key = ANY(%s)", (keys,)
+    ).fetchall())
+    sprints = {held[league]: (sprint, held.get(sprint.key)) for league, sprint in SPRINTS.items() if league in held}
     unplayed_statuses = {"not_started", "postponed"}
 
     # Prepare deduplicated eligible fixtures first so we can acquire shared edition locks in deterministic order!
@@ -2241,6 +2248,13 @@ def reconcile_matches(
         seen_opta_mids.add(opta_mid)
         sid = fx["season_id"]
         comp_id = comp_map.get(fx["competition"])
+        if comp_id in sprints:
+            sprint, own = sprints[comp_id]
+            if fx["match_date"] is not None and sprint.first <= fx["match_date"] < sprint.until:
+                if own is None:
+                    stats["sprint_not_open"] += 1
+                    continue
+                comp_id = own
         htid = _canon_team(team_map.get(fx["home_team_id"]))
         atid = _canon_team(team_map.get(fx["away_team_id"]))
         if not comp_id or not htid or not atid:

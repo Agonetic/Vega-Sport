@@ -5,6 +5,8 @@ from datetime import datetime, date, timezone
 from decimal import Decimal, InvalidOperation
 import math
 import re
+from . import seasons as seasons_module
+from .seasons import SPRINTS, vega_edition
 from .schema_contract import (
     PLAYER_STATS_COLUMNS,
     TEAM_STATS_COLUMNS,
@@ -233,6 +235,24 @@ MATCH_STATUSES = (
 STATUS_ALIASES = {"started": "in_play"}
 
 
+def _match_day(item):
+    """The day of a match, in UTC as Vega keeps it; None when the provider gives none it can read."""
+    for value in (item.get("time_utc"), item.get("date")):
+        if isinstance(value, str):
+            try:
+                return date.fromisoformat(value[:10])
+            except ValueError:
+                continue
+    return None
+
+
+def _sprint(out, league, item):
+    """The reference of a league's short season, a competition of its own (seasons.SPRINTS)."""
+    sprint = SPRINTS[league]
+    fields = {k: item[k] for k in ("country_code", "image_url") if isinstance(item, dict) and k in item}
+    return _ref(out, "competition", {"id": sprint.key, "name": sprint.name, **fields})
+
+
 def _match(out, item):
     item = _object(item)
     _unknown_keys(
@@ -260,11 +280,17 @@ def _match(out, item):
         },
     )
     mid = _ref(out, "match", item.get("id"))
-    competition = (
-        _ref(out, "competition", item["league"])
-        if item.get("league") is not None
-        else None
-    )
+    if item.get("season") is not None and (
+        not isinstance(item["season"], str)
+        or not re.fullmatch(r"\d{4}(?:/\d{4})?", item["season"])
+    ):
+        raise NormalizationError("INVALID_SEASON")
+    competition, label = None, item.get("season")
+    if item.get("league") is not None:
+        league = _ref(out, "competition", item["league"])
+        competition, label = vega_edition(league, label, _match_day(item))
+        if competition != league:
+            _sprint(out, league, item["league"])
     row = {
         "id": mid,
         "home_team_id": _ref(out, "team", item.get("home_team")),
@@ -272,12 +298,8 @@ def _match(out, item):
     }
     if competition is not None:
         row["provider_competition_id"] = competition
-    if item.get("season") is not None:
-        if not isinstance(item["season"], str) or not re.fullmatch(
-            r"\d{4}(?:/\d{4})?", item["season"]
-        ):
-            raise NormalizationError("INVALID_SEASON")
-        row["provider_season"] = item["season"]
+    if label is not None:
+        row["provider_season"] = label
     status = item.get("status")
     if status is not None:
         status = STATUS_ALIASES.get(status, status)
@@ -584,10 +606,19 @@ def normalize_family(family, data, *, match_id=None, collector_received_at=None,
             # The current edition is the one the provider names, else its latest one.
             if current is None and seasons:
                 current = max(seasons, key=lambda label: (int(label[:4]), label))
-            for label in seasons:
+            # A league that changes calendar: its short season is another competition, and today tells which is current.
+            editions = dict.fromkeys(vega_edition(key, label) for label in seasons)
+            current = vega_edition(key, current, seasons_module.today()) if current is not None else None
+            if current is not None:
+                editions.setdefault(current)
+            for competition in dict.fromkeys(competition for competition, _ in editions if competition != key):
+                _sprint(out, key, item)
+                out.add("competitions", {"id": competition, "name": SPRINTS[key].name, "country_code": item.get("country_code"),
+                                         "image_url": item.get("image_url")})
+            for edition in editions:
                 out.add(
                     "competition_seasons",
-                    {"competition_id": key, "native_label": label, "is_current": label == current},
+                    {"competition_id": edition[0], "native_label": edition[1], "is_current": edition == current},
                 )
     elif family in ("league_matches", "date"):
         data = _object(data)
