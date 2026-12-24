@@ -189,9 +189,9 @@ aws ssm put-parameter --profile statarena --region us-east-2 --type String --nam
 
 **5. The Deploy** (GitHub, Actions, « Deploy », on `main`, as usual). Its log shows
 `account: on: every prerequisite is present…`, then `== 11. Account API`, then
-`account API: https://<id>.lambda-url.us-east-2.on.aws/` and `done`. If the preflight refuses,
-its lines name what to fix; the Deploy changed nothing. Then the checks of section 5, and the
-Vercel variables (section 2, item 11).
+`account API: ***` and `done`: the workflow's log is public, the address is the output `FrontUrl`
+of the stack `vega-v2-account`. If the preflight refuses, its lines name what to fix; the Deploy
+changed nothing. Then the checks of section 5, and the Vercel variables (section 2, item 11).
 
 **Later, the Neon API key** (Neon console, an API key that can delete the branch's auth users;
 until it exists `DELETE /account` answers 503 and erases nothing). Through a file, so that the key

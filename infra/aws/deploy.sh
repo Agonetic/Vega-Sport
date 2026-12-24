@@ -2366,7 +2366,10 @@ if [ "$COMPONENTS" = all ] && [ "$ACCOUNT" = on ]; then
     AccountDatabaseUrl="$account_url" NeonAuthUrl="$(ssm_value /vega/v2/neon-auth-url)" SiteOrigins="$(ssm_value /vega/v2/site-origins)" \
     PassKeys="k1:$pass_key" PassKeyCurrent=k1 NeonApiKey="$neon_key" NeonProjectId="$(ssm_value /vega/v2/neon-project-id)" \
     NeonBranchId="$(ssm_value /vega/v2/neon-branch-id)"
-  echo "account API: $(output vega-v2-account FrontUrl)"
+  # Read by the owner for Vercel (ACCOUNT_API_ORIGIN), from a terminal or the stack's outputs; masked in the workflow's log.
+  front_url=$(output vega-v2-account FrontUrl)
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$front_url"
+  echo "account API: $front_url"
 fi
 # --- end of the account API ---
 # The deployment as served (FAILURE_MODES_OPTIMISATIONS.md, GH202 / GH257 / GH220.3 / DEP-W2-3): run all three

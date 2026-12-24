@@ -452,12 +452,16 @@ class AccountDeployTest(unittest.TestCase):
         run = self.deploy(state, actions=True)
         self.assertEqual(run.code, 0, run.log)
         params = run.state["params"]
-        secrets = [params["/vega/v2/account-database-url"]["Value"], params["/vega/v2/pass-key/k1"]["Value"], neon_key]
+        # The front's address with them: the site alone calls it, through its relay, and the workflow's log is public.
+        secrets = [params["/vega/v2/account-database-url"]["Value"], params["/vega/v2/pass-key/k1"]["Value"], neon_key, FRONT_URL]
         lines = run.out.splitlines()
         for secret in secrets:
             masks = [i for i, line in enumerate(lines) if line == f"::add-mask::{secret}"]
             self.assertEqual(len(masks), 1, secret[:8])
-            self.assertEqual([line for line in lines if secret in line], [f"::add-mask::{secret}"])
+            # The runner writes *** for the value in every line after its mask.
+            self.assertEqual([line for line in lines[:masks[0]] if secret in line], [], secret[:8])
+            if secret != FRONT_URL:
+                self.assertEqual([line for line in lines if secret in line], [f"::add-mask::{secret}"])
         self.assertEqual(run.overrides("vega-v2-account")[0]["NeonApiKey"], neon_key)
         self.assertNotIn("no SSM parameter /vega/v2/neon-api-key", run.out)
 
