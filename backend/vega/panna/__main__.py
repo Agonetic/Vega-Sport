@@ -30,6 +30,7 @@ from .identity_cli import (
 )
 from ..match_reports import settle_match_reports
 from .extra_time import repair_opta_extra_time
+from .shoot_outs import repair_shoot_outs
 from .goal_figures import refresh_goal_figures
 from .halves import repair_opta_halves
 from .ingest import repair_opta_events, repair_shot_coords, repair_shot_situations
@@ -258,7 +259,7 @@ def main(argv=None) -> int:
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
             "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-opta-halves", "repair-opta-own-goals", "repair-opta-extra-time",
-            "load-opta-goal-figures", "settle-match-reports",
+            "load-opta-goal-figures", "repair-shoot-outs", "settle-match-reports",
             "repair-phase3-cleanup",
             "merge-reep-zero-fact-stubs", "purge-phantom-pms", "repair-stranded-pfo",
             "repair-false-dob-merges", "repair-pitchapi-dup-players",
@@ -780,10 +781,10 @@ def main(argv=None) -> int:
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary["status"] == "ok" else 1
 
-        if args.mode in ("repair-opta-own-goals", "repair-opta-extra-time", "settle-match-reports"):
-            repair = {"repair-opta-own-goals": repair_opta_own_goals, "repair-opta-extra-time": repair_opta_extra_time,
-                      "settle-match-reports": settle_match_reports}[args.mode]
-            summary = repair(conn, dry_run=args.dry_run)
+        score_repairs = {"repair-opta-own-goals": repair_opta_own_goals, "repair-opta-extra-time": repair_opta_extra_time,
+                         "repair-shoot-outs": repair_shoot_outs, "settle-match-reports": settle_match_reports}
+        if args.mode in score_repairs:
+            summary = score_repairs[args.mode](conn, dry_run=args.dry_run)
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary["status"] == "ok" else 1
 

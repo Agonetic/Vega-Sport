@@ -12,6 +12,7 @@ from typing import NamedTuple
 from .. import match_reports
 from .catalog import safe_bigint, safe_smallint, safe_str
 from .own_goals import Evidence, other_side, own_goals
+from .shoot_outs import played_extra_time
 
 PERIODS = {1: "first_half", 2: "second_half", 3: "extra_time", 4: "extra_time", 5: "penalties"}
 ACTIONS = {13: "shot", 14: "shot", 15: "shot", 16: "goal", 17: "card", 18: "substitution", 19: "substitution"}
@@ -40,6 +41,7 @@ class Facts(NamedTuple):
     shoot_out: bool = False
     league: bool = False
     final: tuple = (None, None)  # of a finished match only: the score of an awarded one is a decision (PN-143)
+    first_kick: int | None = None  # the minute the stored shoot-out starts (PN-193)
 
 
 # A score that counts extra time says nothing of the first 90 minutes.
@@ -50,12 +52,14 @@ FACTS = """m.home_team_id, m.away_team_id, m.home_score_ht, m.away_score_ht,
   m.home_penalty_score IS NOT NULL OR m.away_penalty_score IS NOT NULL,
   (SELECT co.kind = 'league' FROM core.competition_seasons cs JOIN core.competitions co ON co.id = cs.competition_id
    WHERE cs.id = m.competition_season_id),
-  CASE WHEN m.status = 'finished' THEN m.home_score END, CASE WHEN m.status = 'finished' THEN m.away_score END"""
+  CASE WHEN m.status = 'finished' THEN m.home_score END, CASE WHEN m.status = 'finished' THEN m.away_score END,
+  (SELECT CASE WHEN count(*) = count(s.minute) THEN min(s.minute) END FROM core.shots s
+   WHERE s.season_id = m.season_id AND s.match_id = m.id AND s.period = 'penalties')"""
 
 
 def _facts(row) -> Facts:
-    home, away, h1, a1, h90, a90, extra, shoot_out, league, h, a = row
-    return Facts(home, away, (h1, a1), (h90, a90), extra, shoot_out, bool(league), (h, a))
+    home, away, h1, a1, h90, a90, extra, shoot_out, league, h, a, first_kick = row
+    return Facts(home, away, (h1, a1), (h90, a90), extra, shoot_out, bool(league), (h, a), first_kick)
 
 
 def facts_of(conn, mids, *, lock: bool = False) -> dict[int, Facts]:
@@ -80,7 +84,10 @@ class Row(NamedTuple):
 
 
 def went_to_extra_time(minutes, facts: Facts) -> bool | None:
-    """Whether the match went to extra time, from its last minute; None when nothing tells (PN-135)."""
+    """Whether the match went to extra time, from its shoot-out, else its last minute; None when nothing tells (PN-135, PN-193)."""
+    played = played_extra_time(facts.first_kick)
+    if played is not None and not facts.extra:
+        return played
     last = max((m for m in minutes if m is not None), default=0)
     level = None in facts.at_90 or facts.at_90[0] == facts.at_90[1]
     if facts.extra or last >= (112 if facts.league else 106 if level else 109):
@@ -184,6 +191,9 @@ def settle_shots(rows: list[Row], facts: Facts, goals: dict, extra: bool | None 
     """The periods of all the shots of a match. `goals`: {(player, minute): half} of its goal events; `last`: their last minute."""
     kicks = _kicks(rows)
     halves = ["penalties" if i in kicks else row.period for i, row in enumerate(rows)]
+    if facts.first_kick is None and "penalties" in halves:  # the kicks of a file not stored yet
+        first = [row.minute for row, half in zip(rows, halves) if half == "penalties"]
+        facts = facts._replace(first_kick=None if None in first else min(first))
     if extra is None:
         minutes = [row.minute for row, half in zip(rows, halves) if half != "penalties"]
         extra = "extra_time" in halves or went_to_extra_time([*minutes, last], facts)
@@ -277,15 +287,14 @@ def _own_goal_evidence(conn, sid: int, mids) -> dict[int, Evidence]:
              AND (is_own_goal OR (outcome = 'goal' AND xg IS NOT NULL))""",
         (sid, list(mids))).fetchall():
         (out[mid].shots if own else out[mid].goal_shots).append(tuple(shot))
-    # The rows the statistics leave out are in the first table only, the first source's figures in the second (PN-158).
+    # The first table says all that the file says of its matches (PN-158); the second can keep a row under a wrong player (PN-197).
     for mid, player, team, goals, own in conn.execute(
         """SELECT match_id, player_id, team_id, goals, own_goals FROM ops.opta_goal_figures
            WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s)
            UNION ALL
            SELECT s.match_id, s.player_id, s.team_id, coalesce(s.goals, 0), coalesce(s.own_goals, 0) FROM core.player_match_stats s
            WHERE s.season_id = %(sid)s AND s.match_id = ANY(%(mids)s) AND (s.goals > 0 OR s.own_goals > 0)
-             AND NOT EXISTS (SELECT 1 FROM ops.opta_goal_figures f
-                             WHERE f.season_id = %(sid)s AND f.match_id = s.match_id AND f.player_id = s.player_id)""",
+             AND NOT EXISTS (SELECT 1 FROM ops.opta_goal_figures f WHERE f.season_id = %(sid)s AND f.match_id = s.match_id)""",
         {"sid": sid, "mids": list(mids)}).fetchall():
         evidence = out[mid]
         if own:

@@ -20,6 +20,7 @@ from .catalog import (
 )
 from ..match_reports import apply_reports
 from .extra_time import settle_scores
+from .shoot_outs import settle_shoot_outs
 from .goal_figures import load_goal_figures
 from .halves import RawHalves, settle_opta_halves, settle_shots_by_order
 from .ingest import (
@@ -898,6 +899,15 @@ def run_sync(
             finally:
                 if should_delete and local_path is not None:
                     local_path.unlink(missing_ok=True)
+
+        # The shoot-outs of the first source's matches, whose kicks come with its shots and not with a file (PN-190).
+        if not dry_run and not conn.closed:
+            try:
+                details["shoot_outs"] = settle_shoot_outs(conn, recent_days=eff_recent_days)
+                _log("shoot_outs", **details["shoot_outs"])
+            except Exception as exc:
+                errors += 1
+                _log("shoot_outs_error", error_code=type(exc).__name__.upper()[:60], detail=str(exc)[:300])
 
         if reep_index is not None and reep_reverse_tm and not dry_run and not conn.closed:
             try:

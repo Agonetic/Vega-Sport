@@ -100,5 +100,4 @@ The first reads the statistics file (350 MB) and writes `ops.opta_goal_figures` 
 
 - The production counts of this version, and the change in the ratings.
 - A match that the first source also covers is not judged again once its score is deduced (PN-154).
-- Extra time without a goal is not recorded: the score is right, but the game states stop near the 90th minute.
-- The score of a shoot-out is not deduced. A match decided there still reads as a draw when the first source does not cover it.
+- Extra time without a goal, and the score of a shoot-out: done since, in `shoot-outs.md`.
