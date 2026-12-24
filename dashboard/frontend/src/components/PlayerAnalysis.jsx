@@ -1,10 +1,11 @@
 "use client";
 // What a player's level is made of and whether it lasts, whether he finishes above his
 // chances, how he does against the best, and what his club would lose without him.
-import React, { useMemo, useState } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useAgeCurves from "../hooks/useAgeCurves.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { useTools } from "../i18n/tools.js";
 import { formatOrdinal } from "../i18n/engine.js";
 import { formatDayMonthIso } from "../i18n/details-client.js";
 import {
@@ -34,6 +35,8 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+
+const PlayerTruth = lazy(() => import("./PlayerTruth.jsx"));
 
 const finite = Number.isFinite;
 const PEERS = 8;
@@ -276,7 +279,8 @@ function AgainstLevel({ points, line }) {
   );
 }
 
-export default function PlayerAnalysis({
+function PlayerLevel({
+  nav,
   id,
   profile,
   name,
@@ -396,9 +400,16 @@ export default function PlayerAnalysis({
       <AgainstLevel points={faced} line={line} />
     </Block>
   );
-  if (nothing) return <Empty>{td("analysis.player.few")}</Empty>;
+  if (nothing)
+    return (
+      <Analysis data-player-analysis="">
+        {nav}
+        <Empty>{td("analysis.player.few")}</Empty>
+      </Analysis>
+    );
   return (
     <Analysis data-player-analysis="">
+      {nav}
       <Findings
         items={[
           finite(power?.score) && {
@@ -619,5 +630,48 @@ export default function PlayerAnalysis({
         </Block>
       )}
     </Analysis>
+  );
+}
+
+/** « Analyse » holds two views; `view` is the page's own `?playerView=`. */
+export default function PlayerAnalysis({ view, onView, ...props }) {
+  const { t, td } = useI18n();
+  const { tl } = useTools();
+  const { season } = useFootballData();
+  const nav = (
+    <nav className="an-views" aria-label={td("analysis.tab")}>
+      {[
+        ["analysis", tl("truth.level")],
+        ["reliability", tl("truth.tab")],
+      ].map(([key, label]) => (
+        <button
+          type="button"
+          key={key}
+          data-view={key}
+          aria-current={view === key ? "true" : undefined}
+          onClick={() => onView(key)}
+        >
+          {label || "\u00a0"}
+        </button>
+      ))}
+    </nav>
+  );
+  if (view !== "reliability") return <PlayerLevel {...props} nav={nav} />;
+  return (
+    <Suspense
+      fallback={
+        <Analysis>
+          {nav}
+          <Skeleton label={t("ui.loading")} lines={9} />
+        </Analysis>
+      }
+    >
+      <PlayerTruth
+        id={props.id}
+        season={season}
+        profile={props.profile}
+        nav={nav}
+      />
+    </Suspense>
   );
 }
