@@ -126,7 +126,7 @@ export function ResearchTabs({
       role="tablist"
       aria-label={label}
     >
-      {items.map(([key, title], i) => (
+      {items.map(([key, title, mark], i) => (
         <button
           key={key}
           ref={(node) => {
@@ -158,6 +158,7 @@ export function ResearchTabs({
           }}
         >
           {title}
+          {mark}
         </button>
       ))}
       {animated && (

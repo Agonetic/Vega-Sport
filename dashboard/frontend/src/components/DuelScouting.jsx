@@ -16,6 +16,7 @@ import { alignedGames, duelProfile } from "../services/duel-profile.js";
 import { duelZones, duelLane } from "../services/duel-zones.js";
 import { duelTrend } from "../services/duel-trend.js";
 import { usePlayerActions, actionRows } from "../services/player-actions.js";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
 
 function useZones(sample, rows) {
   const f = useFootball();
@@ -500,6 +501,39 @@ export default function DuelScouting({
       ),
     ),
   );
+  const board = (
+    <div className="pc-board">
+      {samples.map((sample, i) => (
+        <div key={i} style={{ "--side": i ? "var(--away)" : "var(--home)" }}>
+          {mode === "zones" ? (
+            <ZoneProfile
+              sample={sample}
+              resource={i ? right : left}
+              peak={peak}
+              lane={lane}
+              setLane={setLane}
+              cohort={cohorts[i]}
+              withMedian={withMedian}
+              logsLoading={pending}
+              logsError={gameLogs.error}
+              refresh={gameLogs.retry}
+            />
+          ) : mode === "trend" ? (
+            <FormGraph
+              sample={sample}
+              points={series[i]}
+              max={max}
+              keys={keys}
+              loading={pending}
+              key={rows[i].map((r) => r.matchId).join(",")}
+            />
+          ) : (
+            <Models sample={sample} />
+          )}
+        </div>
+      ))}
+    </div>
+  );
   return (
     <section className="pc-scout" data-scout="">
       <header>
@@ -518,6 +552,7 @@ export default function DuelScouting({
               onClick={() => setMode(view)}
             >
               {td(`player.cmp.${view}`)}
+              {view === "models" && <LockMark feature="playerDepth" />}
             </button>
           ))}
         </div>
@@ -529,37 +564,13 @@ export default function DuelScouting({
             : td("player.cmp.wholeLeague") + " · " + td("player.mode.per90")}
         </div>
       )}
-      <div className="pc-board">
-        {samples.map((sample, i) => (
-          <div key={i} style={{ "--side": i ? "var(--away)" : "var(--home)" }}>
-            {mode === "zones" ? (
-              <ZoneProfile
-                sample={sample}
-                resource={i ? right : left}
-                peak={peak}
-                lane={lane}
-                setLane={setLane}
-                cohort={cohorts[i]}
-                withMedian={withMedian}
-                logsLoading={pending}
-                logsError={gameLogs.error}
-                refresh={gameLogs.retry}
-              />
-            ) : mode === "trend" ? (
-              <FormGraph
-                sample={sample}
-                points={series[i]}
-                max={max}
-                keys={keys}
-                loading={pending}
-                key={rows[i].map((r) => r.matchId).join(",")}
-              />
-            ) : (
-              <Models sample={sample} />
-            )}
-          </div>
-        ))}
-      </div>
+      {mode === "models" ? (
+        <PlanGate feature="playerDepth" title={td("player.cmp.models")}>
+          {board}
+        </PlanGate>
+      ) : (
+        board
+      )}
     </section>
   );
 }

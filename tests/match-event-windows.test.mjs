@@ -9,6 +9,7 @@
 //  E4 finished with shots          → asked: waits while the read is on its way.
 //  E5 the read fails (404, network) → no longer waits, and has no actions.
 //  E6 the read answers empty       → no longer waits, and has no actions.
+//  E7 the plan does not open them  → not asked, nothing to wait for; while the plan is read, it waits.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -22,7 +23,7 @@ const stub = new Proxy(
   { get: (_, name) => (name === "__esModule" ? true : () => null) },
 );
 
-async function windows(match, rows, answer) {
+async function windows(match, rows, answer, access = "open") {
   const asked = [];
   // As hooks/useMatchSection.js: a read that is not enabled stays `loading`, without data.
   const useMatchSection = (_, section, enabled = true) => {
@@ -36,6 +37,7 @@ async function windows(match, rows, answer) {
       __esModule: true,
       default: useMatchSection,
     },
+    "../hooks/useAccess.js": { useAccess: () => access },
     "../services/match-clock.js": stub,
     "../services/match-phases.js": {
       matchPhases: (data) => (data?.actions?.length ? data : null),
@@ -94,4 +96,12 @@ test("E5-E6 a failed or empty read no longer waits", async () => {
       { asked: true, loading: false, data: null },
     );
   }
+});
+
+test("E7 without the plan the actions are not asked", async () => {
+  const answer = { loading: true, data: null };
+  const locked = await windows(finished, [{}], answer, "locked");
+  assert.deepEqual([locked.asked, locked.loading, locked.data], [false, false, null]);
+  const pending = await windows(finished, [{}], answer, "pending");
+  assert.deepEqual([pending.asked, pending.loading], [false, true]);
 });

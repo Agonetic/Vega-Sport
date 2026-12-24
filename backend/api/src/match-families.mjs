@@ -477,6 +477,27 @@ export function advancedTeamsBody(f, rows) {
   };
 }
 
+/**
+ * The three team figures of the match summary, on a path of their own (FAILURE_MODES.md section 12 of the accounts):
+ * /advanced holds what a plan opens, and an answer that mixes both cannot be refused before the cache.
+ */
+const SUMMARY_FIGURES = { territory: ["field_tilt", "box_entries"], possession_value: ["xt_total"] };
+export function territoryBody(f, rows) {
+  const { match_id, teams } = advancedTeamsBody(f, rows);
+  return {
+    match_id,
+    teams: teams.map(({ team, ...groups }) => {
+      const out = { team };
+      for (const [group, keys] of Object.entries(SUMMARY_FIGURES)) {
+        const values = {};
+        for (const key of keys) put(values, key, groups[group]?.[key]);
+        if (Object.keys(values).length) out[group] = values;
+      }
+      return out;
+    }),
+  };
+}
+
 export function advancedPlayersBody(mid, rows) {
   const vaep = (r) => r.vaep_total ?? -Infinity;
   return {

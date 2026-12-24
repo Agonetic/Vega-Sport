@@ -272,6 +272,86 @@ club and what its season looks like. The matches are facts of the past, kept in 
 To look at these screens without any account server: `node tests/e2e/support/account-preview.mjs <site> <port>` serves
 the site with a made-up person signed in.
 
+## 14. The plans: locked blocks and `/offres` (`tests/plan-access.test.mjs`, `tests/plans-page.test.mjs`, E2E phase `paywall`)
+
+What each plan opens is one grid, `dashboard/shared/plan-access.js`, read by the site and by the gate in front of the
+data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site does with it:
+
+| `VEGA_PAYWALL` | The site |
+| --- | --- |
+| absent | As before: everything open, `/offres` is a 404. On a Vercel preview, absent means `preview`. |
+| `preview` | Plays a plan without an account: `/?plan=visitor`, `free`, `plus`, `pro` or `founder`, kept for the tab. The data are not protected. Refused in production. |
+| `on` | The level is the account's. To be set with the switch at the edge, in the order of `backend/account/DEPLOYMENT.md` section 6. |
+
+| # | What can go wrong | Expected outcome |
+| --- | --- | --- |
+| P1 | The paywall changes the site while it is off. | Every block is open; a reserved read goes as before, without a pass. |
+| P2 | The wrong level. | Visitor 0, free 1, Plus 2, Pro 3, founder 4; while the account loads or cannot be read, unknown. |
+| P3 | A person who paid is sold what they have, because the level is not known yet. | An unknown level waits; an account out of reach shows the failure and « Réessayer », never a price. |
+| P4 | A locked block still asks for its data. | The read is not sent. |
+| P5 | The pass leaks to the public reads, and splits the cache. | It goes with the reserved reads only. |
+| P6 | The pass ends (10 minutes) while the person reads. | Renewed once, the read asked again once. |
+| P7 | The plan ends while the page is open. | The refusal locks the block; nothing is asked in a loop. |
+| P8 | The preview opens the paid blocks in production. | Refused there. The server and the browser draw the same first page. |
+| P9 | The site and the gate disagree on a block's plan. | Same grid, checked. |
+| O1, O3 | The table under the plans promises a feature that does not exist, or a language lacks one. | The ticks are read from the grid, the rows name every feature of it and nothing else in each language, and each feature is locked somewhere on the site. |
+| O5 | A row cannot be found on the site, or free and paid rows are mixed up. | A row that stands for one block bears that block's own title in the 8 languages; on each page the rows go from Free to Pro. |
+| O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
+| O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
+
+End to end (`paywall.e2e.mjs`), W1 to W13, with the real Stripe code in front of a stand-in of Stripe: a visitor and a free account are locked and nothing is asked; signing in from
+a lock comes back to the page; the order says its conditions, then names the account, the plan and the period; paid, the page says so and the blocks open; Plus does not
+open Pro, whose CSV is refused to it and saved once on Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; the online withdrawal
+stops the subscription, and a plan that has ended locks again.
+
+What is refused, and by whom. A lock drawn by the site protects nothing, so each paid figure is refused by a server:
+
+- **At the edge** (EdgeGate, before the cache): the reads the grid names, with everything under them. A match's
+  `/advanced` is reserved whole; the three figures its summary shows to everyone (field tilt, box entries, xT) have
+  their own public read, `/territory`.
+- **On the site's server** (`POST /api/analyses/{kind}`, `src/server/reserved-analyses.js`): the match plan and the
+  similar profiles, worked out from public facts, and the CSV export (Pro), whose file is made there. The level comes from the account API, never from the browser.
+
+| # | What can go wrong (`tests/reserved-analyses.test.mjs`) | Expected outcome |
+| --- | --- | --- |
+| R1 | A visitor or a lower plan asks for an analysis. | 401 or 403 with the level it takes, and nothing of the answer. |
+| R2 | The accounts do not answer. | 503: nothing opens by accident. |
+| R3 | The paywall is off, or it is a preview. | Everyone is answered, no account is asked. |
+| R4 | The browser sends a level. | It counts for nothing. |
+| R5 | The question is malformed or too large. | 400 or 413, never an exception. |
+| R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
+| R7 | The similar profiles change with the move. | Same order, same rules as before. |
+| R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
+
+Two limits, by nature. The export refuses the file, not the table on screen, which stays free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
+without our result or our method.
+
+## 15. Buying and withdrawing (`tests/withdrawal.test.mjs`, E2E phase `paywall`)
+
+« Passer à Plus » opens the order (`PlanOrder.jsx`) before Stripe's page. It says what the law asks to be said next to
+the button: the price with taxes and its period, the date of the first payment after a trial (offered only to somebody
+who never subscribed), the renewal, how to cancel, the 14 days, the reminders, and the terms of the visitor's region
+(`content/legal-regions.js`). The button says that it commits to pay. A subscriber changes plan in Stripe's portal, which gives its own price.
+
+Back from the payment (`/offres?paiement=ok`), the page waits for the account's level, up to about 25 seconds.
+
+`/retractation` is the online withdrawal the EU asks for since 19 June 2026. It exists whatever `VEGA_PAYWALL` says, without
+signing in, and is linked from the footer, « Mon compte », the confirmation e-mail and the terms.
+
+| # | What can go wrong | Expected outcome |
+| --- | --- | --- |
+| L1 | A person withdraws, signed in. | Stopped and refunded at once; a receipt by e-mail with the time; the team is told. |
+| L2 | Somebody types another person's address. | Nothing is stopped: without that account's session, the team checks and does it. |
+| L3 | The accounts or Stripe do not answer. | The statement still counts: it goes to the team. |
+| L4 | Too late, or no subscription. | Said as it is. |
+| L5 | Neither done nor told to anyone. | An error: to be sent again. |
+| L6 | The form is used to send messages to others. | The receipt carries a name (letters only) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
+| L7 | A language lacks a text. | Checked for the 8. |
+| L8 | The terms' page changes shape, and the confirmation e-mail no longer finds their text. | Its marks are checked. |
+
+The e-mails of the site (withdrawal) use the variables of the feedback form (`RESEND_API_KEY`, `FEEDBACK_TO_EMAILS`,
+`FEEDBACK_FROM_EMAIL`); those of a subscription are sent by the account API.
+
 ## Not covered here
 
 - A real Neon token, Neon's cookies and Google: the container cannot reach Neon. The E2E runs against a local

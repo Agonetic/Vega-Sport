@@ -4,7 +4,7 @@
  *
  *   status  "off" (accounts off) | "unknown" (not read yet) | "signed-out" | "signed-in"
  *   user    { id, email, name } while signed in; kept in memory only, never in a URL, a log or storage
- *   level   the account's level (POST /account/session), null until known
+ *   level   the account's level (POST /account/session), null until known; levelFailed: that read failed
  *   sync    { state, reason? }: unavailable | idle | syncing | synced | failed | stopped
  *
  * The preferences adapter (account-sync.js) is set once the person is signed in, sync is on and AccountSync.jsx
@@ -23,6 +23,7 @@ import {
   createAccountApi,
   forgetMerged,
 } from "./account-sync.js";
+import { providePass } from "./plan-access.js";
 import { clearPreferences, setPreferencesSync } from "./user-preferences.js";
 
 const initial = () => ({
@@ -30,6 +31,7 @@ const initial = () => ({
   user: null,
   session: null,
   level: null,
+  levelFailed: false,
   isOnboarded: null,
   sync: { state: accountSyncOn() ? "idle" : "unavailable" },
 });
@@ -89,17 +91,78 @@ function attach() {
   });
   current = { accountId, adapter, api };
   setPreferencesSync(adapter);
-  api.session().then(
+  readLevel(api);
+}
+
+/**
+ * The account's level and its pass (POST /account/session), one read at a time. The pass lives here only: in memory,
+ * for this account, 10 minutes. Returns { pass, level, until } or null; never throws.
+ */
+let held = null,
+  asking = null;
+function readLevel(api = current?.api ?? createAccountApi()) {
+  const accountId = state.user?.id;
+  if (asking?.accountId === accountId) return asking.answer;
+  const read = { accountId };
+  read.answer = api.session().then(
     (answer) => {
-      if (current?.adapter !== adapter) return;
+      if (asking === read) asking = null;
+      if (state.user?.id !== accountId || state.status !== "signed-in")
+        return null;
       const patch = {};
-      if (Number.isInteger(answer?.level)) patch.level = answer.level;
+      if (Number.isInteger(answer?.level))
+        Object.assign(patch, { level: answer.level, levelFailed: false });
       if (typeof answer?.isOnboarded === "boolean")
         patch.isOnboarded = answer.isOnboarded;
+      held =
+        typeof answer?.pass === "string" && patch.level !== undefined
+          ? {
+              pass: answer.pass,
+              level: answer.level,
+              until: (Number(answer.passExpiresAt) || 0) * 1000,
+            }
+          : null;
       if (Object.keys(patch).length) set(patch);
+      return held;
     },
-    () => {},
+    () => {
+      if (asking === read) asking = null;
+      if (state.user?.id === accountId && state.level === null)
+        set({ levelFailed: true });
+      return null;
+    },
   );
+  asking = read;
+  return read.answer;
+}
+/** The pass of the signed-in account for a reserved read, renewed half a minute before its end; `force`: at once. */
+async function accountPass(force = false) {
+  if (!accountSyncOn()) return null;
+  if (state.status === "unknown") await refreshSession();
+  if (state.status !== "signed-in") return null;
+  if (!force && held && held.until - Date.now() > 30_000) return held;
+  return readLevel();
+}
+providePass({ pass: accountPass });
+
+/** Reads the level again: after a failure, or on return from a payment. */
+export const refreshLevel = () => accountPass(true);
+
+/**
+ * Leaves for the payment page (`order`: { plan, interval, locale, terms }) or the customer portal (null). Returns { ok: false, code }
+ * when there is no page to go to: PAYMENTS_UNAVAILABLE until payments are open.
+ */
+export async function openPayment(order) {
+  if (!accountSyncOn()) return { ok: false, code: "PAYMENTS_UNAVAILABLE" };
+  try {
+    const api = current?.api ?? createAccountApi();
+    const { url } = await (order ? api.checkout(order) : api.portal());
+    if (new URL(url).protocol !== "https:") throw new Error("not https");
+    window.location.assign(url);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, code: error?.code ?? "PAYMENTS_FAILED" };
+  }
 }
 
 /** AccountSync.jsx: the browser's contract, once both stores are loaded. Returns the undo. */
@@ -113,11 +176,13 @@ export function provideLocalPreferences(read) {
 
 function signedOut() {
   detach();
+  held = asking = null;
   set({
     status: "signed-out",
     user: null,
     session: null,
     level: null,
+    levelFailed: false,
     isOnboarded: null,
     sync: { state: accountSyncOn() ? "idle" : "unavailable" },
   });
@@ -170,7 +235,9 @@ export function refreshSession({ force = false } = {}) {
             name: typeof user.name === "string" ? user.name : "",
           },
           session,
-          ...(same ? {} : { level: null, isOnboarded: null }),
+          ...(same
+            ? {}
+            : { level: null, levelFailed: false, isOnboarded: null }),
         });
       } else {
         clearHint(storage());

@@ -360,7 +360,7 @@ export function roleAssessments(profile, cohorts) {
     .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
 }
 
-const STYLE_KEYS = [
+export const STYLE_KEYS = [
   "shots",
   "touchesBox",
   "chancesCreated",
@@ -377,51 +377,21 @@ const STYLE_KEYS = [
   "clearances",
   "saves",
 ];
-export function similarPlayers(target, cohorts, limit = 8) {
-  const peers = cohorts.groups.get(target.role?.group)?.profiles || [];
-  const own = Object.fromEntries(
-    STYLE_KEYS.map((key) => [key, rankMetric(target, key, cohorts)]),
-  );
-  const candidates = [];
-  for (const profile of peers) {
-    if (profile.id === target.id) continue;
-    const parts = STYLE_KEYS.flatMap((key) => {
-      if (own[key].percentile == null) return [];
-      const other = rankMetric(profile, key, cohorts);
-      return other.percentile == null
-        ? []
-        : [
-            {
-              key,
-              target: own[key].value,
-              other: other.value,
-              difference: Math.abs(own[key].percentile - other.percentile),
-            },
-          ];
-    });
-    // A handful of shared indicators must not masquerade as a full profile.
-    const required = Math.max(
-      5,
-      Math.ceil(
-        Object.values(own).filter((value) => value.percentile != null).length *
-          0.75,
-      ),
-    );
-    if (parts.length < required) continue;
-    const distance =
-      parts.reduce((sum, part) => sum + part.difference, 0) / parts.length;
-    candidates.push({
-      profile,
-      similarity: 100 - distance,
-      parts: parts.sort((a, b) => a.difference - b.difference),
-    });
-  }
-  return candidates
-    .sort(
-      (a, b) =>
-        b.similarity - a.similarity || a.profile.id.localeCompare(b.profile.id),
-    )
-    .slice(0, limit);
+/** Players of his position on a par with him in his best role: who to set beside him first. */
+export function comparablePlayers(profile, cohorts, limit = 6) {
+  const best = roleAssessments(profile, cohorts)[0];
+  if (best?.value == null) return [];
+  return (cohorts.groups.get(profile.role?.group)?.profiles || [])
+    .flatMap((peer) => {
+      if (peer.id === profile.id) return [];
+      const { value } = customIndex(peer, cohorts, {
+        weights: best.keys.map((key) => ({ key, weight: 1, direction: "max" })),
+      });
+      return value == null ? [] : [[Math.abs(value - best.value), peer]];
+    })
+    .sort((a, b) => a[0] - b[0] || b[1].minutes - a[1].minutes)
+    .slice(0, limit)
+    .map(([, peer]) => peer);
 }
 
 export function cohortTraits(profile, cohorts) {

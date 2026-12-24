@@ -42,7 +42,8 @@ const peerGroupSql = (alias) => `CASE (${positionLineSql(`${alias}.position_numb
 // standard deviation from the ordinary (rankings.mjs, GRADE_MINUTES); its rank is among those.
 const SHOWN = (a) => `(${a}.grade_z IS NOT NULL AND (${a}.minutes>=20 OR abs(${a}.grade_z)>=1))`;
 
-// Legacy appearance record keys (appearanceRecord on main) -> api.player_appearances columns.
+// Legacy appearance record keys (appearanceRecord on main) -> api.player_appearances columns. Without the tracked
+// distances and speeds: no page reads them here, and the physical profile is a plan's (/api/players/{id}/physical).
 const RECORD = [
   "team", "league", "country", "season", "raw_pitch_x", "raw_pitch_y", "shirt_number", "minutes", "grade", "grade_z", "goals", "assists",
   "xg", "npxg", "xa", "xgot", "shots", "shots_on_target", "chances_created", "big_chances_created", "passes_accurate",
@@ -51,7 +52,7 @@ const RECORD = [
   "shots_woodwork", "big_chances_missed", "xg_plus_xa", "long_balls_accurate", "line_breaking_passes", "accurate_crosses",
   "corners", "throws", "offsides", "dispossessed", "dribbled_past", "headed_clearances", "aerials_won", "ground_duels_won",
   "fouls", "was_fouled", "errors_led_to_goal", "goals_conceded", "saves_inside_box", "dive_saves", "sweeper_actions",
-  "high_claims", "punches", "xgot_faced", "distance_covered", "top_speed", "sprints", "running_distance", "sprinting_distance",
+  "high_claims", "punches", "xgot_faced",
   "fantasy_points", "passes_attempted", "long_balls_attempted", "crosses_attempted", "ground_duels", "aerial_duels",
   "dribbles_attempted", "starter", "is_captain",
 ];

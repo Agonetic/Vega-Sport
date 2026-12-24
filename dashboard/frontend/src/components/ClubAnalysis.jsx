@@ -38,6 +38,8 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const ClubEvolution = lazy(() => import("./ClubEvolution.jsx"));
 const Signing = lazy(() => import("./tools/Signing.jsx"));
@@ -333,45 +335,51 @@ function Swaps({ dossier, pending, onView }) {
   );
   if (!out && !pending) return null;
   return (
-    <Block
-      id="club-swap"
+    <PlanGate
+      feature="simulator"
       title={td("analysis.club.swap", { club: clubLabel(dossier.name) })}
-      tools={
-        out && (
-          <SelectPill
-            label={td("analysis.swap.replaced")}
-            value={out}
-            options={squad.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={setChosen}
-          />
-        )
-      }
+      art="network"
     >
-      {pending || level === undefined ? (
-        <Skeleton label={t("ui.loading")} lines={7} />
-      ) : (
-        <SwapBoard
-          season={dossier.season}
-          out={out}
-          position={level?.positionKey}
-          own={own}
-          club={dossier.id}
-        />
-      )}
-      <p className="an-note">{td("analysis.swap.note")}</p>
-      {out && (
-        <ToolButton
-          onClick={() => {
-            const url = new URL(window.location.href);
-            url.searchParams.set("joueur", out);
-            window.history.replaceState(null, "", url);
-            onView("signing");
-          }}
-        >
-          {td("analysis.signing.tab")}
-        </ToolButton>
-      )}
-    </Block>
+      <Block
+        id="club-swap"
+        title={td("analysis.club.swap", { club: clubLabel(dossier.name) })}
+        tools={
+          out && (
+            <SelectPill
+              label={td("analysis.swap.replaced")}
+              value={out}
+              options={squad.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={setChosen}
+            />
+          )
+        }
+      >
+        {pending || level === undefined ? (
+          <Skeleton label={t("ui.loading")} lines={7} />
+        ) : (
+          <SwapBoard
+            season={dossier.season}
+            out={out}
+            position={level?.positionKey}
+            own={own}
+            club={dossier.id}
+          />
+        )}
+        <p className="an-note">{td("analysis.swap.note")}</p>
+        {out && (
+          <ToolButton
+            onClick={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("joueur", out);
+              window.history.replaceState(null, "", url);
+              onView("signing");
+            }}
+          >
+            {td("analysis.signing.tab")}
+          </ToolButton>
+        )}
+      </Block>
+    </PlanGate>
   );
 }
 
@@ -585,6 +593,24 @@ const VIEWS = [
   ["signing", "analysis.signing.tab"],
 ];
 
+/** « Recruter » asks the same model as « Et si… »: it opens with it, and the views stay above its lock. */
+function SigningView({ club, nav }) {
+  const { td } = useI18n();
+  const access = useAccess("simulator");
+  if (access === "open") return <Signing club={club} nav={nav} />;
+  return (
+    <Analysis>
+      {nav}
+      <PlanGate
+        feature="simulator"
+        title={td("analysis.signing.tab")}
+        art="orbit"
+        lines={10}
+      />
+    </Analysis>
+  );
+}
+
 /** « Analyse » holds three views; `view` is the page's own `?clubView=`. */
 export default function ClubAnalysis({ view, onView, ...props }) {
   const { t, td } = useI18n();
@@ -599,6 +625,7 @@ export default function ClubAnalysis({ view, onView, ...props }) {
           onClick={() => onView(key)}
         >
           {td(label)}
+          {key === "signing" && <LockMark feature="simulator" />}
         </button>
       ))}
     </nav>
@@ -616,7 +643,7 @@ export default function ClubAnalysis({ view, onView, ...props }) {
       }
     >
       {view === "signing" ? (
-        <Signing key={id} club={id} nav={nav} />
+        <SigningView key={id} club={id} nav={nav} />
       ) : (
         <ClubEvolution key={id} {...props} nav={nav} />
       )}

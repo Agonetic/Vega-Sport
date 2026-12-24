@@ -5,7 +5,7 @@
  * failure is thrown (the Lambda runtime reports it as a function error). Failure modes:
  * FAILURE_MODES.md, section 7 (D1 to D14), S16, S17 and section 9.
  *
- * Commands: session, getPreferences, putPreferences, export, erase. Every write of one account
+ * Commands: COMMANDS below. Every write of one account
  * runs under a transaction lock on that account, so two writes never mix. The preferences are one
  * document per account (the site's contract, stored as sent; src/contract.mjs checks it).
  */
@@ -13,6 +13,7 @@ import pg from "pg";
 import { checkContract, ContractError } from "./contract.mjs";
 
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const CUSTOMER_ID = /^cus_[A-Za-z0-9]{1,64}$/;
 const DATE_OID = 1082;
 // A calendar date stays the text PostgreSQL sends (as in backend/api/src/db.mjs).
 const types = { getTypeParser: (oid, format) => (oid === DATE_OID ? (value) => value : pg.types.getTypeParser(oid, format)) };
@@ -48,6 +49,9 @@ const COMMANDS = {
   putPreferences: { required: ["preferences"], optional: ["ifMatch"] },
   export: { required: [], optional: [] },
   erase: { required: [], optional: [] },
+  getCustomer: { required: [], optional: [] },
+  saveCustomer: { required: ["customerId"], optional: [] },
+  recordSubscription: { required: ["customerId", "subscription"], optional: [] },
 };
 
 class Refusal extends Error {
@@ -70,6 +74,7 @@ function checked(command) {
   if (Object.keys(command).some((key) => !["command", "accountId", ...required, ...optional].includes(key))) return null;
   if (required.some((field) => command[field] === undefined)) return null;
   if (typeof command.accountId !== "string" || !ACCOUNT_ID.test(command.accountId)) return null;
+  if (required.includes("customerId") && !CUSTOMER_ID.test(command.customerId)) return null;
   if (Object.hasOwn(command, "ifMatch") && !(Number.isSafeInteger(command.ifMatch) && command.ifMatch >= 1)) return null;
   return command;
 }
@@ -337,10 +342,36 @@ export function createStore({ pool, hooks = {} }) {
       }, { write: true });
     },
     export: (id) => transaction(id, (client) => exportOf(client, id), { write: false }),
+    // The customer at Stripe (null before the first payment). Written by the payment page, read by every payment call.
+    getCustomer: (id) =>
+      transaction(id, async (client) => ({ customerId: (await client.query("SELECT customer_id FROM account.stripe_customers WHERE account_id = $1", [id])).rows[0]?.customer_id ?? null }), { write: false }),
+    saveCustomer: (id, { customerId }) =>
+      transaction(id, async (client) => {
+        await client.query("INSERT INTO account.accounts (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
+        const { rowCount } = await client.query(
+          `INSERT INTO account.stripe_customers AS c (account_id, customer_id) VALUES ($1, $2)
+           ON CONFLICT (account_id) DO UPDATE SET customer_id = EXCLUDED.customer_id, created_at = now() WHERE c.customer_id <> EXCLUDED.customer_id`,
+          [id, customerId],
+        );
+        // Another customer took the place of one Stripe no longer knows (test, then live): its subscriptions go with it.
+        if (rowCount) await client.query("DELETE FROM account.subscriptions WHERE account_id = $1", [id]);
+        return { customerId };
+      }, { write: true }),
+    // A subscription as Stripe describes it at `readAt`; one read earlier never replaces it (sql/001).
+    recordSubscription: (id, { customerId, subscription: s }) =>
+      transaction(id, async (client) => {
+        await client.query("INSERT INTO account.accounts (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
+        await client.query("INSERT INTO account.stripe_customers (account_id, customer_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, customerId]);
+        const { rows } = await client.query("SELECT account.record_subscription($1, $2, $3::smallint, $4, to_timestamp($5), $6, to_timestamp($7)) AS written", [
+          s.id, id, s.level, s.status, s.periodEnd, s.isEnding, s.readAt,
+        ]);
+        return { written: rows[0].written };
+      }, { write: true }),
     // The tombstone first, then the account row and everything that hangs from it (cascade).
     erase: (id) =>
       transaction(id, async (client) => {
-        const live = await client.query("SELECT 1 FROM account.subscriptions WHERE account_id = $1 AND status IN ('trialing', 'active', 'past_due') AND current_period_end > now()", [id]);
+        // One already cancelled takes no more money: the account can go before its last paid day.
+        const live = await client.query("SELECT 1 FROM account.subscriptions WHERE account_id = $1 AND status IN ('trialing', 'active', 'past_due') AND current_period_end > now() AND NOT cancel_at_period_end", [id]);
         if (live.rowCount) throw new Refusal("SUBSCRIPTION_ACTIVE", "a subscription is live: cancel it first");
         await client.query("INSERT INTO account.erasures (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
         return { erased: (await client.query("DELETE FROM account.accounts WHERE account_id = $1", [id])).rowCount === 1 };

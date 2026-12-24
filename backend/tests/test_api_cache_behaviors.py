@@ -74,7 +74,11 @@ class LeagueHistoryEdgeCacheTest(unittest.TestCase):
         self.assertEqual(len(mine), 1, "one behaviour uses the policy")
         self.assertEqual(mine[0]["PathPattern"], "api/league-history")
         self.assertEqual(default["CachePolicyId"], "!Ref Cache")
-        expected = {**default, "CachePolicyId": "!Ref LeagueHistoryCache", "PathPattern": "api/league-history"}
+        # The default behaviour runs the paywall's gate while it is on (EdgeGate); this route is public and never does.
+        self.assertIn("!If [PaywallOn, ", default["FunctionAssociations"])
+        expected = {**default, "CachePolicyId": "!Ref LeagueHistoryCache", "PathPattern": "api/league-history",
+                    "FunctionAssociations": mine[0]["FunctionAssociations"]}
+        self.assertIn("!GetAtt EdgeFamily.", expected["FunctionAssociations"])
         self.assertEqual(mine[0], expected)
         for other in listed:
             self.assertFalse(re.search(r"league-history|^\*|^api/\*", other["PathPattern"]) and other is not mine[0], other)

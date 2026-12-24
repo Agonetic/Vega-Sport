@@ -66,6 +66,7 @@ Seven style axes, the club page's own, standardised within each league, on the t
 - **SG-4. A player without a price or an estimate.** He is left out: neither free nor worth nothing.
 - **SG-5. A price that is not one.** The value is Transfermarkt's latest estimate, not a fee. The page says so.
 - **SG-6. A player flattered by a weak league.** Seen on 24 December 2026: the model gave Bayern +2.7 points for a winger valued at 0.9 M€. Only the players of the 100 strongest clubs by Elo are looked at. This does not settle it: Zlatko Tripić plays for Viking, the 83rd, and still comes first for Bayern. The model knows neither his age (34) nor, it seems, enough of his league's level. The page says what it ignores.
+- **SG-7. Read without the plan.** With the paywall on, it asks for Pro like the simulator it runs on: `/api/forecasts/swap` is refused at the edge.
 
 ## 7. From the pages to the tools (`services/tool-state.js`, `tests/tool-state.test.mjs`)
 

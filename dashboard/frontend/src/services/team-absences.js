@@ -11,7 +11,6 @@
  * null and stay unknown here (never « injury », a date or 0). A player may be out twice (suspended and injured).
  */
 import { useResource, primeResource, json } from "./resources.js";
-import { absenceLabel } from "./injury-labels.js";
 import { ROLE_LABEL } from "./power-ranking.js";
 import { activeLocale } from "../i18n/engine.js";
 
@@ -57,10 +56,6 @@ export const absenceKind = (absence) =>
   ["injury", "illness", "suspension"].includes(absence?.kind)
     ? absence.kind
     : "unknown";
-
-/** The reason in French; an absence the source did not class is not called an injury. */
-export const absenceReason = (absence) =>
-  absenceLabel(absence?.label, absence?.kind);
 
 /** The player's role as the site names it; a key it does not know, or none, is « Poste non renseigné ». */
 export const absenceRole = (absence) =>
@@ -229,20 +224,4 @@ export function absenceScale(rows, asOf) {
     at: (iso) => Math.max(0, Math.min(1, (parse(iso) - start) / span)),
     beyond: (iso) => parse(iso) > end,
   };
-}
-
-/** The title of an absent player's mark: why, and until when. */
-export function absenceTitle(absence, asOf) {
-  const reason = absenceReason(absence);
-  if (absenceKind(absence) === "suspension") {
-    const n = absence.matchesRemaining;
-    const competition = absenceCompetition(absence);
-    const where = competition ? ` en ${competition}` : "";
-    return n
-      ? `${reason} · ${n} match${n > 1 ? "s" : ""} à purger${where}`
-      : `${reason}${where}`;
-  }
-  return absence.expectedReturn
-    ? `${reason} · retour prévu le ${absenceDate(absence.expectedReturn, asOf)}`
-    : `${reason} · retour inconnu`;
 }

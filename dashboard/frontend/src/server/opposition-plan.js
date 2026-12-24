@@ -1,4 +1,9 @@
-import { isNumber } from "./format.js";
+/**
+ * A club's plan against an opponent (Pro, dashboard/shared/plan-access.js): what to attack, what to defend, who to
+ * watch. Worked out here, never in the browser: a visitor without the plan receives neither the result nor the method
+ * (reserved-analyses.js). The page sends the two clubs' last matches and adds the live figures (services/match-plan.js).
+ */
+import { isNumber } from "../services/format.js";
 
 const other = (side) => (side === "home" ? "away" : "home");
 const valid = (value) => isNumber(value) && value >= 0;
@@ -59,11 +64,7 @@ function quantile(values, q) {
 function sample(games, key, against = false) {
   const series = games.map((game) => {
     const value = read(game, key, against);
-    return {
-      match: game.match,
-      opponent: game.match[other(game.side)],
-      value: valid(value) ? value : null,
-    };
+    return { match: game.match.id, value: valid(value) ? value : null };
   });
   const values = series
     .map((p) => p.value)
@@ -99,7 +100,7 @@ function longBallSplit(us, them) {
 
 // Cliff's delta across all observed match pairs. The badge describes effect
 // size and repeatability in these games, never odds or statistical confidence.
-function signal(key, subject, baseline, current, pressure = null) {
+function signal(key, subject, baseline, pressure = null) {
   if (Math.min(subject.count, baseline.count) < 3) return null;
   const direction = Math.sign(subject.median - baseline.median);
   let balance = 0;
@@ -126,33 +127,19 @@ function signal(key, subject, baseline, current, pressure = null) {
     delta,
     strength,
     pressure,
-    current,
   };
 }
 
-const liveValue = (live, key, side) =>
-  live?.stats?.find((r) => r.key === key)?.[side];
-function currentValue(live, key, side) {
-  if (key === "quality")
-    return ratio(
-      liveValue(live, "expected_goals", side),
-      liveValue(live, "totalShots", side),
-    );
-  const value =
-    key === "box" ? liveValue(live, "shots_inside_box", side) : null;
-  return valid(value) ? value : null;
-}
-
-export function gamePlan(clubs, { side = "home", limit = 10, live } = {}) {
+export function gamePlan(clubs, { side = "home", limit = 10 } = {}) {
   const us = clubs[side]?.forms?.slice(0, limit).reverse();
   const them = clubs[other(side)]?.forms?.slice(0, limit).reverse();
   if (!us?.length || !them?.length || clubs.home.id === clubs.away.id)
     return { attack: [], defence: [] };
   const againstUs = (key) =>
-    signal(key, sample(them, key), sample(us, key, true), null);
+    signal(key, sample(them, key), sample(us, key, true));
   const split = longBallSplit(us, them);
   const direct = split
-    ? signal("long", split.subject, split.baseline, null, split.pressure)
+    ? signal("long", split.subject, split.baseline, split.pressure)
     : againstUs("long");
 
   function phase(attacking) {
@@ -160,12 +147,7 @@ export function gamePlan(clubs, { side = "home", limit = 10, live } = {}) {
       ? [againstUs("press"), againstUs("territory")]
       : [direct, againstUs("cross")];
     const chances = ["box", "quality", "set"].map((key) =>
-      signal(
-        key,
-        sample(them, key, attacking),
-        sample(us, key, !attacking),
-        currentValue(live, key, attacking ? side : other(side)),
-      ),
+      signal(key, sample(them, key, attacking), sample(us, key, !attacking)),
     );
     // Keep at least one route of play and one chance pattern when both exist.
     // Small subgroups cannot bury a repeatable pattern from the full window.
@@ -187,15 +169,8 @@ export function gamePlan(clubs, { side = "home", limit = 10, live } = {}) {
   return { attack: phase(true), defence: phase(false) };
 }
 
-// The match in progress is never part of either reference distribution.
-export function liveAdjustment(
-  clubs,
-  { side = "home", limit = 10, live } = {},
-) {
-  const shots = liveValue(live, "totalShots", side);
-  const current = currentValue(live, "quality", side);
-  if (!live || shots < 4 || current === null || live.status?.tone === "stale")
-    return null;
+/** The usual range of a club's chance quality against this defence; a live rate outside it calls for a change. */
+export function qualityRange(clubs, { side = "home", limit = 10 } = {}) {
   const attack = sample(clubs[side].forms.slice(0, limit), "quality");
   const defence = sample(
     clubs[other(side)].forms.slice(0, limit),
@@ -203,55 +178,27 @@ export function liveAdjustment(
     true,
   );
   if (Math.min(attack.count, defence.count) < 5) return null;
-  const low = Math.min(
-    quantile(attack.values, 0.25),
-    quantile(defence.values, 0.25),
-  );
-  const high = Math.max(
-    quantile(attack.values, 0.75),
-    quantile(defence.values, 0.75),
-  );
-  if (current >= low && current <= high) return null;
-  return { current, shots, low, high, higher: current > high };
+  return {
+    low: Math.min(
+      quantile(attack.values, 0.25),
+      quantile(defence.values, 0.25),
+    ),
+    high: Math.max(
+      quantile(attack.values, 0.75),
+      quantile(defence.values, 0.75),
+    ),
+  };
 }
 
-function onPitch(live, team) {
-  if (!live.lineup?.confirmed) return new Set();
-  const players = new Set(live.lineup.starters?.map((p) => p.player_id));
-  const removed = new Set();
-  for (const event of live.events || []) {
-    if (event.teamId !== team || event.cancelled) continue;
-    if (event.type === "substitution") {
-      removed.add(event.relatedPlayer);
-      players.add(event.player);
-    }
-    if (event.type === "red_card") removed.add(event.player);
-  }
-  // A substitute can later be sent off or replaced. Feed order can vary.
-  for (const id of removed) players.delete(id);
-  return players;
-}
-
-export function oppositionThreat({
-  club,
-  appearances,
-  limit = 10,
-  unavailable,
-  live,
-}) {
-  if (!appearances?.length) return null;
+/** A club's most dangerous players over its last matches, the first one first; the page keeps the first available. */
+export function oppositionThreats({ club, appearances, limit = 10 }) {
   const matches = new Set(club.forms.slice(0, limit).map((f) => f.match.id));
-  const active = live && onPitch(live, club.id);
   const players = new Map();
-  for (const row of appearances) {
-    const { playerId: id, name, imageUrl, minutes, xg, xa, goals } = row;
+  for (const row of appearances || []) {
+    const { playerId: id, minutes, xg, xa, goals } = row;
     if (
-      row.teamId !== club.id ||
       !matches.has(row.matchId) ||
       !id ||
-      unavailable?.has(id) ||
-      (active && !active.has(id)) ||
-      row.statsReliable === false ||
       !valid(xg) ||
       !valid(xa) ||
       !valid(minutes) ||
@@ -260,8 +207,6 @@ export function oppositionThreat({
       continue;
     const p = players.get(id) || {
       id,
-      name,
-      imageUrl,
       minutes: 0,
       xg: 0,
       xa: 0,
@@ -275,9 +220,30 @@ export function oppositionThreat({
     p.matches++;
     players.set(id, p);
   }
-  return (
-    [...players.values()]
-      .filter((p) => p.matches >= 3 && p.minutes >= 180 && p.xg + p.xa > 0)
-      .sort((a, b) => b.xg + b.xa - (a.xg + a.xa))[0] ?? null
+  return [...players.values()]
+    .filter((p) => p.matches >= 3 && p.minutes >= 180 && p.xg + p.xa > 0)
+    .sort((a, b) => b.xg + b.xa - (a.xg + a.xa));
+}
+
+/** Every reading the page can ask for: both sides, over 5 and 10 matches. */
+export function matchPlan({ clubs, appearances }) {
+  return Object.fromEntries(
+    ["home", "away"].map((side) => [
+      side,
+      Object.fromEntries(
+        [5, 10].map((limit) => [
+          limit,
+          {
+            plan: gamePlan(clubs, { side, limit }),
+            range: qualityRange(clubs, { side, limit }),
+            threats: oppositionThreats({
+              club: clubs[side],
+              appearances: appearances?.[side],
+              limit,
+            }),
+          },
+        ]),
+      ),
+    ]),
   );
 }

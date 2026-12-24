@@ -20,6 +20,7 @@ import { formFilter } from "../services/player-form.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import SeasonSelect from "./SeasonSelect.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
 const Finds = lazy(() => import("./tools/Finds.jsx"));
 const PlayerCompare = lazy(() => import("./tools/PlayerCompare.jsx"));
@@ -38,7 +39,11 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
     ...(hasSaved ? [["lists", t("players.myLists")]] : []),
     ["table", t("players.performancesTab")],
     ["finds", t("nav.finds")],
-    ["replace", t("players.replacementTab")],
+    [
+      "replace",
+      t("players.replacementTab"),
+      <LockMark key="lock" feature="replacements" />,
+    ],
     ["compare", t("research.compare")],
     ...(hasSaved ? [] : [["lists", t("players.myLists")]]),
   ];
@@ -196,7 +201,13 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
                   />
                 }
               >
-                <PlayerReplacements fallback={props.rows?.[0]} />
+                <PlanGate
+                  feature="replacements"
+                  title={t("players.replacementTab")}
+                  art="orbit"
+                >
+                  <PlayerReplacements fallback={props.rows?.[0]} />
+                </PlanGate>
               </Suspense>
             )}
             {tool && (

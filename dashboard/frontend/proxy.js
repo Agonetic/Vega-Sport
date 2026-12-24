@@ -30,8 +30,10 @@ const PUBLIC_ROUTES = new Set([
   "/joueurs/matchs",
   "/matchs",
   "/nations",
+  "/offres",
   "/power-ranking",
   "/rapport",
+  "/retractation",
   "/wiki",
 ]);
 const ENTITY_ID_PATTERNS = {
