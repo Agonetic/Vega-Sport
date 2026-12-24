@@ -19,7 +19,7 @@ from ..sources import alias_seed, normalize
 from ..sources.curated import CLUB_ALIASES
 from ..sources.identity import NATION_SPELLINGS, club_parts
 from .catalog import COMPETITIONS, competition_meta, normalize_country_code, parse_date, resolve_season_id, safe_int, safe_real, safe_smallint, safe_str
-from .halves import seat_events
+from .halves import seat_events, uncredit_own_goals
 
 # Bidirectional normalized alias lookup built from the unified legacy seed (`data/team_aliases_seed.json`).
 # At runtime, `core.entity_names` (including `kind='historical'` and `kind='alias'`) is also loaded from DB
@@ -8639,6 +8639,8 @@ def _execute_match_merges(
                     if (upd_ev.rowcount or 0) > 0:
                         moved_families.add("events")
                 else:
+                    # The same own goal, credited in the copy that has the shots only, is one goal (PN-146).
+                    uncredit_own_goals(cur, sid, [c_mid, d_mid])
                     # Coalesce compatible NULL factual columns on strict 1-to-1 natural-key pairs
                     cur.execute(
                         """WITH c_u AS (
@@ -9971,6 +9973,7 @@ def _execute_match_merges(
                            ON CONFLICT (match_id, family) DO NOTHING""",
                         (c_mid, d_mid, sorted(moved_families)),
                     )
+                seat_events(cur, sid, [c_mid], appended=False)  # with the shots, the score and the owner of both
                 cur.execute("DELETE FROM ops.family_provenance WHERE match_id = %s", (d_mid,))
                 cur.execute("DELETE FROM ops.match_watch WHERE match_id = %s", (d_mid,))
                 cur.execute("DELETE FROM ops.live_discrepancies WHERE match_id = %s", (d_mid,))

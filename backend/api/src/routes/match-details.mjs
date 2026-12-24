@@ -177,7 +177,7 @@ async function body(read, f, suffix, params) {
       return F.lineupsBody(f, teams, players);
     }
     case "/events":
-      return F.eventsBody(f.id, remapTeam(f, await read(`SELECT * FROM api.match_event_rows ${where} ORDER BY seq`, at), "team_id"));
+      return F.eventsBody(f, remapTeam(f, await read(`SELECT * FROM api.match_event_rows ${where} ORDER BY seq`, at), "team_id"));
     case "/shots":
       return F.shotsBody(f.id, remapTeam(f, await read(`SELECT * FROM api.match_shot_rows ${where} ORDER BY shot_no`, at), "team_id"));
     case "/stats": {
@@ -383,7 +383,8 @@ export function createMatchDetailRoute(read, { versioned = createDataVersions(re
     if (!f) reject(404, "Match introuvable.");
     if (suffix && f[FAMILY[suffix]] !== "ok") missing();
     const url = new URL(req.url);
-    const tagPrefix = suffix === "/stats" ? "match-stats-v2" : "match-v1";
+    // Its own tag for a body that changed at the same revision: no 304 for the former one.
+    const tagPrefix = { "/stats": "match-stats-v2", "/events": "match-events-v2" }[suffix] ?? "match-v1";
     const etag = `W/"${tagPrefix}-${createHash("sha256").update(`${url.pathname}|${params.get("frame") ?? ""}|${f.revision}`).digest("hex")}"`;
     const ttl = finishedMatchTtl(f.status, f.kickoff_at, f.day, clock());
     if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag)) return send(req, null, 200, { etag, ttl });
