@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState, useId } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import useMatchSection from "../hooks/useMatchSection.js";
+import { minuteOf } from "../services/match-clock.js";
 import { matchPhases } from "../services/match-phases.js";
 import { Markings, TeamKey } from "./MatchStudio.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
@@ -14,14 +15,22 @@ import SelectPill from "./SelectPill.jsx";
 const sides = ["home", "away"],
   kinds = ["recovery", "tackle", "intercept"];
 const actionKey = (kind) => `match.mx.${kind}`;
-const clock = (sec) =>
-  `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-// The event clock includes added time before it resets at the interval.
-function eventMinute(step) {
-  const end = [0, 45, 90, 105, 120][step.period];
-  const min = Math.floor(step.at / 60);
-  return (min > end ? end + "+" + (min - end) : min) + "′";
-}
+const PERIODS = [
+  null,
+  "first_half",
+  "second_half",
+  "extra_first_half",
+  "extra_second_half",
+];
+// The event clock runs on past the end of a half before it resets at the interval.
+const stepMinute = (step) =>
+  minuteOf({
+    minute: Math.floor(step.at / 60),
+    period: PERIODS[step.period],
+  });
+const eventMinute = (step) => `${stepMinute(step)}′`;
+const clock = (step) =>
+  `${stepMinute(step)}:${String(step.at % 60).padStart(2, "0")}`;
 const num = (v, d = 0) => (Number.isFinite(v) ? number(v, d) : "—");
 const position = (step, side, end = false) => {
   const x = end ? step.ex : step.x,
@@ -159,7 +168,7 @@ function PressChart({ match, events, kind, pickKind }) {
   const avg = markers.length
     ? markers.reduce((sum, e) => sum + e.x, 0) / markers.length
     : 0;
-  const title = (e) => `${clock(e.at)} · ${e.name} · ${td(actionKey(e.kind))}`;
+  const title = (e) => `${clock(e)} · ${e.name} · ${td(actionKey(e.kind))}`;
   return (
     <section data-club={team}>
       <header>
@@ -352,7 +361,7 @@ export function RoutePitch({ steps, index, team, choose }) {
       </svg>
       {steps.map((e, i) => {
         const [x, y] = position(e, team);
-        const label = `${clock(e.at)} · ${e.name} · ${actionName(e, td)}`;
+        const label = `${clock(e)} · ${e.name} · ${actionName(e, td)}`;
         return (
           <button
             type="button"
@@ -497,7 +506,7 @@ export function Route({ entry, match }) {
             ‹
           </button>
           <div aria-live="polite">
-            <b>{clock(step.at)}</b> {step.name} · {actionName(step, td)}
+            <b>{clock(step)}</b> {step.name} · {actionName(step, td)}
           </div>
           <button
             type="button"
@@ -529,7 +538,7 @@ export function Route({ entry, match }) {
               onClick={() => choose(i)}
               aria-pressed={index === i}
             >
-              <span>{clock(e.at)}</span>
+              <span>{clock(e)}</span>
               <b>{e.name || "—"}</b>
               <span>
                 {actionName(e, td)}
@@ -569,7 +578,7 @@ function Sequences({ match, data, selected }) {
         selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2;
   }, [active, team]);
   const label = (f) =>
-    `${clock(f.end.at)} · ${f.row.player || f.end.name} · ${f.row.outcome}`;
+    `${clock(f.end)} · ${f.row.player || f.end.name} · ${f.row.outcome}`;
   return (
     <div className="mx-sequences">
       <div className="mx-toolbar">

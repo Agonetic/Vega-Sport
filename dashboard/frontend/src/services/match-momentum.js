@@ -7,7 +7,7 @@
  * belongs to the period it ends, never to the next minute. Extra time (from 91) is a third panel.
  */
 
-import { byClock, minuteOf } from "./match-clock.js";
+import { byClock, minuteOf, placeOf } from "./match-clock.js";
 
 const PANELS = [
   {
@@ -50,12 +50,6 @@ function shareOf(points) {
   return { home: h, away: 100 - h };
 }
 
-function panelIndex(goal, panels) {
-  const byPeriod = panels.findIndex((p) => p.period === goal.period);
-  if (byPeriod >= 0) return byPeriod;
-  return panels.findIndex((p) => p.holds(goal.minute));
-}
-
 /** The slot a goal is drawn at: in stoppage time, its panel's first fractional slot after the minute. */
 function slotOf(goal, panel) {
   const minutes = panel.points.map((p) => p.minute);
@@ -89,7 +83,6 @@ export function momentumPanels(points, events, { homeId } = {}) {
       key: def.key,
       label: def.label,
       period: def.period,
-      holds: def.holds,
       ticks: def.ticks.filter((t) => own.some((p) => p.minute === t)),
       share: shareOf(own),
       points: own.map((p, i) => {
@@ -107,7 +100,12 @@ export function momentumPanels(points, events, { homeId } = {}) {
   }).filter((p) => p.points.length);
 
   const ordered = (events || [])
-    .filter((e) => e?.event_type === "goal" && finite(e.minute))
+    .filter(
+      (e) =>
+        e?.event_type === "goal" &&
+        finite(e.minute) &&
+        placeOf(e) !== "penalties",
+    )
     .sort(byClock);
   const score = [0, 0];
   const goals = [];
@@ -115,7 +113,7 @@ export function momentumPanels(points, events, { homeId } = {}) {
     const scorerHome = e.team_id === homeId;
     const side = scorerHome !== Boolean(e.is_own_goal) ? "home" : "away";
     score[side === "home" ? 0 : 1]++;
-    const panel = panelIndex(e, panels);
+    const panel = panels.findIndex((p) => p.key === placeOf(e));
     if (panel < 0) continue;
     goals.push({
       panel,
@@ -127,5 +125,5 @@ export function momentumPanels(points, events, { homeId } = {}) {
       score: [...score],
     });
   }
-  return { panels: panels.map(({ holds, ...p }) => p), goals };
+  return { panels, goals };
 }

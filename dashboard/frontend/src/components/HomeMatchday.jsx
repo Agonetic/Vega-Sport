@@ -528,6 +528,8 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
     for (const [m, v] of lines[side]) if (m <= minute) value = v;
     return value;
   };
+  const shownAt = (side) =>
+    shown.shot?.sofar?.[side] ?? valueAt(side, shown.minute);
   const available = new Set(visible.map((s) => s.id));
   const choices = events.filter((e) => available.has(e.id));
   const selected = choices.findIndex((e) => e.id === active);
@@ -761,12 +763,12 @@ function XgRace({ match, timeline, active, onActive, onPin, visible }) {
           <span className="home-tip-row">
             <i className="is-home" />
             {match.home.name}
-            <b>{number(valueAt("home", shown.minute), 2)} xG</b>
+            <b>{number(shownAt("home"), 2)} xG</b>
           </span>
           <span className="home-tip-row">
             <i className="is-away" />
             {match.away.name}
-            <b>{number(valueAt("away", shown.minute), 2)} xG</b>
+            <b>{number(shownAt("away"), 2)} xG</b>
           </span>
           {shown.shot && (
             <span className="home-tip-shot">

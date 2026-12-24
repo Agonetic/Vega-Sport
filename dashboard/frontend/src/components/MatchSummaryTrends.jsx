@@ -5,6 +5,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { momentumPanels } from "../services/match-momentum.js";
 import { shareTriplet } from "../services/forecasts.js";
 import { teamXgBeside } from "../services/match-summary.js";
+import { clockOf } from "../services/match-clock.js";
 import { number } from "../services/format.js";
 import useBoxWidth from "../hooks/useBoxWidth.js";
 import { clubLabel } from "./HomeCommon.jsx";
@@ -16,12 +17,10 @@ import { Modal } from "./UI.jsx";
 import Icon from "./Icon.jsx";
 
 const sides = ["home", "away"];
-const closest = (rows, m) =>
+const closest = (rows, m, at = (row) => row.minute) =>
   rows.reduce(
     (best, row) =>
-      !best || Math.abs(row.minute - m) < Math.abs(best.minute - m)
-        ? row
-        : best,
+      !best || Math.abs(at(row) - m) < Math.abs(at(best) - m) ? row : best,
     null,
   );
 
@@ -149,7 +148,18 @@ function MatchClock({
   const [hover, setHover] = useState(null);
   const probability = view === "probability",
     momentum = view === "momentum";
-  const end = windowed.end;
+  // The curve and the pressure stop each half at its end; the xG line follows the minutes.
+  const end = probability
+    ? windowed.finish
+    : momentum
+      ? Math.max(windowed.finish, points.at(-1)?.minute ?? 0)
+      : windowed.end;
+  const placed = (r) => {
+    if (!probability && !momentum) return r.minute;
+    const m = clockOf(r);
+    // The pressure feed gives stoppage time as fractions past the end of the half.
+    return momentum && (r.minute > m || r.minuteAdded > 0) ? m + 0.5 : m;
+  };
   const left = width < 450 ? 27 : 36,
     right = width - 15;
   const x = (m) =>
@@ -173,7 +183,9 @@ function MatchClock({
       ? mid - ((v / max) * (bottom - top)) / 2
       : bottom - (v / max) * (bottom - top);
   const minuteRows = rows.filter((r) => Number.isFinite(r.minute));
-  const time = hover ?? active?.minute ?? start;
+  const chosen =
+    hover == null && Number.isFinite(active?.minute) ? placed(active) : null;
+  const time = hover ?? chosen ?? start;
   const snap = probability
     ? closest(
         chart.series.filter((p) => p.minute >= start && p.minute <= end),
@@ -205,7 +217,7 @@ function MatchClock({
       Math.max(0, (right - left) / Math.max(events.length, 1) - 6),
     );
     const spaced = spreadChips(
-      events.map((r) => x(r.minute)),
+      events.map((r) => x(placed(r))),
       events.map(() => gap),
       left - gap / 2,
       right + gap / 2,
@@ -218,7 +230,7 @@ function MatchClock({
   }
   const goals = minuteRows.filter((r) => r.goal && r.score);
   const scores = spreadChips(
-    goals.map((r) => x(r.minute)),
+    goals.map((r) => x(placed(r))),
     goals.map(() => 26),
     left - 12,
     right + 12,
@@ -238,10 +250,14 @@ function MatchClock({
   const series = probability ? ["home", "draw", "away"] : sides;
   function path(side) {
     if (probability)
-      return chart.lines
-        .filter((p) => p.minute >= start && p.minute <= end)
-        .map((p, i) => `${i ? "L" : "M"}${x(p.minute)} ${y(p[side])}`)
-        .join("");
+      return (
+        chart.lines
+          .filter((p) => p.minute >= start && p.minute <= end)
+          // The step at the end of a half is that half's.
+          .filter((p, i, all) => !start || all[i + 1]?.minute !== start)
+          .map((p, i) => `${i ? "L" : "M"}${x(p.minute)} ${y(p[side])}`)
+          .join("")
+      );
     if (momentum)
       return points
         .map(
@@ -272,7 +288,7 @@ function MatchClock({
       <div className="ms-plot-key">
         <strong>
           {probability || momentum
-            ? hover == null && cursor === active?.minute
+            ? chosen != null && Math.abs(cursor - chosen) < 1
               ? minute(active)
               : (snap?.label ?? cursor + "′")
             : td("match.flowXg")}
@@ -350,7 +366,8 @@ function MatchClock({
           </g>
         ))}
         {chart?.reds
-          .filter((r) => r.minute >= start && r.minute <= end)
+          // The end of a half is also the start of the next: its dismissals are the first's.
+          .filter((r) => (!start || r.minute > start) && r.minute <= end)
           .map((r, i) => (
             <rect
               key={i}
@@ -370,7 +387,7 @@ function MatchClock({
               onClick={() => pick(r)}
             >
               <path
-                d={`M${scores[i] + 13} 19L${x(r.minute)} ${top}V${bottom}`}
+                d={`M${scores[i] + 13} 19L${x(placed(r))} ${top}V${bottom}`}
                 fill="none"
                 stroke="currentColor"
                 strokeOpacity=".33"
@@ -453,7 +470,7 @@ function MatchClock({
           onPointerLeave={() => setHover(null)}
           onClick={(e) => {
             setHover(null);
-            const nearby = closest(minuteRows, at(e));
+            const nearby = closest(minuteRows, at(e), placed);
             if (nearby) pick(nearby);
           }}
         />
@@ -493,7 +510,7 @@ function MatchClock({
             >
               <title>{title}</title>
               <path
-                d={`M${x(r.minute)} ${shotsY}L${cx} ${cy}`}
+                d={`M${x(placed(r))} ${shotsY}L${cx} ${cy}`}
                 stroke="currentColor"
                 strokeOpacity={selected ? 1 : 0.62}
                 strokeWidth={selected ? 2 : 1.3}

@@ -480,8 +480,10 @@ WHERE m.competition_season_id = %(cs)s AND m.season_id = %(sid)s AND m.status = 
   AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
   AND (%(all)s OR m.home_team_id = ANY(%(teams)s::integer[]) OR m.away_team_id = ANY(%(teams)s::integer[]))
 ORDER BY m.id,
-  -- An unknown half (Opta, minutes 45 to 60 without a raw file) is read by its minute, with the second half.
-  CASE e.period::text WHEN 'first_half' THEN 1 WHEN 'extra_time' THEN 3 ELSE 2 END,
+  -- An unknown half (Opta without a raw file) stands at its likely place, as in panna/halves.event_rank.
+  CASE WHEN e.period = 'first_half' OR (e.period IS NULL AND e.minute <= 46) THEN 1
+       WHEN e.period = 'extra_time' OR (e.period IS NULL AND e.minute > 90) THEN 3 ELSE 2 END,
+  CASE WHEN e.period = 'extra_time' THEN e.seq END,  -- its two periods share one name: 105+2, then 106
   e.minute, e.minute_added NULLS FIRST, e.seq
 """
 
@@ -522,7 +524,7 @@ def _match_states(home, away, final, goals, *, extra_time=False):
     if len(goals) != final[0] + final[1]:
         return None
     went_et = bool(extra_time) or any(
-        period == "extra_time" or (period is None and minute > 90)
+        period == "extra_time" or (period is None and minute > 102)  # 91 to 102 may be stoppage time
         for minute, _, _, period in goals
     )
     timeline = []

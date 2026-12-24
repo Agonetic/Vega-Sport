@@ -10,7 +10,12 @@ import { ZonePitch } from "./MatchAnalyses.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
-import { byClock, minuteOf } from "../services/match-clock.js";
+import {
+  byClock,
+  clockOf,
+  minuteOf,
+  placeOf,
+} from "../services/match-clock.js";
 import s from "./PlayerMatch.module.css";
 
 const CARDS = {
@@ -22,12 +27,13 @@ const CARDS = {
   red_card: "red",
 };
 
-/** His moments of the match, in order: goals, cards, the minute he came on or went off. */
+/** His moments of the match, in order: goals, cards, the minute he came on or went off. `minute` is the whole match's clock. */
 export function playerMoments(events, playerId, td, t) {
   const out = [];
   for (const e of [...(events || [])].sort(byClock)) {
-    const minute = e.minute ?? null;
+    const minute = e.minute == null ? null : clockOf(e);
     const at = minute == null ? "" : `${minuteOf(e)}′`;
+    if (e.event_type === "goal" && placeOf(e) === "penalties") continue;
     if (e.event_type === "goal" && e.player?.id === playerId)
       out.push({
         minute,
@@ -100,14 +106,21 @@ function Moments({ events, row }) {
     () => playerMoments(events, row.playerId, td, t),
     [events, row.playerId, td, t],
   );
-  const lastMinute = Math.max(90, ...(events || []).map((e) => e.minute || 0));
+  // The shoot-out takes no time of the match.
+  const played = (events || []).filter((e) => placeOf(e) !== "penalties");
+  const lastMinute = Math.max(
+    90,
+    ...played.map((e) => (e.minute ? clockOf(e) : 0)),
+  );
   const on =
     moments.find((m) => m.kind === "on")?.minute ??
     (row.starter === false ? null : 0);
   const sentOff = moments.find((m) => m.kind === "red")?.minute;
   const off =
     moments.find((m) => m.kind === "off")?.minute ?? sentOff ?? lastMinute;
-  const pct = (m) => `${Math.min(100, Math.max(0, (100 * m) / lastMinute))}%`;
+  // Half-time stands in the middle, also when extra time makes the second part longer.
+  const pct = (m) =>
+    `${m <= 45 ? (50 * m) / 45 : Math.min(100, 50 + (50 * (m - 45)) / (lastMinute - 45))}%`;
   const assists = row.assists > 0 ? row.assists : 0;
   return (
     <section
@@ -294,6 +307,7 @@ export default function PlayerMatchSections({ match, row }) {
         ? normalizeShots(shotsFamily.data).filter(
             (shot) =>
               shot.playerId === row.playerId &&
+              placeOf(shot) !== "penalties" &&
               !shot.isOwnGoal &&
               Number.isFinite(shot.x) &&
               Number.isFinite(shot.y),

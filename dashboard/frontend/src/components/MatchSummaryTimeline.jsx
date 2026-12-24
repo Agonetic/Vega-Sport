@@ -6,6 +6,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { Media, Skeleton } from "./UI.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
 import { minute, scoringSide } from "./MatchSummaryShots.jsx";
+import { placeOf } from "../services/match-clock.js";
 
 const LABELS = {
   goal: "match.legendGoal",
@@ -52,7 +53,7 @@ export default function MatchSummaryTimeline({ match, timeline }) {
     );
   const { rows, halfTime } = timeline;
   if (!rows.length) return <p className="ms-empty">{td("match.noEvents")}</p>;
-  const second = rows.findIndex((row) => row.period !== "FirstHalf"),
+  const second = rows.findIndex((row) => placeOf(row) !== "first"),
     extra = rows.findIndex((row) => row.extra);
   const parts = [
     { rows: rows.slice(0, second < 0 ? undefined : second) },

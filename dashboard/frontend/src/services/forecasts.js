@@ -10,6 +10,7 @@ import {
   timeline,
 } from "../../../shared/inplay.js";
 import { forecastPercentages, matchForecast } from "./cup-matches.js";
+import { minuteOf } from "./match-clock.js";
 import { effectiveLiveMinute, liveRunning } from "./match-live.js";
 
 const none = (error) =>
@@ -533,19 +534,25 @@ export function useMatchWinProbability(matchId, enabled = true) {
 /**
  * A match's probabilities as three lines over the minutes: `lines` with each goal a jump (the
  * minute before stands until the goal), `series` the real minutes the pointer stops at, each goal
- * with the score it made and the scoring side's chances the minute before and at the goal.
+ * with its minute as readers write it (`at`), the score it made and the scoring side's chances the
+ * minute before and at the goal; goals of one minute share that change, shown on the last of them
+ * when they are all one side's.
  * Null without at least two points.
  */
 export function probabilityLines(answer) {
   const points = answer?.points || [];
   if (points.length < 2) return null;
-  const events =
-    answer.status === "in_play" && !answer.extraTime
-      ? (answer.events || []).map((e) => ({
-          ...e,
-          minute: regulationMinute(e.minute, e.added),
-        }))
-      : answer.events || [];
+  const extra = answer.extraTime === true;
+  const running = answer.status === "in_play" && !extra;
+  const events = (answer.events || []).map((e) => ({
+    ...e,
+    minute: running ? regulationMinute(e.minute, e.added) : e.minute,
+    at: minuteOf({
+      minute: e.minute,
+      minuteAdded: e.added,
+      period: e.minute > 90 && (extra ? "extra_time" : "second_half"),
+    }),
+  }));
   const byMinute = new Map(points.map((p) => [p.minute, p]));
   const score = [0, 0];
   const goals = events
@@ -556,6 +563,7 @@ export function probabilityLines(answer) {
         after = byMinute.get(event.minute);
       return {
         minute: event.minute,
+        at: event.at,
         side: event.side,
         label: `${score[0]}–${score[1]}`,
         from: before && after ? before[event.side] : null,
@@ -565,6 +573,11 @@ export function probabilityLines(answer) {
   const jumps = new Set(
     goals.filter((goal) => goal.from != null).map((goal) => goal.minute),
   );
+  for (const minute of jumps) {
+    const shared = goals.filter((goal) => goal.minute === minute);
+    if (new Set(shared.map((goal) => goal.side)).size === 1) shared.pop();
+    for (const goal of shared) goal.from = goal.to = null;
+  }
   const pick = (p) => ({
     minute: p.minute,
     home: p.home,
@@ -574,7 +587,6 @@ export function probabilityLines(answer) {
   });
   // A match that went to extra time (the API's answer or the live feed's): after the 90th the middle line
   // is no longer a draw but a level 120th minute, so the lines step at the 90th as they do at a goal.
-  const extra = answer.extraTime === true;
   const lines = [];
   points.forEach((p, i) => {
     if (i && jumps.has(p.minute) && !(extra && p.minute === 91))
@@ -589,7 +601,7 @@ export function probabilityLines(answer) {
     goals,
     reds: events
       .filter((event) => event.kind === "red")
-      .map((event) => ({ minute: event.minute, side: event.side })),
+      .map(({ minute, at, side }) => ({ minute, at, side })),
     span: extra ? 120 : Math.max(90, points.at(-1).minute),
     extra,
     // The shoot-out's score, [home, away], or null without one.

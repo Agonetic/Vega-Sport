@@ -93,6 +93,7 @@ import {
   cleanLivePlayerName,
   effectiveLiveMinute,
   liveMatchViews,
+  liveMinute,
   liveRunning,
   resolveProvisionalFallbackDoc,
   liveShootout,
@@ -161,6 +162,7 @@ function ShotQuality({ review, payload, period }) {
   const { td } = useI18n();
   if (!review?.hasVega || !period || teamStatsFlagged(review.match))
     return null;
+  if (period !== "All" && !review.periods.length) return null;
   const windowed = shotWindow(
     review,
     period === "All" ? "all" : period,
@@ -528,7 +530,7 @@ function LiveTimeline({ events, match }) {
             </strong>
             <span>
               {e.minute != null
-                ? `${e.minute}${e.minuteAdded ? `+${e.minuteAdded}` : ""}’`
+                ? liveMinute(e.minute, e.minuteAdded, e.period)
                 : ""}
               {e.type === "penalty_goal"
                 ? playerName

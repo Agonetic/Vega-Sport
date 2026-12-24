@@ -63,6 +63,8 @@ def normalize_clock(minute, added=0, period=None):
         return 45, a + (m - 45)
     if period == "second_half" and m > 90:
         return 90, a + (m - 90)
+    if period == "second_half" and m == 45:
+        return 46, a  # 45:20 of the second half is its first minute, not the first half's last
     return m, a
 
 

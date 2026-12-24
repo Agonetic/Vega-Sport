@@ -59,8 +59,8 @@ test("a match's probabilities are three lines that jump at each goal", () => {
   // The pointer reads the real minutes only.
   assert.equal(chart.series.length, 91);
   // Each goal with the score it made and what it did to the scoring side's chances.
-  assert.deepEqual(chart.goals, [{ minute: 30, side: "home", label: "1–0", from: 0.5, to: 0.8 }]);
-  assert.deepEqual(chart.reds, [{ minute: 70, side: "away" }]);
+  assert.deepEqual(chart.goals, [{ minute: 30, at: 30, side: "home", label: "1–0", from: 0.5, to: 0.8 }]);
+  assert.deepEqual(chart.reds, [{ minute: 70, at: 70, side: "away" }]);
   assert.deepEqual([chart.span, chart.start.home, chart.end.minute, chart.live], [90, 0.5, 90, null]);
   // A match in play ends on its present state.
   const live = probabilityLines({ status: "in_play", points: points.slice(0, 41), events: [] });
@@ -68,7 +68,7 @@ test("a match's probabilities are three lines that jump at each goal", () => {
   // Added time widens the frame.
   assert.equal(probabilityLines({ points: [...points, { ...points[90], minute: 94 }], events: [] }).span, 94);
   // A goal whose minute has no point keeps its marker, without a swing.
-  assert.deepEqual(probabilityLines({ points: points.slice(0, 20), events: [{ minute: 50, kind: "goal", side: "away" }] }).goals, [{ minute: 50, side: "away", label: "0–1", from: null, to: null }]);
+  assert.deepEqual(probabilityLines({ points: points.slice(0, 20), events: [{ minute: 50, kind: "goal", side: "away" }] }).goals, [{ minute: 50, at: 50, side: "away", label: "0–1", from: null, to: null }]);
   assert.equal(probabilityLines({ points: points.slice(0, 1) }), null);
   assert.equal(probabilityLines(null), null);
 });

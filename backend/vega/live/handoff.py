@@ -15,6 +15,7 @@ from datetime import timedelta
 import hashlib
 import json
 
+from ..panna.halves import event_rank
 from .model import GOAL_TYPES
 
 KEEP_AFTER_CORE = timedelta(hours=24)
@@ -35,17 +36,23 @@ def _is_postgres_conn(conn):
     return getattr(conn, "pgconn", None) is not None
 
 
+# The first half's clock runs past the second half's start: the half comes first (panna/halves.event_rank).
+GOAL_ORDER = """CASE WHEN e.period = 'first_half' OR (e.period IS NULL AND e.minute <= 46) THEN 1
+  WHEN e.period = 'extra_time' OR (e.period IS NULL AND e.minute > 90) THEN 3 ELSE 2 END,
+  coalesce(e.minute, 999), coalesce(e.minute_added, 0), e.seq"""
+
+
 def _read_core_snapshot(conn, match_id):
     if _is_postgres_conn(conn):
         # Claude R4 P2-4: read match status/score/coverage AND ordered non-shootout goals in ONE single SQL statement
         # so score and goals ALWAYS come from the exact same MVCC snapshot under READ COMMITTED after pg_advisory_xact_lock!
         row = conn.execute(
-            """SELECT m.status::text, m.home_score, m.away_score, mc.events::text, mc.team_stats::text,
+            f"""SELECT m.status::text, m.home_score, m.away_score, mc.events::text, mc.team_stats::text,
                       m.season_id, m.revision, m.home_penalty_score, m.away_penalty_score,
                       CASE WHEN mc.events::text = 'ok' THEN COALESCE(
                         (SELECT json_agg(
                                   json_build_array(e.team_id, e.minute, e.player_id)
-                                  ORDER BY coalesce(e.minute, 999), coalesce(e.minute_added, 0), e.seq
+                                  ORDER BY {GOAL_ORDER}
                                 )
                          FROM core.match_events e
                          WHERE e.season_id = m.season_id AND e.match_id = m.id
@@ -78,12 +85,12 @@ def _read_core_snapshot(conn, match_id):
         goals = []
         if events == "ok":
             goals = conn.execute(
-                """SELECT e.team_id, e.minute, e.player_id
+                f"""SELECT e.team_id, e.minute, e.player_id
                    FROM core.match_events e
                    WHERE e.season_id = %s AND e.match_id = %s
                      AND e.event_type = 'goal'
                      AND (e.period IS NULL OR e.period <> 'penalties')
-                   ORDER BY coalesce(e.minute, 999), coalesce(e.minute_added, 0), e.seq""",
+                   ORDER BY {GOAL_ORDER}""",
                 (season, match_id),
             ).fetchall()
     penalty_score = (home_pen, away_pen) if (home_pen is not None or away_pen is not None) else None
@@ -152,6 +159,7 @@ def is_settled(view, state_status=None):
 def _goal_sort_key(event):
     minute = event.get("minute")
     return (
+        event_rank(event.get("period"), minute) or 9,  # no minute: last
         minute if minute is not None else 999,
         event.get("minute_added") or 0,
         event.get("seq", 0),

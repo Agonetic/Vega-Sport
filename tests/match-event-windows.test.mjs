@@ -36,6 +36,7 @@ async function windows(match, rows, answer) {
       __esModule: true,
       default: useMatchSection,
     },
+    "../services/match-clock.js": stub,
     "../services/match-phases.js": {
       matchPhases: (data) => (data?.actions?.length ? data : null),
     },

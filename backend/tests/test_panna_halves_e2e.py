@@ -55,13 +55,13 @@ def events_file(path, rows):
 
 
 def shots_file(path, rows):
-    """rows: (match, event id, minute, second, team, player, type)."""
+    """rows: (match, event id, minute, second, team, player, type), then the situation."""
     text, num = pa.string(), pa.float64()
     return write(path, [
         {"match_id": m, "event_id": ev, "minute": minute, "second": second, "team_id": team, "player_id": player,
-         "type_id": kind, "is_goal": kind == GOAL, "x": 90.0, "y": 50.0, "xg": 0.2, "situation": "OpenPlay",
+         "type_id": kind, "is_goal": kind == GOAL, "x": 90.0, "y": 50.0, "xg": 0.2, "situation": how[0] if how else "OpenPlay",
          "body_part": "RightFoot", "is_own_goal": False, "is_blocked": False, "competition": "Ligue_1", "season": "2026-2027"}
-        for m, ev, minute, second, team, player, kind in rows
+        for m, ev, minute, second, team, player, kind, *how in rows
     ], [("match_id", text), ("event_id", pa.int64()), ("player_id", text), ("player_name", text), ("team_id", text),
         ("minute", num), ("second", num), ("x", num), ("y", num), ("outcome", num), ("is_goal", pa.bool_()), ("type_id", num),
         ("body_part", text), ("situation", text), ("big_chance", pa.bool_()), ("competition", text), ("season", text),
@@ -197,11 +197,11 @@ class OptaHalvesTest(unittest.TestCase):
         self.assertEqual(seqs, list(range(1, 8)))
 
     def test_without_the_raw_file_the_half_is_unknown_from_45_to_60(self):
-        """PN-123: NULL, never a guess; the raw file settles it when it comes."""
+        """PN-123, PN-134: NULL, never a guess, but the half-time change and the late card are certain; the raw file settles the rest."""
         mid = self.match("om")
         self.sync(events=[*self.EVENTS, ("om", "yellow_card", 60, 0, H, "h1", None)], shots=self.SHOTS)
         self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)],
-                         [(30, "first_half"), (45, None), (45, None), (47, None), (48, None), (52, None), (60, None), (61, "second_half")])
+                         [(30, "first_half"), (45, None), (45, "second_half"), (47, None), (48, None), (52, None), (60, "second_half"), (61, "second_half")])
         self.assertEqual({k: p for k, (_n, p) in self.shots(mid).items()},
                          {101: "first_half", 102: None, 103: None, 104: None, 105: None, 106: "second_half"})
         self.sync(raw=self.RAW)
@@ -323,7 +323,7 @@ class OptaHalvesTest(unittest.TestCase):
         early = self.match("early", score=(1, 1), home_score_ht=1, away_score_ht=1, days=11)
         rows = [("late", "goal", 30, 0, H, "h1", None), ("late", "goal", 47, 0, A, "a1", None), ("late", "goal", 55, 0, H, "h2", None),
                 ("late", "yellow_card", 48, 0, H, "h3", None), ("early", "goal", 30, 0, H, "h1", None), ("early", "goal", 47, 0, A, "a1", None)]
-        expected = [("goal", 30, "first_half", "h1"), ("yellow_card", 48, None, "h3"), ("goal", 47, "second_half", "a1"), ("goal", 55, "second_half", "h2")]
+        expected = [("goal", 30, "first_half", "h1"), ("goal", 47, "second_half", "a1"), ("yellow_card", 48, None, "h3"), ("goal", 55, "second_half", "h2")]
         self.sync(events=rows)
         self.assertEqual(self.events(late), expected)
         self.assertEqual(self.goals(early), [(30, "first_half"), (47, "first_half")])
@@ -337,7 +337,7 @@ class OptaHalvesTest(unittest.TestCase):
             "one of two": ((2, 0), (1, 0), [47, 52]),
             "no score at the break": ((1, 0), (None, None), [47]),
             "half a score at the break": ((1, 0), (1, None), [47]),
-            "a goal is missing": ((2, 0), (0, 0), [47]),
+            "a goal of the first half may be missing": ((3, 0), (1, 0), [47, 80]),
             "more goals before 45 than at the break": ((2, 0), (0, 0), [30, 47]),
             "a goal without a minute": ((2, 0), (0, 0), [None, 47]),
         }
@@ -345,7 +345,7 @@ class OptaHalvesTest(unittest.TestCase):
         self.sync(events=[(k, "goal", m, 0, H, "h1", None) for k, (_ft, _ht, minutes) in cases.items() for m in minutes])
         for k, (_ft, _ht, minutes) in cases.items():
             with self.subTest(k):
-                self.assertEqual({p for m, p in self.goals(ids[k]) if m is None or m >= 45}, {None})
+                self.assertEqual({p for m, p in self.goals(ids[k]) if m is None or 45 <= m <= 57}, {None})
                 self.assertEqual(len(self.goals(ids[k])), len(minutes))
 
     def test_the_raw_file_wins_and_the_score_fills_what_it_leaves(self):
@@ -370,7 +370,7 @@ class OptaHalvesTest(unittest.TestCase):
 
     def test_the_repair_uses_the_official_score_and_every_writer_keeps_it(self):
         """PN-131, PN-132: a right guess is no change and queues nothing; a wrong one is corrected."""
-        from vega.panna.halves import KeptHalves, repair_opta_halves
+        from vega.panna.halves import KeptHalves, repair_opta_halves, seat_events
         from vega.panna.ingest import repair_opta_events
         from vega.panna.ownership import _replay_opta_match_facts_from_parquets
 
@@ -391,9 +391,12 @@ class OptaHalvesTest(unittest.TestCase):
         events = self.dir / "run1/opta_events.parquet"
         self.assertEqual(repair_opta_events(self.db, events)["matches_repaired"], 0)
         self.assertEqual(self.state(right, wrong), settled)
-        # The repair of one player's events reads the goals stored before it deletes them.
+        # The repair of one player's events writes them one by one, then seats the match: the score speaks there.
         kept = KeptHalves(self.db, [(2026, wrong)], "match_events")
-        self.assertEqual([kept.event(wrong, kind, 48, None, None) for kind in ("goal", "yellow_card")], ["first_half", None])
+        self.assertEqual([kept.event(wrong, kind, 48, 0, None) for kind in ("goal", "yellow_card")], [None, None])
+        self.db.execute("UPDATE core.match_events SET period = NULL WHERE match_id = %s", (wrong,))
+        seat_events(self.db, 2026, [wrong])
+        self.assertEqual(self.goals(wrong), [(48, "first_half")])
         _replay_opta_match_facts_from_parquets(
             self.db, [(2026, wrong, "wrong")], replay_actions=False, replay_events=True, replay_shots=False, allow_remote=False, opta_events_path=events)
         self.assertEqual(self.goals(wrong), [(48, "first_half")])
@@ -409,6 +412,136 @@ class OptaHalvesTest(unittest.TestCase):
         load_events(self.db, path, allow_retired_replay=True)
         self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)], [(30, "first_half"), (49, None), (50, "second_half")])
 
+    def test_the_score_speaks_side_by_side_and_for_own_goals(self):
+        """PN-132: the file gives an own goal to the scorer's team; a goal missing on one side does not silence the other."""
+        own = self.match("own", score=(2, 0), home_score_ht=1, away_score_ht=0)
+        sides = self.match("sides", score=(3, 1), home_score_ht=1, away_score_ht=1, days=11)
+        self.sync(events=[
+            ("own", "own_goal", 30, 0, A, "a1", None), ("own", "goal", 50, 0, H, "h1", None),
+            ("sides", "goal", 20, 0, H, "h1", None), ("sides", "goal", 49, 0, H, "h2", None), ("sides", "goal", 47, 0, A, "a1", None)])
+        self.assertEqual(self.goals(own), [(30, "first_half"), (50, "second_half")])
+        self.assertEqual(self.goals(sides), [(20, "first_half"), (47, "first_half"), (49, "second_half")])
+
+    def test_a_change_at_the_break_and_a_late_minute_are_certain(self):
+        """PN-134: 46:00 only in a feed without seconds; the order stays the order of play."""
+        bare, exact = self.match("bare", score=(0, 0)), self.match("exact", score=(0, 0), days=11)
+        self.sync(events=[
+            ("bare", "substitution", 46, 0, H, "h1", "h2"), ("bare", "substitution", 53, 0, H, "h3", "h4"), ("bare", "substitution", 54, 0, A, "a1", "a2"),
+            ("bare", "yellow_card", 57, 0, A, "a3", None), ("bare", "red_card", 58, 0, A, "a3", None),
+            ("exact", "substitution", 46, 0, H, "h1", "h2"), ("exact", "yellow_card", 20, 31, H, "h3", None), ("exact", "substitution", 45, 40, H, "h4", "h1")])
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(bare)],
+                         [(46, "second_half"), (53, None), (54, "second_half"), (57, None), (58, "second_half")])
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(exact)], [(20, "first_half"), (45, None), (46, None)])
+
+    def test_an_unknown_half_stands_at_its_minute(self):
+        """PN-127: a settled goal at 47 comes before a booking at 57 whose half nobody knows; one at 46 stays with the first half."""
+        mid = self.match("om", score=(1, 0), home_score_ht=0, away_score_ht=0)
+        self.sync(events=[("om", "yellow_card", 57, 0, A, "a1", None), ("om", "goal", 47, 0, H, "h1", None), ("om", "yellow_card", 46, 0, A, "a2", None),
+                          ("om", "substitution", 46, 0, A, "a3", "a1")])
+        self.assertEqual([(t, m, p) for t, m, p, _w in self.events(mid)],
+                         [("yellow_card", 46, None), ("substitution", 46, "second_half"), ("goal", 47, "second_half"), ("yellow_card", 57, None)])
+
+    def test_extra_time_without_a_score_for_it(self):
+        """PN-135: Opta stores no extra-time score; a goal at 118 is not 90+28."""
+        mid = self.match("cup", score=(1, 1), home_score_ht=1, away_score_ht=0)
+        league = self.match("league", score=(1, 0), home_score_ht=1, away_score_ht=0, days=11)
+        long_ = self.match("long", score=(1, 1), days=12)
+        self.sync(
+            events=[("cup", "goal", 10, 0, H, "h1", None), ("cup", "goal", 93, 0, A, "a1", None), ("cup", "yellow_card", 92, 0, A, "a2", None),
+                    ("cup", "yellow_card", 104, 0, A, "a2", None), ("cup", "goal", 118, 0, H, "h2", None),
+                    ("league", "goal", 10, 0, H, "h1", None), ("league", "yellow_card", 97, 0, H, "h1", None),
+                    ("long", "yellow_card", 96, 0, H, "h1", None), ("long", "red_card", 108, 0, H, "h1", None)],
+            shots=[("cup", 1, 93, 0, A, "a1", GOAL), ("cup", 2, 95, 0, A, "a1", MISS), ("cup", 3, 118, 0, H, "h2", GOAL)])
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)],
+                         [(10, "first_half"), (93, "second_half"), (92, None), (104, "extra_time"), (118, "extra_time")])
+        self.assertEqual({k: p for k, (_n, p) in self.shots(mid).items()}, {1: "second_half", 2: None, 3: "extra_time"})
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(league)], [(10, "first_half"), (97, "second_half")])
+        # A league match level after 90 with a card at 108: a long stoppage or a play-off, nothing tells.
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(long_)], [(96, None), (108, None)])
+
+    def test_the_two_periods_of_extra_time_stay_in_order(self):
+        """PN-135: 105+2 comes before 106 of the second period, at once, the next night and after the repair."""
+        from vega.panna.halves import repair_opta_halves
+
+        mid = self.match("cup", score=(1, 1))
+        events = [("cup", "goal", 106, 0, A, "a1", None), ("cup", "goal", 107, 0, H, "h1", None), ("cup", "yellow_card", 105, 0, A, "a2", None)]
+        events += [("cup", "red_card", 105, 30, H, "h2", None)]  # 105:30 of the first period, before 105:00 of the second
+        raw = [("cup", 1, GOAL, 3, 107, 0, H, "h1"), ("cup", 2, CARD, 4, 105, 0, A, "a2"), ("cup", 3, GOAL, 4, 106, 0, A, "a1"), ("cup", 4, CARD, 3, 105, 30, H, "h2")]
+        played = [("h2", 105), ("h1", 107), ("a2", 105), ("a1", 106)]
+        order = lambda: [(who, m) for _t, m, p, who in self.events(mid) if p == "extra_time"]  # noqa: E731
+        self.sync(events=events, raw=raw)
+        self.assertEqual(order(), played)
+        self.sync(events=[*events, ("cup", "yellow_card", 119, 0, A, "a3", None)])
+        self.assertEqual(order(), [*played, ("a3", 119)])
+        path = raw_file(self.dir / "events_Ligue_1.parquet", raw)
+        before = self.state(mid)
+        self.assertEqual(repair_opta_halves(self.db, [path])["matches"], 0)
+        self.assertEqual(self.state(mid), before)
+
+    def test_a_shoot_out_without_a_raw_file(self):
+        """PN-135: straight to penalties. The kicks are no shots of the match; the score after 90 minutes settles the late goal, nothing the late card."""
+        from vega.panna.halves import repair_opta_halves
+
+        mid = self.match("cup", score=(1, 1), home_penalty_score=3, away_penalty_score=2)
+        kicks = [("cup", 10 + i, 96 + i // 2, 10 * (i % 2), (H, A)[i % 2], ("h1", "a1")[i % 2], GOAL, "Penalty") for i in range(6)]
+        shots = [("cup", 1, 60, 0, H, "h1", GOAL, "Penalty"), ("cup", 2, 91, 0, A, "a1", GOAL, "Penalty"), *kicks]
+        self.sync(events=[("cup", "goal", 60, 0, H, "h1", None), ("cup", "goal", 91, 0, A, "a1", None), ("cup", "yellow_card", 92, 0, A, "a2", None)], shots=shots)
+        expected = {1: "second_half", 2: "second_half", **{10 + i: "penalties" for i in range(6)}}
+        self.assertEqual({k: p for k, (_n, p) in self.shots(mid).items()}, expected)
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)], [(60, "second_half"), (91, "second_half"), (92, None)])
+        self.db.execute("UPDATE core.shots SET period = 'extra_time' WHERE minute > 90")
+        raw = raw_file(self.dir / "events_Ligue_1.parquet", [("other", 9, CARD, 1, 20, 0, H, "h1")])
+        self.assertEqual(repair_opta_halves(self.db, [raw])["shoot_outs"], 1)
+        self.assertEqual({k: p for k, (_n, p) in self.shots(mid).items()}, expected)
+
+    def test_a_goal_gives_its_half_to_its_shot(self):
+        """PN-132: the shot of a goal the score settles."""
+        mid = self.match("om", score=(1, 0), home_score_ht=1, away_score_ht=0)
+        self.sync(events=[("om", "goal", 48, 0, H, "h1", None)], shots=[("om", 1, 48, 0, H, "h1", GOAL), ("om", 2, 48, 0, A, "a1", MISS)])
+        self.assertEqual({k: p for k, (_n, p) in self.shots(mid).items()}, {1: "first_half", 2: None})
+
+    def test_a_new_event_does_not_inherit_another_players_half(self):
+        """PN-126."""
+        mid = self.match("om", score=(0, 0))
+        first = ("om", "yellow_card", 48, 5, H, "h1", None)
+        self.sync(events=[first], raw=[("om", 1, CARD, 1, 48, 5, H, "h1")])
+        self.sync(events=[first, ("om", "yellow_card", 48, 40, A, "a1", None)])
+        self.assertEqual({who: p for _t, _m, p, who in self.events(mid)}, {"h1": "first_half", "a1": None})
+
+    def test_the_repair_uses_the_stored_actions_and_the_changes_at_the_break(self):
+        """PN-131, PN-136: one match lost its raw file, the other never had one."""
+        from vega.panna.halves import repair_opta_halves
+
+        lost, never = self.match("lost", days=400), self.match("never", days=401, score=(0, 0))
+        events = [("lost", "red_card", 52, 0, H, "h3", None), ("never", "substitution", 46, 0, A, "a1", "a2"), ("never", "yellow_card", 57, 0, A, "a3", None)]
+        self.sync(events=events, raw=[("lost", 1, CARD, 1, 52, 0, H, "h3")])
+        self.db.execute("UPDATE core.match_events SET period = 'second_half'")
+        raw = raw_file(self.dir / "events_Ligue_1.parquet", [("other", 9, CARD, 1, 20, 0, H, "h1")])
+        path = events_file(self.dir / "opta_events.parquet", events)
+        plan = repair_opta_halves(self.db, [raw], events_path=path, dry_run=True)
+        self.assertEqual((plan["matches"], plan["events"], plan["unknown_events"], plan["from_stored_actions"]), (2, 2, 1, 1), plan)
+        repair_opta_halves(self.db, [raw], events_path=path)
+        self.assertEqual(self.events(lost), [("red_card", 52, "first_half", "h3")])
+        self.assertEqual([(m, p) for _t, m, p, _w in self.events(never)], [(46, "second_half"), (57, None)])
+        again = self.state(lost, never)
+        self.assertEqual(repair_opta_halves(self.db, [raw], events_path=path)["matches"], 0)
+        self.assertEqual(self.state(lost, never), again)
+
+    def test_events_added_at_the_end_are_seated_again(self):
+        """PN-137: what the separation of two players and the merge of two matches leave behind."""
+        from vega.panna.halves import seat_events
+
+        mid, other = self.match("om", score=(1, 1)), self.match("other", days=11)
+        self.sync(events=[("om", "yellow_card", 20, 0, H, "h1", None), ("om", "goal", 80, 0, A, "a1", None), ("other", "goal", 80, 0, A, "a1", None)])
+        self.db.execute("UPDATE ops.family_provenance SET provider = 'pitchapi' WHERE match_id = %s", (other,))
+        for m in (mid, other):
+            self.db.execute("""INSERT INTO core.match_events(season_id, match_id, team_id, seq, event_type, minute, period, player_id)
+                               VALUES (2026, %s, %s, 9, 'goal', 12, 'first_half', %s)""", (m, self.team[H], self.player["h2"]))
+        with self.db.cursor() as cur:
+            seat_events(cur, 2026, [mid, other])
+        self.assertEqual([(m, who) for _t, m, _p, who in self.events(mid)], [(12, "h2"), (20, "h1"), (80, "a1")])
+        self.assertEqual([m for _t, m, _p, _w in self.events(other)], [80, 12])
+
     def test_the_repair_creates_its_scratch_folder(self):
         """PN-133: the folder of the documented command does not exist on a fresh task."""
         from unittest import mock
@@ -417,6 +550,51 @@ class OptaHalvesTest(unittest.TestCase):
 
         with mock.patch("vega.panna.catalog.discover_github_assets", return_value=[]):
             self.assertEqual(repair_opta_halves(self.db, scratch_dir=self.dir / "not" / "there", dry_run=True)["status"], "ok")
+
+    def test_the_sql_readers_use_the_half_not_the_minute(self):
+        """PN-139: expected points, the official half-time score, the first change and each half's minutes."""
+        one = lambda *a: self.db.execute(*a).fetchone()  # noqa: E731
+        mid = self.match("om", score=(1, 0))
+        self.sync(events=[("om", "goal", 46, 0, H, "h1", None), ("om", "substitution", 52, 5, H, "h2", "h3")],
+                  shots=[("om", 1, 48, 0, H, "h1", MISS), ("om", 2, 48, 9, H, "h4", MISS), ("om", 3, 70, 0, A, "a1", MISS)],
+                  raw=[("om", 1, MISS, 1, 48, 0, H, "h1"), ("om", 2, MISS, 2, 48, 9, H, "h4"), ("om", 9, OFF, 1, 52, 5, H, "h2"), ("om", 9, ON, 1, 52, 5, H, "h3")])
+        self.db.execute("UPDATE core.match_events SET is_own_goal = false")
+        # Two chances of 0.2, one in each half, may make two goals; one chance of 0.36 cannot.
+        two = one("SELECT (agg.match_xpts_v3(2026::smallint, %s, %s, %s, 0.4, 0.2)).*", (mid, self.team[H], self.team[A]))
+        expected = one("SELECT (agg.xpts_shots(ARRAY[0.2, 0.2]::double precision[], ARRAY[0.2]::double precision[])).*")
+        for got, value in zip(two, expected):
+            self.assertAlmostEqual(got, value, 5)
+        # The goal at 46 has no half: the official 1-0 at the break is not contradicted, it is what will settle the goal.
+        self.assertEqual(one("SELECT core.score_protections(%s, 1::smallint, 0::smallint, 1::smallint, 0::smallint) ->> 'reason'", (mid,)), ("CHRONOLOGY_UNCLEAR",))
+        self.assertEqual(one("SELECT change_minute FROM api.team_change_matches WHERE match_key = %s AND team_key = %s", (mid, self.team[H])), (45,))
+        # h3 comes on before the break and plays 60 minutes: 15 then 45. h1 starts and leaves after 60: 45 then 15.
+        for player, starter in (("h3", False), ("h1", True)):
+            self.db.execute("INSERT INTO core.lineup_players(season_id, match_id, team_id, player_id, is_starter) VALUES (2026, %s, %s, %s, %s)",
+                            (mid, self.team[H], self.player[player], starter))
+            self.db.execute("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2026, %s, %s, %s, 60)",
+                            (mid, self.team[H], self.player[player]))
+            for half in (1, 2):
+                self.db.execute("""INSERT INTO core.match_actions(season_id, match_id, ordinal, team_id, player_id, type_code, period_code, minute)
+                                   SELECT 2026, %s, max(ordinal) + 1, %s, %s, 1, %s, 40 FROM core.match_actions WHERE match_id = %s""",
+                                (mid, self.team[H], self.player[player], half, mid))
+        minutes = dict(((k, p), m) for k, p, m in self.db.execute(
+            "SELECT player_key, period, minutes FROM api.player_half_coverage WHERE player_key = ANY(%s)", ([self.player["h3"], self.player["h1"]],)))
+        self.assertEqual([minutes[(self.player[who], half)] for who in ("h3", "h1") for half in ("first_half", "second_half")], [15, 45, 45, 15])
+
+    def test_a_missing_team_xg_leaves_the_shoot_out_out(self):
+        """PN-138."""
+        from vega.panna.reconcile import repair_zeroed_team_xmetrics
+
+        mid = self.match("om", score=(1, 1), home_penalty_score=1, away_penalty_score=0)
+        self.sync(shots=[("om", 1, 70, 0, H, "h1", GOAL), ("om", 2, 120, 0, H, "h2", GOAL)],
+                  raw=[("om", 1, GOAL, 2, 70, 0, H, "h1"), ("om", 2, GOAL, 5, 120, 0, H, "h2")])
+        self.db.execute("""INSERT INTO core.team_match_stats(season_id, match_id, team_id, period, xg) VALUES (2026, %s, %s, 'all', 0)
+                           ON CONFLICT (season_id, match_id, team_id, period) DO UPDATE SET xg = 0""", (mid, self.team[H]))
+        # The repair fills only a match whose player metrics have come, here for the other side.
+        self.db.execute("INSERT INTO core.opta_player_xmetrics(season_id, match_id, team_id, player_id) VALUES (2026, %s, %s, %s)", (mid, self.team[A], self.player["a1"]))
+        repair_zeroed_team_xmetrics(self.db)
+        self.assertAlmostEqual(self.db.execute(
+            "SELECT xg FROM core.team_match_stats WHERE match_id = %s AND team_id = %s AND period = 'all'", (mid, self.team[H])).fetchone()[0], 0.2, 5)
 
     def test_game_states_read_an_unknown_half_by_its_minute(self):
         """PN-129: the home goal at 52 comes before the away goal at 80, whatever is known of its half."""

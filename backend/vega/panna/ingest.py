@@ -21,7 +21,6 @@ from .catalog import (
     OPTA_SUB_POSITION_ID,
     OPTA_TO_PLAYER_STATS,
     camel_to_snake,
-    infer_opta_shot_period,
     normalize_country_code,
     normalize_opta_own_goal_teams,
     normalize_opta_shot_coords,
@@ -34,7 +33,7 @@ from .catalog import (
     safe_smallint,
     safe_str,
 )
-from .halves import ACTIONS, KeptHalves, event_rank
+from .halves import ACTIONS, KeptHalves, Row
 from .reconcile import (
     _in_transaction,
     _name_keys,
@@ -1386,10 +1385,11 @@ def _dedupe_retired_observations(
     return accepted, []
 
 
-def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int) -> list[tuple]:
-    """The event rows of a match with the half already settled for them, where there is one (PN-126)."""
-    halves = kept.events(vmid, [(r[3], r[4], r[6], r[5]) for r in evs])
-    return [(*r[:5], half, *r[6:]) for r, half in zip(evs, halves)]
+def _with_kept_halves(evs: list[tuple], kept: KeptHalves, vmid: int, sort_key) -> list[tuple]:
+    """The event rows of a match in the order of play, with the half stored for them, else the one that is certain (PN-126, PN-134)."""
+    halves = kept.events(vmid, [Row(r[3], r[4], r[1], r[2], r[6]) for r in evs])
+    return sorted(((*r[:5], half, *r[6:]) for r, half in zip(evs, halves)),
+                  key=lambda r: (kept.rank(vmid, r[3], r[4], r[6], r[5]), sort_key(r)))
 
 
 def load_events(
@@ -1406,14 +1406,6 @@ def load_events(
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
     team_map = _opta_team_map(conn)
     player_map = _opta_player_map(conn)
-    et_mids = {
-        int(r[0])
-        for r in conn.execute(
-            """SELECT id FROM core.matches
-               WHERE home_score_et IS NOT NULL OR away_score_et IS NOT NULL
-                  OR home_penalty_score IS NOT NULL OR away_penalty_score IS NOT NULL"""
-        ).fetchall()
-    }
     pf = pq.ParquetFile(path)
     total_rows = 0
     by_match_current: dict[tuple[int, int, str], list[tuple]] = defaultdict(list)
@@ -1448,8 +1440,7 @@ def load_events(
                 pid = player_map.get(safe_str(cols["player_id"][i]) or "")
                 # PN-94: Do not store assist_player_id in related_player_id (eventsBody renders related_id as sub_in_player).
                 rel = None
-            period = infer_opta_shot_period(minute, has_et=(vmid in et_mids))
-            row_tup = (minute if minute is not None else -1, second, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, ev_id)
+            row_tup = (minute if minute is not None else -1, second, vtid, ev_type, minute, None, pid, rel, is_og, is_pen, ev_id)
             if not is_ret:
                 by_match_current[(sid, vmid, omid)].append(row_tup)
             else:
@@ -1470,7 +1461,7 @@ def load_events(
 
     def _ev_sort_key(x: tuple) -> tuple:
         return (
-            event_rank(x[5], x[4]), x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
+            x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
             _opt_num(x[2]), _opt_num(x[4]), _opt_str(x[5]),
             _opt_num(x[6]), _opt_num(x[7]), bool(x[8]), bool(x[9]),
         )
@@ -1563,7 +1554,7 @@ def load_events(
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     verified_to_replace.append((sid, vmid))
-                    evs = sorted(_with_kept_halves(payload, kept, vmid), key=_ev_sort_key)
+                    evs = _with_kept_halves(payload, kept, vmid, _ev_sort_key)
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -1588,7 +1579,7 @@ def load_events(
                             context=f"season={sid};conflicts={conflicts[:5]}"[:500],
                         )
                         continue
-                    evs = sorted(_with_kept_halves(evs, kept, vmid), key=_ev_sort_key)
+                    evs = _with_kept_halves(evs, kept, vmid, _ev_sort_key)
                 touched.add((vmid, sid))
                 ms = match_scores.get(vmid)
                 if ms is not None:
@@ -2013,14 +2004,6 @@ def load_shot_events(
         match_map = {k: v for k, v in match_map.items() if v[0] not in skip_mids}
     team_map = _opta_team_map(conn)
     player_map = _opta_player_map(conn)
-    et_mids = {
-        int(r[0])
-        for r in conn.execute(
-            """SELECT id FROM core.matches
-               WHERE home_score_et IS NOT NULL OR away_score_et IS NOT NULL
-                  OR home_penalty_score IS NOT NULL OR away_penalty_score IS NOT NULL"""
-        ).fetchall()
-    }
     pf = pq.ParquetFile(path)
     total_rows = 0
     by_match_current: dict[tuple[int, int, str], list[tuple]] = defaultdict(list)
@@ -2059,9 +2042,8 @@ def load_shot_events(
             situation = _map_situation(safe_str(cols["situation"][i])) if "situation" in cols else None
             is_og = bool(cols["is_own_goal"][i]) if "is_own_goal" in cols and cols["is_own_goal"][i] is not None else False
             is_blk = bool(cols["is_blocked"][i]) if "is_blocked" in cols and cols["is_blocked"][i] is not None else False
-            period = infer_opta_shot_period(minute, has_et=(vmid in et_mids))
             row_tup = (
-                minute if minute is not None else -1, second, ev_id, vtid, period, minute, vpid, x, y, xg, xgot,
+                minute if minute is not None else -1, second, ev_id, vtid, None, minute, vpid, x, y, xg, xgot,
                 is_on_target, gy, gz, outcome, situation, body_part, is_blk, is_og,
             )
             if not is_ret:
@@ -2168,14 +2150,15 @@ def load_shot_events(
                         ).fetchall()
                     }
 
-            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs], "shots")
+            kept = KeptHalves(conn, [(s, m) for s, m, o in cur_entries if (o, m) in live_cur_pairs]
+                              + [(s, m) for s, m, _items in retired_entries], "shots")
             verified_to_replace: list[tuple[int, int]] = []
             for sid, vmid, omid, is_ret, payload in chunk_:
                 if not is_ret:
                     if (omid, vmid) not in live_cur_pairs:
                         continue
                     verified_to_replace.append((sid, vmid))
-                    shots = sorted(((*s[:4], kept.shot(vmid, s[2], s[4]), *s[5:]) for s in payload), key=_sh_sort_key)
+                    shots = payload
                 else:
                     if (sid, vmid) in blocked_retired:
                         continue
@@ -2200,6 +2183,8 @@ def load_shot_events(
                             context=f"season={sid};conflicts={conflicts[:5]}"[:500],
                         )
                         continue
+                halves = kept.shots(vmid, [(s[2], Row("shot", s[5], s[1], s[3], s[6], None, s[15] == "penalty", s[14] == "goal")) for s in shots])
+                shots = sorted(((*s[:4], half, *s[5:]) for s, half in zip(shots, halves)), key=_sh_sort_key)
                 touched.add((vmid, sid))
                 for shot_no, s in enumerate(shots, start=1):
                     if shot_no > 32767:
@@ -3847,13 +3832,15 @@ def load_xmetrics(
                                             AND ox.team_id = t.team_id AND ox.xgot IS NOT NULL
                                         ) AS has_ox_xgot,
                                         (
-                                          SELECT sum(sh.xg)::real FROM core.shots sh
+                                          SELECT sum(sh.xg)::real FROM core.shots sh  -- PN-138: no shoot-out kick
                                           WHERE sh.season_id = t.season_id AND sh.match_id = t.match_id
+                                            AND sh.period IS DISTINCT FROM 'penalties'
                                             AND sh.team_id = t.team_id AND sh.xg IS NOT NULL
                                         ) AS sh_xg,
                                         (
                                           SELECT sum(sh.xgot)::real FROM core.shots sh
                                           WHERE sh.season_id = t.season_id AND sh.match_id = t.match_id
+                                            AND sh.period IS DISTINCT FROM 'penalties'
                                             AND sh.team_id = t.team_id AND sh.xgot IS NOT NULL
                                         ) AS sh_xgot
                                  FROM core.team_match_stats t
@@ -5493,11 +5480,9 @@ def repair_opta_events(
                    WHERE pi.entity_type = 'match' AND pi.provider = 'opta' AND pi.is_current"""
             ).fetchone()[0]
         )
-        opta_matches: dict[str, tuple[int, int, int | None, bool]] = {}
-        for omid, vmid, sid, ed_id, has_et in conn.execute(
-            """SELECT pi.provider_key, m.id, m.season_id, m.competition_season_id,
-                      (m.home_score_et IS NOT NULL OR m.away_score_et IS NOT NULL
-                       OR m.home_penalty_score IS NOT NULL OR m.away_penalty_score IS NOT NULL)
+        opta_matches: dict[str, tuple[int, int, int | None]] = {}
+        for omid, vmid, sid, ed_id in conn.execute(
+            """SELECT pi.provider_key, m.id, m.season_id, m.competition_season_id
                FROM core.provider_ids pi
                JOIN core.matches m ON m.id = pi.entity_id
                WHERE pi.entity_type = 'match' AND pi.provider = 'opta' AND pi.is_current
@@ -5524,7 +5509,7 @@ def repair_opta_events(
                    )
                  )"""
         ).fetchall():
-            opta_matches[str(omid)] = (int(vmid), int(sid), int(ed_id) if ed_id is not None else None, bool(has_et))
+            opta_matches[str(omid)] = (int(vmid), int(sid), int(ed_id) if ed_id is not None else None)
 
         summary["skipped_non_opta"] += max(0, total_opta_current - len(opta_matches))
         if not opta_matches:
@@ -5547,7 +5532,7 @@ def repair_opta_events(
 
         def _ev_sort_key(x: tuple) -> tuple:
             return (
-                event_rank(x[5], x[4]), x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
+                x[0], x[1], _opt_str(x[3]), _opt_str(x[10]),
                 _opt_num(x[2]), _opt_num(x[4]), _opt_str(x[5]),
                 _opt_num(x[6]), _opt_num(x[7]), bool(x[8]), bool(x[9]),
             )
@@ -5568,7 +5553,7 @@ def repair_opta_events(
                     omid = safe_str(cols["match_id"][i])
                     if not omid or omid not in wave_map:
                         continue
-                    vmid, sid, ed_id, has_et = wave_map[omid]
+                    vmid, sid, ed_id = wave_map[omid]
                     ev_type, is_og, is_pen = _map_event_type(safe_str(cols["event_type"][i]))
                     if not ev_type:
                         continue
@@ -5582,9 +5567,8 @@ def repair_opta_events(
                     else:
                         pid = player_map.get(safe_str(cols["player_id"][i]) or "")
                         rel = None
-                    period = infer_opta_shot_period(minute, has_et=has_et)
                     by_match[(sid, vmid, omid, ed_id)].append(
-                        (minute if minute is not None else -1, second, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, ev_id)
+                        (minute if minute is not None else -1, second, vtid, ev_type, minute, None, pid, rel, is_og, is_pen, ev_id)
                     )
 
             wave_keys = sorted(by_match.keys(), key=lambda k: (k[0], k[1], k[2]))
@@ -5612,7 +5596,7 @@ def repair_opta_events(
                 for key in chunk_keys:
                     sid, vmid, omid, ed_id = key
                     raw_evs = by_match.pop(key)
-                    evs_sorted = sorted(_with_kept_halves(raw_evs, kept, vmid), key=_ev_sort_key)[:32767]
+                    evs_sorted = _with_kept_halves(raw_evs, kept, vmid, _ev_sort_key)[:32767]
                     want_sig = [
                         (vtid, ev_type, minute, period, pid, rel, bool(is_og), bool(is_pen))
                         for _, _, vtid, ev_type, minute, period, pid, rel, is_og, is_pen, _eid in evs_sorted

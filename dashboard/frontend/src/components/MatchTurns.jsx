@@ -40,7 +40,11 @@ const tone = (v, digits = 0) => toneOf(100 * v, 0.5 * 10 ** -digits);
 const lastName = (name) => (name || "–").split(" ").slice(-1)[0];
 const axisMinute = (m) => (m > 90 ? `90+${m - 90}` : m) + "′";
 const minuteLabel = (e) =>
-  e.row ? `${minuteOf(e.row) ?? e.minute}′` : axisMinute(e.minute);
+  e.row
+    ? `${minuteOf(e.row) ?? e.minute}′`
+    : e.at
+      ? `${e.at}′`
+      : axisMinute(e.minute);
 
 const Icon = ({ d }) => (
   <svg
@@ -217,7 +221,7 @@ const Plot = memo(function Plot({
         .map((e, i) => (
           <g
             key={i}
-            data-tip={`${td("match.redCard")}\n${names[e.k]}, ${axisMinute(e.minute)}`}
+            data-tip={`${td("match.redCard")}\n${names[e.k]}, ${minuteLabel(e)}`}
           >
             <line
               className="md"

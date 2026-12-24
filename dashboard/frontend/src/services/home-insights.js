@@ -10,7 +10,7 @@ import { involvesFavourite, preferenceOrder } from "./preference-effects.js";
 import { ahead } from "./home-upcoming.js";
 import { LIVE_SPAN_MS } from "./live-client.js";
 import { forecastPercentages, matchForecast } from "./cup-matches.js";
-import { byClock, halfOf } from "./match-clock.js";
+import { byClock, halfOf, placeOf } from "./match-clock.js";
 import { shotCurveLabel, shotTrajectoryPath } from "./match-shots.js";
 
 export const CHAMPIONS_LEAGUE_ID = "l_0bfbkO";
@@ -636,7 +636,8 @@ const SHOT_SITUATION = {
  * Running scores require a complete set of goals, including own goals. */
 export function homeShotReview(match, t, td) {
   const seen = new Set();
-  const shots = (match.shots || []).map((s, i) => {
+  const played = (match.shots || []).filter((s) => placeOf(s) !== "penalties");
+  const shots = played.map((s, i) => {
     let id = String(s.id ?? "");
     if (!id || seen.has(id)) id = "local-" + i;
     while (seen.has(id)) id += "-";
@@ -647,6 +648,8 @@ export function homeShotReview(match, t, td) {
   const timeline = xgTimeline(normalized);
   const mapped = new Map(shotMapPoints(normalized).map((p) => [p.id, p]));
   const score = { home: 0, away: 0 };
+  const xg = { home: 0, away: 0 },
+    xgAt = new Map();
   const rows = shots
     .filter((s) => shotSide(s, match))
     .sort(byClock)
@@ -659,6 +662,8 @@ export function homeShotReview(match, t, td) {
         : side;
       const goal = Boolean(s.isGoal || s.isOwnGoal);
       if (goal) score[beneficiary]++;
+      if (!s.isOwnGoal && Number.isFinite(s.xg)) xg[side] += s.xg;
+      xgAt.set(s.id, { ...xg });
       return {
         ...mapped.get(s.id),
         id: s.id,
@@ -692,6 +697,8 @@ export function homeShotReview(match, t, td) {
     event.outcome = row.outcome;
     event.minuteAdded = row.minuteAdded;
     event.period = row.period;
+    // Both sides' xG once this shot is taken: the line follows the minutes, not the match.
+    event.sofar = xgAt.get(event.id);
   }
   for (const goal of timeline.goals) {
     const row = byId.get(goal.shotId);
@@ -705,7 +712,11 @@ export function homeShotReview(match, t, td) {
 /** The half-time score of a review's rows; null when the goals do not make the final score or one has no known half. */
 export function halfTimeScore(rows) {
   const goals = rows.filter((row) => row.goal);
-  if (!rows[0]?.score || goals.some((row) => !halfOf(row))) return null;
+  if (
+    !rows[0]?.score ||
+    goals.some((row) => !halfOf(row) && !(row.minute > 90))
+  )
+    return null;
   return goals.filter((row) => halfOf(row) === "first").at(-1)?.score ?? "0–0";
 }
 

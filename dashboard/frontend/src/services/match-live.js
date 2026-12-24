@@ -4,6 +4,8 @@
  * page shows. Pure: the state in, rows out.
  */
 
+import { halfOf, minuteOf, placeOf } from "./match-clock.js";
+
 export const LIVE_PERIODS = {
   first_half: "1re mi-temps",
   second_half: "2e mi-temps",
@@ -34,10 +36,10 @@ export function cleanLivePlayerName(value) {
 
 export const STALE_FEED_MS = 180_000;
 
-export const liveMinute = (minute, added) => {
+export const liveMinute = (minute, added, period) => {
   if (!Number.isInteger(minute) || minute < 0) return "—";
-  const add = Number.isInteger(added) && added > 0 ? `+${added}` : "";
-  return `${minute}${add}’`;
+  const minuteAdded = Number.isInteger(added) && added > 0 ? added : null;
+  return `${minuteOf({ minute, minuteAdded, period })}’`;
 };
 
 /** True when an in_play feed has not received any fresh observation for > 180 s (PL-73 / P2-13). */
@@ -150,7 +152,7 @@ export function liveStatus(live, nowMs, { minMinute = null } = {}) {
   if (live.suspended === true || live.status === "suspended") {
     const hasMin = Number.isInteger(live.minute) && live.minute >= 0;
     const clock = hasMin
-      ? liveMinute(live.minute, live.minuteAdded)
+      ? liveMinute(live.minute, live.minuteAdded, live.period)
       : "Interrompu";
     return {
       label: hasMin ? `Interrompu · ${clock}` : "Interrompu",
@@ -182,7 +184,9 @@ export function liveStatus(live, nowMs, { minMinute = null } = {}) {
     ? effectiveLiveMinute(live, nowMs, { minMinute })
     : { minute: live.minute, minuteAdded: live.minuteAdded, stale: false };
   const hasMin = Number.isInteger(eff.minute) && eff.minute >= 0;
-  const clock = hasMin ? liveMinute(eff.minute, eff.minuteAdded) : "En direct";
+  const clock = hasMin
+    ? liveMinute(eff.minute, eff.minuteAdded, live.period)
+    : "En direct";
   if (eff.stale) {
     return {
       label: hasMin ? `Fil en pause · ${clock}` : "Fil en pause",
@@ -275,7 +279,7 @@ export function liveTickState(
       tone: "pause",
       showDot: true,
       clock: hasMin
-        ? liveMinute(live.minute, live.minuteAdded)
+        ? liveMinute(live.minute, live.minuteAdded, live.period)
         : t("calendar.suspended"),
       scores,
       ...penField,
@@ -308,7 +312,7 @@ export function liveTickState(
     : { minute: live.minute, minuteAdded: live.minuteAdded, stale: false };
   const hasMinute = Number.isInteger(eff.minute) && eff.minute >= 0;
   const clock = hasMinute
-    ? liveMinute(eff.minute, eff.minuteAdded)
+    ? liveMinute(eff.minute, eff.minuteAdded, live.period)
     : t("common.live");
   return {
     tone: eff.stale ? "stale" : "live",
@@ -326,9 +330,19 @@ const sideOf = (teamId, match) =>
     : teamId === match?.away?.id
       ? "away"
       : null;
-// A first-half event: the feed says so, or it gives no period and the minute is one of the first 45.
-const inFirstHalf = (e) =>
-  e.period ? e.period === "first_half" : (e.minute ?? 0) <= 45;
+// The first half is being played, or it has just ended.
+const beforeSecondHalf = (live) =>
+  live?.period === "first_half" ||
+  (live?.status === "half_time" && !live.period && !(live.minute > 60));
+// A first-half event: the feed says so; without a period, the state of the match does, else its place.
+const inFirstHalf = (e, live) =>
+  e.period
+    ? e.period === "first_half"
+    : beforeSecondHalf(live) ||
+      placeOf({ ...e, minute: e.minute ?? 0 }) === "first";
+// What proves the break: a later period, or a minute that the first half does not reach.
+const isPastBreak = (e) =>
+  e.period ? e.period !== "first_half" : e.minute > 60;
 const hasExtraContext = (live, list) =>
   ["extra_time", "penalties"].includes(live?.period) ||
   list.some(
@@ -338,8 +352,8 @@ const hasExtraContext = (live, list) =>
 const isExtraEvent = (e, inExtra) =>
   e.period === "extra_time" ||
   (inExtra && e.period == null && (e.minute ?? 0) > 90);
-const phaseOf = (e, inExtra) =>
-  inFirstHalf(e) ? 1 : isExtraEvent(e, inExtra) ? 3 : 2;
+const phaseOf = (e, inExtra, live) =>
+  inFirstHalf(e, live) ? 1 : isExtraEvent(e, inExtra) ? 3 : 2;
 function rawFeedEvents(live) {
   const list = (live?.events || []).filter(
     (e) => EVENT_LABELS[e.type] && e.period !== "penalties",
@@ -347,7 +361,7 @@ function rawFeedEvents(live) {
   const inExtra = hasExtraContext(live, list);
   list.sort(
     (a, b) =>
-      phaseOf(a, inExtra) - phaseOf(b, inExtra) ||
+      phaseOf(a, inExtra, live) - phaseOf(b, inExtra, live) ||
       (a.minute ?? 0) - (b.minute ?? 0) ||
       (a.minuteAdded ?? 0) - (b.minuteAdded ?? 0) ||
       a.seq - b.seq,
@@ -383,8 +397,8 @@ export function liveEvents(live, match, names = new Map()) {
       seq: e.seq,
       type: e.type,
       side,
-      minute: liveMinute(e.minute, e.minuteAdded),
-      firstHalf: inFirstHalf(e),
+      minute: liveMinute(e.minute, e.minuteAdded, e.period),
+      firstHalf: inFirstHalf(e, live),
       period: e.period || null,
       label: EVENT_LABELS[e.type],
       name,
@@ -451,10 +465,7 @@ export function liveFeed(live, match, names) {
   const pastFirstHalf =
     live.status === "half_time" ||
     live.status === "finished" ||
-    regular.length > 0 ||
-    extra.length > 0 ||
-    ["second_half", "extra_time", "penalties"].includes(live.period) ||
-    (live.period == null && (live.minute ?? 0) > 45);
+    [live, ...raw].some(isPastBreak);
   rows.push(...first);
   if (pastFirstHalf) {
     // TL-1: at regulation first-half break, authoritative live.score wins over empty/incomplete events;
@@ -464,10 +475,20 @@ export function liveFeed(live, match, names) {
       live.period !== "extra_time" &&
       live.period !== "penalties" &&
       !(Number.isInteger(live.minute) && live.minute > 60);
+    const doubtful = raw.some(
+      (e) =>
+        GOALS.has(e.type) &&
+        !e.cancelled &&
+        !beforeSecondHalf(live) &&
+        !halfOf(e) &&
+        !isPastBreak(e),
+    );
     const htScore =
       isRegHalfTime && hasFullScore
         ? `${live.score.home}–${live.score.away}`
-        : tally(first);
+        : doubtful
+          ? null
+          : tally(first);
     rows.push(
       htScore
         ? { marker: "half_time", label: "Mi-temps", score: htScore }
@@ -688,7 +709,7 @@ export function liveInsights(
           best = g;
       }
       turningPoint = {
-        minute: best.minute,
+        minute: best.at ?? best.minute,
         side: best.side,
         label: best.label,
         deltaPct: Math.round((best.to - best.from) * 100),

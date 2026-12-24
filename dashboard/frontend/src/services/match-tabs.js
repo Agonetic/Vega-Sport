@@ -11,7 +11,7 @@ import {
   playersMeasured,
 } from "./match-gaps.js";
 import { GRADE_SEASON_MINUTES, matchGradeForDisplay } from "./grades.js";
-import { byClock, minuteOf } from "./match-clock.js";
+import { byClock, minuteOf, placeOf } from "./match-clock.js";
 
 const num = (value) => {
   const n =
@@ -39,7 +39,8 @@ const CARD = { yellowcard: "yellow", secondyellow: "second", redcard: "red" };
  * Companion `redcard` rows emitted alongside a `secondyellow` for the same dismissal are deduplicated. */
 export function cardsOf(events, match) {
   const raw = (events || []).filter((e) => CARD[e.event_type]);
-  const slotOf = (e) => `${e.team_id || ""}:${e.minute}:${e.minute_added ?? 0}`;
+  const slotOf = (e) =>
+    `${e.team_id || ""}:${e.period || ""}:${e.minute}:${e.minute_added ?? 0}`;
   // Track each secondyellow dismissal individually so it consumes at most one companion redcard.
   const unmatchedByPlayer = new Map();
   const unmatchedBySlot = new Map();
@@ -228,9 +229,10 @@ export function lineupView(payload, events, rows, grades, images) {
     id && map.set(id, [...(map.get(id) || []), value]);
   for (const e of events || []) {
     const id = e.player?.id;
-    if (e.event_type === "goal")
-      add(isOwnGoalEvent(e, byId.get(id)) ? owns : goals, id, minuteOf(e));
-    else if (CARD[e.event_type])
+    if (e.event_type === "goal") {
+      if (placeOf(e) !== "penalties")
+        add(isOwnGoalEvent(e, byId.get(id)) ? owns : goals, id, minuteOf(e));
+    } else if (CARD[e.event_type])
       add(cards, id, { minute: minuteOf(e), kind: CARD[e.event_type] });
     else if (e.event_type === "substitution") {
       if (id) off.set(id, { minute: minuteOf(e), by: e.sub_in_player || null });
