@@ -5,7 +5,7 @@ formulas of the docs; the database must agree.
 """
 
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import os
 from pathlib import Path
 import sys
@@ -3320,6 +3320,80 @@ class ModelsTest(unittest.TestCase):
                    final_third_entries = NULL, final_third_entries_pct = NULL, penalty_area_entries = NULL, penalty_area_entries_pct = NULL
                  WHERE season_id = 2025 AND match_id = %s AND team_id = %s""", (match, team))
             x("DELETE FROM core.players WHERE id IN (9801, 9802)")
+
+
+@unittest.skipUnless(DSN and psycopg, "requires disposable local models DB and psycopg")
+class LeagueRoundsTest(unittest.TestCase):
+    """rounds.refresh pass after pass, as vega_calc runs it, on a league of three clubs whose calendar moves (May 2026)."""
+
+    @classmethod
+    def setUpClass(cls):
+        target = urlparse(DSN)
+        if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_models_test":
+            raise RuntimeError("dedicated local models DB required")
+        cls.db = fresh(DSN)
+        cls.addClassCleanup(cls.db.close)
+        x = cls.db.execute
+        x("INSERT INTO core.seasons(id, label) VALUES (2025, '2025/2026'), (2026, '2026/2027')")
+        x("SELECT core.ensure_season_partitions(2026)")
+        x("INSERT INTO core.competitions(id, name) VALUES (1, 'League')")
+        x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current) VALUES (1, 1, 2026, '2026', true)")
+        x("INSERT INTO core.teams(id, name) VALUES (1, 'A'), (2, 'B'), (3, 'C')")
+        x("INSERT INTO core.players(id, name) VALUES (11, 'Player of A')")
+        x("INSERT INTO agg.level_runs(id, season_id, settings, version) OVERRIDING SYSTEM VALUE VALUES (1, 2026, '{}', 'x')")
+        # The year's player ranking ran after every round here: it never holds a closure open.
+        x("""INSERT INTO agg.power_runs(id, kind, method_version, status, season_id, started_at) OVERRIDING SYSTEM VALUE
+             VALUES (1, 'players', 'x', 'published', 2025, '2026-12-30'), (2, 'players', 'x', 'published', 2026, '2026-12-30')""")
+        x("INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id) VALUES (1, 1, 1, 3, 1, true, 1)")
+
+    def setUp(self):
+        transaction = self.db.transaction(force_rollback=True)
+        transaction.__enter__()
+        self.addCleanup(transaction.__exit__, None, None, None)
+        self.x = self.db.execute
+
+    def match(self, match, home, away, day):
+        self.x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date, kickoff_at)
+                  VALUES (%s, 1, 2026, 'pitchapi', 'not_started', %s, %s, %s::date, (%s::date + time '20:00') AT TIME ZONE 'UTC')""", (match, home, away, day, day))
+
+    def move(self, match, day):
+        self.x("UPDATE core.matches SET match_date = %s::date, kickoff_at = (%s::date + time '20:00') AT TIME ZONE 'UTC' WHERE id = %s", (day, day, match))
+
+    def play(self, match, z):
+        """The match is over, player 11's ninety minutes of it graded."""
+        self.x("UPDATE core.matches SET status = 'finished', home_score = 1, away_score = 0 WHERE id = %s", (match,))
+        self.x("""INSERT INTO agg.player_match_grades(season_id, match_id, player_id, award_season, team_id, role, minutes, z, first_z, run_id)
+                  VALUES (2026, %s, 11, 2025, 1, 'centre_forward', 90, %s, %s, 1)""", (match, z, z))
+
+    def refresh(self, at, **scope):
+        from vega import rounds
+
+        self.x("SET LOCAL ROLE vega_calc")
+        changed = rounds.refresh(self.db, 2026, datetime.fromisoformat(at).replace(tzinfo=timezone.utc), **scope)
+        self.x("RESET ROLE")
+        return changed
+
+    def test_a_match_moved_to_another_week_counts_once_in_the_race(self):
+        """A week lists its matches when it opens: one rained off, then played three weeks later, stays listed there and is
+        listed in the week it is played in. The race counts it once."""
+        self.match(1, 1, 2, "2026-05-09")
+        self.match(2, 1, 3, "2026-05-10")
+        self.match(3, 2, 1, "2026-05-16")
+        self.play(1, 0.5)
+        self.refresh("2026-05-10 03:00")
+        self.move(2, "2026-05-30")
+        self.refresh("2026-05-15 03:00")
+        self.play(3, 0.5)
+        self.refresh("2026-05-20 03:00")
+        self.play(2, 3.0)
+        self.refresh("2026-06-03 03:00")
+        self.assertEqual(self.x("SELECT round_key FROM agg.league_round_matches WHERE match_id = 2 ORDER BY 1").fetchall(),
+                         [("w2026-05-05",), ("w2026-05-26",)])
+        self.assertEqual(self.x("SELECT round_key, status FROM agg.league_rounds ORDER BY 1").fetchall(),
+                         [("w2026-05-05", "closed"), ("w2026-05-12", "closed"), ("w2026-05-26", "closed")])
+        # Three matches of 90 minutes: (90 x 0.5 + 90 x 0.5 + 90 x 3) / (270 + PRIOR_MINUTES).
+        self.assertEqual(self.x("SELECT round_key, player_id, matches, minutes, z FROM agg.round_season_race").fetchall(),
+                         [("w2026-05-26", 11, 3, 270, 0.5)])
 
 
 if __name__ == "__main__":

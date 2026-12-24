@@ -54,6 +54,8 @@ Tous ces réglages sont **choisis** ; aucun n'est ajusté sur les données.
 
 **Un match reporté joué plus tard** reste dans sa journée pour les données, et la journée passe « amendée ». La projection se recalcule aussitôt ; la course au joueur de la saison, qui cumule toute la saison, le prend à la fermeture suivante. L'équipe de la journée, une fois publiée, ne change plus.
 
+**Un match déplacé dans une autre semaine ou une autre journée** reste inscrit dans celle qu'il quitte. La course au joueur de la saison le compte une seule fois.
+
 ## L'équipe de la journée
 
 Les candidats sont les joueurs qui ont joué **au moins 60 minutes dans un même match** de la journée (`max(minutes_match) >= 60`, afin que deux entrées de 30 minutes en double journée ne se cumulent pas). Si aucun système ne peut être rempli ainsi, le seuil passe à 45 minutes. Dans une semaine où un joueur a joué deux matchs, on prend son z moyen pondéré par les minutes.
