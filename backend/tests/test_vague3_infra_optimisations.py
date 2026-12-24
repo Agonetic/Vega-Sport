@@ -106,7 +106,7 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
             ("api.yaml", ("Logs", "RuntimeRole", "Backend", "Distribution")),
             ("waf.yaml", ("WebAcl",)),
             ("live.yaml", ("ReadLogs", "ReadRole", "Read", "WebhookTable", "WebhookLogs", "WebhookRole", "Webhook", "IngestorLogs", "IngestorExecutionRole", "IngestorRole", "IngestorTask", "SchedulerRole")),
-            ("worker.yaml", ("Logs", "ExecutionRole", "TaskRole", "DailyTaskRole", "PannaTaskRole", "WorkerTask", "DailyTask", "BackfillTask", "MigrationTask", "PannaSyncTask")),
+            ("worker.yaml", ("Logs", "ExecutionRole", "DailyExecutionRole", "TaskRole", "DailyTaskRole", "PannaTaskRole", "WorkerTask", "DailyTask", "BackfillTask", "MigrationTask", "PannaSyncTask")),
             ("account.yaml", ("FrontLogs", "StoreLogs", "StoreRole", "Store", "FrontRole", "Front")),
         )
         for fname, names in tag_targets:
@@ -234,7 +234,8 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
         self.assertIn("task-definition/vega-v2-daily:*", trole)
         self.assertIn("Action: 'ecs:ListTasks'", trole)
         self.assertIn("Action: 'iam:PassRole'", trole)
-        self.assertIn("!GetAtt ExecutionRole.Arn", trole)
+        self.assertIn("!GetAtt DailyExecutionRole.Arn", trole)
+        self.assertNotIn("!GetAtt ExecutionRole.Arn", trole, "the worker starts the daily pass with that pass's own roles")
         self.assertIn("!GetAtt DailyTaskRole.Arn", trole)
         self.assertIn("iam:PassedToService", trole)
         self.assertNotIn("!GetAtt TaskRole.Arn", trole, "TaskRole must not self-reference (circular CFN dep)")
