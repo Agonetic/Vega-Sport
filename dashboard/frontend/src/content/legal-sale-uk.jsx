@@ -347,7 +347,7 @@ export const saleUk = {
               cooling-off period, when something goes wrong, when we change your
               plan or in the other cases the law provides.
             </li>
-            <li>Deleting your account also ends your subscription.</li>
+            <li>To delete your account, end your subscription first.</li>
           </ul>
           <p>
             We may end a subscription for a serious breach of the Terms of use

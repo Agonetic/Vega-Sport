@@ -963,7 +963,7 @@ export default {
   "account.plan.see": "Tarife ansehen",
   "account.plan.manage": "Abo verwalten",
   "account.plan.manageFailed":
-    "Das Kundenportal ließ sich nicht öffnen. Versuchen Sie es gleich noch einmal.",
+    "Das Kundenportal ließ sich nicht öffnen. Versuche es gleich noch einmal.",
   "account.plan.upgrade": "Zu {plan} wechseln",
   "account.plan.month": "{price} / Monat",
   "account.plan.only": "Nur im Tarif {plan}",

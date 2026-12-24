@@ -13,7 +13,10 @@ import s from "../views/PlansPage.module.css";
 /** « e-mail » is never cut at its hyphen. */
 const whole = (text) => text.replaceAll("e-mail", "e\u2060-\u2060mail");
 
-/** `onPay({ plan, interval, terms })` leaves for the payment page; `message` says why it could not. */
+/**
+ * `onPay({ plan, interval, terms }, hasTrial)` leaves for the payment page; `message` says why it could not.
+ * `isTrialUsed`: Stripe knows of an earlier subscription of this person that the account does not.
+ */
 export default function PlanOrder({
   copy,
   plan,
@@ -24,6 +27,7 @@ export default function PlanOrder({
   euros,
   busy,
   message,
+  isTrialUsed,
   onPay,
   onClose,
 }) {
@@ -60,7 +64,8 @@ export default function PlanOrder({
   const isFailed = known === "failed";
 
   const order = copy.order;
-  const hasTrial = plan === "plus" && TRIAL_DAYS > 0 && known?.isNew;
+  const hasTrial =
+    plan === "plus" && TRIAL_DAYS > 0 && known?.isNew && !isTrialUsed;
   const isReady = known && !isFailed;
   const first = new Date(Date.now() + TRIAL_DAYS * 86_400_000);
   // Paris, as the e-mails and the receipt: one date everywhere.
@@ -138,7 +143,9 @@ export default function PlanOrder({
             type="button"
             className={`${s.button} ${s.main}`}
             disabled={!isReady || busy}
-            onClick={() => onPay({ plan, interval, terms: known.terms })}
+            onClick={() =>
+              onPay({ plan, interval, terms: known.terms }, hasTrial)
+            }
           >
             {busy
               ? order.leaving

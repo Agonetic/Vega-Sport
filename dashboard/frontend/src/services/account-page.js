@@ -245,12 +245,12 @@ export function resolveBillingView({
       ? billing.subscription
       : null;
   const periodEndMs = isoTimestamp(sub?.currentPeriodEnd);
-  const subIsLive = Boolean(
-    sub && LIVE_SUB_STATUSES.has(sub.status) && periodEndMs > now,
-  );
+  // The server decides: it leaves the plan open for a while after a renewal whose news is late.
   const hasActiveSubscription = Boolean(
-    billing?.hasActiveSubscription ?? subIsLive,
+    billing?.hasActiveSubscription ??
+    (LIVE_SUB_STATUSES.has(sub?.status) && periodEndMs > now),
   );
+  const subIsLive = hasActiveSubscription && LIVE_SUB_STATUSES.has(sub?.status);
   const cancelAtPeriodEnd = Boolean(subIsLive && sub?.cancelAtPeriodEnd);
   const isGranted = Boolean(grant || clampedLevel >= 4);
 
@@ -263,6 +263,9 @@ export function resolveBillingView({
     else status = "active";
   } else if (isGranted) {
     status = "granted";
+  } else if (sub?.status === "unpaid") {
+    // Every attempt failed and Stripe keeps the subscription: a new card opens the plan again.
+    status = "past_due";
   } else if (sub?.status === "canceled") {
     status = "canceled";
   } else if (clampedLevel > 1) {
@@ -290,7 +293,14 @@ export function resolveBillingView({
     hasActiveSubscription,
     isGranted,
     grantReason: typeof grant?.reason === "string" ? grant.reason : null,
-    periodEnd: sub?.currentPeriodEnd || null,
+    // A renewal under way has no date to give, nor has a subscription stopped before its term.
+    periodEnd:
+      sub?.currentPeriodEnd && subIsLive === periodEndMs > now
+        ? sub.currentPeriodEnd
+        : null,
+    // { amount (cents), interval } paid now, and { level, amount, interval } from the period's end when a change is planned.
+    price: subIsLive && sub.amount > 0 && sub.interval ? sub : null,
+    next: subIsLive && sub.next?.interval ? sub.next : null,
     trialDaysLeft,
     cancelAtPeriodEnd,
     hasStripeCustomer: Boolean(billing?.hasStripeCustomer),

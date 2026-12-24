@@ -408,7 +408,8 @@ function useAccountBilling(ready, sync, level) {
       return undefined;
     }
     let live = true;
-    fetchAccountBilling().then((answer) => {
+    // Read again (`asked`): somebody comes back from Stripe, whose news may be late.
+    fetchAccountBilling(asked > 0).then((answer) => {
       if (!live) return;
       if (answer) setRaw(answer);
       setState((held) => (answer || held === "read" ? "read" : "failed"));

@@ -393,6 +393,19 @@ test("the client of /api/account: paths, methods, headers, errors", async () => 
   assert.equal(seen[3].headers["if-match"], "3");
   assert.equal(seen[4].headers["if-match"], undefined);
   assert.deepEqual(JSON.parse(seen[3].body), NOT_CHOSEN);
+  // The billing read afresh asks Stripe; an account API that does not know how, or fails to, still says what it holds.
+  seen.length = 0;
+  answers.push([200, { level: 2 }]);
+  assert.equal((await api.getBilling(true)).level, 2);
+  answers.push([405, { ok: false, error: { code: "METHOD_NOT_ALLOWED", message: "x", retry: false } }], [200, { level: 3 }]);
+  assert.equal((await api.getBilling(true)).level, 3);
+  answers.push([200, { url: "https://billing.example" }], [200, { url: "https://billing.example" }]);
+  await api.portal({ plan: "pro", interval: "year" });
+  await api.portal();
+  assert.deepEqual(
+    seen.map((s) => `${s.method} ${s.url} ${s.body ?? ""}`.trim()),
+    ["POST /api/account/billing", "POST /api/account/billing", "GET /api/account/billing", 'POST /api/account/portal {"plan":"pro","interval":"year"}', "POST /api/account/portal"],
+  );
   // A network failure or a non-JSON answer is an AccountApiError of status 0 / the status, never a raw throw.
   const down = createAccountApi({ fetch: async () => { throw new TypeError("fetch failed"); } });
   const offline = await down.getPreferences().catch((e) => e);

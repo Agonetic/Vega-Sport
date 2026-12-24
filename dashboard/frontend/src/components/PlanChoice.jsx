@@ -104,14 +104,21 @@ export default function PlanChoice({ copy, title, drawings }) {
     billing?.subscription?.status === "trialing" &&
     billing.subscription.currentPeriodEnd;
 
-  async function pay(plan, order) {
-    setState({ plan, busy: true });
+  /** `isChange`: a subscriber chose this plan, against the button that opens their own subscription. */
+  async function pay(plan, order, { hasTrial, isChange } = {}) {
+    setState((was) => ({ ...was, plan, busy: true, message: null }));
     const back = `${PLANS_PATH}?offre=${plan}&periode=${interval}`;
-    let { ok, code } = await openPayment(order, back);
+    const change = { plan, interval };
+    let { ok, code } = await openPayment(order, back, {
+      hasTrial,
+      ...(isChange && { change }),
+    });
     // A subscriber changes plan in the customer portal: a second checkout would be a second subscription.
     if (code === "ALREADY_SUBSCRIBED")
-      ({ ok, code } = await openPayment(null, back));
-    if (!ok)
+      ({ ok, code } = await openPayment(null, back, { change }));
+    if (code === "TRIAL_USED")
+      setState({ plan, isTrialUsed: true, message: copy.order.trialUsed });
+    else if (!ok)
       setState({
         plan,
         message:
@@ -176,7 +183,8 @@ export default function PlanChoice({ copy, title, drawings }) {
           setAsked(plan);
           remember(plan, interval);
           // A subscriber's change of plan is priced and confirmed in the customer portal.
-          if (level > LEVELS.free && !isGiven) return pay(plan, null);
+          if (level > LEVELS.free && !isGiven)
+            return pay(plan, null, { isChange: true });
           setState(null);
           setOrdering(plan);
         }}
@@ -312,7 +320,10 @@ export default function PlanChoice({ copy, title, drawings }) {
           euros={euros}
           busy={state?.busy}
           message={state?.message}
-          onPay={(order) => pay(ordering, { ...order, locale: lang })}
+          isTrialUsed={state?.isTrialUsed}
+          onPay={(order, hasTrial) =>
+            pay(ordering, { ...order, locale: lang }, { hasTrial })
+          }
           onClose={() => setOrdering(null)}
         />
       )}

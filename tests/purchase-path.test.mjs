@@ -55,6 +55,25 @@ test("A1 every state of a subscription reads in words, in every language", async
   }
 });
 
+test("A1b the price paid, the change to come, a late renewal and an unpaid subscription are told apart", () => {
+  const paid = { status: "active", amount: 19900, interval: "year" };
+  const yearly = resolveBillingView(account(3, paid));
+  assert.deepEqual([yearly.price.amount, yearly.price.interval, yearly.next], [19900, "year", null]);
+  const next = { level: 2, amount: 699, interval: "month" };
+  assert.deepEqual(resolveBillingView(account(3, { ...paid, next })).next, next);
+  // An account API that does not say the price yet: nothing invented.
+  assert.equal(resolveBillingView(account(3, { status: "active" })).price, null);
+  // Renewed, the news not in yet: the plan is still open, and no past date is given for the renewal.
+  const late = resolveBillingView(account(3, { ...paid, currentPeriodEnd: "2026-12-24T09:00:00Z" }));
+  assert.deepEqual([late.status, late.hasActiveSubscription, late.periodEnd], ["active", true, null]);
+  // Withdrawn from in mid-month: it has not « ended on » a day still to come.
+  assert.equal(resolveBillingView(account(1, { status: "canceled" })).periodEnd, null);
+  const unpaid = account(1, { ...paid, status: "unpaid" });
+  unpaid.billing.hasActiveSubscription = false;
+  const view = resolveBillingView(unpaid);
+  assert.deepEqual([view.status, view.bannerKind, view.hasActiveSubscription], ["past_due", "past_due", false]);
+});
+
 test("A2 a plan chosen signed out opens on the account's creation and comes back to that plan and period", () => {
   const next = "/offres?offre=pro&periode=year";
   const href = new URL(signInHref(next, { create: true }), "https://site.example");

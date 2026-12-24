@@ -102,6 +102,8 @@ export const adapt = (route) => async (event) => {
   delete headers["vercel-cdn-cache-control"];
   delete headers["cdn-cache-control"];
   headers["cache-control"] = edgeCacheControl(headers["cache-control"]);
+  // A reserved read kept by the browser is not served again once the pass is gone (signed out, plan ended).
+  headers.vary = "X-Vega-Pass";
   const out = {
     statusCode: res.status,
     headers,
@@ -139,9 +141,7 @@ export const adapt = (route) => async (event) => {
   }
   if (encoding) {
     headers["content-length"] = String(bytes.length);
-    headers.vary = headers.vary
-      ? headers.vary + ", Accept-Encoding"
-      : "Accept-Encoding";
+    headers.vary += ", Accept-Encoding";
     if (headers.etag && !headers.etag.startsWith("W/"))
       headers.etag = "W/" + headers.etag;
   }

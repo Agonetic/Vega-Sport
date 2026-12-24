@@ -957,7 +957,7 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Gratuito",
   "account.plan.see": "Ver os planos",
-  "account.plan.manage": "Gerir a minha assinatura",
+  "account.plan.manage": "Gerenciar minha assinatura",
   "account.plan.manageFailed":
     "O portal do cliente não abriu. Tente novamente dentro de instantes.",
   "account.plan.upgrade": "Passar para {plan}",

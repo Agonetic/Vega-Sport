@@ -375,7 +375,9 @@ export const sale = {
               conformité, modification de l'offre, rappel de renouvellement
               manquant).
             </li>
-            <li>Supprimer votre compte résilie aussi votre abonnement.</li>
+            <li>
+              Pour supprimer votre compte, résiliez d'abord votre abonnement.
+            </li>
           </ul>
           <p>
             L'éditeur peut résilier un abonnement en cas de manquement grave aux

@@ -22,7 +22,7 @@ const ORDER = {
     reminderTrial:
       "Un e-mail vous prévient 3 jours avant la fin des jours gratuits.",
     reminderMonth:
-      "Tous les 6 mois, un e-mail vous rappelle votre abonnement 7 jours avant le paiement.",
+      "Le paiement a lieu chaque mois ; un e-mail vous rappelle votre abonnement tous les 6 mois, 7 jours avant.",
     reminderYear: "Un rappel par e-mail 35 jours avant chaque renouvellement.",
     change: "Un changement de prix est annoncé par e-mail 30 jours avant.",
     payTrial: "Commencer l’essai, paiement le {date}",
@@ -36,6 +36,8 @@ const ORDER = {
     first: "Premier paiement le {date}.",
     resume: "Revenir à la page",
     endsTrial: "Met fin à l’essai gratuit : paiement dès aujourd’hui.",
+    trialUsed:
+      "Les jours gratuits ont déjà servi avec cette adresse e-mail : le paiement se fait aujourd’hui.",
   },
   en: {
     trialMonth: "Free until {date}. {price} on that day, then every month.",
@@ -51,7 +53,7 @@ const ORDER = {
     how: "How it works",
     reminderTrial: "An email tells you 3 days before the free days end.",
     reminderMonth:
-      "Every 6 months, an email reminds you of your subscription 7 days before the payment.",
+      "You pay every month; every 6 months, an email reminds you of your subscription 7 days before.",
     reminderYear: "An email reminder 35 days before each renewal.",
     change: "A price change is announced by email 30 days before.",
     payTrial: "Start the trial, payment on {date}",
@@ -65,6 +67,8 @@ const ORDER = {
     first: "First payment on {date}.",
     resume: "Back to the page",
     endsTrial: "Ends the free trial: payment starts today.",
+    trialUsed:
+      "The free days were already used with this email address: you pay today.",
   },
   es: {
     trialMonth: "Gratis hasta el {date}. Ese día {price}, y después cada mes.",
@@ -81,7 +85,7 @@ const ORDER = {
     reminderTrial:
       "Un correo te avisa 3 días antes de que terminen los días gratis.",
     reminderMonth:
-      "Cada 6 meses, un correo te recuerda tu suscripción 7 días antes del pago.",
+      "El pago es mensual; cada 6 meses, un correo te recuerda tu suscripción 7 días antes.",
     reminderYear:
       "Un recordatorio por correo 35 días antes de cada renovación.",
     change: "Un cambio de precio se anuncia por correo 30 días antes.",
@@ -96,35 +100,39 @@ const ORDER = {
     first: "Primer pago el {date}.",
     resume: "Volver a la página",
     endsTrial: "Termina la prueba gratuita: el pago empieza hoy.",
+    trialUsed:
+      "Los días gratis ya se usaron con este correo: el pago se hace hoy.",
   },
   pt: {
     trialMonth: "Grátis até {date}. Nesse dia {price}, depois todos os meses.",
     trialYear: "Grátis até {date}. Nesse dia {price}, depois todos os anos.",
     nowMonth: "{price} hoje, depois todos os meses.",
     nowYear: "{price} hoje, depois todos os anos.",
-    tax: "Impostos incluídos. Renovação automática até ao cancelamento, sem fidelidade.",
+    tax: "Impostos incluídos. Renovação automática até você cancelar, sem fidelidade.",
     cancel:
-      "Cancele quando quiser em “Minha conta”, com “Gerir a minha assinatura”. O acesso continua até o fim do período pago.",
-    withdraw: "14 dias para desistir: só paga a parte já utilizada.",
+      "Cancele quando quiser em “Minha conta”, com “Gerenciar minha assinatura”. O acesso continua até o fim do período pago.",
+    withdraw: "14 dias para desistir: você paga apenas a parte já utilizada.",
     withdrawTrial:
-      "14 dias para desistir: só paga a parte já utilizada, nunca os dias grátis.",
+      "14 dias para desistir: você paga apenas a parte já utilizada, nunca os dias grátis.",
     how: "Como fazer",
     reminderTrial: "Um e-mail avisa 3 dias antes do fim dos dias grátis.",
     reminderMonth:
-      "A cada 6 meses, um e-mail lembra a sua assinatura 7 dias antes do pagamento.",
+      "O pagamento é mensal; a cada 6 meses, um e-mail lembra sua assinatura 7 dias antes.",
     reminderYear: "Um lembrete por e-mail 35 dias antes de cada renovação.",
-    change: "Uma alteração de preço é anunciada por e-mail 30 dias antes.",
+    change: "Uma mudança de preço é anunciada por e-mail 30 dias antes.",
     payTrial: "Começar o teste, pagamento em {date}",
     pay: "Assinar e pagar",
-    leaving: "A abrir a página de pagamento…",
+    leaving: "Abrindo a página de pagamento…",
     back: "Cancelar",
-    thanks: "Obrigado. O seu plano abre dentro de segundos.",
+    thanks: "Obrigado. Seu plano abre em alguns segundos.",
     opened: "{plan} está aberto na sua conta.",
-    slow: "O seu plano ainda não abriu. Tente dentro de um minuto: não pagará duas vezes.",
-    signIn: "Inicie sessão para ver o seu plano.",
+    slow: "Seu plano ainda não abriu. Tente em um minuto: você não pagará duas vezes.",
+    signIn: "Entre na sua conta para ver seu plano.",
     first: "Primeiro pagamento em {date}.",
     resume: "Voltar à página",
-    endsTrial: "Termina o teste grátis: o pagamento começa hoje.",
+    endsTrial: "Encerra o teste grátis: o pagamento começa hoje.",
+    trialUsed:
+      "Os dias grátis já foram usados com este e-mail: o pagamento é feito hoje.",
   },
   de: {
     trialMonth:
@@ -137,27 +145,29 @@ const ORDER = {
     cancel:
       "Jederzeit unter „Mein Konto“ mit „Abo verwalten“ kündbar. Der Zugang bleibt bis zum Ende des bezahlten Zeitraums offen.",
     withdraw:
-      "14 Tage Widerrufsrecht: Sie zahlen nur den bereits genutzten Anteil.",
+      "14 Tage Widerrufsrecht: Du zahlst nur den bereits genutzten Anteil.",
     withdrawTrial:
-      "14 Tage Widerrufsrecht: Sie zahlen nur den bereits genutzten Anteil, nie die kostenlosen Tage.",
+      "14 Tage Widerrufsrecht: Du zahlst nur den bereits genutzten Anteil, nie die kostenlosen Tage.",
     how: "So geht es",
     reminderTrial:
-      "Eine E-Mail erinnert Sie 3 Tage vor dem Ende der kostenlosen Tage.",
+      "Eine E-Mail erinnert dich 3 Tage vor dem Ende der kostenlosen Tage.",
     reminderMonth:
-      "Alle 6 Monate erinnert Sie eine E-Mail 7 Tage vor der Zahlung an Ihr Abonnement.",
+      "Du zahlst jeden Monat; alle 6 Monate erinnert dich eine E-Mail 7 Tage vorher an dein Abo.",
     reminderYear: "Eine Erinnerung per E-Mail 35 Tage vor jeder Verlängerung.",
     change: "Eine Preisänderung wird 30 Tage vorher per E-Mail angekündigt.",
     payTrial: "Probezeit starten, Zahlung am {date}",
     pay: "Zahlungspflichtig abonnieren",
     leaving: "Zahlungsseite wird geöffnet…",
     back: "Abbrechen",
-    thanks: "Danke. Ihr Angebot öffnet sich in wenigen Sekunden.",
-    opened: "{plan} ist in Ihrem Konto freigeschaltet.",
-    slow: "Ihr Tarif ist noch nicht offen. Versuchen Sie es in einer Minute erneut: Sie zahlen nicht zweimal.",
-    signIn: "Melden Sie sich an, um Ihren Tarif zu sehen.",
+    thanks: "Danke. Dein Tarif öffnet sich in wenigen Sekunden.",
+    opened: "{plan} ist in deinem Konto freigeschaltet.",
+    slow: "Dein Tarif ist noch nicht offen. Versuche es in einer Minute erneut: Du zahlst nicht zweimal.",
+    signIn: "Melde dich an, um deinen Tarif zu sehen.",
     first: "Erste Zahlung am {date}.",
     resume: "Zurück zur Seite",
     endsTrial: "Beendet die Testphase: Die Zahlung beginnt heute.",
+    trialUsed:
+      "Die kostenlosen Tage wurden mit dieser E-Mail-Adresse schon genutzt: Du zahlst heute.",
   },
   nl: {
     trialMonth: "Gratis tot {date}. Die dag {price}, daarna elke maand.",
@@ -174,7 +184,7 @@ const ORDER = {
     reminderTrial:
       "Een e-mail waarschuwt je 3 dagen voor het einde van de gratis dagen.",
     reminderMonth:
-      "Elke 6 maanden herinnert een e-mail je 7 dagen voor de betaling aan je abonnement.",
+      "Je betaalt elke maand; elke 6 maanden herinnert een e-mail je 7 dagen vooraf aan je abonnement.",
     reminderYear: "Een herinnering per e-mail 35 dagen voor elke verlenging.",
     change: "Een prijswijziging wordt 30 dagen vooraf per e-mail aangekondigd.",
     payTrial: "Proefperiode starten, betaling op {date}",
@@ -188,6 +198,8 @@ const ORDER = {
     first: "Eerste betaling op {date}.",
     resume: "Terug naar de pagina",
     endsTrial: "Beëindigt de proefperiode: de betaling begint vandaag.",
+    trialUsed:
+      "De gratis dagen zijn al gebruikt met dit e-mailadres: je betaalt vandaag.",
   },
   it: {
     trialMonth: "Gratis fino al {date}. Quel giorno {price}, poi ogni mese.",
@@ -204,7 +216,7 @@ const ORDER = {
     reminderTrial:
       "Un’e-mail ti avvisa 3 giorni prima della fine dei giorni gratuiti.",
     reminderMonth:
-      "Ogni 6 mesi un’e-mail ti ricorda l’abbonamento 7 giorni prima del pagamento.",
+      "Il pagamento è mensile; ogni 6 mesi un’e-mail ti ricorda l’abbonamento 7 giorni prima.",
     reminderYear: "Un promemoria via e-mail 35 giorni prima di ogni rinnovo.",
     change: "Una modifica del prezzo è annunciata via e-mail 30 giorni prima.",
     payTrial: "Inizia la prova, pagamento il {date}",
@@ -218,6 +230,8 @@ const ORDER = {
     first: "Primo pagamento il {date}.",
     resume: "Torna alla pagina",
     endsTrial: "Termina la prova gratuita: il pagamento parte oggi.",
+    trialUsed:
+      "I giorni gratuiti sono già stati usati con questo indirizzo e-mail: il pagamento avviene oggi.",
   },
   ru: {
     trialMonth: "Бесплатно до {date}. В этот день {price}, затем каждый месяц.",
@@ -234,7 +248,7 @@ const ORDER = {
     how: "Как это сделать",
     reminderTrial: "Письмо придёт за 3 дня до конца бесплатных дней.",
     reminderMonth:
-      "Каждые 6 месяцев письмо напомнит о подписке за 7 дней до платежа.",
+      "Оплата ежемесячная; раз в 6 месяцев письмо напомнит о подписке за 7 дней.",
     reminderYear: "Напоминание по e-mail за 35 дней до каждого продления.",
     change: "Об изменении цены сообщим по e-mail за 30 дней.",
     payTrial: "Начать пробный период, оплата {date}",
@@ -248,6 +262,8 @@ const ORDER = {
     first: "Первый платёж: {date}.",
     resume: "Вернуться на страницу",
     endsTrial: "Завершает пробный период: оплата начинается сегодня.",
+    trialUsed:
+      "Бесплатные дни уже использованы с этим адресом e-mail: оплата сегодня.",
   },
 };
 
@@ -258,9 +274,9 @@ const WITHDRAWAL = {
     intro:
       "Vous avez 14 jours après votre souscription pour renoncer à votre abonnement, sans donner de raison. Il s’arrête alors tout de suite et vous êtes remboursé de la part non utilisée. Les jours d’essai ne sont jamais facturés.",
     signedIn:
-      "Vous êtes connecté : l’arrêt et le remboursement se font aussitôt.",
+      "Vous êtes connecté. Dans les 14 jours, l’abonnement s’arrête dès que vous confirmez et la part non utilisée vous est remboursée.",
     signedOut:
-      "Sans connexion, votre déclaration compte dès son envoi et nous arrêtons l’abonnement à la main. Pour un arrêt immédiat, connectez-vous d’abord.",
+      "Sans connexion, votre déclaration compte dès son envoi et nous la vérifions à la main. Pour un arrêt immédiat, connectez-vous d’abord.",
     name: "Votre nom",
     account: "E-mail de l’abonnement",
     receipt: "E-mail où recevoir l’accusé de réception",
@@ -276,17 +292,24 @@ const WITHDRAWAL = {
       "{amount} vous sont remboursés sur votre moyen de paiement, sous 5 à 10 jours.",
     late: "Le délai de 14 jours semble passé : votre abonnement continue pour l’instant. Nous vérifions votre déclaration et vous répondons par e-mail. Pour ne plus être prélevé, résiliez depuis « Mon compte ».",
     byHand:
-      "Nous arrêtons l’abonnement et vous remboursons au plus tard dans 14 jours.",
+      "Nous vérifions que cet abonnement est le vôtre et que vous êtes dans les 14 jours. Nous l’arrêtons alors et vous remboursons la part non utilisée, au plus tard 14 jours après cette déclaration.",
     none: "Aucun abonnement en cours sur ce compte. Nous vérifions à la main et vous répondons par e-mail.",
     failed: "L’envoi n’a pas abouti. Réessayez dans un instant.",
     limited: "Trop d’envois. Réessayez dans quelques minutes.",
-    invalid: "Vérifiez votre nom et les deux adresses e-mail.",
+    invalid: "À corriger : ce qui est marqué en rouge.",
     mail: [
       "Accusé de réception de votre rétractation",
       "Nous avons bien reçu votre déclaration de rétractation.",
       "Reçue le",
       "Ce message confirme la réception de votre déclaration. Conservez-le.",
     ],
+    nothing: "Vous êtes connecté. Aucun abonnement en cours sur ce compte.",
+    other:
+      "Ce n’est pas l’adresse de votre compte ({email}). Pour un arrêt immédiat, remettez celle de votre compte ; sinon nous vérifions votre déclaration à la main.",
+    free: "Rien ne vous a été prélevé.",
+    again: "Votre abonnement est déjà arrêté.",
+    noReceipt:
+      "L’accusé de réception n’a pas pu partir. Gardez une copie de cette page : déclaration reçue le {at}.",
   },
   en: {
     title: "Withdrawal",
@@ -294,9 +317,9 @@ const WITHDRAWAL = {
     intro:
       "You have 14 days after subscribing to withdraw, without giving a reason. The subscription then stops at once and the unused part is refunded. Trial days are never charged.",
     signedIn:
-      "You are signed in: the subscription stops and the refund starts right away.",
+      "You are signed in. Within the 14 days, the subscription stops as soon as you confirm and the unused part is refunded.",
     signedOut:
-      "Without signing in, your statement counts from the moment you send it and we stop the subscription by hand. To stop it at once, sign in first.",
+      "Without signing in, your statement counts from the moment you send it and we check it by hand. To stop the subscription at once, sign in first.",
     name: "Your name",
     account: "Email of the subscription",
     receipt: "Email for the acknowledgement",
@@ -312,17 +335,25 @@ const WITHDRAWAL = {
       "{amount} will be refunded to your payment method within 5 to 10 days.",
     late: "The 14 days seem to be over: your subscription goes on for now. We are checking your statement and will answer by email. To stop being charged, cancel in “My account”.",
     byHand:
-      "We will stop the subscription and refund you within 14 days at the latest.",
+      "We check that this subscription is yours and that you are within the 14 days. We then stop it and refund the unused part, within 14 days of this statement at the latest.",
     none: "There is no running subscription on this account. We will check by hand and answer by email.",
     failed: "It could not be sent. Try again in a moment.",
     limited: "Too many attempts. Try again in a few minutes.",
-    invalid: "Check your name and both email addresses.",
+    invalid: "To correct: what is marked in red.",
     mail: [
       "Acknowledgement of your withdrawal",
       "We have received your withdrawal statement.",
       "Received on",
       "This message confirms that we received your statement. Please keep it.",
     ],
+    nothing:
+      "You are signed in. There is no running subscription on this account.",
+    other:
+      "This is not the address of your account ({email}). To stop at once, put back the address of your account; otherwise we check your statement by hand.",
+    free: "You were not charged anything.",
+    again: "Your subscription is already stopped.",
+    noReceipt:
+      "The acknowledgement could not be sent. Keep a copy of this page: statement received on {at}.",
   },
   es: {
     title: "Desistimiento",
@@ -330,9 +361,9 @@ const WITHDRAWAL = {
     intro:
       "Tienes 14 días desde la suscripción para desistir, sin dar ningún motivo. La suscripción se detiene de inmediato y se te devuelve la parte no utilizada. Los días de prueba nunca se cobran.",
     signedIn:
-      "Has iniciado sesión: la suscripción se detiene y el reembolso empieza de inmediato.",
+      "Has iniciado sesión. Dentro de los 14 días, la suscripción se detiene en cuanto confirmas y se te devuelve la parte no utilizada.",
     signedOut:
-      "Sin iniciar sesión, tu declaración cuenta desde el envío y detenemos la suscripción a mano. Para detenerla al momento, inicia sesión primero.",
+      "Sin iniciar sesión, tu declaración cuenta desde el envío y la revisamos a mano. Para detener la suscripción al momento, inicia sesión primero.",
     name: "Tu nombre",
     account: "Correo de la suscripción",
     receipt: "Correo para el acuse de recibo",
@@ -348,28 +379,36 @@ const WITHDRAWAL = {
       "Te devolvemos {amount} en tu medio de pago, en un plazo de 5 a 10 días.",
     late: "Parece que los 14 días han pasado: tu suscripción continúa por ahora. Revisamos tu declaración y te respondemos por correo. Para que no se te cobre más, cancela en «Mi cuenta».",
     byHand:
-      "Detendremos la suscripción y te reembolsaremos en 14 días como máximo.",
+      "Comprobamos que esta suscripción es tuya y que estás dentro de los 14 días. Entonces la detenemos y te devolvemos la parte no utilizada, como máximo 14 días después de esta declaración.",
     none: "No hay ninguna suscripción activa en esta cuenta. Lo revisamos a mano y te respondemos por correo.",
     failed: "No se ha podido enviar. Inténtalo de nuevo en un momento.",
     limited: "Demasiados envíos. Inténtalo en unos minutos.",
-    invalid: "Revisa tu nombre y las dos direcciones de correo.",
+    invalid: "Por corregir: lo marcado en rojo.",
     mail: [
       "Acuse de recibo de tu desistimiento",
       "Hemos recibido tu declaración de desistimiento.",
       "Recibida el",
       "Este mensaje confirma la recepción de tu declaración. Guárdalo.",
     ],
+    nothing:
+      "Has iniciado sesión. No hay ninguna suscripción activa en esta cuenta.",
+    other:
+      "No es la dirección de tu cuenta ({email}). Para detenerla al momento, vuelve a poner la de tu cuenta; si no, revisamos tu declaración a mano.",
+    free: "No se te ha cobrado nada.",
+    again: "Tu suscripción ya está detenida.",
+    noReceipt:
+      "No se ha podido enviar el acuse de recibo. Guarda una copia de esta página: declaración recibida el {at}.",
   },
   pt: {
     title: "Desistência",
-    meta: "Desistir de uma assinatura Vega Sport em 14 dias, on-line e sem entrar na conta.",
+    meta: "Desistir de uma assinatura do Vega Sport em 14 dias, on-line e sem entrar na conta.",
     intro:
-      "Tem 14 dias após a assinatura para desistir, sem indicar motivo. A assinatura termina de imediato e a parte não utilizada é reembolsada. Os dias de teste nunca são cobrados.",
+      "Você tem 14 dias após a assinatura para desistir, sem dar motivo. A assinatura termina na hora e a parte não utilizada é reembolsada. Os dias de teste nunca são cobrados.",
     signedIn:
-      "Sessão iniciada: a assinatura termina e o reembolso começa de imediato.",
+      "Você está conectado. Dentro dos 14 dias, a assinatura termina assim que você confirmar e a parte não utilizada é reembolsada.",
     signedOut:
-      "Sem sessão iniciada, a declaração conta a partir do envio e terminamos a assinatura manualmente. Para a terminar de imediato, inicie sessão primeiro.",
-    name: "O seu nome",
+      "Sem entrar na conta, sua declaração vale a partir do envio e nós a verificamos manualmente. Para encerrar de imediato, entre na conta primeiro.",
+    name: "Seu nome",
     account: "E-mail da assinatura",
     receipt: "E-mail para receber a confirmação",
     statement: "Desisto do meu contrato de assinatura do Vega Sport.",
@@ -378,34 +417,41 @@ const WITHDRAWAL = {
     confirm: "Confirmar a desistência",
     sending: "Enviando…",
     received:
-      "A sua declaração está registada ({at}). A confirmação segue para {email}.",
-    done: "A sua assinatura terminou.",
+      "Sua declaração está registrada ({at}). A confirmação vai para {email}.",
+    done: "Sua assinatura foi encerrada.",
     refunded:
-      "{amount} serão reembolsados no seu meio de pagamento no prazo de 5 a 10 dias.",
-    late: "Os 14 dias parecem ter passado: a assinatura continua por agora. Verificamos a declaração e respondemos por e-mail. Para não voltar a ser cobrado, cancele em “Minha conta”.",
+      "{amount} serão reembolsados na sua forma de pagamento em 5 a 10 dias.",
+    late: "Os 14 dias parecem ter passado: sua assinatura continua por enquanto. Verificamos sua declaração e respondemos por e-mail. Para não ser mais cobrado, cancele em “Minha conta”.",
     byHand:
-      "Terminamos a assinatura e reembolsamos no prazo máximo de 14 dias.",
+      "Verificamos se esta assinatura é sua e se você está dentro dos 14 dias. Então a encerramos e reembolsamos a parte não utilizada, no máximo 14 dias após esta declaração.",
     none: "Nenhuma assinatura ativa nesta conta. Verificamos manualmente e respondemos por e-mail.",
-    failed: "Não foi possível enviar. Tente novamente dentro de instantes.",
-    limited: "Demasiados envios. Tente novamente dentro de alguns minutos.",
-    invalid: "Verifique o seu nome e os dois e-mails.",
+    failed: "Não foi possível enviar. Tente novamente em instantes.",
+    limited: "Muitos envios. Tente novamente em alguns minutos.",
+    invalid: "Para corrigir: o que está marcado em vermelho.",
     mail: [
-      "Confirmação de receção da sua desistência",
-      "Recebemos a sua declaração de desistência.",
+      "Confirmação de recebimento da sua desistência",
+      "Recebemos sua declaração de desistência.",
       "Recebida em",
-      "Esta mensagem confirma a receção da sua declaração. Guarde-a.",
+      "Esta mensagem confirma o recebimento da sua declaração. Guarde-a.",
     ],
+    nothing: "Você está conectado. Nenhuma assinatura ativa nesta conta.",
+    other:
+      "Este não é o endereço da sua conta ({email}). Para encerrar de imediato, use o da sua conta; senão, verificamos sua declaração manualmente.",
+    free: "Nada foi cobrado de você.",
+    again: "Sua assinatura já foi encerrada.",
+    noReceipt:
+      "A confirmação não pôde ser enviada. Guarde uma cópia desta página: declaração recebida em {at}.",
   },
   de: {
     title: "Widerruf",
     meta: "Ein Vega-Sport-Abonnement innerhalb von 14 Tagen online und ohne Anmeldung widerrufen.",
     intro:
-      "Sie können innerhalb von 14 Tagen nach Abschluss ohne Angabe von Gründen widerrufen. Das Abonnement endet dann sofort, der nicht genutzte Anteil wird erstattet. Probetage werden nie berechnet.",
+      "Du kannst innerhalb von 14 Tagen nach Abschluss ohne Angabe von Gründen widerrufen. Das Abo endet dann sofort, der nicht genutzte Anteil wird erstattet. Probetage werden nie berechnet.",
     signedIn:
-      "Sie sind angemeldet: Das Abonnement endet sofort und die Erstattung beginnt.",
+      "Du bist angemeldet. Innerhalb der 14 Tage endet das Abo, sobald du bestätigst, und der nicht genutzte Anteil wird erstattet.",
     signedOut:
-      "Ohne Anmeldung gilt Ihre Erklärung ab dem Absenden, und wir beenden das Abonnement von Hand. Für ein sofortiges Ende melden Sie sich zuerst an.",
-    name: "Ihr Name",
+      "Ohne Anmeldung gilt deine Erklärung ab dem Absenden, und wir prüfen sie von Hand. Für ein sofortiges Ende melde dich zuerst an.",
+    name: "Dein Name",
     account: "E-Mail des Abonnements",
     receipt: "E-Mail für die Eingangsbestätigung",
     statement: "Ich widerrufe meinen Abonnementvertrag mit Vega Sport.",
@@ -414,24 +460,30 @@ const WITHDRAWAL = {
     confirm: "Widerruf bestätigen",
     sending: "Wird gesendet…",
     received:
-      "Ihre Erklärung ist erfasst ({at}). Die Eingangsbestätigung geht an {email}.",
-    done: "Ihr Abonnement ist beendet.",
+      "Deine Erklärung ist erfasst ({at}). Die Eingangsbestätigung geht an {email}.",
+    done: "Dein Abo ist beendet.",
     refunded:
-      "{amount} werden innerhalb von 5 bis 10 Tagen auf Ihr Zahlungsmittel erstattet.",
-    late: "Die 14 Tage scheinen abgelaufen: Ihr Abonnement läuft vorerst weiter. Wir prüfen Ihre Erklärung und antworten per E-Mail. Um weitere Abbuchungen zu vermeiden, kündigen Sie unter „Mein Konto“.",
+      "{amount} werden innerhalb von 5 bis 10 Tagen auf dein Zahlungsmittel erstattet.",
+    late: "Die 14 Tage scheinen abgelaufen: Dein Abo läuft vorerst weiter. Wir prüfen deine Erklärung und antworten per E-Mail. Um weitere Abbuchungen zu vermeiden, kündige unter „Mein Konto“.",
     byHand:
-      "Wir beenden das Abonnement und erstatten Ihnen den Betrag spätestens in 14 Tagen.",
+      "Wir prüfen, ob dieses Abo dir gehört und ob du innerhalb der 14 Tage bist. Dann beenden wir es und erstatten den nicht genutzten Anteil, spätestens 14 Tage nach dieser Erklärung.",
     none: "Auf diesem Konto läuft kein Abonnement. Wir prüfen von Hand und antworten per E-Mail.",
-    failed:
-      "Das Senden ist fehlgeschlagen. Versuchen Sie es gleich noch einmal.",
-    limited: "Zu viele Versuche. Versuchen Sie es in einigen Minuten erneut.",
-    invalid: "Prüfen Sie Ihren Namen und beide E-Mail-Adressen.",
+    failed: "Das Senden ist fehlgeschlagen. Versuche es gleich noch einmal.",
+    limited: "Zu viele Versuche. Versuche es in einigen Minuten erneut.",
+    invalid: "Bitte korrigiere, was rot markiert ist.",
     mail: [
-      "Eingangsbestätigung Ihres Widerrufs",
-      "Wir haben Ihre Widerrufserklärung erhalten.",
+      "Eingangsbestätigung deines Widerrufs",
+      "Wir haben deine Widerrufserklärung erhalten.",
       "Eingegangen am",
-      "Diese Nachricht bestätigt den Eingang Ihrer Erklärung. Bitte bewahren Sie sie auf.",
+      "Diese Nachricht bestätigt den Eingang deiner Erklärung. Bitte bewahre sie auf.",
     ],
+    nothing: "Du bist angemeldet. Auf diesem Konto läuft kein Abo.",
+    other:
+      "Das ist nicht die Adresse deines Kontos ({email}). Für ein sofortiges Ende trage die Adresse deines Kontos ein; sonst prüfen wir deine Erklärung von Hand.",
+    free: "Dir wurde nichts berechnet.",
+    again: "Dein Abo ist bereits beendet.",
+    noReceipt:
+      "Die Eingangsbestätigung konnte nicht gesendet werden. Bewahre eine Kopie dieser Seite auf: Erklärung eingegangen am {at}.",
   },
   nl: {
     title: "Herroeping",
@@ -439,9 +491,9 @@ const WITHDRAWAL = {
     intro:
       "Je kunt binnen 14 dagen na het afsluiten herroepen, zonder reden op te geven. Het abonnement stopt dan meteen en je krijgt het ongebruikte deel terug. Proefdagen worden nooit in rekening gebracht.",
     signedIn:
-      "Je bent ingelogd: het abonnement stopt meteen en de terugbetaling begint.",
+      "Je bent ingelogd. Binnen de 14 dagen stopt het abonnement zodra je bevestigt en krijg je het ongebruikte deel terug.",
     signedOut:
-      "Zonder in te loggen telt je verklaring vanaf het versturen en stoppen we het abonnement met de hand. Log eerst in om het meteen te stoppen.",
+      "Zonder in te loggen telt je verklaring vanaf het versturen en bekijken we haar met de hand. Log eerst in om het abonnement meteen te stoppen.",
     name: "Je naam",
     account: "E-mailadres van het abonnement",
     receipt: "E-mailadres voor de ontvangstbevestiging",
@@ -457,17 +509,24 @@ const WITHDRAWAL = {
       "{amount} wordt binnen 5 tot 10 dagen teruggestort op je betaalmiddel.",
     late: "De 14 dagen lijken voorbij: je abonnement loopt voorlopig door. We bekijken je verklaring en antwoorden per e-mail. Zeg op via ‘Mijn account’ om niet meer te betalen.",
     byHand:
-      "We stoppen het abonnement en betalen je uiterlijk binnen 14 dagen terug.",
+      "We gaan na of dit abonnement van jou is en of je binnen de 14 dagen bent. Dan stoppen we het en betalen we het ongebruikte deel terug, uiterlijk 14 dagen na deze verklaring.",
     none: "Er loopt geen abonnement op dit account. We kijken het na en antwoorden per e-mail.",
     failed: "Versturen is niet gelukt. Probeer het zo opnieuw.",
     limited: "Te veel pogingen. Probeer het over enkele minuten opnieuw.",
-    invalid: "Controleer je naam en beide e-mailadressen.",
+    invalid: "Verbeter wat rood is gemarkeerd.",
     mail: [
       "Ontvangstbevestiging van je herroeping",
       "We hebben je herroepingsverklaring ontvangen.",
       "Ontvangen op",
       "Dit bericht bevestigt de ontvangst van je verklaring. Bewaar het.",
     ],
+    nothing: "Je bent ingelogd. Er loopt geen abonnement op dit account.",
+    other:
+      "Dit is niet het adres van je account ({email}). Vul het adres van je account in om meteen te stoppen; anders bekijken we je verklaring met de hand.",
+    free: "Er is niets bij je afgeschreven.",
+    again: "Je abonnement is al gestopt.",
+    noReceipt:
+      "De ontvangstbevestiging kon niet worden verstuurd. Bewaar een kopie van deze pagina: verklaring ontvangen op {at}.",
   },
   it: {
     title: "Recesso",
@@ -475,9 +534,9 @@ const WITHDRAWAL = {
     intro:
       "Hai 14 giorni dalla sottoscrizione per recedere, senza dare motivazioni. L’abbonamento si ferma subito e la parte non usata viene rimborsata. I giorni di prova non sono mai addebitati.",
     signedIn:
-      "Hai effettuato l’accesso: l’abbonamento si ferma e il rimborso parte subito.",
+      "Hai effettuato l’accesso. Entro i 14 giorni, l’abbonamento si ferma appena confermi e la parte non usata ti viene rimborsata.",
     signedOut:
-      "Senza accesso, la tua dichiarazione vale dal momento dell’invio e fermiamo l’abbonamento a mano. Per fermarlo subito, accedi prima.",
+      "Senza accesso, la tua dichiarazione vale dal momento dell’invio e la verifichiamo a mano. Per fermare subito l’abbonamento, accedi prima.",
     name: "Il tuo nome",
     account: "E-mail dell’abbonamento",
     receipt: "E-mail per la conferma di ricezione",
@@ -493,17 +552,25 @@ const WITHDRAWAL = {
       "{amount} ti saranno rimborsati sul metodo di pagamento entro 5-10 giorni.",
     late: "I 14 giorni sembrano passati: l’abbonamento per ora continua. Verifichiamo la tua dichiarazione e ti rispondiamo via e-mail. Per non ricevere altri addebiti, disdici da «Il mio account».",
     byHand:
-      "Fermiamo l’abbonamento e ti rimborsiamo entro 14 giorni al massimo.",
+      "Verifichiamo che l’abbonamento sia tuo e che tu sia entro i 14 giorni. Allora lo fermiamo e ti rimborsiamo la parte non usata, al più tardi 14 giorni dopo questa dichiarazione.",
     none: "Nessun abbonamento attivo su questo account. Verifichiamo a mano e ti rispondiamo via e-mail.",
     failed: "L’invio non è riuscito. Riprova tra un momento.",
     limited: "Troppi invii. Riprova tra qualche minuto.",
-    invalid: "Controlla il nome e i due indirizzi e-mail.",
+    invalid: "Da correggere: ciò che è segnato in rosso.",
     mail: [
       "Conferma di ricezione del tuo recesso",
       "Abbiamo ricevuto la tua dichiarazione di recesso.",
       "Ricevuta il",
       "Questo messaggio conferma la ricezione della tua dichiarazione. Conservalo.",
     ],
+    nothing:
+      "Hai effettuato l’accesso. Nessun abbonamento attivo su questo account.",
+    other:
+      "Non è l’indirizzo del tuo account ({email}). Per fermarlo subito, rimetti quello del tuo account; altrimenti verifichiamo la dichiarazione a mano.",
+    free: "Non ti è stato addebitato nulla.",
+    again: "Il tuo abbonamento è già fermato.",
+    noReceipt:
+      "Non è stato possibile inviare la conferma di ricezione. Conserva una copia di questa pagina: dichiarazione ricevuta il {at}.",
   },
   ru: {
     title: "Отказ от договора",
@@ -511,9 +578,9 @@ const WITHDRAWAL = {
     intro:
       "В течение 14 дней после оформления можно отказаться от подписки без объяснения причин. Она сразу прекращается, а неиспользованная часть возвращается. Пробные дни никогда не оплачиваются.",
     signedIn:
-      "Вы вошли в аккаунт: подписка прекратится сразу, и начнётся возврат.",
+      "Вы вошли в аккаунт. В течение 14 дней подписка прекратится сразу после подтверждения, а неиспользованная часть вернётся.",
     signedOut:
-      "Без входа заявление действует с момента отправки, а подписку мы остановим вручную. Чтобы остановить её сразу, сначала войдите.",
+      "Без входа заявление действует с момента отправки, и мы проверяем его вручную. Чтобы остановить подписку сразу, сначала войдите.",
     name: "Ваше имя",
     account: "E-mail подписки",
     receipt: "E-mail для подтверждения получения",
@@ -528,17 +595,24 @@ const WITHDRAWAL = {
     refunded: "{amount} вернутся на ваш способ оплаты в течение 5–10 дней.",
     late: "Похоже, 14 дней уже прошли: подписка пока продолжается. Мы проверим заявление и ответим по e-mail. Чтобы больше не платить, отмените подписку в разделе «Мой аккаунт».",
     byHand:
-      "Мы остановим подписку и вернём деньги не позднее чем через 14 дней.",
+      "Мы проверим, что подписка ваша и что 14 дней не прошли. Тогда мы её остановим и вернём неиспользованную часть не позднее чем через 14 дней после этого заявления.",
     none: "На этом аккаунте нет действующей подписки. Мы проверим вручную и ответим по e-mail.",
     failed: "Не удалось отправить. Попробуйте ещё раз чуть позже.",
     limited: "Слишком много попыток. Попробуйте через несколько минут.",
-    invalid: "Проверьте имя и оба адреса e-mail.",
+    invalid: "Исправьте то, что отмечено красным.",
     mail: [
       "Подтверждение получения вашего отказа",
       "Мы получили ваше заявление об отказе от договора.",
       "Получено",
       "Это сообщение подтверждает получение вашего заявления. Сохраните его.",
     ],
+    nothing: "Вы вошли в аккаунт. На этом аккаунте нет действующей подписки.",
+    other:
+      "Это не адрес вашего аккаунта ({email}). Чтобы остановить подписку сразу, укажите адрес аккаунта; иначе мы проверим заявление вручную.",
+    free: "С вас ничего не списали.",
+    again: "Подписка уже прекращена.",
+    noReceipt:
+      "Не удалось отправить подтверждение. Сохраните копию этой страницы: заявление получено {at}.",
   },
 };
 

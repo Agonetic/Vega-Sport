@@ -183,6 +183,8 @@ export function awaitPlan({ tries = 20, everyMs = 2000 } = {}) {
     set({ purchase: "waiting" });
     for (let i = 0; i < tries; i++) {
       const { status } = await refreshSession();
+      // Its news is late: Stripe is asked, once in a while.
+      if (i % 5 === 4) await fetchAccountBilling(true);
       if (status === "signed-out") return "signed-out";
       if (status === "signed-in" && (await refreshLevel())?.level > LEVELS.free)
         return "open";
@@ -210,15 +212,20 @@ export function backFromPortal() {
 }
 
 /**
- * Leaves for the payment page (`order`: { plan, interval, locale, terms }) or the customer portal (null). Returns { ok: false, code }
- * when there is no page to go to: PAYMENTS_UNAVAILABLE until payments are open. `back`: where the person comes back
- * once signed in again, when the session has ended meanwhile (another tab, another device).
+ * Leaves for the payment page (`order`: { plan, interval, locale, terms }) or the customer portal (null), there on the
+ * page of a `change` ({ plan, interval }) when one is given. Returns { ok: false, code } when there is no page to go
+ * to: PAYMENTS_UNAVAILABLE until payments are open, TRIAL_USED when free days were announced (`hasTrial`) and Stripe
+ * would charge today. `back`: where the person comes back once signed in again, when the session has ended meanwhile
+ * (another tab, another device).
  */
-export async function openPayment(order, back) {
+export async function openPayment(order, back, { change, hasTrial } = {}) {
   if (!accountSyncOn()) return { ok: false, code: "PAYMENTS_UNAVAILABLE" };
   try {
     const api = current?.api ?? createAccountApi();
-    const { url } = await (order ? api.checkout(order) : api.portal());
+    const page = await (order ? api.checkout(order) : api.portal(change));
+    if (hasTrial && page.hasTrial === false)
+      return { ok: false, code: "TRIAL_USED" };
+    const { url } = page;
     if (new URL(url).protocol !== "https:") throw new Error("not https");
     if (!order)
       try {
@@ -391,11 +398,11 @@ export async function signOut({ force = false } = {}) {
 export const exportAccount = () =>
   (current?.api ?? createAccountApi()).exportData();
 
-/** Reads the account's live billing & grant status (GET /api/account/billing), or null when it could not be read. */
-export async function fetchAccountBilling() {
+/** Reads the account's live billing & grant status (/api/account/billing; `fresh`: from Stripe), or null when it could not be read. */
+export async function fetchAccountBilling(fresh) {
   if (!accountSyncOn() || state.status !== "signed-in") return null;
   try {
-    return await (current?.api ?? createAccountApi()).getBilling();
+    return await (current?.api ?? createAccountApi()).getBilling(fresh);
   } catch {
     return null;
   }

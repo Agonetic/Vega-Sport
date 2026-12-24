@@ -198,7 +198,7 @@ export default {
   "account.danger.description":
     "Remove permanentemente sua conta, preferências e favoritos salvos. Essa ação não pode ser desfeita.",
   "account.danger.activeSubscriptionCopy":
-    "Há uma assinatura em curso. Cancele-a primeiro em “Gerir a minha assinatura”, na parte Plano.",
+    "Há uma assinatura ativa. Cancele-a primeiro em “Gerenciar minha assinatura”, na parte Plano.",
   "account.danger.endingSubscriptionCopy":
     "A sua assinatura está cancelada, mas continua aberta até {date}. Excluir a conta agora termina a assinatura, sem reembolso, e apaga as suas preferências e favoritos. Esta ação não pode ser desfeita.",
   "account.security.passwordTitle": "Senha",
@@ -241,9 +241,9 @@ export default {
     "Mantém o acesso até ao fim do período pago.",
   "account.billing.banner.past_due.title": "Pagamento recusado",
   "account.billing.banner.past_due.copy":
-    "Atualize o cartão em “Gerir a minha assinatura” para manter o seu plano.",
+    "Atualize o cartão em “Gerenciar minha assinatura” para manter seu plano.",
   "account.billing.banner.past_due.copyWithDate":
-    "Atualize o cartão em “Gerir a minha assinatura” para manter o seu plano.",
+    "Atualize o cartão em “Gerenciar minha assinatura” para manter seu plano.",
   "account.billing.ended": "A sua assinatura terminou em {date}.",
   "account.billing.status.free": "Grátis",
   "account.billing.status.active": "Ativa",

@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Laptop, Smartphone, Tablet } from "lucide-react";
 import { pluralKey } from "../../i18n/engine.js";
+import { localizePlanLabel } from "../../i18n/domain.js";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
+import { useTools } from "../../i18n/tools.js";
 import { AI_CONNECTIONS } from "../../services/account-page.js";
 import {
   CountryChoice,
@@ -263,7 +265,8 @@ function Security({ page }) {
 }
 
 function Plan({ page }) {
-  const { t, formatDate } = useI18n();
+  const { t, formatDate, locale } = useI18n();
+  const { tl, ready } = useTools();
   const { billing } = page;
   const [portal, setPortal] = useState(null);
   useAfterReturn(() => {
@@ -279,20 +282,42 @@ function Plan({ page }) {
   }, []);
   const date = billing.periodEnd ? formatDate(billing.periodEnd) : "";
   const kind = billing.bannerKind;
-  // What the subscription asks to know: a payment due, an end, a trial, else its renewal.
-  const note = kind
+  const { price, next } = billing;
+  const paid = ({ amount, interval }) =>
+    tl(`sub.${interval}`, {
+      price: new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "EUR",
+        minimumFractionDigits: amount % 100 ? 2 : 0,
+      }).format(amount / 100),
+    });
+  // What the subscription asks to know: a payment due, an end, a trial, else its renewal or the change to come.
+  const state = kind
     ? `${t(`account.billing.banner.${kind}.title`)}. ${
         date
           ? t(`account.billing.banner.${kind}.copyWithDate`, { date })
           : t(`account.billing.banner.${kind}.copy`)
       }`
     : billing.status === "active" && date
-      ? t("account.billing.renewsOn", { date })
+      ? next && ready
+        ? `${tl("sub.next", { plan: localizePlanLabel(next.level, t), date })} ${paid(next)}`
+        : t("account.billing.renewsOn", { date })
       : `${
           billing.status === "canceled" && date
             ? `${t("account.billing.ended", { date })} `
             : ""
         }${t(`account.billing.planDesc.${billing.planKey}`)}`;
+  const note =
+    !price || !ready || kind === "canceling"
+      ? state
+      : kind
+        ? `${state} ${paid(price)}`
+        : `${paid(price)} ${state}`;
+  // A past subscriber still finds their invoices there; an unpaid one, the card to change.
+  const manage =
+    billing.hasActiveSubscription || kind === "past_due"
+      ? t("account.plan.manage")
+      : billing.portalAvailable && tl("sub.invoices");
   return (
     <>
       {page.billingState === "read" ? (
@@ -307,7 +332,7 @@ function Plan({ page }) {
               {t(`account.billing.status.${billing.status}`)}
             </span>
           )}
-          {billing.hasActiveSubscription && (
+          {manage && (
             <button
               type="button"
               className="account-btn-outline"
@@ -318,7 +343,7 @@ function Plan({ page }) {
                 if (!ok) setPortal("failed");
               }}
             >
-              {t("account.plan.manage")}
+              {manage}
             </button>
           )}
           {paywallMode() && billing.planKey !== "founder" && (
