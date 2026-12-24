@@ -5381,6 +5381,24 @@ changes. Display only, as 61.1.
 - Not verified: production's step time (the worker logs `seconds=`), its share of fallbacks to v2, and the study's
   section 5 (matches since 26 Nov 2026), to re-run monthly.
 
+### 61.5 A suspensions page read again with nothing new in it (24 Dec 2026; written before the code)
+
+Since #394 a run is skipped, `computed_at` alone rewritten, while the fingerprint of everything `compute()` reads is the
+last run's (`_refresh_fingerprint`). That fingerprint held the exact time each suspensions page was read. The Transfermarkt
+reader reads the focus's pages again every day: one reading, nothing new in it, had every side computed and written again
+with the same rows.
+
+- **Rule.** A suspensions page counts in the fingerprint as the calculation reads it (61.1's guard): read 45 days ago at
+  most, by UTC day, or not. A page read for the first time still counts as a change.
+
+| # | Situation | Expected |
+|---|---|---|
+| 61ap | A page read 2 days ago read again with nothing new in it, a suspended player's or another's; within a day, a page's reading that goes from one side of the 45 days to the other; no reading, the page too old after midnight | skipped, the rows untouched; computed, the player out or back; computed, the player back |
+
+61ap: `backend/tests/test_probable_lineups.py`. Measured on 300 matches to come (600 elevens, 6,600 rows), the run after one
+such reading: 2.30 s and 1,917 kB of WAL before, 0.19 s and 196 kB after, the rows the same. Not verified: how often it
+happens in production, where matches being collected also change the fingerprint.
+
 ## 62. The match page in five tabs (issue #221; hugo, 25 Nov 2026: mock-up https://claude.ai/artifact/3KkomqcnEFUSvY71pf6eWY validated, « ok code et push ses changements »; written before the tests)
 
 Site only (`MatchDetail.jsx` and the components it draws); no API, worker or migration. Each block of the eight tabs

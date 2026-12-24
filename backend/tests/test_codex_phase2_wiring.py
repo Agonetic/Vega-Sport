@@ -108,7 +108,7 @@ class TestCodexPR415Wiring(unittest.TestCase):
             "sides": 0,
         }
         wm_calls = []
-        def fake_wm(c, first):
+        def fake_wm(c, first, now):
             wm_calls.append(first)
             return ("wm",)
         try:
