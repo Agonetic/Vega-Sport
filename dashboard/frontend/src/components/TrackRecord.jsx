@@ -6,6 +6,7 @@ import Link from "next/link";
 import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useTools } from "../i18n/tools.js";
+import { siteFile } from "../services/again.js";
 import { track } from "../services/forecast-track.js";
 import { useResource } from "../services/resources.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
@@ -18,10 +19,7 @@ export default function TrackRecord({ match, chance, onBench }) {
   const known = EUROPE_FOCUS.slice(0, 5).some((l) => l.id === match.leagueId);
   const table = useResource(
     "forecast-track",
-    () =>
-      fetch("/data/forecast-track.json").then((r) =>
-        r.ok ? r.json() : Promise.reject(new Error(r.status)),
-      ),
+    () => siteFile("/data/forecast-track.json"),
     known,
   );
   if (!ready) return null;

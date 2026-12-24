@@ -12,6 +12,7 @@ import {
   toSettle,
 } from "../services/true-level.js";
 import { digitsOf, nameOf, SHOWN } from "./PlayerTruth.jsx";
+import { ToolFailed } from "./ToolView.jsx";
 import {
   Analysis,
   Block,
@@ -96,7 +97,7 @@ function Bells({ row, names }) {
 
 export default function DuelTruth({ samples }) {
   const { t } = useI18n();
-  const { tl, ready } = useTools();
+  const { tl, ready, failed, retry } = useTools();
   const [one, two] = samples,
     roles = samples.map((s) => s.profile.role?.group),
     names = [last(one.name), last(two.name)];
@@ -118,6 +119,7 @@ export default function DuelTruth({ samples }) {
     [samples],
   );
   const [asked, setAsked] = useState(null);
+  if (failed) return <ToolFailed onRetry={retry} />;
   if (!ready || !rows.length) return null;
   // The closest call among the settled ones says more than the plainest.
   const row =

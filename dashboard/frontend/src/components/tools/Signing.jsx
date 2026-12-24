@@ -11,14 +11,15 @@ import { useI18n } from "../../i18n/I18nProvider.jsx";
 import { duelHref } from "../../services/duel.js";
 import { frontier, spaced } from "../../services/signing.js";
 import { loadPlayerMarketValues } from "../../services/player-market-values.js";
-import { usePlayerSwaps } from "../../services/player-swap.js";
+import { usePlayerSwapRead } from "../../services/player-swap.js";
+import { again } from "../../services/again.js";
 import {
   useClubRanking,
   useWholeRanking,
 } from "../../services/power-ranking.js";
 import { json, useResource } from "../../services/resources.js";
 import SelectPill from "../SelectPill.jsx";
-import ToolView from "../ToolView.jsx";
+import ToolView, { ToolFailed } from "../ToolView.jsx";
 import { Empty, Skeleton } from "../UI.jsx";
 import {
   Block,
@@ -47,16 +48,18 @@ function useSquad(season, club) {
   return useResource(
     `tool-squad:${season}:${club}`,
     () =>
-      json(
-        "/api/read/club?" +
-          new URLSearchParams({
-            season,
-            team: club,
-            leagues: "all",
-            include: "appearances",
-            detail: "full",
-            limit: "100",
-          }),
+      again(() =>
+        json(
+          "/api/read/club?" +
+            new URLSearchParams({
+              season,
+              team: club,
+              leagues: "all",
+              include: "appearances",
+              detail: "full",
+              limit: "100",
+            }),
+        ),
       ).then((body) => {
         const players = new Map(),
           scores = body.data?.playerScores || {};
@@ -81,29 +84,32 @@ function useSquad(season, club) {
   );
 }
 
-/** The latest value of each player, in millions of euros; undefined while they load. */
+/** The latest value of each player, in millions of euros. */
 function useValues(ids) {
   const key = [...ids].sort().join(",");
   const read = useResource(
     `tool-values:${key}`,
     async ({ signal }) => {
       const out = {};
+      let failed = 0;
       await Promise.all(
         ids.map((id) =>
-          loadPlayerMarketValues(id, { signal }).then(
+          again(() => loadPlayerMarketValues(id, { signal })).then(
             ({ history }) => {
               const last = history.at(-1);
               if (last) out[id] = last.valueEur / 1e6;
             },
-            () => {},
+            () => failed++,
           ),
         ),
       );
+      // Not one answer: the connection, not players without a value.
+      if (failed === ids.length) throw new Error("No value");
       return out;
     },
     ids.length > 0,
   );
-  return ids.length ? read.value : {};
+  return ids.length ? read : { value: {} };
 }
 
 function Market({ rows, budget, picked, onPick, best }) {
@@ -217,7 +223,7 @@ function SigningTool({ club }) {
       squad.value?.slice(0, 11).sort((a, b) => a.score - b.score)[0] ||
       null;
   // Any answer of the model says which role it reads him in.
-  const probe = usePlayerSwaps(
+  const probing = usePlayerSwapRead(
     f.season,
     leaving?.id || "",
     leaving
@@ -227,7 +233,8 @@ function SigningTool({ club }) {
           .map((p) => p.id)
       : [],
   );
-  const role = probe?.find((a) => a?.role)?.role || "",
+  const probe = probing.value,
+    role = probe?.find((a) => a?.role)?.role || "",
     ranking = useWholeRanking(role ? f.season : "", { role }),
     strong = useClubRanking(f.season);
   const candidates = useMemo(() => {
@@ -246,8 +253,14 @@ function SigningTool({ club }) {
     );
   }, [ranking.value, club, strong.loading, strong.value]);
   const ids = candidates.map((r) => r.playerId),
-    swaps = usePlayerSwaps(f.season, leaving?.id || "", ids),
-    values = useValues(ids);
+    swapping = usePlayerSwapRead(f.season, leaving?.id || "", ids),
+    valuing = useValues(ids),
+    swaps = swapping.value,
+    values = valuing.value;
+  // « No estimate » is an answer of the model; a read that failed is asked again (CN-6).
+  const broken = [squad, strong, probing, ranking, swapping, valuing].filter(
+    (read) => read.error,
+  );
   const rows = useMemo(() => {
     if (!swaps || !values) return null;
     const who = new Map(candidates.map((r) => [r.playerId, r]));
@@ -306,7 +319,9 @@ function SigningTool({ club }) {
           />
         </label>
       </div>
-      {waiting ? (
+      {broken.length ? (
+        <ToolFailed onRetry={() => broken.forEach((read) => read.retry())} />
+      ) : waiting ? (
         <Skeleton label={t("ui.loading")} lines={10} />
       ) : !rows?.length ? (
         <Empty>{tl("signing.none")}</Empty>
