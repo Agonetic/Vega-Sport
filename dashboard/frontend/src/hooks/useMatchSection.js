@@ -12,6 +12,7 @@ import { useResource } from "../services/resources.js";
 import {
   matchReadSource,
   matchResourceKey,
+  worthAnotherTry,
 } from "../services/match-resources.js";
 
 const ABSENT = /NOT_(FOUND|COLLECTED)$/;
@@ -36,7 +37,10 @@ export default function useMatchSection(
       0,
     ),
     async ({ signal }) => {
-      const force = forced.current;
+      // So does the page seen again after a read that failed: the client would answer its failure.
+      const force =
+        forced.current ||
+        worthAnotherTry(f.client.payloads?.get(`${match.id}:${section}`));
       forced.current = false;
       const entry =
         (await f.client.ensureEndpoint(match, section, force, { signal })) ||

@@ -124,6 +124,7 @@ import {
   useMatchGrades,
 } from "../services/match-grades.js";
 import {
+  NOT_COLLECTED,
   matchReadSource,
   matchResourceKey,
 } from "../services/match-resources.js";
@@ -199,7 +200,6 @@ function ShotQuality({ review, payload, period }) {
   );
 }
 
-const NOT_COLLECTED = new Set(["NOT_COLLECTED", "RESOURCE_NOT_FOUND"]);
 function MatchStatistics({ match, review }) {
   const f = useFootball(),
     { t, td } = useI18n(),
