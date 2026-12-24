@@ -4,7 +4,8 @@
  * Cuts ~170-210 KiB of redundant RSC Flight JSON from cold HTML without changing any
  * client contract:
  *  - Non-active seasons keep their `id` (for <SeasonSelect>) and bare `{ leagueId }` chunk refs.
- *  - Active season keeps `sourceDigest` and compact `meta` (`matchCount`, `startDate`, `endDate`).
+ *  - Active season keeps `sourceDigest` and compact `meta` (`matchCount`, `startDate`, `endDate`), and so does the one
+ *    after it: from January to June it holds the calendar-year leagues alone (FAILURE_MODES_DEFAULT_SEASON.md, B8).
  *  - `clubCountries` (2,500+ clubs, ~50 KiB) is omitted except for explicit favourites or routes
  *    that need full club country lookups (`/clubs`, `/competitions`).
  *  - `compact-catalogue:<season>:<kind>:<generation>` is derived synchronously from `manifest`
@@ -61,7 +62,7 @@ export function slimBootstrapManifest(
   const seasons = manifest.seasons.map((season) => {
     if (!season || typeof season !== "object") return season;
     const chunks = Array.isArray(season.chunks)
-      ? season.id === targetSeason
+      ? season.id >= targetSeason
         ? season.chunks.map(slimActiveChunk)
         : season.chunks.map(slimInactiveChunk)
       : season.chunks;

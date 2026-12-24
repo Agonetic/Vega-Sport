@@ -18,6 +18,7 @@ import { editionArtworkUrl } from "../services/competition-artwork.js";
 import { hasDomesticPlayoffs } from "../services/knockout-bracket.js";
 import { seasonLabel } from "../services/format.js";
 import { json, useResource } from "../services/resources.js";
+import { openingSeason } from "../services/competition-selector.js";
 import {
   SIMPLE_LEAGUES,
   standingsOfSeason,
@@ -86,9 +87,7 @@ export default function CompetitionEdition({
       seasons.find(
         (s) => String(s) === initialSeason || seasonLabel(s) === initialSeason,
       )) ||
-      competition?.seasons?.find((s) => seasonLabel(s) === f.season) ||
-      competition?.seasons?.[0] ||
-      f.season,
+      openingSeason(competition, f.manifest, f.season, parisDay(Date.now())),
   );
   const supported = !day;
   const archived =

@@ -188,13 +188,19 @@ test("the manifest's validator changes with what a deploy puts in it", { skip },
   assert.deepEqual(body.capabilities, CAPABILITIES);
 });
 
-test("the default season is the latest one already started", async () => {
+// FAILURE_MODES_DEFAULT_SEASON.md A. Until 24 December 2026 this test asked for 2027/2028 on 13 February 2027, the first
+// match of a calendar-year league: the whole site left the season in progress.
+test("the default season opens with its first league that starts from July on", async () => {
   const { defaultSeason } = await import("../src/routes/system.mjs");
   const season = (...starts) => ({ chunks: starts.map((startDate) => ({ meta: { startDate } })) });
-  // A league's next calendar year is published ahead: it is not the default.
-  const seasons = new Map([["2027/2028", season("2027-02-13")], ["2026/2027", season("2026-08-14", null)], ["2025/2026", season("2025-08-15")]]);
-  assert.equal(defaultSeason(seasons, "2026-11-09"), "2026/2027");
-  assert.equal(defaultSeason(seasons, "2027-02-13"), "2027/2028");
+  const seasons = new Map([["2027/2028", season("2027-01-16", "2027-07-06", "2027-08-13")], ["2026/2027", season("2026-01-10", "2026-08-14", null)], ["2025/2026", season("2025-08-15")]]);
+  for (const [today, expected] of [["2026-11-09", "2026/2027"], ["2027-01-15", "2026/2027"], ["2027-01-16", "2026/2027"], ["2027-06-30", "2026/2027"],
+    ["2027-07-05", "2026/2027"], ["2027-07-06", "2027/2028"], ["2027-12-24", "2027/2028"]])
+    assert.equal(defaultSeason(seasons, today), expected, today);
+  // Calendar-year leagues alone: the latest one started.
+  const calendar = new Map([["2027/2028", season("2027-02-13")], ["2026/2027", season("2026-02-14")]]);
+  assert.equal(defaultSeason(calendar, "2027-02-12"), "2026/2027");
+  assert.equal(defaultSeason(calendar, "2027-02-13"), "2027/2028");
   assert.equal(defaultSeason(new Map([["2027/2028", season("2027-02-13")]]), "2026-11-09"), "2027/2028");
   assert.equal(defaultSeason(new Map(), "2026-11-09"), null);
 });

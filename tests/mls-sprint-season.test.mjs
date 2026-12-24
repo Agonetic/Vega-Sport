@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { competitionEditions, editionHolder, listedCompetitions, withSprintSeasons } from "../dashboard/frontend/src/services/cup-catalog.js";
+import { competitionEditions, editionHolder, listedCompetitions, completeCatalogue } from "../dashboard/frontend/src/services/cup-catalog.js";
 import { globalCompetitionCatalog } from "../dashboard/frontend/src/services/global-search.js";
 import { SPRINT_SEASONS } from "../dashboard/shared/sprint-seasons.js";
 
@@ -45,13 +45,13 @@ test("D1 D4 an address with a season, or the Sprint Season's own, opens what it 
 
 test("D7 the sister comes from the whole catalogue when the open season does not hold it", () => {
   const league = mls("2026"), whole = [NORWAY, league, SPRINT];
-  const ids = (season) => withSprintSeasons(season, whole).map((c) => c.id);
+  const ids = (season) => completeCatalogue(season, whole).map((c) => c.id);
   assert.deepEqual(ids([NORWAY, league]), ["l_0uqFK8", "l_0eg6C9", "l_MLS27S"], "2026/2027 is open");
   assert.deepEqual(ids([NORWAY, SPRINT]), ["l_0uqFK8", "l_MLS27S", "l_0eg6C9"], "2027/2028 is open");
   assert.deepEqual(ids([NORWAY]), ["l_0uqFK8"]);
   const both = [league, SPRINT];
-  assert.equal(withSprintSeasons(both, whole), both);
-  assert.equal(withSprintSeasons([league], undefined).length, 1);
+  assert.equal(completeCatalogue(both, whole), both);
+  assert.equal(completeCatalogue([league], undefined).length, 1);
 });
 
 test("D3 MLS is listed once, and found once", () => {
