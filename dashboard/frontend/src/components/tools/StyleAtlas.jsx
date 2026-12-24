@@ -6,10 +6,17 @@ import Link from "next/link";
 import { EUROPE_FOCUS } from "../../../../shared/competition-scope.js";
 import { useFootballData } from "../../hooks/FootballContext.jsx";
 import { localizeClubMetricLabel } from "../../i18n/details-client.js";
+import { useStaticHydration } from "../../hooks/useStaticRender.js";
 import useToolState from "../../hooks/useToolState.js";
 import { useTools } from "../../i18n/tools.js";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
-import { leagueLevels } from "../../services/club-evolution.js";
+import { keptUrl, site } from "../../services/finds-list.js";
+import { useResource } from "../../services/resources.js";
+import {
+  STYLE_KEYS,
+  styleEntries,
+  unpackStyles,
+} from "../../services/styles-list.js";
 import {
   METRICS,
   STYLE_AXES,
@@ -33,7 +40,6 @@ import {
 } from "../analysis-kit.jsx";
 
 const FIVE = EUROPE_FOCUS.slice(0, 5);
-const KEYS = STYLE_AXES.map((a) => a.key);
 const HEIGHT = 430;
 
 /** What a direction of the map means: its two heaviest measures, at each end. */
@@ -140,31 +146,37 @@ function Field({ map, me, close, league, onPick, colour }) {
   );
 }
 
+/** The clubs of the five leagues: the site's own list, or the leagues read here when it has none. */
+function useClubs(season) {
+  const kept = useResource(
+      `tool-styles:${season}`,
+      () => site(keptUrl("styles", season)).then(unpackStyles),
+      Boolean(season),
+    ),
+    own = useReferential(!kept.value && kept.error ? FIVE : null);
+  const entries = useMemo(
+    () =>
+      kept.value || (own.status === "ready" ? styleEntries(own.value) : null),
+    [kept.value, own.status, own.value],
+  );
+  return { entries, failed: own.status === "error" };
+}
+
 const SHAPE = { ligue: "all", equipe: "", teinte: "level" };
 
-function AtlasTool() {
+function AtlasTool({ read }) {
   const f = useFootballData();
   const { t, td } = useI18n();
   const { tl } = useTools();
-  const read = useReferential(FIVE);
   const [state, patch] = useToolState(SHAPE),
     { equipe: picked, teinte: view } = state,
     league = FIVE.some((l) => l.id === state.ligue) ? state.ligue : "all",
     setPicked = (equipe) => patch({ equipe });
-  const map = useMemo(() => {
-    if (read.status !== "ready") return null;
-    return atlas(
-      read.value.flatMap((cohort) => {
-        const { level } = leagueLevels(cohort.clubs);
-        return cohort.clubs.map((club) => ({
-          club: { ...club, league: cohort.league },
-          level: level.get(club.id),
-        }));
-      }),
-      KEYS,
-    );
-  }, [read.status, read.value]);
-  if (read.status === "error" || (read.status === "ready" && !map))
+  const map = useMemo(
+    () => (read.entries ? atlas(read.entries, STYLE_KEYS) : null),
+    [read.entries],
+  );
+  if (read.failed || (read.entries && !map))
     return <Empty>{tl("tool.failed")}</Empty>;
   if (!map) return <Skeleton label={t("ui.loading")} lines={12} />;
   const clubs = [...map.clubs].sort(
@@ -367,9 +379,13 @@ function AtlasTool() {
 }
 
 export default function StyleAtlas() {
+  const { season } = useFootballData(),
+    hydrating = useStaticHydration();
+  // Asked beside the tool's texts, not after them, and for the season of the address (SP-4).
+  const read = useClubs(hydrating ? "" : season);
   return (
     <ToolView name="atlas">
-      <AtlasTool />
+      <AtlasTool read={read} />
     </ToolView>
   );
 }
