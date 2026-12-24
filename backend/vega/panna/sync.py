@@ -18,9 +18,10 @@ from .catalog import (
     FBREF_ASSETS, OPTA_CORE_ASSETS, UNDERSTAT_ASSETS, asset_sort_key, classify_asset,
     discover_github_assets, retry_download,
 )
+from ..match_reports import apply_reports
 from .extra_time import settle_scores
 from .goal_figures import load_goal_figures
-from .halves import RawHalves, settle_opta_halves
+from .halves import RawHalves, settle_opta_halves, settle_shots_by_order
 from .ingest import (
     _drain_shots_agg_pending,
     load_events,
@@ -827,6 +828,7 @@ def run_sync(
                         recent_days=asset_recent_days,
                         sync_started_at=asset_cutoff,
                     )
+                    details[name] = {"halves_by_order": settle_shots_by_order(conn, local_path)}
                 elif handler == "opta_shots":
                     r_proc, r_writ = load_shot_aggregates(
                         conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff,
@@ -909,6 +911,14 @@ def run_sync(
             except Exception as exc:
                 _record_reep_load_state("degraded", error=f"{type(exc).__name__}: {str(exc)[:200]}")
                 _log("reep_reverse_tm_warn", detail=str(exc)[:300])
+
+        if not dry_run and not conn.closed:
+            try:
+                details["match_reports"] = apply_reports(conn)  # those read since the last sync (PN-177)
+                _log("match_reports", **details["match_reports"])
+            except Exception as exc:
+                errors += 1
+                _log("match_reports_error", error_code=type(exc).__name__.upper()[:60], detail=str(exc)[:300])
 
         sync_status = "ok" if errors == 0 else "partial"
         reep_status = "disabled"
