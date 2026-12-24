@@ -81,6 +81,9 @@ AGENT = "football-facts-reader/1.0"
 MAX_BYTES = 8 * 1024 * 1024
 INTERVAL = float(os.environ.get("V2_TM_INTERVAL") or 2.5)
 JITTER = 0.5
+# The most season lists and match reports asked for in an hour (panna/FAILURE_MODES.md PN-184). 0: none is queued nor read.
+REPORTS_PER_HOUR = int(os.environ.get("V2_TM_REPORTS_PER_HOUR") or 0)
+REPORT_KINDS = ("fixtures", "report")
 BATCH = 100
 PAUSE_FIRST, PAUSE_MAX = timedelta(hours=1), timedelta(hours=24)
 GIVE_UP_AFTER, GIVE_UP_BLOCKS = timedelta(days=7), 8
@@ -703,7 +706,7 @@ class Reader:
                 self.link_players()
             self.quarantine()
             queued = self.enqueue(now)
-            if link:
+            if link and REPORTS_PER_HOUR > 0:
                 queued += match_reports.enqueue(self.conn, now, self.current_season() or now.year)
             focused = self.focus(now)
             self.conn.execute("UPDATE ops.transfermarkt_state SET planned_at = %s WHERE id = 1", (now,))
@@ -1103,12 +1106,12 @@ class Reader:
         else:
             row = self.conn.execute(
                 """SELECT kind, provider_key, priority FROM ops.transfermarkt_reads
-                   WHERE priority = 9 AND next_due_at <= now()
+                   WHERE priority = 9 AND next_due_at <= now() AND NOT kind = ANY(%s)
                    ORDER BY (read_at IS NOT NULL),
                             CASE WHEN kind IN ('profile', 'club') THEN 0 ELSE 1 END,
                             next_due_at,
                             array_position(%s::text[], kind) LIMIT 1""",
-                (list(KINDS),),
+                (self._paused_kinds(), list(KINDS)),
             ).fetchone()
         if row is None:
             return None, []
@@ -1131,6 +1134,16 @@ class Reader:
                 (kind, BATCH),
             ).fetchall()
         return kind, rows
+
+    def _paused_kinds(self):
+        """The lists and the reports once their hour's share is spent, always when it is 0 (PN-184)."""
+        if REPORTS_PER_HOUR > 0:
+            spent = self.conn.execute(
+                "SELECT count(*) FROM ops.transfermarkt_reads WHERE kind = ANY(%s) AND read_at > now() - interval '1 hour'",
+                (list(REPORT_KINDS),)).fetchone()[0]
+            if spent < REPORTS_PER_HOUR:
+                return []
+        return list(REPORT_KINDS)
 
     def next_units(self):
         """The next due unit, or for a profile or a club the next due hundred of them. A due unit in focus first (59u).
@@ -1158,8 +1171,8 @@ class Reader:
                 return f_kind, f_units
 
         row = self.conn.execute(
-            """SELECT kind, provider_key, priority FROM ops.transfermarkt_reads WHERE next_due_at <= now()
-               ORDER BY priority, array_position(%s::text[], kind), next_due_at LIMIT 1""", (list(KINDS),)).fetchone()
+            """SELECT kind, provider_key, priority FROM ops.transfermarkt_reads WHERE next_due_at <= now() AND NOT kind = ANY(%s)
+               ORDER BY priority, array_position(%s::text[], kind), next_due_at LIMIT 1""", (self._paused_kinds(), list(KINDS))).fetchone()
         if row is None:
             return None, []
         kind, key, priority = row

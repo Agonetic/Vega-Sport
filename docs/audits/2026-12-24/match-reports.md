@@ -1,6 +1,6 @@
 # The halves that no Opta file gives
 
-Measured on 24 December 2026. Rules: `backend/vega/panna/FAILURE_MODES.md` section 24 (PN-170 to PN-183). Tests: `backend/tests/test_panna_match_reports_e2e.py`. Follows `../2026-12-23/opta-halves.md`.
+Measured on 24 December 2026. Rules: `backend/vega/panna/FAILURE_MODES.md` section 24 (PN-170 to PN-184). Tests: `backend/tests/test_panna_match_reports_e2e.py`. Follows `../2026-12-23/opta-halves.md`.
 
 ## Cause
 
@@ -48,9 +48,11 @@ A disposable PostgreSQL 18 base, filled by the importer from the real files of f
 
 ## After the deploy
 
-Nothing to run by hand: the reader lists the seasons, reads the reports a match needs, and the next night's sync applies them. `--mode settle-match-reports` applies them at once, with `--dry-run` first.
+Migration 261 runs, and nothing else changes: **no report is asked for until `V2_TM_REPORTS_PER_HOUR` is set** on the worker (`infra/aws/worker.yaml`), a deploy of its own. The sync already gives the shots their half by the order of the file.
 
-About 500 lists, some club lists and 17,000 reports. At the reader's pace that is one to two days at best, with the other pages first; more if the provider refuses. Afterwards, only the matches played since.
+Once it is set, the reader lists the seasons and reads the reports the matches need, never more than that number an hour, and the next night's sync applies them. `--mode settle-match-reports` applies them at once, with `--dry-run` first.
+
+About 17,000 reports, 500 lists and some club lists. At 100 an hour that is about a week; afterwards, only the matches played since. 100 is a proposal: the provider stopped answering after about 450 in 35 minutes, and the pages of the players come from the same reader, so a refusal would stop them too.
 
 ## Not verified
 

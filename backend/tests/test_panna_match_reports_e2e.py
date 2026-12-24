@@ -128,6 +128,9 @@ class MatchReportsTest(OptaFilesCase):
         super().setUp()
         for team, club in ((H, HOME), (A, AWAY)):
             self.key("team", club, self.team[team], "transfermarkt")
+        limit = mock.patch.object(tm, "REPORTS_PER_HOUR", 1000)
+        limit.start()
+        self.addCleanup(limit.stop)
 
     def read(self, provider, turns=20):
         """The reader's own loop: plan, then a unit at a time. Its other pages (players, clubs) are not found here."""
@@ -284,6 +287,32 @@ class MatchReportsTest(OptaFilesCase):
         self.db.execute("UPDATE core.shots SET period = NULL WHERE match_id = %s AND minute BETWEEN 45 AND 57", (mid,))
         self.sync(shots=rows)
         self.assertEqual((found(mid)["3"], found(mid)["7"]), ("first_half", "second_half"))
+
+    def test_the_reports_are_off_until_asked_for_and_limited_by_the_hour(self):
+        """PN-184: nothing by default; at the limit the other pages go on, and an hour later the reports do."""
+        self.match("om", score=(1, 0))
+        self.sync(events=self.EVENTS)
+        ours = lambda: [k for k in provider.asked if k in ("FR1:2026", "4646290")]  # noqa: E731
+        queued = lambda: self.db.execute("SELECT count(*) FROM ops.transfermarkt_reads WHERE kind IN ('fixtures', 'report')").fetchone()[0]  # noqa: E731
+        provider = self.provider()
+        with mock.patch.object(tm, "REPORTS_PER_HOUR", 0):
+            self.read(provider)
+        self.assertEqual((ours(), queued()), ([], 0))
+        with mock.patch.object(tm, "REPORTS_PER_HOUR", 1):
+            self.read(provider)
+            self.assertEqual((ours(), queued()), (["FR1:2026"], 2))
+            self.db.execute("UPDATE ops.transfermarkt_reads SET read_at = NULL, next_due_at = now() WHERE kind = 'squad' AND provider_key = '371:2026'")
+            self.read(provider)
+            self.assertEqual(ours(), ["FR1:2026"])
+            self.assertIsNotNone(self.db.execute("SELECT read_at FROM ops.transfermarkt_reads WHERE kind = 'squad' AND provider_key = '371:2026'").fetchone()[0])
+            self.db.execute("UPDATE ops.transfermarkt_reads SET read_at = read_at - interval '61 minutes' WHERE kind = 'fixtures'")
+            self.read(provider)
+            self.assertEqual(ours(), ["FR1:2026", "4646290"])
+        # Turned off again: what is queued waits.
+        self.db.execute("UPDATE ops.transfermarkt_reads SET read_at = NULL, next_due_at = now() WHERE kind = 'report'")
+        with mock.patch.object(tm, "REPORTS_PER_HOUR", 0):
+            self.read(provider)
+        self.assertEqual(ours(), ["FR1:2026", "4646290"])
 
     def test_silence_is_a_refusal(self):
         """PN-183: five requests without an answer pause the reader; one answer starts the count again."""
