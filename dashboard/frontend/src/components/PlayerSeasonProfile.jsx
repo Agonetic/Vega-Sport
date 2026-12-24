@@ -98,6 +98,7 @@ import {
   localizeVegaParts,
 } from "../i18n/details-client.js";
 import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const Similarity = lazy(() => import("./PlayerSimilarity.jsx"));
 const Projection = lazy(() => import("./PlayerProjection.jsx"));
@@ -417,7 +418,8 @@ export default function PlayerSeasonProfile({
   // Peers restricted to the clubs closest to the player's club in level.
   const [level, setLevel] = useState(true);
   const splitStats = view === "stats" && statsPane !== "metrics";
-  const cohortView = COHORT_VIEWS.has(view) && !splitStats;
+  const similarLocked = useAccess("similar") !== "open" && view === "similar";
+  const cohortView = COHORT_VIEWS.has(view) && !splitStats && !similarLocked;
   const europe = useEuropeLevels(level && cohortView);
   const levelPeers = useMemo(
     () =>
@@ -873,7 +875,7 @@ export default function PlayerSeasonProfile({
             role="tabpanel"
             aria-label={tabs.find(([key]) => key === view)[1]}
           >
-            {view === "similar" && sample}
+            {view === "similar" && !similarLocked && sample}
             <Suspense
               fallback={
                 <Skeleton

@@ -3,6 +3,7 @@ import "../players-pills.css";
 import { Skeleton } from "../components/UI.jsx";
 import { useSearchParams } from "next/navigation";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
+import { useAccess } from "../hooks/useAccess.js";
 import React, {
   lazy,
   Suspense,
@@ -407,8 +408,12 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
   const waitingForLevelTeams =
     supportsCohortFilters &&
     (cohortHints.key !== expectedHintsKey || cohortHints.waitingLevel);
+  // Similar profiles are worked out here, from the cohort: locked, it is not read.
+  const similarLocked =
+    useAccess("similar") !== "open" && profileView === "similar";
   const needsCohort =
     f.compactMode &&
+    !similarLocked &&
     !waitingForLevelTeams &&
     (id
       ? Boolean(subjectGroup) &&
