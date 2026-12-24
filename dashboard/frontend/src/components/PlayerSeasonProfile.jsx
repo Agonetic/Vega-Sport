@@ -620,7 +620,7 @@ export default function PlayerSeasonProfile({
       <article
         className={`research-player-profile player-profile-flat ${chartTokens}`}
       >
-        <MessiGoats id={id} />
+        {view === "overview" && <MessiGoats id={id} />}
         <ProfileLayout
           id={id}
           backHref={backHref}

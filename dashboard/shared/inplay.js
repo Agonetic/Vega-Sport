@@ -172,7 +172,8 @@ export const CTMC_SUBSTEPS = 2;
 
 const EXPECTED_STOPPAGE = STOPPAGE_MIX.reduce((s, [m, w]) => s + m * w, 0);
 
-function minuteShare(profile, minute) {
+/** The share of a match's goals that one minute holds. */
+export function minuteShare(profile, minute) {
   if (minute < 90) {
     const idx = Math.min(QUARTERS - 1, Math.max(0, Math.floor(minute / 15)));
     return profile[idx] / 15;

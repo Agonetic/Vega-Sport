@@ -1459,7 +1459,11 @@ function SquadAgeProfile({ id, season }) {
               const share = (100 * bands[index]) / covered;
               return (
                 <div key={label}>
-                  <span style={{ height: `${share * 1.6}px` }} />
+                  <span
+                    style={{
+                      height: `${(140 * bands[index]) / Math.max(...bands)}px`,
+                    }}
+                  />
                   <b>
                     {fmtNum(share, 1, false, locale)}
                     {pctSep}

@@ -177,7 +177,7 @@ export function ActivityMap({ heat, activity, match, images, onPlayer }) {
               players.reduce((n, p) => n + p.n, 0) > cell[side] ? (
                 <span>—</span>
               ) : (
-                players.slice(0, 3).map((p) => (
+                players.slice(0, 4).map((p) => (
                   <button
                     type="button"
                     key={p.id}
@@ -447,6 +447,28 @@ export function ImpactPlot({ points, match, images, onPlayer }) {
               </div>
             );
           })}
+        </div>
+        <div className="mx-leaders">
+          <h3>{td("match.mx.threat")}</h3>
+          {points.slice(0, 9).map((q) => (
+            <button
+              type="button"
+              key={q.id}
+              data-club={q.side}
+              aria-pressed={q === p}
+              onClick={() => select(q.id)}
+            >
+              <Media
+                kind="player"
+                name={q.name}
+                url={images.get(q.id)}
+                className="player-avatar"
+                size={26}
+              />
+              <span>{q.name}</span>
+              <b>{signed(q.xt)}</b>
+            </button>
+          ))}
         </div>
       </aside>
     </div>

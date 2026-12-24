@@ -74,6 +74,7 @@ import { localizeCountry } from "../i18n/countries.js";
 
 // The forecasts, chances and stakes of the day: its code and reads load on demand.
 const DayAnalysis = lazy(() => import("./DayAnalysis.jsx"));
+const ForecastRecord = lazy(() => import("./tools/ForecastRecord.jsx"));
 const LIVE_LEAD_MS = 30 * 60_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 function nextParisMidnightMs(now) {
@@ -709,7 +710,9 @@ const Empty = ({ text, children }) => (
   </div>
 );
 
-export default function CalendarPage({ saved = false }) {
+export default function CalendarPage({ saved = false, record = false }) {
+  // Beside the days: « Mes matchs », and what became of the forecasts.
+  const aside = saved || record;
   const f = useFootball(),
     { lang, locale, t } = useI18n(),
     // The static page's HTML had no query: none while it hydrates, then the real one (GH #439).
@@ -745,7 +748,7 @@ export default function CalendarPage({ saved = false }) {
   const resource = useResource(
     `calendar-week:${publication}:${listKey}:${attempt}`,
     ({ signal } = {}) => readWeek(filters, { signal }),
-    !saved,
+    !aside,
   );
   // The week shown stays while the same week is read again (a new publication, « Actualiser »): no flash.
   const shown = useRef(null);
@@ -770,7 +773,7 @@ export default function CalendarPage({ saved = false }) {
   // On a quiet day the landing page opens the next fixtures this week.
   // Never skip an explicit date or a day missing from a partial read.
   const nextDay =
-    !saved &&
+    !aside &&
     !search.has("day") &&
     !search.has("week") &&
     place.day === today &&
@@ -789,7 +792,7 @@ export default function CalendarPage({ saved = false }) {
   // DayCard paints immediately while 7-day strip counts hydrate asynchronously. Also covers
   // a week truncated before the selected day.
   const needsSelectedDay =
-    !saved &&
+    !aside &&
     Boolean(day) &&
     ((!read && Boolean(place.day && !place.pick)) ||
       (Boolean(read) && !coveredDay(day, read)));
@@ -863,7 +866,7 @@ export default function CalendarPage({ saved = false }) {
   const staticHydration = useStaticHydration();
   const liveScores = useLiveScores(
     liveCandidateIds,
-    !staticHydration && !saved && liveCandidateIds.length > 0,
+    !staticHydration && !aside && liveCandidateIds.length > 0,
   );
   const { hasLiveWindow, nextWakeAt } = useMemo(() => {
     let earliestWake = nextParisMidnightMs(now);
@@ -934,7 +937,7 @@ export default function CalendarPage({ saved = false }) {
     bounds && (today < bounds.start || today > bounds.end)
       ? null
       : week.start <= today && today <= week.end;
-  const analysis = !saved && search.get("dayView") === "analysis";
+  const analysis = !aside && search.get("dayView") === "analysis";
   const href = (params) =>
     f.href("/matchs/", {
       ...(analysis ? { dayView: "analysis" } : {}),
@@ -956,7 +959,7 @@ export default function CalendarPage({ saved = false }) {
     const observer = new ResizeObserver(center);
     observer.observe(active);
     return () => observer.disconnect();
-  }, [day, saved]);
+  }, [day, aside]);
   const dateLabel = (d) =>
     formatLocalizedDate(d, locale, {
       day: "numeric",
@@ -966,7 +969,13 @@ export default function CalendarPage({ saved = false }) {
       .replace(" de ", " ")
       .replace(/\.$/, "");
   let body;
-  if (saved)
+  if (record)
+    body = (
+      <Suspense fallback={<CalendarBodySkeleton />}>
+        <ForecastRecord />
+      </Suspense>
+    );
+  else if (saved)
     body = (
       <div className="calendar-saved-list">
         <ResearchLists kind="matches" />
@@ -1089,10 +1098,14 @@ export default function CalendarPage({ saved = false }) {
       <header className="calendar-head calendar-day-head">
         <h1 className="sr-only">{t("nav.calendar")}</h1>
         <h2 className="sr-only">
-          {saved ? t("calendar.myMatches") : t("calendar.fixtures")}
+          {record
+            ? t("calendar.record")
+            : saved
+              ? t("calendar.myMatches")
+              : t("calendar.fixtures")}
           {day && " · " + dayTitle(day, today, lang, todayLabel)}
         </h2>
-        {!saved && <CalendarBar />}
+        {!aside && <CalendarBar />}
         <div
           className="calendar-strip"
           role="group"
@@ -1133,7 +1146,7 @@ export default function CalendarPage({ saved = false }) {
                   prefetch={false}
                   key={d}
                   className={`calendar-day${d === today ? " is-today" : ""}${known && !n ? " is-empty" : ""}${hasLive ? " has-live" : ""}`}
-                  aria-current={!saved && d === day ? "date" : undefined}
+                  aria-current={!aside && d === day ? "date" : undefined}
                   aria-label={`${dayTitle(d, today, lang, todayLabel)}${count && count !== "—" ? `, ${count}` : ""}${hasLive ? `, ${t("common.live")}` : ""}`}
                   title={`${dayTitle(d, today, lang, todayLabel)}${count ? ` · ${count}` : ""}`}
                   href={dayHref(d)}
@@ -1171,7 +1184,7 @@ export default function CalendarPage({ saved = false }) {
               <span>{todayLabel}</span>
             </Link>
           )}
-          {live > 0 && !saved && (
+          {live > 0 && !aside && (
             <button
               type="button"
               className={`calendar-pill calendar-live-filter${activeLiveOnly ? " is-filled" : ""}`}
@@ -1185,7 +1198,7 @@ export default function CalendarPage({ saved = false }) {
               {live})
             </button>
           )}
-          {!saved && day && (
+          {!aside && day && (
             <Link
               prefetch={false}
               className={`calendar-pill calendar-analysis${analysis ? " is-filled" : ""}`}
@@ -1198,6 +1211,26 @@ export default function CalendarPage({ saved = false }) {
               <Icon name="activity" />
               <span className="calendar-live-title">
                 {t("calendar.analysis")}
+              </span>
+            </Link>
+          )}
+          {!saved && (
+            <Link
+              prefetch={false}
+              className={`calendar-pill calendar-record${record ? " is-filled" : ""}`}
+              title={t("calendar.record")}
+              aria-label={t("calendar.record")}
+              aria-current={record ? "page" : undefined}
+              href={
+                record
+                  ? dayHref(day || week.start)
+                  : href({ tab: "record", dayView: "" })
+              }
+              scroll={false}
+            >
+              <Icon name="target" />
+              <span className="calendar-live-title">
+                {t("calendar.record")}
               </span>
             </Link>
           )}
@@ -1217,7 +1250,7 @@ export default function CalendarPage({ saved = false }) {
             <Icon name="bookmark" />
           </Link>
 
-          {!saved && entries && (
+          {!aside && entries && (
             <span className="calendar-day-summary">
               {dayCut
                 ? entries.length

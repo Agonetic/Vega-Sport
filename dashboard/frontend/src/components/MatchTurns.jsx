@@ -81,17 +81,24 @@ function useOdds() {
 }
 
 /** The drawing's measures and the place of every mark, for the plot, its pointer and its cursor. */
-function layout(game, played, side, width) {
+const TOP = 34,
+  GAP = 40,
+  AXIS = 20;
+/** The two charts' own heights: the chances, then what a goal was worth. */
+const heights = (small) => (small ? [178, 150] : [232, 190]);
+const leastHeight = (small) =>
+  heights(small).reduce((a, b) => a + b, TOP + GAP + AXIS);
+function layout(game, played, side, width, room = 0) {
   const small = width < 620,
     left = 34,
     right = 14,
-    top = 34,
-    chance = small ? 178 : 232,
-    lane = small ? 150 : 190,
-    gap = 40;
+    top = TOP;
+  // What the block beside leaves free goes to both charts.
+  const spare = Math.max(0, room - leastHeight(small)),
+    [chance, lane] = heights(small).map((h, i) => h + spare * (i ? 0.4 : 0.6));
   const x = scale(0, game.length, left, width - right),
     y = scale(0, 1, top + chance, top);
-  const middle = top + chance + gap + lane / 2,
+  const middle = top + chance + GAP + lane / 2,
     foot = middle + lane / 2;
   const values = [0, 1].map((k) => worth(game, played, side, k));
   const most = Math.max(0.12, ...values.flat().map(([, v]) => Math.abs(v)));
@@ -117,7 +124,7 @@ function layout(game, played, side, width) {
     y,
     middle,
     foot,
-    height: foot + 20,
+    height: foot + AXIS,
     values,
     most,
     yWorth,
@@ -312,11 +319,11 @@ const Plot = memo(function Plot({
 /** The curve, the shots under it and the minute being read. */
 function Lab({ game, real, played, side, names, selected, onPick, ...rest }) {
   const { td } = useI18n();
-  const [box, width] = useBoxWidth(640);
+  const [box, width, room] = useBoxWidth(640);
   const [hover, setHover] = useState(null);
   const L = useMemo(
-    () => layout(game, played, side, width),
-    [game, played, side, width],
+    () => layout(game, played, side, width, room),
+    [game, played, side, width, room],
   );
   const chosen = game.shots.find((s) => s.id === selected);
   const minute = hover ?? chosen.minute;
@@ -373,6 +380,7 @@ function Lab({ game, real, played, side, names, selected, onPick, ...rest }) {
       <div
         className="mt-plot"
         ref={box}
+        style={{ minHeight: leastHeight(width < 620) }}
         onClick={pick}
         onPointerMove={(event) =>
           event.pointerType === "mouse" && setHover(minuteAt(event))

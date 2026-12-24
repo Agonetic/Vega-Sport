@@ -6,6 +6,7 @@ import { useFootballData } from "../hooks/FootballContext.jsx";
 import useAgeCurves from "../hooks/useAgeCurves.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useTools } from "../i18n/tools.js";
+import { ToolLink } from "./ToolLink.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
 import { formatDayMonthIso } from "../i18n/details-client.js";
 import {
@@ -627,6 +628,13 @@ function PlayerLevel({
             club={team.id}
           />
           <p className="an-note">{td("analysis.swap.note")}</p>
+          <ToolLink
+            to="/clubs/"
+            text="link.signing"
+            id={team.id}
+            clubView="signing"
+            joueur={id}
+          />
         </Block>
       )}
     </Analysis>

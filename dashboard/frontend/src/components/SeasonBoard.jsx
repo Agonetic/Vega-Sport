@@ -25,6 +25,8 @@ import SelectPill from "./SelectPill.jsx";
 import SeasonPanel from "./SeasonPanel.jsx";
 import SeasonScatter, { ScatterAxes } from "./SeasonScatter.jsx";
 import TipArea from "./SeasonTip.jsx";
+import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
+import { ToolLink } from "./ToolLink.jsx";
 import { boardStyles } from "./season-board-styles.js";
 import {
   Crest,
@@ -45,6 +47,8 @@ const FIELD = {
 };
 const VENUES = ["all", "home", "away"];
 const noZones = [];
+/** The leagues whose forecasts « Précision » judges. */
+const JUDGED = new Set(EUROPE_FOCUS.slice(0, 5).map((l) => l.id));
 
 // Move the rows from their previous place when the order changes, so that a
 // club can be followed from one sort to the next.
@@ -242,6 +246,16 @@ export default function SeasonBoard({
           />
         )}
       </div>
+      {projection && JUDGED.has(competition?.id ?? competition) && (
+        <p className="sb-note">
+          <ToolLink
+            to="/matchs/"
+            text="link.record"
+            tab="record"
+            ligue={competition?.id ?? competition}
+          />
+        </p>
+      )}
     </section>
   );
 }

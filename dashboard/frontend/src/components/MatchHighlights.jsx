@@ -47,7 +47,7 @@ function flagCodeForTerritory(territory) {
  * (`youtube-nocookie.com`). Falls back to a direct YouTube link when a broadcaster
  * disables embedding.
  */
-export default function MatchHighlights({ match }) {
+export default function MatchHighlights({ match, children = null }) {
   const f = useFootballData();
   const { td, lang } = useI18n();
   const enabled = Boolean(match?.id && match.status === "finished");
@@ -94,7 +94,7 @@ export default function MatchHighlights({ match }) {
     selection.options.find((item) => highlightKey(item) === pickedVideoId) ||
     selection.selected;
 
-  if (!enabled || !active) return null;
+  if (!enabled || !active) return children;
 
   const platform = highlightPlatform(active);
   const embedUrl = highlightEmbedUrl(active);
@@ -103,7 +103,7 @@ export default function MatchHighlights({ match }) {
   const duration = formatHighlightDuration(active.duration_seconds);
   const flagCode = flagCodeForTerritory(active.matchedTerritory);
 
-  if (!watchUrl) return null;
+  if (!watchUrl) return children;
 
   return (
     <Card
@@ -233,6 +233,7 @@ export default function MatchHighlights({ match }) {
               })}
             </div>
           )}
+          {children}
         </div>
       </div>
     </Card>

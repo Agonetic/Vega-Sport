@@ -26,9 +26,13 @@ export const analysisStyles = `
 .an-finds b{display:block;font-size:24px;line-height:1.2;letter-spacing:-.03em;font-weight:600;color:var(--ink-strong)}
 .an-finds span{display:block;margin-top:4px;color:var(--ink);text-wrap:pretty}
 .an-up{color:var(--an-plus)!important}.an-down{color:var(--an-minus)!important}
-.an-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,404px);gap:22px 28px;align-items:start}
+.an-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,404px);gap:22px 28px}
 .an-grid[data-even=true]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .an-grid>:only-child{grid-column:1/-1}
+.an-grid>:is(.an-block,.an-side){display:flex;flex-direction:column}.an-side>.an-block:last-child{display:flex;flex-direction:column;flex:1}
+.an-grid :is(.an-block,[data-stakes])>.an-rows,.an-grid>.an-rows,.an-grid .an-block>[data-stakes]{flex:1;grid-auto-rows:minmax(min-content,1fr)}.an-grid .an-block>[data-stakes]{display:flex;flex-direction:column}
+.an-grid .an-rows:has(>.an-head:first-child){grid-template-rows:auto}
+.an-grid>.an-block>.segmented-control{align-self:flex-start}
 .an-block{min-width:0;scroll-margin-top:calc(var(--header-h,60px) + 60px)}
 .an-block>header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-height:44px;border-top:1px solid var(--an-line);padding:6px 0}
 .an-block>header h3{margin:0;font-size:15px;line-height:1.3;font-weight:600;letter-spacing:-.015em;color:var(--ink-strong)}
@@ -43,6 +47,7 @@ export const analysisStyles = `
 .an-key i[data-mark=now]{width:0;height:12px;border-radius:0;background:none;border-left:1px dashed var(--ink)}
 .an-chart{position:relative;min-width:0}
 .an-chart svg{display:block;overflow:visible}
+.an-chart[data-fill]{flex:1 0 auto}.an-chart[data-fill]>svg{position:absolute;inset:0}
 .an-chart text{font-size:11px;fill:var(--muted)}
 .an-chart text[data-strong]{font-size:12px;font-weight:650;fill:var(--ink-strong)}
 .an-chart .gl{stroke:color-mix(in srgb,var(--ink) 9%,transparent)}

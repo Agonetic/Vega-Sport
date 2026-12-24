@@ -269,7 +269,7 @@ try {
     await p.keyboard.press("Escape");
     await modal.waitFor({ state: "hidden" });
     await flow("both").click();
-    await g.locator(".pn-partner").click();
+    await g.locator(".pn-partner").first().click();
     assert.equal(await lane(g, rice, a).textContent(), "5");
     assert.equal(await lane(g, a, rice).textContent(), "7");
     assert.equal(await g.locator(".pn-pair-share").count(), 2);

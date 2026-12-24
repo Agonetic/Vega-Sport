@@ -60,7 +60,7 @@ await onScreens(
     assert.ok(Math.abs(start.reduce((a, b) => a + b, 0) - 100) <= 1);
     await act($("[data-options] button").last());
     await $("[data-changed]").waitFor();
-    const listed = $("[data-costs] button");
+    const listed = $("button[data-costs]");
     for (let i = 0; i < Math.min(4, await listed.count()); i++)
       await act(listed.nth(i));
     const faces = await $("[data-changed] > span:last-child").allInnerTexts();
