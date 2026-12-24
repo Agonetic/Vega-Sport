@@ -17,11 +17,14 @@ import { WEBHOOK } from "../src/front.mjs";
 const NAMES = { plus: "Vega Sport Plus", pro: "Vega Sport Pro" };
 export const EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "customer.subscription.paused", "customer.subscription.resumed"];
 
-/** { prices, webhookSecret } ; the secret is null when the webhook existed already. `say`: one line per change. */
+/**
+ * { prices, webhookSecret } ; the secret is null when the webhook existed already. `say`: one line per change.
+ * No `accountApi`: no webhook, for a test on one machine that Stripe cannot reach (tests/e2e/accounts/stripe-test-mode.mjs).
+ */
 export async function setUpStripe({ secretKey, accountApi, site = "https://app.agonetic.com", fetch = globalThis.fetch, say = console.log }) {
   if (!/^(sk|rk)_(test|live)_\w+$/.test(secretKey ?? "")) throw new Error("STRIPE_SECRET_KEY: a Stripe secret key is expected (sk_test_... or sk_live_...)");
-  const origin = new URL(accountApi).origin;
-  if (!origin.startsWith("https://")) throw new Error("the account API's address is https");
+  const origin = accountApi && new URL(accountApi).origin;
+  if (origin && !origin.startsWith("https://")) throw new Error("the account API's address is https");
   async function call(method, path, params = {}) {
     const form = encodeForm(params).toString(), isRead = method === "GET";
     const response = await fetch(`https://api.stripe.com/v1/${path}${isRead && form ? `?${form}` : ""}`, {
@@ -79,6 +82,8 @@ export async function setUpStripe({ secretKey, accountApi, site = "https://app.a
   const held = (await list("billing_portal/configurations", { active: true })).find(({ metadata }) => metadata?.vega === "1");
   await call("POST", `billing_portal/configurations${held ? `/${held.id}` : ""}`, portal);
   say(`customer portal ${held ? "updated" : "created"}`);
+
+  if (!origin) return { prices, webhookSecret: null };
 
   const url = origin + WEBHOOK;
   const endpoint = (await list("webhook_endpoints")).find((one) => one.url === url);
