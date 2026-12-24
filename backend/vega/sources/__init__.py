@@ -67,7 +67,8 @@ RETRY_AFTER = timedelta(hours=1)
 LOCK_WAIT = "30s"
 
 
-def due(conn, now, adapter_name, adapter):
+def due(conn, now, adapter_name, adapter, scopes=None):
+    """The adapter's scopes whose period has elapsed; those of `scopes` ({scope: period}) alone when it is given."""
     rows = {
         scope: (success, attempt, code)
         for scope, success, attempt, code in conn.execute(
@@ -83,33 +84,34 @@ def due(conn, now, adapter_name, adapter):
         delay = retry_after(code, period, RETRY_AFTER) if retry_after else min(period, RETRY_AFTER)
         return attempt is None or attempt <= now - delay
 
-    return [scope for scope, period in adapter.scopes(now).items() if is_due(scope, period)]
+    return [scope for scope, period in (adapter.scopes(now) if scopes is None else scopes).items() if is_due(scope, period)]
 
 
-def run_due(conn, get, now=None, *, names=None, retry_scope=None):
-    """Run every adapter scope whose period has elapsed; one failure never stops the others."""
+def run_due(conn, get, now=None, *, names=None, retry_scope=None, scopes=None):
+    """Run every adapter scope whose period has elapsed; one failure never stops the others.
+    `scopes` ({scope: period}) narrows one adapter, the only one of `names`, to these scopes at these periods."""
     instant = now or datetime.now(timezone.utc)
     results = {}
     for name, adapter in adapters().items():
         if names and name not in names:
             continue
-        scopes = due(conn, instant, name, adapter)
+        due_scopes = due(conn, instant, name, adapter, scopes)
         if retry_scope is not None:
-            if retry_scope not in scopes or not conn.execute(
+            if retry_scope not in due_scopes or not conn.execute(
                 "SELECT 1 FROM ops.source_runs WHERE source=%s AND scope=%s AND status='error'",
                 (name, retry_scope),
             ).fetchone():
                 continue
-            scopes = [retry_scope]
+            due_scopes = [retry_scope]
         # An adapter whose scopes due together read the same file reads it once for them, outside any transaction
         # (prepare_due: {scope: what its run receives as `prepared`}, or None); a failure of that read is each scope's.
         shared, shared_error = None, None
-        if scopes and hasattr(adapter, "prepare_due"):
+        if due_scopes and hasattr(adapter, "prepare_due"):
             try:
-                shared = adapter.prepare_due(conn, get, scopes, instant)
+                shared = adapter.prepare_due(conn, get, due_scopes, instant)
             except (SourceError, StoreError, ValueError, KeyError, TypeError, psycopg.Error) as error:
                 shared_error = error
-        for scope in scopes:
+        for scope in due_scopes:
             code, detail, refusal, written, unmatched = None, None, None, 0, 0
             atomic_status = getattr(adapter, "ATOMIC_RUN_STATUS", False)
             try:

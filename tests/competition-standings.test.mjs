@@ -104,3 +104,25 @@ test("form counts each club's newest valid results independently, ignoring postp
   assert.equal(table.lastDate, "2026-10-05");
   assert.deepEqual(standingsFromFixtures(games, { last: 5 }), standingsFromFixtures(games));
 });
+
+test("D1-D3 a match decided by a ruling counts as its score; one that was not decided does not", () => {
+  // Kosovo, 24 December 2026: FC Vushtrria 0-3 KF Ballkani was awarded on 24 October.
+  const club = (id) => ({ id, name: id });
+  const game = (id, home, away, status, score = [null, null]) => ({
+    id, date: "2026-10-24", status, home_team: club(home), away_team: club(away), score_home: score[0], score_away: score[1],
+  });
+  const table = standingsFromFixtures([
+    game("m1", "Vushtrria", "Ballkani", "awarded", [0, 3]),
+    game("m2", "Drita", "Vushtrria", "finished", [1, 0]),
+    game("m3", "Ballkani", "Drita", "awarded"),
+    game("m4", "Ballkani", "Drita", "canceled", [1, 0]),
+    game("m5", "Drita", "Ballkani", "suspended", [1, 1]),
+    game("m1", "Vushtrria", "Ballkani", "not_started"),
+  ], { keepLog: true });
+  const of = (id) => { const row = table.rows.find((r) => r.id === id); return [row.played, row.wins, row.losses, row.goalsFor, row.goalsAgainst, row.points]; };
+  assert.deepEqual(of("Ballkani"), [1, 1, 0, 3, 0, 3]);
+  assert.deepEqual(of("Vushtrria"), [2, 0, 2, 0, 4, 0]);
+  assert.deepEqual(of("Drita"), [1, 1, 0, 1, 0, 3]);
+  assert.deepEqual([table.played, table.excluded, table.rows[0].id], [2, 1, "Ballkani"]);
+  assert.equal(table.rows[0].log.length, 1);
+});

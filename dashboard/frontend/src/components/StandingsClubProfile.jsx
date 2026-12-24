@@ -27,7 +27,12 @@ export default function StandingsClubProfile({
       const url = `/api/standings?competition=${encodeURIComponent(leagueId)}`;
       return cup
         ? cupWorkerSnapshot("standings", leagueId, season, url)
-        : json(url);
+        : // This season's table, or none: never the latest one under its name.
+          json(
+            url + (season ? `&season=${encodeURIComponent(season)}` : ""),
+          ).catch((error) =>
+            error.status === 404 ? null : Promise.reject(error),
+          );
     },
   );
   const display = (value) => (value == null ? "—" : formatNumber(value));
