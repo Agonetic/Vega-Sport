@@ -28,6 +28,7 @@ import {
   supportsCompactRead,
 } from "../services/compact-reads.js";
 import { resolveHomeCountry } from "../services/home-country.js";
+import { slimManifestLacks } from "../services/bootstrap-manifest.js";
 import { isExplicitPublication } from "../services/publication-change.js";
 import {
   fetchVisitorCountry,
@@ -772,6 +773,21 @@ function OverviewContent({
     () => favouriteSets(research?.data.lists),
     [research?.data.lists],
   );
+  // « Course au titre » can open on a followed club's country, which the page's first manifest may leave out.
+  const { refreshManifest } = f;
+  const lacksCountry = slimManifestLacks(f.manifest, {
+    clubs: favourites.order.clubs,
+  });
+  useEffect(() => {
+    if (!lacksCountry) return undefined;
+    const read = () => void refreshManifest().catch(() => {});
+    if (typeof window.requestIdleCallback !== "function") {
+      const timer = setTimeout(read, 1500);
+      return () => clearTimeout(timer);
+    }
+    const id = window.requestIdleCallback(read, { timeout: 2500 });
+    return () => window.cancelIdleCallback(id);
+  }, [lacksCountry, refreshManifest]);
   const {
     matchWeek,
     results,

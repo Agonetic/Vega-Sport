@@ -9,7 +9,7 @@ import test from "node:test";
 /* ----------------------------------------------------------- OPT-5A */
 
 test("OPT-5A: slimBootstrapManifest slashes SSR manifest >=60%, preserves active season & favourites, and deduplicates compact-catalogue", async () => {
-  const { slimBootstrapManifest, resolveBootstrapResource } = await import(
+  const { slimBootstrapManifest, slimManifestLacks, resolveBootstrapResource } = await import(
     "../dashboard/frontend/src/services/bootstrap-manifest.js"
   );
   const { prepareHomeBootstrap } = await import(
@@ -155,6 +155,100 @@ test("OPT-5A: slimBootstrapManifest slashes SSR manifest >=60%, preserves active
   );
   assert.equal(clubsBoot.resources.manifest._slim, true);
   assert.equal(Object.keys(clubsBoot.resources.manifest.clubCountries).length, 2501);
+
+  // FM-5A-4: the page reads the full manifest (41 KB compressed) for what the slim one lacks, and for nothing else.
+  assert.equal(slimManifestLacks(slim, { season: "2026/2027" }), false, "the season it keeps");
+  assert.equal(slimManifestLacks(slim, { season: "2027/2028" }), false, "those after it keep their details too");
+  assert.equal(slimManifestLacks(slim, { season: "2025/2026" }), true, "an older season has none left");
+  assert.equal(slimManifestLacks(slim, { season: "2026/2027", clubs: true }), true, "every club's country");
+  assert.equal(slimManifestLacks(slim, { clubs: ["t_fav001"] }), false, "a favourite's country is kept");
+  assert.equal(slimManifestLacks(slim, { clubs: ["t_fav001", "t_000001"] }), true);
+  assert.equal(slimManifestLacks(slim, { clubs: [] }), false);
+  assert.equal(slimManifestLacks(keptClubs, { season: "2026/2027", clubs: true }), false, "no country was left out");
+  assert.equal(slimManifestLacks(keptClubs, { season: "2021/2022", clubs: true }), true);
+  for (const whole of [fullManifest, null, undefined])
+    assert.equal(slimManifestLacks(whole, { season: "2021/2022", clubs: true }), false);
+});
+
+test("OPT-5A: a player's, a club's and a match's own page carry the slim manifest too, on their own season", async () => {
+  const { prepareEntityBootstrap } = await import("../dashboard/frontend/src/server/entity-bootstrap.js");
+  const { slimManifestLacks } = await import("../dashboard/frontend/src/services/bootstrap-manifest.js");
+  const chunks = (id) => [
+    { leagueId: "l_3FJFUl", sourceDigest: `sha256-${id}`, meta: { matchCount: 306, startDate: `${id.slice(0, 4)}-08-15`, endDate: `${id.slice(5)}-05-25` } },
+  ];
+  const manifest = {
+    storage: "aws-relational",
+    publicationVersion: "75",
+    generation: "75",
+    defaultSeason: "2026/2027",
+    capabilities: { compactReads: { player: true, club: true, match: true }, versionedReads: { player: true, club: true } },
+    competitions: [{ id: "l_3FJFUl", name: "Ligue 1", country: "France" }],
+    clubCountries: { t_0tnX1I: "FRA", t_2ihyjC: "ENG" },
+    seasons: ["2026/2027", "2025/2026", "2024/2025"].map((id) => ({ id, chunks: chunks(id) })),
+  };
+  const club = { id: "t_0tnX1I", name: "Paris Saint-Germain" }, other = { id: "t_2ihyjC", name: "Liverpool" };
+  const match = { id: "m_8kQ2pL", season: "2025/2026", date: "2025-10-15", status: "finished", home: { ...club, score: 3 }, away: { ...other, score: 1 } };
+  const answers = async (url) => {
+    if (url.startsWith("/api/dashboard/manifest")) return manifest;
+    if (url.startsWith("/api/matches/m_8kQ2pL/summary")) return { data: { match } };
+    const actor = url.match(/^\/api\/read\/(player|club)\?/)?.[1];
+    if (!actor) return null;
+    const playerId = "p_v0000123", played = { ...match, leagueId: "l_3FJFUl", league: "Ligue 1" };
+    return {
+      meta: { generation: "75", actor: { kind: actor, id: actor === "club" ? club.id : playerId }, complete: true },
+      data: {
+        competitions: manifest.competitions, teams: [club], matches: [played], fixtures: [],
+        appearances: [{ id: `${match.id}:${playerId}`, playerId, name: "Kylian Test", matchId: match.id, teamId: club.id, team: club.name, leagueId: "l_3FJFUl", minutes: 90 }],
+      },
+    };
+  };
+  const seed = async (kind, query) => {
+    const boot = await prepareEntityBootstrap(kind, new URLSearchParams(query), answers, Date.parse("2026-12-24T12:00:00Z"));
+    assert.ok(boot, `${kind}: no bootstrap`);
+    const seeded = boot.resources.manifest;
+    assert.equal(seeded._slim, true, kind);
+    assert.deepEqual(seeded.seasons.map((s) => s.id), manifest.seasons.map((s) => s.id), "every season stays in the selector");
+    // What the page opens on needs no second read.
+    assert.equal(slimManifestLacks(seeded, { season: boot.state.season, clubs: kind === "club" }), false, kind);
+    return { boot, digests: seeded.seasons.map((s) => Boolean(s.chunks[0].sourceDigest)), countries: Object.keys(seeded.clubCountries).length };
+  };
+  const player = await seed("player", "id=p_v0000123");
+  assert.deepEqual([player.digests, player.countries], [[true, false, false], 0]);
+  // The club's page reads countries (ClubsPage.jsx, club-scout.js).
+  const own = await seed("club", "id=t_0tnX1I");
+  assert.deepEqual([own.digests, own.countries], [[true, false, false], 2]);
+  // An address that names a season: that one and those after it.
+  const past = await seed("club", "id=t_0tnX1I&season=2025%2F2026");
+  assert.deepEqual([past.boot.state.season, past.digests], ["2025/2026", [true, true, false]]);
+  // A match of last season, opened without a season in its address: its own season keeps its details.
+  const old = await seed("match", "id=m_8kQ2pL");
+  assert.deepEqual([old.boot.state.season, old.digests, old.countries], ["2025/2026", [true, true, false], 0]);
+});
+
+test("the clubs' directory is seeded under the question the page asks", async () => {
+  const { prepareDirectoryBootstrap } = await import("../dashboard/frontend/src/server/directory-bootstrap.js");
+  const { clubsReadParams, compactQuery } = await import("../dashboard/frontend/src/services/compact-reads.js");
+  const manifest = {
+    storage: "aws-relational",
+    publicationVersion: "pub-500",
+    defaultSeason: "2026/2027",
+    capabilities: { compactReads: { clubs: true }, versionedReads: { clubs: true }, resolvedMedia: true },
+    competitions: [{ id: "l_3FJFUl", name: "Ligue 1", country: "France" }],
+    seasons: [{ id: "2026/2027", chunks: [{ leagueId: "l_3FJFUl", sourceDigest: "a", meta: { matchCount: 1 } }] }],
+  };
+  const asked = [];
+  const boot = await prepareDirectoryBootstrap("clubs", async (url) => {
+    asked.push(url);
+    if (url.startsWith("/api/dashboard/manifest")) return manifest;
+    return { meta: { generation: "pub-500" }, data: { clubs: [] }, pagination: { page: 1, pages: 1, total: 0 } };
+  }, Date.parse("2026-12-07T12:00:00Z"));
+  // The page opens on every competition, whatever the visitor's focus: a narrower question was answered, then asked
+  // again in full by the page (24 December 2026).
+  const read = new URL(asked.find((url) => url.startsWith("/api/read/clubs")), "https://api.invalid").searchParams;
+  assert.deepEqual([read.get("leagues"), read.get("season"), read.get("limit")], ["all", "2026/2027", "24"]);
+  assert.ok(Object.hasOwn(boot.resources, `compact:clubs:${compactQuery(clubsReadParams(manifest, { season: "2026/2027" }))}:`));
+  const page = await readFile(new URL("../dashboard/frontend/src/views/ClubsPage.jsx", import.meta.url), "utf8");
+  assert.match(page, /clubsParams = clubsReadParams\(f\.manifest, \{\s*season: f\.season,\s*leagues: opposition\s*\?[^:]+: "all",/);
 });
 
 /* ----------------------------------------------------------- OPT-5F */
@@ -215,30 +309,4 @@ test("OPT-5F: /api/vitals route enforces strict schema/size/rate limits and WebV
   });
   assert.equal(burst.result.status, 204);
   assert.ok(burst.lines.length >= 1 && burst.lines.length <= route.LOG_QUOTA + 1);
-});
-
-test("the clubs' directory is seeded under the question the page asks", async () => {
-  const { prepareDirectoryBootstrap } = await import("../dashboard/frontend/src/server/directory-bootstrap.js");
-  const { clubsReadParams, compactQuery } = await import("../dashboard/frontend/src/services/compact-reads.js");
-  const manifest = {
-    storage: "aws-relational",
-    publicationVersion: "pub-500",
-    defaultSeason: "2026/2027",
-    capabilities: { compactReads: { clubs: true }, versionedReads: { clubs: true }, resolvedMedia: true },
-    competitions: [{ id: "l_3FJFUl", name: "Ligue 1", country: "France" }],
-    seasons: [{ id: "2026/2027", chunks: [{ leagueId: "l_3FJFUl", sourceDigest: "a", meta: { matchCount: 1 } }] }],
-  };
-  const asked = [];
-  const boot = await prepareDirectoryBootstrap("clubs", async (url) => {
-    asked.push(url);
-    if (url.startsWith("/api/dashboard/manifest")) return manifest;
-    return { meta: { generation: "pub-500" }, data: { clubs: [] }, pagination: { page: 1, pages: 1, total: 0 } };
-  }, Date.parse("2026-12-07T12:00:00Z"));
-  // The page opens on every competition, whatever the visitor's focus: a narrower question was answered, then asked
-  // again in full by the page (24 December 2026).
-  const read = new URL(asked.find((url) => url.startsWith("/api/read/clubs")), "https://api.invalid").searchParams;
-  assert.deepEqual([read.get("leagues"), read.get("season"), read.get("limit")], ["all", "2026/2027", "24"]);
-  assert.ok(Object.hasOwn(boot.resources, `compact:clubs:${compactQuery(clubsReadParams(manifest, { season: "2026/2027" }))}:`));
-  const page = await readFile(new URL("../dashboard/frontend/src/views/ClubsPage.jsx", import.meta.url), "utf8");
-  assert.match(page, /clubsParams = clubsReadParams\(f\.manifest, \{\s*season: f\.season,\s*leagues: opposition\s*\?[^:]+: "all",/);
 });

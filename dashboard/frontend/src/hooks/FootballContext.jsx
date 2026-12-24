@@ -22,6 +22,7 @@ import {
   useResource,
   primeResource,
   cachedResource,
+  resourceTime,
 } from "../services/resources.js";
 import { expandManifest } from "../services/manifest-shape.js";
 import {
@@ -55,6 +56,7 @@ import {
   selectMatchManifest,
   selectSeasonSnapshot,
 } from "../services/season-version.js";
+import { slimManifestLacks } from "../services/bootstrap-manifest.js";
 import usePublishedDataRefresh from "./usePublishedDataRefresh.js";
 import {
   createBrowserStateStore,
@@ -100,6 +102,7 @@ export const FootballDataContext = createContext(null);
 export const FootballFilterContext = createContext(null);
 export const FootballUIContext = createContext(null);
 const loadedScopes = new Set();
+const manifestTime = () => resourceTime("manifest");
 const PAGE_SEASONS_KEY = "statarena:page-seasons:v1";
 const EMPTY_PREFERENCES = {
   focus: "europe",
@@ -400,7 +403,11 @@ export function FootballProvider({
     () => refreshCurrentManifest(),
     [refreshCurrentManifest],
   );
-  usePublishedDataRefresh(refreshManifest, Boolean(currentManifest.value));
+  usePublishedDataRefresh(
+    refreshManifest,
+    Boolean(currentManifest.value),
+    manifestTime,
+  );
   // A read refused for naming an older publication recovered on its own
   // (compact-reads.js, match-pages.js): the manifest is re-read now, not at the
   // next four-minute check, at most every ten seconds whatever the reads refused.
@@ -427,43 +434,17 @@ export function FootballProvider({
     remembered: pageSeasons[currentPage],
     club: openClub,
   });
-  // OPT-5A: Hydrate the full manifest in the background when SSR seeded a slim projection.
-  // Urgent when switching away from the active season or entering /clubs or /competitions;
-  // deferred to browser idle otherwise (and suppressed under ?acceptance=1).
+  // The page's first manifest is a slim one (services/bootstrap-manifest.js): the full one, 41 KB compressed, is read
+  // when a page needs what it leaves out, and not otherwise. A followed club's country: OverviewPage.jsx.
   const slimHydratedRef = useRef(null);
   useEffect(() => {
     const raw = currentManifest.value;
-    if (!raw?._slim || requestedVersion) return undefined;
-    if (slimHydratedRef.current === raw) return undefined;
-    const urgent = Boolean(
-      (chosen && raw._slimSeason && chosen !== raw._slimSeason) ||
-      pathname.startsWith("/clubs") ||
-      pathname.startsWith("/competitions"),
-    );
-    const run = () => {
-      if (slimHydratedRef.current === raw) return;
-      slimHydratedRef.current = raw;
-      void Promise.resolve(refreshManifest()).catch(() => {});
-    };
-    if (urgent) {
-      run();
-      return undefined;
-    }
-    if (
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("acceptance") === "1"
-    ) {
-      return undefined;
-    }
-    if (
-      typeof window !== "undefined" &&
-      typeof window.requestIdleCallback === "function"
-    ) {
-      const id = window.requestIdleCallback(run, { timeout: 2500 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = setTimeout(run, 1500);
-    return () => clearTimeout(timer);
+    if (requestedVersion || slimHydratedRef.current === raw) return;
+    const clubs =
+      pathname.startsWith("/clubs") || pathname.startsWith("/competitions");
+    if (!slimManifestLacks(raw, { season: chosen, clubs })) return;
+    slimHydratedRef.current = raw;
+    void Promise.resolve(refreshManifest()).catch(() => {});
   }, [
     currentManifest.value,
     chosen,
