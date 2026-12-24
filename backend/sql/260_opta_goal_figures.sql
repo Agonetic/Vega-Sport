@@ -17,3 +17,8 @@ CREATE TABLE ops.opta_goal_figures (
 
 COMMENT ON TABLE ops.opta_goal_figures IS
   'Goals and own goals by player and match in the Opta statistics file, rows without minutes included. Rewritten from the whole file by the PannaData sync; read by the importer only, to prove own goals and the score after extra time.';
+
+-- No foreign key, so that the table takes no lock on core.matches: the guard of every such reference instead
+-- (141_archive_removal_guards.sql).
+CREATE TRIGGER archive_removed_match_id BEFORE INSERT OR UPDATE OF match_id ON ops.opta_goal_figures FOR EACH ROW
+WHEN (NEW.match_id IS NOT NULL) EXECUTE FUNCTION ops.reject_removed_archive_reference('match', 'match_id');
