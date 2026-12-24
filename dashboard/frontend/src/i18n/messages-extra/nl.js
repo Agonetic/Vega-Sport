@@ -478,7 +478,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Aanvoerdersduel",
   "fantasyClub.rival.sameCaptain": "Zelfde aanvoerder",
   "fantasyClub.rival.xptsEdge": "xPts-voorsprong",
-  "fantasyClub.rival.gapPts": "Verschil: {gap} pt",
   "fantasyClub.rival.noDiffs": "Geen differentials",
   "fantasyClub.rival.clickHint":
     "Klik op een rivaal om zijn XI met de jouwe te vergelijken.",
@@ -511,17 +510,13 @@ export default {
     "Geen komende wedstrijden gevonden voor dit seizoen.",
   "fantasyClub.planner.availDoubt": "Twijfel {pct}%",
   "fantasyClub.planner.availOut": "Niet inzetbaar",
-  "fantasyClub.planner.differentialTag": "Differential",
   "fantasyClub.upgrade.action": "Upgrade",
   "fantasyClub.upgrade.title": "Transferupgrades voor {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Zelfde positie en competitie, gerangschikt op verwachte xPts en Vega Elo-schema.",
   "fantasyClub.upgrade.loading": "Beste vervangers zoeken…",
   "fantasyClub.upgrade.empty":
     "Nog geen vervangers gevonden voor deze positie.",
   "fantasyClub.upgrade.outgoing": "Uitgaande speler",
   "fantasyClub.upgrade.valueCol": "Waarde",
-  "fantasyClub.upgrade.deltaCol": "xPts-winst",
   "fantasyClub.live.title": "Live speelronde · SR{gw}",
   "fantasyClub.live.statusLive": "Live",
   "fantasyClub.live.statusFinal": "Laatste ronde",
@@ -533,8 +528,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Nog te spelen",
   "fantasyClub.live.kpiBench": "Bank",
   "fantasyClub.live.kpiCaptain": "Aanvoerder",
-  "fantasyClub.live.colMatch": "Wedstrijd",
-  "fantasyClub.live.colEvents": "Acties",
-  "fantasyClub.live.colPts": "Pt",
   "fantasyClub.live.refresh": "Live verversen",
 };

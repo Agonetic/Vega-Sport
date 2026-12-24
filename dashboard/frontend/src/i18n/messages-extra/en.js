@@ -466,7 +466,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Captain matchup",
   "fantasyClub.rival.sameCaptain": "Same captain",
   "fantasyClub.rival.xptsEdge": "xPts edge",
-  "fantasyClub.rival.gapPts": "Gap: {gap} pts",
   "fantasyClub.rival.noDiffs": "No differentials",
   "fantasyClub.rival.clickHint":
     "Click any rival row to compare their XI against yours.",
@@ -499,16 +498,12 @@ export default {
     "No upcoming fixtures found for this season.",
   "fantasyClub.planner.availDoubt": "Doubtful {pct}%",
   "fantasyClub.planner.availOut": "Out",
-  "fantasyClub.planner.differentialTag": "Differential",
   "fantasyClub.upgrade.action": "Upgrade",
   "fantasyClub.upgrade.title": "Transfer upgrades for {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Same position and league, ranked by expected fantasy pts and Vega Elo fixtures.",
   "fantasyClub.upgrade.loading": "Scouting best replacements…",
   "fantasyClub.upgrade.empty": "No replacements found for this position yet.",
   "fantasyClub.upgrade.outgoing": "Outgoing player",
   "fantasyClub.upgrade.valueCol": "Value",
-  "fantasyClub.upgrade.deltaCol": "xPts gain",
   "fantasyClub.live.title": "Live Matchday · GW{gw}",
   "fantasyClub.live.statusLive": "Live now",
   "fantasyClub.live.statusFinal": "Latest round",
@@ -520,8 +515,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Yet to play",
   "fantasyClub.live.kpiBench": "Bench",
   "fantasyClub.live.kpiCaptain": "Captain",
-  "fantasyClub.live.colMatch": "Fixture",
-  "fantasyClub.live.colEvents": "Events",
-  "fantasyClub.live.colPts": "Pts",
   "fantasyClub.live.refresh": "Refresh live",
 };

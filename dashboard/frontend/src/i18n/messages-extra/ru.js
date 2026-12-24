@@ -472,7 +472,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Дуэль капитанов",
   "fantasyClub.rival.sameCaptain": "Одинаковый капитан",
   "fantasyClub.rival.xptsEdge": "Преимущество xPts",
-  "fantasyClub.rival.gapPts": "Разрыв: {gap} очк.",
   "fantasyClub.rival.noDiffs": "Нет дифференциалов",
   "fantasyClub.rival.clickHint":
     "Нажмите на соперника, чтобы сравнить его стартовый состав с вашим.",
@@ -505,17 +504,13 @@ export default {
     "Предстоящие матчи на этот сезон не найдены.",
   "fantasyClub.planner.availDoubt": "Под вопросом {pct}%",
   "fantasyClub.planner.availOut": "Вне игры",
-  "fantasyClub.planner.differentialTag": "Дифференциал",
   "fantasyClub.upgrade.action": "Заменить",
   "fantasyClub.upgrade.title": "Варианты усиления вместо {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Та же позиция и лига, сортировка по ожидаемым xPts и календарю Эло Vega.",
   "fantasyClub.upgrade.loading": "Поиск лучших альтернатив…",
   "fantasyClub.upgrade.empty":
     "Подходящих замен на эту позицию пока не найдено.",
   "fantasyClub.upgrade.outgoing": "Уходящий игрок",
   "fantasyClub.upgrade.valueCol": "Ценность",
-  "fantasyClub.upgrade.deltaCol": "Прирост xPts",
   "fantasyClub.live.title": "Лайв тура · Т{gw}",
   "fantasyClub.live.statusLive": "В эфире",
   "fantasyClub.live.statusFinal": "Последний тур",
@@ -527,8 +522,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Осталось",
   "fantasyClub.live.kpiBench": "Скамейка",
   "fantasyClub.live.kpiCaptain": "Капитан",
-  "fantasyClub.live.colMatch": "Матч",
-  "fantasyClub.live.colEvents": "События",
-  "fantasyClub.live.colPts": "Очк.",
   "fantasyClub.live.refresh": "Обновить лайв",
 };

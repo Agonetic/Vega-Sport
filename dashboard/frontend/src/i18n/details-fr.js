@@ -3,7 +3,6 @@ const detailsFr = {
   "match.tab.summary": "Résumé",
   "match.tab.stats": "Statistiques",
   "match.tab.lineups": "Compositions",
-  "match.tab.events": "Temps forts",
   "match.tab.shots": "Tirs",
   "match.tab.players": "Joueurs",
   "match.tab.standings": "Classement",
@@ -593,7 +592,6 @@ const detailsFr = {
   "match.legendCard": "carton",
   "match.legendSubOff": "sorti",
   "match.styleTitle": "Comment chaque équipe a joué",
-  "match.styleNote": "Le meilleur des deux en plein. Chaque ligne a son « i ».",
   "match.actionValuesTitle": "Les actions qui ont pesé le plus",
   "match.actionValuesHint":
     "Ce que toutes ses actions ont changé aux chances de son équipe de marquer et d’encaisser.",
@@ -611,7 +609,6 @@ const detailsFr = {
   "match.passesReceived": "Passes reçues",
   "match.mainPartner": "Partenaire principal",
   "match.networkNodeAria": "{name} : {given} passes données, {received} reçues",
-  "match.unplacedPlayers": "Sans position : {names}",
   "match.network.compare": "Comparer",
   "match.network.both": "Toutes",
   "match.network.out": "Données",
@@ -665,22 +662,18 @@ const detailsFr = {
   "match.preview.mostLikelyScore": "Score le plus probable",
   "match.preview.xgPerMatchSeason": "xG / match sur la saison",
   "match.preview.last5Matches": "5 derniers matchs",
-  "match.preview.modelFavourite": "Favori du modèle",
   "match.preview.inForm": "En forme · {team}",
   "match.preview.bigAbsent": "Grand absent",
   "match.preview.returnDate": "retour {date}",
   "match.preview.suspended": "suspendu",
   "match.preview.returnUnknown": "retour inconnu",
-  "match.preview.modelTitle": "Le match selon le modèle",
   "match.preview.over25": "Plus de 2,5 buts",
   "match.preview.bothScore": "Les deux marquent",
-  "match.preview.doesNotLose": "{team} ne perd pas",
   "match.preview.teamStrength": "Force des deux équipes",
   "match.preview.last10Xg": "10 derniers matchs (xG)",
   "match.preview.confirmedLineups": "Compositions confirmées",
   "match.preview.probableEleven": "Onze probable",
   "match.preview.viewAria": "Vue du pronostic",
-  "match.preview.resultTab": "Résultat",
   "match.preview.exactScoreTab": "Score exact",
   "match.preview.goalsTab": "Buts",
   "match.preview.elevenOf": "Onze de {team}",
@@ -699,9 +692,7 @@ const detailsFr = {
   "match.preview.scoreGridAria": "Probabilité de chaque score",
   "match.preview.scoreGridCorner": "{home} en lignes, {away} en colonnes",
   "match.preview.expectedShort": "{value} attendus",
-  "match.preview.formLast10": "Forme · 10 derniers matchs",
   "match.preview.noMatchCollected": "Aucun match collecté",
-  "match.preview.bestSeasonGrades": "Meilleurs joueurs de la saison",
   "match.preview.absentBadge": "Absent",
   "match.preview.stakesTitle": "L’enjeu au classement",
   "match.preview.projectedPtsEnd": "{pts} pts en fin de saison",
@@ -2018,8 +2009,6 @@ const detailsFr = {
   "player.bio.caps": "{count} sél.",
   "player.bio.playingTime": "Temps de jeu",
   "player.bio.unavailable": "Indisponible",
-  "player.bio.perMatch90": "{minutes} · 90 min/match",
-  "player.bio.teamPerMatch90": "{team} · {minutes} · 90 min/match",
   "player.bio.finishedMatches": "{team} · {count} matchs terminés",
   "player.bio.recoveredHalves_one":
     " · Minutes issues des mi-temps pour {count} match",
@@ -2081,8 +2070,6 @@ const detailsFr = {
   "player.rank.allClubs": "Tous les clubs",
   "player.rank.compareToText": "Comparer à · {choice}",
   "player.rank.levelGroupAria": "Niveau des clubs des joueurs comparés",
-  "player.rank.loadingLevels":
-    "Lecture des niveaux des clubs du Top 7 européen…",
   "player.rank.hisClub": "Son club",
   "player.rank.outsideTop7":
     "{team} n’est pas dans le Top 7 européen : comparaison avec tous les clubs.",
@@ -2099,15 +2086,9 @@ const detailsFr = {
   "player.mode.per90Col": "Par 90 ou %",
   "player.mode.perMatchCol": "Par match ou %",
   "player.stats.heading": "Statistiques détaillées",
-  "player.stats.lead":
-    "Valeur, médiane, centile et rang face aux {peers} · saison {season}",
   "player.stats.modeAria": "Calcul des statistiques du joueur",
-  "player.stats.tableCaption":
-    "Statistiques de saison, couverture et centiles au poste",
   "player.stats.colIndicator": "Indicateur",
   "player.stats.colRecorded": "Matchs renseignés",
-  "player.stats.colMedian90Pct": "Médiane / 90 ou %",
-  "player.stats.colMedian90": "Médiane / 90",
   "player.stats.colPosPct": "Centile au poste",
   "player.stats.colCohortPos": "Position dans la cohorte",
   "player.stats.colPeers": "Pairs",
@@ -2134,7 +2115,6 @@ const detailsFr = {
   "player.presence.noneChecked":
     "Aucune carte exploitable sur {count} matchs examinés.",
   "player.presence.noneScope": "Aucune carte disponible sur ce périmètre.",
-  "player.presence.summary": "{actions} · {covered}",
   "player.presence.actions_one": "{count} action localisée",
   "player.presence.actions_other": "{count} actions localisées",
   "player.presence.covered_one": "{covered} sur {requested} match couvert",
@@ -2185,7 +2165,6 @@ const detailsFr = {
   "player.chart.share": "Part",
   "player.chart.gaugeAria": "{label} : {value} sur 100",
   "player.overview.seasonAria": "Saison {season}",
-  "player.overview.partial": " (partiel)",
   "player.overview.starts_one": "{count} titularisation",
   "player.overview.starts_other": "{count} titularisations",
   "player.overview.minPerMatch": "{minutes} min par match",
@@ -2213,9 +2192,6 @@ const detailsFr = {
   "player.overview.statProfile": "Profil statistique",
   "player.overview.statProfileSub":
     "Centiles par 90 min face aux {peers} des compétitions sélectionnées{sample}.",
-  "player.overview.sampleSuffix": " ({peers} joueurs, {min} min minimum)",
-  "player.overview.dashFootnote":
-    "Un tiret signale un indicateur non classé : il doit être renseigné sur tous les matchs joués et partagé par au moins {minPeers} joueurs.",
   "player.overview.minMinutesNeeded":
     "{minutes} minutes jouées : les centiles demandent au moins {min} minutes.",
   "player.overview.vegaByRole": "Profil par rôle",
@@ -2242,7 +2218,6 @@ const detailsFr = {
   "player.games.periodCaption": "Matchs de la période",
   "player.games.colOpponent": "Adversaire",
   "player.games.colResult": "Résultat",
-  "player.games.colDribbles": "Dribbles",
   "player.games.homePrefix": "vs ",
   "player.games.awayPrefix": "à ",
   "player.games.gradeTitle": "Note {grade} sur 10",
@@ -2250,9 +2225,6 @@ const detailsFr = {
   "player.scompare.sideBySide": "Côte à côte",
   "player.scompare.viewAria": "Affichage de la comparaison",
   "player.scompare.radarDesc": "Superposition de trois profils au maximum",
-  "player.scompare.tableDesc": "Centiles par 90 min face aux {count} {peers}",
-  "player.scompare.autoTitle": "Comparaisons automatiques",
-  "player.scompare.autoSub": "Un clic remplace le premier joueur comparé",
   "player.scompare.prevSeason": "Saison précédente",
   "player.scompare.prevDetail":
     "{season} · {matches} matchs · {minutes} min{suffix}",
@@ -2264,18 +2236,13 @@ const detailsFr = {
   "player.scompare.medianPlayer": "Joueur médian",
   "player.scompare.samePosition": "Même poste",
   "player.scompare.medianPosName": "Joueur médian du poste",
-  "player.scompare.seasonInComp": "Sa saison en {comp}",
-  "player.scompare.compDetail": "{matches} matchs · {minutes} min{suffix}",
-  "player.scompare.smallSample": " · petit échantillon",
   "player.scompare.basePlayerSub": "{teams} · {minutes} min · joueur de base",
   "player.scompare.peerSub": "{teams} · {minutes} min",
   "player.scompare.comparedTitle": "Joueurs comparés",
-  "player.scompare.upToThree": "Jusqu’à trois profils",
   "player.scompare.removeAria": "Retirer {name}",
   "player.scompare.remove": "Retirer",
   "player.scompare.searchAria": "Rechercher un joueur à comparer",
   "player.scompare.searchPlaceholder": "Ajouter un joueur du même poste…",
-  "player.scompare.suggested": "Profils proches suggérés",
   "player.scompare.notEnough":
     "Pas assez d’indicateurs classés pour comparer ce joueur.",
   "player.scompare.radarTitle": "Radar de centiles",
@@ -2288,7 +2255,6 @@ const detailsFr = {
   "player.adv.view.telemetry": "Par famille",
   "player.adv.view.distribution": "Distributions",
   "player.adv.distSub": "Médiane {median} · {rank} sur {peers}{inverted}",
-  "player.adv.posMedianP50": "Médiane du poste (P50)",
   "player.adv.footprint": "Empreinte du rôle",
   "player.adv.footprintSub":
     "Indices de rôle sur 100, face à la médiane du poste",
@@ -2304,16 +2270,9 @@ const detailsFr = {
   "player.adv.sortDesc": "Centile décroissant",
   "player.adv.sortAsc": "Centile croissant",
   "player.adv.aria": "Statistiques avancées",
-  "player.adv.lead":
-    "Centiles, rangs et distributions par 90 minutes face aux joueurs du même poste, sur les compétitions et dates sélectionnées.",
-  "player.adv.refAria": "Référentiel",
-  "player.adv.evalPos": "Poste évalué",
   "player.adv.unit": "Unité",
   "player.adv.unitAria": "Unité des valeurs",
-  "player.adv.samplePrefix": "Échantillon : ",
   "player.adv.samplePlayers": "{count} joueurs",
-  "player.adv.sampleLoading": "Échantillon en cours de chargement",
-  "player.adv.minSuffix": " · {min} min minimum",
   "player.adv.loadingCohort": "Chargement de la cohorte du poste…",
   "player.adv.noPosition":
     "Le poste de ce joueur n’est pas renseigné : aucune cohorte de comparaison n’est disponible.",
@@ -2322,8 +2281,6 @@ const detailsFr = {
   "player.adv.tooFewPeers":
     "{peers} joueurs comparables seulement : il en faut au moins {minPeers}. Élargissez les compétitions ou baissez le minimum de minutes.",
   "player.adv.viewAria": "Vue des statistiques avancées",
-  "player.adv.footnote":
-    "Un indicateur n’est classé que s’il est renseigné sur tous les matchs joués ; les xA ne sont pas classés, faute de valeurs nulles dans les données.",
   "player.radar.pointTitle": "{name} · {label} · {rate} par 90 min",
   "player.radar.pctAria": "Percentiles par indicateur",
   "player.radar.percentiles": "Percentiles",
@@ -2385,16 +2342,7 @@ const detailsFr = {
   "player.style.passLess": "moins que {pct}% des {cohort} de {comp}",
   "player.style.passNote":
     "{count} matchs, jusqu’au premier changement de chaque équipe",
-  "player.style.teamCtxTitle": "Contexte d’équipe",
-  "player.style.teamCtxSub": "{team} en {league}, parmi {count} clubs",
-  "player.style.styleOfTeam": "Style de {team}",
-  "player.style.styleOfOwnTeam": "Style de son équipe",
-  "player.style.noLeague":
-    "Pas de championnat pour situer son équipe cette saison.",
   "player.style.loadingTeam": "Chargement du style de l’équipe…",
-  "player.style.teamUnavailable": "Style de l’équipe indisponible.",
-  "player.style.noAnalysedMatch":
-    "Son équipe n’a pas encore de match analysé dans ce championnat.",
   "player.actions.title": "Valeur des actions",
   "player.actions.sub": "Par 90 min{comp} · {cohort}, {min} min ou plus",
   "player.actions.inComp": " en {comp}",
@@ -2424,12 +2372,10 @@ const detailsFr = {
     "{given} données · {received} reçues · {matches} match",
   "player.partners.detail_other":
     "{given} données · {received} reçues · {matches} matchs",
-  "player.neighbours.title": "Profils les plus proches",
   "player.neighbours.sub":
     "D’après l’ensemble des statistiques de la saison, par 90 minutes, sans tenir compte du poste ni du niveau du championnat · {count} joueurs comparés",
   "player.neighbours.scoreTitle":
     "100 : le même profil ; 0 : aussi loin que la moitié des joueurs de la saison",
-  "player.neighbours.indexTag": "Indice {score}",
   "player.swap.title": "Et s’il jouait à sa place ?",
   "player.swap.sub":
     "Estimation · les résultats{club} en championnat avec le joueur comparé à la place de {player}",
@@ -2465,7 +2411,6 @@ const detailsFr = {
   "player.return.base":
     "Dans la base, après une absence de cette durée, un joueur joue {curve} match de retour, en part de ses minutes habituelles. Son niveau par 90 minutes, lui, ne baisse pas.",
   "player.faced.title": "Tirs cadrés subis",
-  "player.faced.allComps": "{headline} · toutes compétitions de la saison",
   "player.faced.shots_one": "{count} tir cadré subi",
   "player.faced.shots_other": "{count} tirs cadrés subis",
   "player.faced.goals_one": "{count} but encaissé",
@@ -2566,7 +2511,6 @@ const detailsFr = {
     "Survolez ou touchez un point pour afficher sa distance, son xG et son match.",
   "player.shots.noneInScope": "Aucun tir collecté dans ce périmètre.",
   "player.shots.totalsAria": "Bilan des tirs affichés",
-  "player.shots.cumulXg": "xG cumulés",
   "player.shots.recordedCount": "{known} / {total} tirs renseignés",
   "player.shots.strikeTitle":
     "Somme des xGOT moins les xG : ce que le placement des frappes ajoute ou retire aux occasions. Un tir non cadré ou bloqué vaut 0 après la frappe.",
@@ -2789,20 +2733,14 @@ const detailsFr = {
   "player.proj.noStarter": "Aucun titulaire mesurable au poste.",
   "player.proj.depthLead":
     "Titulaires à {level} : {name} serait {verdict} ({gap}), {rank} sur {depth} au poste.",
-  "player.proj.depthCaption":
-    "Joueurs de {club} au poste, classés par indice Vega",
   "player.proj.noTop7":
     "Aucun championnat du Top 7 européen n’est publié pour cette saison.",
   "player.proj.clubsUnavail": "Clubs indisponibles.",
   "player.proj.loading": "Lecture des clubs et des joueurs du même poste…",
-  "player.proj.noOwn":
-    "Score Vega indisponible pour {name} : il faut au moins {min} minutes et des indicateurs renseignés sur tous ses matchs.",
   "player.proj.clubDescNone": "{club} : aucun titulaire mesurable au poste",
   "player.proj.clubDesc": "{club} : titulaires à {level}, écart {gap}{short}",
   "player.proj.shortTag": " · échantillon court",
   "player.proj.heading": "Où peut-il jouer ?",
-  "player.proj.lead":
-    "Score Vega {value} ({role}) face aux {peers} {scope} · saison {season}",
   "player.proj.scopeTop7": "du Top 7 européen",
   "player.proj.scopeCompared": "comparés",
   "player.proj.leaguePicker": "Championnat projeté",
@@ -2825,9 +2763,7 @@ const detailsFr = {
     "{role} · {min} minutes minimum · proximité des centiles sur les indicateurs communs",
   "player.sim.scoreTitle":
     "100 moins l’écart moyen des centiles, sur les indicateurs communs. Ce n’est pas une probabilité.",
-  "player.sim.proximity": "proximité / 100",
   "player.sim.sharedMetrics": "indicateurs communs",
-  "player.sim.mainGap": "Écart principal : {label} ({target} contre {other})",
   "player.sim.empty":
     "Pas assez de pairs ou de mesures comparables. Élargissez les compétitions ou réduisez le minimum de minutes.",
   "player.cmp.basis.perMatch": "Par match",
@@ -3027,7 +2963,6 @@ const detailsFr = {
     "{pct} % de chances de titre selon nos simulations.",
   "report.thread.potm": "Joueur du match : {name}, {grade}/100.",
   "player.tile.outOf10": "sur 10",
-  "player.overview.matchGradeAvg": "Note / match",
   "match.highlights.title": "Résumé vidéo",
   "match.highlights.playAria":
     "Lire le résumé vidéo sur YouTube ({broadcaster})",
@@ -3090,8 +3025,6 @@ const detailsFr = {
   "match.preview.usefulNo": "Marquer comme peu utile",
   "match.preview.usefulThanks": "Merci",
   "match.preview.projectedXgTitle": "xG projetés",
-  "match.preview.xgEdgeEven": "Volume attendu équilibré des deux côtés.",
-  "match.preview.xgEdgeLead": "Avantage de +{edge} xG pour {team}.",
   "match.preview.keyDynamics": "Dynamiques clés",
   "match.preview.topClubPlayer": "Leader · {team}",
   "match.preview.last6Short": "6 derniers : {goals} b · {xg} xG",

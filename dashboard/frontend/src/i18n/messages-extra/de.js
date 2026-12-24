@@ -481,7 +481,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Kapitänsduell",
   "fantasyClub.rival.sameCaptain": "Gleicher Kapitän",
   "fantasyClub.rival.xptsEdge": "xPts-Vorteil",
-  "fantasyClub.rival.gapPts": "Abstand: {gap} Pkt.",
   "fantasyClub.rival.noDiffs": "Keine Differentials",
   "fantasyClub.rival.clickHint":
     "Klicke auf einen Gegner, um seine Elf mit deiner zu vergleichen.",
@@ -515,17 +514,13 @@ export default {
     "Keine anstehenden Spiele für diese Saison gefunden.",
   "fantasyClub.planner.availDoubt": "Fraglich {pct}%",
   "fantasyClub.planner.availOut": "Ausfall",
-  "fantasyClub.planner.differentialTag": "Differential",
   "fantasyClub.upgrade.action": "Upgrade",
   "fantasyClub.upgrade.title": "Transfer-Upgrades für {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Gleiche Position und Liga, sortiert nach erwarteten xPts und Vega-Elo-Spielplan.",
   "fantasyClub.upgrade.loading": "Suche beste Alternativen…",
   "fantasyClub.upgrade.empty":
     "Derzeit keine Alternativen auf dieser Position gefunden.",
   "fantasyClub.upgrade.outgoing": "Abzugebender Spieler",
   "fantasyClub.upgrade.valueCol": "Wert",
-  "fantasyClub.upgrade.deltaCol": "xPts-Plus",
   "fantasyClub.live.title": "Live-Spieltag · ST{gw}",
   "fantasyClub.live.statusLive": "Live",
   "fantasyClub.live.statusFinal": "Letzter Spieltag",
@@ -537,8 +532,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Ausstehend",
   "fantasyClub.live.kpiBench": "Bank",
   "fantasyClub.live.kpiCaptain": "Kapitän",
-  "fantasyClub.live.colMatch": "Spiel",
-  "fantasyClub.live.colEvents": "Ereignisse",
-  "fantasyClub.live.colPts": "Pkt.",
   "fantasyClub.live.refresh": "Live aktualisieren",
 };

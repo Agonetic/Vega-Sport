@@ -478,7 +478,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Sfida capitano",
   "fantasyClub.rival.sameCaptain": "Stesso capitano",
   "fantasyClub.rival.xptsEdge": "Vantaggio xPts",
-  "fantasyClub.rival.gapPts": "Distacco: {gap} pt",
   "fantasyClub.rival.noDiffs": "Nessun differenziale",
   "fantasyClub.rival.clickHint":
     "Clicca un avversario per confrontare il suo XI con il tuo.",
@@ -511,16 +510,12 @@ export default {
     "Nessuna prossima partita trovata per questa stagione.",
   "fantasyClub.planner.availDoubt": "In dubbio {pct}%",
   "fantasyClub.planner.availOut": "Indisponibile",
-  "fantasyClub.planner.differentialTag": "Differenziale",
   "fantasyClub.upgrade.action": "Migliora",
   "fantasyClub.upgrade.title": "Sostituti per {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Stesso ruolo e lega, ordinati per xPts attesi e calendario Elo Vega.",
   "fantasyClub.upgrade.loading": "Ricerca migliori alternative…",
   "fantasyClub.upgrade.empty": "Nessuna alternativa trovata per questo ruolo.",
   "fantasyClub.upgrade.outgoing": "Giocatore in uscita",
   "fantasyClub.upgrade.valueCol": "Valore",
-  "fantasyClub.upgrade.deltaCol": "Guadagno xPts",
   "fantasyClub.live.title": "Punti live · G{gw}",
   "fantasyClub.live.statusLive": "In diretta",
   "fantasyClub.live.statusFinal": "Ultima giornata",
@@ -532,8 +527,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Da giocare",
   "fantasyClub.live.kpiBench": "Panchina",
   "fantasyClub.live.kpiCaptain": "Capitano",
-  "fantasyClub.live.colMatch": "Partita",
-  "fantasyClub.live.colEvents": "Eventi",
-  "fantasyClub.live.colPts": "Pt",
   "fantasyClub.live.refresh": "Aggiorna live",
 };
