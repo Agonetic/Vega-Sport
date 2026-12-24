@@ -20,6 +20,7 @@ import {
   checkReadGeneration,
   editionsVersion,
   generationParam,
+  pinnedGeneration,
   publicationSql,
   readResponse,
   readValidator,
@@ -128,6 +129,9 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
     if (gate?.unchanged) return gate.unchanged;
     const cached = gate ? null : await readValidator(req, params, scope, read, { ttl: 300, ...(summaryRead && { stale: SUMMARY_STALE }) });
     if (cached) return cached;
+    // Pinned to a publication: another one is refused on its generation alone, before the statement is planned and
+    // run (publication.mjs, currentGeneration), unless readValidator has just compared it.
+    await pinnedGeneration(req, params, read);
     const values = [];
     const publication = publicationSql(scope, values);
     const seasonParam = bindValue(values, label);

@@ -6,6 +6,16 @@
 //   then a 409, or a 503 once the fence's bigint cast failed, and each such value was one more entry of the
 //   distribution's cache -> refused (400) before any query on every route that takes one; a canonical value up to
 //   9223372036854775807 is read (whether it is the current publication is the base's to say);
+// - a canonical `generation` that is not the current publication made /api/clubs/europe (summary and matches included)
+//   and /api/fixtures/season plan and run their whole statement before they compared it -> refused on the publication's
+//   generation alone (one row of api.publication), before the read's statement, HEAD and revalidations included; pinned
+//   to the current publication, that row first, then the read's own statement word for word; without `generation`, the
+//   statements as before (stale-generation.test.mjs: the same against the base, with the plans and the answers);
+// - the reads that fence `generation` inside their statement (an EXISTS on the publication it materializes first: the
+//   clubs, players, the three homes, a player, a club, a league, discipline, presence, a performance) kept it from
+//   reading, never from being planned -> that statement is never sent on a stale value, HEAD and revalidations
+//   included: refused on the publication's generation, the home's read with its version (backend/AGENTS.md A3: two
+//   statements at most on a cold miss); without `generation`, no statement reads the generation;
 // - /api/fixtures?q=… without a league, a season or two clubs searched every fixture of the base under the 8 s timeout
 //   -> refused (400) before any query, HEAD and revalidations included; the site's searches (always a season) and the
 //   lists without text are read as before; a search by text runs with a 3 s statement timeout (db.mjs,
@@ -83,6 +93,97 @@ test("a canonical generation, the largest bigint included, is read: the base say
       assert.notEqual(response.status, 400, `${path} generation=${generation}`);
       assert.ok(calls.length > 0, `${path} generation=${generation}: read`);
     }
+});
+
+// The routes whose statement is planned and run whole before it compares its publication, with the statements a read
+// without `generation` sends (a version first for the versioned reads).
+const FENCED = [
+  ["/api/clubs/europe?season=2025/2026", 1],
+  ["/api/clubs/europe/summary?season=2025/2026", 2],
+  ["/api/clubs/europe/matches?season=2025/2026&league=l_3FJFUl", 2],
+  ["/api/fixtures/season?league=l_3FJFUl&season=2025/2026", 1],
+  ["/api/fixtures/season?league=l_3FJFUl&season=2025/2026&detail=nav", 2],
+];
+// One row that answers every statement of those routes: the publication 7, nothing published in it.
+const PUBLISHED = { generation: "7", version: "7", published_at: null, forecast_ver: "", rows: [], editions: [], total_matches: 0 };
+/** The api relations a statement names (its functions left out). */
+const relations = (sql) => [...new Set(sql.match(/\bapi\.[a-z_]+\b(?!\()/g))].sort();
+
+test("a canonical generation that is not the current one is refused on the publication's generation alone, before the read's statement", async () => {
+  for (const [path, unpinned] of FENCED) {
+    for (const [what, init] of [["GET", {}], ["HEAD", { method: "HEAD" }], ["If-None-Match", { headers: { "If-None-Match": 'W/"x"' } }]]) {
+      for (const generation of ["8", "9223372036854775807"]) {
+        const { calls, handle } = counting(() => [PUBLISHED]);
+        const response = await get(handle, `${path}&generation=${generation}`, init);
+        const where = `${path} ${what} generation=${generation}`;
+        assert.equal(response.status, 409, where);
+        assert.equal(response.headers.get("cache-control"), "no-store", where);
+        if (what !== "HEAD") assert.equal((await response.json()).error.code, "PUBLICATION_CHANGED", where);
+        assert.equal(calls.length, 1, `${where}: one statement`);
+        // A GET reads the generation alone; a HEAD or a revalidation of the pool's head may read its validator
+        // (publication.mjs, readValidator: the publication and its editions), never the read's statement.
+        const read = relations(calls[0].sql);
+        if (what === "GET") assert.deepEqual(read, ["api.publication"], where);
+        else assert.ok(read.every((name) => ["api.editions", "api.publication"].includes(name)), `${where}: ${read}`);
+      }
+    }
+    // The current publication: its generation first, then the read's own statement, the one a read without
+    // `generation` sends, word for word.
+    const pinned = counting(() => [PUBLISHED]);
+    const response = await get(pinned.handle, `${path}&generation=7`);
+    assert.equal(response.status, 200, path);
+    assert.equal(pinned.calls.length, 2, `${path}: the generation, then the read`);
+    assert.deepEqual(relations(pinned.calls[0].sql), ["api.publication"], path);
+    const free = counting(() => [PUBLISHED]);
+    assert.equal((await get(free.handle, path)).status, 200, path);
+    assert.equal(free.calls.length, unpinned, `${path}: no statement more without generation`);
+    assert.ok(free.calls.every(({ sql }) => relations(sql).join() !== "api.publication"), `${path}: no generation read without generation`);
+    assert.equal(pinned.calls[1].sql, free.calls.at(-1).sql, `${path}: the read's statement`);
+    assert.deepEqual(pinned.calls[1].values, free.calls.at(-1).values, `${path}: its values`);
+  }
+});
+
+// The reads that fence `generation` inside their statement, and that statement: its publication materialized first,
+// the fence's EXISTS on it.
+const FENCED_INSIDE = [
+  "/api/read/clubs?season=2025/2026",
+  "/api/read/players?season=2025/2026",
+  "/api/read/home?season=2025/2026",
+  "/api/read/home-favourites?season=2025/2026&personalTeams=t_aaaaa1",
+  "/api/read/home-local?season=2025/2026&country=FRA",
+  "/api/read/player?season=2025/2026&player=p_aaaaa1",
+  "/api/read/club?season=2025/2026&team=t_aaaaa1",
+  "/api/read/club?season=2025/2026&team=t_aaaaa1&played=1",
+  "/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary",
+  "/api/read/discipline?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
+  "/api/read/presence?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
+  "/api/read/performance?season=2025/2026&appearance=m_aaaaa1:p_aaaaa1",
+];
+const READ = /\bpublication AS MATERIALIZED\b/;
+// The generation read (publication.mjs, GENERATION_SQL), alone or in the home's version statement.
+const GENERATION_READ = "SELECT generation::text AS generation FROM api.publication";
+
+test("a stale generation never sends the statement of a read that fences it inside: refused on the publication first", async () => {
+  for (const path of FENCED_INSIDE) {
+    for (const [what, init] of [["GET", {}], ["HEAD", { method: "HEAD" }], ["If-None-Match", { headers: { "If-None-Match": 'W/"x"' } }]]) {
+      const { calls, handle } = counting(() => [PUBLISHED]);
+      const response = await get(handle, `${path}&generation=8`, init);
+      const where = `${path} ${what}`;
+      assert.equal(response.status, 409, where);
+      assert.equal(response.headers.get("cache-control"), "no-store", where);
+      assert.ok(calls.every(({ sql }) => !READ.test(sql)), `${where}: the read's statement was sent`);
+      assert.ok(relations(calls.at(-1).sql).includes("api.publication"), `${where}: refused on the publication`);
+    }
+    // The current one: the read's statement, once; the home's in its two statements (backend/AGENTS.md A3).
+    const pinned = counting(() => [PUBLISHED]);
+    await get(pinned.handle, `${path}&generation=7`);
+    assert.equal(pinned.calls.filter(({ sql }) => READ.test(sql)).length, 1, `${path}: the read`);
+    if (path.startsWith("/api/read/home?")) assert.equal(pinned.calls.length, 2, `${path}: its version (the generation with it), its read`);
+    // Without `generation`: the generation is never read, alone or with the home's version.
+    const free = counting(() => [PUBLISHED]);
+    await get(free.handle, path);
+    assert.ok(free.calls.every(({ sql }) => !sql.includes(GENERATION_READ)), `${path}: no generation read`);
+  }
 });
 
 const PAGE = [{ version: "7", published_at: null, forecast_ver: "", rows: [] }];

@@ -22,7 +22,7 @@
 import { editionArtworkFields } from "../edition-artwork.mjs";
 import { createHash } from "node:crypto";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
-import { editionsVersion, generationParam, versionGate, versionParam } from "../publication.mjs";
+import { currentGeneration, editionsVersion, generationParam, versionGate, versionParam } from "../publication.mjs";
 
 const MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/,
   LEAGUE = /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/,
@@ -406,6 +406,14 @@ export async function seasonFixtures(req, p, read, clock = Date.now) {
     if (gate.unchanged && req.method !== "HEAD" && Number(vRow?.total_matches || 0) <= SEASON_FIXTURES_MAX) {
       return gate.unchanged;
     }
+  }
+  // Pinned to a publication: another one is refused on its generation alone, before the season's statement is planned
+  // and run (publication.mjs, currentGeneration), a HEAD and a conditional GET as the GET. The statement still compares
+  // its own: a publication may come between the two.
+  if (pinned !== null) {
+    const current = await currentGeneration(read);
+    if (current === null) reject(503, "Publication indisponible.");
+    if (current !== pinned) changed();
   }
   // A HEAD and a conditional GET answer as the GET (GH129-l, GH129-o): its two limits, the fixtures (more than 1 000)
   // and the answer's bytes (more than 4 MiB), are the same 413 no-store for them, never a 200 an edge would keep nor a

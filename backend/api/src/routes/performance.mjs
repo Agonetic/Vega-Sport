@@ -20,6 +20,7 @@ import {
   finiteSql,
   idScopeWhere,
   parseReadScope,
+  pinnedGeneration,
   publicationSql,
   readResponse,
   readValidator,
@@ -114,6 +115,8 @@ export function createPerformanceRoute(read) {
       return [state];
     });
     if (cached) return cached;
+    // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration).
+    await pinnedGeneration(req, params, read);
     const values = [],
       publication = publicationSql(scope, values);
     const fence = params.has("generation") ? ` AND EXISTS(SELECT 1 FROM publication WHERE generation=${bindValue(values, params.get("generation"))})` : "";

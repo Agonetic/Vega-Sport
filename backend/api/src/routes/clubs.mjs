@@ -23,6 +23,7 @@ import {
   likeText,
   normalizedSql,
   parseReadScope,
+  pinnedGeneration,
   publicationSql,
   readPageArgs,
   readResponse,
@@ -320,6 +321,8 @@ export function createClubReadRoute(read, clock = Date.now) {
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, filters.scope, read, { ttl });
     if (validated) return validated;
+    // Pinned to another publication: refused before the statement is planned (publication.mjs, currentGeneration).
+    await pinnedGeneration(req, params, read);
     const { sql, values } = clubReadQuery(filters, params, await resolveEditions(read, filters.scope));
     const [snapshot] = await read(sql, values);
     const total = Number(snapshot?.total || 0);

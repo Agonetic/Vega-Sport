@@ -34,6 +34,7 @@ import {
   likeText,
   normalizedSql,
   parseReadScope,
+  pinnedGeneration,
   publicationSql,
   readPageArgs,
   readResponse,
@@ -1565,6 +1566,8 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
     } else {
       const validated = await readValidator(req, params, filters.scope, read, { ttl, periodKey: datedSumKey(filters) });
       if (validated) return validated;
+      // Pinned to another publication: refused before the selection is planned (publication.mjs, currentGeneration).
+      await pinnedGeneration(req, params, read);
       editions = await resolveEditions(read, filters.scope);
     }
     filters.named = (await namedPlayers(read, filters.q, editions.seasonId)).map((player) => player.player_id);

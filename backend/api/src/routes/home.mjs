@@ -38,9 +38,11 @@ import {
   checkReadGeneration,
   editionsVersion,
   finiteSql,
+  GENERATION_SQL,
   normalizedSql,
   parseReadScope,
   peekEditions,
+  pinnedGeneration,
   publicationSql,
   readResponse,
   readValidator,
@@ -936,8 +938,10 @@ export function homeReadRecord(snapshot) {
  * - Paris day rollover (billboard/period bounds),
  * - any scoped match crossing kickoff or entering the rules.upcoming_days horizon,
  * - forecast model refreshes, editorial/rules changes, or international results.
+ * `pinned`: the read names a publication; the same statement gives the current one's generation, compared before the
+ * home is planned (backend/AGENTS.md A3: two statements at most on a cold miss, so no statement of its own).
  */
-async function homeVersion(read, filters, now) {
+async function homeVersion(read, filters, now, { pinned = false } = {}) {
   const instant = "$3::timestamptz";
   const parisDay = parisToday(instant);
   const cached = peekEditions(read, filters.scope, { now: () => now });
@@ -979,12 +983,12 @@ async function homeVersion(read, filters, now) {
     now,
     {
       extra,
-      returnMeta: `${seasonId} AS season_id, coalesce(array_agg(DISTINCT e.id ORDER BY e.id), '{}') AS ids`,
+      returnMeta: `${seasonId} AS season_id, coalesce(array_agg(DISTINCT e.id ORDER BY e.id), '{}') AS ids${pinned ? `,(${GENERATION_SQL}) AS generation` : ""}`,
     },
   );
   const editions = { seasonId: row?.season_id ?? null, ids: (row?.ids || []).map(Number) };
   rememberEditions(read, filters.scope, editions, { now: () => now });
-  return { version, editions };
+  return { version, editions, generation: row?.generation ?? null };
 }
 
 export function createHomeReadRoute(read, clock = Date.now) {
@@ -1001,7 +1005,11 @@ export function createHomeReadRoute(read, clock = Date.now) {
     const versioned = versionParam(params);
     // Both versioned and generation-pinned homes use the semantic version so kickoffs and
     // horizon crossings invalidate conditional ETags immediately without 5-min polling churn.
-    const { version: semVersion, editions } = await homeVersion(read, filters, now);
+    const pinned = params.has("generation");
+    const { version: semVersion, editions, generation } = await homeVersion(read, filters, now, { pinned });
+    // Pinned to another publication: refused on the generation the version read gave, before the home is planned
+    // (publication.mjs, currentGeneration).
+    if (pinned) checkReadGeneration(params, generation);
     const periodKey = versioned ? parisDateKey(now) : semVersion;
     const gate = versioned
       ? versionGate(req, params, semVersion, {
@@ -1250,6 +1258,8 @@ export function createHomeFavouritesRoute(read, clock = Date.now) {
     if (!filters.personalTeams.length && !filters.personalPlayers.length) reject(400, "Favoris manquants.");
     const validated = await readValidator(req, params, filters.scope, read, { periodKey, personal: true });
     if (validated) return validated;
+    // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration).
+    await pinnedGeneration(req, params, read);
     const { sql, values } = homeFavouritesQuery(filters, params, now, await resolveEditions(read, filters.scope));
     const [snapshot] = await read(sql, values);
     checkReadGeneration(params, snapshot?.generation);
@@ -1411,6 +1421,8 @@ export function createHomeLocalRoute(read, clock = Date.now) {
     if (gate?.unchanged) return gate.unchanged;
     const validated = versioned ? null : await readValidator(req, params, scope, read, { periodKey: localPeriodKey, ttl: 120, stale: HOME_STALE });
     if (validated) return validated;
+    // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration).
+    await pinnedGeneration(req, params, read);
     const editions =
       localRows.length && localRows[0].season_id != null
         ? { seasonId: Number(localRows[0].season_id), ids: [...new Set(localRows.map((r) => Number(r.competition_season_id)))].sort((a, b) => a - b) }
