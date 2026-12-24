@@ -266,22 +266,30 @@ def load(conn, sid: int, mids) -> dict[int, list[Action]]:
 
 # What the reader asks for and writes (PN-175, PN-179) ------------------------
 
-# A finished match whose events are Opta's own, with an event of unknown half or goals that do not give the score.
+# A finished match whose events are Opta's own, with an event of unknown half or goals that do not give the score. One pass
+# over the events of the season, or an index probe for each of `mids`.
 _IN_NEED = """
+  WITH told AS (
+    SELECT match_id, team_id, event_type = 'goal' AND period IS DISTINCT FROM 'penalties' AS goal, period IS NULL AND minute IS NOT NULL AS unknown
+    FROM core.match_events
+    WHERE season_id = %(sid)s AND (%(mids)s::integer[] IS NULL OR match_id = ANY(%(mids)s))
+      AND (event_type = 'goal' OR (period IS NULL AND minute IS NOT NULL))),
+  said AS (
+    SELECT s.match_id, bool_or(s.unknown) AS unknown, count(*) FILTER (WHERE s.goal AND s.team_id = m.home_team_id) AS home,
+           count(*) FILTER (WHERE s.goal AND s.team_id = m.away_team_id) AS away
+    FROM told s JOIN core.matches m ON m.id = s.match_id GROUP BY s.match_id)
   SELECT m.id, m.season_id, m.match_date, c.provider_key AS code, co.kind::text AS kind, m.competition_season_id AS edition
   FROM core.matches m
   JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
   JOIN core.competitions co ON co.id = cs.competition_id
   JOIN core.provider_ids c ON c.entity_type = 'competition' AND c.provider = 'opta' AND c.entity_id = co.id AND c.is_current
   JOIN ops.family_provenance p ON p.match_id = m.id AND p.family = 'events' AND p.provider = 'opta'
+  LEFT JOIN said s ON s.match_id = m.id
   WHERE m.season_id = %(sid)s AND m.status = 'finished' AND m.match_date <= %(before)s AND c.provider_key = ANY(%(codes)s)
+    AND (%(mids)s::integer[] IS NULL OR m.id = ANY(%(mids)s))
+    AND (s.unknown OR (coalesce(s.home, 0), coalesce(s.away, 0)) IS DISTINCT FROM (m.home_score::bigint, m.away_score::bigint))
     AND NOT EXISTS (SELECT 1 FROM ops.match_reports r WHERE r.match_id = m.id)
-    AND NOT EXISTS (SELECT 1 FROM core.archive_match_attestations a WHERE a.match_id = m.id)
-    AND (SELECT bool_or(e.period IS NULL AND e.minute IS NOT NULL)
-            OR (count(*) FILTER (WHERE e.event_type = 'goal' AND e.period IS DISTINCT FROM 'penalties' AND e.team_id = m.home_team_id),
-                count(*) FILTER (WHERE e.event_type = 'goal' AND e.period IS DISTINCT FROM 'penalties' AND e.team_id = m.away_team_id))
-               IS DISTINCT FROM (m.home_score::bigint, m.away_score::bigint)
-         FROM core.match_events e WHERE e.season_id = %(sid)s AND e.match_id = m.id)"""
+    AND NOT EXISTS (SELECT 1 FROM core.archive_match_attestations a WHERE a.match_id = m.id)"""
 
 
 def _queue(conn, now, kind: str, keys, current: int, sid: int) -> int:
@@ -296,8 +304,8 @@ def _queue_reports(conn, now, current: int, sid: int, mids) -> int:
     return _queue(conn, now, "report", keys, current, sid)
 
 
-def _in_need(conn, now, sid: int) -> list[tuple]:
-    return conn.execute(_IN_NEED, {"sid": sid, "before": (now - MIN_AGE).date(), "codes": list(CODES)}).fetchall()
+def _in_need(conn, now, sid: int, mids=None) -> list[tuple]:
+    return conn.execute(_IN_NEED, {"sid": sid, "before": (now - MIN_AGE).date(), "codes": list(CODES), "mids": None if mids is None else list(mids)}).fetchall()
 
 
 def _at_their_clubs(conn, wanted: dict[int, set[str]]) -> set[str]:
@@ -382,7 +390,7 @@ def write_games(conn, code: str, year: int, games: list[Game], now, current: int
         (list(linked), list(linked.values())))
     found = set(linked.values())
     for sid in {m[6] for m in matches if m[0] in found}:
-        _queue_reports(conn, now, current, sid, found & {n[0] for n in _in_need(conn, now, sid)})
+        _queue_reports(conn, now, current, sid, {n[0] for n in _in_need(conn, now, sid, found)})
     return len(games)
 
 
