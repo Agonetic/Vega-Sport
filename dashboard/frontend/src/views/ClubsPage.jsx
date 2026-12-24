@@ -25,9 +25,8 @@ import {
 } from "../hooks/FootballContext.jsx";
 import { Skeleton } from "../components/UI.jsx";
 import ClubDirectoryBoard from "../components/ClubDirectoryBoard.jsx";
-const ClubScoutProfile = lazy(
-  () => import("../components/ClubScoutProfile.jsx"),
-);
+const loadClubProfile = () => import("../components/ClubScoutProfile.jsx");
+const LazyProfile = lazy(loadClubProfile);
 const ClubOpposition = lazy(() => import("../components/ClubOpposition.jsx"));
 const StyleAtlas = lazy(() => import("../components/tools/StyleAtlas.jsx"));
 const FantasyClubDashboard = lazy(
@@ -107,6 +106,16 @@ function ClubsViewSwitch({
   );
 }
 
+// The directory and the in-app shell load a club's code when one is opened; its own page brings it (ClubPage.jsx).
+function DeferredProfile(props) {
+  const { t } = useI18n();
+  return (
+    <Suspense fallback={<ClubSkeleton label={t("clubs.loadingProfile")} />}>
+      <LazyProfile {...props} />
+    </Suspense>
+  );
+}
+
 function ClubProfileScope({ profileData, children }) {
   const dataCtx = useFootballData();
   const fullCtx = useFootball();
@@ -133,7 +142,7 @@ function ClubProfileScope({ profileData, children }) {
   );
 }
 
-export default function ClubsPage() {
+export default function ClubsPage({ Profile = DeferredProfile }) {
   const f = useFootballData(),
     { lang, locale, t } = useI18n(),
     [query, setQuery] = useState(""),
@@ -142,6 +151,11 @@ export default function ClubsPage() {
     id = params.get("id") || f.entityId || null,
     hasSavedClubs = useHasSaved("clubs"),
     hasFantasy = useFantasySquads().hasFantasyPlayers;
+  // The profile's code starts with the club's reads (FootballContext.jsx), not after them.
+  useEffect(() => {
+    if (id && Profile === DeferredProfile)
+      void loadClubProfile().catch(() => {});
+  }, [id, Profile]);
   const opposition = !id && params.get("clubsView") === "opposition";
   const clubId = (key) => {
     const value = params.get(key);
@@ -411,20 +425,16 @@ export default function ClubsPage() {
       {selected ? (
         <>
           <ClubProfileScope profileData={profileData}>
-            <Suspense
-              fallback={<ClubSkeleton label={t("clubs.loadingProfile")} />}
-            >
-              <ClubScoutProfile
-                key={selected.id}
-                clubId={selected.id}
-                club={selected}
-                backHref={f.href("/clubs/", {
-                  clubView: "",
-                  clubScope: "",
-                  vs: "",
-                })}
-              />
-            </Suspense>
+            <Profile
+              key={selected.id}
+              clubId={selected.id}
+              club={selected}
+              backHref={f.href("/clubs/", {
+                clubView: "",
+                clubScope: "",
+                vs: "",
+              })}
+            />
           </ClubProfileScope>
         </>
       ) : fromStandings ? (

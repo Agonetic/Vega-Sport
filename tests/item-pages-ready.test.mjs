@@ -1,0 +1,99 @@
+// A match's and a club's own page stay on screen from the server's HTML on (24 December 2026). Their profile used to be
+// a deferred part of the page: the first data that changed before its code had arrived sent the page already drawn back
+// to its skeleton, for 1 to 4 s.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { compile, React, renderToStaticMarkup, root } from "./support/render-component.mjs";
+import * as clock from "../dashboard/frontend/src/services/match-clock.js";
+import { probabilityLines } from "../dashboard/frontend/src/services/forecasts.js";
+import * as summary from "../dashboard/frontend/src/services/match-summary.js";
+
+const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
+const babel = requireLocal("next/dist/compiled/babel/core"), preset = requireLocal("next/dist/compiled/babel/preset-react");
+const read = (file) => fs.readFile(path.join(root, "dashboard/frontend", file), "utf8");
+
+test("a match's and a club's own page bring their profile's code; the other pages leave it for later", async () => {
+  for (const [folder, view, profile, list] of [
+    ["matchs", "MatchPage", "MatchDetail", "MatchesPage"],
+    ["clubs", "ClubPage", "ClubScoutProfile", "ClubsPage"],
+  ]) {
+    const page = (name) => read(`app/(locale)/loc/[lang]/${folder}/${name}/page.jsx`);
+    for (const own of ["e/[id]", "d"])
+      assert.match(await page(own), new RegExp(`import Page from "[./]+/src/views/${view}\\.jsx";`), `${folder}/${own}`);
+    // The shell of in-app visits opens the list as well as an item: it keeps the smaller entry point.
+    assert.doesNotMatch(await page("s"), new RegExp(`${view}|${profile}`));
+    const own = await read(`src/views/${view}.jsx`), shared = await read(`src/views/${list}.jsx`);
+    assert.match(own, new RegExp(`^"use client";\nimport ${profile} from "\\.\\./components/${profile}\\.jsx";`));
+    assert.match(own, new RegExp(`return <${list} \\w+=\\{${profile}\\} />;`));
+    assert.doesNotMatch(shared, new RegExp(`import ${profile} from`));
+    assert.match(shared, new RegExp(`import\\("\\.\\./components/${profile}\\.jsx"\\)`));
+  }
+});
+
+test("an item's own page is drawn as its HTML was made until it is ready: at that time, without the address's tab", async () => {
+  for (const folder of ["matchs", "clubs", "joueurs"])
+    assert.match(await read(`app/(locale)/loc/[lang]/${folder}/e/[id]/page.jsx`), /renderEntityRoute\("\w+", Page, \{ lang, id, isStatic: true \}\)/, folder);
+  // The clock and the address, in what the match's page draws first. Read directly, they give another page than the
+  // HTML (a countdown three minutes older, a link to the statistics): React threw the page away and drew it again.
+  for (const file of ["MatchDetail", "MatchNav"]) {
+    const code = await read(`src/components/${file}.jsx`), count = (found) => (code.match(found) || []).length;
+    assert.ok(count(/useSearchParams\(\)/g) > 0 && count(/useSearchParams\(\)/g) === count(/useStaticQuery\(useSearchParams\(\)\)/g), file);
+    assert.ok(count(/useState\(\(\) => Date\.now\(\)\)/g) > 0 && count(/useState\(\(\) => Date\.now\(\)\)/g) === count(/= useStaticTime\(clock\)/g), file);
+  }
+});
+
+/** The heights the match's clock is drawn at, by the width it measures (the server draws it for 710 px), and its tooltips. */
+async function clocks(widths) {
+  const team = (id, score) => ({ id, name: id, score });
+  const match = {
+    id: "m_1", home: team("t_h", 1), away: team("t_a", 0),
+    shots: [{ id: "one", minute: 30, period: "FirstHalf", teamId: "t_h", playerName: "Kylian Test", xg: 0.3, isGoal: true }],
+  };
+  const points = Array.from({ length: 91 }, (_, minute) => ({ minute, home: 0.4, draw: 0.3, away: 0.3, score: [0, 0] }));
+  const chart = probabilityLines({ status: "finished", points, events: [] });
+  const review = summary.reviewShots(match), windowed = summary.shotWindow(review, "all");
+  const heights = [], titles = [];
+  for (const width of widths) {
+    const { MatchStory } = await compile("components/MatchSummaryTrends.jsx", {
+      "../hooks/useMatchSection.js": () => ({ data: { events: [], points: [] } }), "../hooks/useBoxWidth.js": () => [null, width],
+      "../services/match-momentum.js": { momentumPanels: () => [] }, "../services/match-summary.js": summary, "../services/match-clock.js": clock,
+      "../services/forecasts.js": { shareTriplet: (home, draw, away) => ({ home, draw, away }) }, "../services/format.js": { number: String },
+      "./HomeCommon.jsx": { clubLabel: (name) => name }, "./MatchWinProbability.jsx": { __esModule: true, default: () => null, spreadChips: (at) => at },
+      "./MatchMomentum.jsx": () => null, "./Hint.jsx": { Hint: () => null }, "./Icon.jsx": () => null,
+      "./MatchSummaryShots.jsx": { minute: (row) => `${row.minute}′`, scoringSide: (row) => row.side, Periods: () => null },
+      "./UI.jsx": { Media: () => null, Skeleton: () => null, Modal: () => null },
+    });
+    for (const mode of ["probability", "xg"]) {
+      const html = renderToStaticMarkup(React.createElement(MatchStory, {
+        match, chart, windowed, active: windowed.rows[0], pick: () => {}, periods: review.periods, period: "all", change: () => {},
+        mode, setMode: () => {}, hasVega: true, hasRaw: true, goalChanges: new Map(),
+      }));
+      titles.push(...[...html.matchAll(/<title>(.*?)<\/title>/g)].map((m) => m[1]));
+      const [, w, h] = html.match(/<svg viewBox="0 0 (\d+) (\d+)"[^>]*class="ms-axis"/) || [];
+      heights.push([Number(w), Number(h)]);
+    }
+  }
+  return { heights, titles };
+}
+
+test("a goal's tooltip is in the server's HTML: an empty one is an hydration error, and the page is drawn again", async () => {
+  const { titles } = await clocks([710]);
+  assert.ok(titles.includes("30′ · Kylian Test") && titles.every(Boolean), JSON.stringify(titles));
+  // React's server keeps a title's text only when it is one piece: `<title>{a} · {b}</title>` gives an empty one.
+  const files = (await fs.readdir(path.join(root, "dashboard/frontend/src"), { recursive: true })).filter((file) => file.endsWith(".jsx"));
+  for (const file of files) {
+    const code = await read(`src/${file}`);
+    if (!code.includes("<title")) continue;
+    babel.traverse(babel.parseSync(code, { babelrc: false, configFile: false, presets: [preset], sourceType: "module" }), {
+      JSXElement({ node }) {
+        if (node.openingElement.name.name !== "title") return;
+        const pieces = node.children.filter((child) =>
+          child.type === "JSXText" ? child.value.trim() || !child.value.includes("\n") : child.expression?.type !== "JSXEmptyExpression");
+        assert.ok(pieces.length < 2, `${file}:${node.loc.start.line}: a title in ${pieces.length} pieces`);
+      },
+    });
+  }
+});

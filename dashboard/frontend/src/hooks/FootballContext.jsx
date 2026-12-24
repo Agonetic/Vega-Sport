@@ -707,7 +707,7 @@ export function FootballProvider({
           : emptySeason,
     !deferSeason,
   );
-  // Start the club profile chunk and summary-backed dossier (league cohort + Europe pool)
+  // Start the club's summary-backed dossier (league cohort + Europe pool)
   // as soon as the SSR or cached club summary is available; only pre-start the heavy
   // shots + appearances read when deep-linking directly into a tab that needs it.
   const clubView = clubDetail ? initial.get("clubView") || "overview" : "";
@@ -720,10 +720,8 @@ export function FootballProvider({
       !/^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(actorId)
     )
       return;
-    const quiet = (start) => start().catch(() => {});
-    quiet(() => import("../components/ClubScoutProfile.jsx"));
-    quiet(() =>
-      import("../services/club-scout.js").then((scout) =>
+    import("../services/club-scout.js")
+      .then((scout) =>
         scout.startClubDossier(
           actorId,
           {
@@ -736,8 +734,8 @@ export function FootballProvider({
           },
           { detail: clubDetailNeedsFull },
         ),
-      ),
-    );
+      )
+      .catch(() => {});
     // `manifest.value` is what the generation names.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
