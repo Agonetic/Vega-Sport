@@ -2854,12 +2854,15 @@ def reconcile_matches(
                     cm_r = aet_replay_comp_meta.get(cur[10], (None, None))
                     if _is_aet_knockout_eligible(rm_r[0], rm_r[1], cm_r[0], cm_r[1]):
                         preserve_aet_score = True
-            # Scores deduced from Opta's own goals (PN-153) stand as long as the file gives the same 90-minute score.
-            if (vega_mid not in pitch_mids and cur[0] == eff_status == "finished" and None not in (cur_h90, cur_a90, cur_het, cur_aet)
-                    and None not in (eff_hs, eff_as)):
-                if (cur_h90, cur_a90) == (eff_hs, eff_as):
+            # Scores deduced from Opta's own goals (PN-153) stand as long as the file gives the same 90-minute score. A new
+            # one, or a decision that replaces the result, leaves nothing of them.
+            corrected = False
+            if (vega_mid not in pitch_mids and cur[0] == "finished" and eff_status in ("finished", "awarded")
+                    and None not in (cur_h90, cur_a90, cur_het, cur_aet, eff_hs, eff_as)):
+                if eff_status == "finished" and (cur_h90, cur_a90) == (eff_hs, eff_as):
                     preserve_aet_score = True
                 else:
+                    corrected = True
                     corrected_aet.append(vega_mid)
                     cur = (*cur[:15], None, None, None, None, *cur[19:])
             final_hs = cur[2] if preserve_aet_score else (eff_hs if eff_hs is not None else cur[2])
@@ -2883,7 +2886,7 @@ def reconcile_matches(
                 att if att is not None else cur[8],
                 eff_source,
             )
-            if new_vals != cur[:10] or final_h90 != cur[15] or final_a90 != cur[16] or final_round_id != cur[14]:
+            if corrected or new_vals != cur[:10] or final_h90 != cur[15] or final_a90 != cur[16] or final_round_id != cur[14]:
                 updates.append((
                     eff_status, eff_status, eff_status,
                     new_day, final_hs, final_as,

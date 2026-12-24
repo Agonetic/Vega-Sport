@@ -97,6 +97,23 @@ class ExtraTimeTest(OptaFilesCase):
         self.sync(fixtures=[self.file_row("om", (1, 1))], events=[*self.EVENTS[:2], card("om", 118)])
         self.assertEqual(self.scores(mid), self.as_filed(1, 1))
 
+    def test_a_corrected_score_equal_to_the_deduced_one_is_still_a_change(self):
+        """PN-153, PN-155: 2-1 after 90 minutes after all. The final score does not move, the match is read again."""
+        mid = self.match("om", score=(1, 1))
+        self.sync(fixtures=[self.file_row("om", (1, 1))], events=self.EVENTS)
+        before = self.state(mid)[2]
+        self.sync(fixtures=[self.file_row("om", (2, 1))])
+        self.assertEqual(self.scores(mid), self.as_filed(2, 1))
+        self.assertGreater(self.state(mid)[2], before)
+
+    def test_a_match_awarded_afterwards_keeps_the_decision_alone(self):
+        """PN-153, PN-154: won 2-1 in extra time, then given 0-3. The scores of the pitch must not stay beside it."""
+        mid = self.match("om", score=(1, 1))
+        self.sync(fixtures=[self.file_row("om", (1, 1))], events=self.EVENTS)
+        self.assertEqual(self.scores(mid), self.WON)
+        self.sync(fixtures=[(*self.file_row("om", (0, 3)), "Awarded")], events=self.EVENTS)
+        self.assertEqual(self.scores(mid), self.as_filed(0, 3))
+
     def test_own_goals_are_turned_over_on_both_sides_of_the_90th_minute(self):
         """PN-151, PN-155: a1's own goal at 30 makes the 1-1; a2's at 100 wins it for the home side."""
         mid = self.match("om", score=(1, 1))

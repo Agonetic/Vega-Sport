@@ -83,13 +83,13 @@ def raw_file(path, rows):
 
 
 def fixtures_file(path, rows):
-    """rows: (match, date, home team, away team, score after 90 minutes, half-time score, competition)."""
+    """rows: (match, date, home team, away team, score after 90 minutes, half-time score, competition), then the status."""
     text = pa.string()
     names = ("match_id", "match_date", "match_status", "home_team", "away_team", "home_team_id", "away_team_id", "home_score", "away_score",
              "home_score_ht", "away_score_ht", "competition", "season")
     return write(path, [
-        dict(zip(names, (m, f"{day}Z", "Played", home, away, home, away, *map(str, score), *(None if v is None else str(v) for v in ht), competition, "2026-2027")))
-        for m, day, home, away, score, ht, competition in rows
+        dict(zip(names, (m, f"{day}Z", status[0] if status else "Played", home, away, home, away, *map(str, score), *(None if v is None else str(v) for v in ht), competition, "2026-2027")))
+        for m, day, home, away, score, ht, competition, *status in rows
     ], [(name, text) for name in names])
 
 
