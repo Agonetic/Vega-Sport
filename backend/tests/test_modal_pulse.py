@@ -27,7 +27,8 @@ change once written, and must never stop a forecast.
 A confirmed line-up adds a second pre-match forecast. A failed or missing line-up must leave
 the original row as it was. After kickoff neither the grid nor the line-up forecast is served.
 
-The blend collector writes only its private ledger. It must not use a stale preview.
+The blend collector writes only its private ledger. It must not use a stale preview. It also
+reads the match's own public forecast in the last hour. If that read fails, the pair stays.
 """
 
 import contextlib
@@ -704,21 +705,31 @@ class LivePulse(unittest.TestCase):
             wdl=[0.6, 0.2, 0.2],
         )
         end = dict(match, status="finished", score_home=2, score_away=0, forecast=None)
-        for delay, n in ((5, 1), (50, 0)):
-            with self.subTest(delay), patch.object(ml_modal, "fixtures") as calendar:
+        cells = [[0.0] * 6 for _ in range(6)]
+        cells[1][0], cells[3][1], cells[0][0], cells[0][1] = 0.4, 0.1, 0.3, 0.2
+        public = dict(match="m_a", forecast=dict(match["forecast"], grid=cells))
+        for delay, n, answer, goals in ((5, 1, public, 1), (5, 1, TimeoutError(), 0), (50, 0, public, 0)):
+            with (
+                self.subTest(delay=delay, goals=goals),
+                patch.object(ml_modal, "fixtures") as calendar,
+                patch.object(forecast_blend, "fetch", side_effect=[answer]) as read,
+            ):
                 (self.app.base / "blend.json").unlink(missing_ok=True)
                 self.now = kick - timedelta(minutes=5 + delay)
                 self.app.publish("rolling", {}, {"m_a": row})
                 self.now = kick - timedelta(minutes=5)
-                calendar.return_value = [match]
-                self.app.blend()
+                calendar.return_value = [match, dict(match, id="m_later", time_utc=(kick + timedelta(hours=3)).isoformat())]
+                out = self.app.blend()
+                self.assertEqual((out["paired"], out["goals"], out["lineups"]), (n, goals, 0))
                 self.now = kick + timedelta(hours=2)
                 calendar.return_value = [end]
                 self.app.blend()
+                read.assert_called_once_with("m_a")
                 self.assertEqual(calendar.call_args.kwargs, {"status": "all"})
                 report = self.app.blend_report()
                 counts = {r["model"]: r["n"] for r in report["results"]}
                 self.assertEqual((counts["matchnet"], counts["blend"]), (n, n))
+                self.assertEqual((counts["matchnet_over"], counts["blend_over"]), (goals, goals))
                 self.assertEqual((counts["lineup"], report["running"]["n"]), (0, 0))
         self.assertNotIn("blend", str(self.app.forecasts()))
 
