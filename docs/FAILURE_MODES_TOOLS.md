@@ -77,6 +77,7 @@ Seven style axes, the club page's own, standardised within each league, on the t
 - **LK-3. A broken address.** A number that is not one, or past its bounds, gives the default. An unknown club, player or match gives the tool's own choice, never an empty page.
 - **LK-4. A slider that floods the history.** The address is replaced, not pushed, once the hand has stopped: Safari refuses more than 100 changes in 30 seconds.
 - **LK-5. A link that leads nowhere.** Leagues outside the five studied have no link to a tool that ignores them.
+- **LK-8. The address of the page just left.** Seen on 24 December 2026: from a second club's page, the map opened on the default club, then took the club out of the address. Next writes the new address after the tool's first render: the tool reads it again before anything is painted (`tests/tool-state-react.test.mjs`).
 - **LK-7. A link that names nobody.** Seen on 24 December 2026: pressed before the squad was read, « Recruter » asked for the player « null ». The way in waits for the player.
 - **LK-6. Settings left behind.** Leaving a tool for another view of the same page takes its own parameters out of the address, and only those.
 
