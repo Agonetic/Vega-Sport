@@ -331,6 +331,15 @@ run_task() {
   echo "$task"
 }
 ssm_value() { aws ssm get-parameter --name "$1" ${2:+--with-decryption} --query Parameter.Value --output text 2>/dev/null || true; }
+# The same for a switch that opens something while it is absent: only a parameter that does not exist reads as absent.
+# Any other error (a refused right, a throttled call, no answer) is printed and returned.
+ssm_switch() {
+  local error
+  { error=$(aws ssm get-parameter --name "$1" --query Parameter.Value --output text 2>&1 >&3); } 3>&1 && return 0
+  case "$error" in *ParameterNotFound*) return 0 ;; esac
+  echo "$1 cannot be read: $error" >&2
+  return 1
+}
 # GH203 (D10): verify and return a prebuilt CI Lambda package for $TAG when PREBUILT_PACKAGES_DIR is set.
 prebuilt_package() {
   local kind=$1 path
@@ -425,7 +434,10 @@ if [ "$COMPONENTS" = all ]; then account_preflight; elif [ "$COMPONENTS" != auto
 PAYWALL_KEYS=
 paywall_preflight() {
   local LC_ALL=C switch key
-  switch=$(ssm_value /vega/v2/paywall)
+  if ! switch=$(ssm_switch /vega/v2/paywall); then
+    echo "paywall: its switch cannot be read, and taken as off it would open the reserved reads to everyone. The Deploy stops before changing anything." >&2
+    return 1
+  fi
   case "$switch" in
     ""|None|off) echo "paywall: off (SSM /vega/v2/paywall): every read of the API stays public"; return 0 ;;
     on) ;;
