@@ -6,6 +6,7 @@ Code : [rounds.py](../../../backend/vega/rounds.py). Routes : `/api/rankings/rou
 
 - **Une journée** est une ligne de `core.rounds` d'une édition de championnat.
 - **Quand les matchs joués n'ont pas de journée** (la MLS), le championnat est découpé en **semaines**, du mardi 12 h UTC au mardi suivant. Le week-end américain et le lundi européen finissent avant la coupure ; le mardi européen commence après.
+- **Quand les journées arrivent en cours de saison** (dès qu'un match joué porte la sienne), une semaine encore ouverte est effacée : ses matchs suivent désormais leur journée. Une semaine déjà fermée reste telle qu'elle a été publiée.
 - **Un match sans journée** dans la fenêtre d'une journée en cours (±4 jours, équipes non encore présentes dans cette journée) retient la fermeture jusqu'à ce que la source rattache sa journée (dans la limite des 72 heures et des 7 jours) ; un match futur lointain sans journée ne bloque rien.
 - Seules les journées de la phase régulière comptent.
 

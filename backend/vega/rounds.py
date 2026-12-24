@@ -647,6 +647,15 @@ def refresh(conn, season, now=None, *, editions=None):
             (season,),
         ).fetchall()
     }
+    # A league whose first results carry no round starts in weeks. Once the source names its rounds, no pass looks at a
+    # week still open again: it would never close, and would hold its results back (open_league_matches) all season. It
+    # goes, its matches being followed by their rounds; a week already closed stays as it was published.
+    left_open = [(edition, key) for (edition, key), row in known.items()
+                 if row[0] == "open" and key.startswith("w") and any(k.startswith("r") for k in rounds.get(edition, ()))]
+    if left_open:
+        with conn.transaction():
+            for edition, key in left_open:
+                conn.execute("DELETE FROM agg.league_rounds WHERE competition_season_id = %s AND round_key = %s AND status = 'open'", (edition, key))
     closed_now = set()
     for edition, by_key in rounds.items():
         # In time order: a round's race snapshot reads the rounds closed before it.
