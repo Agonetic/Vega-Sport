@@ -9,7 +9,7 @@ import unicodedata
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from .ml_grid import validate_score_grid
+from .ml_grid import derive_grid_markets, validate_score_grid
 from .ml_modal import API
 from .sport_feed import encode
 from .sport_stream import checked, preview_request
@@ -132,7 +132,7 @@ def forecast(m, row, state, payload, invoke, clock):
     }
     key = sha256(encode([row["key"], squads])).hexdigest()
     prior = row.get("lineup")
-    if prior and prior["key"] == key:
+    if prior and prior["key"] == key and "over" in prior:
         return prior
     request = dict(
         preview_request(m, r, state, now), **squads, xi_published=now.isoformat()
@@ -148,4 +148,5 @@ def forecast(m, row, state, payload, invoke, clock):
     issued = clock()
     if issued >= start:
         return None
-    return dict(key=key, wdl=wdl, issued=issued.isoformat())
+    over = derive_grid_markets(grid)["p_over_25"]
+    return dict(key=key, wdl=wdl, over=over, issued=issued.isoformat())
