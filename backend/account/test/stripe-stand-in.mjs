@@ -37,6 +37,9 @@ export function createStripeStandIn({ clock }) {
   };
   const all = (name) => [...kept[name].values()];
   const typed = (price) => ({ ...price, unit_amount: Number(price.unit_amount), recurring: { interval: price.recurring.interval, interval_count: Number(price.recurring.interval_count ?? 1) }, active: true });
+  /** Stripe's rule, met on 24 Dec 2026 in test mode: two reasons at least, even when they are not asked. */
+  const isPortal = ({ features }) => (features.subscription_cancel?.cancellation_reason?.options.length ?? 2) >= 2;
+  const noPortal = [400, { error: { type: "invalid_request_error", message: "You must specify at least 2 cancellation reasons" } }];
   const patch = (row, params) => {
     const { metadata, ...rest } = params;
     return Object.assign(row, rest, metadata && { metadata: { ...row.metadata, ...metadata } });
@@ -97,8 +100,8 @@ export function createStripeStandIn({ clock }) {
     }],
     ["POST", /^checkout\/sessions\/(\w+)\/expire$/, ([key]) => [200, Object.assign(kept.sessions.get(key), { status: "expired" })]],
     ["GET", /^billing_portal\/configurations$/, (_, p) => listed(all("configurations"), p)],
-    ["POST", /^billing_portal\/configurations$/, (_, p) => { const row = { id: id("bpc"), active: true, ...p }; kept.configurations.set(row.id, row); return [200, row]; }],
-    ["POST", /^billing_portal\/configurations\/(\w+)$/, ([key], p) => [200, Object.assign(kept.configurations.get(key), p)]],
+    ["POST", /^billing_portal\/configurations$/, (_, p) => { if (!isPortal(p)) return noPortal; const row = { id: id("bpc"), active: true, ...p }; kept.configurations.set(row.id, row); return [200, row]; }],
+    ["POST", /^billing_portal\/configurations\/(\w+)$/, ([key], p) => (isPortal(p) ? [200, Object.assign(kept.configurations.get(key), p)] : noPortal)],
     ["POST", /^billing_portal\/sessions$/, (_, p) => (kept.customers.has(p.customer) ? [200, { id: id("bps"), url: `https://billing.stripe.com/p/session/${p.customer}`, asked: p }] : missing("customer"))],
     ["GET", /^invoices$/, (_, p) => listed(all("invoices").filter((i) => i.subscription === p.subscription && i.status === p.status), p)],
     ["GET", /^refunds$/, (_, p) => listed(all("refunds").filter((r) => r.payment_intent === p.payment_intent), p)],
