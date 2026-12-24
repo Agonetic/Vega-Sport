@@ -11,6 +11,7 @@ import {
   ORGANIZATION_NAME,
   SITE_URL,
 } from "../brand-config.js";
+import { shareImageUrl } from "./share-image-address.js";
 
 export { SITE_URL };
 const SHARE_IMAGE = BRAND_SHARE_IMAGE;
@@ -250,13 +251,6 @@ const LEGAL_PATHS = [
 
 const EXCLUDED_SITEMAP_PATHS = new Set(["/calendrier", "/rapport"]);
 
-function ogUrl(kind, id, season, lang = DEFAULT_LANGUAGE) {
-  const params = new URLSearchParams({ kind, id });
-  if (season) params.set("season", season);
-  if (lang && lang !== DEFAULT_LANGUAGE) params.set("lang", lang);
-  return `/api/og?${params.toString()}`;
-}
-
 function playerDescription(seo, copy) {
   const parts = [];
   if (seo.position) parts.push(seo.position);
@@ -345,7 +339,7 @@ export function entityMetadata(kind, id, entityReady, lang = DEFAULT_LANGUAGE) {
 
   const { seo, season } = entityReady;
   const canonical = `${section.path}?id=${encodeURIComponent(id)}`;
-  const image = ogUrl(kind, id, season, code);
+  const image = shareImageUrl(kind, id, season, code);
   let title;
   let description;
 
