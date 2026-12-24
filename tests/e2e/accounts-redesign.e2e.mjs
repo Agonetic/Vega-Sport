@@ -1,5 +1,5 @@
-// The cookie bar, /connexion, /compte and the welcome window of a new account (docs/COMPTES_SITE.md, sections 11
-// to 13), on the real pages and data.
+// The cookie bar, /connexion, /compte, the welcome window of a new account and /retractation (docs/COMPTES_SITE.md,
+// sections 11 to 13 and 15), on the real pages and data.
 //
 //   node tests/e2e/accounts-redesign.e2e.mjs [origin] [output] [engine-width-lang]
 //
@@ -312,6 +312,28 @@ async function run([engine, width, height, lang = "fr"]) {
 
       await $("input[name=email]").fill(EMAIL);
       await $("input[name=password]").fill("mauvais");
+      // V7: the field being typed in is a lighter fill, never a line around it; its label moves up and stays whole.
+      const fields = await $(".signin-field").evaluateAll((list) =>
+        list.map((field) => {
+          const input = field.querySelector("input"),
+            style = getComputedStyle(input);
+          return [
+            style.borderTopWidth,
+            style.boxShadow,
+            style.outlineStyle === "none" || /, 0\)$/.test(style.outlineColor),
+          ].join();
+        }),
+      );
+      assert.deepEqual(
+        fields,
+        ["0px,none,true", "0px,none,true"],
+        `${name}: V7 a line around a field`,
+      );
+      await page.waitForTimeout(250);
+      const [resting, typed] = await $(".signin-field input").evaluateAll(
+        (list) => list.map((n) => getComputedStyle(n).backgroundColor),
+      );
+      assert.notEqual(typed, resting, `${name}: V7 the field in use shows`);
       await tap(".signin-submit");
       await $(".signin-error").waitFor();
       if (french)
@@ -707,6 +729,66 @@ async function run([engine, width, height, lang = "fr"]) {
       await whole("inconnu");
       await context.close();
       void page;
+    }
+    // ---------------------------------------------------------------- withdrawing
+    {
+      const { context, page, server, $, tap, go, whole } = await visit();
+      const sent = [];
+      await page.route("**/api/retractation", async (route) => {
+        sent.push(route.request().postDataJSON());
+        await route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({ ok: true, next: "NEXT", received: "WHEN" }),
+        });
+      });
+      const refused = () =>
+        $("main form [aria-invalid=true]").evaluateAll((list) =>
+          list.map((n) => n.name).join(),
+        );
+      const receipt = $("input[name=receipt]");
+      // Signed out: what is missing is shown in its place, and nothing leaves.
+      await go("/retractation");
+      await page.waitForLoadState("load");
+      await page.waitForTimeout(300);
+      await tap("main form [type=submit]");
+      await $("main form [data-error]").waitFor();
+      assert.equal(await refused(), "name,account,receipt", `${name}: L9`);
+      await whole("retractation-refus");
+      // The receipt follows the address of the sentence until another one is typed.
+      await $("input[name=name]").fill("Jeanne Dupont");
+      await $("input[name=account]").fill(EMAIL);
+      assert.equal(await receipt.inputValue(), EMAIL, `${name}: L9 the copy`);
+      assert.equal(await refused(), "", `${name}: L9 corrected`);
+      await receipt.fill("autre@mail.example");
+      const long = `${"jeanne-dupont.".repeat(6)}abonnement@mail.example`;
+      await $("input[name=account]").fill(long);
+      assert.equal(await receipt.inputValue(), "autre@mail.example");
+      await whole("retractation");
+      await tap("main form [type=submit]");
+      await page.getByText("NEXT").waitFor();
+      assert.equal(await $("main form").count(), 0);
+      const { name: who, account, receipt: to, own } = sent[0];
+      assert.deepEqual(
+        [sent.length, who, account, to, own],
+        [1, "Jeanne Dupont", long, "autre@mail.example", false],
+        `${name}: L9 the statement`,
+      );
+      // Signed in: the sentence is already written with the account's address.
+      server.state.session = true;
+      await page.evaluate(() =>
+        localStorage.setItem("vega.account.hint.v1", "1"),
+      );
+      await go("/retractation");
+      await page.waitForFunction(
+        (email) =>
+          document.querySelector("input[name=receipt]").value === email,
+        EMAIL,
+      );
+      await $("input[name=name]").fill("Jeanne Dupont");
+      await tap("main form [type=submit]");
+      await page.getByText("NEXT").waitFor();
+      assert.deepEqual([sent[1].account, sent[1].own], [EMAIL, true]);
+      await context.close();
     }
     assert.deepEqual(errors, [], name);
     return `ok ${name}`;

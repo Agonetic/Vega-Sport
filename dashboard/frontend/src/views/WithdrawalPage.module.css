@@ -1,0 +1,204 @@
+/* /retractation: the statement itself is the form. One sentence in the logo's typeface, its two blanks typed in place. */
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 72px 0 88px;
+}
+.page h1,
+.letter,
+.next {
+  margin: 0;
+  color: var(--ink-strong);
+  font-family: var(--account-serif);
+  letter-spacing: -0.018em;
+}
+.page h1 {
+  font-size: 68px;
+  font-weight: 560;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+.head p,
+.received {
+  max-width: 600px;
+  margin: 22px 0 0;
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+.form {
+  margin-top: 56px;
+}
+.letter {
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+.slot {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+}
+/* A blank grows with what is typed in it; where the browser cannot, it keeps a width that suits a name or an address.
+   --fill is opaque, so that it can cover the browser's own colour (below). */
+.form .blank:not([type="checkbox"]):not([hidden]) {
+  --fill: color-mix(in srgb, var(--ink) 6%, var(--bg));
+  field-sizing: content;
+  width: 15em;
+  min-width: 5em;
+  max-width: 100%;
+  height: 1.36em;
+  min-height: 0;
+  padding: 0 0.4em 0.06em;
+  border: 0;
+  border-radius: 0.36em;
+  background-color: var(--fill);
+  color: var(--ink-strong);
+  font: inherit;
+  font-size: 1em !important;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+  transition: background-color 0.16s ease;
+}
+.form .letter .blank[name="name"]:not([type="checkbox"]) {
+  width: 8em;
+}
+@supports (field-sizing: content) {
+  .form .letter .blank[name="name"]:not([type="checkbox"]),
+  .form .blank:not([type="checkbox"]):not([hidden]) {
+    width: auto;
+  }
+}
+.form .blank::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+.form .blank:not([type="checkbox"]):not([hidden]):hover {
+  --fill: color-mix(in srgb, var(--ink) 9%, var(--bg));
+}
+/* The transparent outline is drawn by the high-contrast modes only. */
+.form .blank:not([type="checkbox"]):not([hidden]):focus-visible {
+  --fill: color-mix(in srgb, var(--ink) 13%, var(--bg));
+  outline: 2px solid transparent;
+  background-color: var(--fill);
+}
+.form .blank:not([type="checkbox"]):not([hidden])[aria-invalid="true"] {
+  --fill: color-mix(in srgb, var(--danger) 14%, var(--bg));
+}
+.form .blank[aria-invalid="true"]::placeholder {
+  color: var(--danger);
+}
+/* What the browser fills in keeps the blank's own look: its colour stays behind the letters, the fill is a shadow. */
+.form .blank:not([type="checkbox"]):not([hidden]):autofill {
+  box-shadow: inset 0 0 0 99px var(--fill);
+  background-clip: text;
+  -webkit-text-fill-color: var(--ink-strong);
+  caret-color: var(--ink-strong);
+  filter: none;
+}
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 28px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.form .receipt .blank:not([type="checkbox"]) {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+}
+.send {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 44px;
+}
+.confirm {
+  flex: none;
+  height: 52px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--ink-strong);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.16s ease;
+}
+.confirm:hover {
+  opacity: 0.9;
+}
+.confirm:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.page :is(button, a):focus-visible {
+  outline: 2px solid var(--pill-focus);
+  outline-offset: 3px;
+}
+.send p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.send p[data-error] {
+  color: var(--danger);
+}
+.send a {
+  white-space: nowrap;
+  color: var(--ink-strong);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+.send a:hover {
+  text-decoration-color: currentColor;
+}
+.done {
+  margin-top: 40px;
+}
+.page:has(.done) .head p {
+  display: none;
+}
+.next {
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.32;
+  text-wrap: balance;
+}
+@media (max-width: 980px) {
+  .page {
+    padding: 28px 0 40px;
+  }
+  /* Over the phone's 22px page titles (phone-density.css). */
+  :root .page .head h1:not([hidden]) {
+    font-size: 46px;
+    line-height: 1;
+    letter-spacing: -0.025em;
+  }
+  .form,
+  .done {
+    margin-top: 36px;
+  }
+  .letter,
+  .next {
+    font-size: 27px;
+  }
+  .form .receipt .blank:not([type="checkbox"]) {
+    height: 44px;
+    border-radius: 22px;
+  }
+  .send {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    margin-top: 32px;
+  }
+}

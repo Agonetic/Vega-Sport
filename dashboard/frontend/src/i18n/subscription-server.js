@@ -214,6 +214,8 @@ const WITHDRAWAL = {
     account: "E-mail de l’abonnement",
     receipt: "E-mail où recevoir l’accusé de réception",
     statement: "Je renonce à mon contrat d’abonnement à Vega Sport.",
+    letter:
+      "Moi, {name}, je renonce à mon contrat d’abonnement à Vega Sport, souscrit avec l’adresse {account}.",
     confirm: "Confirmer la rétractation",
     sending: "Envoi…",
     received:
@@ -248,6 +250,8 @@ const WITHDRAWAL = {
     account: "Email of the subscription",
     receipt: "Email for the acknowledgement",
     statement: "I withdraw from my Vega Sport subscription contract.",
+    letter:
+      "I, {name}, withdraw from my Vega Sport subscription contract, taken out with the address {account}.",
     confirm: "Confirm withdrawal",
     sending: "Sending…",
     received:
@@ -282,6 +286,8 @@ const WITHDRAWAL = {
     account: "Correo de la suscripción",
     receipt: "Correo para el acuse de recibo",
     statement: "Desisto de mi contrato de suscripción a Vega Sport.",
+    letter:
+      "Yo, {name}, desisto de mi contrato de suscripción a Vega Sport, hecho con la dirección {account}.",
     confirm: "Confirmar el desistimiento",
     sending: "Enviando…",
     received:
@@ -316,6 +322,8 @@ const WITHDRAWAL = {
     account: "E-mail da assinatura",
     receipt: "E-mail para receber a confirmação",
     statement: "Desisto do meu contrato de assinatura do Vega Sport.",
+    letter:
+      "Eu, {name}, desisto do meu contrato de assinatura do Vega Sport, feito com o endereço {account}.",
     confirm: "Confirmar a desistência",
     sending: "Enviando…",
     received:
@@ -350,6 +358,8 @@ const WITHDRAWAL = {
     account: "E-Mail des Abonnements",
     receipt: "E-Mail für die Eingangsbestätigung",
     statement: "Ich widerrufe meinen Abonnementvertrag mit Vega Sport.",
+    letter:
+      "Ich, {name}, widerrufe meinen Abonnementvertrag mit Vega Sport, abgeschlossen mit der Adresse {account}.",
     confirm: "Widerruf bestätigen",
     sending: "Wird gesendet…",
     received:
@@ -385,6 +395,8 @@ const WITHDRAWAL = {
     account: "E-mailadres van het abonnement",
     receipt: "E-mailadres voor de ontvangstbevestiging",
     statement: "Ik herroep mijn abonnementsovereenkomst met Vega Sport.",
+    letter:
+      "Ik, {name}, herroep mijn abonnementsovereenkomst met Vega Sport, afgesloten met het adres {account}.",
     confirm: "Herroeping bevestigen",
     sending: "Versturen…",
     received:
@@ -419,6 +431,8 @@ const WITHDRAWAL = {
     account: "E-mail dell’abbonamento",
     receipt: "E-mail per la conferma di ricezione",
     statement: "Recedo dal mio contratto di abbonamento a Vega Sport.",
+    letter:
+      "Io, {name}, recedo dal mio contratto di abbonamento a Vega Sport, stipulato con l’indirizzo {account}.",
     confirm: "Conferma il recesso",
     sending: "Invio…",
     received:
@@ -453,6 +467,8 @@ const WITHDRAWAL = {
     account: "E-mail подписки",
     receipt: "E-mail для подтверждения получения",
     statement: "Я отказываюсь от договора подписки на Vega Sport.",
+    letter:
+      "Я, {name}, отказываюсь от договора подписки на Vega Sport, оформленного на адрес {account}.",
     confirm: "Подтвердить отказ",
     sending: "Отправка…",
     received:

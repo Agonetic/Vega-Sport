@@ -7,7 +7,7 @@ import { SITE_URL } from "../brand-config.js";
 import { DEFAULT_LANGUAGE } from "../i18n/config.js";
 import { withdrawalCopy } from "../i18n/subscription-server.js";
 import "../legal.css";
-import s from "./PlansPage.module.css";
+import s from "./WithdrawalPage.module.css";
 
 const PATH = "/retractation";
 
@@ -25,12 +25,14 @@ export default function WithdrawalPage({ lang = DEFAULT_LANGUAGE }) {
   const { mail: _, meta: __, ...copy } = withdrawalCopy(lang);
   return (
     <LegalShell path={PATH} lang={lang}>
-      <article className={`${s.page} ${s.withdrawal}`}>
-        <h1>
-          {copy.title}
-          <LegalAsterisk />
-        </h1>
-        <p>{copy.intro}</p>
+      <article className={s.page}>
+        <header className={s.head}>
+          <h1>
+            {copy.title}
+            <LegalAsterisk />
+          </h1>
+          <p>{copy.intro}</p>
+        </header>
         <WithdrawalForm copy={copy} />
       </article>
     </LegalShell>
