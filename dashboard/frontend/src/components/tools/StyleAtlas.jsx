@@ -25,7 +25,7 @@ import {
 import { atlas } from "../../services/style-atlas.js";
 import { clubLabel } from "../HomeCommon.jsx";
 import SelectPill from "../SelectPill.jsx";
-import ToolView from "../ToolView.jsx";
+import ToolView, { ToolFailed } from "../ToolView.jsx";
 import { Empty, Segments, Skeleton } from "../UI.jsx";
 import {
   Block,
@@ -159,7 +159,8 @@ function useClubs(season) {
       kept.value || (own.status === "ready" ? styleEntries(own.value) : null),
     [kept.value, own.status, own.value],
   );
-  return { entries, failed: own.status === "error" };
+  // Nothing from the site nor from the API: both are asked again.
+  return { entries, retry: own.status === "error" ? own.retry : null };
 }
 
 const SHAPE = { ligue: "all", equipe: "", teinte: "level" };
@@ -176,8 +177,8 @@ function AtlasTool({ read }) {
     () => (read.entries ? atlas(read.entries, STYLE_KEYS) : null),
     [read.entries],
   );
-  if (read.failed || (read.entries && !map))
-    return <Empty>{tl("tool.failed")}</Empty>;
+  if (read.retry) return <ToolFailed onRetry={read.retry} />;
+  if (read.entries && !map) return <Empty>{tl("tool.failed")}</Empty>;
   if (!map) return <Skeleton label={t("ui.loading")} lines={12} />;
   const clubs = [...map.clubs].sort(
       (a, b) => b.level - b.due - (a.level - a.due),

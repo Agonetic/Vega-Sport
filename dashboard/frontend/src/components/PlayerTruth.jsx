@@ -7,6 +7,7 @@ import { formatDayMonthIso } from "../i18n/details-client.js";
 import { useTools } from "../i18n/tools.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { previousSeason } from "../services/club-scout.js";
+import { again } from "../services/again.js";
 import { json, useResource } from "../services/resources.js";
 import {
   atLeastNext,
@@ -19,6 +20,7 @@ import {
   STATS,
 } from "../services/true-level.js";
 import { ToolLink } from "./ToolLink.jsx";
+import { ToolFailed } from "./ToolView.jsx";
 import { Empty, Skeleton } from "./UI.jsx";
 import {
   Analysis,
@@ -225,34 +227,39 @@ function Coming({ b }) {
 }
 
 /** Last season's matches, once: they weigh in what is believed, not in what is shown. */
+const NO_SEASON = { value: [] };
 function useLastSeason(id, season) {
   const last = previousSeason(season);
   const read = useResource(
     `player-last-season:${id}:${last}`,
     () =>
-      json(
-        "/api/read/player?" +
-          new URLSearchParams({
-            season: last,
-            player: id,
-            leagues: "all",
-            limit: "100",
-          }),
+      again(() =>
+        json(
+          "/api/read/player?" +
+            new URLSearchParams({
+              season: last,
+              player: id,
+              leagues: "all",
+              limit: "100",
+            }),
+        ),
       ).then(
         (body) => body?.data?.appearances ?? [],
-        () => [],
+        // The API has no such season for him; a cut read is another matter (CN-8).
+        (error) => (error.status ? [] : Promise.reject(error)),
       ),
     Boolean(id && last),
   );
-  return read.loading && !read.value ? undefined : read.value || [];
+  return id && last ? read : NO_SEASON;
 }
 
 export default function PlayerTruth({ id, season, profile, nav }) {
   const { t } = useI18n();
-  const { tl, ready } = useTools();
+  const { tl, ready, failed, retry } = useTools();
   const role = profile.role?.group,
     rows = profile.rows,
-    last = useLastSeason(id, season);
+    before = useLastSeason(id, season),
+    last = before.value;
   const list = useMemo(
     () =>
       LEVELS.goals[role]
@@ -288,7 +295,14 @@ export default function PlayerTruth({ id, season, profile, nav }) {
       <Analysis data-player-truth="">
         {styles}
         {nav}
-        {!waiting ? (
+        {failed || (before.error && !last) ? (
+          <ToolFailed
+            onRetry={() => {
+              if (failed) retry();
+              if (before.error) before.retry();
+            }}
+          />
+        ) : !waiting ? (
           <Empty>{tl(role === "G" ? "truth.keeper" : "truth.none")}</Empty>
         ) : (
           <Skeleton label={t("ui.loading")} lines={9} />

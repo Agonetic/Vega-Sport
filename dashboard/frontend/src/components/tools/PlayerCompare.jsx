@@ -9,9 +9,10 @@ import { useTools } from "../../i18n/tools.js";
 import { usePlayerPower } from "../../services/ballon-dor.js";
 import { closest, pairs, replaceIn } from "../../services/duel.js";
 import { useWholeRanking } from "../../services/power-ranking.js";
+import { again } from "../../services/again.js";
 import { json, useResource } from "../../services/resources.js";
 import { PlayerPicker } from "../ClubPicker.jsx";
-import { ToolStyles } from "../ToolView.jsx";
+import { ToolFailed, ToolStyles } from "../ToolView.jsx";
 import PlayerComparison from "../PlayerComparison.jsx";
 import { Skeleton } from "../UI.jsx";
 import { Analysis, Block, Face, fmt } from "../analysis-kit.jsx";
@@ -30,14 +31,16 @@ function useIdentity(season, id, known) {
   const read = useResource(
     `player-identity:${season}:${id}`,
     () =>
-      json(
-        "/api/read/player?" +
-          new URLSearchParams({
-            season,
-            player: id,
-            leagues: "all",
-            limit: "1",
-          }),
+      again(() =>
+        json(
+          "/api/read/player?" +
+            new URLSearchParams({
+              season,
+              player: id,
+              leagues: "all",
+              limit: "1",
+            }),
+        ),
       ).then(
         (body) => body.data?.appearances?.[0] || null,
         () => null,
@@ -50,7 +53,7 @@ function useIdentity(season, id, known) {
 export default function PlayerCompare({ ids }) {
   const f = useFootballData();
   const { t } = useI18n();
-  const { tl, ready } = useTools();
+  const { tl, ready, failed, retry } = useTools();
   // A player picked here is known at once; one named by the address is read.
   const [picked, setPicked] = useState({});
   const slots = [
@@ -81,7 +84,8 @@ export default function PlayerCompare({ ids }) {
     [ids],
   );
   const near = closest(peers.value?.rows, ids[0], 10),
-    couples = ids.length ? [] : pairs(top.value?.rows, 10);
+    couples = ids.length ? [] : pairs(top.value?.rows, 10),
+    cut = (ids.length ? [peers] : [top]).find((read) => read.error);
   const suggested = (
     near.length ? near : (top.value?.rows || []).slice(0, 8)
   ).map(item);
@@ -101,6 +105,7 @@ export default function PlayerCompare({ ids }) {
             />
           ))}
       </div>
+      {failed && <ToolFailed onRetry={retry} />}
       {ids.length >= 2 ? (
         <PlayerComparison key={ids.join()} ids={ids} />
       ) : (
@@ -115,6 +120,8 @@ export default function PlayerCompare({ ids }) {
           >
             {(ids.length ? one === undefined || peers.loading : top.loading) ? (
               <Skeleton label={t("ui.loading")} lines={6} />
+            ) : cut ? (
+              <ToolFailed onRetry={cut.retry} />
             ) : (
               <div className="an-rows tool-ideas">
                 {near.map((row) => (
