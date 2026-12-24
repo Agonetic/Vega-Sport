@@ -71,6 +71,7 @@ try:
 except ImportError:  # the parsers alone, without a base
     WRITE_REFUSED = ()
 
+from . import match_reports
 from .sources import normalize
 from .sources.tm_history import LEAGUES as TM_LEAGUES
 
@@ -92,7 +93,8 @@ MIN_AGE, MAX_AGE = 15, 45
 # Within a priority, the kinds in this order. Injuries come right after the profiles and the
 # clubs: every player page shows them, and nothing else gives them (16 Nov 2026).
 # The suspensions (lot 1 « Blessés et suspendus », FAILURE_MODES.md §59) right after the injuries, for the same reason.
-KINDS = ("profile", "club", "injuries", "suspensions", "search", "values", "squad", "transfers")
+# The season lists and the match reports (match_reports.py, panna/FAILURE_MODES.md section 24) come last.
+KINDS = ("profile", "club", "injuries", "suspensions", "search", "values", "squad", "transfers", "fixtures", "report")
 # Days before a unit is read again, by priority (1 = the season in progress, 2 the one before,
 # 3 the one before that, 4 and more older): a profile weekly for a player of the season, the
 # values and transfers when the profile says they changed, else monthly; a club's record monthly
@@ -101,6 +103,7 @@ PERIODS = {
     "profile": (7, 30, 90, 365), "values": (30, 90, 365, 365), "transfers": (30, 90, 365, 365),
     "injuries": (7, 30, 90, 365), "suspensions": (7, 30, 90, 365), "squad": (7, 365, 365, 365), "club": (30, 30, 180, 180),
     "search": (30, 90, 365, 365),  # a club not found yet is searched again
+    "fixtures": (3, 90, 365, 365), "report": (3650, 3650, 3650, 3650),  # a report is read once
 }
 # A level above priority 1 for the players who count for a match close at hand (FAILURE_MODES.md §59, 59o–59v): the
 # FOCUS_PLAYERS most used players (minutes of the season in progress) of each linked club with a match not started in the
@@ -690,6 +693,8 @@ class Reader:
                 self.link_players()
             self.quarantine()
             queued = self.enqueue(now)
+            if link:
+                queued += match_reports.enqueue(self.conn, now, self.current_season() or now.year)
             focused = self.focus(now)
             self.conn.execute("UPDATE ops.transfermarkt_state SET planned_at = %s WHERE id = 1", (now,))
         self.log(f"transfermarkt planned queued={queued} focused={focused} link={link}", flush=True)
@@ -1248,6 +1253,11 @@ class Reader:
                 data = self.get(f"/player/{keys[0]}/injury")
             elif kind == "suspensions":
                 data = self.get(f"/player/{keys[0]}/absence")
+            elif kind == "fixtures":
+                code, year = keys[0].split(":")
+                data = self.get(f"/competition/{code}/fixtures", [("season", year)])
+            elif kind == "report":
+                data = self.get(f"/game/{keys[0]}")
             else:
                 club, year = keys[0].split(":")
                 if not SQUAD_YEARS[0] <= int(year) <= SQUAD_YEARS[1]:
@@ -1841,6 +1851,26 @@ class Reader:
         self.squad(club, int(year), members, today)
         self.done("squad", key, priority, len(members))
         return len(members)
+
+    def write_fixtures(self, units, data):
+        """A competition's season: its games, linked to our matches; then the reports those matches need."""
+        (key, priority), = units
+        code, year = key.split(":")
+        try:
+            written = match_reports.write_games(self.conn, code, int(year), match_reports.parse_games(data), self.now(), self.current_season() or int(year))
+        except ValueError:
+            raise Failed("SCHEMA_CHANGED", 200) from None
+        self.done("fixtures", key, priority, written)
+        return written
+
+    def write_report(self, units, data):
+        (key, priority), = units
+        try:
+            written = match_reports.write_report(self.conn, key, match_reports.parse_report(data))
+        except ValueError:
+            raise Failed("SCHEMA_CHANGED", 200) from None
+        self.done("report", key, priority, written)
+        return written
 
     # The loop -------------------------------------------------------------------
 
