@@ -102,7 +102,7 @@ function respond(req, body, family) {
 // Each other path's statements' relations (FAILURE_MODES_OPTIMISATIONS.md GH137A); the bodies and former tags are unchanged.
 const CUP_BODY = ["api.cup_editions", "api.cup_table_rows", "api.match_forecasts", "api.cup_matches", "api.international_goals"];
 const STANDINGS = ["api.edition_keys", "api.standing_rows", "api.standings_withheld"];
-const SNAPSHOT = { native: ["api.fixtures", "api.match_rounds", "api.publication"], standings: [...STANDINGS, "api.publication"], edition: CUP_BODY };
+const SNAPSHOT = { native: ["api.edition_keys", "api.fixtures", "api.matchday_rounds", "api.publication"], standings: [...STANDINGS, "api.publication"], edition: CUP_BODY };
 const cup = (family, reads) => ({ family, reads, ttl: 60 });
 /** The declaration of a path of this route; null for a path it does not serve. */
 export function cupSpec(path, params) {
@@ -237,10 +237,15 @@ export async function cupBody(read, competitionId, season) {
 }
 
 async function nativeSnapshot(read, competition, season) {
+  // The league's editions first, as /api/fixtures reads them, and their rounds by 180: named by the values api.fixtures
+  // and api.match_rounds compute, every match of the base was read before one was kept, for a label no edition has as
+  // for a real one.
   const rows = await read(
     `SELECT f.*,r.name AS round,r.playoff,(SELECT p.published_at FROM api.publication p LIMIT 1) AS published_at
-     FROM api.fixtures f LEFT JOIN api.match_rounds r ON r.match_id=f.match_id
-     WHERE f.league_id=$1 AND (f.season=$2 OR f.native_season=$2) ORDER BY f.day NULLS LAST,f.id`,
+     FROM api.fixtures f LEFT JOIN api.matchday_rounds($1,$2) r ON r.id=f.id
+     WHERE f.competition_season_id=ANY(ARRAY(
+       SELECT e.competition_season_id FROM api.edition_keys e WHERE e.league_id=$1 AND (e.season=$2 OR e.native_label=$2)))
+     ORDER BY f.day NULLS LAST,f.id`,
     [competition, season],
   );
   if (!rows.length) return null;
