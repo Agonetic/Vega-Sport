@@ -1032,6 +1032,11 @@ export default {
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
   "account.plan.free": "Gratis",
+  "account.plan.see": "Abonnementen bekijken",
+  "account.plan.upgrade": "Naar {plan}",
+  "account.plan.month": "{price} / maand",
+  "account.plan.only": "Alleen met {plan}",
+  "account.plan.failed": "Je abonnement kon niet worden gelezen.",
   "account.unsavedWarning":
     "Je laatste wijzigingen konden niet worden opgeslagen op je account.",
   "account.cancel": "Annuleren",

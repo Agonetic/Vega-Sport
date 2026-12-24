@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useAccess } from "./useAccess.js";
 import useMatchSection from "./useMatchSection.js";
 import { replayShots, sharedActivity } from "../services/match-summary.js";
 import {
@@ -20,6 +21,16 @@ export const topics = {
   sequences: "match.mx.sequences",
   momentum: "match.vx.momentum",
   models: "match.vx.models",
+};
+
+/** The topics read from the reserved families (matchAnalysis in dashboard/shared/plan-access.js), and their drawing. */
+export const RESERVED = {
+  passes: "network",
+  threat: "network",
+  impact: "bars",
+  pressing: "network",
+  sequences: "network",
+  momentum: "bars",
 };
 
 // The feed uses an attacking frame, so the high y lane is on the
@@ -58,8 +69,10 @@ export function territory(map, grid) {
 export default function useMatchAnalysis(match, review) {
   const stats = useMatchSection(match, "stats", Boolean(review?.hasVega));
   const advanced = useMatchSection(match, "advanced");
-  const values = useMatchSection(match, "advanced/players");
-  const network = useMatchSection(match, "advanced/network");
+  const access = useAccess("matchAnalysis");
+  const open = access === "open";
+  const values = useMatchSection(match, "advanced/players", open);
+  const network = useMatchSection(match, "advanced/network", open);
   const heat = useMatchSection(match, "heatmaps");
   const counts = useMemo(
     () => teamStatsByPeriod(stats.data).All?.total_shots,
@@ -115,13 +128,22 @@ export default function useMatchAnalysis(match, review) {
   };
   const pending = {
     chances: !!review?.loadingShots || (review?.hasVega && stats.loading),
-    passes: network.loading,
-    impact: advanced.loading || values.loading,
+    passes: access === "pending" || (open && network.loading),
+    impact:
+      access === "pending" || advanced.loading || (open && values.loading),
     zones: heat.loading,
     pressing: !!review && advanced.loading,
     sequences: !!review && (review.loadingShots || advanced.loading),
   };
+  // Locked, a reserved topic is announced where the match has its advanced data at all.
+  const locked = !open && access !== "pending";
+  if (locked)
+    for (const key of Object.keys(RESERVED)) {
+      available[key] = !!teams?.length;
+      pending[key] = advanced.loading;
+    }
   return {
+    locked,
     replay,
     teams,
     top,

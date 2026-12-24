@@ -52,6 +52,8 @@ test("the account routes, exactly", () => {
     session: ["POST"],
     onboarding: ["POST"],
     billing: ["GET"],
+    checkout: ["POST"],
+    portal: ["POST"],
     preferences: ["GET", "PUT"],
     export: ["GET"],
     "": ["DELETE"],

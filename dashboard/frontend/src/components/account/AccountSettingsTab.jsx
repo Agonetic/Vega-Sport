@@ -22,6 +22,8 @@ import ConsentSettingsLink from "../ConsentSettingsLink.jsx";
 import LanguagePicker from "../LanguagePicker.jsx";
 import { AssistantMark } from "./AccountUI.jsx";
 
+import { PLANS_PATH, paywallMode } from "../../services/plan-access.js";
+
 const PARTS = [
   ["parametres", "account.display"],
   ["notifications", "account.tab.notifications"],
@@ -291,6 +293,15 @@ function Plan({ page }) {
           <span className="settings-tag">
             {t(`account.billing.status.${billing.status}`)}
           </span>
+        )}
+        {paywallMode() && billing.planKey !== "founder" && (
+          <Link
+            prefetch={false}
+            className="account-btn-outline"
+            href={PLANS_PATH}
+          >
+            {t("account.plan.see")}
+          </Link>
         )}
       </Row>
       <details className="settings-tools">

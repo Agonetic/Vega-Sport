@@ -66,6 +66,7 @@ import {
   localizeRoleProfile,
 } from "../i18n/details-client.js";
 import s from "./PlayerScout.module.css";
+import PlanGate from "./PlanGate.jsx";
 
 /** Metric families of mock-up C, filled with the PitchAPI indicators. */
 export function scoutFamilies(group) {
@@ -2240,7 +2241,15 @@ export function PlayerScoutCompare({ profile, cohorts, ready, sample }) {
           {selected.map((p) => p.name).join(", ")} →
         </Link>
       )}
-      <PlayerSwap player={profile} others={selected} />
+      {selected.length > 0 && (
+        <PlanGate
+          feature="simulator"
+          title={td("player.swap.title")}
+          art="network"
+        >
+          <PlayerSwap player={profile} others={selected} />
+        </PlanGate>
+      )}
     </div>
   );
 }

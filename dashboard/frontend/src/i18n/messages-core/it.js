@@ -1032,6 +1032,11 @@ export default {
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
   "account.plan.free": "Gratuito",
+  "account.plan.see": "Vedi i piani",
+  "account.plan.upgrade": "Passa a {plan}",
+  "account.plan.month": "{price} / mese",
+  "account.plan.only": "Riservato al piano {plan}",
+  "account.plan.failed": "Non è stato possibile leggere il tuo piano.",
   "account.unsavedWarning":
     "Impossibile salvare le ultime modifiche sul tuo account.",
   "account.cancel": "Annulla",

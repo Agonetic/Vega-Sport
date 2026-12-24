@@ -1,0 +1,236 @@
+/* The plans' page (/offres): the account screens' night banner, the cards over its lower edge. */
+.page {
+  padding-bottom: 24px;
+}
+.page .hero {
+  min-height: 300px;
+  align-items: flex-start;
+}
+.bar {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  margin: -148px 44px 0;
+}
+.switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(244 241 234 / 0.12);
+}
+.switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--vega-ivory);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.switch button[aria-pressed="true"] {
+  background: var(--vega-ivory);
+  color: var(--vega-night);
+}
+.switch small {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.cards {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 44px 0;
+}
+.card {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  min-width: 0;
+  padding: 26px 26px 28px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 18px 40px rgb(7 8 11 / 0.1);
+  color: var(--ink);
+}
+/* The plan the visitor came for, in the opposite tone: ivory on the dark theme, night on the light one. */
+.card[data-asked] {
+  background: var(--pill-fill);
+  box-shadow: 0 18px 40px rgb(7 8 11 / 0.16);
+  color: color-mix(in srgb, var(--pill-ink) 74%, transparent);
+}
+.card h2 {
+  margin: 0;
+  color: var(--ink-strong);
+  font-family: var(--account-serif);
+  font-size: 34px;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  line-height: 1;
+}
+.price {
+  display: flex;
+  min-height: 32px;
+  align-items: baseline;
+  gap: 6px;
+  margin: 18px 0 0;
+  font-size: 14px;
+}
+.price b {
+  color: var(--ink-strong);
+  font-size: 30px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+.card[data-asked] :is(h2, .price b, li b, .before, .own) {
+  color: var(--pill-ink);
+}
+.action {
+  min-height: 78px;
+  margin-top: 18px;
+}
+.action p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.button,
+.own,
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.button {
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pill-quiet);
+  color: var(--pill-quiet-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.button:hover {
+  background: var(--pill-quiet-hover);
+  color: var(--pill-quiet-ink);
+}
+.button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.card[data-asked] .button {
+  background: color-mix(in srgb, var(--pill-ink) 10%, transparent);
+  color: var(--pill-ink);
+}
+.card[data-asked] .main,
+.card[data-asked] .main:hover {
+  background: var(--pill-ink);
+  color: var(--pill-fill);
+}
+.own {
+  color: var(--ink-strong);
+}
+.waiting {
+  width: 120px;
+  border-radius: 999px;
+  background: var(--pill-quiet);
+}
+.card ul {
+  display: grid;
+  align-content: start;
+  gap: 13px;
+  margin: 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.4;
+  list-style: none;
+}
+.card[data-asked] ul {
+  border-color: color-mix(in srgb, var(--pill-ink) 16%, transparent);
+}
+.card li {
+  display: flex;
+  gap: 10px;
+}
+.card li b {
+  display: block;
+  color: var(--ink-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+.card li svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.card .before {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+.terms {
+  margin: 22px 44px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.terms a {
+  color: var(--ink-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.page :is(a, button):focus-visible {
+  outline: 2px solid var(--pill-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
+  }
+  /* The plan the visitor came for first. */
+  .card[data-asked] {
+    order: -1;
+  }
+  .bar,
+  .terms {
+    margin-inline: 0;
+  }
+  .action {
+    min-height: 0;
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 640px) {
+  .page .hero {
+    min-height: 260px;
+  }
+  .bar {
+    margin-top: -132px;
+  }
+  .switch button {
+    height: 36px;
+  }
+  .card {
+    padding: 22px 20px 24px;
+  }
+}

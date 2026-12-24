@@ -16,6 +16,8 @@ import OppositionPlan from "./OppositionPlan.jsx";
 import History from "./OppositionHistory.jsx";
 import Icon from "./Icon.jsx";
 import s from "./OppositionAnalysis.module.css";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 function Focus({ row, label, attack, defence }) {
   const { td } = useI18n();
@@ -101,7 +103,11 @@ export default function OppositionAnalysis({
   const [side, setSide] = useState("home");
   const [limit, setLimit] = useState(10);
   const [metric, setMetric] = useState(null);
-  const [view, setView] = useState("plan");
+  // The plan first, unless the visitor's own plan does not open it: then the figures, and the lock behind its button.
+  const [chosen, setView] = useState(null);
+  const access = useAccess("matchPlan");
+  const view =
+    chosen ?? (access === "locked" || access === "error" ? "stats" : "plan");
   const rows = oppositionRows({ home, away }, { side, limit, live });
   if (!rows.length)
     return standalone ? <p role="status">{td("opposition.empty")}</p> : null;
@@ -163,7 +169,13 @@ export default function OppositionAnalysis({
                 value={view}
                 onChange={setView}
                 items={[
-                  ["plan", td("opposition.plan")],
+                  [
+                    "plan",
+                    <React.Fragment key="plan">
+                      {td("opposition.plan")}
+                      <LockMark feature="matchPlan" />
+                    </React.Fragment>,
+                  ],
                   ["stats", td("match.tab.stats")],
                 ]}
               />
@@ -220,16 +232,22 @@ export default function OppositionAnalysis({
         </button>
       </div>
       {showPlan ? (
-        <OppositionPlan
-          key={side + limit}
-          us={attack}
-          them={defence}
-          adjustments={adjustments}
-          plan={plan}
-          live={live}
-          threat={threat}
-          season={selectedSeason}
-        />
+        <PlanGate
+          feature="matchPlan"
+          title={td("opposition.plan")}
+          art="network"
+        >
+          <OppositionPlan
+            key={side + limit}
+            us={attack}
+            them={defence}
+            adjustments={adjustments}
+            plan={plan}
+            live={live}
+            threat={threat}
+            season={selectedSeason}
+          />
+        </PlanGate>
       ) : (
         <div className={s.body}>
           <div className={s.metrics} data-live={live ? "true" : undefined}>

@@ -49,8 +49,8 @@ test("W3 an account origin that is not an origin turns sync off", () => {
 test("W1 W2 the build flags and the routes follow the switch", () => {
   const saved = { a: process.env.NEXT_PUBLIC_VEGA_ACCOUNTS, s: process.env.NEXT_PUBLIC_VEGA_ACCOUNT_SYNC };
   try {
-    assert.deepEqual(buildFlags(env({})), { NEXT_PUBLIC_VEGA_ACCOUNTS: "", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "" });
-    assert.deepEqual(buildFlags(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET })), { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "" });
+    assert.deepEqual(buildFlags(env({})), { NEXT_PUBLIC_VEGA_ACCOUNTS: "", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "", NEXT_PUBLIC_VEGA_PAYWALL: "" });
+    assert.deepEqual(buildFlags(env({ NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET })), { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "", NEXT_PUBLIC_VEGA_PAYWALL: "" });
     delete process.env.NEXT_PUBLIC_VEGA_ACCOUNTS;
     delete process.env.NEXT_PUBLIC_VEGA_ACCOUNT_SYNC;
     assert.equal(accountsOn(), false);
@@ -78,7 +78,7 @@ test("W1 next.config freezes the flags, never a secret", async () => {
     Object.assign(process.env, { NEON_AUTH_BASE_URL: NEON, NEON_AUTH_COOKIE_SECRET: SECRET, ACCOUNT_API_ORIGIN: FRONT });
     delete process.env.RESEND_API_KEY;
     const config = (await import(`../dashboard/frontend/next.config.mjs?flags=${Date.now()}`)).default;
-    assert.deepEqual(config.env, { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "1", NEXT_PUBLIC_VEGA_FEEDBACK: "" });
+    assert.deepEqual(config.env, { NEXT_PUBLIC_VEGA_ACCOUNTS: "1", NEXT_PUBLIC_VEGA_ACCOUNT_SYNC: "1", NEXT_PUBLIC_VEGA_PAYWALL: "", NEXT_PUBLIC_VEGA_FEEDBACK: "" });
     assert.ok(!JSON.stringify(config.env).includes(SECRET));
     assert.ok(!JSON.stringify(config.env).includes("neonauth"));
   } finally {

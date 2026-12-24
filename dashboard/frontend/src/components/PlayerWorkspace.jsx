@@ -19,6 +19,7 @@ import { ResearchLists, ResearchTabs, useHasSaved } from "./ResearchUI.jsx";
 import { formFilter } from "../services/player-form.js";
 import { playerDirectoryView } from "../services/player-leaderboard.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
 const PlayerReplacements = lazy(() => import("./PlayerReplacements.jsx"));
 const phoneQuery = "(max-width: 640px)";
 function listenForPhoneChange(notify) {
@@ -34,7 +35,11 @@ export default function PlayerWorkspace({ resource, ...props }) {
   const items = [
     ...(hasSaved ? [["lists", t("players.myLists")]] : []),
     ["table", t("players.performancesTab")],
-    ["replace", t("players.replacementTab")],
+    [
+      "replace",
+      t("players.replacementTab"),
+      <LockMark key="lock" feature="replacements" />,
+    ],
     ...(hasSaved ? [] : [["lists", t("players.myLists")]]),
   ];
   const view = playerDirectoryView(params.get("playersView"));
@@ -174,7 +179,13 @@ export default function PlayerWorkspace({ resource, ...props }) {
                   />
                 }
               >
-                <PlayerReplacements fallback={props.rows?.[0]} />
+                <PlanGate
+                  feature="replacements"
+                  title={t("players.replacementTab")}
+                  art="orbit"
+                >
+                  <PlayerReplacements fallback={props.rows?.[0]} />
+                </PlanGate>
               </Suspense>
             )}
             {view === "lists" && <ResearchLists kind="players" />}

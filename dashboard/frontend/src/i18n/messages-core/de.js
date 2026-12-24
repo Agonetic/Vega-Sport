@@ -1030,6 +1030,11 @@ export default {
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
   "account.plan.free": "Kostenlos",
+  "account.plan.see": "Tarife ansehen",
+  "account.plan.upgrade": "Zu {plan} wechseln",
+  "account.plan.month": "{price} / Monat",
+  "account.plan.only": "Nur im Tarif {plan}",
+  "account.plan.failed": "Dein Tarif konnte nicht geladen werden.",
   "account.unsavedWarning":
     "Deine letzten Änderungen konnten nicht im Konto gespeichert werden.",
   "account.cancel": "Abbrechen",

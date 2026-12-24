@@ -8,6 +8,7 @@ import { minute } from "./MatchSummaryShots.jsx";
 import { number } from "../services/format.js";
 import { bySide, sides, sum } from "../services/match-lens.js";
 import Icon from "./Icon.jsx";
+import { ExportButton } from "./PlanGate.jsx";
 
 const regions = [
   ["six", 24.84, 0, 18.32, 5.5],
@@ -231,17 +232,10 @@ export default function ShotZones({
               </svg>
             )}
           </button>
-          <button
-            type="button"
+          <ExportButton
             data-export="zones"
-            aria-label="CSV"
-            title="CSV"
             onClick={() => save(tables.flatMap((t) => t.rows))}
-          >
-            <svg viewBox="0 0 24 24">
-              <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
-            </svg>
-          </button>
+          />
           <Hint label={td("match.vx.shots")} text={td("match.vx.zoneHelp")} />
         </div>
       </div>

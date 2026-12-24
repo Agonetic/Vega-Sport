@@ -95,6 +95,8 @@ import {
   localizeClubPhase,
   localizeReferentialLabel,
 } from "../i18n/details-client.js";
+import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { useAccess } from "../hooks/useAccess.js";
 
 const ClubAnalysis = lazy(() => import("./ClubAnalysis.jsx"));
 
@@ -250,7 +252,12 @@ function Profile({ dossier: baseDossier, backHref }) {
   const dossier =
     detailState.status === "ready" ? detailState.dossier : baseDossier;
   const tabs = useMemo(
-    () => TAB_KEYS.map(([key, msgKey]) => [key, td(msgKey)]),
+    () =>
+      TAB_KEYS.map(([key, msgKey]) => [
+        key,
+        td(msgKey),
+        key === "similar" && <LockMark feature="similar" />,
+      ]),
     [td],
   );
   const cmp = useComparison(dossier);
@@ -334,7 +341,13 @@ function Profile({ dossier: baseDossier, backHref }) {
             <Comparison dossier={dossier} rival={rival} onRival={setRival} />
           )}
           {tab === "similar" && (
-            <Similar dossier={dossier} onCompare={compare} />
+            <PlanGate
+              feature="similar"
+              title={td("club.tab.similar")}
+              art="orbit"
+            >
+              <Similar dossier={dossier} onCompare={compare} />
+            </PlanGate>
           )}
         </div>
       </div>
@@ -759,13 +772,14 @@ const COMPARE_KEYS = [
 ];
 
 /** Club picker over every competition: league neighbours first, then search. */
-/** The club's closest neighbours in its own league, from the API; none while they load. */
+/** The club's closest neighbours in its own league, from the API; none while they load or without the plan. */
 function useLeagueNeighbours(dossier, enabled = true) {
+  const open = useAccess("similar") === "open";
   const state = useClubNeighbours(
     dossier.season,
     dossier.id,
     dossier.league?.id || null,
-    enabled,
+    enabled && open,
   );
   return state.value || [];
 }

@@ -1,0 +1,112 @@
+/**
+ * What the visitor's plan opens (VI-38, docs/COMPTES_SITE.md section 13). The grid is dashboard/shared/plan-access.js.
+ *
+ * One switch, the build's NEXT_PUBLIC_VEGA_PAYWALL (account-switch.js, from the server's VEGA_PAYWALL):
+ *   ""         off: every block is open and nothing below does anything
+ *   "on"       the account's level decides, and a reserved read carries the account's pass
+ *   "preview"  a build to look at the plans, never production: ?plan=visitor|free|plus|pro|founder plays a plan. The
+ *              lock is the site's only (the API is the public one), and without ?plan= every block is open
+ *
+ * The site hides; the gate at the edge protects (infra/aws/api.yaml, EdgeGate).
+ */
+import { FEATURES, LEVELS, levelOfRead } from "../../../shared/plan-access.js";
+
+export const PLANS_PATH = "/offres";
+export const PASS_HEADER = "X-Vega-Pass";
+const ROLES = { visitor: 0, ...LEVELS, founder: 4 };
+
+// Written out in full so the bundler replaces it.
+export const paywallMode = () => process.env.NEXT_PUBLIC_VEGA_PAYWALL || "";
+
+/** The plan that opens a feature: "plus" or "pro". */
+export const planOf = (feature) =>
+  FEATURES[feature].level >= LEVELS.pro ? "pro" : "plus";
+
+/* The plan played by a preview build: undefined before it is read, null when none is asked. */
+const PLAYED = "vega-plan-preview";
+let played;
+const listeners = new Set();
+export function subscribePlayed(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+export function playedPlan() {
+  if (played === undefined && typeof window !== "undefined") {
+    const asked = new URLSearchParams(window.location.search).get("plan");
+    let kept = null;
+    try {
+      if (Object.hasOwn(ROLES, asked || ""))
+        sessionStorage.setItem(PLAYED, asked);
+      kept = sessionStorage.getItem(PLAYED);
+    } catch {}
+    played = Object.hasOwn(ROLES, kept || "") ? kept : null;
+  }
+  return played;
+}
+export function playPlan(name) {
+  played = Object.hasOwn(ROLES, name || "") ? name : null;
+  try {
+    if (played) sessionStorage.setItem(PLAYED, played);
+    else sessionStorage.removeItem(PLAYED);
+  } catch {}
+  for (const listener of listeners) listener();
+}
+
+/**
+ * The visitor's level: a number, null while it is not known, or "error" when the accounts do not answer. `plan`, the
+ * played one, has no default: undefined is what the server and the first client render pass, and means "not known".
+ */
+export function levelNow(account, mode, plan) {
+  if (!mode) return ROLES.founder;
+  if (mode === "preview")
+    return plan === undefined ? null : plan ? ROLES[plan] : ROLES.founder;
+  if (account.status === "off" || account.status === "signed-out") return 0;
+  if (account.status !== "signed-in") return null;
+  if (account.level !== null) return account.level;
+  return account.levelFailed ? "error" : null;
+}
+/** "open" | "pending" | "locked" | "error" for a feature of the grid. */
+export function accessTo(feature, level) {
+  if (level === null) return "pending";
+  if (level === "error") return "error";
+  return level >= FEATURES[feature].level ? "open" : "locked";
+}
+
+/** Set by account-state.js: { pass(force) } gives the account's pass, or null without one. */
+let account = null;
+export const providePass = (source) => {
+  account = source;
+};
+export class PlanRequired extends Error {
+  constructor(level) {
+    super("Offre insuffisante.");
+    this.code = "PLAN_REQUIRED";
+    this.minimumLevel = level;
+  }
+}
+
+/**
+ * A read of the public API. A public one goes as it is. A reserved one is not sent without the right level; it carries
+ * the pass, renewed once when the gate refuses it (expired, or a plan that changed meanwhile).
+ */
+export async function readWithPlan(input, options, send) {
+  const mode = paywallMode();
+  const level = mode ? levelOfRead(input) : 0;
+  if (!level) return send(options);
+  if (mode === "preview") {
+    if (levelNow(null, mode, playedPlan()) < level)
+      throw new PlanRequired(level);
+    return send(options);
+  }
+  const ask = async (force) => {
+    const held = await account?.pass(force);
+    if (!held || held.level < level) throw new PlanRequired(level);
+    const headers = new Headers(options?.headers);
+    headers.set(PASS_HEADER, held.pass);
+    return send({ ...options, headers });
+  };
+  const response = await ask(false);
+  if (response.status !== 401 && response.status !== 403) return response;
+  await response.body?.cancel().catch(() => {});
+  return ask(true);
+}

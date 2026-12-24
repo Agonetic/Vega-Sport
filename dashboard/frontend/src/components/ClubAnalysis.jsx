@@ -37,6 +37,7 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+import PlanGate from "./PlanGate.jsx";
 
 const sum = (list, value) => list.reduce((t, item) => t + value(item), 0);
 /** Under this many matches a season says nothing about luck. */
@@ -329,33 +330,39 @@ function Swaps({ dossier, pending }) {
   );
   if (!out && !pending) return null;
   return (
-    <Block
-      id="club-swap"
+    <PlanGate
+      feature="simulator"
       title={td("analysis.club.swap", { club: clubLabel(dossier.name) })}
-      tools={
-        out && (
-          <SelectPill
-            label={td("analysis.swap.replaced")}
-            value={out}
-            options={squad.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={setChosen}
-          />
-        )
-      }
+      art="network"
     >
-      {pending || level === undefined ? (
-        <Skeleton label={t("ui.loading")} lines={7} />
-      ) : (
-        <SwapBoard
-          season={dossier.season}
-          out={out}
-          position={level?.positionKey}
-          own={own}
-          club={dossier.id}
-        />
-      )}
-      <p className="an-note">{td("analysis.swap.note")}</p>
-    </Block>
+      <Block
+        id="club-swap"
+        title={td("analysis.club.swap", { club: clubLabel(dossier.name) })}
+        tools={
+          out && (
+            <SelectPill
+              label={td("analysis.swap.replaced")}
+              value={out}
+              options={squad.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={setChosen}
+            />
+          )
+        }
+      >
+        {pending || level === undefined ? (
+          <Skeleton label={t("ui.loading")} lines={7} />
+        ) : (
+          <SwapBoard
+            season={dossier.season}
+            out={out}
+            position={level?.positionKey}
+            own={own}
+            club={dossier.id}
+          />
+        )}
+        <p className="an-note">{td("analysis.swap.note")}</p>
+      </Block>
+    </PlanGate>
   );
 }
 

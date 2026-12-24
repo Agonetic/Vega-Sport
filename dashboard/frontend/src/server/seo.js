@@ -11,6 +11,7 @@ import {
   ORGANIZATION_NAME,
   SITE_URL,
 } from "../brand-config.js";
+import { PLANS_PATH, paywallMode } from "../services/plan-access.js";
 
 export { SITE_URL };
 const SHARE_IMAGE = BRAND_SHARE_IMAGE;
@@ -519,6 +520,7 @@ export function buildSitemapEntries({
     push(p, p === "/" ? 1.0 : 0.8, p === "/" ? "hourly" : "daily");
   }
   push("/wiki", 0.6, "monthly");
+  if (paywallMode() === "on") push(PLANS_PATH, 0.6, "monthly");
   for (const legal of LEGAL_PATHS) {
     push(legal, 0.3, "monthly");
   }

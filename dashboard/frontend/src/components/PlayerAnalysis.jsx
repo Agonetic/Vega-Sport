@@ -34,6 +34,7 @@ import {
   ticks,
   toneOf,
 } from "./analysis-kit.jsx";
+import PlanGate from "./PlanGate.jsx";
 
 const finite = Number.isFinite;
 const PEERS = 8;
@@ -601,22 +602,31 @@ export default function PlayerAnalysis({
         {!alone && opponents}
       </div>
       {team && position && (
-        <Block
-          id="player-swap"
+        <PlanGate
+          feature="simulator"
           title={td("analysis.player.swap", {
             club: clubLabel(team.name),
             player: name,
           })}
+          art="network"
         >
-          <SwapBoard
-            season={f.season}
-            out={id}
-            position={position}
-            own={mates}
-            club={team.id}
-          />
-          <p className="an-note">{td("analysis.swap.note")}</p>
-        </Block>
+          <Block
+            id="player-swap"
+            title={td("analysis.player.swap", {
+              club: clubLabel(team.name),
+              player: name,
+            })}
+          >
+            <SwapBoard
+              season={f.season}
+              out={id}
+              position={position}
+              own={mates}
+              club={team.id}
+            />
+            <p className="an-note">{td("analysis.swap.note")}</p>
+          </Block>
+        </PlanGate>
       )}
     </Analysis>
   );

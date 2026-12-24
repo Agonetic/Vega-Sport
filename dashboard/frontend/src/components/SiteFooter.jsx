@@ -5,6 +5,7 @@ import StatarenaLogo from "./StatarenaLogo.jsx";
 import ConsentSettingsLink from "./ConsentSettingsLink.jsx";
 import LanguagePicker from "./LanguagePicker.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { PLANS_PATH, paywallMode } from "../services/plan-access.js";
 
 /** Pages without the football context (404, error) link to plain paths. */
 const plainHref = (page) => page;
@@ -13,6 +14,7 @@ export default function SiteFooter({ href = plainHref, path }) {
   const { t } = useI18n();
   const currentPath = path?.replace(/\/$/, "");
   const links = [
+    ...(paywallMode() ? [[t("account.plan.see"), `${PLANS_PATH}/`]] : []),
     [t("footer.wiki"), "/wiki/"],
     [t("footer.terms"), "/conditions-utilisation/"],
     [t("footer.privacy"), "/confidentialite/"],

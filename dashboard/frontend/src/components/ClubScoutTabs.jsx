@@ -96,6 +96,7 @@ import {
   localizeReferentialLabel,
 } from "../i18n/details-client.js";
 import s from "./ClubScoutTabs.module.css";
+import PlanGate from "./PlanGate.jsx";
 
 function competitionRecords(dossier) {
   const out = new Map();
@@ -1320,7 +1321,13 @@ export function Style({ dossier, detailState }) {
           </Card>
         </div>
       </div>
-      <ClubPassingTriangle id={dossier.id} season={dossier.season} />
+      <PlanGate
+        feature="clubDepth"
+        title={td("club.passing.title")}
+        art="network"
+      >
+        <ClubPassingTriangle id={dossier.id} season={dossier.season} />
+      </PlanGate>
     </div>
   );
 }
@@ -1375,7 +1382,9 @@ export function Matches({ dossier, detailState }) {
           )}
         </Card>
       </div>
-      <ClubSubstitutions id={dossier.id} season={dossier.season} />
+      <PlanGate feature="clubDepth" title={td("club.subs.title")}>
+        <ClubSubstitutions id={dossier.id} season={dossier.season} />
+      </PlanGate>
       <Card
         title={td("club.matches.shotMapsTitle")}
         term="Cartes des tirs"
@@ -1600,7 +1609,9 @@ export function Squad({ dossier, detailState }) {
             </span>
           </div>
         </Card>
-        <SquadAgeProfile id={dossier.id} season={dossier.season} />
+        <PlanGate feature="clubDepth" title={td("club.age.title")}>
+          <SquadAgeProfile id={dossier.id} season={dossier.season} />
+        </PlanGate>
       </div>
       <Card
         title={td("club.squad.playingTimeTitle")}

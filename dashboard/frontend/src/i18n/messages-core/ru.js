@@ -1019,6 +1019,11 @@ export default {
   "account.plan.pro": "Pro",
   "account.plan.plus": "Plus",
   "account.plan.free": "Бесплатный",
+  "account.plan.see": "Смотреть тарифы",
+  "account.plan.upgrade": "Перейти на {plan}",
+  "account.plan.month": "{price} / мес.",
+  "account.plan.only": "Только на тарифе {plan}",
+  "account.plan.failed": "Не удалось определить ваш тариф.",
   "account.unsavedWarning":
     "Не удалось сохранить последние изменения в аккаунте.",
   "account.cancel": "Отмена",
