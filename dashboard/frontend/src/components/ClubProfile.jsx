@@ -1,14 +1,11 @@
 "use client";
-import React, { useMemo, useState } from "react";
-import Link from "next/link";
+import React, { useState } from "react";
 import { Card, Media, Skeleton } from "./UI.jsx";
 import { useResource } from "../services/resources.js";
 import { loadClubFacts } from "../services/club-facts.js";
-import { clubRoster, ROSTER_GROUPS } from "../services/club-roster.js";
 import { normalizeText } from "../services/format.js";
 import StadiumDialog from "./StadiumDialog.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { localizePositionBucket } from "../i18n/domain.js";
 import { formatShortDate } from "../i18n/formatters.js";
 
 export function ClubFacts({ club, matches, more = [] }) {
@@ -146,71 +143,6 @@ export function ClubFacts({ club, matches, more = [] }) {
             />
           )}
         </>
-      )}
-    </Card>
-  );
-}
-
-export function ClubRoster({ clubId, appearances, href, season }) {
-  const { t, td, formatNumber } = useI18n();
-  const groups = useMemo(
-    () => clubRoster(appearances, clubId),
-    [appearances, clubId],
-  );
-  const total = Object.values(groups).reduce(
-    (sum, rows) => sum + rows.length,
-    0,
-  );
-  return (
-    <Card
-      title={td("club.roster.title")}
-      action={
-        <span className="club-roster-count">
-          {td("club.roster.countSeason", {
-            count: formatNumber(total),
-            season,
-          })}
-        </span>
-      }
-    >
-      <p className="club-roster-note">{td("club.roster.note")}</p>
-      {total ? (
-        ROSTER_GROUPS.filter(([key]) => groups[key].length > 0).map(([key]) => (
-          <section className="club-roster-section" key={key}>
-            <h3>
-              {td(`club.roster.group.${key}`)} <span>{groups[key].length}</span>
-            </h3>
-            <div className="club-roster">
-              {groups[key].map(({ row, role }) => (
-                <Link
-                  prefetch={false}
-                  className="roster-player"
-                  key={row.playerId}
-                  href={href("/joueurs/", { id: row.playerId })}
-                >
-                  <Media
-                    name={row.name}
-                    url={row.imageUrl}
-                    className="player-avatar"
-                  />
-                  <span>
-                    <strong>{row.name}</strong>
-                    <small>
-                      {role?.label
-                        ? localizePositionBucket(role.label, t)
-                        : td("club.roleUnknown")}
-                      {row.shirtNumber
-                        ? ` · ${td("match.shirtNumber", { number: row.shirtNumber })}`
-                        : ""}
-                    </small>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))
-      ) : (
-        <p>{td("club.roster.empty")}</p>
       )}
     </Card>
   );

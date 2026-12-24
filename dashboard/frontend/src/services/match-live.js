@@ -536,27 +536,6 @@ export function liveFeed(live, match, names) {
   return rows.reverse();
 }
 
-/** The goals and dismissals of each side, for the scoreboard: { home: [...], away: [...] }, oldest first. */
-export function liveScorers(live, match, names) {
-  const out = { home: [], away: [] };
-  if (!liveRunning(live)) return out;
-  for (const e of liveEvents(live, match, names))
-    if (e.side && !e.cancelled && (e.goal || e.type === "red_card"))
-      out[e.side].push({
-        seq: e.seq,
-        name: e.name || e.label,
-        minute: e.minute,
-        red: e.type === "red_card",
-        note:
-          e.type === "penalty_goal"
-            ? "pen."
-            : e.type === "own_goal"
-              ? "csc"
-              : null,
-      });
-  return out;
-}
-
 /** The shoot-out, kick by kick: { home: [{seq, name, scored}], away: [...], score: "4–3" }, or null without one. */
 export function liveShootout(live, match, names = new Map()) {
   const validScore = (v) => Number.isInteger(v) && v >= 0;

@@ -1536,13 +1536,6 @@ const TRANSFER_KIND_KEYS = Object.freeze({
   estimate: "player.transfer.estimate",
 });
 
-const TRANSFER_NOTE_KEYS = Object.freeze({
-  free: "player.transfer.freeShort",
-  loan: "player.transfer.loan",
-  loan_return: "player.transfer.loan_return",
-  internal: "player.transfer.internal",
-});
-
 export function localizeTransferTip(move, td, locale = "fr-FR") {
   const kindLabel = TRANSFER_KIND_KEYS[move.kind]
     ? td(TRANSFER_KIND_KEYS[move.kind])
@@ -1561,26 +1554,6 @@ export function localizeTransferTip(move, td, locale = "fr-FR") {
         : []),
     ],
   };
-}
-
-export function localizeTransferNote(move, td, locale = "fr-FR") {
-  const detail = move.feeEur
-    ? formatMarketAmount(move.feeEur, locale, td)
-    : TRANSFER_NOTE_KEYS[move.kind]
-      ? td(TRANSFER_NOTE_KEYS[move.kind])
-      : null;
-  const datePart = move.date
-    ? formatLocalizedDate(
-        new Date(`${String(move.date).slice(0, 10)}T00:00:00Z`),
-        locale,
-        {
-          month: "short",
-          year: "numeric",
-          timeZone: "UTC",
-        },
-      )
-    : null;
-  return [datePart, detail].filter(Boolean).join(" · ");
 }
 
 export function localizeVegaParts(power, td, locale = "fr-FR") {

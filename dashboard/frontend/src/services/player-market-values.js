@@ -70,10 +70,3 @@ export const marketDate = (value) => {
   const [year, month, day] = value.split("-");
   return `${day}/${month}/${year}`;
 };
-
-export function latestMarketEstimate(history, publishedValue) {
-  const latest = history?.at(-1);
-  return latest
-    ? { amount: marketValue(latest.valueEur), updated: marketDate(latest.date) }
-    : publishedValue;
-}

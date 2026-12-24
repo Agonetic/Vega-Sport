@@ -15,7 +15,6 @@ import {
   mediaImageSource,
   mediaInitials,
   MEDIA_SIZES,
-  title,
 } from "../services/format.js";
 /** Keep the same space for later list rows, including flags drawn as CSS backgrounds. */
 export function NearbyImage({ children, className, size }) {
@@ -105,53 +104,6 @@ export function PlayerAvatar({ player, ...props }) {
       kind="player"
       {...props}
     />
-  );
-}
-/**
- * Overlapping portraits or crests: a podium, a line of scorers. The overlap follows the size.
- * `slots`: a fixed number of places, the empty ones dashed (a podium still to reveal);
- * `limit`: at most that many images, then « +N ». Hidden from screen readers unless `label`
- * names the group: the names are normally written beside it.
- */
-export function AvatarGroup({
-  members = [],
-  kind = "player",
-  size = 28,
-  slots,
-  limit,
-  label,
-  className = "",
-}) {
-  const side = MEDIA_SIZES.includes(size) ? size : 28;
-  const extra = limit && members.length > limit ? members.length - limit : 0;
-  const shown = extra ? members.slice(0, limit) : members;
-  const empty = slots ? Math.max(0, slots - shown.length) : 0;
-  return (
-    <span
-      className={`avatar-group ${className}`.trim()}
-      data-avatar-group=""
-      style={{
-        "--avatar-size": `${side}px`,
-        "--avatar-overlap": `${Math.round(side * 0.3)}px`,
-      }}
-      {...(label
-        ? { role: "img", "aria-label": label }
-        : { "aria-hidden": "true" })}
-    >
-      {shown.map((member, index) => (
-        <Media
-          key={member.id ?? member.rank ?? index}
-          name={member.name}
-          url={member.imageUrl}
-          kind={kind}
-          size={side}
-        />
-      ))}
-      {Array.from({ length: empty }, (_, index) => (
-        <i key={`empty-${index}`} className="avatar-group-empty" />
-      ))}
-      {extra ? <span className="avatar-group-more">+{extra}</span> : null}
-    </span>
   );
 }
 function MediaSource({
@@ -384,10 +336,6 @@ export function Grade({ value, title, scale = 100 }) {
     </span>
   );
 }
-/** Single-match grade displayed on the 0–10 scale (1 decimal). */
-export function MatchGrade({ value, title }) {
-  return <Grade value={value} title={title} scale={10} />;
-}
 export function Segments({ label, value, items, onChange }) {
   return (
     <div className="segmented-control" role="group" aria-label={label}>
@@ -489,107 +437,5 @@ export function Modal({
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-footer">{footer}</div>}
     </dialog>
-  );
-}
-function DataRecord({ label, open: initiallyOpen, lazy, children }) {
-  const [open, setOpen] = useState(initiallyOpen);
-  return (
-    <details
-      className="data-record"
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>{label}</summary>
-      {(!lazy || open) && children}
-    </details>
-  );
-}
-function DataSequence({ value, depth, lazy }) {
-  const { t } = useI18n();
-  const [page, setPage] = useState(1);
-  const size = 50,
-    total = Math.ceil(value.length / size),
-    current = Math.min(page, total),
-    start = (current - 1) * size;
-  return (
-    <div className="data-sequence">
-      <div className="data-sequence-count" role="status">
-        {number(start + 1)}–{number(Math.min(start + size, value.length))} /{" "}
-        {number(value.length)}
-      </div>
-      {value.slice(start, start + size).map((item, offset) => (
-        <DataRecord
-          key={start + offset}
-          open={value.length < 5}
-          lazy={lazy}
-          label={
-            <>
-              <span className="data-record-index">{start + offset + 1}.</span>{" "}
-              {item?.player?.name ||
-                item?.team?.name ||
-                item?.name ||
-                t("ui.itemIndex", { index: start + offset + 1 })}
-            </>
-          }
-        >
-          <StructuredData value={item} depth={depth + 1} lazy={lazy} />
-        </DataRecord>
-      ))}
-      {total > 1 && <Pager page={current} total={total} onChange={setPage} />}
-    </div>
-  );
-}
-export function StructuredData({ value, depth = 0, lazy = false }) {
-  const { t } = useI18n();
-  if (value == null) return <span className="missing-value">—</span>;
-  if (typeof value !== "object")
-    return (
-      <span>
-        {typeof value === "boolean"
-          ? value
-            ? t("ui.yes")
-            : t("ui.no")
-          : typeof value === "number"
-            ? number(value, 4)
-            : String(value)}
-      </span>
-    );
-  if (depth > 6)
-    return <pre className="json-view">{JSON.stringify(value, null, 2)}</pre>;
-  if (Array.isArray(value))
-    return value.length ? (
-      <DataSequence value={value} depth={depth} lazy={lazy} />
-    ) : (
-      <Empty>{t("ui.noItems")}</Empty>
-    );
-  const simple = Object.entries(value).filter(
-      ([, v]) => v === null || typeof v !== "object",
-    ),
-    nested = Object.entries(value).filter(
-      ([, v]) => v !== null && typeof v === "object",
-    );
-  if (!simple.length && !nested.length) return <code>{"{}"}</code>;
-  return (
-    <>
-      <dl className="data-fields">
-        {simple.map(([key, v]) => (
-          <div key={key}>
-            <dt>{title(key)}</dt>
-            <dd>
-              {key === "image_url" && safeImageUrl(v) ? (
-                <Media name="Image" url={v} />
-              ) : (
-                <StructuredData value={v} depth={depth + 1} lazy={lazy} />
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {nested.map(([key, v]) => (
-        <DataRecord key={key} open={depth < 1} label={title(key)} lazy={lazy}>
-          <StructuredData value={v} depth={depth + 1} lazy={lazy} />
-        </DataRecord>
-      ))}
-    </>
   );
 }

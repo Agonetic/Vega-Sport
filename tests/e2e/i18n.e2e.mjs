@@ -937,7 +937,7 @@ try {
       if (res.url().includes("/i18n/glossary/ru.json")) glossaryStatuses.push(res.status());
     });
 
-    // 1. /joueurs: shared filter chrome, SCOUT_METRICS headers, PerformanceContext positions, ResearchUI
+    // 1. /joueurs: shared filter chrome, SCOUT_METRICS headers, positions, ResearchUI
     await page.goto(`${base}/joueurs`, { waitUntil: "load" });
     await page.waitForSelector(".table-player, main .empty", { timeout: 25000 }).catch(() => {});
     await dismissConsentIfShown(page);

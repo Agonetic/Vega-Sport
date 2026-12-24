@@ -320,52 +320,6 @@ async function readCompactOnce(kind, params, { signal, fetcher }) {
   return body;
 }
 
-/** Exact selected actor matches, split only to respect the API's 200-ID budget. */
-export async function readPlayerDiscipline(
-  manifest,
-  season,
-  player,
-  matchIds,
-  { signal, fetcher = fetch } = {},
-) {
-  const ids = [
-      ...new Set(
-        matchIds.filter((id) => /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id)),
-      ),
-    ].sort(),
-    totals = { yellow: 0, directRed: 0, secondYellow: 0, covered: 0, total: 0 };
-  let generation = compactGeneration(manifest);
-  for (let offset = 0; offset < ids.length; offset += 200) {
-    signal?.throwIfAborted();
-    const batch = ids.slice(offset, offset + 200),
-      result = await readCompact(
-        "discipline",
-        {
-          season,
-          player,
-          matches: batch.join(","),
-          generation,
-        },
-        { signal, fetcher },
-      );
-    generation ||= result.meta.generation;
-    const counts = result.data;
-    if (
-      Object.keys(totals).some(
-        (key) => !Number.isSafeInteger(counts[key]) || counts[key] < 0,
-      ) ||
-      counts.covered > counts.total ||
-      counts.total > batch.length
-    )
-      throw new Error(
-        "La couverture des événements disciplinaires est invalide.",
-      );
-    for (const key of Object.keys(totals)) totals[key] += counts[key];
-  }
-  signal?.throwIfAborted();
-  return totals;
-}
-
 /** Explicit analysis/detail intent only: complete aggregates or one actor, one generation. */
 export async function readCompactPages(
   kind,

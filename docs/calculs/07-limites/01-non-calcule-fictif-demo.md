@@ -23,7 +23,3 @@ La note de match du joueur est calculée par Agonetic sur 100. [Formule et prove
 ## Données fictives
 
 Plus aucune depuis le 16 novembre 2026. Les derniers blocs de maquette (effectif du club, physique, profil de jeu, contexte d'équipe, saison précédente des comparaisons) sont calculés sur les données collectées : voir [Blocs du profil lus dans la base](../05-joueurs/14-blocs-du-profil.md). Les pages de maquettes (`/maquettes`) ont été retirées du site.
-
-## Ancien code non utilisé
-
-[club-analysis.js](../../../dashboard/frontend/src/services/club-analysis.js) exporte encore `clubStyleCohort`, `clubCentile`, `orientedCentile`, `cohortMedian`, `similarClubs` et `headToHead`, qui ne sont appelés par aucune page. Les centiles club en vigueur sont ceux de [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js) ; la similarité club, celle de la route `/api/teams/{id}/similar` ([04-style-et-similarite](../04-clubs/04-style-et-similarite.md)).
