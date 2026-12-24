@@ -38,8 +38,13 @@
 //     one winter near the curve's peak covered each other): the chart is told how far the
 //     highest badge rises above its top edge, and grows by that much.
 // 12. A badge's foot is on the line, and past the line's last point at the last point's height.
+// 16. A stack settles whatever the drawing's scale. Raised to just touch the one below, a badge can measure a rounding
+//     less than their distance: the loop took it for a cover, for ever, and the page stopped answering. Found on
+//     24 December 2026 on « Carrière et marché », on a phone 412 px wide: one in three of the best-known players.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
 import { careerMoves, clubChanges } from "../dashboard/frontend/src/services/career-moves.js";
 import {
   loadPlayerTransfers,
@@ -264,6 +269,25 @@ test("a badge that would cover an earlier one is raised above it", () => {
   assert.ok(placed.every((b) => b.footY === 100));
   // Exactly a diameter and the spacing apart: side by side.
   assert.deepEqual(placeBadges(flat, [{ x: 50 }, { x: 74 }], { radius: 10, gap: 6, spacing: 4 }).map((b) => b.y), [84, 84]);
+});
+
+test("a stack of badges settles whatever the drawing's scale", () => {
+  // Run where it can be stopped: the defect is a loop without an end.
+  const source = readFileSync(new URL("../dashboard/frontend/src/services/curve-badges.js", import.meta.url), "utf8");
+  const context = createContext({});
+  runInContext(source.replaceAll("export ", ""), context);
+  for (let width = 240; width <= 800; width++) {
+    // The sizes of PlayerScoutCharts.jsx (LineChart, 600 units wide) for a chart of `width` pixels.
+    const scale = width / 600, reach = 26 / scale;
+    context.badges = [300, 306, 311, 318].map((x) => ({ x }));
+    context.options = { radius: 11 / scale, gap: 7 / scale, margin: 2 / scale, spacing: 4 / scale };
+    for (const y of [37.3, 61.9, 118.7]) {
+      context.line = [{ x: 68, y }, { x: 584, y }];
+      const placed = runInContext("placeBadges(line, badges, options)", context, { timeout: 2000 });
+      placed.slice(1).forEach((badge, i) =>
+        assert.ok(Math.abs(placed[i].y - badge.y - reach) < 1e-6, `${width} px: each badge just above the one before`));
+    }
+  }
 });
 
 test("the chart is told how far the highest badge rises above its top edge", () => {
