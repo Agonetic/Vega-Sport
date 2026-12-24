@@ -14,7 +14,7 @@ import {
   rankMetric,
   roleAssessments,
   SCOUT_METRICS,
-  similarPlayers,
+  comparablePlayers,
 } from "../services/scouting.js";
 import { normalizeText } from "../services/format.js";
 import { stripFor } from "../services/player-match-reading.js";
@@ -1962,7 +1962,7 @@ export function PlayerScoutCompare({ profile, cohorts, ready, sample }) {
   const group = profile.role?.group;
   const peers = cohorts.groups.get(group)?.profiles || [];
   const suggestions = useMemo(
-    () => similarPlayers(profile, cohorts, 6).map((item) => item.profile),
+    () => comparablePlayers(profile, cohorts),
     [profile, cohorts],
   );
   const [chosen, setChosen] = useState(null);

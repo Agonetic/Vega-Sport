@@ -1,5 +1,5 @@
 /**
- * What the visitor's plan opens (VI-38, docs/COMPTES_SITE.md section 13). The grid is dashboard/shared/plan-access.js.
+ * What the visitor's plan opens (VI-38, docs/COMPTES_SITE.md section 14). The grid is dashboard/shared/plan-access.js.
  *
  * One switch, the build's NEXT_PUBLIC_VEGA_PAYWALL (account-switch.js, from the server's VEGA_PAYWALL):
  *   ""         off: every block is open and nothing below does anything
@@ -7,7 +7,7 @@
  *   "preview"  a build to look at the plans, never production: ?plan=visitor|free|plus|pro|founder plays a plan. The
  *              lock is the site's only (the API is the public one), and without ?plan= every block is open
  *
- * The site hides; the gate at the edge protects (infra/aws/api.yaml, EdgeGate).
+ * The site hides; the gate at the edge (infra/aws/api.yaml, EdgeGate) and src/server/reserved-analyses.js protect.
  */
 import { FEATURES, LEVELS, levelOfRead } from "../../../shared/plan-access.js";
 

@@ -7,8 +7,10 @@
  * Moving a feature to another plan is one number here, then the EdgeGate list its test prints.
  *
  * Levels: 0 visitor, 1 free account, 2 Plus, 3 Pro, 4 founder (backend/account/sql/003).
- * `reads`: the reads that serve the feature alone, `*` for one segment. A feature with no read is
- * worked out in the browser from public reads: it is hidden, not protected.
+ * `reads`: the reads that serve the feature alone, with every path under them, `*` for one segment.
+ * `analysis`: worked out on the site's server from public facts and answered to the plan alone
+ *   (frontend/src/server/reserved-analyses.js): neither its method nor its result reaches another browser.
+ * `exports` has neither: it saves a table that the free plan already shows, so its button is a convenience.
  * `query`: the read belongs to the feature only when one of these parameters is present.
  */
 export const LEVELS = { free: 1, plus: 2, pro: 3 };
@@ -16,11 +18,8 @@ export const LEVELS = { free: 1, plus: 2, pro: 3 };
 export const FEATURES = {
   matchAnalysis: {
     level: 2,
-    reads: [
-      "/api/matches/*/advanced/actions",
-      "/api/matches/*/advanced/network",
-      "/api/matches/*/advanced/players",
-    ],
+    // And what is under it: actions, network, players. The summary's three figures are /territory.
+    reads: ["/api/matches/*/advanced"],
   },
   playerDepth: {
     level: 2,
@@ -43,6 +42,7 @@ export const FEATURES = {
   similar: {
     level: 2,
     reads: ["/api/players/*/similar", "/api/teams/*/similar"],
+    analysis: "similar-profiles",
   },
   replacements: {
     level: 3,
@@ -50,7 +50,7 @@ export const FEATURES = {
     query: ["limit", "maxAge", "maxValue"],
   },
   simulator: { level: 3, reads: ["/api/forecasts/swap"] },
-  matchPlan: { level: 3, reads: [] },
+  matchPlan: { level: 3, reads: [], analysis: "match-plan" },
   exports: { level: 3, reads: [] },
 };
 
@@ -78,7 +78,7 @@ export function levelOfRead(url) {
   for (const rule of RULES)
     if (
       rule.level > level &&
-      rule.parts.length === parts.length &&
+      rule.parts.length <= parts.length &&
       rule.parts.every((part, i) => part === "*" || part === parts[i]) &&
       (!rule.query || rule.query.some((name) => params.has(name)))
     )

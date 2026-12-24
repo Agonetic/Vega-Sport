@@ -290,7 +290,7 @@ Resources:
           'seasons.partition stadium standings status worldcup.matches matches.id matches.id.summary ' +
           'matches.id.absences matches.id.preview matches.id.highlights matches.id.lineups.probable matches.id.lineups matches.id.events matches.id.shots ' +
           'matches.id.stats matches.id.players matches.id.players.halves matches.id.players.display ' +
-          'matches.id.momentum matches.id.advanced matches.id.advanced.players matches.id.advanced.network matches.id.advanced.actions ' +
+          'matches.id.momentum matches.id.territory matches.id.advanced matches.id.advanced.players matches.id.advanced.network matches.id.advanced.actions ' +
           'matches.id.heatmaps matches.id.h2h players.id players.id.actions players.id.faced ' +
           'players.id.halves players.id.injuries players.id.partners players.id.physical players.id.return ' +
           'players.id.similar players.id.style players.id.transfers teams.id teams.id.absences ' +
@@ -371,7 +371,7 @@ Resources:
           'seasons.partition stadium standings status worldcup.matches matches.id matches.id.summary ' +
           'matches.id.absences matches.id.preview matches.id.highlights matches.id.lineups.probable matches.id.lineups matches.id.events matches.id.shots ' +
           'matches.id.stats matches.id.players matches.id.players.halves matches.id.players.display ' +
-          'matches.id.momentum matches.id.advanced matches.id.advanced.players matches.id.advanced.network matches.id.advanced.actions ' +
+          'matches.id.momentum matches.id.territory matches.id.advanced matches.id.advanced.players matches.id.advanced.network matches.id.advanced.actions ' +
           'matches.id.heatmaps matches.id.h2h players.id players.id.actions players.id.faced ' +
           'players.id.halves players.id.injuries players.id.partners players.id.physical players.id.return ' +
           'players.id.similar players.id.style players.id.transfers teams.id teams.id.absences ' +
@@ -417,10 +417,8 @@ Resources:
         // --- the gate (backend/account/src/gate.mjs takes the same decision) ---
         // Path, level, and the parameters that make the rule apply; dashboard/shared/plan-access.js holds the grid.
         const RULES = [
-          ['api/matches/*/advanced/actions', 2],
-          ['api/matches/*/advanced/network', 2],
-          ['api/matches/*/advanced/players', 2],
           ['api/players/*/similar', 3, ['limit', 'maxage', 'maxvalue']],
+          ['api/matches/*/advanced', 2],
           ['api/players/*/actions', 2],
           ['api/players/*/faced', 2],
           ['api/players/*/halves', 2],

@@ -1,4 +1,4 @@
-// The site's half of the paywall (docs/COMPTES_SITE.md section 13, P1 to P9): the level, the reserved reads, the
+// The site's half of the paywall (docs/COMPTES_SITE.md section 14, P1 to P9): the level, the reserved reads, the
 // preview. The gate's half is backend/account/test/edge-gate.test.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -124,5 +124,7 @@ test("P9 the site and the gate read the same grid", () => {
   assert.equal(levelOfRead(PRO), 3);
   assert.equal(levelOfRead("/api/players/p_a/similar?season=x"), 2);
   assert.equal(levelOfRead("/api/players/p_a/similar?season=x&maxAge=23"), 3);
-  assert.equal(levelOfRead("/api/matches/m_a/advanced"), 0);
+  // The teams' figures of the analyses are reserved too; the summary has its three on a path of their own.
+  assert.equal(levelOfRead("/api/matches/m_a/advanced"), 2);
+  assert.equal(levelOfRead("/api/matches/m_a/territory"), 0);
 });

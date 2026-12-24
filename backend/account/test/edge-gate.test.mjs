@@ -89,7 +89,7 @@ test("E2: the function and gate.mjs take the same decision on every request", ()
     forge(good).slice(0, -1), forge(good) + "A", forge([1]), forge(null),
   ];
   const paths = [
-    "/", "/api/read/home", "/api/players/p_4NUmpH", "/api/players/p_4NUmpH/style", "/api/matches/m_2FVfvL/advanced",
+    "/", "/api/read/home", "/api/players/p_4NUmpH", "/api/players/p_4NUmpH/style", "/api/matches/m_2FVfvL/territory",
     ...rules.map(example),
     ...rules.map(example).flatMap((path) => [`${path}/`, path.toUpperCase(), path.replace("/api", "//api"), path.replace("a", "%61"), `${path}x`, `${path}/x`]),
     "/api/players/similar", "/api/./players/p/similar", "/api/x/../players/p/similar", "/api/%2e%2e/x", "/api/players%2fp/similar", "/api/players%5cp", "/api/a%00", "/api/%zz", "/api/a\\b", "/api/a?b", "/api/a#b",

@@ -13,6 +13,8 @@ export const PLAN_TABLE = {
     turns: null,
     zones: null,
     odds: null,
+    bench: null,
+    record: null,
     network: "matchAnalysis",
     threat: "matchAnalysis",
     pressing: "matchAnalysis",
@@ -31,6 +33,7 @@ export const PLAN_TABLE = {
     compare: null,
     career: null,
     fit: null,
+    finds: null,
     actions: "playerDepth",
     partners: "playerDepth",
     halves: "playerDepth",
@@ -48,11 +51,13 @@ export const PLAN_TABLE = {
     deserved: null,
     clubCompare: null,
     nations: null,
+    atlas: null,
     circuits: "clubDepth",
     changes: "clubDepth",
     ages: "clubDepth",
     clubsAlike: "similar",
     gains: "simulator",
+    signing: "simulator",
   },
   rankings: {
     tables: null,
@@ -117,6 +122,8 @@ const COPY = {
       ],
       zones: ["Zones d’activité", "Où chaque équipe a joué"],
       odds: ["Pronostics", "Probabilités, modèles et marché avant le match"],
+      bench: ["Banc de touche", "Quand faut-il tout donner ?"],
+      record: ["Précision", "Peut-on croire nos pourcentages ?"],
       network: ["Réseaux de passes", "Qui trouve qui, et où"],
       threat: ["Menace", "Par où passe le danger, qui le crée, qui le reçoit"],
       pressing: ["Pressing", "Où et en combien de temps le ballon est repris"],
@@ -124,7 +131,7 @@ const COPY = {
         "Séquences offensives",
         "Les actions avant chaque tir, à rejouer",
       ],
-      momentum: ["Temps forts", "Qui domine, minute par minute"],
+      momentum: ["Temps forts", "Menace et terrain gagné, minute par minute"],
       impact: ["Style et impact", "La valeur des actions de chaque joueur"],
       gamePlan: ["Plan de jeu", "Où attaquer cet adversaire et quoi défendre"],
       absence: [
@@ -148,6 +155,7 @@ const COPY = {
       compare: ["Comparaison", "Plusieurs joueurs ou saisons côte à côte"],
       career: ["Carrière et marché", "Clubs, transferts et valeur marchande"],
       fit: ["Où peut-il jouer ?", "Les clubs où il aurait le niveau"],
+      finds: ["Pépites", "Qui est vraiment bon malgré peu de minutes ?"],
       actions: [
         "Valeur des actions",
         "Ce que chaque action ajoute aux chances de marquer",
@@ -196,6 +204,7 @@ const COPY = {
         "Sélections nationales",
         "Matchs, joueurs et classement mondial",
       ],
+      atlas: ["Styles de jeu", "Un style de jeu gagne‑t‑il plus qu’un autre ?"],
       circuits: [
         "Circuits de passes",
         "Les enchaînements de passes qui reviennent",
@@ -212,6 +221,10 @@ const COPY = {
       gains: [
         "Qui lui ferait gagner des points",
         "Les joueurs qui amélioreraient ses résultats",
+      ],
+      signing: [
+        "Recruter",
+        "Qui rapporterait le plus de points, et à quel prix ?",
       ],
       tables: [
         "Classements et archives",
@@ -274,6 +287,8 @@ const COPY = {
       turns: ["Turning points", "How each goal changed the odds of winning"],
       zones: ["Activity zones", "Where each team played"],
       odds: ["Forecasts", "Probabilities, models and market before kick-off"],
+      bench: ["The bench", "When should a side go all in?"],
+      record: ["Accuracy", "Can our percentages be believed?"],
       network: ["Pass networks", "Who finds whom, and where"],
       threat: [
         "Threat",
@@ -284,7 +299,7 @@ const COPY = {
         "Attacking sequences",
         "The actions before each shot, to replay",
       ],
-      momentum: ["Momentum", "Who is on top, minute by minute"],
+      momentum: ["Momentum", "Threat and ground gained, minute by minute"],
       impact: ["Style and impact", "The value of every player’s actions"],
       gamePlan: [
         "Game plan",
@@ -311,6 +326,7 @@ const COPY = {
       compare: ["Comparison", "Several players or seasons side by side"],
       career: ["Career and market", "Clubs, transfers and market value"],
       fit: ["Where could they fit?", "The clubs whose level they match"],
+      finds: ["Hidden gems", "Who is really good, with few minutes?"],
       actions: [
         "Action values",
         "What each action adds to the chance of scoring",
@@ -353,6 +369,10 @@ const COPY = {
       ],
       clubCompare: ["Club comparison", "Two clubs side by side"],
       nations: ["National teams", "Matches, players and world ranking"],
+      atlas: [
+        "Playing styles",
+        "Does one style of play win more than another?",
+      ],
       circuits: ["Passing circuits", "The passing moves that keep coming back"],
       changes: [
         "Score evolution after 1st substitution",
@@ -363,6 +383,10 @@ const COPY = {
       gains: [
         "Who would win it points",
         "The players who would improve its results",
+      ],
+      signing: [
+        "Recruit",
+        "Who would bring the most points, and at what price?",
       ],
       tables: ["Tables and archives", "Every competition, season by season"],
       season: ["Season projection", "Odds of title, Europe and relegation"],
@@ -425,6 +449,8 @@ const COPY = {
         "Pronósticos",
         "Probabilidades, modelos y mercado antes del partido",
       ],
+      bench: ["Banquillo", "¿Cuándo hay que darlo todo?"],
+      record: ["Precisión", "¿Se puede creer en nuestros porcentajes?"],
       network: ["Redes de pases", "Quién encuentra a quién, y dónde"],
       threat: [
         "Amenaza",
@@ -435,7 +461,7 @@ const COPY = {
         "Secuencias ofensivas",
         "Las acciones antes de cada tiro, para repetir",
       ],
-      momentum: ["Dinámica", "Quién domina, minuto a minuto"],
+      momentum: ["Dinámica", "Peligro y terreno ganado, minuto a minuto"],
       impact: ["Estilo e impacto", "El valor de las acciones de cada jugador"],
       gamePlan: ["Plan de juego", "Dónde atacar a este rival y qué defender"],
       absence: [
@@ -462,6 +488,7 @@ const COPY = {
       compare: ["Comparación", "Varios jugadores o temporadas lado a lado"],
       career: ["Carrera y mercado", "Clubes, traspasos y valor de mercado"],
       fit: ["¿Dónde podría jugar?", "Los clubes donde tendría el nivel"],
+      finds: ["Joyas ocultas", "¿Quién es realmente bueno pese a jugar poco?"],
       actions: [
         "Valor de las acciones",
         "Lo que cada acción suma a las opciones de marcar",
@@ -507,6 +534,7 @@ const COPY = {
         "Selecciones nacionales",
         "Partidos, jugadores y clasificación mundial",
       ],
+      atlas: ["Estilos de juego", "¿Gana más un estilo de juego que otro?"],
       circuits: [
         "Circuitos de pase",
         "Las combinaciones de pases que se repiten",
@@ -524,6 +552,7 @@ const COPY = {
         "Quién le daría puntos",
         "Los jugadores que mejorarían sus resultados",
       ],
+      signing: ["Fichar", "¿Quién daría más puntos, y a qué precio?"],
       tables: [
         "Clasificaciones y archivos",
         "Todas las competiciones, temporada a temporada",
@@ -588,6 +617,8 @@ const COPY = {
         "Prognosen",
         "Wahrscheinlichkeiten, Modelle und Markt vor dem Spiel",
       ],
+      bench: ["Trainerbank", "Wann sollte man alles riskieren?"],
+      record: ["Treffsicherheit", "Kann man unseren Prozenten glauben?"],
       network: ["Passnetzwerke", "Wer wen findet, und wo"],
       threat: [
         "Gefahr",
@@ -598,7 +629,7 @@ const COPY = {
         "Angriffssequenzen",
         "Die Aktionen vor jedem Schuss zum Nachspielen",
       ],
-      momentum: ["Spielverlauf", "Wer dominiert, Minute für Minute"],
+      momentum: ["Spielverlauf", "Gefahr und Raumgewinn, Minute für Minute"],
       impact: [
         "Spielstil und Einfluss",
         "Der Wert der Aktionen jedes Spielers",
@@ -631,6 +662,7 @@ const COPY = {
       compare: ["Vergleich", "Mehrere Spieler oder Saisons nebeneinander"],
       career: ["Karriere und Markt", "Clubs, Transfers und Marktwert"],
       fit: ["Wo passt er hin?", "Die Clubs, deren Niveau er hätte"],
+      finds: ["Geheimtipps", "Wer ist trotz weniger Minuten wirklich gut?"],
       actions: ["Aktionswerte", "Was jede Aktion zur Torchance beiträgt"],
       partners: ["Passpartner", "Mit wem er am meisten spielt"],
       halves: [
@@ -673,6 +705,7 @@ const COPY = {
       ],
       clubCompare: ["Clubvergleich", "Zwei Clubs nebeneinander"],
       nations: ["Nationalteams", "Spiele, Spieler und Weltrangliste"],
+      atlas: ["Spielstile", "Gewinnt ein Spielstil öfter als ein anderer?"],
       circuits: ["Passkombinationen", "Die Passfolgen, die immer wiederkehren"],
       changes: [
         "Spielstandsentwicklung nach dem 1. Wechsel",
@@ -683,6 +716,10 @@ const COPY = {
       gains: [
         "Wer ihm Punkte brächte",
         "Die Spieler, die seine Ergebnisse verbessern würden",
+      ],
+      signing: [
+        "Verstärkung",
+        "Wer brächte die meisten Punkte, und zu welchem Preis?",
       ],
       tables: ["Tabellen und Archiv", "Alle Wettbewerbe, Saison für Saison"],
       season: ["Saisonprognose", "Chancen auf Titel, Europa und Abstieg"],
@@ -745,6 +782,8 @@ const COPY = {
         "Pronostici",
         "Probabilità, modelli e mercato prima della partita",
       ],
+      bench: ["Panchina", "Quando bisogna dare tutto?"],
+      record: ["Precisione", "Si può credere alle nostre percentuali?"],
       network: ["Reti di passaggi", "Chi trova chi, e dove"],
       threat: [
         "Pericolosità",
@@ -755,7 +794,10 @@ const COPY = {
         "Sequenze offensive",
         "Le azioni prima di ogni tiro, da rivedere",
       ],
-      momentum: ["Andamento", "Chi domina, minuto per minuto"],
+      momentum: [
+        "Andamento",
+        "Pericolo e terreno guadagnato, minuto per minuto",
+      ],
       impact: ["Stile e impatto", "Il valore delle azioni di ogni giocatore"],
       gamePlan: [
         "Piano di gioco",
@@ -782,6 +824,7 @@ const COPY = {
       compare: ["Confronto", "Più giocatori o stagioni fianco a fianco"],
       career: ["Carriera e mercato", "Club, trasferimenti e valore di mercato"],
       fit: ["Dove può giocare?", "I club di cui avrebbe il livello"],
+      finds: ["Talenti nascosti", "Chi è davvero bravo, con pochi minuti?"],
       actions: [
         "Valore delle azioni",
         "Quanto ogni azione aggiunge alle probabilità di segnare",
@@ -821,6 +864,7 @@ const COPY = {
       ],
       clubCompare: ["Confronto tra club", "Due club fianco a fianco"],
       nations: ["Nazionali", "Partite, giocatori e classifica mondiale"],
+      atlas: ["Stili di gioco", "Uno stile di gioco vince più di un altro?"],
       circuits: [
         "Circuiti di passaggio",
         "Le combinazioni di passaggi che ritornano",
@@ -835,6 +879,7 @@ const COPY = {
         "Chi gli farebbe guadagnare punti",
         "I giocatori che migliorerebbero i suoi risultati",
       ],
+      signing: ["Acquisti", "Chi porterebbe più punti, e a che prezzo?"],
       tables: [
         "Classifiche e archivi",
         "Tutte le competizioni, stagione per stagione",
@@ -899,6 +944,8 @@ const COPY = {
       turns: ["Keerpunten", "Wat elk doelpunt aan de winstkansen veranderde"],
       zones: ["Activiteitszones", "Waar elk team speelde"],
       odds: ["Voorspellingen", "Kansen, modellen en markt vóór de wedstrijd"],
+      bench: ["De bank", "Wanneer moet je alles geven?"],
+      record: ["Nauwkeurigheid", "Kun je onze percentages geloven?"],
       network: ["Passnetwerken", "Wie wie vindt, en waar"],
       threat: [
         "Dreiging",
@@ -909,7 +956,7 @@ const COPY = {
         "Aanvalsreeksen",
         "De acties vóór elk schot, om terug te kijken",
       ],
-      momentum: ["Spelverloop", "Wie de overhand heeft, minuut na minuut"],
+      momentum: ["Spelverloop", "Dreiging en terreinwinst, minuut na minuut"],
       impact: [
         "Speelstijl en impact",
         "De waarde van de acties van elke speler",
@@ -945,6 +992,7 @@ const COPY = {
       compare: ["Vergelijking", "Meerdere spelers of seizoenen naast elkaar"],
       career: ["Carrière en markt", "Clubs, transfers en marktwaarde"],
       fit: ["Waar past hij?", "De clubs waarvan hij het niveau heeft"],
+      finds: ["Verborgen talenten", "Wie is echt goed, met weinig minuten?"],
       actions: [
         "Actiewaarden",
         "Wat elke actie toevoegt aan de kans op een doelpunt",
@@ -987,6 +1035,7 @@ const COPY = {
       ],
       clubCompare: ["Clubvergelijking", "Twee clubs naast elkaar"],
       nations: ["Landenteams", "Wedstrijden, spelers en wereldranglijst"],
+      atlas: ["Speelstijlen", "Wint de ene speelstijl vaker dan de andere?"],
       circuits: ["Passpatronen", "De passcombinaties die steeds terugkomen"],
       changes: ["Scoreverloop na de 1e wissel", "Wat zijn wissels opleverden"],
       ages: [
@@ -1000,6 +1049,10 @@ const COPY = {
       gains: [
         "Wie hem punten zou opleveren",
         "De spelers die zijn resultaten zouden verbeteren",
+      ],
+      signing: [
+        "Versterking",
+        "Wie levert de meeste punten op, en voor welke prijs?",
       ],
       tables: [
         "Ranglijsten en archief",
@@ -1062,6 +1115,8 @@ const COPY = {
         "Prognósticos",
         "Probabilidades, modelos e mercado antes da partida",
       ],
+      bench: ["Banco", "Quando se deve arriscar tudo?"],
+      record: ["Precisão", "Pode-se acreditar nas nossas percentagens?"],
       network: ["Redes de passes", "Quem encontra quem, e onde"],
       threat: ["Ameaça", "Por onde vem o perigo, quem o cria, quem o recebe"],
       pressing: ["Pressão", "Onde e em quanto tempo a bola é recuperada"],
@@ -1069,7 +1124,7 @@ const COPY = {
         "Sequências ofensivas",
         "As ações antes de cada chute, para rever",
       ],
-      momentum: ["Dinâmica", "Quem domina, minuto a minuto"],
+      momentum: ["Dinâmica", "Perigo e terreno ganho, minuto a minuto"],
       impact: ["Estilo e impacto", "O valor das ações de cada jogador"],
       gamePlan: [
         "Plano de jogo",
@@ -1099,6 +1154,7 @@ const COPY = {
         "Clubes, transferências e valor de mercado",
       ],
       fit: ["Onde ele pode jogar?", "Os clubes em que ele teria nível"],
+      finds: ["Joias escondidas", "Quem é mesmo bom, com poucos minutos?"],
       actions: ["Valor das ações", "O que cada ação soma às chances de marcar"],
       partners: ["Parceiros de passe", "Com quem ele mais joga"],
       halves: ["Por tempo", "Seus números no primeiro e no segundo tempo"],
@@ -1138,6 +1194,7 @@ const COPY = {
       ],
       clubCompare: ["Comparação de clubes", "Dois clubes lado a lado"],
       nations: ["Seleções nacionais", "Partidas, jogadores e ranking mundial"],
+      atlas: ["Estilos de jogo", "Um estilo de jogo ganha mais do que outro?"],
       circuits: [
         "Circuitos de passe",
         "As sequências de passes que se repetem",
@@ -1152,6 +1209,7 @@ const COPY = {
         "Quem lhe daria pontos",
         "Os jogadores que melhorariam seus resultados",
       ],
+      signing: ["Reforçar", "Quem daria mais pontos, e a que preço?"],
       tables: [
         "Classificações e arquivos",
         "Todas as competições, temporada a temporada",
@@ -1219,11 +1277,13 @@ const COPY = {
       turns: ["Переломные моменты", "Как каждый гол изменил шансы на победу"],
       zones: ["Зоны активности", "Где играла каждая команда"],
       odds: ["Прогнозы", "Вероятности, модели и рынок до матча"],
+      bench: ["Скамейка", "Когда пора идти ва-банк?"],
+      record: ["Точность", "Можно ли верить нашим процентам?"],
       network: ["Карты передач", "Кто кого находит и где"],
       threat: ["Угроза", "Откуда идёт угроза, кто её создаёт и кто получает"],
       pressing: ["Прессинг", "Где и как быстро отбирают мяч"],
       sequences: ["Атакующие серии", "Действия перед каждым ударом с повтором"],
-      momentum: ["Динамика", "Кто владеет преимуществом, минута за минутой"],
+      momentum: ["Динамика", "Угроза и продвижение, минута за минутой"],
       impact: ["Стиль и вклад", "Ценность действий каждого игрока"],
       gamePlan: [
         "План на матч",
@@ -1253,6 +1313,7 @@ const COPY = {
         "Где он сможет заиграть?",
         "Клубы, уровню которых он соответствует",
       ],
+      finds: ["Скрытые таланты", "Кто действительно хорош, хотя играл мало?"],
       actions: [
         "Ценность действий",
         "Что каждое действие добавляет к шансам забить",
@@ -1295,6 +1356,7 @@ const COPY = {
       ],
       clubCompare: ["Сравнение клубов", "Два клуба рядом"],
       nations: ["Сборные", "Матчи, игроки и мировой рейтинг"],
+      atlas: ["Стили игры", "Побеждает ли один стиль игры чаще другого?"],
       circuits: ["Связки передач", "Повторяющиеся комбинации передач"],
       changes: ["Изменение счёта после 1-й замены", "Что дали её замены"],
       ages: [
@@ -1306,6 +1368,7 @@ const COPY = {
         "Кто принёс бы клубу очки",
         "Игроки, которые улучшили бы его результаты",
       ],
+      signing: ["Усиление", "Кто принесёт больше всего очков и за какую цену?"],
       tables: ["Таблицы и архив", "Все турниры, сезон за сезоном"],
       season: ["Прогноз на сезон", "Шансы на титул, еврокубки и вылет"],
       power: ["Рейтинг силы", "Клубы, игроки и сборные"],

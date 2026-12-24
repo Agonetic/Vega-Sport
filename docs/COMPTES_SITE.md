@@ -303,8 +303,27 @@ End to end (`paywall.e2e.mjs`), W1 to W10: a visitor and a free account are lock
 a lock comes back to the page; the order names the account, the plan and the period; paid, the blocks open; Plus does not
 open Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; a plan that has ended locks again.
 
-Locked on the screen only, since their figures are also in public answers: the match plan, the exports, similar players,
-and the team figures of pressing and sequences. A person who reads the API can still find those.
+What is refused, and by whom. A lock drawn by the site protects nothing, so each paid figure is refused by a server:
+
+- **At the edge** (EdgeGate, before the cache): the reads the grid names, with everything under them. A match's
+  `/advanced` is reserved whole; the three figures its summary shows to everyone (field tilt, box entries, xT) have
+  their own public read, `/territory`.
+- **On the site's server** (`POST /api/analyses/{kind}`, `src/server/reserved-analyses.js`): the match plan and the
+  similar profiles, worked out from public facts. The level comes from the account API, never from the browser.
+
+| # | What can go wrong (`tests/reserved-analyses.test.mjs`) | Expected outcome |
+| --- | --- | --- |
+| R1 | A visitor or a lower plan asks for an analysis. | 401 or 403 with the level it takes, and nothing of the answer. |
+| R2 | The accounts do not answer. | 503: nothing opens by accident. |
+| R3 | The paywall is off, or it is a preview. | Everyone is answered, no account is asked. |
+| R4 | The browser sends a level. | It counts for nothing. |
+| R5 | The question is malformed or too large. | 400 or 413, never an exception. |
+| R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
+| R7 | The similar profiles change with the move. | Same order, same rules as before. |
+
+Two limits, by nature. The CSV export (Pro) saves a table that a free visitor already reads: the button is a convenience,
+the figures are free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
+without our result or our method.
 
 ## Not covered here
 

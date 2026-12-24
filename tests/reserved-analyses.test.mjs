@@ -1,0 +1,113 @@
+// The analyses the site works out for the plans that open them (docs/COMPTES_SITE.md section 14, R1 to R7).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { FEATURES } from "../dashboard/shared/plan-access.js";
+import { handleReservedAnalysis, MAX_BODY } from "../dashboard/frontend/src/server/reserved-analyses.js";
+import { similarProfiles } from "../dashboard/frontend/src/server/similar-profiles.js";
+import { ROLE_PROFILES, STYLE_KEYS } from "../dashboard/frontend/src/services/scouting.js";
+
+const SRC = fileURLToPath(new URL("../dashboard/frontend/src/", import.meta.url));
+const club = (id) => ({
+  id,
+  forms: Array.from({ length: 6 }, (_, i) => ({
+    side: "home",
+    match: { id: `m_${id}${i}`, stats: [["shots_inside_box", id === "a" ? 6 + (i % 2) : 12 + (i % 3), 5]] },
+  })),
+});
+const PLAN = { clubs: { home: club("a"), away: club("b") }, appearances: { home: [], away: [] } };
+const SIMILAR = {
+  keys: STYLE_KEYS,
+  target: "p_a",
+  rows: ["p_a", "p_b", "p_c"].map((id, n) => [id, ...STYLE_KEYS.map(() => 50 + 10 * n)]),
+};
+const QUESTIONS = { "match-plan": PLAN, "similar-profiles": SIMILAR };
+const post = (body, headers = {}) =>
+  new Request("https://site.example/api/analyses/x", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: "session=1", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+/** The accounts of a visitor: `level` null for none, "down" for a server that does not answer. */
+const visitor = (level) => ({
+  features: { auth: true, sync: true },
+  upstream: "https://accounts.example",
+  tokenCoalescer: null,
+  getToken: async () => (level === null ? { error: "missing" } : { token: "jwt" }),
+  fetch: async () => {
+    if (level === "down") throw new Error("down");
+    return Response.json({ accountId: "acc", level });
+  },
+});
+const ask = async (kind, level, { mode = "on", body = QUESTIONS[kind], ...headers } = {}) => {
+  const response = await handleReservedAnalysis(post(body, headers), kind, { mode, account: visitor(level) });
+  return { status: response.status, body: await response.json(), headers: response.headers };
+};
+
+test("R1 a plan that does not open an analysis gets a refusal, and nothing of the answer", async () => {
+  for (const [kind, feature] of [["match-plan", "matchPlan"], ["similar-profiles", "similar"]]) {
+    const { level: wanted } = FEATURES[feature];
+    for (const level of [null, 0, 1, 2, 3, 4]) {
+      const { status, body, headers } = await ask(kind, level);
+      assert.equal(status, level === null ? 401 : level < wanted ? 403 : 200, `${kind} ${level}`);
+      assert.equal("data" in body, status === 200);
+      assert.match(headers.get("cache-control"), /no-store/);
+      if (status !== 200) assert.equal(body.error.minimumLevel, wanted);
+    }
+  }
+});
+
+test("R2 accounts that do not answer open nothing", async () => {
+  assert.equal((await ask("match-plan", "down")).status, 503);
+  const strange = { ...visitor(3), fetch: async () => Response.json({ level: "3" }) };
+  assert.equal((await handleReservedAnalysis(post(PLAN), "match-plan", { mode: "on", account: strange })).status, 503);
+});
+
+test("R3 with the paywall off, and in a preview, everyone is answered and no account is asked", async () => {
+  for (const mode of ["", "preview"]) assert.equal((await ask("match-plan", "down", { mode })).status, 200);
+});
+
+test("R4 a level sent by the browser counts for nothing", async () => {
+  const { status } = await ask("match-plan", 1, { body: { ...PLAN, level: 4 }, "x-vega-pass": "forged", "x-vega-level": "4" });
+  assert.equal(status, 403);
+});
+
+test("R5 a question that is not one is refused, never thrown", async () => {
+  const wrong = [
+    "", "null", "[]", "{", { clubs: null }, { ...PLAN, appearances: null },
+    { ...PLAN, clubs: { ...PLAN.clubs, home: { id: "a", forms: Array(11).fill(club("a").forms[0]) } } },
+    { ...PLAN, clubs: { ...PLAN.clubs, home: { id: "a", forms: [{ side: "x", match: { id: "m", stats: [] } }] } } },
+  ];
+  for (const body of wrong) assert.equal((await ask("match-plan", 3, { body })).status, 400, JSON.stringify(body));
+  for (const body of [{}, { ...SIMILAR, rows: [["p_a", 1]] }, { ...SIMILAR, keys: "x" }])
+    assert.equal((await ask("similar-profiles", 3, { body })).status, 400);
+  assert.equal((await ask("match-plan", 3, { body: " ".repeat(MAX_BODY + 1) })).status, 413);
+  assert.equal((await ask("unknown", 3, { body: "{}" })).status, 404);
+  const get = await handleReservedAnalysis(new Request("https://site.example/api/analyses/match-plan"), "match-plan", { mode: "" });
+  assert.equal(get.status, 405);
+});
+
+test("R6 the calculations are in no file the browser can receive", () => {
+  const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !f.startsWith("server" + path.sep));
+  for (const file of files)
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(SRC, file), "utf8"),
+      /from\s+["'][^"']*server\/(?:opposition-plan|similar-profiles|reserved-analyses)/,
+      file,
+    );
+});
+
+test("R7 similar profiles: the closest first, too few shared figures left out, a role read on all of its own", () => {
+  const at = (id, value, missing = 0) => [id, ...STYLE_KEYS.map((_, i) => (i < missing ? null : value))];
+  const rows = [at("p_a", 50), at("p_far", 90), at("p_b", 55), at("p_near", 52), at("p_thin", 50, 4), at("p_few", 50, 3)];
+  const { all, roles } = similarProfiles({ keys: STYLE_KEYS, target: "p_a", rows });
+  assert.deepEqual(all.map(([id]) => id), ["p_few", "p_near", "p_b", "p_far"]);
+  assert.equal(all[1][1], 98);
+  assert.equal(all[0][2].length, STYLE_KEYS.length - 3);
+  // A role whose figures the page did not send has nobody.
+  for (const role of ROLE_PROFILES)
+    assert.equal(roles[role.id].length > 0, role.keys.every((key) => STYLE_KEYS.includes(key)), role.id);
+  assert.deepEqual(similarProfiles({ keys: STYLE_KEYS, target: "p_z", rows }), { all: [], roles: {} });
+});

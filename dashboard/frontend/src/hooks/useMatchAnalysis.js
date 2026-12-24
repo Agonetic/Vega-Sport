@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { useAccess } from "./useAccess.js";
 import useMatchSection from "./useMatchSection.js";
+import useMatchTeams from "./useMatchTeams.js";
 import { replayShots, sharedActivity } from "../services/match-summary.js";
+import { paywallMode } from "../services/plan-access.js";
 import {
   styleGroups,
   teamStatsByPeriod,
@@ -69,7 +71,7 @@ export function territory(map, grid) {
 
 export default function useMatchAnalysis(match, review) {
   const stats = useMatchSection(match, "stats", Boolean(review?.hasVega));
-  const advanced = useMatchSection(match, "advanced");
+  const advanced = useMatchTeams(match);
   const access = useAccess("matchAnalysis");
   const open = access === "open";
   const values = useMatchSection(match, "advanced/players", open);
@@ -133,14 +135,16 @@ export default function useMatchAnalysis(match, review) {
     impact:
       access === "pending" || advanced.loading || (open && values.loading),
     zones: heat.loading,
-    pressing: !!review && advanced.loading,
-    sequences: !!review && (review.loadingShots || advanced.loading),
+    pressing: !!review && (access === "pending" || advanced.loading),
+    sequences:
+      !!review &&
+      (access === "pending" || review.loadingShots || advanced.loading),
   };
-  // Locked, a reserved topic is announced where the match has its advanced data at all.
+  // Locked, a reserved topic is announced where the match has its advanced data at all (a preview does not know it).
   const locked = !open && access !== "pending";
   if (locked)
     for (const key of Object.keys(RESERVED)) {
-      available[key] = !!teams?.length;
+      available[key] = !!teams?.length || paywallMode() === "preview";
       pending[key] = advanced.loading;
     }
   return {

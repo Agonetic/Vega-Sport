@@ -3,11 +3,8 @@
 // or unavailable and substituted players still appear as the main threat.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  gamePlan,
-  oppositionThreat,
-  liveAdjustment,
-} from "../dashboard/frontend/src/services/opposition-plan.js";
+import { gamePlan, oppositionThreats, qualityRange } from "../dashboard/frontend/src/server/opposition-plan.js";
+import { firstThreat, liveAdjustment, planShown } from "../dashboard/frontend/src/services/match-plan.js";
 
 function profile(id, n, stats) {
   return {
@@ -85,7 +82,12 @@ test("no advice from flagged games, tiny samples, missing denominators or ties",
 });
 test("current totals stay on the proper side of each plan without entering the sample", () => {
   const live = { stats: [{ key: "shots_inside_box", home: 3, away: 11 }] };
-  const { attack, defence } = gamePlan({ home, away }, { live });
+  const { attack, defence } = planShown({ plan: gamePlan({ home, away }) }, { home, away }, { side: "home", live });
+  // Each figure finds its match and its opponent again, from the right club's list.
+  const box = attack.find((r) => r.key === "box");
+  assert.deepEqual(box.subject.series.map((p) => p.match.id), away.forms.map((f) => f.match.id).reverse());
+  assert.equal(box.baseline.series[0].match.id, "a9");
+  assert.equal(box.baseline.series[0].opponent.id, "c9");
   assert.equal(attack.find((r) => r.key === "box").current, 3);
   assert.equal(defence.find((r) => r.key === "box").current, 11);
   assert.equal(defence.find((r) => r.key === "box").subject.count, 10);
@@ -103,13 +105,15 @@ test("player selection respects the window, team, minutes, absences and on-field
       goals: 1,
     })),
   );
-  const input = { club: away, appearances, side: "away", limit: 5 };
-  const threat = oppositionThreat(input);
+  const input = { club: away, appearances, limit: 5 };
+  const shown = ({ live, eligible, ...more } = {}) =>
+    firstThreat(oppositionThreats({ ...input, ...more }), { ...input, live, eligible });
+  const threat = shown();
   assert.equal(threat.id, "p");
   assert.equal(threat.minutes, 450);
   assert.equal(threat.goals, 5);
   assert.equal(threat.xg, 3);
-  assert.equal(oppositionThreat({ ...input, unavailable: new Set(["p"]) }).id, "q");
+  assert.equal(shown({ eligible: new Set(["q", "r"]) }).id, "q");
   const live = {
     lineup: { confirmed: true, starters: [{ player_id: "p" }, { player_id: "q" }] },
     events: [
@@ -118,9 +122,9 @@ test("player selection respects the window, team, minutes, absences and on-field
       { type: "red_card", teamId: "b", player: "r", cancelled: true },
     ],
   };
-  assert.equal(oppositionThreat({ ...input, live }).id, "r");
-  assert.equal(oppositionThreat({ ...input, live: {} }), null);
-  assert.equal(oppositionThreat({ ...input, limit: 1 }), null);
+  assert.equal(shown({ live }).id, "r");
+  assert.equal(shown({ live: {} }), null);
+  assert.equal(shown({ limit: 1 }), null);
 });
 // A live response needs paired xG and attempts, enough shots, and a rate
 // outside BOTH historical interquartile ranges for this direction.
@@ -130,7 +134,7 @@ test("shot selection adjusts only when the live rate clears both typical ranges"
     away: profile("b", 10, () => ({ expected_goals: [1, 1.5], total_shots: [10, 10] })),
   };
   const adjust = (xg, shots, side = "home") =>
-    liveAdjustment(clubs, {
+    liveAdjustment(qualityRange(clubs, { side }), {
       side,
       live: {
         stats: [

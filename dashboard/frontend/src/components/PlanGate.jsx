@@ -1,5 +1,5 @@
 "use client";
-// What a block shows when the visitor's plan does not open it (docs/COMPTES_SITE.md section 13). With the paywall off,
+// What a block shows when the visitor's plan does not open it (docs/COMPTES_SITE.md section 14). With the paywall off,
 // PlanGate renders its children and the marks render nothing. A locked block is never mounted, so it asks nothing.
 import Link from "next/link";
 import { useId } from "react";

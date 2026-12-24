@@ -92,6 +92,14 @@ test("player statistics and halves, with the source's groups and labels", { skip
 
 test("advanced team and player values, pass networks", { skip }, async () => {
   assert.deepEqual(numbers(await read("/advanced")), numbers(fixture("advanced")));
+  // The summary's own read holds its three figures and no other: the rest of the family is a plan's.
+  const { match_id, teams } = await read("/territory");
+  assert.equal(match_id, "m_08LEIz");
+  assert.deepEqual(numbers(teams), numbers(fixture("advanced").teams.map(({ team, territory, possession_value }) => ({
+    team,
+    territory: { field_tilt: territory.field_tilt, box_entries: territory.box_entries },
+    possession_value: { xt_total: possession_value.xt_total },
+  }))));
   const advanced = await read("/advanced/players"), id = (r) => r.player.id;
   const expected = fixture("advanced_players");
   assert.deepEqual(numbers({ ...advanced, players: byId(id)(advanced.players) }), numbers({ ...expected, players: byId(id)(expected.players) }));
