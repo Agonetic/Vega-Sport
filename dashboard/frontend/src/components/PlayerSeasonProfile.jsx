@@ -356,9 +356,13 @@ export default function PlayerSeasonProfile({
   const [mode, setMode] = useState("per90"),
     [minMinutes, setMinMinutes] = useState(450);
   const requestedView = params?.get("playerView");
-  const view = TAB_KEYS.some(([key]) => key === requestedView)
-    ? requestedView
-    : "overview";
+  // « Analyse » holds two views under one tab.
+  const reliability = requestedView === "reliability";
+  const view = reliability
+    ? "analysis"
+    : TAB_KEYS.some(([key]) => key === requestedView)
+      ? requestedView
+      : "overview";
   const [overviewScope, setOverviewScope] = useState(null);
   const [matchChoice, setMatchChoice] = useState(null);
   const scopeKey = `${id}:${f.season}`;
@@ -880,6 +884,8 @@ export default function PlayerSeasonProfile({
               {view === "analysis" && (
                 <PlayerAnalysis
                   key={`${id}:${f.season}`}
+                  view={reliability ? "reliability" : "analysis"}
+                  onView={change}
                   id={id}
                   name={identity.name}
                   profile={profile}
