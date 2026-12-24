@@ -41,6 +41,7 @@ export default {
   "footer.wiki": "Вики",
   "footer.privacy": "Конфиденциальность",
   "footer.terms": "Условия",
+  "footer.withdraw": "Отказаться от договора здесь",
   "footer.sales": "Условия продажи",
   "footer.cookies": "Настройки cookie",
   "footer.language": "Язык",
@@ -1023,6 +1024,9 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Бесплатный",
   "account.plan.see": "Смотреть тарифы",
+  "account.plan.manage": "Управлять подпиской",
+  "account.plan.manageFailed":
+    "Личный кабинет не открылся. Попробуйте ещё раз чуть позже.",
   "account.plan.upgrade": "Перейти на {plan}",
   "account.plan.month": "{price} / мес.",
   "account.plan.only": "Только на тарифе {plan}",

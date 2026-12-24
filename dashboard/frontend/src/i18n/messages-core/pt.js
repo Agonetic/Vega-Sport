@@ -41,6 +41,7 @@ export default {
   "footer.wiki": "Wiki",
   "footer.privacy": "Privacidade",
   "footer.terms": "Termos",
+  "footer.withdraw": "Desistir do contrato aqui",
   "footer.sales": "Termos de venda",
   "footer.cookies": "Preferências de cookies",
   "footer.language": "Idioma",
@@ -1030,6 +1031,9 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Gratuito",
   "account.plan.see": "Ver os planos",
+  "account.plan.manage": "Gerir a minha assinatura",
+  "account.plan.manageFailed":
+    "O portal do cliente não abriu. Tente novamente dentro de instantes.",
   "account.plan.upgrade": "Passar para {plan}",
   "account.plan.month": "{price} / mês",
   "account.plan.only": "Reservado ao plano {plan}",

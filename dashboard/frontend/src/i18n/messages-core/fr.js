@@ -41,6 +41,7 @@ export default {
   "footer.wiki": "Wiki",
   "footer.privacy": "Confidentialité",
   "footer.terms": "Conditions",
+  "footer.withdraw": "Renoncer au contrat ici",
   "footer.sales": "Conditions générales de vente",
   "footer.cookies": "Paramètres des cookies",
   "footer.language": "Langue",
@@ -1033,6 +1034,9 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Gratuit",
   "account.plan.see": "Voir les offres",
+  "account.plan.manage": "Gérer mon abonnement",
+  "account.plan.manageFailed":
+    "L’espace client ne s’est pas ouvert. Réessayez dans un instant.",
   "account.plan.upgrade": "Passer à {plan}",
   "account.plan.month": "{price} / mois",
   "account.plan.only": "Réservé à l’offre {plan}",

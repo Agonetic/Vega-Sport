@@ -15,6 +15,7 @@ export const ACCOUNT_ROUTES = Object.freeze({
   billing: ["GET"],
   checkout: ["POST"],
   portal: ["POST"],
+  withdrawal: ["POST"],
   preferences: ["GET", "PUT"],
   export: ["GET"],
   "": ["DELETE"],

@@ -1,9 +1,9 @@
-// E2E — the paywall end to end (docs/COMPTES_SITE.md section 14, W1 to W10), on a site built with VEGA_PAYWALL=on.
+// E2E — the paywall end to end (docs/COMPTES_SITE.md section 14, W1 to W12), on a site built with VEGA_PAYWALL=on.
 //
 // Real: the site, the account front and store (account-api-stand-in.mjs) on a local PostgreSQL, the pass they sign, and
 // the gate that checks it (backend/account/src/gate.mjs with the shipped rules, which edge-gate.test.mjs holds equal to
-// the CloudFront function) in front of the recorded data. Stood in for: Neon Auth (auth-stand-in.mjs) and Stripe, whose
-// two pages are two blank ones and whose webhook is the store's own command, account.record_subscription.
+// the CloudFront function) in front of the recorded data, and the Stripe code (backend/account/src/stripe.mjs). Stood in
+// for: Neon Auth (auth-stand-in.mjs) and Stripe itself (backend/account/test/stripe-stand-in.mjs), whose two pages are blank.
 //
 //   PHASES=paywall VEGA_FX=<replay> tests/e2e/accounts/run.sh <evidence dir>
 import http from "node:http";
@@ -14,6 +14,9 @@ import { startAuthStandIn } from "./auth-stand-in.mjs";
 import { startAccountApiStandIn } from "./account-api-stand-in.mjs";
 import { ACCESS_RULES } from "../../../backend/account/src/access-rules.mjs";
 import { compileRules, decide } from "../../../backend/account/src/gate.mjs";
+import { createStripeBilling } from "../../../backend/account/src/stripe.mjs";
+import { setUpStripe } from "../../../backend/account/scripts/stripe-setup.mjs";
+import { createStripeStandIn, KEY, SECRET } from "../../../backend/account/test/stripe-stand-in.mjs";
 import { createKeyring } from "../../../backend/account/src/pass.mjs";
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright");
@@ -49,10 +52,16 @@ const gate = http.createServer(async (req, res) => {
 });
 await new Promise((resolve) => gate.listen(8766, "127.0.0.1", resolve));
 
-const orders = [];
-const billing = {
-  checkout: async (order) => (orders.push(order), { url: "https://checkout.payment.test/session" }),
-  portal: async (order) => (orders.push({ ...order, portal: true }), { url: "https://portal.payment.test/session" }),
+const stripe = createStripeStandIn({ clock: () => Date.now() / 1000 });
+await setUpStripe({ secretKey: KEY, accountApi: "https://account.example/", fetch: stripe.fetch, say() {} });
+const billing = (store) =>
+  createStripeBilling({ secretKey: KEY, webhookSecret: SECRET, store, mailer: { contact: "hello@site.example", send: async () => true }, site: SITE, fetch: stripe.fetch, log: console.log });
+const session = () => [...stripe.kept.sessions.values()].at(-1);
+/** Stripe tells the account API what became of a subscription. */
+const tell = async (type, sub) => {
+  const { body, signature } = stripe.event(type, sub);
+  const { status } = await fetch("http://127.0.0.1:4200/account/stripe", { method: "POST", headers: { "content-type": "application/json", "stripe-signature": signature }, body });
+  if (status !== 200) throw new Error(`webhook ${status}`);
 };
 const steps = [];
 const record = (id, name, expected, actual, ok) => {
@@ -68,7 +77,7 @@ let failure = null;
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-FR" });
   await context.route(`${IMAGES}/**`, (route) => route.abort());
-  await context.route("https://*.payment.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>payment</h1>" }));
+  await context.route("https://*.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>payment</h1>" }));
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on("pageerror", (error) => errors.push(error.message.slice(0, 300)));
@@ -90,8 +99,6 @@ try {
     return { state: (await lock.count()) ? await lock.getAttribute("data-state") : "open", reads: seen.map((r) => r.status) };
   };
   const cta = (plan) => page.locator(`[data-plan="${plan}"] button, [data-plan="${plan}"] a`).first();
-  const subscribe = (level, status) =>
-    api.db.query("SELECT account.record_subscription('sub_e2e', (SELECT account_id FROM account.accounts WHERE account_id = $1), $2::smallint, $3, now() + interval '30 days', false, clock_timestamp())", [id, level, status]);
 
   const bare = await fetch(`http://127.0.0.1:8766/api/matches/m_3qap9x/advanced/network`);
   const visitor = await look();
@@ -115,12 +122,21 @@ try {
   await page.locator('[data-plan="free"][data-own]').waitFor();
   await page.locator('[data-interval="year"]').click();
   await cta("plus").click();
-  await page.waitForURL("https://checkout.payment.test/**");
-  record("W4", "« Passer à Plus » orders Plus by the year for this account", { accountId: id, plan: "plus", interval: "year" }, orders[0], JSON.stringify(orders[0]) === JSON.stringify({ accountId: id, plan: "plus", interval: "year" }));
+  await page.getByText("Commencer l’essai").waitFor();
+  const said = await page.locator("dialog[open]").innerText();
+  await page.locator("dialog[open] button", { hasText: "Commencer l’essai" }).click();
+  await page.waitForURL("https://checkout.stripe.com/**");
+  const asked = session().asked;
+  const order = { account: stripe.kept.customers.get(asked.customer).metadata.vega_account, price: stripe.kept.prices.get(asked.line_items[0].price).lookup_key, trial: asked.subscription_data.trial_period_days, locale: asked.locale };
+  const wanted = { account: id, price: "vega_plus_year", trial: "7", locale: "fr" };
+  record("W4", "« Passer à Plus » says the price, the renewal and the way out, then orders Plus by the year for this account", wanted, { ...order, said }, JSON.stringify(order) === JSON.stringify(wanted) && [/69\s€/, /chaque année/, /Renouvellement automatique/, /14 jours/].every((words) => words.test(said)));
 
-  // What the provider's checkout and its webhook write once a person has paid.
-  await api.db.query("INSERT INTO account.stripe_customers (account_id, customer_id) VALUES ($1, 'cus_e2e')", [id]);
-  await subscribe(2, "active");
+  const sub = stripe.pay(session().id);
+  await page.goto(asked.success_url);
+  await page.getByText("Merci. Votre offre s’ouvre").waitFor();
+  await tell("customer.subscription.created", sub);
+  await page.getByText("Plus est ouvert sur votre compte").waitFor({ timeout: 15000 });
+  record("W11", "back from the payment, the page waits for Stripe's word, says the plan is open and cleans its address", "/offres", new URL(page.url()).search, new URL(page.url()).search === "");
   const plus = await look();
   record("W5", "once paid: open, every reserved read accepted", { state: "open", reads: "200 only" }, plus, plus.state === "open" && plus.reads.length >= 2 && plus.reads.every((s) => s === 200));
   await page.screenshot({ path: path.join(DIR, "2-plus.png") });
@@ -130,8 +146,8 @@ try {
 
   await open("/offres");
   await cta("pro").click();
-  await page.waitForURL("https://portal.payment.test/**");
-  record("W7", "a subscriber changes plan in the portal, never through a second checkout", { portal: true }, orders.at(-1), orders.at(-1).portal === true && orders.filter((o) => !o.portal).length === 1);
+  await page.waitForURL("https://billing.stripe.com/**");
+  record("W7", "a subscriber changes plan in the portal, never through a second checkout", 1, stripe.kept.sessions.size, stripe.kept.sessions.size === 1);
 
   api.control.down = true;
   const down = await look();
@@ -140,7 +156,14 @@ try {
   await lock.waitFor({ state: "detached" });
   record("W8", "accounts out of reach: said so, nothing sold, and « Réessayer » opens", { state: "error" }, down, down.state === "error");
 
-  await subscribe(2, "canceled");
+  await open("/retractation");
+  await page.locator('input[name="name"]').fill("Jeanne Dupont");
+  await page.waitForFunction((email) => document.querySelector('input[name="account"]').value === email, EMAIL);
+  await page.getByRole("button", { name: "Confirmer la rétractation" }).click();
+  await page.getByText("Votre abonnement est arrêté.").waitFor({ timeout: 30000 });
+  const { status: kept } = stripe.kept.subscriptions.get(sub.id);
+  record("W12", "the online withdrawal stops the subscription at Stripe at once", "canceled", kept, kept === "canceled");
+  await tell("customer.subscription.deleted", stripe.kept.subscriptions.get(sub.id));
   const ended = await look();
   record("W9", "the subscription over: locked again", { state: "locked", reads: [] }, ended, ended.state === "locked" && !ended.reads.length);
   record("W10", "no error in the page", [], errors, !errors.length);
@@ -156,4 +179,4 @@ try {
 }
 const bad = steps.filter((s) => !s.ok).length;
 console.log(`${steps.length - bad}/${steps.length} ok`);
-process.exit(failure || bad || steps.length < 10 ? 1 : 0);
+process.exit(failure || bad || steps.length < 12 ? 1 : 0);

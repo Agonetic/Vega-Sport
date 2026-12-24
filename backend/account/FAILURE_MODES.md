@@ -328,14 +328,45 @@ they already hold.
 
 ## 13. Checkout and customer portal (`src/front.mjs`, `test/billing.test.mjs`)
 
-Written on 24 Dec 2026, before the routes. `createFront` takes a `billing` provider, `null` today.
+Written on 24 Dec 2026, before the routes. `createFront` takes a `billing` provider: Stripe (section 14), or `null` until it is configured.
 
 | # | What can go wrong | Expected outcome |
 |---|---|---|
 | B1 | A person presses a plan before payments are connected. | `503 PAYMENTS_UNAVAILABLE`, no retry: the site says that payments open soon. Nothing is written. |
-| B2 | The body names an unknown plan or interval, a price, or anything else. | `400 INVALID_REQUEST`. Only `{ plan: plus or pro, interval: month or year }`: the price is chosen by the server, never by the browser. |
+| B2 | The body names an unknown plan or interval, a price, or anything else. | `400 INVALID_REQUEST`. Only `{ plan: plus or pro, interval: month or year, locale, terms: eu, uk, us or intl }`: the price is chosen by the server, never by the browser. |
 | B3 | An account with a live subscription buys a second one. | `409 ALREADY_SUBSCRIBED`, before the provider is called: a change of plan goes through the portal. |
 | B4 | The portal is asked by an account that never paid. | `409 NO_CUSTOMER`. |
 | B5 | The provider fails, or answers something else than an https address. | `502 PAYMENTS_FAILED`, retry allowed. The provider's error is not disclosed. |
 | B6 | A founder or a granted account buys a plan. | Allowed: a grant is not a subscription. |
 | B7 | `GET /account/billing` says that a portal exists while there is none. | `portalAvailable` is true only with a provider and a customer. `checkoutAvailable` says whether a plan can be bought. |
+
+## 14. Stripe (`src/stripe.mjs`, `src/mails.mjs`, `scripts/stripe-setup.mjs`, `test/stripe.test.mjs`)
+
+Written on 24 Dec 2026. Stripe itself is a stand-in in the tests (`test/stripe-stand-in.mjs`): the real one is met in its
+test mode (`DEPLOYMENT.md`, section 7).
+
+| # | What can go wrong | Expected outcome |
+|---|---|---|
+| K1 | The payment page sells something else than the site: price, trial, terms, no box to tick. | Price by lookup key, 7 days for Plus only, the terms of the buyer's region in their language, consent required. |
+| K2 | Events arrive twice, late or out of order. | Each one reads the subscription at Stripe again: the last state wins. |
+| K3 | Somebody else than Stripe sends an event. | `400`, nothing written: signature of the raw body, 5 minutes of tolerance. |
+| K4 | A second subscription, when the base missed the first. | Stripe is asked too before a payment page is given, and an older open page is closed. |
+| K5 | A trial taken again, on another plan or after a cancellation. | One per account, ever. |
+| K6 | The price at Stripe is not the one shown. | No payment page. |
+| K7 | A change of plan, or a cancellation. | Up: at once. Down or cancelled: at the end of what is paid. |
+| K8 | Stripe or the base does not answer. | The event gets a 5xx and is sent again; the buyer is told to try again; no key or message of Stripe's in the answer. |
+| K9 | The Stripe account sells something else. | Ignored. One of our prices without a known plan is an error, never a free pass. |
+| K10 | From test mode to live. | New customers are made; what a test card bought ends within a day. |
+| K11 | The account is deleted. | Refused while it still renews, allowed once cancelled; a later event writes nothing back. |
+| K12 | Half of the configuration. | The payments alone stay closed, and the log names what is missing. |
+| K13 | Half of the parameters, or a wrong value, at the Deploy. | It stops before any change. |
+| R1, R2 | A withdrawal that stops halfway, or asked twice. | Refunded once, for the days not used; the trial costs nothing. |
+| R3 | A withdrawal after 14 days. | Nothing stopped, nothing refunded, « late »: a person answers. 3 days of margin (weekends, holidays). |
+| R4 | The unused part after a change of plan. | Line by line, never more than was paid. |
+| M1, M2 | An e-mail sent twice, or never. | Each is stamped on the subscription; one that failed goes with the daily run (08:00 UTC). It never stops a plan from opening. |
+| M3 | A reminder the law asks for is missed, or goes to somebody who left. | Trial 3 days before, year 35 days before, month every half year. |
+| M4 | A text missing in a language. | Checked for the 8. |
+| P1 | The setup script run twice. | Nothing twice. |
+
+Known limits: a withdrawal more than 14 days after the subscription began is « late », also when the person moved up to Pro
+since: a person decides whether the difference is owed.

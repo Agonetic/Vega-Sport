@@ -33,6 +33,7 @@ const PUBLIC_ROUTES = new Set([
   "/offres",
   "/power-ranking",
   "/rapport",
+  "/retractation",
   "/wiki",
 ]);
 const ENTITY_ID_PATTERNS = {

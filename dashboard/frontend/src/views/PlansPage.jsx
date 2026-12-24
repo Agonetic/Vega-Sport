@@ -8,6 +8,7 @@ import { FEATURES, LEVELS } from "../../../shared/plan-access.js";
 import { BRAND_NAME, BRAND_SHARE_IMAGE, SITE_URL } from "../brand-config.js";
 import { DEFAULT_LANGUAGE, LANGUAGE_META } from "../i18n/config.js";
 import { PLAN_TABLE, plansCopy } from "../i18n/plans-server.js";
+import { orderCopy } from "../i18n/subscription-server.js";
 import { loadServerCoreMessages } from "../i18n/server-messages.js";
 import { PLANS_PATH } from "../services/plan-access.js";
 import "../legal.css";
@@ -99,7 +100,7 @@ export default async function PlansPage({ lang = DEFAULT_LANGUAGE }) {
     <LegalShell path={PLANS_PATH} lang={lang}>
       <article className={s.page}>
         <PlanChoice
-          copy={labels}
+          copy={{ ...labels, order: orderCopy(lang) }}
           title={
             <h1>
               {copy.title}

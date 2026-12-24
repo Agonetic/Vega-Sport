@@ -87,8 +87,8 @@ export function levelOfRead(url) {
 }
 
 /**
- * The prices shown, in euro cents, taxes included. Stripe charges its own prices: connecting it means
- * creating these four, and the amounts here must then be the same.
+ * The prices, in euro cents, taxes included. backend/account/scripts/stripe-setup.mjs creates them in Stripe, which
+ * charges its own: after a change here, run it again. A subscriber keeps the price they subscribed at.
  */
 export const PRICES = {
   plus: { month: 699, year: 6900 },

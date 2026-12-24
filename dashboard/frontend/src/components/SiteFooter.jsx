@@ -18,6 +18,7 @@ export default function SiteFooter({ href = plainHref, path }) {
     [t("footer.wiki"), "/wiki/"],
     [t("footer.terms"), "/conditions-utilisation/"],
     [t("footer.privacy"), "/confidentialite/"],
+    ...(paywallMode() ? [[t("footer.withdraw"), "/retractation/"]] : []),
   ];
 
   return (

@@ -73,7 +73,7 @@ export function routeExists(pathname) {
 }
 const ACCOUNT_ROUTES = new Set(["/connexion", "/compte"]);
 /**
- * Static pages: the legal texts (src/views/LegalPage.jsx), the Wiki (src/views/WikiPage.jsx) and the plans
+ * Static pages: the legal texts (src/views/LegalPage.jsx), the withdrawal (src/views/WithdrawalPage.jsx), the Wiki (src/views/WikiPage.jsx) and the plans
  * (src/views/PlansPage.jsx, not found while the paywall is off).
  * They render outside the data providers, so the server's HTML carries the whole page and nothing
  * waits for the API or the account switch.
@@ -83,6 +83,7 @@ export const STATIC_PAGES = new Set([
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
   "/offres",
+  "/retractation",
   "/wiki",
 ]);
 

@@ -415,7 +415,7 @@ class AccountDeployTest(unittest.TestCase):
             ("s3 cp", f"s3://{RELEASES}/releases/v2-account/{front}.zip"),
             ("s3 cp", f"s3://{RELEASES}/releases/v2-account/{store}.zip"),
             ("deploy", "vega-v2-account", "FrontReleaseKey", "StoreReleaseKey", "AccountDatabaseUrl", "NeonAuthUrl", "SiteOrigins", "PassKeys",
-             "PassKeyCurrent", "NeonApiKey", "NeonProjectId", "NeonBranchId"),
+             "PassKeyCurrent", "NeonApiKey", "NeonProjectId", "NeonBranchId", "StripeSecretKey", "StripeWebhookSecret", "ResendApiKey", "MailFrom"),
             # GH202, GH257, GH220-s: read-only verification probes run in parallel after the last stack (DEP-W2-3).
             ("wave", [[p] for p in PROBES]),
         ])
@@ -426,7 +426,8 @@ class AccountDeployTest(unittest.TestCase):
             "FrontReleaseKey": f"releases/v2-account/{front}.zip", "StoreReleaseKey": f"releases/v2-account/{store}.zip",
             "AccountDatabaseUrl": url, "NeonAuthUrl": NEON["/vega/v2/neon-auth-url"], "SiteOrigins": NEON["/vega/v2/site-origins"],
             "PassKeys": f"k1:{key}", "PassKeyCurrent": "k1", "NeonApiKey": "", "NeonProjectId": NEON["/vega/v2/neon-project-id"],
-            "NeonBranchId": NEON["/vega/v2/neon-branch-id"]})
+            "NeonBranchId": NEON["/vega/v2/neon-branch-id"], "StripeSecretKey": "", "StripeWebhookSecret": "", "ResendApiKey": "", "MailFrom": ""})
+        self.assertIn("payments answer 503 PAYMENTS_UNAVAILABLE", run.out)
         # What is passed is what account.yaml accepts.
         for name, value in given.items():
             if pattern(name) and value:
@@ -490,6 +491,42 @@ class AccountDeployTest(unittest.TestCase):
         self.assertIsNotNone(re.fullmatch(accepted, given["PassKeys"]))
         self.assertEqual({line for line in run.out.splitlines() if key in line}, {f"::add-mask::{key}"})
         self.assertIn("paywall: on", run.out)
+
+    # --- payments (backend/account/FAILURE_MODES.md K12, K13) ------------------------------------------------------------
+
+    PAYMENTS = {"/vega/v2/stripe-secret-key": ("SecureString", "sk_test_" + "a" * 24, "StripeSecretKey"),
+                "/vega/v2/stripe-webhook-secret": ("SecureString", "whsec_" + "b" * 32, "StripeWebhookSecret"),
+                "/vega/v2/resend-api-key": ("SecureString", "re_" + "c" * 20, "ResendApiKey"),
+                "/vega/v2/mail-from": ("String", "Vega Sport <hello@agonetic.com>", "MailFrom")}
+
+    def test_k12_payments_reach_the_stack_masked(self):
+        state = prepared(base_state())
+        for name, (kind, value, _) in self.PAYMENTS.items():
+            state["params"][name] = {"Type": kind, "Value": value}
+        run = self.deploy(state, actions=True)
+        self.assertEqual(run.code, 0, run.log)
+        given = run.overrides("vega-v2-account")[0]
+        for name, (kind, value, parameter) in self.PAYMENTS.items():
+            self.assertEqual(given[parameter], value)
+            self.assertIsNotNone(re.fullmatch(pattern(parameter), value), name)
+            if kind == "SecureString":
+                self.assertEqual({line for line in run.out.splitlines() if value in line}, {f"::add-mask::{value}"})
+        self.assertIn("account: payments open in Stripe's test mode", run.out)
+
+    def test_k13_half_of_the_payments_or_a_wrong_value_stops_before_any_change(self):
+        for missing in self.PAYMENTS:
+            with self.subTest(missing=missing):
+                state = prepared(base_state())
+                for name, (kind, value, _) in self.PAYMENTS.items():
+                    if name != missing:
+                        state["params"][name] = {"Type": kind, "Value": value}
+                self.assert_refused(self.deploy(state), "all four or none")
+        for name, value in {"/vega/v2/stripe-secret-key": "pk_live_abc", "/vega/v2/stripe-webhook-secret": "secret", "/vega/v2/mail-from": "hello@agonetic.com"}.items():
+            with self.subTest(malformed=name):
+                state = prepared(base_state())
+                for other, (kind, held, _) in self.PAYMENTS.items():
+                    state["params"][other] = {"Type": kind, "Value": value if other == name else held}
+                self.assert_refused(self.deploy(state), name)
 
     def test_e12_paywall_on_without_a_key_or_with_another_value_stops_before_any_change(self):
         for switch, key in (("on", None), ("on", "short"), ("yes", "k" * 43)):

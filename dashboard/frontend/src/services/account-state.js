@@ -149,7 +149,7 @@ providePass({ pass: accountPass });
 export const refreshLevel = () => accountPass(true);
 
 /**
- * Leaves for the payment page (`order`: { plan, interval }) or the customer portal (null). Returns { ok: false, code }
+ * Leaves for the payment page (`order`: { plan, interval, locale, terms }) or the customer portal (null). Returns { ok: false, code }
  * when there is no page to go to: PAYMENTS_UNAVAILABLE until payments are open.
  */
 export async function openPayment(order) {

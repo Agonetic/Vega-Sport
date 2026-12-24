@@ -19,24 +19,32 @@ import { checkContract, ContractError } from "./contract.mjs";
 import { createSessionVerifier } from "./session.mjs";
 import { createStoreClient, lambdaInvoker, StoreRefusal, StoreUnavailable } from "./store-client.mjs";
 import { neonFromEnv } from "./neon.mjs";
+import { stripeFromEnv } from "./stripe.mjs";
+import { LANGUAGES } from "./billing-texts.mjs";
+import { TERMS } from "./mails.mjs";
 
 /** The largest body of a PUT, decoded. A Function URL takes 6 MB; 4 MiB in base64 is 5.6 MB. */
 export const MAX_BODY = 4 * 1024 * 1024;
+/** The largest event read from Stripe: one holds one object. */
+const MAX_EVENT = 512 * 1024;
 const ROUTES = {
   "/account/session": { POST: "session" },
   "/account/onboarding": { POST: "completeOnboarding" },
   "/account/billing": { GET: "getBilling" },
   "/account/checkout": { POST: "checkout" },
   "/account/portal": { POST: "portal" },
+  "/account/withdrawal": { POST: "withdraw" },
   "/account/preferences": { GET: "getPreferences", PUT: "putPreferences" },
   "/account/export": { GET: "export" },
   "/account": { DELETE: "erase" },
 };
 const WITH_BODY = new Set(["putPreferences", "checkout"]);
-/** A checkout's body: a plan and an interval by name, nothing else (never a price, B2). */
-const ORDER = { plan: ["plus", "pro"], interval: ["month", "year"] };
+/** Stripe's calls: no session, a signature on the body instead (stripe.mjs). */
+export const WEBHOOK = "/account/stripe";
+/** A checkout's body: names only, never a price (B2). The language and the terms are those the buyer reads. */
+const ORDER = { plan: ["plus", "pro"], interval: ["month", "year"], locale: LANGUAGES, terms: Object.keys(TERMS) };
 const isOrder = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && Object.entries(ORDER).every(([key, names]) => names.includes(value[key]));
+  value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === Object.keys(ORDER).length && Object.entries(ORDER).every(([key, names]) => names.includes(value[key]));
 // A revision as If-Match gives it: digits, or an entity tag's quotes around them.
 const REVISION = /^"?([1-9][0-9]{0,15})"?$/;
 const JSON_TYPE = /^application\/json\s*(;.*)?$/i;
@@ -61,6 +69,7 @@ const CODES = {
   SUBSCRIPTION_ACTIVE: [409, false, "Un abonnement est en cours : résiliez-le avant de supprimer le compte."],
   PAYMENTS_UNAVAILABLE: [503, false, "Les paiements ne sont pas encore ouverts."],
   ALREADY_SUBSCRIBED: [409, false, "Un abonnement est déjà en cours."],
+  SIGNATURE_INVALID: [400, false, "Signature invalide."],
   NO_CUSTOMER: [409, false, "Aucun abonnement à gérer."],
   PAYMENTS_FAILED: [502, true, "Le service de paiement n'a pas répondu. Réessayez."],
   DELETION_UNAVAILABLE: [503, false, "La suppression du compte n'est pas encore disponible."],
@@ -90,8 +99,7 @@ function failure(code, headers = {}, { message, path, retry, extra } = {}) {
 /**
  * `verifier`: createSessionVerifier; `origins`: the site origins allowed by CORS; `keyring`: the
  * pass keys (pass.mjs); `store`: createStoreClient; `neon`: { deleteUser } or null (deletion
- * then fails closed); `billing`: the payment provider, { checkout({ accountId, plan, interval }), portal({ accountId }) },
- * each giving { url }, or null (payments not open: section 13); `clock`: whole seconds; `log`: one line per request.
+ * then fails closed); `billing`: the payment provider (stripe.mjs) or null (payments not open: section 13); `clock`: whole seconds; `log`: one line per request.
  */
 export function createFront({ verifier, origins, keyring, store, neon = null, billing = null, clock = () => Math.floor(Date.now() / 1000), log = () => {} }) {
   const allowed = new Set(origins);
@@ -101,8 +109,8 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
     let url;
     try {
       url = new URL((await ask()).url);
-    } catch {
-      return failure("PAYMENTS_FAILED");
+    } catch (error) {
+      return failure(error?.code === "ALREADY_SUBSCRIBED" ? error.code : "PAYMENTS_FAILED");
     }
     return url.protocol === "https:" ? reply(200, { url: url.href }) : failure("PAYMENTS_FAILED");
   }
@@ -123,13 +131,22 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
       if (!billing) return failure("PAYMENTS_UNAVAILABLE");
       const { hasActiveSubscription } = await store.call("getBilling", { accountId });
       if (hasActiveSubscription) return failure("ALREADY_SUBSCRIBED");
-      return paymentPage(() => billing.checkout({ accountId, plan: order.plan, interval: order.interval }));
+      return paymentPage(() => billing.checkout({ accountId, ...order }));
     },
     async portal(accountId) {
       if (!billing) return failure("PAYMENTS_UNAVAILABLE");
       const { hasStripeCustomer } = await store.call("getBilling", { accountId });
       if (!hasStripeCustomer) return failure("NO_CUSTOMER");
       return paymentPage(() => billing.portal({ accountId }));
+    },
+    async withdraw(accountId) {
+      if (!billing) return failure("PAYMENTS_UNAVAILABLE");
+      try {
+        return reply(200, await billing.withdraw({ accountId }));
+      } catch (error) {
+        if (error instanceof StoreUnavailable || error instanceof StoreRefusal) throw error;
+        return failure("PAYMENTS_FAILED");
+      }
     },
     getPreferences: async (accountId) => reply(200, await store.call("getPreferences", { accountId })),
     putPreferences: async (accountId, { preferences, ifMatch }) => reply(200, await store.call("putPreferences", { accountId, preferences, ...(ifMatch !== undefined && { ifMatch }) })),
@@ -160,12 +177,32 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
     },
   };
 
+  const bytesOf = (event) => (typeof event.body === "string" ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : Buffer.alloc(0));
+
+  /** Stripe's call: anything but a 200 has it sent again, for three days. */
+  async function webhook(event, headers, note) {
+    if (!billing) return failure("PAYMENTS_UNAVAILABLE");
+    const raw = bytesOf(event);
+    if (raw.length > MAX_EVENT) return failure("BODY_TOO_LARGE");
+    try {
+      const { ok } = await billing.webhook({ raw, signature: headers["stripe-signature"] });
+      return ok ? reply(200, { received: true }) : failure("SIGNATURE_INVALID");
+    } catch (error) {
+      note.reason = error instanceof StoreUnavailable ? "store" : (error?.code ?? "exception");
+      return failure(error instanceof StoreUnavailable ? "STORE_UNAVAILABLE" : "INTERNAL");
+    }
+  }
+
   async function serve(event, note) {
     const method = event?.requestContext?.http?.method,
       path = event?.rawPath;
     if (event?.version !== "2.0" || typeof method !== "string" || typeof path !== "string") return failure("INVALID_REQUEST");
     const headers = {};
     for (const [name, value] of Object.entries(event.headers ?? {})) if (typeof value === "string") headers[name.toLowerCase()] = value;
+    if (path === WEBHOOK && method === "POST") {
+      note.route = path;
+      return webhook(event, headers, note);
+    }
     if (!Object.hasOwn(ROUTES, path)) return failure("NOT_FOUND");
     note.route = path;
     const origin = headers.origin;
@@ -201,7 +238,7 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
         ifMatch = Number(found[1]);
       }
       if (!JSON_TYPE.test(headers["content-type"] ?? "")) return failure("UNSUPPORTED_MEDIA_TYPE", cors);
-      const raw = typeof event.body === "string" ? Buffer.from(event.body, event.isBase64Encoded ? "base64" : "utf8") : Buffer.alloc(0);
+      const raw = bytesOf(event);
       if (raw.length > MAX_BODY) return failure("BODY_TOO_LARGE", cors);
       let value;
       try {
@@ -244,6 +281,8 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
 
   return async function handler(event) {
     const started = Date.now();
+    // The daily rule of the stack: AWS alone can send an event without a request (a Function URL always adds one).
+    if (event?.source === "aws.events" && !event.requestContext) return billing ? billing.daily() : null;
     const note = { route: "unmatched" };
     const out = await serve(event, note);
     // Never the token, the account id, an address or a body (H14).
@@ -282,7 +321,7 @@ function keyringOf(env) {
 /**
  * The front from its environment (the Lambda entry). A missing or invalid setting makes every
  * request answer 503 NOT_CONFIGURED, and the cold start logs the names of the faulty settings
- * (never their values). `deps`: { invoke, fetchJwks, neon, neonFetch, billing, clock, log } for tests.
+ * (never their values). `deps`: { invoke, fetchJwks, neon, neonFetch, billing, stripeFetch, clock, log } for tests.
  */
 export function createFrontFromEnv(env, deps = {}) {
   const log = deps.log ?? (() => {});
@@ -307,6 +346,15 @@ export function createFrontFromEnv(env, deps = {}) {
     log(JSON.stringify({ configuration: "incomplete", problems }));
     return async () => failure("NOT_CONFIGURED");
   }
+  const store = createStoreClient(invoke);
+  // Payments alone close when their settings are wrong: sign-in and the plans already paid go on.
+  let billing = deps.billing ?? null;
+  try {
+    billing ??= stripeFromEnv(env, { store, log, ...(deps.stripeFetch && { fetch: deps.stripeFetch }), ...(deps.clock && { clock: deps.clock }) });
+    if (!billing) log(JSON.stringify({ configuration: "no Stripe key: payments answer 503 PAYMENTS_UNAVAILABLE" }));
+  } catch (error) {
+    log(JSON.stringify({ configuration: "payments closed", problem: error.message }));
+  }
   if (!neon) log(JSON.stringify({ configuration: "no Neon API key: DELETE /account answers 503 DELETION_UNAVAILABLE" }));
-  return createFront({ verifier, origins, keyring, store: createStoreClient(invoke), neon, billing: deps.billing ?? null, ...(deps.clock && { clock: deps.clock }), log });
+  return createFront({ verifier, origins, keyring, store, neon, billing, ...(deps.clock && { clock: deps.clock }), log });
 }

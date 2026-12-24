@@ -41,6 +41,7 @@ export default {
   "footer.wiki": "Wiki",
   "footer.privacy": "Datenschutz",
   "footer.terms": "Bedingungen",
+  "footer.withdraw": "Vertrag hier widerrufen",
   "footer.sales": "Verkaufsbedingungen",
   "footer.cookies": "Cookie-Einstellungen",
   "footer.language": "Sprache",
@@ -1034,6 +1035,9 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Kostenlos",
   "account.plan.see": "Tarife ansehen",
+  "account.plan.manage": "Abo verwalten",
+  "account.plan.manageFailed":
+    "Das Kundenportal ließ sich nicht öffnen. Versuchen Sie es gleich noch einmal.",
   "account.plan.upgrade": "Zu {plan} wechseln",
   "account.plan.month": "{price} / Monat",
   "account.plan.only": "Nur im Tarif {plan}",

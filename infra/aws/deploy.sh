@@ -352,7 +352,7 @@ prebuilt_package() {
 ACCOUNT=off
 account_on=()
 account_preflight() {
-  local LC_ALL=C switch status value problems=() p name pattern need secure bytes
+  local LC_ALL=C switch status value problems=() p name pattern need secure bytes payments
   switch=$(ssm_value /vega/v2/account-deploy)
   case "$switch" in
     "") echo "account: off (no SSM parameter /vega/v2/account-deploy): the account API is not deployed (backend/account/DEPLOYMENT.md, section 3)"; return 0 ;;
@@ -381,7 +381,21 @@ account_preflight() {
 /vega/v2/neon-api-key [[:graph:]]+ optional SecureString 16-512
 /vega/v2/account-database-url postgresql://vega_v2_account:[^@]+@[^/]+/vega_v2 optional SecureString
 /vega/v2/pass-key/k1 [A-Za-z0-9_-]{43,} optional SecureString
+/vega/v2/stripe-secret-key (sk|rk)_(test|live)_[A-Za-z0-9_]+ optional SecureString
+/vega/v2/stripe-webhook-secret whsec_[A-Za-z0-9_]+ optional SecureString
+/vega/v2/resend-api-key re_[A-Za-z0-9_]+ optional SecureString
 PREREQUISITES
+    # Payments: all four or none. Half of them would take a payment and never open the plan, or never send its e-mails.
+    payments=()
+    for name in stripe-secret-key stripe-webhook-secret resend-api-key mail-from; do
+      [ -n "$(ssm_value "/vega/v2/$name" "$([ "$name" = mail-from ] || echo decrypt)")" ] && payments+=("$name")
+    done
+    case "${#payments[@]}" in
+      0|4) ;;
+      *) problems+=("payments: only ${payments[*]} of stripe-secret-key, stripe-webhook-secret, resend-api-key and mail-from exist under /vega/v2/: all four or none (backend/account/DEPLOYMENT.md, section 7)") ;;
+    esac
+    value=$(ssm_value /vega/v2/mail-from); pattern='^[^<>@]+ <[^<>@ ]+@[a-z0-9.-]+>$'
+    [ -z "$value" ] || [[ $value =~ $pattern ]] || problems+=("/vega/v2/mail-from: malformed (SSM String, a name and an address: Vega Sport <hello@agonetic.com>)")
     # Absent, the stack is created at step 11; present, CloudFormation must be able to update it.
     status=$(aws cloudformation describe-stacks --stack-name vega-v2-account --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
     case "$status" in
@@ -2377,11 +2391,21 @@ if [ "$COMPONENTS" = all ] && [ "$ACCOUNT" = on ]; then
   else
     echo "account: no SSM parameter /vega/v2/neon-api-key: DELETE /account answers 503 DELETION_UNAVAILABLE and erases nothing"
   fi
+  stripe_key=$(ssm_value /vega/v2/stripe-secret-key decrypt)
+  stripe_hook=$(ssm_value /vega/v2/stripe-webhook-secret decrypt)
+  resend_key=$(ssm_value /vega/v2/resend-api-key decrypt)
+  if [ -n "$stripe_key" ]; then
+    [ -n "${GITHUB_ACTIONS:-}" ] && printf '::add-mask::%s\n' "$stripe_key" "$stripe_hook" "$resend_key"
+    case "$stripe_key" in ?k_test_*) echo "account: payments open in Stripe's test mode" ;; *) echo "account: payments open" ;; esac
+  else
+    echo "account: no SSM parameter /vega/v2/stripe-secret-key: payments answer 503 PAYMENTS_UNAVAILABLE"
+  fi
   # One pass key today (k1); a rotation adds k2 to PassKeys and later moves PassKeyCurrent.
   stack vega-v2-account account.yaml --capabilities CAPABILITY_IAM --parameter-overrides FrontReleaseKey="$front_key" StoreReleaseKey="$store_key" \
     AccountDatabaseUrl="$account_url" NeonAuthUrl="$(ssm_value /vega/v2/neon-auth-url)" SiteOrigins="$(ssm_value /vega/v2/site-origins)" \
     PassKeys="k1:$pass_key" PassKeyCurrent=k1 NeonApiKey="$neon_key" NeonProjectId="$(ssm_value /vega/v2/neon-project-id)" \
-    NeonBranchId="$(ssm_value /vega/v2/neon-branch-id)"
+    NeonBranchId="$(ssm_value /vega/v2/neon-branch-id)" StripeSecretKey="$stripe_key" StripeWebhookSecret="$stripe_hook" \
+    ResendApiKey="$resend_key" MailFrom="$(ssm_value /vega/v2/mail-from)"
   echo "account API: $(output vega-v2-account FrontUrl)"
 fi
 # --- end of the account API ---

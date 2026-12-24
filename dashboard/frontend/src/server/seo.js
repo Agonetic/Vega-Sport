@@ -248,6 +248,7 @@ const LEGAL_PATHS = [
   "/confidentialite",
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
+  "/retractation",
 ];
 
 const EXCLUDED_SITEMAP_PATHS = new Set(["/calendrier", "/rapport"]);

@@ -299,9 +299,10 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 | O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
 | O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
 
-End to end (`paywall.e2e.mjs`), W1 to W10: a visitor and a free account are locked and nothing is asked; signing in from
-a lock comes back to the page; the order names the account, the plan and the period; paid, the blocks open; Plus does not
-open Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; a plan that has ended locks again.
+End to end (`paywall.e2e.mjs`), W1 to W12, with the real Stripe code in front of a stand-in of Stripe: a visitor and a free account are locked and nothing is asked; signing in from
+a lock comes back to the page; the order says its conditions, then names the account, the plan and the period; paid, the page says so and the blocks open; Plus does not
+open Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; the online withdrawal
+stops the subscription, and a plan that has ended locks again.
 
 What is refused, and by whom. A lock drawn by the site protects nothing, so each paid figure is refused by a server:
 
@@ -324,6 +325,31 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 Two limits, by nature. The CSV export (Pro) saves a table that a free visitor already reads: the button is a convenience,
 the figures are free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
 without our result or our method.
+
+## 15. Buying and withdrawing (`tests/withdrawal.test.mjs`, E2E phase `paywall`)
+
+« Passer à Plus » opens the order (`PlanOrder.jsx`) before Stripe's page. It says what the law asks to be said next to
+the button: the price with taxes and its period, the date of the first payment after a trial (offered only to somebody
+who never subscribed), the renewal, how to cancel, the 14 days, the reminders, and the terms of the visitor's region
+(`content/legal-regions.js`). The button says that it commits to pay. A subscriber changes plan in Stripe's portal, which gives its own price.
+
+Back from the payment (`/offres?paiement=ok`), the page waits for the account's level, up to about 25 seconds.
+
+`/retractation` is the online withdrawal the EU asks for since 19 June 2026. It exists whatever `VEGA_PAYWALL` says, without
+signing in, and is linked from the footer, « Mon compte », the confirmation e-mail and the terms.
+
+| # | What can go wrong | Expected outcome |
+| --- | --- | --- |
+| L1 | A person withdraws, signed in. | Stopped and refunded at once; a receipt by e-mail with the time; the team is told. |
+| L2 | Somebody types another person's address. | Nothing is stopped: without that account's session, the team checks and does it. |
+| L3 | The accounts or Stripe do not answer. | The statement still counts: it goes to the team. |
+| L4 | Too late, or no subscription. | Said as it is. |
+| L5 | Neither done nor told to anyone. | An error: to be sent again. |
+| L6 | The form is used to send messages to others. | The receipt carries a name (letters only) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
+| L7 | A language lacks a text. | Checked for the 8. |
+
+The e-mails of the site (withdrawal) use the variables of the feedback form (`RESEND_API_KEY`, `FEEDBACK_TO_EMAILS`,
+`FEEDBACK_FROM_EMAIL`); those of a subscription are sent by the account API.
 
 ## Not covered here
 

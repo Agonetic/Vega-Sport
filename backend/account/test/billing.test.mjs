@@ -1,5 +1,5 @@
-// Checkout and customer portal: the place a payment provider plugs into (src/front.mjs). No provider exists yet; a
-// recorder stands in. Failure modes: backend/account/FAILURE_MODES.md, section 13 (B1 to B7).
+// Checkout and customer portal: the place a payment provider plugs into (src/front.mjs). A recorder stands in
+// for the provider; Stripe's own is in stripe.test.mjs. Failure modes: backend/account/FAILURE_MODES.md, section 13 (B1 to B7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFront } from "../src/front.mjs";
@@ -34,7 +34,7 @@ function setup({ held = {}, provider = true, answer = (kind) => ({ url: URLS[kin
   };
   return { call, asked, stored };
 }
-const order = { plan: "plus", interval: "month" };
+const order = { plan: "plus", interval: "month", locale: "fr", terms: "eu" };
 
 test("B1: without a provider both routes say that payments are not open, and ask nothing", async () => {
   const { call, stored } = setup({ provider: false });
@@ -50,12 +50,12 @@ test("B1: without a provider both routes say that payments are not open, and ask
 test("B2: an order is a plan and an interval by name, nothing else", async () => {
   const { call, asked } = setup();
   for (const plan of ["plus", "pro"]) for (const interval of ["month", "year"]) {
-    const out = await call("POST", "/account/checkout", { plan, interval });
+    const out = await call("POST", "/account/checkout", { ...order, plan, interval });
     assert.deepEqual([out.status, out.body], [200, { url: URLS.checkout }]);
   }
-  assert.deepEqual(asked.map(([, input]) => input), ["plus", "pro"].flatMap((plan) => ["month", "year"].map((interval) => ({ accountId: "acc-pay", plan, interval }))));
+  assert.deepEqual(asked.map(([, input]) => input), ["plus", "pro"].flatMap((plan) => ["month", "year"].map((interval) => ({ accountId: "acc-pay", ...order, plan, interval }))));
   asked.length = 0;
-  for (const bad of [{}, { plan: "plus" }, { ...order, price: "price_1" }, { ...order, plan: "founder" }, { ...order, interval: "day" }, { plan: ["plus"], interval: "month" }, [], null, "plus"])
+  for (const bad of [{}, { plan: "plus", interval: "month" }, { ...order, locale: "xx" }, { ...order, terms: "https://elsewhere" }, { ...order, price: "price_1" }, { ...order, plan: "founder" }, { ...order, interval: "day" }, { ...order, plan: ["plus"] }, [], null, "plus"])
     assert.equal((await call("POST", "/account/checkout", bad)).body.error.code, "INVALID_REQUEST", JSON.stringify(bad));
   assert.deepEqual(asked, []);
 });

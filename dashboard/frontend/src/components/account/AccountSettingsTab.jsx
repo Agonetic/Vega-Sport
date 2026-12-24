@@ -22,6 +22,7 @@ import ConsentSettingsLink from "../ConsentSettingsLink.jsx";
 import LanguagePicker from "../LanguagePicker.jsx";
 import { AssistantMark } from "./AccountUI.jsx";
 
+import { openPayment } from "../../services/account-state.js";
 import { PLANS_PATH, paywallMode } from "../../services/plan-access.js";
 
 const PARTS = [
@@ -264,6 +265,7 @@ function Security({ page }) {
 function Plan({ page }) {
   const { t, formatDate } = useI18n();
   const { billing } = page;
+  const [portal, setPortal] = useState(null);
   const date = billing.periodEnd ? formatDate(billing.periodEnd) : "";
   const kind = billing.bannerKind;
   // What the subscription asks to know: a payment due, an end, a trial, else its renewal.
@@ -294,6 +296,20 @@ function Plan({ page }) {
             {t(`account.billing.status.${billing.status}`)}
           </span>
         )}
+        {billing.hasActiveSubscription && (
+          <button
+            type="button"
+            className="account-btn-outline"
+            disabled={portal === "busy"}
+            onClick={async () => {
+              setPortal("busy");
+              const { ok } = await openPayment(null);
+              if (!ok) setPortal("failed");
+            }}
+          >
+            {t("account.plan.manage")}
+          </button>
+        )}
         {paywallMode() && billing.planKey !== "founder" && (
           <Link
             prefetch={false}
@@ -304,6 +320,11 @@ function Plan({ page }) {
           </Link>
         )}
       </Row>
+      {portal === "failed" && (
+        <p className="account-error" role="alert">
+          {t("account.plan.manageFailed")}
+        </p>
+      )}
       <details className="settings-tools">
         <summary>
           {t("account.ai.toolsTitle")}
@@ -357,6 +378,17 @@ function Plan({ page }) {
           {t("account.read")}
         </Link>
       </Row>
+      {billing.hasActiveSubscription && (
+        <Row title={t("footer.withdraw")}>
+          <Link
+            prefetch={false}
+            className="account-btn-outline"
+            href="/retractation"
+          >
+            {t("account.read")}
+          </Link>
+        </Row>
+      )}
     </>
   );
 }

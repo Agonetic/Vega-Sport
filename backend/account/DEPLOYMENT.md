@@ -284,12 +284,46 @@ aws ssm put-parameter --profile statarena --region us-east-2 --name /vega/v2/pay
 Check after the Deploy: `curl -i https://<ApiOrigin>/api/players/<id>/physical` answers `401 PASS_REQUIRED`;
 `/api/read/home` answers `200` as before; the founders' accounts see every block on the site.
 
-To be done with Stripe (nothing of it exists yet):
+## 7. Stripe
 
-1. Four prices in Stripe: Plus and Pro, monthly and yearly, equal to `PRICES` of the grid.
-2. A provider `{ checkout({ accountId, plan, interval }), portal({ accountId }) }`, each giving `{ url }`, passed to
-   `createFront` as `billing` (`src/front.mjs`); its key in SSM like the others. It needs one store command, to read
-   and keep the account's customer (`account.stripe_customers`), and decides the trial (`TRIAL_DAYS` of the grid).
-3. The webhook, a route without a session that verifies Stripe's signature and calls `account.record_subscription`
-   (`sql/001`), with `account.stripe_events` against doubles. The level follows at the next pass (10 minutes at most,
-   at once on return from the payment page).
+The code is complete (`src/stripe.mjs`, `src/mails.mjs`); payments answer `503 PAYMENTS_UNAVAILABLE` until the four
+parameters below exist. Do it all in Stripe's **test mode** first, then again with the live key.
+
+**1. The offers.** From the repository, with Node 22 or later. The script creates the two products, their four prices (those of the
+grid), the customer portal and the webhook, and changes only what differs when run again. `<FrontUrl>` is the output of the stack
+`vega-v2-account`.
+
+```sh
+read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY   # paste sk_test_..., Enter
+node backend/account/scripts/stripe-setup.mjs <FrontUrl>  # leaves stripe-webhook-secret.txt, readable by you alone
+```
+
+**2. The terms.** Stripe, Settings, Business, Public details: « Terms of service » =
+`https://app.agonetic.com/conditions-generales-de-vente`. Without it Stripe refuses the payment page, which has the
+box to tick.
+
+**3. The four parameters**, all or none: a Deploy stops on half of them. The sender's domain must be verified in Resend.
+
+```sh
+umask 077; printf %s "$STRIPE_SECRET_KEY" > /tmp/stripe-key; pbpaste > /tmp/resend-key   # the Resend key copied before
+put() { aws ssm put-parameter --profile statarena --region us-east-2 --overwrite "$@"; }
+put --type SecureString --name /vega/v2/stripe-secret-key --value file:///tmp/stripe-key
+put --type SecureString --name /vega/v2/stripe-webhook-secret --value file://stripe-webhook-secret.txt
+put --type SecureString --name /vega/v2/resend-api-key --value file:///tmp/resend-key
+put --type String --name /vega/v2/mail-from --value 'Vega Sport <hello@agonetic.com>'
+rm /tmp/stripe-key /tmp/resend-key stripe-webhook-secret.txt; unset STRIPE_SECRET_KEY
+```
+
+**4. The Deploy** (`all`). Its log shows `account: payments open in Stripe's test mode`.
+
+**5. The test.** `/offres` exists only while `VEGA_PAYWALL=on` (section 6): turn it on for the time of the test. With an
+account that is not a founder's, buy Plus with the card `4242 4242 4242 4242`, any date to come, any code. Then: the page says
+the plan is open, the confirmation e-mail arrives, « Gérer mon abonnement » opens the portal, `/retractation` stops it.
+A plan bought with a test card lasts a day at most, whatever Stripe says.
+
+**6. For real.** Stripe's live mode asks for a registered business. Then steps 1 to 4 with `sk_live_...`, the site's
+legal fields (`dashboard/frontend/src/content/legal-identity.js`), and the switches of section 6. An account that paid
+in test mode gets a new customer by itself.
+
+To stop selling: delete `/vega/v2/stripe-secret-key` and the three others, then Deploy. Those who pay keep paying and
+renewals are no longer recorded: cancel the subscriptions in Stripe first.

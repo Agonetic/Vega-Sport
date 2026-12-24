@@ -41,6 +41,7 @@ export default {
   "footer.wiki": "Wiki",
   "footer.privacy": "Privacy",
   "footer.terms": "Terms",
+  "footer.withdraw": "Withdraw from contract here",
   "footer.sales": "Terms of sale",
   "footer.cookies": "Cookie settings",
   "footer.language": "Language",
@@ -1024,6 +1025,9 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Free",
   "account.plan.see": "See the plans",
+  "account.plan.manage": "Manage my subscription",
+  "account.plan.manageFailed":
+    "The customer portal did not open. Try again in a moment.",
   "account.plan.upgrade": "Go {plan}",
   "account.plan.month": "{price} / month",
   "account.plan.only": "{plan} plan only",

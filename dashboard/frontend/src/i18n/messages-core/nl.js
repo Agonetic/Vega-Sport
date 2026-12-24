@@ -41,6 +41,7 @@ export default {
   "footer.wiki": "Wiki",
   "footer.privacy": "Privacy",
   "footer.terms": "Voorwaarden",
+  "footer.withdraw": "Overeenkomst hier herroepen",
   "footer.sales": "Verkoopvoorwaarden",
   "footer.cookies": "Cookie-instellingen",
   "footer.language": "Taal",
@@ -1036,6 +1037,9 @@ export default {
   "account.plan.plus": "Plus",
   "account.plan.free": "Gratis",
   "account.plan.see": "Abonnementen bekijken",
+  "account.plan.manage": "Mijn abonnement beheren",
+  "account.plan.manageFailed":
+    "Het klantenportaal ging niet open. Probeer het zo opnieuw.",
   "account.plan.upgrade": "Naar {plan}",
   "account.plan.month": "{price} / maand",
   "account.plan.only": "Alleen met {plan}",
