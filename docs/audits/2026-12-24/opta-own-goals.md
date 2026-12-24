@@ -35,7 +35,9 @@ In this order. Each proof must give the final score, or nothing changes in the m
 | The final score: a side that ended on nil scored none of the goals its players are given | 125 | 131 | 4,633 matches, all the same goals |
 | Total | 7,729 | 8,050 | |
 
-The checks cover all seasons. The player figures were not in the request. They are already stored (`core.player_match_stats.own_goals`) and settle most matches that have no shots.
+The checks cover all seasons. The player figures were not in the request. They settle most matches that have no shots.
+
+**Correction, 24 December 2026, evening.** This page said that these figures were already stored. Three in four were not: the import leaves out the row of a player without minutes or touches (PN-39). In production they proved 353 matches instead of 1,431, and 810 matches stayed unproven instead of 255. `ops.opta_goal_figures` now keeps them (PN-158).
 
 **Rejected: the half-time score.** It can choose between two readings of a final score. It was wrong in 4 matches of 1,743, all without shots, and would have settled only 45 more matches since 2021.
 
@@ -68,7 +70,20 @@ A disposable PostgreSQL 18 base: the 9,502 matches since 2021 that have somethin
 | Second run | writes nothing |
 | Whole reload of events and shots by the importer | same goals, sides, flags and halves; in 4 matches a goal and another event of the same minute change places, because the base holds no second |
 
-## Backfill proposal (not run)
+## Production, 24 December 2026
+
+Deployed at 18:16 UTC (`1b924006`), snapshot at 18:27, repair at 18:40, with the user's approval.
+
+| | Matches |
+|---|---:|
+| Read | 99,074 |
+| Corrected, 6,836 own goals | 6,579 |
+| by the shots, the figures, the score | 5,757, 353, 469 |
+| Left unproven | 810 |
+
+The repair gave the counts of its dry run in 2 minutes. A second dry run found 0. The 98 matches listed in VI-243 are right on the public API.
+
+## Backfill proposal (as written before the run)
 
 The nightly import corrects the last 60 days by itself. Older matches need one run, after the deploy:
 
@@ -87,5 +102,4 @@ Order: merge, deploy the API and the worker together, snapshot, dry run, compare
 
 ## Not verified
 
-- The production counts and the duration there.
 - The change in the club indicators and in the in-play model.

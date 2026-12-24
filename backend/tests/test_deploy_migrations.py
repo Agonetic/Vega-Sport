@@ -226,7 +226,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 258 adds one view, api.player_full_names (-- vega:online).
          "258_player_full_names.sql",
          # 259 redefines two functions and two views with the same columns: the half decides, not the minute.
-         "259_halves_not_minutes.sql"]
+         "259_halves_not_minutes.sql",
+         # 260 adds one table, ops.opta_goal_figures, for the PannaData importer alone (-- vega:online).
+         "260_opta_goal_figures.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603

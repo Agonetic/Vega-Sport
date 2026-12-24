@@ -88,14 +88,15 @@ class OwnGoalsTest(OptaFilesCase):
         self.assertEqual(self.goals(exact), [(40, H, "a1", True), (41, A, "a1", False)])
 
     def test_the_player_figures_name_the_goal_that_no_shot_does(self):
-        """PN-149: 1-2 has two readings; h2 has an own goal. "both" scored on each side: his figures do not say which."""
+        """PN-149, PN-158: 1-2 has two readings; h2 has an own goal, in a row the import leaves out of the statistics. "both"
+        scored on each side: his figures do not say which."""
         mid, both = self.match("om", score=(1, 2)), self.match("both", score=(1, 2), days=11)
         rows = [goal("om", 20, H, "h1"), goal("om", 65, H, "h2"), goal("om", 80, A, "a1")]
         twice = [goal("both", 20, H, "h1"), goal("both", 65, H, "h1"), goal("both", 80, A, "a1")]
         self.sync(events=[*rows, *twice])
         self.assertEqual((self.goals(mid), self.goals(both)), (self.as_filed(*rows), self.as_filed(*twice)))
         self.db.execute("DELETE FROM ops.dirty_scopes")
-        figures = [("om", H, "h1", 1.0, None), ("om", H, "h2", None, 1.0), ("om", A, "a1", 1.0, None), ("both", H, "h1", 1.0, 1.0), ("both", A, "a1", 1.0, None)]
+        figures = [("om", H, "h1", 1.0, None), ("om", H, "h2", None, 1.0, False), ("om", A, "a1", 1.0, None), ("both", H, "h1", 1.0, 1.0), ("both", A, "a1", 1.0, None)]
         revision = "SELECT revision FROM core.matches WHERE id = %s"
         before = self.db.execute(revision, (mid,)).fetchone()[0]
         self.sync(figures=figures)

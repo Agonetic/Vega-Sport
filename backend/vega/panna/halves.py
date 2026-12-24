@@ -267,17 +267,32 @@ def _without_raw(conn, pairs) -> set[int]:
 
 
 def _own_goal_evidence(conn, sid: int, mids) -> dict[int, Evidence]:
-    """What the stored shots and player figures say of the own goals of each match."""
-    out: dict[int, Evidence] = defaultdict(lambda: Evidence([], {}))
-    for mid, *shot in conn.execute(
-        """SELECT match_id, team_id, player_id, minute FROM core.shots
-           WHERE season_id = %s AND match_id = ANY(%s) AND is_own_goal AND period IS DISTINCT FROM 'penalties'""",
+    """What the stored shots and player figures say of the goals of each match."""
+    out: dict[int, Evidence] = defaultdict(lambda: Evidence([], {}, [], {}, {}))
+    # A goal shot the file does not mark is stored as no own goal, known or not; an own goal never has an xG (PN-157).
+    for mid, own, *shot in conn.execute(
+        """SELECT match_id, is_own_goal IS TRUE, team_id, player_id, minute FROM core.shots
+           WHERE season_id = %s AND match_id = ANY(%s) AND period IS DISTINCT FROM 'penalties'
+             AND (is_own_goal OR (outcome = 'goal' AND xg IS NOT NULL))""",
         (sid, list(mids))).fetchall():
-        out[mid].shots.append(tuple(shot))
-    for mid, player, count in conn.execute(
-        "SELECT match_id, player_id, own_goals FROM core.player_match_stats WHERE season_id = %s AND match_id = ANY(%s) AND own_goals > 0",
-        (sid, list(mids))).fetchall():
-        out[mid].figures[player] = count
+        (out[mid].shots if own else out[mid].goal_shots).append(tuple(shot))
+    # The rows the statistics leave out are in the first table only, the first source's figures in the second (PN-158).
+    for mid, player, team, goals, own in conn.execute(
+        """SELECT match_id, player_id, team_id, goals, own_goals FROM ops.opta_goal_figures
+           WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s)
+           UNION ALL
+           SELECT s.match_id, s.player_id, s.team_id, coalesce(s.goals, 0), coalesce(s.own_goals, 0) FROM core.player_match_stats s
+           WHERE s.season_id = %(sid)s AND s.match_id = ANY(%(mids)s) AND (s.goals > 0 OR s.own_goals > 0)
+             AND NOT EXISTS (SELECT 1 FROM ops.opta_goal_figures f
+                             WHERE f.season_id = %(sid)s AND f.match_id = s.match_id AND f.player_id = s.player_id)""",
+        {"sid": sid, "mids": list(mids)}).fetchall():
+        evidence = out[mid]
+        if own:
+            evidence.figures[player] = own
+        evidence.scored[player] = goals
+        if team is not None:
+            before = evidence.totals.get(team, (0, 0))
+            evidence.totals[team] = (before[0] + goals, before[1] + own)
     return out
 
 
@@ -491,6 +506,8 @@ def credit_own_goals(conn, pairs) -> set[int]:
             """SELECT match_id FROM core.shots WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s) AND is_own_goal
                UNION
                SELECT match_id FROM core.player_match_stats WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s) AND own_goals > 0
+               UNION
+               SELECT match_id FROM ops.opta_goal_figures WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s) AND own_goals > 0
                UNION
                SELECT match_id FROM core.match_events
                WHERE season_id = %(sid)s AND match_id = ANY(%(mids)s) AND event_type = 'goal' AND is_own_goal""",
