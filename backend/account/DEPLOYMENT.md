@@ -264,3 +264,32 @@ They get their own run, in `migrate.py` (`migrate_account`), as the owner, in th
 - **Unverified until then:** Neon's token header and claims (`kid`, `sub` format, `iss`/`aud`), the
   deletion endpoint and the API key's scope, the Lambda Invoke path (IAM, throttling), the
   latency of the extra invoke.
+
+## 6. The paywall
+
+The grid of what each plan opens is `dashboard/shared/plan-access.js`. Two switches, both off by default:
+
+| Switch | Where | On, it does |
+|---|---|---|
+| `VEGA_PAYWALL=on` | Vercel, production variable, then a redeploy of the site | The site locks the blocks above the visitor's plan. |
+| `/vega/v2/paywall` = `on` | SSM (String), then a Deploy (`api` is enough) | CloudFront refuses the reserved reads without a pass of the right level. |
+
+Order to open: the site first, then the edge. In the other order the site of the moment would ask for reads that are
+refused. To close: the edge first (`off`, Deploy), then the site.
+
+```sh
+aws ssm put-parameter --profile statarena --region us-east-2 --name /vega/v2/paywall --type String --value on
+```
+
+Check after the Deploy: `curl -i https://<ApiOrigin>/api/players/<id>/physical` answers `401 PASS_REQUIRED`;
+`/api/read/home` answers `200` as before; the founders' accounts see every block on the site.
+
+To be done with Stripe (nothing of it exists yet):
+
+1. Four prices in Stripe: Plus and Pro, monthly and yearly, equal to `PRICES` of the grid.
+2. A provider `{ checkout({ accountId, plan, interval }), portal({ accountId }) }`, each giving `{ url }`, passed to
+   `createFront` as `billing` (`src/front.mjs`); its key in SSM like the others. It needs one store command, to read
+   and keep the account's customer (`account.stripe_customers`), and decides the trial (`TRIAL_DAYS` of the grid).
+3. The webhook, a route without a session that verifies Stripe's signature and calls `account.record_subscription`
+   (`sql/001`), with `account.stripe_events` against doubles. The level follows at the next pass (10 minutes at most,
+   at once on return from the payment page).

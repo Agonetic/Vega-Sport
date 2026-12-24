@@ -2,13 +2,16 @@
  * The account API's front: a Lambda Function URL handler (payload 2.0), outside the VPC. It
  * verifies the Neon session, routes the request, asks the store through the seam
  * (store-client.mjs) and signs the Vega pass. Never cached, never behind the read API's gate.
- * Failure modes: FAILURE_MODES.md, sections 8 (H1 to H16) and 9.
+ * Failure modes: FAILURE_MODES.md, sections 8 (H1 to H16), 9 and 13.
  *
  * Routes, all requiring a valid Neon session in X-Vega-Session but the preflight:
  *   POST   /account/session            the account ensured, its level and a fresh pass
  *   GET    /account/preferences        { contract, revision }: the document as sent, or nulls
  *   PUT    /account/preferences        stores the body's document; { revision }; If-Match optional
  *   GET    /account/export             everything the AWS side holds about the account
+ *   GET    /account/billing            the plan, its subscription, and whether one can be bought or managed
+ *   POST   /account/checkout           { plan, interval } -> { url } of the payment page (section 13)
+ *   POST   /account/portal             { url } of the customer portal
  *   DELETE /account                    AWS rows, then the Neon user
  */
 import { createKeyring, signPass, DEFAULT_LIFETIME } from "./pass.mjs";
@@ -23,11 +26,17 @@ const ROUTES = {
   "/account/session": { POST: "session" },
   "/account/onboarding": { POST: "completeOnboarding" },
   "/account/billing": { GET: "getBilling" },
+  "/account/checkout": { POST: "checkout" },
+  "/account/portal": { POST: "portal" },
   "/account/preferences": { GET: "getPreferences", PUT: "putPreferences" },
   "/account/export": { GET: "export" },
   "/account": { DELETE: "erase" },
 };
-const WITH_BODY = new Set(["putPreferences"]);
+const WITH_BODY = new Set(["putPreferences", "checkout"]);
+/** A checkout's body: a plan and an interval by name, nothing else (never a price, B2). */
+const ORDER = { plan: ["plus", "pro"], interval: ["month", "year"] };
+const isOrder = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2 && Object.entries(ORDER).every(([key, names]) => names.includes(value[key]));
 // A revision as If-Match gives it: digits, or an entity tag's quotes around them.
 const REVISION = /^"?([1-9][0-9]{0,15})"?$/;
 const JSON_TYPE = /^application\/json\s*(;.*)?$/i;
@@ -50,6 +59,10 @@ const CODES = {
   STALE: [409, false, "Les préférences ont changé depuis cette version."],
   ACCOUNT_ERASED: [410, false, "Ce compte a été supprimé."],
   SUBSCRIPTION_ACTIVE: [409, false, "Un abonnement est en cours : résiliez-le avant de supprimer le compte."],
+  PAYMENTS_UNAVAILABLE: [503, false, "Les paiements ne sont pas encore ouverts."],
+  ALREADY_SUBSCRIBED: [409, false, "Un abonnement est déjà en cours."],
+  NO_CUSTOMER: [409, false, "Aucun abonnement à gérer."],
+  PAYMENTS_FAILED: [502, true, "Le service de paiement n'a pas répondu. Réessayez."],
   DELETION_UNAVAILABLE: [503, false, "La suppression du compte n'est pas encore disponible."],
   IDENTITY_DELETE_FAILED: [502, true, "Vos données Vega sont effacées ; la suppression de l'identifiant de connexion a échoué. Réessayez."],
   STORE_UNAVAILABLE: [503, true, "Comptes momentanément indisponibles."],
@@ -77,10 +90,22 @@ function failure(code, headers = {}, { message, path, retry, extra } = {}) {
 /**
  * `verifier`: createSessionVerifier; `origins`: the site origins allowed by CORS; `keyring`: the
  * pass keys (pass.mjs); `store`: createStoreClient; `neon`: { deleteUser } or null (deletion
- * then fails closed); `clock`: whole seconds; `log`: one line per request.
+ * then fails closed); `billing`: the payment provider, { checkout({ accountId, plan, interval }), portal({ accountId }) },
+ * each giving { url }, or null (payments not open: section 13); `clock`: whole seconds; `log`: one line per request.
  */
-export function createFront({ verifier, origins, keyring, store, neon = null, clock = () => Math.floor(Date.now() / 1000), log = () => {} }) {
+export function createFront({ verifier, origins, keyring, store, neon = null, billing = null, clock = () => Math.floor(Date.now() / 1000), log = () => {} }) {
   const allowed = new Set(origins);
+
+  /** The provider's page, or a refusal that says nothing of its error (B5). */
+  async function paymentPage(ask) {
+    let url;
+    try {
+      url = new URL((await ask()).url);
+    } catch {
+      return failure("PAYMENTS_FAILED");
+    }
+    return url.protocol === "https:" ? reply(200, { url: url.href }) : failure("PAYMENTS_FAILED");
+  }
 
   /** The work of one route for a verified account: a reply. */
   const work = {
@@ -92,7 +117,19 @@ export function createFront({ verifier, origins, keyring, store, neon = null, cl
     completeOnboarding: async (accountId) => reply(200, await store.call("completeOnboarding", { accountId })),
     getBilling: async (accountId) => {
       const held = await store.call("getBilling", { accountId });
-      return reply(200, { ...held, portalAvailable: false });
+      return reply(200, { ...held, portalAvailable: Boolean(billing) && held.hasStripeCustomer, checkoutAvailable: Boolean(billing) });
+    },
+    async checkout(accountId, order) {
+      if (!billing) return failure("PAYMENTS_UNAVAILABLE");
+      const { hasActiveSubscription } = await store.call("getBilling", { accountId });
+      if (hasActiveSubscription) return failure("ALREADY_SUBSCRIBED");
+      return paymentPage(() => billing.checkout({ accountId, plan: order.plan, interval: order.interval }));
+    },
+    async portal(accountId) {
+      if (!billing) return failure("PAYMENTS_UNAVAILABLE");
+      const { hasStripeCustomer } = await store.call("getBilling", { accountId });
+      if (!hasStripeCustomer) return failure("NO_CUSTOMER");
+      return paymentPage(() => billing.portal({ accountId }));
     },
     getPreferences: async (accountId) => reply(200, await store.call("getPreferences", { accountId })),
     putPreferences: async (accountId, { preferences, ifMatch }) => reply(200, await store.call("putPreferences", { accountId, preferences, ...(ifMatch !== undefined && { ifMatch }) })),
@@ -172,14 +209,19 @@ export function createFront({ verifier, origins, keyring, store, neon = null, cl
       } catch {
         return failure("INVALID_JSON", cors);
       }
-      try {
-        checkContract(value);
-      } catch (error) {
-        if (!(error instanceof ContractError)) throw error;
-        note.reason = error.code;
-        return failure(error.code, cors, { message: error.message });
+      if (command === "checkout") {
+        if (!isOrder(value)) return failure("INVALID_REQUEST", cors);
+        input = value;
+      } else {
+        try {
+          checkContract(value);
+        } catch (error) {
+          if (!(error instanceof ContractError)) throw error;
+          note.reason = error.code;
+          return failure(error.code, cors, { message: error.message });
+        }
+        input = { preferences: value, ifMatch };
       }
-      input = { preferences: value, ifMatch };
     }
 
     try {
@@ -240,7 +282,7 @@ function keyringOf(env) {
 /**
  * The front from its environment (the Lambda entry). A missing or invalid setting makes every
  * request answer 503 NOT_CONFIGURED, and the cold start logs the names of the faulty settings
- * (never their values). `deps`: { invoke, fetchJwks, neon, neonFetch, clock, log } for tests.
+ * (never their values). `deps`: { invoke, fetchJwks, neon, neonFetch, billing, clock, log } for tests.
  */
 export function createFrontFromEnv(env, deps = {}) {
   const log = deps.log ?? (() => {});
@@ -266,5 +308,5 @@ export function createFrontFromEnv(env, deps = {}) {
     return async () => failure("NOT_CONFIGURED");
   }
   if (!neon) log(JSON.stringify({ configuration: "no Neon API key: DELETE /account answers 503 DELETION_UNAVAILABLE" }));
-  return createFront({ verifier, origins, keyring, store: createStoreClient(invoke), neon, ...(deps.clock && { clock: deps.clock }), log });
+  return createFront({ verifier, origins, keyring, store: createStoreClient(invoke), neon, billing: deps.billing ?? null, ...(deps.clock && { clock: deps.clock }), log });
 }

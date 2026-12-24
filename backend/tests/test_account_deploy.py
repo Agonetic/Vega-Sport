@@ -189,7 +189,7 @@ API_WAF_BRANCH = [
     ("s3 cp", f"s3://{RELEASES}/releases/v2-api/{hashlib.sha256(b'api').hexdigest()}.zip"),
     ("deploy", "vega-v2-waf", "SiteKey"),
 ]
-API_DEPLOY = ("deploy", "vega-v2-api", "ReleaseKey", "ReadDatabaseUrl", "OpsKey", "MediaBaseUrl", "ReservedConcurrency", "WebAclArn")
+API_DEPLOY = ("deploy", "vega-v2-api", "ReleaseKey", "ReadDatabaseUrl", "OpsKey", "MediaBaseUrl", "ReservedConcurrency", "WebAclArn", "PassKeys")
 WAVE2_BRANCHES = [
     [("deploy", "vega-v2-edge-logs", "DistributionId")],
     [("deploy", "vega-v2-alerts", "AlertEmail", "AlertEmail2", "WatchWorker", "WatchBackfill", "WatchLive")],
@@ -461,6 +461,47 @@ class AccountDeployTest(unittest.TestCase):
     # --- the check of the home's personal read after a Deploy (FAILURE_MODES_OPTIMISATIONS.md, GH220.3, GH220-s) -------
 
     # --- the deployment as served (FAILURE_MODES_OPTIMISATIONS.md, GH202-e) ----------------------------------------------
+
+    # --- the paywall's switch (backend/account/FAILURE_MODES.md E10 to E12) ----------------------------------------------
+
+    def test_e10_paywall_absent_or_off_gives_the_gate_no_key(self):
+        for value in (None, "off"):
+            with self.subTest(value=value):
+                state = prepared(base_state())
+                state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": "k" * 43}
+                if value:
+                    state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": value}
+                run = self.deploy(state)
+                self.assertEqual(run.code, 0, run.log)
+                self.assertEqual(run.overrides("vega-v2-api")[0]["PassKeys"], "")
+                self.assertIn("paywall: off (SSM /vega/v2/paywall): every read of the API stays public", run.out)
+
+    def test_e11_paywall_on_gives_the_gate_the_account_s_key_and_masks_it(self):
+        state = prepared(base_state())
+        key = "Ab_-" * 11
+        state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": key}
+        state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": "on"}
+        run = self.deploy(state, actions=True)
+        self.assertEqual(run.code, 0, run.log)
+        given = run.overrides("vega-v2-api")[0]
+        self.assertEqual(given["PassKeys"], f"k1:{key}")
+        self.assertEqual(given["PassKeys"], run.overrides("vega-v2-account")[0]["PassKeys"])
+        accepted = re.search(r"\n  PassKeys:\n(?:    .*\n)*?    AllowedPattern: '([^']+)'", (ROOT / "infra/aws/api.yaml").read_text()).group(1)
+        self.assertIsNotNone(re.fullmatch(accepted, given["PassKeys"]))
+        self.assertEqual({line for line in run.out.splitlines() if key in line}, {f"::add-mask::{key}"})
+        self.assertIn("paywall: on", run.out)
+
+    def test_e12_paywall_on_without_a_key_or_with_another_value_stops_before_any_change(self):
+        for switch, key in (("on", None), ("on", "short"), ("yes", "k" * 43)):
+            with self.subTest(switch=switch, key=key):
+                state = base_state()
+                state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": switch}
+                if key:
+                    state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": key}
+                run = self.deploy(state)
+                self.assertNotEqual(run.code, 0, run.log)
+                self.assertEqual(run.writes(), [])
+                self.assertIn("paywall:", run.log)
 
     def test_GH257_the_old_deploy_role_stops_before_any_change(self):
         state = base_state()

@@ -404,6 +404,30 @@ PREREQUISITES
 # Panna stay as they are. An auto run defers them until it resolves to all.
 if [ "$COMPONENTS" = all ]; then account_preflight; elif [ "$COMPONENTS" != auto ]; then echo "account, panna: not read ($COMPONENTS only: the account API, PannaData's login and the worker stack's Account and Panna are kept)"; fi
 # --- end of the account preflight ---
+# --- The paywall (VI-38; backend/account/DEPLOYMENT.md, section 6, FAILURE_MODES.md section 12) ---
+# One switch: SSM /vega/v2/paywall (String), on or off, set by the owner. Absent or off, every read stays public:
+# api.yaml gets no pass key, and its gate (EdgeGate) does not exist. On, the gate gets the key the account API signs
+# with. Checked here, before anything changes: on without that key would refuse every subscriber.
+PAYWALL_KEYS=
+paywall_preflight() {
+  local LC_ALL=C switch key
+  switch=$(ssm_value /vega/v2/paywall)
+  case "$switch" in
+    ""|None|off) echo "paywall: off (SSM /vega/v2/paywall): every read of the API stays public"; return 0 ;;
+    on) ;;
+    *) echo "paywall: /vega/v2/paywall holds neither value allowed: it must be on or off. The Deploy stops before changing anything." >&2; return 1 ;;
+  esac
+  key=$(ssm_value /vega/v2/pass-key/k1 decrypt)
+  [ -n "${GITHUB_ACTIONS:-}" ] && [ -n "$key" ] && echo "::add-mask::$key"
+  if ! [[ $key =~ ^[A-Za-z0-9_-]{43,}$ ]]; then
+    echo "paywall: on, but /vega/v2/pass-key/k1 is missing or malformed. The Deploy stops before changing anything (backend/account/DEPLOYMENT.md, section 6)." >&2
+    return 1
+  fi
+  PAYWALL_KEYS="k1:$key"
+  echo "paywall: on: the reserved reads need a pass (api.yaml, EdgeGate)"
+}
+case "$COMPONENTS" in all|api|auto) paywall_preflight ;; esac
+# --- end of the paywall preflight ---
 # --- PannaData's login (GH278, backend/panna/README.md) ---
 # One switch: SSM /vega/v2/panna-deploy (String), on or off, set by the owner. Absent, nothing of PannaData is touched.
 # Off: Panna=false on the worker and alerts stacks, so the migrate task no longer gets the login's password (a rollback,
@@ -2222,7 +2246,7 @@ if [ "$COMPONENTS" = all ] || [ "$COMPONENTS" = api ]; then
   ops=$(aws ssm get-parameter --name /vega/v2/ops-key --with-decryption --query Parameter.Value --output text)
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$ops"
   media=$(output vega-v2-api ApiOrigin)
-  api() { stack vega-v2-api api.yaml --capabilities CAPABILITY_IAM --parameter-overrides ReleaseKey="$key" ReadDatabaseUrl="$url" OpsKey="$ops" MediaBaseUrl="$1" ReservedConcurrency="$API_COPIES" WebAclArn="$web_acl"; }
+  api() { stack vega-v2-api api.yaml --capabilities CAPABILITY_IAM --parameter-overrides ReleaseKey="$key" ReadDatabaseUrl="$url" OpsKey="$ops" MediaBaseUrl="$1" ReservedConcurrency="$API_COPIES" WebAclArn="$web_acl" PassKeys="$PAYWALL_KEYS"; }
   if [ -n "$media" ] && [ "$media" != None ]; then api "$media/"; else
     api ""
     media=$(output vega-v2-api ApiOrigin)

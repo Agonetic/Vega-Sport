@@ -72,6 +72,8 @@ required), refuse `403` (valid pass, level too low), or answer a CORS preflight.
 | G9 | A reserved path reached through a variant spelling: trailing slash, doubled slash, percent-encoded letters, upper case, `/./` or `/../` segments. | The path is normalised before the lookup (case, encoded letters, empty segments). A path with a dot segment, an encoded slash, backslash or percent sign, a control character or an invalid escape is refused `400`, as the origin refuses it. No variant of a reserved path is ever treated as public. |
 | G10 | A new reserved read is forgotten in the table. | Not detectable by the gate: the table is the single list, and `test/gate.test.mjs` fails when a rule names a path prefix twice or with an unknown level. The route audit (VI-38) lists what must be in it. |
 | G11 | A prefix rule and a longer, more specific rule both match. | The longest matching prefix decides. A rule matches whole path segments only (`/api/read/player` does not match `/api/read/players`). |
+| G17 | A rule names a path with an id in the middle (`/api/players/*/physical`). | `*` stands for exactly one segment; it is refused first, last or twice in a row, where it could open or close more than the rule says. |
+| G18 | One path serves two features, told apart by a parameter (`/similar`: neighbours; with `limit`, the search). | A rule may name parameters: it applies when one of them is present, whatever its case or its encoding. A name that cannot be decoded counts as present. |
 | G12 | The header does not hold exactly one token (empty, two tokens, a list), or the pass is sent in `Authorization`. | Treated as no pass. |
 | G13 | A preflight (`OPTIONS`), which a browser sends before any read that carries a pass. | Answered by the gate for every path: `204`, allowed methods and headers (including `X-Vega-Pass`), `Access-Control-Max-Age`. No pass is required for a preflight and the origin is not called. |
 | G14 | A refusal is stored by a shared cache and served to an entitled account. | Every refusal says `Cache-Control: no-store`. |
@@ -297,5 +299,43 @@ account turned on in one last step, or paused (`off`) without losing them.
 - The meaning of the document's keys: the site's (`user-preferences.js`, `validateContract`), on every load.
 - The merge at the first sign-in: the site's adapter (section 6).
 - Rate limits: a Function URL takes no web ACL; the front's reserved concurrency bounds it.
-- Stripe Checkout, the customer portal and the webhook; the CloudFront function that runs the gate.
-- Any screen: sign-in, account, locks, offers (a mock-up is validated first).
+- Stripe itself: the checkout and portal routes answer `503 PAYMENTS_UNAVAILABLE` until a provider is given
+  (section 13); the webhook does not exist yet.
+- `EdgeGate` on AWS: it ran in Node.js and in njs (the engine CloudFront's runtime is built on), never in CloudFront.
+
+## 12. The paywall at the edge (`infra/aws/api.yaml` EdgeGate, `test/edge-gate.test.mjs`, `backend/tests/test_account_deploy.py`)
+
+Written on 24 Dec 2026, before the function. The grid is `dashboard/shared/plan-access.js`. One switch, SSM
+`/vega/v2/paywall`, read by the Deploy: absent or `off`, every read stays public.
+
+| # | What can go wrong | Expected outcome |
+|---|---|---|
+| E1 | The grid changes and the function keeps the old list (its runtime imports nothing). | The test fails and prints the list to paste. |
+| E2 | The function and `gate.mjs` disagree on a path, a parameter, a pass or a method. | The same decision, status, headers and body on every combination of the test (more than 20,000 requests: variant spellings, forged and expired passes, unknown keys). |
+| E3 | A reserved read is open to the level below, or closed to its own. | Refused one level below, open at its level and for a founder. |
+| E4 | The access logs lose the family, or the cache key changes, once the gate replaces `EdgeFamily`. | Same first half in both functions (held equal); a refusal is logged under its family too. |
+| E5 | The function outgrows CloudFront's 10 KB, for instance with two keys during a rotation. | The test measures it with two keys. |
+| E6 | Off, something of the paywall still reaches production. | No key, no function: the default behaviour keeps `EdgeFamily`. |
+| E7 | A reserved read is served by another behaviour, which the gate does not see. | None of the other path patterns matches a reserved read. |
+| E8 | A browser's preflight refuses `X-Vega-Pass` while the gate is off and the site already sends it. | The origin allows the header too. |
+| E9 | The pass splits the cache or reaches the origin. | In no cache policy and no origin request policy. |
+| E10 | The switch is absent or off while a key exists. | The stack gets an empty `PassKeys`. |
+| E11 | The gate verifies with another key than the one that signs. | Both stacks get `/vega/v2/pass-key/k1`; the value is masked in the log. |
+| E12 | On without a key (every subscriber refused), or a third value. | The Deploy stops before changing anything. |
+
+Turning it on takes effect for the answers already cached too: the gate runs before the cache. Browsers keep what
+they already hold.
+
+## 13. Checkout and customer portal (`src/front.mjs`, `test/billing.test.mjs`)
+
+Written on 24 Dec 2026, before the routes. `createFront` takes a `billing` provider, `null` today.
+
+| # | What can go wrong | Expected outcome |
+|---|---|---|
+| B1 | A person presses a plan before payments are connected. | `503 PAYMENTS_UNAVAILABLE`, no retry: the site says that payments open soon. Nothing is written. |
+| B2 | The body names an unknown plan or interval, a price, or anything else. | `400 INVALID_REQUEST`. Only `{ plan: plus or pro, interval: month or year }`: the price is chosen by the server, never by the browser. |
+| B3 | An account with a live subscription buys a second one. | `409 ALREADY_SUBSCRIBED`, before the provider is called: a change of plan goes through the portal. |
+| B4 | The portal is asked by an account that never paid. | `409 NO_CUSTOMER`. |
+| B5 | The provider fails, or answers something else than an https address. | `502 PAYMENTS_FAILED`, retry allowed. The provider's error is not disclosed. |
+| B6 | A founder or a granted account buys a plan. | Allowed: a grant is not a subscription. |
+| B7 | `GET /account/billing` says that a portal exists while there is none. | `portalAvailable` is true only with a provider and a customer. `checkoutAvailable` says whether a plan can be bought. |
