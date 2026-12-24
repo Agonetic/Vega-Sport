@@ -268,10 +268,10 @@ export const saleUs = {
           <p>
             These notices follow the strictest state automatic renewal laws,
             such as California's, wherever you live in the United States. Each
-            notice states how to cancel, with a direct link. By
-            subscribing, you agree to receive these notices, receipts and other
-            communications about your subscription by email, and that they
-            satisfy any requirement that they be in writing.
+            notice states how to cancel, with a direct link. By subscribing, you
+            agree to receive these notices, receipts and other communications
+            about your subscription by email, and that they satisfy any
+            requirement that they be in writing.
           </p>
         </>
       ),
