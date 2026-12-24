@@ -7,8 +7,8 @@ score, the others come after it. A match they do not prove keeps the file's scor
 from collections import Counter
 from typing import NamedTuple
 
-from .halves import (Row, _by_season, _kicks, _last_shots, _own_goal_evidence, _without_raw, _events, event_rank, facts_of, seat_events,
-                     went_to_extra_time)
+from .halves import (Row, _by_season, _events, _kicks, _last_shots, _own_goal_evidence, _without_raw, credit_own_goals, event_rank, facts_of,
+                     seat_events, went_to_extra_time)
 from .own_goals import _by_figures, _named
 
 
@@ -32,6 +32,17 @@ def after_extra_time(rows, facts, evidence, shoot_out: ShootOut, went: bool | No
         return None
     own = _named(rows, goals, evidence.shots) or {i for i in goals if rows[i].own} or _by_figures(rows, goals, evidence.figures)
 
+    def side_is_proven(i, some) -> bool:
+        """An own goal is; an ordinary one by its shot, or when its player's figures leave no doubt (PN-157)."""
+        goal = rows[i]
+        if i in own or any((team, player) == (goal.team, goal.player) and minute is not None and abs(minute - goal.minute) <= 1
+                           for team, player, minute in evidence.goal_shots):
+            return True
+        his = [j for j in some if rows[j].player == goal.player]
+        against = sum(j in own for j in his)
+        return (goal.player is not None and evidence.scored.get(goal.player, 0) >= len(his) - against
+                and evidence.figures.get(goal.player, 0) == against)
+
     def total(some) -> tuple[int, int]:
         home = sum((rows[i].team == facts.home) != (i in own) for i in some)
         return home, len(some) - home
@@ -42,7 +53,7 @@ def after_extra_time(rows, facts, evidence, shoot_out: ShootOut, went: bool | No
         if total(regular) != tuple(facts.at_90) or not all(
                 rows[i].period == "extra_time" or (rows[i].period is None and rows[i].minute > 90) for i in extra):
             return None
-        return total(some) if extra else None
+        return total(some) if extra and all(side_is_proven(i, some) for i in extra) else None
 
     score = read(goals)
     if not shoot_out.held or (score and score[0] == score[1]):
@@ -65,7 +76,7 @@ _TO_READ = """SELECT m.id, m.home_score, m.away_score, m.home_score_90, m.away_s
      AND CASE WHEN num_nulls(m.home_score_90, m.away_score_90, m.home_score_et, m.away_score_et) = 4 THEN
            (SELECT count(*) FROM core.match_events e WHERE e.season_id = %(sid)s AND e.match_id = m.id AND e.event_type = 'goal'
               AND e.period IS DISTINCT FROM 'penalties') > m.home_score + m.away_score
-         ELSE num_nulls(m.home_score_90, m.away_score_90, m.home_score_et, m.away_score_et) = 0 AND NOT EXISTS (
+         ELSE num_nulls(m.home_score_90, m.away_score_90, m.home_score_et, m.away_score_et) = 0 AND m.source = 'opta' AND NOT EXISTS (
            SELECT 1 FROM core.provider_ids o WHERE o.entity_type = 'match' AND o.provider = 'pitchapi' AND o.entity_id = m.id) END
    ORDER BY m.id"""
 
@@ -86,16 +97,6 @@ def _shoot_outs(conn, sid: int, mids, facts) -> dict[int, ShootOut]:
     return out
 
 
-def _goals_of_players(conn, sid: int, mids) -> dict[tuple[int, int], int]:
-    """{(match, side): goals} by the players' figures, own goals counted for the other side."""
-    return {(mid, team): count for mid, team, count in conn.execute(
-        """SELECT m.id, side.team, sum(CASE WHEN f.team_id = side.team THEN f.goals ELSE f.own_goals END)::integer
-           FROM core.matches m
-           CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) side(team)
-           JOIN core.player_match_stats f ON f.season_id = %s AND f.match_id = m.id
-           WHERE m.id = ANY(%s) GROUP BY 1, 2""", (sid, mids)).fetchall()}
-
-
 def settle_extra_time(conn, pairs, *, dry_run: bool = False) -> Counter:
     """Deduce the scores of the matches `pairs` of (season, match) from their stored goals, then what reads them: own
     goals, halves, order (PN-155). Call it with the matches locked. Counts: matches changed, goals of extra time added,
@@ -112,7 +113,6 @@ def settle_extra_time(conn, pairs, *, dry_run: bool = False) -> Counter:
         # Deduced scores must not prove themselves: judge again from the 90 minutes.
         facts = {mid: f._replace(extra=False) for mid, f in facts_of(conn, ids).items()}
         events, evidence, last = _events(conn, sid, ids), _own_goal_evidence(conn, sid, ids), _last_shots(conn, sid, ids)
-        players = _goals_of_players(conn, sid, ids)
         bare, shoot_outs = _without_raw(conn, [(sid, mid) for mid in ids]), _shoot_outs(conn, sid, ids, facts)
         changed = {}
         for mid, (final, at_90, _after) in stored.items():
@@ -123,7 +123,8 @@ def settle_extra_time(conn, pairs, *, dry_run: bool = False) -> Counter:
             went = any(row.period == "extra_time" for row in rows) or went_to_extra_time(
                 [*([] if kicks.held else [last.get(mid)]), *minutes], facts[mid])
             score = after_extra_time(rows, facts[mid], evidence[mid], kicks, went)
-            if score and any((players.get((mid, team)) or 0) > goals for team, goals in zip((facts[mid].home, facts[mid].away), score)):
+            home, away = facts[mid].home, facts[mid].away
+            if score and (evidence[mid].side_total(home, away) > score[0] or evidence[mid].side_total(away, home) > score[1]):
                 score = None  # a goal the events do not have
             regular = tuple(facts[mid].at_90)
             new = (score, regular, score) if score else (regular, (None, None), (None, None))
@@ -144,6 +145,33 @@ def settle_extra_time(conn, pairs, *, dry_run: bool = False) -> Counter:
         seat_events(conn, sid, list(changed), appended=False)
         _bump_matches_tx(conn, set(changed), calculate=set(changed))
     return found
+
+
+def settle_scores(conn, pairs, *, recent_days: int | None = None, chunk_size: int = 500) -> int:
+    """Judge again the scores and the own goals of matches whose figures have changed; returns the matches changed.
+    `recent_days`: leave the older ones to the repairs, as the rest of the nightly import does."""
+    from .ingest import _bump_matches_tx
+    from .reconcile import _run_tx_with_retry
+
+    if recent_days:
+        recent = {mid for mid, in conn.execute(
+            "SELECT id FROM core.matches WHERE id = ANY(%s) AND match_date >= current_date - %s::integer",
+            ([mid for _sid, mid in pairs], int(recent_days))).fetchall()}
+        pairs = {pair for pair in pairs if pair[1] in recent}
+    ordered, changed = sorted(pairs), 0
+    for start in range(0, len(ordered), chunk_size):
+        chunk = ordered[start:start + chunk_size]
+
+        def _settle(chunk=chunk) -> int:
+            conn.execute("SELECT id FROM core.matches WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE", ([mid for _sid, mid in chunk],))
+            scores = settle_extra_time(conn, chunk)["matches"]
+            credited = credit_own_goals(conn, chunk)
+            if credited:
+                _bump_matches_tx(conn, credited, calculate=credited)
+            return scores + len(credited)
+
+        changed += _run_tx_with_retry(conn, _settle, label=f"settle_scores:{start}")
+    return changed
 
 
 def repair_opta_extra_time(conn, *, dry_run: bool = False, chunk_size: int = 500) -> dict:

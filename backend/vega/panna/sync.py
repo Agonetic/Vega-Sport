@@ -18,6 +18,8 @@ from .catalog import (
     FBREF_ASSETS, OPTA_CORE_ASSETS, UNDERSTAT_ASSETS, asset_sort_key, classify_asset,
     discover_github_assets, retry_download,
 )
+from .extra_time import settle_scores
+from .goal_figures import load_goal_figures
 from .halves import RawHalves, settle_opta_halves
 from .ingest import (
     _drain_shots_agg_pending,
@@ -842,6 +844,10 @@ def run_sync(
                         sync_started_at=asset_cutoff,
                     )
                     opta_keys_added = True
+                    # The last file to say on which side a goal counts, and the only one in a match with little coverage (PN-158).
+                    details[name], changed = load_goal_figures(conn, local_path)
+                    details[name]["settled"] = settle_scores(conn, changed, recent_days=asset_recent_days)
+                    _log("goal_figures", asset=name, **details[name])
                 elif handler == "opta_xmetrics_bymatch":
                     r_proc, r_writ = load_xmetrics(
                         conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff,

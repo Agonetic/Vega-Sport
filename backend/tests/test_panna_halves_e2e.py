@@ -94,12 +94,13 @@ def fixtures_file(path, rows):
 
 
 def figures_file(path, rows):
-    """rows: (match, team, player, goals, own goals); an absent figure is null, as in opta_player_stats.parquet."""
+    """rows: (match, team, player, goals, own goals), then False for a row without minutes or touches, which the import
+    leaves out (PN-39). An absent figure is null, as in opta_player_stats.parquet."""
     text, num = pa.string(), pa.float64()
     return write(path, [
         {"match_id": m, "team_id": team, "player_id": player, "player_name": player, "goals": goals, "ownGoals": own,
-         "minsPlayed": 90.0, "touches": 40.0, "position": "Defender", "competition": "Ligue_1", "season": "2026-2027"}
-        for m, team, player, goals, own in rows
+         "minsPlayed": None if thin else 90.0, "touches": None if thin else 40.0, "position": "Defender", "competition": "Ligue_1", "season": "2026-2027"}
+        for m, team, player, goals, own, *seen in rows for thin in [seen == [False]]
     ], [("match_id", text), ("team_id", text), ("player_id", text), ("player_name", text), ("position", text), ("minsPlayed", num),
         ("touches", num), ("goals", num), ("ownGoals", num), ("competition", text), ("season", text)])
 
