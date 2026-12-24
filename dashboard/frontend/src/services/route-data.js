@@ -81,6 +81,10 @@ export const STATIC_PAGES = new Set([
   "/confidentialite",
   "/conditions-utilisation",
   "/conditions-generales-de-vente",
+  // The regional versions of the terms of sale (src/content/legal-regions.js).
+  "/conditions-generales-de-vente/royaume-uni",
+  "/conditions-generales-de-vente/etats-unis",
+  "/conditions-generales-de-vente/international",
   "/wiki",
 ]);
 

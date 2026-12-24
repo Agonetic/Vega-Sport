@@ -4,15 +4,17 @@
 // Inside a body: <p>, <ul>/<li>, <strong>, links, <LegalTable>, <LegalField> and <Ref to="id" /> (Legal.jsx).
 import Link from "next/link";
 import { BadgeEuro, Info, UserRound } from "lucide-react";
-import { LegalField } from "../components/Legal.jsx";
+import { LegalField, legalRefs } from "../components/Legal.jsx";
 import { SITE_URL } from "../brand-config.js";
+
+const Ref = legalRefs(() => terms.sections);
 
 export const terms = {
   path: "/conditions-utilisation",
   title: "Conditions d’utilisation",
   description:
     "Les conditions d'utilisation de Vega Sport : le service, le compte, la gratuité, les données, notes et prévisions, les sources, la propriété intellectuelle et la responsabilité.",
-  updated: "2026-11-25",
+  updated: "2026-12-24",
   // The other legal pages, linked in the banner.
   siblings: [
     { path: "/confidentialite/", title: "Confidentialité" },
@@ -25,7 +27,8 @@ export const terms = {
     {
       icon: BadgeEuro,
       label: "Gratuit",
-      value: "Tout le site est gratuit, avec ou sans compte.",
+      value:
+        "Le site est gratuit ; des abonnements payants peuvent ouvrir des outils en plus.",
       section: "offres",
     },
     {
@@ -75,9 +78,11 @@ export const terms = {
       body: (
         <>
           <p>
-            Vega Sport propose gratuitement des statistiques, des analyses, des
-            notes et des prévisions sur le football : matchs, joueurs, clubs,
-            sélections et compétitions.
+            Vega Sport propose des statistiques, des analyses, des notes et des
+            prévisions sur le football : matchs, joueurs, clubs, sélections et
+            compétitions, pour l'essentiel gratuitement (voir la{" "}
+            <Ref to="offres" />
+            ).
           </p>
           <p>
             Le site est en évolution. Des fonctions, des pages ou des données
@@ -119,16 +124,23 @@ export const terms = {
       body: (
         <>
           <p>
-            Aucune offre payante n'est proposée aujourd'hui : tout le site est
-            gratuit, avec ou sans compte.
+            L'essentiel du site est gratuit, avec ou sans compte. Des
+            abonnements payants (Plus et Pro) peuvent ouvrir des outils en plus
+            ; la page « Offres » montre ce que chaque offre ouvre.
           </p>
           <p>
-            Quand des abonnements payants seront ouverts, ils seront régis par
-            les «{" "}
+            Ces abonnements sont régis par les «{" "}
             <Link prefetch={false} href="/conditions-generales-de-vente">
               Conditions générales de vente
             </Link>{" "}
-            », présentées et acceptées avant tout paiement.
+            », présentées et acceptées avant tout paiement, dans la version de
+            votre région de résidence (Europe, Royaume-Uni, États-Unis ou autres
+            pays).
+          </p>
+          <p>
+            Un compte, ses fonctions et un abonnement sont personnels : ils ne
+            peuvent pas être partagés, revendus, ni utilisés pour extraire les
+            données réservées à une offre de façon automatisée.
           </p>
         </>
       ),
