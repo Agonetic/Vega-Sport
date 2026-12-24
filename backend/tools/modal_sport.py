@@ -466,7 +466,7 @@ def roll():
 )
 def blend():
     """Pair the public forecast with MatchNet before kickoff, then settle. Private ledger only."""
-    from vega.forecast_blend import STOP, observe
+    from vega.forecast_blend import STOP, details, observe
     from vega.ml_modal import fixtures
 
     now = datetime.now(UTC)
@@ -482,11 +482,15 @@ def blend():
             status="all",
         )
     )
+    public = details(calendar, datetime.now(UTC))
     state = read_state("blend").get("rows", {})
-    observe(state, datetime.now(UTC), calendar, previews)
+    observe(state, datetime.now(UTC), calendar, previews, public)
+    pairs = [r["pre"] for r in state.values() if r["pre"]]
     summary = dict(
         matches=len(state),
-        paired=sum(bool(r["pre"]) for r in state.values()),
+        paired=len(pairs),
+        goals=sum(bool(p.get("blend_over")) for p in pairs),
+        lineups=sum(bool(p.get("lineup_blend")) for p in pairs),
         settled=sum(bool(r["pre"] and r["score"]) for r in state.values()),
         excluded=sum(r["excluded"] for r in state.values()),
     )
