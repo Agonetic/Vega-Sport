@@ -12,6 +12,7 @@ import {
   HOME_STATE_COOKIE,
   decodeHomeState,
 } from "./src/services/home-bootstrap-preferences.js";
+import { viewPage, viewQuery } from "./src/services/view-pages.js";
 
 const INTERNAL_PREFIX = "/loc";
 const REDIRECT_PASSTHROUGH = new Set(["/calendrier", "/methode"]);
@@ -142,7 +143,8 @@ function resolveInternalTarget(
         : rawId;
       return `${INTERNAL_PREFIX}/${lang}${cleanPath}/e/${slug}`;
     }
-    return `${INTERNAL_PREFIX}/${lang}${cleanPath}`;
+    const view = isRsc ? "" : viewPage(cleanPath, searchParams);
+    return `${INTERNAL_PREFIX}/${lang}${cleanPath}${view && `/v/${view}`}`;
   }
   const listingPattern = LISTING_ID_PATTERNS[cleanPath];
   if (listingPattern && !isRsc) {
@@ -202,6 +204,13 @@ export function proxy(request) {
       if (id) redirectUrl.searchParams.set("id", id);
     } else if (/^\/(joueurs|clubs|matchs)\/(?:d|s)$/.test(stripped)) {
       stripped = stripped.slice(0, -2);
+    } else if (/^\/(?:joueurs|clubs|matchs)\/v\/[^/]+$/.test(stripped)) {
+      const [, section, , view] = stripped.split("/");
+      stripped = `/${section}`;
+      for (const [name, value] of new URLSearchParams(
+        viewQuery(stripped, view),
+      ))
+        redirectUrl.searchParams.set(name, value);
     } else if (
       /^\/home(?:\/[^/]+)?$/.test(stripped) ||
       stripped === "/home-dynamic" ||

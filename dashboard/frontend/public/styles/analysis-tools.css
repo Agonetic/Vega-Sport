@@ -403,3 +403,7 @@
 :root .tool-atlas > button[data-tone="me"] {
   z-index: 3;
 }
+/* While something loads, the page's footer stays below the screen (docs/FAILURE_MODES_TOOLS.md, SP-11): held on the page, whose loading states follow each other in several places. */
+:root main:has(.skeleton, [aria-busy="true"]) {
+  min-height: 100svh;
+}

@@ -105,3 +105,21 @@ Seven style axes, the club page's own, standardised within each league, on the t
 - **GP-2. A hole filled with air.** Rows are stretched only while they stay readable; further, the column gets something to read: the ranking beside the impact cloud, the six busiest pass links, both sides' costliest absences, the four analyses beside the video.
 - **GP-3. A second table that repeats the first.** Without odds, « Vega et le marché » had a right-hand table with the same three figures: it is shown only when it says something else.
 - **GP-4. A chart that chases its own height.** A chart that fills is taken out of the flow: its height comes from the block beside it, never from its own drawing.
+
+## 11. Tools that open slowly (`proxy.js`, `services/finds-list.js`, `services/club-scout.js`, `tests/tool-speed.test.mjs`)
+
+Measured in production on 24 December 2026 (a simulated iPhone on 4G, nothing in the browser's cache): « Pépites » 2.8 s and « Styles de jeu » 5.6 s, against 0.8 s for the list of players.
+
+- **SP-1. The wrong page first.** A static page is made without the address's query: `/joueurs?playersView=finds` came as the directory, then the tool replaced it under the reader's eyes (layout shift 0.80; 0.25 is already poor). A tool's address gets a static page made for that view. So does a comparison named by its players alone (`duel`).
+- **SP-2. Too many pages of their own.** A player's, a club's or a match's id comes first. An unknown view, the table, the lists, and a navigation inside the site keep the directory's page.
+- **SP-3. The internal address on show.** `/loc/fr/joueurs/v/finds` is sent back to `/joueurs?playersView=finds`, and the site's bars read it as `/joueurs`.
+- **SP-4. A season read for nothing.** The page is made for the current season. A tool reads nothing before it knows the season the address asks for.
+- **SP-5. Five leagues in single file.** They are read together, and the answer keeps the order asked. A league that fails fails the whole read, as before, and leaves no rejection unhandled.
+- **SP-6. The first visitor pays for the others.** The API forgets a list after fifteen quiet minutes; working it out again takes 0.7 to 3.6 s. The site keeps the list ready, serves the last one it has and renews it behind.
+- **SP-7. A lighter list that ranks differently.** The site keeps only what the tool reads. The ranking, the chances and the figures are those of the whole list, to the last digit, for every profile.
+- **SP-8. An outage kept as an answer.** An API error is never stored as a list. The browser then asks the API itself. A build without the API still succeeds.
+- **SP-10. A phone that works out Europe.** « Styles de jeu » read ten answers, 0.3 MB, and ranked every match of five leagues on the phone to place 96 clubs. The site keeps the seven measures and the level of each club. The map, the neighbours and the worth of a style are those of the whole read, to the last digit. A league missing makes no map: one of four leagues would place the clubs elsewhere.
+- **SP-9. An address that asks for anything.** Only a season written as one and one of the three roles are read; the rest is a 404 that costs the API nothing.
+- **SP-11. The foot of the page in the way.** Seen on 24 December 2026 on a simulated iPhone: while a comparison loads, the page is shorter than the screen, and its footer jumps when the players arrive (0.13 to 0.29). While anything loads, the footer stays below the screen, held on the whole page: held on the tool alone, it came up between two loading states (0.29 to 0.36). Once the tool is drawn, nothing is held: a short page has no hole.
+- **SP-12. A chart drawn for another screen.** Seen on 24 December 2026: every chart was painted once at 640 pixels before it was measured. On a phone the whole page widened, its bars moved, then came back (0.51). A chart is measured before it is painted.
+- **SP-13. A tool that waits for the directory.** Seen on 24 December 2026: « Précision » was made with the calendar's week of matches, which it does not show. When that read was slow, the page was made without its season and stayed on the site's loading screen. The page of a tool is made with the season alone; the comparison, which shows the directory's players, keeps them.

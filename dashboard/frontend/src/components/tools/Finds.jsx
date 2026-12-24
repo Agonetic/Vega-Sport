@@ -3,12 +3,13 @@
 // failure modes: docs/FAILURE_MODES_TOOLS.md § 5.
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { EUROPE_FOCUS } from "../../../../shared/competition-scope.js";
 import { useFootballData } from "../../hooks/FootballContext.jsx";
+import { useStaticHydration } from "../../hooks/useStaticRender.js";
 import useToolState from "../../hooks/useToolState.js";
 import { useTools } from "../../i18n/tools.js";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
 import { cone, PROFILES, rate } from "../../services/finds.js";
+import { LEAST, readFinds } from "../../services/finds-list.js";
 import { json, useResource } from "../../services/resources.js";
 import { duelHref } from "../../services/duel.js";
 import { digitsOf, nameOf } from "../PlayerTruth.jsx";
@@ -25,38 +26,14 @@ import {
   ticks,
 } from "../analysis-kit.jsx";
 
-const FIVE = EUROPE_FOCUS.slice(0, 5);
-const LEAST = 90,
-  SHOWN = 12;
+const SHOWN = 12;
 
-/** Every player of the role in the five leagues, with his season's totals. */
-function usePlayers(season, role) {
-  return useResource(
+const usePlayers = (season, role) =>
+  useResource(
     `tool-players:${season}:${role}`,
-    () =>
-      json(
-        "/api/read/players?" +
-          new URLSearchParams({
-            season,
-            leagues: FIVE.map((l) => l.id).join(","),
-            detail: "profile",
-            whole: "1",
-            basis: "total",
-            sort: "name",
-            direction: "asc",
-            minutes: "0",
-            page: "1",
-            limit: "100",
-            group: role,
-          }),
-      ).then((body) =>
-        (body.data?.players || [])
-          .map((p) => p.profile)
-          .filter((p) => p?.minutes >= LEAST),
-      ),
+    () => readFinds(season, role, { api: json }),
     Boolean(season),
   );
-}
 
 function Funnel({ list, keys, role, most, shown, href, picked, onPick }) {
   const { tl } = useTools();
@@ -165,15 +142,12 @@ function Funnel({ list, keys, role, most, shown, href, picked, onPick }) {
 
 const SHAPE = { poste: "O", profil: "", moins: [900, 180, 2100] };
 
-function FindsTool() {
+function FindsTool({ role, read, state, patch }) {
   const f = useFootballData();
   const { t } = useI18n();
   const { tl } = useTools();
-  const [state, patch] = useToolState(SHAPE),
-    { profil: profile, moins: most } = state,
-    role = Object.hasOwn(PROFILES, state.poste) ? state.poste : "O",
+  const { profil: profile, moins: most } = state,
     [picked, setPicked] = useState(null);
-  const read = usePlayers(f.season, role);
   const kinds = Object.keys(PROFILES[role]),
     kind = kinds.includes(profile) ? profile : kinds[0],
     keys = PROFILES[role][kind];
@@ -304,9 +278,15 @@ function FindsTool() {
 }
 
 export default function Finds() {
+  const f = useFootballData();
+  const hydrating = useStaticHydration();
+  const [state, patch] = useToolState(SHAPE);
+  const role = Object.hasOwn(PROFILES, state.poste) ? state.poste : "O";
+  // Asked beside the tool's texts, not after them, and for the season of the address (SP-4).
+  const read = usePlayers(hydrating ? "" : f.season, role);
   return (
     <ToolView name="finds">
-      <FindsTool />
+      <FindsTool role={role} read={read} state={state} patch={patch} />
     </ToolView>
   );
 }

@@ -111,7 +111,8 @@ export async function prepareDirectoryBootstrap(
   kind,
   fetchJson = serverJson,
   now = Date.now(),
-  { timeoutMs } = {},
+  // `rows: false`: the season and its competitions, without what the directory lists (a tool's page).
+  { timeoutMs, rows = true } = {},
 ) {
   const page = ROUTE_PATH[kind];
   if (!page) return null;
@@ -220,6 +221,8 @@ export async function prepareDirectoryBootstrap(
             keepClubCountries: kind === "clubs" || kind === "competitions",
           }),
         };
+        if (!rows)
+          return { resources, state: { page, season }, createdAt: now };
 
         if (kind === "power-ranking") {
           const [playersBody, clubsBody] =

@@ -1,4 +1,3 @@
-"use client";
 /**
  * Club profile: real published data, read once per club and generation.
  *
@@ -13,7 +12,9 @@ import { outcomeChances } from "./match-points.js";
 export { outcomeChances };
 import { gameStates } from "./club-game-states.js";
 import { minuteOf } from "./match-clock.js";
-import { useEffect, useMemo, useState } from "react";
+// By its namespace: the site's server ranks leagues with this file too (src/server/kept-list.js), where React has
+// no hooks to name.
+import React from "react";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { activeLocale } from "../i18n/engine.js";
 import {
@@ -168,86 +169,90 @@ function cachedLoad(key, loader) {
  * club's rows are taken from them, where each club was read on its own: twenty
  * reads of the same matches, each match twice.
  */
-export function leagueCohort(
+export function leagueCohort(league, publication) {
+  const { generation, season } = publication;
+  return cachedLoad(`${generation}|${season}|league:${league.id}`, (progress) =>
+    readLeagueCohort(league, publication, progress),
+  );
+}
+
+/** The same, read now. `options`: those of readCompactPages. */
+export async function readLeagueCohort(
   league,
   { season, generation, whole = false, played = false, versioned = {} },
-  onProgress,
+  progress,
+  options = {},
 ) {
-  return cachedLoad(
-    `${generation}|${season}|league:${league.id}`,
-    async (progress) => {
-      const [cohort, matches] = await Promise.all([
-        // The league's clubs by name and crest: their analysis is not read here (the
-        // cohort is built from the matches), and it was the slowest read of the page.
-        readCompactPages(
-          "clubs",
+  const [cohort, matches] = await Promise.all([
+    // The league's clubs by name and crest: their analysis is not read here (the
+    // cohort is built from the matches), and it was the slowest read of the page.
+    readCompactPages(
+      "clubs",
+      {
+        season,
+        leagues: compactScope([league.id]),
+        ...(versioned?.clubs ? {} : { generation }),
+        limit: 100,
+      },
+      options,
+    ),
+    whole
+      ? readCompactPages(
+          "league",
           {
             season,
-            leagues: compactScope([league.id]),
-            ...(versioned?.clubs ? {} : { generation }),
+            league: league.id,
+            detail: "summary",
+            // The cohort ranks on finished matches (teamRows): they are asked alone
+            // when the API can, without the matches to come.
+            ...(played ? { played: 1 } : {}),
+            // Named by the publication, the league's matches were read again every
+            // five minutes. Where the API validates them by their own version, the
+            // request names none: whoever holds them is told they are unchanged.
+            ...(versioned.league ? {} : { generation }),
             limit: 100,
           },
-          {},
-        ),
-        whole
-          ? readCompactPages(
-              "league",
-              {
-                season,
-                league: league.id,
-                detail: "summary",
-                // The cohort ranks on finished matches (teamRows): they are asked alone
-                // when the API can, without the matches to come.
-                ...(played ? { played: 1 } : {}),
-                // Named by the publication, the league's matches were read again every
-                // five minutes. Where the API validates them by their own version, the
-                // request names none: whoever holds them is told they are unchanged.
-                ...(versioned.league ? {} : { generation }),
-                limit: 100,
-              },
-              { parallelPages: true },
-            ).then((read) => merge(read.pages))
-          : null,
-      ]);
-      const cohortClubs = cohort.pages.flatMap((page) => page.clubs || []);
-      const summaries = new Map();
-      let done = 0;
-      progress({
-        step: "league",
-        league: league.name,
-        done,
-        total: cohortClubs.length,
-      });
-      if (matches) {
-        for (const club of cohortClubs) summaries.set(club.id, matches);
-        progress({
-          step: "league",
-          league: league.name,
-          done: cohortClubs.length,
-          total: cohortClubs.length,
-        });
-        return buildCohort({ league, cohortClubs, summaries });
-      }
-      await pool(cohortClubs, 6, async (club) => {
-        const read = await readActor({
-          season,
-          team: club.id,
-          leagues: "all",
-          detail: "summary",
-          limit: 100,
-          generation,
-        });
-        summaries.set(club.id, read);
-        progress({
-          step: "league",
-          league: league.name,
-          done: ++done,
-          total: cohortClubs.length,
-        });
-      });
-      return buildCohort({ league, cohortClubs, summaries });
-    },
-  );
+          { ...options, parallelPages: true },
+        ).then((read) => merge(read.pages))
+      : null,
+  ]);
+  const cohortClubs = cohort.pages.flatMap((page) => page.clubs || []);
+  const summaries = new Map();
+  let done = 0;
+  progress({
+    step: "league",
+    league: league.name,
+    done,
+    total: cohortClubs.length,
+  });
+  if (matches) {
+    for (const club of cohortClubs) summaries.set(club.id, matches);
+    progress({
+      step: "league",
+      league: league.name,
+      done: cohortClubs.length,
+      total: cohortClubs.length,
+    });
+    return buildCohort({ league, cohortClubs, summaries });
+  }
+  await pool(cohortClubs, 6, async (club) => {
+    const read = await readActor({
+      season,
+      team: club.id,
+      leagues: "all",
+      detail: "summary",
+      limit: 100,
+      generation,
+    });
+    summaries.set(club.id, read);
+    progress({
+      step: "league",
+      league: league.name,
+      done: ++done,
+      total: cohortClubs.length,
+    });
+  });
+  return buildCohort({ league, cohortClubs, summaries });
 }
 
 /**
@@ -403,10 +408,10 @@ function cachedSnapshot(key) {
 // Unless the loader manages its own retry, try once before offering manual retry.
 // A failed entry has already left the cache (cachedLoad).
 function useCachedState(key, start, autoRetry = true) {
-  const [attempt, setAttempt] = useState({ key, count: 0 });
+  const [attempt, setAttempt] = React.useState({ key, count: 0 });
   const tries = attempt.key === key ? attempt.count : 0;
-  const [state, setState] = useState(() => cachedSnapshot(key));
-  useEffect(() => {
+  const [state, setState] = React.useState(() => cachedSnapshot(key));
+  React.useEffect(() => {
     if (!key) {
       setState({ key: null, status: "idle" });
       return;
@@ -450,7 +455,7 @@ function useCachedState(key, start, autoRetry = true) {
 }
 
 /** The publication a context names (its manifest and season): what reads are keyed by. */
-const publicationOf = (f) => ({
+export const publicationOf = (f) => ({
   generation: compactGeneration(f?.manifest),
   season: f?.season || f?.manifest?.defaultSeason,
   manifest: f?.manifest,
@@ -502,11 +507,11 @@ const baseDossierLoad = (clubId, key, publication, summaryData = null) =>
  */
 function useComparisonStart(clubId, key, publication) {
   const f = useFootball();
-  const ready = useMemo(
+  const ready = React.useMemo(
     () => Boolean(key) && isClubRead(f?.data, clubId),
     [key, f?.data, clubId],
   );
-  useEffect(() => {
+  React.useEffect(() => {
     if (!ready) return;
     const quiet = (entry) => entry?.promise.catch(() => {});
     const { league } = clubLeagues(f.data, clubId);
@@ -659,8 +664,8 @@ export function usePreviousSeasonRows(clubId, season) {
     manifest?.seasons?.some((s) => s.id === prev)
       ? `${generation}|${prev}|previous:${clubId}`
       : null;
-  const [state, setState] = useState({ key: null, rows: undefined });
-  useEffect(() => {
+  const [state, setState] = React.useState({ key: null, rows: undefined });
+  React.useEffect(() => {
     if (!key) return undefined;
     let live = true;
     cachedLoad(key, () =>
@@ -698,14 +703,17 @@ export function useLeagueCohort(league) {
   return useCachedState(key, () => leagueCohort(league, publication));
 }
 
-/** Several leagues read one after the other, progress summed across them. */
-function referentialLoad(leagues, publication) {
+/** Several leagues read together, their progress told one after the other (SP-5). */
+export function referentialLoad(leagues, publication) {
   const ids = leagues.map((league) => league.id).sort();
   const key = `${publication.generation}|${publication.season}|ref:${ids.join(",")}`;
   return cachedLoad(key, async (progress) => {
-    const done = [];
-    for (const league of leagues) {
-      const entry = leagueCohort(league, publication);
+    const done = [],
+      entries = leagues.map((league) => leagueCohort(league, publication));
+    // Awaited below in their order: one that fails before its turn is not loose.
+    for (const { promise } of entries) promise.catch(() => {});
+    for (const [i, league] of leagues.entries()) {
+      const entry = entries[i];
       const relay = (p) =>
         progress({
           ...p,
