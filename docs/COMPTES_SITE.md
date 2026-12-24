@@ -111,6 +111,7 @@ Forwarding: `POST /api/account/session`, `POST /api/account/onboarding`, `GET|PU
 | O8 | Export or deletion fails silently. | « Exporter mes données » downloads `agonetic-account-export.json` from `GET /account/export`. « Supprimer mon compte » asks to type « SUPPRIMER »; `503 DELETION_UNAVAILABLE` and `409 SUBSCRIPTION_ACTIVE` are told in plain words, nothing is signed out; success signs out and empties the stores. |
 | O9 | An address, a token or an account id ends in analytics, logs, URLs or error reports. | None in a URL (`/compte` takes no parameter, `?next=` only a path), no `console` line carries them, the adapter's errors carry the API's code and message only. Vercel Analytics sees URLs only. |
 | O10 | The CSP blocks the flow. | Everything is same-origin (`/api/auth`, `/api/account`); Google's sign-in is a top-level navigation, which `connect-src` does not govern. No CSP change. |
+| O11 | The site is open in two tabs: signing out in one empties the stores they share, and the other, still signed in, saves them empty over the account (when Neon is slow to end the session, or does not). | The hint that this browser holds a session is removed before the stores are emptied. The other tabs hear it, or read it before their next load or save, their own « Se déconnecter » and the end of the welcome included: signed out there too, nothing written (`tests/account-tabs.test.mjs`). |
 
 ## 7. The screens' look (`tests/account-summary.test.mjs`, E2E)
 
