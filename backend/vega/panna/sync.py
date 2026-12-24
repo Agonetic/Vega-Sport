@@ -19,6 +19,7 @@ from .catalog import (
     discover_github_assets, retry_download,
 )
 from .extra_time import settle_scores
+from .shoot_outs import settle_shoot_outs
 from .goal_figures import load_goal_figures
 from .halves import RawHalves, settle_opta_halves
 from .ingest import (
@@ -896,6 +897,11 @@ def run_sync(
             finally:
                 if should_delete and local_path is not None:
                     local_path.unlink(missing_ok=True)
+
+        # The shoot-outs of the first source's matches, whose kicks come with its shots and not with a file (PN-190).
+        if processed and not (dry_run or identity_only or conn.closed):
+            details["shoot_outs"] = settle_shoot_outs(conn, recent_days=eff_recent_days)
+            _log("shoot_outs", **details["shoot_outs"])
 
         if reep_index is not None and reep_reverse_tm and not dry_run and not conn.closed:
             try:

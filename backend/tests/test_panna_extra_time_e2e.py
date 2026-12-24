@@ -25,12 +25,8 @@ def shot(match, event, minute, team, player, kind=GOAL, how="OpenPlay", own=Fals
     return (match, event, minute, 0, team, player, kind, how, own)
 
 
-class ExtraTimeTest(OptaFilesCase):
-    # 1-1 after 90 minutes, 2-1 after extra time.
-    EVENTS = [goal("om", 20, H, "h1"), goal("om", 80, A, "a1"), goal("om", 105, H, "h2"), card("om", 118)]
-    WON = ((2, 1), (1, 1), (2, 1))
-    # The scorers' figures, in rows the import leaves out of the statistics: they prove that no goal is an own goal.
-    FIGURES = [("om", H, "h1", 1.0, None, False), ("om", H, "h2", 1.0, None, False), ("om", A, "a1", 1.0, None, False)]
+class CupFilesCase(OptaFilesCase):
+    """The nightly files of a cup."""
 
     def setUp(self):
         super().setUp()
@@ -58,6 +54,14 @@ class ExtraTimeTest(OptaFilesCase):
         sides = {v: k for k, v in self.team.items()}
         return {sides[t]: tuple(rest) for t, *rest in self.db.execute(
             "SELECT team_id, matches, minutes_leading, minutes_level, minutes_trailing FROM agg.team_game_states WHERE competition_season_id = %s", (self.ed,))}
+
+
+class ExtraTimeTest(CupFilesCase):
+    # 1-1 after 90 minutes, 2-1 after extra time.
+    EVENTS = [goal("om", 20, H, "h1"), goal("om", 80, A, "a1"), goal("om", 105, H, "h2"), card("om", 118)]
+    WON = ((2, 1), (1, 1), (2, 1))
+    # The scorers' figures, in rows the import leaves out of the statistics: they prove that no goal is an own goal.
+    FIGURES = [("om", H, "h1", 1.0, None, False), ("om", H, "h2", 1.0, None, False), ("om", A, "a1", 1.0, None, False)]
 
     def test_a_match_won_in_extra_time_gets_its_score_and_its_game_states(self):
         """PN-150, PN-151, PN-155, through the nightly sync, fixtures first."""
@@ -258,7 +262,7 @@ class ExtraTimeTest(OptaFilesCase):
         self.assertEqual(self.scores(told), ((2, 1), (1, 1), (None, None)))
 
     def test_a_shoot_out_kick_filed_as_a_goal_is_no_goal(self):
-        """PN-152: 1-1, the goals of extra time level it at 2-2 or there are none; the kicks come after."""
+        """PN-152, PN-194: 1-1, the goals of extra time level it at 2-2 or there are none; the kicks come after."""
         kicks = lambda key, first: [shot(key, first + i, 120 + i // 4, side, who, kind, "Penalty") for i, (side, who, kind) in enumerate((  # noqa: E731
             (H, "h1", GOAL), (A, "a1", GOAL), (H, "h2", GOAL), (A, "a2", MISS), (H, "h3", GOAL), (A, "a3", MISS)))]
         final, real = self.match("om", score=(1, 1)), self.match("real", score=(1, 1), days=11)
@@ -267,7 +271,7 @@ class ExtraTimeTest(OptaFilesCase):
                           *base("real"), goal("real", 100, H, "h2"), goal("real", 119, A, "a3")],
                   shots=[shot("om", 1, 20, H, "h1"), shot("om", 2, 80, A, "a1"), *kicks("om", 10),
                          shot("real", 31, 20, H, "h1"), shot("real", 32, 80, A, "a1"), shot("real", 33, 100, H, "h2"), shot("real", 34, 119, A, "a3"), *kicks("real", 40)])
-        self.assertEqual(self.scores(final), self.as_filed(1, 1))
+        self.assertEqual(self.scores(final), ((1, 1), (1, 1), (1, 1)))
         self.assertEqual(self.scores(real), ((2, 2), (1, 1), (2, 2)))
 
     def test_the_raw_file_says_which_goals_are_in_extra_time(self):
