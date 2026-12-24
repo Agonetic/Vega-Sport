@@ -35,12 +35,18 @@ On a local base with the 30 clubs, the 2026 conferences and the 2027 calendar of
 - one table at the opening: accepted, 30 rows without a conference;
 - the conferences back after two rounds: `INCOMPLETE_TABLE`, the table stays frozen.
 
-The 16 tests of `ConferenceTest` keep both, with the calendars that must not be split. The rank in a conference was checked on the real
+The 18 tests of `ConferenceTest` keep both, with the calendars that must not be split. The rank in a conference was checked on the real
 table of 24 December: points, wins, goal difference, goals give back both tables SportScore published until 6 December, 30 ranks of 30.
 Goal difference first, the order of the single table, misplaces four clubs of the East.
 
 The format is the league's own: conferences in the [2027 Sprint Season](https://www.mlssoccer.com/news/2027-mls-sprint-season-what-to-know),
 one table and five divisions [from 2027-28](https://www.mlssoccer.com/news/mls-new-competition-format-divisions-playoffs-structure-2027-28).
+
+## The next season at zero, on a finished table
+
+Fourteen editions have played all their matches. Sent the next season's table at zero with the same clubs, nine lost their final table before
+the correction: MLS (34 rounds to 0), USL (30), Canada (28), Norway, Ireland, Ecuador, both Brazilian divisions and São Paulo. In most of them
+a promoted club would have stopped it; MLS, USL and Canada have no promotion. After it, all fourteen keep their final table.
 
 ## Between a match and the night
 
