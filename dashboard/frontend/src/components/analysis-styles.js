@@ -15,6 +15,10 @@ export const analysisStyles = `
 .an .face{width:28px;height:28px;border-radius:50%;overflow:hidden;background:var(--an-tint)}
 .an :is(.crest,.face) img{width:100%;height:100%;padding:0;object-fit:contain}
 .an .face img{object-fit:cover;object-position:top}
+.an-views{display:flex;justify-content:center;gap:24px;margin-bottom:-4px;border-bottom:1px solid var(--an-line)}
+.an-views button{padding:0 0 10px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:none;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.an-views button:hover{color:var(--ink-strong)}.an-views button[aria-current]{color:var(--ink-strong);border-color:var(--accent)}
+@media(max-width:720px){.an-views{justify-content:flex-start;gap:20px}.an-views button{padding:11px 0 12px;font-size:14px}}
 .an-finds{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-block:1px solid var(--an-line)}
 .an-finds button{display:block;padding:14px 18px;border:0;border-left:1px solid var(--an-line);background:none;text-align:left;cursor:pointer}
 .an-finds button:first-child{border-left:0;padding-left:4px}
