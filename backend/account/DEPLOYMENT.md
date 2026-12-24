@@ -292,6 +292,7 @@ parameters below exist. Do it all in Stripe's **test mode** first, then again wi
 **0. On one machine, before any Deploy.** `tests/e2e/accounts/stripe-test-mode.mjs` runs the site with the paywall on, the
 accounts on a local PostgreSQL and the real Stripe in test mode, on `http://127.0.0.1:3100/offres` (in Chrome). Its header
 says how. Production is only read. Step 2 comes first. It leaves in Stripe the products, prices and portal of step 1, without the webhook.
+With `--live` it does the same with the live key: real cards, real money, still without a Deploy.
 
 **1. The offers.** From the repository, with Node 22 or later. The script creates the two products, their four prices (those of the
 grid), the customer portal and the webhook, and changes only what differs when run again. `<FrontUrl>` is the output of the stack
