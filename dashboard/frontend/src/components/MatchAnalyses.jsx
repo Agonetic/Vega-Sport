@@ -607,7 +607,7 @@ export default function MatchAnalyses({
       turns:
         !!review &&
         (review.loadingShots ||
-          (askedOdds && review.hasVega && probabilities.loading)),
+          (askedOdds && review.xgModel && probabilities.loading)),
       bench: !!review && askedOdds && probabilities.loading,
       pressing: pending.pressing || loading || !!review?.loadingShots,
       sequences: pending.sequences || loading,
@@ -630,9 +630,12 @@ export default function MatchAnalyses({
   const view = useMemo(
     () =>
       lens
-        ? { ...windowOf(lens, { mode, lo, hi }), completeXg: !!review?.hasVega }
+        ? {
+            ...windowOf(lens, { mode, lo, hi }),
+            completeXg: Boolean(review?.xgModel),
+          }
         : null,
-    [lens, mode, lo, hi, review?.hasVega],
+    [lens, mode, lo, hi, review?.xgModel],
   );
   const layers =
     {
@@ -821,7 +824,7 @@ export default function MatchAnalyses({
               )
             }
             setPieces={layer === "withDead"}
-            completeXg={!!review?.hasVega}
+            completeXg={Boolean(review?.xgModel)}
           />
         </Suspense>
       )}

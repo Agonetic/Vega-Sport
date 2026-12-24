@@ -70,7 +70,7 @@ export function territory(map, grid) {
 }
 
 export default function useMatchAnalysis(match, review) {
-  const stats = useMatchSection(match, "stats", Boolean(review?.hasVega));
+  const stats = useMatchSection(match, "stats", Boolean(review?.xgModel));
   const advanced = useMatchTeams(match);
   const access = useAccess("matchAnalysis");
   const open = access === "open";
@@ -130,7 +130,8 @@ export default function useMatchAnalysis(match, review) {
       ]),
   };
   const pending = {
-    chances: !!review?.loadingShots || (review?.hasVega && stats.loading),
+    chances:
+      !!review?.loadingShots || (Boolean(review?.xgModel) && stats.loading),
     passes: access === "pending" || (open && network.loading),
     impact:
       access === "pending" || advanced.loading || (open && values.loading),

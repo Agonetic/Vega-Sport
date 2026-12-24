@@ -1,129 +1,4 @@
-/* Visual league navigation */
-.league-spotlight {
-  margin-bottom: 22px;
-}
 /* The seven leagues and the three UEFA cups on one row. */
-.league-spotlight-grid {
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 6px;
-}
-.league-spotlight-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 60px;
-  padding: 8px;
-  text-align: left;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.league-spotlight-item:hover,
-.league-cup-button:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-.league-spotlight-item[aria-pressed="true"],
-.league-cup-button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.league-spotlight-item:focus-visible,
-.league-cup-button:focus-visible {
-  outline: none;
-  background: var(--surface-hover);
-}
-.league-spotlight-logo {
-  width: var(--media-28);
-  height: var(--media-28);
-  flex: 0 0 var(--media-28);
-}
-.league-spotlight-item > span:last-child {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.league-spotlight-item strong {
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-  line-height: 1.2;
-  overflow-wrap: break-word;
-}
-.league-spotlight-item small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.league-spotlight-cups {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-.league-spotlight-cups > span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  margin-right: 4px;
-}
-.league-cup-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 10px;
-  color: var(--ink);
-  font-size: var(--text-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.league-cup-button .crest {
-  width: var(--media-20);
-  height: var(--media-20);
-  flex: 0 0 var(--media-20);
-}
-.national-cup-picker {
-  position: relative;
-  width: min(100%, 310px);
-}
-.national-cup-picker select {
-  appearance: none;
-  width: 100%;
-  min-height: var(--control-h);
-  padding: 6px 36px 6px 12px;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.national-cup-picker select:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-.national-cup-picker select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.national-cup-picker[data-selected="true"] select {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.national-cup-picker > .icon {
-  position: absolute;
-  top: 50%;
-  right: 11px;
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
 .competition-detail-title {
   display: inline-flex;
   align-items: center;
@@ -143,10 +18,6 @@
   font-size: var(--text-xs);
   font-weight: 400;
 }
-.home-competition-section + .home-competition-section {
-  margin-top: 20px;
-}
-.home-competition-section h3,
 .standings-group h3 {
   margin: 0 0 10px;
   color: var(--ink-strong);
@@ -158,37 +29,6 @@
 }
 .standings-group + .standings-group {
   margin-top: 24px;
-}
-@media (max-width: 1359px) {
-  .league-spotlight-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-@media (max-width: 700px) {
-  .league-spotlight-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .league-spotlight-item {
-    min-height: 70px;
-  }
-}
-
-/* Competition directory grouped by the visitor-facing country name. */
-.directory-country + .directory-country {
-  margin-top: 22px;
-}
-.directory-country > h2 {
-  margin: 0 0 9px;
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-  font-weight: 650;
-}
-.competition-directory .competition-card-header h3 {
-  overflow: hidden;
-  font-size: var(--text-md);
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Match context alongside the selected competition's standings. */
@@ -371,38 +211,12 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.cup-match-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.cup-match-teams {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-}
-.cup-match-teams > span:first-child {
-  text-align: right;
-}
-.cup-match-teams > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .cup-match-team,
 .national-team {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.cup-match-teams > .cup-match-team:first-child {
-  justify-content: flex-end;
 }
 .card-body .cup-match-notes {
   margin: 5px 0 0;
@@ -415,21 +229,6 @@
     flex: 1 1 100%;
     width: 100%;
   }
-  .cup-match-teams {
-    gap: 8px;
-    font-size: var(--text-sm);
-  }
-}
-
-.cup-catalog-error {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.cup-catalog-error button {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 /* A cup edition's page: the competition, its edition between two arrows, the team followed and the views, on one row. */
@@ -1011,127 +810,7 @@
     height: 26px;
   }
 }
-
-/* Directory filters share the site's field styling and stay on the page. */
-.competition-directory-toolbar {
-  margin-bottom: 18px;
-}
-.competition-directory-toolbar .competition-directory-search {
-  flex: 2 1 260px;
-}
 /* Cups sit in the competition directory, with their logos. */
-.cup-directory-heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin: 0 0 22px;
-}
-.cup-directory-heading h2 {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: var(--text-xl);
-}
-.cup-directory-heading p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.cup-directory-heading input {
-  width: min(100%, 340px);
-}
-.cup-directory-section + .cup-directory-section {
-  margin-top: 26px;
-}
-.cup-directory-section > h3 {
-  margin: 0 0 10px;
-  color: var(--ink-strong);
-  font-size: var(--text-md);
-}
-.cup-directory-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 8px;
-}
-.cup-directory-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 62px;
-  padding: 10px 12px;
-  text-align: left;
-  color: var(--ink);
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.cup-directory-card:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-.cup-directory-card[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.cup-directory-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.cup-directory-crest {
-  width: var(--media-32);
-  height: var(--media-32);
-  flex: 0 0 var(--media-32);
-}
-.cup-directory-fallback {
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  background: var(--surface-subtle);
-  border-radius: var(--radius);
-}
-.cup-directory-fallback .icon {
-  width: 16px;
-  height: 16px;
-}
-.cup-directory-card-copy {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 4px;
-}
-.cup-directory-card-copy strong {
-  overflow: hidden;
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cup-directory-card-copy small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.cup-directory-card > .icon {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  color: var(--muted);
-}
-.cup-country-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px 16px;
-}
-.cup-country > h4 {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-.cup-country .cup-directory-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
 .cup-bracket-unavailable .chart-empty {
   padding-bottom: 16px;
 }
@@ -1183,18 +862,7 @@
   font-size: var(--text-xs);
 }
 @media (max-width: 900px) {
-  .cup-country-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .nations-groups {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 600px) {
-  .cup-directory-heading input {
-    width: 100%;
-  }
-  .cup-country-list {
     grid-template-columns: minmax(0, 1fr);
   }
 }

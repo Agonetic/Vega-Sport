@@ -22,3 +22,14 @@ export function frontier(rows) {
       return true;
     });
 }
+
+/** The setting « Âge max », in years: at its end, no limit. */
+export const AGES = { least: 18, start: 30, most: 40 };
+
+/** Those within the price and the age asked. With a limit, one whose age nobody knows is left out (SG-9). */
+export const affordable = (rows, { budget, age }) =>
+  rows.filter(
+    (r) =>
+      r.value <= budget &&
+      (age >= AGES.most || (Number.isFinite(r.age) && r.age <= age)),
+  );

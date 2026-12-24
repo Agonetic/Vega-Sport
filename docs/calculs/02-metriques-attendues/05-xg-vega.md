@@ -49,7 +49,9 @@ Coefficients de cet ajustement : constante −1,375 ; angle +1,027 ; distance �
 
 ## Où il se lit
 
-Sur la fiche d'un match, onglet « Tirs & xG » : la colonne « xG Vega » du tableau des tirs, à côté du xG de la source (`expected_goals_vega` dans la lecture des tirs du match). Les totaux, les cartes et les classements du site restent calculés avec le xG de la source.
+Sur la fiche d'un match, seulement quand la source n'a pas chiffré tous les tirs (hors buts contre son camp) : le xG de Vega les lit alors tous, sous son nom, « xG Vega » (`xgModel`, [match-summary.js](../../../dashboard/frontend/src/services/match-summary.js)). Les deux mesures ne sont jamais mélangées dans un même match. Partout ailleurs, « xG » est celui de la source : la statistique d'équipe pour un total de match, la valeur de chaque tir pour les tirs ([modes de défaillance](../../FAILURE_MODES_MATCH_XG.md)).
+
+Jusqu'au 24 décembre 2026, le résumé et les analyses d'un match utilisaient le xG de Vega dès qu'il couvrait tous les tirs. Sur 8 731 tirs de 300 matchs de 2026/2027, celui de la source prévoit mieux les buts (perte logarithmique 0,249 contre 0,279).
 
 ## Évaluation datée et prudence (version 2)
 
