@@ -1,6 +1,7 @@
 // The players of « Pépites »: the API's season list, kept by the site with only what the tool reads
 // (app/api/finds, docs/FAILURE_MODES_TOOLS.md SP-6 to SP-9).
 import { EUROPE_FOCUS } from "../../../shared/competition-scope.js";
+import { again } from "./again.js";
 import { PROFILES } from "./finds.js";
 import { SOURCES } from "./true-level.js";
 
@@ -21,11 +22,12 @@ export function asksFor(text, role) {
     : null;
 }
 
-/** A list the site keeps (src/server/kept-list.js). */
-export const site = (url) =>
-  fetch(url).then((r) =>
-    r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)),
-  );
+/** A list the site keeps (src/server/kept-list.js). Asked once: the API itself comes next. */
+export const site = async (url) => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+};
 export const keptUrl = (tool, season, role) =>
   `/api/${tool}/${season.replace("/", "-")}${role ? `/${role}` : ""}`;
 
@@ -110,7 +112,7 @@ export const readFinds = (season, role, { site: kept = site, api }) =>
   kept(keptUrl("finds", season, role))
     .then(unpack)
     .catch(() =>
-      api(findsQuery(season, role)).then((body) =>
+      again(() => api(findsQuery(season, role))).then((body) =>
         eligible(body.data?.players || []),
       ),
     );

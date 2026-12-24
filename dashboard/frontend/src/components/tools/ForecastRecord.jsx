@@ -21,10 +21,11 @@ import {
   share,
   surprises,
 } from "../../services/forecast-record.js";
+import { siteFile } from "../../services/again.js";
 import { useResource } from "../../services/resources.js";
 import { clubLabel } from "../HomeCommon.jsx";
 import SelectPill from "../SelectPill.jsx";
-import ToolView from "../ToolView.jsx";
+import ToolView, { ToolFailed } from "../ToolView.jsx";
 import { Empty, Segments, Skeleton } from "../UI.jsx";
 import {
   Block,
@@ -42,9 +43,10 @@ const ROUNDS = 5;
 const SHAPE = { saison: "all", ligue: "all", audace: [100, 60, 160] };
 const useRecord = () =>
   useResource("tool-record", () =>
-    fetch("/data/forecast-record.json")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
-      .then((file) => ({ builtAt: file.builtAt, list: readRecord(file) })),
+    siteFile("/data/forecast-record.json").then((file) => ({
+      builtAt: file.builtAt,
+      list: readRecord(file),
+    })),
   );
 
 function Curve({ bands, picked, onPick }) {
@@ -304,7 +306,7 @@ function RecordTool() {
       [list, k],
     ),
     tried = useMemo(() => (list.length ? boldness(list, k) : null), [list, k]);
-  if (read.error) return <Empty>{tl("tool.failed")}</Empty>;
+  if (read.error) return <ToolFailed onRetry={read.retry} />;
   if (!view) return <Skeleton label={t("ui.loading")} lines={10} />;
   const { score, clubs, wild } = view,
     band =

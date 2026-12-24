@@ -108,7 +108,7 @@ Forwarding: `POST /api/account/session`, `POST /api/account/onboarding`, `GET|PU
 | O5 | Sign-in errors are cryptic. | Plain French: wrong address or password, account already exists, password too short (8), invalid address, too many attempts, service unreachable. Never the address in a URL or a log. |
 | O6 | The header jumps when the state arrives. | The entry has a fixed size from the first paint (an empty slot of the same size while unknown). |
 | O7 | Google sign-in breaks. | `signIn.social({ provider: "google", callbackURL, errorCallbackURL })` with same-origin URLs; an error is shown in plain words (the return: section 9). Against the local stand-in Google is not configured: only the error path is exercised here. |
-| O8 | Export or deletion fails silently. | « Exporter mes données » downloads `vega-account-export.json` from `GET /account/export`. « Supprimer mon compte » asks to type « SUPPRIMER »; `503 DELETION_UNAVAILABLE` and `409 SUBSCRIPTION_ACTIVE` are told in plain words, nothing is signed out; success signs out and empties the stores. |
+| O8 | Export or deletion fails silently. | « Exporter mes données » downloads `agonetic-account-export.json` from `GET /account/export`. « Supprimer mon compte » asks to type « SUPPRIMER »; `503 DELETION_UNAVAILABLE` and `409 SUBSCRIPTION_ACTIVE` are told in plain words, nothing is signed out; success signs out and empties the stores. |
 | O9 | An address, a token or an account id ends in analytics, logs, URLs or error reports. | None in a URL (`/compte` takes no parameter, `?next=` only a path), no `console` line carries them, the adapter's errors carry the API's code and message only. Vercel Analytics sees URLs only. |
 | O10 | The CSP blocks the flow. | Everything is same-origin (`/api/auth`, `/api/account`); Google's sign-in is a top-level navigation, which `connect-src` does not govern. No CSP change. |
 
@@ -206,7 +206,7 @@ header entry opens a menu: who is signed in, « Mon compte » (`/compte`), « Pa
 | C3 | The page talks about the sync when it works, or says nothing when it does not. | `syncNote(sync, syncOn)`: `null` for `idle`, `syncing`, `synced` and any unknown state; « Synchronisation en échec » (detail: the reason, then « Nouvel essai au prochain changement. »), « Synchronisation arrêtée » (detail: the reason) or « Synchronisation indisponible » otherwise, and always « indisponible » when the switch has no sync (W2). The block `.account-syncblock` is always there with `data-state`, empty when all is well. |
 | C6 | The menu cannot be opened or closed without a mouse, or traps the person. | The entry is a `button` with `aria-label="Mon compte"`, `aria-expanded`, `aria-controls` while open. A mouse opens it on hover and closes it 180 ms after leaving; a click on a hovered entry keeps it open; a tap toggles it. Keyboard focus (`:focus-visible`) opens it and Tab goes into its links; Escape closes it and puts the focus back on the button without opening it again; a pointer down outside and a change of page close it. Signed out, the entry stays the link « Se connecter » (no menu, no `aria-expanded`). Its width does not change (S10). |
 | C7 | « Se déconnecter » from the page or the menu loses the last changes. | Both go through the same `signOut` (O1 to O3): a failed last save is told (« Vos derniers changements n’ont pas pu être enregistrés sur le compte. ») with « Annuler » and « Se déconnecter quand même ». From `/compte` the person then lands on `/`. |
-| C8 | Deletion becomes one click, or export stops working. | Unchanged contracts: « Supprimer mon compte » asks to type « SUPPRIMER » before « Supprimer définitivement » is enabled, and its refusals read as O8; « Exporter mes données » downloads `vega-account-export.json`. Both only with the account API (W2). |
+| C8 | Deletion becomes one click, or export stops working. | Unchanged contracts: « Supprimer mon compte » asks to type « SUPPRIMER » before « Supprimer définitivement » is enabled, and its refusals read as O8; « Exporter mes données » downloads `agonetic-account-export.json`. Both only with the account API (W2). |
 
 ## 11. Account onboarding (`tests/account-onboarding.test.mjs`, E2E `tests/e2e/accounts-redesign.e2e.mjs`)
 
@@ -268,6 +268,7 @@ club and what its season looks like. The matches are facts of the past, kept in 
 | V4 | A club is followed by someone who only looked, twice, or is lost on the way. | The choice stays on the screen until « Créer le compte » or « Continuer avec Google » is pressed, then joins the browser's favourites once; the first sign-in merge (M3) carries it to the account. |
 | V5 | A club outside the projected leagues breaks the panel. | Its name and crest, and its next matches when there are any. |
 | V6 | The suggested clubs do not load. | The search and the form still work. |
+| V7 | What is typed, filled in by the browser or refused puts lines or coloured blocks around the fields. | A field is one plain fill: lighter while typed in, red when refused, the same under the browser's own filling. Its name moves up once it holds something. No border, no ring; an outline shows only in the high-contrast modes. |
 
 To look at these screens without any account server: `node tests/e2e/support/account-preview.mjs <site> <port>` serves
 the site with a made-up person signed in.
@@ -337,6 +338,7 @@ Back from the payment (`/offres?paiement=ok`), the page waits for the account's 
 
 `/retractation` is the online withdrawal the EU asks for since 19 June 2026. It exists whatever `VEGA_PAYWALL` says, without
 signing in, and is linked from the footer, « Mon compte », the confirmation e-mail and the terms.
+The statement is the form: one sentence (`letter` in `i18n/subscription-server.js`) whose two blanks are typed in place.
 
 | # | What can go wrong | Expected outcome |
 | --- | --- | --- |
@@ -348,6 +350,7 @@ signing in, and is linked from the footer, « Mon compte », the confirmation e-
 | L6 | The form is used to send messages to others. | The receipt carries a name (letters only) and addresses, nothing else; 5 per address (IP) in 10 minutes. |
 | L7 | A language lacks a text. | Checked for the 8. |
 | L8 | The terms' page changes shape, and the confirmation e-mail no longer finds their text. | Its marks are checked. |
+| L9 | The form is sent with something missing, or the receipt goes to a mistyped address. | Nothing leaves: each missing blank turns red in its place. The receipt follows the subscription's address until another one is typed (E2E `tests/e2e/accounts-redesign.e2e.mjs`). |
 
 The e-mails of the site (withdrawal) use the variables of the feedback form (`RESEND_API_KEY`, `FEEDBACK_TO_EMAILS`,
 `FEEDBACK_FROM_EMAIL`); those of a subscription are sent by the account API.

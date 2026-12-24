@@ -124,3 +124,16 @@ Measured in production on 24 December 2026 (a simulated iPhone on 4G, nothing in
 - **SP-12. A chart drawn for another screen.** Seen on 24 December 2026: every chart was painted once at 640 pixels before it was measured. On a phone the whole page widened, its bars moved, then came back (0.51). A chart is measured before it is painted.
 - **SP-13. A tool that waits for the directory.** Seen on 24 December 2026: « Précision » was made with the calendar's week of matches, which it does not show. When that read was slow, the page was made without its season and stayed on the site's loading screen. The page of a tool is made with the season alone; the comparison, which shows the directory's players, keeps them.
 - **SP-14. An address that makes the site hammer the API.** Found by the security review of 24 December 2026: `/api/styles/2098-2099` was a season as written, failed, was never stored, and cost ten reads at each request, sent with the key that lifts the API's limit per address. A season is read only if the API publishes it. What cannot exist, or holds nobody, is an answer kept five minutes like the others. After an API failure the same address waits a minute before it reads again. These reads never carry the key: the limit applies to them.
+
+## 12. A connection that drops (`services/again.js`, `i18n/tools.js`, `components/ToolView.jsx`, `tests/tool-retry.test.mjs`, `tests/e2e/tool-retry.e2e.mjs`)
+
+Reproduced in production on 24 December 2026 by cutting one request at a time: « Précision » and « Comparer » stayed empty after a single failed read, and two failed reads of a tool's texts left it on « Chargement… » for good.
+
+- **CN-1. One cut read, and the tool never opens.** What the connection cut is asked again, twice at most, after half a second then a second and a half.
+- **CN-2. A refusal asked three times.** An answer of the server, even an error, is final: only a read that got none, or lost its end on the way, is asked again. A read the page gave up is not.
+- **CN-3. A read that never ends.** Seen twice in production on a bad connection: nothing after 25 s, and no error. A file of the site that has not come after 8 s is asked again; the last try has no limit, for a line that is only slow.
+- **CN-4. The wrong language.** One failed read of the French texts opened the tool in English. The page's own language is asked again. English serves only a language whose file does not exist.
+- **CN-5. A failure without a word.** When everything failed, the tool says so and offers « Réessayer », which asks again for what is missing and opens the tool without reloading the page. The settings stay.
+- **CN-6. « No estimate » for « no connection ».** « Recruter » said that nobody could be estimated when a read had failed. It says so only when the model answered.
+- **CN-7. « Réessayer » that cannot work.** When the tool's own code does not come, the site's error page takes over; its button must bring the page back once the connection is there.
+- **CN-8. A figure worked out on half of the matches.** « Fiabilité » took a failed read of last season for a player without one, and showed other figures without a word. Only an answer of the API says that he has none.

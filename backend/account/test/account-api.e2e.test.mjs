@@ -152,7 +152,7 @@ test("X10: the whole path, from the first sign-in to nothing left", { skip }, as
 
     // 6. Export: everything the base holds for this id, compared with the rows themselves.
     const exported = await step("export", { status: 200, answer: "every row of the account" }, "GET", "/account/export");
-    assert.match(exported.out.headers["content-disposition"], /^attachment; filename="vega-account-export\.json"$/);
+    assert.match(exported.out.headers["content-disposition"], /^attachment; filename="agonetic-account-export\.json"$/);
     const x = exported.body;
     assert.equal(x.format, "vega-account-export");
     assert.equal(x.v, 1);

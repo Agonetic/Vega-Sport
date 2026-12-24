@@ -13,7 +13,7 @@ import { LEAST, readFinds } from "../../services/finds-list.js";
 import { json, useResource } from "../../services/resources.js";
 import { duelHref } from "../../services/duel.js";
 import { digitsOf, nameOf } from "../PlayerTruth.jsx";
-import ToolView from "../ToolView.jsx";
+import ToolView, { ToolFailed } from "../ToolView.jsx";
 import { Empty, Segments, Skeleton } from "../UI.jsx";
 import {
   Block,
@@ -192,7 +192,7 @@ function FindsTool({ role, read, state, patch }) {
         </label>
       </div>
       {read.error ? (
-        <Empty>{tl("tool.failed")}</Empty>
+        <ToolFailed onRetry={read.retry} />
       ) : !list ? (
         <Skeleton label={t("ui.loading")} lines={10} />
       ) : (

@@ -159,7 +159,7 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
         identity: "Your e-mail address, name and sign-in methods are held by Neon Auth, not by Agonetic's servers; this export holds everything Agonetic's servers keep about your account.",
         ...held,
       };
-      return reply(200, body, { "content-disposition": 'attachment; filename="vega-account-export.json"' });
+      return reply(200, body, { "content-disposition": 'attachment; filename="agonetic-account-export.json"' });
     },
     // AWS first (one transaction), Neon second: the other order would leave rows no one can erase
     // once the person can no longer sign in (X4).

@@ -112,6 +112,8 @@ test("L7 every language says the same things, with the same holes, and writes it
         assert.equal(holes(text), holes(copy("fr")[key]), `${lang} ${key}`);
       }
     }
+  // The form is built from the sentence: its two blanks, each followed by its mark (components/WithdrawalForm.jsx).
+  assert.equal(holes(withdrawalCopy("fr").letter), "{account},{name}");
   for (const lang of SUPPORTED_LANGUAGES) {
     __resetWithdrawalsForTests();
     const { mails } = await send({ ...STATEMENT, lang }, { api: DONE });

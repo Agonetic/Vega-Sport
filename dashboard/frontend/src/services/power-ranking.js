@@ -2,6 +2,7 @@
  * The Power Ranking page's reads (/api/rankings/level for players, /api/rankings/power for clubs):
  * every ranked player of a season, a page at a time (by universe and position), and the clubs' ranking by Elo.
  */
+import { again } from "./again.js";
 import { useMemo } from "react";
 import { cachedResource, useResource, json } from "./resources.js";
 import { useResourceBootstrap } from "./resource-bootstrap.js";
@@ -79,7 +80,7 @@ export function useWholeRanking(
   return useResource(
     `power-ranking:all:${season || "none"}:${universe}:${role || "all"}:${page}`,
     () =>
-      json("/api/rankings/level?" + new URLSearchParams(query))
+      again(() => json("/api/rankings/level?" + new URLSearchParams(query)))
         .then(normalizeLevelBody)
         .catch(missing),
     Boolean(season),
@@ -91,9 +92,11 @@ export function useClubRanking(season) {
   return useResource(
     `power-ranking:clubs:${season || "none"}`,
     () =>
-      json(
-        "/api/rankings/power?" +
-          new URLSearchParams({ kind: "clubs", season, limit: "200" }),
+      again(() =>
+        json(
+          "/api/rankings/power?" +
+            new URLSearchParams({ kind: "clubs", season, limit: "200" }),
+        ),
       )
         .then((body) => body.rows || null)
         .catch(missing),

@@ -5,6 +5,7 @@
  * ({ rank, playerId, name, imageUrl, team, teamImageUrl, position, score }), or null
  * for a season without a published ranking.
  */
+import { again } from "./again.js";
 import { normalizePlayerLevel, playerLevelKey } from "./player-resources.js";
 import { useResource, json } from "./resources.js";
 import { awardRows } from "./award-rows.js";
@@ -104,10 +105,12 @@ export function useAwardResource(season, enabled = true) {
 export const playerPowerResource = (season, id) => [
   playerLevelKey(season, id),
   ({ signal } = {}) =>
-    json(
-      "/api/rankings/level/player?" +
-        new URLSearchParams({ season, player: id }),
-      { signal },
+    again(() =>
+      json(
+        "/api/rankings/level/player?" +
+          new URLSearchParams({ season, player: id }),
+        { signal },
+      ),
     )
       .then((body) => normalizePlayerLevel(body?.player || null))
       .catch((error) => (isNotFound(error) ? null : Promise.reject(error))),

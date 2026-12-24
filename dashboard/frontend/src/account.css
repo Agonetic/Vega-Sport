@@ -15,6 +15,7 @@
 /* /connexion: the form, beside a match played again or the club to follow (section 13). */
 .signin {
   --veil: color-mix(in srgb, var(--ink) 6%, transparent);
+  --veil-strong: color-mix(in srgb, var(--ink) 12%, transparent);
   --ring: color-mix(in srgb, var(--ink) 11%, transparent);
   position: relative;
   display: grid;
@@ -102,7 +103,6 @@
   padding: 3px;
   border-radius: 24px;
   background: var(--veil);
-  box-shadow: inset 0 0 0 1px var(--ring);
 }
 .signin-switch > * {
   display: grid;
@@ -138,11 +138,10 @@
 }
 .signin-google {
   background: var(--veil);
-  box-shadow: inset 0 0 0 1px var(--ring);
   color: var(--ink-strong);
 }
 .signin-google:hover {
-  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  background: var(--veil-strong);
 }
 .signin-submit,
 a.signin-submit:hover {
@@ -155,38 +154,16 @@ a.signin-submit:hover {
   opacity: 0.9;
 }
 .signin-divider {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 18px 0;
+  margin: 14px 0;
   color: var(--muted);
   font-size: 12px;
+  text-align: center;
 }
-.signin-divider::before,
-.signin-divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--ring);
-}
-/* The fields share one box: the address over the password. */
-.signin-box:not([data-coded]),
-.signin-box .signin-field + .signin-field {
-  border-radius: 18px;
-  background: var(--veil);
-  box-shadow: inset 0 0 0 1px var(--ring);
-}
-.signin-box:not([data-coded]) .signin-field + .signin-field {
-  border-radius: 0;
-  background: none;
-  box-shadow: inset 0 1px var(--ring);
-}
-.signin-box:not([data-coded]):focus-within {
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(in srgb, var(--ink-strong) 60%, transparent);
-}
-.signin-box:not([data-coded]):has([aria-invalid="true"]) {
-  box-shadow: inset 0 0 0 1.5px var(--danger);
+/* A field is a plain fill, no outline drawn: its name fills it while it is empty, then makes room for what is typed.
+   The one being typed in is brighter. */
+.signin-box {
+  display: grid;
+  gap: 8px;
 }
 .signin-box .signin-field {
   position: relative;
@@ -195,39 +172,71 @@ a.signin-submit:hover {
 .signin-box .signin-field > span:first-child,
 .signin-password-row {
   position: absolute;
-  top: 10px;
-  left: 18px;
+  top: 0;
+  left: 20px;
   z-index: 1;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 15px;
+  line-height: 58px;
   pointer-events: none;
+  transform-origin: 0 50%;
+  transition:
+    transform 0.16s ease,
+    color 0.16s ease;
 }
+.signin-box
+  .signin-field:has(input:is(:focus, :not(:placeholder-shown), :autofill))
+  > :is(span:first-child, .signin-password-row) {
+  transform: translateY(-11px) scale(0.76);
+}
+.signin-box .signin-field:has(input[aria-invalid="true"]) > :first-child {
+  color: var(--danger);
+}
+/* --fill is opaque, so that it can cover the browser's own colour (below). */
 .signin .signin-box input:not([type="checkbox"]) {
+  --fill: color-mix(in srgb, var(--ink) 6%, var(--bg));
   width: 100%;
-  height: 60px;
-  padding: 22px 18px 6px;
+  height: 58px;
+  padding: 20px 20px 4px;
   border: 0;
   border-radius: 18px;
-  background: none;
+  background-color: var(--fill);
   color: var(--ink-strong);
   font-size: 16px;
+  transition: background-color 0.16s ease;
 }
+.signin .signin-box input:not([type="checkbox"]):hover {
+  --fill: color-mix(in srgb, var(--ink) 9%, var(--bg));
+}
+/* The caret and the fill say where one types; the transparent outline is drawn by the high-contrast modes only. */
 .signin .signin-box input:not([type="checkbox"]):focus-visible {
-  outline: 0;
+  --fill: color-mix(in srgb, var(--ink) 13%, var(--bg));
+  outline: 2px solid transparent;
+  background-color: var(--fill);
 }
-.signin .signin-box input:not([type="checkbox"]):-webkit-autofill {
+.signin .signin-box input:not([type="checkbox"])[aria-invalid="true"] {
+  --fill: color-mix(in srgb, var(--danger) 14%, var(--bg));
+}
+/* What the browser fills in keeps the field's own look: its colour stays behind the letters, the fill is a shadow. */
+.signin .signin-box input:not([type="checkbox"]):autofill {
+  box-shadow: inset 0 0 0 99px var(--fill);
+  background-clip: text;
   -webkit-text-fill-color: var(--ink-strong);
-  box-shadow: inset 0 0 0 99px var(--surface);
+  caret-color: var(--ink-strong);
+  filter: none;
 }
 .signin-secret {
   display: block;
 }
 .signin .signin-box .signin-secret input:not([type="checkbox"]) {
-  padding-right: 112px;
+  padding-right: 58px;
+}
+.signin .signin-box .signin-secret:has(.signin-length) input {
+  padding-right: 118px;
 }
 .signin-eye {
   position: absolute;
-  top: 9px;
+  top: 8px;
   right: 8px;
   display: grid;
   place-items: center;
@@ -243,7 +252,7 @@ a.signin-submit:hover {
 /* Eight points, as many as the password needs. */
 .signin-length {
   position: absolute;
-  top: 28px;
+  top: 27px;
   right: 56px;
   display: flex;
   gap: 4px;
@@ -260,8 +269,11 @@ a.signin-submit:hover {
 .signin-length[data-ok] i {
   background: var(--account-ok);
 }
-.signin-box[data-coded] .signin-field > span:first-child {
+.signin-box .signin-field:has(.signin-code) > span:first-child {
   position: static;
+  font-size: 12.5px;
+  line-height: 1.4;
+  transform: none;
 }
 .signin-code {
   position: relative;
@@ -282,19 +294,29 @@ a.signin-submit:hover {
   height: 64px;
   border-radius: 15px;
   background: var(--veil);
-  box-shadow: inset 0 0 0 1px var(--ring);
   color: var(--ink-strong);
   font-size: 27px;
   font-weight: 600;
+  transition: background-color 0.16s ease;
 }
 .signin-code:focus-within [data-next] {
-  box-shadow: inset 0 0 0 2px var(--ink-strong);
+  background: var(--veil-strong);
+}
+.signin-code:focus-within [data-next]:empty::before {
+  content: "";
+  width: 2px;
+  height: 26px;
+  border-radius: 1px;
+  background: var(--ink-strong);
+  animation: signin-caret 1.1s step-end infinite;
+}
+@keyframes signin-caret {
+  50% {
+    opacity: 0;
+  }
 }
 .signin-code [aria-invalid="true"] ~ span {
-  box-shadow: inset 0 0 0 1.5px var(--danger);
-}
-.signin-box[data-coded] .signin-field + .signin-field {
-  margin-top: 12px;
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
 }
 .signin .signin-address {
   margin: -14px 0 18px;
@@ -317,6 +339,9 @@ a.signin-submit:hover {
 }
 .signin-note {
   color: var(--account-ok);
+}
+.signin :is(.signin-note, .signin-error) {
+  margin-top: 12px;
 }
 :is(.signin-note, .signin-error) svg {
   flex: none;
@@ -447,7 +472,7 @@ a.signin-submit:hover {
     margin-bottom: 16px;
   }
   .signin-divider {
-    margin: 13px 0;
+    margin: 11px 0;
   }
 }
 @media (max-width: 350px) {

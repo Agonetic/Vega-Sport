@@ -407,3 +407,11 @@
 :root main:has(.skeleton, [aria-busy="true"]) {
   min-height: 100svh;
 }
+/* A tool whose reads failed: what happened, then the way to ask again. */
+.tool-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+}
