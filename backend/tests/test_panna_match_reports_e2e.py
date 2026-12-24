@@ -248,6 +248,39 @@ class MatchReportsTest(OptaFilesCase):
         self.sync(events=events)
         self.assertEqual(sides(), [(20, H, False), (40, H, True), (70, A, False)])
 
+    def test_the_order_of_the_shots_gives_their_half(self):
+        """PN-182."""
+        mid, other = self.match("om", score=(0, 0)), self.match("two", score=(0, 0), days=20)
+        shot = lambda m, ev, minute, second, team=H: (m, ev, minute, second, team, "h1" if team == H else "a1", MISS)  # noqa: E731
+        rows = [shot("om", 9, 30, 0), shot("om", 8, 46, 50), shot("om", 3, 48, 5, A), shot("om", 7, 45, 40), shot("om", 2, 49, 0), shot("om", 1, 70, 0),
+                shot("two", 11, 48, 0), shot("two", 12, 46, 0), shot("two", 13, 47, 0), shot("two", 14, 46, 30)]
+        found = lambda m: {k: p for k, p in self.db.execute("SELECT provider_shot_key, period::text FROM core.shots WHERE match_id = %s", (m,))}  # noqa: E731
+        for _night in (1, 2):
+            self.sync(shots=rows)
+            self.assertEqual(found(mid), {"9": "first_half", "8": "first_half", "3": "first_half", "7": "second_half", "2": "second_half", "1": "second_half"})
+            self.assertEqual(set(found(other).values()), {None})
+        # An old match, which the nightly sync does not load again, gets its halves from the same file.
+        self.db.execute("UPDATE core.matches SET match_date = match_date - 400")
+        self.db.execute("UPDATE core.shots SET period = NULL WHERE match_id = %s AND minute BETWEEN 45 AND 57", (mid,))
+        self.sync(shots=rows)
+        self.assertEqual((found(mid)["3"], found(mid)["7"]), ("first_half", "second_half"))
+
+    def test_silence_is_a_refusal(self):
+        """PN-183: five requests without an answer pause the reader; one answer starts the count again."""
+        self.match("om", score=(1, 0))
+        self.sync(events=self.EVENTS)
+
+        def silent(path, params=()):
+            asked.append(path)
+            if len(asked) == 5:
+                return 200, {}, json.dumps({"success": True, "data": {"fixtures": []}}).encode()
+            raise tm.Failed("TRANSPORT_ERROR")
+
+        asked, reader = [], tm.Reader(self.db, silent, interval=0, jitter=0, sleep=lambda s: None, log=lambda *a, **k: None)
+        said = [reader.read("fixtures", [("FR1:2026", 1)]) for _ in range(10)]
+        self.assertEqual(said, ["failed"] * 4 + ["ok"] + ["failed"] * 4 + ["blocked"])
+        self.assertIsNotNone(self.db.execute("SELECT paused_until FROM ops.transfermarkt_state").fetchone()[0])
+
     def test_the_command_says_first_what_it_will_do(self):
         """PN-177: the same counts, nothing written by the dry run nor by a second run."""
         mid = self.match("om", score=(1, 0))

@@ -548,6 +548,51 @@ def uncredit_own_goals(conn, sid: int, mids) -> None:
         {"sid": sid, "mids": list(mids), "all": len(mids)})
 
 
+def order_halves(clocks: list[tuple]) -> dict:
+    """{key: half} of the shots from 45 to 57 of a match, in the file's order, when their clock steps back once (PN-182)."""
+    window = [(key, minute * 60 + (second or 0)) for key, minute, second in clocks if minute is not None and 45 <= minute <= 57]
+    steps = [i for i in range(1, len(window)) if window[i][1] < window[i - 1][1]]
+    return {key: "first_half" if i < steps[0] else "second_half" for i, (key, _clock) in enumerate(window)} if len(steps) == 1 else {}
+
+
+def settle_shots_by_order(conn, path: Path) -> dict[str, int]:
+    """Give the shots of unknown half the one that the order of the whole `opta_shot_events.parquet` proves (PN-182)."""
+    import pyarrow.dataset as ds
+
+    from .ingest import _bump_matches_tx, _opta_match_map_with_status
+    from .reconcile import _run_tx_with_retry
+
+    match_map, retired = _opta_match_map_with_status(conn)
+    clocks, found = defaultdict(list), defaultdict(list)
+    for batch in ds.dataset(path, format="parquet").to_batches(columns=["match_id", "event_id", "minute", "second"],
+                                                               filter=(ds.field("minute") >= 45) & (ds.field("minute") <= 57)):
+        for match, event, minute, second in zip(*batch.to_pydict().values()):
+            if match in match_map and match not in retired:
+                clocks[match].append((safe_bigint(event, strict_exact=True), safe_smallint(minute), safe_smallint(second)))
+    for match, rows in clocks.items():
+        mid, sid = match_map[match]
+        found[sid].extend((mid, str(key), half) for key, half in order_halves(rows).items() if key is not None)
+    total: Counter = Counter(matches=0, shots=0)
+    for sid, rows in found.items():
+        for start in range(0, len(rows), 20_000):
+            chunk = rows[start:start + 20_000]
+
+            def _write(sid=sid, chunk=chunk) -> Counter:
+                changed = conn.execute(
+                    """UPDATE core.shots s SET period = n.period::core.period, updated_at = now()
+                       FROM unnest(%s::integer[], %s::text[], %s::text[]) AS n(mid, key, period)
+                       WHERE s.season_id = %s AND s.match_id = n.mid AND s.provider_shot_key = n.key AND s.period IS NULL
+                         AND EXISTS (SELECT 1 FROM ops.family_provenance p WHERE p.match_id = n.mid AND p.family = 'shots' AND p.provider = 'opta')
+                         AND NOT EXISTS (SELECT 1 FROM core.archive_match_attestations a WHERE a.match_id = n.mid)
+                       RETURNING s.match_id, s.player_id""", (*map(list, zip(*chunk)), sid)).fetchall()
+                if changed:
+                    _bump_matches_tx(conn, {m for m, _p in changed}, calculate=set(), players={p for _m, p in changed if p is not None})
+                return Counter(matches=len({m for m, _p in changed}), shots=len(changed))
+
+            total.update(_run_tx_with_retry(conn, _write, label=f"shots_by_order:{sid}:{start}"))
+    return dict(total)
+
+
 def _settle_match_rows(conn, sid, mids, halves, facts, dry_run, found) -> tuple[set[int], set[int], set[int], set[int]]:
     """Settle the stored events and shots of a chunk: (changed matches, to calculate again, with changed kicks, players)."""
     events, shots, evidence = _events(conn, sid, mids), defaultdict(list), _own_goal_evidence(conn, sid, mids)

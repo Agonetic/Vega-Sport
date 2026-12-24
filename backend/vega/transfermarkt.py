@@ -84,6 +84,7 @@ JITTER = 0.5
 BATCH = 100
 PAUSE_FIRST, PAUSE_MAX = timedelta(hours=1), timedelta(hours=24)
 GIVE_UP_AFTER, GIVE_UP_BLOCKS = timedelta(days=7), 8
+SILENCE_STOP = 5  # requests in a row without an answer: a refusal that does not say so (panna/FAILURE_MODES.md PN-183)
 SCHEMA_STOP = 20  # unreadable responses in a row: the format changed, the reader stops a day
 PLAN_EVERY, LINK_EVERY = timedelta(hours=1), timedelta(hours=24)
 CLUB_VOTES, CLUB_SHARE, SPAN_MARGIN = 3, 0.6, 30
@@ -629,6 +630,7 @@ class Reader:
         self.interval, self.jitter, self.sleep, self.clock, self.monotonic, self.log = interval, jitter, sleep, clock, monotonic, log
         self._last = None
         self._schema_errors = 0
+        self._silent = 0
         self._high_priority_streak = 0
         self._fairness_last = False
         self._has_reep_links_cache = None
@@ -645,7 +647,15 @@ class Reader:
         self._last = self.monotonic()
         self.counts["requests"] += 1
         self.conn.execute("UPDATE ops.transfermarkt_state SET last_request_at = now(), requests = requests + 1 WHERE id = 1")
-        status, headers, body = self.fetch(path, params)
+        try:
+            status, headers, body = self.fetch(path, params)
+        except Failed as error:
+            self._silent += error.code == "TRANSPORT_ERROR"
+            if self._silent >= SILENCE_STOP:
+                self._silent = 0
+                raise Blocked("NO_ANSWER") from None
+            raise
+        self._silent = 0
         return data_of(status, headers, body)
 
     # State ------------------------------------------------------------------

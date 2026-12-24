@@ -21,7 +21,7 @@ from .catalog import (
 from ..match_reports import apply_reports
 from .extra_time import settle_scores
 from .goal_figures import load_goal_figures
-from .halves import RawHalves, settle_opta_halves
+from .halves import RawHalves, settle_opta_halves, settle_shots_by_order
 from .ingest import (
     _drain_shots_agg_pending,
     load_events,
@@ -828,6 +828,7 @@ def run_sync(
                         recent_days=asset_recent_days,
                         sync_started_at=asset_cutoff,
                     )
+                    details[name] = {"halves_by_order": settle_shots_by_order(conn, local_path)}
                 elif handler == "opta_shots":
                     r_proc, r_writ = load_shot_aggregates(
                         conn, local_path, recent_days=asset_recent_days, sync_started_at=asset_cutoff,
