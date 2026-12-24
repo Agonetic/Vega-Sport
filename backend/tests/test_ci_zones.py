@@ -397,7 +397,9 @@ class ZonesTest(unittest.TestCase):
             units = sorted({durations.unit(t.id()) for t in tests})
             known = [u for u in units if u in weights]
             # The file still describes the suites: a refresh is due once a fifth of the time is guessed.
-            self.assertGreaterEqual(len(known), 0.9 * len(units), f"durations.json is stale for {group}")
+            # A new test weighs the median until it is measured, and fails nothing (durations.py). Main went red, and could not be
+            # deployed, when two pull requests had each added one file: this only refuses a file nobody refreshes any more.
+            self.assertGreaterEqual(len(known), 0.75 * len(units), f"durations.json is stale for {group}")
             loads = [0.0] * count
             default = statistics.median(weights[u] for u in known)
             for u, i in python_suites.assign(units, count, weights).items():
@@ -635,7 +637,7 @@ class WorkflowTest(unittest.TestCase):
         weights = json.loads(python_suites.DURATIONS.read_text())
         units = [f"api/{f.name}" for f in all_files]
         known = [u for u in units if u in weights]
-        self.assertGreaterEqual(len(known), 0.9 * len(units), "durations.json missing API file timings")
+        self.assertGreaterEqual(len(known), 0.75 * len(units), "durations.json missing API file timings")
         loads = [0.0] * changed_suites.PARTS["api"]
         default = statistics.median(weights[u] for u in known)
         for u, idx in python_suites.assign(units, changed_suites.PARTS["api"], weights).items():

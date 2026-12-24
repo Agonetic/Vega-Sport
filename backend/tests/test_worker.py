@@ -318,7 +318,9 @@ class WorkerTest(unittest.TestCase):
     def setUp(self):
         type(self).db = fresh(DSN, self.db)
         # Leases are checked against the database clock: the fake clock only moves forward.
-        self.now = datetime.now(timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=1)
+        # Two minutes, not one: the next full minute can be a moment away, and what the test then queues by the database's
+        # clock would come after this one, never due.
+        self.now = datetime.now(timezone.utc).replace(second=0, microsecond=0) + timedelta(minutes=2)
         self.api = FakeApi()
         self.api.routes.update(
             {
