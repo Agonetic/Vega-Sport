@@ -221,7 +221,7 @@ test("MT-7: a match the model cannot explain is not offered", () => {
   assert.equal(matchTurns(null, null), null);
   assert.equal(matchTurns(match(good()).review, null), null);
   assert.equal(read([]), null);
-  assert.equal(read([goal("home", 20, 0.3, { vegaXg: null })]), null);
+  assert.equal(read([goal("home", 20, 0.3, { xg: null, vegaXg: null })]), null);
   assert.equal(read(good(), { events: [] }), null);
   assert.equal(read(good(), { model: { version: "inplay-v2" } }), null);
   assert.equal(read(good(), { extraTime: true }), null);

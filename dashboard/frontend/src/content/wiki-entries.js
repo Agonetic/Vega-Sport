@@ -654,17 +654,17 @@ export const WIKI_ENTRIES = Object.freeze([
     fr: {
       title: "xG Vega",
       summary:
-        "Modèle de buts attendus propre à Vega, calibré sur les tirs collectés et leur contexte (distance, angle, type d’action). Il est calculé en parallèle des xG du fournisseur pour enrichir les analyses et les modèles internes.",
+        "Modèle de buts attendus propre à Vega, calibré sur les tirs collectés et leur contexte (distance, angle, type d’action). Il sert aux modèles internes, et remplace les xG du fournisseur pour un match dont tous les tirs ne sont pas chiffrés.",
       howToRead:
-        "Affiché notamment sur le détail des tirs en fiche match, il se lit sur la même échelle de 0 à 1 que le xG classique.",
+        "Affiché sous son nom, « xG Vega », quand il remplace le xG d’un match, il se lit sur la même échelle de 0 à 1.",
       where: "Fiche match (Onglet Tirs & Analyses)",
     },
     en: {
       title: "Vega xG",
       summary:
-        "Vega’s in-house Expected Goals model calibrated on shot coordinates and context (distance, angle, play pattern), computed alongside provider xG to power internal analytics and forecasts.",
+        "Vega’s in-house Expected Goals model calibrated on shot coordinates and context (distance, angle, play pattern), used by internal models, and in place of provider xG for a match whose shots are not all rated.",
       howToRead:
-        "Displayed on shot breakdowns in match pages and interpreted on the exact same 0–1 probability scale as standard xG.",
+        "Shown under its own name, “Vega xG”, when it stands in for a match’s xG, on the same 0–1 scale.",
       where: "Match page (Shots & Analysis tabs)",
     },
   },

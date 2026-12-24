@@ -9,8 +9,8 @@ import useToolState from "../../hooks/useToolState.js";
 import { useTools } from "../../i18n/tools.js";
 import { useI18n } from "../../i18n/I18nProvider.jsx";
 import { duelHref } from "../../services/duel.js";
-import { frontier, spaced } from "../../services/signing.js";
-import { loadPlayerMarketValues } from "../../services/player-market-values.js";
+import { affordable, AGES, frontier, spaced } from "../../services/signing.js";
+import { ageOn, isoDate } from "../../services/age.js";
 import { usePlayerSwapRead } from "../../services/player-swap.js";
 import { again } from "../../services/again.js";
 import {
@@ -41,6 +41,7 @@ const STRONGEST = 100;
 const SHAPE = {
   joueur: "",
   budget: [60, 5, 200],
+  age: [AGES.start, AGES.least, AGES.most],
 };
 
 /** A club's regular outfield players, the most used first. */
@@ -84,27 +85,32 @@ function useSquad(season, club) {
   );
 }
 
-/** The latest value of each player, in millions of euros. */
-function useValues(ids) {
+/** Each player's value, in millions of euros, and his age, from his sheet. */
+function useSheets(ids) {
   const key = [...ids].sort().join(",");
   const read = useResource(
-    `tool-values:${key}`,
+    `tool-sheets:${key}`,
     async ({ signal }) => {
       const out = {};
       let failed = 0;
       await Promise.all(
         ids.map((id) =>
-          again(() => loadPlayerMarketValues(id, { signal })).then(
-            ({ history }) => {
-              const last = history.at(-1);
-              if (last) out[id] = last.valueEur / 1e6;
+          again(() => json(`/api/players/${id}`, { signal })).then(
+            ({ data }) => {
+              const born = isoDate(data?.birth_date),
+                euros = data?.market_value_eur;
+              out[id] = {
+                // Without a price he is left out, not free (SG-4).
+                value: euros > 0 ? euros / 1e6 : null,
+                age: born ? ageOn(born) : null,
+              };
             },
             () => failed++,
           ),
         ),
       );
       // Not one answer: the connection, not players without a value.
-      if (failed === ids.length) throw new Error("No value");
+      if (failed === ids.length) throw new Error("No sheet");
       return out;
     },
     ids.length > 0,
@@ -112,7 +118,7 @@ function useValues(ids) {
   return ids.length ? read : { value: {} };
 }
 
-function Market({ rows, budget, picked, onPick, best }) {
+function Market({ rows, within, budget, picked, onPick, best }) {
   const { tl } = useTools();
   const dear = Math.max(10, ...rows.map((r) => r.value)) * 1.06,
     high = Math.max(0.5, ...rows.map((r) => r.gain)) * 1.15,
@@ -135,11 +141,11 @@ function Market({ rows, budget, picked, onPick, best }) {
             }
             aria-pressed={r.id === picked}
             aria-label={`${r.name}, ${signed(r.gain)}, ${fmt(r.value, r.value < 1 ? 1 : 0)} M€`}
-            data-tip={`${r.name}\n${tl("signing.tip", { points: signed(r.gain), error: fmt(r.error) })}\n${fmt(r.value, r.value < 1 ? 1 : 0)} M€`}
+            data-tip={`${r.name}\n${tl("signing.tip", { points: signed(r.gain), error: fmt(r.error) })}\n${fmt(r.value, r.value < 1 ? 1 : 0)} M€${r.age == null ? "" : ` · ${tl("signing.years", { age: r.age })}`}`}
             style={{
               left: x(r.value),
               top: y(r.gain),
-              opacity: r.value > budget ? 0.28 : 1,
+              opacity: within.includes(r) ? 1 : 0.28,
             }}
             onClick={() => onPick(r.id)}
           >
@@ -214,7 +220,7 @@ function SigningTool({ club }) {
   const { t } = useI18n();
   const { tl } = useTools();
   const [state, patch] = useToolState(SHAPE),
-    { joueur: out, budget } = state,
+    { joueur: out, budget, age } = state,
     [picked, setPicked] = useState(null);
   const squad = useSquad(f.season, club),
     leaving =
@@ -254,15 +260,15 @@ function SigningTool({ club }) {
   }, [ranking.value, club, strong.loading, strong.value]);
   const ids = candidates.map((r) => r.playerId),
     swapping = usePlayerSwapRead(f.season, leaving?.id || "", ids),
-    valuing = useValues(ids),
+    reading = useSheets(ids),
     swaps = swapping.value,
-    values = valuing.value;
+    sheets = reading.value;
   // « No estimate » is an answer of the model; a read that failed is asked again (CN-6).
-  const broken = [squad, strong, probing, ranking, swapping, valuing].filter(
+  const broken = [squad, strong, probing, ranking, swapping, reading].filter(
     (read) => read.error,
   );
   const rows = useMemo(() => {
-    if (!swaps || !values) return null;
+    if (!swaps || !sheets) return null;
     const who = new Map(candidates.map((r) => [r.playerId, r]));
     return swaps
       .filter((a) => Number.isFinite(a?.estimate?.pointsPerSeason))
@@ -278,13 +284,13 @@ function SigningTool({ club }) {
             (1.96 * a.model.error * a.estimate.pointsPerSeason) /
               a.model.eloPerUnit,
           ),
-          value: values[a.in.id],
+          ...sheets[a.in.id],
         };
       })
       .filter((r) => r && Number.isFinite(r.value))
       .sort((a, b) => b.gain - a.gain);
-  }, [swaps, values, candidates]);
-  const within = rows?.filter((r) => r.value <= budget) || [],
+  }, [swaps, sheets, candidates]);
+  const within = affordable(rows || [], { budget, age }),
     best = frontier(within),
     top = within[0],
     one = rows?.find((r) => r.id === picked) || top;
@@ -316,6 +322,27 @@ function SigningTool({ club }) {
             value={budget}
             style={{ "--v": `${((budget - 5) / 195) * 100}%` }}
             onChange={(e) => patch({ budget: +e.target.value })}
+          />
+        </label>
+        <label className="tool-range">
+          <span>
+            {tl("signing.age")}{" "}
+            <b>
+              {age >= AGES.most
+                ? tl("signing.anyAge")
+                : tl("signing.years", { age })}
+            </b>
+          </span>
+          <input
+            type="range"
+            min={AGES.least}
+            max={AGES.most}
+            step="1"
+            value={age}
+            style={{
+              "--v": `${((age - AGES.least) / (AGES.most - AGES.least)) * 100}%`,
+            }}
+            onChange={(e) => patch({ age: +e.target.value })}
           />
         </label>
       </div>
@@ -359,6 +386,7 @@ function SigningTool({ club }) {
             >
               <Market
                 rows={rows}
+                within={within}
                 budget={budget}
                 picked={one?.id}
                 onPick={setPicked}
@@ -382,6 +410,8 @@ function SigningTool({ club }) {
                       <small className="an-id">
                         <Crest team={r.team} />
                         <span className="an-cut">
+                          {r.age != null &&
+                            `${tl("signing.years", { age: r.age })} · `}
                           {fmt(r.value, r.value < 1 ? 1 : 0)} M€
                         </span>
                       </small>

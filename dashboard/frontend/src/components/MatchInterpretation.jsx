@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import { shareTriplet } from "../services/forecasts.js";
-import { replayShots } from "../services/match-summary.js";
+import { matchXg, replayShots, xgName } from "../services/match-summary.js";
 import { useHoverBubble } from "./HoverCard.jsx";
 import SettingsPicker from "./SettingsPicker.jsx";
 import { minute, shotCount } from "./MatchSummaryShots.jsx";
@@ -53,6 +53,7 @@ function SituationTotal({ shots, club, maximum }) {
   const { t, td } = useI18n();
   const detail = useHoverBubble({ width: 296, interactive: true });
   if (!shots.length) return <span className="ma-blank">—</span>;
+  const name = xgName(shots[0], td);
   const sum = sumXg(shots);
   const value = number(sum, 2);
   const count = shotCount(shots.length, t);
@@ -61,13 +62,13 @@ function SituationTotal({ shots, club, maximum }) {
       <div>
         <b>{club}</b>
         <span>{count}</span>
-        <b>{td("match.xgVega")}</b>
+        <b>{name}</b>
       </div>
       {shots.map((r) => (
         <div key={r.id} data-minute={r.minute}>
           <span>{minute(r)}</span>
           <span>{r.player || "—"}</span>
-          <b>{number(r.vegaXg, 3)}</b>
+          <b>{number(r.shotXg, 3)}</b>
         </div>
       ))}
     </div>
@@ -77,7 +78,7 @@ function SituationTotal({ shots, club, maximum }) {
       <button
         type="button"
         className="ma-subtotal"
-        aria-label={`${club}, ${count}, ${value} ${td("match.xgVega")}`}
+        aria-label={`${club}, ${count}, ${value} ${name}`}
         aria-expanded={detail.open}
         aria-controls={detail.open ? detail.id : undefined}
         onPointerEnter={(event) => {
@@ -112,7 +113,7 @@ function SituationTotal({ shots, club, maximum }) {
   );
 }
 
-const sumXg = (shots) => shots.reduce((sum, row) => sum + row.vegaXg, 0);
+const sumXg = (shots) => shots.reduce((sum, row) => sum + row.shotXg, 0);
 
 function situationGroups(rows, td) {
   const groups = new Map();
@@ -292,6 +293,7 @@ function Situations({ match, groups, replay }) {
 
 function Profile({
   match,
+  review,
   teams,
   replay,
   children,
@@ -304,13 +306,33 @@ function Profile({
   const [home, away] = sides.map((side) =>
     teams?.find((row) => row.team?.id === match[side].id),
   );
+  // The team figure for the whole match; its shots add up to something else (XG-1).
+  const total = filtered || partial ? replay.total : matchXg(review, replay),
+    apart = sides.some((s) => Math.abs(total[s] - replay.total[s]) > 0.02);
   const averages = sides.map((side) =>
-    counts[side] ? replay.total[side] / counts[side] : null,
+    counts[side] ? total[side] / counts[side] : null,
   );
   const figures = [
     ["shots", t("home.statShots"), counts.home, counts.away, 0],
-    ["vega", td("match.xgVega"), replay.total.home, replay.total.away, 2],
+    [
+      "xg",
+      total === replay.total ? xgName(review, td) : "xG",
+      total.home,
+      total.away,
+      2,
+    ],
     ["per_shot", td("match.review.perShot"), ...averages, 3],
+    ...(apart
+      ? [
+          [
+            "sum",
+            td("match.review.shotSum"),
+            replay.total.home,
+            replay.total.away,
+            2,
+          ],
+        ]
+      : []),
     ...(replay.possessionStats
       ? [
           ["chains", "count", 0],
@@ -345,11 +367,7 @@ function Profile({
           away={away?.territory?.field_tilt}
         />
       )}
-      <Split
-        name="vega_share"
-        label={td("match.review.share")}
-        {...replay.total}
-      />
+      <Split name="xg_share" label={td("match.review.share")} {...total} />
       <div className="ma-figures">
         {figures.map(
           ([key, label, left, right, digits]) =>
@@ -579,6 +597,7 @@ export default function MatchInterpretation({
       </style>
       <Profile
         match={match}
+        review={review}
         teams={teams}
         replay={replay}
         filtered={filtered}

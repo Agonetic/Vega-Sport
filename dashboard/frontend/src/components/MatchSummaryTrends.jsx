@@ -223,7 +223,7 @@ function MatchClock({
       right + gap / 2,
     );
     events.forEach((r, i) => {
-      const value = vega ? r.vegaXg : r.xg;
+      const value = vega ? r.shotXg : r.xg;
       if (value != null) strengths.push(value);
       lengths.set(r.id, { cx: spaced[i] + gap / 2, value });
     });

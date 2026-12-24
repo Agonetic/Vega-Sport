@@ -166,7 +166,7 @@ const detailsFr = {
   "match.vx.field": "Field tilt",
   "match.vx.wins": "Interventions",
   "match.vx.xt": "+xT",
-  "match.vx.xg": "xG Vega",
+  "match.vx.xg": "xG",
   "match.vx.high": "Après récupération haute",
   "match.vx.regains": "Possessions récupérées haut",
   "match.vx.follow": "Avec tir en 10 s",
@@ -243,7 +243,7 @@ const detailsFr = {
   "match.mx.loss": "Perte",
   "match.mx.previous": "Action précédente",
   "match.mx.next": "Action suivante",
-  "match.mx.shotHeight": "Hauteur des barres en xG Vega",
+  "match.mx.shotHeight": "Hauteur des barres en xG",
   "match.mx.rebuilt": "Séquences reconstituées",
   "match.mx.method":
     "Actions avant chaque tir, jusqu’à un changement de contrôle, un arrêt de jeu ou un intervalle de plus de 15 s. Les passes manquées sont en pointillés.",
@@ -263,7 +263,7 @@ const detailsFr = {
   "match.review.next": "Tir suivant",
   "match.review.periodShare": "{share} % de ses xG sur la période",
   "match.review.assumptions":
-    "Chaque tir conserve sa probabilité de but selon les xG Vega. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score.",
+    "Chaque tir conserve sa probabilité de but selon les xG. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score.",
   "match.review.fraction": "{share} % des xG de l’équipe",
   "match.review.fromShots": "À tirs identiques",
   "match.review.outcomes": "Probabilités de résultat",
@@ -272,7 +272,7 @@ const detailsFr = {
     "{team} a créé {gap} xG de plus avec {fewer} de moins",
   "match.review.without": "Sans les tirs à {time}",
   "match.review.whyWithout":
-    "Le rejeu utilise les xG Vega de chaque tir. La dernière ligne retire tous les tirs des deux équipes à la minute sélectionnée et conserve les autres occasions. Ce calcul suppose les tirs indépendants.",
+    "Le rejeu utilise les xG de chaque tir. La dernière ligne retire tous les tirs des deux équipes à la minute sélectionnée et conserve les autres occasions. Ce calcul suppose les tirs indépendants.",
   "match.review.winShort": "Victoire",
   "match.review.areas":
     "La couleur indique l’équipe qui a réalisé le plus d’actions dans chaque zone. Son intensité mesure l’écart entre les deux équipes.",
@@ -280,8 +280,9 @@ const detailsFr = {
   "match.review.swing":
     "Probabilité de victoire de l’équipe qui marque, avant et après le but",
   "match.review.profile": "Territoire et occasions",
-  "match.review.share": "Part des xG Vega",
-  "match.review.perShot": "xG Vega / tir",
+  "match.review.share": "Part des xG",
+  "match.review.perShot": "xG / tir",
+  "match.review.shotSum": "Somme des tirs",
   "match.review.quality": "Qualité des tirs",
   "match.review.inPlay": "Dans le jeu",
   "match.review.allShots": "Tous les tirs",
@@ -294,8 +295,8 @@ const detailsFr = {
   "match.review.matrix": "Grille des scores",
   "match.review.replay": "Probabilités à tirs identiques",
   "match.review.method":
-    "Chaque tir conserve sa probabilité de but selon les xG Vega. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score. Les cases 5+ regroupent cinq buts ou plus.",
-  "match.review.situations": "Origine des occasions · xG Vega",
+    "Chaque tir conserve sa probabilité de but selon les xG. Le calcul suppose les tirs indépendants et les mêmes occasions quel que soit le score. Les cases 5+ regroupent cinq buts ou plus.",
+  "match.review.situations": "Origine des occasions · xG",
   "match.review.filtered": "Buts sur ces tirs",
   "match.review.other": "Autres situations",
   "match.review.mode": "Score le plus probable",

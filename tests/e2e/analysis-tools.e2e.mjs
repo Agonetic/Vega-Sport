@@ -53,10 +53,10 @@ async function run([engine, width, height, lang = "fr"]) {
     await whole("styles");
     // Recruter
     await open(`/clubs?${Q}&id=t_1cpjqO&clubView=signing`, ".tool-signings button");
-    const values = async () => (await $(".tool-signings small .an-cut").allInnerTexts()).map(number);
+    const values = async () => (await $(".tool-signings small .an-cut").allInnerTexts()).map((v) => number(v.split("·").at(-1)));
     assert.ok((await values()).every((v) => v <= 60), `${name}: over the budget`);
     await slide(".tool-bar input[type=range]", 10);
-    await page.waitForFunction(() => [...document.querySelectorAll(".tool-signings small .an-cut")].every((n) => parseFloat(n.innerText.replace(",", ".")) <= 10));
+    await page.waitForFunction(() => [...document.querySelectorAll(".tool-signings small .an-cut")].every((n) => parseFloat(n.innerText.split("·").at(-1).replace(",", ".")) <= 10));
     await whole("recruter");
     // Précision
     await open(`/matchs?${Q}&tab=record`, ".tool-wild a");

@@ -67,6 +67,8 @@ Seven style axes, the club page's own, standardised within each league, on the t
 - **SG-5. A price that is not one.** The value is Transfermarkt's latest estimate, not a fee. The page says so.
 - **SG-6. A player flattered by a weak league.** Seen on 24 December 2026: the model gave Bayern +2.7 points for a winger valued at 0.9 M€. Only the players of the 100 strongest clubs by Elo are looked at. This does not settle it: Zlatko Tripić plays for Viking, the 83rd, and still comes first for Bayern. The model knows neither his age (34) nor, it seems, enough of his league's level. The page says what it ignores.
 - **SG-7. Read without the plan.** With the paywall on, it asks for Pro like the simulator it runs on: `/api/forecasts/swap` is refused at the edge.
+- **SG-8. A signing for one season taken for one for five.** Seen on 24 December 2026: Zlatko Tripić, 34, came first for Bayern without a word about his age. The age is on show and « Âge max » sets a limit, 30 to begin with. The points do not change with age: on 2,127 players followed from one season to the next, no clear decline was measured (`docs/calculs/07-limites/02-points-d-attention.md`, 14), and the site does not invent one.
+- **SG-9. An age nobody knows.** With a limit, a player without a date of birth is left out, and with the limit at its end he is listed without an age. He is never taken for a young one.
 
 ## 7. From the pages to the tools (`services/tool-state.js`, `tests/tool-state.test.mjs`)
 

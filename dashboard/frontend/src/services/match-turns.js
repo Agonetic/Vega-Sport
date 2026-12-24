@@ -62,7 +62,7 @@ export function matchTurns(review, past, seconds) {
   const rows = review?.rows;
   if (
     !rows?.length ||
-    !review.hasVega ||
+    !review.xgModel ||
     rows[0].score == null ||
     rows.some((r) => String(r.period ?? "").startsWith("Extra")) ||
     past?.model?.version !== "inplay-v3" ||
@@ -87,7 +87,7 @@ export function matchTurns(review, past, seconds) {
         minute: modelMinute(row),
         late: lateAt45(row),
         goal: !!row.goal,
-        xg: own ? null : row.vegaXg,
+        xg: own ? null : row.shotXg,
         xgot: own ? null : row.onTarget ? framed : 0,
       };
     })

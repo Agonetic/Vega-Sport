@@ -6,6 +6,9 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { teamStatsByPeriod, teamStatsFlagged } from "../services/match-tabs.js";
 import {
   creationComparison,
+  matchXg,
+  teamXg,
+  xgName,
   replayShots,
   replayWithoutMinute,
   sharedActivity,
@@ -111,7 +114,9 @@ export function MatchReading({ review, chart, onNetwork, onStats, active }) {
     () => replay && replayWithoutMinute(review, counts, active),
     [replay, review, counts, active],
   );
-  const comparison = creationComparison(replay);
+  // The team figure needs no complete list of shots, as the replay does.
+  const total = teamStatsFlagged(match) ? null : matchXg(review, replay);
+  const comparison = creationComparison(replay, total);
   const data = Object.fromEntries(
     sides.map((side) => [
       side,
@@ -151,10 +156,17 @@ export function MatchReading({ review, chart, onNetwork, onStats, active }) {
       "perShot",
       td("match.live.xgPerShot"),
       (side) =>
-        replay?.counts[side] ? replay.total[side] / replay.counts[side] : null,
+        total && (replay?.counts ?? counts)?.[side]
+          ? total[side] / (replay?.counts ?? counts)[side]
+          : null,
       3,
     ],
-    ["xg", td("match.xgVega"), (side) => replay?.total[side], 2],
+    [
+      "xg",
+      teamXg(match) ? "xG" : xgName(review, td),
+      (side) => total?.[side],
+      2,
+    ],
   ].filter(([, , read]) => sides.some((side) => Number.isFinite(read(side))));
   const showOdds = replay || chart?.start?.minute === 0;
   // Without a shot or a figure there is nothing to analyse either: no link to an empty tab.

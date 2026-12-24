@@ -19,10 +19,6 @@
 .standings-legend-fold {
   display: contents;
 }
-/* In the competitions directory the scope stays first on a wide screen. */
-.competition-directory-toolbar .competition-scope-button {
-  order: -1;
-}
 
 @media (max-width: 640px) {
   /* Positioned: a label hidden for the eye (absolute, 1px) inside the row
@@ -110,84 +106,15 @@
     max-width: 100%;
     margin-left: 0;
   }
-  .home-toolbar .filter-season {
-    flex: 0 0 auto;
-  }
   .home-toolbar-filters .button {
     padding: 0 14px;
-  }
-
-  /* Competitions: the featured leagues are one row to swipe. */
-  .league-spotlight-grid {
-    display: flex;
-    gap: 8px;
-    margin-inline: calc(var(--page-gutter) * -1);
-    padding-inline: var(--page-gutter);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .league-spotlight-grid::-webkit-scrollbar {
-    display: none;
-  }
-  .league-spotlight-item {
-    flex: none;
-    min-height: 56px;
-    padding: 8px 16px 8px 10px;
-    border-radius: 0;
-  }
-  .league-spotlight-logo {
-    flex-basis: var(--media-32);
-    width: var(--media-32);
-    height: var(--media-32);
-  }
-  .league-spotlight-item > span:last-child {
-    gap: 1px;
-  }
-  .league-spotlight-item strong {
-    white-space: nowrap;
   }
   /* A competition's season and view, and the players table's ranking and
      basis: one row each; a select's label is read, not shown (its text has no
      element of its own to hide). */
-  .competition-detail-controls {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .competition-detail-controls::-webkit-scrollbar {
-    display: none;
-  }
-  .competition-detail-controls > * {
-    flex: none;
-  }
-  .competition-detail-controls label {
-    gap: 0;
-    font-size: 0;
-  }
-  .player-ranking-field {
-    gap: 0;
-  }
-  .player-ranking-field > span {
-    display: none;
-  }
 
-  .filter-rail .segmented-control button,
-  .competition-detail-controls .segmented-control button {
+  .filter-rail .segmented-control button {
     padding-inline: 8px;
-  }
-  /* The players table's toolbar: its rail takes the row, the count goes
-     under it. */
-  .player-directory-toolbar {
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .player-directory-toolbar .filter-rail {
-    flex: 1 1 100%;
-    min-width: 0;
   }
 
   /* A fold: closed, its parts are out of the page; its button is a row to

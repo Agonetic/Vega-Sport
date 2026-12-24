@@ -17,3 +17,13 @@ test("SG-2 the players looked at go down the ranking, each once", () => {
   assert.equal(out.at(-1), 49);
   assert.deepEqual(spaced(rows.slice(0, 6), 20), rows.slice(0, 6));
 });
+
+test("SG-8 and SG-9 the limits of price and age; an unknown age is never a young one", async () => {
+  const { affordable, AGES } = await import("../dashboard/frontend/src/services/signing.js");
+  const rows = [{ id: "old", value: 1, age: 34 }, { id: "young", value: 40, age: 21 }, { id: "dear", value: 90, age: 24 }, { id: "unknown", value: 5, age: null }, { id: "edge", value: 60, age: 30 }];
+  const ids = (limits) => affordable(rows, limits).map((r) => r.id);
+  assert.deepEqual(ids({ budget: 60, age: 30 }), ["young", "edge"]);
+  assert.deepEqual(ids({ budget: 60, age: 20 }), []);
+  assert.deepEqual(ids({ budget: 200, age: AGES.most }), ["old", "young", "dear", "unknown", "edge"]);
+  assert.ok(AGES.start === 30 && AGES.least < AGES.start && AGES.start < AGES.most);
+});

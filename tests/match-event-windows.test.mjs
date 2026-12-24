@@ -39,6 +39,7 @@ async function windows(match, rows, answer, access = "open") {
     },
     "../hooks/useAccess.js": { useAccess: () => access },
     "../services/match-clock.js": stub,
+    "../services/match-xg.js": stub,
     "../services/match-phases.js": {
       matchPhases: (data) => (data?.actions?.length ? data : null),
     },
