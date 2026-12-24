@@ -56,7 +56,7 @@ function PlanTable({ copy, names }) {
               {copy.groups[group]}
             </th>
           </tr>
-          {Object.entries(rows).map(([id, feature]) => (
+          {Object.entries(rows).map(([id, feature], row, all) => (
             <tr key={id} data-feature={feature || "free"}>
               <th scope="row">
                 {copy.rows[id][0]}
@@ -64,8 +64,13 @@ function PlanTable({ copy, names }) {
               </th>
               {PLANS.map((plan) => {
                 const open = opens(plan, feature);
+                // In a group the rows go from Free to Pro: a plan's open rows are one band, from the first to « last ».
+                const last = !all[row + 1] || !opens(plan, all[row + 1][1]);
                 return (
-                  <td key={plan} data-open={open || undefined}>
+                  <td
+                    key={plan}
+                    data-open={open ? (last ? "last" : "") : undefined}
+                  >
                     <svg
                       viewBox="0 0 16 16"
                       role="img"
