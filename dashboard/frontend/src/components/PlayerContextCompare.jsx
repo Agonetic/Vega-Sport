@@ -78,8 +78,7 @@ function competitions(rows) {
 const summarize = (rows) => aggregateSeason(rows, rows[0]?.playerId);
 
 function RateTable({ titles, samples, keys }) {
-  const { t, td, lang, locale } = useI18n();
-  const fr = lang === "fr";
+  const { t, td, locale } = useI18n();
   const fmt = (v, d = 2) => formatLocalizedNumber(v, d, locale);
   const groups = samples.map(summarize);
   const hasSubs = samples.some((rows) => rows.some((r) => r.starter === false));
@@ -96,20 +95,20 @@ function RateTable({ titles, samples, keys }) {
               <th key={i} scope="col">
                 {titles[i]}
                 <small>
-                  {matches} {fr ? "m." : "GP"} · {fmt(minutes, 0)} min
+                  {matches} {td("player.x.gamesShort")} · {fmt(minutes, 0)} min
                   {hasSubs &&
                     samples[i].every((r) => typeof r.starter === "boolean") && (
                       <>
                         {" "}
                         · {samples[i].filter((r) => r.starter).length}{" "}
-                        {fr ? "tit." : "GS"}
+                        {td("player.x.startsShort")}
                       </>
                     )}
                 </small>
               </th>
             ))}
             <th scope="col">
-              {fr ? "Écart" : "Change"}
+              {td("player.x.change")}
               <small>B − A</small>
             </th>
           </tr>
@@ -161,8 +160,7 @@ function RateTable({ titles, samples, keys }) {
       </table>
       {short && (
         <small className="psc-note">
-          {fr ? "Échantillon réduit" : "Small sample"} · &lt;{" "}
-          {MIN_SEASON_MINUTES} min
+          {td("player.x.small")} · &lt; {MIN_SEASON_MINUTES} min
         </small>
       )}
     </>
@@ -172,8 +170,7 @@ function RateTable({ titles, samples, keys }) {
 // The calendar was built before selecting a competition, position or starter.
 // A substitute appearance still influences the next interval. Ignore ambiguous dates.
 export function RestComparison({ rows, group, games, threshold }) {
-  const { t, lang } = useI18n();
-  const fr = lang === "fr";
+  const { t, td } = useI18n();
   const [competition, setCompetition] = useState("");
   const [role, setRole] = useState("");
   const byDay = new Map();
@@ -204,8 +201,8 @@ export function RestComparison({ rows, group, games, threshold }) {
     <section className={s.panel + " ps-context"}>
       <style>{styles}</style>
       <div className={s.panelTitle}>
-        <h3>{fr ? "Intervalle entre matchs" : "Days between games"}</h3>
-        <p>{fr ? "Titularisations · par 90 min" : "Starts · per 90"}</p>
+        <h3>{td("player.x.interval")}</h3>
+        <p>{td("player.x.startsPer90")}</p>
       </div>
       {(leagues.length > 1 || labels.length > 1) && (
         <div className="psc-controls" style={{ marginTop: 8 }}>
@@ -225,11 +222,11 @@ export function RestComparison({ rows, group, games, threshold }) {
           )}
           {labels.length > 1 && (
             <SelectPill
-              label={fr ? "Poste" : "Position"}
+              label={td("player.x.position")}
               value={selected}
               onChange={setRole}
               options={[
-                { value: "", label: fr ? "Tous les postes" : "All positions" },
+                { value: "", label: td("player.x.allPositions") },
                 ...labels.map((value) => ({
                   value,
                   label: localizePositionBucket(value, t),
@@ -241,8 +238,8 @@ export function RestComparison({ rows, group, games, threshold }) {
       )}
       <RateTable
         titles={[
-          "A · ≤ " + threshold + (fr ? " j" : " d"),
-          "B · ≥ " + (threshold + 1) + (fr ? " j" : " d"),
+          "A · ≤ " + threshold + td("player.x.days"),
+          "B · ≥ " + (threshold + 1) + td("player.x.days"),
         ]}
         samples={[
           scope.filter((r) => interval(r) <= threshold),
@@ -250,19 +247,14 @@ export function RestComparison({ rows, group, games, threshold }) {
         ]}
         keys={restMetrics[line] || restMetrics.O}
       />
-      <small className="psc-note">
-        {fr
-          ? "Jours depuis le dernier match joué dans la sélection, entrées en jeu comprises."
-          : "Days since the last appearance in the selection, including substitute appearances."}
-      </small>
+      <small className="psc-note">{td("player.x.restHelp")}</small>
     </section>
   );
 }
 
 // Split on a date actually played so a double game day cannot sit in both windows.
 export default function PlayerContextCompare({ profile }) {
-  const { t, td, locale, lang } = useI18n();
-  const fr = lang === "fr";
+  const { t, td, locale } = useI18n();
   const f = useFootball();
   const index = new Map((f.data?.matches || []).map((m) => [m.id, m]));
   const { rows } = profile;
@@ -276,17 +268,11 @@ export default function PlayerContextCompare({ profile }) {
   const byPeriod =
     leagues.length < 2 || (dates.length >= 2 && mode === "period");
   if (leagues.length < 2 && dates.length < 2)
-    return (
-      <p className={s.note}>
-        {fr
-          ? "Deux matchs datés sont nécessaires pour comparer les périodes."
-          : "Two dated games are needed to compare periods."}
-      </p>
-    );
+    return <p className={s.note}>{td("player.x.twoDates")}</p>;
   const group = profile.role?.group;
   const choices = [
     ...(leagues.length >= 2 ? [["league", t("nav.competitions")]] : []),
-    ...(dates.length >= 2 ? [["period", fr ? "Périodes" : "Periods"]] : []),
+    ...(dates.length >= 2 ? [["period", td("player.x.periods")]] : []),
     ...(group !== "G" ? [["score", "Score"]] : []),
   ];
   const score = mode === "score" && group !== "G";
@@ -325,10 +311,10 @@ export default function PlayerContextCompare({ profile }) {
     <section className={s.panel + " ps-context"}>
       <style>{styles}</style>
       <div className={s.panelTitle + " psc-controls"}>
-        <h3>{fr ? "Rendement selon le contexte" : "Performance by context"}</h3>
+        <h3>{td("player.x.byContext")}</h3>
         {choices.length > 1 ? (
           <SelectPill
-            label={fr ? "Comparer par" : "Compare by"}
+            label={td("player.x.compareBy")}
             value={score ? "score" : byPeriod ? "period" : "league"}
             options={choices.map(([value, label]) => ({ value, label }))}
             onChange={setMode}
@@ -348,14 +334,12 @@ export default function PlayerContextCompare({ profile }) {
           {byPeriod && dates.length > 2 ? (
             <div className="psc-controls">
               <SelectPill
-                label={
-                  fr ? "Fin de la première période" : "End of first period"
-                }
+                label={td("player.x.firstEnd")}
                 value={pivot}
                 onChange={setCut}
                 options={options.map((value) => ({
                   value,
-                  label: (fr ? "A jusqu’au " : "A until ") + date(value),
+                  label: td("player.x.until") + date(value),
                 }))}
               />
             </div>
@@ -415,12 +399,8 @@ export default function PlayerContextCompare({ profile }) {
                               {r.starter == null
                                 ? "—"
                                 : r.starter
-                                  ? fr
-                                    ? "Titulaire"
-                                    : "Starter"
-                                  : fr
-                                    ? "Entré"
-                                    : "Sub"}
+                                  ? td("player.x.starter")
+                                  : td("player.x.sub")}
                             </td>
                             <td>{r.minutes}′</td>
                           </tr>

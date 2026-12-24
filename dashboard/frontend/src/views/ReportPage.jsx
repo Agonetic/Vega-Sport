@@ -48,13 +48,11 @@ export default function ReportPage() {
     Boolean(id),
   );
   const report = resource.value;
-  const back =
-    report &&
-    (report.kind === "player"
-      ? f.href("/joueurs/", { id })
-      : report.kind === "club"
-        ? f.href("/clubs/", { id })
-        : f.href("/matchs/", { id }));
+  // The id says whose report it is, also when the report does not come.
+  const back = f.href(
+    { p: "/joueurs/", t: "/clubs/" }[id.split("_")[0]] || "/matchs/",
+    { id },
+  );
   return (
     <Layout
       path="/rapport/"
@@ -70,9 +68,17 @@ export default function ReportPage() {
       ) : resource.loading ? (
         <Skeleton data-page-loading="" label={t("report.loading")} lines={6} />
       ) : resource.error || !report ? (
-        <p role="alert" className="notice notice-warning">
-          {resource.error || t("report.unavailable")}
-        </p>
+        <>
+          <BackLink
+            className="inline-link"
+            href={back}
+            label={t("report.backToProfile")}
+          />
+          <p role="alert" className="notice notice-warning">
+            {resource.error || t("report.unavailable")}{" "}
+            <button onClick={resource.retry}>{t("errors.retry")}</button>
+          </p>
+        </>
       ) : (
         <>
           <div className="report-head" data-secondary-nav="row">
@@ -549,7 +555,7 @@ function ClubTechnical({ r }) {
 }
 
 function MatchTechnical({ r }) {
-  const { lang, t } = useI18n();
+  const { lang, locale, t } = useI18n();
   const m = r.match;
   const minutes = r.timeline.filter((p) => p.minute % 15 === 0);
   return (
@@ -568,7 +574,14 @@ function MatchTechnical({ r }) {
                 .filter(Boolean)
                 .join(" · ") || "—",
             ],
-            [t("report.dateCol"), m.date || "—"],
+            [
+              t("report.dateCol"),
+              m.date
+                ? new Date(m.date).toLocaleDateString(locale, {
+                    timeZone: "UTC",
+                  })
+                : "—",
+            ],
             [
               t("report.scoreCol"),
               m.home.score == null

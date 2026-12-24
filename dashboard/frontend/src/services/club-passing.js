@@ -3,7 +3,7 @@
  * (/api/teams/{id}/passing), from the season's pass networks. The source's network covers
  * a match up to its first substitution.
  */
-import { useResource, json } from "./resources.js";
+import { useSeasonRead } from "./season-read.js";
 
 const names = (group) =>
   (group?.players || []).map((player) => player.name).filter(Boolean);
@@ -27,27 +27,6 @@ export function passingFacts(answer) {
   return facts.length ? facts : null;
 }
 
-/** A club's passing circuits of a season: null without any, undefined while they load. */
-export function useClubPassing(season, id) {
-  const enabled = Boolean(
-    /^\d{4}\/\d{4}$/.test(season || "") &&
-    /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
-  );
-  const resource = useResource(
-    `club-passing:${season || "none"}:${id || "none"}`,
-    () =>
-      json(
-        `/api/teams/${encodeURIComponent(id)}/passing?` +
-          new URLSearchParams({ season }),
-      )
-        .then((body) => body.data || null)
-        .catch((error) =>
-          /\bHTTP 404\b/.test(error?.message || "")
-            ? null
-            : Promise.reject(error),
-        ),
-    enabled,
-  );
-  if (!enabled || resource.error) return null;
-  return resource.value;
-}
+/** A club's passing circuits of a season: services/season-read.js. */
+export const useClubPassing = (season, id) =>
+  useSeasonRead("teams", "passing", season, id);

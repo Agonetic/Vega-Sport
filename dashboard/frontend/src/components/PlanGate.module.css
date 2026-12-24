@@ -61,6 +61,14 @@
   line-height: 1.08;
   text-wrap: balance;
 }
+.says {
+  max-width: 44ch;
+  min-height: 1.45em;
+  margin: 0;
+  color: rgb(244 241 234 / 0.86);
+  font-size: 14px;
+  line-height: 1.45;
+}
 .copy ul {
   display: flex;
   flex-wrap: wrap;
@@ -210,8 +218,9 @@
     -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 96%);
     mask-image: linear-gradient(to bottom, #000 40%, transparent 96%);
   }
+  /* The drawing stays above the text, however long. */
   .copy {
-    padding: 20px;
+    padding: 128px 20px 20px;
   }
   .card .copy h3 {
     font-size: 25px;

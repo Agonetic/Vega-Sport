@@ -295,8 +295,12 @@ data (`backend/account/src/access-rules.mjs`). `VEGA_PAYWALL` says what the site
 | P7 | The plan ends while the page is open. | The refusal locks the block; nothing is asked in a loop. |
 | P8 | The preview opens the paid blocks in production. | Refused there. The server and the browser draw the same first page. |
 | P9 | The site and the gate disagree on a block's plan. | Same grid, checked. |
+| P10 | A paid block that fails, or has nothing, leaves a hole: the subscriber thinks the plan is not open. | `Missing` (`UI.jsx`): nothing while it loads, « Chargement impossible » with « Réessayer » when the read failed, « Aucune donnée disponible. » when there is none (404). |
+| P11 | A lock sells a block the player cannot have (too few minutes). | `none` on `PlanGate`: the block says there is none, no price. |
+| P12 | The accounts are out of reach when the CSV is asked. | The button says so and reads the plan again on the next click; a refusal (401, 403) reads it again too. |
 | O1, O3 | The table under the plans promises a feature that does not exist, or a language lacks one. | The ticks are read from the grid, the rows name every feature of it and nothing else in each language, and each feature is locked somewhere on the site. |
 | O5 | A row cannot be found on the site, or free and paid rows are mixed up. | A row that stands for one block bears that block's own title in the 8 languages; on each page the rows go from Free to Pro. |
+| O6 | A lock names a block without saying what it holds, or in other words than `/offres`. | Each lock carries the sentence of its row (`says`, `lock.*` of the tools packs), checked in the 8 languages; a visitor also reads the free days before the price. |
 | O2 | A price is missing, or the year costs more than twelve months. | Checked for each paid plan. |
 | O4 | The page's texts in 8 languages weigh on every visitor. | They stay on the server. |
 
@@ -323,6 +327,7 @@ What is refused, and by whom. A lock drawn by the site protects nothing, so each
 | R6 | The calculation is shipped to the browser again. | Checked: no file outside `src/server` holds it. |
 | R7 | The similar profiles change with the move. | Same order, same rules as before. |
 | R8 | A CSV is made without the plan, or by the browser. | 401 or 403 and no file; checked: only `ExportButton` saves a CSV, and it asks the server. |
+| R9 | A spreadsheet shows the CSV in one column, garbled, or runs a name as a formula. | UTF-8 mark; « ; » and a decimal comma where the language writes one; quotes doubled, leading `=+-@` dropped. |
 
 Two limits, by nature. The export refuses the file, not the table on screen, which stays free. And public facts stay public (shots, minutes, birth dates): someone may work something out of them,
 without our result or our method.

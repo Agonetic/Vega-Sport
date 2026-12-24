@@ -201,11 +201,9 @@ const metricHint = (key, glossary, lang) =>
   explain(label(key), glossary) ||
   (lang === "fr" ? SCOUT_METRICS[key]?.description : null) ||
   null;
-const metricName = (k, t, td, fr) =>
+const metricName = (k, t, td) =>
   k === "xgotFaced"
-    ? fr
-      ? "xGOT subis"
-      : "xGOT faced"
+    ? td("player.x.xgotFaced")
     : k === "goalsConceded"
       ? t("metrics.src.goalsConceded")
       : k === "saves"
@@ -270,7 +268,7 @@ function Pending({ ready, children }) {
 
 /** The season's six figures, for every competition or the one picked in the bar. */
 function SeasonKpis({ subject, season, mode }) {
-  const { t, td, locale, lang } = useI18n();
+  const { t, td, locale } = useI18n();
   const rate = contributionRate(subject);
   const stat = (key, title, relative) => {
     const current = appearanceMetric(subject, key, mode);
@@ -340,7 +338,7 @@ function SeasonKpis({ subject, season, mode }) {
             ? t("metrics.assists")
             : k === "xa"
               ? "xA"
-              : metricName(k, t, td, lang === "fr"),
+              : metricName(k, t, td),
         k === "goals" ? "xg" : k === "assists" ? "xa" : null,
       ),
     ),
@@ -689,32 +687,31 @@ function ProductionTimeline({
   chosen,
   onChoose,
 }) {
-  const { t, td, locale, lang } = useI18n();
+  const { t, td, locale } = useI18n();
   const index = new Map((matches || []).map((m) => [m.id, m]));
   const f = useFootball();
   const group = subject.role?.group;
-  const fr = lang === "fr";
   const pair = {
     G: [
       ["saves", "goalsConceded"],
       ["xgotFaced", "goalsPrevented"],
-      fr ? "Gardien" : "Goalkeeping",
-      fr ? "Arrêts" : "Saves",
+      td("player.x.goalkeeping"),
+      td("player.x.saves"),
       "xGOT",
     ],
     D: [
       ["duelsWon", "interceptions"],
       ["recoveries", "clearances"],
-      fr ? "Défense" : "Defence",
-      fr ? "Duels" : "Duels",
-      fr ? "Reprises" : "Recoveries",
+      td("player.x.defence"),
+      "Duels",
+      td("player.x.regains"),
     ],
     M: [
       ["passesFinalThird", "chancesCreated"],
       ["recoveries", "duelsWon"],
-      fr ? "Milieu" : "Midfield",
-      fr ? "Création" : "Creation",
-      fr ? "Défense" : "Defence",
+      td("player.x.midfield"),
+      td("player.x.creation"),
+      td("player.x.defence"),
     ],
   }[group];
   const keys = pair
@@ -723,7 +720,7 @@ function ProductionTimeline({
       ? ["goals", "assists"]
       : ["xg", "xa"];
   const labels = pair
-    ? keys.map((k) => metricName(k, t, td, fr))
+    ? keys.map((k) => metricName(k, t, td))
     : actual
       ? [t("home.goals"), t("metrics.assists")]
       : ["xG", "xA"];
@@ -919,7 +916,7 @@ function gameHref(f, row) {
 }
 function PerformanceTables({ subject, matches, onTab, chosen }) {
   const f = useFootball();
-  const { t, td, locale, lang } = useI18n();
+  const { t, td, locale } = useI18n();
   const index = new Map((matches || []).map((m) => [m.id, m]));
   const recent = [...subject.rows]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
@@ -965,7 +962,7 @@ function PerformanceTables({ subject, matches, onTab, chosen }) {
                 td("player.games.colOpponent"),
                 td("player.games.colMin"),
                 ...(cols
-                  ? cols.map((k) => metricName(k, t, td, lang === "fr"))
+                  ? cols.map((k) => metricName(k, t, td))
                   : [
                       td("player.games.colGoalsShort"),
                       td("player.games.colAst"),
@@ -1392,7 +1389,7 @@ export function PlayerGames({
     ...cols,
     ...(attack ? ["shots", "dribbles"] : ["passesAccurate", "touches"]),
   ];
-  const nameOf = (k) => metricName(k, t, td, lang === "fr");
+  const nameOf = (k) => metricName(k, t, td);
   const headers = (keys) =>
     keys.map((k) => (
       <th key={k} className={s.num}>
@@ -1553,7 +1550,10 @@ export function PlayerGames({
         <Card
           title={td("player.games.gradeByMatch")}
           term="Note par match"
-          text={td("player.games.gradeByMatchSub", { count: rated.length })}
+          text={
+            rated.length >= 2 &&
+            td("player.games.gradeByMatchSub", { count: rated.length })
+          }
         >
           {rated.length >= 2 ? (
             <LineChart
@@ -1761,11 +1761,7 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
       <div className={s.block}>
         <ToneLegend />
         {mode !== "per90" && (
-          <p className={s.note}>
-            {lang === "fr"
-              ? "Centiles et rangs calculés par 90 minutes, sauf taux de réussite."
-              : "Percentiles and ranks use per 90 values except for success rates."}
-          </p>
+          <p className={s.note}>{td("player.x.per90Note")}</p>
         )}
       </div>
       {sections.map((section) => {
@@ -1799,9 +1795,7 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                       locale,
                     )}
                   </b>{" "}
-                  {lang === "fr"
-                    ? "passes tentées / 90"
-                    : "attempted passes / 90"}
+                  {td("player.x.triedPasses")}
                 </span>
                 <span>
                   <b>
@@ -1811,12 +1805,12 @@ export function PlayerScoutStats({ profile, cohorts, mode, ready }) {
                       locale,
                     )}
                   </b>{" "}
-                  xA / 100 {lang === "fr" ? "tentatives" : "attempts"}
+                  xA / 100 {td("player.x.attempts")}
                 </span>
                 <small>
                   {formatLocalizedNumber(sum("xa"), 2, locale)} xA · {volume}{" "}
-                  {lang === "fr" ? "passes sur" : "passes in"} {passes.length}/
-                  {profile.matches} {td("player.tab.games").toLowerCase()}
+                  {td("player.x.passesOver")} {passes.length}/{profile.matches}{" "}
+                  {td("player.tab.games").toLowerCase()}
                 </small>
               </div>
             )}
@@ -1958,7 +1952,7 @@ const COMPARE_VIEW_KEYS = [
  *  position cohort, then a radar or a side-by-side table. */
 export function PlayerScoutCompare({ profile, cohorts, ready, sample }) {
   const f = useFootball();
-  const { t, td, locale, lang } = useI18n();
+  const { t, td, locale } = useI18n();
   const group = profile.role?.group;
   const peers = cohorts.groups.get(group)?.profiles || [];
   const suggestions = useMemo(
@@ -2237,14 +2231,14 @@ export function PlayerScoutCompare({ profile, cohorts, ready, sample }) {
             playerView: "",
           })}
         >
-          {lang === "fr" ? "Comparaison détaillée" : "Detailed comparison"} ·{" "}
-          {selected.map((p) => p.name).join(", ")} →
+          {td("player.x.detailed")} · {selected.map((p) => p.name).join(", ")} →
         </Link>
       )}
       {selected.length > 0 && (
         <PlanGate
           feature="simulator"
           title={td("player.swap.title")}
+          says="swap"
           art="network"
         >
           <PlayerSwap player={profile} others={selected} />

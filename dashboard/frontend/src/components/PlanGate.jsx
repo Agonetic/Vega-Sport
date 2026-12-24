@@ -3,15 +3,16 @@
 // PlanGate renders its children and the marks render nothing. A locked block is never mounted, so it asks nothing.
 import Link from "next/link";
 import { useId, useState } from "react";
-import { PRICES } from "../../../shared/plan-access.js";
+import { PRICES, TRIAL_DAYS } from "../../../shared/plan-access.js";
 import { useAccess, useLevel } from "../hooks/useAccess.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { useTools } from "../i18n/tools.js";
 import { signInHref } from "../services/account-links.js";
 import { refreshLevel } from "../services/account-state.js";
 import { keepLockedPage, PLANS_PATH, planOf } from "../services/plan-access.js";
 import { askAnalysis } from "../services/reserved-analysis.js";
 import { download } from "../services/resources.js";
-import { Skeleton } from "./UI.jsx";
+import { Missing, Skeleton } from "./UI.jsx";
 import s from "./PlanGate.module.css";
 
 /** To the plans, the one that opens this block first; the page is kept, to come back to once it is open. */
@@ -182,11 +183,19 @@ export function LockArt({ kind = "bars", cover = false }) {
 }
 
 /**
- * The card in the place of a locked block. `title` names what is behind it, `parts` the blocks it stands for when there
- * are several. `level` "error": the accounts did not answer, so it offers to ask again instead of selling a plan.
+ * The card in the place of a locked block. `title` names what is behind it, `says` is its row on /offres, whose sentence
+ * explains it, `parts` the blocks it stands for when there are several. `level` "error": the accounts did not answer, so it offers to ask again instead of selling a plan.
  */
-export function PlanLock({ feature, title, parts, art = "bars", className }) {
+export function PlanLock({
+  feature,
+  title,
+  says,
+  parts,
+  art = "bars",
+  className,
+}) {
   const { t, locale } = useI18n();
+  const { tl } = useTools();
   const heading = useId();
   const level = useLevel();
   const plan = planOf(feature);
@@ -195,6 +204,7 @@ export function PlanLock({ feature, title, parts, art = "bars", className }) {
     style: "currency",
     currency: "EUR",
   }).format(PRICES[plan].month / 100);
+  const monthly = t("account.plan.month", { price });
   return (
     <section
       className={`${s.card} ${className || ""}`}
@@ -208,6 +218,7 @@ export function PlanLock({ feature, title, parts, art = "bars", className }) {
       <div className={s.copy}>
         <PlanBadge plan={plan} />
         <h3 id={heading}>{title}</h3>
+        <p className={s.says}>{tl(`lock.${says}`)}</p>
         {parts && (
           <ul>
             {parts.map((part) => (
@@ -227,7 +238,12 @@ export function PlanLock({ feature, title, parts, art = "bars", className }) {
             <PlansLink className={s.cta} plan={plan}>
               {t("account.plan.upgrade", { plan: name })}
             </PlansLink>
-            <span>{t("account.plan.month", { price })}</span>
+            <span>
+              {(level === 0 &&
+                plan === "plus" &&
+                tl("lock.trial", { days: TRIAL_DAYS, price: monthly })) ||
+                monthly}
+            </span>
             {level === 0 && <SignInLink />}
           </div>
         )}
@@ -262,6 +278,7 @@ export function ExportButton({ kind, name, question, ...rest }) {
   const access = useAccess("exports");
   const [state, setState] = useState("");
   const locked = access === "locked";
+  const unread = access === "error";
   const icon = (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
@@ -274,15 +291,18 @@ export function ExportButton({ kind, name, question, ...rest }) {
           type="button"
           aria-label="CSV"
           title="CSV"
-          disabled={access !== "open" || state === "busy"}
+          disabled={access === "pending" || state === "busy"}
           onClick={async () => {
+            if (unread) return refreshLevel();
             setState("busy");
             try {
               const file = await askAnalysis(kind, JSON.stringify(question()));
               download(name, file, "text/csv;charset=utf-8");
               setState("");
-            } catch {
+            } catch (error) {
               setState("failed");
+              // The plan has ended since the page read it: the button becomes the lock.
+              if (error.status === 401 || error.status === 403) refreshLevel();
             }
           }}
           {...rest}
@@ -290,7 +310,9 @@ export function ExportButton({ kind, name, question, ...rest }) {
           {icon}
         </button>
         <span role="status" className={s.failed}>
-          {state === "failed" && t("csv.exportUnavailable")}
+          {unread
+            ? t("account.plan.failed")
+            : state === "failed" && t("csv.exportUnavailable")}
         </span>
       </>
     );
@@ -337,11 +359,13 @@ export function PlanRow({ feature, title }) {
   );
 }
 
-/** `children` when the visitor's plan opens `feature`, else the lock. */
+const NOTHING = { value: null };
+/** `children` when the visitor's plan opens `feature`, else the lock; `none`: there is nothing behind it, so none is sold. */
 export default function PlanGate({
   feature,
   children,
   row = false,
+  none = false,
   lines = 4,
   ...lock
 }) {
@@ -349,6 +373,7 @@ export default function PlanGate({
   if (access === "open") return children;
   if (access === "pending")
     return row ? null : <Skeleton lines={lines} data-plan-pending="" />;
+  if (none) return <Missing read={NOTHING} title={lock.title} />;
   return row ? (
     <PlanRow feature={feature} title={lock.title} />
   ) : (

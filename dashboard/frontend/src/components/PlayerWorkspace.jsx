@@ -48,8 +48,9 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
     ...(hasSaved ? [] : [["lists", t("players.myLists")]]),
   ];
   const f = useFootballData();
-  // These two read the season only: the directory's filters would promise more.
+  // These three read the season only: the directory's filters would promise more.
   const tool = view === "finds" || view === "compare";
+  const seasonOnly = tool || view === "replace";
   const isTable = view === "table";
   const advanced = useState(false);
   const panelId = useId();
@@ -113,7 +114,7 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
       </style>
       <h1 className="sr-only">{t("nav.players")}</h1>
       <div className="players-tabs-row" data-secondary-nav="row">
-        {tool ? (
+        {seasonOnly ? (
           <div className="players-bar">
             <SeasonSelect
               value={f.season}
@@ -131,7 +132,7 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
           onChange={change}
           panelId="player-workspace-panel"
         />
-        {!tool && (
+        {!seasonOnly && (
           <label className="home-settings-search players-search">
             <QueryField
               bare
@@ -140,7 +141,7 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
             />
           </label>
         )}
-        {!tool && (
+        {!seasonOnly && (
           <Filters
             part="body"
             {...filterProps}
@@ -204,6 +205,7 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
                 <PlanGate
                   feature="replacements"
                   title={t("players.replacementTab")}
+                  says="replacements"
                   art="orbit"
                 >
                   <PlayerReplacements fallback={props.rows?.[0]} />

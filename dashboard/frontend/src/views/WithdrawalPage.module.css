@@ -18,6 +18,9 @@
   letter-spacing: -0.025em;
   line-height: 1;
 }
+.received {
+  overflow-wrap: anywhere;
+}
 .head p,
 .received {
   max-width: 600px;

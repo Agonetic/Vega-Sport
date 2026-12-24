@@ -2,6 +2,7 @@
 import React from "react";
 import { useClubSubstitutions } from "../services/club-substitutions.js";
 import { Card } from "./ClubScoutUI.jsx";
+import { Missing } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import s from "./ClubScout.module.css";
@@ -28,8 +29,10 @@ function localizedSubLine(player, td) {
 /** What followed the club's first change of each match, and its most decisive substitutes. */
 export default function ClubSubstitutions({ id, season }) {
   const { td } = useI18n();
-  const impact = useClubSubstitutions(season, id);
-  if (!impact?.matches) return null;
+  const read = useClubSubstitutions(season, id);
+  const impact = read.value;
+  if (!impact?.matches)
+    return <Missing read={read} title={td("club.subs.title")} />;
   const signed = (value) => `${value > 0 ? "+" : ""}${value}`;
   const lost = impact.leading.pointsThen - impact.leading.points;
   const facts = [

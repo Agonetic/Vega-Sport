@@ -2,7 +2,7 @@
  * A player's season by half (/api/players/{id}/halves): what he produces per 90 minutes
  * in first halves and in second halves, to see whether he fades or finishes strongly.
  */
-import { useResource, json } from "./resources.js";
+import { useSeasonRead } from "./season-read.js";
 
 export const HALF_METRICS = [
   ["goals", "Buts", 2],
@@ -44,27 +44,6 @@ export function halfRows(answer) {
   };
 }
 
-/** A player's halves of a season: null without any, undefined while they load. */
-export function usePlayerHalves(season, id) {
-  const enabled = Boolean(
-    /^\d{4}\/\d{4}$/.test(season || "") &&
-    /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
-  );
-  const resource = useResource(
-    `player-halves:${season || "none"}:${id || "none"}`,
-    () =>
-      json(
-        `/api/players/${encodeURIComponent(id)}/halves?` +
-          new URLSearchParams({ season }),
-      )
-        .then((body) => body.data || null)
-        .catch((error) =>
-          /\bHTTP 404\b/.test(error?.message || "")
-            ? null
-            : Promise.reject(error),
-        ),
-    enabled,
-  );
-  if (!enabled || resource.error) return null;
-  return resource.value;
-}
+/** A player's halves of a season: services/season-read.js. */
+export const usePlayerHalves = (season, id) =>
+  useSeasonRead("players", "halves", season, id);

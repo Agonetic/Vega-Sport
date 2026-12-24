@@ -701,7 +701,7 @@ const COPY = {
         "Analysen nach Abschnitt oder Spielstand, und das Spiel zum Nachspielen",
       ],
       gamePlan: [
-        "Spielplan",
+        "Matchplan",
         "Wo man diesen Gegner angreift und was man verteidigt",
       ],
       absence: [

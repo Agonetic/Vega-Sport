@@ -81,6 +81,28 @@ test("O2 every paid plan has both prices, and the year costs less than twelve mo
     assert.ok(Number.isInteger(month) && Number.isInteger(year) && year < 12 * month);
 });
 
+test("O6 every lock says what is behind it, in the words of its row on /offres", () => {
+  const code = fs
+    .readdirSync(new URL("components/", SRC))
+    .filter((file) => file.endsWith(".jsx") && file !== "PlanGate.jsx")
+    .map((file) => fs.readFileSync(new URL(`components/${file}`, SRC), "utf8"))
+    .join("\n");
+  const locks = [...code.matchAll(/<Plan(?:Gate|Lock)\b[^>]*?feature="(\w+)"[^]*?>/g)].filter(([tag]) => !/\srow\s/.test(tag));
+  assert.ok(locks.length > 15);
+  for (const [tag, feature] of locks) {
+    const row = /says="(\w+)"/.exec(tag)?.[1];
+    if (row) assert.equal(ROWS[row], feature, tag);
+    else assert.match(tag, /says=\{TOPIC_ROWS\[current\] \|\| current\}/, tag);
+  }
+  const rows = [...code.matchAll(/says="(\w+)"/g)].map(([, row]) => row);
+  const topics = Object.keys(ROWS).filter((row) => ROWS[row] === "matchAnalysis" && row in TITLES);
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const tools = JSON.parse(fs.readFileSync(new URL(`../public/i18n/tools/${lang}.json`, SRC), "utf8"));
+    for (const row of [...rows, ...topics]) assert.equal(tools[`lock.${row}`], plansCopy(lang).rows[row][1], `${lang} ${row}`);
+    assert.equal(holes(tools["lock.trial"]), holes("{days} {price}"), lang);
+  }
+});
+
 test("O3 every feature of the grid is locked somewhere on the site", () => {
   const code = ["components", "hooks"]
     .flatMap((dir) => fs.readdirSync(new URL(`${dir}/`, SRC)).map((file) => `${dir}/${file}`))

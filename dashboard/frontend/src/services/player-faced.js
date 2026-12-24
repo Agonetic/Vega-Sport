@@ -3,7 +3,7 @@
  * they were expected to give once struck (xGOT), the goals they gave, and his place among
  * the keepers who faced enough of them.
  */
-import { useResource, json } from "./resources.js";
+import { useSeasonRead } from "./season-read.js";
 
 const text = (value, decimals) =>
   value.toLocaleString(globalThis.__vegaActiveLocale?.() || "fr-FR", {
@@ -37,27 +37,6 @@ export function facedSummary(answer) {
   };
 }
 
-/** A keeper's shots faced of a season: null without any, undefined while they load. */
-export function usePlayerFaced(season, id) {
-  const enabled = Boolean(
-    /^\d{4}\/\d{4}$/.test(season || "") &&
-    /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
-  );
-  const resource = useResource(
-    `player-faced:${season || "none"}:${id || "none"}`,
-    () =>
-      json(
-        `/api/players/${encodeURIComponent(id)}/faced?` +
-          new URLSearchParams({ season }),
-      )
-        .then((body) => body.data || null)
-        .catch((error) =>
-          /\bHTTP 404\b/.test(error?.message || "")
-            ? null
-            : Promise.reject(error),
-        ),
-    enabled,
-  );
-  if (!enabled || resource.error) return null;
-  return resource.value;
-}
+/** A keeper's shots faced of a season: services/season-read.js. */
+export const usePlayerFaced = (season, id) =>
+  useSeasonRead("players", "faced", season, id);

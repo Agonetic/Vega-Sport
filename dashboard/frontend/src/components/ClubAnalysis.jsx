@@ -337,6 +337,7 @@ function Swaps({ dossier, pending, onView }) {
   return (
     <PlanGate
       feature="simulator"
+      says="gains"
       title={td("analysis.club.swap", { club: clubLabel(dossier.name) })}
       art="network"
     >
@@ -604,6 +605,7 @@ function SigningView({ club, nav }) {
       <PlanGate
         feature="simulator"
         title={td("analysis.signing.tab")}
+        says="signing"
         art="orbit"
         lines={10}
       />

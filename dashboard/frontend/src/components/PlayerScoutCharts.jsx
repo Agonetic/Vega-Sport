@@ -951,6 +951,8 @@ export function InjuryTimeline({ seasons, injuries }) {
                 {items.map((item) => {
                   const start = (parse(item.start) - origin) / day,
                     length = (parse(item.end) - parse(item.start)) / day + 1;
+                  // The row holds twelve months: what starts after them would leave the page.
+                  if (start >= 365) return null;
                   const content = (
                     <TipBody
                       title={item.label}
@@ -985,8 +987,8 @@ export function InjuryTimeline({ seasons, injuries }) {
                         position: "absolute",
                         top: 3,
                         bottom: 3,
-                        left: `${(start / 365) * 100}%`,
-                        width: `max(6px, ${(length / 365) * 100}%)`,
+                        left: `min(${(start / 365) * 100}%, 100% - 6px)`,
+                        width: `max(6px, ${(Math.min(length, 365 - start) / 365) * 100}%)`,
                         // An episode the source did not class is neutral, never an injury's red.
                         background:
                           item.type === "suspension"

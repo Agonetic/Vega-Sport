@@ -3,7 +3,7 @@ import React, { useId } from "react";
 import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { partnerRows, usePassPartners } from "../services/pass-partners.js";
-import { Media } from "./UI.jsx";
+import { Media, Missing } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { pluralKey } from "../i18n/engine.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
@@ -12,21 +12,19 @@ import s from "./PlayerScout.module.css";
 /** The team-mates a player exchanged the most passes with over the season. */
 export default function PlayerPassPartners({ id }) {
   const f = useFootballData();
-  const { td, locale, lang } = useI18n();
+  const { td, locale } = useI18n();
   const heading = useId();
-  const rows = partnerRows(usePassPartners(f.season, id));
-  if (!rows.length) return null;
+  const read = usePassPartners(f.season, id);
+  const rows = partnerRows(read.value?.partners);
+  if (!rows.length)
+    return <Missing read={read} title={td("player.partners.title")} />;
   return (
     <section className={s.card} aria-labelledby={heading}>
       <div className={s.cardHead}>
         <div>
           <h3 id={heading}>{td("player.partners.title")}</h3>
           <p>
-            {lang === "fr"
-              ? "Saison complète · "
-              : lang === "en"
-                ? "Full season · "
-                : ""}
+            {td("player.x.fullSeason")}
             {td("player.partners.sub")}
           </p>
         </div>

@@ -150,6 +150,17 @@ export default function useMatchAnalysis(match, review) {
     }
   return {
     locked,
+    // A plan that opens them keeps the topics its lock announced: one without figures says so, or that its read failed.
+    sold:
+      open &&
+      Boolean(paywallMode()) &&
+      !!(teams?.length || advanced.read.error),
+    reads: {
+      passes: [network.read],
+      impact: [advanced.read, values.read],
+      pressing: [advanced.read],
+      sequences: [advanced.read],
+    },
     replay,
     teams,
     top,

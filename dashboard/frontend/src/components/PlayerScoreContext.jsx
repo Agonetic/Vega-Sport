@@ -5,6 +5,7 @@ import useActorRead from "../hooks/useActorRead.js";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { actorReadParams } from "../services/actor-reads.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { pluralKey } from "../i18n/engine.js";
 import { formatLocalizedNumber } from "../i18n/details-client.js";
 import { Skeleton } from "./UI.jsx";
 
@@ -123,8 +124,7 @@ export function splitByScore(rows, matches) {
 
 export default function PlayerScoreContext({ profile }) {
   const f = useFootballData();
-  const { lang, locale, t, td } = useI18n();
-  const fr = lang === "fr";
+  const { locale, t, td } = useI18n();
   const deferred = f.manifest?.capabilities?.actorSummary === true;
   const details = useActorRead(
     f.manifest,
@@ -148,15 +148,8 @@ export default function PlayerScoreContext({ profile }) {
     );
   const matches = (deferred ? details.value : f.data)?.matches || [];
   const { totals, covered, ambiguous } = splitByScore(profile.rows, matches);
-  if (!covered)
-    return (
-      <p className="psc-note">
-        {fr
-          ? "Aucune titularisation avec une chronologie des buts et des tirs exploitable."
-          : "No starts with a reliable timeline of goals and shots."}
-      </p>
-    );
-  const shots = fr ? "Tirs" : "Shots";
+  if (!covered) return <p className="psc-note">{td("player.x.noStarts")}</p>;
+  const shots = td("player.x.shots");
   const fmt = (n, d = 2) => formatLocalizedNumber(n, d, locale);
   const metrics = [
     ["Min. ≈", (b) => b.minutes, 0],
@@ -164,7 +157,7 @@ export default function PlayerScoreContext({ profile }) {
     ["xG", (b) => b.xg],
     [shots + " / 90", (b) => (90 * b.shots) / b.minutes],
     ["xG / 90", (b) => (90 * b.xg) / b.minutes],
-    ["xG / " + (fr ? "tir" : "shot"), (b) => b.xg / b.shots],
+    ["xG / " + td("player.x.shotLower"), (b) => b.xg / b.shots],
   ];
   return (
     <>
@@ -177,10 +170,12 @@ export default function PlayerScoreContext({ profile }) {
         </colgroup>
         <thead>
           <tr>
-            {(fr
-              ? ["Équipe", "Mène", "Égalité", "Menée"]
-              : ["Team", "Ahead", "Level", "Behind"]
-            ).map((label, i) => (
+            {[
+              t("report.teamCol"),
+              ...["ahead", "level", "behind"].map((key) =>
+                td(`player.x.${key}`),
+              ),
+            ].map((label, i) => (
               <th key={i} scope="col">
                 {label}
               </th>
@@ -214,24 +209,12 @@ export default function PlayerScoreContext({ profile }) {
         </tbody>
       </table>
       <p className="psc-note">
-        {covered}/{profile.rows.length}{" "}
-        {fr
-          ? "matchs · titularisations · minutes estimées hors temps additionnel"
-          : "games · starts only · estimated regulation minutes"}
+        {covered}/{profile.rows.length} {td("player.x.scoreScope")}
         {ambiguous > 0 &&
-          (fr
-            ? " · tir et autre but dans la même minute, " +
-              ambiguous +
-              (ambiguous === 1 ? " match exclu" : " matchs exclus")
-            : " · shot and another goal in the same minute, " +
-              ambiguous +
-              (ambiguous === 1 ? " game excluded" : " games excluded"))}
+          " · " +
+            td(pluralKey("player.x.excluded", ambiguous), { count: ambiguous })}
       </p>
-      <p className="psc-note">
-        {fr
-          ? "Score avant chaque tir. xG de la carte des tirs, temps additionnel inclus."
-          : "Score before each shot. Shot map xG includes stoppage time."}
-      </p>
+      <p className="psc-note">{td("player.x.scoreHelp")}</p>
     </>
   );
 }

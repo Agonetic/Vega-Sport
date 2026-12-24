@@ -231,7 +231,7 @@ export default {
   "account.billing.planDesc.plus":
     "Alles aus Kostenlos, dazu Passspiel, Pressing, Laufdaten und ähnliche Profile.",
   "account.billing.planDesc.pro":
-    "Alles aus Plus, dazu Spielplan, Simulationen, Transfersuche und CSV-Export.",
+    "Alles aus Plus, dazu Matchplan, Simulationen, Transfersuche und CSV-Export.",
   "account.billing.planDesc.founder":
     "Gründerzugang: alle Analysen der Website.",
   "account.billing.banner.trialing.title": "Kostenlose Testphase",
