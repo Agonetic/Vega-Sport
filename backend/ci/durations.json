@@ -1,4 +1,5 @@
 {
+"api/abuse.test.mjs": 0.1,
 "api/actors.test.mjs": 1.3,
 "api/archive-details.test.mjs": 0.9,
 "api/archives.test.mjs": 0.2,
@@ -103,6 +104,7 @@
 "test_api_capacity": 0.0,
 "test_api_contract": 0.0,
 "test_api_geo_block": 0.0,
+"test_workload_boundary": 0.8,
 "test_api_rate_limit": 0.0,
 "test_api_security_headers": 0.0,
 "test_archive_corrections": 9.3,
