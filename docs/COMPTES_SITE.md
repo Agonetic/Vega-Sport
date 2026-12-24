@@ -302,8 +302,8 @@ End to end (`paywall.e2e.mjs`), W1 to W10: a visitor and a free account are lock
 a lock comes back to the page; the order names the account, the plan and the period; paid, the blocks open; Plus does not
 open Pro; a subscriber changes plan in the portal; accounts out of reach sell nothing; a plan that has ended locks again.
 
-Locked on the screen only, since their figures are also in public answers: the match plan, the exports, and the team
-figures of pressing and sequences. A person who reads the API can still find those.
+Locked on the screen only, since their figures are also in public answers: the match plan, the exports, similar players,
+and the team figures of pressing and sequences. A person who reads the API can still find those.
 
 ## Not covered here
 
