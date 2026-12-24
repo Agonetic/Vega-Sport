@@ -37,7 +37,7 @@ html[data-theme="light"] .match-detail[data-summary] {
   padding: 0 6px; min-height: 23px; gap: 5px; background: transparent; color: inherit;
   font: inherit; letter-spacing: inherit; text-transform: inherit;
 }
-.ms-round > button:hover { background: var(--ms-fill); }
+.ms-banner .ms-round > button:hover { background: var(--ms-fill); }
 .ms-round { grid-area: round; font-size: 11px; font-weight: 600; letter-spacing: .055em; text-transform: uppercase; }
 .ms-venue { grid-area: place; }
 .ms-team { display: flex; align-items: center; gap: 17px; color: inherit; min-width: 0; }

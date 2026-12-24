@@ -167,7 +167,8 @@ dialog.modal.pn-dialog { width:min(1200px,96vw); max-width:96vw; max-height:96dv
   .pn-header {padding-bottom:8px}
   .pn-header .segmented-control {max-width:100%}
   .pn-tools:has(.pn-flow,.segmented-control) .pn-window {flex-basis:100%}
-  .pn-single .pn-tools .pn-flow,.pn-single .pn-tools .segmented-control {margin-right:auto;gap:0}
+  .pn-single .pn-tools :is(.pn-flow,.segmented-control) {margin-right:auto}
+  .pn-single .pn-tools .pn-flow {gap:0}
   .pn-tools :is(.segmented-control,.pn-flow) button {font-size:11.5px;padding-inline:6px}
   .pn-single .pn-tools {gap:5px 4px; padding:9px 0}
   .pn-tools .pn-toggle {padding-inline:9px}

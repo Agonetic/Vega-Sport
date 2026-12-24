@@ -970,7 +970,7 @@
   height: 100%;
   border-radius: 0;
 }
-.valueRow {
+button.valueRow {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 180px) 48px;
   gap: 10px;

@@ -1,15 +1,8 @@
 /* Ranking dialog shared by club and player profiles. */
-.modal {
-  width: min(640px, calc(100vw - 32px));
-}
 .head {
   display: grid;
   gap: 4px;
   min-width: 0;
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--text-lg);
 }
 .head p {
   margin: 0;
@@ -62,6 +55,7 @@
   text-decoration: none;
 }
 .name a:hover {
+  color: var(--accent-dark);
   text-decoration: underline;
 }
 .name small {
