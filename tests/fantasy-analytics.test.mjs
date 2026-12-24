@@ -22,6 +22,7 @@ import {
   fetchFantasyRivalSquad,
 } from "../dashboard/frontend/src/server/fantasy-sync.js";
 import { evaluateFantasyClub } from "../dashboard/frontend/src/services/fantasy-scoring.js";
+import { SITE_URL } from "../dashboard/frontend/src/brand-config.js";
 
 function jsonResp(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -225,10 +226,11 @@ test("#5 estimateLiveFantasyFromVega & fixtureLiveFantasySummary score live goal
 });
 
 test("#6 buildBookmarkletCode & parseImportedRosterParam produce safe bounded imports", () => {
-  const code = buildBookmarkletCode("https://vegasport.app/", "mpg");
+  const code = buildBookmarkletCode("https://site.test/", "mpg");
   assert.ok(code.startsWith("javascript:"));
   assert.ok(code.includes("fantasyImport=mpg"));
-  assert.ok(code.includes("https://vegasport.app"));
+  assert.ok(code.includes("https://site.test"));
+  assert.ok(buildBookmarkletCode("", "mpg").includes(JSON.stringify(SITE_URL)), "without an origin, the site's own address");
 
   const clean = parseImportedRosterParam("Ousmane Dembélé\n<script>x</script>\n1\nBradley Barcola\n");
   assert.equal(clean, "Ousmane Dembélé\nscriptx/script\nBradley Barcola");
