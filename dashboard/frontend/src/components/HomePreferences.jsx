@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { normalizeText } from "../model.js";
 import { inEuropeFocus } from "../../../shared/competition-scope.js";
+import { twinOf } from "../../../shared/league-twins.js";
 import {
   competitionCountryLabel,
   competitionLabel,
@@ -96,7 +97,11 @@ export function useHomeCompetitions(f) {
     for (const season of f.manifest?.seasons || [])
       for (const chunk of season.chunks || [])
         for (const competition of chunk.competitions || [])
-          if (!byId.has(competition.id)) byId.set(competition.id, competition);
+          if (
+            !byId.has(competition.id) &&
+            twinOf(competition.id)?.id !== competition.id
+          )
+            byId.set(competition.id, competition);
     if (!byId.size)
       for (const competition of f.competitions || [])
         byId.set(competition.id, competition);

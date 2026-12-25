@@ -16,7 +16,7 @@ import { Media } from "./UI.jsx";
 
 export const minute = shotMinute;
 const value = (n, dec = 3) => (Number.isFinite(n) ? number(n, dec) : "—");
-const xg = (row, vega) => (vega ? row.vegaXg : row.xg);
+const xg = (row, vega) => (vega ? row.shotXg : row.xg);
 const label = (row, vega, td) =>
   [
     minute(row),

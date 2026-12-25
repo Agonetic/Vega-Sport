@@ -8,6 +8,7 @@ import {
 } from "../services/player-actions.js";
 import { PercentileBadge } from "./PlayerScoutCharts.jsx";
 import { Hint } from "./Hint.jsx";
+import { Missing } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal, pluralKey } from "../i18n/engine.js";
 import { localizePositionBucket } from "../i18n/domain.js";
@@ -19,8 +20,9 @@ export default function PlayerActionValues({ id }) {
   const f = useFootballData();
   const { t, td, lang, locale } = useI18n();
   const heading = useId();
-  const table = actionRows(usePlayerActions(f.season, id));
-  if (!table) return null;
+  const read = usePlayerActions(f.season, id);
+  const table = actionRows(read.value);
+  if (!table) return <Missing read={read} title={td("player.actions.title")} />;
   const scale = Math.max(
     0.001,
     ...table.rows.flatMap((row) =>

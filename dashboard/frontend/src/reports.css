@@ -89,10 +89,19 @@
   .report-head,
   header,
   nav,
-  footer {
+  footer,
+  .skip-link,
+  .consent {
     display: none !important;
   }
-}
-.report-link {
-  margin-left: 20px;
+  .table-scroll {
+    overflow: visible;
+  }
+  .report-table {
+    min-width: 0;
+    font-size: 11px;
+  }
+  .report-table :is(th, td) {
+    padding: 4px 6px;
+  }
 }

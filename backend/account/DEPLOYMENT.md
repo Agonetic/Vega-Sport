@@ -321,6 +321,11 @@ rm /tmp/stripe-key /tmp/resend-key stripe-webhook-secret.txt; unset STRIPE_SECRE
 
 **4. The Deploy** (`all`). Its log shows `account: payments open in Stripe's test mode`.
 
+**4b. Three settings of the Stripe account**, which the script does not change (names read on docs.stripe.com, 24 Dec 2026).
+Billing, Revenue recovery, Retries: when recovery fails, « Cancel the subscription ». Billing, Revenue recovery: Stripe's own
+e-mails about failed payments off, since the account API sends its own in 8 languages. Settings, Business, Customer emails,
+Payments: « Successful payments » on (the receipt of each payment).
+
 **5. The test.** `/offres` exists only while `VEGA_PAYWALL=on` (section 6): turn it on for the time of the test. With an
 account that is not a founder's, buy Plus with the card `4242 4242 4242 4242`, any date to come, any code. Then: the page says
 the plan is open, the confirmation e-mail arrives, « Gérer mon abonnement » opens the portal, `/retractation` stops it.

@@ -52,6 +52,7 @@ the key (`kid`); the payload is `{ sub, lvl, iat, exp }`.
 | P11 | A signing key shorter than 32 bytes. | Signing and verification refuse to start. |
 | P12 | Signature comparison leaks timing. | Signatures are compared in constant time. |
 | P13 | Extra claims in the payload (an e-mail, a name). | Signing only writes `sub`, `lvl`, `iat`, `exp`; verification returns only these. |
+| P14 | One subscriber copies everything the plan opens, from as many addresses as they like. | An account at one level holds one and the same pass for ten minutes (`passTimes`: valid 15 minutes from the window's start, 5 at least), so `infra/aws/waf.yaml` counts its reads by the pass and answers 429 past `PassLimit`. Spelled with a blank, it is no pass (G12). Part of the web ACL (SSM `/vega/v2/waf-deploy`). |
 
 ## 2. The gate (`src/gate.mjs`, `test/gate.test.mjs`)
 
@@ -74,7 +75,7 @@ required), refuse `403` (valid pass, level too low), or answer a CORS preflight.
 | G11 | A prefix rule and a longer, more specific rule both match. | The longest matching prefix decides. A rule matches whole path segments only (`/api/read/player` does not match `/api/read/players`). |
 | G17 | A rule names a path with an id in the middle (`/api/players/*/physical`). | `*` stands for exactly one segment; it is refused first, last or twice in a row, where it could open or close more than the rule says. |
 | G18 | One path serves two features, told apart by a parameter (`/similar`: neighbours; with `limit`, the search). | A rule may name parameters: it applies when one of them is present, whatever its case or its encoding. A name that cannot be decoded counts as present. |
-| G12 | The header does not hold exactly one token (empty, two tokens, a list), or the pass is sent in `Authorization`. | Treated as no pass. |
+| G12 | The header does not hold exactly one token (empty, two tokens, a list, a blank around it), or the pass is sent in `Authorization`. | Treated as no pass. |
 | G13 | A preflight (`OPTIONS`), which a browser sends before any read that carries a pass. | Answered by the gate for every path: `204`, allowed methods and headers (including `X-Vega-Pass`), `Access-Control-Max-Age`. No pass is required for a preflight and the origin is not called. |
 | G14 | A refusal is stored by a shared cache and served to an entitled account. | Every refusal says `Cache-Control: no-store`. |
 | G15 | A refusal cannot be read by the site because CORS headers are missing. | Every answer of the gate carries the API's CORS headers. |
@@ -109,6 +110,7 @@ the followed competitions and the lists. No e-mail, no name, no password, no IP 
 | S18 | A level is given by hand (a founder, a tester) and either stays after the account is deleted, is written by the account API, or comes from Stripe above Pro. | `account.grants` (`003_granted_levels.sql`) holds at most one level per account (2, 3 or 4), a reason, the instant; it hangs from the account (cascade). `account.level_of` takes the highest of 1, the live subscriptions (S5) and the grant. The account API holds SELECT only on it: only the owner of the base writes a grant (a migration). A subscription stays 2 or 3 (S4): level 4 (Fondateur) never comes from Stripe. |
 | S19 | A level above Pro is closed by a reserved read. | A rule names a minimum of 2 or 3 only (`gate.mjs`), so level 4 opens every reserved read, including any rule added later. The pass carries 1 to 4 (P7); the site names 4 « Fondateur ». Granted on 25 Nov 2026 to the two founders (hugo, Romain), by their Neon user id. |
 | S20 | New accounts need a one-time onboarding regardless of sign-in method or plan, while existing accounts must not see it again, and `is_onboarded` / `onboarded_at` must never disagree. | `004_onboarding.sql` adds `is_onboarded boolean NOT NULL DEFAULT false` and `onboarded_at timestamptz NULL` on `account.accounts`, backfills existing rows (including the two founders from `003`) to `is_onboarded = true, onboarded_at = now()`, and enforces `accounts_onboarding_consistent` (`(is_onboarded AND onboarded_at IS NOT NULL) OR (NOT is_onboarded AND onboarded_at IS NULL)`). Every account row inserted afterward defaults to `false` / `NULL`. `vega_account` reads and updates both; no other role holds any privilege on `account.accounts`. |
+| S21 | A renewal whose news is late closes a plan that is paid; a change planned for later is unknown. | `005_late_renewals_and_changes.sql` adds nullable columns to `account.subscriptions`: `access_until` (the level lasts until the later of it and the period's end), the price paid and the change to come. Rows written before it read as before. |
 
 The files of `sql/` are applied in the order of their names, each once (`DEPLOYMENT.md`); a file
 that was applied somewhere is never edited again. On 24 Nov 2026 none was applied anywhere.
@@ -339,6 +341,7 @@ Written on 24 Dec 2026, before the routes. `createFront` takes a `billing` provi
 | B5 | The provider fails, or answers something else than an https address. | `502 PAYMENTS_FAILED`, retry allowed. The provider's error is not disclosed. |
 | B6 | A founder or a granted account buys a plan. | Allowed: a grant is not a subscription. |
 | B7 | `GET /account/billing` says that a portal exists while there is none. | `portalAvailable` is true only with a provider and a customer. `checkoutAvailable` says whether a plan can be bought. |
+| B8 | The portal is asked for a change: an unknown plan or interval, or anything else in the body. | `400 INVALID_REQUEST`. Without a body, the portal opens on its first page. |
 
 ## 14. Stripe (`src/stripe.mjs`, `src/mails.mjs`, `scripts/stripe-setup.mjs`, `test/stripe.test.mjs`)
 
@@ -351,24 +354,38 @@ test mode (`DEPLOYMENT.md`, section 7).
 | K2 | Events arrive twice, late or out of order. | Each one reads the subscription at Stripe again: the last state wins. |
 | K3 | Somebody else than Stripe sends an event. | `400`, nothing written: signature of the raw body, 5 minutes of tolerance. |
 | K4 | A second subscription, when the base missed the first. | Stripe is asked too before a payment page is given, and an older open page is closed. |
-| K5 | A trial taken again, on another plan or after a cancellation. | One per account, ever. |
+| K5 | A trial taken again, on another plan, after a cancellation, or under another account of the same address. | One per account and per e-mail address, ever. The answer says whether the trial was given (`hasTrial`), so the site never announces free days that Stripe will not give. |
 | K6 | The price at Stripe is not the one shown. | No payment page. |
 | K7 | A change of plan, or a cancellation. | Up: at once. Down or cancelled: at the end of what is paid. |
 | K8 | Stripe or the base does not answer. | The event gets a 5xx and is sent again; the buyer is told to try again; no key or message of Stripe's in the answer. |
 | K9 | The Stripe account sells something else. | Ignored. One of our prices without a known plan is an error, never a free pass. |
 | K10 | From test mode to live. | New customers are made; what a test card bought ends within a day. |
-| K11 | The account is deleted. | Refused while it still renews, allowed once cancelled; a later event writes nothing back. |
+| K11 | The account is deleted. | Refused while it still renews, as Stripe says it and not only the base; allowed once cancelled, and what is unpaid is stopped. An open payment page is closed. What gets paid all the same is stopped and refunded, with an alert in the log. |
 | K12 | Half of the configuration. | The payments alone stay closed, and the log names what is missing. |
 | K13 | Half of the parameters, or a wrong value, at the Deploy. | It stops before any change. |
+| K14 | Stripe renews, and says so an hour late or not at all. | The plan stays open two days past its term; the daily run reads what was missed. Not for a subscription that ends. |
+| K15 | « Mon compte » shows a state older than Stripe's. | `POST /account/billing` reads Stripe again, then answers as `GET`. Stripe silent: the last state known. |
+| K16 | The portal does not take the change asked for (a payment late, a change already planned). | It opens on its first page. |
+| K17 | Two orders at the same instant, which do not see each other. | The open pages are listed again once made: the last one stays, the others are closed. |
 | R1, R2 | A withdrawal that stops halfway, or asked twice. | Refunded once, for the days not used; the trial costs nothing. |
 | R3 | A withdrawal after 14 days. | Nothing stopped, nothing refunded, « late »: a person answers. 3 days of margin (weekends, holidays). |
 | R4 | The unused part after a change of plan. | Line by line, never more than was paid. |
+| R5 | A withdrawal after a change of plan, planned or made, or after a refund made by hand in Stripe. | The planned change is dropped, the unused days are given back once, less what was already refunded. |
+| R6 | A contract of the United Kingdom, from 1 January 2027. | The 14 days run again after a trial and at each yearly renewal (DMCC Act 2024). |
+| R7 | A person holds two subscriptions by accident. | One withdrawal stops and refunds both. |
 | M1, M2 | An e-mail sent twice, or never. | Each is stamped on the subscription; one that failed goes with the daily run (08:00 UTC). It never stops a plan from opening. |
 | M3 | A reminder the law asks for is missed, or goes to somebody who left. | Trial 3 days before, year 35 days before, month every half year. |
 | M4 | A text missing in a language. | Checked for the 8. |
 | M5 | The confirmation only links to the terms: a page that can change is not a durable medium (CJEU, C-49/11). | The e-mail carries their whole text, of the version accepted, read on the site when it is sent. |
 | M6 | The site does not give the terms, or its page changed shape. | The confirmation waits for the next daily runs, with an alert in the log; after two days it goes with their address alone. |
+| M7, M8 | A change of plan, made or planned, or a cancellation taken back, is not told. | One e-mail each. A subscription sold before these mails existed is noted in silence. |
+| M9 | A payment is refused and nobody says so. | One e-mail per period, and one when Stripe gives up. None when the person had cancelled. |
+| M10 | The reminder names the price of today when a change is planned. | It names the plan and the price it renews into. |
+| M11 | A confirmation sent after a cancellation announces a payment. | It says when the access ends. Dates as each country writes them. |
+| M12 | The person changed the site's language since the order. | The e-mails follow the language kept on the account; that of the order without one. |
 | P1 | The setup script run twice. | Nothing twice. |
 
 Known limits: a withdrawal more than 14 days after the subscription began is « late », also when the person moved up to Pro
-since: a person decides whether the difference is owed.
+since: a person decides whether the difference is owed. The e-mails are in the language of the day of the purchase. An address
+changed in the portal is the invoices', not the account's. The e-mail that tells the end after a refused payment is not sent
+again when it fails.

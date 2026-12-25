@@ -128,7 +128,12 @@ export default function AccountLetter({ page }) {
         <div>
           <Name page={page} />
           <p title={page.email}>
-            <b>{page.plan}</b> · {page.email}
+            {page.plan && (
+              <>
+                <b>{page.plan}</b> ·{" "}
+              </>
+            )}
+            {page.email}
           </p>
         </div>
         <SignOutButton page={page} />

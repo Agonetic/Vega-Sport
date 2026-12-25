@@ -6,9 +6,20 @@ import {
 } from "./home-insights.js";
 import { byClock, clockOf } from "./match-clock.js";
 import { shotPeriod, shotPeriods, SHOOTOUT } from "./match-shots.js";
+import { teamXg } from "./match-xg.js";
+export { matchXg, teamXg, xgName } from "./match-xg.js";
 
 const probability = (value) =>
   Number.isFinite(value) && value >= 0 && value <= 1;
+
+/** Which measure reads the shots: the source's when it has them all, else Agonetic's, else none. Never the two. */
+function modelOf(match, attempts) {
+  const own = attempts.filter((shot) => !shot.isOwnGoal);
+  if (match.coverage?.shots === false || !own.length) return null;
+  const whole = (key) =>
+    own.every((shot) => probability(shot[key]) && Number.isFinite(shot.minute));
+  return whole("xg") ? "xg" : whole("vegaXg") ? "vega" : null;
+}
 
 // Give every attempt a stable key before changing period. Scores follow the
 // complete match, but the xG curve starts over for each selected period.
@@ -34,6 +45,8 @@ export function reviewShots(match, t, td) {
     })
     .sort(byClock);
   const { rows } = homeShotReview({ ...match, shots: attempts }, t, td);
+  const xgModel = modelOf(match, attempts);
+  const field = xgModel === "vega" ? "vegaXg" : "xg";
   const all = rows.map((row) => {
     const shot = sources.get(row.id);
     return {
@@ -47,7 +60,9 @@ export function reviewShots(match, t, td) {
           : shot.isGoal
             ? true
             : (shot.isOnTarget ?? (shot.type === "AttemptSaved" ? true : null)),
-      vegaXg: !shot.isOwnGoal && probability(shot.vegaXg) ? shot.vegaXg : null,
+      // The figure every sum of the page is made of, the same measure for the whole match (xgModel).
+      shotXg: xgModel && !shot.isOwnGoal ? shot[field] : null,
+      xgModel,
       xgot: !shot.isOwnGoal && Number.isFinite(shot.xgot) ? shot.xgot : null,
       point:
         !shot.isOwnGoal && Number.isFinite(shot.x) && Number.isFinite(shot.y)
@@ -61,15 +76,7 @@ export function reviewShots(match, t, td) {
     rows: all,
     goals,
     halfTime: halfTimeScore(all),
-    // Never splice two xG models into the same series.
-    hasVega:
-      match.coverage?.shots !== false &&
-      all.length === attempts.length &&
-      all.some((row) => !row.ownGoal) &&
-      all.every(
-        (row) =>
-          row.ownGoal || (row.vegaXg != null && Number.isFinite(row.minute)),
-      ),
+    xgModel: all.length === attempts.length ? xgModel : null,
     // With a shot of unknown half, the halves do not add up to the match.
     periods: attempts.every((shot) => shot.period) ? shotPeriods(attempts) : [],
     sources,
@@ -80,10 +87,10 @@ export function shotWindow(review, period, model = "xg") {
   const rows = review.rows.filter(
     (row) => period === "all" || row.period === period,
   );
-  const vega = model === "vega" && review.hasVega;
+  const vega = model === "vega" && review.xgModel === "vega";
   const attempts = rows.map((row) => {
     const shot = review.sources.get(row.id);
-    return vega ? { ...shot, xg: row.vegaXg } : shot;
+    return vega ? { ...shot, xg: row.shotXg } : shot;
   });
   const timeline = xgTimeline({ ...review.match, shots: attempts });
   const [start, finish] = {
@@ -106,15 +113,8 @@ export function shotWindow(review, period, model = "xg") {
  * Null when they agree, on one half (the team figure covers the match), or without both sides.
  */
 export function teamXgBeside(match, { timeline }, period) {
-  const team = { home: match?.home?.xg, away: match?.away?.xg };
-  if (
-    period !== "all" ||
-    !timeline.events.length ||
-    match.coverage?.teamStatsReliable === false ||
-    !Number.isFinite(team.home) ||
-    !Number.isFinite(team.away)
-  )
-    return null;
+  const team = teamXg(match);
+  if (period !== "all" || !timeline.events.length || !team) return null;
   const apart = (side) =>
     Math.round(Math.abs(timeline.total[side] - team[side]) * 1000) > 20;
   return apart("home") || apart("away") ? team : null;
@@ -194,7 +194,7 @@ export function replayWithoutMinute(review, counts, shot) {
 
 function replayExcept(review, counts, skip, byPossession = false) {
   if (
-    !review?.hasVega ||
+    !review?.xgModel ||
     !counts ||
     review.rows[0]?.score == null ||
     review.rows.some((r) => r.ownGoal)
@@ -208,7 +208,7 @@ function replayExcept(review, counts, skip, byPossession = false) {
   for (const row of review.rows) {
     recorded[row.side]++;
     if (skip(row)) continue;
-    attempts[row.side].push(row.vegaXg);
+    attempts[row.side].push(row.shotXg);
     if (row.goal) goals[row.side]++;
   }
   if (
@@ -232,14 +232,14 @@ function replayExcept(review, counts, skip, byPossession = false) {
       let npxg = 0;
       for (const row of review.rows) {
         if (row.side !== side || skip(row)) continue;
-        if (!Number.isInteger(row.chain) || !probability(row.vegaXg))
+        if (!Number.isInteger(row.chain) || !probability(row.shotXg))
           return null;
         const block = blocks.get(row.chain) ?? { miss: 1, xg: 0, goals: 0 };
-        block.miss *= 1 - row.vegaXg;
-        block.xg += row.vegaXg;
+        block.miss *= 1 - row.shotXg;
+        block.xg += row.shotXg;
         block.goals += Number(!!row.goal);
         if (block.goals > 1) return null;
-        if (!/penalty/i.test(row.situationKey)) npxg += row.vegaXg;
+        if (!/penalty/i.test(row.situationKey)) npxg += row.shotXg;
         blocks.set(row.chain, block);
       }
       const list = [...blocks.values()];
@@ -385,7 +385,7 @@ export function chanceMinute(windowed, shot) {
     (r) => r.side === shot.side && !r.ownGoal,
   );
   const moment = attempts.filter((r) => sameClock(r, shot));
-  const field = windowed.vega ? "vegaXg" : "xg";
+  const field = windowed.vega ? "shotXg" : "xg";
   if (
     moment.length < 2 ||
     !attempts.every(
@@ -399,9 +399,10 @@ export function chanceMinute(windowed, shot) {
   return { count: moment.length, xg, share: Math.round((100 * xg) / total) };
 }
 
-export function creationComparison(replay) {
-  if (!replay) return null;
-  const { total, counts } = replay;
+/** `total`: the totals on show beside it. */
+export function creationComparison(replay, total = replay?.total) {
+  if (!replay || !total) return null;
+  const { counts } = replay;
   const gap = Math.round(total.home * 100) - Math.round(total.away * 100);
   const shots = counts.home - counts.away;
   if (!(shots * gap < 0)) return null;

@@ -117,21 +117,26 @@ const scored = {
   ],
 };
 const counts = { home: 2, away: 1 };
+/** The same shots without the source's figure: Agonetic's stands in for it (docs/FAILURE_MODES_MATCH_XG.md, XG-2). */
+const vegaOnly = (match) => ({ ...match, shots: match.shots.map((s) => ({ ...s, xg: null })) });
 test("Match replay uses the full joint distribution of the recorded Agonetic attempts", () => {
-  const review = reviewShots(scored);
+  const review = reviewShots(vegaOnly(scored));
   const view = shotWindow(review, "all", "vega");
-  assert.equal(review.hasVega, true);
+  assert.equal(review.xgModel, "vega");
   assert.deepEqual(view.timeline.total, { home: 0.6, away: 0.2 });
   assert.deepEqual(shotWindow(review, "SecondHalf", "vega").timeline.total, {
     home: 0,
     away: 0.2,
   });
-  assert.deepEqual(shotWindow(review, "all").timeline.total, {
+  // The source's figures, when it has them all, are the ones replayed.
+  const source = reviewShots(scored);
+  assert.deepEqual(shotWindow(source, "all").timeline.total, {
     home: 0.8,
     away: 0.35,
   });
-  assert.equal(view.rows[0].xg, 0.5);
-  assert.equal(view.rows[0].vegaXg, 0.6);
+  assert.deepEqual(replayShots(source, counts).total, { home: 0.8, away: 0.35 });
+  assert.equal(source.rows[0].shotXg, 0.5);
+  assert.equal(view.rows[0].shotXg, 0.6);
   const replay = replayShots(review, counts);
   assert.deepEqual(replay.total, { home: 0.6, away: 0.2 });
   const near = (a, b) => assert(Math.abs(a - b) < 1e-10);
@@ -156,14 +161,10 @@ test("A replay needs complete modeled chances and a reconciled score, with no ow
   for (const bad of [null, undefined, NaN, -0.01, 1.01]) {
     const review = reviewShots({
       ...scored,
-      shots: scored.shots.map((s, i) => (i === 1 ? { ...s, vegaXg: bad } : s)),
+      shots: scored.shots.map((s, i) => (i === 1 ? { ...s, xg: null, vegaXg: bad } : s)),
     });
-    assert.equal(review.hasVega, false);
+    assert.equal(review.xgModel, null);
     assert.equal(replayShots(review, counts), null);
-    assert.deepEqual(shotWindow(review, "all", "vega").timeline.total, {
-      home: 0.8,
-      away: 0.35,
-    });
   }
   assert.equal(replayShots(reviewShots(match), counts), null);
   assert.equal(
@@ -297,7 +298,8 @@ test("situation totals follow exactly the selected xG model and half", () => {
       },
     ],
   });
-  const all = chanceOrigins(shotWindow(review, "all", "vega"));
+  const stood = reviewShots(vegaOnly({ ...match, shots: [...review.sources.values()] }));
+  const all = chanceOrigins(shotWindow(stood, "all", "vega"));
   assert.equal(all.length, 1);
   assert.equal(all[0].away, 0.7);
   assert.equal(all[0].home, null);
@@ -380,7 +382,8 @@ test("isolate one club's shots at a minute and use the same shot model as the pi
   const shot = review.rows.find(
     (r) => r.minuteAdded === 2 && r.side === "home",
   );
-  const group = chanceMinute(shotWindow(review, "all", "vega"), shot);
+  const stood = reviewShots(vegaOnly({ ...match, shots: [...review.sources.values()] }));
+  const group = chanceMinute(shotWindow(stood, "all", "vega"), stood.rows.find((r) => r.id === shot.id));
   assert.equal(group.count, 2);
   assert.equal(group.share, 50);
   assert.equal(group.xg.toFixed(2), "0.30");
@@ -521,7 +524,8 @@ test("The team xG stands beside a curve whose shots do not add up to it", () => 
     ),
     null,
   );
-  // The source's shots add up here; the Agonetic curve on screen does not.
+  // The source's shots add up here: Agonetic's are not on screen beside them (XG-2).
   const same = played(1.628, 1.75, shots);
-  assert.deepEqual(beside(same, "all", "vega"), { home: 1.628, away: 1.75 });
+  assert.equal(beside(same, "all", "vega"), null);
+  assert.deepEqual(beside(vegaOnly(same), "all", "vega"), { home: 1.628, away: 1.75 });
 });

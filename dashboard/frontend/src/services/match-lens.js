@@ -89,7 +89,7 @@ export function eventLens(pack) {
           : 0,
       entry: moved && !e.restart && !box(e.x, e.y) && box(e.ex, e.ey),
       tilt: moved && !e.restart && third(e.x) && third(e.ex),
-      xg: shot?.vegaXg,
+      xg: shot?.shotXg,
     };
   });
   const length = limits[Math.max(...actions.map((a) => a.period), 2)];

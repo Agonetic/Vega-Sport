@@ -971,7 +971,7 @@ try {
     await page.waitForTimeout(500);
     record("R7b", "an address without an account gets the same step, no error, and no e-mail", { title: "Nouveau mot de passe", error: null, mails: 0 }, { title: unknown.title, error: unknown.error, mails: auth.codes(stranger).length }, unknown.error === null && auth.codes(stranger).length === 0);
     await page.reload({ waitUntil: "domcontentloaded" });
-    record("R12a", "reloading a step shows « Connexion »", true, await titled("Connexion"), (await titled("Connexion")) === true);
+    record("R12a", "reloading a code step opens it again, with its address", { title: "Nouveau mot de passe", address: stranger }, { title: (await titled("Nouveau mot de passe")) && "Nouveau mot de passe", address: (await view()).address }, (await titled("Nouveau mot de passe")) === true && (await view()).address === stranger);
     await open(page, "/connexion?mode=oubli&next=/compte");
     record("R12b", "?mode=oubli opens « Mot de passe oublié »", true, await titled("Mot de passe oublié"), (await titled("Mot de passe oublié")) === true);
 

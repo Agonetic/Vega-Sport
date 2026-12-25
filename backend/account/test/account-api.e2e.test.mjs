@@ -114,7 +114,7 @@ test("X10: the whole path, from the first sign-in to nothing left", { skip }, as
     assert.equal(signIn.body.created, true);
     assert.equal(signIn.body.level, 1);
     assert.equal(signIn.body.isOnboarded, false);
-    assert.deepEqual(verifyPass(signIn.body.pass, keyring, NOW), { ok: true, accountId: ACCOUNT, level: 1, expiresAt: NOW + 600 });
+    assert.deepEqual(verifyPass(signIn.body.pass, keyring, NOW), { ok: true, accountId: ACCOUNT, level: 1, expiresAt: signIn.body.passExpiresAt });
 
     // 1b. Complete onboarding: idempotent, reflected by subsequent sessions.
     const onboarded = await step("complete onboarding", { status: 200, isOnboarded: true }, "POST", "/account/onboarding");

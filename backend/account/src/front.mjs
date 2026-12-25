@@ -10,11 +10,13 @@
  *   PUT    /account/preferences        stores the body's document; { revision }; If-Match optional
  *   GET    /account/export             everything the AWS side holds about the account
  *   GET    /account/billing            the plan, its subscription, and whether one can be bought or managed
- *   POST   /account/checkout           { plan, interval } -> { url } of the payment page (section 13)
- *   POST   /account/portal             { url } of the customer portal
+ *   POST   /account/billing            the same, read again at Stripe first
+ *   POST   /account/checkout           { plan, interval } -> { url, hasTrial } of the payment page (section 13)
+ *   POST   /account/portal             { url } of the customer portal; { plan, interval }: on that change
+ *   POST   /account/withdrawal         the 14 days: refunds and stops (section 14)
  *   DELETE /account                    AWS rows, then the Neon user
  */
-import { createKeyring, signPass, DEFAULT_LIFETIME } from "./pass.mjs";
+import { createKeyring, passTimes, signPass } from "./pass.mjs";
 import { checkContract, ContractError } from "./contract.mjs";
 import { createSessionVerifier } from "./session.mjs";
 import { createStoreClient, lambdaInvoker, StoreRefusal, StoreUnavailable } from "./store-client.mjs";
@@ -30,7 +32,7 @@ const MAX_EVENT = 512 * 1024;
 const ROUTES = {
   "/account/session": { POST: "session" },
   "/account/onboarding": { POST: "completeOnboarding" },
-  "/account/billing": { GET: "getBilling" },
+  "/account/billing": { GET: "getBilling", POST: "syncBilling" },
   "/account/checkout": { POST: "checkout" },
   "/account/portal": { POST: "portal" },
   "/account/withdrawal": { POST: "withdraw" },
@@ -43,8 +45,10 @@ const WITH_BODY = new Set(["putPreferences", "checkout"]);
 export const WEBHOOK = "/account/stripe";
 /** A checkout's body: names only, never a price (B2). The language and the terms are those the buyer reads. */
 const ORDER = { plan: ["plus", "pro"], interval: ["month", "year"], locale: LANGUAGES, terms: Object.keys(TERMS) };
-const isOrder = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === Object.keys(ORDER).length && Object.entries(ORDER).every(([key, names]) => names.includes(value[key]));
+const isOf = (keys, value) => value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every((key) => ORDER[key].includes(value[key]));
+const isOrder = (value) => isOf(["plan", "interval", "locale", "terms"], value);
+/** The change a person asks the portal for. */
+const isChange = (value) => isOf(["plan", "interval"], value);
 // A revision as If-Match gives it: digits, or an entity tag's quotes around them.
 const REVISION = /^"?([1-9][0-9]{0,15})"?$/;
 const JSON_TYPE = /^application\/json\s*(;.*)?$/i;
@@ -106,43 +110,55 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
 
   /** The provider's page, or a refusal that says nothing of its error (B5). */
   async function paymentPage(ask) {
-    let url;
+    let url, hasTrial;
     try {
-      url = new URL((await ask()).url);
+      const page = await ask();
+      ({ hasTrial } = page);
+      url = new URL(page.url);
     } catch (error) {
       return failure(error?.code === "ALREADY_SUBSCRIBED" ? error.code : "PAYMENTS_FAILED");
     }
-    return url.protocol === "https:" ? reply(200, { url: url.href }) : failure("PAYMENTS_FAILED");
+    return url.protocol === "https:" ? reply(200, { url: url.href, ...(typeof hasTrial === "boolean" && { hasTrial }) }) : failure("PAYMENTS_FAILED");
   }
 
   /** The work of one route for a verified account: a reply. */
   const work = {
     async session(accountId) {
       const { created, level, isOnboarded } = await store.call("session", { accountId });
-      const now = clock();
-      return reply(200, { accountId, level, created, isOnboarded, pass: signPass({ accountId, level, now }, keyring), passExpiresAt: now + DEFAULT_LIFETIME });
+      const times = passTimes(clock());
+      return reply(200, { accountId, level, created, isOnboarded, pass: signPass({ accountId, level, ...times }, keyring), passExpiresAt: times.now + times.lifetime });
     },
     completeOnboarding: async (accountId) => reply(200, await store.call("completeOnboarding", { accountId })),
     getBilling: async (accountId) => {
       const held = await store.call("getBilling", { accountId });
       return reply(200, { ...held, portalAvailable: Boolean(billing) && held.hasStripeCustomer, checkoutAvailable: Boolean(billing) });
     },
-    async checkout(accountId, order) {
+    /** The snapshot, after Stripe was asked again: its news may be late. Stripe silent, the base's word stands. */
+    async syncBilling(accountId) {
+      try {
+        await billing?.sync({ accountId });
+      } catch (error) {
+        if (error instanceof StoreUnavailable || error instanceof StoreRefusal) throw error;
+      }
+      return work.getBilling(accountId);
+    },
+    async checkout(accountId, order, { email }) {
       if (!billing) return failure("PAYMENTS_UNAVAILABLE");
       const { hasActiveSubscription } = await store.call("getBilling", { accountId });
       if (hasActiveSubscription) return failure("ALREADY_SUBSCRIBED");
-      return paymentPage(() => billing.checkout({ accountId, ...order }));
+      return paymentPage(() => billing.checkout({ accountId, email, ...order }));
     },
-    async portal(accountId) {
+    async portal(accountId, order) {
       if (!billing) return failure("PAYMENTS_UNAVAILABLE");
       const { hasStripeCustomer } = await store.call("getBilling", { accountId });
       if (!hasStripeCustomer) return failure("NO_CUSTOMER");
-      return paymentPage(() => billing.portal({ accountId }));
+      return paymentPage(() => billing.portal({ accountId, ...(order && { order }) }));
     },
-    async withdraw(accountId) {
+    // With the address of the session: the site tells our team by it whether the statement comes from the subscriber.
+    async withdraw(accountId, _, { email }) {
       if (!billing) return failure("PAYMENTS_UNAVAILABLE");
       try {
-        return reply(200, await billing.withdraw({ accountId }));
+        return reply(200, { ...(await billing.withdraw({ accountId })), email });
       } catch (error) {
         if (error instanceof StoreUnavailable || error instanceof StoreRefusal) throw error;
         return failure("PAYMENTS_FAILED");
@@ -161,10 +177,21 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
       };
       return reply(200, body, { "content-disposition": 'attachment; filename="agonetic-account-export.json"' });
     },
-    // AWS first (one transaction), Neon second: the other order would leave rows no one can erase
+    // Then AWS (one transaction), and Neon last: the other order would leave rows no one can erase
     // once the person can no longer sign in (X4).
     async erase(accountId) {
       if (!neon) return failure("DELETION_UNAVAILABLE");
+      // Stripe first: the base may not know yet of a subscription that would go on being paid.
+      if (billing) {
+        try {
+          if ((await billing.leave({ accountId })).isPaying) return failure("SUBSCRIPTION_ACTIVE");
+        } catch (error) {
+          if (error instanceof StoreUnavailable) throw error;
+          // Erased by an earlier try whose second half failed: on to that half.
+          if (!(error instanceof StoreRefusal)) return failure("PAYMENTS_FAILED");
+          if (error.code !== "ACCOUNT_ERASED") throw error;
+        }
+      }
       await store.call("erase", { accountId });
       let outcome;
       try {
@@ -230,7 +257,8 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
     }
 
     let input;
-    if (WITH_BODY.has(command)) {
+    // The portal's order is optional: without a body, its first page.
+    if (WITH_BODY.has(command) || (command === "portal" && bytesOf(event).length)) {
       let ifMatch;
       if (headers["if-match"] !== undefined) {
         const found = REVISION.exec(headers["if-match"].trim());
@@ -246,8 +274,8 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
       } catch {
         return failure("INVALID_JSON", cors);
       }
-      if (command === "checkout") {
-        if (!isOrder(value)) return failure("INVALID_REQUEST", cors);
+      if (command === "checkout" || command === "portal") {
+        if (!(command === "checkout" ? isOrder : isChange)(value)) return failure("INVALID_REQUEST", cors);
         input = value;
       } else {
         try {
@@ -262,7 +290,7 @@ export function createFront({ verifier, origins, keyring, store, neon = null, bi
     }
 
     try {
-      const out = await work[command](session.accountId, input);
+      const out = await work[command](session.accountId, input, session);
       out.headers = { ...out.headers, ...cors };
       return out;
     } catch (error) {

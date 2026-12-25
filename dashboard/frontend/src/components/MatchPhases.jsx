@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState, useId } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { xgName } from "../services/match-xg.js";
 import { number } from "../services/format.js";
 import { useAccess } from "../hooks/useAccess.js";
 import useMatchSection from "../hooks/useMatchSection.js";
@@ -52,6 +53,7 @@ export function useEventWindows(match, rows) {
   return {
     data,
     loading: (asked && section.loading) || (useful && access === "pending"),
+    read: section.read,
   };
 }
 
@@ -533,7 +535,7 @@ export function Route({ entry, match }) {
           </h2>
           <b>
             {row.xt == null
-              ? num(row.vegaXg, 2) + " " + td("match.xgVega")
+              ? num(row.shotXg, 2) + " " + xgName(row, td)
               : "+" + num(row.xt, 2) + " xT"}
           </b>
         </header>
@@ -550,8 +552,8 @@ export function Route({ entry, match }) {
               <b>{e.name || "—"}</b>
               <span>
                 {actionName(e, td)}
-                {Number.isFinite(e.shot?.vegaXg) &&
-                  ` · ${num(e.shot.vegaXg, 2)}`}
+                {Number.isFinite(e.shot?.shotXg) &&
+                  ` · ${num(e.shot.shotXg, 2)}`}
               </span>
             </button>
           ))}
@@ -621,7 +623,7 @@ function Sequences({ match, data, selected }) {
                 aria-pressed={f === active}
                 onClick={() => select(f.id)}
               >
-                <i style={{ height: `${4 + (f.row.vegaXg ?? 0) * 46}px` }} />
+                <i style={{ height: `${4 + (f.row.shotXg ?? 0) * 46}px` }} />
                 <span>{eventMinute(f.end)}</span>
               </button>
             ))}

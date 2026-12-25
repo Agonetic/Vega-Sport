@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Card, Empty, Media, Skeleton } from "./UI.jsx";
+import { Card, Empty, Media, Missing, Skeleton } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { LockMark, PlanLock } from "./PlanGate.jsx";
@@ -72,6 +72,9 @@ const lazyView = (name) =>
 const MatchThreat = lazyView("MatchThreat");
 const MatchTurns = lazyView("MatchTurns");
 const Bench = lazy(() => import("./tools/Bench.jsx"));
+
+/** The row of /offres of a reserved topic, where its name is another. */
+const TOPIC_ROWS = { passes: "network" };
 
 const HOME = "var(--home)",
   AWAY = "var(--away)";
@@ -544,6 +547,8 @@ export default function MatchAnalyses({
   const { td } = useI18n();
   const {
     locked,
+    sold,
+    reads,
     teams,
     groups,
     top,
@@ -569,7 +574,7 @@ export default function MatchAnalyses({
   useEffect(() => {
     loadViews().catch(() => {});
   }, []);
-  const { data, loading } = useEventWindows(match, review?.rows);
+  const { data, loading, read } = useEventWindows(match, review?.rows);
   const lens = useMemo(() => eventLens(data), [data]);
   const game = useMemo(
     () =>
@@ -589,33 +594,43 @@ export default function MatchAnalyses({
     ...winProbabilityResource(match.id),
     askedOdds,
   );
+  const has = {
+    ...available,
+    turns: !!game,
+    bench: !!review && hasBench(past),
+    chances: available.chances || !!lens?.finishes.length,
+    threat: locked ? available.threat : !!lens?.surface,
+    pressing: !!data?.defence?.length || available.pressing,
+    sequences: !!data || available.sequences,
+    momentum: locked ? available.momentum : !!lens,
+    models: !!review && !!(lens || past),
+  };
+  const waits = {
+    ...pending,
+    turns:
+      !!review &&
+      (review.loadingShots ||
+        (askedOdds && review.xgModel && probabilities.loading)),
+    bench: !!review && askedOdds && probabilities.loading,
+    pressing: pending.pressing || loading || !!review?.loadingShots,
+    sequences: pending.sequences || loading,
+    threat: !!review && (loading || review.loadingShots),
+    momentum: !!review && (loading || review.loadingShots),
+    models: !!review && (loading || review.loadingShots),
+  };
+  const shown = { ...has };
+  if (review && sold)
+    for (const key of Object.keys(RESERVED)) shown[key] ||= !waits[key];
   const { panel, current, options, choose, waiting } = useTopic(
     !!review,
-    {
-      ...available,
-      turns: !!game,
-      bench: !!review && hasBench(past),
-      chances: available.chances || !!lens?.finishes.length,
-      threat: locked ? available.threat : !!lens?.surface,
-      pressing: !!data?.defence?.length || available.pressing,
-      sequences: !!data || available.sequences,
-      momentum: locked ? available.momentum : !!lens,
-      models: !!review && !!(lens || past),
-    },
-    {
-      ...pending,
-      turns:
-        !!review &&
-        (review.loadingShots ||
-          (askedOdds && review.hasVega && probabilities.loading)),
-      bench: !!review && askedOdds && probabilities.loading,
-      pressing: pending.pressing || loading || !!review?.loadingShots,
-      sequences: pending.sequences || loading,
-      threat: !!review && (loading || review.loadingShots),
-      momentum: !!review && (loading || review.loadingShots),
-      models: !!review && (loading || review.loadingShots),
-    },
+    shown,
+    waits,
   );
+  const topicReads = [
+    ...(reads[current] || []),
+    ...(current === "passes" || current === "impact" ? [] : [read]),
+  ];
+  const failed = current in RESERVED && topicReads.find((r) => r.error);
   const max = lens?.length ?? 90;
   const lo = Math.max(0, Math.min(max - 1, parseInt(query.lo, 10) || 0));
   const hi = Math.max(lo + 1, Math.min(max, parseInt(query.hi, 10) || max));
@@ -630,9 +645,12 @@ export default function MatchAnalyses({
   const view = useMemo(
     () =>
       lens
-        ? { ...windowOf(lens, { mode, lo, hi }), completeXg: !!review?.hasVega }
+        ? {
+            ...windowOf(lens, { mode, lo, hi }),
+            completeXg: Boolean(review?.xgModel),
+          }
         : null,
-    [lens, mode, lo, hi, review?.hasVega],
+    [lens, mode, lo, hi, review?.xgModel],
   );
   const layers =
     {
@@ -710,7 +728,7 @@ export default function MatchAnalyses({
       ))}
     </div>
   );
-  if (locked && current in RESERVED)
+  if (current in RESERVED && (locked || !has[current]))
     return (
       <div
         ref={panel}
@@ -719,14 +737,22 @@ export default function MatchAnalyses({
         data-current-topic={review ? current : undefined}
       >
         {strip}
-        <PlanLock
-          feature="matchAnalysis"
-          title={td(topics[current])}
-          parts={options
-            .filter((key) => key in RESERVED && key !== current)
-            .map((key) => td(topics[key]))}
-          art={RESERVED[current]}
-        />
+        {locked ? (
+          <PlanLock
+            feature="matchAnalysis"
+            title={td(topics[current])}
+            says={TOPIC_ROWS[current] || current}
+            parts={options
+              .filter((key) => key in RESERVED && key !== current)
+              .map((key) => td(topics[key]))}
+            art={RESERVED[current]}
+          />
+        ) : (
+          <Missing
+            read={failed || { value: null }}
+            title={td(topics[current])}
+          />
+        )}
       </div>
     );
   return (
@@ -747,6 +773,7 @@ export default function MatchAnalyses({
         </style>
       )}
       {strip}
+      {failed && <Missing read={failed} />}
       {review && !["models", "turns", "bench"].includes(current) && (
         <LensTools
           {...{ layers, layer, lens, range, match }}
@@ -821,7 +848,7 @@ export default function MatchAnalyses({
               )
             }
             setPieces={layer === "withDead"}
-            completeXg={!!review?.hasVega}
+            completeXg={Boolean(review?.xgModel)}
           />
         </Suspense>
       )}

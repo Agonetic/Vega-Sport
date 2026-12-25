@@ -54,13 +54,21 @@ export function loadingLabel(state, td) {
 }
 
 export function ClubLoading({ state, compact = false, children }) {
-  const { td } = useI18n();
+  const { t, td } = useI18n();
   if (state.status === "error")
     return (
       <div className={s.loading} role="alert">
         <strong>{td("club.loading.failed")}</strong>
-        <span>{state.error}</span>
         {children}
+        {state.retry && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={state.retry}
+          >
+            {t("errors.retry")}
+          </button>
+        )}
       </div>
     );
   const label = loadingLabel(state, td);

@@ -28,7 +28,7 @@ export const sale = {
   title: "Conditions générales de vente",
   description:
     "Les conditions de vente des abonnements Agonetic Sport : offres et prix, souscription, paiement avec Stripe, essai, renouvellement, résiliation, droit de rétractation en ligne, garanties et médiation.",
-  updated: "2026-12-24",
+  updated: "2026-12-25",
   intro:
     "Ces conditions régissent la vente des abonnements payants d'Agonetic Sport, au mois ou à l'année.",
   // The other legal pages, linked in the banner.
@@ -343,8 +343,14 @@ export const sale = {
               part déjà fournie.
             </li>
             <li>
-              Passer à une offre inférieure, ou du paiement à l'année au
-              paiement au mois, prend effet à la fin de la période déjà payée.
+              Passer à une offre inférieure prend effet à la fin de la période
+              déjà payée. Passer du paiement à l'année au paiement au mois
+              aussi, même vers une offre supérieure.
+            </li>
+            <li>
+              Passer à une offre supérieure, ou du paiement au mois au paiement
+              à l'année, pendant l'essai gratuit y met fin : le premier paiement
+              est débité le jour même.
             </li>
           </ul>
         </>
@@ -375,7 +381,9 @@ export const sale = {
               conformité, modification de l'offre, rappel de renouvellement
               manquant).
             </li>
-            <li>Supprimer votre compte résilie aussi votre abonnement.</li>
+            <li>
+              Pour supprimer votre compte, résiliez d'abord votre abonnement.
+            </li>
           </ul>
           <p>
             L'éditeur peut résilier un abonnement en cas de manquement grave aux

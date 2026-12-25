@@ -3,7 +3,7 @@
  * its first substitution of each match would have given, the points it took, and its most
  * decisive substitutes.
  */
-import { useResource, json } from "./resources.js";
+import { useSeasonRead } from "./season-read.js";
 
 // In French, none and one take the singular.
 const plural = (count, one, many) => `${count} ${count < 2 ? one : many}`;
@@ -48,27 +48,6 @@ export function changeFacts(impact) {
   ];
 }
 
-/** A club's changes of a season: null without any, undefined while they load. */
-export function useClubSubstitutions(season, id) {
-  const enabled = Boolean(
-    /^\d{4}\/\d{4}$/.test(season || "") &&
-    /^t_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
-  );
-  const resource = useResource(
-    `club-substitutions:${season || "none"}:${id || "none"}`,
-    () =>
-      json(
-        `/api/teams/${encodeURIComponent(id)}/substitutions?` +
-          new URLSearchParams({ season }),
-      )
-        .then((body) => body.data || null)
-        .catch((error) =>
-          /\bHTTP 404\b/.test(error?.message || "")
-            ? null
-            : Promise.reject(error),
-        ),
-    enabled,
-  );
-  if (!enabled || resource.error) return null;
-  return resource.value;
-}
+/** A club's changes of a season: services/season-read.js. */
+export const useClubSubstitutions = (season, id) =>
+  useSeasonRead("teams", "substitutions", season, id);

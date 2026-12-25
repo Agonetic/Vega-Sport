@@ -90,7 +90,6 @@ function roleWindows(profile) {
 
 function SeasonComparison({ seasons, current }) {
   const { t, td, lang, locale } = useI18n();
-  const fr = lang === "fr";
   const [kind, pickKind] = useState("club");
   const [left, setLeft] = useState(null);
   const [right, setRight] = useState(null);
@@ -174,7 +173,7 @@ function SeasonComparison({ seasons, current }) {
     .ps-career-compare .ps-pair>div{max-width:min(310px,100%)}
     `}</style>
       <div className="ps-heading">
-        <h3>{fr ? "Temps de jeu et rendement" : "Playing time and output"}</h3>
+        <h3>{td("player.x.timeOutput")}</h3>
         {national.length >= 2 && clubs.length >= 2 && (
           <Segments
             label={t("report.teamCol")}
@@ -193,7 +192,7 @@ function SeasonComparison({ seasons, current }) {
       <div className="ps-pair">
         {!split && (
           <SelectPill
-            label={fr ? "Référence" : "Baseline"}
+            label={td("player.x.baseline")}
             value={a.key}
             options={options(others)}
             onChange={setLeft}
@@ -213,7 +212,7 @@ function SeasonComparison({ seasons, current }) {
             label={td("player.filter.period")}
             value={byRole}
             items={[
-              [false, fr ? "Saisons" : "Seasons"],
+              [false, td("player.x.seasons")],
               [true, "2 × 900+ min"],
             ]}
             onChange={setByRole}
@@ -226,7 +225,7 @@ function SeasonComparison({ seasons, current }) {
             {head()}
             <tbody>
               {line(td("player.tab.games"), (p) => fmt(p.matches))}
-              {line(fr ? "Titularisations" : "Starts", (p) =>
+              {line(td("player.x.starts"), (p) =>
                 p.knownStarts === p.matches
                   ? fmt((100 * p.starts) / p.matches) + " %"
                   : "—",
@@ -238,10 +237,7 @@ function SeasonComparison({ seasons, current }) {
                 ),
               )}
               {profiles.some((p) => unassigned(p) > 0) &&
-                line(
-                  fr ? "Poste non renseigné · min" : "Unknown position · min",
-                  (p) => fmt(unassigned(p)),
-                )}
+                line(td("player.x.unknownPosition"), (p) => fmt(unassigned(p)))}
             </tbody>
           </table>
         </section>
@@ -275,9 +271,7 @@ function SeasonComparison({ seasons, current }) {
       </div>
       <p className={s.note}>
         {split
-          ? fr
-            ? "Deux premières séries au même poste, sans couper les matchs."
-            : "First two blocks in the same position, using whole appearances."
+          ? td("player.x.firstBlocks")
           : [a, b]
               .map(
                 (r) =>

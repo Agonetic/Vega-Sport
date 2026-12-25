@@ -71,6 +71,7 @@ try:
 except ImportError:  # the parsers alone, without a base
     WRITE_REFUSED = ()
 
+from . import match_reports
 from .sources import normalize
 from .sources.tm_history import LEAGUES as TM_LEAGUES
 
@@ -80,9 +81,13 @@ AGENT = "football-facts-reader/1.0"
 MAX_BYTES = 8 * 1024 * 1024
 INTERVAL = float(os.environ.get("V2_TM_INTERVAL") or 2.5)
 JITTER = 0.5
+# The most season lists and match reports asked for in an hour (panna/FAILURE_MODES.md PN-184). 0: none is queued nor read.
+REPORTS_PER_HOUR = int(os.environ.get("V2_TM_REPORTS_PER_HOUR") or 0)
+REPORT_KINDS = ("fixtures", "report")
 BATCH = 100
 PAUSE_FIRST, PAUSE_MAX = timedelta(hours=1), timedelta(hours=24)
 GIVE_UP_AFTER, GIVE_UP_BLOCKS = timedelta(days=7), 8
+SILENCE_STOP = 5  # requests in a row without an answer: a refusal that does not say so (panna/FAILURE_MODES.md PN-183)
 SCHEMA_STOP = 20  # unreadable responses in a row: the format changed, the reader stops a day
 PLAN_EVERY, LINK_EVERY = timedelta(hours=1), timedelta(hours=24)
 CLUB_VOTES, CLUB_SHARE, SPAN_MARGIN = 3, 0.6, 30
@@ -92,7 +97,8 @@ MIN_AGE, MAX_AGE = 15, 45
 # Within a priority, the kinds in this order. Injuries come right after the profiles and the
 # clubs: every player page shows them, and nothing else gives them (16 Nov 2026).
 # The suspensions (lot 1 « Blessés et suspendus », FAILURE_MODES.md §59) right after the injuries, for the same reason.
-KINDS = ("profile", "club", "injuries", "suspensions", "search", "values", "squad", "transfers")
+# The season lists and the match reports (match_reports.py, panna/FAILURE_MODES.md section 24) come last.
+KINDS = ("profile", "club", "injuries", "suspensions", "search", "values", "squad", "transfers", "fixtures", "report")
 # Days before a unit is read again, by priority (1 = the season in progress, 2 the one before,
 # 3 the one before that, 4 and more older): a profile weekly for a player of the season, the
 # values and transfers when the profile says they changed, else monthly; a club's record monthly
@@ -101,6 +107,7 @@ PERIODS = {
     "profile": (7, 30, 90, 365), "values": (30, 90, 365, 365), "transfers": (30, 90, 365, 365),
     "injuries": (7, 30, 90, 365), "suspensions": (7, 30, 90, 365), "squad": (7, 365, 365, 365), "club": (30, 30, 180, 180),
     "search": (30, 90, 365, 365),  # a club not found yet is searched again
+    "fixtures": (3, 90, 365, 365), "report": (3650, 3650, 3650, 3650),  # a report is read once
 }
 # A level above priority 1 for the players who count for a match close at hand (FAILURE_MODES.md §59, 59o–59v): the
 # FOCUS_PLAYERS most used players (minutes of the season in progress) of each linked club with a match not started in the
@@ -626,6 +633,7 @@ class Reader:
         self.interval, self.jitter, self.sleep, self.clock, self.monotonic, self.log = interval, jitter, sleep, clock, monotonic, log
         self._last = None
         self._schema_errors = 0
+        self._silent = 0
         self._high_priority_streak = 0
         self._fairness_last = False
         self._has_reep_links_cache = None
@@ -642,7 +650,15 @@ class Reader:
         self._last = self.monotonic()
         self.counts["requests"] += 1
         self.conn.execute("UPDATE ops.transfermarkt_state SET last_request_at = now(), requests = requests + 1 WHERE id = 1")
-        status, headers, body = self.fetch(path, params)
+        try:
+            status, headers, body = self.fetch(path, params)
+        except Failed as error:
+            self._silent += error.code == "TRANSPORT_ERROR"
+            if self._silent >= SILENCE_STOP:
+                self._silent = 0
+                raise Blocked("NO_ANSWER") from None
+            raise
+        self._silent = 0
         return data_of(status, headers, body)
 
     # State ------------------------------------------------------------------
@@ -690,6 +706,8 @@ class Reader:
                 self.link_players()
             self.quarantine()
             queued = self.enqueue(now)
+            if link and REPORTS_PER_HOUR > 0:
+                queued += match_reports.enqueue(self.conn, now, self.current_season() or now.year)
             focused = self.focus(now)
             self.conn.execute("UPDATE ops.transfermarkt_state SET planned_at = %s WHERE id = 1", (now,))
         self.log(f"transfermarkt planned queued={queued} focused={focused} link={link}", flush=True)
@@ -1088,12 +1106,12 @@ class Reader:
         else:
             row = self.conn.execute(
                 """SELECT kind, provider_key, priority FROM ops.transfermarkt_reads
-                   WHERE priority = 9 AND next_due_at <= now()
+                   WHERE priority = 9 AND next_due_at <= now() AND NOT kind = ANY(%s)
                    ORDER BY (read_at IS NOT NULL),
                             CASE WHEN kind IN ('profile', 'club') THEN 0 ELSE 1 END,
                             next_due_at,
                             array_position(%s::text[], kind) LIMIT 1""",
-                (list(KINDS),),
+                (self._paused_kinds(), list(KINDS)),
             ).fetchone()
         if row is None:
             return None, []
@@ -1116,6 +1134,16 @@ class Reader:
                 (kind, BATCH),
             ).fetchall()
         return kind, rows
+
+    def _paused_kinds(self):
+        """The lists and the reports once their hour's share is spent, always when it is 0 (PN-184)."""
+        if REPORTS_PER_HOUR > 0:
+            spent = self.conn.execute(
+                "SELECT count(*) FROM ops.transfermarkt_reads WHERE kind = ANY(%s) AND read_at > now() - interval '1 hour'",
+                (list(REPORT_KINDS),)).fetchone()[0]
+            if spent < REPORTS_PER_HOUR:
+                return []
+        return list(REPORT_KINDS)
 
     def next_units(self):
         """The next due unit, or for a profile or a club the next due hundred of them. A due unit in focus first (59u).
@@ -1143,8 +1171,8 @@ class Reader:
                 return f_kind, f_units
 
         row = self.conn.execute(
-            """SELECT kind, provider_key, priority FROM ops.transfermarkt_reads WHERE next_due_at <= now()
-               ORDER BY priority, array_position(%s::text[], kind), next_due_at LIMIT 1""", (list(KINDS),)).fetchone()
+            """SELECT kind, provider_key, priority FROM ops.transfermarkt_reads WHERE next_due_at <= now() AND NOT kind = ANY(%s)
+               ORDER BY priority, array_position(%s::text[], kind), next_due_at LIMIT 1""", (self._paused_kinds(), list(KINDS))).fetchone()
         if row is None:
             return None, []
         kind, key, priority = row
@@ -1248,6 +1276,11 @@ class Reader:
                 data = self.get(f"/player/{keys[0]}/injury")
             elif kind == "suspensions":
                 data = self.get(f"/player/{keys[0]}/absence")
+            elif kind == "fixtures":
+                code, year = keys[0].split(":")
+                data = self.get(f"/{'club' if code.isdigit() else 'competition'}/{code}/fixtures", [("season", year)])
+            elif kind == "report":
+                data = self.get(f"/game/{keys[0]}")
             else:
                 club, year = keys[0].split(":")
                 if not SQUAD_YEARS[0] <= int(year) <= SQUAD_YEARS[1]:
@@ -1841,6 +1874,26 @@ class Reader:
         self.squad(club, int(year), members, today)
         self.done("squad", key, priority, len(members))
         return len(members)
+
+    def write_fixtures(self, units, data):
+        """A competition's season: its games, linked to our matches; then the reports those matches need."""
+        (key, priority), = units
+        code, year = key.split(":")
+        try:
+            written = match_reports.write_games(self.conn, code, int(year), match_reports.parse_games(data), self.now(), self.current_season() or int(year))
+        except ValueError:
+            raise Failed("SCHEMA_CHANGED", 200) from None
+        self.done("fixtures", key, priority, written)
+        return written
+
+    def write_report(self, units, data):
+        (key, priority), = units
+        try:
+            written = match_reports.write_report(self.conn, key, match_reports.parse_report(data))
+        except ValueError:
+            raise Failed("SCHEMA_CHANGED", 200) from None
+        self.done("report", key, priority, written)
+        return written
 
     # The loop -------------------------------------------------------------------
 

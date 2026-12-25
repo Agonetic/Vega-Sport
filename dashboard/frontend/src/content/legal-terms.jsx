@@ -14,7 +14,7 @@ export const terms = {
   title: "Conditions d’utilisation",
   description:
     "Les conditions d'utilisation d'Agonetic Sport : le service, le compte, la gratuité, les données, notes et prévisions, les sources, la propriété intellectuelle et la responsabilité.",
-  updated: "2026-12-24",
+  updated: "2026-12-25",
   // The other legal pages, linked in the banner.
   siblings: [
     { path: "/confidentialite/", title: "Confidentialité" },

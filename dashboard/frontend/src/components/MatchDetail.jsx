@@ -160,13 +160,13 @@ const views = [
 const FORMER_VIEWS = { shots: "overview", players: "lineups" };
 function ShotQuality({ review, payload, period }) {
   const { td } = useI18n();
-  if (!review?.hasVega || !period || teamStatsFlagged(review.match))
+  if (!review?.xgModel || !period || teamStatsFlagged(review.match))
     return null;
   if (period !== "All" && !review.periods.length) return null;
   const windowed = shotWindow(
     review,
     period === "All" ? "all" : period,
-    "vega",
+    review.xgModel,
   );
   const totals = teamStatsByPeriod(payload);
   const shots = comparableShots(
@@ -175,11 +175,15 @@ function ShotQuality({ review, payload, period }) {
     totals.All?.total_shots,
   )?.total_shots;
   if (!shots || !(shots.home + shots.away)) return null;
-  const { total } = windowed.timeline;
+  // The statistic's own xG of the half or the match; its shots' without one.
+  const total =
+    totals[period]?.expected_goals?.home != null &&
+    totals[period].expected_goals.away != null
+      ? totals[period].expected_goals
+      : windowed.timeline.total;
   return (
     <dl className="ms-quality">
       {[
-        [td("match.xgVega"), (side) => number(total[side], 2)],
         [
           td("match.review.perShot"),
           (side) => (shots[side] ? number(total[side] / shots[side], 3) : "—"),

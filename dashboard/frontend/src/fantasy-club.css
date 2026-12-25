@@ -58,11 +58,6 @@ html[data-theme="light"] :is(.fc-root, .fs-root) {
   gap: 16px;
   align-items: start;
 }
-.fc-stack {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
 .fc-panel {
   --fc-surface: var(--veil);
   display: grid;
@@ -114,19 +109,6 @@ html[data-theme="light"] :is(.fc-root, .fs-root) {
 .fc-end {
   margin-inline-start: auto;
   text-align: end;
-}
-.fc-skel {
-  min-height: 14px;
-  border-radius: 16px;
-  color: transparent;
-  background: linear-gradient(
-      90deg,
-      var(--veil-2) 35%,
-      var(--pill-quiet-hover) 50%,
-      var(--veil-2) 65%
-    )
-    0 0/300% 100%;
-  animation: fc-shim 1.3s linear infinite;
 }
 @keyframes fc-shim {
   from {

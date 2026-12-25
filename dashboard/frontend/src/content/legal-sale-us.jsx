@@ -30,7 +30,7 @@ export const saleUs = {
   title: "Terms of Sale — United States",
   description:
     "Terms of sale of Agonetic Sport subscriptions for consumers in the United States: plans and prices, automatic renewal, free trial, notices, online cancellation and the 14-day refund.",
-  updated: "2026-12-24",
+  updated: "2026-12-25",
   intro:
     "These terms apply to Agonetic Sport's paid subscriptions, monthly or yearly, if you live in the United States.",
   siblings: [
@@ -242,7 +242,15 @@ export const saleUs = {
           </li>
           <li>
             One free trial per person, across all plans. Trial days are never
-            charged.
+            charged. Moving to a higher plan, or from monthly to yearly billing,
+            during the trial ends it: the first charge is made that day.
+          </li>
+          <li>
+            You can change plan or billing period from “My account”. Moving to a
+            higher plan takes effect at once, and you pay the difference for the
+            rest of the current period. Moving to a lower plan, or from yearly
+            to monthly billing, even for a higher plan, takes effect at the end
+            of the period already paid.
           </li>
         </ul>
       ),
@@ -307,7 +315,7 @@ export const saleUs = {
               ), when we change your plan to your disadvantage, or where the law
               requires.
             </li>
-            <li>Deleting your account also cancels your subscription.</li>
+            <li>To delete your account, cancel your subscription first.</li>
           </ul>
         </>
       ),

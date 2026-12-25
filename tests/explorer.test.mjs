@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reactFixtures} from './react-runtime.mjs';
-const { MATCH_SECTIONS, PitchExplorer, media, rawPlayerMetrics, safeImageUrl, structuredData }=await reactFixtures();
+const { endpointKeys, PitchExplorer, media, rawPlayerMetrics, safeImageUrl, structuredData }=await reactFixtures();
 
 const player = {player:{id:'p_000001',name:'Player A'},team_id:'t_000001',stats:[{key:'top_stats',title:'Top stats',stats:{'Accurate passes':{key:'accurate_passes',stat:{value:4,total:4}},'Defensive actions':{key:'defensive_actions',stat:{value:1}},'Was fouled':{key:'was_fouled',stat:{value:null}}}}]};
 const makeMatch = (id,league,leagueId,reliable=true) => ({id,league,leagueId,country:'FRA',season:'2026/2027',date:'2026-10-01',status:'finished',home:{id:'t_000001',name:'Home',score:1},away:{id:'t_000002',name:'Away',score:0},coverage:{teamStatsReliable:reliable,shots:reliable},shots:[],stats:[],warnings:[]});
@@ -183,8 +183,8 @@ test('documented pass networks omit unknown coordinates and unresolved edges', (
 
 test('all thirteen families handle an explicit null without manufacturing a chart or metric', () => {
   const app = explorer();
-  assert.equal(new Set(MATCH_SECTIONS.map(([key]) => key)).size, 13);
-  for (const [family] of MATCH_SECTIONS) {
+  assert.equal(Object.keys(endpointKeys).length, 13);
+  for (const family of Object.keys(endpointKeys)) {
     const html = app.renderPayload(data.matches[0], family, null);
     assert.match(html, /Données non renseignées/, family);
     assert.doesNotMatch(html, /<svg|<table|>0</, family);
@@ -219,7 +219,7 @@ test('all thirteen live families use the match routes and preserve a successful 
   const app = explorer();
   const match = data.matches[0];
   app.configured = true;
-  for (const [family] of MATCH_SECTIONS) {
+  for (const family of Object.keys(endpointKeys)) {
     await app.ensureEndpoint(match, family);
     const result = app.payloads.get(`${match.id}:${family}`);
     assert.equal(result.source, 'api');

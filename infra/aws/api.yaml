@@ -298,7 +298,7 @@ Resources:
           'matches.id.heatmaps matches.id.h2h players.id players.id.actions players.id.faced ' +
           'players.id.halves players.id.injuries players.id.partners players.id.physical players.id.return ' +
           'players.id.similar players.id.style players.id.transfers teams.id teams.id.absences ' +
-          'teams.id.age-profile teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
+          'teams.id.age-profile teams.id.depth teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
           'nations.id worldcup.matches.id live.config live.scores live.matches.id '
         ).trim().split(' ').forEach(function (name) { FAMILIES[name] = true; });
         function family(uri) {
@@ -386,7 +386,7 @@ Resources:
           'matches.id.heatmaps matches.id.h2h players.id players.id.actions players.id.faced ' +
           'players.id.halves players.id.injuries players.id.partners players.id.physical players.id.return ' +
           'players.id.similar players.id.style players.id.transfers teams.id teams.id.absences ' +
-          'teams.id.age-profile teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
+          'teams.id.age-profile teams.id.depth teams.id.passing teams.id.similar teams.id.squad teams.id.substitutions ' +
           'nations.id worldcup.matches.id live.config live.scores live.matches.id '
         ).trim().split(' ').forEach(function (name) { FAMILIES[name] = true; });
         function family(uri) {
@@ -435,6 +435,7 @@ Resources:
         // --- the gate (backend/account/src/gate.mjs takes the same decision) ---
         // Path, level, and the parameters that make the rule apply; dashboard/shared/plan-access.js holds the grid.
         const RULES = [
+          ['api/matches/*/players/halves', 2],
           ['api/players/*/similar', 3, ['limit', 'maxage', 'maxvalue']],
           ['api/matches/*/advanced', 2],
           ['api/players/*/actions', 2],
@@ -470,7 +471,7 @@ Resources:
           if (uri.charAt(0) !== '/' || /[?#\\]/.test(uri) || /%(2f|5c|25)/i.test(uri)) return null;
           let text;
           try { text = decodeURIComponent(uri); } catch (e) { return null; }
-          if (/[\x00-\x1f\x7f\\?#]/.test(text)) return null;
+          if (/[\x00-\x20\x7f\\?#]/.test(text)) return null;
           const parts = text.toLowerCase().split('/').filter(function (p) { return p !== ''; });
           return parts.some(function (p) { return p === '.' || p === '..'; }) ? null : parts;
         }
@@ -515,7 +516,7 @@ Resources:
           const min = minimum(parts, req.querystring);
           if (!min) return null;
           const held = req.headers['x-vega-pass'];
-          const token = held && !held.multiValue ? held.value.trim() : '';
+          const token = held && !held.multiValue ? held.value : '';
           const known = /^[A-Za-z0-9_.-]+$/.test(token);
           const level = known ? levelOf(token, Math.floor(Date.now() / 1000)) : 0;
           if (level >= min) return null;

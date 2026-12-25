@@ -14,6 +14,16 @@ const SHOOTOUT_PERIODS = new Set(["penalties", "Penalties"]);
 const PERIOD_RANK = { first: 1, second: 2, extra: 3 };
 
 /**
+ * A match's goals: those among its shots or, when it has none, its goal events (`goals`), which
+ * already name the side credited (docs/calculs/09-audit-2026-11/FAILURE_MODES.md, section 94).
+ */
+const goalsOf = (match) =>
+  (match.shots?.length
+    ? match.shots.filter((s) => s.isGoal || s.isOwnGoal)
+    : match.goals || []
+  ).filter((g) => !SHOOTOUT_PERIODS.has(g.period));
+
+/**
  * Goal timeline per match, kept only when it reproduces the final score and gives every goal
  * its minute: a goal without one is not minute 0, its match's chronology is unknown and the
  * match leaves every count. `minutes` (time leading, level, behind) is null without any match
@@ -42,22 +52,18 @@ export function gameStates(rows, clubId) {
     collapses: [],
   };
   for (const row of rows) {
-    const rawGoals = (row.match.shots || [])
-      .filter(
-        (s) => (s.isGoal || s.isOwnGoal) && !SHOOTOUT_PERIODS.has(s.period),
-      )
-      .map((s) => {
-        const rawMinute = num(s.minute);
-        const added = Math.max(0, num(s.minuteAdded) || 0);
-        return {
-          rawMinute,
-          added,
-          period: s.period || null,
-          mine: s.isOwnGoal ? s.teamId !== clubId : s.teamId === clubId,
-          half: halfOf(s),
-          periodRank: PERIOD_RANK[placeOf(s)],
-        };
-      });
+    const rawGoals = goalsOf(row.match).map((s) => {
+      const rawMinute = num(s.minute);
+      const added = Math.max(0, num(s.minuteAdded) || 0);
+      return {
+        rawMinute,
+        added,
+        period: s.period || null,
+        mine: s.isOwnGoal ? s.teamId !== clubId : s.teamId === clubId,
+        half: halfOf(s),
+        periodRank: PERIOD_RANK[placeOf(s)],
+      };
+    });
     const wentEt =
       row.match?.extraTime === true ||
       rawGoals.some((g) => g.period === "extra_time");

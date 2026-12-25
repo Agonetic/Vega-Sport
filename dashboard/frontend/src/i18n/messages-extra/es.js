@@ -52,9 +52,9 @@ export default {
   "account.tab.follow": "Seguidos",
   "account.display": "Apariencia",
   "account.plan": "Plan",
+  "account.open": "Abrir",
   "account.data": "Datos",
   "account.editName": "Cambiar el nombre",
-  "account.read": "Leer",
   "account.download": "Descargar",
   "account.fantasy.linkAction": "Vincular",
   "follow.add": "Añadir",
@@ -125,6 +125,7 @@ export default {
   "account.deleteConfirmPrompt":
     "Escribe {word} para eliminar la cuenta y sus preferencias",
   "account.deletePermanent": "Eliminar definitivamente",
+  "account.erased": "Tu cuenta se ha eliminado.",
   "account.showMore_one": "Mostrar 1 más",
   "account.showMore_other": "Mostrar los otros {count}",
   "account.sync.failed": "Error de sincronización",
@@ -166,7 +167,7 @@ export default {
     "Tus datos de Agonetic se borraron, pero no se pudo eliminar tu acceso. Inténtalo de nuevo.",
   "account.del.alreadyErased": "Esta cuenta ya fue eliminada.",
   "account.del.unreachable":
-    "El servidor de cuentas no responde. No se borró nada; inténtalo de nuevo.",
+    "El servidor de cuentas no respondió a tiempo. Puede que la eliminación se haya completado: recarga la página para comprobarlo.",
   "account.del.failed":
     "La eliminación falló. No se borró nada; inténtalo de nuevo.",
   "signin.emailConfirmed": "Correo confirmado. Inicia sesión.",
@@ -179,6 +180,8 @@ export default {
   "signin.createAccountAction": "Crear una cuenta",
   "signin.resendCode": "Reenviar código",
   "signin.resendCodeWait": "Reenviar código ({seconds} s)",
+  "signin.noCode":
+    "¿No llega el código? Puede que esta dirección ya tenga una cuenta.",
   "signin.back": "Volver",
   "account.tabsAria": "Secciones de la cuenta",
   "account.tab.fantasy": "Fantasy",
@@ -201,7 +204,9 @@ export default {
   "account.danger.description":
     "Elimina permanentemente tu cuenta junto con tus preferencias y favoritos guardados. Esta acción es irreversible.",
   "account.danger.activeSubscriptionCopy":
-    "Existe una suscripción activa. Cancélala en Facturación antes de eliminar tu cuenta.",
+    "Hay una suscripción en curso. Cancélala primero con «Gestionar mi suscripción», en el apartado Plan.",
+  "account.danger.endingSubscriptionCopy":
+    "Tu suscripción está cancelada, pero sigue abierta hasta el {date}. Eliminar la cuenta ahora le pone fin, sin reembolso, y borra tus preferencias y favoritos. Esta acción es irreversible.",
   "account.security.passwordTitle": "Contraseña",
   "account.security.oauthOnlyNote":
     "Inicias sesión con Google; esta cuenta no tiene contraseña de Agonetic.",
@@ -222,13 +227,29 @@ export default {
   "account.billing.termsLink": "Condiciones de venta",
   "account.billing.renewsOn": "Se renueva el {date}.",
   "account.billing.planDesc.free":
-    "Acceso completo al sitio con clubes, jugadores y competiciones sincronizados.",
+    "Partidos, jugadores, clubes y clasificaciones. Los análisis en profundidad están en Plus y Pro.",
   "account.billing.planDesc.plus":
-    "Herramientas avanzadas de scouting, filtros más profundos y seguimiento ampliado.",
+    "Todo lo de Gratis, con pases, presión, seguimiento físico y perfiles similares.",
   "account.billing.planDesc.pro":
-    "Todas las ligas que cubrimos al máximo nivel analítico y herramientas avanzadas.",
+    "Todo lo de Plus, con plan de juego, simulaciones, fichajes y exportación CSV.",
   "account.billing.planDesc.founder":
-    "Acceso completo de fundador a todos los análisis y futuras funciones de Agonetic Sport.",
+    "Acceso de fundador: todos los análisis del sitio.",
+  "account.billing.banner.trialing.title": "Prueba gratuita",
+  "account.billing.banner.trialing.copyWithDate":
+    "Primer pago el {date}, salvo que canceles antes.",
+  "account.billing.banner.trialing.copy":
+    "El primer pago se hace al terminar la prueba.",
+  "account.billing.banner.canceling.title": "Suscripción cancelada",
+  "account.billing.banner.canceling.copyWithDate":
+    "Conservas el acceso hasta el {date} y después no se cobrará nada más.",
+  "account.billing.banner.canceling.copy":
+    "Conservas el acceso hasta el final del periodo pagado.",
+  "account.billing.banner.past_due.title": "Pago rechazado",
+  "account.billing.banner.past_due.copy":
+    "Actualiza tu tarjeta en «Gestionar mi suscripción» para conservar tu plan.",
+  "account.billing.banner.past_due.copyWithDate":
+    "Actualiza tu tarjeta en «Gestionar mi suscripción» para conservar tu plan.",
+  "account.billing.ended": "Tu suscripción terminó el {date}.",
   "account.billing.status.free": "Gratis",
   "account.billing.status.active": "Activa",
   "account.billing.status.trialing": "Prueba",
@@ -252,22 +273,6 @@ export default {
     "El push está activo pero desactivado en este dispositivo. Activa el push arriba o activa el correo.",
   "account.ai.comingSoon": "Próximamente",
   "account.ai.connectAction": "Conectar",
-  "account.ai.toolsTitle": "Herramientas por plan",
-  "account.ai.colTool": "Herramienta",
-  "account.ai.included": "Incluido",
-  "account.ai.notIncluded": "No incluido",
-  "account.ai.tool.playerStats": "Estadísticas de jugador",
-  "account.ai.tool.clubStats": "Estadísticas de club",
-  "account.ai.tool.matchSummary": "Resumen de partido",
-  "account.ai.tool.leagueTable": "Clasificación",
-  "account.ai.tool.leaderboard": "Rankings",
-  "account.ai.tool.findPlayers": "Buscar jugadores",
-  "account.ai.tool.comparePlayers": "Comparar dos jugadores",
-  "account.ai.tool.fixtureRun": "Calendario y previsiones",
-  "account.ai.tool.playingStyle": "Estilo de juego del equipo",
-  "account.ai.tool.formTrends": "Tendencias de forma",
-  "account.ai.tool.fantasySquad": "Revisión de plantilla Fantasy",
-  "account.ai.tool.teamVulnerabilities": "Vulnerabilidades del equipo",
   "account.fantasy.syncedSummary":
     "Plantilla sincronizada ({matched}/{total} jugadores identificados).",
   "account.fantasy.squadSavedSummary":
@@ -477,7 +482,6 @@ export default {
   "fantasyClub.rival.captainMatchup": "Duelo de capitán",
   "fantasyClub.rival.sameCaptain": "Mismo capitán",
   "fantasyClub.rival.xptsEdge": "Ventaja xPts",
-  "fantasyClub.rival.gapPts": "Diferencia: {gap} pts",
   "fantasyClub.rival.noDiffs": "Sin diferenciales",
   "fantasyClub.rival.clickHint":
     "Haz clic en un rival para comparar su XI con el tuyo.",
@@ -512,17 +516,13 @@ export default {
     "No se encontraron próximos partidos esta temporada.",
   "fantasyClub.planner.availDoubt": "Duda {pct}%",
   "fantasyClub.planner.availOut": "Baja",
-  "fantasyClub.planner.differentialTag": "Diferencial",
   "fantasyClub.upgrade.action": "Mejorar",
   "fantasyClub.upgrade.title": "Opciones de fichaje por {name}",
-  "fantasyClub.upgrade.subtitle":
-    "Misma posición y liga, ordenados por xPts esperados y calendario Elo Agonetic.",
   "fantasyClub.upgrade.loading": "Buscando mejores alternativas…",
   "fantasyClub.upgrade.empty":
     "Sin alternativas disponibles para esta posición.",
   "fantasyClub.upgrade.outgoing": "Jugador saliente",
   "fantasyClub.upgrade.valueCol": "Valor",
-  "fantasyClub.upgrade.deltaCol": "Ganancia xPts",
   "fantasyClub.live.title": "Puntos en directo · J{gw}",
   "fantasyClub.live.statusLive": "En directo",
   "fantasyClub.live.statusFinal": "Última jornada",
@@ -534,8 +534,5 @@ export default {
   "fantasyClub.live.kpiLeft": "Por jugar",
   "fantasyClub.live.kpiBench": "Banquillo",
   "fantasyClub.live.kpiCaptain": "Capitán",
-  "fantasyClub.live.colMatch": "Partido",
-  "fantasyClub.live.colEvents": "Eventos",
-  "fantasyClub.live.colPts": "Pts",
   "fantasyClub.live.refresh": "Actualizar directo",
 };

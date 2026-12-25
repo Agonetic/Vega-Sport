@@ -10,7 +10,7 @@
 import { FEATURES } from "../../../shared/plan-access.js";
 import { handleAccountRequest } from "./account-proxy.js";
 import { matchPlan } from "./opposition-plan.js";
-import { shotZonesFile, ZONES } from "./shot-zones-file.js";
+import { shotZonesFile, WORDS, ZONES } from "./shot-zones-file.js";
 import { similarProfiles } from "./similar-profiles.js";
 
 export const MAX_BODY = 512 * 1024;
@@ -130,7 +130,7 @@ const KINDS = {
   },
   "shot-zones-file": {
     feature: "exports",
-    read({ rows } = {}) {
+    read({ rows, words, comma } = {}) {
       const isCount = (v) => Number.isInteger(v) && v >= 0;
       return listOf(
         rows,
@@ -142,8 +142,11 @@ const KINDS = {
           isCount(row.goals) &&
           isFigure(row.mean) &&
           isFigure(row.xg),
-      )
-        ? { rows }
+      ) &&
+        WORDS.every(
+          (key) => typeof words?.[key] === "string" && words[key].length <= 80,
+        )
+        ? { rows, words, comma: comma === true }
         : null;
     },
     answer: shotZonesFile,

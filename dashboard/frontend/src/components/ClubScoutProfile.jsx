@@ -370,6 +370,7 @@ function Profile({ dossier: baseDossier, backHref }) {
             <PlanGate
               feature="similar"
               title={td("club.tab.similar")}
+              says="clubsAlike"
               art="orbit"
             >
               <Similar dossier={dossier} onCompare={compare} />
@@ -798,21 +799,37 @@ const COMPARE_KEYS = [
 ];
 
 /** Club picker over every competition: league neighbours first, then search. */
-/** The club's closest neighbours in its own league, from the API; none while they load or without the plan. */
+/**
+ * The club's closest neighbours in its own league, from the API; without the plan, those next to it in the table.
+ * None while they load.
+ */
 function useLeagueNeighbours(dossier, enabled = true) {
-  const open = useAccess("similar") === "open";
+  const access = useAccess("similar");
   const state = useClubNeighbours(
     dossier.season,
     dossier.id,
     dossier.league?.id || null,
-    enabled && open,
+    enabled && access === "open",
   );
-  return state.value || [];
+  return useMemo(() => {
+    if (access === "open" || access === "pending") return state.value || [];
+    const gap = (club) => Math.abs(club.position - dossier.self.position);
+    return dossier.clubs
+      .filter((club) => club.id !== dossier.id)
+      .sort((a, b) => gap(a) - gap(b))
+      .map(({ id, name, imageUrl }) => ({
+        id,
+        name,
+        imageUrl,
+        league: dossier.league,
+      }));
+  }, [access, state.value, dossier]);
 }
 
 function ClubMenu({ dossier, value, onSelect, label }) {
   const { td, lang } = useI18n();
   const neighbours = useLeagueNeighbours(dossier);
+  const byProfile = useAccess("similar") === "open";
   const countryFn = useCallback((code) => countryOf(code, lang), [lang]);
   const suggestions = useMemo(
     () => neighbours.slice(0, 6).map((club) => neighbourBrief(club, countryFn)),
@@ -823,9 +840,13 @@ function ClubMenu({ dossier, value, onSelect, label }) {
       label={label || td("club.compare.label")}
       value={value}
       exclude={dossier.id}
-      suggestionsLabel={td("club.compare.suggestions", {
-        league: dossier.league?.name || td("club.compare.leagueWord"),
-      })}
+      suggestionsLabel={
+        byProfile
+          ? td("club.compare.suggestions", {
+              league: dossier.league?.name || td("club.compare.leagueWord"),
+            })
+          : dossier.league?.name
+      }
       suggestions={suggestions}
       onSelect={onSelect}
     />
@@ -1109,7 +1130,7 @@ function Similar({ dossier, onCompare }) {
         />
       </div>
       {state.error && !state.value ? (
-        <ClubLoading state={{ status: "error", error: state.error }} compact />
+        <ClubLoading state={{ status: "error", retry: state.retry }} compact />
       ) : state.value === undefined ? (
         <Skeleton label={td("club.similar.loading")} kind="table" lines={4} />
       ) : !list.length ? (

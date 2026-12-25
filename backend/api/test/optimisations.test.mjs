@@ -39,7 +39,7 @@ test("GH150-a/b: transport negotiates Brotli (q=5) over gzip, falls back per q-v
   assert.equal(br.headers["content-encoding"], "br");
   assert.equal(br.isBase64Encoded, true);
   assert.equal(br.headers.etag, 'W/"tag1"');
-  assert.match(br.headers.vary, /Accept-Encoding/i);
+  assert.equal(br.headers.vary, "X-Vega-Pass, Accept-Encoding");
   const brBuf = Buffer.from(br.body, "base64");
   assert.equal(brotliDecompressSync(brBuf).toString("utf8"), payload);
 

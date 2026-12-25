@@ -626,27 +626,6 @@
   min-width: 0;
   max-width: 860px;
 }
-.win-probability-swings {
-  display: grid;
-  flex: 1 1 220px;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.win-probability-swings li {
-  display: grid;
-  gap: 2px;
-}
-.win-probability-swings strong {
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.win-probability-swings span {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
 .match-detail .card {
   border-color: var(--border);
   background: none;
@@ -674,9 +653,6 @@
   color: var(--muted);
   font-size: var(--text-xs);
   white-space: nowrap;
-}
-.match-overview-chart .chart-figure svg {
-  max-height: 290px;
 }
 .match-detail .chart-figure figcaption {
   color: var(--muted);
@@ -961,32 +937,6 @@
 .match-leaders-card .card-body {
   padding-bottom: 12px;
 }
-.match-team-players {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-items: start;
-}
-.match-team-players .card-header .crest {
-  width: var(--media-32);
-  height: var(--media-32);
-}
-.match-section-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.match-shot-analysis {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.shot-team-selector {
-  margin-bottom: 14px;
-}
 .archive-select {
   display: flex;
   align-items: center;
@@ -1069,8 +1019,7 @@
   }
 }
 @media (max-width: 850px) {
-  .match-overview-grid,
-  .match-shot-analysis {
+  .match-overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .scoreboard-main {
@@ -1087,9 +1036,6 @@
   }
   .scoreboard-team strong {
     font-size: 17px;
-  }
-  .match-team-players {
-    grid-template-columns: minmax(0, 1fr);
   }
   .stats-sections {
     columns: 1;
@@ -1204,10 +1150,6 @@
   .stats-sections {
     padding-left: 14px;
     padding-right: 14px;
-  }
-  .match-section-toolbar {
-    align-items: flex-start;
-    flex-wrap: wrap;
   }
   .match-detail .lineup-team {
     padding: 14px;

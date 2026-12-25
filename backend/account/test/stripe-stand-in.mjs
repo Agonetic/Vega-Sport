@@ -26,7 +26,7 @@ export function createStripeStandIn({ clock }) {
   let count = 0;
   const run = randomBytes(4).toString("hex");
   const id = (prefix) => `${prefix}_${++count}x${run}`;
-  const kept = { customers: new Map(), products: new Map(), prices: new Map(), subscriptions: new Map(), sessions: new Map(), invoices: new Map(), refunds: new Map(), configurations: new Map(), endpoints: new Map() };
+  const kept = { customers: new Map(), products: new Map(), prices: new Map(), subscriptions: new Map(), sessions: new Map(), invoices: new Map(), refunds: new Map(), configurations: new Map(), endpoints: new Map(), schedules: new Map() };
   const calls = [], replays = new Map();
   const stripe = { kept, calls, fail: null };
   const missing = (param) => [404, { error: { type: "invalid_request_error", code: "resource_missing", param, message: "No such thing: secret words" } }];
@@ -53,7 +53,7 @@ export function createStripeStandIn({ clock }) {
     const price = kept.prices.get(priceId), trial = Number(data.trial_period_days ?? 0) * DAY, start = now();
     Object.assign(kept.customers.get(customer), { email });
     const end = trial ? start + trial : start + (price.recurring.interval === "year" ? 365 : 30) * DAY;
-    const sub = { id: id("sub"), customer, status: trial ? "trialing" : "active", currency: "eur", start_date: start, trial_end: trial ? end : null, cancel_at_period_end: false, cancel_at: null, canceled_at: null, metadata: data.metadata ?? {}, items: { data: [{ price, current_period_end: end }] } };
+    const sub = { id: id("sub"), customer, status: trial ? "trialing" : "active", currency: "eur", start_date: start, trial_end: trial ? end : null, cancel_at_period_end: false, cancel_at: null, canceled_at: null, metadata: data.metadata ?? {}, schedule: null, items: { data: [{ id: id("si"), price, current_period_start: start, current_period_end: end }] } };
     kept.subscriptions.set(sub.id, sub);
     stripe.bill(sub.id, [{ amount: trial ? 0 : price.unit_amount, period: { start, end } }]);
     Object.assign(session, { status: "complete", subscription: sub.id });
@@ -62,7 +62,14 @@ export function createStripeStandIn({ clock }) {
   /** A paid invoice of a subscription. */
   stripe.bill = (subId, lines) => {
     const paid = lines.reduce((sum, { amount }) => sum + amount, 0), key = id("in");
-    kept.invoices.set(key, { id: key, subscription: subId, status: "paid", amount_paid: paid, lines: { data: lines }, payments: { data: paid ? [{ status: "paid", payment: { type: "payment_intent", payment_intent: id("pi") } }] : [] } });
+    kept.invoices.set(key, { id: key, created: now(), subscription: subId, status: "paid", amount_paid: paid, lines: { data: lines }, payments: { data: paid ? [{ status: "paid", payment: { type: "payment_intent", payment_intent: id("pi") } }] : [] } });
+  };
+  /** A change asked for the end of the period, as the portal plans it. */
+  stripe.plan = (subId, lookupKey) => {
+    const sub = kept.subscriptions.get(subId), [item] = sub.items.data, price = all("prices").find((one) => one.lookup_key === lookupKey);
+    const row = { id: id("sub_sched"), status: "active", phases: [{ start_date: item.current_period_start, end_date: item.current_period_end, items: [{ price: item.price }] }, { start_date: item.current_period_end, items: [{ price }] }] };
+    kept.schedules.set(row.id, row);
+    return Object.assign(sub, { schedule: row.id });
   };
   stripe.event = (type, object) => {
     const body = JSON.stringify({ id: id("evt"), type, created: now(), data: { object } });
@@ -72,6 +79,12 @@ export function createStripeStandIn({ clock }) {
   const routes = [
     ["POST", /^customers$/, (_, p) => { const row = { id: id("cus"), email: null, metadata: {}, ...p }; kept.customers.set(row.id, row); return [200, row]; }],
     ["POST", /^customers\/(\w+)$/, ([key], p) => (kept.customers.has(key) ? [200, patch(kept.customers.get(key), p)] : missing("id"))],
+    ["GET", /^customers$/, (_, p) => listed(all("customers").filter(({ email }) => !p.email || email === p.email), p)],
+    ["GET", /^subscription_schedules\/(\w+)$/, ([key]) => (kept.schedules.has(key) ? [200, kept.schedules.get(key)] : missing("id"))],
+    ["POST", /^subscription_schedules\/(\w+)\/release$/, ([key]) => {
+      for (const sub of all("subscriptions")) if (sub.schedule === key) sub.schedule = null;
+      return [200, Object.assign(kept.schedules.get(key), { status: "released" })];
+    }],
     ["GET", /^prices$/, (_, p) => listed(all("prices").filter((price) => !p.lookup_keys || p.lookup_keys.includes(price.lookup_key)), p)],
     ["POST", /^prices$/, (_, p) => {
       if (p.lookup_key && all("prices").some((price) => price.lookup_key === p.lookup_key)) {
@@ -85,24 +98,30 @@ export function createStripeStandIn({ clock }) {
     ["GET", /^products$/, (_, p) => listed(all("products"), p)],
     ["POST", /^products$/, (_, p) => { const row = { id: id("prod"), active: true, metadata: {}, ...p }; kept.products.set(row.id, row); return [200, row]; }],
     ["POST", /^products\/(\w+)$/, ([key], p) => [200, patch(kept.products.get(key), p)]],
-    ["GET", /^subscriptions$/, (_, p) => listed(all("subscriptions").filter((sub) => (!p.customer || sub.customer === p.customer) && (p.status === "all" || sub.status !== "canceled")).map((sub) => (p.expand ? { ...sub, customer: kept.customers.get(sub.customer) } : sub)), p)],
+    ["GET", /^subscriptions$/, (_, p) => p.customer && !kept.customers.has(p.customer) ? missing("customer") : listed(all("subscriptions").filter((sub) => (!p.customer || sub.customer === p.customer) && (p.status === "all" || sub.status !== "canceled")).map((sub) => (p.expand ? { ...sub, customer: kept.customers.get(sub.customer) } : sub)), p)],
     ["GET", /^subscriptions\/(\w+)$/, ([key]) => { const sub = kept.subscriptions.get(key); return sub ? [200, { ...sub, customer: kept.customers.get(sub.customer) }] : missing("id"); }],
     ["POST", /^subscriptions\/(\w+)$/, ([key], p) => [200, patch(kept.subscriptions.get(key), p)]],
-    ["DELETE", /^subscriptions\/(\w+)$/, ([key], p) => [200, Object.assign(kept.subscriptions.get(key), { status: "canceled", canceled_at: now(), cancellation_details: p.cancellation_details })]],
+    ["DELETE", /^subscriptions\/(\w+)$/, ([key], p) => kept.subscriptions.get(key).schedule ? [400, { error: { type: "invalid_request_error", message: "managed by a schedule" } }] : [200, Object.assign(kept.subscriptions.get(key), { status: "canceled", canceled_at: now(), cancellation_details: p.cancellation_details })]],
     ["GET", /^checkout\/sessions$/, (_, p) => listed(all("sessions").filter((s) => s.customer === p.customer && s.status === p.status), p)],
     ["POST", /^checkout\/sessions$/, (_, p) => {
       if (!kept.customers.has(p.customer)) return missing("customer");
       if (!kept.prices.has(p.line_items[0].price)) return missing("line_items[0][price]");
       if (p.custom_text.terms_of_service_acceptance.message.length > 1200 || p.expires_at < now() + 1800) return [400, { error: { type: "invalid_request_error", param: "custom_text" } }];
       const key = id("cs");
-      kept.sessions.set(key, { id: key, status: "open", customer: p.customer, asked: p, url: `https://checkout.stripe.com/c/pay/${key}` });
+      kept.sessions.set(key, { id: key, created: now(), status: "open", customer: p.customer, asked: p, url: `https://checkout.stripe.com/c/pay/${key}` });
       return [200, kept.sessions.get(key)];
     }],
     ["POST", /^checkout\/sessions\/(\w+)\/expire$/, ([key]) => [200, Object.assign(kept.sessions.get(key), { status: "expired" })]],
     ["GET", /^billing_portal\/configurations$/, (_, p) => listed(all("configurations"), p)],
     ["POST", /^billing_portal\/configurations$/, (_, p) => { if (!isPortal(p)) return noPortal; const row = { id: id("bpc"), active: true, ...p }; kept.configurations.set(row.id, row); return [200, row]; }],
     ["POST", /^billing_portal\/configurations\/(\w+)$/, ([key], p) => (isPortal(p) ? [200, Object.assign(kept.configurations.get(key), p)] : noPortal)],
-    ["POST", /^billing_portal\/sessions$/, (_, p) => (kept.customers.has(p.customer) ? [200, { id: id("bps"), url: `https://billing.stripe.com/p/session/${p.customer}`, asked: p }] : missing("customer"))],
+    ["POST", /^billing_portal\/sessions$/, (_, p) => {
+      if (!kept.customers.has(p.customer)) return missing("customer");
+      const change = p.flow_data?.subscription_update_confirm, sub = change && kept.subscriptions.get(change.subscription);
+      // A subscription held by a schedule, or late, is not changed from a link.
+      if (change && (sub.schedule || sub.status === "past_due")) return [400, { error: { type: "invalid_request_error", param: "flow_data" } }];
+      return [200, { id: id("bps"), url: `https://billing.stripe.com/p/session/${p.customer}${change ? "/confirm" : ""}`, asked: p }];
+    }],
     ["GET", /^invoices$/, (_, p) => listed(all("invoices").filter((i) => i.subscription === p.subscription && i.status === p.status), p)],
     ["GET", /^refunds$/, (_, p) => listed(all("refunds").filter((r) => r.payment_intent === p.payment_intent), p)],
     ["POST", /^refunds$/, (_, p) => { const row = { id: id("re"), status: "succeeded", ...p, amount: Number(p.amount) }; kept.refunds.set(row.id, row); return [200, row]; }],

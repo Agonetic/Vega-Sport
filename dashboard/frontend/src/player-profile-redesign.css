@@ -83,29 +83,11 @@
   width: var(--media-20);
   height: 18px;
 }
-.player-performance-season {
-  display: inline-flex;
-  gap: 10px;
-  align-items: center;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
 .player-performance-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
   align-items: end;
-}
-.player-performance-filters .player-performance-season {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-  font-size: var(--text-xs);
-}
-.player-performance-filters .player-performance-season select {
-  min-width: 180px;
-  max-width: 270px;
-  font-size: var(--text-sm);
 }
 .player-competition-link {
   color: var(--accent);
@@ -115,16 +97,6 @@
 .player-competition-link:hover,
 .player-competition-link:focus-visible {
   text-decoration: underline;
-}
-.player-performance-season select {
-  min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
-  color: var(--ink-strong);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
 }
 .player-season-match-count {
   color: var(--accent);
@@ -310,25 +282,6 @@
   border-inline: 0;
   border-radius: 0;
 }
-.player-bio-inline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  margin: 12px 0 0;
-  font-size: var(--text-sm);
-}
-.player-bio-inline div {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.player-bio-inline dt {
-  color: var(--muted);
-}
-.player-bio-inline dd {
-  margin: 0;
-  color: var(--ink-strong);
-}
 .player-profile-flat #player-profile-panel {
   scroll-margin-top: 72px;
 }
@@ -345,11 +298,6 @@
   .player-performance-filters {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    width: 100%;
-  }
-  .player-performance-filters .player-performance-season select {
-    min-width: 0;
-    max-width: 100%;
     width: 100%;
   }
 }
@@ -390,144 +338,9 @@
   font-size: var(--text-xs);
 }
 
-.player-evolution-plot {
-  min-width: 0;
-}
-.player-evolution-plot .research-trend {
-  width: 100%;
-  max-width: none;
-  margin: 16px 0 0;
-}
-.player-evolution-table-heading {
-  align-items: end;
-  margin: 24px 0 8px;
-}
-.player-evolution-table-heading .research-toolbar {
-  margin: 0;
-}
-.player-evolution-table {
-  font-variant-numeric: tabular-nums;
-}
-.player-evolution-table :is(th, td):nth-child(n + 3) {
-  text-align: right;
-}
-.player-evolution-team-name {
-  display: grid;
-  gap: 2px;
-}
-.player-evolution-team-name small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: normal;
-}
-.player-evolution-table .player-evolution-flag {
-  width: 24px;
-  flex: none;
-}
-.player-evolution-stat-label {
-  display: none;
-}
-
-.player-recent-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 1fr);
-  gap: 26px;
-  align-items: start;
-}
-.player-recent-form-list {
-  border-top: 1px solid var(--border);
-}
-.player-recent-form-list a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--ink);
-  text-decoration: none;
-}
-.player-recent-form-list a:hover strong {
-  color: var(--accent);
-}
-.player-recent-form-list a > span:not(.player-history-crest) {
-  display: grid;
-  gap: 2px;
-  flex: 1;
-}
-.player-recent-form-list small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.player-recent-form-list b {
-  color: var(--ink-strong);
-}
-
 @media (max-width: 700px) {
-  .player-evolution-table-wrap {
-    border: 0;
-    overflow: visible;
-  }
-  .player-evolution-table-wrap .player-evolution-table {
-    display: block;
-    min-width: 0;
-  }
-  .player-evolution-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .player-evolution-table tbody {
-    display: grid;
-    gap: 10px;
-  }
-  .player-evolution-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 6px;
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface-raised);
-  }
-  .player-evolution-table-wrap .player-evolution-table tbody :is(th, td) {
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    white-space: normal;
-  }
-  .player-evolution-team-cell {
-    grid-row: 1;
-    grid-column: 1 / 3;
-  }
-  .player-evolution-table .player-evolution-season-cell {
-    grid-row: 1;
-    grid-column: 3;
-    align-self: start;
-    color: var(--muted);
-    font-size: var(--text-xs);
-    text-align: right;
-  }
-  .player-evolution-table tr > .player-evolution-stat {
-    display: grid;
-    align-content: start;
-    gap: 3px;
-    text-align: left;
-  }
-  .player-evolution-stat-label {
-    display: block;
-    color: var(--muted);
-    font-size: var(--text-xs);
-  }
   .research-player-profile .season-player-heading {
     gap: 14px;
-  }
-  .player-recent-form {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
   }
   .player-season-history .season-section-heading {
     align-items: flex-start;

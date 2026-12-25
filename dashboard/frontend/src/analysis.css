@@ -154,17 +154,6 @@ select optgroup {
   gap: 8px 12px;
   padding-top: 10px;
 }
-.data-explorer {
-  min-width: 0;
-}
-.data-explorer > .segmented-control {
-  margin-block: 14px;
-}
-.data-explorer .json-view {
-  max-height: 65dvh;
-  overflow: auto;
-  tab-size: 2;
-}
 .data-sequence-count,
 .data-record-index {
   color: var(--muted);
@@ -395,45 +384,6 @@ select optgroup {
 .advanced-position-field .segmented-control {
   flex-wrap: wrap;
   overflow: visible;
-}
-.player-directory-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-.player-directory-toolbar > span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.player-ranking-field {
-  display: grid;
-  gap: 4px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.player-ranking-field select {
-  min-width: 170px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--surface);
-  color: var(--ink-strong);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-.player-directory-table .table-player {
-  min-width: 240px;
-  max-width: 320px;
-}
-.player-directory-table tbody td:nth-child(n + 3) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.player-directory-table thead th:nth-child(n + 3) {
-  text-align: right;
 }
 .advanced-field > .advanced-input {
   width: 120px;
@@ -766,110 +716,8 @@ select optgroup {
   .fixture-kickoff {
     max-width: 110px;
   }
-  /* Players table. The name stays in place while the statistics scroll under
-     it; each column takes the width of its content, its heading on two lines
-     if need be, so the first statistics show beside the names. */
-  .player-directory-table {
-    width: auto;
-    min-width: 100%;
-  }
-  .player-directory-table :is(th, td) {
-    padding-right: 8px;
-    padding-left: 8px;
-  }
-  .player-directory-table :is(th, td):first-child {
-    padding-right: 0;
-    padding-left: 0;
-  }
-  .player-directory-table :is(th, td):nth-child(2) {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    width: 166px;
-    min-width: 166px;
-    max-width: 166px;
-    padding-left: 4px;
-    background: var(--bg);
-    box-shadow: 1px 0 0 var(--border);
-  }
-  .player-directory-table thead th:nth-child(2) {
-    z-index: 2;
-  }
-  .player-directory-table tbody tr:hover td:nth-child(2) {
-    background: var(--surface-hover);
-  }
-  .player-directory-table .table-player {
-    gap: 8px;
-    min-width: 0;
-    max-width: none;
-  }
-  .player-directory-table .player-name {
-    font-size: var(--text-sm);
-  }
-  .player-directory-table .player-meta {
-    font-size: var(--text-2xs);
-  }
-  .player-directory-table thead th {
-    vertical-align: bottom;
-    white-space: normal;
-  }
-  .player-directory-table thead th button {
-    text-align: inherit;
-    white-space: normal;
-  }
-  .player-directory-table thead th:nth-child(n + 3) {
-    min-width: 64px;
-  }
-  /* A statistic's heading: the sort button is as wide as its label, on two
-     lines at most for a long one, and its definition sits under it. Their
-     tap areas do not meet: the sort button's goes up, the definition's goes
-     down. */
-  .player-directory-table thead th:nth-child(n + 3) button:not(.metric-info) {
-    display: block;
-    width: max-content;
-    min-width: 48px;
-    max-width: 124px;
-    margin-left: auto;
-  }
-  .player-directory-table
-    thead
-    th:nth-child(n + 3)
-    button:not(.metric-info)::after {
-    top: auto;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    transform: none;
-  }
-  .player-directory-table thead .metric-info {
-    display: flex;
-    margin: 2px 0 0 auto;
-  }
-  .player-directory-table thead .metric-info::after {
-    top: 0;
-    width: 44px;
-    height: 34px;
-    transform: translateX(-50%);
-  }
-  .player-directory-table .research-row-actions {
-    gap: 0;
-  }
-  .player-directory-table .research-check,
-  .player-directory-table .icon-button {
-    min-width: 44px;
-    min-height: 44px;
-  }
   /* Narrow phones: the two row actions stack, so the first statistic still
      shows beside the names. */
-  @media (max-width: 359px) {
-    .player-directory-table .research-row-actions {
-      flex-direction: column;
-    }
-    .player-directory-table .research-check,
-    .player-directory-table .icon-button {
-      min-height: 38px;
-    }
-  }
 }
 .chart-pending {
   aspect-ratio: 640 / 340;
@@ -882,144 +730,17 @@ select optgroup {
   width: auto;
   min-width: 0;
 }
-.home-filter-button {
-  max-width: min(280px, 100%);
-}
-.home-filter-button > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-filter-button .icon {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-}
-.home-filter-button.is-active {
-  border-color: var(--accent);
-  color: var(--accent-dark);
-  background: var(--accent-soft);
-}
-.home-filter-button.is-active:hover {
-  border-color: var(--accent);
-  color: var(--accent-dark);
-}
 
 /* One home competition control, with presets and custom selection together. */
-.home-competition-trigger {
-  width: 100%;
-  padding: 0 32px;
-  text-align: left;
-  color: var(--ink);
-  font-size: var(--text-md);
-}
-.home-competition-trigger > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.competition-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.competition-selection-count {
-  margin-right: auto;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.home-preferences-modal {
-  width: min(680px, calc(100vw - 32px));
-}
-.home-preferences-modal .modal-body {
-  padding-top: 12px;
-}
-.home-preferences-search {
-  margin: 18px 0 12px;
-}
-.home-competition-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.home-competition-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.home-competition-option:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--surface-hover);
-}
-.home-competition-option:has(:focus-visible) {
-  background: var(--surface-hover);
-}
-.home-competition-option input {
-  accent-color: var(--accent);
-  flex: none;
-}
-.home-competition-option .crest {
-  width: var(--media-28);
-  height: var(--media-28);
-  flex: none;
-}
-.home-competition-option > span:last-child {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.home-competition-option strong {
-  overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-}
-.home-competition-option small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.home-card-caption {
-  margin: 0;
-  padding: 12px 16px 4px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
 .pc-club > span:first-child:not(.crest) {
   color: var(--muted);
   font-weight: 400;
 }
-@media (max-width: 600px) {
-  .home-competition-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .home-preferences-modal .modal-footer .button {
-    flex: 1;
-  }
-  .competition-selection-count {
-    flex-basis: 100%;
-  }
-}
 
 /* The match's best grades on the whole width: two columns of rows, each opening the player. */
-.match-leaders-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 32px;
-}
-.match-leaders-grid .match-player-row:last-child {
-  border-bottom: 1px solid var(--border);
-}
 a.match-player-row {
   color: inherit;
   text-decoration: none;
-}
-@media (max-width: 760px) {
-  .match-leaders-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 850px) {
   .source-metric-groups {

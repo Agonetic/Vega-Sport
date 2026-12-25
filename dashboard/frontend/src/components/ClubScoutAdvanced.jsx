@@ -285,21 +285,9 @@ const setXg = (side) =>
   sumKnown(["corner", "setPiece", "freeKick"].map((k) => side[k].xg));
 
 function DetailPending({ state, lines = 4 }) {
-  const { t, td } = useI18n();
+  const { td } = useI18n();
   if (state?.status === "error") {
-    return (
-      <ClubLoading state={state} compact>
-        {state.retry && (
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={state.retry}
-          >
-            {t("errors.retry")}
-          </button>
-        )}
-      </ClubLoading>
-    );
+    return <ClubLoading state={state} compact />;
   }
   return <Skeleton label={td("club.loading.club")} lines={lines} />;
 }

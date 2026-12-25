@@ -173,7 +173,7 @@ export default function MatchRewind({ match, review, past, teamColours }) {
           {!!minute && (
             <Momentum
               key={minute === 0 ? "start" : "play"}
-              view={{ ...view, completeXg: review.hasVega }}
+              view={{ ...view, completeXg: Boolean(review.xgModel) }}
               maxTime={minute}
               compact
               match={match}

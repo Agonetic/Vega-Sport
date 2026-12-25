@@ -87,6 +87,8 @@ export const SIMPLE_LEAGUES = new Set([
   "l_2Mh0jT",
   "l_2tFk9k",
   "l_4auCPk",
+  // PrvaLiga (Slovenia): ten clubs, four meetings, no split, and no official source.
+  "l_v0000324",
 ]);
 
 export function localeCountry(languages = []) {

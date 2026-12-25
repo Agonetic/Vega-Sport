@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import {
   ACCOUNT_TABS,
   AI_CONNECTIONS,
-  AI_TOOLS_BY_PLAN,
   authProviders,
   effectiveNotifications,
   hasPassword,
@@ -352,5 +351,4 @@ test("effectiveNotifications computes accurate delivery summaries across combina
     "push_and_email",
   );
   assert.ok(AI_CONNECTIONS.length >= 2);
-  assert.ok(AI_TOOLS_BY_PLAN.length >= 10);
 });

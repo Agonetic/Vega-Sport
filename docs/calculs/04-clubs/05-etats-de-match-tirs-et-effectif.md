@@ -4,7 +4,7 @@
 
 `gameStates` dans [club-game-states.js](../../../dashboard/frontend/src/services/club-game-states.js), affiché par `GameState` ([ClubScoutUI.jsx](../../../dashboard/frontend/src/components/ClubScoutUI.jsx#L969)).
 
-**Matchs retenus** : seulement ceux dont la chronologie des buts (tirs `isGoal` + contre son camp) **reproduit exactement le score final** et donne **la minute de chaque but**. Un contre son camp compte pour l'équipe adverse du tireur. Un but sans minute n'est pas un but à la minute 0 : son match n'a pas de chronologie connue (17 novembre 2026, VI-22). Les autres matchs sont ignorés, et la page indique combien de matchs ont une chronologie complète. Sans aucun match retenu, le temps en tête, à égalité et mené est inconnu (« — »), pas 0 %.
+**Matchs retenus** : seulement ceux dont la chronologie des buts (tirs `isGoal` + contre son camp) **reproduit exactement le score final** et donne **la minute de chaque but**. Un contre son camp compte pour l'équipe adverse du tireur. Un but sans minute n'est pas un but à la minute 0 : son match n'a pas de chronologie connue (17 novembre 2026, VI-22). Les autres matchs sont ignorés, et la page indique combien de matchs ont une chronologie complète. Un match sans aucun tir est lu dans ses événements de but, que `/api/read/club` joint alors au match (`goals`) et qui nomment l'équipe créditée ; les mêmes conditions s'appliquent (25 décembre 2026, section 94 des [modes de défaillance](../09-audit-2026-11/FAILURE_MODES.md)). Sans aucun match retenu, le temps en tête, à égalité et mené est inconnu (« — »), pas 0 %.
 
 Minute d'un but : `minute + minute ajoutée / 100` (90+3 → 90,03), ce qui ordonne correctement les buts du temps additionnel.
 

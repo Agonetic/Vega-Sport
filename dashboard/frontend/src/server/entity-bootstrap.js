@@ -11,6 +11,7 @@ import {
   playerRecordKey,
 } from "../services/player-resources.js";
 import { clubPowerKey } from "../services/club-resources.js";
+import { clubSeason } from "../services/club-season.js";
 import { matchResourceKey } from "../services/match-resources.js";
 import { finishedAppearances } from "../services/season-player.js";
 import { API_ORIGIN } from "../api-origin.js";
@@ -456,7 +457,12 @@ export async function prepareEntityBootstrap(
           ...extraPromises,
         ]);
         if (!manifest || manifest.storage !== "aws-relational") return null;
-        const season = [requestedSeason, manifest.defaultSeason].find((value) =>
+        const season = [
+          requestedSeason,
+          kind === "club"
+            ? clubSeason(manifest, id, manifest.defaultSeason)
+            : manifest.defaultSeason,
+        ].find((value) =>
           manifest.seasons?.some((entry) => entry.id === value),
         );
         if (!season || !supportsCompactRead(manifest, kind)) return null;

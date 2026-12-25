@@ -205,7 +205,7 @@ export default function MatchSummary({
   const [period, change] = useState("all");
   const [picked, setPicked] = useState(null);
   const [choice, setMode] = useState(null);
-  const model = review.hasVega && choice !== "xg" ? "vega" : "xg";
+  const model = review.xgModel === "vega" && choice !== "xg" ? "vega" : "xg";
   const chart = useMemo(() => probabilityLines(probabilities), [probabilities]);
   const changes = useMemo(() => goalChanges(goals, chart), [goals, chart]);
   const players = useMatchPlayerStats(match);
@@ -218,7 +218,7 @@ export default function MatchSummary({
     rows.find((row) => row.id === picked) ||
     rows
       .filter((row) => row.goal && row.point)
-      .sort((a, b) => (windowed.vega ? b.vegaXg - a.vegaXg : b.xg - a.xg))[0] ||
+      .sort((a, b) => (windowed.vega ? b.shotXg - a.shotXg : b.xg - a.xg))[0] ||
     rows.find((row) => row.point) ||
     rows[0];
   function pick(row) {
@@ -252,7 +252,7 @@ export default function MatchSummary({
           change={change}
           mode={choice}
           setMode={setMode}
-          hasVega={review.hasVega}
+          hasVega={review.xgModel === "vega"}
           hasRaw={
             match.coverage?.shots !== false &&
             review.rows.some((row) => row.xg != null && row.minute != null)

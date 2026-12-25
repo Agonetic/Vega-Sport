@@ -22,7 +22,6 @@ import CupCompetition from "../components/CupCompetition.jsx";
 import NationsCompetition from "../components/NationsCompetition.jsx";
 import PageFeedback from "../components/PageFeedback.jsx";
 import { inEuropeFocus } from "../../../shared/competition-scope.js";
-import { sprintOf } from "../../../shared/sprint-seasons.js";
 import {
   WORLD_CUP_ID,
   WORLD_CUP_ARCHIVE_ID,
@@ -34,6 +33,7 @@ import {
   editionHolder,
   editionView,
   listedCompetitions,
+  sisterOf,
 } from "../services/cup-catalog.js";
 import { parisDay } from "../services/fixtures.js";
 import {
@@ -531,7 +531,7 @@ export default function CompetitionsPage() {
                 key={`${selected.id}:${requestedEdition}`}
                 competition={selected}
                 initialSeason={requestedEdition || openSeason}
-                {...(isCup(selected) || sprintOf(selected.id)
+                {...(isCup(selected) || sisterOf(selected.id)
                   ? edition
                   : {
                       initialView: edition.initialView,

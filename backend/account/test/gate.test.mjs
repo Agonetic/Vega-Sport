@@ -73,7 +73,7 @@ test("G9: no spelling of a reserved path is treated as public", () => {
     const decision = ask(path);
     assert.ok(decision.action === "respond" && [400, 401].includes(decision.status), `${path} -> ${JSON.stringify(decision)}`);
   }
-  for (const path of ["/api/%2e%2e/plus", "/api/plus%2fx", "/api/plus%5cx", "/api/plus%00", "/api/%zz", "api/plus", "/api/plus\\x", "/api/plus?x"]) {
+  for (const path of ["/api/%2e%2e/plus", "/api/plus%2fx", "/api/plus%5cx", "/api/plus%00", "/api/plus%20", "/api/plus/x%20", "/api/%zz", "api/plus", "/api/plus\\x", "/api/plus?x"]) {
     const decision = ask(path);
     assert.equal(decision.status, 400, path);
     assert.equal(body(decision).error.code, "INVALID_PATH");
@@ -96,9 +96,9 @@ test("G11: the longest matching prefix decides, on whole segments only", () => {
 
 test("G12: the header holds exactly one token; anything else is no pass", () => {
   const token = pass(2);
-  for (const held of ["", " ", `${token} ${token}`, `${token}, ${token}`, `${token},`, 12, null, ["a", "b"]])
+  for (const held of ["", " ", ` ${token}`, `${token} `, `${token} ${token}`, `${token}, ${token}`, `${token},`, 12, null, ["a", "b"]])
     assert.equal(body(ask("/api/plus/x", held)).error.code, "PASS_REQUIRED", String(held).slice(0, 20));
-  assert.equal(ask("/api/plus/x", ` ${token} `).action, "forward"); // surrounding blanks are not part of it
+  assert.equal(ask("/api/plus/x", token).action, "forward");
   // The pass is read from its own header only: Authorization belongs to the CDN's signature to the origin.
   assert.equal(decide({ method: "GET", path: "/api/plus/x", headers: { authorization: `Bearer ${token}` } }, { rules, keyring: ring, now: NOW }).status, 401);
 });
@@ -169,7 +169,7 @@ test("the shipped table compiles; what the site shows to everyone is in none of 
   for (const path of [
     "/api/read/home", "/api/read/player", "/api/read/club", "/api/read/league", "/api/standings", "/api/fixtures", "/api/search", "/api/forecasts/match", "/api/forecasts/season",
     "/api/players/p_4NUmpH", "/api/players/p_4NUmpH/style", "/api/players/p_4NUmpH/transfers", "/api/teams/t_1LpqZD", "/api/teams/t_1LpqZD/squad",
-    ...["", "/summary", "/lineups", "/events", "/shots", "/stats", "/players", "/players/halves", "/momentum", "/territory", "/heatmaps"].map((s) => `/api/matches/m_2FVfvL${s}`),
+    ...["", "/summary", "/lineups", "/events", "/shots", "/stats", "/players", "/momentum", "/territory", "/heatmaps"].map((s) => `/api/matches/m_2FVfvL${s}`),
   ]) assert.equal(minimumLevel(path, shipped, ["season", "limit"]), 0, path);
 });
 

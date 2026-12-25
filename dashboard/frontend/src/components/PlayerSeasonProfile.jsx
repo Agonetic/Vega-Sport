@@ -67,6 +67,8 @@ import PlayerHalves from "./PlayerHalves.jsx";
 import PlayerReturn from "./PlayerReturn.jsx";
 const PlayerActionValues = lazy(() => import("./PlayerActionValues.jsx"));
 import PlayerFaced from "./PlayerFaced.jsx";
+import { ACTION_MIN_MINUTES } from "../services/player-actions.js";
+import { MIN_HALF_MINUTES } from "../services/player-halves.js";
 import { chartTokens } from "./PlayerScoutCharts.jsx";
 import scout from "./PlayerScout.module.css";
 import { nationalFlagCode } from "../services/national-flags.js";
@@ -270,7 +272,7 @@ export default function PlayerSeasonProfile({
   radarComparison,
 }) {
   const f = useFootballData(),
-    { t, td, locale, lang } = useI18n(),
+    { t, td, locale } = useI18n(),
     params = useStaticQuery(useSearchParams());
   const tabs = useMemo(
     () =>
@@ -292,6 +294,15 @@ export default function PlayerSeasonProfile({
   );
   // Every played observation, whatever the match's status: the match log (VI-23 stage 6, §15).
   const logProfile = useMemo(() => aggregateSeason(rows, id), [rows, id]);
+  // Of the whole season, whatever the filters: under these minutes, some reserved blocks do not exist.
+  const seasonMinutes = useMemo(
+    () =>
+      (f.data?.appearances || []).reduce(
+        (sum, row) => sum + ((row.playerId === id && row.minutes) || 0),
+        0,
+      ),
+    [f.data?.appearances, id],
+  );
   // The season's figures: the caller's finished-only summary (PlayersPage), else these rows.
   const profile = summaryProfile ?? logProfile;
   const knownIdentity = useMemo(
@@ -917,6 +928,8 @@ export default function PlayerSeasonProfile({
                   <PlanGate
                     feature="playerDepth"
                     title={td("player.actions.title")}
+                    says="actions"
+                    none={seasonMinutes < ACTION_MIN_MINUTES}
                     parts={[td("player.partners.title")]}
                   >
                     <PlayerActionValues id={id} />
@@ -933,15 +946,9 @@ export default function PlayerSeasonProfile({
                         value={statsPane}
                         onChange={setStatsPane}
                         items={[
-                          [
-                            "metrics",
-                            lang === "fr" ? "Indicateurs" : "Metrics",
-                          ],
-                          [
-                            "maps",
-                            lang === "fr" ? "Tirs et zones" : "Shots & zones",
-                          ],
-                          ["context", lang === "fr" ? "Contextes" : "Contexts"],
+                          ["metrics", td("player.x.paneMetrics")],
+                          ["maps", td("player.x.paneMaps")],
+                          ["context", td("player.x.paneContext")],
                         ]}
                       />
                     </div>
@@ -988,6 +995,8 @@ export default function PlayerSeasonProfile({
                       <PlanGate
                         feature="playerDepth"
                         title={td("player.halves.title")}
+                        says="halves"
+                        none={seasonMinutes < 2 * MIN_HALF_MINUTES}
                       >
                         <PlayerHalves id={id} />
                       </PlanGate>
@@ -1033,9 +1042,10 @@ export default function PlayerSeasonProfile({
                         <PlanGate
                           feature="playerDepth"
                           title={td("player.faced.title")}
+                          says="faced"
                           art="network"
                         >
-                          <PlayerFaced id={id} enabled />
+                          <PlayerFaced id={id} />
                         </PlanGate>
                       )}
                     </>
@@ -1046,6 +1056,7 @@ export default function PlayerSeasonProfile({
                 <PlanGate
                   feature="similar"
                   title={td("player.tab.similar")}
+                  says="alike"
                   art="orbit"
                 >
                   {comparisonsReady ? (
@@ -1070,6 +1081,7 @@ export default function PlayerSeasonProfile({
                   <PlanGate
                     feature="playerDepth"
                     title={td("player.tab.physical")}
+                    says="physical"
                   >
                     <PlayerPhysical
                       id={id}

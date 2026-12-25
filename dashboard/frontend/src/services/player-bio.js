@@ -1,3 +1,5 @@
+import { ageOn, isoDate } from "./age.js";
+export { ageOn } from "./age.js";
 import { activeLocale } from "../i18n/engine.js";
 
 // Only fields explicitly named as such in an internal player payload are used.
@@ -28,23 +30,8 @@ const positive = (value) =>
   typeof value === "number" && Number.isFinite(value) && value > 0
     ? value
     : null;
-const isoDate = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text(value) || "");
-  return match ? { year: +match[1], month: +match[2], day: +match[3] } : null;
-};
 const frenchDate = ({ year, month, day }) =>
   `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
-
-export function ageOn(birth, today = new Date()) {
-  let age = today.getUTCFullYear() - birth.year;
-  const month = today.getUTCMonth() + 1;
-  if (
-    month < birth.month ||
-    (month === birth.month && today.getUTCDate() < birth.day)
-  )
-    age--;
-  return age;
-}
 
 export function marketValueLabel(euros, locale = activeLocale()) {
   if (typeof euros !== "number" || !Number.isFinite(euros) || euros < 0)

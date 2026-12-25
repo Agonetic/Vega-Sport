@@ -5,6 +5,7 @@ import { number } from "../services/format.js";
 import { halfRows, usePlayerHalves } from "../services/player-halves.js";
 import s from "./PlayerScout.module.css";
 import { Term } from "./Hint.jsx";
+import { Missing } from "./UI.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeMetricLabel } from "../i18n/domain.js";
 import { formatLocalizedNumber } from "../i18n/formatters.js";
@@ -27,8 +28,9 @@ export default function PlayerHalves({ id }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
   const heading = useId();
-  const table = halfRows(usePlayerHalves(f.season, id));
-  if (!table) return null;
+  const read = usePlayerHalves(f.season, id);
+  const table = halfRows(read.value);
+  if (!table) return <Missing read={read} title={td("player.halves.title")} />;
   return (
     <section className={s.card} aria-labelledby={heading}>
       <div className={s.cardHead}>
@@ -38,7 +40,7 @@ export default function PlayerHalves({ id }) {
         </div>
       </div>
       <div className="table-scroll">
-        <table className="data-table">
+        <table className="data-table" style={{ minWidth: 0 }}>
           <thead>
             <tr>
               <th scope="col">

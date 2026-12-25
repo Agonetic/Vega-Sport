@@ -401,12 +401,6 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-:root .power-ranking-page .power-mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
 :root .power-ranking-page .power-delta-up {
   color: light-dark(#0f8a5f, #34d399);
   font-weight: 500;
@@ -464,17 +458,6 @@
   flex: none;
   width: var(--media-24);
   height: var(--media-24);
-}
-:root .power-ranking-page .power-club > :is(a, .crest) {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: inherit;
-}
-:root .power-ranking-page .power-club .crest {
-  flex: none;
-  width: var(--media-20);
-  height: var(--media-20);
 }
 :root .power-ranking-page .power-ranking-name small {
   justify-self: start;
@@ -715,29 +698,7 @@
   }
 }
 /* The table's own toolbar: the ranking a quiet pill, the calculation and the form in tracks, its actions pills. */
-:root .players-page .player-directory-toolbar {
-  padding: 10px 0 6px;
-}
-:root .players-page .player-ranking-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-:root .players-page .player-ranking-field select {
-  height: var(--pill-h);
-  min-height: 0;
-  padding: 0 32px 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background-color: var(--pill-quiet);
-  box-shadow: none;
-  color: var(--pill-quiet-ink);
-  font-size: var(--pill-text);
-}
-:root .players-page :is(.player-directory-actions, .research-toolbar) .button,
-:root .players-page .player-directory-actions > * > .button {
+:root .players-page :is(.player-directory-actions, .research-toolbar) .button {
   height: var(--pill-h);
   min-height: 0;
   padding: 0 var(--pill-pad);
@@ -753,13 +714,6 @@
   :is(.player-directory-actions, .research-toolbar)
   .button:hover {
   background: var(--pill-quiet-hover);
-}
-:root .players-page .player-form-filter-label {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-:root .players-page .player-directory-table input[type="checkbox"] {
-  border-radius: 6px;
 }
 
 /* ----------------------------------------------------------------- a player: the bar on the title's line */

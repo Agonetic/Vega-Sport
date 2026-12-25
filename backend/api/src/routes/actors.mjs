@@ -155,6 +155,7 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
     players: detail === "full",
     teamStats: !(kind === "player" && detail === "summary"),
     scoring: !isPreview,
+    goals: kind === "club" && !isPreview && includes.has("shots"),
     season,
   });
   const appearancesCte = withAppearances
@@ -231,7 +232,8 @@ export function actorQuery(kind, scope, actor, includes, pagination, generation,
 // 2: each side's scoring (VI-23 stage 8): a read cached before it would read as unknown.
 // club-3: the matches to come's forecasts (GH139): a read cached before has none to show.
 // club-4: squad player season Score Agonetic map (`playerScores`, GH #441) on club reads with appearances.
-const SHAPE = { league: "league-2", club: "club-4", player: "player-2" };
+// club-5: the goals of a match without a shot, on club reads with shots.
+const SHAPE = { league: "league-2", club: "club-5", player: "player-2" };
 
 /**
  * The version of an actor's read that names no publication. A league's is its edition's.
@@ -259,7 +261,7 @@ function actorVersion(read, kind, scope, actor, resolved, now, { played = false,
            SELECT m.competition_season_id FROM api.home_match_dates m
            WHERE m.away_internal_id=$2::int AND m.home_internal_id IS DISTINCT FROM $2::int AND m.season_id=$1::smallint${editionFilter}
          ) x`;
-  const shape = kind === "club" && played ? "club-played-2" : SHAPE[kind];
+  const shape = kind === "club" && played ? "club-played-3" : SHAPE[kind];
   const clubExtra =
     kind === "club"
       ? !played && withAppearances

@@ -17,6 +17,7 @@ import { duelZones, duelLane } from "../services/duel-zones.js";
 import { duelTrend } from "../services/duel-trend.js";
 import { usePlayerActions, actionRows } from "../services/player-actions.js";
 import PlanGate, { LockMark } from "./PlanGate.jsx";
+import { Missing } from "./UI.jsx";
 
 function useZones(sample, rows) {
   const f = useFootball();
@@ -399,8 +400,8 @@ function FormGraph({ sample, points, keys, max, loading }) {
 
 function Models({ sample }) {
   const { t, td, locale } = useI18n();
-  const raw = usePlayerActions(sample.season, sample.id);
-  const data = actionRows(raw);
+  const read = usePlayerActions(sample.season, sample.id);
+  const data = actionRows(read.value);
   const parts = data?.rows.find((r) => r.key === "vaep")?.parts;
   const names = {
     vaep: td("player.cmp.actionImpact"),
@@ -423,13 +424,12 @@ function Models({ sample }) {
           </span>
         )}
       </h4>
-      {!data && (
-        <p>
-          {raw === undefined
-            ? td("player.style.loading")
-            : td("player.style.unavailable")}
-        </p>
-      )}
+      {!data &&
+        (read.loading ? (
+          <p>{td("player.style.loading")}</p>
+        ) : (
+          <Missing read={read} />
+        ))}
       {data?.rows.map((r) => (
         <div className="pc-model" key={r.key} data-action-model={r.key}>
           <div>
@@ -565,7 +565,11 @@ export default function DuelScouting({
         </div>
       )}
       {mode === "models" ? (
-        <PlanGate feature="playerDepth" title={td("player.cmp.models")}>
+        <PlanGate
+          feature="playerDepth"
+          title={td("player.cmp.models")}
+          says="models"
+        >
           {board}
         </PlanGate>
       ) : (

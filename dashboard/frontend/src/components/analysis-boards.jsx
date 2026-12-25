@@ -6,9 +6,9 @@ import Link from "next/link";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { swapPosition } from "../services/level-analysis.js";
-import { usePlayerSwaps } from "../services/player-swap.js";
+import { usePlayerSwapRead } from "../services/player-swap.js";
 import { useWholeRanking } from "../services/power-ranking.js";
-import { Empty, Skeleton } from "./UI.jsx";
+import { Missing, Skeleton } from "./UI.jsx";
 import {
   Crest,
   Face,
@@ -22,6 +22,7 @@ import {
 } from "./analysis-kit.jsx";
 
 const finite = Number.isFinite;
+const NONE = { value: null };
 
 /**
  * What the club gains with another player in `out`'s place: its own players (`own`: [{id,
@@ -46,7 +47,8 @@ export function SwapBoard({ season, out, position, own, club, limit = 12 }) {
             .slice(0, 2),
     [own, first.value, out],
   );
-  const mates = usePlayerSwaps(season, out, asked);
+  const matesRead = usePlayerSwapRead(season, out, asked);
+  const mates = matesRead.value;
   const role = swapPosition(mates?.find((a) => a?.role)?.role, position);
   const waitingMates =
     (!own.length && Boolean(position) && first.loading) ||
@@ -69,11 +71,12 @@ export function SwapBoard({ season, out, position, own, club, limit = 12 }) {
         own: r.teamId === club,
       }));
   }, [ranking.value, own, out, club, limit]);
-  const best = usePlayerSwaps(
+  const bestRead = usePlayerSwapRead(
     season,
     out,
     others.map((p) => p.id),
   );
+  const best = bestRead.value;
   if (
     waitingMates ||
     (role && ranking.loading) ||
@@ -100,7 +103,16 @@ export function SwapBoard({ season, out, position, own, club, limit = 12 }) {
   const outside = all.filter((p) => !p.own);
   const room = Math.max(4, limit - all.filter((p) => p.own).length);
   const rows = all.filter((p) => p.own || outside.indexOf(p) < room);
-  if (!rows.length) return <Empty>{td("analysis.swap.none")}</Empty>;
+  if (!rows.length)
+    return (
+      <Missing
+        read={
+          [first, matesRead, ranking, bestRead].find((r) => r.error) || NONE
+        }
+      >
+        {td("analysis.swap.none")}
+      </Missing>
+    );
   const low = Math.min(0, ...rows.map((p) => p.gain - p.error)),
     high = Math.max(0.5, ...rows.map((p) => p.gain + p.error)),
     x = scale(low, high, 0, 100);

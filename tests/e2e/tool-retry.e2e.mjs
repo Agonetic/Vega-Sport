@@ -58,7 +58,7 @@ jobs.push(async () => {
   const context = await browser.newContext({ viewport: { width: +width, height: 900 }, locale: "fr" }), page = await context.newPage();
   await context.addCookies([{ name: "vega.lang", value: "fr", url: root }]);
   let down = true;
-  await page.route(/_next\/static\/chunks\/.*\.js/, async (r) => { const answer = await r.fetch().catch(() => null); if (!answer) return r.abort(); const body = await answer.text(); return down && /tool-wild/.test(body) ? r.abort("connectionreset") : r.fulfill({ response: answer, body }); });
+  await page.route(/_next\/static\/.*\.js/, async (r) => { const answer = await r.fetch().catch(() => null); if (!answer) return r.abort(); const body = await answer.text(); return down && /tool-wild/.test(body) ? r.abort("connectionreset") : r.fulfill({ response: answer, body }); });
   try {
     await page.goto(root + TOOLS.record[0], { waitUntil: "commit" });
     const button = page.getByRole("button", { name: "Réessayer" });

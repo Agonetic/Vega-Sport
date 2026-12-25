@@ -10,10 +10,18 @@ from typing import NamedTuple
 
 
 class Evidence(NamedTuple):
-    """What the base says of a match's own goals: the shots marked so, (team, player, minute), and {player: how many}."""
+    """What the base says of a match's goals: the own-goal shots and the ordinary goal shots, (team, player, minute); by
+    player, his own goals and his goals; by team, both totals."""
 
     shots: tuple | list = ()
     figures: dict = {}
+    goal_shots: tuple | list = ()
+    scored: dict = {}
+    totals: dict = {}
+
+    def side_total(self, team, opponent) -> int:
+        """The goals of a side by the players' figures."""
+        return self.totals.get(team, (0, 0))[0] + self.totals.get(opponent, (0, 0))[1]
 
 
 def other_side(team, facts):
@@ -92,7 +100,10 @@ _TO_READ = """SELECT m.id FROM core.matches m
             SELECT s.match_id FROM core.shots s WHERE s.season_id = %(sid)s AND s.match_id = ANY(%(mids)s) AND s.is_own_goal
             UNION ALL
             SELECT f.match_id FROM core.player_match_stats f
-            WHERE f.season_id = %(sid)s AND f.match_id = ANY(%(mids)s) AND f.own_goals > 0)))
+            WHERE f.season_id = %(sid)s AND f.match_id = ANY(%(mids)s) AND f.own_goals > 0
+            UNION ALL
+            SELECT o.match_id FROM ops.opta_goal_figures o
+            WHERE o.season_id = %(sid)s AND o.match_id = ANY(%(mids)s) AND o.own_goals > 0)))
    ORDER BY m.id"""
 
 

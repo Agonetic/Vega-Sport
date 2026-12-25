@@ -28,7 +28,10 @@ from .identity_cli import (
     rotate_team_key,
     unhijack_team,
 )
+from ..match_reports import settle_match_reports
 from .extra_time import repair_opta_extra_time
+from .shoot_outs import repair_shoot_outs
+from .goal_figures import refresh_goal_figures
 from .halves import repair_opta_halves
 from .ingest import repair_opta_events, repair_shot_coords, repair_shot_situations
 from .own_goals import repair_opta_own_goals
@@ -256,6 +259,7 @@ def main(argv=None) -> int:
             "repair-duplicate-players", "repair-player-ownership", "repair-entities",
             "repair-incompatible-merges", "unmerge-false-positives",
             "repair-shot-coords", "repair-shot-situations", "repair-opta-events", "repair-opta-halves", "repair-opta-own-goals", "repair-opta-extra-time",
+            "load-opta-goal-figures", "repair-shoot-outs", "settle-match-reports",
             "repair-phase3-cleanup",
             "merge-reep-zero-fact-stubs", "purge-phantom-pms", "repair-stranded-pfo",
             "repair-false-dob-merges", "repair-pitchapi-dup-players",
@@ -282,7 +286,7 @@ def main(argv=None) -> int:
     parser.add_argument("--opta-shot-events", default=None, help="Optional path to opta_shot_events.parquet for --mode repair-shot-coords / repair-shot-situations")
     parser.add_argument("--opta-events", default=None, help="Optional path to opta_events.parquet for --mode repair-opta-events / repair-opta-halves")
     parser.add_argument("--opta-actions", action="append", default=None, help="Local events_<competition>.parquet for --mode repair-opta-halves, in place of the release's files (repeatable)")
-    parser.add_argument("--opta-player-stats", default=None, help="Optional path to opta_player_stats.parquet for --mode purge-phantom-pms / repair-over11-starters / repair-phase3-cleanup")
+    parser.add_argument("--opta-player-stats", default=None, help="Optional path to opta_player_stats.parquet for --mode purge-phantom-pms / repair-over11-starters / repair-phase3-cleanup / load-opta-goal-figures")
     parser.add_argument("--reep-dir", default=None, help="Local directory holding verified Reep v1 parquet files and release.json")
     parser.add_argument("--latest", action="store_true", help="Inspect unpinned upstream latest.json (ONLY valid with read-only --mode reep-audit)")
     parser.add_argument("--with-reep", action="store_true", help="Enable Stage 0 Reep v1 deterministic bridge during sync/backfill/identity")
@@ -772,9 +776,15 @@ def main(argv=None) -> int:
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary["status"] == "ok" else 1
 
-        if args.mode in ("repair-opta-own-goals", "repair-opta-extra-time"):
-            repair = repair_opta_own_goals if args.mode == "repair-opta-own-goals" else repair_opta_extra_time
-            summary = repair(conn, dry_run=args.dry_run)
+        if args.mode == "load-opta-goal-figures":
+            summary = refresh_goal_figures(conn, args.opta_player_stats, scratch_dir=args.scratch, dry_run=args.dry_run)
+            print(json.dumps(summary, indent=2, default=str))
+            return 0 if summary["status"] == "ok" else 1
+
+        score_repairs = {"repair-opta-own-goals": repair_opta_own_goals, "repair-opta-extra-time": repair_opta_extra_time,
+                         "repair-shoot-outs": repair_shoot_outs, "settle-match-reports": settle_match_reports}
+        if args.mode in score_repairs:
+            summary = score_repairs[args.mode](conn, dry_run=args.dry_run)
             print(json.dumps(summary, indent=2, default=str))
             return 0 if summary["status"] == "ok" else 1
 

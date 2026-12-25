@@ -31,7 +31,7 @@ export const saleUk = {
   title: "Terms of Sale — United Kingdom",
   description:
     "Terms of sale of Agonetic Sport subscriptions for consumers in the United Kingdom: plans and prices, free trial, renewal and reminders, cancelling, the 14-day cooling-off period and your rights.",
-  updated: "2026-12-24",
+  updated: "2026-12-25",
   intro:
     "These terms apply to Agonetic Sport's paid subscriptions, monthly or yearly, if you live in the United Kingdom.",
   siblings: [
@@ -291,6 +291,10 @@ export const saleUk = {
             One trial per person, across all plans. Trial days are never
             charged, even if you cancel in a cooling-off period.
           </li>
+          <li>
+            Moving to a higher plan, or from monthly to yearly payment, during
+            the trial ends it: the first payment is taken that day.
+          </li>
         </ul>
       ),
     },
@@ -304,6 +308,13 @@ export const saleUk = {
             A subscription runs for a month or a year from the day it starts and
             renews automatically for the same length until you end it. The next
             renewal date is always shown in “My account”.
+          </p>
+          <p>
+            You can change plan or payment period from “My account”. Moving to a
+            higher plan takes effect at once, and you pay the difference for the
+            rest of the current period. Moving to a lower plan, or from yearly
+            to monthly payment, even for a higher plan, takes effect at the end
+            of the period already paid.
           </p>
           <p>We send you a reminder by email:</p>
           <ul>
@@ -348,7 +359,7 @@ export const saleUk = {
               cooling-off period, when something goes wrong, when we change your
               plan or in the other cases the law provides.
             </li>
-            <li>Deleting your account also ends your subscription.</li>
+            <li>To delete your account, end your subscription first.</li>
           </ul>
           <p>
             We may end a subscription for a serious breach of the Terms of use

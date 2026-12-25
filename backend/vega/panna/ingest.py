@@ -3363,12 +3363,6 @@ def load_player_stats(
             _mark_family_opta(conn, pms_touched, ("player_stats",))
             if adv_touched:
                 _mark_family_opta(conn, adv_touched, ("advanced_players",))
-            # The figures come last and name the own goals that no shot does (PN-149).
-            own_at = pms_target_cols.index("own_goals")
-            settle_extra_time(conn, {(r[0], r[1]) for r in pms_rows})
-            credited = credit_own_goals(conn, {(r[0], r[1]) for r in pms_rows if r[own_at]})
-            if credited:
-                _bump_matches_tx(conn, credited, calculate=credited)
             # PN-91 (P1 #6): Synchronize opta_lineup_details.minutes_played STRICTLY from rows in THIS Opta batch
             # that affirmatively had minsPlayed > 0 (NEVER joining unrelated teammates' pre-existing phantom PMS rows!)
             if pms_pos_mins:

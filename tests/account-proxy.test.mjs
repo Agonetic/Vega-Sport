@@ -51,7 +51,7 @@ test("the account routes, exactly", () => {
   assert.deepEqual(ACCOUNT_ROUTES, {
     session: ["POST"],
     onboarding: ["POST"],
-    billing: ["GET"],
+    billing: ["GET", "POST"],
     checkout: ["POST"],
     portal: ["POST"],
     withdrawal: ["POST"],
@@ -82,9 +82,9 @@ test("P2 another method: 405 with Allow", async () => {
   const onboardingGet = await call("GET", "/api/account/onboarding", {});
   assert.equal(onboardingGet.status, 405);
   assert.equal(onboardingGet.response.headers.get("allow"), "POST");
-  const billingPost = await call("POST", "/api/account/billing", { headers: sameOrigin, body: "{}" });
-  assert.equal(billingPost.status, 405);
-  assert.equal(billingPost.response.headers.get("allow"), "GET");
+  const billingPut = await call("PUT", "/api/account/billing", { headers: sameOrigin, body: "{}" });
+  assert.equal(billingPut.status, 405);
+  assert.equal(billingPut.response.headers.get("allow"), "GET, POST");
 });
 
 test("P3 a query string is refused", async () => {
@@ -207,6 +207,18 @@ test("P8 the account API down, slow or not JSON: 502 ACCOUNT_UNREACHABLE", async
   const html = await call("GET", "/api/account/preferences", {}, { answer: () => new Response("<html>oops</html>", { status: 500, headers: { "content-type": "text/html" } }) });
   assert.equal(html.status, 502);
   assert.ok(!JSON.stringify(html.body).includes("oops"));
+});
+
+test("P8b what waits for Stripe is given the time: a deletion given up on early goes on all the same", async (t) => {
+  const waits = [];
+  t.mock.method(globalThis, "setTimeout", (_, ms) => void waits.push(ms));
+  for (const [method, path, body] of [["DELETE", ""], ["POST", "/portal", '{"plan":"pro","interval":"year"}'], ["POST", "/portal"], ["POST", "/billing"], ["GET", "/billing"]]) {
+    const { deps, calls } = setup();
+    const response = await handleAccountRequest(request(method, `/api/account${path}`, { headers: sameOrigin, body }), { ...deps, timeoutMs: undefined });
+    assert.equal(response.status, 200);
+    assert.equal(calls[0].body && String(calls[0].body), body, `${method} ${path}`);
+  }
+  assert.deepEqual(waits.map((ms) => ms > 20_000), [true, true, true, true, false]);
 });
 
 test("P9 status, JSON body and the export's disposition pass through", async () => {
