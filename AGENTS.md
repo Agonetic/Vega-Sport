@@ -51,7 +51,7 @@ The Bash tool runs `/bin/bash`, version 3.2 on a Mac: no `mapfile`, no associati
 **Fixes that last**
 - Write the failing test first and see it red before you touch the code, for each bug and each new rule.
 - No season, year, date or team list that must be edited again next season: derive it, and test with next season's data.
-- Before you close a fix, search for the same rule elsewhere (site, chart, API, worker, share card) and fix it there or name it.
+- Before you close a fix, search for the same rule elsewhere (site, chart, API, worker, share card) and fix it there too, in the same work.
 - A list or screen shows only what it loaded: check where the full data lives before you search or count in it.
 - Read the last entries of `WORKLOG.md` on the screen you touch: the owner's earlier choices there still hold.
 
