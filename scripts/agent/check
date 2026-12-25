@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""What CI would refuse, before the push: the steps of .github/workflows/ci.yml that need no database, for the files changed since main.
+Failures and the verdict come last, so `| tail` never hides them. Tests already red on main are named apart: they are not yours.
+Usage: scripts/agent/check [--all] [--quick]        --all: every zone, no cache; --quick: no site build        exit 0 passed, 1 failed"""
+import concurrent.futures as cf
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+
+def out(*a, cwd=None, **k):
+    return subprocess.run(a, capture_output=True, text=True, cwd=cwd, **k).stdout.strip()
+
+
+ROOT = Path(out("git", "rev-parse", "--show-toplevel"))
+os.chdir(ROOT)
+FULL, QUICK = "--all" in sys.argv, "--quick" in sys.argv
+STATE = Path(out("git", "rev-parse", "--absolute-git-dir")) / "agent"
+STATE.mkdir(exist_ok=True)
+BASE = out("git", "merge-base", "HEAD", "origin/main")
+changed = sorted({f for f in (out("git", "diff", "--name-only", "--no-renames", BASE) + "\n" + out("git", "ls-files", "-o", "--exclude-standard")).splitlines() if f})
+files = [f for f in changed if Path(f).exists()]
+touched = lambda *pre: FULL or any(f.startswith(pre) for f in changed)
+ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def sh(cmd, cwd=None, **env):
+    p = subprocess.run(["bash", "-eo", "pipefail", "-c", cmd], cwd=cwd or ROOT, capture_output=True, text=True, env={**ENV, **env})
+    return p.returncode, (p.stdout + p.stderr).rstrip()
+
+
+def red(tap):
+    return {m[1].strip() for m in re.finditer(r"^not ok \d+ - (.+?)(?: # .*)?$", tap, re.M) if not m[1].endswith(".mjs")}
+
+
+def site_tests():
+    code, tap = sh("node --test --test-reporter=tap tests/*.test.mjs")
+    bad = red(tap)
+    if not code or not bad:
+        return code, tap
+    # red here: which of them are red on main too, with this machine's Node?
+    memo = STATE / f"red-on-main-{BASE[:12]}-{out('node', '-v')}.json"
+    if not memo.exists():
+        t = tempfile.mkdtemp()
+        sh(f"git worktree add -q --detach {t}/m {BASE}")
+        for d in ("dashboard/node_modules", "backend/api/node_modules", "backend/account/node_modules"):
+            if (ROOT / d).exists() and not Path(f"{t}/m/{d}").exists():
+                Path(f"{t}/m/{d}").symlink_to(ROOT / d)
+        memo.write_text(json.dumps(sorted(red(sh("node --test --test-reporter=tap tests/*.test.mjs", cwd=f"{t}/m")[1]))))
+        sh(f"git worktree remove --force {t}/m"); shutil.rmtree(t, ignore_errors=True)
+    old = set(json.loads(memo.read_text())); new = bad - old
+    blocks = [b for b in re.split(r"(?m)^(?=(?:not )?ok \d+ - )", tap) if any(b.startswith("not ok") and n in b.split("\n")[0] for n in new)]
+    return (1 if new else 0), "\n".join(b.rstrip()[:900] for b in blocks[:6]) + (f"\nalready red on main with this Node, not yours: {len(bad & old)}" if bad & old else "")
+
+
+def build():
+    code, log = sh("bun run build", cwd=ROOT / "dashboard", NEXT_PUBLIC_API_ORIGIN="https://dngp6kh9jx2bl.cloudfront.net")
+    if code:
+        return code, log
+    return sh("python3 tests/support/bundle_budget.py dashboard/frontend/.next")
+
+
+def migrations():
+    new = [f for f in files if re.fullmatch(r"backend/sql/\d+_\w+\.sql", f) and subprocess.run(["git", "cat-file", "-e", f"{BASE}:{f}"], capture_output=True).returncode]
+    named, bad = Path("backend/tests/test_deploy_migrations.py").read_text(), []
+    subprocess.run(["git", "fetch", "-q", "origin", "+refs/heads/*:refs/remotes/origin/*"], capture_output=True)
+    here = out("git", "rev-parse", "--abbrev-ref", "HEAD")
+    for f in new:
+        name, num = Path(f).name, Path(f).name.split("_")[0]
+        if name not in named: bad.append(f"{name}: add it to ADDED in backend/tests/test_deploy_migrations.py")
+        for ref in out("git", "for-each-ref", "--no-merged", "origin/main", "--format=%(refname:short)", "refs/remotes/origin").splitlines() + ["origin/main"]:
+            if ref in ("origin", f"origin/{here}"): continue
+            other = [x for x in out("git", "ls-tree", "--name-only", ref, "backend/sql/").splitlines() if x.split("/")[-1].startswith(num + "_") and x != f]
+            if other and not any(other[0] in b for b in bad): bad.append(f"{name}: number {num} is taken by {other[0]} on {ref} (scripts/agent/next-number gives a free one)")
+    return (1 if bad else 0), "\n".join(bad) or f"{len(new)} new migration(s)"
+
+
+python = "python3" if not subprocess.run(["python3", "-c", "import psycopg, botocore, yaml"], capture_output=True).returncode or not shutil.which("uv") else "uv run -q --no-project --with-requirements backend/requirements.txt --with PyYAML==6.0.3 python3"
+PY = f"PYTHONPATH=backend:backend/tests {python} -m unittest "
+steps = [("SQL guardrails", lambda: sh("python3 backend/ci/db_guardrails.py"))] if touched("backend/") else []
+if touched("backend/sql/"): steps.append(("New migrations: number free, named in ADDED", migrations))
+if touched("backend/", "tests/", ".github/"): steps.append(("CI's own lists (zones, durations)", lambda: sh(PY + "test_ci_zones test_db_guardrails")))
+if (FULL or any(f.endswith(".py") for f in files)) and shutil.which("uvx"): steps.append(("ruff", lambda: sh("uvx ruff@0.17.5 check --select E9,F63,F7,F82 backend/ infra/aws/*.py infra/ml_matchnet/*.py")))
+if touched("backend/api/"): steps.append(("Read API routes", lambda: sh("node --test backend/api/test/route-neutrality.test.mjs")))
+front = [f for f in files if re.match(r"dashboard/(frontend/(src|app)|shared)/.*\.(js|jsx|css|mjs|json)$", f)]
+if touched("dashboard/", "tests/"):
+    if not Path("dashboard/node_modules").exists(): steps.append(("Site packages missing", lambda: (1, "run: (cd dashboard && bun install --frozen-lockfile)")))
+    else:
+        steps.append(("Site tests", site_tests))
+        if front: steps.append(("Prettier", lambda: sh("dashboard/node_modules/.bin/prettier --check " + " ".join(f"'{f}'" for f in front))))
+        if touched("dashboard/") and not QUICK: steps.append(("Site build and size budgets", build))
+
+stamp = lambda f: f + str(Path(f).stat().st_mtime_ns)
+key = hashlib.sha1("".join([out("git", "rev-parse", "HEAD^{tree}"), out("git", "diff", "HEAD"), *map(stamp, files), str(sys.argv[1:]), BASE]).encode()).hexdigest()
+memo = STATE / "check.json"
+if not FULL and memo.exists() and (old := json.loads(memo.read_text())).get("key") == key:
+    print(old["text"] + "\n(nothing changed since this run)"); sys.exit(old["code"])
+
+
+def one(s):
+    t = time.time()
+    try: code, text = s[1]()
+    except Exception as e: code, text = 1, f"{type(e).__name__}: {e}"
+    return s[0], code, text, time.time() - t
+
+
+with cf.ThreadPoolExecutor(6) as ex: res = list(ex.map(one, steps))
+bad = [r for r in res if r[1]]
+text = [f"{'FAILED' if c else 'ok    '} {n} ({t:.0f}s)" for n, c, o, t in res] or ["Nothing here that CI checks without a database."]
+for n, c, o, t in bad: text += [f"\n--- {n}, end of its output", *o.splitlines()[-30:]]
+notes = [f"  {n}: {l.strip()[:160]}" for n, c, o, t in res for l in o.splitlines() if re.search(r"skipped[ =:]+[1-9]|already red on main", l)][:6]
+if notes: text += ["\nNot proven here:", *notes]
+if touched("backend/"): text.append("\nThe suites that need PostgreSQL did not run: `python3 backend/ci/run_suites.py <module or test file>` runs the ones you touch.")
+text.append(f"\nRESULT: {'FAILED: ' + '; '.join(r[0] for r in bad) if bad else f'passed, {len(res)} steps'}")
+text = "\n".join(text); memo.write_text(json.dumps({"key": key, "text": text, "code": 1 if bad else 0})); print(text); sys.exit(1 if bad else 0)

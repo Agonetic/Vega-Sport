@@ -29,12 +29,28 @@ def gh(*argv):
     return done.stdout, done.stderr
 
 
+def rest(number):
+    """The same answer as `gh pr checks`, without GraphQL."""
+    sha, err = gh("api", f"repos/{{owner}}/{{repo}}/pulls/{number}", "--jq", ".head.sha")
+    if not sha.strip():
+        return None, err.strip()
+    out, err = gh("api", f"repos/{{owner}}/{{repo}}/commits/{sha.strip()}/check-runs?per_page=100")
+    try:
+        checks = json.loads(out)["check_runs"]
+    except (ValueError, KeyError):
+        return None, err.strip()
+    return [(c["name"], CONCLUSIONS.get(c["conclusion"], "fail") if c["status"] == "completed" else "pending",
+             (re.search(r"/job/(\d+)", c.get("details_url") or "") or [None, None])[1]) for c in checks], ""
+
+
 def read(args):
     """[(name, bucket, job id)] of the jobs, or None when GitHub gave no answer; and gh's own words then."""
     if args.run:
         out, err = gh("run", "view", args.run, "--json", "status,conclusion,jobs")
     else:
         out, err = gh("pr", "checks", args.pull_request, "--json", "name,bucket,link")
+    if not args.run and re.search(r"HTTP 403.*GraphQL", err):   # a cloud session: only REST is open there (W10)
+        return rest(args.pull_request)
     try:
         answer = json.loads(out)
     except ValueError:

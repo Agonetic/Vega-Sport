@@ -10,7 +10,8 @@ Failure modes, written before the code (W1 and W2 seen on 25 December 2026 with 
 - W6 GitHub out of reach, or a run that never ends, is waited for without end, or told as passed or failed;
 - W7 a wrong number or a missing login is tried again as if it were the network;
 - W9 a read without an answer between two green ones starts the count again: on a poor network, a finished run is never told;
-- W8 a cancelled job, replaced by a newer push, is told as a failure while the newer ones run.
+- W8 a cancelled job, replaced by a newer push, is told as a failure while the newer ones run;
+- W10 a cloud session, where GitHub refuses GraphQL (`gh pr checks`), never gets a verdict.
 
 Exit codes: 0 all passed, 1 a job failed, 2 unknown (never a verdict).
 """
@@ -64,6 +65,15 @@ class WaitCiTest(unittest.TestCase):
 
     def test_w1_a_network_error_is_not_a_verdict(self):
         code, out, _ = self.wait(checks(a="pending"), NETWORK, {"out": "", "err": "unexpected EOF\n", "code": 1}, checks(a="pass"))
+        self.assertEqual(code, 0, out)
+
+    def test_w10_without_graphql_the_verdict_comes_by_rest(self):
+        refused = {"err": "HTTP 403: GitHub GraphQL is not available from Claude Code sessions; use the REST API\n", "code": 1}
+        runs = lambda state, end: {"out": json.dumps({"check_runs": [{"name": "a", "status": state, "conclusion": end, "details_url": "https://github.com/o/r/actions/runs/7/job/100"}]})}
+        code, out, _ = self.wait(refused, {"out": "abc123\n"}, runs("in_progress", None), refused, {"out": "abc123\n"}, runs("completed", "failure"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAILED: a (job 100)", out)
+        code, out, _ = self.wait(*[refused, {"out": "abc123\n"}, runs("completed", "success")] * 2)
         self.assertEqual(code, 0, out)
 
     def test_w2_the_first_failed_job_ends_the_wait_with_its_log(self):
