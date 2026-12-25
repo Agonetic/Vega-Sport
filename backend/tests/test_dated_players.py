@@ -319,20 +319,48 @@ class DatedPlayers(unittest.TestCase):
         self.assertEqual(self.drain(), (0, "dated_player_round prepared=1\n"))
         self.assertEqual((self.written()[0], self.written()[1][0]), (before[0], before[1][0] + 1))
 
-    def test_D4_a_page_that_fails_leaves_its_place_and_waits_for_the_next_round(self):
+    def refuse(self, body, *matches):
+        """The preparation of these matches ends in this error."""
+        self.x(f"""CREATE FUNCTION agg.refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {body}; END $$;
+                   CREATE TRIGGER refuse BEFORE INSERT ON agg.dated_player_facts FOR EACH ROW
+                     WHEN (NEW.match_id=ANY(ARRAY{list(matches)})) EXECUTE FUNCTION agg.refuse()""")
+
+    def test_D4_a_refused_match_does_not_keep_its_neighbours_and_waits_for_the_next_round(self):
         self.unqueued()
-        self.x("""CREATE FUNCTION agg.refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
-                  CREATE TRIGGER refuse BEFORE INSERT ON agg.dated_player_facts FOR EACH ROW WHEN (NEW.match_id=300) EXECUTE FUNCTION agg.refuse()""")
-        self.assertEqual(self.drain(), (0, "dated_player_refresh error=RaiseException matches=64\n"))
-        self.assertEqual(self.ready(), [])
+        self.refuse("RAISE EXCEPTION 'refused'", 300)
+        others = [match for match in range(1, 321) if match != 300]
+        self.assertEqual(self.drain(), (63, "dated_player_refresh error=RaiseException matches=64\ndated_player_refresh refused=1 first=[300]\n"))
+        self.assertEqual(self.ready(), [match for match in others if match > 256])
         while self.drain()[0]:
             pass
-        self.assertEqual(self.ready(), list(range(1, 257)))
-        self.x("DROP TRIGGER refuse ON agg.dated_player_facts")
+        self.assertEqual(self.ready(), others)
         self.assertEqual(self.drain()[0], 0)
+        # Still refused: alone in its page.
         self.now += 6 * 3600
-        self.assertEqual(self.drain()[0], 64)
+        self.assertEqual(self.drain(), (0, "dated_player_refresh error=RaiseException matches=1\n"))
+        self.x("DROP TRIGGER refuse ON agg.dated_player_facts")
+        self.drain()
+        self.now += 6 * 3600
+        self.assertEqual(self.drain(), (1, ""))
         self.assertEqual(self.ready(), list(range(1, 321)))
+
+    def test_D4_a_refused_correction_does_not_keep_the_queue(self):
+        self.x("UPDATE core.lineup_players SET is_starter=false WHERE match_id BETWEEN 10 AND 90 AND player_id=1")
+        self.unqueued()
+        self.x("INSERT INTO ops.dated_player_pending(season_id,match_id) SELECT 2025,m FROM generate_series(10,90) m")
+        self.refuse("RAISE EXCEPTION 'refused'", 12, 40)
+        self.assertEqual(self.drain(), (62, "dated_player_refresh error=RaiseException matches=64\ndated_player_refresh refused=2 first=[12, 40]\n"))
+        self.assertEqual(self.x("SELECT match_id FROM ops.dated_player_pending WHERE due_at>statement_timestamp() ORDER BY 1").fetchall(), [(12,), (40,)])
+        self.assertEqual(self.drain(), (17, ""))
+        self.assertEqual(self.ready(), [match for match in range(10, 91) if match not in (12, 40)])
+
+    def test_D4_a_time_limit_is_no_match_s_fault_the_page_waits_whole(self):
+        self.unqueued()
+        self.refuse("RAISE EXCEPTION USING ERRCODE='query_canceled'", 300)
+        self.assertEqual(self.drain(), (0, "dated_player_refresh error=QueryCanceled matches=64\n"))
+        self.assertEqual(self.ready(), [])
+        self.assertEqual(self.drain(), (64, ""))
+        self.assertEqual(self.ready(), list(range(193, 257)))
 
     def test_D5_source_tables_stored_anew(self):
         self.unqueued()

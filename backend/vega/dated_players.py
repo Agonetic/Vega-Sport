@@ -33,6 +33,29 @@ def _refresh(conn, season, ids):
         ).fetchone()[0]
 
 
+def _refresh_page(conn, season, ids):
+    """The matches prepared and those that failed. One that is refused does not keep its neighbours: each is then tried alone."""
+    try:
+        return _refresh(conn, season, ids), []
+    except psycopg.Error as error:
+        # Keep the error visible without logging query data or credentials.
+        print(f"dated_player_refresh error={type(error).__name__} matches={len(ids)}", flush=True)
+        # A lock or a time limit is no match's fault: the page waits whole.
+        if len(ids) == 1 or isinstance(error, psycopg.OperationalError):
+            return 0, ids
+    done, failed = 0, []
+    for place, match in enumerate(ids):
+        try:
+            done += _refresh(conn, season, [match])
+        except psycopg.OperationalError:
+            failed += ids[place:]
+            break
+        except psycopg.Error:
+            failed.append(match)
+    print(f"dated_player_refresh refused={len(failed)} first={failed[:5]}", flush=True)
+    return done, failed
+
+
 def _drain_page(conn, limit):
     """The matches prepared, or None when no correction waits."""
     if limit <= 0 or not conn.execute(
@@ -51,18 +74,15 @@ def _drain_page(conn, limit):
     # corrections cannot continually jump ahead of older archived matches.
     season = rows[0][0]
     ids = sorted({mid for sid, mid in rows if sid == season})
-    try:
-        return _refresh(conn, season, ids)
-    except psycopg.Error as error:
-        # A failed page stays dirty, even while the next page is processed.
-        # Keep the error visible without logging query data or credentials.
-        print(f"dated_player_refresh error={type(error).__name__} matches={len(ids)}", flush=True)
+    done, failed = _refresh_page(conn, season, ids)
+    if failed:
+        # They stay dirty, even while the next page is processed.
         conn.execute(
             """UPDATE ops.dated_player_pending SET due_at=statement_timestamp()+interval '1 minute'
                WHERE season_id=%s::smallint AND match_id=ANY(%s::integer[]) AND due_at<=statement_timestamp()""",
-            (season, ids),
+            (season, failed),
         )
-        return 0
+    return done
 
 
 def _round_page(conn, limit, now):
@@ -99,17 +119,13 @@ def _round_page(conn, limit, now):
                 print(f"dated_player_round prepared={_round['prepared']}", flush=True)
             start_round(now + ROUND_EVERY)
         return 0
-    try:
-        done = _refresh(conn, page_season, sorted(page))
-    except psycopg.Error as error:
-        # This page waits for the next round, and leaves its place to the others.
-        print(f"dated_player_refresh error={type(error).__name__} matches={len(page)}", flush=True)
-        done = None
-    # Nothing prepared: another calculator holds the season, the same page at the next pass.
-    if done != 0:
+    done, failed = _refresh_page(conn, page_season, sorted(page))
+    # Those that failed wait for the next round, and leave their place to the others. Nothing prepared and nothing failed:
+    # another calculator holds the season, the same page at the next pass.
+    if done or failed:
         _round["below"] = below
-        _round["prepared"] += done or 0
-    return done or 0
+        _round["prepared"] += done
+    return done
 
 
 def drain(conn, *, limit=64, clock=time.monotonic):

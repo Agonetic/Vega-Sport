@@ -461,8 +461,9 @@ Silence is a failure for the probe, worker, backfill and scheduled daily and Pan
 
 Migration 249 requires a quiesced deployment. The calculator prepares changed
 matches in short transactions. Reads use current source rows for any match
-that is missing, dirty or has a changed storage generation. A failed page
-stays dirty and retries after a minute. Look for `dated_player_refresh`,
+that is missing, dirty or has a changed storage generation. When a page fails,
+each of its matches is tried alone; those refused stay dirty and are retried
+after a minute. Look for `dated_player_refresh`,
 `dated_player_queue` or `dated_player_round` errors in the worker logs.
 
 It also prepares the matches nobody queued: the history, or everything after a
