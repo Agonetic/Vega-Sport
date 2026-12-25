@@ -37,16 +37,21 @@ export function placeBadges(
     );
     let y = highest - gap - radius;
     const reach = 2 * radius + spacing;
+    // Raised to just touch, two badges can still measure a rounding less than `reach` apart: a badge moves only when that
+    // lifts it, or the loop never ends.
     for (let moved = true; moved;) {
       moved = false;
-      for (const other of placed)
+      for (const other of placed) {
+        const above = other.y - reach;
         if (
           Math.abs(other.x - badge.x) < reach &&
-          Math.abs(other.y - y) < reach
+          above < y &&
+          y < other.y + reach
         ) {
-          y = other.y - reach;
+          y = above;
           moved = true;
         }
+      }
     }
     placed.push({ x: badge.x, y, footY: lineY(badge.x) });
   }

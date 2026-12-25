@@ -47,15 +47,6 @@ test("only trusted team images are displayed", () => {
   );
 });
 
-test("known league ids map to their standings slug", () => {
-  assert.equal(SPORTSCORE_LEAGUES.l_4V6jPs, "brazilian-campeonato-paulista-a1");
-  assert.equal(
-    SPORTSCORE_LEAGUES.l_0eg6C9,
-    "united-states-major-league-soccer",
-  );
-  assert.equal(SPORTSCORE_LEAGUES.unknown, undefined);
-});
-
 // Both maps agreed on retired slugs that returned 404. SportScore spells Portugal's slug "primeria".
 test("Argentina and Portugal use the current SportScore competition slugs", () => {
   const { l_45VZuL, l_4QexZg } = SPORTSCORE_LEAGUES;

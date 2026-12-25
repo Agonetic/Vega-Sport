@@ -270,7 +270,7 @@ export default {
   "account.notif.receiveMatchNoTeams":
     "Nichts. Folge einem Klub, um diese Berichte zu erhalten.",
   "account.notif.receiveMatchPushNeedsDevice":
-    "Push ist aktiviert, aber auf diesem Gerät ausgeschaltet. Aktiviere Push oben oder schalte E-Mail ein.",
+    "Push ist aktiviert, aber auf diesem Gerät ausgeschaltet. Aktiviere Push hier oder schalte E-Mail ein.",
   "account.ai.comingSoon": "Demnächst",
   "account.ai.connectAction": "Verbinden",
   "account.fantasy.syncedSummary":

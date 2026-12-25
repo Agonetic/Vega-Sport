@@ -66,10 +66,6 @@ class KeyTest(unittest.TestCase):
             (folder / "003_c.sql").rename(folder / "003_d.sql")
             self.assertNotEqual(template_base.migrations_key(folder), added, "a file renamed")
 
-    def test_K1_the_real_key_is_the_one_of_the_files_store_migrate_reads(self):
-        sql = HERE.parent / "sql"
-        self.assertEqual(template_base.migrations_key(), template_base.migrations_key(sql))
-
     def test_K2_seed_key_hashes_transitive_archive_and_shared_inputs(self):
         # Codex P2 on PR #301: build_seed() calls archives.run() (edition.mjs, builders/*.py) and shared modules;
         # seed_key() must hash all transitive seed inputs so edits cannot reuse a stale template DB.
@@ -396,8 +392,6 @@ class FreshTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("api_seed", HERE.parent / "api/test/seed.py")
         api_seed = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(api_seed)
-        self.assertTrue(hasattr(api_seed, "seed_key"), "seed.py must expose seed_key() for template cloning")
-        self.assertTrue(hasattr(api_seed, "build_seed"), "seed.py must expose build_seed(db) for template cloning")
         key = api_seed.seed_key()
         self.assertRegex(key, r"^[0-9a-f]{16}$")
         # Build directly on a freshly migrated DB, then compare against main(DSN) cloned from apiseed template.

@@ -160,9 +160,11 @@ export default function WikiExplorer({
     const params = new URLSearchParams(window.location.search);
     const initialQ = (params.get("q") || "").trim();
     if (initialQ) setQuery(initialQ);
-    const initialHash = currentWikiTerm(
-      decodeURIComponent(window.location.hash.replace(/^#/, "")),
-    ).trim();
+    let hash = "";
+    try {
+      hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+    } catch {} // a damaged address names no entry
+    const initialHash = currentWikiTerm(hash).trim();
     if (initialHash && entriesById.has(initialHash)) {
       setHighlightedId(initialHash);
       setPendingScrollId(initialHash);
@@ -297,11 +299,15 @@ export default function WikiExplorer({
         : `/wiki#${encodeURIComponent(id)}`;
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", `#${encodeURIComponent(id)}`);
-      navigator.clipboard?.writeText(url).catch(() => {});
+      navigator.clipboard
+        ?.writeText(url)
+        .then(() => {
+          setCopiedId(id);
+          clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => setCopiedId(null), 1800);
+        })
+        .catch(() => {});
     }
-    setCopiedId(id);
-    clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = setTimeout(() => setCopiedId(null), 1800);
   };
 
   const handleJumpToTerm = (id) => {

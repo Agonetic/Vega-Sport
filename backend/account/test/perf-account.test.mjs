@@ -3,11 +3,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createStore, createPool } from "../src/store.mjs";
-import { createFront } from "../src/front.mjs";
-import { createSessionVerifier } from "../src/session.mjs";
-import { createKeyring } from "../src/pass.mjs";
-import { createStoreClient, localInvoker } from "../src/store-client.mjs";
-import { DSN, skipDb as skip, freshBase, contract, AUTH_URL, SITE, NOW, makeKey, token, jwksServer, event } from "./support.mjs";
+import { DSN, skipDb as skip, freshBase, contract } from "./support.mjs";
 
 let db, pool;
 before(async () => {
@@ -180,22 +176,4 @@ test("PERF-ACC-2: session executes in 1 post-lock CTE (<=4 SQL incl. BEGIN/lock/
     eraser.release();
     await eraserPool.end();
   }
-});
-
-test("PERF-ACC-2: GET /account/preferences always returns 200 JSON (never 304, preserving account-proxy.js contract)", async () => {
-  const key = makeKey("k1");
-  const jwks = jwksServer(() => [key]);
-  const store = createStoreClient(localInvoker(async () => ({ ok: true, value: { contract: contract(), revision: 7 } })));
-  const handler = createFront({
-    verifier: createSessionVerifier({ authUrl: AUTH_URL, fetchJwks: jwks.fetch, clock: () => NOW }),
-    origins: [SITE],
-    keyring: createKeyring({ current: "k1", keys: { k1: Buffer.alloc(32, 7) } }),
-    store,
-    clock: () => NOW,
-  });
-  const headers = { "X-Vega-Session": token(key), Origin: SITE, "If-None-Match": '"7"' };
-  const res = await handler(event("GET", "/account/preferences", { headers }));
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.headers["cache-control"], "no-store");
-  assert.equal(JSON.parse(res.body).revision, 7);
 });

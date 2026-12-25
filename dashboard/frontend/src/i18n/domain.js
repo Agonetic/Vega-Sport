@@ -185,10 +185,13 @@ export function localizeDeletionError(error, t) {
       return t("account.del.identityFailed");
     case "ACCOUNT_ERASED":
       return t("account.del.alreadyErased");
+    // The answer was lost, or never came: nobody knows whether it went through.
+    case "ACCOUNT_UNREACHABLE":
+    case "STORE_UNAVAILABLE":
+    case "INTERNAL":
+      return t("account.del.unreachable");
     default:
-      return error?.status === 0 || error?.code === "ACCOUNT_UNREACHABLE"
-        ? t("account.del.unreachable")
-        : t("account.del.failed");
+      return t("account.del.failed");
   }
 }
 

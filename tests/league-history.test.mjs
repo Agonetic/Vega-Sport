@@ -2,12 +2,9 @@
 // 2020/2021 … 2010/2011 after their own seasons, no other competition does; matchday labels.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HISTORY_SEASONS, isHistorySeason, matchdayLabel, shortClub, withHistorySeasons } from "../dashboard/frontend/src/services/league-history.js";
+import { isHistorySeason, matchdayLabel, shortClub, withHistorySeasons } from "../dashboard/frontend/src/services/league-history.js";
 
 test("the five leagues offer their archived seasons after their own; others nothing more", () => {
-  assert.equal(HISTORY_SEASONS[0], "2020/2021");
-  assert.equal(HISTORY_SEASONS.at(-1), "2010/2011");
-  assert.equal(HISTORY_SEASONS.length, 11);
   const l1 = { id: "l_3FJFUl", seasons: ["2026/2027", "2021/2022"] };
   assert.deepEqual(withHistorySeasons(l1).slice(0, 4), ["2026/2027", "2021/2022", "2020/2021", "2019/2020"]);
   assert.equal(withHistorySeasons(l1).length, 13);

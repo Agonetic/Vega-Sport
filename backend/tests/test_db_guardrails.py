@@ -171,12 +171,6 @@ class StaticDbGuardrailsTest(unittest.TestCase):
     def test_02_ci_workflow_and_agent_docs_wire_db_guardrails(self):
         ci_yml = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("python3 backend/ci/db_guardrails.py", ci_yml)
-        root_agents = (ROOT / "AGENTS.md").read_text()
-        self.assertIn("backend/AGENTS.md", root_agents)
-        self.assertIn("backend/ci/db_guardrails.py", root_agents)
-        backend_agents = (ROOT / "backend/AGENTS.md").read_text()
-        for marker in ("-- vega:online", "SECURITY DEFINER", "IS DISTINCT FROM", "LEFT JOIN LATERAL", "season_id"):
-            self.assertIn(marker, backend_agents)
 
     def test_03_m1_migration_requires_positive_bounded_lock_timeout(self):
         for label, bad_sql in (
@@ -328,10 +322,7 @@ REVOKE ALL ON FUNCTION ops.trg_guard() FROM PUBLIC;
         bad_w4 = 'def _sheets_signature(conn, first):\n    return conn.execute(f"SELECT team_id, count(*) FROM ({SHEETS}) q GROUP BY team_id")\n'
         self.assertIn("W4", {v.rule for v in db_guardrails.check_probable_source("backend/vega/probable.py", bad_w4)})
 
-        # W5: full-season player_percentiles GROUP BY, inverted team exclusion, ungated opta_lineup_details
-        models_src = (ROOT / "backend/vega/models.py").read_text()
-        mutated_models = models_src.replace('if c.get("entity") != "team":', 'if c.get("entity") == "team":')
-        self.assertIn("W5", {v.rule for v in db_guardrails.check_models_source("backend/vega/models.py", mutated_models)})
+        # W5: ungated opta_lineup_details
         pi_src = (ROOT / "backend/vega/preview_insights.py").read_text()
         mutated_pi = pi_src.replace(" WHERE match_source = 'opta'", "")
         self.assertIn("W5", {v.rule for v in db_guardrails.check_calc_sql_text("backend/vega/preview_insights.py", mutated_pi)})

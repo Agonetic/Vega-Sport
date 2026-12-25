@@ -218,7 +218,7 @@ class RunSuitesTest(unittest.TestCase):
         self.assertEqual(settings.pop("server_version_num")[:2], "18")
         self.assertEqual(settings, {"fsync": "off", "full_page_writes": "off", "synchronous_commit": "on", "server_encoding": "UTF8",
                                     "shared_preload_libraries": "pg_stat_statements", "max_locks_per_transaction": "1024"})
-        # In the server's file as in ci.yml: a setting given on its command line could not be changed by a test.
+        # In the server's file as in lanes.py: a setting given on its command line could not be changed by a test.
         self.assertEqual(set(run["sources"].values()), {"configuration file"})
         self.assertEqual(run["given"], ["VEGA_V2_STORE_TEST_DSN"])
         self.assertRegex(run["dsn"], r"^postgresql://postgres:[^@]+@127\.0\.0\.1:\d+/vega_v2_store_test$")

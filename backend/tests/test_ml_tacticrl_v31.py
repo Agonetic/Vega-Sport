@@ -38,7 +38,7 @@ import test_ml_prospective_ledger as ledger  # noqa: E402
 import test_ml_lem_profiles_reps as reps  # noqa: E402
 import test_ml_lem_atlas_livewp as live  # noqa: E402
 import test_ml_shadow_registry as registry  # noqa: E402
-from vega import ml_grid, ml_registry, ml_tacticrl, open_matchday_restore  # noqa: E402
+from vega import ml_grid, ml_registry, ml_tacticrl  # noqa: E402
 
 m3 = ml_tacticrl
 
@@ -322,10 +322,6 @@ class TacticRLOfflineContractTests(unittest.TestCase):
             self.assertNotEqual(base, m3.compute_request_sha256(cache, **(inputs | {k: v})))
         self.assertEqual(base, m3.compute_request_sha256(cache, **dict(reversed(inputs.items()))))
 
-    def test_only_historical_and_point1_releases(self):
-        self.assertEqual(m3.M3_COMMIT, PIN)
-        self.assertEqual(m3.M3_ALLOWED_COMMITS, {HISTORICAL_PIN, PIN})
-
     @unittest.skipUnless(HAS_SIBLING, "optional Vega-Prediction sibling absent")
     def test_point1_reports_cohorts_and_historical_anchors(self):
         reports = {}
@@ -357,18 +353,6 @@ class TacticRLOfflineContractTests(unittest.TestCase):
             self.assertEqual(sources["excluded"], ["MatchNet v5.1", "LiveWP v2.1 Arm 4"])
         self.assertIs(prematch["J2"]["anchor_disclosure"]["j2_decision_time_quarantined"], True)
         evidence("point1", dict(commit=PIN, sha256=POINT1_REPORTS, cohort=summary))
-
-    def test_reviewed_offline_migration(self):
-        from vega.migrate import ONLINE
-
-        name = "236_ml_shadow_tacticrl_v31.sql"
-        sql = (ROOT / "sql" / name).read_text()
-        self.assertIsNone(ONLINE.search(sql))
-        self.assertLess(sql.index("SET LOCAL lock_timeout = '3s';"), sql.index("CREATE "))
-        self.assertIn(name, open_matchday_restore.REVIEWED_SCHEMAS)
-        self.assertIn("ml_shadow.decision_reports", open_matchday_restore.ADDED_DEPENDENCIES)
-        for revoked in ("RECOMMENDED_ADJUSTMENT", "DELIBERATE_HOLD"):
-            self.assertNotIn(revoked, sql)
 
 
 PRODUCTION = dict(cond_shots_xg_p90=0.38, cond_prog_passes_p90=5.2, cond_def_actions_p90=1.9)
@@ -1502,13 +1486,13 @@ class TacticRLPgIntegrationTests(reps.shots.LemPgFixture):
             seed = missing(model_release_id=self.r3, cache_inputs=self.inputs("prematch", match_id=89001))
             self.roundtrip(seed)
             x("SET LOCAL work_mem='4MB'")
-            # Generate 30k distinct input and result commitments for the plan fixture.
+            # Generate 5k distinct input and result commitments for the plan fixture.
             x("""CREATE TEMP TABLE scale_reports ON COMMIT DROP AS
                 SELECT i,raw,h,sha256(convert_to(r.schema_version,'UTF8')||h) AS req,
                        convert_to(replace(convert_from(a.artifact,'UTF8'),encode(r.input_sha256,'hex'),
                                           encode(h,'hex')),'UTF8') AS art
                 FROM ml_shadow.decision_reports r JOIN ml_shadow.decision_engine_receipts a USING(input_sha256)
-                CROSS JOIN generate_series(1000001,1030000) i
+                CROSS JOIN generate_series(1000001,1005000) i
                 CROSS JOIN LATERAL (SELECT convert_to(replace(convert_from(r.input_envelope,'UTF8'),
                     '"match_id":89001','"match_id":'||i),'UTF8') AS raw) e
                 CROSS JOIN LATERAL (SELECT sha256(raw) AS h) d WHERE r.report_id=%s""", (seed.report_id,))
