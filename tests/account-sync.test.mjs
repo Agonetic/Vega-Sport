@@ -359,7 +359,7 @@ test("the client of /api/account: paths, methods, headers, errors", async () => 
   const seen = [];
   const answers = [];
   const fetch = async (url, init = {}) => {
-    seen.push({ url, method: init.method || "GET", headers: init.headers || {}, body: init.body });
+    seen.push({ url, method: init.method || "GET", headers: init.headers || {}, body: init.body, keepalive: init.keepalive });
     const [status, body] = answers.shift();
     return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   };
@@ -393,6 +393,8 @@ test("the client of /api/account: paths, methods, headers, errors", async () => 
   assert.equal(seen[3].headers["if-match"], "3");
   assert.equal(seen[4].headers["if-match"], undefined);
   assert.deepEqual(JSON.parse(seen[3].body), NOT_CHOSEN);
+  // A save outlives the page it is sent from; the other requests do not need to.
+  assert.deepEqual(seen.map((s) => Boolean(s.keepalive)), seen.map((s) => s.method === "PUT"));
   // The billing read afresh asks Stripe; an account API that does not know how, or fails to, still says what it holds.
   seen.length = 0;
   answers.push([200, { level: 2 }]);
