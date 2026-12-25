@@ -9,6 +9,7 @@ import { createPublicApiTransport } from "../dashboard/frontend/src/services/pub
 import { apiUrl } from "../dashboard/frontend/src/data-url.js";
 import { defaultI18nStub, resolveI18nStub } from "./support/render-component.mjs";
 import * as i18nEngine from "../dashboard/frontend/src/i18n/engine.js";
+import { compileSource } from "./support/compile.mjs";
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 const source =
@@ -29,11 +30,6 @@ async function imageComponent(
 ) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
-  const babel = requireLocal("next/dist/compiled/babel/core"),
-    preset = requireLocal("next/dist/compiled/babel/preset-react"),
-    commonjs = requireLocal(
-      "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-    );
   const filename = path.join(
     root,
     `dashboard/frontend/src/components/${component === "Media" ? "UI" : component}.jsx`,
@@ -132,13 +128,7 @@ async function imageComponent(
     "../i18n/I18nProvider.jsx": defaultI18nStub,
     "../i18n/engine.js": i18nEngine,
   };
-  const code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(await fs.readFile(filename, "utf8"), filename);
   const mod = { exports: {} };
   vm.runInThisContext("(function(require,module,exports){" + code + "\n})", {
     filename,

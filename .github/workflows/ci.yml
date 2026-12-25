@@ -3,8 +3,9 @@ name: CI
 # the site's tests and build. Pull requests, branch pushes, and non-forced pushes to main run only the jobs their
 # changed files can break (job « Changed zones », backend/ci/changed_suites.py + backend/ci/main_base.py: a site-only
 # change runs no Python, Panna, Deploy or API suite; a path no rule knows runs everything; main pushes diff against
-# the newest verified-green first-parent main ancestor so dropped/failed runs can never be skipped); workflow_dispatch
-# and forced pushes run everything. No secret and no AWS access: deployment is deploy.yml; real-data runs are pilot.yml.
+# the newest verified-green first-parent main ancestor so dropped/failed runs can never be skipped, and start no suite
+# their pull request passed on the same tree, backend/ci/tested_tree.py); workflow_dispatch and forced pushes run
+# everything. No secret and no AWS access: deployment is deploy.yml; real-data runs are pilot.yml.
 on:
   # No paths filter: every change is classified by « Changed zones » (a docs/ file a test reads must run it).
   push:
@@ -68,11 +69,27 @@ jobs:
             echo "every zone (manual run, forced push, or no verified comparable base)"
             zones=$(python3 backend/ci/changed_suites.py --full)
           fi
+          # The suites a pull request's run passed on this very tree, from this very parent, do not run again on main.
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -n "$base" ] && python3 backend/ci/tested_tree.py "$base"; then
+            zones=$(sed -E 's/^(suites|parts)=.*/\1=[]/' <<< "$zones")
+          elif [ "$EVENT" = pull_request ] && ! grep -qxF 'parts=[]' <<< "$zones"; then
+            echo "tested=$(python3 backend/ci/tested_tree.py --name)" >> "$GITHUB_OUTPUT"
+          fi
           echo "$zones"
           grep -qE '^suites=\[("(python|panna|deploy|api)",?)*\]$' <<< "$zones"
           grep -qE '^parts=\[("(python-[0-9]+|panna-[0-9]+|deploy-[0-9]+|api-[0-9]+|api)",?)*\]$' <<< "$zones"
           for flag in site infra image package; do grep -qE "^$flag=(true|false)$" <<< "$zones"; done
           echo "$zones" >> "$GITHUB_OUTPUT"
+      # The proof tested_tree.py looks for at the merge: only its name and this run's conclusion count, for a day.
+      - name: Name the tree this run tests
+        if: steps.zones.outputs.tested != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.zones.outputs.tested }}
+          path: ${{ runner.temp }}/changed
+          retention-days: 1
+          overwrite: true
   # One entry per part of the suites, side by side (changed_suites.PARTS): python-N (non-Panna, non-Deploy Python
   # suites), panna-N (PannaData/REEP suites), deploy-N (Deploy end-to-end runs), each balanced by measured time
   # (python_suites.py, durations.json); api-N (Read API and Account API Node suites).
@@ -267,6 +284,10 @@ jobs:
       - name: The image runs its tools
         run: |
           docker run --rm --entrypoint python vega-worker:${{ github.sha }} -c "import vega.worker, vega.archives, vega.migrate, vega.live.ingestor, boto3, botocore.auth"
+          # Nothing is compiled at start: Python finds every .pyc in the image, and uses it (backend/Dockerfile).
+          docker run --rm --entrypoint python vega-worker:${{ github.sha }} -v -c "import vega.worker, vega.live.ingestor" 2> imports.txt
+          grep -q "\.pyc matches /app/vega/worker\.py$" imports.txt
+          if grep -E "^# code object from .*\.py$" imports.txt; then echo "compiled at every start: no .pyc in the image" >&2; exit 1; fi
           docker run --rm --entrypoint node vega-worker:${{ github.sha }} /app/backend/sources/bridge.mjs plans > /dev/null
           docker run --rm --entrypoint node vega-worker:${{ github.sha }} /app/backend/archives/edition.mjs - - > /dev/null
           # Every file a source adapter reads is where it looks for it in the image.

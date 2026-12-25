@@ -5,7 +5,8 @@ import test from "node:test";
 import { FEATURES, LEVELS, PRICES } from "../dashboard/shared/plan-access.js";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
 import { loadServerDetails } from "../dashboard/frontend/src/i18n/details-server.js";
-import { PLAN_TABLE, plansCopy } from "../dashboard/frontend/src/i18n/plans-server.js";
+import { loadServerCoreMessages } from "../dashboard/frontend/src/i18n/server-messages.js";
+import { PLAN_PLACES, PLAN_TABLE, plansCopy } from "../dashboard/frontend/src/i18n/plans-server.js";
 
 const SRC = new URL("../dashboard/frontend/src/", import.meta.url);
 const holes = (text) => (text.match(/\{\w+\}/g) || []).sort().join();
@@ -107,7 +108,7 @@ test("O6 every lock says what is behind it, in the words of its row on /offres",
 });
 
 test("O3 every feature of the grid is locked somewhere on the site", () => {
-  const code = ["components", "hooks"]
+  const code = ["components", "components/tools", "hooks"]
     .flatMap((dir) => fs.readdirSync(new URL(`${dir}/`, SRC)).map((file) => `${dir}/${file}`))
     .filter((file) => /\.jsx?$/.test(file))
     .map((file) => fs.readFileSync(new URL(file, SRC), "utf8"))
@@ -121,4 +122,14 @@ test("O4 the page's texts stay out of the client's code", () => {
     for (const file of fs.readdirSync(new URL(`${dir}/`, SRC)))
       if (/\.jsx?$/.test(file))
         assert.doesNotMatch(fs.readFileSync(new URL(`${dir}/${file}`, SRC), "utf8"), /plans-server/, file);
+});
+
+test("each paid row, and no free one, says where its block is, by names the site gives in every language", async () => {
+  const paid = Object.keys(ROWS).filter((id) => ROWS[id]);
+  assert.deepEqual(Object.keys(PLAN_PLACES).sort(), paid.sort());
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const names = { ...(await loadServerCoreMessages(lang)), ...(await loadServerDetails(lang)) };
+    for (const [id, keys] of Object.entries(PLAN_PLACES))
+      for (const key of keys) assert.ok(names[key], `${lang} ${id} ${key}`);
+  }
 });

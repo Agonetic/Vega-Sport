@@ -74,7 +74,7 @@ export function sortBoard(rows, key, direction = "desc") {
 
 /** One points scale for all rows, so positions compare from club to club. */
 export function pointsAxis(rows) {
-  const values = rows.flatMap((r) => [r.points, r.xpts]).filter(finite);
+  const values = rows.flatMap((r) => [r.earned, r.xpts]).filter(finite);
   if (!values.length) return null;
   const high = Math.max(...values);
   const step = high > 24 ? 10 : high > 12 ? 5 : 3;

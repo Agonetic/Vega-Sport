@@ -20,7 +20,7 @@ test("player profile: his matches, appearances and context", { skip }, async () 
     ["m_aaaaa1:p_aaaab1", 90, 2], ["m_aaaaa3:p_aaaab1", 90, 0], ["m_aaaaa5:p_aaaab1", 80, 0],
   ]);
   assert.deepEqual(d.teams.map((t) => t.id), ["t_aaaaa1", "t_aaaaa2", "t_aaaaa3", "t_aaaaa4"]);
-  assert.deepEqual(d.teams[0], { id: "t_aaaaa1", name: "Olympique Été", imageUrl: "https://img.example/t1.png", country: "FRA", leagueIds: ["l_3FJFUl"], sampleMatches: 3, seasons: ["2025/2026"] });
+  assert.deepEqual(d.teams[0], { id: "t_aaaaa1", name: "Olympique Été", imageUrl: "https://img.example/t1.png", country: "FRA", seasons: ["2025/2026"] });
   assert.equal(d.teams[2].country, null);
   assert.deepEqual(d.competitions.map((c) => c.id), ["l_3FJFUl"]);
   assert.deepEqual(body.pagination, { page: 1, limit: 25, total: 3, pages: 1, generation: "7" });

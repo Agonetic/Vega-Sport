@@ -16,7 +16,7 @@ import { Missing, Skeleton } from "./UI.jsx";
 import s from "./PlanGate.module.css";
 
 /** To the plans, the one that opens this block first; the page is kept, to come back to once it is open. */
-function PlansLink({ plan, ...rest }) {
+export function PlansLink({ plan, ...rest }) {
   return (
     <Link
       prefetch={false}

@@ -135,6 +135,7 @@ async function club(seen) {
         useClubStart: nothing,
         useClubDossier: (id) => (id ? ready : waits),
         useEuropePool: () => waits,
+        isWomensClub: () => false,
         useReferential: () => waits,
         useSeasonLeagues: () => [],
         useSeasonCompetitions: () => [],

@@ -11,15 +11,13 @@ import { playerReadParams, readCompactPages } from "../dashboard/frontend/src/se
 import { EMPTY_ADVANCED } from "../dashboard/frontend/src/services/advanced-filters.js";
 import { actorReadParams } from "../dashboard/frontend/src/services/actor-reads.js";
 import { navRounds, navPosition } from "../dashboard/frontend/src/services/match-nav.js";
+import { compileSource } from "./support/compile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function loadClubScout() {
   const requireLocal = createRequire(path.join(ROOT, "dashboard/package.json"));
   const React = requireLocal("react");
-  const babel = requireLocal("next/dist/compiled/babel/core");
-  const preset = requireLocal("next/dist/compiled/babel/preset-react");
-  const commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
   const stubs = {
     react: React,
     "../hooks/FootballContext.jsx": { useFootball: () => null },
@@ -39,13 +37,7 @@ function loadClubScout() {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename: file,
-    }).code;
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     vm.runInThisContext("(function(require,module,exports,process){" + code + "\n})", { filename: file })(
       (name) => {
         if (name in stubs && (file.endsWith("club-scout.js") || name === "react")) return stubs[name];

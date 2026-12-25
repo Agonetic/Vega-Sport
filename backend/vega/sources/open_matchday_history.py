@@ -19,7 +19,7 @@ from pathlib import Path
 from . import SourceError
 
 FILES = {
-    "open_matchday_reviewed.json": "25a554959227705009facc16525adfbb89887501de94096b8347bb8aff2cdd1e",
+    "open_matchday_reviewed.json": "6f29dbbcaeb72595a040aa4d93a35b0760f1a2eb7b1fdf90bff209905affe254",
     "open_matchday_history.json": "2b92073f69f52809b618e2b94c86ca6f50f0e9721f12fe056b6e00cedc1c1377",
     "open_matchday_published.json": "7c9639c1204504e2e27cc59313384e600546dc912b90504fce058f26555a3d3c",
 }
@@ -41,7 +41,31 @@ def _load():
     return out
 
 
+def _finals():
+    """{provider key: entry} of the cup ties whose score after extra time is reviewed: Opta has them after 90 minutes alone
+    (docs/audits/2026-12-25/FAILURE_MODES_EXTRA_TIME_DOUBLES.md). A tie has the keys of every name the source gave it."""
+    rows = json.loads((Path(__file__).parent / "data" / "open_matchday_reviewed.json").read_bytes())["after_extra_time"]
+    return {key: row for row in rows for key in row["provider_keys"]}
+
+
 RESULTS = _load()
+FINALS = _finals()
+
+
+def reviewed_final(key, opta):
+    """{column of core.matches: value} of the reviewed score of Opta's match `opta` (a snapshot.stored() entry), or None when
+    no review speaks of it as Opta has it: finished, with the same score after 90 minutes."""
+    final = FINALS.get(key)
+    if final is None or opta["status"] != "finished":
+        return None
+    at_90 = [opta[f"{side}_score_90"] if opta[f"{side}_score_90"] is not None else opta[f"{side}_score"] for side in ("home", "away")]
+    if at_90 != list(final["at_90"]):
+        return None
+    out = {}
+    for i, side in enumerate(("home", "away")):
+        out.update({f"{side}_score": final["after_extra_time"][i], f"{side}_score_90": at_90[i], f"{side}_score_et": final["after_extra_time"][i],
+                    f"{side}_penalty_score": final["shoot_out"] and final["shoot_out"][i]})
+    return out
 
 
 def for_edition(folder, season):

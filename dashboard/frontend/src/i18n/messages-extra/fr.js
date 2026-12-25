@@ -84,11 +84,10 @@ export default {
   "follow.drawShort": "N",
   "follow.lossShort": "D",
   "onboarding.pillar1Title": "Matchs & probabilités",
-  "onboarding.pillar1Text":
-    "xG tir par tir, compositions, réseaux de passes et pronostics sur 77+ compétitions.",
+  "onboarding.pillar1Text": "xG tir par tir, compositions et pronostics.",
   "onboarding.pillar2Title": "Joueurs & Score Agonetic",
   "onboarding.pillar2Text":
-    "Centiles par rôle, course au Ballon d’Or, comparaisons et profils similaires.",
+    "Centiles par rôle, course au Ballon d’Or et comparaisons.",
   "onboarding.pillar3Title": "Un site réglé sur vos favoris",
   "onboarding.pillar3Text":
     "Vos clubs, joueurs et ligues remontent automatiquement sur tout le site, synchronisés sur votre compte.",

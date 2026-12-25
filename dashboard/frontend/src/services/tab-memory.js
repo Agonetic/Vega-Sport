@@ -7,6 +7,9 @@
  * nation, the account…) belongs to the tab it was opened from; reached by the browser's back or
  * forward buttons, to the tab it was first shown in; opened from outside, to its own section.
  *
+ * The pages of the footer (offers, wiki, legal pages), the sign-in and a missing page are places of no tab
+ * (`isTabPlace`): shown in the tab they were opened from, never reopened by it.
+ *
  * Kept for the browser tab's session (sessionStorage), per language.
  */
 const STORE = "vega:tabs";
@@ -64,6 +67,10 @@ export function isRootPage(publicPath, search) {
   );
 }
 
+/** Whether a tab may reopen this page: a section's page, the account or a report. */
+export const isTabPlace = (publicPath, section) =>
+  Boolean(section) || ["/compte", "/rapport"].includes(bare(publicPath));
+
 function read(lang) {
   try {
     const value = JSON.parse(window.sessionStorage.getItem(STORE) || "null");
@@ -88,7 +95,8 @@ function write(state) {
  * `url` is the address as the browser shows it (path and query), `section` the phone tab its path
  * belongs to (or ""), `root` whether it is a list page, `traversed` whether the browser's back or
  * forward buttons brought it, `external` whether a fresh document was opened directly from outside
- * the app (address bar, bookmark, external link — never inherits a stale `state.active`), and
+ * the app (address bar, bookmark, external link — never inherits a stale `state.active`), `kept`
+ * whether the tab may reopen it (`isTabPlace`), and
  * `entryKey` uniquely identifies the current browser history slot so visiting the same detail URL
  * from two different tabs preserves each history entry's originating tab across Back/Forward.
  */
@@ -99,6 +107,7 @@ export function visit({
   root,
   traversed,
   external = false,
+  kept = true,
   entryKey = "",
 }) {
   const state = read(lang);
@@ -118,7 +127,7 @@ export function visit({
   else if (state.active) active = state.active;
   else active = section || "overview";
   state.active = active;
-  state.last[active] = url;
+  if (kept) state.last[active] = url;
   state.owners = state.owners.filter((entry) => entry[0] !== ownerKey);
   state.owners.push([ownerKey, active]);
   state.owners = state.owners.slice(-OWNERS_KEPT);

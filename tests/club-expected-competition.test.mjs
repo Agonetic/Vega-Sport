@@ -12,13 +12,11 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolveI18nStub } from "./support/render-component.mjs";
+import { compileSource } from "./support/compile.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
 const React = requireLocal("react");
-const babel = requireLocal("next/dist/compiled/babel/core");
-const preset = requireLocal("next/dist/compiled/babel/preset-react");
-const commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
 
 function loadClubScout(readCompactPagesImpl) {
   const cache = new Map();
@@ -26,13 +24,7 @@ function loadClubScout(readCompactPagesImpl) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename: file,
-    }).code;
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     vm.runInThisContext("(function(require,module,exports,process){" + code + "\n})", { filename: file })(
       (name) => {
         if (file.endsWith("club-scout.js")) {

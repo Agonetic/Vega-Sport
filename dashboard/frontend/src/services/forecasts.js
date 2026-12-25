@@ -278,7 +278,9 @@ export function matchForecastReading(answer, home, away) {
       sources,
       elevens: [],
       without: null,
-      basis: `D’après la force des deux équipes avant le match${recent} ; le modèle ne connaît ni les compositions ni les absents.`,
+      // The onze probable already moves the forecast in part (the API's `probableEleven`).
+      probable: Boolean(answer.probableEleven),
+      basis: `D’après la force des deux équipes avant le match${recent} ; ${answer.probableEleven ? "le onze probable compte en partie" : "le modèle ne connaît ni les compositions ni les absents"}.`,
     };
   const before = answer.forecast;
   // A share and its sign are not split between two lines of the sentence.

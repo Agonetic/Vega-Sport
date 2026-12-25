@@ -3,7 +3,7 @@
 import { readDuel } from "./duel.js";
 
 const VIEW_PAGES = {
-  "/joueurs": { name: "playersView", views: ["finds", "compare"] },
+  "/joueurs": { name: "playersView", views: ["finds", "compare", "transfer"] },
   "/clubs": { name: "clubsView", views: ["styles"] },
   "/matchs": { name: "tab", views: ["record"] },
 };

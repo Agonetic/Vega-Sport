@@ -19,6 +19,7 @@ import detailsFr from "../../dashboard/frontend/src/i18n/details-fr.js";
 // GH #439: the real module (it only needs React): outside a static page it passes the query and the time through.
 import * as staticRender from "../../dashboard/frontend/src/hooks/useStaticRender.js";
 import frMessages from "../../dashboard/frontend/src/i18n/messages/fr.js";
+import { compileSource } from "./compile.mjs";
 
 const glossaryClientStub = Object.freeze({
   useGlossary: () => null,
@@ -29,9 +30,6 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
 export const React = requireLocal("react");
 export const { renderToStaticMarkup } = requireLocal("react-dom/server");
-const babel = requireLocal("next/dist/compiled/babel/core");
-const preset = requireLocal("next/dist/compiled/babel/preset-react");
-const commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
 
 export const defaultI18nContext = Object.freeze({
   lang: DEFAULT_LANGUAGE,
@@ -102,13 +100,7 @@ export function resolveI18nStub(name) {
 export async function compile(file, stubs) {
   const filename = path.join(root, "dashboard/frontend/src", file);
   const source = await fs.readFile(filename, "utf8");
-  const code = babel.transformSync(source, {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(source, filename);
   const mod = { exports: {} };
   vm.runInThisContext("(function(require,module,exports){" + code + "\n})", { filename })(
     (name) => {

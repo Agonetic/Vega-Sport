@@ -598,6 +598,7 @@ export function summarizeEuropeMatches({
   uefa = [],
   clubs = [],
   levels = {},
+  women = [],
   matches = [],
 }) {
   const byClub = new Map();
@@ -636,6 +637,7 @@ export function summarizeEuropeMatches({
     uefa,
     clubs: summarizedClubs,
     levels,
+    women,
   };
 }
 
@@ -720,5 +722,6 @@ export function buildEuropePoolFromSummary(summary) {
     clubs,
     strength,
     levels: new Map(Object.entries(summary.levels || {})),
+    women: new Set(summary.women || []),
   };
 }

@@ -84,11 +84,10 @@ export default {
   "follow.drawShort": "Н",
   "follow.lossShort": "П",
   "onboarding.pillar1Title": "Матчи и вероятности",
-  "onboarding.pillar1Text":
-    "xG по каждому удару, составы, сети передач и прогнозы более чем в 77 турнирах.",
+  "onboarding.pillar1Text": "xG по каждому удару, составы и прогнозы.",
   "onboarding.pillar2Title": "Игроки и Score Agonetic",
   "onboarding.pillar2Text":
-    "Перцентили по позиции, гонка за Золотой мяч, сравнения и похожие профили.",
+    "Перцентили по позиции, гонка за Золотой мяч и сравнения.",
   "onboarding.pillar3Title": "Настроен под ваше избранное",
   "onboarding.pillar3Text":
     "Ваши клубы, игроки и лиги автоматически поднимаются выше на всём сайте и синхронизируются с аккаунтом.",

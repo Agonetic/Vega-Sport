@@ -10,16 +10,13 @@ import {
   compactCatalogueSeedKey,
   resolveBootstrapResource,
 } from "../dashboard/frontend/src/services/bootstrap-manifest.js";
+import { compileSource } from "./support/compile.mjs";
 
 process.env.NODE_ENV = "development";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const local = createRequire(path.join(root, "dashboard/package.json"));
 const React = local("react");
 const { renderToStaticMarkup } = local("react-dom/server");
-const babel = local("next/dist/compiled/babel/core");
-const commonjs = local(
-  "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-);
 const h = React.createElement;
 
 function eventTarget() {
@@ -98,12 +95,7 @@ async function withHook(run, { strict = false } = {}) {
     root,
     "dashboard/frontend/src/services/resources.js",
   );
-  const code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(await fs.readFile(filename, "utf8"), filename, { jsx: false });
   const mod = { exports: {} };
   const stubs = {
     react: React,
@@ -198,6 +190,8 @@ async function withHook(run, { strict = false } = {}) {
       render(props, { bootstrap, publish } = {}) {
         return act(() => renderer.render(tree(props, bootstrap, publish)));
       },
+      useResource: mod.exports.useResource,
+      mount: (component) => act(() => renderer.render(h(component))),
       transition(props) {
         return act(() =>
           React.startTransition(() => renderer.render(tree(props))),
@@ -487,3 +481,31 @@ test("disabled resources do not subscribe and visibility/focus still refresh sta
     assert.equal(f.cache.forget("A"), true);
   });
 });
+
+test("a failed read is not asked again by the block its end mounts (§ 95)", () =>
+  withHook(async ({ useResource, mount, act, advance, view }) => {
+    let asked = 0,
+      retry;
+    const loader = () => {
+      asked += 1;
+      // Without the rule the reads never end: the test stops them.
+      return asked > 20 ? new Promise(() => {}) : Promise.reject(Error("503"));
+    };
+    function Block() {
+      useResource("context:m", loader);
+      return null;
+    }
+    // MatchPreviewHeld.jsx: the block waits for the read it also asks for.
+    function Held() {
+      const read = useResource("context:m", loader);
+      retry = read.retry;
+      return read.loading ? null : h(Block);
+    }
+    await mount(Held);
+    assert.equal(asked, 1);
+    await act(() => retry());
+    assert.equal(asked, 2, "« Réessayer » reads at once, and once");
+    advance(2001);
+    await act(() => view.emit("focus"));
+    assert.equal(asked, 3, "later, the page's return reads again");
+  }));

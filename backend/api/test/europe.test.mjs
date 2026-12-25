@@ -1,6 +1,7 @@
 // Contract tests of the European club pool (it replaces main's public/demo/europe-clubs.json).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import pg from "pg";
 import { get, skip } from "./context.mjs";
 
 const CLUBS = ["t_aaaaa1", "t_aaaaa2", "t_aaaaa3", "t_aaaaa4"];
@@ -27,6 +28,29 @@ test("the pool: Top 7 leagues, UEFA cups, clubs with coefficient and Elo level",
   assert.deepEqual(Object.keys(pool.levels).filter((id) => CLUBS.includes(id)).sort(), CLUBS);
   assert.equal(Object.keys(pool.levels).length, CLUBS.length + 4);
   for (const c of pool.clubs) assert.equal(pool.levels[c.id], c.level);
+});
+
+test("the women's clubs: named beside the levels, left out of the men's ranking", { skip }, async () => {
+  const pool = async (path = "/api/clubs/europe") => (await get(`${path}?season=2025/2026`)).body.data;
+  const ranking = async () => (await get("/api/rankings/power?kind=clubs&season=2025/2026")).body.rows.map((r) => r.teamId);
+  const before = [await pool(), await ranking()];
+  assert.deepEqual(before[0].women, []);
+  const owner = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await owner.connect();
+  const mark = (women) =>
+    owner.query("UPDATE agg.team_power p SET women=$1 FROM core.provider_ids k WHERE k.entity_type='team' AND k.entity_id=p.team_id AND k.provider_key='t_aaaaa2'", [women]);
+  try {
+    await mark(true);
+    for (const path of ["/api/clubs/europe", "/api/clubs/europe/summary"]) {
+      const { women, levels } = await pool(path);
+      assert.deepEqual(women, ["t_aaaaa2"], path);
+      assert.deepEqual(levels, before[0].levels, path); // her Elo is still read, for an opponent's level
+    }
+    assert.deepEqual(await ranking(), before[1].filter((id) => id !== "t_aaaaa2"));
+  } finally {
+    await mark(false);
+    await owner.end();
+  }
 });
 
 test("the matches of one competition, in the demo's match shape", { skip }, async () => {
