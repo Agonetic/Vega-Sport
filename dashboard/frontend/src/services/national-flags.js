@@ -48,6 +48,18 @@ for (const [name, code] of Object.entries({
   "R.A.S. chinoise de Macao": "mo",
   "Palestinian Territories": "ps",
   "Territoires palestiniens": "ps",
+  // The spellings of the API's national teams that no list above holds.
+  "China PR": "cn",
+  "Chinese Taipei": "tw",
+  Congo: "cg",
+  "Hong Kong, China": "hk",
+  "Kyrgyz Republic": "kg",
+  "St. Kitts and Nevis": "kn",
+  "São Tomé e Príncipe": "st",
+  Tahiti: "pf",
+  Bonaire: "bq",
+  "United States Virgin Islands": "vi",
+  "Saint Helena": "sh",
   "U.S. Outlying Islands": "um",
   "U.S. Virgin Islands": "vi",
   "St. Vincent & Grenadines": "vc",
@@ -98,14 +110,7 @@ export function nationalFlagCode(name, season) {
   return PAST_FLAGS[normalized] || names.get(normalized) || null;
 }
 
-export function nationalTeamName(name, season) {
-  // A team of the past keeps its own name: its flag's code is its successor's (West Germany's is Germany's).
-  if (PAST_TEAMS[key(name)]) return PAST_TEAMS[key(name)];
-  const code = nationalFlagCode(name, season);
-  return code?.length === 2 ? regionName(code, "fr") || name : name;
-}
-
-// The home nations have no country code of their own; two countries the region table names by their capital.
+// The home nations have no country code of their own; the others are teams football names otherwise than their region.
 const LABELS = {
   "gb-eng": "Angleterre",
   "gb-sct": "Écosse",
@@ -113,6 +118,9 @@ const LABELS = {
   "gb-nir": "Irlande du Nord",
   cd: "RD Congo",
   cg: "Congo",
+  tw: "Taipei chinois",
+  pf: "Tahiti",
+  bq: "Bonaire",
 };
 // The teams of the past (the World Cup's archives): a name, no flag.
 const PAST_TEAMS = Object.fromEntries(
@@ -125,11 +133,9 @@ const PAST_TEAMS = Object.fromEntries(
     "Serbia and Montenegro": "Serbie-et-Monténégro",
     Zaire: "Zaïre",
     "Dutch East Indies": "Indes néerlandaises",
+    CIS: "CEI",
   }).map(([name, label]) => [key(name), label]),
 );
-
-/** A team of the past (West Germany, the Soviet Union…): it has a name of its own, and its successor's flag. */
-export const isPastTeam = (name) => Boolean(PAST_TEAMS[key(name)]);
 
 /**
  * A national team's name in French whatever the edition's year, including the
@@ -145,6 +151,8 @@ export function nationalTeamLabel(name) {
     LABELS[code] || (code.length === 2 ? regionName(code, "fr") : null) || name
   );
 }
+/** Its other callers' name for it. */
+export const nationalTeamName = nationalTeamLabel;
 
 /** The same national team under two spellings (« Italy », « Italie »); two names no country answers to, as text. */
 export function sameNationalTeam(a, b) {

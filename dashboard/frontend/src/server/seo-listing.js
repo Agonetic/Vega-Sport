@@ -12,17 +12,12 @@ import {
   localizeCompetitionCountry,
   localizeCountry,
 } from "../i18n/countries.js";
-import { regionName } from "../i18n/region-names.js";
 import {
   WORLD_CUP_ID,
   findCompetition,
   mergeCupCatalog,
 } from "../services/cup-catalog.js";
-import {
-  isPastTeam,
-  nationalFlagCode,
-  nationalTeamLabel,
-} from "../services/national-flags.js";
+import { nationalTeamLabel } from "../services/national-flags.js";
 import { SPORTSCORE_LEAGUES } from "../services/sportscore-standings.js";
 
 /* A competition's and a nation's own page (/competitions?id=, /nations?id=): until 10 December 2026 they were
@@ -119,33 +114,9 @@ const LISTINGS = Object.freeze({
   nations: "/nations",
 });
 
-// What football calls a country the region table names by its capital (« Congo - Kinshasa »).
-const NATION_NAMES = Object.freeze({
-  cd: {
-    en: "DR Congo",
-    es: "RD Congo",
-    de: "DR Kongo",
-    it: "RD Congo",
-    nl: "DR Congo",
-    pt: "RD Congo",
-    ru: "ДР Конго",
-  },
-});
-
-/** A national team's name in the page's language: the base names it in English (« Spain ») or French (« Italie »).
- *  A team of the past keeps its own name (its flag's code is its successor's: West Germany is not « Germany »);
- *  the home nations have the site's own names (their code is not a region's). */
-function nationDisplayName(name, lang) {
-  if (lang === "fr") return nationalTeamLabel(name) || name;
-  if (isPastTeam(name)) return name;
-  const code = nationalFlagCode(name);
-  if (typeof code !== "string") return name;
-  if (NATION_NAMES[code]?.[lang]) return NATION_NAMES[code][lang];
-  if (code.startsWith("gb-")) return localizeCountry(code, lang) || name;
-  return (
-    (/^[a-z]{2}$/i.test(code) && regionName(code.toUpperCase(), lang)) || name
-  );
-}
+/** A national team's name as its page draws it: the base names it in English (« Spain ») or French (« Italie »). */
+const nationDisplayName = (name, lang) =>
+  localizeCountry(nationalTeamLabel(name), lang);
 
 /** The competitions a page can open, assembled as the page assembles them (src/views/CompetitionsPage.jsx): the
  *  ones the season holds, the cups the cup index answers to, the World Cup. `named`: the manifest's own list.

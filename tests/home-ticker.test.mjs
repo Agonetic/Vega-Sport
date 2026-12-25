@@ -54,9 +54,10 @@
 //     expected goals, even when the forecast object carries them.
 //  F4 The results move → a result tick's markup is the one of before, in a strip with matches to come too; the
 //     results-only strip stays byte for byte (B1).
+//  N1 A national side shows its French name in the seven other languages → its name in the visitor's.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compile } from "./support/render-component.mjs";
+import { React, compile, renderToStaticMarkup, src } from "./support/render-component.mjs";
 import { weekTicker, scoreboardTicker, tickForecast } from "../dashboard/frontend/src/services/home-insights.js";
 
 const at = (iso) => Date.parse(iso);
@@ -292,4 +293,39 @@ test("S1 where the strip opens", () => {
   none.scrollLeft = 50;
   assert.equal(anchorTicker(none), null);
   assert.equal(none.scrollLeft, 50);
+});
+
+test("N1 a national side of the strip is named in the visitor's language", async () => {
+  let i18n;
+  const { HomeTicker } = await compile("components/HomeMatchday.jsx", {
+    "next/link": {},
+    "./Icon.jsx": { __esModule: true, default: () => null },
+    "./PhoneFold.jsx": {},
+    "./UI.jsx": {},
+    "./NationalFlag.jsx": { __esModule: true, default: () => null },
+    "../services/national-flags.js": await src("services/national-flags.js"),
+    "./Hint.jsx": {},
+    "./LiveFirst.jsx": { LiveFirstScript: () => null },
+    "../hooks/FootballContext.jsx": { useFootballData: () => ({}) },
+    "../hooks/useCrestColours.js": {},
+    "../hooks/useLiveMatch.js": {},
+    "../services/match-live.js": {},
+    "../services/forecasts.js": {},
+    "../services/resources.js": {},
+    "../services/format.js": {},
+    "../services/grades.js": {},
+    "../services/fixtures.js": {},
+    "../services/match-shots.js": {},
+    "../services/home-insights.js": await src("services/home-insights.js"),
+    "./HomeCommon.jsx": { shortDay: String },
+    "../i18n/I18nProvider.jsx": { useI18n: () => i18n },
+  });
+  const internationals = [{ id: "n1", date: "2026-11-17", tournament: "Friendly", home: { id: null, name: "Korea Republic", score: 1 }, away: { id: null, name: "Cameroon", score: 0 } }];
+  const names = (lang) => {
+    i18n = { lang, t: (key) => key };
+    const html = renderToStaticMarkup(React.createElement(HomeTicker, { results: [], internationals, ranks: new Map() }));
+    return [...html.matchAll(/<span>([^<]+)<\/span><b>/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(names("fr"), ["Corée du Sud", "Cameroun"]);
+  assert.deepEqual(names("de"), ["Südkorea", "Kamerun"]);
 });

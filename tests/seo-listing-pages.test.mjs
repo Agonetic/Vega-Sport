@@ -37,7 +37,7 @@
 //  L12 A nation's name: the home nations stayed in English in six languages (their code is not a region's), a
 //     team of the past took its successor's name outside French (West Germany → « Germany », the same title as
 //     Germany's page), and the region table names DR Congo « Congo - Kinshasa ». Expected: the site's own names
-//     for the home nations, a past team's own name, « DR Congo » as football says it; no two teams one title.
+//     for the home nations and the teams of the past, « DR Congo » as football says it; no two teams one title.
 //  L13 The page is made with the id alone. An address that also asks for an edition, a view, a team or a season
 //     was drawn for the id first (this season, « Classement », six reads nobody asked), then replaced by what
 //     it asks (review of 10 December 2026, traced). Expected: such an address keeps the directory's page, as
@@ -346,11 +346,11 @@ test("SEO-L12: a nation's name in the page's language; no two teams one title", 
   const shown = (name, lang) => listingMetadata("nations", "t_000001", name, lang).title.split(" — ")[0];
   const england = { fr: "Angleterre", en: "England", es: "Inglaterra", de: "England", it: "Inghilterra", nl: "Engeland", pt: "Inglaterra", ru: "Англия" };
   const congo = { fr: "RD Congo", en: "DR Congo", es: "RD Congo", de: "DR Kongo", it: "RD Congo", nl: "DR Congo", pt: "RD Congo", ru: "ДР Конго" };
+  const westGermany = { fr: "Allemagne de l’Ouest", en: "West Germany", es: "Alemania Occidental", de: "BR Deutschland", it: "Germania Ovest", nl: "West-Duitsland", pt: "Alemanha Ocidental", ru: "ФРГ" };
   for (const lang of LANGS) {
     assert.equal(shown("England", lang), england[lang], lang);
     assert.equal(shown("Congo DR", lang), congo[lang], lang);
-    assert.equal(shown("West Germany", lang), lang === "fr" ? "Allemagne de l’Ouest" : "West Germany", lang);
-    assert.equal(shown("Soviet Union", lang), lang === "fr" ? "URSS" : "Soviet Union", lang);
+    assert.equal(shown("West Germany", lang), westGermany[lang], lang);
     const teams = ["Germany", "West Germany", "East Germany", "Russia", "Soviet Union", "Czech Republic", "Czechoslovakia", "Netherlands", "Dutch East Indies", "Congo DR", "Zaire"];
     assert.equal(new Set(teams.map((name) => shown(name, lang))).size, teams.length, `${lang}: ${teams.map((name) => shown(name, lang)).join(", ")}`);
   }

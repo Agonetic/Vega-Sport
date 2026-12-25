@@ -51,6 +51,7 @@ import { trophyArt } from "../services/trophy-art.js";
 import { FEATURED_EUROPE_IDS } from "../services/competition-selector.js";
 import { seasonSnapshotFixtures } from "../services/season-snapshot-fixtures.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { localizeCountry } from "../i18n/countries.js";
 /**
  * A collected competition's page. A cup's (`hasKnockout`) has the edition's head: the page that holds it may offer a
  * sister competition's editions in the same selector (`editions`, `onEdition`: the World Cup's archive), open a view
@@ -74,7 +75,7 @@ export default function CompetitionEdition({
 }) {
   const titled = useEditionPage();
   const f = useFootballData();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   // The five big leagues also offer their archived seasons, 2010/11–2020/21 (services/league-history.js).
   const seasons = withHistorySeasons(competition);
   const [season, setSeason] = useState(
@@ -418,7 +419,7 @@ export default function CompetitionEdition({
     >
       {highlight && worldCup && (
         <FollowedTeam
-          label={nationalTeamLabel(highlight)}
+          label={localizeCountry(nationalTeamLabel(highlight), lang)}
           flag={<NationalFlag name={highlight} season={season} />}
           onClear={() => onHighlight?.("")}
         />

@@ -45,6 +45,7 @@ import {
 } from "../dashboard/frontend/src/i18n/domain.js";
 import { SEASON_METRICS } from "../dashboard/frontend/src/services/season-player.js";
 import { explain, glossaryTerms } from "../dashboard/frontend/src/services/glossary.js";
+import { nationalTeamLabel } from "../dashboard/frontend/src/services/national-flags.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -306,6 +307,51 @@ test("I18N-9: countries, SEASON_METRICS, presets, and position buckets localize 
       }
     }
   }
+});
+
+// Every national team of GET /api/nations, as it names them (25 December 2026).
+const NATIONAL_TEAMS = (
+  "Afghanistan|Albania|Algeria|American Samoa|Andorra|Angola|Anguilla|Antigua and Barbuda|Argentina|Armenia|Aruba|" +
+  "Australia|Austria|Azerbaijan|Bahamas|Bahrain|Bangladesh|Barbados|Belarus|Belgium|Belize|Benin|Bermuda|Bhutan|" +
+  "Bolivia|Bonaire|Bosnia-Herzegovina|Botswana|Brazil|British Virgin Islands|Brunei Darussalam|Bulgaria|" +
+  "Burkina Faso|Burundi|CIS|Cabo Verde|Cambodia|Cameroon|Canada|Cayman Islands|Central African Republic|Chad|Chile|" +
+  "China PR|Chinese Taipei|Colombia|Comoros|Congo|Congo DR|Cook Islands|Costa Rica|Croatia|Cuba|Curaçao|Cyprus|" +
+  "Czechia|Czechoslovakia|Côte d'Ivoire|Denmark|Djibouti|Dominica|Dominican Republic|Dutch East Indies|East Germany|" +
+  "Ecuador|Egypt|El Salvador|England|Equatorial Guinea|Eritrea|Estonia|Eswatini|Ethiopia|Faroe Islands|Fiji|Finland|" +
+  "France|French Guiana|Gabon|Gambia|Georgia|Germany|Ghana|Gibraltar|Greece|Grenada|Guadeloupe|Guam|Guatemala|" +
+  "Guinea|Guinea-Bissau|Guyana|Haiti|Honduras|Hong Kong, China|Hungary|IR Iran|Iceland|India|Indonesia|Iraq|Israel|" +
+  "Italy|Jamaica|Japan|Jordan|Kazakhstan|Kenya|Korea DPR|Korea Republic|Kosovo|Kuwait|Kyrgyz Republic|Laos|Latvia|" +
+  "Lebanon|Lesotho|Liberia|Libya|Liechtenstein|Lithuania|Luxembourg|Macau|Madagascar|Malawi|Malaysia|Maldives|Mali|" +
+  "Malta|Martinique|Mauritania|Mauritius|Mexico|Moldova|Mongolia|Montenegro|Montserrat|Morocco|Mozambique|Myanmar|" +
+  "Namibia|Nepal|Netherlands|New Caledonia|New Zealand|Nicaragua|Niger|Nigeria|North Macedonia|Northern Ireland|" +
+  "Norway|Oman|Pakistan|Palestine|Panama|Papua New Guinea|Paraguay|Peru|Philippines|Poland|Portugal|Puerto Rico|" +
+  "Qatar|Republic of Ireland|Romania|Russia|Rwanda|Saint Martin|Samoa|San Marino|Saudi Arabia|Scotland|Senegal|" +
+  "Serbia|Serbia and Montenegro|Seychelles|Sierra Leone|Singapore|Sint Maarten|Slovakia|Slovenia|Solomon Islands|" +
+  "Somalia|South Africa|South Sudan|Soviet Union|Spain|Sri Lanka|St. Kitts and Nevis|St. Lucia|" +
+  "St. Vincent / Grenadines|Sudan|Suriname|Sweden|Switzerland|Syria|São Tomé e Príncipe|Tahiti|Tajikistan|Tanzania|" +
+  "Thailand|Timor-Leste|Togo|Tonga|Trinidad and Tobago|Tunisia|Turkmenistan|Turks and Caicos Islands|Türkiye|" +
+  "US Virgin Islands|Uganda|Ukraine|United Arab Emirates|United States|Uruguay|Uzbekistan|Vanuatu|Venezuela|Vietnam|" +
+  "Wales|West Germany|Yemen|Yugoslavia|Zaire|Zambia|Zimbabwe"
+).split("|");
+
+test("I18N-9b: every national team is named in the visitor's language", () => {
+  const shown = (name, lang) => localizeCountry(nationalTeamLabel(name), lang);
+  // A name left in French, or in the API's English, stands out in Russian: it has no Cyrillic letter.
+  assert.deepEqual(NATIONAL_TEAMS.filter((name) => !/\p{Script=Cyrillic}/u.test(shown(name, "ru"))), []);
+  const expected = {
+    Cameroon: ["Cameroun", "Cameroon", "Camerún", "Camarões", "Kamerun", "Kameroen", "Camerun", "Камерун"],
+    Jordan: ["Jordanie", "Jordan", "Jordania", "Jordânia", "Jordanien", "Jordanië", "Giordania", "Иордания"],
+    "Cabo Verde": ["Cap-Vert", "Cape Verde", "Cabo Verde", "Cabo Verde", "Cabo Verde", "Kaapverdië", "Capo Verde", "Кабо-Верде"],
+    // No code of their own, or a name that is not their region's.
+    Scotland: ["Écosse", "Scotland", "Escocia", "Escócia", "Schottland", "Schotland", "Scozia", "Шотландия"],
+    Wales: ["Pays de Galles", "Wales", "Gales", "País de Gales", "Wales", "Wales", "Galles", "Уэльс"],
+    Kosovo: ["Kosovo", "Kosovo", "Kosovo", "Kosovo", "Kosovo", "Kosovo", "Kosovo", "Косово"],
+    "Congo DR": ["RD Congo", "DR Congo", "RD Congo", "RD Congo", "DR Kongo", "DR Congo", "RD Congo", "ДР Конго"],
+    "China PR": ["Chine", "China", "China", "China", "China", "China", "Cina", "Китай"],
+    "West Germany": ["Allemagne de l’Ouest", "West Germany", "Alemania Occidental", "Alemanha Ocidental", "BR Deutschland", "West-Duitsland", "Germania Ovest", "ФРГ"],
+  };
+  for (const [name, labels] of Object.entries(expected))
+    assert.deepEqual(["fr", "en", "es", "pt", "de", "nl", "it", "ru"].map((lang) => shown(name, lang)), labels, name);
 });
 
 test("I18N-10: all 7 static glossary JSON files have 100% key parity, clean prose, and localized suffix handling", () => {
