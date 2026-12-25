@@ -36,6 +36,9 @@ const ORDER = {
     first: "Premier paiement le {date}.",
     resume: "Revenir à la page",
     endsTrial: "Met fin à l’essai gratuit : paiement dès aujourd’hui.",
+    atEnd: "Prend effet à la fin de la période en cours.",
+    month: "Passer au mois",
+    year: "Passer à l’année",
     trialUsed:
       "Les jours gratuits ont déjà servi avec cette adresse e-mail : le paiement se fait aujourd’hui.",
   },
@@ -67,6 +70,9 @@ const ORDER = {
     first: "First payment on {date}.",
     resume: "Back to the page",
     endsTrial: "Ends the free trial: payment starts today.",
+    atEnd: "Takes effect at the end of the current period.",
+    month: "Switch to monthly",
+    year: "Switch to yearly",
     trialUsed:
       "The free days were already used with this email address: you pay today.",
   },
@@ -100,6 +106,9 @@ const ORDER = {
     first: "Primer pago el {date}.",
     resume: "Volver a la página",
     endsTrial: "Termina la prueba gratuita: el pago empieza hoy.",
+    atEnd: "Se aplica al final del periodo en curso.",
+    month: "Pasar al pago mensual",
+    year: "Pasar al pago anual",
     trialUsed:
       "Los días gratis ya se usaron con este correo: el pago se hace hoy.",
   },
@@ -131,6 +140,9 @@ const ORDER = {
     first: "Primeiro pagamento em {date}.",
     resume: "Voltar à página",
     endsTrial: "Encerra o teste grátis: o pagamento começa hoje.",
+    atEnd: "Vale a partir do fim do período atual.",
+    month: "Passar para o mensal",
+    year: "Passar para o anual",
     trialUsed:
       "Os dias grátis já foram usados com este e-mail: o pagamento é feito hoje.",
   },
@@ -166,6 +178,9 @@ const ORDER = {
     first: "Erste Zahlung am {date}.",
     resume: "Zurück zur Seite",
     endsTrial: "Beendet die Testphase: Die Zahlung beginnt heute.",
+    atEnd: "Gilt ab dem Ende des laufenden Zeitraums.",
+    month: "Zu monatlich wechseln",
+    year: "Zu jährlich wechseln",
     trialUsed:
       "Die kostenlosen Tage wurden mit dieser E-Mail-Adresse schon genutzt: Du zahlst heute.",
   },
@@ -198,6 +213,9 @@ const ORDER = {
     first: "Eerste betaling op {date}.",
     resume: "Terug naar de pagina",
     endsTrial: "Beëindigt de proefperiode: de betaling begint vandaag.",
+    atEnd: "Gaat in aan het einde van de lopende periode.",
+    month: "Naar maandelijks",
+    year: "Naar jaarlijks",
     trialUsed:
       "De gratis dagen zijn al gebruikt met dit e-mailadres: je betaalt vandaag.",
   },
@@ -230,6 +248,9 @@ const ORDER = {
     first: "Primo pagamento il {date}.",
     resume: "Torna alla pagina",
     endsTrial: "Termina la prova gratuita: il pagamento parte oggi.",
+    atEnd: "Ha effetto alla fine del periodo in corso.",
+    month: "Passa al mensile",
+    year: "Passa all’annuale",
     trialUsed:
       "I giorni gratuiti sono già stati usati con questo indirizzo e-mail: il pagamento avviene oggi.",
   },
@@ -262,6 +283,9 @@ const ORDER = {
     first: "Первый платёж: {date}.",
     resume: "Вернуться на страницу",
     endsTrial: "Завершает пробный период: оплата начинается сегодня.",
+    atEnd: "Вступит в силу в конце текущего периода.",
+    month: "Перейти на месяц",
+    year: "Перейти на год",
     trialUsed:
       "Бесплатные дни уже использованы с этим адресом e-mail: оплата сегодня.",
   },

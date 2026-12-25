@@ -125,6 +125,7 @@ export default {
   "account.deleteConfirmPrompt":
     "Typ {word} om het account en de voorkeuren te verwijderen",
   "account.deletePermanent": "Definitief verwijderen",
+  "account.erased": "Je account is verwijderd.",
   "account.showMore_one": "Toon nog 1",
   "account.showMore_other": "Toon {count} meer",
   "account.sync.failed": "Synchronisatie mislukt",

@@ -47,7 +47,8 @@ export default function PlanChoice({ copy, title, drawings }) {
   const { t, lang, locale } = useI18n();
   const level = useLevel();
   const { status, purchase } = useAccount();
-  const [interval, setInterval] = useState("month");
+  // The period asked for, by the address or by a click; until then a subscriber sees the prices of their own.
+  const [chosen, setChosen] = useState(null);
   // The plan the visitor came for (?offre=), read after the first render: the page is static.
   const [asked, setAsked] = useState("plus");
   const [state, setState] = useState(null);
@@ -68,7 +69,8 @@ export default function PlanChoice({ copy, title, drawings }) {
     );
     const params = new URLSearchParams(window.location.search);
     if (params.get("offre") in PRICES) setAsked(params.get("offre"));
-    if (params.get("periode") === "year") setInterval("year");
+    if (INTERVALS.includes(params.get("periode")))
+      setChosen(params.get("periode"));
     if (params.get("paiement") !== "ok") return;
     // The address keeps « paid » until the plan is open: a reload meanwhile must not sell it a second time.
     awaitPlan().then((purchase) => {
@@ -103,6 +105,21 @@ export default function PlanChoice({ copy, title, drawings }) {
   const firstPayment =
     billing?.subscription?.status === "trialing" &&
     billing.subscription.currentPeriodEnd;
+  const held = isPaid && !isGiven ? billing?.subscription?.interval : null;
+  const interval = chosen ?? held ?? "month";
+  // Their own plan, by the other period; a change already planned is seen where it was asked for.
+  const isOtherPeriod =
+    Boolean(held) && held !== interval && !billing.subscription.next;
+  /** What a subscriber is told under a change to `plan`: from the year to the month Stripe waits for the end. */
+  const changeNote = (plan) => {
+    if (
+      !isPaid ||
+      !(LEVELS[plan] > level || (LEVELS[plan] === level && isOtherPeriod))
+    )
+      return null;
+    if (held === "year" && interval === "month") return copy.order.atEnd;
+    return firstPayment ? copy.order.endsTrial : null;
+  };
 
   /** `isChange`: a subscriber chose this plan, against the button that opens their own subscription. */
   async function pay(plan, order, { hasTrial, isChange } = {}) {
@@ -168,9 +185,9 @@ export default function PlanChoice({ copy, title, drawings }) {
           type="button"
           className={s.button}
           disabled={busy}
-          onClick={() => pay(plan, null)}
+          onClick={() => pay(plan, null, { isChange: isOtherPeriod })}
         >
-          {copy.manage}
+          {isOtherPeriod ? copy.order[interval] : copy.manage}
         </button>
       );
     if (level > own) return <span className={s.own}>{copy.included}</span>;
@@ -206,7 +223,7 @@ export default function PlanChoice({ copy, title, drawings }) {
               data-interval={key}
               aria-pressed={interval === key}
               onClick={() => {
-                setInterval(key);
+                setChosen(key);
                 remember(asked, key);
               }}
             >
@@ -222,48 +239,61 @@ export default function PlanChoice({ copy, title, drawings }) {
               {t("errors.retry")}
             </button>
           </p>
-        ) : purchase === "signed-out" && level === 0 ? (
-          <p className={s.paid} role="status">
-            {copy.order.signIn}{" "}
-            <Link prefetch={false} className={s.button} href={signInHref(PAID)}>
-              {t("account.signIn")}
-            </Link>
-          </p>
-        ) : purchase === "open" && isPaid ? (
-          <p className={s.paid} role="status">
-            {fill(copy.order.opened, {
-              plan: name(level >= LEVELS.pro ? "pro" : "plus"),
-            })}{" "}
-            {firstPayment &&
-              fill(copy.order.first, {
-                date: new Intl.DateTimeFormat(locale, {
-                  day: "numeric",
-                  month: "long",
-                  timeZone: "Europe/Paris",
-                }).format(new Date(firstPayment)),
-              })}
-            {from && (
-              <Link prefetch={false} className={s.button} href={safeNext(from)}>
-                {copy.order.resume}
+        ) : null}
+        {/* Always there: a region that arrives with its text is not read aloud everywhere. */}
+        <div className={s.paid} role="status">
+          {level === "error" ? null : purchase === "signed-out" &&
+            level === 0 ? (
+            <>
+              {copy.order.signIn}{" "}
+              <Link
+                prefetch={false}
+                className={s.button}
+                href={signInHref(PAID)}
+              >
+                {t("account.signIn")}
               </Link>
-            )}
-          </p>
-        ) : (
-          isOpening && (
-            <p className={s.paid} role="status">
-              {copy.order[purchase === "slow" ? "slow" : "thanks"]}
-              {purchase === "slow" && (
-                <button
-                  type="button"
+            </>
+          ) : purchase === "open" && isPaid ? (
+            <>
+              {fill(copy.order.opened, {
+                plan: name(level >= LEVELS.pro ? "pro" : "plus"),
+              })}{" "}
+              {firstPayment &&
+                fill(copy.order.first, {
+                  date: new Intl.DateTimeFormat(locale, {
+                    day: "numeric",
+                    month: "long",
+                    timeZone: "Europe/Paris",
+                  }).format(new Date(firstPayment)),
+                })}
+              {from && (
+                <Link
+                  prefetch={false}
                   className={s.button}
-                  onClick={() => awaitPlan()}
+                  href={safeNext(from)}
                 >
-                  {t("errors.retry")}
-                </button>
+                  {copy.order.resume}
+                </Link>
               )}
-            </p>
-          )
-        )}
+            </>
+          ) : (
+            isOpening && (
+              <>
+                {copy.order[purchase === "slow" ? "slow" : "thanks"]}
+                {purchase === "slow" && (
+                  <button
+                    type="button"
+                    className={s.button}
+                    onClick={() => awaitPlan()}
+                  >
+                    {t("errors.retry")}
+                  </button>
+                )}
+              </>
+            )
+          )}
+        </div>
       </header>
       {Object.keys(LEVELS).map((plan) => (
         <section
@@ -286,8 +316,8 @@ export default function PlanChoice({ copy, title, drawings }) {
             {action(plan)}
             {state?.plan === plan && state.message && !ordering ? (
               <p role="status">{state.message}</p>
-            ) : firstPayment && isPaid && LEVELS[plan] > level ? (
-              <p>{copy.order.endsTrial}</p>
+            ) : changeNote(plan) ? (
+              <p>{changeNote(plan)}</p>
             ) : (
               plan === "plus" &&
               TRIAL_DAYS > 0 &&

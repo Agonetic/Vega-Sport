@@ -57,6 +57,9 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
   const localized = legalPageCopy(source.path, lang);
   const { text, tree } = typographyOf(source);
   const english = source.language === "en";
+  // Said where the text is not in the page's language: it is read aloud and hyphenated in its own.
+  const written = english ? "en" : DEFAULT_LANGUAGE;
+  const textLang = written === lang ? undefined : written;
   // Which notice goes with the text: an English text read in another language says the English is binding; a
   // French text read in another language says the French is.
   const languageNotice = english
@@ -111,12 +114,15 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
         <header className="legal-hero">
           <AccountArt className="legal-art" />
           <div className="legal-hero-copy">
-            <h1 className="legal-title" lang={english ? "en" : undefined}>
+            <h1 className="legal-title" lang={localized ? undefined : textLang}>
               {page.title}
               <LegalAsterisk />
             </h1>
             {page.intro && (
-              <p className="legal-intro" lang={english ? "en" : undefined}>
+              <p
+                className="legal-intro"
+                lang={localized?.intro ? undefined : textLang}
+              >
                 {page.intro}
               </p>
             )}
@@ -205,11 +211,7 @@ export default function LegalPage({ page: source, lang = DEFAULT_LANGUAGE }) {
           </p>
         )}
 
-        <div
-          className="legal-body"
-          data-legal-text=""
-          lang={english ? "en" : undefined}
-        >
+        <div className="legal-body" data-legal-text="" lang={textLang}>
           <LegalToc items={items} />
           <div className="legal-text">
             {page.sections.map((section) => (

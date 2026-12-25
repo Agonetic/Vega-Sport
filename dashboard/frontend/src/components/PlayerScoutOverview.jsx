@@ -1657,10 +1657,11 @@ export function PlayerGames({
                 <th className={s.num}>
                   <Term label="Min">{td("player.games.colMin")}</Term>
                 </th>
-                {headers(logCols)}
+                {/* Before the figures, which may be wider than the page: the grade is never the one cut. */}
                 <th className={s.num}>
                   <Term label="Note /10">{t("common.matchGrade")}</Term>
                 </th>
+                {headers(logCols)}
               </tr>
             </thead>
             <tbody>
@@ -1692,11 +1693,6 @@ export function PlayerGames({
                         : "—"}
                     </td>
                     <td className={s.num}>{row.minutes}′</td>
-                    {logCols.map((k) => (
-                      <td className={s.num} key={k}>
-                        {cell(row, k, isFraction(k) ? 2 : 0)}
-                      </td>
-                    ))}
                     <td className={s.num}>
                       {Number.isFinite(row.grade) ? (
                         <PercentileBadge
@@ -1718,6 +1714,11 @@ export function PlayerGames({
                         "—"
                       )}
                     </td>
+                    {logCols.map((k) => (
+                      <td className={s.num} key={k}>
+                        {cell(row, k, isFraction(k) ? 2 : 0)}
+                      </td>
+                    ))}
                   </tr>
                 );
               })}

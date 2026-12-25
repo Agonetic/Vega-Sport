@@ -86,7 +86,10 @@ test("O6 every lock says what is behind it, in the words of its row on /offres",
     .readdirSync(new URL("components/", SRC))
     .filter((file) => file.endsWith(".jsx") && file !== "PlanGate.jsx")
     .map((file) => fs.readFileSync(new URL(`components/${file}`, SRC), "utf8"))
-    .join("\n");
+    .join("\n")
+    // ClubGate is the club's PlanGate: its own tag passes its props on.
+    .replace(/<PlanGate\s+feature="clubDepth"[^>]*\{\.\.\.gate\}/, "")
+    .replaceAll("<ClubGate", '<PlanGate feature="clubDepth"');
   const locks = [...code.matchAll(/<Plan(?:Gate|Lock)\b[^>]*?feature="(\w+)"[^]*?>/g)].filter(([tag]) => !/\srow\s/.test(tag));
   assert.ok(locks.length > 15);
   for (const [tag, feature] of locks) {

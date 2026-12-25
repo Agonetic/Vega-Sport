@@ -32,6 +32,30 @@ export function isUnverified(error) {
   );
 }
 
+/**
+ * The code step this tab is on ({ mode, email, isCreated }; null: none), kept while a code is awaited so that a page
+ * reloaded by a phone on its way back from the e-mail opens on it (R12). Read back at the same address only.
+ */
+const STEP_KEY = "vega.signin-step";
+export function keepStep(step) {
+  try {
+    if (step)
+      sessionStorage.setItem(
+        STEP_KEY,
+        JSON.stringify({ ...step, at: window.location.search }),
+      );
+    else sessionStorage.removeItem(STEP_KEY);
+  } catch {}
+}
+export function keptStep() {
+  try {
+    const step = JSON.parse(sessionStorage.getItem(STEP_KEY));
+    return step?.at === window.location.search ? step : null;
+  } catch {
+    return null;
+  }
+}
+
 const statusOf = (error) => Number(error?.error?.status ?? error?.status) || 0;
 
 /**

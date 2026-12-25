@@ -169,7 +169,7 @@ test("the shipped table compiles; what the site shows to everyone is in none of 
   for (const path of [
     "/api/read/home", "/api/read/player", "/api/read/club", "/api/read/league", "/api/standings", "/api/fixtures", "/api/search", "/api/forecasts/match", "/api/forecasts/season",
     "/api/players/p_4NUmpH", "/api/players/p_4NUmpH/style", "/api/players/p_4NUmpH/transfers", "/api/teams/t_1LpqZD", "/api/teams/t_1LpqZD/squad",
-    ...["", "/summary", "/lineups", "/events", "/shots", "/stats", "/players", "/players/halves", "/momentum", "/territory", "/heatmaps"].map((s) => `/api/matches/m_2FVfvL${s}`),
+    ...["", "/summary", "/lineups", "/events", "/shots", "/stats", "/players", "/momentum", "/territory", "/heatmaps"].map((s) => `/api/matches/m_2FVfvL${s}`),
   ]) assert.equal(minimumLevel(path, shipped, ["season", "limit"]), 0, path);
 });
 

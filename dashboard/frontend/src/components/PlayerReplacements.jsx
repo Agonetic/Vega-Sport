@@ -64,11 +64,19 @@ const subtitle = (p, t) =>
     .filter(Boolean)
     .join(" · ");
 
-function setReference(id) {
+/** The player and the three choices live in the address: a reload or a shared link finds them again. */
+function remember(choices) {
   const url = new URL(window.location.href);
-  url.searchParams.set("replace", id);
+  for (const [key, value] of Object.entries(choices))
+    if (value === DEFAULTS[key]) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
   window.history.replaceState(null, "", url.pathname + url.search);
 }
+const DEFAULTS = { maxAge: "all", maxValue: "all", order: "fit" };
+const chosen = (params, key, items) =>
+  items.some(([id]) => id === params.get(key))
+    ? params.get(key)
+    : DEFAULTS[key];
 
 function ReferenceSearch({ season, onPick }) {
   const { td } = useI18n();
@@ -175,12 +183,14 @@ function Delta({ value, unit = "", better, even = 0.5 }) {
       : (better === "lower" ? value < 0 : value > 0)
         ? s.good
         : s.bad;
-  const sign = value > 0 ? "+" : value < 0 ? "−" : "±";
+  const shown = Math.round(Math.abs(value) * 10) / 10;
   return (
     <span className={`${s.delta} ${tone}`}>
-      {sign}
-      {formatNumberCached(Math.abs(value), locale, 0, 1)}
-      {unit}
+      {shown
+        ? (value > 0 ? "+" : "−") +
+          formatNumberCached(shown, locale, 0, 1) +
+          unit
+        : "="}
     </span>
   );
 }
@@ -731,10 +741,10 @@ export default function PlayerReplacements({ fallback }) {
     params = useSearchParams();
   const referenceId =
     params.get("replace") || fallback?.playerId || fallback?.id || null;
-  const [age, setAge] = useState("all"),
-    [value, setValue] = useState("all"),
-    [sort, setSort] = useState("fit"),
-    [picked, setPicked] = useState(null);
+  const age = chosen(params, "maxAge", AGE_FILTERS),
+    value = chosen(params, "maxValue", VALUE_FILTERS),
+    sort = chosen(params, "order", REPLACEMENT_SORTS);
+  const [picked, setPicked] = useState(null);
   const read = usePlayerReplacements(referenceId, f.season, { age, value });
   const data = read.value;
   const rows = useMemo(
@@ -743,7 +753,7 @@ export default function PlayerReplacements({ fallback }) {
   );
   const selected = rows.find((row) => row.id === picked) || rows[0] || null;
   const choose = (id) => {
-    setReference(id);
+    remember({ replace: id });
     setPicked(null);
   };
   const reference = data?.reference;
@@ -811,19 +821,19 @@ export default function PlayerReplacements({ fallback }) {
           label={td("player.bio.age")}
           value={age}
           items={ageItems}
-          onChange={setAge}
+          onChange={(maxAge) => remember({ maxAge })}
         />
         <ChipGroup
           label={td("player.chart.value")}
           value={value}
           items={valueItems}
-          onChange={setValue}
+          onChange={(maxValue) => remember({ maxValue })}
         />
         <ChipGroup
           label={td("player.repl.sortLabel")}
           value={sort}
           items={sortItems}
-          onChange={setSort}
+          onChange={(order) => remember({ order })}
         />
       </div>
       {!referenceId || !read.enabled ? (
@@ -849,10 +859,7 @@ export default function PlayerReplacements({ fallback }) {
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => {
-                setAge("all");
-                setValue("all");
-              }}
+              onClick={() => remember({ maxAge: "all", maxValue: "all" })}
             >
               {td("player.repl.clearFilters")}
             </button>

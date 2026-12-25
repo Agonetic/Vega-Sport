@@ -823,7 +823,6 @@ export function DeleteAction({
   buttonClassName = "account-button account-button-danger",
 }) {
   const { t } = useI18n();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -836,10 +835,8 @@ export function DeleteAction({
     setError("");
     page.setLeaving(true);
     const out = await eraseAccount();
-    if (out.ok) {
-      router.replace("/");
-      return;
-    }
+    // The page says it in the account's place (views/AccountPage.jsx).
+    if (out.ok) return page.setLeaving("erased");
     page.setLeaving(false);
     setBusy(false);
     setError(localizeDeletionError(out.error, t));

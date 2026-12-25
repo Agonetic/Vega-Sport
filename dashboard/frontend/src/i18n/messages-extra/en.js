@@ -125,6 +125,7 @@ export default {
   "account.deleteConfirmPrompt":
     "Type {word} to delete the account and its preferences",
   "account.deletePermanent": "Delete permanently",
+  "account.erased": "Your account is deleted.",
   "account.showMore_one": "Show 1 more",
   "account.showMore_other": "Show {count} more",
   "account.sync.failed": "Sync failed",

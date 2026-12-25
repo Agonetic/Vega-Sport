@@ -125,6 +125,7 @@ export default {
   "account.deleteConfirmPrompt":
     "Escribe {word} para eliminar la cuenta y sus preferencias",
   "account.deletePermanent": "Eliminar definitivamente",
+  "account.erased": "Tu cuenta se ha eliminado.",
   "account.showMore_one": "Mostrar 1 más",
   "account.showMore_other": "Mostrar los otros {count}",
   "account.sync.failed": "Error de sincronización",

@@ -138,6 +138,9 @@ test("R8 the CSV is Pro, holds the figures asked and nothing else, and the brows
   const english = await ask("shot-zones-file", 3, { body: { ...ZONES, comma: false } });
   assert.equal(english.body.data.split("\r\n")[1], '"Nice","Six mètres",3,1.5,1,0.42');
   const [row] = ZONES.rows;
+  // A match without our averages: no column that would stay empty.
+  const bare = await ask("shot-zones-file", 3, { body: { ...ZONES, rows: ZONES.rows.map((zone) => ({ ...zone, mean: null })) } });
+  assert.deepEqual(bare.body.data.split("\r\n").slice(0, 2), ['\uFEFF"Équipe";"Zone";"Tirs";"Buts";xG', '"Nice";"Six mètres";3;1;0,42']);
   for (const wrong of [{}, { rows: Array(13).fill(row) }, ...[{ side: "=1" }, { zone: "=1+1" }, { shots: -1 }, { goals: "1" }, { xg: "x" }].map((bad) => ({ ...ZONES, rows: [{ ...row, ...bad }] })), { rows: ZONES.rows }, { ...ZONES, words: { ...ZONES.words, six: 6 } }])
     assert.equal((await ask("shot-zones-file", 3, { body: wrong })).status, 400, JSON.stringify(wrong));
   const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.jsx?$/.test(f));

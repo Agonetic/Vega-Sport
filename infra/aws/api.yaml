@@ -435,6 +435,7 @@ Resources:
         // --- the gate (backend/account/src/gate.mjs takes the same decision) ---
         // Path, level, and the parameters that make the rule apply; dashboard/shared/plan-access.js holds the grid.
         const RULES = [
+          ['api/matches/*/players/halves', 2],
           ['api/players/*/similar', 3, ['limit', 'maxage', 'maxvalue']],
           ['api/matches/*/advanced', 2],
           ['api/players/*/actions', 2],

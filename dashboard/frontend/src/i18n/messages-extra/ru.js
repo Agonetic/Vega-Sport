@@ -125,6 +125,7 @@ export default {
   "account.deleteConfirmPrompt":
     "Введите {word}, чтобы удалить аккаунт и его настройки",
   "account.deletePermanent": "Удалить навсегда",
+  "account.erased": "Ваш аккаунт удалён.",
   "account.showMore_one": "Показать ещё 1",
   "account.showMore_other": "Показать ещё {count}",
   "account.sync.failed": "Ошибка синхронизации",

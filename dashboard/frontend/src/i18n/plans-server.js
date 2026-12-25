@@ -105,6 +105,7 @@ const COPY = {
     },
     table: "Ce que chaque offre ouvre",
     note: "Selon les données disponibles pour chaque match et chaque compétition.",
+    back: "Revenir aux offres",
     yes: "Inclus",
     no: "Non inclus",
     rows: {
@@ -293,6 +294,7 @@ const COPY = {
     },
     table: "What each plan opens",
     note: "Depending on the data available for each match and competition.",
+    back: "Back to the plans",
     yes: "Included",
     no: "Not included",
     rows: {
@@ -463,6 +465,7 @@ const COPY = {
     },
     table: "Qué abre cada plan",
     note: "Según los datos disponibles para cada partido y cada competición.",
+    back: "Volver a los planes",
     yes: "Incluido",
     no: "No incluido",
     rows: {
@@ -651,6 +654,7 @@ const COPY = {
     },
     table: "Was jeder Tarif öffnet",
     note: "Je nach verfügbaren Daten für jedes Spiel und jeden Wettbewerb.",
+    back: "Zurück zu den Tarifen",
     yes: "Enthalten",
     no: "Nicht enthalten",
     rows: {
@@ -830,6 +834,7 @@ const COPY = {
     },
     table: "Cosa apre ogni piano",
     note: "In base ai dati disponibili per ogni partita e ogni competizione.",
+    back: "Torna ai piani",
     yes: "Incluso",
     no: "Non incluso",
     rows: {
@@ -1021,6 +1026,7 @@ const COPY = {
     },
     table: "Wat elk abonnement opent",
     note: "Afhankelijk van de beschikbare gegevens per wedstrijd en competitie.",
+    back: "Terug naar de abonnementen",
     yes: "Inbegrepen",
     no: "Niet inbegrepen",
     rows: {
@@ -1209,6 +1215,7 @@ const COPY = {
     },
     table: "O que cada plano abre",
     note: "Conforme os dados disponíveis para cada partida e cada competição.",
+    back: "Voltar aos planos",
     yes: "Incluído",
     no: "Não incluído",
     rows: {
@@ -1391,6 +1398,7 @@ const COPY = {
     },
     table: "Что открывает каждый тариф",
     note: "В зависимости от данных, доступных для каждого матча и турнира.",
+    back: "Вернуться к тарифам",
     yes: "Входит",
     no: "Не входит",
     rows: {

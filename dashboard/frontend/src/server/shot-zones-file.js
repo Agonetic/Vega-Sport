@@ -22,16 +22,23 @@ export const shotZonesFile = ({ rows, words, comma }) => {
   // A name never starts a formula, nor breaks its cell.
   const word = (key) =>
     `"${words[key].replace(/^[=+@-]+/, "").replaceAll('"', '""')}"`;
+  // Our average is not known for every zone, nor for every match: without any, its column would stay empty.
+  const hasMean = rows.some(({ mean }) => mean != null);
   return (
     // The mark that tells a spreadsheet the file is in UTF-8.
     "\uFEFF" +
     [
-      [...["team", "area", "count", "mean", "goals"].map(word), "xG"],
+      [
+        ...["team", "area", "count", ...(hasMean ? ["mean"] : []), "goals"].map(
+          word,
+        ),
+        "xG",
+      ],
       ...rows.map(({ side, zone, shots, mean, goals, xg }) => [
         word(side),
         word(zone),
         shots,
-        figure(mean),
+        ...(hasMean ? [figure(mean)] : []),
         goals,
         figure(xg),
       ]),

@@ -24,6 +24,8 @@ export const FEATURES = {
   playerDepth: {
     level: 2,
     reads: [
+      // One match's halves per player, reserved like the season's.
+      "/api/matches/*/players/halves",
       "/api/players/*/actions",
       "/api/players/*/faced",
       "/api/players/*/halves",
