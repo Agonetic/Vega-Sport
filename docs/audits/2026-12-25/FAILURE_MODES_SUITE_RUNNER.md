@@ -22,3 +22,4 @@ runs it, and removes the server and its files, whatever the end. The machine run
 | RS7 | No PostgreSQL 18 on the machine | said in one line, exit code 2; never a green run that skipped everything |
 | RS8 | Two targets of one run read the same base name, or write the same temporary file | a server and a temporary folder each, gone with the run |
 | RS9 | A target reads no base | no server |
+| RS10 | The file that names a killed run's temporary folder is damaged | only a folder the runner makes is deleted: `vs-…`, directly in a temporary folder, no link |

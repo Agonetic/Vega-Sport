@@ -21,6 +21,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import signal
@@ -48,6 +49,7 @@ SETTINGS = {
     "checkpoint_timeout": "1h", "max_locks_per_transaction": "1024",
 }
 GIB = 2**30
+TEMPORARY = re.compile(r"vs-[A-Za-z0-9_]+")  # tempfile.mkdtemp's names under our prefix
 printing = threading.Lock()
 
 
@@ -177,16 +179,28 @@ def provider():
     raise Refused("no PostgreSQL 18 here: install postgresql@18, set VEGA_PG_BIN to its bin folder, or start Docker")
 
 
+def made_here(written):
+    """The temporary folder a run recorded, or None: a damaged record must never send another folder to rmtree."""
+    path = Path(written)
+    real = Path(os.path.realpath(path))
+    known = {Path(os.path.realpath(p)) for p in (tempfile.gettempdir(), "/tmp")}
+    if path.is_absolute() and real.name == path.name and TEMPORARY.fullmatch(real.name) and real.parent in known:
+        return real
+    return None
+
+
 def remove(folder):
     """The server of a run's folder stopped, then its files deleted."""
     container, binaries, temporary = folder / "container", folder / "binaries", folder / "temporary"
     if container.exists():
-        docker("rm", "--force", "--volumes", container.read_text())
+        docker("rm", "--force", "--volumes", container_of(folder))
     elif (folder / "data/postmaster.pid").exists() and binaries.exists():
         subprocess.run([f"{binaries.read_text()}/pg_ctl", "stop", "-D", str(folder / "data"), "-m", "immediate", "-w"],
                        capture_output=True)
     if temporary.exists():
-        shutil.rmtree(temporary.read_text(), ignore_errors=True)
+        ours = made_here(temporary.read_text())
+        if ours:
+            shutil.rmtree(ours, ignore_errors=True)
     shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -249,9 +263,14 @@ def native(folder, binaries):
     raise Refused(f"PostgreSQL 18 could not start: {log.read_text()[-500:]}")
 
 
+def container_of(folder):
+    """The container's name, from the folder's: the file « container » only says that there is one."""
+    return f"vega-suites-{folder.name}"
+
+
 def contained(folder):
-    container = f"vega-suites-{folder.name}"
-    (folder / "container").write_text(container)
+    container = container_of(folder)
+    (folder / "container").touch()
     options = " ".join(["--auth-local=peer", "--auth-host=scram-sha-256", *settings()])
     made = docker("run", "--detach", "--rm", "--name", container, "--label", "vega-suites", "--publish", "127.0.0.1::5432",
                   "--tmpfs", "/var/lib/postgresql:rw,size=2g", "--env", "POSTGRES_USER=postgres", "--env",

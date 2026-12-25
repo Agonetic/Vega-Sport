@@ -76,7 +76,8 @@ class RunSuitesTest(unittest.TestCase):
     def start(self, *targets, slots=2, hold=0, **env):
         env = {**os.environ, "VEGA_SUITES_HOME": str(self.home), "VEGA_SUITE_SLOTS": str(slots), "HOLD": str(hold),
                "SEEN": str(self.seen), **env}
-        process = subprocess.Popen([sys.executable, str(SCRIPT), *targets], env=env, stdout=subprocess.PIPE,
+        # From a folder of the test's own: a clean-up gone wrong has nothing of the repository at hand.
+        process = subprocess.Popen([sys.executable, str(SCRIPT), *targets], env=env, cwd=self.work, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True, start_new_session=True)
         self.addCleanup(lambda: process.poll() is None and process.kill())
         return process
@@ -126,6 +127,26 @@ class RunSuitesTest(unittest.TestCase):
         self.assertFalse(set(left) & set(self.servers()))
         self.assertFalse(list(Path(tempfile.gettempdir()).glob("vs-*/same-name")))
         self.assertEqual(self.servers(), [])
+
+    def test_RS10_what_a_killed_run_wrote_never_deletes_another_folder(self):
+        plain = self.work / "plain.py"
+        plain.write_text("import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        pass\n")
+        mine = self.work / "mine"
+        mine.mkdir()
+        (mine / "kept").write_text("not the runner's")
+        link = Path(tempfile.mkdtemp(prefix="vs-", dir=self.work))
+        link.rmdir()
+        link.symlink_to(mine)
+        for n, written in enumerate((str(mine), f"{mine}/", str(self.work), "", ".", str(link), f"{link}/../mine", f"vs-x/../{mine.name}")):
+            with self.subTest(written=written):
+                left = self.home / f"run-{n:012x}"
+                left.mkdir(parents=True)
+                (left / "owner").touch()
+                (left / "temporary").write_text(written)
+                self.end(self.start(str(plain)))
+                self.assertFalse(left.exists())
+                self.assertTrue((mine / "kept").exists())
+                self.assertTrue(plain.exists())
 
     @required(available(), "PostgreSQL 18 (its binaries or Docker)")
     def test_RS3_RS4_RS8_a_failure_hides_nothing_and_leaves_nothing(self):
