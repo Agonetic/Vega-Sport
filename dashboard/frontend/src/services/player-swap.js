@@ -101,8 +101,5 @@ export function usePlayerSwapRead(season, out, others) {
       ),
     enabled,
   );
-  return { ...read, value: !enabled || read.error ? null : read.value };
+  return enabled && !read.error ? read : { ...read, value: null };
 }
-/** The answers alone: undefined while they load, null without any. */
-export const usePlayerSwaps = (season, out, others) =>
-  usePlayerSwapRead(season, out, others).value;

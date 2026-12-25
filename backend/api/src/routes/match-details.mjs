@@ -116,6 +116,10 @@ const H2H_BODY_SQL = `SELECT h.*,
   coalesce((SELECT json_agg(row_to_json(m) ORDER BY m.seq) FROM api.match_h2h_meeting_rows m WHERE m.season_id=$1 AND m.match_id=$2), '[]'::json) AS meetings
 FROM api.match_h2h_rows h WHERE h.season_id=$1 AND h.match_id=$2`;
 
+// The teams' advanced rows, and whether the match has its actions, for the three figures and the topics of /territory.
+const TERRITORY_SQL = `SELECT t.*, EXISTS (SELECT 1 FROM api.match_analysis_actions a WHERE a.season_id=$1::smallint AND a.match_id=$2) AS has_actions
+  FROM api.match_team_advanced_rows t WHERE t.season_id=$1 AND t.match_id=$2`;
+
 // A match's pass networks, its three families in one statement (GH141): each view's rows as
 // row_to_json gives them (the columns SELECT * gave), bound to the match's season and match as
 // the three statements were. Their reals are made the numbers the typed rows gave (`float`).
@@ -211,9 +215,12 @@ async function body(read, f, suffix, params) {
     }
     case "/momentum":
       return F.momentumBody(f.id, await read(`SELECT * FROM api.match_momentum_rows ${where} ORDER BY minute`, at));
-    case "/territory":
+    case "/territory": {
+      const rows = remapTeam(f, await read(TERRITORY_SQL, at), "team_public_id");
+      return F.territoryBody(f, rows, f.status === "finished" && Boolean(rows[0]?.has_actions));
+    }
     case "/advanced":
-      return (suffix === "/territory" ? F.territoryBody : F.advancedTeamsBody)(f, remapTeam(f, await read(`SELECT * FROM api.match_team_advanced_rows ${where}`, at), "team_public_id"));
+      return F.advancedTeamsBody(f, remapTeam(f, await read(`SELECT * FROM api.match_team_advanced_rows ${where}`, at), "team_public_id"));
     case "/advanced/players":
       return F.advancedPlayersBody(f.id, remapTeam(f, await read(`SELECT * FROM api.match_player_advanced_rows ${where}`, at), "team_public_id"));
     case "/advanced/network": {
@@ -388,6 +395,11 @@ export function createMatchDetailRoute(read, { versioned = createDataVersions(re
     const tagPrefix = { "/stats": "match-stats-v2", "/events": "match-events-v2" }[suffix] ?? "match-v1";
     const etag = `W/"${tagPrefix}-${createHash("sha256").update(`${url.pathname}|${params.get("frame") ?? ""}|${f.revision}`).digest("hex")}"`;
     const ttl = finishedMatchTtl(f.status, f.kickoff_at, f.day, clock());
+    if (suffix === "/territory") {
+      // The actions can arrive after the fixture's last revision: tagged by its content, as /advanced/actions is.
+      const serialized = JSON.stringify({ data: await body(read, f, suffix, params) });
+      return send(req, null, 200, { serialized, etag: `W/"territory-${createHash("sha256").update(serialized).digest("hex")}"`, ttl, maxBytes: 64 * 1024 });
+    }
     if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag)) return send(req, null, 200, { etag, ttl });
     return send(req, { data: await body(read, f, suffix, params) }, 200, { etag, ttl, maxBytes: 2 * 1024 * 1024 });
   };

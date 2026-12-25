@@ -3,6 +3,8 @@
  * stats, momentum, heatmaps, advanced, advanced/players, advanced/network…), read through the
  * page's client and shared with the match sections that read it too: its `data`, or null.
  * `every` (ms): while set, the family is read again at that pace (the page hidden, it waits).
+ * `read`: the same as { value, error, retry } for Missing (components/UI.jsx); there, a family that the match does not
+ * have is no error.
  */
 import { useEffect, useRef } from "react";
 import { useFootball } from "./FootballContext.jsx";
@@ -11,6 +13,8 @@ import {
   matchReadSource,
   matchResourceKey,
 } from "../services/match-resources.js";
+
+const ABSENT = /NOT_(FOUND|COLLECTED)$/;
 
 export default function useMatchSection(
   match,
@@ -52,5 +56,20 @@ export default function useMatchSection(
     }, every);
     return () => clearInterval(timer);
   }, [every, active, revalidate]);
-  return { ...resource, data: resource.value?.data ?? null };
+  const data = resource.value?.data ?? null;
+  const retry = () => {
+    forced.current = true;
+    return resource.retry();
+  };
+  const code = f.client?.payloads?.get(`${match?.id}:${section}`)?.code;
+  return {
+    ...resource,
+    retry,
+    data,
+    read: {
+      value: resource.loading ? undefined : data,
+      error: Boolean(resource.error) && !ABSENT.test(code || ""),
+      retry,
+    },
+  };
 }

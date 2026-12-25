@@ -85,6 +85,13 @@ async function readDocument(client, id) {
   return row ? { contract: row.document, revision: Number(row.revision), updatedAt: iso(row.updated_at) } : null;
 }
 
+/** What a subscription costs, in cents, and the plan it changes to at the end of its period (null: none asked for). */
+const priceOf = (s) => ({
+  amount: s.billed_amount,
+  interval: s.billed_interval,
+  next: s.next_level === null ? null : { level: s.next_level, amount: s.next_amount, interval: s.next_interval },
+});
+
 /** Everything the base holds for one account (X1), timestamps as ISO text. */
 async function exportOf(client, id) {
   const account = (
@@ -97,7 +104,7 @@ async function exportOf(client, id) {
   const customer = (await client.query("SELECT customer_id, created_at FROM account.stripe_customers WHERE account_id = $1", [id])).rows[0];
   const subscriptions = (
     await client.query(
-      "SELECT subscription_id, level, status, current_period_end, cancel_at_period_end, event_created, updated_at FROM account.subscriptions WHERE account_id = $1 ORDER BY subscription_id",
+      "SELECT subscription_id, level, status, current_period_end, cancel_at_period_end, access_until, billed_amount, billed_interval, next_level, next_amount, next_interval, event_created, updated_at FROM account.subscriptions WHERE account_id = $1 ORDER BY subscription_id",
       [id],
     )
   ).rows;
@@ -123,6 +130,8 @@ async function exportOf(client, id) {
         status: s.status,
         currentPeriodEnd: iso(s.current_period_end),
         cancelAtPeriodEnd: s.cancel_at_period_end,
+        accessUntil: iso(s.access_until),
+        ...priceOf(s),
         eventCreated: iso(s.event_created),
         updatedAt: iso(s.updated_at),
       })),
@@ -168,13 +177,16 @@ const GET_PREFERENCES_SQL = `SELECT EXISTS (SELECT 1 FROM account.erasures WHERE
 FROM (SELECT $1::text AS account_id) q
 LEFT JOIN account.preferences p ON p.account_id = q.account_id`;
 
+// The statuses that open a plan, and until when: account.level_of asks the same (sql/005).
+const IS_LIVE = "status IN ('trialing', 'active', 'past_due') AND greatest(current_period_end, access_until) > now()";
+
 const GET_BILLING_SQL = `SELECT
        EXISTS (SELECT 1 FROM account.erasures WHERE account_id = $1) AS is_erased,
        greatest(1, account.level_of($1))::smallint AS level,
        EXISTS (SELECT 1 FROM account.stripe_customers WHERE account_id = $1) AS has_stripe_customer,
        EXISTS (
          SELECT 1 FROM account.subscriptions
-         WHERE account_id = $1 AND status IN ('trialing', 'active', 'past_due') AND current_period_end > now()
+         WHERE account_id = $1 AND ${IS_LIVE}
        ) AS has_active_subscription,
        g.level AS grant_level,
        g.reason AS grant_reason,
@@ -184,15 +196,16 @@ const GET_BILLING_SQL = `SELECT
        s.status AS sub_status,
        s.current_period_end AS sub_period_end,
        s.cancel_at_period_end AS sub_cancel_at_period_end,
-       s.updated_at AS sub_updated_at
+       s.updated_at AS sub_updated_at,
+       s.billed_amount, s.billed_interval, s.next_level, s.next_amount, s.next_interval
 FROM (SELECT $1::text AS account_id) q
 LEFT JOIN account.grants g ON g.account_id = q.account_id
 LEFT JOIN LATERAL (
-  SELECT subscription_id, level, status, current_period_end, cancel_at_period_end, updated_at
+  SELECT *
   FROM account.subscriptions
   WHERE account_id = q.account_id
   ORDER BY
-    (status IN ('trialing', 'active', 'past_due') AND current_period_end > now()) DESC,
+    (${IS_LIVE}) DESC,
     level DESC,
     current_period_end DESC,
     updated_at DESC
@@ -305,6 +318,7 @@ export function createStore({ pool, hooks = {} }) {
                   currentPeriodEnd: iso(row.sub_period_end),
                   cancelAtPeriodEnd: Boolean(row.sub_cancel_at_period_end),
                   updatedAt: iso(row.sub_updated_at),
+                  ...priceOf(row),
                 }
               : null,
           },
@@ -357,7 +371,8 @@ export function createStore({ pool, hooks = {} }) {
         if (rowCount) await client.query("DELETE FROM account.subscriptions WHERE account_id = $1", [id]);
         return { customerId };
       }, { write: true }),
-    // A subscription as Stripe describes it at `readAt`; one read earlier never replaces it (sql/001).
+    // A subscription as Stripe describes it at `readAt`; one read earlier never replaces it (sql/001). What sql/005
+    // added is written beside, over the same reading.
     recordSubscription: (id, { customerId, subscription: s }) =>
       transaction(id, async (client) => {
         await client.query("INSERT INTO account.accounts (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
@@ -365,13 +380,20 @@ export function createStore({ pool, hooks = {} }) {
         const { rows } = await client.query("SELECT account.record_subscription($1, $2, $3::smallint, $4, to_timestamp($5), $6, to_timestamp($7)) AS written", [
           s.id, id, s.level, s.status, s.periodEnd, s.isEnding, s.readAt,
         ]);
-        return { written: rows[0].written };
+        if (rows[0].written)
+          await client.query(
+            "UPDATE account.subscriptions SET access_until = to_timestamp($2), billed_amount = $3, billed_interval = $4, next_level = $5, next_amount = $6, next_interval = $7 WHERE subscription_id = $1",
+            [s.id, s.accessUntil ?? null, s.amount ?? null, s.interval ?? null, s.next?.level ?? null, s.next?.amount ?? null, s.next?.interval ?? null],
+          );
+        // The language the person chose on the site, for the e-mails (null: never chosen).
+        const kept = await client.query("SELECT document ->> 'language' AS language FROM account.preferences WHERE account_id = $1", [id]);
+        return { written: rows[0].written, language: kept.rows[0]?.language ?? null };
       }, { write: true }),
     // The tombstone first, then the account row and everything that hangs from it (cascade).
     erase: (id) =>
       transaction(id, async (client) => {
         // One already cancelled takes no more money: the account can go before its last paid day.
-        const live = await client.query("SELECT 1 FROM account.subscriptions WHERE account_id = $1 AND status IN ('trialing', 'active', 'past_due') AND current_period_end > now() AND NOT cancel_at_period_end", [id]);
+        const live = await client.query(`SELECT 1 FROM account.subscriptions WHERE account_id = $1 AND ${IS_LIVE} AND NOT cancel_at_period_end`, [id]);
         if (live.rowCount) throw new Refusal("SUBSCRIPTION_ACTIVE", "a subscription is live: cancel it first");
         await client.query("INSERT INTO account.erasures (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
         return { erased: (await client.query("DELETE FROM account.accounts WHERE account_id = $1", [id])).rowCount === 1 };

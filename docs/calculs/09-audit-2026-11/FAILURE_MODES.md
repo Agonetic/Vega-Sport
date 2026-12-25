@@ -6852,3 +6852,49 @@ over a side's players, are at most 0.81 where nothing was followed (606 sides) a
 |---|---|---|
 | `test_unmeasured_sides.py` `SplitTest` (no base) | 93a–93c, 93h, 93i, 93k, 93m on made-up rows | red: no `split_measured` |
 | `test_unmeasured_sides.py` `UnmeasuredSidesTest` (`VEGA_V2_GRADES_TEST_DSN`) | 93a–93g, 93j, 93l through both years' runs, the arrival step and `api.player_grade_status` | red: graded |
+
+## 94. A club's states of play count the matches whose goals are known without a shot (the user, 25 Dec 2026, « corrige la page club »; written before the tests)
+
+### 94.1 What was measured (public API, 25 Dec 2026)
+
+`gameStates` (`club-game-states.js`) reads the goals of a match among its shots. A match that only Opta covers can have its
+goal events and no shot: the page left it out, although its goals are known.
+
+- Of 260 finished matches with goals, drawn from 36 random days since August 2021 (at most 100 matches a day), 43 (17 %) have
+  goal events and no shot. All 43 come from Opta alone.
+- Such a match shown 0-0 was counted as goalless even when its goal events say otherwise: its score is the one after 90
+  minutes, its goals came in extra time (`backend/vega/panna/FAILURE_MODES.md`, section 23).
+
+### 94.2 The rule
+
+- `/api/read/club` with `include=shots` gives a match without any shot its goal events, in `goals`: minute, added time, period
+  and the side credited, without an own-goal flag. The key is absent from every other match, and from every other read.
+- `gameStates` reads the shots when the match has some, else `goals`. The conditions to count a match do not change: its goals
+  give exactly its final score, and each has its minute.
+
+### 94.3 Failure modes and expected outcomes
+
+- **94a A match with goal events and no shot**: counted, with its first goal, its time ahead, level and behind, and its halves.
+- **94b Goals that do not add up to the final score**: the match is left out of every count, as before.
+- **94c A match shown 0-0 whose events hold goals**: left out. It was counted as goalless.
+- **94d An own goal**: a goal event names the side credited, a shot its scorer's side. The event is not turned over a second time.
+- **94e A match with shots**: read as before, whatever its events say, even when its shots do not give the score.
+- **94f A goal event without a minute**: the match is left out.
+- **94g A goal event without a half** from 45 to 60 or after 90: the match keeps its chronology and leaves the halves.
+- **94h Shoot-out kicks filed as goals**: not goals.
+- **94i No shot and no goal event**: as before; goalless when the score is 0-0, else left out.
+- **94j An answer cached before this change** holds no `goals`: the read's form changes its name (`SHAPE`), so none is kept.
+- **94k An API older than the page**, or a page older than the API: the page counts as before.
+- **94l The answer's size**: the key goes only to matches without a shot, so no page of a club's read grows past its limit.
+
+### 94.4 Not covered
+
+- The goals by 15 minutes, in the directory of clubs, still come from the shots alone.
+- A match without a shot adds nothing to the shot statistics.
+
+### 94.5 Tests (written before the code)
+
+| Test | Case | Before the code |
+|---|---|---|
+| `tests/club-states-from-goals.test.mjs` | 94a–94c, 94e–94i, 94k through `gameStates` | red: 94a, 94c, 94g, 94h |
+| `backend/api/test/club-goals.test.mjs` (local base) | 94a, 94d, 94e, 94h, 94i, 94l through `/api/read/club` | red: no `goals` |

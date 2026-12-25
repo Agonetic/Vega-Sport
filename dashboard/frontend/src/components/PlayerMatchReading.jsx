@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { pluralKey } from "../i18n/engine.js";
 import {
   formatDayMonthIso,
   formatLocalizedNumber,
@@ -13,7 +14,7 @@ import {
   passOrigins,
   matchReference,
 } from "../services/player-match-reading.js";
-import { Segments } from "./UI.jsx";
+import { Missing, Segments } from "./UI.jsx";
 import PlanGate from "./PlanGate.jsx";
 
 const measures = {
@@ -43,13 +44,10 @@ function MatchSelect({ rows, row, onChoose, opponent }) {
     </select>
   );
 }
-function Possessions({ match, row, player, fr }) {
+function Possessions({ match, row, player }) {
+  const { td } = useI18n();
   const [open, setOpen] = useState(false);
-  const { data, loading, error } = useMatchSection(
-    match,
-    "advanced/actions",
-    open,
-  );
+  const { data, read } = useMatchSection(match, "advanced/actions", open);
   const side = teamSide(match, row);
   const playerActions = data?.actions;
   const kind =
@@ -61,10 +59,10 @@ function Possessions({ match, row, player, fr }) {
           ? "recovery"
           : "pass";
   const label = {
-    dribble: fr ? "Dribbles réussis" : "Successful dribbles",
-    save: fr ? "Arrêts" : "Saves",
-    recovery: fr ? "Récupérations" : "Recoveries",
-    pass: fr ? "Passes réussies" : "Completed passes",
+    dribble: td("player.x.wonDribbles"),
+    save: td("player.x.saves"),
+    recovery: td("player.x.recoveries"),
+    pass: td("player.x.donePasses"),
   }[kind];
   const [picked, setPicked] = useState(null);
   const seq = followActions(playerActions, side, row.name || player, kind);
@@ -76,7 +74,7 @@ function Possessions({ match, row, player, fr }) {
     pass: row.passesAccurate,
   }[kind];
   const fmt = (n) => String(n).padStart(2, "0");
-  const caption = fr ? "Suite des actions" : "What followed";
+  const caption = td("player.x.after");
   return (
     <details
       className="ps-chain"
@@ -86,14 +84,12 @@ function Possessions({ match, row, player, fr }) {
         {caption} · {label}
       </summary>
       {open &&
-        (loading && !error ? (
+        (read.error ? (
+          <Missing read={read} />
+        ) : read.value === undefined ? (
           <p>…</p>
         ) : !seq.length ? (
-          <p>
-            {fr
-              ? "Aucune séquence attribuable à ce joueur."
-              : "No sequence available for this player."}
-          </p>
+          <p>{td("player.x.noSequence")}</p>
         ) : (
           <>
             <p>
@@ -101,11 +97,8 @@ function Possessions({ match, row, player, fr }) {
               {Number.isFinite(count) &&
                 count !== seq.length &&
                 " / " + count}{" "}
-              {fr ? "gestes identifiés" : "identified actions"} ·{" "}
-              {seq.filter((d) => d.shot).length}{" "}
-              {fr
-                ? "suivis d’un tir dans la même possession"
-                : "followed by a shot in the same possession"}
+              {td("player.x.identified")} · {seq.filter((d) => d.shot).length}{" "}
+              {td("player.x.thenShot")}
             </p>
             <div className="ps-events">
               {seq.map(({ action: a, shot, next, box }) => (
@@ -175,20 +168,12 @@ function Possessions({ match, row, player, fr }) {
                   <b>
                     {shot
                       ? shot.goal
-                        ? fr
-                          ? "But"
-                          : "Goal"
-                        : fr
-                          ? "Tir"
-                          : "Shot"
+                        ? td("player.x.goal")
+                        : td("player.x.shot")
                       : box
-                        ? fr
-                          ? "Surface"
-                          : "Box"
+                        ? td("player.x.box")
                         : next
-                          ? fr
-                            ? "Sans tir"
-                            : "No shot"
+                          ? td("player.x.noShot")
                           : "—"}
                   </b>
                 </button>
@@ -207,9 +192,7 @@ function Possessions({ match, row, player, fr }) {
                           x.name,
                       )
                       .join(" → ")
-                  : fr
-                    ? "Fin de la séquence observée"
-                    : "End of recorded sequence"}
+                  : td("player.x.sequenceEnd")}
               </p>
             )}
           </>
@@ -227,8 +210,7 @@ export default function MatchReading({
   opponent,
   nameOf,
 }) {
-  const { lang, td, locale } = useI18n(),
-    fr = lang === "fr";
+  const { td, locale } = useI18n();
   const f = useFootball();
   const [mode, setMode] = useState("position");
   if (!row) return null;
@@ -257,22 +239,22 @@ export default function MatchReading({
         <MatchSelect {...{ rows, row, onChoose, opponent }} />
       </div>
       <Segments
-        label={fr ? "Matchs de référence" : "Reference matches"}
+        label={td("player.x.references")}
         value={mode}
         onChange={setMode}
         items={[
-          ["position", fr ? "Même poste" : "Same position"],
-          ["last", fr ? "5 précédents" : "Previous 5"],
-          ["season", fr ? "Saison à date" : "Season to date"],
+          ["position", td("player.x.samePosition")],
+          ["last", td("player.x.last5")],
+          ["season", td("player.x.toDate")],
         ]}
       />
       <table className="ps-table">
         <thead>
           <tr>
             <th>Actions</th>
-            <th>{fr ? "Match" : "Game"}</th>
+            <th>{td("player.x.match")}</th>
             <th>
-              {fr ? "Habituel" : "Usual"} · {row.minutes}′
+              {td("player.x.usual")} · {row.minutes}′
             </th>
           </tr>
         </thead>
@@ -295,31 +277,21 @@ export default function MatchReading({
       <div className="ps-reading-footer">
         <small>
           {ref.count < 3
-            ? fr
-              ? "Moins de 3 matchs comparables"
-              : "Under 3 comparable games"
-            : ref.count +
-              (fr ? " matchs antérieurs · " : " prior games · ") +
-              show(ref.minutes) +
-              " min"}
+            ? td("player.x.under3")
+            : ref.count + td("player.x.prior") + show(ref.minutes) + " min"}
         </small>
         {href && (
           <Link prefetch={false} href={href}>
-            {fr ? "Analyse du match" : "Match analysis"} ↗
+            {td("player.x.matchAnalysis")} ↗
           </Link>
         )}
       </div>
       {match?.status === "finished" && (
-        <PlanGate
-          row
-          feature="matchAnalysis"
-          title={fr ? "Suite des actions" : "What followed"}
-        >
+        <PlanGate row feature="matchAnalysis" title={td("player.x.after")}>
           <Possessions
             key={row.matchId}
             match={match}
             row={row}
-            fr={fr}
             player={profile.name}
           />
         </PlanGate>
@@ -331,23 +303,18 @@ export default function MatchReading({
 // Match-local action value includes the change on failed attempts. It is
 // independent of league models and is never presented as xT.
 export function PlayerPassOrigins(props) {
-  const { lang } = useI18n();
+  const { td } = useI18n();
   return (
-    <PlanGate
-      row
-      feature="matchAnalysis"
-      title={lang === "fr" ? "Passes par zone de départ" : "Passes by origin"}
-    >
+    <PlanGate row feature="matchAnalysis" title={td("player.x.origins")}>
       <PassOrigins {...props} />
     </PlanGate>
   );
 }
 function PassOrigins({ profile, row, match }) {
-  const { lang, locale } = useI18n(),
-    fr = lang === "fr";
+  const { td, locale } = useI18n();
   const [open, setOpen] = useState(false),
     [zone, pick] = useState(null);
-  const { data, loading } = useMatchSection(match, "advanced/actions", open);
+  const { data, read } = useMatchSection(match, "advanced/actions", open);
   if (!match) return null;
   const passes = passOrigins(
     data?.actions,
@@ -368,7 +335,7 @@ function PassOrigins({ profile, row, match }) {
       data-match={row.matchId}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>{fr ? "Passes par zone de départ" : "Passes by origin"}</summary>
+      <summary>{td("player.x.origins")}</summary>
       {open && (
         <>
           {passes.length ? (
@@ -412,9 +379,7 @@ function PassOrigins({ profile, row, match }) {
                       aria-pressed={zone === i}
                       disabled={!passes.some((p) => p.zone === i)}
                       onClick={() => pick(i === zone ? null : i)}
-                      aria-label={
-                        (fr ? "Zone de départ " : "Starting zone ") + (i + 1)
-                      }
+                      aria-label={td("player.x.originZone") + (i + 1)}
                     />
                   ))}
                 </div>
@@ -422,57 +387,43 @@ function PassOrigins({ profile, row, match }) {
               <div aria-live="polite">
                 <div className="ps-heading">
                   <h3>
-                    {list.length} / {passes.length}{" "}
-                    {fr ? "passes localisées" : "mapped passes"}
+                    {list.length} / {passes.length} {td("player.x.mapped")}
                   </h3>
                   <button type="button" onClick={() => pick(null)}>
-                    {fr ? "Tout le terrain" : "All zones"} →
+                    {td("player.x.wholePitch")} →
                   </button>
                 </div>
                 <div className="ps-key">
                   <span>
-                    {ok} {fr ? (ok > 1 ? "réussies" : "réussie") : "completed"}
+                    {td(pluralKey("player.x.done", ok), { count: ok })}
                   </span>
                   <span>
-                    {list.length - ok}{" "}
-                    {fr
-                      ? list.length - ok > 1
-                        ? "manquées"
-                        : "manquée"
-                      : "missed"}
+                    {td(pluralKey("player.x.missed", list.length - ok), {
+                      count: list.length - ok,
+                    })}
                   </span>
                 </div>
                 <table className="ps-table">
                   <tbody>
                     <tr>
-                      <th>
-                        {fr ? "Valeur locale cumulée" : "Total local value"}
-                      </th>
+                      <th>{td("player.x.localValue")}</th>
                       <td>{fmt(total)}</td>
                     </tr>
                     <tr>
-                      <th>{fr ? "Par tentative" : "Per attempt"}</th>
+                      <th>{td("player.x.perAttempt")}</th>
                       <td>
                         {fmt(total === null ? null : total / list.length)}
                       </td>
                     </tr>
                   </tbody>
                 </table>
-                <p>
-                  {fr
-                    ? "Sélectionne une zone de départ. Le point marque la destination. La valeur mesure la variation depuis l’action précédente, pertes incluses."
-                    : "Select a starting zone. Dots mark destinations. Value measures the change from the previous action, including failed attempts."}
-                </p>
+                <p>{td("player.x.originHelp")}</p>
               </div>
             </div>
+          ) : read.error ? (
+            <Missing read={read} />
           ) : (
-            <p>
-              {loading
-                ? "…"
-                : fr
-                  ? "Aucune passe localisée pour ce match."
-                  : "No mapped passes for this game."}
-            </p>
+            <p>{read.value === undefined ? "…" : td("player.x.noMapped")}</p>
           )}
         </>
       )}

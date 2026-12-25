@@ -28,6 +28,8 @@ const scenarios = [
   [club, ({ data }) => assert.deepEqual([data.id, data.name], [team, "Olympique Été"])],
   [club + "/age-profile?season=" + season, ({ data }) =>
     assert.deepEqual(data.minutesByAge, [{ age: 26, minutes: 90 }, { age: null, minutes: 260 }])],
+  [club + "/depth?season=" + season, ({ data }) =>
+    assert.deepEqual(data, { id: team, season: "2025/2026", passing: true, changes: true, ages: true })],
   [club + "/absences", ({ data }) => assert.deepEqual(data, { id: team, asOf: null, squad: { players: 0, read: 0 }, absences: [] }),
     { reason: "The fixture has no Transfermarkt squad or absence read." }],
   [club + "/similar?season=" + season, null, { status: 404, reason: "The shared fixture has no ten clubs with published style axes." }],

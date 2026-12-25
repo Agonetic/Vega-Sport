@@ -148,9 +148,11 @@ function AccountMenu({ account, here }) {
         <div className="account-menu" id={id}>
           <p className="account-menu-who">
             <span className="account-menu-address">{account.user.email}</span>
-            <span className="account-menu-plan">
-              {localizePlanLabel(account.level, t)}
-            </span>
+            {account.level !== null && (
+              <span className="account-menu-plan">
+                {localizePlanLabel(account.level, t)}
+              </span>
+            )}
           </p>
           <nav
             className="account-menu-links"
@@ -228,8 +230,8 @@ export default function AccountEntry() {
   const { t } = useI18n();
   const account = useAccount();
   const pathname = publicPathname(usePathname());
-  // The query is read after mount: useSearchParams would need a Suspense boundary, and the shell's fallback
-  // (app/shell-fallback.jsx) draws this header outside any.
+  // The query and the tab (its hash) are read after mount: useSearchParams would need a Suspense boundary, and the
+  // shell's fallback (app/shell-fallback.jsx) draws this header outside any.
   const [query, setQuery] = useState("");
   const off = account.status === "off";
   useEffect(() => {
@@ -244,7 +246,8 @@ export default function AccountEntry() {
     )
       applyTheme(null);
   }, [account.status]);
-  const readQuery = () => setQuery(window.location.search.replace(/^\?/, ""));
+  const readQuery = () =>
+    setQuery(window.location.search + window.location.hash);
   useEffect(readQuery, [pathname]);
   if (off) return null;
   if (account.status === "signed-in")
@@ -260,7 +263,7 @@ export default function AccountEntry() {
       <Link
         prefetch={false}
         className="account-entry account-entry-out"
-        href={signInHref(`${pathname}${query ? `?${query}` : ""}`)}
+        href={signInHref(pathname + query)}
         aria-label={t("account.signIn")}
         onPointerDown={readQuery}
         onFocus={readQuery}

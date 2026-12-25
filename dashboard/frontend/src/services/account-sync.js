@@ -74,9 +74,13 @@ export function createAccountApi({
   return {
     session: () => call("POST", "/session"),
     completeOnboarding: () => call("POST", "/onboarding"),
-    getBilling: () => call("GET", "/billing"),
+    /** `fresh`: read again at Stripe first; an account API that cannot yet answers as usual. */
+    getBilling: (fresh) =>
+      fresh
+        ? call("POST", "/billing").catch(() => call("GET", "/billing"))
+        : call("GET", "/billing"),
     checkout: (order) => call("POST", "/checkout", { body: order }),
-    portal: () => call("POST", "/portal"),
+    portal: (change) => call("POST", "/portal", { body: change }),
     getPreferences: () => call("GET", "/preferences"),
     putPreferences: (contract, revision) =>
       call("PUT", "/preferences", { body: contract, ifMatch: revision }),

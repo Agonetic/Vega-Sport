@@ -215,7 +215,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Resolves the billing tab's view model from session level and optional GET /account/billing payload.
- * Never throws; safely degrades when billing has not been fetched yet.
+ * Never throws. Without `billing` it knows nothing of a subscription: the page says so (`billingState`) rather than
+ * name a plan the person may not have.
  */
 export function resolveBillingView({
   level = 1,
@@ -244,12 +245,12 @@ export function resolveBillingView({
       ? billing.subscription
       : null;
   const periodEndMs = isoTimestamp(sub?.currentPeriodEnd);
-  const subIsLive = Boolean(
-    sub && LIVE_SUB_STATUSES.has(sub.status) && periodEndMs > now,
-  );
+  // The server decides: it leaves the plan open for a while after a renewal whose news is late.
   const hasActiveSubscription = Boolean(
-    billing?.hasActiveSubscription ?? subIsLive,
+    billing?.hasActiveSubscription ??
+    (LIVE_SUB_STATUSES.has(sub?.status) && periodEndMs > now),
   );
+  const subIsLive = hasActiveSubscription && LIVE_SUB_STATUSES.has(sub?.status);
   const cancelAtPeriodEnd = Boolean(subIsLive && sub?.cancelAtPeriodEnd);
   const isGranted = Boolean(grant || clampedLevel >= 4);
 
@@ -262,6 +263,9 @@ export function resolveBillingView({
     else status = "active";
   } else if (isGranted) {
     status = "granted";
+  } else if (sub?.status === "unpaid") {
+    // Every attempt failed and Stripe keeps the subscription: a new card opens the plan again.
+    status = "past_due";
   } else if (sub?.status === "canceled") {
     status = "canceled";
   } else if (clampedLevel > 1) {
@@ -289,7 +293,14 @@ export function resolveBillingView({
     hasActiveSubscription,
     isGranted,
     grantReason: typeof grant?.reason === "string" ? grant.reason : null,
-    periodEnd: sub?.currentPeriodEnd || null,
+    // A renewal under way has no date to give, nor has a subscription stopped before its term.
+    periodEnd:
+      sub?.currentPeriodEnd && subIsLive === periodEndMs > now
+        ? sub.currentPeriodEnd
+        : null,
+    // { amount (cents), interval } paid now, and { level, amount, interval } from the period's end when a change is planned.
+    price: subIsLive && sub.amount > 0 && sub.interval ? sub : null,
+    next: subIsLive && sub.next?.interval ? sub.next : null,
     trialDaysLeft,
     cancelAtPeriodEnd,
     hasStripeCustomer: Boolean(billing?.hasStripeCustomer),
@@ -336,27 +347,6 @@ export function effectiveNotifications({
 export const AI_CONNECTIONS = Object.freeze([
   Object.freeze({ id: "claude", name: "Claude", status: "coming_soon" }),
   Object.freeze({ id: "chatgpt", name: "ChatGPT", status: "coming_soon" }),
-]);
-
-/** Declarative analytics tool tiers for the AI Assistants plan comparison table. */
-export const AI_TOOLS_BY_PLAN = Object.freeze([
-  Object.freeze({ key: "playerStats", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "clubStats", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "matchSummary", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "leagueTable", free: true, plus: true, pro: true }),
-  Object.freeze({ key: "leaderboard", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "findPlayers", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "comparePlayers", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "fixtureRun", free: false, plus: true, pro: true }),
-  Object.freeze({ key: "playingStyle", free: false, plus: false, pro: true }),
-  Object.freeze({ key: "formTrends", free: false, plus: false, pro: true }),
-  Object.freeze({ key: "fantasySquad", free: false, plus: true, pro: true }),
-  Object.freeze({
-    key: "teamVulnerabilities",
-    free: false,
-    plus: false,
-    pro: true,
-  }),
 ]);
 
 /** C3: { state, text, detail } when the sync does not work, else null. Without the account API: unavailable (W2). */

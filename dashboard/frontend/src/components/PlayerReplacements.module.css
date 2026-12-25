@@ -299,7 +299,6 @@
   font-style: normal;
   text-align: right;
   color: var(--muted);
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .pair em b {

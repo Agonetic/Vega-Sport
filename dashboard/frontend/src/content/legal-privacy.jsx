@@ -25,7 +25,7 @@ export const privacy = {
   title: "Confidentialité",
   description:
     "Les données que Vega Sport traite, avec ou sans compte, la connexion avec Google, les prestataires, les cookies, la suppression du compte et vos droits.",
-  updated: "2026-12-24",
+  updated: "2026-12-25",
   intro: (
     <>
       Cette page explique quelles données le site Vega Sport (
@@ -591,11 +591,18 @@ export const privacy = {
                 <>
                   <code>vega.preselect.v1</code>,{" "}
                   <code>statarena:page-seasons:v1</code>,{" "}
-                  <code>vega:back-labels</code>, <code>vega:tabs</code>
+                  <code>vega:back-labels</code>, <code>vega:tabs</code>,{" "}
+                  <code>vega.locked-page</code>, <code>vega.portal</code>
                 </>,
                 "Stockage de session",
                 "Filtres, saisons, pages visitées, onglet en cours",
                 "Fermeture de l'onglet",
+              ],
+              [
+                <code>vega.signin-step</code>,
+                "Stockage de session",
+                "Adresse e-mail et étape, le temps de saisir le code reçu",
+                "Code accepté, page quittée ou onglet fermé",
               ],
               [
                 <>

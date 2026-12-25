@@ -12,7 +12,7 @@ import { sessionTokenCoalescer } from "./session-jwt-cache.js";
 export const ACCOUNT_ROUTES = Object.freeze({
   session: ["POST"],
   onboarding: ["POST"],
-  billing: ["GET"],
+  billing: ["GET", "POST"],
   checkout: ["POST"],
   portal: ["POST"],
   withdrawal: ["POST"],
@@ -20,6 +20,11 @@ export const ACCOUNT_ROUTES = Object.freeze({
   export: ["GET"],
   "": ["DELETE"],
 });
+/** What asks Stripe several times over before it answers: giving up early would say « failed » of a deletion that goes on. */
+const isSlow = ({ method, path }) =>
+  method === "DELETE" ||
+  /\/(checkout|portal)$/.test(path) ||
+  (method === "POST" && path === "/account/billing");
 /** The account API's own bound on a body. */
 export const MAX_BODY = 4 * 1024 * 1024;
 const READ_ONLY_METHODS = new Set(["GET", "HEAD"]);
@@ -136,7 +141,8 @@ export function decideAccountRequest(request) {
   return {
     path: path ? `/account/${path}` : "/account",
     method: request.method,
-    withBody: request.method === "PUT" || path === "checkout",
+    withBody:
+      request.method === "PUT" || path === "checkout" || path === "portal",
     ifMatch,
   };
 }
@@ -163,7 +169,7 @@ async function forwardUpstream({
   timeoutMs,
 }) {
   const headers = { accept: "application/json", "x-vega-session": token };
-  if (decision.withBody) headers["content-type"] = "application/json";
+  if (body) headers["content-type"] = "application/json";
   if (decision.ifMatch !== undefined) headers["if-match"] = decision.ifMatch;
   const controller = new AbortController();
   const timer = setTimeout(
@@ -175,7 +181,7 @@ async function forwardUpstream({
     response = await fetchImpl(`${upstream}${decision.path}`, {
       method: decision.method,
       headers,
-      body,
+      body: body || undefined,
       cache: "no-store",
       redirect: "error",
       signal: controller.signal,
@@ -210,7 +216,7 @@ export async function handleAccountRequest(
     upstream,
     getToken,
     fetch: fetchImpl = globalThis.fetch,
-    timeoutMs = 8000,
+    timeoutMs,
     tokenCoalescer = sessionTokenCoalescer,
   },
 ) {
@@ -243,7 +249,7 @@ export async function handleAccountRequest(
     token: found.token,
     body,
     fetchImpl,
-    timeoutMs,
+    timeoutMs: timeoutMs ?? (isSlow(decision) ? 25_000 : 8000),
   });
   if (decision.method === "DELETE") tokenCoalescer?.evict(cookieHeader);
   if (result.error) return result.error;

@@ -171,6 +171,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
         : deferredFilters,
     [id, deferredFilters],
   );
+
   const overview = Boolean(id && !OTHER_PROFILE_VIEWS.includes(profileView));
   // « Remplaçant » reads the directory's first page in Performances' order (its default
   // reference is the first player there).
@@ -203,7 +204,21 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
     (!f.compactMode || f.manifest?.capabilities?.playerCohortFilters)
       ? f.filters.minTotalMinutes
       : 0;
-  const pageFilters = playerReadParams(f, {
+  // « Remplaçant » shows no filter: none may choose its first player.
+  const asked =
+    directoryView === "replace"
+      ? {
+          ...f,
+          filters: {
+            ...f.filters,
+            query: "",
+            minutes: 0,
+            match: "all",
+            advanced: EMPTY_ADVANCED,
+          },
+        }
+      : f;
+  const pageFilters = playerReadParams(asked, {
     sort,
     ranking,
     limit: PAGE_SIZE,
@@ -582,7 +597,7 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
             {id && !overview && cohortTab && needsCohort && cohort.loading && (
               <Skeleton label={t("players.loadingComparisons")} lines={2} />
             )}
-            {id && !overview && cohortTab && needsCohort && cohort.error && (
+            {id && !overview && needsCohort && cohort.error && (
               <p role="alert" className="notice notice-warning">
                 {t("players.comparisonsUnavailable")} {cohort.error}{" "}
                 <button onClick={cohort.retry}>{t("errors.retry")}</button>
@@ -599,7 +614,8 @@ export default function PlayersPage({ Profile = DeferredProfile }) {
                 comparisonsReady={
                   !f.compactMode ||
                   (overview && !radarEligible) ||
-                  Boolean(cohort.value)
+                  // null: they failed, as said above.
+                  (cohort.error ? null : Boolean(cohort.value))
                 }
                 onNeedComparisons={requestComparisons}
                 onCohortHints={updateCohortHints}

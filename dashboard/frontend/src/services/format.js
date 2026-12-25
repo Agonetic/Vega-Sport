@@ -94,21 +94,6 @@ export function rawPlayerMetrics(row) {
     }
   return result;
 }
-export const MATCH_SECTIONS = [
-  ["lineups", "Compositions"],
-  ["stats", "Statistiques équipes"],
-  ["players", "Statistiques joueurs"],
-  ["shots", "Tirs & xG"],
-  ["events", "Événements"],
-  ["momentum", "Momentum"],
-  ["players/halves", "Par mi-temps"],
-  ["advanced", "Analyse avancée"],
-  ["advanced/players", "Joueurs · avancé"],
-  ["advanced/network", "Réseaux de passes"],
-  ["heatmaps", "Cartes d’activité"],
-  ["h2h", "Confrontations"],
-  ["match", "Fiche du match"],
-];
 export const endpointKeys = {
   match: "match",
   shots: "shots",

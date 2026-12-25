@@ -1,23 +1,11 @@
 import React, { useState } from "react";
 import Link from "next/link";
-import {
-  Card,
-  Empty,
-  AsyncState,
-  StructuredData,
-  Segments,
-  Media,
-} from "./UI.jsx";
+import { Empty, StructuredData, Media } from "./UI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { useResource } from "../services/resources.js";
-import {
-  matchReadSource,
-  matchResourceKey,
-} from "../services/match-resources.js";
 import { minuteOf } from "../services/match-clock.js";
 import { teamStatsFlagged } from "../services/match-tabs.js";
 import PlayerMetrics, { periodLabel } from "./PlayerMetrics.jsx";
-import { MATCH_SECTIONS, number, isNumber } from "../services/format.js";
+import { number, isNumber } from "../services/format.js";
 import { momentumSpells } from "../services/momentum.js";
 import { ShotMap, XgTimeline } from "./Charts.jsx";
 import { MatchLink } from "./MatchLink.jsx";
@@ -25,30 +13,6 @@ import { Term } from "./Hint.jsx";
 import SelectPill from "./SelectPill.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeLiveLabel } from "../i18n/details-client.js";
-const SECTION_LABEL_KEYS = {
-  lineups: "match.section.lineups",
-  players: "match.section.players",
-  "players/halves": "match.section.playersHalves",
-  shots: "match.section.shots",
-  events: "match.section.events",
-  momentum: "match.section.momentum",
-  heatmaps: "match.section.heatmaps",
-  "advanced/network": "match.section.network",
-  h2h: "match.section.h2h",
-};
-const MATCH_ANALYSES = MATCH_SECTIONS.filter(([key]) =>
-  [
-    "lineups",
-    "players",
-    "players/halves",
-    "shots",
-    "events",
-    "momentum",
-    "heatmaps",
-    "advanced/network",
-    "h2h",
-  ].includes(key),
-);
 export function Lineups({ payload }) {
   const f = useFootballData();
   const { td } = useI18n();
@@ -715,89 +679,4 @@ export function SectionContent({
     default:
       return <Empty>{td("match.analysisUnavailable")}</Empty>;
   }
-}
-export function MatchSections({
-  match,
-  showNavigation = true,
-  initialSection = "lineups",
-}) {
-  const f = useFootballData(),
-    { td } = useI18n(),
-    [section, setSection] = useState(initialSection),
-    [version, setVersion] = useState(0);
-  const result = useResource(
-    matchResourceKey(
-      f.manifest || f.client,
-      "section",
-      match,
-      section,
-      matchReadSource(f.manifest, f.configured),
-      version,
-    ),
-    async ({ signal }) => {
-      const entry =
-        (await f.client.ensureEndpoint(match, section, version > 0, {
-          signal,
-        })) || f.client.payloads.get(`${match.id}:${section}`);
-      if (entry.error) throw new Error(entry.error);
-      return entry;
-    },
-    f.statusKnown,
-  );
-  const sectionLabel = (key, fallback) =>
-    SECTION_LABEL_KEYS[key] ? td(SECTION_LABEL_KEYS[key]) : fallback;
-  return (
-    <Card
-      title={
-        showNavigation
-          ? td("match.analysesTitle")
-          : sectionLabel(
-              initialSection,
-              MATCH_ANALYSES.find(([key]) => key === initialSection)?.[1] ||
-                td("match.tab.lineups"),
-            )
-      }
-      className="match-archive-card"
-    >
-      {showNavigation && (
-        <div className="archive-select">
-          <label htmlFor="match-data-section">
-            {td("match.analysisLabel")}
-          </label>
-          <SelectPill
-            controlId="match-data-section"
-            label={td("match.tabsAria")}
-            value={section}
-            options={MATCH_ANALYSES.map(([key, label]) => ({
-              value: key,
-              label: sectionLabel(key, label),
-            }))}
-            onChange={(val) => {
-              setSection(val);
-              setVersion(0);
-            }}
-          />
-          <span>
-            {td("match.analysesCount", { count: MATCH_ANALYSES.length })}
-          </span>
-        </div>
-      )}
-      <AsyncState
-        resource={{ ...result, retry: () => setVersion((v) => v + 1) }}
-      >
-        {(value) => (
-          <div className="archive-payload" data-section={section}>
-            {value.warning && <p role="status">{value.warning}</p>}
-            <SectionContent
-              key={match.id + section}
-              match={match}
-              section={section}
-              payload={value.data}
-              onPlayer={f.setPlayer}
-            />
-          </div>
-        )}
-      </AsyncState>
-    </Card>
-  );
 }

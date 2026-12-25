@@ -85,7 +85,7 @@ const PUBLICATION_SQL = `SELECT generation::text AS version, published_at, ${MOD
  * lists are those of the publication they are served with (GH141). Each edition is the row
  * the editions statement gave, its watermark as its text (parsed by the reader's own
  * timestamp parser below: the typed column's Date) and its dates as their text. */
-const MANIFEST_SQL = `SELECT p.generation::text AS version, p.published_at, ${MODEL_VER_SQL},
+const manifestSql = (more = "") => `SELECT p.generation::text AS version, p.published_at, ${MODEL_VER_SQL},
   (SELECT coalesce(json_agg(json_build_object('season',e.season,'league_id',e.league_id,'start_date',e.start_date::text,
      'end_date',e.end_date::text,'match_count',e.match_count,'finished_count',e.finished_count,'collected_count',e.collected_count,
      'team_count',e.team_count,'retrieved_at',e.retrieved_at::text) ORDER BY e.season DESC,e.league_id),'[]'::json)
@@ -98,8 +98,23 @@ const MANIFEST_SQL = `SELECT p.generation::text AS version, p.published_at, ${MO
      'profile', json_build_array(m.q1, m.q2, m.q3, m.q4, m.q5, m.q6, m.after_90),
      'down', m.down, 'up', m.up, 'ahead', coalesce(m.ahead, 1), 'behind', coalesce(m.behind, 1),
      'rho', coalesce((SELECT f.rho FROM api.forecast_models f ORDER BY f.fitted_at DESC, f.id DESC LIMIT 1), 0)
-   ) FROM api.inplay_models m ORDER BY m.fitted_at DESC, m.id DESC LIMIT 1) AS inplay_model
+   ) FROM api.inplay_models m ORDER BY m.fitted_at DESC, m.id DESC LIMIT 1) AS inplay_model${more}
   FROM api.publication p`;
+const MANIFEST_SQL = manifestSql();
+/** The same, from January to July, with the clubs already playing in the season that starts this year ($1): a calendar-year league's "2027" is
+ * filed under 2027/2028 while the site is on 2026/2027. The statistics of one match there (without them the page is empty), and more matches
+ * there than in the season before from January to June: Liga MX plays the CONCACAF cup, filed there too, in the middle of its own season
+ * (docs/audits/2026-12-25/FAILURE_MODES_CLUB_CALENDAR_YEAR.md). */
+const MANIFEST_AHEAD_SQL = manifestSql(`,
+  (SELECT json_agg(ti.team_id ORDER BY ti.team_id) FROM (
+     SELECT s.team FROM (
+       SELECT fx.season_id=$1::smallint AS ahead, mc.match_id IS NOT NULL AS known, unnest(ARRAY[fx.home_internal_id,fx.away_internal_id]) AS team
+       FROM api.fixtures fx
+       LEFT JOIN api.match_family_coverage mc ON mc.season_id=$1::smallint AND mc.match_id=fx.match_id AND mc.player_stats='ok'
+       WHERE fx.season_id IN ($1::smallint-1,$1::smallint) AND fx.day>=make_date($1::int,1,1) AND fx.day<make_date($1::int,7,1)) s
+     GROUP BY s.team
+     HAVING bool_or(s.known) AND count(*) FILTER (WHERE s.ahead)>count(*) FILTER (WHERE NOT s.ahead)) c
+   JOIN api.team_identities ti ON ti.team_key=c.team) AS clubs_ahead`);
 
 /** The latest season open: the one whose first competition to start from July on has started. A calendar-year league's
  * "2027" is filed under 2027/2028 and starts in January, in the middle of 2026/2027: it does not open its season
@@ -110,7 +125,7 @@ export function defaultSeason(seasons, today) {
   return ids.find((id) => started(id, `${id.slice(0, 4)}-07-01`)) ?? ids.find((id) => started(id, "")) ?? ids[0] ?? null;
 }
 
-export function createSystemRoute(read) {
+export function createSystemRoute(read, clock = Date.now) {
   return async (req, path, params) => {
     if (path === "/api/health") {
       validateParams(params, []);
@@ -139,7 +154,9 @@ export function createSystemRoute(read) {
       if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag))
         return send(req, null, 200, { etag, ttl: 60 });
     }
-    const [state] = await read(MANIFEST_SQL);
+    const today = new Date(clock()).toISOString().slice(0, 10),
+      year = Number(today.slice(0, 4));
+    const [state] = today < `${year}-08-01` ? await read(MANIFEST_AHEAD_SQL, [year]) : await read(MANIFEST_SQL);
     if (!state) reject(503, "Publication indisponible.");
     // The tag of the publication the lists were read with, which may be newer than the
     // one checked above.
@@ -165,6 +182,7 @@ export function createSystemRoute(read) {
         meta: { ...editionCounts(p), retrievedAt: iso(p.retrieved_at), startDate: day(p.start_date), endDate: day(p.end_date) },
       });
     }
+    const opened = defaultSeason(seasons, today);
     return send(
       req,
       {
@@ -176,7 +194,9 @@ export function createSystemRoute(read) {
         // pointed at this API on 10 November 2026.
         storage: "aws-relational",
         capabilities: CAPABILITIES,
-        defaultSeason: defaultSeason(seasons, new Date().toISOString().slice(0, 10)),
+        defaultSeason: opened,
+        // The clubs whose page opens on the season after the site's (dashboard/frontend: services/club-season.js).
+        ...(state.clubs_ahead && opened === `${year - 1}/${year}` ? { clubsAhead: { season: `${year}/${year + 1}`, clubs: state.clubs_ahead } } : {}),
         retrievedAt: iso(state.published_at),
         publishedAt: iso(state.published_at),
         publicationVersion: state.version,

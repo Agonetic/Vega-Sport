@@ -9,11 +9,12 @@ const MIN_MINUTES = 450;
 /**
  * Every player's {rate, role, minutes, measured}, asked two by two: an answer holds both rates
  * whatever their roles. `ask(out, into)`: the API's answer, null for an unknown player.
- * { model, players: Map(id → …) }, or null without any answer.
+ * { model, players: Map(id → …) }, or null without any answer; the failure when that is why there is none.
  */
 export async function readRates(ids, ask) {
   const players = new Map();
-  let model = null;
+  let model = null,
+    failure = null;
   const learn = (answer) => {
     if (!answer?.out || !answer.in) return;
     model ||= answer.model;
@@ -35,7 +36,7 @@ export async function readRates(ids, ask) {
     );
   };
   const question = async ([out, into]) =>
-    learn(await ask(out, into).catch(() => null));
+    learn(await ask(out, into).catch((error) => void (failure = error)));
   const pairs = [];
   for (let i = 0; i + 1 < ids.length; i += 2) pairs.push([ids[i], ids[i + 1]]);
   await pool(pairs, question);
@@ -49,6 +50,7 @@ export async function readRates(ids, ask) {
     }),
     question,
   );
+  if (failure && !players.size) throw failure;
   return players.size ? { model, players } : null;
 }
 

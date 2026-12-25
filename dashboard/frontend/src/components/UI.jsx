@@ -350,6 +350,25 @@ export function AsyncState({ resource, children, loading }) {
   );
 }
 /** Vega's score (/100) or match grade (/10 when scale === 10). */
+/**
+ * What stands in the place of figures that are not there: nothing while they load, a failure to try again, or
+ * `children` (« Aucune donnée disponible ») when there are none. `title`: the block's own, so that it is not lost.
+ */
+export function Missing({ read, title, children }) {
+  const { t } = useI18n();
+  if (!read.error && read.value === undefined) return null;
+  const said = read.error ? (
+    <div role="alert" className="notice notice-warning">
+      {t("errors.loadFailed")}{" "}
+      <button className="button button-secondary" onClick={read.retry}>
+        {t("errors.retry")}
+      </button>
+    </div>
+  ) : (
+    <Empty>{children}</Empty>
+  );
+  return title ? <Card title={title}>{said}</Card> : said;
+}
 export function Grade({ value, title, scale = 100 }) {
   const { t } = useI18n();
   const shown =

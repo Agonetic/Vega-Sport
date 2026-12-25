@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Per-address request limit of the read API's distribution (api.yaml), VI-35. A web ACL of
+  Per-address and per-account request limits of the read API's distribution (api.yaml), VI-35. A web ACL of
   CloudFront scope exists only in us-east-1, whatever the distribution's region: deploy.sh
-  deploys this stack (vega-v2-waf) there and passes its WebAclArn to vega-v2-api. It counts
-  first (Mode=Count); Mode=Block turns the same rules into a 429.
+  deploys this stack (vega-v2-waf) there and passes its WebAclArn to vega-v2-api. The limits per
+  address count first (Mode=Count); Mode=Block turns the same rules into a 429. The limit per account always blocks.
 Parameters:
   Mode:
     Type: String
@@ -31,6 +31,14 @@ Parameters:
     MinValue: 1500
     MaxValue: 2000000000
     Description: Requests of any path, the image copies included, one address may send in 5 minutes.
+  PassLimit:
+    Type: Number
+    Default: 600
+    MinValue: 300
+    MaxValue: 2000000000
+    Description: >-
+      Requests one account's pass may send in 10 minutes, whatever the addresses (the site sends a pass with
+      a reserved read only). Over it: 429 in both modes.
   RetryAfterSeconds:
     Type: Number
     Default: 60
@@ -77,8 +85,10 @@ Resources:
           Content: '{"ok":false,"available":false,"error":{"code":"RATE_LIMITED","message":"Trop de requêtes. Réessayez dans un instant.","retry":true}}'
       # Rules in order: the two probes only ever count (they bracket ApiLimit, to choose
       # it on a week of real traffic; omitted automatically in Mode=Block or ProbeRules=off, GH #191),
-      # then the two limits Mode sets. Each rule counts the requests of one address (the viewer's,
+      # then the two limits Mode sets. Each of these counts the requests of one address (the viewer's,
       # as CloudFront sees it: never a header the viewer writes) over the last 5 minutes.
+      # The last one counts an account's: the front gives an account one and the same pass for ten
+      # minutes (backend/account/src/pass.mjs, passTimes). A made-up pass counts apart, and EdgeGate refuses it.
       # SiteKeyExempt: the requests that carry the site's key are left out of every count, when a key is set.
       Rules:
         - !If
@@ -198,6 +208,28 @@ Resources:
                       - {ByteMatchStatement: {FieldToMatch: {SingleHeader: {Name: x-vega-edge-key}}, PositionalConstraint: EXACTLY, SearchString: !Ref SiteKey, TextTransformations: [{Priority: 0, Type: NONE}]}}
                 - !Ref 'AWS::NoValue'
           VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: vega-v2-all-per-ip}
+        - Name: vega-v2-api-per-pass
+          Priority: 4
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+                CustomResponseBodyKey: rate-limited
+                ResponseHeaders:
+                  - {Name: Retry-After, Value: !Ref RetryAfterSeconds}
+                  - {Name: Cache-Control, Value: no-store}
+                  - {Name: Access-Control-Allow-Origin, Value: '*'}
+                  - {Name: Access-Control-Expose-Headers, Value: Retry-After}
+          Statement:
+            RateBasedStatement:
+              Limit: !Ref PassLimit
+              EvaluationWindowSec: 600
+              AggregateKeyType: CUSTOM_KEYS
+              CustomKeys:
+                - Header: {Name: x-vega-pass, TextTransformations: [{Priority: 0, Type: NONE}]}
+              ScopeDownStatement:
+                SizeConstraintStatement: {FieldToMatch: {SingleHeader: {Name: x-vega-pass}}, ComparisonOperator: GT, Size: 0, TextTransformations: [{Priority: 0, Type: NONE}]}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: vega-v2-api-per-pass}
       VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: vega-v2-api}
       Tags: [{Key: project, Value: vega-v2}]
 Outputs:

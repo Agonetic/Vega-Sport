@@ -22,8 +22,10 @@ const SHOT_FIELDS = `'id',x.id,'playerId',x.player_public_id,'playerName',x.play
 // planned, the match row's own season only when it runs, after planning them all.
 // `scoring`: each side's own goals for and penalty attempts (132, api.match_scoring), for the reads
 // a club profile ranks clubs with (actors.mjs); a record read without it carries neither field.
-export const matchRecordColumns = ({ shots = true, players = true, teamStats = true, scoring = false, season = "f.season_id" } = {}) => `row_to_json(f) AS fixture,
+// `goals`: the match's goal events, which its record keeps when it has no shot (assembleMatch).
+export const matchRecordColumns = ({ shots = true, players = true, teamStats = true, scoring = false, goals = false, season = "f.season_id" } = {}) => `row_to_json(f) AS fixture,
  ${scoring ? `${scoringColumn(season, "f.match_id")},` : ""}
+ ${goals ? `${goalsColumn(season)},` : ""}
  (SELECT json_agg(s ORDER BY s.side DESC) FROM api.match_sides s WHERE s.season_id=${season} AND s.match_id=f.match_id) sides,
  ${teamStats ? `(SELECT to_json(t) FROM api.match_team_sides t WHERE t.season_id=${season} AND t.match_id=f.match_id AND t.team_id=f.home_internal_id AND t.period='all')` : "NULL::json"} home_stats,
  ${teamStats ? `(SELECT to_json(t) FROM api.match_team_sides t WHERE t.season_id=${season} AND t.match_id=f.match_id AND t.team_id=f.away_internal_id AND t.period='all')` : "NULL::json"} away_stats,
@@ -36,6 +38,12 @@ export const matchRecordColumns = ({ shots = true, players = true, teamStats = t
    FROM api.match_player_summary a WHERE a.season_id=${season} AND a.match_id=f.match_id)` : "NULL::json"} players,
  f.referee AS referee,
  f.stadium AS stadium`;
+
+/** The goals of the match row `f`, in the order of the source, each with the side credited, own goals included. */
+const goalsColumn = (season) =>
+  `(SELECT json_agg(json_build_object('minute',e.minute,'minuteAdded',e.minute_added,'period',e.period,'teamId',e.team_id) ORDER BY e.seq)
+   FROM api.match_event_rows e WHERE e.season_id=${season} AND e.match_id=f.match_id
+     AND e.event_type='goal' AND e.period IS DISTINCT FROM 'penalties') goals`;
 
 /** The SQL column of a match's scoring (132, api.match_scoring): its row, or NULL (no row: the match
  * is not finished). One correlated read of the view per match. */
@@ -72,6 +80,8 @@ export function assembleMatch(r, { statKeys, allowPending = false } = {}) {
     timeUtc: f.time_utc, status: f.status, roundName: f.round_name, hasPlayoff: f.has_playoff,
     referee: r.referee ?? null, stadium: r.stadium ?? null, home: side("home"), away: side("away"),
     shots: r.shots || [],
+    // The goals of a match without a shot, for its states of play (docs/calculs/09-audit-2026-11/FAILURE_MODES.md, 94).
+    ...(r.goals && !r.shots?.length ? { goals: r.goals } : {}),
     stats: teamStats(strip(r.home_stats), strip(r.away_stats), statKeys),
     coverage: {
       players: Boolean(state.player_stats_ok) && n.listed > 0, playerStats: n.played > 0, grades: n.graded > 0,

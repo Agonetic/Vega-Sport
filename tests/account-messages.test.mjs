@@ -52,5 +52,5 @@ test("O8 the deletion's refusals in plain words", () => {
   assert.match(deletionMessage(error(409, "SUBSCRIPTION_ACTIVE")), /abonnement/);
   assert.match(deletionMessage(error(502, "IDENTITY_DELETE_FAILED", { erased: true })), /Réessayez/);
   assert.match(deletionMessage(error(503, "SYNC_UNAVAILABLE")), /pas encore possible/);
-  assert.match(deletionMessage(new AccountApiError(0, null)), /ne répond pas/);
+  assert.match(deletionMessage(new AccountApiError(0, null)), /n’a pas répondu à temps/);
 });

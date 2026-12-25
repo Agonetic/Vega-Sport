@@ -3,7 +3,7 @@
  * (/api/players/{id}/similar): neighbours on the axes learnt from every statistic of the
  * season's players, not on a chosen list of them.
  */
-import { useResource, json } from "./resources.js";
+import { useSeasonRead } from "./season-read.js";
 
 /** What the card shows of each neighbour: who, where, and how close. */
 export function neighbourRows(answer) {
@@ -27,27 +27,6 @@ export function neighbourRows(answer) {
     }));
 }
 
-/** A player's neighbours of a season: null without any, undefined while they load. */
-export function usePlayerNeighbours(season, id) {
-  const enabled = Boolean(
-    /^\d{4}\/\d{4}$/.test(season || "") &&
-    /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || ""),
-  );
-  const resource = useResource(
-    `player-neighbours:${season || "none"}:${id || "none"}`,
-    () =>
-      json(
-        `/api/players/${encodeURIComponent(id)}/similar?` +
-          new URLSearchParams({ season }),
-      )
-        .then((body) => body.data || null)
-        .catch((error) =>
-          /\bHTTP 404\b/.test(error?.message || "")
-            ? null
-            : Promise.reject(error),
-        ),
-    enabled,
-  );
-  if (!enabled || resource.error) return null;
-  return resource.value;
-}
+/** A player's neighbours of a season: services/season-read.js. */
+export const usePlayerNeighbours = (season, id) =>
+  useSeasonRead("players", "similar", season, id);

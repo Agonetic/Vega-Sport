@@ -53,6 +53,7 @@ export function useEventWindows(match, rows) {
   return {
     data,
     loading: (asked && section.loading) || (useful && access === "pending"),
+    read: section.read,
   };
 }
 

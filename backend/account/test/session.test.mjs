@@ -17,7 +17,7 @@ const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
 test("a valid Neon token gives its account id and expiry, nothing else (N16)", async () => {
   const { keys, verifier } = setup();
   const out = await verifier.verify(token(keys[0]));
-  assert.deepEqual(out, { ok: true, accountId: "acc-1", expiresAt: NOW + 890 });
+  assert.deepEqual(out, { ok: true, accountId: "acc-1", email: "person@example.com", expiresAt: NOW + 890 });
   assert.equal(verifier.jwksUrl, JWKS_URL);
   assert.equal(verifier.origin, AUTH_ORIGIN);
 });
@@ -64,7 +64,7 @@ test("N5: a key Neon does not publish, or a signature that is not the key's", as
   const impostor = { ...makeKey("k1") }; // same kid as Neon's, another private key
   assert.deepEqual(await verifier.verify(token(impostor)), { ok: false, reason: "signature" });
   assert.ok(server.calls >= 1);
-  assert.deepEqual(await verifier.verify(token(keys[0])), { ok: true, accountId: "acc-1", expiresAt: NOW + 890 });
+  assert.deepEqual(await verifier.verify(token(keys[0])), { ok: true, accountId: "acc-1", email: "person@example.com", expiresAt: NOW + 890 });
 });
 
 test("N6: a payload altered after signing", async () => {

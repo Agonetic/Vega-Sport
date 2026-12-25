@@ -44,7 +44,8 @@ export function normalisePath(path) {
   } catch {
     return null;
   }
-  if (/[\u0000-\u001f\u007f\\?#]/.test(decoded)) return null;
+  // A space too: the origin's URL parser drops one at the end, and would serve the read next to the one judged here.
+  if (/[\u0000-\u0020\u007f\\?#]/.test(decoded)) return null;
   const segments = decoded.toLowerCase().split("/").filter(Boolean);
   // The origin refuses dot segments (infra/aws/transport.mjs); resolving them here would
   // let the gate and the origin disagree on which read is asked.
@@ -103,9 +104,8 @@ function paramName(name) {
 /** The one token of the pass header, or null. */
 function heldToken(headers) {
   const value = headers?.[PASS_HEADER];
-  if (typeof value !== "string") return null;
-  const token = value.trim();
-  return TOKEN.test(token) ? token : null;
+  // As sent, spaces included: two spellings of one pass would count as two (P14).
+  return typeof value === "string" && TOKEN.test(value) ? value : null;
 }
 
 /**

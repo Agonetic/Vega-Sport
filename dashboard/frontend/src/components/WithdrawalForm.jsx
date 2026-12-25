@@ -4,11 +4,17 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18nProvider.jsx";
-import { refreshSession } from "../services/account-state.js";
+import {
+  fetchAccountBilling,
+  refreshSession,
+} from "../services/account-state.js";
 import s from "../views/WithdrawalPage.module.css";
 
 const MESSAGES = { INVALID_REQUEST: "invalid", RATE_LIMITED: "limited" };
 const FIELDS = ["name", "account", "receipt"];
+
+/** The answer takes the form's place, whose button had the focus: it is brought into view and read aloud. */
+const land = (node) => node?.focus();
 
 export default function WithdrawalForm({ copy }) {
   const { lang, t } = useI18n();
@@ -16,6 +22,8 @@ export default function WithdrawalForm({ copy }) {
   // The signed-in account's e-mail, read after the first render: the page is static.
   const email = useRef(null);
   const [isOwn, setIsOwn] = useState(false);
+  // Read before the click: nothing to withdraw from is said at once.
+  const [hasNothing, setHasNothing] = useState(false);
   const [state, setState] = useState(null);
   const [wrong, setWrong] = useState([]);
   const compare = () =>
@@ -34,6 +42,11 @@ export default function WithdrawalForm({ copy }) {
       fields.account.value ||= user.email;
       fields.receipt.value ||= user.email;
       compare();
+      fetchAccountBilling().then(
+        (billing) =>
+          form.current &&
+          setHasNothing(billing?.hasActiveSubscription === false),
+      );
     });
   }, []);
 
@@ -76,6 +89,9 @@ export default function WithdrawalForm({ copy }) {
         body: JSON.stringify({ ...statement, own: isOwn, lang }),
       });
       const result = await response.json();
+      const refused = result.error?.fields ?? [];
+      setWrong(refused);
+      if (refused.length) fields[refused[0]]?.focus();
       setState(
         result.ok
           ? result
@@ -88,8 +104,15 @@ export default function WithdrawalForm({ copy }) {
 
   if (state?.ok)
     return (
-      <div className={s.done} role="status">
+      <div className={s.done} role="status" tabIndex={-1} ref={land}>
         <p className={s.next}>{state.next}</p>
+        {state.isLate && (
+          <p className={s.received}>
+            <Link prefetch={false} href="/compte">
+              {t("account.title")}
+            </Link>
+          </p>
+        )}
         {state.received && <p className={s.received}>{state.received}</p>}
       </div>
     );
@@ -105,7 +128,6 @@ export default function WithdrawalForm({ copy }) {
       placeholder={hint}
       aria-invalid={wrong.includes(key) || undefined}
       required
-      minLength={2}
       maxLength={type === "email" ? 254 : 80}
     />
   );
@@ -145,8 +167,15 @@ export default function WithdrawalForm({ copy }) {
           {state === "busy" ? copy.sending : copy.confirm}
         </button>
         <p role="status" data-error={state?.error ? "" : undefined}>
-          {state?.error ?? (isOwn ? copy.signedIn : copy.signedOut)}
-          {!state?.error && !isOwn && (
+          {state?.error ??
+            (isOwn
+              ? hasNothing
+                ? copy.nothing
+                : copy.signedIn
+              : email.current
+                ? copy.other.replace("{email}", email.current)
+                : copy.signedOut)}
+          {!state?.error && !isOwn && !email.current && (
             <>
               {" "}
               <Link prefetch={false} href="/connexion?next=/retractation">

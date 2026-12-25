@@ -37,10 +37,12 @@ export function safeNext(value) {
   return value;
 }
 
-/** /connexion, with ?next= when there is somewhere to come back to. */
-export function signInHref(next) {
+/** /connexion, with ?next= when there is somewhere to come back to. `create`: on « Créer un compte ». */
+export function signInHref(next, { create = false } = {}) {
   const target = safeNext(next);
-  return target === "/"
-    ? SIGN_IN_PATH
-    : `${SIGN_IN_PATH}?next=${encodeURIComponent(target)}`;
+  const query = [
+    create && "mode=creer",
+    target !== "/" && `next=${encodeURIComponent(target)}`,
+  ].filter(Boolean);
+  return query.length ? `${SIGN_IN_PATH}?${query.join("&")}` : SIGN_IN_PATH;
 }

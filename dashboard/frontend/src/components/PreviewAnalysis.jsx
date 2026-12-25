@@ -29,7 +29,7 @@ import {
 import { projectionZones } from "../services/standings-zones.js";
 import Icon from "./Icon.jsx";
 import { clubLabel } from "./HomeCommon.jsx";
-import { Segments, Skeleton } from "./UI.jsx";
+import { Missing, Skeleton } from "./UI.jsx";
 import {
   Analysis,
   Block,
@@ -333,10 +333,11 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
     loading: squadsLoading,
   } = useSquads(match, clubs, absents);
   const access = useAccess("simulator");
-  const rates = useLineupRates(
+  const ratesRead = useLineupRates(
     squads && access === "open" ? season : "",
     useMemo(() => SIDES.map((side) => asked(squads?.[side])), [squads]),
   );
+  const rates = ratesRead.value;
 
   const published = answer?.forecast;
   const fixture = calendar.matches?.find((m) => m.id === match.id);
@@ -472,9 +473,9 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
   );
   const most = Math.max(0.1, ...listed.flat().map((c) => -c.change));
   const shut = access === "locked" || access === "error";
-  const simulating = Boolean(
-    squads && chances && (rates !== null || access === "pending"),
-  );
+  const missing =
+    access === "open" && Boolean(ratesRead.error || rates === null);
+  const simulating = Boolean(squads && chances && !missing && !shut);
   // Beside the causes when no line-up is known, on its own row otherwise.
   const seasonBlock = stakes.length > 0 && (
     <Block id="preview-stakes" title={td("analysis.day.changes")}>
@@ -518,9 +519,13 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
         <PlanLock
           feature="simulator"
           title={td("analysis.preview.sim")}
+          says="absence"
           parts={[td("analysis.preview.costs")]}
           art="network"
         />
+      )}
+      {missing && squads && chances && (
+        <Missing read={ratesRead} title={td("analysis.preview.sim")} />
       )}
       {!shut && (squadsLoading || modelLoading || simulating) && (
         <div className="an-grid">
@@ -701,7 +706,9 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
                   )),
                   !listed[k].length && (
                     <p className="an-note" key={`${side}-none`}>
-                      {td("analysis.preview.noCost")}
+                      {costs[side].length
+                        ? td("analysis.preview.noCost")
+                        : t("ui.noData")}
                     </p>
                   ),
                 ])}

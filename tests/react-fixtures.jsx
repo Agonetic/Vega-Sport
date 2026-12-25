@@ -9,7 +9,7 @@ import {MatchLink} from '../dashboard/frontend/src/components/MatchLink.jsx';
 import {SupplementalPanel} from '../dashboard/frontend/src/views/CompetitionsPage.jsx';
 import {FootballContext} from '../dashboard/frontend/src/hooks/FootballContext.jsx';
 import {FootballDataClient} from '../dashboard/frontend/src/services/football-client.js';
-export {MATCH_SECTIONS,rawPlayerMetrics,safeImageUrl} from '../dashboard/frontend/src/services/format.js';
+export {endpointKeys,rawPlayerMetrics,safeImageUrl} from '../dashboard/frontend/src/services/format.js';
 function serialize(element,client){return renderToStaticMarkup(<FootballContext.Provider value={{href:(path,params={})=>path+'?'+new URLSearchParams(params),client}}>{element}</FootballContext.Provider>);}
 export const scatterPlot=(appearances,options={})=>serialize(<ScatterPlot appearances={appearances} {...options}/>);
 export const shotMap=(match,options={})=>serialize(<ShotMap match={match} {...options}/>);

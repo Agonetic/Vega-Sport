@@ -81,6 +81,8 @@ test("a goalkeeper, an unknown player and a failure do not lose their pair", asy
   assert.ok(!read.players.has("ghost") && !read.players.has("boom"));
   assert.equal(await readRates(["ghost", "spectre"], api([])), null);
   assert.equal(await readRates([], api([])), null);
+  // Nothing but failures is a failure to say and to ask again, not « no absence would cost anything ».
+  await assert.rejects(readRates(["boom", "boom"], api([])), /503/);
 });
 
 test("the effect of a change, as the API estimates it", () => {

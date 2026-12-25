@@ -482,10 +482,29 @@ export function advancedTeamsBody(f, rows) {
  * /advanced holds what a plan opens, and an answer that mixes both cannot be refused before the cache.
  */
 const SUMMARY_FIGURES = { territory: ["field_tilt", "box_entries"], possession_value: ["xt_total"] };
-export function territoryBody(f, rows) {
+/** The team figures of which one is enough for an analysis (dashboard/frontend/src/hooks/useMatchAnalysis.js, `available`). */
+const TOPIC_FIGURES = {
+  pressing: ["defending", ["ppda", "high_turnovers", "counterpress_regains_5s", "ball_recovery_time"]],
+  sequences: ["tempo", ["sequence_time", "direct_attacks", "passes_per_sequence", "buildup_attacks"]],
+};
+/**
+ * `topics`: which of the reserved analyses this match has something for (never a figure), so that the site locks none
+ * without anything behind it. `hasActions`: the match has its actions (/advanced/actions).
+ */
+export function territoryBody(f, rows, hasActions) {
   const { match_id, teams } = advancedTeamsBody(f, rows);
+  const has = ([group, keys]) => teams.some((team) => keys.some((key) => Number.isFinite(team[group]?.[key])));
   return {
     match_id,
+    topics: {
+      passes: f.network === "ok",
+      threat: hasActions,
+      impact: teams.length > 1 || f.advanced_players === "ok",
+      pressing: hasActions || has(TOPIC_FIGURES.pressing),
+      sequences: hasActions || has(TOPIC_FIGURES.sequences),
+      momentum: hasActions,
+      halves: f.player_halves === "ok",
+    },
     teams: teams.map(({ team, ...groups }) => {
       const out = { team };
       for (const [group, keys] of Object.entries(SUMMARY_FIGURES)) {

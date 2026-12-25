@@ -52,6 +52,22 @@ export function playPlan(name) {
   for (const listener of listeners) listener();
 }
 
+/* The page whose lock led to the plans: offered again once the plan is open (PlanChoice.jsx). */
+const LOCKED_PAGE_KEY = "vega.locked-page";
+export function keepLockedPage() {
+  try {
+    const { pathname, search, hash } = window.location;
+    sessionStorage.setItem(LOCKED_PAGE_KEY, pathname + search + hash);
+  } catch {}
+}
+export function lockedPage() {
+  try {
+    return sessionStorage.getItem(LOCKED_PAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The visitor's level: a number, null while it is not known, or "error" when the accounts do not answer. `plan`, the
  * played one, has no default: undefined is what the server and the first client render pass, and means "not known".

@@ -24,9 +24,11 @@ import { accountSyncOn } from "../services/account-switch.js";
 import { authClient } from "../services/auth-client.js";
 import { RESEND_WAIT_SECONDS } from "../services/account-code.js";
 import {
+  backFromPortal,
   eraseAccount,
   exportAccount,
   fetchAccountBilling,
+  refreshLevel,
   signOut,
   updateAccountName,
 } from "../services/account-state.js";
@@ -390,34 +392,43 @@ function useActiveSessions(ready, currentSession) {
   };
 }
 
-/** Reads GET /api/account/billing when sync is enabled; falls back cleanly to session level. */
+/**
+ * GET /api/account/billing, read again with the level (a payment, a return from the portal). `state`: "loading",
+ * "read" or "failed"; a failure keeps what was read before. Without the account API there is nothing to read.
+ */
 function useAccountBilling(ready, sync, level) {
   const [raw, setRaw] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [state, setState] = useState("loading");
+  const [asked, setAsked] = useState(0);
 
   useEffect(() => {
     if (!ready || !sync) {
       setRaw(null);
-      setLoading(false);
+      setState(sync ? "loading" : "read");
       return undefined;
     }
     let live = true;
-    setLoading(true);
-    fetchAccountBilling().then((answer) => {
+    // Read again (`asked`): somebody comes back from Stripe, whose news may be late.
+    fetchAccountBilling(asked > 0).then((answer) => {
       if (!live) return;
-      setRaw(answer);
-      setLoading(false);
+      if (answer) setRaw(answer);
+      setState((held) => (answer || held === "read" ? "read" : "failed"));
     });
     return () => {
       live = false;
     };
-  }, [ready, sync, level]);
+  }, [ready, sync, level, asked]);
+  const reread = useCallback(() => {
+    setState((held) => (held === "read" ? held : "loading"));
+    setAsked((n) => n + 1);
+    refreshLevel();
+  }, []);
 
-  const view = useMemo(
+  const billing = useMemo(
     () => resolveBillingView({ level: level ?? 1, billing: raw }),
     [level, raw],
   );
-  return { billing: view, billingLoading: loading };
+  return { billing, state, reread };
 }
 
 /** The competitions the home page follows (the picker's choice), with their names and logos from the manifest. */
@@ -471,11 +482,20 @@ export function useAccountPage() {
   const ready = account.status === "signed-in";
   const authMethods = useAuthMethods(ready);
   const sessions = useActiveSessions(ready, account.session);
-  const { billing, billingLoading } = useAccountBilling(
-    ready,
-    sync,
-    account.level,
-  );
+  const {
+    billing,
+    state: billingState,
+    reread: rereadBilling,
+  } = useAccountBilling(ready, sync, account.level);
+  // Back from the customer portal, whose changes reach the account a moment later: shown where they are read.
+  useEffect(() => {
+    if (!ready || !sync || !backFromPortal()) return undefined;
+    window.location.hash = "abonnement";
+    const timers = [1500, 4000, 9000].map((ms) =>
+      setTimeout(rereadBilling, ms),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [ready, sync, rereadBilling]);
   const fantasy = useFantasyLinks(f.season);
   const fantasyCount = Object.keys(fantasy.links || {}).length;
   const notifications = useNotificationSettings(
@@ -503,9 +523,14 @@ export function useAccountPage() {
     email: account.user?.email || "",
     name: account.user?.name || "",
     level: account.level,
-    plan: localizePlanLabel(billing.level, t),
+    // Empty until it is known: a subscriber must not read « Gratuit » because the accounts are slow or down.
+    plan:
+      billingState === "read" || account.level !== null
+        ? localizePlanLabel(billing.level, t)
+        : "",
     billing,
-    billingLoading,
+    billingState,
+    rereadBilling,
     syncState: sync ? account.sync.state : "unavailable",
     syncNote: localizeSyncNote(account.sync, sync, t),
     followedClubsCount: summary.counts.clubs,
@@ -798,7 +823,6 @@ export function DeleteAction({
   buttonClassName = "account-button account-button-danger",
 }) {
   const { t } = useI18n();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -806,14 +830,15 @@ export function DeleteAction({
 
   async function erase(event) {
     event.preventDefault();
-    if (typed.trim() !== CONFIRM || busy) return;
+    if (typed.trim().toUpperCase() !== CONFIRM || busy) return;
     setBusy(true);
     setError("");
     page.setLeaving(true);
     const out = await eraseAccount();
+    // The page says it in the account's place (views/AccountPage.jsx), which is much shorter.
     if (out.ok) {
-      router.replace("/");
-      return;
+      window.scrollTo(0, 0);
+      return page.setLeaving("erased");
     }
     page.setLeaving(false);
     setBusy(false);
@@ -871,7 +896,7 @@ export function DeleteAction({
         <button
           className="account-button account-button-danger"
           type="submit"
-          disabled={typed.trim() !== CONFIRM || busy}
+          disabled={typed.trim().toUpperCase() !== CONFIRM || busy}
         >
           {t("account.deletePermanent")}
         </button>

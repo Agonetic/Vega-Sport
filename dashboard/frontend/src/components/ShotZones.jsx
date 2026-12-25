@@ -23,6 +23,16 @@ const keyOf = (x, y) =>
     ([, a, b, w, h]) =>
       y >= a && y <= a + w && 105 - x >= b && 105 - x <= b + h,
   )?.[0] ?? "outside";
+/** « nice-paris-saint-germain-2026-11-21 ». */
+const fileName = ({ home, away, date }) =>
+  [home.name, away.name, String(date || "").slice(0, 10)]
+    .join("-")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replaceAll(" ", "-")
+    .toLowerCase();
 const keys = ["all", "goals", "on", "off"];
 const inGroup = (k, r) =>
   k === "all" ||
@@ -110,7 +120,7 @@ export default function ShotZones({
   change,
   open,
 }) {
-  const { td } = useI18n();
+  const { t, td, locale } = useI18n();
   const [copied, copy] = useState(false);
   const team = sides.includes(query.club) ? query.club : "all";
   const filter = keys.includes(query.outcome) ? query.outcome : "all";
@@ -212,8 +222,23 @@ export default function ShotZones({
           <ExportButton
             data-export="zones"
             kind="shot-zones-file"
-            name="vega-zones.csv"
+            name={`${fileName(match)}.csv`}
             question={() => ({
+              comma: (0.5).toLocaleString(locale).includes(","),
+              words: {
+                team: t("report.teamCol"),
+                home: match.home.name,
+                away: match.away.name,
+                ...Object.fromEntries(
+                  [
+                    "area",
+                    "count",
+                    "mean",
+                    "goals",
+                    ...regions.map(([zone]) => zone),
+                  ].map((key) => [key, td(`match.vx.${key}`)]),
+                ),
+              },
               rows: tables.flatMap((t) =>
                 t.rows.map((r) => ({
                   side: r.side,

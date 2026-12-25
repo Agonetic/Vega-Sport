@@ -69,7 +69,6 @@ function ClubDepth({ club, result, profile }) {
   const f = useFootballData();
   const { t, td, lang, locale } = useI18n();
   const value = result.own.value;
-  const fr = lang === "fr";
   const comparison = roleComparison(result.own, club);
   const other = comparison?.complement;
   const metric = (key) => localizeMetricLabel(key, t, SCOUT_METRICS[key].label);
@@ -115,14 +114,9 @@ function ClubDepth({ club, result, profile }) {
         <div className="ps-role-fit">
           <div className="ps-heading">
             <h3>
-              {fr ? "Titulaire le plus proche" : "Closest regular"} ·{" "}
-              {comparison.closest.name}
+              {td("player.x.closestRegular")} · {comparison.closest.name}
             </h3>
-            <small>
-              {fr
-                ? "Par 90 min · titulaires pondérés par les minutes"
-                : "Per 90 · regulars weighted by minutes"}
-            </small>
+            <small>{td("player.x.per90Weighted")}</small>
           </div>
           <table className="ps-table">
             <thead>
@@ -132,7 +126,7 @@ function ClubDepth({ club, result, profile }) {
                 </th>
                 <th>{profile.name}</th>
                 <th>{comparison.closest.name}</th>
-                <th>{fr ? "Titulaires" : "Regulars"}</th>
+                <th>{td("player.x.regulars")}</th>
               </tr>
             </thead>
             <tbody>
@@ -151,13 +145,10 @@ function ClubDepth({ club, result, profile }) {
           </table>
           {other && (
             <p className={scout.note}>
-              {fr ? "Profils complémentaires" : "Complementary profiles"} ·{" "}
-              {other.name} ↑ {metric(other.strength)} · {profile.name} ↑{" "}
+              {td("player.x.complementary")} · {other.name} ↑{" "}
+              {metric(other.strength)} · {profile.name} ↑{" "}
               {metric(other.weakness)} (
-              {fr
-                ? `plus de ${LEVEL_MARGIN} centiles d’écart`
-                : `over ${LEVEL_MARGIN} percentile points apart`}
-              )
+              {td("player.x.overMargin", { margin: LEVEL_MARGIN })})
             </p>
           )}
         </div>
@@ -165,7 +156,7 @@ function ClubDepth({ club, result, profile }) {
       <div className="table-scroll">
         <table className="ps-table ps-depth">
           <caption className="sr-only">
-            {club.name + " · " + (fr ? "Indice de rôle" : "Role index")}
+            {club.name + " · " + td("player.x.roleIndex")}
           </caption>
           <thead>
             <tr>
@@ -176,9 +167,7 @@ function ClubDepth({ club, result, profile }) {
                 <Term label="Minutes">{t("report.minutes")}</Term>
               </th>
               <th className={s.num}>
-                <Term label="Profil par rôle">
-                  {fr ? "Indice de rôle" : "Role index"}
-                </Term>
+                <Term label="Profil par rôle">{td("player.x.roleIndex")}</Term>
               </th>
               <th className={s.num}>
                 <Term label="Écart">{td("player.form.colDelta")}</Term>
@@ -240,10 +229,7 @@ function ClubDepth({ club, result, profile }) {
       </div>
       {club.missing > 0 && (
         <small className={scout.note}>
-          {fr
-            ? "Joueurs sans indice pour ce rôle"
-            : "Players without a score for this role"}{" "}
-          · {club.missing}
+          {td("player.x.noRoleScore")} · {club.missing}
         </small>
       )}
     </section>
@@ -252,8 +238,7 @@ function ClubDepth({ club, result, profile }) {
 
 export default function PlayerProjection({ profile, profiles, team, ready }) {
   const f = useFootballData();
-  const { t, td, locale, lang } = useI18n();
-  const fr = lang === "fr";
+  const { t, td, locale } = useI18n();
   const leagues = useMemo(
     () => projectionLeagues(f.manifest, f.season),
     [f.manifest, f.season],
@@ -334,6 +319,7 @@ export default function PlayerProjection({ profile, profiles, team, ready }) {
         <button onClick={clubsRead.retry}>{t("errors.retry")}</button>
       </p>
     );
+  if (ready === null) return null;
   if (!clubs || !ready)
     return (
       <p className="loading-state" data-page-loading="" role="status">
@@ -343,11 +329,8 @@ export default function PlayerProjection({ profile, profiles, team, ready }) {
   if (!result?.own)
     return (
       <p className="notice" role="status">
-        {fr ? "Indice de rôle indisponible" : "Role index unavailable"} ·{" "}
-        {MIN_SEASON_MINUTES} min ·{" "}
-        {fr
-          ? "données complètes et groupe comparable requis"
-          : "complete data and comparable group required"}
+        {td("player.x.roleUnavailable")} · {MIN_SEASON_MINUTES} min ·{" "}
+        {td("player.x.roleNeeds")}
       </p>
     );
 
@@ -385,7 +368,7 @@ export default function PlayerProjection({ profile, profiles, team, ready }) {
           <div>
             <h2>{td("player.proj.heading")}</h2>
             <p>
-              {fr ? "Indice de rôle" : "Role index"} ·{" "}
+              {td("player.x.roleIndex")} ·{" "}
               {localizeRoleProfile(result.own.id, td, result.own.label)}{" "}
               {formatLocalizedNumber(result.own.value, 0, locale)}/100 ·{" "}
               {cohorts.groups.get(profile.role.group)?.profiles.length} {peers}{" "}
@@ -399,7 +382,7 @@ export default function PlayerProjection({ profile, profiles, team, ready }) {
         </div>
         <div className="ps-proj-controls">
           <SelectPill
-            label={fr ? "Rôle projeté" : "Projected role"}
+            label={td("player.x.projectedRole")}
             value={roleId}
             onChange={setRole}
             options={[

@@ -34,6 +34,8 @@
  * it, `{sum, count, minutes}` (sum null when none does), with the halves the totals leave out
  * (137). 404 only without a played half of a finished match in the season.
  * GET /api/teams/{id}/age-profile?season= — minutes played by age on the match date.
+ * GET /api/teams/{id}/depth?season= — public: which of the club's reserved blocks (`passing`, `substitutions`,
+ * `age-profile`) have something for the season, so that the site locks no block without anything behind it. Never a figure.
  * GET /api/teams/{id}/passing?season= — the club's most used passing triangle and its most
  * linked pair, from the season's pass networks (083).
  * GET /api/players/{id}/faced?season= — a goalkeeper's shots on target faced in the season
@@ -85,11 +87,11 @@ import { ROLE_LABEL } from "./rankings.mjs";
 const PLAYER = /^\/api\/players\/(p_(?:[A-Za-z0-9]{6}|v\d{7}))$/;
 // The club profile declarations supply both their matchers and the cold-read coverage check.
 const clubProfileSuffixes = {
-  TEAM: "", CLUB_SIMILAR: "/similar", PASSING: "/passing", AGE_PROFILE: "/age-profile",
+  TEAM: "", CLUB_SIMILAR: "/similar", PASSING: "/passing", AGE_PROFILE: "/age-profile", DEPTH: "/depth",
   TEAM_ABSENCES: "/absences", SQUAD: "/squad", CHANGES: "/substitutions",
 };
 export const CLUB_PROFILE_SUFFIXES = Object.values(clubProfileSuffixes);
-const { TEAM, CLUB_SIMILAR, PASSING, AGE_PROFILE, TEAM_ABSENCES, SQUAD, CHANGES } = Object.fromEntries(
+const { TEAM, CLUB_SIMILAR, PASSING, AGE_PROFILE, DEPTH, TEAM_ABSENCES, SQUAD, CHANGES } = Object.fromEntries(
   Object.entries(clubProfileSuffixes).map(([name, suffix]) => [name, new RegExp(String.raw`^/api/teams/(t_(?:[A-Za-z0-9]{6}|v\d{7}))${suffix}$`)]),
 );
 const PARTNERS = /^\/api\/players\/(p_(?:[A-Za-z0-9]{6}|v\d{7}))\/partners$/;
@@ -489,6 +491,7 @@ export function profileSpec(path, params) {
   if (HALVES.test(path)) return profile(["api.player_half_coverage", "api.player_half_totals", SEASON, ID]);
   if (FACED.test(path)) return profile(["api.keeper_shot_totals", SEASON, ID]);
   if (ACTIONS.test(path)) return profile(["api.player_action_values", SEASON, ID]);
+  if (DEPTH.test(path)) return profile(["api.team_pass_edges", "api.team_change_matches", "api.club_age_minutes", SEASON, ID]);
   if (AGE_PROFILE.test(path)) return profile(["api.club_age_minutes", SEASON, ID]);
   if (PASSING.test(path)) return profile(["api.team_pass_edges", "api.player_identities", SEASON, ID]);
   if (CHANGES.test(path)) return profile(["api.team_change_matches", "api.team_substitute_matches", "api.player_identities", SEASON, ID]);
@@ -989,6 +992,25 @@ async function profileAnswer(read, path, params, now = Date.now) {
         [ageProfile[1], season],
       );
       return ({ id: ageProfile[1], season, minutesByAge });
+    }
+    const depth = path.match(DEPTH);
+    if (depth) {
+      validateParams(params, ["season"]);
+      const season = params.get("season");
+      if (!/^\d{4}\/\d{4}$/.test(season || "")) reject(400, "Paramètre invalide.");
+      // What makes each of the three reads below answer something, and the first row found is enough.
+      const [has] = await read(
+        `WITH club AS MATERIALIZED (
+           SELECT api.internal_id('team',$1) AS team_key FROM api.season_keys
+           WHERE season=$2 AND season_id=$3::smallint
+         )
+         SELECT
+           EXISTS (SELECT 1 FROM api.team_pass_edges e WHERE e.season_id=$3::smallint AND e.team_key=(SELECT team_key FROM club)) AS passing,
+           EXISTS (SELECT 1 FROM api.team_change_matches m WHERE m.season_id=$3::smallint AND m.team_key=(SELECT team_key FROM club) AND m.complete) AS changes,
+           EXISTS (SELECT 1 FROM api.club_age_minutes($3::smallint, (SELECT team_key FROM club)) a WHERE a.age IS NOT NULL) AS ages`,
+        [depth[1], season, Number(season.slice(0, 4))],
+      );
+      return ({ id: depth[1], season, ...has });
     }
     const passing = path.match(PASSING);
     if (passing) {
