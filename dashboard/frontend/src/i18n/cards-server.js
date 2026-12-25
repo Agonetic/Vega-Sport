@@ -1039,6 +1039,16 @@ const CARD_POSITIONS = Object.freeze({
     "Meia-atacante",
     "Атакующий полузащитник",
   ],
+  "milieu excentré": [
+    "Milieu excentré",
+    "Wide midfielder",
+    "Interior de banda",
+    "Äußerer Mittelfeldspieler",
+    "Esterno di centrocampo",
+    "Flankmiddenvelder",
+    "Meia pelos lados",
+    "Фланговый полузащитник",
+  ],
   "milieu central": [
     "Milieu central",
     "Central midfielder",

@@ -2,7 +2,7 @@
 
 Version 2 (VI-23 B10, calculation audit of 16 November 2026, new finding N1;
 docs/calculs/09-audit-2026-11/FAILURE_MODES.md §11). Version 1 is api_schema.CLUB_INDICATORS,
-kept unchanged for migrations 012 and 015, which are generated from it. It had two faults:
+kept unchanged for migrations 012 and 015, which were generated from it. It had two faults:
 - every indicator said it covered all of the club's matches (models._team_values_sql), so an
   axis known on 3 matches of 8 passed a gate of 5;
 - a ratio of two statistics, or of two sides, divided sums that did not stand on the same
@@ -109,23 +109,6 @@ INDICATORS = {
     "red_total": _same("red_total", "t.for_red_cards_n"),
 }
 
-
-def zonal_ppda(actions, team_id, opponent_id):
-    """True zonal PPDA from Opta match actions [(team_id, type_code, outcome_code, x)]:
-    opponent completed passes (type_code=1, outcome_code=1) in opponent's defensive 60% (x <= 60)
-    divided by team defensive actions (tackles=7, interceptions=8, challenges=45, fouls=4)
-    in the team's attacking 60% (x >= 40). Returns None when defensive actions == 0."""
-    opp_passes = 0
-    def_actions = 0
-    for act_team, type_code, outcome_code, x in actions:
-        if x is None:
-            continue
-        xf = float(x)
-        if act_team == opponent_id and type_code == 1 and outcome_code == 1 and xf <= 60.0:
-            opp_passes += 1
-        elif act_team == team_id and type_code in (4, 7, 8, 45) and xf >= 40.0:
-            def_actions += 1
-    return (opp_passes / def_actions) if def_actions > 0 else None
 
 # The paired supports the calculator fills (calculator.py PAIRED), by name: the parts summed,
 # each an expression over one match (o, p: the club's and the opponent's statistics; side: the

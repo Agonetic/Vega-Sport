@@ -10,9 +10,12 @@ import {
   highlights,
   outlookOf,
   recentGrades,
+  restore,
   unfollow,
   upcomingMatches,
 } from "../dashboard/frontend/src/services/followed.js";
+import { compile, React } from "./support/render-component.mjs";
+import { openPage, says } from "./support/drive-component.mjs";
 
 const club = (id, name = id) => ({ kind: "clubs", id, name, imageUrl: "" });
 const player = (id, name = id) => ({
@@ -63,6 +66,80 @@ test("F1: a club kept in two lists is one club, and leaves both", () => {
   );
   // The same id in another kind is another favourite.
   assert.equal(followed(unfollow(data, "players", "t_a")).clubs.length, 2);
+});
+
+test("F1: « Annuler » puts one favourite back at its place in each list that held it", () => {
+  const data = research(
+    [club("t_a"), player("p_a"), club("t_b")],
+    [club("t_c"), club("t_b")],
+  );
+  const now = follow(unfollow(data, "clubs", "t_b"), player("p_new"));
+  assert.deepEqual(
+    restore(now, data.lists, "clubs", "t_b").lists.map(({ entries }) =>
+      entries.map((e) => e.id),
+    ),
+    [
+      ["t_a", "p_a", "t_b", "p_new"],
+      ["t_c", "t_b"],
+    ],
+  );
+  // Starred again since, or never there: nothing moves.
+  const again = follow(unfollow(data, "clubs", "t_a"), club("t_a"));
+  assert.deepEqual(restore(again, data.lists, "clubs", "t_a"), again);
+  assert.deepEqual(restore(now, data.lists, "players", "t_b"), now);
+});
+
+test("F1: on « Suivi », « Annuler » keeps what was starred since the removal", async (t) => {
+  let data, update;
+  const Nothing = () => null;
+  const { default: Tab } = await compile(
+    "components/account/AccountFollowTab.jsx",
+    {
+      "next/link": { __esModule: true, default: Nothing },
+      "lucide-react": new Proxy({}, { get: () => Nothing }),
+      "../../i18n/engine.js": { formatOrdinal: String, pluralKey: String },
+      "../../i18n/I18nProvider.jsx": {
+        useI18n: () => ({ t: (key) => key, formatDate: String }),
+      },
+      "../../hooks/ResearchContext.jsx": {
+        useResearch: () => {
+          [data, update] = React.useState(
+            research([club("t_a"), club("t_b")]),
+          );
+          return { data, update };
+        },
+      },
+      "../../hooks/useFollowed.js": {
+        useUpcoming: () => ({ matches: [], settled: true }),
+      },
+      "../../services/followed.js": {
+        follow,
+        followed,
+        highlights,
+        restore,
+        unfollow,
+      },
+      "../../services/format.js": { fmt: String, percent: String },
+      "../HomeCommon.jsx": { clubLabel: String },
+      "../UI.jsx": { Media: Nothing, Modal: Nothing },
+    },
+  );
+  const tab = await openPage(t).mount(Tab, {
+    page: { f: { season: "2026/2027", href: String }, competitions: [] },
+  });
+  await tab.fire((element) => element.props.entry?.id === "t_a", "onDrop");
+  await React.act(() => update((now) => follow(now, player("p_new"))));
+  await tab.fire(
+    (element) => element.type === "button" && says("account.cancel")(element),
+  );
+  assert.deepEqual(
+    data.lists[0].entries.map((e) => e.id),
+    ["t_a", "t_b", "p_new"],
+  );
+  assert.equal(
+    tab.has((element) => element.props.className === "follow-undo"),
+    false,
+  );
 });
 
 test("F1: damaged or missing lists follow nothing", () => {

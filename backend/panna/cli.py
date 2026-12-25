@@ -28,7 +28,7 @@ def add_selection(p):
     p.add_argument("--repo", default=registry.REPO)
     p.add_argument("--github-api", default=registry.GITHUB_API)
     p.add_argument("--asset", action="append", default=[], help="an asset of the release, by its exact name")
-    p.add_argument("--family", action="append", default=[], choices=sorted(registry.FAMILIES),
+    p.add_argument("--family", action="append", default=[], choices=sorted(registry.DATASETS),
                    help="every asset of a family, sorted by name")
     p.add_argument("--manifest", help="a frozen manifest: {assets: [{name, sha256, bytes, path | url}]}; no listing")
     p.add_argument("--blobs", help="with --manifest: the directory holding <sha256> files")
@@ -142,7 +142,7 @@ def fixtures_pin(text):
 def plan_of(args, as_of):
     if args.manifest:
         available = sources.read_manifest(args.manifest, args.blobs)
-        families = args.family or ([] if args.asset else list(registry.FAMILIES))
+        families = args.family or ([] if args.asset else list(registry.DATASETS))
     else:
         if not args.asset and not args.family:
             raise Refused("NOTHING_NAMED", hint="--asset, --family or --manifest")

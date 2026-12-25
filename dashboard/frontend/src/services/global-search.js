@@ -1,18 +1,13 @@
 import { compareText, normalizeText } from "../model.js";
-import { positionOf } from "./player-profile.js";
 import { competitionCountryLabel } from "./competition-selector.js";
 import { listedCompetitions, mergeCupCatalog } from "./cup-catalog.js";
-import { playerSearchAliases } from "./player-aliases.js";
 import { liftFavourites } from "./preference-effects.js";
-import {
-  EUROPE_FOCUS_IDS,
-  inEuropeFocus,
-} from "../../../shared/competition-scope.js";
+import { inEuropeFocus } from "../../../shared/competition-scope.js";
 
 /**
- * Navbar search: one compact index per season, built on first use from the
- * whole season, whatever competitions the pages are filtered on. Records
- * outside the Top 7 + UEFA scope are flagged so links can widen the scope.
+ * Navbar search: one compact index per competition catalogue, built on first
+ * use, whatever competitions the pages are filtered on. Records outside the
+ * Top 7 + UEFA scope are flagged so links can widen the scope.
  */
 const INDEXES = new WeakMap();
 const LIMITS = { players: 6, clubs: 4, competitions: 3 };
@@ -32,14 +27,10 @@ const OTHER_NAMES = {
 const searchText = (value) => normalizeText(value).replace(/[’‘]/g, "'").trim();
 
 /** Use the same cup catalogue as the competitions page, once per identity. */
-export function globalCompetitionCatalog(
-  native = [],
-  supplemental,
-  workerNative,
-) {
+export function globalCompetitionCatalog(native = [], supplemental) {
   const seen = new Set();
   return listedCompetitions(
-    mergeCupCatalog(native, supplemental, workerNative).filter((item) => {
+    mergeCupCatalog(native, supplemental).filter((item) => {
       if (!item?.id || seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
@@ -105,89 +96,13 @@ function entry(kind, id, name, extra) {
   };
 }
 
-export function buildSearchIndex(data, competitions = []) {
-  if (!data) return null;
-  const cached = INDEXES.get(data);
-  if (cached?.competitions === competitions) return cached.index;
-  const players = new Map();
-  for (const row of data.appearances || []) {
-    if (!row.playerId || !row.name) continue;
-    let player = players.get(row.playerId);
-    if (!player) {
-      player = {
-        id: row.playerId,
-        name: row.name,
-        imageUrl: row.imageUrl,
-        team: row.team,
-        teamId: row.teamId,
-        league: row.league,
-        date: row.date || "",
-        minutes: 0,
-        matches: 0,
-        position: positionOf(row)?.label || null,
-        europe: false,
-      };
-      players.set(row.playerId, player);
-    }
-    if (EUROPE_FOCUS_IDS.has(row.leagueId)) player.europe = true;
-    if (row.minutes > 0) {
-      player.minutes += row.minutes;
-      player.matches++;
-    }
-    // The latest appearance names the player's current club.
-    if ((row.date || "") >= player.date) {
-      player.date = row.date || "";
-      player.team = row.team || player.team;
-      player.teamId = row.teamId || player.teamId;
-      player.league = row.league || player.league;
-      player.imageUrl = row.imageUrl || player.imageUrl;
-      player.position = positionOf(row)?.label || player.position;
-    }
-  }
-  const clubs = new Map();
-  for (const match of data.matches || [])
-    for (const side of [match.home, match.away]) {
-      if (!side?.id || !side.name) continue;
-      const club = clubs.get(side.id) || {
-        id: side.id,
-        name: side.name,
-        imageUrl: side.imageUrl,
-        leagues: new Map(),
-        matches: 0,
-        europe: false,
-      };
-      club.matches++;
-      if (EUROPE_FOCUS_IDS.has(match.leagueId)) club.europe = true;
-      club.imageUrl ||= side.imageUrl;
-      if (match.league)
-        club.leagues.set(
-          match.league,
-          (club.leagues.get(match.league) || 0) + 1,
-        );
-      clubs.set(side.id, club);
-    }
+/** The competitions of the catalogue; the players and clubs are /api/search's. */
+export function buildSearchIndex(competitions) {
+  const cached = INDEXES.get(competitions);
+  if (cached) return cached;
   const index = {
-    players: [...players.values()].map((p) =>
-      entry("players", p.id, p.name, {
-        imageUrl: p.imageUrl,
-        meta: [p.position, p.team].filter(Boolean).join(" · ") || "Joueur",
-        context: normalizeText(p.team || ""),
-        aliases: playerSearchAliases(p.id),
-        weight: p.minutes,
-        outside: !p.europe,
-      }),
-    ),
-    clubs: [...clubs.values()].map((c) =>
-      entry("clubs", c.id, c.name, {
-        imageUrl: c.imageUrl,
-        meta:
-          [...c.leagues].sort((a, b) => b[1] - a[1])[0]?.[0] ||
-          `${c.matches} matchs`,
-        context: "",
-        weight: c.matches,
-        outside: !c.europe,
-      }),
-    ),
+    players: [],
+    clubs: [],
     competitions: withoutDoubles(competitions).map((c) =>
       entry("competitions", c.id, c.name, {
         imageUrl: c.imageUrl,
@@ -205,7 +120,7 @@ export function buildSearchIndex(data, competitions = []) {
       }),
     ),
   };
-  INDEXES.set(data, { competitions, index });
+  INDEXES.set(competitions, index);
   return index;
 }
 
@@ -326,6 +241,32 @@ const queryParts = (query) => {
   return { needle, tokens, terms: [...new Set(tokens)] };
 };
 
+const answered = (kind, item) =>
+  entry(kind, item.id, item.name || "", {
+    aliases: item.aliases || EMPTY_WORDS,
+    context: "",
+  });
+
+/** The category holding the closest name comes first ("psg" → clubs). */
+const closestFirst = (best) =>
+  [...CATEGORIES].sort(
+    (a, b) =>
+      best[a] - best[b] || CATEGORIES.indexOf(a) - CATEGORIES.indexOf(b),
+  );
+
+/** The same order when the players and clubs are the server's. One it found by more than the name comes last. */
+export function categoryOrder(results, query) {
+  const { needle, tokens } = queryParts(query);
+  const best = {};
+  for (const kind of CATEGORIES)
+    best[kind] = Math.min(
+      ...results[kind].map(
+        (item) => score(answered(kind, item), needle, tokens) ?? 5,
+      ),
+    );
+  return closestFirst(best);
+}
+
 /**
  * Effect 7 on the server's answer (/api/search ranks players and clubs itself): its order is kept, and within each
  * run of equal relevance as the site computes it (players: the relevance tiers; clubs: the score) favourites come
@@ -335,10 +276,7 @@ export function liftFavouriteResults(kind, items, query, favourites) {
   if (!favourites?.size || !items?.length) return items || [];
   const { needle, tokens, terms } = queryParts(query);
   const keyOf = (item) => {
-    const e = entry(kind, item.id, item.name || "", {
-      aliases: item.aliases || EMPTY_WORDS,
-      context: "",
-    });
+    const e = answered(kind, item);
     if (kind === "players") {
       const r = relevance(e, needle, tokens, terms);
       return `${r.tier}:${r.missed}:${r.coverage}:${r.prefixes}`;
@@ -403,21 +341,10 @@ export function searchIndex(index, query, { favourites = null } = {}) {
     result[`${kind}Count`] = matched.length;
     result.total += result[kind].length;
   }
-  // The category holding the closest name comes first ("psg" → clubs).
-  result.order = [...CATEGORIES].sort(
-    (a, b) =>
-      best[a] - best[b] || CATEGORIES.indexOf(a) - CATEGORIES.indexOf(b),
-  );
+  result.order = closestFirst(best);
   previous.index = index;
   previous.needle = needle;
   previous.tokens = tokens.length;
   previous.candidates = candidates;
   return result;
 }
-
-export const SEARCH_LABELS = {
-  players: "Joueurs",
-  clubs: "Clubs",
-  nations: "Nations",
-  competitions: "Compétitions",
-};

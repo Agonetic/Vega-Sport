@@ -10,12 +10,6 @@
 .panel {
   padding-top: 16px;
 }
-.up {
-  color: var(--positive, #34d399);
-}
-.down {
-  color: var(--negative, #f87171);
-}
 .muted {
   color: var(--muted);
   font-size: var(--text-sm);
@@ -72,10 +66,6 @@
   height: 100%;
   background-size: cover;
 }
-.bigMark {
-  width: 92px;
-  height: 92px;
-}
 .avatar {
   width: var(--media-28);
   height: var(--media-28);
@@ -93,20 +83,17 @@
   min-width: 22px;
   height: 20px;
   padding: 0 5px;
-  border-radius: 0;
   font-size: 11px;
   font-weight: 700;
   background: var(--surface-subtle);
   color: var(--muted);
 }
 .record b[data-r="V"],
-.form b[data-r="V"],
 .result[data-r="V"] {
   background: color-mix(in srgb, var(--positive, #34d399) 22%, transparent);
   color: var(--positive, #34d399);
 }
 .record b[data-r="D"],
-.form b[data-r="D"],
 .result[data-r="D"] {
   background: color-mix(in srgb, var(--negative, #f87171) 22%, transparent);
   color: var(--negative, #f87171);
@@ -260,8 +247,6 @@ a.match:hover {
   gap: 8px;
   width: 184px;
   padding: 11px 12px 12px;
-  border-radius: 0;
-  background: var(--surface-subtle);
   color: var(--ink);
   text-decoration: none;
   scroll-snap-align: start;
@@ -401,10 +386,6 @@ a.tile:hover {
   display: grid;
   gap: 9px;
   padding: 11px 8px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
   color: inherit;
   transition:
     border-color 0.12s,
@@ -413,7 +394,6 @@ a.tile:hover {
 }
 a.run:hover,
 a.run:focus-visible {
-  border-color: var(--border-strong);
   background: var(--surface-hover);
   transform: translateY(-1px);
   outline: none;
@@ -439,7 +419,6 @@ a.run:focus-visible {
 }
 .gauge i {
   height: 4px;
-  border-radius: 0;
   background: var(--border-strong);
 }
 .gauge i[data-on] {
@@ -460,28 +439,13 @@ a.run:focus-visible {
 .run {
   min-width: 0;
 }
-.run[data-tone] {
-  border-color: color-mix(in srgb, var(--tone) 38%, transparent);
-}
 .run[data-tone] .runStage {
   color: var(--ink-strong);
   font-weight: 600;
 }
-.run[data-tone="gold"] {
-  border-color: color-mix(in srgb, var(--tone) 55%, transparent);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tone) 16%, transparent),
-    color-mix(in srgb, var(--tone) 4%, transparent)
-  );
-}
 .link {
-  padding: 0;
   border: 0;
-  background: none;
-  color: var(--accent);
   font: inherit;
-  font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -631,13 +595,6 @@ a.run:focus-visible {
   .table .avatar {
     display: none;
   }
-  .profile .form b {
-    min-width: 14px;
-    width: 14px;
-  }
-  .profile .form {
-    gap: 1px;
-  }
   .profile .teams b {
     white-space: normal;
   }
@@ -648,7 +605,6 @@ a.run:focus-visible {
 }
 /* ------------------------------------------------------------------ the nation's page (FAILURE_MODES § 86)
    As the club's (ClubScout.module.css): the results round, the match tiles and the runs on the veil. */
-:global(.team-page) .record b,
 :global(.team-page) .form b,
 :global(.team-page) .result {
   min-width: 22px;
@@ -658,13 +614,11 @@ a.run:focus-visible {
   border-radius: 999px;
   background: var(--pill-quiet);
 }
-:global(.team-page) .record b[data-r="V"],
 :global(.team-page) .form b[data-r="V"],
 :global(.team-page) .result[data-r="V"] {
   background: color-mix(in srgb, #2fb172 24%, transparent);
   color: light-dark(#13804c, #47c98a);
 }
-:global(.team-page) .record b[data-r="D"],
 :global(.team-page) .form b[data-r="D"],
 :global(.team-page) .result[data-r="D"] {
   background: color-mix(in srgb, #e5484d 24%, transparent);
@@ -700,15 +654,10 @@ a.run:focus-visible {
 :global(.team-page) .link:hover {
   background: var(--pill-quiet-hover);
 }
-:global(.team-page) .bigMark {
-  width: var(--media-64);
-  height: var(--media-64);
-}
 @media (max-width: 640px) {
   :global(.team-page) .form {
     gap: 2px;
   }
-  :global(.team-page) .record b,
   :global(.team-page) .form b,
   :global(.team-page) .result {
     min-width: 16px;

@@ -157,16 +157,3 @@ export default function PlayerProfileFilters({
     </div>
   );
 }
-
-/** One labelled group of the bar (« Comparer à » and its switch). `end`: pushed
- *  to the bar's right end. */
-export function FilterGroup({ label, end = false, children }) {
-  // In the track (§ 87) the group is its control alone: the label goes into the control's own words.
-  if (!label) return children;
-  return (
-    <div className={styles.group} data-end={end || undefined}>
-      {label && <span className={styles.label}>{label}</span>}
-      {children}
-    </div>
-  );
-}

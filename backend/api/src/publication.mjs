@@ -142,15 +142,16 @@ const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest
  * A club's name and image are not in it (a club's version advances with every match of
  * every season); the day is, so none stays more than a day. `shape` names the answer's
  * form: a change of it changes the version, so no kept answer of another form is said
- * unchanged.
+ * unchanged. `options`: editionsVersion's.
  */
-export function scopeVersion(read, shape, scope, now) {
+export function scopeVersion(read, shape, scope, now, options) {
   return editionsVersion(
     read,
     [shape, scope.season],
     `SELECT e.competition_season_id AS id FROM api.edition_keys e WHERE e.season=$1 AND ($2::text[] IS NULL OR e.league_id=ANY($2::text[]))`,
     [scope.season, scope.leagueIds],
     now,
+    options,
   );
 }
 
@@ -263,7 +264,7 @@ export async function readValidator(req, params, scope, read, { periodKey = null
 
 /**
  * `version` and `etag`: an answer validated by what it is made from (players.mjs,
- * selectionVersion), not by the publication. Its meta gives the version, for the
+ * stateVersion), not by the publication. Its meta gives the version, for the
  * requests that follow to name.
  */
 export function readResponse(

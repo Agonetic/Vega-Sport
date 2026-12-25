@@ -97,7 +97,6 @@ export function RankingDialog({
                 url={row.imageUrl}
                 kind={row.kind || kind}
                 size={24}
-                className={s.logo}
               />
               <span className={s.name}>
                 {name}

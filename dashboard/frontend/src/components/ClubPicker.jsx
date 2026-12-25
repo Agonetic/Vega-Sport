@@ -221,7 +221,7 @@ function SearchMenu({
             role="dialog"
             aria-label={label || placeholder}
           >
-            <label className={`home-settings-search ${s.menuSearch}`}>
+            <label className="home-settings-search">
               <Icon name="search" />
               <input
                 ref={input}

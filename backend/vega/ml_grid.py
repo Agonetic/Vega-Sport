@@ -1,4 +1,4 @@
-"""Lossless score-grid codec, derived market settlements, common support, and Gate C checks.
+"""Lossless score-grid codec, derived markets, common support, and Gate C checks.
 
 Implements the exact distribution storage and verification contract for `ml_shadow.forecast_issues`
 (GPT-6.3 Astra §12.3, §12.8, §25 Gate C):
@@ -6,8 +6,7 @@ Implements the exact distribution storage and verification contract for `ml_shad
   - 17x17 challenger grid: exactly 2,312 bytes
   - 11x11 incumbent grid:  exactly 968 bytes
 - Common-support `0..10+` collapse for paired `ScoreLL` comparison (never zero-padding incumbent).
-- Gate C conditional-tilt (1X2-preserving) and shared-goal-tilt (margin & handicap-preserving)
-  transformations and proper scoring rules.
+- Markets derived from a grid and proper scoring rules.
 """
 
 from __future__ import annotations
@@ -22,9 +21,7 @@ GRID_FORMAT = "float64_le"
 AXIS_ORDER = "row_major_home_away"
 COMMON_MAX_GOALS = 10
 COMMON_SUPPORT_VERSION = "0..10+-v1"
-TAIL_POLICIES = frozenset({"truncate_and_renormalize", "tail_bin_lumped"})
 MASS_TOLERANCE = 1e-9
-DEFAULT_ASIAN_HANDICAP_LINES = (-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5)
 
 
 class GridValidationError(ValueError):
@@ -140,43 +137,8 @@ def collapse_grid_to_support(
     return validate_score_grid(acc, expected_size=target, mass_tolerance=mass_tolerance)
 
 
-def asian_handicap_settlement(
-    grid: Sequence[Sequence[float]],
-    line: float,
-) -> dict[str, float]:
-    """Compute exact home Asian handicap settlement probabilities for half- or whole-goal lines.
-
-    For home handicap `line` (e.g. -0.5, 0.0, +0.5, -1.0, -1.5):
-    - adjusted margin = (home_goals - away_goals) + line
-    - > 0 -> home win, == 0 -> push, < 0 -> away win.
-    """
-    norm = validate_score_grid(grid)
-    n = len(norm)
-    scaled_line = round(line * 2)
-    if abs(line * 2 - scaled_line) > 1e-9:
-        raise ValueError(f"Fixed Asian handicap line must be a half- or integer-goal line (got {line!r})")
-    p_win = 0.0
-    p_push = 0.0
-    p_lose = 0.0
-    for i in range(n):
-        for j in range(n):
-            adj2 = 2 * (i - j) + scaled_line
-            p = norm[i][j]
-            if adj2 > 0:
-                p_win += p
-            elif adj2 == 0:
-                p_push += p
-            else:
-                p_lose += p
-    return {"line": float(line), "home_win": p_win, "push": p_push, "away_win": p_lose}
-
-
-def derive_grid_markets(
-    grid: Sequence[Sequence[float]],
-    *,
-    asian_handicap_lines: Sequence[float] = DEFAULT_ASIAN_HANDICAP_LINES,
-) -> dict[str, Any]:
-    """Independently derive 1X2, OU2.5, BTTS, expected goals, signed margins, and fixed AH settlements."""
+def derive_grid_markets(grid: Sequence[Sequence[float]]) -> dict[str, Any]:
+    """Independently derive 1X2, OU2.5, BTTS, expected goals and signed margins."""
     norm = validate_score_grid(grid)
     n = len(norm)
     p_home = 0.0
@@ -186,8 +148,6 @@ def derive_grid_markets(
     p_btts = 0.0
     exp_h = 0.0
     exp_a = 0.0
-    best_p = -1.0
-    best_score = (0, 0)
     margins: dict[int, float] = {}
 
     for i in range(n):
@@ -207,9 +167,6 @@ def derive_grid_markets(
             exp_a += j * p
             d = i - j
             margins[d] = margins.get(d, 0.0) + p
-            if p > best_p:
-                best_p = p
-                best_score = (i, j)
 
     return {
         "p_home": p_home,
@@ -219,86 +176,8 @@ def derive_grid_markets(
         "p_btts": p_btts,
         "expected_home_goals": exp_h,
         "expected_away_goals": exp_a,
-        "likely_score": best_score,
         "margin_probs": margins,
-        "asian_handicaps": {
-            float(line): asian_handicap_settlement(norm, float(line))
-            for line in asian_handicap_lines
-        },
     }
-
-
-def apply_conditional_score_tilt(
-    grid: Sequence[Sequence[float]],
-    *,
-    beta_total: float,
-) -> tuple[tuple[float, ...], ...]:
-    """Tilt total goals within each 1X2 branch separately, strictly preserving 1X2 probabilities (Gate C)."""
-    norm = validate_score_grid(grid)
-    n = len(norm)
-    out = [[0.0] * n for _ in range(n)]
-    for branch in ("H", "D", "A"):
-        orig_mass = 0.0
-        tilted_mass = 0.0
-        cells = []
-        for i in range(n):
-            for j in range(n):
-                if (branch == "H" and i > j) or (branch == "D" and i == j) or (branch == "A" and i < j):
-                    p = norm[i][j]
-                    orig_mass += p
-                    w = p * math.exp(beta_total * (i + j))
-                    tilted_mass += w
-                    cells.append((i, j, w))
-        if tilted_mass > 0.0:
-            scale = orig_mass / tilted_mass
-            for i, j, w in cells:
-                out[i][j] = w * scale
-    return validate_score_grid(out, expected_size=n)
-
-
-def apply_shared_goal_tilt(
-    grid: Sequence[Sequence[float]],
-    *,
-    gamma: float,
-) -> tuple[tuple[float, ...], ...]:
-    """Tilt shared goals `min(i, j)` within each signed margin `d = i - j`, preserving every margin & AH (Gate C)."""
-    norm = validate_score_grid(grid)
-    n = len(norm)
-    out = [[0.0] * n for _ in range(n)]
-    for d in range(-(n - 1), n):
-        orig_mass = 0.0
-        tilted_mass = 0.0
-        cells = []
-        for i in range(n):
-            j = i - d
-            if 0 <= j < n:
-                p = norm[i][j]
-                orig_mass += p
-                w = p * math.exp(gamma * min(i, j))
-                tilted_mass += w
-                cells.append((i, j, w))
-        if tilted_mass > 0.0:
-            scale = orig_mass / tilted_mass
-            for i, j, w in cells:
-                out[i][j] = w * scale
-    return validate_score_grid(out, expected_size=n)
-
-
-def score_log_loss(
-    grid: Sequence[Sequence[float]],
-    home_goals: int,
-    away_goals: int,
-    *,
-    eps: float = 1e-15,
-) -> float:
-    """Negative log-likelihood of realized regulation score `(home_goals, away_goals)` (clamped to tail bin)."""
-    norm = validate_score_grid(grid)
-    n = len(norm)
-    if home_goals < 0 or away_goals < 0:
-        raise ValueError("Goals must be nonnegative integers")
-    hi = min(int(home_goals), n - 1)
-    aj = min(int(away_goals), n - 1)
-    return -math.log(max(norm[hi][aj], eps))
 
 
 def outcome_1x2_log_loss(

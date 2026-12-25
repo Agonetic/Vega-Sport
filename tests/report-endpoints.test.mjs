@@ -28,7 +28,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "./support/render-component.mjs";
 import { compileImageRoute } from "./support/report-image-route.mjs";
-// Namespaces: before the change some exports are missing, and each test fails on its own.
 import * as reportData from "../dashboard/frontend/src/server/report-data.js";
 import * as reports from "../dashboard/frontend/src/services/reports.js";
 import { GET as reportRoute } from "../dashboard/frontend/app/api/rapport/route.js";
@@ -283,8 +282,6 @@ test("I1 the image route: the same refusals before any read or drawing", async (
 
 test("P1 the page reads the report at the helper's address, which the route accepts", () => {
   const { reportUrl } = reports;
-  assert.equal(typeof reportUrl, "function", "services/reports.js writes the report's address");
-  assert.equal(typeof reportData.reportQuery, "function", "report-data.js reads a route's query");
   assert.equal(reportUrl("t_aaaaa1"), "/api/rapport?id=t_aaaaa1");
   assert.equal(reportUrl("t_aaaaa1", "2025/2026"), "/api/rapport?id=t_aaaaa1&season=2025%2F2026");
   for (const season of [undefined, "", "2025/2026"])

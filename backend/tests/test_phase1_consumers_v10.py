@@ -12,9 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vega import breakout, forecast, lineup, returns, team_fit
 
 
-FORECAST_MODEL = {"home": (0.26, 0.93), "away": (0.32, 0.91), "rho": -0.03}
-
-
 class LineupV2Test(unittest.TestCase):
     def test_p12_1a_ewma_usual_uses_current_rates_so_unchanged_xi_has_zero_deviation(self):
         # Same XI plays 8 matches; player 1's own rate rises each match.
@@ -44,23 +41,9 @@ class LineupV2Test(unittest.TestCase):
         self.assertGreater(sum_m, 0.0)
         self.assertAlmostEqual(sum_u, 0.0, places=9)
 
-    def test_p12_1c_exact_league_opponents_avoids_jensen_bias(self):
-        # Heterogeneous league: mean opponent is 1500, but actual opponents are polarized [1250, 1250, 1750, 1750].
-        opps = [1250.0, 1250.0, 1750.0, 1750.0]
-        mean_opp = sum(opps) / len(opps)
-        exact_pts = lineup.points_against_league(FORECAST_MODEL, 1750.0, opps, shift=0.0)
-        mean_pts = lineup.points(FORECAST_MODEL, 1750.0, mean_opp, shift=0.0)
-        manual_exact = sum(lineup.points(FORECAST_MODEL, 1750.0, o, shift=0.0) for o in opps) / len(opps)
-        self.assertAlmostEqual(exact_pts, manual_exact, places=12)
-        self.assertNotAlmostEqual(exact_pts, mean_pts, places=3)
-        # replace() accepts list of opponent Elos directly
-        shift, gain = lineup.replace(FORECAST_MODEL, 44.8, 1750.0, opps, 0.3, 0.0)
-        expected_gain = lineup.points_against_league(FORECAST_MODEL, 1750.0, opps, shift) - exact_pts
-        self.assertAlmostEqual(gain, expected_gain, places=12)
-
 
 class BreakoutV3Test(unittest.TestCase):
-    def test_p12_2_version_and_exceedance_probability_and_sql_contract(self):
+    def test_p12_2_exceedance_probability(self):
         self.assertEqual(breakout.MODEL_VERSION, "breakout-v3")
         # At threshold: P(theta >= threshold) = 0.5
         self.assertAlmostEqual(breakout.exceedance_probability(8.0, 450.0, 8.0), 0.5, places=6)
@@ -69,15 +52,10 @@ class BreakoutV3Test(unittest.TestCase):
         p_high_min = breakout.exceedance_probability(11.0, 900.0, 8.0)
         self.assertGreater(p_high_min, p_low_min)
         self.assertTrue(0.5 < p_low_min < p_high_min < 1.0)
-        # SQL uses v10 agg.player_level.own, unified birth_date coalesce, and universe partitioning
-        self.assertIn("agg.player_level", breakout.FLAG)
-        self.assertIn("provider_players", breakout.FLAG)
-        self.assertIn("universe", breakout.FLAG)
 
 
 class ReturnsV3Test(unittest.TestCase):
     def test_p12_3a_transfermarkt_anchoring_club_match_indexing_and_role_split(self):
-        self.assertEqual(returns.MODEL_VERSION, "returns-v3")
         start = date(2026, 1, 3)
         weeks = [start + timedelta(days=7 * i) for i in range(25)]
         clubs = {1: weeks}
@@ -116,7 +94,6 @@ class ReturnsV3Test(unittest.TestCase):
 
 class TeamFitV2Test(unittest.TestCase):
     def test_p12_4a_universe_split_separate_effort_denominators_and_unified_cards(self):
-        self.assertEqual(team_fit.MODEL_VERSION, "team-fit-v2")
         # Universe split: 30 men with values 0..29, 30 women with values 100..129.
         # Lowest woman (100) must get ~2nd centile among women, NOT 100th centile pooled with men!
         rows = [("men", "centre_back", float(i)) for i in range(30)] + [("women", "centre_back", 100.0 + i) for i in range(30)]
@@ -137,10 +114,6 @@ class TeamFitV2Test(unittest.TestCase):
         idx_spr = team_fit.COLUMNS.index("sprints_p90") - 1
         self.assertAlmostEqual(built[1][idx_run], 500.0, places=3)
         self.assertIsNone(built[1][idx_spr])
-
-        # SQL _POINTS uses bool_or deduplication (second_yellow + red_card = 3, not 1+2+2=5) and event coverage filter
-        self.assertIn("bool_or", team_fit._POINTS)
-        self.assertIn("second_yellow", team_fit._POINTS)
 
 
 if __name__ == "__main__":

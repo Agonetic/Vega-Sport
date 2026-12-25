@@ -1,6 +1,5 @@
 import { normalizeText } from "./archive-text.js";
 import {
-  historicalPair,
   historicalScore,
   historicalScoreNotes,
 } from "./openfootball-history.js";
@@ -650,32 +649,3 @@ export function archiveSeasons(resultsIndex, goalsIndex) {
   }
   return [...seasons.values()].sort((a, b) => b.id.localeCompare(a.id));
 }
-
-export const ARCHIVE_CSV_FIELDS = [
-  "date",
-  "competition",
-  "round",
-  "home",
-  "home_goals",
-  "away_goals",
-  "away",
-  "notes",
-  "goal_events",
-];
-
-export function archiveCsvRow(match) {
-  const [home, away] = match.score;
-  return [
-    match.date,
-    match.competition,
-    match.round,
-    match.team1,
-    home,
-    away,
-    match.team2,
-    match.notes.join(" · "),
-    match.goals?.length ?? "",
-  ];
-}
-
-export { historicalPair };

@@ -5,9 +5,10 @@ import {
   computeMatchupModel,
   keyPlayerRows,
   lastSixSummary,
+  topAbsentStars,
   verdictSummary,
 } from "../dashboard/frontend/src/services/match-preview-insights.js";
-import { buildMatchIcs, hasConfirmedKickoff } from "../dashboard/frontend/src/services/match-alerts.js";
+import { buildMatchIcs, downloadMatchIcs, hasConfirmedKickoff } from "../dashboard/frontend/src/services/match-alerts.js";
 
 test("computeMatchupModel ranks lanes with 50/30/20 weights and flags underused openings", () => {
   const matchup = {
@@ -109,7 +110,6 @@ test("verdictSummary classifies confidence levels and edge direction accurately"
   );
   assert.equal(vMed.confidence, "medium");
   assert.equal(vMed.verdictKey, "homeEdge");
-  assert.equal(vMed.xgEdge, 0.7);
   assert.equal(vMed.sampleMatches, 28);
 
   const vHigh = verdictSummary(
@@ -131,6 +131,17 @@ test("verdictSummary classifies confidence levels and edge direction accurately"
   );
   assert.equal(vEven.confidence, "low");
   assert.equal(vEven.verdictKey, "even");
+});
+
+test("the calendar file of a match keeps the letters of the clubs' names", (t) => {
+  const saved = [], before = { window: globalThis.window, document: globalThis.document };
+  t.after(() => Object.assign(globalThis, before));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  globalThis.window = {};
+  globalThis.document = { createElement: () => ({ click() { saved.push(this.download); }, remove() {} }), body: { appendChild() {} } };
+  for (const [home, away] of [["AS Saint-Étienne", "Atlético Madrid"], ["Bodø/Glimt", "Łódź"], ["Зенит", "Спартак"]])
+    assert.equal(downloadMatchIcs({ id: "m_1", date: "2026-12-20", home: { name: home }, away: { name: away } }), true);
+  assert.deepEqual(saved, ["agonetic-as-saint-etienne-atletico-madrid.ics", "agonetic-bodo-glimt-lodz.ics", "agonetic-m_1.ics"]);
 });
 
 test("buildMatchIcs emits valid RFC 5545 calendar event with selectable VALARM reminders", () => {
@@ -242,4 +253,23 @@ test("keyPlayerRows extracts role.label, uses covered minutes for fallback xGI/9
   assert.equal(homeRows[0].xgiPer90, 1.0);
   assert.equal(awayRows[0].toScorePct, 24);
   assert.equal(awayRows[0].assistPct, 11);
+});
+
+test("topAbsentStars ranks a season score and a mean grade on the same 0-100 scale", () => {
+  const club = (id) => ({ id, forms: [], games: [1, 2, 3, 4].map((n) => ({ id: `${id}${n}`, status: "finished" })) });
+  const season = (teamId, playerId, gradeZ) =>
+    club(teamId).games.map((m) => ({ matchId: m.id, teamId, playerId, name: playerId, minutes: 90, gradeZ }));
+  const clubs = {
+    home: club("h"),
+    away: club("a"),
+    value: {
+      data: {
+        appearances: [...season("h", "star", 1), ...season("a", "average", -0.2), ...season("a", "good", 1.4)],
+        playerScores: { star: 82 },
+      },
+    },
+  };
+  const absent = (...ids) => ({ view: { rows: ids.map((id) => ({ player: { id, name: id } })) } });
+  const ranked = topAbsentStars(clubs, { home: absent("star"), away: absent("average", "good") }, 3);
+  assert.deepEqual(ranked.map((p) => [p.name, Math.round(p.rankScore)]), [["star", 82], ["good", 69], ["average", 47]]);
 });

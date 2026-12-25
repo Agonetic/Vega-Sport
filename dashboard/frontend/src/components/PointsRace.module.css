@@ -82,9 +82,6 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
-.caption b {
-  color: var(--ink-strong);
-}
 .keyPoints::before,
 .keyXpts::before,
 .keyFill::before,

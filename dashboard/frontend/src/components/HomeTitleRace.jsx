@@ -372,23 +372,6 @@ export default function TitleRace({ tables, competitions, initial }) {
 
 // Keep the league chart and its responsive table together when the season has standings.
 const styles = /* CSS */ `
-.home-form {
-  display: inline-flex;
-  gap: 3px;
-  vertical-align: middle;
-}
-.home-form i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--home-draw);
-}
-.home-form .home-form-W {
-  background: var(--home-win);
-}
-.home-form .home-form-L {
-  background: var(--home-loss);
-}
 .home-tabs {
   overflow: hidden;
 }
@@ -404,9 +387,6 @@ const styles = /* CSS */ `
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-}
-.home-tabs button[aria-pressed="true"] {
-  border-color: var(--accent);
 }
 .home-race {
   container-type: inline-size;
@@ -427,13 +407,6 @@ const styles = /* CSS */ `
   display: grid;
   align-items: center;
   color: inherit;
-}
-.home-race-row:last-child {
-  border-bottom: 0;
-}
-.home-race-row small {
-  color: var(--muted-light);
-  font-size: var(--text-xs);
 }
 .home-race-row b {
   color: var(--ink-strong);
@@ -460,9 +433,6 @@ const styles = /* CSS */ `
 }
 .home-race path {
   transition: opacity 0.15s;
-}
-.home-race-chart {
-  max-height: none;
 }
 
 :root .home-page .home-tabs {

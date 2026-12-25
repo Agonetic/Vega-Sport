@@ -243,55 +243,6 @@ html[data-theme="light"] {
   color: var(--muted);
 }
 
-/* The visitor's country (VI-48): its menu, a line of the home's preferences panel. */
-.home-country-picker {
-  position: relative;
-}
-.home-country-button {
-  gap: 8px;
-  height: 32px;
-  padding: 0 32px 0 10px;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.home-country-button .national-flag,
-.home-country-menu .national-flag {
-  flex: none;
-  width: 20px;
-  height: 15px;
-}
-.home-country-menu {
-  left: 0;
-  top: calc(100% + 4px);
-  max-height: min(360px, 60vh);
-  overflow-y: auto;
-}
-.home-country-menu button.nav-menu-item {
-  width: 100%;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.home-country-menu .nav-menu-item[aria-checked="true"] {
-  background: var(--accent-soft);
-  color: var(--ink-strong);
-}
-.home-country-menu .home-country-none {
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-}
-.home-country-menu .home-country-auto {
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-}
-
 /* Bento grid */
 .home-bento {
   display: grid;
@@ -421,14 +372,6 @@ html[data-theme="light"] {
   height: auto;
   overflow: visible;
 }
-.home-shot-home {
-  stroke: var(--home);
-  fill: var(--home);
-}
-.home-shot-away {
-  stroke: var(--away);
-  fill: var(--away);
-}
 .home-stat-bars {
   display: grid;
 }
@@ -518,12 +461,8 @@ html[data-theme="light"] {
   position: relative;
 }
 .home-potw-id {
-  position: relative;
-  display: flex;
   border: 0;
-  background: none;
   color: inherit;
-  text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
@@ -560,7 +499,6 @@ html[data-theme="light"] {
   display: flex;
   align-items: center;
   margin-top: auto;
-  padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 .home-potw-match b {
@@ -576,7 +514,6 @@ html[data-theme="light"] {
   border-color: var(--border-strong);
 }
 .home-number-copy {
-  margin-top: 6px;
   color: var(--muted);
 }
 .home-number-copy b {
@@ -642,11 +579,6 @@ html[data-theme="light"] {
     width: var(--media-48);
     height: var(--media-48);
   }
-  .home-motw-top,
-  .home-motw-content {
-    padding-right: 14px;
-    padding-left: 14px;
-  }
   .home-section-head h2 span {
     display: block;
     margin: 2px 0 0;
@@ -659,14 +591,6 @@ html[data-theme="light"] {
 .home-stack > * {
   min-width: 0;
   max-width: 100%;
-}
-@media (max-width: 640px) {
-  /* One column, one line: wrapped, the column's line took its widest card's whole text width and ran
-     past the screen, widening the page under a phone's fixed bars (GH #422). */
-  .home-stack {
-    flex-direction: column;
-    flex-wrap: nowrap;
-  }
 }
 
 .home-tick-top,
@@ -700,9 +624,6 @@ a.home-tick-team:hover span:not(.crest),
   stroke: var(--muted-light);
   stroke-dasharray: 3 3;
   pointer-events: none;
-}
-.home-shot-hit {
-  cursor: pointer;
 }
 .home-tip {
   position: absolute;
@@ -884,9 +805,6 @@ a.home-tick-team:hover span:not(.crest),
   gap: 10px;
   margin-left: auto;
 }
-.home-trend-more {
-  margin-top: auto;
-}
 @media (max-width: 640px) {
   /* The results strip: compact rows, its sizes in phone-density.css (GH #422). */
   .home-tick-top {
@@ -895,9 +813,7 @@ a.home-tick-team:hover span:not(.crest),
   /* A card's link or switch goes under its title when both do not fit. */
   .home-card-head {
     flex-wrap: wrap;
-    row-gap: 8px;
   }
-  /* The stat rows keep their labels on one line between the two bars. */
 }
 
 /* OPT-5D: defer off-screen layout/paint for below-the-fold home sections while keeping LCP cards eager. */

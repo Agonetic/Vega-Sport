@@ -6,6 +6,8 @@ Ce document est rédigé **avant** l'écriture des tests et du code (règle TDD 
 
 ## 1. Lineup & `/api/forecasts/swap` (`backend/vega/lineup.py`, `backend/api/src/lineup.mjs`, `backend/api/src/routes/rankings.mjs`)
 
+Les copies Python `points_against_league()` et `replace()` de `lineup.py`, que rien n'appelait, ont été retirées depuis : la règle en service est celle de `backend/api/src/lineup.mjs`.
+
 | ID | Mode de défaillance | Cas limite | Résultat attendu |
 |---|---|---|---|
 | **P12-1a** | `lineup.py` lit `agg.player_power_matches` (taux intra-ligue biaisé par l'Elo club) et moyenne uniformément les compositions passées avec des taux figés au passé (dérive fit/inférence vs `refresh_usuals()`). | Joueur transféré ou progression intra-saison ; club dont le XI évolue. | `lineup-v2` utilise les taux inter-ligues Score Vega v10 (`own`, sans double comptage `club`) et calcule `usual` en **EWMA** (demi-vie récente) avec les taux courants des titulaires (alignement fit/inférence). |

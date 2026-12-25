@@ -12,15 +12,6 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (rel) => readFile(root + rel, "utf8");
 
-test("CompetitionSkeleton exports standalone StandingsTableSkeleton and CompetitionHighlightsSkeleton", async () => {
-  const src = await read("dashboard/frontend/src/components/CompetitionSkeleton.jsx");
-  assert.match(src, /export function StandingsTableSkeleton\(/);
-  assert.match(src, /rows = 18/);
-  assert.match(src, /data-page-loading/);
-  assert.match(src, /export function CompetitionHighlightsSkeleton\(/);
-  assert.match(src, /data-highlights-loading/);
-});
-
 test("CompetitionStandings uses StandingsTableSkeleton for served league tables while loading", async () => {
   const src = await read("dashboard/frontend/src/components/CompetitionStandings.jsx");
   assert.match(src, /import \{ StandingsTableSkeleton \} from "\.\/CompetitionSkeleton\.jsx"/);
@@ -32,10 +23,4 @@ test("CompetitionEdition renders CompetitionHighlightsSkeleton while overview fi
   const src = await read("dashboard/frontend/src/components/CompetitionEdition.jsx");
   assert.match(src, /import \{ CompetitionHighlightsSkeleton \} from "\.\/CompetitionSkeleton\.jsx"/);
   assert.match(src, /overviewFixturesLoading\s*\?\s*\(\s*<CompetitionHighlightsSkeleton \/>/);
-});
-
-test("skeletons.css mirrors CompetitionHighlights responsive side grid at <= 1050px and <= 640px", async () => {
-  const css = await read("dashboard/frontend/src/skeletons.css");
-  assert.match(css, /@media \(max-width: 1050px\)[\s\S]*?\.competition-skeleton-side[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(css, /@media \(max-width: 640px\)[\s\S]*?\.competition-skeleton-side[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
 });

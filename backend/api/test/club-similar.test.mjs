@@ -26,7 +26,6 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { get, skip } from "./context.mjs";
-import { LEAGUE_GAP_COST, LEAGUE_GAP_FREE } from "../src/routes/profiles.mjs";
 
 const AXES = ["possession_pct", "field_tilt_pct", "directness_pct", "ppda_approx", "crosses_pm", "set_share_pct", "def_actions_adj", "xg_pm", "xga_pm", "pass_accuracy_pct"];
 const SITE = ["possession", "fieldTilt", "directness", "ppda", "crosses", "setShare", "defActions", "xg", "xga", "passAccuracy"];
@@ -149,7 +148,6 @@ test("the closest styles across every league, ten at most, the closest first", {
   // X's nine other clubs, Y's nine eligible ones (9113 has too few axes; 9115 is counted once)
   // and Z's ten; not N's, which has no level.
   assert.equal(data.compared, 28);
-  assert.deepEqual([LEAGUE_GAP_FREE, LEAGUE_GAP_COST], [50, 0.15]);
   // 9111 has 9101's style in a league 100 above: 100 − 7.5. Z's twin pays 22.5 (77.5, after
   // 9118's 77.5 on the key); the ties of .5 round up.
   assert.deepEqual(

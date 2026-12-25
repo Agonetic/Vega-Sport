@@ -623,10 +623,6 @@ export function outlook(
   return { places: places.map((count) => count / runs), points: total / runs };
 }
 
-/** The same for one match: Map(club → {now, win, draw, loss}). */
-export const seasonStakes = (matches, { match, ...options }) =>
-  leagueStakes(matches, { ...options, targets: [match] })?.get(match) ?? null;
-
 /** Simulated odds moved so that « now » is the published chance the page already shows. */
 export function anchored(odds, published) {
   if (!finite(published)) return odds;

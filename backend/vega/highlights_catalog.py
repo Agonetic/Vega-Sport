@@ -60,19 +60,6 @@ LIGA_MX = "l_3v84VE"
 WORLD_CUP = "l_1XLtP0"
 
 UEFA_CUPS = (CHAMPIONS_LEAGUE, EUROPA_LEAGUE, CONFERENCE_LEAGUE)
-TOP10_PLUS_UEFA = (
-    PREMIER_LEAGUE,
-    LALIGA,
-    SERIE_A,
-    BUNDESLIGA,
-    LIGUE_1,
-    LIGA_PORTUGAL,
-    EREDIVISIE,
-    BELGIAN_PRO_LEAGUE,
-    SUPER_LIG,
-    BRASILEIRAO,
-    *UEFA_CUPS,
-)
 
 # Regional broadcast zones matching YouTube regionRestriction territories.
 FR_ZONE = ("FR", "MC", "AD", "GP", "MQ", "GF", "RE", "YT", "BL", "MF", "NC", "PF", "PM", "WF")
@@ -875,5 +862,4 @@ CATALOG: tuple[HighlightChannel, ...] = (
     ),
 )
 
-CHANNELS_BY_KEY: dict[str, HighlightChannel] = {c.channel_key: c for c in CATALOG}
 COVERED_COMPETITIONS: frozenset[str] = frozenset(comp for c in CATALOG for comp in c.competitions)

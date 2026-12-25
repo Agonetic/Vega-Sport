@@ -27,19 +27,6 @@
 .open:hover .name {
   text-decoration: underline;
 }
-/* A card that is one button (best grade, leaders): the card's look, full width. */
-.open.cardButton {
-  padding: 16px;
-}
-.cardButton {
-  width: 100%;
-  height: 100%;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-.cardButton:hover {
-  border-color: var(--border-strong);
-}
 .row {
   width: 100%;
 }

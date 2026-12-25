@@ -91,7 +91,7 @@ const MANIFEST = {
     playedLeague: true,
     resolvedMedia: false,
     boundedArchive: true,
-    compactReads: { home: true, players: true, clubs: true, player: true, club: true, league: true, performance: true, discipline: true, presence: true },
+    compactReads: { home: true, players: true, clubs: true, player: true, club: true, league: true, performance: true, presence: true },
   },
   defaultSeason: "2026/2027",
   retrievedAt: KICKOFF_ISO,

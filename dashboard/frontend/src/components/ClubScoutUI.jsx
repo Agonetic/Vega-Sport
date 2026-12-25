@@ -1,12 +1,12 @@
 "use client";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useId, useState } from "react";
 import Link from "next/link";
-import Icon from "./Icon.jsx";
 import ClubSkeleton from "./ClubSkeleton.jsx";
 import { Grade, Media, Skeleton } from "./UI.jsx";
 import { useCardFold } from "./PhoneFold.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
-import { PercentileBar, toneVar } from "./PlayerScoutCharts.jsx";
+import useBoxWidth from "../hooks/useBoxWidth.js";
+import { PercentileBar } from "./PlayerScoutCharts.jsx";
 import { RankingTrigger } from "./RankingDialog.jsx";
 import { Hint, Term } from "./Hint.jsx";
 import { explain } from "../services/glossary.js";
@@ -46,11 +46,13 @@ export function loadingLabel(state, td) {
   const p = state?.progress;
   if (p?.step === "league") {
     const league = p.league ? ` · ${p.league}` : "";
-    return td
-      ? td("club.loading.referential", { league, done: p.done, total: p.total })
-      : `Construction du référentiel${league} · ${p.done} / ${p.total} clubs lus`;
+    return td("club.loading.referential", {
+      league,
+      done: p.done,
+      total: p.total,
+    });
   }
-  return td ? td("club.loading.club") : "Lecture du club";
+  return td("club.loading.club");
 }
 
 export function ClubLoading({ state, compact = false, children }) {
@@ -220,11 +222,12 @@ export function FormStrip({ rows, limit = 5 }) {
   );
 }
 
-/** The « i » of a value: its own note, else the glossary's sentence for its name. */
-export function Info({ text, label }) {
+/** The « i » of a value: its own note, else the glossary's sentence for its French name (`label`); `name`, as the
+ * page writes it, is what a screen reader says. */
+export function Info({ text, label, name = label }) {
   const { lang } = useI18n();
   const glossary = useGlossary(lang);
-  return <Hint text={text || explain(label, glossary)} label={label} />;
+  return <Hint text={text || explain(label, glossary)} label={name} />;
 }
 
 export const dateShort = (value, locale = "fr-FR") =>
@@ -310,7 +313,7 @@ export function MetricTable({ dossier, keys, club = dossier.self, caption }) {
                     {label}
                     {metric.better === -1 ? " ↓" : ""}
                   </RankingTrigger>
-                  <Info text={info} label={metric.label} />
+                  <Info text={info} label={metric.label} name={label} />
                 </th>
                 <td>
                   {formatClubMetric(metric, club.values[key], locale, {
@@ -366,6 +369,7 @@ export function PhaseBars({
     <div className={s.phases}>
       {phases.map((phase) => {
         const value = club.phases?.[phase.key];
+        const name = localizeClubPhase(phase.key, td, phase.label);
         const rank =
           value == null
             ? null
@@ -376,9 +380,9 @@ export function PhaseBars({
           <div className={s.phase} key={phase.key}>
             <span>
               <RankingTrigger target={{ type: "phase", key: phase.key, base }}>
-                {localizeClubPhase(phase.key, td, phase.label)}
+                {name}
               </RankingTrigger>
-              <Hint text={explain(phase.label, glossary)} label={phase.label} />
+              <Hint text={explain(phase.label, glossary)} label={name} />
               <small>
                 {rank
                   ? td("shared.rankOfTotal", {
@@ -802,7 +806,7 @@ function SpectrumRow({ axis, dossier, club, active, setActive }) {
       <div className={s.spectrumTitle}>
         <strong>
           {metricLabel}
-          <Info text={metricInfo} label={metric.label} />
+          <Info text={metricInfo} label={metric.label} name={metricLabel} />
         </strong>
         <span data-self-value="">
           {formatClubMetric(metric, value, locale)}
@@ -871,63 +875,24 @@ function SpectrumRow({ axis, dossier, club, active, setActive }) {
 export function styleTags(club, td) {
   const c = club.centiles || {},
     tags = [];
-  const label = (key, fr) => (td ? td(key) : fr);
-  if (c.possession >= 75)
-    tags.push(label("club.tag.dominantPossession", "Possession dominante"));
-  else if (c.possession <= 25)
-    tags.push(
-      label("club.tag.withoutBall", "Accepte de ne pas avoir le ballon"),
-    );
-  if (c.fieldTilt >= 75)
-    tags.push(label("club.tag.oppHalf", "Installé dans le camp adverse"));
-  if (c.ppda >= 75)
-    tags.push(label("club.tag.highPress", "Pressing haut et agressif"));
-  else if (c.ppda <= 25)
-    tags.push(label("club.tag.lowBlock", "Bloc qui attend l’adversaire"));
-  if (c.directness >= 75)
-    tags.push(label("club.tag.directPlay", "Jeu direct, longs ballons"));
-  else if (c.directness <= 25)
-    tags.push(label("club.tag.shortBuildup", "Relance courte"));
-  if (c.crosses >= 75)
-    tags.push(label("club.tag.manyCrosses", "Beaucoup de centres"));
-  if (c.setShare >= 75)
-    tags.push(
-      label("club.tag.setPieceThreat", "Dangereux sur coups de pied arrêtés"),
-    );
-  if (c.xgPerShot >= 75)
-    tags.push(label("club.tag.highShotQuality", "Tirs de grande qualité"));
-  if (c.xga >= 75)
-    tags.push(label("club.tag.tightDefence", "Défense qui concède peu"));
-  if (c.duels >= 75) tags.push(label("club.tag.duelWinner", "Gagne ses duels"));
-  if (c.finishing >= 80)
-    tags.push(label("club.tag.overperformingXg", "Finition au-dessus des xG"));
-  else if (c.finishing <= 20)
-    tags.push(
-      label("club.tag.underperformingXg", "Finition en dessous des xG"),
-    );
+  if (c.possession >= 75) tags.push(td("club.tag.dominantPossession"));
+  else if (c.possession <= 25) tags.push(td("club.tag.withoutBall"));
+  if (c.fieldTilt >= 75) tags.push(td("club.tag.oppHalf"));
+  if (c.ppda >= 75) tags.push(td("club.tag.highPress"));
+  else if (c.ppda <= 25) tags.push(td("club.tag.lowBlock"));
+  if (c.directness >= 75) tags.push(td("club.tag.directPlay"));
+  else if (c.directness <= 25) tags.push(td("club.tag.shortBuildup"));
+  if (c.crosses >= 75) tags.push(td("club.tag.manyCrosses"));
+  if (c.setShare >= 75) tags.push(td("club.tag.setPieceThreat"));
+  if (c.xgPerShot >= 75) tags.push(td("club.tag.highShotQuality"));
+  if (c.xga >= 75) tags.push(td("club.tag.tightDefence"));
+  if (c.duels >= 75) tags.push(td("club.tag.duelWinner"));
+  if (c.finishing >= 80) tags.push(td("club.tag.overperformingXg"));
+  else if (c.finishing <= 20) tags.push(td("club.tag.underperformingXg"));
   return tags.slice(0, 6);
 }
 
 /* ---------------------------------------------------------- line chart */
-
-/** A box's laid-out width, measured: a chart drawn at it keeps its text at its own size.
- * `fallback` until measured (the server's rendering, a test). */
-export function useBoxWidth(fallback) {
-  // A callback ref: the box may appear after the first rendering (data still loading).
-  const [node, setNode] = useState(null);
-  const [width, setWidth] = useState(fallback);
-  useEffect(() => {
-    if (!node) return undefined;
-    const read = () =>
-      node.clientWidth && setWidth(Math.round(node.clientWidth));
-    read();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(read);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [node]);
-  return [setNode, width];
-}
 
 const DAY_MS = 86_400_000;
 const dayOf = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);
@@ -2373,5 +2338,3 @@ export function ExpectedGapTable({ dossier }) {
     </div>
   );
 }
-
-export { toneVar };

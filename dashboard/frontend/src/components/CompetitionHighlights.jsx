@@ -219,22 +219,15 @@ export default function CompetitionHighlights({
         }
       >
         {upcoming.length ? (
-          <>
-            {upcoming.some((match) => highlightKickoff(match) !== null) && (
-              <p className="competition-highlights-caption">
-                {td("comp.highlights.parisHours")}
-              </p>
-            )}
-            {upcoming.map((match) => (
-              <HighlightMatch
-                key={match.id}
-                match={match}
-                competition={competition}
-                season={season}
-                upcoming
-              />
-            ))}
-          </>
+          upcoming.map((match) => (
+            <HighlightMatch
+              key={match.id}
+              match={match}
+              competition={competition}
+              season={season}
+              upcoming
+            />
+          ))
         ) : (
           <p className="competition-highlights-empty">
             {td("comp.highlights.noUpcoming")}

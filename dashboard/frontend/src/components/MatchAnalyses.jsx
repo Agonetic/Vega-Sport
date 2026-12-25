@@ -846,7 +846,7 @@ export default function MatchAnalyses({
         >
           <MatchThreat
             {...{ match, lens, view, networks, images }}
-            range={{ lo: view.lo, hi: view.hi }}
+            range={{ mode, lo: view.lo, hi: view.hi }}
             onRange={({ lo, hi }) =>
               setAsked(
                 lo <= 0 && hi >= lens.length

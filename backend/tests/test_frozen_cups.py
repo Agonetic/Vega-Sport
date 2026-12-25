@@ -74,7 +74,6 @@ class Names(unittest.TestCase):
                            ("Club Portugalete", "Club Brugge"), ("AC Milan", "AC Ajaccio"), ("1860", "1904"), ("Al Ain", "Al Hilal"), ("", "Barnet")):
             self.assertFalse(same_match.alike(one, other), (one, other))
 
-
     def test_02_numbers_count(self):
         self.assertTrue(same_match.holds("1. FC Kaiserslautern", "Kaiserslautern"))
         for other in ("Home 4", "Home 1"):
@@ -612,10 +611,6 @@ class Withdrawn(Base):
             self.assertEqual(self.shown(), sorted((*g[:3], (5, 0), g[4]) if g == coming else g for g in WALES))
             self.again(games)
             self.refused("SNAPSHOT_DROPS_RESULT", [])
-
-    def test_11_the_two_reviewed_cases(self):
-        self.assertEqual([key for _, key in snapshot.RETRACTIONS], ["WAL_1_cymru-premier:2026/2027:2026-12-05|Caernarfon|Haverfordwest"])
-        self.assertEqual(open_matchday_history.RESULTS["ENG_7_northern-premier-league:2026/2027:2026-11-28|Cleethorpes|Quorn"]["score"], [2, 3])
 
     def test_12_a_file_that_is_not_the_edition_is_refused(self):
         self.refused("SNAPSHOT_DROPS_RESULT", [])

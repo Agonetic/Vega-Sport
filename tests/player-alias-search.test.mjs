@@ -4,14 +4,9 @@ import {
   filterAppearances,
   filterMatches,
 } from "../dashboard/frontend/src/model.js";
-import {
-  buildSearchIndex,
-  searchIndex,
-} from "../dashboard/frontend/src/services/global-search.js";
 import { searchPlayerAverages } from "../dashboard/frontend/src/services/player-directory.js";
-import { playerSearchResults } from "../dashboard/frontend/src/services/season-player.js";
 
-test("CR7 finds the same Cristiano Ronaldo in the global and player searches", () => {
+test("CR7 finds the same Cristiano Ronaldo in the player and match searches", () => {
   const rows = [
     {
       playerId: "p_3yEwhj",
@@ -46,17 +41,7 @@ test("CR7 finds the same Cristiano Ronaldo in the global and player searches", (
     ["p_3yEwhj"],
   );
   assert.deepEqual(
-    playerSearchResults(rows, "CR7").map((row) => row.id),
-    ["p_3yEwhj"],
-  );
-  assert.deepEqual(
     searchPlayerAverages(rows, "cr7").map((row) => row.playerId),
-    ["p_3yEwhj"],
-  );
-  const index = buildSearchIndex({ appearances: rows, matches: [] }, []);
-  searchIndex(index, "cr");
-  assert.deepEqual(
-    searchIndex(index, "CR7").players.map((row) => row.id),
     ["p_3yEwhj"],
   );
   const matches = [

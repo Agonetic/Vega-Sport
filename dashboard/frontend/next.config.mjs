@@ -100,12 +100,10 @@ const config = {
         ],
       },
       {
+        // Asked at an address without a version: a kept copy lacks the texts the pages of a new deployment name.
         source: "/i18n/:path*",
         headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=86400, stale-while-revalidate=604800",
-          },
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
         ],
       },
       {

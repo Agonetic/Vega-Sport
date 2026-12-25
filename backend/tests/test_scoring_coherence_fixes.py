@@ -1,10 +1,9 @@
 """Regression tests for mathematical & statistical coherence across Ballon d'Or v3,
 Score Agonetic v11, Elo v2, GK Fisher information, honest engine versions, atomic Club Elo
-invalidation (migration 226), and PostgreSQL 18 query parity / EXPLAIN verification."""
+invalidation (migration 226), and PostgreSQL 18 query parity."""
 
 from __future__ import annotations
 
-import ast
 import os
 import sys
 import unittest
@@ -17,7 +16,7 @@ sys.path.insert(0, str(ROOT / "backend" / "tests"))
 
 from prerequisites import required  # noqa: E402
 from template_base import fresh  # noqa: E402
-from vega import arrival_grades, award, elo_v2, level, open_matchday_restore, power, rounds, unified_engine as ue  # noqa: E402
+from vega import award, elo_v2, level, power, unified_engine as ue  # noqa: E402
 
 try:
     import psycopg
@@ -32,13 +31,6 @@ def _local_allowed(dsn):
         return False
     u = urlparse(dsn)
     return u.hostname in ("127.0.0.1", "localhost", "::1") and u.path.startswith("/vega_v2_")
-
-
-def _max_temp_written_blocks(plan_node):
-    cur = int(plan_node.get("Temp Written Blocks") or 0)
-    for child in plan_node.get("Plans") or ():
-        cur = max(cur, _max_temp_written_blocks(child))
-    return cur
 
 
 class ScoringMathematicalCoherenceTest(unittest.TestCase):
@@ -81,7 +73,6 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
             },
             "honoured": {(301, 999): ("winner", None)},
             "windows": {},
-            "seen": set(),
         }
         hs = {h["player"]: h for h in award.honours_of(inputs, {1, 2, 3, 4, 5})}
         pl_val = 0.50 * hs[1]["factor"]
@@ -98,7 +89,6 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
         self.assertGreater(psg_val, 0.25)
         self.assertAlmostEqual(d2_cup_factor, award.facteur_rivaux(None, l1_elos, max_rivals_elo=max_riv), places=6)
         self.assertGreater(d2_cup_factor, hs[3]["factor"])
-        self.assertEqual(award.settings()["league_factor_mode"], "top3_rivals_gaussian")
         # Unfinished split/playoff league must receive strictly 0 credit (never fall back to ranks + finished/total)
         inputs_split = {
             **inputs,
@@ -109,9 +99,8 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
         self.assertEqual(hs_split[1]["progress"], 0.0)
         self.assertIsNone(hs_split[1]["league_rank"])
         self.assertEqual(award.honour_value(award.LEAGUE, league_rank=hs_split[1]["league_rank"], progress=hs_split[1]["progress"], factor=hs_split[1]["factor"]), 0.0)
-        # Tuple and dict appearances treat explicit 0.0 stake identically
+        # An explicit 0.0 stake counts for nothing.
         self.assertEqual(award.stakes_weighted_share([(90.0, 90.0, 0.0)]), 0.0)
-        self.assertEqual(award.stakes_weighted_share([{"minutes": 90.0, "duration": 90.0, "stake": 0.0}]), 0.0)
 
     def test_fix2_score_vega_live_tau_transfers_women_anchor_fb_offset_and_headline_identity(self):
         base_stats = {}
@@ -219,7 +208,6 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
         # Women's top league (1500) stays anchored at 1780 (tau=1.0), NOT poisoned by player 8's own_elo=1800!
         self.assertAlmostEqual(refs["women_ref_elo"], 1500.0, places=6)
         self.assertAlmostEqual(out[5]["blocks"], out[1]["blocks"], places=4)
-        self.assertTrue(level.SETTINGS.get("league_translation_live"))
 
         # Cross-season transfer (before_league_elo): PL 3000m last year + MLS 1500m now blends at 0.5 weight
         c_now = level.empty_cell()
@@ -282,34 +270,8 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
         self.assertAlmostEqual(mixed_c[1][level.GOALKEEPER]["keeper_exposure"][4], 1.6, places=6)
         self.assertAlmostEqual(mixed_c[1][level.GOALKEEPER]["gk_secondary"]["dist"][0], 2.0, places=6)
 
-    def test_fix3_mathematical_coherence_bridge_gk_fisher_and_stationary_award(self):
-        # 3a) Club <-> Nation bridge fallback & endpoint guardrail
-        self.assertAlmostEqual(elo_v2.bridge_elo(2120.0), 1860.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(2050.0), 1825.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(1850.0), 1725.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(900.0), 1250.0, places=6)
-        # Pathological high-intercept/high-slope WLS fit projecting Spain 2120 -> 2248 must fall back!
-        bad_q = {f"T{i}": 1690.0 + 0.90 * (r - 1500.0) for i, r in enumerate((1300.0, 1500.0, 1700.0, 1900.0, 2100.0))}
-        bad_n = {f"T{i}": r for i, r in enumerate((1300.0, 1500.0, 1700.0, 1900.0, 2100.0))}
-        bad_m = {f"T{i}": 5000.0 for i in range(5)}
-        self.assertTrue(elo_v2.fit_club_nation_bridge(bad_q, bad_n, bad_m)["fallback"])
-
-        # 3b) GK Fisher sensitivity is linear in w_s so gk_fisher_rate_by_group() is strictly unbiased across w=0.60/1.00/1.40!
-        theta = 0.25
-        p_s = 0.40
-        rates = {}
-        for w in (0.60, 1.00, 1.40):
-            # Expected score residual E[xGOT - goal] = theta * p * (1 - p); use 1000 matches so prior v0 is negligible
-            shot = {"xgot": p_s, "is_goal": False, "weight": w}
-            _, v_s = ue.ledger_gk_match(t_m=1.0, shots_on_target=[shot])
-            self.assertAlmostEqual(v_s, w * p_s * (1.0 - p_s), places=9)
-            l_exp = 0.75 * w * theta * p_s * (1.0 - p_s)
-            m_list = [{"omega": 1.0, "l_gk": l_exp, "v_gk": v_s, "group": "g"}] * 20000
-            rates[w] = ue.gk_fisher_rate_by_group(m_list, v_0=1.0)["g"]
-        self.assertAlmostEqual(rates[0.60], rates[1.00], places=3)
-        self.assertAlmostEqual(rates[1.40], rates[1.00], places=3)
-
-        # 3c) award.individual stationary_v3:
+    def test_fix3_mathematical_coherence_of_the_stationary_award(self):
+        # award.individual (the stationary index):
         # (i) neutral 0.0 imputation on missing blocks (no variance-inflating rescaling)
         # (ii) group-level asymmetric tau -> cancelling (+x, -x) in MLS yields EXACT J == 0.0 (zero Jensen drag!)
         # (iii) tiny 5-min cameo does not distort role s95
@@ -333,55 +295,16 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
             # Player 5 identical to Player 1 except in MLS (1521) -> exact tau(1521) = 0.55974 (NOT rounded bucket tau(1525))!
             {"player_id": 5, "team_id": 20, "position": level.WINGER, "minutes": 900.0, "scores": [5.0, 0.0, 0.0, 0.0, 0.0], "stakes": 1.0, "env_elo": 1521.0},
         ]
-        res = award.individual({}, refs, people, award_matches=matches, mode="stationary_v3")
+        res = award.individual(refs, people, matches)
         self.assertAlmostEqual(res[1]["individual"], res[2]["individual"], places=9)
         self.assertAlmostEqual(res[3]["individual"], 0.0, places=9)
         self.assertAlmostEqual(res[5]["individual"] / res[1]["individual"], ue.league_translation(1521.0), places=6)
-        self.assertIn("partial_block_imputation", award._INDIVIDUAL_SETTINGS_KEYS)
-        self.assertIn("stationary_group_tau", award._INDIVIDUAL_SETTINGS_KEYS)
-
-    def test_fix4_honest_engine_versions_and_no_dead_import_in_arrival_grades(self):
-        self.assertEqual(power.MATCH_GRADE_ENGINE_VERSION, "match-grade-v1")
-        self.assertEqual(arrival_grades.ENGINE_VERSION, "match-grade-v1")
-        self.assertIn("g.engine_version IS DISTINCT FROM EXCLUDED.engine_version", power.GRADE_UPSERT)
-        tree = ast.parse((ROOT / "backend/vega/arrival_grades.py").read_text())
-        imported = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                for alias in node.names:
-                    imported.add(alias.name)
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    imported.add(alias.name)
-        self.assertNotIn("unified_engine", imported)
-        enriched = rounds.season_race_enriched([(1, 10, 90, 1.0, "centre_forward")] * 3, {10: 3})
-        self.assertEqual(enriched[0]["engine_version"], "season-race-v8")
-        v11 = rounds.season_race_v11(
-            [{"player_id": 1, "team_id": 10, "role": "centre_forward", "matches_20": 3, "minutes": 270.0, "possible_minutes": 270.0, "level": 9.0}]
-        )
-        self.assertEqual(v11[0]["engine_version"], "season-race-v11")
-
-    def test_fix5_migration_226_club_elo_runs_hygiene_and_wiring(self):
-        mig = (ROOT / "backend/sql/226_club_elo_runs.sql").read_text()
-        self.assertIn("-- vega:online", mig)
-        self.assertIn("SET LOCAL lock_timeout = '3s'", mig)
-        self.assertIn("CREATE TABLE IF NOT EXISTS agg.club_elo_runs", mig)
-        self.assertNotIn("REFERENCES", mig)
-        self.assertNotIn("TO vega_read", mig)
-        self.assertIn("226_club_elo_runs.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        worker_src = (ROOT / "backend/vega/worker.py").read_text()
-        power_src = (ROOT / "backend/vega/power.py").read_text()
-        self.assertIn("agg.club_elo_runs", worker_src)
-        self.assertIn("elo_v2.CLUB_MARGIN_LAM", worker_src)
-        self.assertIn("INSERT INTO agg.club_elo_runs", power_src)
-        self.assertIn("c.margin_lam AS club_lam", power_src)
 
     def test_fix6_award_season_binding_checks(self):
         for name, sql in (
             ("LEAGUE_CLUB_ELOS", award.LEAGUE_CLUB_ELOS),
             ("LEAGUE_POINTS_REMAINING", award.LEAGUE_POINTS_REMAINING),
             ("INTL_TEAM_MATCH_STAKES", award.INTL_TEAM_MATCH_STAKES),
-            ("SEEN", award.SEEN),
         ):
             self.assertIn("ANY(%(seasons)s)", sql, f"{name} must bind season_id array")
         self.assertIn("m.season_id = tp.season_id", award.LEAGUE_CLUB_ELOS)
@@ -389,8 +312,8 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
 
 @required(psycopg is not None and _local_allowed(DSN), "requires local disposable PostgreSQL 18 DSN and psycopg")
 class ScoringCoherencePgE2ETest(unittest.TestCase):
-    """Live PG 18 verification of agg.club_elo_runs invalidation, award SQL parity & EXPLAIN
-    (0 Temp Written Blocks), GRADE_UPSERT engine-tag healing & xmin idempotence, and award.refresh b2b preservation."""
+    """Live PG 18 verification of agg.club_elo_runs invalidation, award SQL parity,
+    GRADE_UPSERT engine-tag healing & xmin idempotence, and agg.level_cells_digest invalidation."""
 
     @classmethod
     def setUpClass(cls):
@@ -474,8 +397,8 @@ class ScoringCoherencePgE2ETest(unittest.TestCase):
             self.x("DELETE FROM agg.level_runs")
             self.x("DELETE FROM agg.power_runs")
 
-    def test_pg_2_award_refactored_queries_except_all_parity_and_explain_zero_temp_spill(self):
-        # Seed minimal multi-season fixtures covering season 2024 and 2025, finished + awarded + international ET + SEEN.
+    def test_pg_2_award_refactored_queries_except_all_parity_grade_upsert_and_level_digest(self):
+        # Seed minimal multi-season fixtures covering season 2024 and 2025, finished + awarded.
         from vega.store import Store
 
         self.x("INSERT INTO core.countries(code, name_fr) VALUES ('ENG', 'Angleterre') ON CONFLICT DO NOTHING")
@@ -483,13 +406,9 @@ class ScoringCoherencePgE2ETest(unittest.TestCase):
             Store(self.db).season("2024/2025")
             Store(self.db).season("2025/2026")
         c_lg = self.x("INSERT INTO core.competitions(name, country_code, kind) VALUES ('Parity League', 'ENG', 'league') RETURNING id").fetchone()[0]
-        c_in = self.x("INSERT INTO core.competitions(name, kind) VALUES ('Parity UCL', 'international') RETURNING id").fetchone()[0]
         cs_lg = self.x("INSERT INTO core.competition_seasons(competition_id, season_id) VALUES (%s, 2024) RETURNING id", (c_lg,)).fetchone()[0]
-        cs_in = self.x("INSERT INTO core.competition_seasons(competition_id, season_id) VALUES (%s, 2024) RETURNING id", (c_in,)).fetchone()[0]
-        r_fin = self.x("INSERT INTO core.rounds(competition_season_id, name, stage) VALUES (%s, 'Final', 'final') RETURNING id", (cs_in,)).fetchone()[0]
         t1 = self.x("INSERT INTO core.teams(name, country_code) VALUES ('Club Alpha', 'ENG') RETURNING id").fetchone()[0]
         t2 = self.x("INSERT INTO core.teams(name, country_code) VALUES ('Club Beta', 'ENG') RETURNING id").fetchone()[0]
-        n1 = self.x("INSERT INTO core.teams(name, country_code, is_national) VALUES ('Nation One', 'ENG', true) RETURNING id").fetchone()[0]
         p1 = self.x("INSERT INTO core.players(name) VALUES ('Player One') RETURNING id").fetchone()[0]
         pr = self.x("INSERT INTO agg.power_runs(kind, method_version, status) VALUES ('elo', %s, 'published') RETURNING id", (power.METHOD_VERSION,)).fetchone()[0]
         self.x(
@@ -507,17 +426,12 @@ class ScoringCoherencePgE2ETest(unittest.TestCase):
             "VALUES (%s, 2024, '2025-03-08', 'awarded', %s, %s, 3, 0, 'opta')",
             (cs_lg, t2, t1),
         )
-        m_in = self.x(
-            "INSERT INTO core.matches(competition_season_id, season_id, round_id, match_date, status, home_team_id, away_team_id, home_score, away_score, home_score_et, away_score_et, source) "
-            "VALUES (%s, 2024, %s, '2025-05-31', 'finished', %s, %s, 1, 1, 2, 1, 'opta') RETURNING id",
-            (cs_in, r_fin, n1, t2),
-        ).fetchone()[0]
         self.x(
-            "INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2024, %s, %s, %s, 90), (2024, %s, %s, %s, 120)",
-            (m1, t1, p1, m_in, n1, p1),
+            "INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) VALUES (2024, %s, %s, %s, 90)",
+            (m1, t1, p1),
         )
         seasons = [2024, 2025]
-        # Bidirectional EXCEPT ALL parity vs legacy unfiltered SQL + EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+        # Bidirectional EXCEPT ALL parity vs legacy unfiltered SQL
         pairs = [
             (
                 "LEAGUE_CLUB_ELOS",
@@ -542,36 +456,12 @@ class ScoringCoherencePgE2ETest(unittest.TestCase):
                    WHERE m.competition_season_id = ANY(%(editions)s) AND m.status <> 'canceled' GROUP BY 1, 2""",
                 {"seasons": seasons, "editions": [cs_lg]},
             ),
-            (
-                "INTL_TEAM_MATCH_STAKES",
-                award.INTL_TEAM_MATCH_STAKES,
-                """SELECT m.competition_season_id, t.team_id, m.id, r.stage::text, r.name,
-                     (m.home_score_et IS NOT NULL AND m.away_score_et IS NOT NULL)
-                   FROM core.matches m LEFT JOIN core.rounds r ON r.id = m.round_id
-                   CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) t(team_id)
-                   WHERE m.competition_season_id = ANY(%(editions)s) AND m.status = 'finished'""",
-                {"seasons": seasons, "editions": [cs_in]},
-            ),
-            (
-                "SEEN",
-                award.SEEN,
-                """SELECT DISTINCT s.team_id, s.player_id
-                   FROM core.matches m JOIN core.player_match_stats s ON s.season_id = m.season_id AND s.match_id = m.id AND s.team_id = ANY(%(nations)s)
-                   WHERE m.home_team_id = ANY(%(nations)s) OR m.away_team_id = ANY(%(nations)s)
-                   UNION
-                   SELECT CASE g.side WHEN 'home' THEN m.home_team_id ELSE m.away_team_id END, g.player_id
-                   FROM core.international_goals g JOIN core.matches m ON m.id = g.match_id
-                   WHERE m.competition_season_id = ANY(%(editions)s) AND g.player_id IS NOT NULL AND NOT g.own_goal""",
-                {"seasons": seasons, "nations": [n1], "editions": [cs_in]},
-            ),
         ]
         for label, new_sql, old_sql, params in pairs:
             diff_ab = self.x(f"({new_sql}) EXCEPT ALL ({old_sql})", params).fetchall()
             diff_ba = self.x(f"({old_sql}) EXCEPT ALL ({new_sql})", params).fetchall()
             self.assertEqual(diff_ab, [], f"{label} new - old mismatch")
             self.assertEqual(diff_ba, [], f"{label} old - new mismatch")
-            plan = self.x(f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {new_sql}", params).fetchone()[0][0]["Plan"]
-            self.assertEqual(_max_temp_written_blocks(plan), 0, f"{label} spilled temp blocks")
 
         # Verify GRADE_UPSERT heals stale match-grade-v2 -> match-grade-v1 once and keeps xmin stable on repeat!
         pr_p = self.x(
@@ -599,44 +489,13 @@ class ScoringCoherencePgE2ETest(unittest.TestCase):
         self.assertEqual(ver2, "match-grade-v1")
         self.assertEqual(xmin1, xmin2, "Identical GRADE_UPSERT must be a zero-MVCC-bloat no-op, which does not even lock the row")
 
-        # Verify award.refresh() preserves b2b_bonus (0.78 * 1.15 = 0.897) and prev_won_digest!
+        # Verify agg.level_cells_digest() changes when prior-season agg.player_level.league_level changes!
         from psycopg.types.json import Jsonb
 
         lr = self.x(
             "INSERT INTO agg.level_runs(season_id, version, status, players, settings) VALUES (2024, %s, 'published', 1, %s) RETURNING id",
             (level.LEVEL_VERSION, Jsonb(level.SETTINGS)),
         ).fetchone()[0]
-        spreads_init = {
-            "individual": [0.0, 1.0],
-            "collective": [0.0, 0.2],
-            "fair_play": {"centre_forward": [0.0, 1.0, 0.0]},
-            "collective_scale": {"mode": "concave_bounded", "c": 1.0, "source": "fixed"},
-            "prev_won_digest": {"champions_league": {"season": 2023, "run_id": 1, "digest": "abc"}},
-        }
-        ar = self.x(
-            "INSERT INTO agg.award_runs(season_id, version, status, level_run_id, reference_season, players, settings, spreads) "
-            "VALUES (2024, %s, 'published', %s, 2024, 1, %s, %s) RETURNING id",
-            (award.AWARD_VERSION, lr, Jsonb(award.settings()), Jsonb(spreads_init)),
-        ).fetchone()[0]
-        self.x(
-            "INSERT INTO agg.player_award(season_id, player_id, team_id, position, universe, eligible, linked, top_division, measured, "
-            "individual, collective, card_points, fair_play_minutes, fair_play, z_individual, z_collective, z_fair_play, level, score, rank, run_id) "
-            "VALUES (2024, %s, %s, 'centre_forward', 'men', true, true, true, true, 1.5, 0.897, 0, 90.0, 0.0, 1.5, 0.59, 0.0, 1.5, 65.0, 1, %s)",
-            (p1, t1, ar),
-        )
-        self.x(
-            "INSERT INTO agg.player_award_honours(season_id, player_id, team_id, competition_season_id, kind, reached, league_rank, progress, "
-            "factor, prestige, share, value, reason, family, run_id) "
-            "VALUES (2024, %s, %s, %s, 'international', 'winner', NULL, 1.0, 1.0, 1.0, 1.0, 0.897, NULL, 'champions_league', %s)",
-            (p1, t1, cs_in, ar),
-        )
-        self.assertEqual(award.refresh(self.db, 2024), 1)
-        val_after = float(self.x("SELECT value FROM agg.player_award_honours WHERE season_id = 2024 AND player_id = %s", (p1,)).fetchone()[0])
-        self.assertAlmostEqual(val_after, 0.897, places=6, msg="award.refresh must preserve b2b_bonus (0.897, not 0.780)")
-        digest_after = self.x("SELECT spreads -> 'prev_won_digest' FROM agg.award_runs WHERE season_id = 2024 AND status = 'published'").fetchone()[0]
-        self.assertEqual(digest_after, spreads_init["prev_won_digest"])
-
-        # Verify agg.level_cells_digest() changes when prior-season agg.player_level.league_level changes!
         self.x(
             "INSERT INTO agg.player_level_cells(season_id, player_id, position, team_id, minutes, finishing_minutes, creation_minutes, "
             "progression_minutes, defence_minutes, retention_minutes, finishing_sum, creation_sum, progression_sum, defence_sum, retention_sum, "

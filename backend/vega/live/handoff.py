@@ -10,7 +10,6 @@
    latest when a family never arrives (reads filter on expires_at).
 """
 
-import contextlib
 from datetime import timedelta
 import hashlib
 import json
@@ -24,18 +23,6 @@ SETTLED_STATUSES = frozenset(("abandoned", "postponed", "cancelled", "canceled",
 HANDOFF_LOCK_NS = 92011
 
 
-def _tx_context(conn):
-    if hasattr(conn, "transaction"):
-        return conn.transaction()
-    if hasattr(conn, "__enter__") and hasattr(conn, "__exit__"):
-        return conn
-    return contextlib.nullcontext()
-
-
-def _is_postgres_conn(conn):
-    return getattr(conn, "pgconn", None) is not None
-
-
 # The first half's clock runs past the second half's start: the half comes first (panna/halves.event_rank).
 GOAL_ORDER = """CASE WHEN e.period = 'first_half' OR (e.period IS NULL AND e.minute <= 46) THEN 1
   WHEN e.period = 'extra_time' OR (e.period IS NULL AND e.minute > 90) THEN 3 ELSE 2 END,
@@ -43,56 +30,32 @@ GOAL_ORDER = """CASE WHEN e.period = 'first_half' OR (e.period IS NULL AND e.min
 
 
 def _read_core_snapshot(conn, match_id):
-    if _is_postgres_conn(conn):
-        # Claude R4 P2-4: read match status/score/coverage AND ordered non-shootout goals in ONE single SQL statement
-        # so score and goals ALWAYS come from the exact same MVCC snapshot under READ COMMITTED after pg_advisory_xact_lock!
-        row = conn.execute(
-            f"""SELECT m.status::text, m.home_score, m.away_score, mc.events::text, mc.team_stats::text,
-                      m.season_id, m.revision, m.home_penalty_score, m.away_penalty_score,
-                      CASE WHEN mc.events::text = 'ok' THEN COALESCE(
-                        (SELECT json_agg(
-                                  json_build_array(e.team_id, e.minute, e.player_id)
-                                  ORDER BY {GOAL_ORDER}
-                                )
-                         FROM core.match_events e
-                         WHERE e.season_id = m.season_id AND e.match_id = m.id
-                           AND e.event_type = 'goal'
-                           AND (e.period IS NULL OR e.period <> 'penalties')),
-                        '[]'::json
-                      ) ELSE '[]'::json END AS goals_json
-               FROM core.matches m
-               LEFT JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id
-               WHERE m.id = %s""",
-            (match_id,),
-        ).fetchone()
-        if row is None:
-            return None
-        status, home_score, away_score, events, stats, season, core_rev, home_pen, away_pen, goals_json = row
-        raw_goals = json.loads(goals_json) if isinstance(goals_json, str) else (goals_json or [])
-        goals = [tuple(g) for g in raw_goals]
-    else:
-        row = conn.execute(
-            """SELECT m.status::text, m.home_score, m.away_score, mc.events::text, mc.team_stats::text,
-                      m.season_id, m.revision, m.home_penalty_score, m.away_penalty_score
-               FROM core.matches m
-               LEFT JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id
-               WHERE m.id = %s""",
-            (match_id,),
-        ).fetchone()
-        if row is None:
-            return None
-        status, home_score, away_score, events, stats, season, core_rev, home_pen, away_pen = row
-        goals = []
-        if events == "ok":
-            goals = conn.execute(
-                f"""SELECT e.team_id, e.minute, e.player_id
-                   FROM core.match_events e
-                   WHERE e.season_id = %s AND e.match_id = %s
-                     AND e.event_type = 'goal'
-                     AND (e.period IS NULL OR e.period <> 'penalties')
-                   ORDER BY {GOAL_ORDER}""",
-                (season, match_id),
-            ).fetchall()
+    # Claude R4 P2-4: read match status/score/coverage AND ordered non-shootout goals in ONE single SQL statement
+    # so score and goals ALWAYS come from the exact same MVCC snapshot under READ COMMITTED after pg_advisory_xact_lock!
+    row = conn.execute(
+        f"""SELECT m.status::text, m.home_score, m.away_score, mc.events::text, mc.team_stats::text,
+                  m.season_id, m.revision, m.home_penalty_score, m.away_penalty_score,
+                  CASE WHEN mc.events::text = 'ok' THEN COALESCE(
+                    (SELECT json_agg(
+                              json_build_array(e.team_id, e.minute, e.player_id)
+                              ORDER BY {GOAL_ORDER}
+                            )
+                     FROM core.match_events e
+                     WHERE e.season_id = m.season_id AND e.match_id = m.id
+                       AND e.event_type = 'goal'
+                       AND (e.period IS NULL OR e.period <> 'penalties')),
+                    '[]'::json
+                  ) ELSE '[]'::json END AS goals_json
+           FROM core.matches m
+           LEFT JOIN core.match_coverage mc ON mc.season_id = m.season_id AND mc.match_id = m.id
+           WHERE m.id = %s""",
+        (match_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    status, home_score, away_score, events, stats, season, core_rev, home_pen, away_pen, goals_json = row
+    raw_goals = json.loads(goals_json) if isinstance(goals_json, str) else (goals_json or [])
+    goals = [tuple(g) for g in raw_goals]
     penalty_score = (home_pen, away_pen) if (home_pen is not None or away_pen is not None) else None
     return {
         "status": status,
@@ -113,19 +76,6 @@ def _require_idle_connection(conn):
         tx_status = getattr(info, "transaction_status", None)
         if tx_status is not None and tx_status != 0:
             raise RuntimeError("HANDOFF_REQUIRES_IDLE_CONNECTION")
-
-
-def core_view(conn, match_id):
-    """Coherent REPEATABLE READ snapshot of core state for match_id: final score, coverage,
-    revision, penalty shootout score, and non-shootout goals as (team_id, minute, player_id)."""
-    _require_idle_connection(conn)
-    info = getattr(conn, "info", None)
-    idle = info is not None and getattr(info, "transaction_status", None) == 0
-    if idle and hasattr(conn, "transaction"):
-        with conn.transaction():
-            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            return _read_core_snapshot(conn, match_id)
-    return _read_core_snapshot(conn, match_id)
 
 
 def families(view):
@@ -290,16 +240,6 @@ def evaluate_comparison(state, events, view, public=None, *, log=None):
     }
 
 
-def discrepancies(state, events, view, public=None, *, log=None):
-    """[(field, live value, final value)] where the live feed and core disagree.
-
-    Cancelled goals and shootout kicks (`period == "penalties"`) are excluded; live goals are
-    sorted chronologically before comparison. Opta shootout rows stored under non-`penalties`
-    periods are guarded safely.
-    """
-    return evaluate_comparison(state, events, view, public, log=log)["discrepancies"]
-
-
 def merge_audit_history(prev_audit, comparison, *, check_key, now_iso, resolved_rows=(), max_history=50):
     """Build updated per-match handoff_audit dict preserving append-only detected & resolved mismatch history (F10)."""
     prev = dict(prev_audit) if isinstance(prev_audit, dict) else {}
@@ -395,33 +335,21 @@ def _apply_discrepancies_tx(conn, match_id, provider, found, now):
                  final_value=EXCLUDED.final_value, detected_at=EXCLUDED.detected_at""",
             (match_id, provider, field, live, final, now),
         )
-    if _is_postgres_conn(conn):
-        if fields:
-            cur = conn.execute(
-                """DELETE FROM ops.live_discrepancies
-                   WHERE match_id = %s AND provider = %s AND NOT (field = ANY(%s::text[]))
-                   RETURNING field, live_value, final_value""",
-                (match_id, provider, fields),
-            )
-        else:
-            cur = conn.execute(
-                """DELETE FROM ops.live_discrepancies
-                   WHERE match_id = %s AND provider = %s
-                   RETURNING field, live_value, final_value""",
-                (match_id, provider),
-            )
-        return [tuple(r) for r in (cur.fetchall() or [])]
     if fields:
-        conn.execute(
-            "DELETE FROM ops.live_discrepancies WHERE match_id = %s AND provider = %s AND NOT (field = ANY(%s::text[]))",
+        cur = conn.execute(
+            """DELETE FROM ops.live_discrepancies
+               WHERE match_id = %s AND provider = %s AND NOT (field = ANY(%s::text[]))
+               RETURNING field, live_value, final_value""",
             (match_id, provider, fields),
         )
     else:
-        conn.execute(
-            "DELETE FROM ops.live_discrepancies WHERE match_id = %s AND provider = %s",
+        cur = conn.execute(
+            """DELETE FROM ops.live_discrepancies
+               WHERE match_id = %s AND provider = %s
+               RETURNING field, live_value, final_value""",
             (match_id, provider),
         )
-    return []
+    return [tuple(r) for r in (cur.fetchall() or [])]
 
 
 def reconcile_locked(
@@ -445,9 +373,8 @@ def reconcile_locked(
     (blocking superseded owners even when `found == []`), and commits atomically.
     """
     _require_idle_connection(conn)
-    with _tx_context(conn):
-        if _is_postgres_conn(conn):
-            conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (HANDOFF_LOCK_NS, int(match_id)))
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (HANDOFF_LOCK_NS, int(match_id)))
         if verify_owner is not None:
             verify_owner()
         view = _read_core_snapshot(conn, match_id)

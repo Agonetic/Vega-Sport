@@ -52,8 +52,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTRACT_VERSION,
-  LIMITS,
-  VISIT_KEYS,
   clearPreferences,
   connectPreferences,
   createPreferencesSync,
@@ -125,7 +123,6 @@ test("U2 corrupted values fall to « not chosen », the rest kept; non-objects r
 });
 
 test("U3 the site's bounds", () => {
-  assert.deepEqual({ ...LIMITS }, { lists: 50, entries: 5000, leagues: 200, views: 50, templates: 50, comparison: 4, favourites: 100 });
   const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   const contract = validateContract({
     v: 1,
@@ -523,10 +520,6 @@ test("C1 clearPreferences empties the stores once signed out, never an account",
 });
 
 test("C2 clearPreferences forgets the visit's memory too", async () => {
-  const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../dashboard/frontend/src/hooks/usePreselect.js", import.meta.url), "utf8"));
-  assert.deepEqual(VISIT_KEYS, ["vega.preselect.v1"]);
-  assert.match(source, /VISIT_KEYS|PRESELECT_KEY/); // the hook's key is the contract module's, not a second literal
-  assert.doesNotMatch(source, /"vega\.preselect\.v1"/);
   const kept = new Map([["vega.preselect.v1", "{}"], ["other", "1"]]);
   const before = globalThis.window;
   globalThis.window = { sessionStorage: { removeItem: (key) => kept.delete(key) } };

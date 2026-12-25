@@ -106,34 +106,10 @@ class GH418ContractUnitTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             choose_rotation_overlap_keeper(c_ht_only, d_fin, played_fact_mids={200}, promote_dup_key=True)
 
-    def test_module_level_fk_conflict_helper_and_store_tx_cache_contract(self):
+    def test_an_empty_pair_list_touches_no_base(self):
         from vega.panna.identity_cli import _preflight_match_merge_pairs
-        from vega.panna.reconcile import _find_fk_table_conflict, _load_core_match_table_cols
 
-        # Must import cleanly at module scope & handle empty pair list without touching DB (Astra/Fable P0 #1).
-        self.assertTrue(callable(_find_fk_table_conflict))
-        self.assertTrue(callable(_load_core_match_table_cols))
         self.assertEqual(_preflight_match_merge_pairs(None, None, []), [])
-
-        # Store hooks must NEVER touch nonexistent _tx_cache()['meta'] or candidate_ids (Astra/Fable P0 #2 & #3).
-        store_src = (ROOT / "vega/store.py").read_text(encoding="utf-8")
-        self.assertNotIn('_cache_get("meta"', store_src)
-        self.assertNotIn('_cache_set("meta"', store_src)
-        self.assertNotIn("candidate_ids", store_src)
-        self.assertIn("candidate_entity_ids", store_src)
-        self.assertIn("self._has_identity_review", store_src)
-
-    def test_cli_exposes_repair_match_pairs_and_rotate_team_key_modes(self):
-        from vega.panna import __main__ as panna_main  # noqa: F401
-        from vega.panna.identity_cli import repair_match_pairs, rotate_team_key
-
-        self.assertTrue(callable(repair_match_pairs))
-        self.assertTrue(callable(rotate_team_key))
-        src = (ROOT / "vega/panna/__main__.py").read_text(encoding="utf-8")
-        self.assertIn("repair-match-pairs", src)
-        self.assertIn("rotate-team-key", src)
-        self.assertIn("--pair", src)
-        self.assertIn("--allow-loser-forecasts", src)
 
 
 @unittest.skipUnless(psycopg and DSN and is_disposable_local_dsn(DSN), "disposable local PG 18.3 DSN required")
@@ -325,6 +301,48 @@ class GH418PostgresE2ETest(unittest.TestCase):
             self.db.execute("SELECT source::text, match_date FROM core.matches WHERE id=%s", (m_u2,)).fetchone(),
             ("pitchapi", date(2026, 12, 11)),
         )
+
+    def test_a_merge_keeps_the_highlights_and_the_price_of_the_deleted_match(self):
+        from vega.panna.identity_cli import repair_match_pairs
+
+        x = self.db.execute
+        _cid, ed_id = self._seed_edition("Liga MX Test", "MEX", 2026)
+        t_h, t_a = (x("INSERT INTO core.teams(name, country_code) VALUES (%s, 'MEX') RETURNING id", (n,)).fetchone()[0] for n in ("Monterrey", "Toluca"))
+        pairs = []
+        for day in ("2026-12-03", "2026-12-10"):
+            canon, dup = (
+                x("""INSERT INTO core.matches(competition_season_id, season_id, match_date, home_team_id, away_team_id, home_score, away_score, status, source)
+                     VALUES (%s, 2026, %s, %s, %s, 2, 1, 'finished', %s) RETURNING id""", (ed_id, day, t_h, t_a, source)).fetchone()[0]
+                for source in ("pitchapi", "opta")
+            )
+            x("""INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id, is_current)
+                 VALUES ('match', 'pitchapi', 'm_' || %s, %s, true), ('match', 'opta', 'opta_' || %s, %s, true)""", (str(canon), canon, str(dup), dup))
+            pairs.append((dup, canon))
+        (dup, canon), (dup_2, canon_2) = pairs
+        x("""INSERT INTO core.highlight_channels(channel_key, broadcaster_name, youtube_handle, territories, language)
+             SELECT k, k, '@' || k, '{MEX}', 'es' FROM unnest(ARRAY['test_a', 'test_b', 'test_c']) k""")
+        # The kept match has test_a's video; the other one test_a's again, the same video from test_b, and test_c's own.
+        for match, channel, video in ((canon, "test_a", "keptvideo_1"), (dup, "test_a", "othervideo2"), (dup, "test_b", "keptvideo_1"), (dup, "test_c", "ownvideo__3")):
+            x("""INSERT INTO core.match_highlights(match_id, channel_key, video_id, broadcaster_name, territories, language, title, published_at,
+                   thumbnail_url, match_score, source)
+                 VALUES (%s, %s, %s, 'Test', '{MEX}', 'es', 'Resumen', '2026-12-04T06:00:00Z', 'https://img.example/v.jpg', 1, 'youtube_api')""", (match, channel, video))
+        for match, home in ((dup, 2.5), (dup_2, 3.5), (canon_2, 1.5)):
+            x("""INSERT INTO core.market_odds(match_id, season_id, kickoff_at, home, draw, away, bookmakers, goals_bookmakers, fetched_at)
+                 VALUES (%s, 2026, '2026-12-03T20:00:00Z', %s, 3, 3, 5, 0, '2026-12-03T12:00:00Z')""", (match, home))
+
+        with psycopg.connect(DSN, autocommit=True) as calc_c:
+            calc_c.execute("SET ROLE vega_calc")
+            x("SET ROLE vega_collect")
+            try:
+                res = repair_match_pairs(self.db, pairs=pairs, calc_conn=calc_c, dry_run=False)
+            finally:
+                x("RESET ROLE")
+        self.assertEqual((res["status"], res["matches_merged"]), ("ok", 2))
+        self.assertEqual(x("SELECT match_id, channel_key, video_id FROM core.match_highlights ORDER BY channel_key").fetchall(),
+                         [(canon, "test_a", "keptvideo_1"), (canon, "test_c", "ownvideo__3")])
+        # The kept match's own price wins; without one, it takes the other's.
+        self.assertEqual(x("""SELECT o.match_id, o.home FROM core.market_odds o JOIN core.matches m ON m.id = o.match_id
+                              ORDER BY o.match_id""").fetchall(), [(canon, 2.5), (canon_2, 1.5)])
 
     def test_pn110_rotate_team_key_e2e_vicenza_pattern_and_role_separation(self):
         from vega.panna.identity_cli import rotate_team_key

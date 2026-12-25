@@ -96,10 +96,6 @@ try {
       assert.equal(await el("[data-comparison-rank]").count(), 12);
       assert.equal(await el("[data-finishing]").count(), 3);
       assert.equal(await el("[data-duel] [data-technical]").count(), 8);
-      assert.doesNotMatch(
-        await el("[data-duel]").innerText(),
-        /Agonetic Labs|Rapport/i,
-      );
       const quality = el("[data-technical=xgPerShot]");
       const fullQuality = await quality.innerText();
       assert.equal(await quality.locator("small").count(), 2);
@@ -290,15 +286,6 @@ try {
         await el("[data-comparison-detail=xa]").innerText(),
         /#\d+/,
       );
-      await click("[data-duel-back]");
-      await p.waitForURL(
-        (u) =>
-          !u.searchParams.has("duel") &&
-          u.searchParams.get("season") ===
-            new URL(url).searchParams.get("season"),
-      );
-      await el(".pd-roster").waitFor();
-      assert.equal(await el(".pd-chips").count(), 0);
       assert.deepEqual(errors, []);
       console.log(width, "ok", first);
       runs.push({ width, height, first, errors });

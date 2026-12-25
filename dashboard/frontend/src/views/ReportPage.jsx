@@ -19,6 +19,7 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
 import { localizeMetricLabel, localizePositionBucket } from "../i18n/domain.js";
 import {
+  localizeMatchStatLabel,
   localizeReportSlideTitle,
   localizeReportThread,
 } from "../i18n/details-client.js";
@@ -555,7 +556,7 @@ function ClubTechnical({ r }) {
 }
 
 function MatchTechnical({ r }) {
-  const { lang, locale, t } = useI18n();
+  const { lang, locale, t, td } = useI18n();
   const m = r.match;
   const minutes = r.timeline.filter((p) => p.minute % 15 === 0);
   return (
@@ -608,7 +609,11 @@ function MatchTechnical({ r }) {
           <Table
             caption={t("report.statsTitle")}
             head={[m.home.name, "", m.away.name]}
-            rows={r.stats.map((s) => [s.homeText, s.label, s.awayText])}
+            rows={r.stats.map((s) => [
+              s.homeText,
+              localizeMatchStatLabel(s.label, t, td),
+              s.awayText,
+            ])}
           />
         </Card>
       ) : null}

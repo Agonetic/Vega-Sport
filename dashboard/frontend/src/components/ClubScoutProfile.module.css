@@ -122,21 +122,6 @@
   font-size: var(--text-sm);
 }
 
-/* Referential picker above the tabs that rank the club. */
-.referential {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin: 14px 0 16px;
-}
-.referential p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-/* Comparison bar: above the tabs, sticky, one row of choices + a summary. */
 .panel {
   padding-top: 16px;
 }
@@ -153,5 +138,3 @@
 .radarBox > * {
   width: 100%;
 }
-/* Phones: the label, then one row of pills that scrolls sideways, where the
-   three controls used to stack. */

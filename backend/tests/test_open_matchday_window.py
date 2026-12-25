@@ -15,6 +15,7 @@ creation (41o); the organizer's final of 8625 freezing its edition (41p); the re
 """
 
 import contextlib
+import csv
 from datetime import datetime, timedelta, timezone
 import io
 import json
@@ -53,6 +54,10 @@ def version(folder, sha):
 
 def lines(text):
     return text.splitlines()
+
+
+def csv_rows(text):
+    return list(csv.DictReader(io.StringIO(text)))
 
 
 def attestations():
@@ -117,8 +122,8 @@ class WindowBase(unittest.TestCase):
         from vega.sources import open_matchday
 
         fixtures = fixtures or {}
-        leagues = [{"folder": f"data/{folder}", "league": folder, "results": len(open_matchday.rows(text)),
-                    "fixtures": len(open_matchday.rows(fixtures[folder])) if folder in fixtures else 0, "errors": []}
+        leagues = [{"folder": f"data/{folder}", "league": folder, "results": len(csv_rows(text)),
+                    "fixtures": len(csv_rows(fixtures[folder])) if folder in fixtures else 0, "errors": []}
                    for folder, text in files.items()]
         bodies = {f"{open_matchday.RAW}data/{folder}/results_2627.csv": text for folder, text in files.items()}
         bodies.update({f"{open_matchday.RAW}data/{folder}/fixtures_2627.csv": text for folder, text in fixtures.items()})
@@ -159,10 +164,8 @@ class WindowBase(unittest.TestCase):
 
     @staticmethod
     def keys(folder, text):
-        from vega.sources import open_matchday
-
         return {f"{folder}:{SEASON}:{r['date']}|{r['home']}|{r['away']}": (int(r["ft_home"]), int(r["ft_away"]))
-                for r in open_matchday.rows(text)}
+                for r in csv_rows(text)}
 
     def assertUnchanged(self, before, after, keys):
         for key in keys:
@@ -362,12 +365,10 @@ class EloAfterCreationTest(WindowBase):
         self.worker = Worker(Store(self.collect), SimpleNamespace(), clock=lambda: self.clock, calc_conn=self.calc, source_get=self.get)
 
     def get(self, url, *, as_text=False):
-        from vega.sources import open_matchday
-
         text = version(POL1, LATEST[POL1])
         if url.endswith("build_summary.json"):
             return {"season": "2627", "generated_utc": "2026-11-19T06:46:25Z", "leagues": [
-                {"folder": f"data/{POL1}", "league": POL1, "results": len(open_matchday.rows(text)), "fixtures": 0, "errors": []}]}
+                {"folder": f"data/{POL1}", "league": POL1, "results": len(csv_rows(text)), "fixtures": 0, "errors": []}]}
         return text
 
     def daily(self):

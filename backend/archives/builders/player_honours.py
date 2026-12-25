@@ -1,4 +1,4 @@
-"""Collect sourced player honours for the AWS supplemental projections.
+"""Read a player's sourced honours, for the worker (backend/vega/sources/honours.py).
 
 Only join a PitchAPI player to Wikidata when the name and an observed team
 identify exactly one footballer. The Wikipedia honours section is an incomplete
@@ -7,7 +7,6 @@ source, so an empty or unavailable section must never be interpreted as zero.
 
 import json
 import re
-import time
 import unicodedata
 from calendar import monthrange
 from datetime import datetime, timezone
@@ -19,7 +18,6 @@ from urllib.request import Request, urlopen
 USER_AGENT = "StatArena/1.0 (https://github.com/OrionQuantPlatform/STATARENA)"
 WIKIDATA = "https://www.wikidata.org/w/api.php"
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
-MESSI_ID = "p_1mZO3B"
 SEASON = re.compile(r"\b(?:18|19|20)\d{2}(?:\s*[–—−/-]\s*(?:\d{4}|\d{2}))?\b")
 PLACEMENT = re.compile(r"\b(?:runner[ -]?up|runners[ -]?up|second place|third place|silver medal|bronze medal)\b", re.I)
 IGNORED_AWARD = re.compile(
@@ -234,155 +232,3 @@ def collect_player(name, observations):
                          + "&oldid=" + str(parsed.get("revid")) + "#Honours",
             "revision": parsed.get("revid"), "fetchedAt": datetime.now(timezone.utc).isoformat(),
             "honours": rows}
-
-
-def unpack(table):
-    keys, dictionaries = table["keys"], table.get("dictionaries", {})
-    for row in table["rows"]:
-        yield {key: dictionaries[str(index)][value] if value is not None and str(index) in dictionaries else value
-               for index, (key, value) in enumerate(zip(keys, row))}
-
-
-def candidates_from_manifest(store, seasons=None, player_id=None):
-    seasons = seasons if seasons is not None else store.json("computed/dashboard/index.json").get("seasons", [])
-    players = {}
-    for season in seasons:
-        for chunk in season.get("chunks", []):
-            tables = store.json(chunk["path"])["tables"]
-            details = {p["id"]: p for p in unpack(tables["players"])}
-            for performance in unpack(tables["performances"]):
-                if player_id and performance.get("playerId") != player_id:
-                    continue
-                player = details.get(performance.get("playerRef")) or {}
-                pid, name, team = performance.get("playerId"), player.get("name"), performance.get("team")
-                if not (pid and name and team and (performance.get("minutes") or 0) > 0):
-                    continue
-                entry = players.setdefault(pid, {"name": name, "observations": {}, "minutes": 0})
-                entry["minutes"] += performance["minutes"]
-                day = performance.get("date") or ""
-                key = (name, team)
-                if day > entry["observations"].get(key, ""):
-                    entry["observations"][key] = day
-    return players
-
-
-def refresh_seasons(seasons, rotation):
-    """Alternate current players with one older season, each with its own cursor."""
-    if rotation % 2 == 0 or len(seasons) <= 2:
-        return "recent", seasons[:2]
-    season = seasons[2 + (rotation // 2) % (len(seasons) - 2)]
-    return season["id"], [season]
-
-
-def player_candidate(store, manifest, player_id):
-    """Read only the archived competition partitions that contain this player."""
-    path = manifest.get("scouting", {}).get("playerRoutes", {}).get("path")
-    routes = store.json(path).get("routes", {}).get(player_id, {}) if path else {}
-    seasons = [
-        {**season, "chunks": [c for c in season.get("chunks", []) if c["leagueId"] in routes.get(season["id"], [])]}
-        for season in manifest.get("seasons", [])
-        if season["id"] in routes
-    ]
-    if not seasons:
-        seasons = manifest.get("seasons", [])[:2]
-    return candidates_from_manifest(store, seasons, player_id).get(player_id)
-
-
-def run(limit=100, player_id=None):
-    from aws_store import Store, canonical
-    from psycopg.types.json import Jsonb
-
-    store = Store()
-    manifest = store.json("computed/dashboard/index.json")
-    rotation_row = store.db.execute("select value from statarena.state where name='player_honours_rotation'").fetchone()
-    rotation = int(rotation_row[0]) if rotation_row else 0
-    scope, seasons = refresh_seasons(manifest.get("seasons", []), rotation)
-    if player_id:
-        candidate = player_candidate(store, manifest, player_id)
-        if not candidate:
-            raise ValueError("Player is absent from the collected match data")
-        players = {player_id: candidate}
-        scope = "target"
-    else:
-        players = candidates_from_manifest(store, seasons)
-        if MESSI_ID not in players:
-            try:
-                candidate = player_candidate(store, manifest, MESSI_ID)
-            except Exception as error:
-                print(json.dumps({"player": MESSI_ID, "error": type(error).__name__}), flush=True)
-                candidate = None
-            if candidate:
-                players[MESSI_ID] = candidate
-    # Prioritise frequently observed players, while moving past every attempted
-    # candidate. Do not overwrite a previously successful projection on errors.
-    ordered = sorted(players, key=lambda pid: (-players[pid]["minutes"], pid))
-    cursor_name = "player_honours_cursor:" + scope
-    state = store.db.execute("select value from statarena.state where name=%s", (cursor_name,)).fetchone()
-    start = int(state[0]) % max(1, len(ordered)) if state else 0
-    recent = set() if player_id else {json.loads(row[0]).get("id") for row in store.db.execute(
-        "select params from statarena.projections where name='player-honours' and updated_at > now() - interval '7 days'"
-    ).fetchall()}
-    if not player_id and MESSI_ID in recent:
-        fresh_messi = store.db.execute(
-            "select 1 from statarena.projections where name='player-honours' and params=%s and updated_at > now() - interval '1 day'",
-            (canonical({"id": MESSI_ID}),),
-        ).fetchone()
-        if not fresh_messi:
-            recent.discard(MESSI_ID)
-    success = unresolved = failed = attempts = advanced = 0
-    priority = [MESSI_ID] if not player_id and MESSI_ID in players and MESSI_ID not in recent else []
-    sequence = [(pid, False) for pid in priority] + [
-        (ordered[(start + i) % len(ordered)], True) for i in range(len(ordered))
-    ]
-    seen = set()
-    for pid, advances in sequence:
-        if attempts >= limit:
-            break
-        if advances:
-            advanced += 1
-        if pid in recent or pid in seen:
-            continue
-        seen.add(pid)
-        attempts += 1
-        entry = players[pid]
-        try:
-            by_name = {}
-            for (name, team), day in entry["observations"].items():
-                by_name.setdefault(name, []).append({"team": team, "date": day})
-            results = [collect_player(name, observations) for name, observations in by_name.items()]
-            found = [result for result in results if result]
-            identities = {result["identitySourceUrl"] for result in found}
-            if len(identities) == 1:
-                body = found[0]
-                store.db.execute("insert into statarena.projections(name,params,body) values(%s,%s,%s) on conflict(name,params) do update set body=excluded.body,updated_at=now()",
-                                 ("player-honours", canonical({"id": pid}), Jsonb(body)))
-                success += 1
-            else:
-                unresolved += 1
-        except Exception as error:
-            failed += 1
-            print(json.dumps({"player": pid, "error": type(error).__name__}), flush=True)
-        # Commit progress only after the candidate has finished. Priority Messi
-        # is outside the rotating sequence and must not move its cursor.
-        if not player_id and advances:
-            store.db.execute("insert into statarena.state(name,value) values(%s,%s) on conflict(name) do update set value=excluded.value,updated_at=now()",
-                             (cursor_name, Jsonb((start + advanced) % max(1, len(ordered)))))
-        time.sleep(0.2)
-    if not player_id:
-        store.db.execute("insert into statarena.state(name,value) values(%s,%s) on conflict(name) do update set value=excluded.value,updated_at=now()",
-                         (cursor_name, Jsonb((start + advanced) % max(1, len(ordered)))))
-        store.db.execute("insert into statarena.state(name,value) values('player_honours_rotation',%s) on conflict(name) do update set value=excluded.value,updated_at=now()",
-                         (Jsonb(rotation + 1),))
-    store.db.close()
-    print(json.dumps({"playerHonours": {"scope": scope, "success": success, "unresolved": unresolved, "failed": failed, "candidates": len(ordered)}}))
-    if player_id and not success:
-        raise RuntimeError("No verified honours were collected for the requested player")
-
-
-if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--player-id")
-    args = parser.parse_args()
-    run(max(0, args.limit), args.player_id)

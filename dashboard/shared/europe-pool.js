@@ -16,9 +16,7 @@ export const EUROPE_STATS = {
   shots: "total_shots",
   sot: "ShotsOnTarget",
   shotsIn: "shots_inside_box",
-  shotsOut: "shots_outside_box",
   bigChances: "big_chance",
-  bigMissed: "big_chance_missed_title",
   possession: "BallPossesion",
   passes: "passes",
   passesAccurate: "accurate_passes",
@@ -27,20 +25,14 @@ export const EUROPE_STATS = {
   longBalls: "long_balls_accurate",
   crosses: "accurate_crosses",
   touchesBox: "touches_opp_box",
-  dribbles: "dribbles_succeeded",
   duels: "duel_won",
-  groundDuels: "ground_duels_won",
   aerials: "aerials_won",
   tackles: "matchstats.headers.tackles",
   interceptions: "interceptions",
-  clearances: "clearances",
-  blocks: "shot_blocks",
   fouls: "fouls",
   yellow: "yellow_cards",
   red: "red_cards",
   corners: "corners",
-  offsides: "Offsides",
-  saves: "keeper_saves",
   distance: "physical_metrics_distance_covered",
   running: "physical_metrics_running",
   sprinting: "physical_metrics_sprinting",
@@ -348,6 +340,30 @@ function quantile(sorted, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
+const STAT_NAMES = new Map(
+  Object.entries(EUROPE_STATS).map(([name, key]) => [key, name]),
+);
+const NO_STATS = Object.fromEntries(
+  Object.keys(EUROPE_STATS).map((name) => [name, null]),
+);
+const matchStats = new WeakMap();
+
+/** Both sides' statistics by name, read once a match: its two clubs ask for them. */
+function statsOf(match) {
+  let sides = matchStats.get(match);
+  if (!sides) {
+    sides = { home: { ...NO_STATS }, away: { ...NO_STATS } };
+    for (const { key, home, away } of match.stats) {
+      const name = STAT_NAMES.get(key);
+      if (!name) continue;
+      sides.home[name] = num(home);
+      sides.away[name] = num(away);
+    }
+    matchStats.set(match, sides);
+  }
+  return sides;
+}
+
 function teamRows(matches, clubId, leagueId) {
   return matches
     .filter(
@@ -367,22 +383,14 @@ function teamRows(matches, clubId, leagueId) {
     .map((m) => {
       const side = m.home.id === clubId ? "home" : "away";
       const other = side === "home" ? "away" : "home";
-      const reliable =
-        m.coverage?.teamStatsReliable !== false && m.stats?.length;
-      const statMap = reliable
-        ? new Map(m.stats.map((stat) => [stat.key, stat]))
-        : null;
-      const read = (s) =>
-        Object.fromEntries(
-          Object.entries(EUROPE_STATS).map(([name, key]) => {
-            const row = statMap?.get(key);
-            return [name, row ? num(row[s]) : null];
-          }),
-        );
+      const stats =
+        m.coverage?.teamStatsReliable !== false && m.stats?.length
+          ? statsOf(m)
+          : null;
       const gf = m[side].score;
       const ga = m[other].score;
-      const ownStats = reliable ? read(side) : null;
-      const oppStats = reliable ? read(other) : null;
+      const ownStats = stats ? stats[side] : null;
+      const oppStats = stats ? stats[other] : null;
       return {
         match: m,
         side,
@@ -676,8 +684,8 @@ function cohortMember(member, league, agg) {
 }
 
 /**
- * Client-side pool builder from GET /api/clubs/europe/summary: produces the exact shape of
- * buildEuropePool(data) (strength map, leaguePosition, leagueXptsPosition, club cohorts, levels).
+ * Client-side pool builder from GET /api/clubs/europe/summary: strength map, leaguePosition,
+ * leagueXptsPosition, club cohorts, levels.
  */
 export function buildEuropePoolFromSummary(summary) {
   const strength = new Map();

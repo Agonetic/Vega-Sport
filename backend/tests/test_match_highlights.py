@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from prerequisites import required  # noqa: E402
 from template_base import fresh  # noqa: E402
-from vega import highlights, highlights_catalog, open_matchday_restore  # noqa: E402
+from vega import highlights, highlights_catalog  # noqa: E402
 from vega.highlights import (  # noqa: E402
     MatchCandidate,
     VideoCandidate,
@@ -28,7 +28,6 @@ from vega.highlights import (  # noqa: E402
     match_videos_to_fixtures,
     parse_iso8601_duration,
     parse_rss_feed,
-    resolve_channel_id,
     score_match,
     team_aliases,
 )
@@ -108,8 +107,6 @@ class CatalogContractTest(unittest.TestCase):
 
         yt_channels = [c for c in highlights_catalog.CATALOG if c.platform == "youtube"]
         non_yt_channels = [c for c in highlights_catalog.CATALOG if c.platform != "youtube"]
-        self.assertGreaterEqual(len(yt_channels), 58)
-        self.assertGreaterEqual(len(non_yt_channels), 4)
 
         cids = [c.youtube_channel_id for c in yt_channels if c.youtube_channel_id]
         self.assertEqual(len(cids), len(yt_channels), "Every YouTube catalog channel must have a verified UC... id")
@@ -132,16 +129,13 @@ class CatalogContractTest(unittest.TestCase):
             for t in c.territories:
                 self.assertRegex(t, r"^(?:[A-Z]{2}|GLOBAL)$")
 
-    def test_france_dazn_covers_laliga_and_serie_a(self):
-        dazn_fr = highlights_catalog.CHANNELS_BY_KEY["fr_dazn_france"]
-        self.assertIn("FR", dazn_fr.territories)
-        self.assertIn(highlights_catalog.LALIGA, dazn_fr.competitions)
-        self.assertIn(highlights_catalog.SERIE_A, dazn_fr.competitions)
-        self.assertEqual(dazn_fr.youtube_handle, "@daznfrance")
-
     def test_catalog_covers_top10_plus_uefa_and_major_global_markets(self):
         covered = highlights_catalog.COVERED_COMPETITIONS
-        for comp in highlights_catalog.TOP10_PLUS_UEFA:
+        c = highlights_catalog
+        for comp in (
+            c.PREMIER_LEAGUE, c.LALIGA, c.SERIE_A, c.BUNDESLIGA, c.LIGUE_1, c.LIGA_PORTUGAL, c.EREDIVISIE,
+            c.BELGIAN_PRO_LEAGUE, c.SUPER_LIG, c.BRASILEIRAO, *c.UEFA_CUPS,
+        ):
             self.assertIn(comp, covered, f"Missing Top10/UEFA competition {comp} in CATALOG")
 
         all_territories = {t for c in highlights_catalog.CATALOG for t in c.territories}
@@ -167,17 +161,6 @@ class CatalogContractTest(unittest.TestCase):
             *highlights_catalog.UEFA_CUPS,
         ):
             self.assertIn(comp, us_comps, f"Missing US coverage for {comp}")
-
-    def test_migration_and_restore_registry(self):
-        sql_path = ROOT / "sql" / "219_match_highlights.sql"
-        self.assertTrue(sql_path.exists())
-        text = sql_path.read_text(encoding="utf-8")
-        self.assertIn("CREATE TABLE core.highlight_channels", text)
-        self.assertIn("CREATE TABLE core.match_highlights", text)
-        self.assertIn("CREATE VIEW api.match_highlights", text)
-        self.assertIn("GRANT SELECT ON api.match_highlights TO vega_read", text)
-        self.assertIn("219_match_highlights.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        self.assertIn("core.match_highlights", open_matchday_restore.ADDED_DEPENDENCIES)
 
 
 class MatcherTest(unittest.TestCase):
@@ -544,8 +527,6 @@ class FetcherTest(unittest.TestCase):
 
         def fake_get(url, **_kwargs):
             calls.append(url)
-            if "/channels?" in url:
-                return {"items": [{"id": "UC1234567890123456789012"}]}
             if "/playlistItems?" in url:
                 return {
                     "items": [
@@ -585,9 +566,7 @@ class FetcherTest(unittest.TestCase):
                 }
             raise SourceError("UNEXPECTED_URL")
 
-        cid = resolve_channel_id(fake_get, "@daznfrance", "fake-key")
-        self.assertEqual(cid, "UC1234567890123456789012")
-        videos = fetch_channel_videos_api(fake_get, cid, "fake-key", since=KICKOFF)
+        videos = fetch_channel_videos_api(fake_get, "UC1234567890123456789012", "fake-key", since=KICKOFF)
         self.assertEqual(len(videos), 1)
         v = videos[0]
         self.assertEqual(v.video_id, "VidApi00001")
@@ -681,7 +660,7 @@ class FetcherTest(unittest.TestCase):
             published_at=KICKOFF + timedelta(hours=3),
             region_allowed=("GB",),
         )
-        ch = highlights_catalog.CHANNELS_BY_KEY["gb_sky_sports_pl"]
+        ch = next(c for c in highlights_catalog.CATALOG if c.channel_key == "gb_sky_sports_pl")
 
         class FakeCursor:
             rowcount = 1

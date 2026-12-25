@@ -130,8 +130,6 @@ class Base(unittest.TestCase):
         for team in (11, 22, 33):
             x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('team', 'transfermarkt', %s, %s)", (str(team), team))
         x("INSERT INTO core.provider_clubs(provider, provider_key, name, read_on) VALUES ('transfermarkt', '9999', 'Club Extérieur', current_date)")
-        cls.columns = {r[0] for r in x("""SELECT table_name || '.' || column_name FROM information_schema.columns
-                                           WHERE table_schema = 'core' AND table_name IN ('player_transfers', 'player_contracts')""")}
 
     @classmethod
     def tearDownClass(cls):
@@ -172,10 +170,9 @@ class Base(unittest.TestCase):
         return key
 
     def transfers(self, pid):
-        extra = ", absent_since" if "player_transfers.absent_since" in self.columns else ""
         rows = self.db.execute(
-            f"""SELECT id, source::text, source_key, transfer_date, from_provider_club, from_team_id, to_provider_club, to_team_id,
-                       kind::text, fee_eur, market_value_eur, contract_until, season_label, pending, as_of{extra}
+            """SELECT id, source::text, source_key, transfer_date, from_provider_club, from_team_id, to_provider_club, to_team_id,
+                       kind::text, fee_eur, market_value_eur, contract_until, season_label, pending, as_of, absent_since
                 FROM core.player_transfers WHERE player_id = %s ORDER BY source, source_key NULLS FIRST, id""", (pid,))
         names = [c.name for c in rows.description]
         return [dict(zip(names, r)) for r in rows.fetchall()]
@@ -193,13 +190,10 @@ class Base(unittest.TestCase):
         return {r["source_key"]: {k: r[k] for k in keep} for r in self.transfers(pid) if r["source"] == "transfermarkt"}
 
     def absent(self, pid):
-        if "player_transfers.absent_since" not in self.columns:
-            return "no absent_since column"
         return {r["source_key"]: r["absent_since"] for r in self.transfers(pid) if r["source"] == "transfermarkt"}
 
     def contracts(self, pid):
-        extra = ", superseded_on" if "player_contracts.superseded_on" in self.columns else ""
-        rows = self.db.execute(f"""SELECT team_id, start_date, end_date, source::text, as_of{extra} FROM core.player_contracts
+        rows = self.db.execute("""SELECT team_id, start_date, end_date, source::text, as_of, superseded_on FROM core.player_contracts
                                    WHERE player_id = %s ORDER BY start_date, team_id""", (pid,))
         names = [c.name for c in rows.description]
         return [dict(zip(names, r)) for r in rows.fetchall()]
@@ -209,8 +203,6 @@ class Base(unittest.TestCase):
         return {(r["team_id"], r["start_date"]): r["end_date"] for r in self.contracts(pid) if r["source"] == "transfermarkt"}
 
     def superseded(self, pid):
-        if "player_contracts.superseded_on" not in self.columns:
-            return "no superseded_on column"
         return {(r["team_id"], r["start_date"]): r["superseded_on"] for r in self.contracts(pid) if r["source"] == "transfermarkt"}
 
     def queue(self, kind, key):
@@ -573,7 +565,7 @@ class ContractTest(Base):
         self.profile("renewal", pid, 22, self.d(-100), self.d(1200))
         self.expect("renewal: every spell kept, end dates as observed", self.spells(pid),
                     {(11, self.d(-2000)): self.d(-1000), (22, self.d(-700)): self.d(500), (22, self.d(-100)): self.d(1200)})
-        self.expect("renewal: the old spell superseded from the renewal", self.superseded(pid).get((22, self.d(-700))) if isinstance(self.superseded(pid), dict) else self.superseded(pid), self.d(-100))
+        self.expect("renewal: the old spell superseded from the renewal", self.superseded(pid).get((22, self.d(-700))), self.d(-100))
         self.expect("renewal: profile shows the new expiry", (self.public(pid)["contract_team"], self.public(pid)["contract_until"]), ("Club Vingt-Deux", self.d(1200).isoformat()))
         self.db.execute("""INSERT INTO core.player_contracts(player_id, team_id, start_date, end_date, source, as_of, source_url)
                            VALUES (%s, 33, %s, %s, 'other', %s, 'https://club.example/contract')""", (pid, self.d(-30), self.d(900), self.d(-30)))
@@ -583,7 +575,7 @@ class ContractTest(Base):
         self.expect("collision: the other source's row unchanged", [(c["team_id"], c["start_date"], c["end_date"], c["as_of"]) for c in other],
                     [(33, self.d(-30), self.d(900), self.d(-30))])
         self.expect("collision: every Transfermarkt spell kept", self.spells(pid), before)
-        self.expect("collision: the renewal superseded from the move", self.superseded(pid).get((22, self.d(-100))) if isinstance(self.superseded(pid), dict) else self.superseded(pid), self.d(-30))
+        self.expect("collision: the renewal superseded from the move", self.superseded(pid).get((22, self.d(-100))), self.d(-30))
         self.expect("collision: the club's expiry confirmed, the provider's observed beside it", self.public(pid),
                     {"contract_until": self.d(900).isoformat(), "contract_team": "Club Trente-Trois",
                      "observed_contract_until": self.d(1000).isoformat(), "observed_contract_team": "Club Trente-Trois"})
@@ -632,7 +624,7 @@ class ContractTest(Base):
         self.profile("the past again", pid, 11, self.d(-2000), self.d(-1000))
         self.profile("the past without expiry", pid, 11, self.d(-2000), None)
         self.expect("every spell kept", sorted(self.spells(pid)), [(11, self.d(-2000)), (22, self.d(-700))])
-        self.expect("the current spell not superseded", self.superseded(pid).get((22, self.d(-700)), "absent") if isinstance(self.superseded(pid), dict) else self.superseded(pid), None)
+        self.expect("the current spell not superseded", self.superseded(pid).get((22, self.d(-700)), "absent"), None)
         self.expect("still confirmed", (self.public(pid)["contract_team"], self.public(pid)["contract_until"]), ("Club Vingt-Deux", self.d(400).isoformat()))
 
     def test_20z_back_from_a_loan_the_parent_spell_is_revived(self):

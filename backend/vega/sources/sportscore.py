@@ -6,7 +6,7 @@ A response replaces the current edition's official table only when it is a whole
 edition (docs/calculs/09-audit-2026-11/FAILURE_MODES_SPORTSCORE.md §2): every row valid, every name
 designating one team of the edition, no club repeated, no position shared between clubs of
 different points, the edition's own results consistent with it (every club with a counted result
-there, and organiser corroboration if every club is ahead of the matches kicked off), every club
+there, and not every club ahead of the matches kicked off), every club
 and every table of the accepted observation still there with what was known of it (a single table
 may split exhaustively, and explicit retirement is reviewed in RETIRED_TABLES), every table's
 clubs too (a group keeps its clubs; a ranking across groups may change members but never shrinks,
@@ -22,7 +22,7 @@ Each accepted row keeps its basis: the club's results Agonetic counted when it w
 (core.table_results, migration 138). api.standings serves SportScore's table, and no other
 provider's, until the current results supersede it and a current, adequately covered
 Agonetic table is ready (migration 150). A valid repeat advances the observation time when
-the table still qualifies, including a fresh organiser proof for a short Swedish calendar.
+the table still qualifies.
 """
 
 from collections import Counter, defaultdict
@@ -154,20 +154,6 @@ NO_RESULT = (0,) * len(RESULTS)
 # season's final table seen at the next season's start is about thirty ahead, and four leaves
 # room for fixtures our calendar lacks (§2.1, rule 11).
 SLACK = 4
-# The Allsvenskan site uses this season-specific table. Its recent form identifies the
-# competition and edition. Read it only when the Swedish primary calendar is too short.
-ALLSVENSKAN = "l_1XsMdH"
-ALLSVENSKAN_URL = "https://gql.sportomedia.se/graphql"
-ALLSVENSKAN_QUERY = """query VerifySeason($year: Int!) {
-  standingsForLeague(configLeagueName: "allsvenskan", configSeasonStartYear: $year, type: "total") {
-    standings { teamName teamId stats { name value } form { configLeagueName configSeasonStartYear } }
-  }
-}"""
-ALLSVENSKAN_FIELDS = ("gp", "w", "t", "l", "gf", "ga")
-# The organiser calls IF Brommapojkarna "BP". Bind that abbreviation to its organiser ID.
-ALLSVENSKAN_BP = 25591
-PROOF_TTL = PERIOD + timedelta(minutes=5)
-_allsvenskan_proof = None
 # Fixtures of each club in a UEFA league phase. The edition's own schedule must show 36 clubs with
 # exactly this count. That evidence holds for any season and fails if UEFA changes the format.
 UEFA_LEAGUE_PHASES = {"l_0bfbkO": 8, "l_38d9HA": 8, "l_2WZ2tt": 6}
@@ -181,7 +167,7 @@ WINS_BREAK_TIES = frozenset({"l_0eg6C9", "l_MLS27S"})
 PLAY_OFF_PLACE = re.compile(r"\bplay[ -]?offs?\b", re.IGNORECASE)
 CONTENT_REFUSALS = frozenset({
     "UNEXPECTED_RESPONSE", "INVALID_ROW", "EMPTY_TABLE", "DUPLICATE_GROUP", "DUPLICATE_POSITION",
-    "DUPLICATE_ROW", "WRONG_EDITION", "UNMATCHED_TEAMS", "UNVERIFIED_EDITION", "INCOMPLETE_TABLE",
+    "DUPLICATE_ROW", "WRONG_EDITION", "UNMATCHED_TEAMS", "INCOMPLETE_TABLE",
     "UNVERIFIED_TABLE", "MISSING_FIELD", "PLAYED_DECREASED",
 })
 # The matches of rounds Agonetic's table counts that the edition has kicked off by an instant, per club. Opta gives a day
@@ -862,15 +848,14 @@ AMBIGUOUS_WFC = re.compile(r"\bw\.?f\.?c\b", re.IGNORECASE)
 _PLACEHOLDER_PREFIX = re.compile(r"^(?:winner|loser|tbd|tbc|bye)\b", re.IGNORECASE)
 
 
-def _is_bracket_placeholder(name, peer_names=None):
+def _is_bracket_placeholder(name, peer_names):
     """Knockout bracket placeholders inserted into core.team_seasons by PitchAPI
     (e.g. 'Winner QF 1', 'Seattle Sounders FC/Real Salt Lake', 'LAFC/TBD',
     'Italy/Northern Ireland/Wales/Bosnia'), never real clubs like 'FK Bodø/Glimt',
     'FC Biel/Bienne', or 'B/93'.
 
-    When `peer_names` (normalized names of other non-slash teams in the same edition)
-    is supplied, a slash-separated name is classified as a placeholder only if any part
-    starts with a placeholder token or matches a real club in the same edition.
+    A slash-separated name is a placeholder only if any part starts with a placeholder token or
+    matches a real club of the same edition: `peer_names`, the normalized names of its other non-slash teams.
     """
     text = (name or "").strip()
     if not text:
@@ -887,15 +872,11 @@ def _is_bracket_placeholder(name, peer_names=None):
     norm_parts = [normalize(part) for part in parts]
     if any(len(part) < 2 for part in norm_parts):
         return False
-    if peer_names is not None:
-        return any(
-            part in peer_names
-            or (len(part) >= 5 and any(peer.startswith(part) or part.startswith(peer) for peer in peer_names))
-            for part in norm_parts
-        )
-    # Without edition peer context, require every slash-separated side to be a multi-word club name
-    # (excludes single-word city/club slashes like 'FK Bodø/Glimt', 'Bodo/Glimt', 'FC Biel/Bienne', 'B/93').
-    return all(len(re.findall(r"[a-zA-Z0-9]+", _ascii(part))) >= 2 for part in parts)
+    return any(
+        part in peer_names
+        or (len(part) >= 5 and any(peer.startswith(part) or part.startswith(peer) for peer in peer_names))
+        for part in norm_parts
+    )
 
 
 def _placeholder_teams(conn, edition):
@@ -927,7 +908,7 @@ def _placeholder_teams(conn, edition):
     return {
         team_id
         for team_id, team_name, has_finished in all_rows
-        if not has_finished and _is_bracket_placeholder(team_name, peer_names=peer_names)
+        if not has_finished and _is_bracket_placeholder(team_name, peer_names)
     }
 
 
@@ -1084,18 +1065,6 @@ def _closest(rows, spelled, squads=None):
             return found
 
 
-def pair(wanted, teams, spelled):
-    """{row name: team id} when every name designates one team, else None; and the names left.
-    teams {id: normalized spellings}, spelled {id: spellings}: a known spelling, else the
-    distinctive words. A name left over is never given to the team left over."""
-    found = _exact(wanted, teams)
-    found.update(_closest(set(wanted) - set(found), {t: s for t, s in spelled.items() if t not in found.values()}))
-    if len(set(found.values())) != len(found):
-        return None, len(wanted)
-    missing = len(wanted) - len(found)
-    return (found if not missing else None), missing
-
-
 def link(conn, edition, tables, gender="men", *, reviewed=None):
     """{row name: team id} of a response, every name designating one team of the edition;
     SourceError WRONG_EDITION, UNMATCHED_TEAMS or DUPLICATE_ROW otherwise.
@@ -1138,73 +1107,7 @@ def _team_names(conn, teams):
     return dict(conn.execute("SELECT id, name FROM core.teams WHERE id = ANY(%s)", (sorted(teams),)).fetchall())
 
 
-def _allsvenskan_rows(payload, year):
-    """A full season-labelled organiser table, in the fields needed for corroboration."""
-    if payload.get("errors"):
-        raise ValueError("GraphQL reported an error")
-    rows = payload["data"]["standingsForLeague"]["standings"]
-    if not isinstance(rows, list) or not 0 < len(rows) <= MAX_ROWS:
-        raise ValueError("missing or oversized organiser table")
-    teams, totals = set(), {}
-    for row in rows:
-        name, team, form = row["teamName"], row["teamId"], row["form"]
-        if (team, name) == (ALLSVENSKAN_BP, "BP"):
-            name = "Brommapojkarna"
-        if not isinstance(name, str) or not normalize(name) or name in totals or type(team) is not int or team in teams:
-            raise ValueError("missing or repeated organiser identity")
-        if not isinstance(form, list) or not form or any(
-            (match["configLeagueName"], match["configSeasonStartYear"]) != ("allsvenskan", year) for match in form
-        ):
-            raise ValueError("organiser match form does not prove the requested season")
-        stats = {item["name"]: item["value"] for item in row["stats"]}
-        parts = [stats[field] for field in ALLSVENSKAN_FIELDS]
-        if len(stats) != len(row["stats"]) or not all(isinstance(p, str) and p.isdecimal() for p in parts):
-            raise ValueError("invalid organiser sporting fields")
-        teams.add(team)
-        totals[name] = tuple(int(p) for p in parts)
-    return totals
-
-
-def _prove_allsvenskan(conn, get, edition, year, fresh, now, *, require_fresh=False):
-    """Corroborate the edition and all sporting totals. Return whether this run fetched the proof."""
-    global _allsvenskan_proof
-    target = {team: tuple(row[field] for field in RESULTS) for (group, team), row in fresh.items() if group is None}
-    if len(target) != len(fresh):
-        raise SourceError("UNVERIFIED_EDITION", f"edition {edition}: no organiser proof for grouped tables")
-
-    def matches(totals):
-        if len(totals) != len(target):
-            return False
-        teams = link(conn, edition, [(None, [{"name": name} for name in totals])])
-        return {teams[name]: numbers for name, numbers in totals.items()} == target
-
-    cached = _allsvenskan_proof
-    if not require_fresh and cached and cached[:2] == (edition, year) and cached[2] <= now < cached[2] + PROOF_TTL:
-        # A new result cannot reuse the previous organiser table, even inside the TTL.
-        try:
-            if matches(cached[3]):
-                return False
-        except SourceError:
-            pass
-    query = urlencode({"query": ALLSVENSKAN_QUERY, "variables": json.dumps({"year": year})})
-    try:
-        payload = get(f"{ALLSVENSKAN_URL}?{query}")
-    except SourceError as error:
-        raise SourceError("ORGANISER_UNAVAILABLE", f"edition {edition}: Allsvenskan {year}: {error.code}") from None
-    try:
-        if not isinstance(payload, dict):
-            raise ValueError("invalid organiser response")
-        totals = _allsvenskan_rows(payload, year)
-        if not matches(totals):
-            raise ValueError("organiser and widget sporting rows differ")
-    except (SourceError, KeyError, TypeError, ValueError) as error:
-        detail = error.code if isinstance(error, SourceError) else str(error) if isinstance(error, ValueError) else "invalid organiser response"
-        raise SourceError("UNVERIFIED_EDITION", f"edition {edition}: Allsvenskan {year}: {detail}") from None
-    _allsvenskan_proof = (edition, year, now, totals)
-    return True
-
-
-def qualify(conn, edition, fresh, counted, now, verify):
+def qualify(conn, edition, fresh, counted, now):
     """The edition's own results against the response (§2.1, rules 11-12); SourceError otherwise.
     fresh is {(slot, team): row}, counted {team: core.table_results' results}."""
     played = {}
@@ -1214,20 +1117,15 @@ def qualify(conn, edition, fresh, counted, now, verify):
     kicked_sql = KICKED_OFF_WITH_PLAYOFFS if has_playoffs else KICKED_OFF
     kicked = dict(conn.execute(kicked_sql, (edition, now)).fetchall())
     ahead = {team: p for team, p in played.items() if p > kicked.get(team, 0) + SLACK}
-    fetched_proof = False
     if len(ahead) == len(played):
-        if verify is not None:
-            fetched_proof = verify()
-        else:
-            names = _team_names(conn, ahead)
-            raise SourceError("WRONG_EDITION", f"edition {edition}: every club ahead of the matches kicked off: "
-                              + ", ".join(f"{names[t]} {p} played, {kicked.get(t, 0)} kicked off" for t, p in sorted(ahead.items())))
+        names = _team_names(conn, ahead)
+        raise SourceError("WRONG_EDITION", f"edition {edition}: every club ahead of the matches kicked off: "
+                          + ", ".join(f"{names[t]} {p} played, {kicked.get(t, 0)} kicked off" for t, p in sorted(ahead.items())))
     absent = sorted(team for team, results in counted.items() if results[0] > 0 and team not in played)
     if absent:
         names = _team_names(conn, absent)
         raise SourceError("INCOMPLETE_TABLE", f"edition {edition}: clubs of Agonetic's table missing: "
                           + ", ".join(f"{names[t]} ({counted[t][0]} counted)" for t in absent))
-    return fetched_proof
 
 
 def _clubs_by_table(rows):
@@ -1525,9 +1423,9 @@ def _publish(conn, edition):
 
 
 def _repeat_state(conn, edition, stored, observed, counted):
-    """(clubs whose basis moves, whether the stored rows caught up with the counted results, the shortfall to prove)."""
+    """(clubs whose basis moves, whether the stored rows caught up with the counted results)."""
     if any(row["basis"] is None for row in stored.values()):
-        # Rows written before 138 have no basis. A later result requires positive proof.
+        # Rows written before 138 have no basis: a later result leaves them behind.
         moved = {team for _, team in stored}
         caught_up = observed is None or not conn.execute(FINISHED_SINCE, (edition, observed)).fetchone()[0]
     else:
@@ -1536,17 +1434,10 @@ def _repeat_state(conn, edition, stored, observed, counted):
             any(all(row[f] is None or row[f] == v for f, v in zip(RESULTS, counted.get(team, NO_RESULT)))
                 for (_, t), row in stored.items() if t == team)
             for team in moved)
-    shortfall = {row["played"] - counted.get(team, NO_RESULT)[0] for (_, team), row in stored.items()}
-    return moved, caught_up, shortfall
+    return moved, caught_up
 
 
-def _needs_fresh_proof(state):
-    """Whether a repeat moves its observation time only on a fresh organiser proof."""
-    _, caught_up, shortfall = state
-    return not caught_up and bool(shortfall) and min(shortfall) >= 0 and max(shortfall) > 0
-
-
-def repeat(conn, edition, stored, observed, counted, now, verify=None, fetched_proof=False):
+def repeat(conn, edition, stored, observed, counted, now):
     """The same table seen again (§2.2): nothing written unless the observation time may move."""
     def renew(teams):
         conn.execute(f"UPDATE core.standings_official SET as_of = %s WHERE {OWN} AND as_of IS DISTINCT FROM %s",
@@ -1557,13 +1448,9 @@ def repeat(conn, edition, stored, observed, counted, now, verify=None, fetched_p
         if teams:
             _publish(conn, edition)  # api.standings may serve the official table again
 
-    state = _repeat_state(conn, edition, stored, observed, counted)
-    moved, caught_up, _ = state
+    moved, caught_up = _repeat_state(conn, edition, stored, observed, counted)
     if not caught_up:
-        if verify is None or not _needs_fresh_proof(state):
-            return
-        if not fetched_proof:
-            verify(require_fresh=True)
+        return
     renew(moved)
 
 
@@ -1590,8 +1477,8 @@ def _current_edition(conn, key):
     ).fetchone()
 
 
-def _qualified(conn, key, edition, tables, gender, now, verify, *, argentina_year=None):
-    """(teams, resolved tables, fresh rows, counted results, whether a proof was fetched) of the response
+def _qualified(conn, key, edition, tables, gender, now, *, argentina_year=None):
+    """(teams, resolved tables, fresh rows, counted results) of the response
     against the native base as it is now: the names' teams, phase resolution, and kicked-off/counted checks."""
     if argentina_year is None:
         teams = link(conn, edition, tables, gender)
@@ -1611,7 +1498,8 @@ def _qualified(conn, key, edition, tables, gender, now, verify, *, argentina_yea
     }
     counted = {team: tuple(results) for team, results in conn.execute(
         "SELECT team_id, results FROM core.table_results(%s)", (edition,)).fetchall()}
-    return teams, resolved, fresh, counted, qualify(conn, edition, fresh, counted, now, verify and verify(fresh))
+    qualify(conn, edition, fresh, counted, now)
+    return teams, resolved, fresh, counted
 
 
 def _stored_rows(conn, edition, now):
@@ -1626,10 +1514,6 @@ def _stored_rows(conn, edition, now):
         stored[(slot, team)] = dict(zip(FIELDS, values), basis=tuple(basis) if basis is not None else None)
         observed = as_of if observed is None or (as_of is not None and as_of < observed) else observed
     return stored, observed
-
-
-def _no_provider_call(url):
-    raise SourceError("PROVIDER_CALL_UNDER_LOCK", url.split("?", 1)[0])
 
 
 def _needs_db_phase_resolution(tables):
@@ -1659,22 +1543,7 @@ def run(conn, get, scope, now):
         check(tables)
     gender = _gender(name) or "men"
 
-    def organiser(fetch):
-        if key != ALLSVENSKAN or native_label != str(year):
-            return None
-        return lambda fresh: partial(_prove_allsvenskan, conn, fetch, edition, year, fresh, now)
-
-    teams, resolved, fresh, counted, fetched_proof = _qualified(
-        conn, key, edition, tables, gender, now, organiser(get), argentina_year=argentina_year)
-    # A repeat that moves its observation time on a fresh organiser proof gets it now, outside the publication lock
-    # (FAILURE_MODES.md §35, 35v): no provider is called under it.
-    online = organiser(get)
-    if online and not fetched_proof:
-        stored, observed = _stored_rows(conn, edition, now)
-        if stored and {k: {f: r[f] for f in FIELDS} for k, r in fresh.items()} == {k: {f: r[f] for f in FIELDS} for k, r in stored.items()} \
-                and _needs_fresh_proof(_repeat_state(conn, edition, stored, observed, counted)):
-            online(fresh)(require_fresh=True)
-            fetched_proof = True
+    _qualified(conn, key, edition, tables, gender, now, argentina_year=argentina_year)
     # The upstream request is outside the publication lock. READ COMMITTED then sees the
     # latest publication, including the first insert into an otherwise empty edition.
     lock_scope(conn, "sportscore", scope)
@@ -1686,9 +1555,7 @@ def run(conn, get, scope, now):
         raise SourceError("EDITION_CHANGED", f"edition {edition}: the competition changed during the request")
     # The native base may have changed since the qualification (a club's result, a member): the response is qualified
     # again under the lock, as published, with no provider call (FAILURE_MODES.md §35, 35t).
-    offline = organiser(_no_provider_call)
-    teams, resolved, fresh, counted, _ = _qualified(conn, key, edition, tables, gender, now, offline, argentina_year=argentina_year)
-    verify = offline and offline(fresh)
+    teams, resolved, fresh, counted = _qualified(conn, key, edition, tables, gender, now, argentina_year=argentina_year)
     stored, observed = _stored_rows(conn, edition, now)
     placeholders = _placeholder_teams(conn, edition)
     members = {team for (team,) in conn.execute("SELECT team_id FROM core.team_seasons WHERE competition_season_id = %s", (edition,))} - placeholders
@@ -1698,7 +1565,7 @@ def run(conn, get, scope, now):
         _first_observation(conn, key, edition, season, native_label, kind, name, country, resolved, teams, members, placeholders=placeholders)
     compare(conn, edition, (key, season), fresh, stored, members, {team: row["name"] for (_, team), row in fresh.items()}, counted, now)
     if {k: {f: r[f] for f in FIELDS} for k, r in fresh.items()} == {k: {f: r[f] for f in FIELDS} for k, r in stored.items()}:
-        repeat(conn, edition, stored, observed, counted, now, verify, fetched_proof)
+        repeat(conn, edition, stored, observed, counted, now)
         return 0, 0
     conn.execute(f"DELETE FROM core.standings_official WHERE {OWN}", (edition,))
     for (slot, team), row in sorted(

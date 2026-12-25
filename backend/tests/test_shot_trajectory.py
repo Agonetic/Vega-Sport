@@ -12,22 +12,12 @@ import unittest
 import numpy as np
 
 from tools import audit_shot_qualifiers
-from vega import postshot_xgot as psx, shot_trajectory as st, xg
+from vega import postshot_xgot as psx, shot_trajectory as st
 
 
 class PostShotQualifierTaxonomyTest(unittest.TestCase):
-    def test_trajectory_qualifiers_never_leak_into_preshot_xg(self):
-        for qid in ("120", "121", "122", "115", "116", "117", "133"):
-            self.assertNotIn(qid, xg.PRESHOT_QUALIFIER_MAP)
+    def test_json_qualifiers_give_the_curve_the_height_and_the_goalmouth(self):
         raw = '{"20": null, "22": null, "120": null, "116": null, "102": "53.2", "103": "24.0"}'
-        self.assertEqual(
-            xg.extract_preshot_qualifiers(json.loads(raw)),
-            {"right_foot": True, "regular_play": True},
-        )
-        self.assertEqual(
-            xg.extract_preshot_qualifiers("20:1,22:1,120:1,121:1,122:1,115:1,116:1,117:1,133:1"),
-            {"right_foot": True, "regular_play": True},
-        )
         cls = st.classify_opta_trajectory(raw)
         self.assertEqual(cls["curve_label"], "swerve_left")
         self.assertEqual(cls["vertical_label"], "dipping")
