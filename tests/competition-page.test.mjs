@@ -54,3 +54,43 @@ test("the hours of the next matches are the visitor's, and nothing says they are
   assert.match(text, /15:00/);
   assert.doesNotMatch(text, /Paris/);
 });
+
+test("the countries of the competitions are in the order of the page's language", () => {
+  const { CompetitionSwitcher } = tree({
+    ...stubs,
+    "i18n/I18nProvider.jsx": {
+      useI18n: () => ({
+        ...defaultI18nContext,
+        lang: "en",
+        locale: "en-GB",
+        t: (key) => key,
+      }),
+    },
+    "components/SettingsPicker.jsx": {
+      __esModule: true,
+      default: ({ children }) => children(() => {}),
+    },
+  })("components/CompetitionPicker.jsx");
+  const competitions = ["GER", "KSA", "ENG", "AUT", ""].map((country) => ({
+    id: `l_${country}`,
+    name: `League ${country}`,
+    country,
+  }));
+  const html = renderToStaticMarkup(
+    h(CompetitionSwitcher, {
+      lists: [{ key: "all", label: "All", competitions, grouped: true }],
+      current: competitions[0],
+      onPick() {},
+    }),
+  );
+  assert.deepEqual(
+    [...html.matchAll(/<h3>([^<]*)/g)].map(([, title]) => title),
+    [
+      "Austria",
+      "competitions.otherLeaguesCups",
+      "England",
+      "Germany",
+      "Saudi Arabia",
+    ],
+  );
+});
