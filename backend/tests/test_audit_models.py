@@ -504,7 +504,7 @@ class DailyPassXgRejectionTest(unittest.TestCase):
         self.patch = patch
         self.real_fit, self.real_refresh = xg.fit, xg.refresh
         # The owners' expensive algorithms: recording no-ops.
-        for module, name, seasonal in ((power, "refresh_players", True), (power, "refresh_power", True), (power, "refresh_elo", False),
+        for module, name, seasonal in ((power, "refresh_players", True), (power, "refresh_elo", False),
                                        (forecast, "refresh", True), (inplay, "refresh", False), (lineup, "refresh", False)):
             patch(module, name, record(name if module is power else module.__name__.rsplit(".", 1)[-1], seasonal=seasonal))
         patch(power, "previous_year_changed", lambda conn, season: False)

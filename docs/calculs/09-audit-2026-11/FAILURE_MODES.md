@@ -988,7 +988,7 @@ confirmed it against the actual dependencies and worker semantics
 
 **Tests:** `backend/tests/test_audit_models.py::DailyPassXgRejectionTest`.
 - **Setup:** the real `Worker.daily()` and `models.refresh_daily` on two due seasons of the dedicated local models DB.
-- **Seams:** recording no-ops replace only the owners' expensive algorithms: VI-21's power and Elo (`refresh_players`, `refresh_power`, `refresh_elo`, `previous_year_changed`, `stale_rankings`) and VI-19's forecast, in-play and line-ups. Spies record the downstream models, whose real functions run.
+- **Seams:** recording no-ops replace only the owners' expensive algorithms: VI-21's power and Elo (`refresh_players`, `refresh_elo`, `previous_year_changed`, `stale_rankings`) and VI-19's forecast, in-play and line-ups. Spies record the downstream models, whose real functions run.
 - **Forced failure:** the xG fit fails through the `iterations=0` wrapper of the real fitter.
 
 Cases:

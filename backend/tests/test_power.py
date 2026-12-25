@@ -536,8 +536,8 @@ class ScoreTest(unittest.TestCase):
         n2, sd2 = refs["spreads"][("winger", 2)]
         self.assertEqual(n2, 360)
         self.assertTrue(sd < sd2 < sqrt(sum((c - mean) ** 2 for r, comp, m, c in rows if r == "winger" and comp == 2) / 360))
-        # An ordinary match of the role is 50; the same contribution weighs less where matches spread wider.
-        self.assertAlmostEqual(power.score_of(power.match_index("winger", 1, mean, refs)), 50.0, delta=1.0)
+        # An ordinary match of the role is 0; the same contribution weighs less where matches spread wider.
+        self.assertAlmostEqual(power.match_index("winger", 1, mean, refs), 0.0, delta=0.07)
         one, two = power.match_index("winger", 1, 0.5, refs), power.match_index("winger", 2, 0.5, refs)
         self.assertGreater(one, two)
         # Above every reference match: half a match from the edge, the normal score of the best ever seen.

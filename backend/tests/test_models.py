@@ -643,7 +643,8 @@ class ModelsTest(unittest.TestCase):
             x("""INSERT INTO core.player_match_stats(season_id,match_id,team_id,player_id,minutes_played,goals,total_shots,recoveries,interceptions,tackles,
                    clearances,shot_blocks,duels_won,duels_lost,accurate_passes,accurate_passes_total,touches,saves,goals_prevented)
                  VALUES(2025,9000,%s,%s,90,0,0,9,3,4,5,2,6,2,40,45,60,%s,%s)""", (nation, player, 4 if position == 11 else None, 0.2 if position == 11 else None))
-        power.refresh_power(self.db, 2025)
+        power.refresh_elo(self.db)
+        power.refresh_players(self.db, 2025)
         final_stakes = power.stakes("l_1XLtP0", None, "final", "final")
         self.assertAlmostEqual(final_stakes, 1.30 * 1.15)
         # The national teams' Elo moved by K × the stakes; a league match by K.

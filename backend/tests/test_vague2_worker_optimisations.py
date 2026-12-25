@@ -663,7 +663,9 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
         self.assertLess(elapsed, 0.5, f"cohort_centiles too slow on 2000 rows: {elapsed:.2f}s")
         cm_vals = [v for r, v in rows if r == "central_midfielder"]
         for i in (0, 2, 100, 1998):
-            self.assertEqual(res[i], team_fit.centile(cm_vals, rows[i][1]))
+            value = rows[i][1]
+            below, ties = sum(v < value for v in cm_vals), cm_vals.count(value)
+            self.assertEqual(res[i], round(100 * (below + ties / 2) / len(cm_vals)))
 
     def test_VAGUE2_10_rounds_noop_lock92006_media_head_and_h2h_skip(self):
         from vega import jobs, media, planner, rounds

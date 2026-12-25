@@ -153,11 +153,6 @@ def in_global_night_window(now):
     return in_utc_window(now, *GLOBAL_NIGHT_WINDOW_UTC)
 
 
-def is_country_in_night_window(country_code, now):
-    """True when `country_code`'s region is currently in its night window at `now`."""
-    return region_of(country_code) in active_regions(now)
-
-
 def window_signature(now):
     """Compact token of the active schedule state at `now` (changes whenever a window opens/closes)."""
     return (in_global_night_window(now), tuple(sorted(active_regions(now))))
