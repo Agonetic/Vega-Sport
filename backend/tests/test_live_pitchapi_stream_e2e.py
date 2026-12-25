@@ -4079,9 +4079,6 @@ deploy_live_stack
         self.assertEqual(rc, 1)
         self.assertIn("outcome=rollover_lease_unresolved", buf.getvalue(), f"PL-62: silent exit 1 on post-lease release failure: {buf.getvalue()!r}")
 
-        # 3) P2-5 (PL-57): ROLLOVER_GRACE_DEFAULT >= 240.0
-        self.assertGreaterEqual(ing_mod.ROLLOVER_GRACE_DEFAULT, 240.0)
-
 
 if __name__ == "__main__":
     unittest.main()

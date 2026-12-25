@@ -330,13 +330,15 @@ picked_shots_agg AS MATERIALIZED (
 team_match_stats_enriched AS MATERIALIZED (
   SELECT s.season_id, s.match_id, s.team_id, s.period,
     coalesce(s.possession_pct, CASE WHEN coalesce(pmp.total_passes, 0) > 0 THEN 100.0 * coalesce(pa.passes_ok, 0) / pmp.total_passes END)::real AS possession_pct,
-    coalesce(s.big_chances, coalesce(ss.shot_big_chances, 0::smallint)) AS big_chances,
+    -- A match without a recorded shot is not a match without a big chance, unless its xG says there was none.
+    coalesce(s.big_chances, ss.shot_big_chances, CASE WHEN sm.match_id IS NOT NULL OR s.xg = 0 THEN 0::smallint END) AS big_chances,
     coalesce(s.xg_open_play, ss.shot_xg_open)::real AS xg_open_play,
     coalesce(s.xg_set_play, ss.shot_xg_set)::real AS xg_set_play
   FROM core.team_match_stats s
   LEFT JOIN picked_action_match_passes pmp ON pmp.match_id = s.match_id
   LEFT JOIN picked_action_teams pa ON pa.match_id = s.match_id AND pa.team_id = s.team_id
   LEFT JOIN picked_shots_agg ss ON ss.match_id = s.match_id AND ss.team_id = s.team_id
+  LEFT JOIN (SELECT DISTINCT match_id FROM picked_shots_agg) sm ON sm.match_id = s.match_id
   WHERE s.season_id = %(sid)s
     AND s.match_id = ANY(ARRAY(SELECT match_id FROM picked_matches))
     AND s.period = 'all'

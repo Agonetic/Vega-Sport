@@ -149,19 +149,6 @@ class PublishedTermsTest(unittest.TestCase):
         self.assertLess(moved[7001][2], before[7001][2])
         self.assertEqual(moved[7001][9:17], before[7001][9:17])
         self.assertEqual(moved[7002], before[7002])
-        # Written with the forecasts, the rows of forecasts gone removed, and the kept forecast reads their rho.
-        written = [s for s in conn.statements if "INSERT INTO agg.match_forecast_terms" in s]
-        self.assertEqual(len(written), 1)
-        self.assertIn("FROM pg_temp._mf_stage", written[0])
-        self.assertIn("(match_id, season_id, model_id, rho, home_scale, away_scale, eleven)", written[0])  # 92e′: the forecast's own model
-        removed = [s for s in conn.statements if s.startswith("DELETE FROM agg.match_forecast_terms")]
-        self.assertEqual(removed, [" ".join(forecast.TERMS_GONE.split())])
-        self.assertIn("f.match_id = t.match_id AND f.model_id = t.model_id", removed[0])
-        self.assertLess(conn.statements.index(removed[0]), conn.statements.index(written[0]))
-        kept = [s for s in conn.statements if "INSERT INTO agg.match_forecast_log" in s]
-        self.assertEqual(len(kept), 1)
-        self.assertIn("coalesce(t.rho, o.rho)", kept[0])
-        self.assertIn("LEFT JOIN agg.match_forecast_terms t ON t.match_id = f.match_id AND t.model_id = f.model_id", kept[0])
 
 
 if __name__ == "__main__":

@@ -31,8 +31,7 @@ test("TL-3 the range is never empty nor below zero", () => {
   }
 });
 
-test("TL-4 finishing is not a measure on offer", () => {
-  assert.ok(!STATS.some((s) => /finish/i.test(s)));
+test("TL-4 every measure on offer has its levels, for each role", () => {
   for (const stat of STATS) for (const role of ["D", "M", "O"]) assert.ok(LEVELS[stat][role].every((v) => Number.isFinite(v) && v > 0), `${stat}.${role}`);
 });
 

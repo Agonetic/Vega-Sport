@@ -326,6 +326,32 @@ const queryParts = (query) => {
   return { needle, tokens, terms: [...new Set(tokens)] };
 };
 
+const answered = (kind, item) =>
+  entry(kind, item.id, item.name || "", {
+    aliases: item.aliases || EMPTY_WORDS,
+    context: "",
+  });
+
+/** The category holding the closest name comes first ("psg" → clubs). */
+const closestFirst = (best) =>
+  [...CATEGORIES].sort(
+    (a, b) =>
+      best[a] - best[b] || CATEGORIES.indexOf(a) - CATEGORIES.indexOf(b),
+  );
+
+/** The same order when the players and clubs are the server's. One it found by more than the name comes last. */
+export function categoryOrder(results, query) {
+  const { needle, tokens } = queryParts(query);
+  const best = {};
+  for (const kind of CATEGORIES)
+    best[kind] = Math.min(
+      ...results[kind].map(
+        (item) => score(answered(kind, item), needle, tokens) ?? 5,
+      ),
+    );
+  return closestFirst(best);
+}
+
 /**
  * Effect 7 on the server's answer (/api/search ranks players and clubs itself): its order is kept, and within each
  * run of equal relevance as the site computes it (players: the relevance tiers; clubs: the score) favourites come
@@ -335,10 +361,7 @@ export function liftFavouriteResults(kind, items, query, favourites) {
   if (!favourites?.size || !items?.length) return items || [];
   const { needle, tokens, terms } = queryParts(query);
   const keyOf = (item) => {
-    const e = entry(kind, item.id, item.name || "", {
-      aliases: item.aliases || EMPTY_WORDS,
-      context: "",
-    });
+    const e = answered(kind, item);
     if (kind === "players") {
       const r = relevance(e, needle, tokens, terms);
       return `${r.tier}:${r.missed}:${r.coverage}:${r.prefixes}`;
@@ -403,11 +426,7 @@ export function searchIndex(index, query, { favourites = null } = {}) {
     result[`${kind}Count`] = matched.length;
     result.total += result[kind].length;
   }
-  // The category holding the closest name comes first ("psg" → clubs).
-  result.order = [...CATEGORIES].sort(
-    (a, b) =>
-      best[a] - best[b] || CATEGORIES.indexOf(a) - CATEGORIES.indexOf(b),
-  );
+  result.order = closestFirst(best);
   previous.index = index;
   previous.needle = needle;
   previous.tokens = tokens.length;

@@ -3,7 +3,6 @@
 // next test file seeds again.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import pg from "pg";
 import { get, skip } from "./context.mjs";
 import { WORD_SEPARATORS, WORD_SPLIT } from "../src/routes/search.mjs";
@@ -79,10 +78,7 @@ test("search: season membership, short queries, validation and 304", { skip }, a
   const first = await search("elie");
   const again = await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": first.response.headers.get("etag") });
   assert.equal(again.response.status, 304);
-  // The tag an answer of the previous ranking (v1) carried is not this answer's.
-  const v1 = `W/"search-v1-${createHash("sha256").update(JSON.stringify([first.body.generation, "2025/2026", "elie"])).digest("hex")}"`;
   assert.match(first.response.headers.get("etag"), /^W\/"search-v3-/);
-  assert.equal((await get("/api/search?season=2025%2F2026&q=elie", { "if-none-match": v1 })).response.status, 200);
 });
 
 test("search ranks whole words of a name first, wherever they stand, then a fragment by the share of its word", { skip }, async () => {

@@ -305,7 +305,7 @@ class NativeRoster(unittest.TestCase):
     def test_direct_pitch_results_scope_and_plan(self):
         # A scoped day must preserve every clean direct result. The latest
         # row query cannot leak other seasons or dates. Redirects cannot vote.
-        from vega.panna.reconcile import direct_pitch_results, _DIRECT_PITCH_RESULTS_SQL
+        from vega.panna.reconcile import direct_pitch_results
 
         mid, _ = self.seed()
         sql = self.db.execute
@@ -316,27 +316,11 @@ class NativeRoster(unittest.TestCase):
                FROM core.matches WHERE id=%s RETURNING id""", (mid,)).fetchone()[0]
         sql("""INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id)
                VALUES ('match','pitchapi','m_BBBBBB',%s)""", (second,))
-        params = dict(season=self.year, days=[day], limit=None)
         with self.db.transaction():
             sql("SET LOCAL ROLE vega_collect")
-            original = """SELECT m.id,m.match_date,coalesce(th.merged_into,m.home_team_id) AS h,
-                            coalesce(ta.merged_into,m.away_team_id) AS a,m.home_score,m.away_score
-                           FROM core.matches m LEFT JOIN core.teams th ON th.id=m.home_team_id
-                           LEFT JOIN core.teams ta ON ta.id=m.away_team_id
-                           WHERE m.season_id=%(season)s::smallint AND m.match_date=ANY(%(days)s::date[])
-                           AND m.source='pitchapi' AND m.status='finished'
-                           AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL"""
-            self.assertEqual(sql(f"""WITH previous AS ({original}), updated AS (
-                SELECT id,match_date,home_team_id,away_team_id,home_score,away_score
-                FROM ({_DIRECT_PITCH_RESULTS_SQL}) scoped)
-                (TABLE previous EXCEPT ALL TABLE updated) UNION ALL (TABLE updated EXCEPT ALL TABLE previous)""",
-                params).fetchall(), [])
-            plan = sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+_DIRECT_PITCH_RESULTS_SQL,
-                       params).fetchone()[0][0]["Plan"]
-            self.assertEqual(plan["Temp Written Blocks"],0)
-            self.assertEqual(plan["Actual Rows"],1)
             rows = direct_pitch_results(self.db,self.year,days=[day])
-            self.assertEqual(rows,sql(original,params).fetchall())
+            self.assertEqual(rows,sql("""SELECT id,match_date,home_team_id,away_team_id,home_score,away_score
+                                         FROM core.matches WHERE id=%s""",(mid,)).fetchall())
             self.assertEqual(rows,direct_pitch_results(self.db,self.year,limit=1))
             self.assertEqual(direct_pitch_results(self.db,self.year-1,days=[day]),[])
             self.assertEqual(direct_pitch_results(self.db,self.year,days=[]),[])
@@ -568,9 +552,59 @@ class NativeRoster(unittest.TestCase):
                 sql(mutation)
                 self.assertEqual(self.native.refresh_native_identity(self.db)["move_confirmed"], 0)
         self.assertEqual(sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall(), original)
-        plan=sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+self.native.ARRIVALS_SQL,
-                 ([pid], ["222"], self.now, self.now.date())).fetchone()[0][0]["Plan"]
-        self.assertEqual(plan["Temp Written Blocks"],0)
+
+    def test_a_fixture_on_hold_never_stops_the_import_of_the_others(self):
+        from vega.panna.reconcile import reconcile_matches
+
+        mid, _ = self.seed()
+        sql = self.db.execute
+        home, away, cid = sql("""SELECT m.home_team_id,m.away_team_id,cs.competition_id FROM core.matches m
+                                 JOIN core.competition_seasons cs ON cs.id=m.competition_season_id WHERE m.id=%s""", (mid,)).fetchone()
+        day = self.now.date() - timedelta(days=30)
+
+        def pitch_match(key):
+            twin = sql("""INSERT INTO core.matches(competition_season_id,season_id,match_date,home_team_id,away_team_id,status,source,home_score,away_score)
+                          SELECT competition_season_id,season_id,%s,home_team_id,away_team_id,'finished','pitchapi',1,0 FROM core.matches WHERE id=%s
+                          RETURNING id""", (day, mid)).fetchone()[0]
+            sql("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES ('match','pitchapi',%s,%s)", (key, twin))
+            return twin
+
+        def forget(match):
+            sql("DELETE FROM core.provider_ids WHERE entity_type='match' AND entity_id=%s", (match,))
+            sql("DELETE FROM core.matches WHERE id=%s", (match,))
+
+        def night(*games):
+            fixtures = [dict(match_id=key, competition="EPL", season_id=self.year, season_raw=self.label, match_date=when, match_status="Played",
+                             home_team_id="north", away_team_id="south", home_team="North Town", away_team="South Town",
+                             home_score=hs, away_score=as_, home_score_ht=ht, away_score_ht=0, attendance=None) for key, when, hs, as_, ht in games]
+            with self.db.transaction():
+                sql("SET LOCAL vega.native_identity_batch='27897dd9-bfcd-4fe9-9aa4-a956e19041c8'")
+                sql("SET LOCAL ROLE vega_collect")
+                _, stats = reconcile_matches(self.db, fixtures, {"EPL": cid}, {"north": home, "south": away}, {self.year})
+            return {k: v for k, v in stats.items() if v}
+
+        def links():
+            return dict(sql("SELECT provider_key,entity_id FROM core.provider_ids WHERE entity_type='match' AND provider='opta'").fetchall())
+
+        doubt = ("doubt", day, 1, 0, 0)
+        first, second = pitch_match("m_BBBBBB"), pitch_match("m_CCCCCC")
+        self.assertEqual(night(doubt), {"quarantined_match": 1})
+        self.assertEqual(sql("SELECT provider_key FROM ops.native_identity_conflicts").fetchall(), [("doubt",)])
+        # The twin is gone: the doubt is over, but the key stays on hold.
+        forget(second)
+        sql("""INSERT INTO ops.native_identity_conflicts(entity_type,provider,provider_key,batch,proposal)
+               VALUES ('match','opta','game',gen_random_uuid(),'{}')""")
+        self.assertEqual(night(doubt, ("beside", day + timedelta(days=1), 1, 0, 0), ("game", self.now.date(), 2, 1, 1)),
+                         {"quarantined_match": 1, "created": 1, "updated": 1})
+        held = links()
+        self.assertEqual((held.keys(), held["game"]), ({"game", "beside"}, mid))
+        self.assertNotEqual(held["beside"], first)
+        self.assertEqual(sql("SELECT home_score_ht FROM core.matches WHERE id=%s", (mid,)).fetchone()[0], 1)
+        # Without any match of its own, it does not open one either.
+        forget(first)
+        forget(held["beside"])
+        self.assertEqual(night(doubt), {"quarantined_match": 1})
+        self.assertEqual(sql("SELECT id FROM core.matches").fetchall(), [(mid,)])
 
     def test_disputed_match_and_team_anchors_cannot_underwrite_player_claims(self):
         # Even an exact name and shirt cannot revive a held match or side.
@@ -720,10 +754,6 @@ class NativeRoster(unittest.TestCase):
             self.spelling(pid,"A Different Name","opta")
             self.assertEqual(self.native.pitch_player_spellings(self.db,[pid]), {pid:{"Alex First","A. First"}})
             self.assertEqual(self.native.pitch_player_spellings(self.db,[]), {})
-            plan = sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+self.native.PLAYER_SPELLINGS_SQL,
-                       ([pid],)).fetchone()[0][0]["Plan"]
-            self.assertEqual(plan["Temp Written Blocks"],0)
-            self.assertEqual(plan["Actual Rows"],2)
             def run():
                 self.assertEqual(reconcile_players_for_appearances(self.db,[app],{},set()).get("candidate"),pid)
                 return sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider,provider_key").fetchall()

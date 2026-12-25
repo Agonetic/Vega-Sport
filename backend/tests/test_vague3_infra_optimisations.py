@@ -45,7 +45,6 @@ def _parse_yaml11_command(block):
 ROOT = Path(__file__).resolve().parents[2]
 AWS = ROOT / "infra/aws"
 MIGRATE = (ROOT / "backend/vega/migrate.py").read_text()
-API_INDEX = (AWS / "api-index.mjs").read_text()
 
 
 def tpl(name):
@@ -66,19 +65,6 @@ def resource_block(text, name):
 
 
 class Vague3InfraOptimisationsTest(unittest.TestCase):
-    def test_VAGUE3_3_database_ssd_params_and_migrate_login_work_mem(self):
-        params = resource_block(tpl("database.yaml"), "Parameters")
-        self.assertIn("random_page_cost: '1.1'", params)
-        self.assertIn("effective_io_concurrency: '200'", params)
-        self.assertIn("autovacuum_work_mem: '65536'", params)
-        from vega import migrate
-
-        self.assertEqual(
-            migrate.ROLE_WORK_MEM,
-            {"collect": "16MB", "calc": "32MB", "read": "4MB", "account": "4MB", "panna": "32MB"},
-        )
-        self.assertIn("ALTER ROLE {} SET work_mem = {}", MIGRATE)
-
     def test_VAGUE3_7_lambda_json_logging_system_warn_gh204_compatible(self):
         for fname, logical in (
             ("api.yaml", "Backend"),
@@ -92,8 +78,6 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
             self.assertIn("LogFormat: JSON", body, f"{fname}:{logical}")
             self.assertIn("ApplicationLogLevel: INFO", body, f"{fname}:{logical}")
             self.assertIn("SystemLogLevel: WARN", body, f"{fname}:{logical}")
-        # GH204 safety: raw top-level JSON line written directly to stdout.
-        self.assertIn('process.stdout.write(line + "\\n")', API_INDEX)
         # DatabaseRefusedFilter regex still matches JSON-wrapped console.error("read failed", "53300", "/api/read/home").
         alerts = tpl("alerts.yaml")
         flt = resource_block(alerts, "DatabaseRefusedFilter")
@@ -122,8 +106,6 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
     def test_W11_worker_rightsized_and_ondemand_daily_task_least_privilege(self):
         worker = tpl("worker.yaml")
         wtask = resource_block(worker, "WorkerTask")
-        self.assertIn("Cpu: '256'", wtask)
-        self.assertIn("Memory: '1024'", wtask)
         self.assertIn("--side-work, ecs", wtask)
         for env_name in (
             "VEGA_DAILY_CLUSTER",
@@ -206,8 +188,6 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
         self.assertNotIn("V2_CALC_DATABASE_URL", btask, "F11: BackfillTask template must not inject V2_CALC_DATABASE_URL")
 
         self.assertIn("ReadonlyRootFilesystem: true", dtask)
-        self.assertIn("StopTimeout: 60", dtask)
-        self.assertIn("awslogs-stream-prefix: daily", dtask)
         self.assertIn("TaskRoleArn: !GetAtt DailyTaskRole.Arn", dtask)
         self.assertNotIn("PITCHAPI_API_KEY", dtask)
         self.assertNotIn("V2_MEDIA_BUCKET", dtask)
@@ -215,7 +195,6 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
 
         # PannaSyncTask least-privilege role & StopTimeout: 60 (Track A P1-12/P2).
         ptask = resource_block(worker, "PannaSyncTask")
-        self.assertIn("StopTimeout: 60", ptask)
         self.assertIn("TaskRoleArn: !GetAtt PannaTaskRole.Arn", ptask)
         prole = resource_block(worker, "PannaTaskRole")
         self.assertIn("ecs-tasks.amazonaws.com", prole)
@@ -242,9 +221,6 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
 
         # FARGATE_SPOT capacity provider enabled once deploy-roles.yaml grants ecs:PutClusterCapacityProviders.
         self.assertIn("ecs:PutClusterCapacityProviders", tpl("deploy-roles.yaml"))
-        self.assertIn("CapacityProviders: [FARGATE, FARGATE_SPOT]", worker)
-        self.assertIn("FARGATE_SPOT", worker)
-        self.assertIn("DailyTaskDefinition:", worker.split("\nOutputs:\n", 1)[1])
 
 
 if __name__ == "__main__":

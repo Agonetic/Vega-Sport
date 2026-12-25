@@ -2,6 +2,7 @@
  * Pre-game calendar reminder (.ics) preferences, RFC 5545 multi-VALARM export,
  * and local model verdict feedback persistence.
  */
+import { foldText } from "./fold-text.js";
 
 const ALERTS_KEY = "vega.match-alerts.v1";
 const FEEDBACK_KEY = "vega.preview-feedback.v1";
@@ -235,8 +236,9 @@ export function downloadMatchIcs(match, options = {}) {
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const slug = `${match?.home?.name || "home"}-${match?.away?.name || "away"}`
-    .toLowerCase()
+  const slug = foldText(
+    `${match?.home?.name || "home"}-${match?.away?.name || "away"}`,
+  )
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   a.href = url;

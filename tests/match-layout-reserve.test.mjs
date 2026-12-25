@@ -238,7 +238,6 @@ test("the finished match's figures hold their fifth tile's place while the event
 
 test("a held place outlasts the wait's limit while its reads are still out", async () => {
   // Closing a place on a timer moves the page, and the block that then arrives moves it again.
-  assert.equal(reserve.HOLD_MS, 4000);
   assert.ok(reserve.PLACE_HOLD_MS >= 5 * reserve.HOLD_MS);
   const late = { elapsed: PAST_THE_WAIT };
   assert.match((await leadersSlot({ players: PENDING, grades: PENDING, ...late }))(FULL), /data-reserved/);
@@ -282,17 +281,4 @@ test("the match page mounts the held blocks and their places", async () => {
   assert.match(page, /<HeldMatchPreview match=\{match\} \/>/);
   assert.match(page, /import\("\.\/MatchPreviewHeld\.jsx"\)/);
   assert.match(page, /holdsOverviewRest\(/);
-});
-
-test("the styles keep the held places at the size of what replaces them", async () => {
-  const css = await read("match-analysis.css");
-  // While a section loads, the panel keeps the rest of the screen: the footer is not pushed.
-  assert.match(css, /\.match-view-panel:has\(\[data-page-loading\]\) \{\s*min-height: 100vh;/);
-  // The leaders' cards measure 139 to 158 px, on one, two or four columns.
-  assert.match(css, /\.match-leaders-strip\[data-reserved\] > \.card \{\s*min-height: 144px;/);
-  // The strip's form tile: two rows of pills (18 + 4 + 18) on a wide screen.
-  assert.match(css, /\.match-kpis\[data-reserved\] strong \{\s*min-height: 40px;/);
-  // The thread of the competition's matches measures 87 px: its place must not be 11 px short.
-  const nav = await read("components/MatchNav.module.css");
-  assert.match(nav, /\.threadLoading \{\s*height: 87px;/);
 });

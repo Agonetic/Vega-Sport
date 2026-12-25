@@ -95,7 +95,7 @@ export function topAbsentStars(clubs, absents, limit = 2) {
       const rankScore = isNumber(p.score)
         ? p.score
         : isNumber(p.grade)
-          ? p.grade * 10
+          ? p.grade
           : -1;
       if (rankScore < 0) continue;
       found.push({

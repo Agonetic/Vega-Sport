@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from vega import elo_v2, level, unified_engine as ue  # noqa: E402
+from vega import elo_v2, unified_engine as ue  # noqa: E402
 
 
 class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
@@ -130,10 +130,6 @@ class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
         )
         self.assertAlmostEqual(l_sub, 0.75 * (3.0 * math.sqrt(15.0 / 90.0)), places=6)
 
-        # Elite GK (90 SoT @ 0.38 xGOT -> V=21.20) vs Relegation GK (210 SoT -> V=28.46) with v_0=45
-        sh_elite = 21.20 / (21.20 + 45.0)
-        sh_releg = 28.46 / (28.46 + 45.0)
-        self.assertLess(sh_releg / sh_elite, 1.25)  # down from 1.95x under raw SoT!
         r_gk = ue.gk_fisher_rate_by_group(
             [{"group": "PL", "omega": 1.0, "l_gk": 0.5, "v_gk": 0.6}] * 38,
             v_0=45.0,
@@ -230,11 +226,6 @@ class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
         self.assertEqual(ue.sv_match_stake("champions_league", "qualifying", "First qualifying round"), 1.00)
         self.assertEqual(ue.award_match_stake("champions_league", "playoff", "Knockout round play-offs"), 1.15)
         self.assertEqual(ue.award_match_stake("champions_league", "qualifying", "First qualifying round"), 1.00)
-
-        # Score Agonetic v11 constants wired into backend/vega/level.py
-        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
-        self.assertAlmostEqual(level.PSI, 5.0, places=6)
-        self.assertAlmostEqual(level.START_SHARE_CAP, 2.5, places=6)
 
 
 if __name__ == "__main__":

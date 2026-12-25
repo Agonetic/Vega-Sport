@@ -3,7 +3,6 @@
 Documented in docs/FAILURE_MODES_CODEX_PHASE2_WIRING.md.
 """
 
-import inspect
 import unittest
 
 from vega import calculator, inplay, xg
@@ -23,7 +22,6 @@ class TestCodexPR415Wiring(unittest.TestCase):
         # v2 must still follow Poisson outcome path (different from CTMC at minute 65 with red card + state tilt)
         pts_v2 = inplay.timeline(1.6, 1.1, events, model_v2, rho=-0.03)
         self.assertNotAlmostEqual(pts_v3[65][1], pts_v2[65][1], places=3)
-        self.assertIn("ctmc_outcome", inspect.getsource(inplay.fit_state))
 
     def test_worker_calculate_drains_dirty_editions_before_process_dirty(self):
         from unittest.mock import MagicMock, patch

@@ -1035,6 +1035,11 @@ function Comparison({ dossier, rival, onRival }) {
                       const a = self.values[key],
                         b = other.self.values[key],
                         better = METRICS[key].better;
+                      const name = localizeClubMetricLabel(
+                        key,
+                        td,
+                        METRICS[key].label,
+                      );
                       const best =
                         better && a != null && b != null && a !== b
                           ? a > b === better > 0
@@ -1044,11 +1049,7 @@ function Comparison({ dossier, rival, onRival }) {
                       return (
                         <tr key={key}>
                           <th scope="row">
-                            {localizeClubMetricLabel(
-                              key,
-                              td,
-                              METRICS[key].label,
-                            )}
+                            {name}
                             <Info
                               text={localizeClubMetricInfo(
                                 key,
@@ -1056,6 +1057,7 @@ function Comparison({ dossier, rival, onRival }) {
                                 METRICS[key].info,
                               )}
                               label={METRICS[key].label}
+                              name={name}
                             />
                           </th>
                           {[self, other.self].map((club, i) => (

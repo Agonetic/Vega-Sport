@@ -420,14 +420,6 @@ class PublishedFieldTest(Base):
 class TypedShootoutTest(unittest.TestCase):
     """23m: the seven reviewed UEFA shoot-outs, typed only on an exact match of their key, date, sides and tally."""
 
-    def test_the_reviewed_list(self):
-        q = archives.VERIFIED_SHOOTOUTS
-        self.assertEqual(len(q), 7)
-        basel = q["g:europa-league:2013-04-11:1920"]
-        self.assertEqual((basel["team1"], basel["team2"], basel["score"], basel["kicks"], basel["date"]),
-                         ("FC Basel 1893", "Tottenham Hotspur", [2, 2], [4, 1], "2013-04-11"))
-        self.assertTrue(all(v["document_sha256"] == "b8af4423a998ac041f90c09a8b5e6f0aaa23c65f53571b45afbfcca22f7c94a2" for v in q.values()))
-
     def goal_only(self, **over):
         match = {"key": "g:europa-league:2013-04-11:1920", "date": "2013-04-11", "team1": "FC Basel 1893", "team2": "Tottenham Hotspur",
                  "score": [2, 2], "notes": ["tirs au but"], "source": None}

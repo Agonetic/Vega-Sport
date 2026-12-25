@@ -71,16 +71,21 @@ function ownSides(r) {
 /** Public match id for a cup row when RDS already holds collected details (GH #376 / VI-198). */
 const collectedId = (r) => (r.detail_collected && r.match_public_id ? { id: r.match_public_id } : {});
 
+// A row of the results: a match finished, or awarded with its score (docs/audits/2026-12-25/FAILURE_MODES_AWARDED_TIE_AND_IRISH_COPY.md, A).
+const isResult = (r) => r.status === "finished" || (r.status === "awarded" && r.home_score != null && r.away_score != null);
+const RESULT_SQL = "(t.status='finished' OR (t.status='awarded' AND t.home_score IS NOT NULL AND t.away_score IS NOT NULL))";
+
 /** A row of main's catalogue tables (the source's CSV line), from typed facts; a fixture with its forecast. */
 export function tableRow(r, f) {
   const row = { gw: text(r.gw), away: r.away, date: r.date ?? "", home: r.home, time: "" };
-  if (r.status !== "finished") return { ...row, ...(f && { forecast: forecastOf(f) }), ...ownSides(r), ...collectedId(r) };
+  if (!isResult(r)) return { ...row, ...(f && { forecast: forecastOf(f) }), ...ownSides(r), ...collectedId(r) };
   const sides = {};
   for (const side of ["home", "away"])
     for (const k of ["shots", "target", "fouls", "corners", "yellow", "red", "corners_1h", "corners_2h"]) sides[`${side}_${k}`] = text(r[`${side}_${k}`]);
   return {
     ...row, source: "", ft_away: text(r.away_score), ft_home: text(r.home_score), ht_away: text(r.away_score_ht), ht_home: text(r.home_score_ht),
     ft_result: outcome(r.home_score, r.away_score), ht_result: outcome(r.home_score_ht, r.away_score_ht), goal_minutes: "", ...sides, ...ownSides(r), ...collectedId(r),
+    ...(r.status === "awarded" && { status: "awarded" }),
   };
 }
 
@@ -195,7 +200,7 @@ const CUP_BODY_SQL = `SELECT e.*,
     WHERE e.format<>'table-v1' AND m.competition_season_id=e.competition_season_id), '[]'::json) AS match_rows,
   coalesce((SELECT json_agg(json_build_object('match_key', f.match_key, 'home_win', f.home_win, 'draw', f.draw, 'away_win', f.away_win))
     FROM api.match_forecasts f
-    WHERE (e.format='table-v1' AND f.match_key IN (SELECT t.match_id FROM api.cup_table_rows t WHERE t.competition_season_id=e.competition_season_id AND t.status<>'finished' AND t.match_id IS NOT NULL))
+    WHERE (e.format='table-v1' AND f.match_key IN (SELECT t.match_id FROM api.cup_table_rows t WHERE t.competition_season_id=e.competition_season_id AND NOT ${RESULT_SQL} AND t.match_id IS NOT NULL))
        OR (e.format<>'table-v1' AND f.match_key IN (SELECT m.match_id FROM api.cup_matches m WHERE m.competition_season_id=e.competition_season_id AND m.status<>'finished'))), '[]'::json) AS forecasts,
   coalesce((SELECT json_agg(row_to_json(g))
     FROM api.international_goals g
@@ -214,8 +219,8 @@ export async function cupBody(read, competitionId, season) {
     const table = e.table_rows;
     const body = {
       name: e.name, season, source, ...artwork,
-      results: table.filter((r) => r.status === "finished").map((r) => tableRow(r)),
-      fixtures: table.filter((r) => r.status !== "finished").map((r) => tableRow(r, forecasts.get(Number(r.match_id)))),
+      results: table.filter(isResult).map((r) => tableRow(r)),
+      fixtures: table.filter((r) => !isResult(r)).map((r) => tableRow(r, forecasts.get(Number(r.match_id)))),
     };
     return { body, worker: { checkedAt: iso(e.checked_at), updatedAt: iso(e.updated_at) } };
   }
@@ -306,8 +311,8 @@ async function cupAnswer(read, path, params) {
            (SELECT row_to_json(r) FROM api.source_revisions r WHERE r.source='open-matchday' LIMIT 1) AS revision,
            coalesce((SELECT json_agg(row_to_json(e) ORDER BY e.competition, e.season) FROM (
              SELECT e.competition,e.name,e.season,e.logo_url,e.competition_id,
-               (SELECT count(*) FILTER(WHERE t.status='finished')::int FROM api.cup_table_rows t WHERE t.competition_season_id=e.competition_season_id) AS results,
-               (SELECT count(*) FILTER(WHERE t.status<>'finished')::int FROM api.cup_table_rows t WHERE t.competition_season_id=e.competition_season_id) AS fixtures
+               (SELECT count(*) FILTER(WHERE ${RESULT_SQL})::int FROM api.cup_table_rows t WHERE t.competition_season_id=e.competition_season_id) AS results,
+               (SELECT count(*) FILTER(WHERE NOT ${RESULT_SQL})::int FROM api.cup_table_rows t WHERE t.competition_season_id=e.competition_season_id) AS fixtures
              FROM api.cup_editions e WHERE e.kind='open-matchday'
            ) e), '[]'::json) AS editions`,
       );
@@ -341,11 +346,11 @@ async function cupAnswer(read, path, params) {
            coalesce((SELECT json_agg(row_to_json(t) ORDER BY t.position) FROM t), '[]'::json) AS rows,
            coalesce((SELECT json_agg(json_build_object('match_key', f.match_key, 'home_win', f.home_win, 'draw', f.draw, 'away_win', f.away_win))
              FROM api.match_forecasts f
-             WHERE $3::boolean AND f.match_key IN (SELECT match_id FROM t WHERE status<>'finished' AND match_id IS NOT NULL)), '[]'::json) AS forecasts`,
+             WHERE $3::boolean AND f.match_key IN (SELECT match_id FROM t WHERE NOT ${RESULT_SQL} AND match_id IS NOT NULL)), '[]'::json) AS forecasts`,
         [p.competition, p.season, p.kind === "fixtures"],
       );
       if (!rows.length) reject(404, "Donnée indisponible.");
-      const kept = rows.filter((r) => (p.kind === "results") === (r.status === "finished"));
+      const kept = rows.filter((r) => (p.kind === "results") === isResult(r));
       const forecasts = p.kind === "fixtures" ? new Map(forecastRows.map((r) => [Number(r.match_key), r])) : new Map();
       return kept.map((r) => tableRow(r, forecasts.get(Number(r.match_id))));
     }

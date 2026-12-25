@@ -4,21 +4,25 @@
  */
 
 async function postJson(url, body, { signal } = {}) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-    signal,
-  });
-  let data = null;
+  let res = null,
+    data = null;
   try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal,
+    });
     data = await res.json();
   } catch {}
-  if (!res.ok || !data?.ok) {
+  if (!res?.ok || !data?.ok) {
     return {
       ok: false,
-      status: res.status,
+      status: res?.status ?? 0,
       code: data?.code || "UPSTREAM_UNAVAILABLE",
       message: data?.message || "",
     };

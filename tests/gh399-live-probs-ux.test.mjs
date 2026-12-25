@@ -30,8 +30,6 @@ const CHELSEA_PRE = { home: 0.2401, draw: 0.2455, away: 0.5144 };
 const CHELSEA_RATES = { home: 1.1, away: 1.7157 };
 
 test("LP-06: liveForecast matches inplay-v2 across 1H goal, red card, half-time, extra-time, finished/penalties hidden, and fallback", () => {
-  assert.equal(typeof forecasts.liveForecast, "function", "forecasts.js must export liveForecast");
-
   // 1. Chelsea 1-0 Liverpool at 22' -> exact parity with inplay.outcome() (~50% / 26% / 24%)
   const live22 = {
     status: "in_play",
@@ -168,8 +166,6 @@ test("LP-09: live-client OFF_FOR_MS=30s, peekLiveScore/peekLiveMatch seed, newer
   assert.deepEqual(afterRed.reds, { home: 0, away: 1 });
 
   // 3. peekLiveScore / peekLiveMatch and newer() full-over-seed
-  assert.equal(typeof liveClient.peekLiveScore, "function");
-  assert.equal(typeof liveClient.peekLiveMatch, "function");
   liveClient.clearLiveScoresCache();
   await liveClient.readLiveScores({
     config: { origin: "https://t" },

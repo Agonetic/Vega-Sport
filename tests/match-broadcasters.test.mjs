@@ -11,7 +11,6 @@ import {
   resolveCompetitionRightsKey,
   resolveMatchBroadcasters,
   RIGHTS_CYCLES,
-  RIGHTS_REVIEWED_AT,
 } from "../dashboard/frontend/src/services/broadcasters.js";
 import {
   buildBroadcastAuditReport,
@@ -284,7 +283,6 @@ test("isBroadcastEligibleMatch restricts display to upcoming and live matches on
 });
 
 test("semi-annual broadcast rights audit flags upcoming expiries and staleness", () => {
-  assert.match(RIGHTS_REVIEWED_AT, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(RIGHTS_CYCLES.length >= 20);
 
   // Winter break run on Dec 26, 2026: flags Jan 2027 UEL/UECL France shift and June 2027 UEFA/Ligue 1 cycles

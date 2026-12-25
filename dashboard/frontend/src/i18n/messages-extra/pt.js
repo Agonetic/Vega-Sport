@@ -265,7 +265,7 @@ export default {
   "account.notif.receiveMatchNoTeams":
     "Nada. Siga um clube para ativar estes alertas.",
   "account.notif.receiveMatchPushNeedsDevice":
-    "O push está ativado, mas desligado neste dispositivo. Ative o push acima ou habilite o e-mail.",
+    "O push está ativado, mas desligado neste dispositivo. Ative o push aqui ou habilite o e-mail.",
   "account.ai.comingSoon": "Em breve",
   "account.ai.connectAction": "Conectar",
   "account.fantasy.syncedSummary":

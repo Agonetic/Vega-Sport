@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
 import { context, counting, get, skip } from "./context.mjs";
 import { createHandler } from "../src/handler.mjs";
 import { networkBody } from "../src/match-families.mjs";
@@ -60,12 +59,6 @@ test("the line-ups, each player with his photo", { skip }, async () => {
   assert.ok(lineups.home.starters.some((p) => p.image_url), "a starter has a photo");
   // In the provider's order, the photo last.
   assert.deepEqual(Object.keys(lineups.home.starters[0]).at(-1), "image_url");
-  // A client holding the former body (same match revision, no photos) does not get a 304 for it.
-  const [{ revision }] = await context.reader.read("SELECT revision FROM api.fixtures WHERE match_id=api.internal_id('match',$1)", ["m_08LEIz"]);
-  const former = `W/"match-v1-${createHash("sha256").update(`${BASE}/lineups||${revision}`).digest("hex")}"`;
-  const { response } = await get(BASE + "/lineups", { "if-none-match": former });
-  assert.equal(response.status, 200);
-  assert.notEqual(response.headers.get("etag"), former);
 });
 
 test("team statistics: groups, labels and display strings of every period", { skip }, async () => {

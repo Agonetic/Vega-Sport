@@ -388,7 +388,7 @@ export default {
     "Barème Fantavoto (Fantacalcio / Gran DT)",
   "fantasyClub.ruleset.fantavoto.primaryKpi": "Fantavoto moyen du XI",
   "fantasyClub.ruleset.cartola_scouts.title": "Barème Scouts Cartola FC",
-  "fantasyClub.ruleset.cartola_scouts.primaryKpi": "Média XI / rodada",
+  "fantasyClub.ruleset.cartola_scouts.primaryKpi": "Moyenne XI / journée",
   "fantasyClub.criteria.appearance": "60+ min (+2)",
   "fantasyClub.criteria.posGoal": "But (G +10 · D +6 · M +5 · A +4)",
   "fantasyClub.criteria.assist": "Passe D. (+3)",
@@ -424,10 +424,10 @@ export default {
   "fantasyClub.criteria.carFSFC": "FS (+0,5) / FC (-0,3)",
   "fantasyClub.rank.title": "Classement & mini-ligues",
   "fantasyClub.rank.privateNotice":
-    "{league} ne publie pas de classement externe sans connexion privée : Agonetic évalue directement les performances de ton effectif selon le barème officiel.",
+    "{league} ne publie pas de classement externe sans connexion privée : Agonetic évalue directement les performances de votre effectif selon le barème officiel.",
   "fantasyClub.rank.lastRound": "Dernière journée : {pts} pts",
   "fantasyClub.rank.refreshHint":
-    "Actualise ton équipe pour charger ton classement général et tes mini-ligues.",
+    "Actualisez votre équipe pour charger votre classement général et vos mini-ligues.",
   "fantasyClub.rank.loadAction": "Charger le classement",
   "fantasyClub.rank.privateScope": "Privée",
   "fantasyClub.rank.officialScope": "Officielle",
@@ -438,7 +438,7 @@ export default {
   "fantasyClub.rank.colTeam": "Équipe",
   "fantasyClub.rank.colRound": "Journée",
   "fantasyClub.rank.colTotal": "Total",
-  "fantasyClub.rank.youBadge": "Toi",
+  "fantasyClub.rank.youBadge": "Vous",
   "account.fantasy.tabBookmarklet": "Import 1 clic",
   "account.fantasy.bookmarkletTitle": "Envoyer depuis votre ligue en 1 clic",
   "account.fantasy.bookmarkletDesc":

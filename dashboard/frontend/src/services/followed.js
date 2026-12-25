@@ -36,6 +36,26 @@ export const unfollow = (research, kind, id) => ({
   })),
 });
 
+/** « Annuler »: that favourite back at its place in the lists that held it before; what was starred since stays (F1). */
+export const restore = (research, before, kind, id) => ({
+  ...research,
+  lists: list(research?.lists).map((one) => {
+    const is = (entry) => entry?.kind === kind && entry.id === id;
+    const former = list(before.find((old) => old.id === one.id)?.entries),
+      place = former.findIndex(is);
+    return place < 0 || one.entries.some(is)
+      ? one
+      : {
+          ...one,
+          entries: [
+            ...one.entries.slice(0, place),
+            former[place],
+            ...one.entries.slice(place),
+          ],
+        };
+  }),
+});
+
 /** The favourite added to the current list, or the same lists when it is already in one (V4). */
 export function follow(research, value) {
   const entry = value && cleanEntry(value);
