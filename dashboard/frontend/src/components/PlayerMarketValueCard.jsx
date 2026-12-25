@@ -9,6 +9,7 @@ import { useResource } from "../services/resources.js";
 import { LineChart, TipBody } from "./PlayerScoutCharts.jsx";
 import { Media, Skeleton } from "./UI.jsx";
 import { Term } from "./Hint.jsx";
+import { ToolLink } from "./ToolLink.jsx";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import {
   formatLocalizedDate,
@@ -54,6 +55,7 @@ function valueScale(points) {
 /** `transfers`: the player's transfers, null when they were not read; nothing is drawn of
  * them while they load (`transfersPending`), so the valuations' clubs never flash first. */
 export default function PlayerMarketValueCard({
+  id,
   values,
   transfers,
   transfersPending,
@@ -171,6 +173,14 @@ export default function PlayerMarketValueCard({
               )}
             </p>
           </div>
+        )}
+        {latest && (
+          <ToolLink
+            to="/joueurs/"
+            text="link.transfer"
+            playersView="transfer"
+            joueur={id}
+          />
         )}
       </div>
     </section>

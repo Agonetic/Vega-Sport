@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Power Ranking",
   "nav.playerRanking": "Ballon-d’Or-Rennen",
   "nav.finds": "Geheimtipps",
+  "nav.transfer": "Wenn er dort unterschreibt",
   "nav.styles": "Spielstile",
   "nav.calendar": "Spielplan",
   "nav.matches": "Spiele",

@@ -50,6 +50,7 @@ test("SP-1 a tool's address gets the page made for its view", async () => {
     ["/joueurs?playersView=finds", "/loc/fr/joueurs/v/finds"],
     ["/joueurs?season=2026%2F2027&focus=europe&playersView=finds&poste=M", "/loc/fr/joueurs/v/finds"],
     ["/joueurs/?playersView=compare", "/loc/fr/joueurs/v/compare"],
+    ["/joueurs?playersView=transfer&joueur=p_0pG7uM&vue=affiche", "/loc/fr/joueurs/v/transfer"],
     ["/joueurs?duel=p_0pG7uM,p_217YMB", "/loc/fr/joueurs/v/compare"],
     ["/joueurs?duel=p_0pG7uM", "/loc/fr/joueurs/v/compare"],
     ["/clubs?clubsView=styles", "/loc/fr/clubs/v/styles"],

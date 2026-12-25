@@ -107,7 +107,7 @@ test("O6 every lock says what is behind it, in the words of its row on /offres",
 });
 
 test("O3 every feature of the grid is locked somewhere on the site", () => {
-  const code = ["components", "hooks"]
+  const code = ["components", "components/tools", "hooks"]
     .flatMap((dir) => fs.readdirSync(new URL(`${dir}/`, SRC)).map((file) => `${dir}/${file}`))
     .filter((file) => /\.jsx?$/.test(file))
     .map((file) => fs.readFileSync(new URL(file, SRC), "utf8"))

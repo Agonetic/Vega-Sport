@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Power Ranking",
   "nav.playerRanking": "Classement Ballon d’Or",
   "nav.finds": "Pépites",
+  "nav.transfer": "S’il signe là",
   "nav.styles": "Styles de jeu",
   "nav.calendar": "Calendrier",
   "nav.matches": "Matchs",

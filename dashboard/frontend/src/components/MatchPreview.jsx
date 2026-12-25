@@ -7,6 +7,7 @@ import {
   Card,
   ClubCrest,
   Grade,
+  Missing,
   PlayerAvatar,
   Segments,
   Skeleton,
@@ -93,14 +94,13 @@ function shortTeamName(name) {
 
 /** The two clubs' season before the kick-off, read once for the strip and the tab. */
 function useClubs(match) {
-  const context = useMatchContext(match);
-  const value = context.value;
+  const { value, loading, error, retry } = useMatchContext(match);
   return useMemo(() => {
-    if (!value) return { loading: context.loading, value: null };
+    if (!value) return { loading, error, retry, value: null };
     const home = clubSummary(value.data, match.home.id, { before: match }),
       away = clubSummary(value.data, match.away.id, { before: match });
     return { loading: false, value, home, away };
-  }, [value, context.loading, match]);
+  }, [value, loading, error, retry, match]);
 }
 
 function Pills({ club }) {
@@ -1676,6 +1676,7 @@ export default function MatchPreview({ match }) {
               lines={6}
             />
           )}
+          {clubs.error && <Missing read={clubs} />}
           {hasAbsents && (
             <CompactAbsencesCard match={match} absents={absents} />
           )}

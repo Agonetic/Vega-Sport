@@ -122,6 +122,9 @@ test("P9 the site and the gate read the same grid", () => {
   assert.equal(levelOfRead(PUBLIC), 0);
   assert.equal(levelOfRead(RESERVED), 2);
   assert.equal(levelOfRead(PRO), 3);
+  // A player's chances elsewhere are Pro, the example the API chooses is open.
+  assert.equal(levelOfRead("/api/forecasts/signing?player=p_a"), 3);
+  assert.equal(levelOfRead("/api/forecasts/signing-example?club=t_a"), 0);
   assert.equal(levelOfRead("/api/players/p_a/similar?season=x"), 2);
   assert.equal(levelOfRead("/api/players/p_a/similar?season=x&maxAge=23"), 3);
   // The teams' figures of the analyses are reserved too; the summary has its three on a path of their own.

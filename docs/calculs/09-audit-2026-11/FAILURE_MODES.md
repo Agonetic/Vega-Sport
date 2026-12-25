@@ -5201,6 +5201,7 @@ Tests: `backend/tests/test_probable_lineups.py` (names carry the cases), `backen
 | 61r | E2E, 40 min before kick-off on a fake clock: both probable; the home side confirmed after 61 s; both after 122 s; 3 minutes more | probable/probable, official/probable, official/official, no read after both official |
 | 61s | E2E layout: 1440 px; 393 px phone | the pitch at most 900 px wide; no sideways scroll |
 | 61t | The worker replaces the rows between the route's reads of the sides and of their players (review of #215) | sides and players read in one statement, from one snapshot: never one run's formation with another run's players |
+| 61ar | A goalkeeper the window only holds on the bench (added after the study: he may replace the first one), with an injury ended years ago; begun before his latest line-up; ended before D; begun since, its return on D, later or unknown (25 Dec 2026: 17 of the 43 absent of ten Premier League matches) | not; not; not; absent. A player with an appearance keeps 61e |
 
 Not verified: the share of production's finished line-ups that are `confirmed` true (the fixture's are); how many
 complete elevens production's clubs hold in 400 days; the cost on production's base. Measured locally on a synthetic
@@ -6941,3 +6942,21 @@ goal events and no shot: the page left it out, although its goals are known.
 |---|---|---|
 | `tests/club-states-from-goals.test.mjs` | 94a–94c, 94e–94i, 94k through `gameStates` | red: 94a, 94c, 94g, 94h |
 | `backend/api/test/club-goals.test.mjs` (local base) | 94a, 94d, 94e, 94h, 94i, 94l through `/api/read/club` | red: no `goals` |
+
+## 95. A failed read is not asked again by the block its end mounts (the test of the whole site, 25 Dec 2026)
+
+The upcoming match's preview waits for its first reads behind a skeleton (`MatchPreviewHeld.jsx`), and its blocks ask
+for the same reads. When one failed, its end mounted the blocks, each block asked again at once, the read was running
+again, the skeleton came back and the blocks went away: a loop, for as long as the place is held (30 s).
+
+Measured on the test copy (Manchester United – Nottingham Forest, the real answers of 25 Dec), the meetings'
+read (`/api/fixtures?teams=…`) answering 503: 232 requests in six seconds for it and as many for the two clubs' season,
+from one page. A slow or failing API was asked more by every open page.
+
+| # | Situation | Expected |
+|---|---|---|
+| 95-a | A component's read fails and its end mounts another that asks for it | the failure stands: one request, the error and « Réessayer » shown |
+| 95-b | « Réessayer » | one request at once; if it fails, as 95-a |
+| 95-e | The preview without the two clubs' season or meetings | the forecast stays, « Chargement impossible » and « Réessayer » in the place of the tabs, which come back with the read |
+| 95-c | The page shown again, or a block mounted, more than two seconds after the failure | read again, as before |
+| 95-d | A read that holds a value and whose refresh fails | the value stays, as before |

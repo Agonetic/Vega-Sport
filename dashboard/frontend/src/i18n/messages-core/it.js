@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Power Ranking",
   "nav.playerRanking": "Corsa al Pallone d’Oro",
   "nav.finds": "Talenti nascosti",
+  "nav.transfer": "Se firma lì",
   "nav.styles": "Stili di gioco",
   "nav.calendar": "Calendario",
   "nav.matches": "Partite",
