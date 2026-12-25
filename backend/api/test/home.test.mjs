@@ -179,3 +179,20 @@ test("HR-A4 api.fixtures, 18 relations, is planned once for the matches the page
     assert.match(sql, /shown_fixtures AS MATERIALIZED \(/);
   }
 });
+
+test("HR-A6 a scorer whose source measures no xG is not a clinical finisher", { skip }, () =>
+  asOwner(async (client) => {
+    const edition = "WHERE season_id=2025 AND competition_season_id=1 AND player_id=";
+    const { rows: before } = await client.query(`SELECT * FROM agg.player_list_editions ${edition}ANY('{101,104}')`);
+    assert.equal(before.length, 2);
+    const set = (player, goals, xg, count = 5) =>
+      client.query(`UPDATE agg.player_list_editions SET finishing_goals=$2,finishing_xg=$3,finishing_count=$4 ${edition}$1`, [player, goals, xg, count]);
+    try {
+      await set(104, 6, 0);
+      await set(101, 4, 0.1);
+      const { clinical } = (await get(HEAVY)).body.data.leaders;
+      assert.deepEqual(clinical.map((p) => [p.playerId, p.goals, p.xg]), [["p_aaaab1", 4, 0.1]]);
+    } finally {
+      for (const row of before) await set(row.player_id, row.finishing_goals, row.finishing_xg, row.finishing_count);
+    }
+  }));

@@ -128,7 +128,8 @@ const windowJson = (relation) => `(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER B
 const BOARDS = [
   ["goals", "goals>0", "goals DESC,coalesce(xg,0) DESC,player_id", 10],
   ["assists", "assists>0", "assists DESC,coalesce(xa,0) DESC,player_id", 10],
-  ["clinical", "finishing_goals>=4 AND finishing_xg IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg DESC,player_id", 8],
+  // Four goals never come from 0.0 xG: a total of zero is a source that does not measure it, not a finisher (FAILURE_MODES_HOME_READ.md, A6).
+  ["clinical", "finishing_goals>=4 AND finishing_xg>0 AND finishing_count>0", "finishing_goals-finishing_xg DESC,player_id", 8],
   ["wasteful", "finishing_xg>=3 AND finishing_goals IS NOT NULL AND finishing_count>0", "finishing_goals-finishing_xg,player_id", 8],
   ["grade", "grade IS NOT NULL AND grade_minutes>=(SELECT graded_min FROM grade_minimum)", "grade DESC,player_id", 10],
 ];
