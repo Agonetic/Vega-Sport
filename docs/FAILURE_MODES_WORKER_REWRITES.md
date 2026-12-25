@@ -53,6 +53,8 @@ Tests: `test_audit_club_aggregates.py` (WR-11), `test_grades_on_arrival.py` (WR-
 |---|---|---|
 | **WR-17** | A club's season is read from kept action counts while the match's actions have changed, are not counted yet, or are gone. | `core.match_actions` stays the only truth. A write on a match's actions makes its counts stale in the same transaction (255's marks); a stale or missing match is counted from its actions, as before. One view defines the counts, for both. |
 | **WR-18** | The two seasons to fill after the Deploy hold the worker back. | 32 matches a pass, 5 seconds at most, newest first; until then the former cost, the same figures. |
+| **WR-22** | That first fill concerns matches whose links are already filled. Marked as counted on the links' own row, each pass changes a table the API follows (182): the answers it keeps from those links are dropped every 15 seconds, 25 minutes for 3,000 matches, and no figure moved. | The matches still to count are listed in `agg.match_action_sums_due`, which no read of the API follows; the links' rows are locked, not written. A write during the first fill is seen like any other: the match being written is left alone, and a writer that arrives during the count waits, then makes it stale. The list empties once. |
+| **WR-23** | Two records of one club are merged (`--mode rotate-team-key`) after their matches were counted: the old club stays in `agg.match_action_sums`, the final check says `incomplete`, and the editions touched are not queued. | The counts of the club that goes are deleted with its other calculated rows. They were already stale, so not served, and the worker counts the match again under the club that stays. |
 | **WR-19** | A season's table is vacuumed after 20 % of inserts, a month of matches: a read that stays in an index opens the table for each page written since. The option set on this season's tables is forgotten for the next one. | 1 %, on the tables of the seasons from the one before the current, and in `core.ensure_season_partitions` for those to come. |
 | **WR-20** | An index is dropped as a duplicate while a sort, a foreign key or a wide read used it. | Only three go: same first columns, order and condition as a longer one, and as many pages. Four narrower ones stay, listed in the test with the reason. |
 | **WR-21** | The digest of a year's level, kept with its run, survives a change of the year's rows: the next year is not computed again. The rows of a published run do change (`panna/identity_cli.py` moves a player's club). | The tables empty it themselves, in the transaction that writes, whoever writes. A digest computed while a writer is at work is not kept. A run without one is hashed as before. |
@@ -60,10 +62,15 @@ Tests: `test_audit_club_aggregates.py` (WR-11), `test_grades_on_arrival.py` (WR-
 The sums of `real` columns depend on the order the rows are read in, before this change as after: the kept counts change some
 plans, so the last digit of some figures of `agg.team_season_stats` can move once.
 
-Tests: `test_opta_pass_links.py` (WR-17: k8), `test_bdd_optimisations.py` (WR-19, 20), `test_vague2_worker_optimisations.py` (WR-21).
+Tests: `test_opta_pass_links.py` (WR-17: k8; WR-22: k9, k10), `test_gh418_db_duplicates_and_team_rotation.py` (WR-23: pn110),
+`test_bdd_optimisations.py` (WR-19, 20), `test_vague2_worker_optimisations.py` (WR-21).
 
 ## 5. The Deploy
 
 None of 264 to 268 is online: the worker and the backfill are stopped first, the base is migrated, then the new worker starts.
 The former worker runs on the migrated base (a rollback of the code needs no migration). The new worker does not run on a base
 without 265 and 267: the migrations go first, as always.
+
+| ID | Failure mode | Expected |
+|---|---|---|
+| **WR-24** | A migration meets a long read of the API. 264, 266 and 267 change a table the API reads: they wait 3 seconds at most (`lock_timeout`), a read can last 8. The migration fails, and the Deploy leaves the worker and the backfill stopped until the next one succeeds. | Not while matches are played, nor at 23:00 or 02:00 in Paris (22:00 and 01:00 UTC: the Panna sync and the daily task, which the Deploy waits for, up to 60 minutes each). After a failure, start the Deploy again: each file is committed alone, those already applied are skipped. 265 no longer waits for the readers. |

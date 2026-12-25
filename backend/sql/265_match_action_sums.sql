@@ -5,9 +5,8 @@
 -- zones, half of what the worker read on disk in December 2026, and it pushed the pages' data out of the memory of the base.
 -- core.match_actions stays the only truth. The marks of 255 serve again: a write on a match's actions makes its row stale in
 -- the same transaction, agg.refresh_opta_pass_links() fills both tables, and a match not filled is counted as before.
--- Not online (M2): a foreign key, a column and storage options on existing tables. No table is rewritten. The options come
--- first: they block no reader while they wait for an autovacuum. The lock that holds back the readers of
--- agg.opta_pass_links comes last, for the time of a small index.
+-- Not online (M2): foreign keys to an existing table and storage options on others. No table is rewritten and no lock holds
+-- back a reader: the options wait for an autovacuum, the foreign keys for the writers of agg.opta_pass_links.
 SET LOCAL lock_timeout = '3s';
 
 -- 1. The visibility map. A read that stays in an index opens the table for every page written since the last VACUUM, and the
@@ -65,9 +64,17 @@ CREATE TABLE agg.match_action_sums (
   PRIMARY KEY (season_id, match_id, team_id),
   FOREIGN KEY (season_id, match_id) REFERENCES agg.opta_pass_links(season_id, match_id) ON UPDATE CASCADE ON DELETE CASCADE
 );
-ALTER TABLE agg.opta_pass_links ADD COLUMN summed boolean NOT NULL DEFAULT false;
-DROP INDEX agg.opta_pass_links_stale;
-CREATE INDEX opta_pass_links_stale ON agg.opta_pass_links (season_id DESC, match_id DESC) WHERE teams IS NULL OR NOT summed;
+-- The matches whose links 255 filled before the counts existed: the only ones with neither a mark of 255 nor counts. The
+-- worker empties this table once. It is not a column of agg.opta_pass_links: the API keeps the answers that read those links
+-- until a row of theirs changes (182), and each pass of the first fill would have dropped them all.
+CREATE TABLE agg.match_action_sums_due (
+  season_id smallint NOT NULL,
+  match_id integer NOT NULL,
+  PRIMARY KEY (season_id, match_id),
+  FOREIGN KEY (season_id, match_id) REFERENCES agg.opta_pass_links(season_id, match_id) ON UPDATE CASCADE ON DELETE CASCADE
+);
+-- The foreign key above holds the writers of the links until the end: no match is filled without its counts meanwhile.
+INSERT INTO agg.match_action_sums_due(season_id, match_id) SELECT season_id, match_id FROM agg.opta_pass_links WHERE teams IS NOT NULL;
 
 -- The one definition of the eight counts. Read it for given matches: both keys go down to the actions. Own passes, passes
 -- before the last 40 %, defensive actions from the 40th metre (calculator.TEAM_SQL); actions of the last third by lane,
@@ -89,29 +96,38 @@ GROUP BY a.season_id, a.match_id, a.team_id;
 -- The stored counts still true. The stale matches are few and have their own index.
 CREATE VIEW agg.match_action_sums_ready AS
 SELECT s.* FROM agg.match_action_sums s
-WHERE NOT EXISTS (SELECT 1 FROM agg.opta_pass_links k
-                  WHERE k.season_id = s.season_id AND k.match_id = s.match_id AND (k.teams IS NULL OR NOT k.summed));
+WHERE NOT EXISTS (SELECT 1 FROM agg.opta_pass_links k WHERE k.season_id = s.season_id AND k.match_id = s.match_id AND k.teams IS NULL);
 
--- 255's function, which now fills the counts too. The rows are locked by the first statement and computed by the next
--- ones, which see every writer they waited for.
+-- 255's function, which now fills the counts too, in the same transaction: a match with links that are not stale has counts
+-- that are not either. The stale matches first, then those of agg.match_action_sums_due, whose links are left alone. The rows
+-- of agg.opta_pass_links are locked by the first two statements and computed by the next ones, which see every writer they
+-- waited for; a writer that comes later waits for the end, then makes the match stale.
 CREATE OR REPLACE FUNCTION agg.refresh_opta_pass_links(wanted integer) RETURNS integer
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE
   seasons smallint[];
   matches integer[];
+  counted_seasons smallint[];
+  counted integer[];
 BEGIN
   SELECT array_agg(p.season_id), array_agg(p.match_id) INTO seasons, matches FROM (
-    SELECT season_id, match_id FROM agg.opta_pass_links WHERE teams IS NULL OR NOT summed
+    SELECT season_id, match_id FROM agg.opta_pass_links WHERE teams IS NULL
     ORDER BY season_id DESC, match_id DESC LIMIT wanted FOR UPDATE SKIP LOCKED) p;
-  IF matches IS NULL THEN
+  SELECT seasons || array_agg(p.season_id), matches || array_agg(p.match_id) INTO counted_seasons, counted FROM (
+    SELECT k.season_id, k.match_id FROM agg.match_action_sums_due d
+    JOIN agg.opta_pass_links k ON k.season_id = d.season_id AND k.match_id = d.match_id AND k.teams IS NOT NULL
+    ORDER BY d.season_id DESC, d.match_id DESC LIMIT wanted - coalesce(cardinality(matches), 0) FOR UPDATE OF k SKIP LOCKED) p;
+  IF counted IS NULL THEN
     RETURN 0;
   END IF;
-  DELETE FROM agg.match_action_sums t USING unnest(seasons, matches) s(season_id, match_id)
+  DELETE FROM agg.match_action_sums t USING unnest(counted_seasons, counted) s(season_id, match_id)
   WHERE t.season_id = s.season_id AND t.match_id = s.match_id;
   INSERT INTO agg.match_action_sums(season_id, match_id, team_id, actions_n, passes_ok, passes_def60, def_att60, left_a, centre_a, right_a)
   SELECT v.season_id, v.match_id, v.team_id, v.actions_n, v.passes_ok, v.passes_def60, v.def_att60, v.left_a, v.centre_a, v.right_a
-  FROM unnest(seasons, matches) s(season_id, match_id)
+  FROM unnest(counted_seasons, counted) s(season_id, match_id)
   CROSS JOIN LATERAL (SELECT * FROM agg.match_action_sums_live l WHERE l.season_id = s.season_id AND l.match_id = s.match_id OFFSET 0) v;
+  DELETE FROM agg.match_action_sums_due d USING unnest(counted_seasons, counted) s(season_id, match_id)
+  WHERE d.season_id = s.season_id AND d.match_id = s.match_id;
   UPDATE agg.opta_pass_links k
   SET (teams, passers, receivers, passes, sides, members, received)
     = (n.teams, n.passers, n.receivers, n.passes, r.sides, r.members, r.received)
@@ -128,11 +144,8 @@ BEGIN
           FROM unnest(n.teams, n.passers, n.receivers, n.passes) l(team_id, passer, receiver, passes)
           CROSS JOIN LATERAL (VALUES (l.passer, 0), (l.receiver, l.passes)) p(player_id, passes)
           GROUP BY 1, 2 ORDER BY 1, 2) m) r
-  WHERE k.season_id = s.season_id AND k.match_id = s.match_id AND k.teams IS NULL;
-  UPDATE agg.opta_pass_links k SET summed = true
-  FROM unnest(seasons, matches) s(season_id, match_id)
-  WHERE k.season_id = s.season_id AND k.match_id = s.match_id AND NOT k.summed;
-  RETURN cardinality(matches);
+  WHERE k.season_id = s.season_id AND k.match_id = s.match_id;
+  RETURN cardinality(counted);
 END $$;
-GRANT SELECT, INSERT, UPDATE, DELETE ON agg.match_action_sums TO vega_calc;
+GRANT SELECT, INSERT, UPDATE, DELETE ON agg.match_action_sums, agg.match_action_sums_due TO vega_calc;
 GRANT SELECT ON agg.match_action_sums_live, agg.match_action_sums_ready TO vega_calc;
