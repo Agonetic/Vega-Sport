@@ -19,8 +19,13 @@ import { FANTASY_BY_ID } from "./fantasy-leagues.js";
 import { matchGrade10 } from "./grades.js";
 
 const POS_GOAL_FPL = { G: 10, D: 6, M: 5, F: 4 };
-const POS_GOAL_LALIGA = { G: 7, D: 6, M: 5, F: 4 };
+const POS_GOAL_LALIGA = { G: 6, D: 6, M: 5, F: 4 };
 const POS_GOAL_MLS = { G: 6, D: 6, M: 5, F: 5 };
+const POS_GOAL = { laliga_stats: POS_GOAL_LALIGA, mls_bonus: POS_GOAL_MLS };
+
+/** What a goal is worth for a position under a ruleset. */
+export const goalPoints = (rulesetId, position) =>
+  (POS_GOAL[rulesetId] || POS_GOAL_FPL)[position] || 5;
 
 const PROVIDER_TO_RULESET = Object.freeze({
   fpl: "fpl_standard",
@@ -85,11 +90,12 @@ export const FANTASY_RULESETS = Object.freeze({
     aggregateMode: "sum",
     criteriaKeys: [
       "appearance",
-      "posGoal",
+      "laligaGoal",
       "assist",
       "shotsOnTarget",
       "chances",
       "recoveries",
+      "gradeBonus",
     ],
     extraMetrics: [
       "goalsAssists",
@@ -247,7 +253,7 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
               : 0;
 
     if (ruleset.id === "fpl_standard") {
-      const gw = POS_GOAL_FPL[position] || 5;
+      const gw = goalPoints(ruleset.id, position);
       const savePts = position === "G" ? saves / 3 : 0;
       const basePts = matches * appPerMatch + savePts + matches * gradeBonus;
       const totalPts = basePts + goals * gw + assists * 3;
@@ -265,7 +271,7 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
         ),
       );
     } else if (ruleset.id === "laliga_stats") {
-      const gw = POS_GOAL_LALIGA[position] || 5;
+      const gw = goalPoints(ruleset.id, position);
       const actionPts =
         shotsOnTarget * 0.5 +
         chancesCreated * 0.45 +
@@ -290,7 +296,7 @@ export function scoreFantasyPlayer(providerId, squadPlayer, directoryRow) {
       perMatch = totalPts / matches;
       expectedPerMatch = (actionPts + xg * 100 + xa * 60) / matches;
     } else if (ruleset.id === "mls_bonus") {
-      const gw = POS_GOAL_MLS[position] || 5;
+      const gw = goalPoints(ruleset.id, position);
       const bonus =
         chancesCreated * 0.45 +
         shotsOnTarget * 0.4 +

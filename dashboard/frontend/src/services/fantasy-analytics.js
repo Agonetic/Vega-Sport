@@ -10,7 +10,11 @@
  *
  * 100% pure, deterministic, zero DOM — unit-tested offline.
  */
-import { rulesetForProvider, scoreFantasyPlayer } from "./fantasy-scoring.js";
+import {
+  goalPoints,
+  rulesetForProvider,
+  scoreFantasyPlayer,
+} from "./fantasy-scoring.js";
 import { foldText } from "./fold-text.js";
 
 const TERMINAL_STATUSES = new Set([
@@ -640,8 +644,6 @@ export function findTransferUpgrades({
 
 // ── #5 Live Matchday Fantasy Points (Agonetic Fallback + /matchs Pill) ────────────
 
-const GOAL_PTS_BY_POS = { G: 10, D: 6, M: 5, F: 4 };
-
 /**
  * Fallback real-time matchday points estimator for non-Pulselive leagues (MPG, LaLiga,
  * Biwenger, MLS, Bundesliga, Kickbase, Fantacalcio, Cartola, Fantrax) using Agonetic's live fixtures & scores.
@@ -736,7 +738,7 @@ export function estimateLiveFantasyFromVega({
       const csPts = cleanSheets ? (pos === "M" ? 1 : 4) : 0;
       rawPts =
         appPts +
-        goals * (GOAL_PTS_BY_POS[pos] || 5) +
+        goals * goalPoints(ruleset.id, pos) +
         assists * 3 +
         csPts -
         yellowCards -
