@@ -53,6 +53,8 @@ COPY dashboard/frontend/src/services/wikidata-club.js dashboard/frontend/src/ser
 COPY dashboard/frontend/src/data-url.js dashboard/frontend/src/model.js dashboard/frontend/src/
 # data-url.js imports this module to map the site's reads to the API's routes.
 COPY dashboard/frontend/src/services/api-routes.js dashboard/frontend/src/services/
+# model.js folds a name's letters with this module.
+COPY dashboard/shared/fold-letters.js dashboard/shared/
 COPY dashboard/shared/player-aliases.js dashboard/shared/league-rules.json dashboard/shared/cup-logos.json dashboard/shared/
 # The cup source projections (vega/sources/cups.py) read these services of the site.
 COPY dashboard/frontend/src/services/openfootball-france-cup.js dashboard/frontend/src/services/openfootball-cups.js \

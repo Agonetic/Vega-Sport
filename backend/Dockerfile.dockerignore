@@ -37,6 +37,7 @@
 !dashboard/frontend/src/data-url.js
 !dashboard/frontend/src/services/api-routes.js
 !dashboard/frontend/src/model.js
+!dashboard/shared/fold-letters.js
 !dashboard/shared/player-aliases.js
 !dashboard/shared/league-rules.json
 !dashboard/shared/cup-logos.json
