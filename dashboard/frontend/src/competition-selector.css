@@ -58,12 +58,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.competition-highlights-card .competition-highlights-caption {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-}
 .competition-level-rows {
   display: grid;
   gap: 6px;

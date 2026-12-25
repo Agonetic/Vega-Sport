@@ -17,6 +17,7 @@ import {
   follow,
   followed,
   highlights,
+  restore,
   unfollow,
 } from "../../services/followed.js";
 import { fmt, percent } from "../../services/format.js";
@@ -353,7 +354,7 @@ export default function AccountFollowTab({ page, editCompetitions }) {
   const drop = (entry) => {
     const before = lists.lists;
     research.update((now) => unfollow(now, entry.kind, entry.id));
-    setUndo({ name: entry.name, lists: before });
+    setUndo({ entry, lists: before });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setUndo(null), UNDO_MS);
   };
@@ -536,11 +537,14 @@ export default function AccountFollowTab({ page, editCompetitions }) {
       )}
       {undo && (
         <div className="follow-undo" role="status">
-          {t("follow.removed", { name: clubLabel(undo.name) })}
+          {t("follow.removed", { name: clubLabel(undo.entry.name) })}
           <button
             type="button"
             onClick={() => {
-              research.update((now) => ({ ...now, lists: undo.lists }));
+              const { entry, lists: before } = undo;
+              research.update((now) =>
+                restore(now, before, entry.kind, entry.id),
+              );
               setUndo(null);
             }}
           >

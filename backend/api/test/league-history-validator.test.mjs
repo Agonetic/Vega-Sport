@@ -67,6 +67,7 @@ test("GH137-a GH137-f unchanged: a 304 in one statement that returns no row of t
   assert.equal(queries(first.response), 1);
   const tag = first.response.headers.get("etag");
   assert.match(tag, TAG);
+  assert.match(first.response.headers.get("cache-control"), /^public, max-age=300, s-maxage=3600/);
   // What the statement of the revalidation gave back, read at the reader.
   const { statements, call } = counted();
   const again = await call(bl2015, { headers: { "if-none-match": tag } });

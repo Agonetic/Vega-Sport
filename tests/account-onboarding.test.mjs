@@ -21,7 +21,10 @@ import {
   normalizeSuggestedPlayers,
   shouldShowOnboarding,
 } from "../dashboard/frontend/src/services/account-onboarding.js";
+import * as onboarding from "../dashboard/frontend/src/services/account-onboarding.js";
 import { EMPTY_RESEARCH } from "../dashboard/frontend/src/services/research-storage.js";
+import { compile, React } from "./support/render-component.mjs";
+import { openPage } from "./support/drive-component.mjs";
 
 test("B1 shouldShowOnboarding opens only for signed-in non-onboarded accounts with sync on content pages", () => {
   assert.equal(
@@ -196,3 +199,45 @@ test("B12 the national teams are read as /api/nations sends them, under `data`",
   assert.deepEqual(normalizeSuggestedNations({ nations: [row] }), read);
   for (const nothing of [{}, { data: null }, { data: {} }, { data: { nations: null } }]) assert.deepEqual(normalizeSuggestedNations(nothing), []);
 });
+
+test("a national team found by the search and chosen stays in sight, above the first ones, as a club does", async (t) => {
+  const Nothing = () => null, module = (value) => ({ __esModule: true, default: value });
+  const nations = Array.from({ length: 40 }, (_, i) => ({ id: `t_${i + 1}`, name: `Nation ${i + 1}` }));
+  const football = { season: "2026/2027", preferences: {}, allCatalog: [] };
+  const { default: Dialog } = await compile("components/AccountOnboardingDialog.jsx", {
+    "lucide-react": new Proxy({}, { get: () => Nothing }),
+    "./AccountArt.jsx": module(Nothing),
+    "./UI.jsx": { Media: Nothing },
+    "../hooks/FootballContext.jsx": { useFootball: () => football },
+    "../hooks/ResearchContext.jsx": { useResearch: () => ({ data: EMPTY_RESEARCH }) },
+    "./HomePreferences.jsx": { useHomeCompetitions: () => NO_COMPETITION },
+    "../../../shared/competition-scope.js": { inEuropeFocus: () => false },
+    "../services/competition-selector.js": { competitionCountryLabel: String, countryLabel: String },
+    "../services/nations.js": { nationName: String },
+    "../services/account-state.js": { completeOnboarding() {} },
+    "../services/account-onboarding.js": onboarding,
+    "../services/global-search-client.js": { searchIdentities: async () => ({ clubs: [], players: [] }) },
+    "../services/resources.js": { json: async (url) => (url.startsWith("/api/nations") ? { data: { nations } } : {}) },
+    "../services/user-preferences.js": { toContract() {} },
+    "../services/local-preferences.js": { readPreferredCompetition() {}, readTheme() {} },
+    "../model.js": { normalizeText: (value) => String(value).toLowerCase() },
+    "../i18n/extra-client.js": { useI18nExtra() {} },
+  });
+  const dialog = await openPage(t).mount(Dialog);
+  const has = (key, value) => (element) => element.props[key] === value;
+  const search = (value) => dialog.fire(has("type", "search"), "onChange", { target: { value } });
+  const tiles = () => dialog.all(has("className", "onb-tile")).map((tile) => tile.props["data-id"]);
+  const chosen = () => dialog.all((element) => element.props.className === "onb-tile" && element.props["aria-pressed"]).map((tile) => tile.props["data-id"]);
+  await dialog.fire(has("className", "onb-cta"));
+  await dialog.fire(has("className", "onb-cta"));
+  await dialog.fire((element) => element.type === "button" && React.Children.toArray(element.props.children)[0] === "Nations");
+  const first = nations.slice(0, 24).map((nation) => nation.id);
+  assert.deepEqual(tiles(), first);
+  await dialog.fire(has("data-id", "t_2"));
+  await search("nation 31");
+  await dialog.fire(has("data-id", "t_31"));
+  await search("");
+  assert.deepEqual(tiles(), ["t_31", ...first]);
+  assert.deepEqual(chosen(), ["t_31", "t_2"]);
+});
+const NO_COMPETITION = { competitions: [] };

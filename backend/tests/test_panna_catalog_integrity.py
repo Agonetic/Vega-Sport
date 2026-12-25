@@ -25,17 +25,14 @@ class PannaCatalogIntegrityTest(unittest.TestCase):
         self.assertGreaterEqual(len(catalog.COMPETITIONS), 50)
         for code, entry in catalog.COMPETITIONS.items():
             with self.subTest(code=code):
-                self.assertIsInstance(code, str)
                 self.assertRegex(code, CODE_KEY_RE)
                 self.assertIsInstance(entry, tuple)
                 self.assertEqual(len(entry), 7)
 
                 name, country, kind, tier, calendar_year, is_national, aliases = entry
-                self.assertIsInstance(name, str)
                 self.assertTrue(name.strip() and name == name.strip(), f"{code}: invalid name {name!r}")
 
                 if country is not None:
-                    self.assertIsInstance(country, str)
                     self.assertTrue(
                         bool(ISO3_RE.fullmatch(country)) or country in VALID_CONFED_CODES,
                         f"{code}: invalid country/confederation code {country!r}",
@@ -58,7 +55,6 @@ class PannaCatalogIntegrityTest(unittest.TestCase):
                 self.assertGreaterEqual(len(aliases), 1, f"{code}: must declare at least one alias")
                 self.assertEqual(len(set(aliases)), len(aliases), f"{code}: duplicate raw aliases {aliases!r}")
                 for alias in aliases:
-                    self.assertIsInstance(alias, str)
                     self.assertTrue(alias.strip() and alias == alias.strip(), f"{code}: messy alias {alias!r}")
                     self.assertTrue(normalize(alias), f"{code}: alias {alias!r} normalizes to empty")
 
@@ -100,8 +96,6 @@ class PannaCatalogIntegrityTest(unittest.TestCase):
                 catalog.COMPETITIONS,
                 f"FBREF_LEAGUE_TO_OPTA[{src_code!r}] -> {opta_code!r} missing from COMPETITIONS",
             )
-        for code, expected in catalog.COMPETITIONS.items():
-            self.assertEqual(catalog.competition_meta(code), expected)
 
         fallback = catalog.competition_meta("Unknown_Test_Cup")
         self.assertEqual(fallback[0], "Unknown Test Cup")

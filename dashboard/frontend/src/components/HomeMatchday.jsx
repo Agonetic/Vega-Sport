@@ -1121,7 +1121,7 @@ export function MatchOfTheWeek({
             }
           >
             {lastName(g.player)} {shotMinute(g)}
-            {g.ownGoal ? " (csc)" : g.penalty ? " (p)" : ""}
+            {g.ownGoal ? ` ${t("home.ownGoalAbbr")}` : g.penalty ? " (p)" : ""}
           </button>
         </React.Fragment>
       ));

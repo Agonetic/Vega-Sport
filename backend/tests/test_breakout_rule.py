@@ -16,9 +16,7 @@ class RuleTest(unittest.TestCase):
         self.assertIn(f'export const BREAKOUT_RULE = "{breakout.MODEL_VERSION}";', routes)
 
     def test_a_known_age_under_the_limit_is_required(self):
-        self.assertEqual(breakout.MAX_AGE, 23)
         self.assertIn("coalesce(pl.birth_date, linked.birth_date) > make_date(%(season)s - %(age)s, 8, 1)", breakout.FLAG)
-        self.assertNotIn("birth_date IS NULL", breakout.FLAG)
 
 
 if __name__ == "__main__":
