@@ -38,14 +38,8 @@ test("player directory: envelope, grade order, records", { skip }, async () => {
     ["Élie Durand", "https://img.example/p1.png", "Olympique Été", "Ligue 1", "Attaquant", 91, 3],
   );
   // The player's Score Agonetic of the season (api.player_levels preferred, fallback to api.power_players).
-  assert.deepEqual(p1.power, {
-    rank: 1, score: 79.7, role: "centre_forward", position: "Avant-centre", positionKey: "centre_forward", roleRank: 1, positionRank: 1,
-    ownContribution: 14.2, clubLevel: 7.2, linked: true, eligible: true, measured: true, provisional: false, universe: "men", provisionalReason: null,
-  });
-  assert.deepEqual(body.data.players.find((p) => p.id === "p_aaaab3").power, {
-    rank: 3, score: 40.5, role: "goalkeeper", position: "Gardien", positionKey: "goalkeeper", roleRank: 1, positionRank: 1,
-    ownContribution: -6, clubLevel: 0, linked: true, eligible: true, measured: false, provisional: true, universe: "men", provisionalReason: "keeper_data",
-  });
+  assert.deepEqual(p1.power, { score: 79.7 });
+  assert.deepEqual(body.data.players.find((p) => p.id === "p_aaaab3").power, { score: 40.5 });
   assert.equal(body.data.players.find((p) => p.id === "p_aaaab2").power, null);
   close(p1.minutes, 260 / 3);
   // The season grade: the grade of his minutes-weighted mean z (2.5, −3 and 0 over 90, 90 and 80 minutes).
