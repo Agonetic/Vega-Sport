@@ -264,7 +264,7 @@ export default {
   "account.notif.receiveMatchNoTeams":
     "Ничего. Подпишитесь на клуб, чтобы включить эти отчёты.",
   "account.notif.receiveMatchPushNeedsDevice":
-    "Push включён, но отключён на этом устройстве. Включите push выше или активируйте почту.",
+    "Push включён, но отключён на этом устройстве. Включите push здесь или активируйте почту.",
   "account.ai.comingSoon": "Скоро",
   "account.ai.connectAction": "Подключить",
   "account.fantasy.syncedSummary":
