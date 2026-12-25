@@ -3065,7 +3065,7 @@ const detailsFr = {
   "report.thread.losses_other": "{count} défaites",
   "report.thread.titleChance":
     "{pct} % de chances de titre selon nos simulations.",
-  "report.thread.potm": "Joueur du match : {name}, {grade}/100.",
+  "report.thread.potm": "Joueur du match : {name}, {grade}/10.",
   "match.highlights.title": "Résumé vidéo",
   "match.highlights.playAria":
     "Lire le résumé vidéo sur YouTube ({broadcaster})",

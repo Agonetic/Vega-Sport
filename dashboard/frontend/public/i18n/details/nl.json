@@ -2694,7 +2694,7 @@
   "report.thread.losses_other": "{count} nederlagen",
   "report.thread.playerPower": "Agonetic-score {score}/100, {rank} op de ranglijst.",
   "report.thread.playerSeason": "{goals} en {assists} in {matches} wedstrijden dit seizoen.",
-  "report.thread.potm": "Speler van de wedstrijd: {name}, {grade}/100.",
+  "report.thread.potm": "Speler van de wedstrijd: {name}, {grade}/10.",
   "report.thread.titleChance": "{pct}% kans op de titel volgens onze simulaties.",
   "report.thread.wins_one": "{count} zege",
   "report.thread.wins_other": "{count} zeges",

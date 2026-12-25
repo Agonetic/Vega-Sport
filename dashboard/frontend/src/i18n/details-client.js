@@ -4,7 +4,7 @@ import { DEFAULT_LANGUAGE, normalizeLanguage } from "./config.js";
 import { formatOrdinal, pluralKey } from "./engine.js";
 import { localizeCountry } from "./countries.js";
 import { localizeMetricLabel, localizePositionBucket } from "./domain.js";
-import { matchGradeForDisplay } from "../services/grades.js";
+import { matchGrade10, matchGradeForDisplay } from "../services/grades.js";
 import { SITE_HOST } from "../brand-config.js";
 import { reportImages, reportMatchTitle } from "../services/reports.js";
 import detailsFr from "./details-fr.js";
@@ -2031,7 +2031,7 @@ export function localizeReportThread(
       parts.push(
         td("report.thread.potm", {
           name: best.name,
-          grade: fmt(matchGradeForDisplay(best), 0),
+          grade: fmt(matchGrade10(matchGradeForDisplay(best)), 1),
         }),
       );
   }

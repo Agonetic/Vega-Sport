@@ -2694,7 +2694,7 @@
   "report.thread.losses_other": "{count} sconfitte",
   "report.thread.playerPower": "Punteggio Agonetic {score}/100, {rank} in classifica.",
   "report.thread.playerSeason": "{goals} e {assists} in {matches} partite in questa stagione.",
-  "report.thread.potm": "Migliore in campo: {name}, {grade}/100.",
+  "report.thread.potm": "Migliore in campo: {name}, {grade}/10.",
   "report.thread.titleChance": "{pct}% di probabilità di titolo secondo le nostre simulazioni.",
   "report.thread.wins_one": "{count} vittoria",
   "report.thread.wins_other": "{count} vittorie",
