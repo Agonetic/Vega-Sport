@@ -30,7 +30,6 @@ import { buildEuropePoolFromSummary } from "../../../shared/europe-pool.js";
 import {
   PUBLICATION_UNAVAILABLE,
   isExplicitPublication,
-  notifyPublicationChanged,
 } from "./publication-change.js";
 import { publicApiFetch } from "./public-api-fetch.js";
 import {
@@ -945,19 +944,18 @@ function levelsLoad(publication) {
         // Fall back to the lightweight head read when the full Europe pool fails.
       }
     }
-    // Only the standalone head can recover independently. Keep the full
-    // pool's head and its competition reads on the same publication.
-    const params = { season, generation };
-    const read = () => readEurope("/api/clubs/europe", params);
+    // Alone, the head names no publication: its address stays the same from one to the next, and nothing refuses it.
+    // A publication the link asks for (?v=) is named. The full pool names its own in readEuropePool.
+    const read = () =>
+      readEurope("/api/clubs/europe", {
+        season,
+        ...(explicit ? { generation } : {}),
+      });
     let head;
     try {
       head = await read();
     } catch (error) {
-      if (error?.status === 409) {
-        if (explicit || isExplicitPublication(generation)) throw error;
-        notifyPublicationChanged();
-        delete params.generation;
-      }
+      if (error?.status === 409) throw error;
       head = await read();
     }
     return buildEuropeLevels(head);
