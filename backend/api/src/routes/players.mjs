@@ -25,7 +25,7 @@
 import { createHash } from "node:crypto";
 import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { namedPlayers } from "../full-names.mjs";
-import { formatPlayerPower, levelReason, playerScoreJoinSql, POSITION_LABEL } from "./rankings.mjs";
+import { playerScoreJoinSql } from "./rankings.mjs";
 import {
   EDITIONS_SQL,
   bindValue,
@@ -468,31 +468,11 @@ function playerSelection(filters, values, nameSort) {
   };
 }
 
-const round1 = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value) * 10) / 10 : null);
-
-const formatPlayerLevelPower = (lv) => ({
-  rank: lv.rank,
-  score: round1(lv.score),
-  role: lv.position,
-  position: POSITION_LABEL[lv.position] ?? lv.position,
-  positionKey: lv.position,
-  roleRank: lv.position_rank,
-  positionRank: lv.position_rank,
-  ownContribution: round1(lv.own),
-  clubLevel: round1(lv.club),
-  linked: lv.linked !== false,
-  eligible: lv.eligible !== false,
-  measured: lv.measured !== false,
-  provisional: levelReason(lv) !== null,
-  universe: lv.universe ?? "men",
-  provisionalReason: levelReason(lv),
-});
-
 // `byId`: the statement is planned without nested loops, and asks for its page's scores by id (257).
 const inlinePlayerPowerSql = (sidBind, byId = false) => {
   const season = `${sidBind}::smallint`, ids = "ARRAY(SELECT internal_id FROM page)";
   return `,
- coalesce((SELECT jsonb_agg(jsonb_build_object('level',lv,'row',pp,'roles',pr.roles))
+ coalesce((SELECT jsonb_agg(jsonb_build_object('level',lv,'row',pp))
    FROM page pg
    LEFT JOIN ${byId ? `api.player_levels_of(${season},${ids})` : "api.player_levels"} lv ON lv.season_id=${season} AND lv.player_key=pg.internal_id
    LEFT JOIN LATERAL (
@@ -500,11 +480,6 @@ const inlinePlayerPowerSql = (sidBind, byId = false) => {
      WHERE lv.player_key IS NULL AND season_id=${season} AND player_key=pg.internal_id
      LIMIT 1
    ) pp ON true
-   LEFT JOIN LATERAL (
-     SELECT jsonb_agg(r ORDER BY r.minutes DESC,r.role) roles
-     FROM api.power_player_roles r
-     WHERE r.season_id=${season} AND r.player_key=pp.player_key
-   ) pr ON true
    WHERE lv.player_key IS NOT NULL OR pp.player_key IS NOT NULL),'[]'::jsonb) power`;
 };
 
@@ -1546,11 +1521,6 @@ export async function resolveDirectoryState(read, scope, now, { profiles = false
   return { editions, version: validate ? stateVersion(row, profiles, now) : null };
 }
 
-export async function selectionVersion(read, editions, now) {
-  const [row] = await read(stateSql("SELECT $1::smallint AS season_id,$2::int[] AS ids"), [editions.seasonId, editions.ids]);
-  return stateVersion(row, true, now);
-}
-
 /**
  * The selection: from the season's rows the calculator keeps, or from the appearances
  * when a request filters them.
@@ -1644,11 +1614,10 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
     // Each player's Score Agonetic of the season (api.player_levels first, fallback to api.power_players, PERF-API-3).
     if (!filters.profiles) {
       const power = new Map(
-        (snapshot?.power || []).map(({ level, row, roles }) =>
-          level
-            ? [level.player_id, formatPlayerLevelPower(level)]
-            : [row.player_id, formatPlayerPower(row, roles || [])],
-        ),
+        (snapshot?.power || []).map(({ level, row }) => {
+          const { player_id, score } = level ?? row;
+          return [player_id, { score: score == null ? null : Math.round(score * 10) / 10 }];
+        }),
       );
       for (const p of players) p.power = power.get(p.id) ?? null;
     }

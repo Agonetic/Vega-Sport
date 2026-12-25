@@ -263,7 +263,7 @@ export async function readValidator(req, params, scope, read, { periodKey = null
 
 /**
  * `version` and `etag`: an answer validated by what it is made from (players.mjs,
- * selectionVersion), not by the publication. Its meta gives the version, for the
+ * stateVersion), not by the publication. Its meta gives the version, for the
  * requests that follow to name.
  */
 export function readResponse(

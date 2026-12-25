@@ -299,7 +299,7 @@ export const formatRoleEntry = (r) => ({
   contribution: round(r.total, 2), rate: round(r.rate, 3),
 });
 
-export const formatPlayerPower = (r, roleRows = []) => ({
+const formatPlayerPower = (r, roleRows = []) => ({
   rank: r.rank, score: round(r.score, 1), index: round(r.index, 2), role: r.role, position: ROLE_LABEL[r.role] ?? r.role, roleRank: r.role_rank,
   ownContribution: round(r.own_total, 2), clubLevel: round(r.level_total, 2), linked: r.linked !== false, topDivision: r.top_division !== false,
   // A provisional rank: under the minutes bar, in a league whose level is still uncertain, in a
