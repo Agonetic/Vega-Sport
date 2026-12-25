@@ -2392,6 +2392,7 @@ const detailsFr = {
   "player.faced.noPlace": " Pas de rang sous {minShots} tirs cadrés subis.",
   "player.phys.title": "Suivi physique",
   "player.phys.sub": "Remplaçant",
+  "player.phys.scope": "{name} · {matches} · {minutes} min{partial}",
   "player.phys.tracked_one": "{count} match suivi",
   "player.phys.tracked_other": "{count} matchs suivis",
   "player.phys.trackedPartial":
@@ -3044,7 +3045,8 @@ const detailsFr = {
   "report.slide.match.3": "Les meilleures notes",
   "report.slide.match.4": "Avant le match",
   "report.slide.match.5": "Le joueur du match",
-  "report.thread.inSixImages": "{subject} en six images.",
+  "report.thread.inImages_one": "{subject} en une image.",
+  "report.thread.inImages_other": "{subject} en {count} images.",
   "report.thread.playerPower":
     "Score Agonetic {score}/100, {rank} du classement.",
   "report.thread.clubPower":
@@ -3604,5 +3606,8 @@ const detailsFr = {
   "analysis.preview.findStake":
     "{club}, {goal} : ses chances après une défaite ou une victoire",
   "analysis.preview.without": "Sans {player}",
+  "analysis.preview.replace": "Qui pour remplacer {player} ?",
+  "analysis.preview.changes_one": "Avec {count} changement",
+  "analysis.preview.changes_other": "Avec {count} changements",
 };
 export default detailsFr;

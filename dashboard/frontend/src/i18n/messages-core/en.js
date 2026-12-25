@@ -813,11 +813,11 @@ export default {
   "report.unavailable": "Report unavailable.",
   "report.backToProfile": "Back to page",
   "report.versionAria": "Report version",
-  "report.threadTab": "For X · 6 images",
+  "report.threadTab": "For X",
   "report.technicalTab": "Technical view",
   "report.threadCard": "The thread",
   "report.threadNote":
-    "Six 1080 × 1350 images in thread order. The accompanying text is below.",
+    "1080 × 1350 images, in thread order. The accompanying text is below.",
   "report.copied": "Text copied",
   "report.copyText": "Copy text",
   "report.downloadAll": "Download all",

@@ -144,9 +144,14 @@ const order = (absence) => {
  * What the pages draw: the absences sorted by return (suspensions, then dated returns, then the unknown ones, the
  * latest out first), each with a `key` of its own, each player's first one by id, and how much of the squad was read.
  * Null when nothing was read. Options: `match` ({ competitionId, kickoff }) keeps the absences that count for that
- * match; `suspensions: false` leaves the suspensions out (a national side: a club's suspension does not count there).
+ * match; `suspensions: false` leaves the suspensions out (a national side: a club's suspension does not count there);
+ * `past` for the absences of a day gone by. `asOf` is the day the returns are counted from: today, for the answer's own
+ * is its oldest read, weeks back (« dans 26 sem. » for 22), or that day for a match already played.
  */
-export function absenceView(answer, { match = null, suspensions = true } = {}) {
+export function absenceView(
+  answer,
+  { match = null, suspensions = true, past = false } = {},
+) {
   if (!answer || !Array.isArray(answer.absences)) return null;
   const rows = answer.absences
     .filter(
@@ -170,15 +175,8 @@ export function absenceView(answer, { match = null, suspensions = true } = {}) {
     ? answer.squad.players
     : null;
   const read = Number.isFinite(answer.squad?.read) ? answer.squad.read : null;
-  // No read date (no player's suspensions read yet): the latest read of the absences shown, else today (UTC).
-  const reads = rows
-    .map((a) => a.readAt)
-    .filter(known)
-    .sort();
   return {
-    asOf: known(answer.asOf)
-      ? answer.asOf
-      : (reads.at(-1)?.slice(0, 10) ?? today()),
+    asOf: past && known(answer.asOf) ? answer.asOf : today(),
     rows,
     byPlayer,
     squad:

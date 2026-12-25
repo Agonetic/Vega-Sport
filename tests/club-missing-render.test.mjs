@@ -1,6 +1,6 @@
 // The squad tab's « Absents » card when no read date is known (asOf null: no player's suspensions read yet).
 // Written before the fix: in production, absenceScale(rows, null) threw RangeError and the tab fell to its error
-// boundary. The reference day is then the latest read of the absences shown, else today (UTC).
+// boundary. The reference day is today (UTC): the answer's own is its oldest read, up to weeks back.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -75,7 +75,8 @@ const psg = {
 };
 const finite = (scale) => scale.ticks.length > 0 && scale.ticks.every((t) => Number.isFinite(t.at) && t.at > 0 && t.at < 1 && t.label);
 
-test("absents: no read date, the card holds on the latest read (PSG in production)", () => {
+test("absents: no read date, the card holds (PSG in production)", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-23T10:00:00Z") });
   const view = absences.absenceView(psg);
   assert.equal(view.asOf, "2026-11-23");
   const scale = absences.absenceScale(view.rows, view.asOf);
@@ -104,7 +105,17 @@ test("absents: no read date nor read day, the reference is today (UTC)", () => {
   assert.equal(view.asOf, new Date().toISOString().slice(0, 10));
 });
 
-test("absents: a known read date is kept, the scale unchanged", () => {
+test("absents: the returns are counted from today, not from the oldest read of the squad", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-25T10:00:00Z") });
+  const view = absences.absenceView({ ...psg, asOf: "2026-12-03" });
+  assert.equal(view.asOf, "2026-12-25");
+  assert.match(html(e(board.AbsenceBoard, { view })), /31 mai 2027[\s\S]*dans 22 sem\./);
+  // The absences of a match already played keep its day.
+  assert.equal(absences.absenceView({ ...psg, asOf: "2026-12-03" }, { past: true }).asOf, "2026-12-03");
+});
+
+test("absents: the scale runs from the day of the view", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-23T10:00:00Z") });
   const view = absences.absenceView({ ...psg, asOf: "2026-11-23" });
   assert.equal(view.asOf, "2026-11-23");
   const scale = absences.absenceScale(view.rows, view.asOf);
@@ -124,6 +135,6 @@ test("absents: an empty or invalid day never throws nor reads NaN", () => {
     assert.doesNotMatch(absences.absenceDate("2026-10-21", asOf), /NaN|Invalid/);
     assert.doesNotMatch(html(e(board.AbsenceMark, { absence: psg.absences[1], asOf })), /NaN|Invalid/);
   }
-  // An invalid read date in the answer: the view falls back like a missing one.
-  assert.equal(absences.absenceView({ ...psg, asOf: "n/a" }).asOf, "2026-11-23");
+  // An invalid read date in the answer of a match played: today, as without one.
+  assert.equal(absences.absenceView({ ...psg, asOf: "n/a" }, { past: true }).asOf, new Date().toISOString().slice(0, 10));
 });

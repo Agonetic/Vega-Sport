@@ -825,11 +825,11 @@ export default {
   "report.unavailable": "Rapport niet beschikbaar.",
   "report.backToProfile": "Terug naar pagina",
   "report.versionAria": "Rapportversie",
-  "report.threadTab": "Voor X · 6 afbeeldingen",
+  "report.threadTab": "Voor X",
   "report.technicalTab": "Technische versie",
   "report.threadCard": "De thread",
   "report.threadNote":
-    "Zes afbeeldingen (1080 × 1350) in volgorde van de thread. De begeleidende tekst staat hieronder.",
+    "Afbeeldingen (1080 × 1350) in volgorde van de thread. De begeleidende tekst staat hieronder.",
   "report.copied": "Tekst gekopieerd",
   "report.copyText": "Tekst kopiëren",
   "report.downloadAll": "Alles downloaden",

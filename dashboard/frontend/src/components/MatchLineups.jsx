@@ -13,7 +13,7 @@ import { clubLabel } from "./HomeCommon.jsx";
 import { ClubCrest, Empty, Media, Skeleton } from "./UI.jsx";
 import { useHoverBubble } from "./HoverCard.jsx";
 import PlayerRecent from "./PlayerRecent.jsx";
-import { AbsenceGlyph, AbsentRows } from "./Absences.jsx";
+import { AbsenceGlyph, AbsentRows, useUpcomingAbsences } from "./Absences.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useFantasySquads from "../hooks/useFantasySquads.js";
 import { FantasyBadges } from "./FantasyBadge.jsx";
@@ -498,7 +498,7 @@ function SideBench({
   team,
   data,
   before,
-  asOf,
+  absent,
   onOpen,
   hrefOf,
   badgesForPlayer,
@@ -535,8 +535,8 @@ function SideBench({
         {head}
         <Unplaced {...{ data, onOpen, hrefOf, badgesForPlayer }} />
         <p className={o.label}>{td("match.absents")}</p>
-        {data.absent.length ? (
-          <AbsentRows rows={data.absent} asOf={asOf} />
+        {absent.rows.length ? (
+          <AbsentRows {...absent} />
         ) : (
           <p className={o.none}>{td("match.noAbsent")}</p>
         )}
@@ -680,6 +680,7 @@ export default function MatchLineups({
     "lineups/probable",
     settled.current && wanted,
   );
+  const listed = useUpcomingAbsences(wanted ? match : null);
   // PL-76 / P2-17 / P2-18: while live before core collection, synthesize lineup events from live.events
   // instead of issuing guaranteed-404 requests to /events, /players, or /api/rankings/match; keep
   // players/grades gated until core finishes or both events+stats have handed over, and honor an
@@ -732,7 +733,17 @@ export default function MatchLineups({
   if (!sides.home && !sides.away)
     return <Empty>{td("match.lineupsEmpty")}</Empty>;
   const open = (id) => f.setPlayer(`${match.id}:${id}`);
-  const asOf = probable.data?.computedAt?.slice(0, 10) || null;
+  // One list per match: the clubs' own absents, as « Avant-match » shows them. The probable eleven's list only holds
+  // the players it weighed (a long injury is not one); it stands in for a club that was not read.
+  const absentOf = (side) => {
+    const view = listed[side].view;
+    return view && (view.rows.length || view.squad?.read)
+      ? { rows: view.rows, asOf: view.asOf }
+      : {
+          rows: sides[side]?.absent || [],
+          asOf: probable.data?.computedAt?.slice(0, 10) || null,
+        };
+  };
   const fields = !metrics
     ? []
     : [
@@ -853,7 +864,7 @@ export default function MatchLineups({
             team={match.home}
             data={sides.home}
             before={before}
-            asOf={asOf}
+            absent={absentOf("home")}
             onOpen={open}
             hrefOf={playerHref}
             badgesForPlayer={fantasy.badgesForPlayer}
@@ -863,7 +874,7 @@ export default function MatchLineups({
             team={match.away}
             data={sides.away}
             before={before}
-            asOf={asOf}
+            absent={absentOf("away")}
             onOpen={open}
             hrefOf={playerHref}
             badgesForPlayer={fantasy.badgesForPlayer}

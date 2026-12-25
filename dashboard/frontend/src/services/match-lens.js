@@ -22,6 +22,21 @@ const third = (x) => x >= 200 / 3;
 const stamp = (e) => Math.min(limits[e.period] - 0.001, e.at / 60);
 const success = new Set(["tackle", "intercept", "recovery"]);
 
+/** Added time is stamped on the last minute of its half: the minutes really played from `from` to `to`. */
+export const minutesPlayed = (lens, from, to) =>
+  limits.reduce(
+    (total, end, period) =>
+      period && from < end && to >= end
+        ? total + (lens.added?.[period] ?? 0)
+        : total,
+    to - from,
+  );
+/** « 80 », and « 90+6 » where a half ends. */
+export const minuteMark = (lens, minute) => {
+  const extra = Math.ceil(lens.added?.[limits.indexOf(minute)] ?? 0);
+  return extra ? `${minute}+${extra}` : `${minute}`;
+};
+
 export function eventLens(pack) {
   if (!pack?.actions) return null;
   const byId = new Map(pack.finishes.map((f) => [f.id, f.row]));
@@ -93,6 +108,10 @@ export function eventLens(pack) {
     };
   });
   const length = limits[Math.max(...actions.map((a) => a.period), 2)];
+  const added = limits.map(() => 0);
+  for (const { period, at } of actions)
+    if (period)
+      added[period] = Math.max(added[period], at / 60 - limits[period]);
   const markers = [
     ...pack.markers
       .filter((e) => e.period >= 1 && e.period <= 4 && Number.isFinite(e.at))
@@ -102,7 +121,7 @@ export function eventLens(pack) {
       .map((e) => ({ ...e, kind: "goal", side: e.beneficiary })),
   ];
   const finishes = pack.finishes.filter((f) => !f.row.ownGoal);
-  return { ...pack, actions, length, markers, finishes };
+  return { ...pack, actions, length, added, markers, finishes };
 }
 
 export function windowOf(lens, range) {

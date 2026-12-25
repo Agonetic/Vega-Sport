@@ -420,12 +420,25 @@ const midnight = (m) => /T00:00(:00(\.0+)?)?Z$/.test(m.timeUtc || "");
 /** The provider's matches whose time is not set yet carry midnight UTC (« 02:00 » in Paris): a midnight kick-off shared
  * by five matches or more is a date without its time, shown « à venir » (§ 73). One real kick-off at midnight UTC (an
  * evening match in the Americas) keeps its time. */
+const UNSET_SHARED = 5;
 export function withoutUnsetTimes(matches) {
   const count = new Map();
   for (const m of matches)
     if (midnight(m)) count.set(m.timeUtc, (count.get(m.timeUtc) || 0) + 1);
   return matches.map((m) =>
-    midnight(m) && count.get(m.timeUtc) >= 5 ? { ...m, timeUtc: null } : m,
+    midnight(m) && count.get(m.timeUtc) >= UNSET_SHARED
+      ? { ...m, timeUtc: null }
+      : m,
+  );
+}
+
+/** The same rule for one match, among its season's (`matches`, undefined while they are read): true when its time is
+ * not set, null while that is not known. */
+export function unsetTime(match, matches) {
+  if (!midnight(match)) return false;
+  if (!matches) return null;
+  return (
+    matches.filter((m) => m.timeUtc === match.timeUtc).length >= UNSET_SHARED
   );
 }
 

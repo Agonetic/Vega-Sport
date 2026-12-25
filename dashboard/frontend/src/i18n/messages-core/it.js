@@ -825,11 +825,11 @@ export default {
   "report.unavailable": "Report non disponibile.",
   "report.backToProfile": "Torna alla scheda",
   "report.versionAria": "Versione del report",
-  "report.threadTab": "Per X · 6 immagini",
+  "report.threadTab": "Per X",
   "report.technicalTab": "Versione tecnica",
   "report.threadCard": "Il thread",
   "report.threadNote":
-    "Sei immagini 1080 × 1350 nell’ordine del thread. Il testo di accompagnamento è qui sotto.",
+    "Immagini 1080 × 1350 nell’ordine del thread. Il testo di accompagnamento è qui sotto.",
   "report.copied": "Testo copiato",
   "report.copyText": "Copia testo",
   "report.downloadAll": "Scarica tutto",

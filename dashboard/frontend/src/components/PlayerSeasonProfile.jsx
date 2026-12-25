@@ -18,7 +18,7 @@ import React, {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useStaticQuery } from "../hooks/useStaticRender.js";
-import { useFootballData } from "../hooks/FootballContext.jsx";
+import { useFootballData, useFootballUI } from "../hooks/FootballContext.jsx";
 import useActorRead from "../hooks/useActorRead.js";
 import useVisibleIntent from "../hooks/useVisibleIntent.js";
 import { actorReadParams } from "../services/actor-reads.js";
@@ -30,7 +30,7 @@ import {
   MIN_SEASON_MINUTES,
 } from "../services/season-player.js";
 import { buildCohorts } from "../services/scouting.js";
-import { Segments, Skeleton } from "./UI.jsx";
+import { Missing, Segments, Skeleton } from "./UI.jsx";
 import {
   BookmarkButton,
   ComparePlayerButton,
@@ -259,6 +259,12 @@ function ProfileLayout({
   );
 }
 
+/** The chosen season is being read, or could not be: a new read of the publication asks for it again. */
+function SeasonOnItsWay({ children }) {
+  const { refreshError, refreshManifest } = useFootballUI();
+  if (!refreshError) return children;
+  return <Missing read={{ error: refreshError, retry: refreshManifest }} />;
+}
 export default function PlayerSeasonProfile({
   id,
   backHref,
@@ -634,7 +640,10 @@ export default function PlayerSeasonProfile({
   );
   // A player observed this season keeps the tabs and his match log, even without a finished match.
   if (!logProfile.matches) {
-    const historyView = view === "stats" ? "stats" : "overview";
+    // The season before, kept while the chosen one is read: neither an empty season nor its figures.
+    const readSeason = f.data?.meta?.currentSeason;
+    const held = Boolean(readSeason && readSeason !== f.season);
+    const historyView = held ? view : view === "stats" ? "stats" : "overview";
     return (
       <article
         className={`research-player-profile player-profile-flat ${chartTokens}`}
@@ -658,7 +667,7 @@ export default function PlayerSeasonProfile({
             secondaryNav
             label={td("player.analysisAria")}
             value={historyView}
-            items={historyTabs}
+            items={held ? tabs : historyTabs}
             onChange={change}
             panelId="player-profile-panel"
           />
@@ -671,7 +680,9 @@ export default function PlayerSeasonProfile({
                 : td("player.tab.overview")
             }
           >
-            {historyView === "stats" ? (
+            {held ? (
+              <SeasonOnItsWay>{historyLoading}</SeasonOnItsWay>
+            ) : historyView === "stats" ? (
               <>
                 <Suspense fallback={historyLoading}>
                   <PerformanceStats id={id} />
