@@ -36,7 +36,6 @@ import {
   writeCachedVisitorCountry,
 } from "../services/visitor-country.js";
 import {
-  HOME_PRIORITY,
   localLeagues,
   localMatches,
   priorityOf,
@@ -56,37 +55,13 @@ import {
 } from "../components/HomeMatchday.jsx";
 import { AlsoShone, PlayerOfTheWeek } from "../components/HomePlayers.jsx";
 import { BallonDorTeaser, NextMatches } from "../components/HomeSeason.jsx";
-import { json, useResource } from "../services/resources.js";
 import { useBallonDorRanking } from "../services/ballon-dor.js";
 import { competitionIndex } from "../services/competition-identity.js";
 import { europeFocusIds } from "../../../shared/competition-scope.js";
 import {
-  CHAMPIONS_LEAGUE_ID,
-  TOP_SEVEN_IDS,
   archiveSeason,
-  ballonDorRaceOpen,
-  bestDefences,
-  bestWinStreak,
-  biggestWin,
-  isMatchWorthShowing,
-  isPlayerWorthShowing,
   leagueOf,
-  leagueProgress,
-  matchdayWindow,
-  playerOfTheWeek,
-  personalClubIds,
-  previousMatchdayWindow,
-  recentGrades,
-  scopeHasPrestige,
-  seasonLeaders,
-  seasonProgress,
-  seasonTotals,
-  selectMatchOfTheWeek,
-  teamRanks,
-  upcomingHighlights,
   weekPeriodLabel,
-  weekPerformances,
-  weekResults,
 } from "../services/home-insights.js";
 
 const SeasonTables = lazy(() => import("../components/HomeSeasonTables.jsx"));
@@ -101,7 +76,7 @@ function useAwardOverride(params) {
   return hydrated ? params.get("ballondor") : null;
 }
 
-function useClock(active = true) {
+function useClock(active) {
   const bootstrap = useResourceBootstrap();
   const [now, setNow] = useState(() => bootstrap?.now || Date.now());
   useEffect(() => {
@@ -155,302 +130,15 @@ function useHomeCountry(f) {
  */
 function homeScope(f, focusIds) {
   if (f.filters.league !== "all")
-    return { ids: new Set([f.filters.league]), label: null, chosen: true };
+    return { ids: new Set([f.filters.league]), chosen: true };
   const favorites = f.preferences.favoriteLeagueIds;
-  if (favorites.length)
-    return {
-      ids: new Set(favorites),
-      label: `${favorites.length} compétition${favorites.length > 1 ? "s" : ""} suivie${favorites.length > 1 ? "s" : ""}`,
-      chosen: true,
-    };
+  if (favorites.length) return { ids: new Set(favorites), chosen: true };
   if (f.focus === "all" && f.preferences.onboardingComplete)
-    return { ids: null, label: "toutes les compétitions", chosen: true };
-  return {
-    ids: focusIds,
-    label: "Top 7 Europe et coupes d’Europe",
-    chosen: false,
-  };
-}
-
-function LegacyOverview() {
-  const f = useFootball(),
-    research = useResearch(),
-    params = useSearchParams(),
-    now = useClock();
-  const focusIds = useMemo(() => europeFocusIds(f.manifest), [f.manifest]);
-  const scope = homeScope(f, focusIds),
-    scopeKey = scope.ids ? [...scope.ids].sort().join(",") : "all",
-    inScope = (record) => !scope.ids || scope.ids.has(leagueOf(record));
-  const competitions = useMemo(
-    () =>
-      competitionIndex(
-        f.competitions,
-        f.data.competitions,
-        f.catalog,
-        f.allCompetitions,
-      ),
-    [f.competitions, f.data.competitions, f.catalog, f.allCompetitions],
-  );
-  const matches = f.matches;
-  const scopedMatches = useMemo(
-    () => matches.filter(inScope),
-    [matches, scopeKey],
-  );
-  const scopedRows = useMemo(() => f.rows.filter(inScope), [f.rows, scopeKey]);
-  const fixtures = f.data.fixtures;
-  const archived =
-    archiveSeason(f.season, f.manifest.defaultSeason, now) ||
-    Boolean(params.get("v"));
-
-  const matchWeek = useMemo(
-    () => matchdayWindow(scopedMatches, now, { archive: archived }),
-    [scopedMatches, now, archived],
-  );
-  const results = useMemo(
-    () => weekResults(scopedMatches, matchWeek),
-    [scopedMatches, matchWeek],
-  );
-  const progress = useMemo(
-    () => leagueProgress(fixtures, scope.ids),
-    [fixtures, scopeKey],
-  );
-  const ranks = useMemo(() => teamRanks(progress), [progress]);
-  const hasPrestigeScope = useMemo(
-    () => scopeHasPrestige(scope.ids),
-    [scopeKey],
-  );
-  const matchIndex = useMemo(
-    () => new Map(scopedMatches.map((m) => [m.id, m])),
-    [scopedMatches],
-  );
-  const currentFeaturedRaw = useMemo(
-    () => selectMatchOfTheWeek(results, ranks),
-    [results, ranks],
-  );
-  const currentFeaturedWorth = useMemo(
-    () =>
-      archived
-        ? null
-        : selectMatchOfTheWeek(
-            results.filter((m) => isMatchWorthShowing(m, { hasPrestigeScope })),
-            ranks,
-          ),
-    [archived, results, hasPrestigeScope, ranks],
-  );
-  const currentPerformances = useMemo(
-    () => weekPerformances(scopedRows, matchWeek, 60, matchIndex),
-    [scopedRows, matchWeek, matchIndex],
-  );
-  const currentPotw = playerOfTheWeek(currentPerformances);
-  const currentPotwWorth =
-    !archived && isPlayerWorthShowing(currentPotw, { hasPrestigeScope })
-      ? currentPotw
-      : null;
-  const prevWeek = useMemo(
-    () =>
-      !archived &&
-      matchWeek?.start &&
-      (!currentFeaturedWorth || !currentPotwWorth)
-        ? previousMatchdayWindow(scopedMatches, matchWeek.start, now, {
-            prestigeOnly: hasPrestigeScope,
-          })
-        : null,
-    [
-      archived,
-      matchWeek,
-      currentFeaturedWorth,
-      currentPotwWorth,
-      scopedMatches,
-      now,
-      hasPrestigeScope,
-    ],
-  );
-  const prevResults = useMemo(
-    () => (prevWeek ? weekResults(scopedMatches, prevWeek) : []),
-    [scopedMatches, prevWeek],
-  );
-  const prevFeaturedWorth = useMemo(
-    () =>
-      !archived && !currentFeaturedWorth && prevResults.length
-        ? selectMatchOfTheWeek(
-            prevResults.filter((m) =>
-              isMatchWorthShowing(m, { hasPrestigeScope }),
-            ),
-            ranks,
-          ) ||
-          (!currentFeaturedRaw
-            ? selectMatchOfTheWeek(prevResults, ranks)
-            : null)
-        : null,
-    [
-      archived,
-      currentFeaturedWorth,
-      prevResults,
-      hasPrestigeScope,
-      ranks,
-      currentFeaturedRaw,
-    ],
-  );
-  const featured = archived
-    ? currentFeaturedRaw
-    : currentFeaturedWorth || prevFeaturedWorth || currentFeaturedRaw;
-  const prevPerformances = useMemo(
-    () =>
-      !archived && !currentPotwWorth && prevWeek
-        ? weekPerformances(scopedRows, prevWeek, 60, matchIndex)
-        : [],
-    [archived, currentPotwWorth, prevWeek, scopedRows, matchIndex],
-  );
-  const prevPotw = playerOfTheWeek(prevPerformances);
-  const usePrevPotw =
-    !archived &&
-    !currentPotwWorth &&
-    Boolean(prevPotw) &&
-    (!currentPotw ||
-      isPlayerWorthShowing(prevPotw, { hasPrestigeScope }) ||
-      prevPotw.gradeZ > currentPotw.gradeZ);
-  const performances = usePrevPotw ? prevPerformances : currentPerformances;
-  const potw = usePrevPotw ? prevPotw : currentPotw;
-  const totals = useMemo(
-    () => seasonTotals(scopedRows, f.season),
-    [scopedRows, f.season],
-  );
-  const leaders = useMemo(() => seasonLeaders(totals), [totals]);
-  const personalClubs = useMemo(
-    () => personalClubIds(research?.data.lists, f.rows, f.season),
-    [research?.data.lists, f.rows, f.season],
-  );
-  const highlights = useMemo(
-    () => upcomingHighlights(fixtures, now, scope.ids, ranks, 7, personalClubs),
-    [fixtures, now, scopeKey, ranks, personalClubs],
-  );
-  const streak = useMemo(() => bestWinStreak(progress), [progress]);
-  const defences = useMemo(() => bestDefences(progress), [progress]);
-  const defence = defences[0];
-  const bestOfFeatured = useMemo(
-    () =>
-      featured
-        ? scopedRows
-            .filter(
-              (r) =>
-                r.matchId === featured.id &&
-                r.minutes >= 60 &&
-                Number.isFinite(r.gradeZ),
-            )
-            .sort((a, b) => b.gradeZ - a.gradeZ)[0]
-        : null,
-    [featured, scopedRows],
-  );
-  const tables = useMemo(() => {
-    const order = (id) =>
-      TOP_SEVEN_IDS.includes(id) ? TOP_SEVEN_IDS.indexOf(id) : 99;
-    return [...progress.values()]
-      .filter((t) => t.played > 0 && t.rows.length >= 4)
-      .sort(
-        (a, b) =>
-          order(a.leagueId) - order(b.leagueId) ||
-          (competitions.get(a.leagueId)?.name || "").localeCompare(
-            competitions.get(b.leagueId)?.name || "",
-            "fr",
-          ),
-      )
-      .slice(0, 8);
-  }, [progress, competitions]);
-
-  // The Ballon d'Or race takes the stage once the Champions League quarter-final second legs are played.
-  const rounds = useResource(
-    `home-rounds:${CHAMPIONS_LEAGUE_ID}:${f.season}`,
-    () =>
-      json(
-        `/api/matchdays?competition=${CHAMPIONS_LEAGUE_ID}&season=${encodeURIComponent(f.season)}`,
-      )
-        .then((d) => d.matches || {})
-        .catch(() => ({})),
-  );
-  const override = useAwardOverride(params);
-  // The Ballon d'Or blocks show only the STATARENA ranking, never a stand-in list.
-  const ranking = useBallonDorRanking(f.season);
-  const raceOpen =
-    override === "ouvert"
-      ? true
-      : override === "ferme"
-        ? false
-        : ballonDorRaceOpen({
-            fixtures,
-            matches: f.data.matches,
-            rounds: rounds.value || {},
-          });
-
-  const win =
-    biggestWin(results) ||
-    (!archived && !currentFeaturedWorth && prevFeaturedWorth
-      ? biggestWin(prevResults)
-      : null);
-  const streakNext =
-    streak &&
-    highlights
-      .filter(
-        (h) =>
-          h.fixture.home_team.id === streak.id ||
-          h.fixture.away_team.id === streak.id,
-      )
-      .sort((a, b) => a.time - b.time)[0];
-  const potwMatch = potw && matchIndex.get(potw.matchId);
-  const potwSeason = potw && totals.find((p) => p.playerId === potw.playerId);
-  // Each recent grade with its match, for the widget's hover.
-  const potwRecent = potw
-    ? recentGrades(scopedRows, potw.playerId, f.season).map((row) => ({
-        ...row,
-        match: matchIndex.get(row.matchId) || null,
-      }))
-    : [];
-  const others = performances
-    .filter((p) => p.playerId !== potw?.playerId)
-    .slice(0, 9);
-  return (
-    <OverviewContent
-      f={f}
-      scope={scope}
-      scopeKey={scopeKey}
-      competitions={competitions}
-      archived={archived}
-      now={now}
-      model={{
-        matchWeek,
-        results,
-        tables,
-        highlights,
-        ranks,
-        featured,
-        bestOfFeatured,
-        potw,
-        potwMatch,
-        potwSeason,
-        potwRecent,
-        others,
-        matchIndex,
-        performances,
-        leaders,
-        streak,
-        defences,
-        defence,
-        win,
-        streakNext,
-        raceOpen,
-        ranking,
-        progressValue: seasonProgress(progress),
-        hasSeasonPlayers: totals.length > 0,
-      }}
-    />
-  );
+    return { ids: null, chosen: true };
+  return { ids: focusIds, chosen: false };
 }
 
 export default function OverviewPage() {
-  const f = useFootball();
-  return f.compactMode ? <CompactOverview /> : <LegacyOverview />;
-}
-
-function CompactOverview() {
   const f = useFootball(),
     { t } = useI18n(),
     research = useResearch(),
@@ -667,7 +355,6 @@ function CompactOverview() {
           };
     return (
       <OverviewContent
-        bare
         f={f}
         scope={scope}
         scopeKey={scopeKey}
@@ -755,7 +442,6 @@ function CompactOverview() {
 }
 
 function OverviewContent({
-  bare = false,
   f,
   scope,
   scopeKey,
@@ -825,16 +511,14 @@ function OverviewContent({
     !highlights.length &&
     !hasSeasonPlayers
   ) {
-    const emptyBody = (
+    return (
       <>
-        {bare && (
-          <div className="home-toolbar">
-            <h1 className="sr-only">{t("nav.home")}</h1>
-            <div className="home-toolbar-filters">
-              <HomeSettings f={f} />
-            </div>
+        <div className="home-toolbar">
+          <h1 className="sr-only">{t("nav.home")}</h1>
+          <div className="home-toolbar-filters">
+            <HomeSettings f={f} />
           </div>
-        )}
+        </div>
         <Empty>
           {archived ? t("home.emptyArchived") : t("home.emptyCurrent")}{" "}
           {f.season !== f.manifest.defaultSeason && (
@@ -853,13 +537,6 @@ function OverviewContent({
         <PageFeedback entityType="overview" fallbackPath="/" />
       </>
     );
-    return bare ? (
-      emptyBody
-    ) : (
-      <Layout path="/" title={t("nav.home")} actions={<HomeSettings f={f} />}>
-        {emptyBody}
-      </Layout>
-    );
   }
   // « Course au titre » (effect 2): the first favourite club's league, else the country's, else Ligue 1.
   const initialTable = titleRaceOpening(tables, competitions, {
@@ -872,7 +549,7 @@ function OverviewContent({
   const hasFinishing =
     leaders.clinical.length > 0 || leaders.wasteful.length > 0;
   const hasScorers = leaders.goals.length > 0 || leaders.assists.length > 0;
-  const content = (
+  return (
     <>
       <h1 className="sr-only">{t("nav.home")}</h1>
       {/* The week's title and the season/competition filters share one row. */}
@@ -1028,18 +705,5 @@ function OverviewContent({
       </div>
       <PageFeedback entityType="overview" fallbackPath="/" />
     </>
-  );
-  return bare ? (
-    content
-  ) : (
-    <Layout
-      path="/"
-      title={t("nav.home")}
-      hideHeading
-      className="home-page"
-      loader={<HomeSkeleton />}
-    >
-      {content}
-    </Layout>
   );
 }
