@@ -35,12 +35,14 @@ import {
   replayPoints,
   leagueStakes,
   leaguePhaseMatches,
-  seasonStakes,
   stakeOf,
   shiftRates,
   trend,
 } from "../dashboard/frontend/src/services/analysis-models.js";
 
+/** The stakes of one match: Map(club → {now, win, draw, loss}). */
+const seasonStakes = (matches, { match, ...options }) =>
+  leagueStakes(matches, { ...options, targets: [match] })?.get(match) ?? null;
 const near = (a, b, by = 1e-9) =>
   assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
 const total = (list) => list.reduce((a, b) => a + b, 0);

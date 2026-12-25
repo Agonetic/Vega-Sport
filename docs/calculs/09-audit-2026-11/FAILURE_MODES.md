@@ -4663,8 +4663,8 @@ Evidence: `/mnt/project-files/blesses-suspendus/lot1-donnees/EVIDENCE.md`. Cases
 
 - **59al `asOf` nul côté site.** Une équipe avec des absents mais aucun joueur lu (`asOf: null`, `read: 0`, cf. 59y) :
   la vue (`absenceView`) prend pour référence le `readAt` le plus récent des absences affichées, à défaut le jour même
-  (UTC) ; un `asOf` invalide vaut un `asOf` nul. L'échelle (`absenceScale`) ne lève jamais (date vide ou invalide : le
-  jour même) et `returnDistance` rend `null` sur une date invalide. Attendus : l'onglet Effectif du PSG du 23 Nov se rend
+  (UTC) ; un `asOf` invalide vaut un `asOf` nul. L'échelle (`localizeAbsenceScale`) ne lève jamais (date vide ou invalide : le
+  jour même) et `localizeReturnDistance` rend `null` sur une date invalide. Attendus : l'onglet Effectif du PSG du 23 Nov se rend
   (« dans 27 sem. » pour un retour au 31 mai 2027), aucun `NaN` ni « Invalid » ; sans absence, pas de carte ; un `asOf`
   connu donne la même échelle qu'avant. Le contrat de la route est inchangé.
 
