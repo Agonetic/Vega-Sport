@@ -1,4 +1,4 @@
-// A short failure of the API must not empty a page that was good (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-11).
+// A short failure of the API must not empty a page that was good (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-12).
 // Written before the code: on main, a page made again during an outage came without its data, and was kept so.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -388,4 +388,17 @@ test("KP-10: a match's, a club's, a list's page and the home, made during an out
     if (prior === undefined) delete process.env.NEXT_RUNTIME;
     else process.env.NEXT_RUNTIME = prior;
   }
+});
+
+test("KP-12: the key names the address and the format, never the code, whose letters each build changes", async () => {
+  const next = site(),
+    read = reader();
+  await withApi(
+    () => Response.json({ n: 1 }),
+    () => next.make(() => read("/api/x")),
+  );
+  assert.deepEqual(
+    [...next.store.keys()],
+    [`page-read-page-1,${ORIGIN}/api/x-[]`],
+  );
 });
