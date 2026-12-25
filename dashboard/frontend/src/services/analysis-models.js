@@ -149,16 +149,33 @@ export function generator(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const normal = (random) =>
-  Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
-function poissonDraw(random, floor) {
-  let k = 0,
-    p = random();
-  while (p > floor) {
-    p *= random();
-    k++;
+
+// The replays below draw some two million numbers a league: they read the same draws as
+// `generator`, by blocks (its state is a counter), and meet Math.exp only when it can decide.
+const BLOCK = 2048,
+  STRIDE = 0x6d2b79f5;
+class Draws {
+  list = new Float64Array(BLOCK);
+  at = 0;
+  constructor(seed) {
+    this.state = (seed + STRIDE) | 0;
+    this.fill();
   }
-  return k;
+  fill() {
+    const { list, state } = this;
+    for (let i = 0; i < BLOCK; i++) {
+      const s = (state + Math.imul(i, STRIDE)) | 0,
+        t = Math.imul(s ^ (s >>> 15), 1 | s),
+        u = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      list[i] = ((u ^ (u >>> 14)) >>> 0) / 4294967296;
+    }
+  }
+  /** Moves the list on so that its draw `at` comes first. */
+  from(at) {
+    this.state = (this.state + Math.imul(at, STRIDE)) | 0;
+    this.fill();
+    return (this.at = 0);
+  }
 }
 
 /** A club's level still unknown at the start of a season, in Elo points. With it the replays
@@ -222,13 +239,6 @@ export function leaguePhaseMatches(matches) {
     });
 }
 
-/** One goal of difference, the closest result of each kind: [points, points, goals, goals]. */
-const RESULTS = [
-  [3, 0, 1, 0],
-  [1, 1, 1, 1],
-  [0, 3, 0, 1],
-];
-
 /** The table today and the matches to come with their published goal rates, or null when one of
  * them has none. */
 function seasonStart(matches, official = []) {
@@ -277,6 +287,178 @@ function seasonStart(matches, official = []) {
   return { index, points, margin, scored, played, left, coming };
 }
 
+/** exp(-x) at every sixteenth up to 16. Between two of them, exp(-x) is under their straight
+ * line by less than 0.05 %. */
+const FINE = 16,
+  CURVE = Float64Array.from({ length: 16 * FINE + 1 }, (_, i) =>
+    Math.exp(-i / FINE),
+  );
+/** A side's place in the table in one number: its points, then its margin, then its goals. */
+const POINT = 2 ** 24,
+  MARGIN = 2 ** 12;
+const worth = (own, other) =>
+  (own > other ? 3 : own === other ? 1 : 0) * POINT +
+  (own - other) * MARGIN +
+  own;
+const WORTH = Float64Array.from({ length: 256 }, (_, i) =>
+  worth(i >> 4, i & 15),
+);
+
+/** One goal of difference, the closest result of each kind: [home side, away side]. */
+const RESULTS = [
+  [worth(1, 0), worth(0, 1)],
+  [worth(1, 1), worth(1, 1)],
+  [worth(0, 1), worth(1, 0)],
+];
+/** Replays between two moments a calculation can be left: under a millisecond on a computer. */
+const STEP = 16;
+
+/** What the replays of a season read and write. After each one (replay): `goals`, of each match
+ * its home side's then its away side's, and each club's `rank` (the higher the better) and `tie`.
+ * `drawMatches` fills the goals; a club's level takes the draws from `first` on, among three. */
+function seasonReplay(
+  { points, margin, scored, played, left, coming },
+  { seed, first, drawMatches },
+) {
+  const n = points.length,
+    sides = 2 * coming.length;
+  return {
+    first,
+    drawMatches,
+    draws: new Draws(seed),
+    table: Float64Array.from(
+      points,
+      (value, i) => value * POINT + margin[i] * MARGIN + scored[i],
+    ),
+    unsure: Float64Array.from(left, (rest, i) =>
+      Math.sqrt(rest / Math.max(1, rest + played[i])),
+    ),
+    club: Int32Array.from(coming.flatMap(({ h, a }) => [h, a])),
+    rate: Float64Array.from(coming.flatMap(({ home, away }) => [home, away])),
+    level: new Float64Array(n),
+    lift: new Float64Array(n),
+    drop: new Float64Array(n),
+    rank: new Float64Array(n),
+    tie: new Float64Array(n),
+    goals: new Int32Array(sides),
+  };
+}
+
+/** Each club's level (normal law) and its `tie`, for one replay. */
+function drawLevels({ first, draws, unsure, level, lift, drop, tie }) {
+  const { list } = draws;
+  let { at } = draws;
+  for (let i = 0; i < level.length; i++) {
+    if (at > BLOCK - 3) at = draws.from(at);
+    level[i] =
+      Math.sqrt(-2 * Math.log(1 - list[at + first])) *
+      Math.cos(2 * Math.PI * list[at + first + 1]) *
+      LEVEL_SPREAD *
+      unsure[i] *
+      (LEVEL_SLOPE / 400);
+    tie[i] = list[at + ((first + 2) % 3)];
+    at += 3;
+    lift[i] = Math.exp(level[i]);
+    drop[i] = 1 / lift[i];
+  }
+  draws.at = at;
+}
+
+/** Poisson goals: how many draws, multiplied together, stay above exp(-rate). */
+function drawGoals(draws, rate) {
+  const floor = Math.exp(-rate);
+  for (let k = 0, p = 1; ; k++) {
+    if (draws.at === BLOCK) draws.from(BLOCK);
+    p *= draws.list[draws.at++];
+    if (!(p > floor)) return k;
+  }
+}
+
+/** The same for every side, the first four draws at once (a loop would guess its end wrong most
+ * of the time) and exp(-rate) between two bounds. A draw between them is left to drawGoals. */
+function drawByProducts({ draws, club, rate, level, lift, drop, goals }) {
+  const { list } = draws,
+    sides = club.length;
+  let { at } = draws;
+  for (let m = 0; m < sides; m++) {
+    const me = club[m],
+      it = club[m ^ 1],
+      x = rate[m] * FINE * lift[me] * drop[it],
+      i = x | 0;
+    if (at > BLOCK - 4) at = draws.from(at);
+    if (x < 16 * FINE) {
+      const line = CURVE[i] - (x - i) * (CURVE[i] - CURVE[i + 1]),
+        above = line * (1 + 1e-9),
+        below = line * (1 - 5e-4),
+        a = list[at],
+        b = a * list[at + 1],
+        c = b * list[at + 2],
+        d = c * list[at + 3],
+        k = +(a > above) + +(b > above) + +(c > above) + +(d > above);
+      if (
+        k < 4 &&
+        k === +(a > below) + +(b > below) + +(c > below) + +(d > below)
+      ) {
+        goals[m] = k;
+        at += k + 1;
+        continue;
+      }
+    }
+    draws.at = at;
+    goals[m] = drawGoals(draws, rate[m] * Math.exp(level[me] - level[it]));
+    at = draws.at;
+  }
+  draws.at = at;
+}
+
+function countPoints({ club, goals, rank }) {
+  for (let m = 0; m < club.length; m += 2) {
+    const h = goals[m],
+      a = goals[m + 1],
+      small = (h | a) < 16;
+    rank[club[m]] += small ? WORTH[(h << 4) | a] : worth(h, a);
+    rank[club[m + 1]] += small ? WORTH[(a << 4) | h] : worth(a, h);
+  }
+}
+
+function replay(season) {
+  season.rank.set(season.table);
+  drawLevels(season);
+  season.drawMatches(season);
+  countPoints(season);
+}
+
+/** A club's place in the table just replayed: 0 is first. */
+function placeOf(at, rank, tie) {
+  const mine = rank[at];
+  let above = 0,
+    equal = 0;
+  for (let i = 0; i < rank.length; i++) {
+    above += +(rank[i] > mine);
+    equal += +(rank[i] === mine);
+  }
+  if (equal > 1)
+    for (let i = 0; i < rank.length; i++)
+      if (rank[i] === mine && tie[i] > tie[at]) above++;
+  return above;
+}
+
+/** Gives a match its three results in turn and counts those that take each club where it wants. */
+function forceResults({ goals, rank, tie }, { h, a, order, clubs }) {
+  const home = rank[h],
+    away = rank[a],
+    without = home - worth(goals[2 * order], goals[2 * order + 1]),
+    withoutAway = away - worth(goals[2 * order + 1], goals[2 * order]);
+  for (let r = 0; r < 3; r++) {
+    rank[h] = without + RESULTS[r][0];
+    rank[a] = withoutAway + RESULTS[r][1];
+    for (const { at, reached, hits } of clubs)
+      hits[r] += reached[placeOf(at, rank, tie)];
+  }
+  rank[h] = home;
+  rank[a] = away;
+}
+
 /**
  * What coming matches change in the final table. The rest of the season is played `runs`
  * times; each time every target is given its three results in turn, everything else kept, so
@@ -284,16 +466,16 @@ function seasonStart(matches, official = []) {
  * first). `clubs`: the two sides of each target unless given.
  * Returns Map(match → Map(club → {now, win, draw, loss})), the results read from the club's
  * side (from the home side's for a club that does not play), or null when the season cannot
- * be replayed.
+ * be replayed. In steps: whoever runs them may let the page answer between two (inSlices).
  */
-export function leagueStakes(
+export function* leagueStakesSteps(
   matches,
   { targets, clubs, reaches, official = [], runs = RUNS, seed = 17 },
 ) {
   const wanted = new Set(targets);
   const start = seasonStart(matches, official);
   if (!start) return null;
-  const { index, points, margin, scored, played, left, coming } = start;
+  const { index, points, coming } = start;
   const asked = coming
     .map((game, order) => ({ ...game, order }))
     .filter((game) => wanted.has(game.match.id))
@@ -301,73 +483,24 @@ export function leagueStakes(
       ...game,
       clubs: (clubs || [game.match.home.id, game.match.away.id])
         .filter((id) => index.has(id))
-        .map((id) => ({ id, at: index.get(id), hits: [0, 0, 0] })),
+        .map((id) => ({
+          id,
+          at: index.get(id),
+          reached: Uint8Array.from(points, (_, place) => +reaches(place, id)),
+          hits: [0, 0, 0],
+        })),
     }))
     .filter((game) => game.clubs.length);
   if (!asked.length) return null;
-  const n = points.length,
-    random = generator(seed),
-    P = new Float64Array(n),
-    G = new Float64Array(n),
-    F = new Float64Array(n),
-    level = new Float64Array(n),
-    tie = new Float64Array(n),
-    goals = new Int16Array(2 * coming.length);
-  const unsure = left.map((rest, i) =>
-    Math.sqrt(rest / Math.max(1, rest + played[i])),
-  );
-  const give = (h, a, [ph, pa, gh, ga], sign) => {
-    P[h] += sign * ph;
-    P[a] += sign * pa;
-    G[h] += sign * (gh - ga);
-    G[a] += sign * (ga - gh);
-    F[h] += sign * gh;
-    F[a] += sign * ga;
-  };
-  const result = (gh, ga) => [
-    gh > ga ? 3 : gh === ga ? 1 : 0,
-    ga > gh ? 3 : gh === ga ? 1 : 0,
-    gh,
-    ga,
-  ];
-  const place = (i) => {
-    let above = 0;
-    for (let k = 0; k < n; k++)
-      if (
-        k !== i &&
-        (P[k] - P[i] || G[k] - G[i] || F[k] - F[i] || tie[k] - tie[i]) > 0
-      )
-        above++;
-    return above;
-  };
+  const season = seasonReplay(start, {
+    seed,
+    first: 0,
+    drawMatches: drawByProducts,
+  });
   for (let run = 0; run < runs; run++) {
-    P.set(points);
-    G.set(margin);
-    F.set(scored);
-    for (let i = 0; i < n; i++) {
-      level[i] =
-        normal(random) * LEVEL_SPREAD * unsure[i] * (LEVEL_SLOPE / 400);
-      tie[i] = random();
-    }
-    coming.forEach(({ h, a, home, away }, k) => {
-      const gap = level[h] - level[a],
-        gh = poissonDraw(random, Math.exp(-home * Math.exp(gap))),
-        ga = poissonDraw(random, Math.exp(-away * Math.exp(-gap)));
-      goals[2 * k] = gh;
-      goals[2 * k + 1] = ga;
-      give(h, a, result(gh, ga), 1);
-    });
-    for (const { h, a, order, clubs: watched } of asked) {
-      const drawn = result(goals[2 * order], goals[2 * order + 1]);
-      give(h, a, drawn, -1);
-      RESULTS.forEach((forced, r) => {
-        give(h, a, forced, 1);
-        for (const club of watched)
-          if (reaches(place(club.at), club.id)) club.hits[r]++;
-        give(h, a, forced, -1);
-      });
-      give(h, a, drawn, 1);
-    }
+    if (run % STEP === 0) yield;
+    replay(season);
+    for (const game of asked) forceResults(season, game);
   }
   return new Map(
     asked.map(({ match, home, away, clubs: watched }) => {
@@ -394,6 +527,17 @@ export function leagueStakes(
   );
 }
 
+/** The steps of a calculation all at once, then its value. */
+function atOnce(steps) {
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+
+export const leagueStakes = (matches, options) =>
+  atOnce(leagueStakesSteps(matches, options));
+
 /** Poisson goals from one draw: the same draw never gives fewer goals to a higher rate. */
 function goalsAt(u, rate) {
   let k = 0,
@@ -405,6 +549,41 @@ function goalsAt(u, rate) {
     sum += p;
   }
   return k;
+}
+
+/** The same for every side, on the bounds of exp(-rate) as drawByProducts. */
+function drawByRate({ draws, club, rate, level, lift, drop, goals }) {
+  const { list } = draws,
+    sides = club.length;
+  let { at } = draws;
+  for (let m = 0; m < sides; m++) {
+    const me = club[m],
+      it = club[m ^ 1],
+      expected = rate[m] * lift[me] * drop[it],
+      x = expected * FINE,
+      i = x | 0;
+    if (at === BLOCK) at = draws.from(at);
+    const u = list[at++];
+    if (x < 16 * FINE) {
+      const line = CURVE[i] - (x - i) * (CURVE[i] - CURVE[i + 1]),
+        above = u / (line * (1 + 1e-9)),
+        below = u / (line * (1 - 5e-4)),
+        b = 1 + expected,
+        c = b + (expected * expected) / 2,
+        d = c + (expected * expected * expected) / 6,
+        k = +(above > 1) + +(above > b) + +(above > c) + +(above > d);
+      if (
+        k < 4 &&
+        k === +(below > 1) + +(below > b) + +(below > c) + +(below > d)
+      ) {
+        goals[m] = k;
+        continue;
+      }
+    }
+    const gap = Math.exp(level[club[m & ~1]] - level[club[m | 1]]);
+    goals[m] = goalsAt(u, m & 1 ? rate[m] / gap : rate[m] * gap);
+  }
+  draws.at = at;
 }
 
 /**
@@ -419,16 +598,7 @@ export function outlook(
   const start = matches && seasonStart(matches, official),
     me = start?.index.get(club);
   if (!start?.coming.length || me === undefined) return null;
-  const { points, margin, scored, played, left } = start,
-    n = points.length,
-    random = generator(seed),
-    P = new Float64Array(n),
-    G = new Float64Array(n),
-    level = new Float64Array(n),
-    places = new Array(n).fill(0);
-  const unsure = left.map((rest, i) =>
-    Math.sqrt(rest / Math.max(1, rest + played[i])),
-  );
+  const places = start.points.map(() => 0);
   const coming = start.coming.map((game) => {
     const own = game.h === me ? shift / 2 : game.a === me ? -shift / 2 : 0;
     return {
@@ -437,35 +607,21 @@ export function outlook(
       away: Math.max(0.12, game.away - own),
     };
   });
-  let total = 0;
+  const season = seasonReplay(
+      { ...start, coming },
+      { seed, first: 1, drawMatches: drawByRate },
+    ),
+    { rank, tie, goals } = season,
+    mine = [...season.club.keys()].filter((m) => season.club[m] === me);
+  let total = runs * start.points[me];
   for (let run = 0; run < runs; run++) {
-    P.set(points);
-    for (let i = 0; i < n; i++) {
-      G[i] = margin[i] + scored[i] / 1000 + random() / 1e6;
-      level[i] =
-        normal(random) * LEVEL_SPREAD * unsure[i] * (LEVEL_SLOPE / 400);
-    }
-    for (const { h, a, home, away } of coming) {
-      const gap = Math.exp(level[h] - level[a]),
-        gh = goalsAt(random(), home * gap),
-        ga = goalsAt(random(), away / gap);
-      P[h] += gh > ga ? 3 : gh === ga ? 1 : 0;
-      P[a] += ga > gh ? 3 : gh === ga ? 1 : 0;
-      G[h] += gh - ga + gh / 1000;
-      G[a] += ga - gh + ga / 1000;
-    }
-    let above = 0;
-    for (let i = 0; i < n; i++)
-      if (i !== me && (P[i] - P[me] || G[i] - G[me]) > 0) above++;
-    places[above]++;
-    total += P[me];
+    replay(season);
+    places[placeOf(me, rank, tie)]++;
+    for (const m of mine)
+      total += goals[m] > goals[m ^ 1] ? 3 : +(goals[m] === goals[m ^ 1]);
   }
   return { places: places.map((count) => count / runs), points: total / runs };
 }
-
-/** The same for one match: Map(club → {now, win, draw, loss}). */
-export const seasonStakes = (matches, { match, ...options }) =>
-  leagueStakes(matches, { ...options, targets: [match] })?.get(match) ?? null;
 
 /** Simulated odds moved so that « now » is the published chance the page already shows. */
 export function anchored(odds, published) {

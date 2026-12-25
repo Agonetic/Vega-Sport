@@ -9,7 +9,6 @@ export default function BoardStyle() {
 const styles = `
 .rb {--blue:light-dark(#276aba,#8bbdff);--mint:light-dark(#08795a,#70d8b2);--rose:light-dark(#ac3831,#ff8b82);--line:color-mix(in srgb,var(--ink) 13%,transparent);--tint:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink-strong);font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums;min-width:0}
 .rb .rb-columns{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(345px,1fr);gap:20px 28px;align-items:start}
-.rb .rb-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 26px;align-items:start}
 .rb>*+*{margin-top:20px}
 .rb .rb-panel{min-width:0;border-top:1px solid var(--line);scroll-margin-top:100px}
 .rb .rb-panel:focus:not(:focus-visible){outline:none}
@@ -41,7 +40,7 @@ const styles = `
 .rb .rb-close svg{width:16px;height:16px}
 .rb .rb-close:hover,.rb .rb-pager button:enabled:hover{background:var(--line)}
 .rb .rb-pager button:disabled{opacity:.42;cursor:default}
-.rb .rb-hero,.rb .rb-banner{isolation:isolate;position:relative;overflow:hidden;border-radius:13px;background:linear-gradient(110deg,light-dark(#dce9f7,#233955),var(--surface) 85%);box-shadow:inset 0 0 0 1px var(--veil-line)}
+.rb .rb-banner{isolation:isolate;position:relative;overflow:hidden;border-radius:13px;background:linear-gradient(110deg,light-dark(#dce9f7,#233955),var(--surface) 85%);box-shadow:inset 0 0 0 1px var(--veil-line)}
 .rb .rb-banner{padding:0 16px;justify-content:space-between;min-height:92px}
 .rb .rb-banner[data-medal="1"]{background:linear-gradient(110deg,light-dark(#f5ebd7,#48341d),var(--surface) 84%)}
 .rb .rb-profile{align-self:stretch;gap:15px;flex:1}
@@ -277,7 +276,6 @@ const styles = `
 @media(max-width:930px){
  .power-ranking-page .rb .power-ranking-table{table-layout:fixed;width:100%}
  :root .power-ranking-page .rb .power-ranking-table tr>.rb-score-head{width:26%}
- :root .power-ranking-page .rb .power-ranking-table tr>.rb-position{width:24%}
  :root .power-ranking-page .rb .power-ranking-table tr>.rb-club-elo{width:18%}
  :root .power-ranking-page .rb .power-ranking-table tr>.rb-minutes{width:18%}
  .rb .power-ranking-table .rb-pick{min-width:0}
@@ -316,10 +314,9 @@ const styles = `
  :root .power-ranking-page .rb .power-ranking-table :is(td,th){height:42px;padding-inline:5px;width:auto}
 :root .power-ranking-page .rb .power-ranking-table th{height:32px}
 @media(max-width:400px){:root .power-ranking-page .rb .power-ranking-table :is(td,th){padding-inline:3px}.rb .power-ranking-table .rb-name{max-width:27vw}.rb .power-ranking-table .rb-number{width:1.75em}}
-@media(max-width:355px){.rb .power-ranking-table .rb-country{display:none}}
 .rb .rb-return svg{transform:rotate(180deg);width:16px;height:16px}
 @media(min-width:931px){.rb button.rb-return,.rb .rb-phone{display:none}}
 @media(max-width:1140px){.rb .rb-extra{display:none}}
-@media(max-width:930px){.rb .rb-columns,.rb .rb-pair{grid-template-columns:minmax(0,1fr);gap:16px}.rb .rb-wide{display:none}.rb .rb-name{max-width:40vw}.rb .rb-banner .rb-photo{width:90px;height:100px}}
+@media(max-width:930px){.rb .rb-columns{grid-template-columns:minmax(0,1fr);gap:16px}.rb .rb-wide{display:none}.rb .rb-name{max-width:40vw}.rb .rb-banner .rb-photo{width:90px;height:100px}}
 @media(max-width:600px){.rb .rb-table{font-size:11.5px}.rb .rb-table :is(td,th){padding:0 4px}.rb .rb-table th{font-size:10px}.rb .rb-table .player-avatar{width:23px;height:23px}.rb .rb-table .crest{width:17px;height:17px}.rb .rb-pick,.rb .rb-inline{gap:5px}.rb .rb-number{font-size:10px}.rb .rb-name{max-width:30vw}.rb .rb-pager button{width:34px;height:34px}.rb .rb-facts{gap:6px}.rb .rb-facts>div+div{padding-left:8px}.rb .rb-facts dt{font-size:11px}.rb .rb-filter{max-width:48%}.rb .rb-banner{padding:0 10px}.rb .rb-profile{gap:9px}.rb .rb-banner .rb-photo{width:76px;height:90px}.rb .rb-bio small{font-size:11px}.rb .rb-heading h2{font-size:14px}.rb .rb-heading{min-height:47px}}
 `;

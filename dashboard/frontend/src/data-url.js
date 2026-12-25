@@ -37,14 +37,3 @@ export function apiUrl(path) {
     throw new Error("Route API invalide.");
   return origin + path;
 }
-
-/** Historical interchange paths. The AWS web API retires raw object delivery. */
-export function dataUrl(path) {
-  if (
-    typeof path !== "string" ||
-    !/^(raw|computed)\/[A-Za-z0-9_./-]+$/.test(path) ||
-    path.split("/").some((part) => part.startsWith("."))
-  )
-    throw new Error("Route de données invalide.");
-  return "/data/" + path;
-}

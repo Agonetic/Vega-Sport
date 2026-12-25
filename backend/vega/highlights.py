@@ -822,22 +822,6 @@ def _best_thumbnail(video_id, thumbnails):
     return f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
 
 
-def resolve_channel_id(get, handle, api_key):
-    """Resolve a YouTube @handle to its canonical UC... channel ID via YouTube Data API v3."""
-    if not handle or not api_key:
-        return None
-    clean_handle = str(handle).strip().lstrip("@")
-    if not clean_handle:
-        return None
-    url = f"{YOUTUBE_API_BASE}/channels?{urlencode({'part': 'id', 'forHandle': clean_handle, 'key': api_key})}"
-    body = get(url)
-    items = body.get("items") if isinstance(body, dict) else None
-    if not items:
-        return None
-    cid = items[0].get("id")
-    return cid if isinstance(cid, str) and CHANNEL_ID_RE.fullmatch(cid) else None
-
-
 def fetch_channel_videos_api(get, channel_id, api_key, *, since, max_results=50):
     """Fetch recent channel uploads using 1-unit playlistItems.list + 1-unit batched videos.list."""
     if not CHANNEL_ID_RE.fullmatch(channel_id or ""):
@@ -1260,35 +1244,26 @@ def refresh(
         all_channel_fixtures = [f for f in fixtures if f.competition_key in covered_set]
         needed_ids = {f.match_id for f in target_fixtures}
 
-        resolved_id = channel_id
         error_code = None
         videos = []
         try:
             if ch.platform == "youtube":
-                if not resolved_id and api_key and not api_quota_exhausted and ch.youtube_handle:
-                    resolved_id = resolve_channel_id(get, ch.youtube_handle, api_key)
-                if not resolved_id:
-                    continue
                 channels_checked += 1
                 if api_key and not api_quota_exhausted:
                     try:
-                        videos = fetch_channel_videos_api(get, resolved_id, api_key, since=since)
+                        videos = fetch_channel_videos_api(get, channel_id, api_key, since=since)
                     except SourceError as error:
                         if str(error) in ("HTTP_403", "HTTP_429"):
                             api_quota_exhausted = True
-                            videos = fetch_channel_videos_rss(get, resolved_id, since=since)
+                            videos = fetch_channel_videos_rss(get, channel_id, since=since)
                         else:
                             raise
                 else:
-                    videos = fetch_channel_videos_rss(get, resolved_id, since=since)
+                    videos = fetch_channel_videos_rss(get, channel_id, since=since)
             elif ch.platform == "vkvideo":
-                if not ch.platform_channel_id:
-                    continue
                 channels_checked += 1
                 videos = fetch_channel_videos_vk(get, ch.platform_channel_id, vk_token, since=since)
             elif ch.platform in ("bilibili", "external"):
-                if not ch.platform_channel_id:
-                    continue
                 channels_checked += 1
                 videos = fetch_channel_videos_china(get, ch.platform_channel_id, china_api_key, since=since)
             videos_fetched += len(videos)
@@ -1311,7 +1286,7 @@ def refresh(
                        last_error_code = %s,
                        updated_at = %s
                    WHERE channel_key = %s""",
-                (resolved_id, instant, error_code, instant, ch.channel_key),
+                (channel_id, instant, error_code, instant, ch.channel_key),
             )
             for match_id, (video, mscore) in matched.items():
                 if match_id not in needed_ids:

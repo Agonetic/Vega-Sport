@@ -30,7 +30,7 @@ test("a doubted link's Transfermarkt contract is confirmed nowhere, whoever its 
   assert.equal(response.status, 200);
   for (const key of ["contract_until", "contract_team", "observed_contract_until", "observed_contract_team", "observed_contract_on"])
     assert.equal(key in body.data, false, key);
-  const { data: coverage } = (await get("/api/players/facts-coverage")).body;
+  const { rows: [coverage] } = await admin.query("SELECT * FROM api.player_fact_coverage");
   assert.equal(coverage.confirmed_expiries, 2);
 });
 
@@ -38,9 +38,9 @@ test("a superseded Transfermarkt spell leaves the current contract published", {
   // Player 102 left club 4 for club 1: the provider's spell there is kept, set aside 30 days ago.
   await admin.query(`INSERT INTO core.player_contracts(player_id, team_id, start_date, end_date, source, as_of, superseded_on)
                      VALUES (102, 4, current_date - 400, current_date + 400, 'transfermarkt', current_date - 400, current_date - 30)`);
-  const { rows: [{ until }] } = await admin.query("SELECT (current_date + 365)::text AS until");
+  const { rows: [{ until }] } = await admin.query("SELECT end_date::text AS until FROM core.player_contracts WHERE player_id=102 AND team_id=1");
   const { data } = (await get("/api/players/p_aaaab2")).body;
   assert.deepEqual([data.contract_team, data.contract_until], ["Olympique Été", until]);
-  const { data: coverage } = (await get("/api/players/facts-coverage")).body;
+  const { rows: [coverage] } = await admin.query("SELECT * FROM api.player_fact_coverage");
   assert.equal(coverage.confirmed_expiries, 2);
 });

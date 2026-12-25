@@ -30,7 +30,6 @@
   --mq-pitch: #f3f6f9;
   --mq-pitch-line: #d5dce5;
   --mq-on-strong: #ffffff;
-  --mq-gap: var(--bg);
 }
 
 /* A drawing stops growing at --chart-cap, which each chart sets from its own size: it
@@ -287,7 +286,6 @@
 .swatch {
   width: 10px;
   height: 10px;
-  border-radius: 0;
   background: var(--tone, var(--accent));
 }
 .swatchLine {
@@ -323,13 +321,11 @@
 .pbar {
   position: relative;
   height: 6px;
-  border-radius: 0;
   background: var(--mq-track);
 }
 .pbarFill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 0;
   background: var(--tone);
 }
 .pbarMedian {
@@ -354,14 +350,12 @@
   position: absolute;
   top: 10px;
   height: 2px;
-  border-radius: 0;
   background: var(--border-strong);
 }
 .stripBand {
   position: absolute;
   top: 7px;
   height: 8px;
-  border-radius: 0;
   background: color-mix(in srgb, var(--muted-light) 38%, transparent);
 }
 .stripTick {
@@ -376,7 +370,6 @@
   top: 2px;
   width: 2px;
   height: 18px;
-  border-radius: 0;
   background: var(--ink);
 }
 .stripMarker {
@@ -415,7 +408,6 @@
 }
 .segments > div {
   min-width: 4px;
-  border-radius: 0;
   background: var(--tone);
 }
 

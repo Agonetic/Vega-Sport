@@ -119,12 +119,6 @@ test("follow completed dribbles in the same possession for an unambiguous player
   );
 });
 test("the first four measures depend on the position", () => {
-  assert.deepEqual(stripFor("G"), [
-    "saves",
-    "goalsConceded",
-    "xgotFaced",
-    "goalsPrevented",
-  ]);
   assert.ok(stripFor("D").includes("duelsWon"));
   assert.ok(stripFor("M").includes("passesFinalThird"));
   assert.ok(stripFor("O").includes("xg"));

@@ -1,6 +1,6 @@
 // What each shot of a finished match was worth, from the site's own live model.
 // Failure modes MT-1 to MT-13: docs/FAILURE_MODES_MATCH_TURNS.md.
-import { ctmcOutcome } from "../../../shared/inplay.js";
+import { ctmcReader } from "../../../shared/inplay.js";
 import { byClock, halfOf, minuteOf, placeOf } from "./match-clock.js";
 
 const finite = Number.isFinite;
@@ -23,18 +23,11 @@ const lateAt45 = (e) =>
     : e.minuteAdded || Math.max(0, e.minute - 45);
 
 /** The model at a minute and a state [home goals, away goals, home reds, away reds]. */
-function reader({ rates, inplay, model }) {
-  const settings = { ...inplay, version: model.version },
+function reader({ rates, inplay }) {
+  const read = ctmcReader(rates.home, rates.away, inplay),
     known = new Map();
   const at = (minute, state, added) =>
-    ctmcOutcome(
-      rates.home,
-      rates.away,
-      Math.min(90, minute),
-      ...state,
-      settings,
-      added,
-    );
+    read(Math.min(90, minute), ...state, added);
   return (minute, state) => {
     const [h, a, redH, redA] = state,
       key = `${minute}|${h - a}|${redH}|${redA}`;

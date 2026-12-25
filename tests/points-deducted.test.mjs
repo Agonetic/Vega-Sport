@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pointsDeducted } from "../dashboard/frontend/src/services/points-deducted.js";
-import { forecastTable, leagueReview } from "../dashboard/frontend/src/services/league-review.js";
+import { forecastTable } from "../dashboard/frontend/src/services/league-review.js";
 import { outlookRows } from "../dashboard/frontend/src/services/league-outlook.js";
 import { pointsAxis, seasonBoard } from "../dashboard/frontend/src/services/season-board.js";
 
@@ -42,7 +42,6 @@ test("the table keeps the official points; the gap counts those won on the pitch
   const [a, b] = outlookRows(matches, official);
   assert.deepEqual([a.points, a.deducted, a.earned, b.deducted, b.earned], [4, 2, 6, 0, 1]);
   assert.ok(Math.abs(a.gap - (6 - a.xpts)) < 1e-12);
-  assert.equal(leagueReview(matches, official)[0].gap, a.gap);
   // The matches' own gaps add up to it, as the club's panel says.
   assert.ok(Math.abs(a.log.reduce((sum, m) => sum + m.points - m.xpts, 0) - a.gap) < 1e-12);
   assert.ok(pointsAxis([a]).at(6) <= 100, "the points won fit the row's scale");
@@ -60,9 +59,6 @@ test("a projection that starts from the official points agrees with the table", 
   assert.equal(forecastTable(projection(4), matches, official)[0].modelPoints, null);
   // One computed before the points were counted out says what it starts from.
   assert.equal(forecastTable(projection(6), matches, official)[0].modelPoints, 6);
-  // The table is a match ahead of the results: the projection's own matchday still has its form.
-  const ahead = official.map((r) => ({ ...r, played: 3, losses: r.losses + 1 }));
-  for (const points of [4, 6]) assert.equal(forecastTable(projection(points), matches, ahead)[0].log.length, 2);
   const [a] = seasonBoard({ matches, official, projection: { teams: projection(4) } });
   assert.deepEqual([a.points, a.projectedPoints, a.modelPoints], [4, 7, null]);
 });

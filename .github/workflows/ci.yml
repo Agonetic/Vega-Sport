@@ -1,6 +1,6 @@
 name: CI
 # The suites of the backend, PannaData/REEP, the infrastructure templates, the worker image, the read API package and
-# the site's tests and build. Pull requests, branch pushes, and non-forced pushes to main run only the jobs their
+# the site's tests and build. Pull requests and non-forced pushes to main run only the jobs their
 # changed files can break (job « Changed zones », backend/ci/changed_suites.py + backend/ci/main_base.py: a site-only
 # change runs no Python, Panna, Deploy or API suite; a path no rule knows runs everything; main pushes diff against
 # the newest verified-green first-parent main ancestor so dropped/failed runs can never be skipped, and start no suite
@@ -17,8 +17,7 @@ permissions:
   actions: read
 # A pull request's newer run replaces the older one (its diff is cumulative). Main's runs queue instead: its run in
 # progress always finishes and only the latest merge waits behind it (GitHub drops an older pending run), since merges
-# came faster than a full run and cancelled all eleven of main's runs on 26 Nov 2026. A branch push or a manual run
-# keeps its own run: a later push may need fewer suites than the one it would cancel.
+# came faster than a full run and cancelled all eleven of main's runs on 26 Nov 2026. A manual run keeps its own run.
 concurrency:
   group: ci-${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -28,7 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      suites: ${{ steps.zones.outputs.suites }}
       parts: ${{ steps.zones.outputs.parts }}
       site: ${{ steps.zones.outputs.site }}
       infra: ${{ steps.zones.outputs.infra }}
@@ -41,13 +39,12 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 50 || 2 }}
       # The changed files from git (both sides of a rename); manual runs, forced pushes, a missing verified green
-      # base on main, an unfetchable branch base, or an empty diff run everything; malformed output fails the job.
+      # base on main, or an empty diff run everything; malformed output fails the job.
       - id: zones
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' || github.event.forced == true }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
         run: |
           files="$RUNNER_TEMP/changed"
@@ -57,8 +54,6 @@ jobs:
             base=$(git rev-parse HEAD^1)
           elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
             base=$(python3 backend/ci/main_base.py)
-          elif [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ] && git fetch --no-tags --depth=1 origin "$BEFORE"; then
-            base=$BEFORE
           else
             base=
           fi
@@ -76,7 +71,6 @@ jobs:
             echo "tested=$(python3 backend/ci/tested_tree.py --name)" >> "$GITHUB_OUTPUT"
           fi
           echo "$zones"
-          grep -qE '^suites=\[("(python|panna|deploy|api)",?)*\]$' <<< "$zones"
           grep -qE '^parts=\[("(python-[0-9]+|panna-[0-9]+|deploy-[0-9]+|api-[0-9]+|api)",?)*\]$' <<< "$zones"
           for flag in site infra image package; do grep -qE "^$flag=(true|false)$" <<< "$zones"; done
           echo "$zones" >> "$GITHUB_OUTPUT"
@@ -92,43 +86,27 @@ jobs:
           overwrite: true
   # One entry per part of the suites, side by side (changed_suites.PARTS): python-N (non-Panna, non-Deploy Python
   # suites), panna-N (PannaData/REEP suites), deploy-N (Deploy end-to-end runs), each balanced by measured time
-  # (python_suites.py, durations.json); api-N (Read API and Account API Node suites).
+  # (python_suites.py, durations.json); api-N (Read API and Account API Node suites). A part runs in four lanes side by
+  # side, one per core of its runner, each with its own PostgreSQL 18 (backend/ci/lanes.py: image and flags).
   suites:
     name: Suites (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.parts != '[]'
-    runs-on: ubuntu-latest
+    # arm64, like production (the worker on Fargate, the read API on Lambda). Its four vCPUs are four cores: on x64 they
+    # are two, and four lanes slow each other down.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
-    services:
-      postgres:
-        # The base's engine (database.yaml: PostgreSQL 18), with pgvector for the optional migration.
-        # PGDATA inside pgvector/pgvector:pg18 is /var/lib/postgresql/18/docker (under /var/lib/postgresql).
-        # Startup initdb flags preload pg_stat_statements without restarting the tmpfs container.
-        # Keep synchronous_commit=on (zero-fsync RAM write on tmpfs+fsync=off) so immediate VACUUM ANALYZE
-        # deterministically marks heap pages all-visible in the visibility map.
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: v2-ci-only
-          POSTGRES_DB: postgres
-          POSTGRES_INITDB_ARGS: >-
-            --auth-local=peer --auth-host=scram-sha-256
-            -c shared_preload_libraries=pg_stat_statements
-            -c fsync=off
-            -c full_page_writes=off
-            -c checkpoint_timeout=1h
-        ports: ['5432:5432']
-        options: >-
-          --tmpfs /var/lib/postgresql:rw,size=2g
-          --health-cmd "PGPASSWORD=$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U postgres -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PYTHONPATH: backend
     steps:
       - uses: actions/checkout@v7
+      # In the background: the servers start while the next steps install what the suites need.
+      - name: Start the lanes' databases
+        run: nohup python3 backend/ci/lanes.py start > "$RUNNER_TEMP/databases.log" 2>&1 &
       # test_deploy_flow.py starts from production's tree, e4014803 (git archive): that commit alone, not the history.
       - name: Production's commit for the Deploy's end-to-end runs
         if: startsWith(matrix.part, 'deploy-')
@@ -148,29 +126,21 @@ jobs:
           cache-dependency-path: |
             backend/api/package-lock.json
             backend/account/package-lock.json
-      - run: pip install -r backend/requirements.txt
-      - name: Parse CloudFormation resources in Python tests
-        if: startsWith(matrix.part, 'python-')
-        run: pip install PyYAML==6.0.3
+      # --no-compile: Python compiles the modules a suite imports, not all of boto3, numpy and pyarrow (3 s).
+      # PyYAML reads the CloudFormation templates in the python-* parts' tests.
+      - name: Python dependencies
+        run: pip install --no-compile -r backend/requirements.txt ${{ startsWith(matrix.part, 'python-') && 'PyYAML==6.0.3' || '' }}
       # PannaData's loader (backend/panna) runs outside AWS with pyarrow; only install on panna-* shards.
       - name: PannaData dependencies
         if: startsWith(matrix.part, 'panna-')
-        run: pip install -r backend/panna/requirements.txt
-      - name: Disposable test databases
-        run: |
-          suite="${{ matrix.part }}"
-          suite="${suite%%-*}"
-          python backend/ci/test_databases.py --suite "$suite" --part "${{ matrix.part }}" postgresql://postgres:v2-ci-only@127.0.0.1:5432 >> "$GITHUB_ENV"
+        run: pip install --no-compile -r backend/panna/requirements.txt
       # Before the Python and API suites: Python E2E tests read through read_http.mjs (pg). Deploy and Panna skip npm.
       - name: Read API dependencies
         if: startsWith(matrix.part, 'api') || startsWith(matrix.part, 'python-')
         run: npm ci --prefix backend/api
       - name: Python suites
         if: startsWith(matrix.part, 'python-') || startsWith(matrix.part, 'panna-') || startsWith(matrix.part, 'deploy-')
-        env:
-          # GH171-l reads the server's own log (docker logs) of the service container (FAILURE_MODES_OPTIMISATIONS.md).
-          VEGA_V2_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: python backend/ci/python_suites.py ${{ matrix.part }}
+        run: python backend/ci/lanes.py ${{ matrix.part }}
       - name: Read API suites
         if: startsWith(matrix.part, 'api')
         env:
@@ -179,7 +149,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/public-reads"
-          python backend/ci/api_suites.py "${{ matrix.part }}" 2>&1 | tee "$RUNNER_TEMP/public-reads/tests.log"
+          python backend/ci/lanes.py "${{ matrix.part }}" 2>&1 | tee "$RUNNER_TEMP/public-reads/tests.log"
           if python backend/ci/api_suites.py "${{ matrix.part }}" --list | grep -q 'public-cold-reads\.test\.mjs'; then
             test -s "$VEGA_COLD_READ_EVIDENCE"
           fi
@@ -193,10 +163,15 @@ jobs:
       # The account tables are applied alone on their own database (backend/account/test/schema.test.mjs).
       - name: Account dependencies
         if: matrix.part == 'api-1' || matrix.part == 'api'
-        run: npm ci --prefix backend/account
+        run: |
+          npm ci --prefix backend/account
+          python backend/ci/test_databases.py --suite api --part "${{ matrix.part }}" postgresql://postgres:v2-ci-only@127.0.0.1:5432 >> "$GITHUB_ENV"
       - name: Account suites
         if: matrix.part == 'api-1' || matrix.part == 'api'
         run: npm test --prefix backend/account
+      - name: The databases' start, when a step failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/databases.log"
   site:
     name: Site tests and build
     needs: changes
@@ -292,6 +267,8 @@ jobs:
           docker run --rm --entrypoint node vega-worker:${{ github.sha }} /app/backend/archives/edition.mjs - - > /dev/null
           # Every file a source adapter reads is where it looks for it in the image.
           docker run --rm --entrypoint python vega-worker:${{ github.sha }} -c "from vega.sources import curated, honours, wikidata; from vega import archives; import sys; missing = [str(p) for p in (curated.SHARED / 'league-rules.json', curated.SHARED / 'cup-logos.json', honours.SCRIPTS / 'player_honours.py', wikidata.BRIDGE, archives.EDITION, archives.TWINS) if not p.exists()]; sys.exit('missing: ' + ', '.join(missing) if missing else 0)"
+          # The worker's health check (worker.yaml, WorkerTask), as ECS runs it: were its command absent, ECS would stop every worker.
+          docker run --rm --read-only --entrypoint grep vega-worker:${{ github.sha }} -qvx vega-starting /proc/1/comm
           # The account's SQL files, where the migration task reads them (vega/migrate.py ACCOUNT_SQL).
           docker run --rm --entrypoint python vega-worker:${{ github.sha }} -c "from vega import migrate; import sys; names = sorted(p.name for p in migrate.ACCOUNT_SQL.glob('*.sql')); sys.exit(0 if names[:2] == ['001_accounts.sql', '002_account_api.sql'] else 'account SQL missing: ' + str(names))"
   api-package:

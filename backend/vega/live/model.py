@@ -77,7 +77,7 @@ class Event:
     event_type: str
     minute: int | None
     # The side the event counts for: for a goal of any kind, own goal included, the side
-    # whose score it raises (as core credits goals, and as handoff.discrepancies compares
+    # whose score it raises (as core credits goals, and as handoff.evaluate_comparison compares
     # them); for a card or a change, the player's side. The site draws a live match's
     # probabilities from these and the score (shared/inplay.js), and draws nothing when
     # the goals do not give the score.

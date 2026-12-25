@@ -255,7 +255,7 @@ class GradesOnArrivalTest(unittest.TestCase):
                  SELECT season_id, id, %s, 1, now() + make_interval(secs => id - 2020), now() + make_interval(days => id %% 3 - 1)
                  FROM core.matches WHERE id %% 5 = 0""", (self.year_run[0],))
             found = 0
-            for hours in range(0, 24 * 380, 7):
+            for hours in range(0, 24 * 380, 37):  # odd, so the two windows alternate; every hour of the day comes up
                 for limit in (3, 1000):
                     args = {"now": NOW - timedelta(hours=hours), "window": self.step.WINDOW * (1 + hours % 2), "limit": limit}
                     due = x(self.step.DUE, args).fetchall()

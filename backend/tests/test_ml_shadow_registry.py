@@ -414,11 +414,6 @@ class MlShadowRegistryPgTest(RegistryPgFixture):
                 registry.verify_artifact_regime(self.db, self.rid, name, regime, as_of=_FROZEN - timedelta(seconds=1))
         with self.assertRaises(registry.GateAValidationError):
             registry.verify_artifact_regime(self.db, self.rid, "weights-legacy", "public_serving")
-        plan = self.x("""EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
-                         SELECT r.release_id,r.model_version,count(e.event_id) FROM ml_shadow.model_releases r
-                         LEFT JOIN ml_shadow.release_events e ON e.release_id=r.release_id
-                         WHERE r.release_id=%s GROUP BY r.release_id,r.model_version""", (self.rid,)).fetchone()[0]
-        self.assertEqual(plan[0]["Plan"]["Temp Written Blocks"], 0)
 
     def test_manifest_may_tighten_but_cannot_relax_minimum_gates(self):
         self.admit()

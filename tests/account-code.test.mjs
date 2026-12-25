@@ -1,5 +1,5 @@
 // The e-mail codes of /connexion (VI-38, docs/COMPTES_SITE.md section 8). Written before
-// dashboard/frontend/src/services/account-code.js and the new sentences of account-messages.js:
+// dashboard/frontend/src/services/account-code.js and the new sentences of localizeAuthError (i18n/domain.js):
 //  R1 a sign-up answer without a session token asks for the address to be confirmed; with one it does not.
 //  R2 EMAIL_NOT_VERIFIED at sign-in is told apart from every other refusal.
 //  R3 a pasted code keeps its digits, six at most; fewer than six is not ready.
@@ -9,8 +9,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CODE_LENGTH,
-  RESEND_WAIT_SECONDS,
   cleanCode,
   codeReady,
   isUnverified,
@@ -19,10 +17,10 @@ import {
   needsConfirmation,
   requestPasswordReset,
 } from "../dashboard/frontend/src/services/account-code.js";
-import { authErrorMessage } from "../dashboard/frontend/src/services/account-messages.js";
+import { localizeAuthError } from "../dashboard/frontend/src/i18n/domain.js";
+import fr from "../dashboard/frontend/src/i18n/messages/fr.js";
 
 test("R3 a pasted code keeps its digits, six at most", () => {
-  assert.equal(CODE_LENGTH, 6);
   const cases = [
     ["123456", "123456"],
     [" 123 456 ", "123456"],
@@ -41,10 +39,6 @@ test("R3 a pasted code keeps its digits, six at most", () => {
   assert.equal(codeReady(""), false);
   assert.equal(codeReady("12345a"), false);
   assert.equal(codeReady(" 123456"), false, "the field holds a cleaned value: anything else is not ready");
-});
-
-test("R5 the wait before another code is thirty seconds", () => {
-  assert.equal(RESEND_WAIT_SECONDS, 30);
 });
 
 test("R1 a sign-up answer without a session token asks for the confirmation", () => {
@@ -83,7 +77,7 @@ test("R4 a wrong, expired or used-up code in plain French", () => {
     [{ status: 429, code: "over_email_send_rate_limit" }, /Trop de/i],
   ];
   for (const [error, pattern] of cases) {
-    const text = authErrorMessage(error);
+    const text = localizeAuthError(error, (key) => fr[key]);
     assert.match(text, pattern, JSON.stringify(error));
     assert.doesNotMatch(text, /@/);
   }

@@ -34,6 +34,7 @@ from collections import defaultdict
 from math import log
 
 from .forecast import poisson, rates, tau
+from .power import cup_competitions
 
 MODEL_VERSION = "inplay-v3"
 QUARTERS = 6  # quarter-hours of the regular time
@@ -224,20 +225,6 @@ def ctmc_outcome(rate_home, rate_away, minute, score_home, score_away, reds_home
     return hw, dw, aw
 
 
-def ctmc_timeline(rate_home, rate_away, events, model, last=90):
-    """Minute-by-minute CTMC win/draw/loss timeline from minute 0 to `last`."""
-    points, state, index = [], [0, 0, 0, 0], 0
-    ordered = sorted(events, key=lambda e: (min(int(e[0]), last), e[1] or 0))
-    for minute in range(0, last + 1):
-        while index < len(ordered) and min(int(ordered[index][0]), last) <= minute:
-            _, _, kind, side = ordered[index]
-            state[(0 if kind == "goal" else 2) + (0 if side == "home" else 1)] += 1
-            index += 1
-        h, d, a = ctmc_outcome(rate_home, rate_away, minute, state[0], state[1], state[2], state[3], model, added=0 if minute < 90 else int(ADDED))
-        points.append((minute, h, d, a, state[0], state[1]))
-    return points
-
-
 def timeline(rate_home, rate_away, events, model, rho=0.0, last=90, extra=False):
     """The three probabilities at each minute from 0 to `last`. `events`: goals and reds in
     order, each (minute, added, kind, side) with kind "goal" or "red" and side "home" or
@@ -358,11 +345,12 @@ def fit(matches, rho=0.0, state=None):
     return model
 
 
-# The finished club matches the forecast is fitted on (forecast.FITTED), with the home club.
+# The finished club matches of the PitchAPI editions (forecast.FITTED's), with the home club and the competition: the
+# fit keeps the leagues', as the forecast's coefficients do (FAILURE_MODES.md §97).
 # Uses 90-minute regulation score when available and deterministic ORDER BY m.id for fit_state sampling.
 MATCHES = """
 SELECT m.id, eh.elo_before, ea.elo_before, coalesce(m.is_neutral, false),
-  coalesce(m.home_score_90, m.home_score), coalesce(m.away_score_90, m.away_score), m.home_team_id
+  coalesce(m.home_score_90, m.home_score), coalesce(m.away_score_90, m.away_score), m.home_team_id, cs.competition_id
 FROM core.matches m
 JOIN agg.team_elo eh ON eh.match_id = m.id AND eh.team_id = m.home_team_id
 JOIN agg.team_elo ea ON ea.match_id = m.id AND ea.team_id = m.away_team_id
@@ -414,7 +402,7 @@ def match_events(rows, home, home_score, away_score):
 
 
 def refresh(conn):
-    """Fit the in-play model on every finished club match whose goal events give its score,
+    """Fit the in-play model on every finished league match whose goal events give its score,
     with the forecast's present coefficients; one model is kept. Returns the number of
     matches fitted on (0 when there is no forecast model or too few matches).
 
@@ -429,8 +417,10 @@ def refresh(conn):
     by_match = defaultdict(list)
     for match, minute, added, kind, team, player_id, period in conn.execute(EVENTS).fetchall():
         by_match[match].append((minute, added, kind, team, player_id, period))
-    matches = []
-    for match, elo_home, elo_away, neutral, home_score, away_score, home in conn.execute(MATCHES).fetchall():
+    cups, matches = cup_competitions(conn), []
+    for match, elo_home, elo_away, neutral, home_score, away_score, home, competition in conn.execute(MATCHES).fetchall():
+        if competition in cups:
+            continue
         events = match_events(by_match.get(match, []), home, home_score, away_score)
         if events is not None:
             matches.append((*rates(forecast_model, elo_home, elo_away, neutral), events))

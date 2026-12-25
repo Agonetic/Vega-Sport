@@ -263,7 +263,7 @@ export default {
   "account.notif.newsletterTitle": "Weekly digest",
   "account.notif.receiveMatchNoTeams": "Nothing. Follow a club to get these.",
   "account.notif.receiveMatchPushNeedsDevice":
-    "Push is enabled but turned off on this device. Turn on device push above or enable email.",
+    "Push is enabled but turned off on this device. Turn on device push here or enable email.",
   "account.ai.comingSoon": "Coming soon",
   "account.ai.connectAction": "Connect",
   "account.fantasy.syncedSummary":

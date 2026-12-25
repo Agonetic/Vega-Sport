@@ -23,6 +23,8 @@ Failure modes guarded here (see also docs/audits/2026-12-06/ci-zone-isolation-fa
 
 import ast
 from collections import Counter
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -37,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend/ci"))
 import changed_suites  # noqa: E402
 import durations  # noqa: E402
+import lanes  # noqa: E402
 import python_suites  # noqa: E402
 
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
@@ -301,8 +304,8 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(
             changed_suites.outputs(everything),
             'suites=["python","panna","deploy","api"]\n'
-            'parts=["python-1","python-2","python-3","python-4","python-5","panna-1","panna-2",'
-            '"deploy-1","deploy-2","deploy-3","deploy-4","api-1","api-2","api-3"]\n'
+            'parts=["python-1","python-2","python-3","python-4","panna-1",'
+            '"deploy-1","deploy-2","api-1","api-2"]\n'
             'site=true\ninfra=true\nimage=true\npackage=true',
         )
         self.assertEqual(needed(), everything)
@@ -366,10 +369,10 @@ class ZonesTest(unittest.TestCase):
         self.assertEqual(ran, whole)
         self.assertEqual(
             parts,
-            ["python-1", "python-2", "python-3", "python-4", "python-5",
-             "panna-1", "panna-2",
-             "deploy-1", "deploy-2", "deploy-3", "deploy-4",
-             "api-1", "api-2", "api-3"],
+            ["python-1", "python-2", "python-3", "python-4",
+             "panna-1",
+             "deploy-1", "deploy-2",
+             "api-1", "api-2"],
         )
 
     def test_i3_a_part_keeps_its_units_whole_and_in_discovery_order(self):
@@ -420,6 +423,43 @@ class ZonesTest(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("usage", out.stderr)
 
+    def test_i7_the_lanes_of_a_part_run_it_whole_each_test_once(self):
+        """backend/ci/lanes.py: a unit lost between two lanes would leave the part green without its tests."""
+        import api_suites
+        weights = json.loads(python_suites.DURATIONS.read_text())
+        for name in ("python-1", "panna-1", "deploy-1"):
+            found = list(python_suites.tests(python_suites.part(name)))
+            order = {t.id(): n for n, t in enumerate(found)}
+            shares = [[t.id() for t in python_suites.lane(found, (n, lanes.LANES), weights)] for n in range(1, lanes.LANES + 1)]
+            self.assertEqual(Counter(i for share in shares for i in share), Counter(list(order)), name)
+            owner = {}
+            for n, share in enumerate(shares):
+                self.assertEqual(share, sorted(share, key=order.get), name)
+                for unit in {durations.unit(i) for i in share}:
+                    self.assertEqual(owner.setdefault(unit, n), n, f"{unit} is split between two lanes")
+        files = api_suites.part_files("api-1")
+        self.assertEqual(Counter(f for n in range(1, lanes.LANES + 1) for f in api_suites.lane_files(files, (n, lanes.LANES), weights)), Counter(files))
+        for script in ("python_suites.py", "api_suites.py"):
+            for wrong in ("0/4", "5/4", "2", "a/b"):
+                part = "python-1" if script.startswith("python") else "api-1"
+                out = subprocess.run([sys.executable, str(ROOT / "backend/ci" / script), part, "--lane", wrong], capture_output=True, text=True)
+                self.assertNotEqual(out.returncode, 0, f"{script} --lane {wrong}")
+                self.assertIn("usage", out.stderr)
+
+    def test_i8_a_lane_that_fails_fails_the_part_and_shares_nothing(self):
+        self.assertEqual(len({lanes.server(n) for n in range(1, lanes.LANES + 1)}), lanes.LANES)
+        self.assertEqual(len({lanes.container(n) for n in range(1, lanes.LANES + 1)}), lanes.LANES)
+        kept = {name: getattr(lanes, name) for name in ("wait_ready", "environment", "command")}
+        self.addCleanup(lambda: [setattr(lanes, name, value) for name, value in kept.items()])
+        lanes.wait_ready, lanes.environment = lambda lane: None, lambda part, lane, count: dict(os.environ)
+        for codes, expected in (((0, 0, 0), 0), ((0, 3, 0), 1)):
+            lanes.command = lambda part, lane, count, codes=codes: [sys.executable, "-c", f"print('output {lane}'); raise SystemExit({codes[lane - 1]})"]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(lanes.run("python-1", 3), expected)
+            for n in (1, 2, 3):
+                self.assertIn(f"output {n}", out.getvalue())
+        self.assertRegex(out.getvalue(), r"::error::lane 2/3 of python-1: exit 3")
+
     def test_i6_durations_reads_a_ci_log(self):
         log = [
             "2026-11-26T09:53:17.7984913Z ##[endgroup]",
@@ -435,6 +475,9 @@ class ZonesTest(unittest.TestCase):
         self.assertAlmostEqual(got["test_deploy_flow.DeployFlowTest.test_GH1"], 27.2, places=1)
         self.assertAlmostEqual(got["test_deploy_flow.DeployFlowTest.test_GH2"], 15.07, places=1)
         self.assertAlmostEqual(got["test_worker"], 3.0, places=1)
+        # The lanes' own lines (python_suites.py, api_suites.py) are the measure when a log has them.
+        lane_log = log + ["2026-12-25T10:54:03.1000000Z duration test_worker 12.5", "2026-12-25T10:54:03.1000000Z duration api/edge.test.mjs 0.3"]
+        self.assertEqual(durations.from_log(lane_log), {"test_worker": 12.5, "api/edge.test.mjs": 0.3})
 
 
 class MainBaseTest(unittest.TestCase):
@@ -572,7 +615,7 @@ class WorkflowTest(unittest.TestCase):
         # Every change is classified (no workflow-level paths filter); only a PR's or main's older run is cancelled.
         self.assertNotRegex(CI, r"\n    paths:")
         self.assertIn("github.run_id", CI)
-        # Main's run in progress is never cancelled: only a pull request's (or a branch push's own) is.
+        # Main's run in progress is never cancelled: only a pull request's is.
         self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", CI)
         self.assertNotIn("cancel-in-progress: true", CI)
         self.assertIn("parts: ${{ steps.zones.outputs.parts }}", CI)
@@ -583,7 +626,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("if: startsWith(matrix.part, 'panna-')", CI)
         for zone in ("site", "infra", "image", "package"):
             self.assertIn(f"if: needs.changes.outputs.{zone} == 'true'", CI)
-        self.assertIn("run: python backend/ci/python_suites.py ${{ matrix.part }}", CI)
+        self.assertIn("run: python backend/ci/lanes.py ${{ matrix.part }}", CI)
         self.assertEqual(set(json.loads(re.search(r'suites=(\[.*\])', changed_suites.outputs(set(changed_suites.ZONES))).group(1))),
                          set(changed_suites.SUITES))
 
@@ -595,7 +638,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("panna-[0-9]+", CI)
         self.assertRegex(CI, r"startsWith\(matrix\.part,\s*'panna-'\)")
         self.assertIn("--suite", CI)
-        self.assertIn("shared_preload_libraries=pg_stat_statements", CI)
+        self.assertIn("shared_preload_libraries=pg_stat_statements", lanes.INITDB_ARGS)
         # #209: shellcheck and Lambda ZIP size budget.
         self.assertIn("shellcheck", CI)
         # #200: Docker Buildx GHA layer cache in image job.
@@ -622,7 +665,7 @@ class WorkflowTest(unittest.TestCase):
         all_files = api_suites.discover()
         self.assertGreaterEqual(len(all_files), 60)
         parts = [f"api-{i}" for i in range(1, changed_suites.PARTS["api"] + 1)]
-        self.assertEqual(parts, ["api-1", "api-2", "api-3"])
+        self.assertEqual(parts, ["api-1", "api-2"])
         seen = Counter()
         for name in parts:
             files = api_suites.part_files(name)
@@ -689,6 +732,21 @@ class WorkflowTest(unittest.TestCase):
         )
         self.assertEqual(probe.returncode, 0, probe.stderr)
 
+    def test_n2_a_base_read_through_another_module_is_created(self):
+        # test_missed_matches takes DSN from test_worker and names no base: its 11 tests were skipped in CI, on a part that
+        # did not hold test_worker (Codex's review of #668).
+        import test_databases
+
+        for module, key in (("test_missed_matches", "VEGA_V2_WORKER_TEST_DSN"), ("test_dfb_periods", "VEGA_V2_SNAPSHOTS_TEST_DSN"),
+                            ("test_worker", "VEGA_V2_WORKER_TEST_DSN"), ("test_ml_registry", "VEGA_V2_AGG_TEST_DSN")):
+            with self.subTest(module):
+                self.assertIn(key, test_databases.named(ROOT / "backend/tests" / f"{module}.py"))
+                (place,) = [(part, (n, lanes.LANES)) for part in (f"python-{i}" for i in range(1, changed_suites.PARTS["python"] + 1))
+                            for chosen in [list(python_suites.tests(python_suites.part(part)))] for n in range(1, lanes.LANES + 1)
+                            if any(t.id().startswith(module + ".") for t in python_suites.lane(chosen, (n, lanes.LANES)))]
+                self.assertIn(key, test_databases.selected("python", part=place[0]))
+                self.assertIn(key, test_databases.selected("python", part=place[0], lane=place[1]))
+
     def test_o_ci_yml_perf_optimisations(self):
         # Sharded API & Panna parts accepted by Changed zones regex and unique artifact names.
         self.assertIn("api-[0-9]+", CI)
@@ -698,18 +756,21 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("python backend/ci/api_suites.py", CI)
         self.assertIn("public-cold-reads", CI)
         self.assertRegex(CI, r"matrix\.part == 'api-1'")
-        # PG18 tmpfs mount with startup POSTGRES_INITDB_ARGS (no docker restart wiping tmpfs!).
-        self.assertIn("--tmpfs /var/lib/postgresql:rw,size=2g", CI)
-        self.assertIn("POSTGRES_INITDB_ARGS:", CI)
+        # PG18 tmpfs mount with startup POSTGRES_INITDB_ARGS (no docker restart wiping tmpfs!): lanes.py's servers.
+        command = lanes.docker_run(2)
+        self.assertEqual(command[command.index("--tmpfs") + 1], "/var/lib/postgresql:rw,size=2g")
+        self.assertIn(f"POSTGRES_INITDB_ARGS={lanes.INITDB_ARGS}", command)
         for flag in (
             "-c shared_preload_libraries=pg_stat_statements",
             "-c fsync=off",
+            "-c jit=off",
             "-c full_page_writes=off",
             "-c checkpoint_timeout=1h",
         ):
-            self.assertIn(flag, CI)
-        self.assertNotIn("synchronous_commit=off", CI, "synchronous_commit=off defers WAL flush and blocks immediate VACUUM visibility-map marking")
-        self.assertNotIn("docker restart", CI, "docker restart wipes --tmpfs and erases postgresql.auto.conf")
+            self.assertIn(flag, lanes.INITDB_ARGS)
+        servers = CI + " ".join(command)
+        self.assertNotIn("synchronous_commit=off", servers, "synchronous_commit=off defers WAL flush and blocks immediate VACUUM visibility-map marking")
+        self.assertNotIn("docker restart", servers, "docker restart wipes --tmpfs and erases postgresql.auto.conf")
         # Pip & npm caching + conditional pyarrow install + per-part DB creation.
         self.assertIn("cache: 'pip'", CI)
         self.assertIn("cache: 'npm'", CI)

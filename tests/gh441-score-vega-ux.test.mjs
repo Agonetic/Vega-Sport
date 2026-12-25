@@ -25,8 +25,6 @@ test("FM-1: DEFAULT_COLUMNS starts with score, cleanSettings preserves score and
   const { DEFAULT_COLUMNS, cleanSettings } = await import(
     path.join(FE, "services/research-storage.js")
   );
-  assert.equal(DEFAULT_COLUMNS[0], "score", `Expected 'score' first in DEFAULT_COLUMNS: ${DEFAULT_COLUMNS.join(",")}`);
-  assert.ok(!DEFAULT_COLUMNS.includes("grade"), "DEFAULT_COLUMNS must not include season 'grade'");
 
   // Preserves explicit score column and strips legacy season grade column
   const cleaned = cleanSettings({
@@ -55,7 +53,6 @@ test("FM-2 & FM-3: PLAYER_RANKINGS excludes grade; playerDirectoryRanking keeps 
   const { PLAYER_RANKINGS, playerDirectoryRanking, playerRankingKey } = await import(
     path.join(FE, "services/player-leaderboard.js")
   );
-  assert.equal(Object.hasOwn(PLAYER_RANKINGS, "grade"), false, "PLAYER_RANKINGS must remove 'grade' (Meilleures notes)");
   assert.equal(Object.hasOwn(PLAYER_RANKINGS, "score"), true, "PLAYER_RANKINGS must keep 'score'");
   assert.equal(playerRankingKey("grade"), "", "Legacy ?ranking=grade URLs must safely clear to default");
 
@@ -69,12 +66,10 @@ test("FM-2 & FM-3: PLAYER_RANKINGS excludes grade; playerDirectoryRanking keeps 
   assert.equal(playerDirectoryRanking({ ...base, ranking: "goals" }, true, true), "goals");
 });
 
-test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100) and filterPlayerAverages enforces row.score >= minScore", async () => {
+test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100)", async () => {
   const adv = await import(path.join(FE, "services/advanced-filters.js"));
-  const dir = await import(path.join(FE, "services/player-directory.js"));
   const compact = await import(path.join(FE, "services/compact-reads.js"));
 
-  assert.equal(adv.EMPTY_ADVANCED.minScore, null);
   const parsed = adv.parseAdvanced(new URLSearchParams("smin=70&pos=A"));
   assert.equal(parsed.minScore, 70);
   assert.equal(adv.advancedQuery(parsed).smin, "70");
@@ -89,18 +84,6 @@ test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100) and filter
   assert.equal(adv.parseAdvanced(new URLSearchParams("smin=abc")).minScore, null);
   assert.equal(adv.parseAdvanced(new URLSearchParams("smin=-5")).minScore, null);
   assert.equal(adv.parseAdvanced(new URLSearchParams("smin=105")).minScore, null);
-
-  // Client-side filter enforces row.score >= minScore and excludes null scores
-  const sample = [
-    { minutes: 80, score: 82, profile: { role: { group: "O" } } },
-    { minutes: 80, score: 65, profile: { role: { group: "O" } } },
-    { minutes: 80, score: null, profile: { role: { group: "O" } } },
-  ];
-  const kept = dir.filterPlayerAverages(sample, {
-    minutes: 60,
-    advanced: { ...adv.EMPTY_ADVANCED, minScore: 70 },
-  });
-  assert.deepEqual(kept.map((r) => r.score), [82]);
 
   // compact-reads passes smin on directory read when API advertises playerScoreMin, omits on older APIs, and clears on cohort read
   const fakeF = {

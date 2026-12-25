@@ -40,6 +40,7 @@ const KNOWN = [
   "statarena:page-seasons:v1",
   "vega.account.hint.v1",
   "vega.account.merged.v1",
+  "vega.account.unsent.v1",
   "vega.consent-region.v1",
   "vega.consent.v1",
   "vega.device.push.v1",
@@ -92,7 +93,7 @@ const namedOnPage = () =>
 test("PRIVACY-1: the scan finds the keys known today, and no event name", () => {
   const found = keysInCode();
   for (const name of KNOWN) assert.ok(found.has(name), `the scan no longer finds ${name}`);
-  for (const event of ["vega:theme", "vega:language", "vega:defer-image", "vega:consent-open", "statarena.language.probe"]) {
+  for (const event of ["vega:theme", "vega:language", "vega:consent-open", "statarena.language.probe"]) {
     assert.ok(!found.has(event), `${event} is not a kept key`);
   }
 });

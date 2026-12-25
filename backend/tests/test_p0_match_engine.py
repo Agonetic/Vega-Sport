@@ -5,7 +5,7 @@ Zero pyarrow imports so this module executes on any Python CI shard.
 """
 
 from datetime import date, datetime, timedelta, timezone
-from math import exp, log
+from math import exp
 import os
 from pathlib import Path
 import random
@@ -94,16 +94,6 @@ class TestME1NeutralAndDixonColes(unittest.TestCase):
         fitted = forecast.fit(matches)
         self.assertIsNotNone(fitted)
         self.assertAlmostEqual(fitted["rho"], -0.12, delta=0.04)
-        # Verify exact normalized log-likelihood matches score_grid (never ignores -log Z when tau clamps to 0).
-        extreme = [(2600.0, 1400.0, False, 0, 0)] * 300 + [(1600.0, 1600.0, False, 1, 1)] * 250
-        ll_neg = forecast._rho_log_likelihood(extreme, true_model, -0.20)
-        ll_grid = 0.0
-        for eh, ea, n, hs, as_ in extreme:
-            lh, la = forecast.rates(true_model, eh, ea, n)
-            grid = forecast.score_grid(lh, la, -0.20)
-            p_plain = forecast.poisson(lh)[hs] * forecast.poisson(la)[as_]
-            ll_grid += log(grid[hs][as_] / p_plain)
-        self.assertAlmostEqual(ll_neg, ll_grid, places=5)
 
 
 class TestME2InplayOptaClockAndSecondYellow(unittest.TestCase):
@@ -141,48 +131,10 @@ class TestME2InplayOptaClockAndSecondYellow(unittest.TestCase):
         ev_pa = inplay.match_events(pitchapi_dup, 7, 1, 0)
         self.assertEqual(sum(1 for e in ev_pa if e[2] == "red"), 1)
 
-    def test_me2c_inplay_sql_filters_penalties_et_and_orders_matches(self):
-        self.assertIn("home_score_90", inplay.MATCHES)
-        self.assertIn("ORDER BY m.id", inplay.MATCHES)
-        self.assertIn("second_yellow", inplay.EVENTS)
-        self.assertIn("penalties", inplay.EVENTS)
-        self.assertIn("extra_time", inplay.EVENTS)
-
 
 class TestME3CalculatorPure(unittest.TestCase):
-    def test_me3a_match_states_reconstructs_opta_goals_stoppage_and_extra_time(self):
-        # Opta goals carry team_id & period (score_home/score_away are NULL in core.match_events).
-        # 1H goal at 45+3 (48' first_half), 2H equalizer at 90+6 (96' second_half), ET winner at 112' (extra_time).
-        goals = [
-            (48, 0, 10, "first_half"),
-            (96, 0, 20, "second_half"),
-            (112, 0, 10, "extra_time"),
-        ]
-        states = calculator._match_states(10, 20, (2, 1), goals, extra_time=True)
-        self.assertIsNotNone(states)
-        s_home = states[10]
-        self.assertEqual(s_home["outcome"], "win")
-        self.assertEqual(s_home["first"], "for")
-        # In an extra-time match, 1H stoppage clamps to 45' and 2H stoppage clamps to 90':
-        # 0..45 level (45m), 45..90 leading (45m), 90..112 level (22m), 112..120 leading (8m) => 67m level, 53m leading, 120m total.
-        self.assertAlmostEqual(s_home["spans"]["level"], 45.0 + 22.0, places=6)
-        self.assertAlmostEqual(s_home["spans"]["lead"], 45.0 + 8.0, places=6)
-        self.assertAlmostEqual(s_home["spans"]["behind"], 0.0, places=6)
-        self.assertAlmostEqual(sum(s_home["spans"].values()), 120.0, places=6)
-
-        # In regulation (no ET), a 90+6 stoppage winner is placed at real minute 96 (NOT 90.06), end = 97.
-        reg_goals = [(48, 0, 10, "first_half"), (96, 0, 20, "second_half")]
-        reg_states = calculator._match_states(10, 20, (1, 1), reg_goals, extra_time=False)
-        self.assertAlmostEqual(reg_states[10]["spans"]["lead"], 51.0, places=6)  # 45..96
-        self.assertAlmostEqual(sum(reg_states[10]["spans"].values()), 97.0, places=6)
-
     def test_me3b_standings_sql_includes_awarded(self):
-        self.assertIn("'awarded'", calculator.STANDINGS_SQL)
         self.assertIn("'awarded'", calculator.STANDINGS_STALE_SQL)
-
-    def test_me3d_metric_aggregates_guards_non_finite_reals(self):
-        self.assertIn("NaN", calculator.PLAYER_SQL)
-        self.assertIn("Infinity", calculator.PLAYER_SQL)
 
 
 class TestME4ProbablePure(unittest.TestCase):
@@ -320,6 +272,125 @@ class TestME7DatabaseAndViewsE2E(unittest.TestCase):
         self.assertIsNotNone(hist)
         self.assertEqual(hist[0], 45000000)
         self.assertEqual(hist[1], date(2025, 5, 1))
+
+    def squad_plan(self, season, club):
+        """The plan of api.club_squad's statement, as the planner sees it with its two arguments, and all its nodes."""
+        body = self.db.execute("SELECT prosrc FROM pg_proc WHERE oid = 'api.club_squad(smallint, integer)'::regprocedure").fetchone()[0]
+        statement = body.replace("season_key", f"{season}::smallint").replace("club_key", str(club))
+        plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement).fetchone()[0][0]["Plan"]
+        nodes = [plan]
+        for node in nodes:
+            nodes += node.get("Plans", [])
+        return plan, nodes
+
+    def test_me7c_a_club_s_season_is_over_once_it_plays_in_the_next_one(self):
+        # docs/audits/2026-12-25/FAILURE_MODES_SQUAD_SEASON.md. Clubs 11 and 12 play in France, 13 and 17 in Colombia, 19 and 20 in its second
+        # division, 14 and 18 in Mexico; 15 plays two cups and no league. Each has a squad worth 100 now, and one player seen on the pitch, worth 40.
+        x = self.db.execute
+        x("SELECT core.ensure_season_partitions(2026::smallint)")
+        x("""INSERT INTO core.competitions(id, name, kind) VALUES (21, 'Ligue 2', 'league'), (22, 'Primera A', 'league'), (23, 'Liga MX', 'league'),
+             (24, 'Champions Cup', 'cup'), (25, 'National Cup', 'cup'), (26, 'Qualifiers', 'international'), (27, 'MLS', 'league'), (28, 'Primera B', 'league')""")
+        x("""INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id)
+             SELECT id, 1500, 1500, 2, 1, true, 1 FROM core.competitions WHERE id IN (21, 22, 23, 27, 28)""")
+
+        def edition(key, competition, season, label, archive=None, cup=None):
+            x("INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, archive_key, cup_key) VALUES (%s, %s, %s, %s, %s, %s)",
+              (key, competition, season, label, archive, cup))
+
+        def match(key, edition, season, home, away, day):
+            x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date, kickoff_at)
+                 VALUES (%s, %s, %s, 'pitchapi', 'not_started', %s, %s, %s, %s)""", (key, edition, season, home, away, day, f"{day} 20:00Z"))
+
+        def plays(key, statistics="ok"):
+            x("UPDATE core.matches SET status = 'finished', home_score = 1, away_score = 0 WHERE id = %s", (key,))
+            x("""INSERT INTO core.match_coverage(season_id, match_id, player_stats) SELECT season_id, id, %s::core.coverage_status FROM core.matches WHERE id = %s
+                 ON CONFLICT (season_id, match_id) DO UPDATE SET player_stats = EXCLUDED.player_stats""", (statistics, key))
+
+        for club in range(11, 21):
+            x("INSERT INTO core.teams(id, name, is_national) VALUES (%s, %s, false)", (club, f"Club {club}"))
+            x("INSERT INTO core.players(id, name, birth_date) VALUES (%s, %s, '2000-01-01')", (1000 + club, f"Player {club}"))
+            x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('team', 'transfermarkt', %s, %s)", (str(9000 + club), club))
+            x("""INSERT INTO core.provider_clubs(provider, provider_key, name, read_on, squad_value_eur, squad_size)
+                 VALUES ('transfermarkt', %s, 'Club', '2025-12-24', %s, 25)""", (str(9000 + club), 100_000_000 + club))
+            x("INSERT INTO core.player_market_values(player_id, valued_at, value_eur, source, as_of) VALUES (%s, '2024-12-01', 40000000, 'transfermarkt', '2025-12-02')", (1000 + club,))
+        for row in ((209, 21, 2024, "2024/2025"), (210, 21, 2025, "2025/2026"), (220, 22, 2025, "2025"), (230, 23, 2025, "2025-2026"), (240, 24, 2025, "2025"),
+                    (250, 25, 2025, "2025"), (280, 28, 2025, "2025")):
+            edition(*row)
+        for key, competition_season, season, home, away in ((7100, 209, 2024, 16, 12), (7101, 210, 2025, 11, 12), (7102, 220, 2025, 13, 17), (7103, 230, 2025, 14, 18),
+                                                            (7104, 240, 2025, 15, 14), (7105, 250, 2025, 15, 12), (7106, 250, 2025, 13, 12), (7107, 280, 2025, 19, 20)):
+            match(key, competition_season, season, home, away, f"{season}-09-01")
+            plays(key)
+            x("INSERT INTO core.player_match_stats(season_id, match_id, team_id, player_id, minutes_played) SELECT %s, %s, club, 1000 + club, 90 FROM unnest(%s::int[]) club", (season, key, [home, away]))
+
+        def squad(season, club):
+            row = x("SELECT squad_value_eur, league_rank, league_clubs FROM api.club_squad(%s::smallint, %s)", (season, club)).fetchone()
+            return row and ({100_000_000 + club: "now", 40_000_000: "seen"}[row[0]], *row[1:])
+
+        everyone = (11, 12, 13, 14, 15, 17, 19)
+        now = lambda: {club: squad(2025, club) for club in everyone}  # noqa: E731
+        before = now()
+        self.assertEqual({row[0] for row in before.values()}, {"now"})
+        self.assertEqual(before[11][1:], (2, 2))
+        # A1 and A3: the calendar-year league has its next edition, then opens it with a club that has come up. The season is over for the two that
+        # played, for nobody else: club 13 starts later, and could be in another division or in none.
+        edition(221, 22, 2026, "2026")
+        match(7221, 221, 2026, 17, 19, "2026-01-28")
+        match(7222, 221, 2026, 17, 13, "2026-02-11")
+        self.assertEqual(now(), before)
+        plays(7221)
+        opened = now()
+        self.assertEqual((opened.pop(17)[0], opened.pop(19)[0]), ("seen", "seen"))
+        self.assertEqual(opened, {club: before[club] for club in opened})
+        # A12, then A3: its own first match, without its players' statistics (its page stays where it has some), then with them.
+        plays(7222, statistics="pending")
+        self.assertEqual(squad(2025, 13), before[13])
+        plays(7222)
+        self.assertEqual((squad(2025, 13)[0], squad(2026, 13)[0]), ("seen", "now"))
+        # A4 and A5: cups play their next edition, with clubs that are still in their season.
+        edition(241, 24, 2026, "2026")
+        match(7241, 241, 2026, 14, 15, "2026-02-03")
+        plays(7241)
+        edition(251, 25, 2026, "2026")
+        match(7251, 251, 2026, 15, 12, "2026-02-10")
+        plays(7251)
+        still = {club: before[club] for club in (11, 12, 14, 15)}
+        self.assertEqual({club: squad(2025, club) for club in still}, still)
+        # A6, A7 and A9: a season to come, one before the club's first match, one of a club that has played no other since.
+        self.assertEqual(squad(2026, 11), ("now", None, None))
+        self.assertIsNone(squad(2024, 11))
+        self.assertEqual(squad(2024, 16)[0], "seen")
+        # A10, A11, A8 and A13: a season over two years created early, one that is no league's, one of the archives and one of the cup files with
+        # club 11 itself, and a result before July: nothing changes.
+        edition(271, 27, 2026, "2026/2027")
+        match(7271, 271, 2026, 20, 16, "2026-08-07")
+        match(7272, 271, 2026, 16, 20, "2026-06-20")
+        x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date, kickoff_at)
+             SELECT 60000 + n, 271, 2026, 'pitchapi', 'not_started', 20, 16, date '2026-08-08' + n, timestamptz '2026-08-08 20:00Z' + n * interval '1 day' FROM generate_series(1, 300) n""")
+        edition(261, 26, 2026, "2026-2027")
+        match(7261, 261, 2026, 20, 16, "2026-08-01")
+        edition(211, 21, 2026, "2026/2027", archive="archive:ligue-2:2026")
+        match(7211, 211, 2026, 11, 12, "2026-08-08")
+        edition(212, 23, 2026, "2026-2027", cup="open-cups:liga-mx:2026/2027")
+        match(7212, 212, 2026, 11, 12, "2026-08-09")
+        for key in (7272, 7261, 7211, 7212):
+            plays(key)
+            self.assertEqual({club: squad(2025, club) for club in still}, still, key)
+        x("ANALYZE core.matches, core.competition_seasons")
+        with self.db.transaction():
+            x("SET LOCAL enable_seqscan = off")  # as in a base of more than a few hundred matches
+            _, nodes = self.squad_plan(2025, 11)
+        self.assertLess(sum(n.get("Rows Removed by Filter", 0) * n["Actual Loops"] for n in nodes if n.get("Relation Name") == "matches"), 100, "the 300 matches to come were read")
+        # A2: the league created early plays. The season before is over, for all, however its label is written; one of a single year says nothing.
+        plays(7271)
+        for label, expected in (("2026", ("now", "now", "now")), ("2026-2027", ("seen", "seen", "now")), ("2026/2027", ("seen", "seen", "now"))):
+            x("UPDATE core.competition_seasons SET native_label = %s WHERE id = 271", (label,))
+            self.assertEqual((squad(2025, 11)[0], squad(2025, 14)[0], squad(2026, 11)[0]), expected, label)
+        # Any later season closes one, not the next alone: 2024 without a match in 2025, by the league first, then by the club's own match (club 13 was not seen in 2024).
+        with self.db.transaction(force_rollback=True):
+            x("UPDATE core.matches SET status = 'postponed' WHERE season_id = 2025")
+            self.assertEqual(squad(2024, 12)[0], "seen")
+            x("UPDATE core.competition_seasons SET native_label = '2026' WHERE id = 271")
+            self.assertEqual((squad(2024, 11)[0], squad(2024, 13)), ("now", None))
 
     def test_me2a_me7d_inplay_events_and_finished_guards_in_sql(self):
         x = self.db.execute

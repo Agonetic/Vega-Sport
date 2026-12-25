@@ -15,6 +15,7 @@ import { Media, Segments } from "./UI.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { nationalTeamLabel } from "../services/national-flags.js";
 import { Term } from "./Hint.jsx";
+import { LiveFirstPlace, LiveFirstScript } from "./LiveFirst.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import useCrestColours from "../hooks/useCrestColours.js";
 import useLiveMatch from "../hooks/useLiveMatch.js";
@@ -214,6 +215,11 @@ export function HomeTicker({
           }}
         />
       )}
+      <LiveFirstScript
+        kickoffs={days.flatMap(({ matches }) =>
+          matches.filter((m) => m.tick === "live").map((m) => m.time),
+        )}
+      />
     </>
   );
 }
@@ -385,9 +391,15 @@ function ComingTick({ match: m, competitions, f, anchor, now, deferImages }) {
                 {`${prob} %`}
               </small>
             )}
-            {score !== null && (
+            {score !== null ? (
               <b>{penScore !== null ? `${score} (${penScore})` : score}</b>
-            )}
+            ) : live ? (
+              <LiveFirstPlace
+                as="b"
+                id={fixture.id}
+                side={i === 0 ? "home" : "away"}
+              />
+            ) : null}
           </div>
         );
       })}
@@ -1121,7 +1133,7 @@ export function MatchOfTheWeek({
             }
           >
             {lastName(g.player)} {shotMinute(g)}
-            {g.ownGoal ? " (csc)" : g.penalty ? " (p)" : ""}
+            {g.ownGoal ? ` ${t("home.ownGoalAbbr")}` : g.penalty ? " (p)" : ""}
           </button>
         </React.Fragment>
       ));

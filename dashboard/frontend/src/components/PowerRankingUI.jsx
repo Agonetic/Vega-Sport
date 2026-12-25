@@ -1,12 +1,12 @@
 "use client";
 /**
- * Shared ranking primitives for /power-ranking/ (Clubs, Joueurs, Nations) and /nations/ (NationIndex).
+ * Shared ranking primitives for /power-ranking/ (Clubs, Joueurs, Nations).
  * Keeps Top 3 podium cards, score pills, square W/D/L marks, and numeric table alignment identical
  * across every ranking surface (GH #445 / VI-229, vercel.com/design.md discipline).
  */
 import React from "react";
 import Link from "next/link";
-import { Card, Media, NearbyImage, Pager, Segments } from "./UI.jsx";
+import { Card, Media, Pager, Segments } from "./UI.jsx";
 import NationalFlag from "./NationalFlag.jsx";
 import { Term } from "./Hint.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
@@ -14,7 +14,6 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
 import { number } from "../services/format.js";
 import { nationName } from "../services/nations.js";
 import { localizeCountry } from "../i18n/countries.js";
-import { formatShortDate } from "../i18n/details-client.js";
 
 /** Elite Elo threshold for national teams: consistent across Top 3 and table rows. */
 export const NATION_ELITE_ELO = 2050;
@@ -130,35 +129,25 @@ export function NationRecord({ wins, draws, losses }) {
   );
 }
 
-/**
- * Unified Nations ranking section (Top 3 podium + full-width aligned table).
- * Rendered identically on /power-ranking/?tab=nations and /nations/ (NationIndex).
- */
+/** The nations' ranking of /power-ranking/?tab=nations: Top 3 podium, then the others by pages of 15. */
 export function NationsRankingView({
   rows = [],
-  ranked = true,
-  showTop3 = true,
-  paged = false,
   loading = false,
   error = null,
-  emptyMessage = "",
   title,
   countLabel,
   onRetry,
 }) {
   const f = useFootballData();
-  const { t, lang, locale, formatDate, formatNumber } = useI18n();
-  const top =
-    showTop3 && ranked && !loading && !error && rows.length > 3
-      ? rows.slice(0, 3)
-      : null;
+  const { t, lang, locale, formatNumber } = useI18n();
+  const top = !loading && !error && rows.length > 3 ? rows.slice(0, 3) : null;
   const [index, setIndex] = React.useState(1);
   const [columns, setColumns] = React.useState("elo");
   const items = top ? rows.slice(3) : rows;
   const pages = Math.ceil(items.length / 15);
   const page = Math.min(index, pages || 1);
-  const tableRows = paged ? items.slice((page - 1) * 15, page * 15) : items;
-  const colSpan = ranked ? 7 : 4;
+  const tableRows = items.slice((page - 1) * 15, page * 15);
+  const colSpan = 7;
 
   return (
     <>
@@ -225,23 +214,21 @@ export function NationsRankingView({
         }
       `}</style>
       <Card
-        className={paged && ranked ? "power-nations" : ""}
+        className="power-nations"
         data-columns={columns}
         aria-label={title}
         title={title}
         action={
           <>
-            {paged && ranked && (
-              <Segments
-                label={title}
-                value={columns}
-                items={[
-                  ["elo", t("nations.colElo")],
-                  ["record", t("nations.recordShort")],
-                ]}
-                onChange={setColumns}
-              />
-            )}
+            <Segments
+              label={title}
+              value={columns}
+              items={[
+                ["elo", t("nations.colElo")],
+                ["record", t("nations.recordShort")],
+              ]}
+              onChange={setColumns}
+            />
             {countLabel && (
               <span className="power-card-count">{countLabel}</span>
             )}
@@ -252,55 +239,36 @@ export function NationsRankingView({
           <table className="data-table power-ranking-table">
             <thead>
               <tr>
-                {ranked && (
-                  <th scope="col" className="is-num">
-                    <Term label="Rang">{t("ranking.rank")}</Term>
-                  </th>
-                )}
+                <th scope="col" className="is-num">
+                  <Term label="Rang">{t("ranking.rank")}</Term>
+                </th>
                 <th scope="col">{t("nations.colTeam")}</th>
                 <th scope="col" className="is-num">
                   <Term label="Elo Agonetic">{t("nations.colElo")}</Term>
                 </th>
-                {ranked ? (
-                  <>
-                    <th scope="col" className="is-num">
-                      <Term hint={t("nations.colEvolutionHint")}>
-                        {t("nations.colEvolution")}
-                      </Term>
-                    </th>
-                    <th
-                      scope="col"
-                      className="is-num"
-                      aria-label={t("ranking.matches")}
-                    >
-                      <span className="long">{t("ranking.matches")}</span>
-                      {paged && (
-                        <span className="short">
-                          {t("competitions.colPlayed")}
-                        </span>
-                      )}
-                    </th>
-                    <th scope="col" className="is-num">
-                      <Term hint={t("nations.colRecord")}>
-                        {t("nations.recordShort")}
-                      </Term>
-                    </th>
-                    <th scope="col" className="is-num">
-                      <Term hint={t("nations.colResultsMinusExpectedHint")}>
-                        {t("nations.resultsMinusExpectedShort")}
-                      </Term>
-                    </th>
-                  </>
-                ) : (
-                  <>
-                    <th scope="col" className="is-num">
-                      {t("ranking.matches")}
-                    </th>
-                    <th scope="col" className="is-num">
-                      {t("nations.colLastMatch")}
-                    </th>
-                  </>
-                )}
+                <th scope="col" className="is-num">
+                  <Term hint={t("nations.colEvolutionHint")}>
+                    {t("nations.colEvolution")}
+                  </Term>
+                </th>
+                <th
+                  scope="col"
+                  className="is-num"
+                  aria-label={t("ranking.matches")}
+                >
+                  <span className="long">{t("ranking.matches")}</span>
+                  <span className="short">{t("competitions.colPlayed")}</span>
+                </th>
+                <th scope="col" className="is-num">
+                  <Term hint={t("nations.colRecord")}>
+                    {t("nations.recordShort")}
+                  </Term>
+                </th>
+                <th scope="col" className="is-num">
+                  <Term hint={t("nations.colResultsMinusExpectedHint")}>
+                    {t("nations.resultsMinusExpectedShort")}
+                  </Term>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -324,13 +292,12 @@ export function NationsRankingView({
               ) : !tableRows.length ? (
                 <tr>
                   <td colSpan={colSpan} className="power-muted">
-                    {emptyMessage || t("ranking.noSeasonRanking")}
+                    {t("ranking.noSeasonRanking")}
                   </td>
                 </tr>
               ) : (
-                tableRows.map((n, index) => {
+                tableRows.map((n) => {
                   const r = n.ranking;
-                  const elo = ranked ? r?.elo : n.elo;
                   const diff =
                     r && r.results != null && r.expected != null
                       ? r.results - r.expected
@@ -338,71 +305,43 @@ export function NationsRankingView({
                   const name = displayNationName(n.name, lang);
                   return (
                     <tr key={n.id} data-team-id={n.id}>
-                      {ranked && (
-                        <td className="power-rank is-num">
-                          {number(r?.rank, 0, locale)}
-                        </td>
-                      )}
+                      <td className="power-rank is-num">
+                        {number(r?.rank, 0, locale)}
+                      </td>
                       <th scope="row">
                         <Link
                           className="power-ranking-name"
                           href={f.href("/nations/", { id: n.id })}
                           prefetch={false}
                         >
-                          {index < 16 ? (
-                            <NationCrest nation={n} />
-                          ) : (
-                            <NearbyImage
-                              className="power-nation-flag"
-                              size={24}
-                            >
-                              <NationCrest nation={n} />
-                            </NearbyImage>
-                          )}
+                          <NationCrest nation={n} />
                           <strong>{name}</strong>
                         </Link>
                       </th>
                       <td className="is-num">
                         <RankingScore
-                          value={elo}
+                          value={r?.elo}
                           digits={0}
                           highThreshold={NATION_ELITE_ELO}
                           title={t("nations.colElo")}
                         />
                       </td>
-                      {ranked ? (
-                        <>
-                          <td className={`is-num ${deltaClass(r?.eloChange)}`}>
-                            {signedNumber(r?.eloChange, 1, locale)}
-                          </td>
-                          <td className="is-num power-muted">
-                            {formatNumber(r?.matches)}
-                          </td>
-                          <td className="is-num">
-                            <NationRecord
-                              wins={r?.wins}
-                              draws={r?.draws}
-                              losses={r?.losses}
-                            />
-                          </td>
-                          <td className={`is-num ${deltaClass(diff)}`}>
-                            {signedNumber(diff, 2, locale)}
-                          </td>
-                        </>
-                      ) : (
-                        <>
-                          <td className="is-num power-muted">
-                            {formatNumber(n.matches)}
-                          </td>
-                          <td className="is-num power-muted">
-                            {n.lastMatch
-                              ? formatDate
-                                ? formatDate(n.lastMatch)
-                                : formatShortDate(n.lastMatch, locale)
-                              : "—"}
-                          </td>
-                        </>
-                      )}
+                      <td className={`is-num ${deltaClass(r?.eloChange)}`}>
+                        {signedNumber(r?.eloChange, 1, locale)}
+                      </td>
+                      <td className="is-num power-muted">
+                        {formatNumber(r?.matches)}
+                      </td>
+                      <td className="is-num">
+                        <NationRecord
+                          wins={r?.wins}
+                          draws={r?.draws}
+                          losses={r?.losses}
+                        />
+                      </td>
+                      <td className={`is-num ${deltaClass(diff)}`}>
+                        {signedNumber(diff, 2, locale)}
+                      </td>
                     </tr>
                   );
                 })
@@ -410,7 +349,7 @@ export function NationsRankingView({
             </tbody>
           </table>
         </div>
-        {paged && !loading && !error && (
+        {!loading && !error && (
           <Pager
             page={page}
             total={pages}

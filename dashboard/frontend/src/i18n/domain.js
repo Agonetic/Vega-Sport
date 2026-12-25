@@ -99,7 +99,7 @@ export function localizePlanLabel(level, t) {
   return t("account.plan.free");
 }
 
-/** Localized Better Auth / Neon sign-in, sign-up, OTP, or password error matching `authErrorMessage`. */
+/** Localized Better Auth / Neon sign-in, sign-up, OTP, or password error. Never the address a person typed. */
 export function localizeAuthError(error, t) {
   if (!t) return "";
   const raw =
@@ -163,7 +163,8 @@ export function localizeAuthError(error, t) {
   return t("auth.err.tempUnavailable");
 }
 
-/** Localized Google OAuth return error matching `returnErrorMessage`. */
+/** Localized Google OAuth return error (docs/COMPTES_SITE.md section 9, G2): one sentence; an unknown code follows
+ *  the generic one in parentheses so it can be reported. `code` is already clean (account-return.js). */
 export function localizeReturnError(code, t) {
   if (!t) return "";
   if (code === "account_not_linked") return t("auth.return.accountNotLinked");
@@ -172,7 +173,7 @@ export function localizeReturnError(code, t) {
   return typeof code === "string" && code ? `${generic} (${code})` : generic;
 }
 
-/** Localized account deletion refusal matching `deletionMessage`. */
+/** Localized refusal of DELETE /account (an AccountApiError). */
 export function localizeDeletionError(error, t) {
   if (!t) return "";
   switch (error?.code) {
@@ -185,14 +186,18 @@ export function localizeDeletionError(error, t) {
       return t("account.del.identityFailed");
     case "ACCOUNT_ERASED":
       return t("account.del.alreadyErased");
+    // The answer was lost, or never came: nobody knows whether it went through.
+    case "ACCOUNT_UNREACHABLE":
+    case "STORE_UNAVAILABLE":
+    case "INTERNAL":
+      return t("account.del.unreachable");
     default:
-      return error?.status === 0 || error?.code === "ACCOUNT_UNREACHABLE"
-        ? t("account.del.unreachable")
-        : t("account.del.failed");
+      return t("account.del.failed");
   }
 }
 
-/** Localized account sync status notice matching `services/account-page.js` `syncNote`. */
+/** C3 (docs/COMPTES_SITE.md): { state, text, detail } when the sync does not work, else null. Without the account
+ *  API: unavailable (W2). */
 export function localizeSyncNote(sync, syncOn, t) {
   const state = syncOn ? sync?.state : "unavailable";
   if (state !== "failed" && state !== "stopped" && state !== "unavailable")

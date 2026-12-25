@@ -17,6 +17,7 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 - **KP-9. A slow API and nothing kept.** The page is given up at the deadline: it does not wait for the 0.4 s.
 - **KP-10. The same for all.** A match, a club, a list and the home are made during an outage exactly as before it.
 - **KP-11. Another format.** A deployment reads what the one before it kept. The key names the format: a change to what is kept takes another number, and the old answers are left aside.
+- **KP-12. The same key in every build.** Next puts the text of the function it keeps into the key. Once minified, that text changed from one file to another and from one build to the next: an address was kept twice, and its last answer could not be found after a deployment, just when an outage needs it. The function now gives a fixed text; only the format's number and the address tell two answers apart.
 
 **Not covered:** an answer the hosting's cache has dropped while the page itself is still kept.
 
@@ -28,13 +29,15 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 - **SL-4. The report under the list of players.** On a phone the first player's report is below the list, and read every player of the same position. It waits until it is within 200 px of the screen, and shows its place meanwhile. Beside the list (wide screen) or once a player is chosen, nothing changes. Without `IntersectionObserver`, it is read at once. Test: `tests/player-directory-report.test.mjs`.
 - **SL-5. A link whose read fails.** Entering a link reads its club, player or match ahead of the click. When that read failed, each new entry read it again: up to 8 times a second on a page redrawn under the pointer. The failure is kept 10 s, in the prefetch only: a press, and the page the link opens, still read. A read given up because the pointer left is not a failure. Tests: `tests/navigation-prefetch.test.mjs`.
 - **SL-6. The calendar's week.** Read by pages of 100, the API's largest, instead of 50, each page waiting for the one before it. Same limits: 400 matches for a week, 1,000 for a day, 200 in the page the server draws. The server and the browser ask the same question, or the server's answer would not be used. Tests: `tests/calendar-week.test.mjs`, `tests/site-optimizations-lot5.test.mjs`.
-- **SL-7. Goals without an xG.** The list « Efficaces » ranked first a player with six goals beside a season's xG of 0: goals whose xG was not measured. The list asks for an xG above 0, as the API does. He keeps his goals everywhere else. Not covered: an xG measured on a part of the matches only. Tests: `tests/audit-player-support.test.mjs`, `tests/home-insights.test.mjs`.
+- **SL-7. Goals without an xG.** The list « Efficaces » ranked first a player with six goals beside a season's xG of 0: goals whose xG was not measured. The list asks for an xG above 0, as the API does. He keeps his goals everywhere else. Not covered: an xG measured on a part of the matches only. Tests: `tests/audit-player-support.test.mjs`.
 
 ## What a page weighs (WG)
 
 - **WG-1. The sign-in client.** `@neon/auth` brings two whole packages to the browser for four error helpers and one check of two fields. The browser gets the package's own file of errors, and a small check of ours (`services/auth-token-schema.js`), by an alias of the build that leaves the server as it was. Risk: a new version of `@neon/auth` that asks for more would break the sign-in page only in the browser. The test reads the installed package and fails first. Test: `tests/auth-client-weight.test.mjs`.
 - **WG-2. A small function that brings a large file.** The player's page and the rankings loaded the whole code of the home for two short functions, now apart (`services/season-scope.js`). The home's file still gives them, so nothing else changes.
 - **WG-3. One letter, 133 KB.** « ș » and « ț » were in the file of rare letters. They have their own, cut from it with the same metrics. Risk: a letter in two files, or in none. Checked: the same pixels at four sizes and three weights. Test: `tests/site-fonts.test.mjs`.
+- **WG-4. A finger that only scrolls.** A finger that landed on a link downloaded that link's page (46 KB for a match, 208 KB for a player), even when it was starting a scroll: ten scrolls of the home brought some 290 KB of pages nobody opened. A finger now reads the link's data only; the page comes with the tap, and a match's code is asked for in one go instead of three stages. A mouse and the keyboard read ahead as before. The code has one loader, in the root (`services/page-code.js`): written in two pages, the same `import()` makes two copies, both downloaded. Tests: `tests/match-code-ahead.test.mjs`.
+- **WG-5. The first match of a visit.** Half of its wait was the match page's code. It is read ahead once, 0.25 s after the visitor's first scroll of the home or of the calendar: 205 KB (179 KB from the calendar), kept by the browser until these files change. Never before the page has loaded, never without a scroll, with data saving, or on a network the browser calls 2G or 3G. Risks: another page opened while these files arrive waits behind them (a finger down cancels a read ahead that has not started; one that has started goes on); a cut or a missing file (the page asks again, and reports it, as before). Safari has neither `navigator.connection` nor `requestIdleCallback`: it reads ahead too. Tests: `tests/match-code-ahead.test.mjs`.
 
 ## What moves, and what answers late (RD)
 
@@ -42,6 +45,7 @@ The pages the server draws (the home, the lists, a match, a club, a player, a co
 - **RD-2. A competition's page that moves.** On a wide screen the next matches and the projected places arrived one after the other, each with columns that pushed the table aside. Their places are kept, empty, while their reads run, in a season in progress. A league without a projection gives the place back, as the columns used to come. Under the phone's bar, a competition's and a nation's own page was drawn with the lists' tabs, then without: 48 px. They now read their id where the page keeps it, the same on the server and in the browser's first render (no React error #418). Test: `tests/competition-page-steady.test.mjs`.
 - **RD-3. A hidden tab.** With the live off, a tab in the background asked for the live's settings every 30 s. It waits, and asks at once when it is seen again if it missed a turn. Test: `tests/use-live-match.test.mjs`.
 - **RD-4. One match, two subscriptions.** On a live match's page, the page and its strip of matches each had their own subscription to the same match, and each message came twice. A match has one subscription per connection, shared by its readers. It ends with its last reader; a refusal, a reconnection and a message reach all of them. Test: `tests/live-client.test.mjs`.
+- **RD-5. A live dot that keeps the phone busy.** The red halo of a match in play was a growing `box-shadow`: the browser redrew it on the page's thread at every frame, for as long as the page was open, even scrolled away. It is now a disc of its own that grows by `transform` and fades by `opacity`, which the graphics chip moves alone. Anything that moves without end follows the same rule; a move given in % of the element's own size does not leave the page's thread either (the drawing of the legal pages, left as it is). Risks: a halo left drawn without motion (it is invisible at rest); a copy of all that the halo may cover (on the match page it is painted last). Test: `tests/endless-animations.test.mjs`.
 
 ## Files served as they are (ST)
 
@@ -57,3 +61,17 @@ A crest or a portrait was transparent until React had started and seen it loaded
 - **IM-4. The browser's first render.** Same classes as the HTML (no React error #418): what differs is decided once, when the image is mounted.
 
 Test: `tests/media-assets.test.mjs`.
+
+## The live score before the page's code (LF)
+
+A page drawn with a match in play carries a small inline script (`services/live-first.js`, `components/LiveFirst.jsx`): it asks for `/live/config` and `/live/scores` while the HTML loads and writes the score in the place the server left. A page without a match in play has no script and asks for nothing more.
+
+- **LF-1. A visitor who leaves early.** `/live/matches/{id}` tells the feed that a match is open, and its polling follows. The script never asks for it, on the match page either; a full visit asks for it once, as before.
+- **LF-2. Two answers that disagree.** The page starts from the script's score and refuses an older match read. It then asks for the match again as after a missed message: twice at most, 2 s apart, one view for the feed. The match page still draws its live state in one go, with the full read.
+- **LF-3. A match that needs other words.** Over, stopped, suspended, a shoot-out, a paused feed, a score the base has taken over: the script writes nothing and the page says it, as before.
+- **LF-4. The live off, an error, no answer, a line cut.** The place stays empty and the page asks again itself. The script gives up after 15 s.
+- **LF-5. A page's code that never comes.** Nothing would follow the match: the score goes away after a minute.
+- **LF-6. HTML kept longer than the match, another day in the address, a tab in the background.** The script asks for nothing.
+- **LF-7. The layout.** The place keeps its room, so the score moves nothing around it. The pre-match shares leave the home strip with it (GH #409).
+
+Tests: `tests/live-first.test.mjs`, `tests/use-live-match.test.mjs` (F1 to F4).

@@ -1,7 +1,7 @@
 "use client";
 // « Suivi » (docs/COMPTES_SITE.md, section 12): the next matches of the followed clubs, their season as the model
 // projects it and the last grades of the followed players. The names and the stars wait for no read (F4).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Plus, Search, Star } from "lucide-react";
 import { formatOrdinal, pluralKey } from "../../i18n/engine.js";
@@ -9,6 +9,7 @@ import { useI18n } from "../../i18n/I18nProvider.jsx";
 import { useResearch } from "../../hooks/ResearchContext.jsx";
 import {
   useClubSeason,
+  useNear,
   usePlayerNotes,
   useSuggestions,
   useUpcoming,
@@ -17,6 +18,7 @@ import {
   follow,
   followed,
   highlights,
+  restore,
   unfollow,
 } from "../../services/followed.js";
 import { fmt, percent } from "../../services/format.js";
@@ -140,14 +142,25 @@ function MatchRow({ match, href }) {
   );
 }
 
-function PlayerRow({ entry, href, onKnown, onDrop }) {
+// memo: a row that learns its grades tells the page, which would draw all the others again.
+const PlayerRow = memo(function PlayerRow({
+  entry,
+  first,
+  href,
+  onKnown,
+  onDrop,
+}) {
   const { t, formatDate } = useI18n();
-  const { grades, score, team, absence, settled } = usePlayerNotes(entry.id);
+  const [row, near] = useNear(first);
+  const { grades, score, team, absence, settled } = usePlayerNotes(
+    entry.id,
+    near,
+  );
   useEffect(() => onKnown(entry.id, grades), [entry.id, grades, onKnown]);
   const last = grades.findLast((m) => m.grade != null);
   const back = absence?.end && new Date(absence.end);
   return (
-    <li className="follow-player" data-settled={settled}>
+    <li ref={row} className="follow-player" data-settled={settled}>
       <Link prefetch={false} href={href}>
         <Media kind="player" name={entry.name} url={entry.imageUrl} />
         <span>
@@ -196,10 +209,10 @@ function PlayerRow({ entry, href, onKnown, onDrop }) {
         ))}
       </span>
       <output>{last ? fmt(last.grade / 10) : "–"}</output>
-      <StarButton name={entry.name} onDrop={onDrop} />
+      <StarButton name={entry.name} onDrop={() => onDrop(entry)} />
     </li>
   );
-}
+});
 
 const RESULT = { W: "win", D: "draw", L: "loss" };
 
@@ -350,13 +363,16 @@ export default function AccountFollowTab({ page, editCompetitions }) {
   const [undo, setUndo] = useState(null);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const drop = (entry) => {
-    const before = lists.lists;
-    research.update((now) => unfollow(now, entry.kind, entry.id));
-    setUndo({ name: entry.name, lists: before });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setUndo(null), UNDO_MS);
-  };
+  const { update } = research;
+  const drop = useCallback(
+    (entry) => {
+      update((now) => unfollow(now, entry.kind, entry.id));
+      setUndo({ entry, lists: lists.lists });
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setUndo(null), UNDO_MS);
+    },
+    [update, lists],
+  );
   const toggle = (item) =>
     research.update((now) =>
       followed(now)[item.kind].some((one) => one.id === item.id)
@@ -439,13 +455,14 @@ export default function AccountFollowTab({ page, editCompetitions }) {
                 <span>{t("follow.last")}</span>
               </p>
               <ul className="account-favourites">
-                {shownPlayers.map((entry) => (
+                {shownPlayers.map((entry, index) => (
                   <PlayerRow
                     key={entry.id}
                     entry={entry}
+                    first={index < PER_KIND}
                     href={page_("players", entry.id)}
                     onKnown={onKnown}
-                    onDrop={() => drop(entry)}
+                    onDrop={drop}
                   />
                 ))}
               </ul>
@@ -536,11 +553,14 @@ export default function AccountFollowTab({ page, editCompetitions }) {
       )}
       {undo && (
         <div className="follow-undo" role="status">
-          {t("follow.removed", { name: clubLabel(undo.name) })}
+          {t("follow.removed", { name: clubLabel(undo.entry.name) })}
           <button
             type="button"
             onClick={() => {
-              research.update((now) => ({ ...now, lists: undo.lists }));
+              const { entry, lists: before } = undo;
+              research.update((now) =>
+                restore(now, before, entry.kind, entry.id),
+              );
               setUndo(null);
             }}
           >

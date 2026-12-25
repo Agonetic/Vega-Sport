@@ -1,68 +1,3 @@
-/* Match lineups and events (extracted from styles.css, OPT-4E). */
-/* Lineups and events */
-.lineup-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-.lineup-title h3 {
-  font-size: 14px;
-}
-.lineup-title > strong {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.event-timeline {
-  margin: 16px 0;
-  padding: 0;
-  list-style: none;
-}
-.event-timeline > li {
-  display: grid;
-  grid-template-columns: 40px 10px 1fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-md);
-}
-.event-minute {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.event-marker {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.event-timeline p {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.event-timeline [data-kind="substitution"] .event-marker {
-  background: var(--border-strong);
-}
-.event-timeline [data-kind="yellowcard"] .event-marker,
-.event-timeline [data-kind="secondyellow"] .event-marker {
-  width: 7px;
-  height: 10px;
-  border-radius: 0;
-  background: #e2b93b;
-}
-.event-timeline [data-kind="redcard"] .event-marker {
-  width: 7px;
-  height: 10px;
-  border-radius: 0;
-  background: #d9534f;
-}
-.event-timeline [data-kind="owngoal"] .event-marker {
-  background: var(--danger);
-}
-
 /* Match detail: context, scoreboard, key figures, then intentional analysis views. */
 .match-workspace {
   padding-top: 20px;
@@ -172,6 +107,19 @@
   color: var(--ink-strong);
   font: 650 32px var(--font-display);
   letter-spacing: -0.02em;
+}
+/* The score written before the page's code (LiveFirst.jsx) takes the dash's place. */
+.scoreboard-score > [data-live-first]:not([hidden]) ~ .scoreboard-upcoming {
+  display: none;
+}
+.scoreboard-score:has(> [data-live-first]) {
+  min-height: 64px;
+}
+.scoreboard-center:has([data-live-first]) {
+  min-width: 206px;
+}
+.match-status > em {
+  font-style: normal;
 }
 .scoreboard-score .scoreboard-upcoming[data-unset] {
   color: var(--muted);
@@ -351,10 +299,6 @@
 .match-view-panel:has([data-page-loading]) {
   min-height: 100vh;
 }
-/* The finished match's leaders: their cards measure 139 to 158 px, on one, two or four columns. */
-.match-leaders-strip[data-reserved] > .card {
-  min-height: 144px;
-}
 /* The upcoming match's strip: one tile for the whole row. */
 .match-kpis[data-reserved] {
   grid-template-columns: minmax(0, 1fr);
@@ -370,10 +314,6 @@
   grid-column: 1 / -1;
 }
 /* The Résumé (issue #221): the shot map, the best grades beside it down to the map's foot. */
-/* The finished match's strip, the whole row above the charts (FAILURE_MODES § 63). */
-.match-overview-grid > .match-leaders-strip {
-  grid-column: 1 / -1;
-}
 /* The shot map (§ 63): each team's name at its end, the pitch, the legend. */
 .match-shot-sides {
   display: flex;
@@ -539,18 +479,6 @@
     > .match-player-row {
     flex: 1 1 auto;
   }
-}
-/* The chart keeps a readable size; what each goal changed stands beside it, or under it on a phone. */
-.win-probability {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px 28px;
-}
-.win-probability .chart-figure {
-  flex: 1 1 520px;
-  min-width: 0;
-  max-width: 860px;
 }
 .match-detail .card {
   border-color: var(--border);
@@ -863,20 +791,6 @@
 .match-leaders-card .card-body {
   padding-bottom: 12px;
 }
-.match-detail .lineup-title {
-  margin-bottom: 10px;
-}
-.match-detail .lineup-title .crest {
-  width: var(--media-32);
-  height: var(--media-32);
-}
-.match-detail .lineup-title strong {
-  padding: 2px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  font-size: var(--text-sm);
-}
 @media (max-width: 1100px) {
   .scoreboard-main {
     gap: 28px;
@@ -953,6 +867,9 @@
   .scoreboard-score strong {
     font-size: 40px;
   }
+  .scoreboard-score:has(> [data-live-first]) {
+    min-height: 40px;
+  }
   .scoreboard-score > span {
     font-size: 20px;
   }
@@ -962,26 +879,17 @@
   .scoreboard-center {
     max-width: 148px;
   }
+  .scoreboard-center:has([data-live-first]) {
+    min-width: 148px;
+  }
   .match-status {
     flex-wrap: wrap;
     justify-content: center;
     text-align: center;
     font-size: var(--text-2xs);
   }
-  .match-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .match-kpis > div {
-    padding: 10px 12px;
-  }
-  .match-kpis > div:nth-child(2) {
-    border-right: 0;
-  }
-  .match-kpis > div:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--border);
-  }
-  .match-kpis strong {
-    font-size: 17px;
+  .match-status:has(> [data-live-first]) {
+    min-height: calc(2lh + 6px);
   }
   .match-view-tabs {
     margin: 14px 0 16px;

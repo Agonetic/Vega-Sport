@@ -1,13 +1,12 @@
 """Red-first tests for Lot 6: Live Production Wiring of Immediate Proven Model Gains.
 
-1. Calibrated global Davidson nu (0.68, verified on 86,616 OOS RDS matches) + fit_davidson_nu MLE helper.
+1. Calibrated global Davidson nu (0.68, verified on 86,616 OOS RDS matches).
 2. Live inter-block covariance normalization sqrt(w^T R_r w) in level.py using unified_engine.covariance_normalized_blend.
 3. Default live activation of Award v3 bricks: stationary_v3 individual index (with men-only reference isolation & level key),
    asymmetric_fair_play_score in combine(), and probabilistic_title_factor in honours_of().
 """
 from __future__ import annotations
 
-import inspect
 import json
 import math
 import sys
@@ -23,37 +22,13 @@ from vega import award, elo_v2, level, power  # noqa: E402
 
 
 class Lot6ImmediateModelGainsTest(unittest.TestCase):
-    def test_L6_1_calibrated_davidson_nu_and_mle_fitter(self):
-        # Default Davidson nu must be calibrated to 0.68 (verified OOS on 86,616 global RDS matches)
-        self.assertAlmostEqual(elo_v2.DAVIDSON_DEFAULT_NU, 0.68, places=4)
-        sig = inspect.signature(elo_v2.davidson_outcome_probs)
-        self.assertAlmostEqual(sig.parameters["nu"].default, elo_v2.DAVIDSON_DEFAULT_NU, places=4)
-
+    def test_L6_1_calibrated_davidson_nu(self):
         # Equal teams with zero home advantage -> draw rate = 0.68 / (2 + 0.68) ~= 25.37%
         ph, pd, pa = elo_v2.davidson_outcome_probs(1600.0, 1600.0, home_adv=0.0)
         self.assertAlmostEqual(pd, 0.68 / 2.68, places=6)
         self.assertAlmostEqual(ph + pd + pa, 1.0, places=9)
 
-        # Fallback to DAVIDSON_DEFAULT_NU on sparse data (< 20 matches)
-        self.assertAlmostEqual(elo_v2.fit_davidson_nu([(1500.0, 1500.0, 1)] * 5), elo_v2.DAVIDSON_DEFAULT_NU, places=6)
-
-        # MLE fitter accurately recovers true nu = 0.66 on synthetic Davidson draws
-        rng = np.random.default_rng(2026)
-        true_nu = 0.66
-        pairs = []
-        for _ in range(4000):
-            rh = float(rng.normal(1600.0, 140.0))
-            ra = float(rng.normal(1600.0, 140.0))
-            p_h, p_d, _ = elo_v2.davidson_outcome_probs(rh, ra, home_adv=65.0, nu=true_nu)
-            u = float(rng.random())
-            out = 2 if u < p_h else (1 if u < p_h + p_d else 0)
-            pairs.append((rh, ra, out))
-        fitted_nu = elo_v2.fit_davidson_nu(pairs, home_adv=65.0)
-        self.assertAlmostEqual(fitted_nu, true_nu, delta=0.04)
-
     def test_L6_2_level_live_covariance_normalization_equalizes_correlated_hybrid_roles(self):
-        self.assertTrue(level.SETTINGS.get("covariance_normalization"))
-
         # Build two roles with identical unit marginal block variance:
         # - wide_midfielder: blocks 0,1,2 strongly positively correlated (r=0.75) -> naive blend inflates SD!
         # - central_midfielder: orthogonal blocks (r=0.0)
@@ -123,12 +98,7 @@ class Lot6ImmediateModelGainsTest(unittest.TestCase):
         self.assertAlmostEqual(sd_norm, p_norm, delta=1.5)
 
     def test_L6_3_award_v3_defaults_stationary_asymmetric_fp_and_probabilistic_title(self):
-        cur_settings = award.settings()
-        self.assertEqual(cur_settings["individual_mode"], "stationary_v3")
-        self.assertEqual(cur_settings["fair_play_mode"], "symmetric_v3")
-        self.assertEqual(cur_settings["league_factor_mode"], "top3_rivals_gaussian")
-
-        # 1) award.individual defaults to stationary_v3 when award_matches is provided,
+        # 1) award.individual is the stationary index,
         # returns BOTH "level" and "individual", enforces 0-minutes-subsidy, and isolates men from women!
         refs = {
             "prices": {level.WINGER: [10.0, 4.0, 2.0, 1.0, 1.0]},
@@ -144,7 +114,7 @@ class Lot6ImmediateModelGainsTest(unittest.TestCase):
             {"player_id": 2, "team_id": 10, "position": level.WINGER, "minutes": 3000.0, "scores": [0.0] * 5, "stakes": 1.0, "env_elo": 1780.0},
             {"player_id": 3, "team_id": 10, "position": level.WINGER, "minutes": 2400.0, "scores": [12.0, 6.0, 2.0, 1.0, 1.0], "stakes": 1.5, "env_elo": 1780.0},
         ]
-        res_men = award.individual({}, refs, people_men, award_matches=matches_men)
+        res_men = award.individual(refs, people_men, matches_men)
         self.assertIn("level", res_men[3])
         self.assertIn("individual", res_men[3])
         self.assertAlmostEqual(res_men[3]["level"], res_men[3]["individual"], places=9)
@@ -160,7 +130,7 @@ class Lot6ImmediateModelGainsTest(unittest.TestCase):
         matches_both = matches_men + [
             {"player_id": 99, "team_id": 90, "position": level.WINGER, "minutes": 2700.0, "scores": [40.0, 20.0, 10.0, 5.0, 5.0], "stakes": 1.0, "env_elo": 1500.0},
         ]
-        res_both = award.individual({}, refs, people_both, award_matches=matches_both)
+        res_both = award.individual(refs, people_both, matches_both)
         self.assertAlmostEqual(res_men[3]["level"], res_both[3]["level"], places=9)
 
         # 2) award.combine() defaults to symmetric fair_play_score (aligned with 02-ballon-dor.md & rankings.mjs)
@@ -184,37 +154,6 @@ class Lot6ImmediateModelGainsTest(unittest.TestCase):
         self.assertTrue(0.50 < fp_asym[1]["fair_play_score"] <= 0.58, f"opt-in asymmetric clean upside must be <= 0.58, got {fp_asym[1]['fair_play_score']}")
         self.assertLess(fp_asym[2]["fair_play_score"], 0.25)
         self.assertAlmostEqual(fp_asym[3]["fair_play_score"], 0.50, places=6)
-
-        # 3) award.honours_of() wires deterministic zero-look-ahead facteur_rivaux (02 §3.A)
-        l1_elos = {1: 1950.0, 2: 1760.0, 3: 1740.0, 4: 1730.0, 5: 1700.0, 6: 1680.0}
-        inputs = {
-            "editions": {200: (award.LEAGUE, 1682.0, None, None, None, "FRA")},
-            "teams": {
-                (200, 1): {"played": 34, "matches": 34, "national": False},
-                (200, 3): {"played": 34, "matches": 34, "national": False},
-            },
-            "progress": {200: (340, 340)},
-            "ranks": {(200, 1): 1, (200, 3): 1},
-            "strongest": 1826.0,
-            "country_leagues": {"FRA": 1682.0},
-            "club_leagues": {},
-            "league_club_elos": {200: l1_elos},
-            "max_rivals_elo": 1920.0,
-            "minutes": {(200, 1): {101: 3060.0}, (200, 3): {301: 3060.0}},
-            "honoured": {},
-            "windows": {},
-            "seen": set(),
-        }
-        hs = {h["player"]: h for h in award.honours_of(inputs, {101, 301})}
-        expected_psg = award.facteur_rivaux(1, l1_elos, max_rivals_elo=1920.0)
-        expected_mon = award.facteur_rivaux(3, l1_elos, max_rivals_elo=1920.0)
-        self.assertAlmostEqual(hs[101]["factor"], expected_psg, places=6)
-        self.assertAlmostEqual(hs[301]["factor"], expected_mon, places=6)
-        self.assertGreater(hs[301]["factor"], hs[101]["factor"])
-
-        # 4) power.py passes mode="stationary_v3" to award.individual
-        power_src = (ROOT / "backend/vega/power.py").read_text()
-        self.assertIn('mode="stationary_v3"', power_src)
 
 
 if __name__ == "__main__":

@@ -2,8 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createPublicApiTransport,
-  PUBLIC_API_CONCURRENCY,
-  PUBLIC_IMAGE_CONCURRENCY,
 } from "../dashboard/frontend/src/services/public-api-fetch.js";
 import { createResourceCache } from "../dashboard/frontend/src/services/resource-cache.js";
 import { readCompactPages } from "../dashboard/frontend/src/services/compact-reads.js";
@@ -22,10 +20,6 @@ function pendingFetcher() {
     });
   return { fetcher, started };
 }
-
-test("a page sends eight reads at once, four of them images at most", () => {
-  assert.deepEqual([PUBLIC_API_CONCURRENCY, PUBLIC_IMAGE_CONCURRENCY], [8, 4]);
-});
 
 test("one shared budget bounds API bursts and reserves capacity for interactive data", async () => {
   const transport = createPublicApiTransport({ concurrency: 4, imageConcurrency: 2 }),

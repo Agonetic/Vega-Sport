@@ -161,14 +161,6 @@ export function useResource(key, loader, enabled = true) {
             seeded.value,
           );
         }
-        if (key.startsWith("season:") && key.endsWith(":full"))
-          for (const old of cache.keys())
-            if (
-              old.startsWith("season:") &&
-              old.endsWith(":full") &&
-              old !== key
-            )
-              cache.forget(old);
         if (key.startsWith("compact-cohort:")) {
           const others = [...cache.keys()].filter(
             (old) => old.startsWith("compact-cohort:") && old !== key,

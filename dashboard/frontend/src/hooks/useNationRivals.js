@@ -1,20 +1,15 @@
-import { playerPowerResource } from "../services/ballon-dor.js";
-import {
-  eloSince,
-  fullLines,
-  LINES,
-  nationLines,
-} from "../services/level-analysis.js";
-import { nationResource, useNations } from "../services/nations.js";
-import { pool } from "../services/pool.js";
-import { json, primeResource, useResource } from "../services/resources.js";
+import { useMemo } from "react";
+import { eloSince } from "../services/level-analysis.js";
+import { useNationLines, useNations } from "../services/nations.js";
 
 /** The strongest nations drawn beside the page's one. */
 const RIVALS = 12;
 
 /**
  * The page's nation and the strongest ones: their Elo since 2021 and the ranked players of
- * their last squad. { nations: [{id, name, imageUrl, elo, rank, history, players}], all }.
+ * their last squad. { nations: [{id, name, imageUrl, elo, rank, history, players}], all, loading,
+ * error, retry }. When their read fails, `nations` keeps what the list says of them, without
+ * history nor players.
  */
 export default function useNationRivals(nation) {
   const { id, season } = nation;
@@ -23,70 +18,30 @@ export default function useNationRivals(nation) {
     .filter((n) => Number.isFinite(n.elo))
     .sort((a, b) => b.elo - a.elo);
   const kept = all.filter((n, i) => i < RIVALS || n.id === id);
-  const resource = useResource(
-    `nation-rivals:${season}:${id}:${kept.map((n) => n.id).join()}`,
-    async () => {
-      const positions = LINES.flatMap(([, keys]) => keys);
-      const [squads, ...lists] = await Promise.all([
-        Promise.all(
-          kept.map((n) =>
-            primeResource(...nationResource(n.id, season)).catch(() => null),
-          ),
-        ),
-        ...positions.map((position) =>
-          json(
-            "/api/rankings/level?" +
-              new URLSearchParams({ season, position, limit: "200" }),
-          ).catch(() => null),
-        ),
-      ]);
-      const levels = new Map(
-        lists
-          .flatMap((body) => body?.rows || [])
-          .map((r) => [
-            r.playerId,
-            { score: r.score, positionKey: r.positionKey },
-          ]),
-      );
-      const ranked = (i) =>
-        (squads[i]?.players?.rows || [])
-          .filter((p) => levels.has(p.id))
-          .map((p) => ({ ...p, ...levels.get(p.id), id: p.id }));
-      // Below the lists' end, players are read one by one: the page's own nation's, and
-      // those of the nations a line is missing from.
-      const wanted = kept.flatMap((n, i) =>
-        n.id === id || !fullLines(nationLines(ranked(i))).every(Boolean)
-          ? (squads[i]?.players?.rows || [])
-              .filter((p) => !levels.has(p.id))
-              .slice(0, 40)
-          : [],
-      );
-      await pool(wanted, async (p) => {
-        const level = await primeResource(
-          ...playerPowerResource(season, p.id),
-        ).catch(() => null);
-        if (level?.positionKey && Number.isFinite(level.score))
-          levels.set(p.id, {
-            score: level.score,
-            positionKey: level.positionKey,
-          });
-      });
-      return kept.map((n, i) => ({
-        id: n.id,
-        name: n.name,
-        imageUrl: n.imageUrl,
-        elo: n.elo,
-        rank: n.ranking?.rank ?? null,
-        history: eloSince(squads[i]?.elo),
-        players: ranked(i),
-      }));
-    },
-    kept.length > 0,
+  const lines = useNationLines(
+    kept.map((n) => n.id),
+    season,
   );
+  const { value, error } = lines;
+  const nations = useMemo(() => {
+    if (!value && !error) return null;
+    const read = new Map((value || []).map((n) => [n.id, n]));
+    return kept.map((n) => ({
+      id: n.id,
+      name: n.name,
+      imageUrl: n.imageUrl,
+      elo: n.elo,
+      rank: n.ranking?.rank ?? null,
+      history: eloSince(read.get(n.id)?.elo),
+      players: read.get(n.id)?.players || [],
+    }));
+  }, [list.value, id, value, error]);
+  const failed = list.error ? list : lines;
   return {
-    nations: resource.value || null,
+    nations,
     all,
-    loading: list.loading || resource.loading,
-    failed: Boolean(list.error || resource.error),
+    loading: kept.length ? lines.loading : list.loading,
+    error: failed.error,
+    retry: failed.retry,
   };
 }

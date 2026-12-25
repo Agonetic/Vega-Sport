@@ -32,7 +32,6 @@ test("L1-L6 liveTickState pure state mapping across all live, pause, fallback, o
   const tFr = makeT(fr);
   const tEn = makeT(en);
   const tEs = makeT(es);
-  assert.equal(typeof liveTickState, "function", "match-live.js must export liveTickState");
 
   // L1: in_play with minute + added time + score
   const s1 = liveTickState(

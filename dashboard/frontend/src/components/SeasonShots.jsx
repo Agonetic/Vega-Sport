@@ -688,7 +688,7 @@ export default function SeasonShots({
               label={heading}
               value={compare ? "gap" : trend ? "trend" : "situations"}
               items={[
-                ["situations", "Situations"],
+                ["situations", td("chart.situationsTab")],
                 ["gap", td("player.x.xgGap")],
                 ...(timed.length >= 4 ? [["trend", td("player.x.trend")]] : []),
               ]}

@@ -3,7 +3,7 @@ import { useFootball } from "./FootballContext.jsx";
 import {
   anchored,
   leaguePhaseMatches,
-  leagueStakes,
+  leagueStakesSteps,
   stakeOf,
 } from "../services/analysis-models.js";
 import {
@@ -11,7 +11,7 @@ import {
   winProbabilityResource,
 } from "../services/forecasts.js";
 import { loadMatchNav } from "../services/match-nav.js";
-import { pool } from "../services/pool.js";
+import { inSlices, pool } from "../services/pool.js";
 import { primeResource, useResource } from "../services/resources.js";
 import { projectionZones } from "../services/standings-zones.js";
 
@@ -21,15 +21,16 @@ const LEAGUES = 14,
 /** Fewer replays than the club's page: several leagues are played at once. */
 const RUNS = 2000;
 
-/** What the day's coming matches of one league change for their clubs: Map(match → [stake]). */
-function stakes(league, matches, projection, targets) {
+/** What the day's coming matches of one league change for their clubs: Map(match → [stake]).
+ * In steps, as leagueStakesSteps. */
+function* stakes(league, matches, projection, targets) {
   if (!projection?.teams?.length || !targets.length) return new Map();
   const zones = projectionZones(league, projection.teams);
   const goals = new Map(
     projection.teams.map((team) => [team.id, stakeOf(team.places, zones)]),
   );
   const phase = zones.includes("ko") ? leaguePhaseMatches(matches) : matches;
-  const odds = leagueStakes(phase, {
+  const odds = yield* leagueStakesSteps(phase, {
     targets,
     reaches: (place, club) => goals.get(club)?.reaches(place) ?? false,
     official: projection.teams,
@@ -82,7 +83,7 @@ export default function useDayAnalysis(groups) {
     .join();
   const resource = useResource(
     `day-analysis:${version}:${key}`,
-    async () => {
+    async ({ signal }) => {
       const seasons = new Map(),
         projections = new Map(),
         before = new Map(),
@@ -126,19 +127,20 @@ export default function useDayAnalysis(groups) {
               if (first && !(first.minute > 1)) before.set(fixture.id, first);
             }),
         ],
-        (read) => read(),
+        // A day already left asks for nothing more, and is not calculated.
+        (read) => signal.aborted || read(),
       );
-      for (const group of kept) {
-        // One league at a time, so that the page keeps answering between two.
-        await new Promise((next) => setTimeout(next));
-        for (const [id, list] of stakes(
-          group.id,
-          seasons.get(group.id),
-          projections.get(group.id),
-          open(group),
-        ))
-          changes.set(id, list);
-      }
+      const leagues = function* () {
+        for (const group of kept)
+          for (const [id, list] of yield* stakes(
+            group.id,
+            seasons.get(group.id),
+            projections.get(group.id),
+            open(group),
+          ))
+            changes.set(id, list);
+      };
+      await inSlices(leagues(), signal);
       const side = (team, score, xg) => ({
         id: team?.id,
         name: team?.name || "",

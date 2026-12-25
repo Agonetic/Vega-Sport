@@ -134,6 +134,14 @@ export default function useLiveScores(ids, enabled = true) {
       currentRef.current = pruned;
       setScores(pruned);
     }
+    // The scores already read in this page (its inline script's, services/live-first.js), until this hook's own read.
+    if (!Object.keys(pruned).length) {
+      const warm = peekLiveScores(idList, { origin: config.origin });
+      if (Object.keys(warm).length) {
+        currentRef.current = warm;
+        setScores(warm);
+      }
+    }
 
     const sameEntry = (a, b) =>
       a === b ||

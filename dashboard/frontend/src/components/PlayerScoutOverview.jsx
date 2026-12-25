@@ -24,10 +24,8 @@ import {
   contributionRate,
   seasonMetric,
 } from "../services/season-player.js";
-import { number } from "../services/format.js";
 import { gradeTone, matchGrade10, seasonGrade } from "../services/grades.js";
 import {
-  fmt,
   LineChart,
   PercentileBadge,
   PercentileBar,
@@ -642,7 +640,7 @@ function RecentForm({ profile, matches, onTab }) {
     .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")))
     .slice(-10);
   // The period's grade: the grade of its minutes-weighted mean z (grades.js).
-  const average = seasonGrade(recent).grade ?? 50;
+  const average = seasonGrade(recent).grade;
   return (
     <Card
       title={td("player.overview.recentForm")}
@@ -1397,7 +1395,7 @@ export function PlayerGames({
       </th>
     ));
   const rated = [...rows].reverse().filter((row) => Number.isFinite(row.grade));
-  const average = seasonGrade(rated).grade ?? 50;
+  const average = seasonGrade(rated).grade;
   const opponent = (row) => {
     const match = index.get(row.matchId);
     if (!match?.home || !match?.away) return { name: "—" };
@@ -1552,6 +1550,7 @@ export function PlayerGames({
           term="Note par match"
           text={
             rated.length >= 2 &&
+            average != null &&
             td("player.games.gradeByMatchSub", { count: rated.length })
           }
         >
@@ -1569,16 +1568,18 @@ export function PlayerGames({
               domain={[0, 10]}
               ticks={[2, 4, 6, 8, 10]}
               labelEvery={Math.max(1, Math.ceil(rated.length / 7))}
-              reference={{
-                y: matchGrade10(average),
-                label: td("player.games.avgLabel", {
-                  value: formatLocalizedNumber(
-                    matchGrade10(average),
-                    1,
-                    locale,
-                  ),
-                }),
-              }}
+              reference={
+                average != null && {
+                  y: matchGrade10(average),
+                  label: td("player.games.avgLabel", {
+                    value: formatLocalizedNumber(
+                      matchGrade10(average),
+                      1,
+                      locale,
+                    ),
+                  }),
+                }
+              }
               ariaLabel={td("player.games.gradeByMatch")}
               tip={(point) => (
                 <TipBody

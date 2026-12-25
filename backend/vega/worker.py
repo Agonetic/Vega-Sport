@@ -23,6 +23,12 @@ import sys
 import time
 import traceback
 
+from . import startup
+
+if __name__ == "__main__" and os.getpid() == 1:
+    # The task's first process: said before the modules below, which take some seconds to load there.
+    startup.say(startup.STARTING)
+
 import psycopg
 
 from . import calculator, fixture_results, media, models, planner, profiles, schedule, scope, webhooks
@@ -391,15 +397,21 @@ def elo_due(conn):
 # length of absence would gather the returns a point of the curve needs.
 RETURNS_MIN_APPEARANCES = 100000
 
-# The publication generation (the site's fence and cache key) advances at most this often.
+# The publication generation (the site's fence and cache key) advances at most this often: each advance makes the site
+# and the distribution read again what is validated by it.
 PUBLISH_EVERY = timedelta(minutes=5)
+# Except for matches that have just ended: published once what they changed is in the base (Worker.ended), at least this
+# long after the last publication, whoever made it.
+PUBLISH_ENDED_AFTER = timedelta(minutes=1)
+ENDED_WITHIN = timedelta(hours=6)  # of the kick-off: an older match read late changes nothing people are waiting for
+ENDED_FOR = timedelta(minutes=30)  # past it, a match whose data never all came waits for the rhythm
 
 
-def publish(conn, now, *, force=False):
+def publish(conn, now, *, force=False, every=None):
     """Advance the publication when a resource changed since the last one, at most every
-    PUBLISH_EVERY (or now, with force): the generation is the sum of the resource versions
-    at that moment, so it only grows. Returns the new generation, or None."""
-    args = {"now": now, "force": force, "every": PUBLISH_EVERY}
+    PUBLISH_EVERY (`every`; or now, with force): the generation is the sum of the resource
+    versions at that moment, so it only grows. Returns the new generation, or None."""
+    args = {"now": now, "force": force, "every": PUBLISH_EVERY if every is None else every}
     totals = "(SELECT ops.version_total() AS total) v"
     due = "p.source_version <> v.total AND (%(force)s OR p.published_at <= %(now)s - %(every)s)"
     with conn.transaction():
@@ -469,6 +481,7 @@ class Worker:
         self._last_daily_errors = []  # step names that failed during the current/last daily() pass (OP-01)
         self._last_publish_error = None  # error_code from the last publish() call if it failed (OP-01)
         self._provider_paused_until = None  # process-wide pause after DAILY_QUOTA_EXCEEDED / SUBSCRIPTION_SUSPENDED
+        self._ended = {}  # matches this process saw end and has not published since -> when (ended)
         self._deferred_rollups = deferred_rollups if deferred_rollups is not None else {}  # competition_season_id -> (first_seen, last_seen) monotonic timestamps (PERF-WRK-4)
         # SideProcess when the daily pass and the image copies run in a process of their own.
         self.side_process = None
@@ -482,6 +495,7 @@ class Worker:
         self.calc_enabled = True
         # SideProcess of the Transfermarkt reader (--transfermarkt process), else None.
         self.reader_process = None
+        self.startup = None
         self._events = []
         if client is not None:
             client._on_attempt = self._events.append
@@ -513,8 +527,6 @@ class Worker:
 
     def _load_daily_steps(self):
         """Hydrate persisted daily watermarks and failure backoffs from ops.daily_steps (#164)."""
-        if not hasattr(self.conn, "execute"):
-            return
         try:
             rows = self.conn.execute(
                 "SELECT step, last_success_on, last_success_at, retry_at FROM ops.daily_steps"
@@ -543,8 +555,6 @@ class Worker:
                 self._persisted_retry_at[name] = retry_at
 
     def _persist_daily_step(self, name, *, success_at=None, retry_at=None, clear_retry=False):
-        if not hasattr(self.conn, "execute"):
-            return
         try:
             if success_at is not None:
                 self.conn.execute(
@@ -902,8 +912,7 @@ class Worker:
             self._retry_at[step] = retry_at
             self._persisted_retry_at[name] = retry_at
             self._persist_daily_step(name, retry_at=retry_at)
-            if hasattr(self, "_last_daily_errors"):
-                self._last_daily_errors.append(name)
+            self._last_daily_errors.append(name)
             emit_metric(str(step[0]).replace(" ", "_"), (time.monotonic() - started) * 1000, outcome="error")
             print(f"daily step={name} error={error_code(error)} retry_at={retry_at.isoformat(timespec='seconds')}", flush=True)
             return False, None
@@ -1155,6 +1164,11 @@ class Worker:
                 # Global models (inplay, returns) run ONCE per pass rather than once per due season (#165).
                 from . import inplay, returns
 
+                # What a line-up is worth, when a slope jumped in these seasons' forecasts (forecast.fit_dependents_again):
+                # on the new one now, as the in-play model, not at tomorrow's look.
+                ok, fitted = self._daily_step(("lineups again",), now, lambda: lineup.refresh(self.calc_conn))
+                if ok and fitted is not None:
+                    print(f"lineup model matches={fitted}", flush=True)
                 self._daily_step(("inplay",), now, lambda: inplay.refresh(self.calc_conn))
                 if not stop():
                     self._daily_step(("returns",), now, lambda: returns.refresh(self.calc_conn, now.date()))
@@ -1413,12 +1427,16 @@ class Worker:
                 self.mirror()
                 last_media = tick
             worked = self.step()
+            if self.startup is not None:
+                self.startup.done()  # one whole round: planning, the children, a job
             done += worked
             self.done += worked
             since_plan += worked
             if self.calc_enabled and self.calc_process is None and (not worked or tick - last_calc >= calc_every):
                 self.calculate()
                 last_calc = tick
+            if self._ended and self.ended():
+                self.publish()
             if max_jobs is not None and done >= max_jobs:
                 break
             if not worked:
@@ -1440,11 +1458,43 @@ class Worker:
             self.publish(force=True)
         return done
 
+    def ended(self):
+        """The matches that have just ended and need not wait for PUBLISH_EVERY: no read of the match is due any more, and
+        the calculator has taken its two teams (the table, their sums). Those that end together go together: one that is
+        ready waits for the others, PUBLISH_ENDED_AFTER at most. Whatever fails here leaves them to the rhythm."""
+        now = self.clock()
+        self._ended = {match: at for match, at in self._ended.items() if now - at < ENDED_FOR}
+        if not self._ended:
+            return []
+        try:
+            ready = [r[0] for r in self.conn.execute(
+                """SELECT m.id FROM core.matches m
+                   WHERE m.id = ANY(%(matches)s)
+                     AND EXISTS (SELECT 1 FROM ops.publication p WHERE p.published_at <= %(now)s - %(after)s)
+                     AND NOT EXISTS (SELECT 1 FROM ops.fetch_jobs j WHERE j.entity_type = 'match' AND j.entity_id = m.id
+                                     AND j.state IN ('pending', 'leased') AND j.run_after <= %(now)s)
+                     AND NOT EXISTS (SELECT 1 FROM ops.dirty_scopes d WHERE d.competition_season_id = m.competition_season_id
+                                     AND d.team_id IN (m.home_team_id, m.away_team_id))""",
+                {"matches": list(self._ended), "now": now, "after": PUBLISH_ENDED_AFTER},
+            ).fetchall()]
+        except psycopg.Error as error:
+            print(f"ended matches error={error_code(error)}", flush=True)
+            self._ended.clear()
+            return []
+        waited = now - min(self._ended.values()) >= PUBLISH_ENDED_AFTER
+        return ready if waited or len(ready) == len(self._ended) else []
+
     def publish(self, *, force=False):
+        ended = self.ended()
+        for match in ended:
+            # One publication a match at most, however late or in however many pieces the rest of its data comes.
+            self._ended.pop(match, None)
+        if ended and self.calc_enabled:
+            self.match_grades()  # in this publication, not after the next planning round
         started = time.monotonic()
         self._last_publish_error = None
         try:
-            generation = publish(self.conn, self.clock(), force=force)
+            generation = publish(self.conn, self.clock(), force=force, every=PUBLISH_ENDED_AFTER if ended else None)
             if generation is not None:
                 emit_metric("publish", (time.monotonic() - started) * 1000, outcome="ok")
                 print(f"publication generation={generation}", flush=True)
@@ -1758,7 +1808,7 @@ class Worker:
             ack(self.conn, job["id"], job["lease_token"], now=now)
             if job["lane"] == "backfill":
                 return  # history: no watch, no correction (the live planner owns those)
-            planner.after_summary(
+            watch = planner.after_summary(
                 self.conn,
                 mid,
                 kickoff_at=kickoff,
@@ -1766,6 +1816,8 @@ class Worker:
                 now=now,
                 summary_changed=before is not None and bytes(before) != bytes(after),
             )
+        if watch == "final" and kickoff is not None and now - kickoff < ENDED_WITHIN:
+            self._ended[mid] = now
 
     def details(self, job):
         family = job["family"]
@@ -1813,16 +1865,6 @@ class SideProcess:
                 return
             print(f"{self.name} process started pid={self.process.pid}", flush=True)
 
-    def stop(self, wait=10):
-        if self.process is None or self.process.poll() is not None:
-            return
-        self.process.terminate()
-        try:
-            self.process.wait(timeout=wait)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
-
 
 def _stop_children(children, *, wait=10):
     """Terminate all active children in parallel and wait within one shared deadline (#169 M7)."""
@@ -1851,8 +1893,6 @@ def prefer_as_oom_victim(path="/proc/self/oom_score_adj"):
 
 
 def _db_version_token(conn):
-    if not hasattr(conn, "execute"):
-        return None
     try:
         row = conn.execute("SELECT ops.version_total()").fetchone()
         return row[0] if row else None
@@ -1899,22 +1939,18 @@ def run_daily_once(worker, *, stop=None, lock_held=False):
         print("daily once skipped=locked", flush=True)
         return "skipped_locked"
     try:
-        if hasattr(worker, "_last_daily_errors"):
-            worker._last_daily_errors = []
         try:
             worker.daily(stop=stop)
         except TypeError:
             worker.daily()
-        failed_steps = list(getattr(worker, "_last_daily_errors", ()))
-        now = worker.clock() if callable(getattr(worker, "clock", None)) else _now()
+        failed_steps = list(worker._last_daily_errors)
+        now = worker.clock()
         backoff_steps = _active_daily_backoffs(worker, now)
         gc.collect()
         publish_failed = False
         if not stop():
-            if hasattr(worker, "_last_publish_error"):
-                worker._last_publish_error = None
             worker.publish(force=True)
-            publish_failed = getattr(worker, "_last_publish_error", None) is not None
+            publish_failed = worker._last_publish_error is not None
         if stop():
             emit_metric("daily_once", (time.monotonic() - started) * 1000, outcome="stopped")
             print(f"daily once outcome=stopped failed_steps={len(failed_steps)}", flush=True)
@@ -1932,8 +1968,6 @@ def run_daily_once(worker, *, stop=None, lock_held=False):
 
 def _read_daily_steps(conn):
     """Read fresh ops.daily_steps watermarks and retry_at deadlines directly from PostgreSQL (W11-4)."""
-    if not hasattr(conn, "execute"):
-        return {}
     try:
         rows = conn.execute(
             "SELECT step, last_success_on, last_success_at, retry_at FROM ops.daily_steps"
@@ -2272,10 +2306,8 @@ class EcsDailyDispatcher:
             elapsed = float("inf")
 
         cur_version = _db_version_token(worker.conn)
-        now_utc = worker.clock() if hasattr(worker, "clock") else None
-        if now_utc is None:
-            cur_day = None
-        elif self.schedule_windows:
+        now_utc = worker.clock()
+        if self.schedule_windows:
             cur_day = (now_utc.date(), schedule.window_signature(now_utc))
         else:
             cur_day = now_utc.date()
@@ -2293,7 +2325,6 @@ class EcsDailyDispatcher:
         if (
             self.schedule_windows
             and self.due_check is daily_work_due
-            and now_utc is not None
             and not schedule.in_global_night_window(now_utc)
             and not schedule.active_regions(now_utc)
         ):
@@ -2309,7 +2340,7 @@ class EcsDailyDispatcher:
         transient_calc_cm = None
         transient_calc_conn = None
         try:
-            if hasattr(worker, "_scoped_calc_conn") and getattr(worker, "_calc_conn", None) is None:
+            if worker._calc_conn is None:
                 try:
                     transient_calc_cm = worker._scoped_calc_conn()
                     transient_calc_conn = transient_calc_cm.__enter__()
@@ -2344,7 +2375,7 @@ class EcsDailyDispatcher:
                     transient_calc_cm.__exit__(None, None, None)
                     transient_calc_cm = None
                     transient_calc_conn = None
-            elif hasattr(worker, "_scoped_calc_conn"):
+            else:
                 with worker._scoped_calc_conn() as calc_conn:
                     reasons = self.due_check(
                         worker.conn,
@@ -2352,13 +2383,6 @@ class EcsDailyDispatcher:
                         worker.clock(),
                         **due_kwargs,
                     )
-            else:
-                reasons = self.due_check(
-                    worker.conn,
-                    worker.calc_conn,
-                    worker.clock(),
-                    **due_kwargs,
-                )
             self._last_check = self.clock()
             self._last_version = cur_version
             self._last_day = cur_day
@@ -2443,10 +2467,8 @@ def side_loop(worker, *, stop, daily_every=SIDE_DAILY_EVERY, media_every=SIDE_ME
         elapsed_daily = tick - last_daily
         if elapsed_daily >= daily_every:
             cur_version = _db_version_token(worker.conn)
-            now_utc = worker.clock() if hasattr(worker, "clock") else None
-            if now_utc is None:
-                cur_day = None
-            elif getattr(worker, "schedule_windows", False):
+            now_utc = worker.clock()
+            if worker.schedule_windows:
                 cur_day = (now_utc.date(), schedule.window_signature(now_utc))
             else:
                 cur_day = now_utc.date()
@@ -2594,9 +2616,6 @@ REPORT_QUERIES = (
              ('agg.cohorts', (SELECT count(*) FROM agg.cohorts)),
              ('agg.team_percentiles', (SELECT count(*) FROM agg.team_percentiles)),
              ('agg.player_percentiles', (SELECT count(*) FROM agg.player_percentiles)),
-             ('agg.team_index', (SELECT count(*) FROM agg.team_index)),
-             ('agg.player_role_scores', (SELECT count(*) FROM agg.player_role_scores)),
-             ('agg.team_levels', (SELECT count(*) FROM agg.team_levels)),
              ('ops.dirty_scopes', (SELECT count(*) FROM ops.dirty_scopes)),
              ('ops.data_warnings', (SELECT count(*) FROM ops.data_warnings)),
              ('api.match_list', (SELECT count(*) FROM api.match_list)),
@@ -2792,6 +2811,9 @@ def main(argv=None):
     webhook_table = os.environ.get("V2_WEBHOOK_TABLE", "").strip()
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
+    # The long-running parent alone: its children, and the pass that runs once, are not what the health check looks at.
+    child = args.side_work in ("only", "once", "media") or args.calc_work == "only" or args.transfermarkt == "only"
+    starting = None if child else startup.Startup()
     client = PitchClient(key, interval=args.interval, max_requests=args.max_requests, stop=lambda: bool(stopping)) if key else None
     results, state = Counter(), {"done": 0, "migrate": args.migrate, "pending_rollups": {}}
     started = time.monotonic()
@@ -2932,6 +2954,7 @@ def main(argv=None):
             worker.calc_process = calc
             worker.calc_enabled = args.calc_work != "off"
             worker.reader_process = reader
+            worker.startup = starting
             left = None if args.max_jobs is None else args.max_jobs - state["done"]
             worker.run(max_jobs=left, until_idle=args.until_idle, stop=lambda: bool(stopping))
             if args.report:

@@ -3,7 +3,6 @@
 Documented in docs/FAILURE_MODES_CODEX_PHASE2_WIRING.md.
 """
 
-import inspect
 import unittest
 
 from vega import calculator, inplay, xg
@@ -16,14 +15,9 @@ class TestCodexPR415Wiring(unittest.TestCase):
         model_v3 = {**model_v2, "version": inplay.MODEL_VERSION}
         events = [(23, 0, "goal", "home"), (65, 0, "red", "away")]
         pts_v3 = inplay.timeline(1.6, 1.1, events, model_v3, rho=-0.03)
-        direct_ctmc = inplay.ctmc_timeline(1.6, 1.1, events, model_v3)
-        for p1, p2 in zip(pts_v3, direct_ctmc):
-            for a, b in zip(p1[1:4], p2[1:4]):
-                self.assertAlmostEqual(a, b, places=9)
         # v2 must still follow Poisson outcome path (different from CTMC at minute 65 with red card + state tilt)
         pts_v2 = inplay.timeline(1.6, 1.1, events, model_v2, rho=-0.03)
         self.assertNotAlmostEqual(pts_v3[65][1], pts_v2[65][1], places=3)
-        self.assertIn("ctmc_outcome", inspect.getsource(inplay.fit_state))
 
     def test_worker_calculate_drains_dirty_editions_before_process_dirty(self):
         from unittest.mock import MagicMock, patch
@@ -60,32 +54,6 @@ class TestCodexPR415Wiring(unittest.TestCase):
         ):
             w.calculate()
         self.assertEqual(order, ["drain_dirty_editions", "process_dirty", "drain_dirty_editions"])
-
-    def test_lot3_process_cohorts_skips_player_index_for_team_only_cohorts(self):
-        from unittest.mock import MagicMock, patch
-        from vega import models
-
-        conn = MagicMock()
-        res_claim = MagicMock()
-        res_claim.fetchall.return_value = [(1, 10, 1, "2026-12-07T15:00:00Z")]
-        res_del = MagicMock()
-        res_del.rowcount = 1
-        conn.execute.side_effect = [res_claim, res_del, MagicMock()]
-        with (
-            patch.object(models, "refresh_cohort", return_value={"season": 2026, "entity": "team"}),
-            patch.object(models, "refresh_player_index") as mock_idx,
-        ):
-            self.assertEqual(models.process_cohorts(conn), 1)
-            mock_idx.assert_not_called()
-
-        conn2 = MagicMock()
-        conn2.execute.side_effect = [res_claim, res_del, MagicMock()]
-        with (
-            patch.object(models, "refresh_cohort", return_value={"season": 2026, "entity": "player"}),
-            patch.object(models, "refresh_player_index") as mock_idx2,
-        ):
-            self.assertEqual(models.process_cohorts(conn2), 1)
-            mock_idx2.assert_called_once_with(conn2, 2026)
 
     def test_cc_415_10_normalize_opta_shot_coords_uses_piecewise_opta_to_meters(self):
         # Opta penalty spot is (88.5, 50.0) -> exact FIFA 11m from 105m goal line = (94.0, 34.0), NOT linear 92.925!

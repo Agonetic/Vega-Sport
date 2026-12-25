@@ -210,10 +210,6 @@ def embed(rows, dimensions=DIMENSIONS):
     return vectors, share, kept
 
 
-def distance(a, b):
-    return sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
-
-
 def statistics():
     """The season totals read: every statistic that adds up over matches, less EXCLUDED."""
     return [metric.key for metric in PLAYER_METRICS if metric.rule == "sum" and metric.key not in EXCLUDED]
@@ -256,7 +252,6 @@ def refresh(conn, season):
     ]
     fitted = embed_by_subspace(matrix, subspace_keys)
     placed = []
-    total_weight = 0
     weighted_share = 0.0
     max_kept = 0
     for (_, sub_name), (idxs, vectors, kept_share, kept) in fitted.items():
@@ -268,7 +263,6 @@ def refresh(conn, season):
                 placed.append((row[0], row[1], bool(row[2]), sub_name, vec))
                 n_placed += 1
         if n_placed > 0:
-            total_weight += n_placed
             weighted_share += n_placed * kept_share
             max_kept = max(max_kept, len(kept))
     with conn.transaction():
@@ -278,7 +272,7 @@ def refresh(conn, season):
             return 0
         conn.execute(
             "INSERT INTO agg.embedding_models(season_id, version, players, statistics, variance_kept) VALUES (%s, %s, %s, %s, %s)",
-            (season, MODEL_VERSION, len(placed), max_kept, weighted_share / total_weight),
+            (season, MODEL_VERSION, len(placed), max_kept, weighted_share / len(placed)),
         )
         names = ", ".join(f"e{i + 1}" for i in range(DIMENSIONS))
         with conn.cursor().copy(f"COPY agg.player_embeddings(season_id, player_id, minutes, women, subspace, {names}) FROM STDIN") as copy:

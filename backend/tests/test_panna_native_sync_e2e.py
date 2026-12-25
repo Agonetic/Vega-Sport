@@ -23,7 +23,7 @@ rows and lineup facts intact, even for matches still inside the write window.
 Rolling back a native batch retains its keys for audit. Those administrative
 retirements must no longer drive legacy imports, profile enrichment, fixture
 resolution or new bridge links. Ordinary historical keys on the same player
-or club remain usable. Legacy production without migration 247 must still run.
+or club remain usable.
 A validation command must verify all three assets before evaluating predictions.
 Run validation read-only and fail a mismatch without changing checkpoints or emitting a heartbeat.
 A finished match can gain independent lineup evidence after a native checkpoint.
@@ -157,13 +157,6 @@ class NativeRollback(unittest.TestCase):
             self.assertFalse(reep.load_quarantined_reep_keys(db, "player", "pitchapi"))
         self.assertEqual(registry, sql("SELECT xmin::text,* FROM core.provider_ids ORDER BY entity_type,provider_key").fetchall())
         self.assertTrue(baseline_report(db)["ok"])
-        # A previous migration state has no native ledger and only legacy aliases.
-        sql("RESET ROLE")
-        with db.transaction(force_rollback=True):
-            sql("ALTER TABLE ops.native_identity_additions RENAME TO hidden_for_legacy_schema")
-            sql("SET LOCAL ROLE vega_collect")
-            self.assertEqual(ingest._opta_player_map(db)["ordinary"], ids["player"])
-            self.assertEqual(ingest._opta_team_map(db)["ordinary"], ids["team"])
 
 
 @unittest.skipUnless(DSN, "needs a disposable local PostgreSQL 18 database")

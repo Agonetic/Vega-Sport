@@ -59,6 +59,23 @@ class StepsTest(unittest.TestCase):
         self.assertEqual(inplay.outcome(1.6, 1.1, 0.0, 0, 1, 0, 0, MODEL, RHO), (0.0, 0.0, 1.0))
         self.assertEqual(inplay.outcome(1.6, 1.1, 0.0, 1, 1, 0, 0, MODEL, RHO), (0.0, 1.0, 0.0))
 
+    def test_the_chain_at_any_minute_score_dismissals_and_stoppage_time(self):
+        # inplay-v3; the site's copy reads the chain backwards and gives these values too.
+        model = {**MODEL, "ahead": 0.85, "behind": 1.15}
+        for state, added, want in (
+            ((1.6, 1.1, 0, 0, 0, 0, 0), 0, (0.478492, 0.270864, 0.250644)),
+            ((1.6, 1.1, 37, 1, 1, 0, 0), 0, (0.41402, 0.349635, 0.236345)),
+            ((1.6, 1.1, 68, 1, 0, 0, 1), 0, (0.895585, 0.095069, 0.009346)),
+            ((1.6, 1.1, 75, 1, 2, 1, 0), 0, (0.016071, 0.142237, 0.841692)),
+            ((1.6, 1.1, 89, 0, 0, 2, 3), 0, (0.114219, 0.809185, 0.076595)),
+            ((1.6, 1.1, 90, 0, 1, 0, 0), 3, (0.001907, 0.058483, 0.93961)),
+            ((1.6, 1.1, 90, 1, 1, 0, 0), 7, (0.022089, 0.962756, 0.015155)),
+            ((1.6, 1.1, 90, 2, 1, 0, 0), 8, (1, 0, 0)),
+            ((9, 1.1, 20, 0, 9, 0, 0), 0, (0.290661, 0.148105, 0.561234)),
+            ((0, 2.4, 55, 1, 0, 0, 0), 0, (0.297871, 0.392509, 0.30962)),
+        ):
+            self.close(inplay.ctmc_outcome(*state, model, added=added), want)
+
     def test_a_match_minute_by_minute(self):
         events = [(23, 0, "goal", "home"), (45, 3, "goal", "away"), (61, 0, "red", "away"), (90, 4, "goal", "home")]
         points = inplay.timeline(1.6, 1.1, events, MODEL, RHO)
@@ -182,7 +199,6 @@ class ExtraTimeTest(unittest.TestCase):
 
     def test_the_share_still_to_come_after_the_90th(self):
         self.close([inplay.extra_remaining(m) for m in (90, 91, 105, 119, 120)], [1 / 3, 0.322222, 1 / 6, 0.011111, 0.0])
-        self.assertEqual(inplay.EXTRA_SHARE, 1 / 3)
 
     def test_level_at_the_90th_decided_at_the_104th(self):
         points = inplay.timeline(1.6, 1.1, self.REGULATION + [(104, 0, "goal", "home")], self.TILT, RHO, 120, extra=True)

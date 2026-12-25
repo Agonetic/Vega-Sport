@@ -302,7 +302,7 @@ def match_row(match):
     return row
 
 
-# A stored goal, in the order of a goal tuple built by Loader.season.
+# A stored goal, in the order of a goal tuple built by _season.
 GOAL_COLUMNS = ("team_id", "seq", "minute", "minute_added", "player_name", "score_home", "score_away", "source_minute", "score_disagreement")
 
 
@@ -611,13 +611,6 @@ class Loader:
             editions_out.append((edition, ident))
         return sorted(removed, key=lambda r: r["key"]), sorted(held), sorted(editions_out)
 
-    def season(self, label, data, provider_of, excluded=()):
-        """Write one season's archive matches from its edition (the plan's decisions, applied at once)."""
-        done = _season(self.conn, label, data, provider_of, _copies(excluded), self.created, write=True)
-        if done["refused"]:
-            raise ArchiveError(done["refused"])
-        return done["selected"]
-
 
 def _season(conn, label, data, provider_of, excluded, created, write, digest=None):
     """One season's plan (FAILURE_MODES.md §20, §22): with `write`, also its writes, the same decisions taken by the same
@@ -868,7 +861,7 @@ def _delete(conn, loader, start, removed, editions, digest=None):
     - Each deleted row gets its tombstone (ops.archive_removals) in this transaction. A writer that resumes after the
       commit, or starts later, naming it is refused by the archive_removed_* triggers (foreign_key_violation)."""
     _before_delete()
-    locked = conn.execute("SELECT ops.archive_lock_references()").fetchone()[0]
+    conn.execute("SELECT ops.archive_lock_references()")
     edition_ids = [e["id"] for e in editions]
     round_ids = [r["id"] for e in editions for r in e["rounds"]]
     if edition_ids:
@@ -906,23 +899,20 @@ def _delete(conn, loader, start, removed, editions, digest=None):
         conn.execute("DELETE FROM core.rounds WHERE id = ANY(%s)", (round_ids,))
     if edition_ids:
         conn.execute("DELETE FROM core.competition_seasons WHERE id = ANY(%s)", (edition_ids,))
-    loader.locked = locked
     return bool(ids or edition_ids)
 
 
-def provider_for(index_sources):
-    def provider_of(match):
-        cid = match["competitionId"]
-        if cid.startswith("g:"):
-            return "worldclub"
-        if cid.startswith("engsoccerdata/"):
-            return "engsoccerdata"
-        if cid.split("/", 1)[0] in ("england", "deutschland", "europe", "soccerdata"):
-            return "footballcsv"
-        if cid.startswith("worldclub/") or cid.startswith("scotland/"):
-            return "worldclub"
-        return "openfootball"
-    return provider_of
+def provider_of(match):
+    cid = match["competitionId"]
+    if cid.startswith("g:"):
+        return "worldclub"
+    if cid.startswith("engsoccerdata/"):
+        return "engsoccerdata"
+    if cid.split("/", 1)[0] in ("england", "deutschland", "europe", "soccerdata"):
+        return "footballcsv"
+    if cid.startswith("worldclub/") or cid.startswith("scotland/"):
+        return "worldclub"
+    return "openfootball"
 
 
 def _source_key(key):
@@ -1116,7 +1106,6 @@ def editions(sources, seasons=None):
             "code": code,
             "excluded": sorted(results_index.get("excluded", []), key=lambda e: e["file"]),
         }
-        provider_of = provider_for(results_index)
         listed = [label for label in sorted(files) if not seasons or label in seasons]
         approved = archive_attestations.observed_inputs(inputs["sources"])
         keep = Path(work) / "twin-keep.json"
@@ -1179,11 +1168,6 @@ def _overall(outcomes):
     if any(v in ("applied", "partial") for v in values):
         return "partial"
     return "refused"
-
-
-def season_plan(conn, label, data, provider_of, excluded, created=None):
-    """One season's read-only plan (the decisions apply_season compares and executes)."""
-    return _season(conn, label, data, provider_of, excluded, created or {}, write=False)
 
 
 def _decision(conn, digest, label, outcome, receipt):
@@ -1300,10 +1284,6 @@ def _stored(conn, digest):
     if row is None or hashlib.sha256(row[0].encode("utf-8")).hexdigest() != digest:
         raise ArchiveError(f"no stored plan {digest}")
     return json.loads(row[0]), row[1]
-
-
-def stored_plan(conn, digest):
-    return _stored(conn, digest)[0]
 
 
 def apply_stored(conn, sources, digest, seasons=None):

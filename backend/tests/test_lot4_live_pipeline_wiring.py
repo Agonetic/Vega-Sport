@@ -45,7 +45,6 @@ class Lot4LiveWiringUnitTest(unittest.TestCase):
             "minutes": {(200, 1): {101: 3060.0}, (200, 3): {301: 3060.0}},
             "honoured": {},
             "windows": {},
-            "seen": set(),
         }
         hs = {h["player"]: h for h in award.honours_of(inputs, {101, 301})}
         # Deterministic zero-look-ahead facteur_rivaux (02 §3.A): Monaco winning L1 against PSG
@@ -117,7 +116,6 @@ class Lot4LiveWiringUnitTest(unittest.TestCase):
             "minutes": {(50, 1): {1: 1170.0, 2: 1170.0}},
             "honoured": {(50, 1): ("winner", None)},
             "windows": {},
-            "seen": set(),
             "cards": cards,
             "prev_won_shares": {("champions_league", 1): 0.80, ("champions_league", 2): 0.05},
             "prev_won_digest": digest_map,
@@ -160,7 +158,6 @@ class Lot4LiveWiringUnitTest(unittest.TestCase):
             },
             "honoured": {(30, 1): ("winner", None)},
             "windows": {},
-            "seen": set(),
         }
         hs = {(h["edition"], h["player"]): h for h in award.honours_of(inputs, {101, 102})}
         # December league: rank_secured == 5 -> honour_value == 0.0 (zero fictitious December trophy!)

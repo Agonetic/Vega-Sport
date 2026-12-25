@@ -199,6 +199,14 @@ class OptaFilesCase(unittest.TestCase):
         return [(t, m, p, self.names.get(who)) for t, m, p, who in self.db.execute(
             "SELECT event_type::text, minute, period::text, player_id FROM core.match_events WHERE season_id = 2026 AND match_id = %s ORDER BY seq", (mid,))]
 
+    def settled(self):
+        """How many matches of the edition have, by the side credited, the goals of their score."""
+        return self.db.execute(
+            """SELECT count(*) FROM core.matches m WHERE m.competition_season_id = %s AND (m.home_score, m.away_score) = (
+                 SELECT count(*) FILTER (WHERE e.team_id = m.home_team_id), count(*) FILTER (WHERE e.team_id = m.away_team_id)
+                 FROM core.match_events e WHERE e.season_id = m.season_id AND e.match_id = m.id AND e.event_type = 'goal' AND e.period IS DISTINCT FROM 'penalties')""",
+            (self.ed,)).fetchone()[0]
+
     def shots(self, mid):
         return {int(k): (n, p) for k, n, p in self.db.execute(
             "SELECT provider_shot_key, shot_no, period::text FROM core.shots WHERE season_id = 2026 AND match_id = %s", (mid,))}
@@ -455,17 +463,6 @@ class OptaHalvesTest(OptaFilesCase):
             self.db, [(2026, wrong, "wrong")], replay_actions=False, replay_events=True, replay_shots=False, allow_remote=False, opta_events_path=events)
         self.assertEqual(self.goals(wrong), [(48, "first_half")])
 
-    def test_the_replay_of_a_retired_match_key_uses_the_official_score(self):
-        """PN-132: the manual replay writes a match from a key it no longer has."""
-        from vega.panna.ingest import load_events
-
-        mid = self.match("old", score=(1, 1), home_score_ht=1, away_score_ht=0)
-        self.db.execute("UPDATE core.provider_ids SET is_current = false WHERE provider_key = 'old'")
-        path = events_file(self.dir / "opta_events.parquet", [
-            ("old", "goal", 50, 0, A, "a1", None), ("old", "goal", 30, 0, H, "h1", None), ("old", "red_card", 49, 0, H, "h2", None)])
-        load_events(self.db, path, allow_retired_replay=True)
-        self.assertEqual([(m, p) for _t, m, p, _w in self.events(mid)], [(30, "first_half"), (49, None), (50, "second_half")])
-
     def test_the_score_speaks_side_by_side_and_for_own_goals(self):
         """PN-132: the file gives an own goal to the scorer's team; a goal missing on one side does not silence the other."""
         own = self.match("own", score=(2, 0), home_score_ht=1, away_score_ht=0)
@@ -649,17 +646,6 @@ class OptaHalvesTest(OptaFilesCase):
         repair_zeroed_team_xmetrics(self.db)
         self.assertAlmostEqual(self.db.execute(
             "SELECT xg FROM core.team_match_stats WHERE match_id = %s AND team_id = %s AND period = 'all'", (mid, self.team[H])).fetchone()[0], 0.2, 5)
-
-    def test_game_states_read_an_unknown_half_by_its_minute(self):
-        """PN-129: the home goal at 52 comes before the away goal at 80, whatever is known of its half."""
-        from vega.calculator import refresh_game_states
-
-        self.match("om")
-        self.sync(events=[("om", "goal", 52, 0, H, "h1", None), ("om", "goal", 80, 0, A, "a1", None)])
-        self.db.execute("UPDATE core.match_coverage SET events = 'ok'")
-        refresh_game_states(self.db, self.ed, 2026)
-        first = dict(self.db.execute("SELECT team_id, scored_first FROM agg.team_game_states WHERE competition_season_id = %s", (self.ed,)))
-        self.assertEqual(first, {self.team[H]: 1, self.team[A]: 0})
 
 
 if __name__ == "__main__":

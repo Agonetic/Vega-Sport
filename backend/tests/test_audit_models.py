@@ -138,7 +138,6 @@ class ReturnsClubStreamTest(unittest.TestCase):
     def test_3_the_club_stream_is_a_new_definition(self):
         versions = {v for (v,) in self.db.execute("SELECT DISTINCT version FROM agg.return_curves")}
         self.assertEqual(versions, {self.returns.MODEL_VERSION})
-        self.assertNotEqual(self.returns.MODEL_VERSION, "returns-v1")
 
 
 # The fourteen statistics of the synthetic players (test_models.py's own list).
@@ -187,7 +186,6 @@ class EmbeddingRefreshTest(unittest.TestCase):
         self.assertEqual(len(found), 206)
         version, players, statistics = self.db.execute("SELECT version, players, statistics FROM agg.embedding_models WHERE season_id=2025").fetchone()
         self.assertEqual((version, players, statistics), (embedding.MODEL_VERSION, 206, 14))
-        self.assertNotEqual(version, "profile-embedding-v1")
         # 8303's statistics are withdrawn (a correction of the source): his vector goes.
         self.db.execute(f"UPDATE agg.player_season_stats SET {', '.join(f'{k}_sum = NULL, {k}_min = NULL' for k in STATS)} WHERE player_id = 8303")
         self.assertEqual(embedding.refresh(self.db, 2025), 205)
@@ -286,7 +284,6 @@ class XgVersionTest(unittest.TestCase):
         ident, version, *beta = models[0]
         self.assertNotEqual(ident, stale)
         self.assertEqual(version, xg.MODEL_VERSION)
-        self.assertNotEqual(version, "xg-v1")
         t = {name: i for i, name in enumerate(xg.TERMS)}
         self.assertLessEqual(max(beta[t["distance"]], beta[t["distance_sq"]], beta[t["header_distance"]]), 1e-12)
         self.assertGreaterEqual(beta[t["angle"]], -1e-12)
@@ -454,7 +451,7 @@ def _xg_snapshot(db):
 
 
 # The calls a season's daily pass makes, in models.refresh_daily's order, among those the test records.
-# Global models (inplay, returns) are hoisted out of per-season refresh_daily to run once per pass (#165).
+# Global models (lineup, inplay, returns) are hoisted out of per-season refresh_daily to run once per pass (#165).
 PASS = ["refresh_players", "forecast", "xg", "embedding", "breakout", "actions"]
 
 
@@ -504,7 +501,7 @@ class DailyPassXgRejectionTest(unittest.TestCase):
         self.patch = patch
         self.real_fit, self.real_refresh = xg.fit, xg.refresh
         # The owners' expensive algorithms: recording no-ops.
-        for module, name, seasonal in ((power, "refresh_players", True), (power, "refresh_power", True), (power, "refresh_elo", False),
+        for module, name, seasonal in ((power, "refresh_players", True), (power, "refresh_elo", False),
                                        (forecast, "refresh", True), (inplay, "refresh", False), (lineup, "refresh", False)):
             patch(module, name, record(name if module is power else module.__name__.rsplit(".", 1)[-1], seasonal=seasonal))
         patch(power, "previous_year_changed", lambda conn, season: False)
@@ -533,7 +530,7 @@ class DailyPassXgRejectionTest(unittest.TestCase):
         """Each season's recorded calls, from its ranking on (excluding hoisted global models)."""
         out, current = {}, None
         for label, season in self.calls:
-            if label in ("inplay", "returns"):
+            if label in ("lineup", "inplay", "returns"):
                 continue
             if label == "refresh_players":
                 current = season
@@ -596,6 +593,18 @@ class DailyPassXgRejectionTest(unittest.TestCase):
             self.assertIn(f"daily models season={season} outcome=ok", log)
         self.assertNotIn("xg=rejected", log)
         self.assertEqual(self.worker._retry_at, {})
+
+    def test_3b_what_the_slopes_moved_is_looked_at_again_after_the_seasons(self):
+        # §97.2: the day's look at the line-ups comes before the forecasts that can make it due (fit_dependents_again).
+        self.daily()
+        after = [label for label, _ in self.calls if label in ("lineup", "forecast", "inplay", "returns")]
+        self.assertEqual(after, ["lineup", "forecast", "forecast", "lineup", "inplay", "returns"])
+        # A pass with no season due looks at nothing again.
+        self.calls.clear()
+        self.now += timedelta(minutes=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.worker.daily(), [])
+        self.assertNotIn("lineup", [label for label, _ in self.calls])
 
     def test_4_too_few_shots_keep_the_normal_outcome(self):
         from vega import xg

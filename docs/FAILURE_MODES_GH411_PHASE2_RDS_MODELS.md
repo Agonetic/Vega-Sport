@@ -14,11 +14,16 @@ Document rédigé **avant** l'écriture des tests et du code (règle TDD stricte
 
 ## 2. In-Play CTMC v3 à pas 1 minute (`backend/vega/inplay.py`, `dashboard/shared/inplay.js`)
 
+`ctmc_timeline()`, que rien n'appelait, a été retirée depuis.
+
 | ID | Mode de défaillance | Cas limite | Résultat attendu |
 |---|---|---|---|
 | **P2-2a** | `inplay-v2` applique le facteur de score (`ahead`/`behind`) statiquement sur tout le temps restant même si l'adversaire égalise à la minute suivante (non-markovien). | Match 1-0 à la 60e minute avec `ahead < 1, behind > 1` ; carton rouge ; temps additionnel aléatoire. | `ctmc_outcome()` / `ctmc_timeline()` (`inplay-v3`) propagent la distribution sur l'écart au score `d ∈ [-8, +8]` pas à pas (1 minute) avec intensités dépendantes de l'état courant `d` et mélange stochastique de temps additionnel `{2, 4, 6, 8}` min ; probabilités `≥ 0`, somme exacte `1.0`, parité Python–JS `< 1e-9`. |
+| **P2-2b** | La copie du site refait toute la fin du match pour chaque minute de la courbe, à chaque message du direct (≈ 18 000 minutes parcourues pour 91 points). | Courbe d'un match en cours ou fini ; « Tournants » ; une seule carte à la 88e ; deux équipes de même force. | `ctmcReader()` lit la chaîne à rebours, du dernier coup de sifflet possible à la minute demandée : un parcours par état de cartons rouges, mêmes valeurs que Python à `1e-9`, rien de gardé après le lecteur ; deux camps égaux ont exactement la même probabilité. |
 
-## 3. xPts Poisson-Binomial tir par tir avec fusion des rebonds (`backend/vega/xpts.py`, `backend/vega/calculator.py`, migration `207`)
+## 3. xPts Poisson-Binomial tir par tir avec fusion des rebonds (`backend/vega/calculator.py`, migration `207`)
+
+Le module Python `xpts.py` (`match_xpts_from_shots()`), jamais branché, a été retiré depuis : les xPts en service sont calculés en SQL (`agg.match_xpts_v3`).
 
 | ID | Mode de défaillance | Cas limite | Résultat attendu |
 |---|---|---|---|
@@ -27,12 +32,16 @@ Document rédigé **avant** l'écriture des tests et du code (règle TDD stricte
 
 ## 4. PPDA zonal réel + Backfill club Opta + `red_pm` + `covered_matches >= 5` (`backend/vega/club_indicators.py`, `backend/vega/models.py`, migration `207`)
 
+La copie Python `zonal_ppda()`, que rien n'appelait, a été retirée depuis : la règle en service est la vue `agg.match_zonal_ppda`.
+
 | ID | Mode de défaillance | Cas limite | Résultat attendu |
 |---|---|---|---|
 | **P2-4a** | `ppda_approx` utilise `own_half_passes / (tackles + interceptions + fouls)` sur tout le terrain au lieu des zones 60% / 40% (`x <= 60` / `x >= 40`). | Actions Opta avec passes adverses en zone défensive (`x <= 60`) et actions défensives en zone offensive (`x >= 40`) vs actions dans sa propre surface (`x = 15`). | `zonal_ppda()` ne compte que les passes adverses réussies avec `x <= 60` et les actions défensives avec `x >= 40` (retourne `None` si dénominateur `0`). |
 | **P2-4b** | `red_total` pénalise les équipes ayant joué plus de matchs ; clubs avec 1–4 matchs couverts polluent les centiles ; indicateurs Opta absents de `team_match_stats` non backfillés. | Club à 3 matchs couverts vs 6 matchs ; club avec `red_pm`. | Ajout de `red_pm` dans `club_indicators.INDICATORS`, garde `MIN_COVERED_MATCHES = 5` dans `models.py`, vue `agg.team_match_stats_enriched` et `agg.match_zonal_ppda` en migration `207`. |
 
 ## 5. xG v3 bi-niveau (`backend/vega/xg.py`)
+
+`extract_preshot_qualifiers()` et `POSTSHOT_QUALIFIER_IDS`, jamais branchés, ont été retirés depuis : xg-v3 ne lit aucun qualifieur. À savoir avant d'en ajouter un, fuites mesurées sur l'audit apparié StatsBomb 360° : `214` (grosse occasion) est annoté après coup, 7,03 fois plus selon l'issue (p = 0,0012) ; `113` (frappe forte) décrit l'exécution ; `154` (passe décisive voulue) n'est posé qu'après coup ; `146`/`147` (point d'arrêt ou de contre) : 0 % des buts contre 100 % des arrêts ; `230`/`231` (position du gardien) : 93,5 % des buts contre 0,2 % des arrêts.
 
 | ID | Mode de défaillance | Cas limite | Résultat attendu |
 |---|---|---|---|

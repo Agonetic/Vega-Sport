@@ -1575,7 +1575,6 @@ class PitchApiLiveAdapter(LiveAdapter):
         hot_in_play = 0
         warm_norm = warm_stop = warm_burst = 0
         cold_norm = cold_stop = cold_burst = 0
-        core_in_play_pending = 0
         active_streams = 0
         probe_overhead_rpm = 0.0
         tier1_non_inplay_rpm = 0.0
@@ -1682,8 +1681,7 @@ class PitchApiLiveAdapter(LiveAdapter):
                     has_tier2_due = True
         warm_in_play = warm_norm + warm_stop + warm_burst
         cold_in_play = cold_norm + cold_stop + cold_burst
-        hot_eff = hot_in_play + core_in_play_pending
-        eff_in_play = hot_eff + warm_in_play + cold_in_play
+        eff_in_play = hot_in_play + warm_in_play + cold_in_play
         if n_probes > 0 and self.max_rpm > 1:
             probe_overhead_rpm = max(probe_overhead_rpm, 1.0)
         hot_cad = max(MIN_POLL_FLOOR_SECONDS, self.base_poll_interval * self._adaptive_mult)
@@ -1694,7 +1692,7 @@ class PitchApiLiveAdapter(LiveAdapter):
         bounded_overhead = min(float(max(0.0, probe_overhead_rpm)), self.max_rpm * 0.5)
         target_rpm = max(1.0, float(self.max_rpm) * OVERLOAD_TARGET_RATIO - bounded_overhead)
         if eff_in_play > 0:
-            hot_rpm = hot_eff * (60.0 / hot_cad)
+            hot_rpm = hot_in_play * (60.0 / hot_cad)
             warm_rpm = self._lane_rpm(warm_norm, warm_stop, warm_burst, warm_base, warm_cad)
             cold_rpm = self._lane_rpm(cold_norm, cold_stop, cold_burst, cold_base, cold_cad)
             if hot_rpm + warm_rpm + cold_rpm > target_rpm:
@@ -1712,15 +1710,15 @@ class PitchApiLiveAdapter(LiveAdapter):
                         max(0.0, target_rpm - hot_rpm - cold_rpm), cap=SCORE_WARM_STRETCH_CAP,
                     )
                 # 3. Stretch HOT: pure-HOT keeps max_rpm headroom (R5 P1-1A), mixed slates stay within target_rpm (R2-P2-1)
-                if hot_rpm + warm_rpm + cold_rpm > target_rpm and hot_eff > 0:
+                if hot_rpm + warm_rpm + cold_rpm > target_rpm and hot_in_play > 0:
                     hot_ceiling = (
                         float(self.max_rpm) - bounded_overhead
                         if (warm_in_play == 0 and cold_in_play == 0)
                         else target_rpm
                     )
                     rem_for_hot = max(1.0, hot_ceiling - warm_rpm - cold_rpm)
-                    hot_cad = min(600.0, max(hot_cad, float(math.ceil(hot_eff * 60.0 / rem_for_hot))))
-                    hot_rpm = hot_eff * (60.0 / hot_cad)
+                    hot_cad = min(600.0, max(hot_cad, float(math.ceil(hot_in_play * 60.0 / rem_for_hot))))
+                    hot_rpm = hot_in_play * (60.0 / hot_cad)
                 # 4. Hard-stretch COLD then WARM (capped at 600s, never OverflowError) if STILL above target_rpm
                 if hot_rpm + warm_rpm + cold_rpm > target_rpm and cold_in_play > 0:
                     cold_cad, cold_rpm = self._stretch_lane_cadence(

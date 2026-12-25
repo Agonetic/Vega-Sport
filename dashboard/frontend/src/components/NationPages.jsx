@@ -18,7 +18,7 @@ import React, {
 import BackLink from "./BackLink.jsx";
 import NationSkeleton from "./NationSkeleton.jsx";
 import Link from "next/link";
-import { Empty, Media, Pager, Segments } from "./UI.jsx";
+import { Empty, Media, Pager, Segments, Skeleton } from "./UI.jsx";
 import {
   Banner,
   Facts,
@@ -96,24 +96,17 @@ const signed = (v, digits = 1, locale = "fr-FR") =>
   v == null
     ? "—"
     : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmtNum(Math.abs(v), digits, false, locale)}`;
-const tone = (v) => (v == null || v === 0 ? undefined : v > 0 ? s.up : s.down);
 const displayNation = (name, lang) => {
   const french = nationName(name);
   return localizeCountry(french, lang) || french;
 };
 
 /** A national team's crest, else its flag, else its initials. */
-function NationMark({ nation, className = "" }) {
+function NationMark({ nation }) {
   if (nation.imageUrl)
-    return (
-      <Media
-        name={nation.name}
-        url={nation.imageUrl}
-        className={`crest ${className}`}
-      />
-    );
+    return <Media name={nation.name} url={nation.imageUrl} className="crest" />;
   return (
-    <span className={`${s.flag} ${className}`}>
+    <span className={s.flag}>
       <NationalFlag name={nation.name} />
     </span>
   );
@@ -343,14 +336,10 @@ function NationBoard({ rows, all, scope, count, empty, reveal }) {
               </tr>
             </thead>
             <tbody>
-              {ordered.map((team) => {
+              {board.visible.map((team) => {
                 const item = team.ranking;
                 return (
-                  <tr
-                    key={team.id}
-                    {...board.rowProps(team)}
-                    hidden={!board.visible.includes(team)}
-                  >
+                  <tr key={team.id} {...board.rowProps(team)}>
                     <td>
                       <span className="rb-inline">
                         <button
@@ -401,6 +390,18 @@ function NationBoard({ rows, all, scope, count, empty, reveal }) {
               })}
             </tbody>
           </table>
+          {/* The served HTML links every nation, for the engines that read it without running scripts. A browser
+              keeps a noscript as text: the other pages' nations cost it no element. */}
+          <noscript>
+            {typeof window === "undefined" &&
+              ordered
+                .filter((team) => !board.visible.includes(team))
+                .map((team) => (
+                  <Link key={team.id} href={route(team)} prefetch={false}>
+                    {label(team)}
+                  </Link>
+                ))}
+          </noscript>
           <PageButtons {...board} />
         </Panel>
         <div className="rb-detail">
@@ -1242,12 +1243,7 @@ function NationHero({ nation, last }) {
       />
       <TeamHero
         label={td("nation.hero.aria")}
-        mark={
-          <NationMark
-            nation={nation}
-            className={`team-hero-crest ${s.bigMark}`}
-          />
-        }
+        mark={<NationMark nation={nation} />}
         name={localizedName}
         sub={[
           td("nation.hero.subtitle"),
@@ -1719,7 +1715,7 @@ export function NationProfile({ id }) {
               <Overview key={history.season} nation={history} onTab={openTab} />
             )}
             {tab === "analysis" && (
-              <Suspense fallback={<NationSkeleton />}>
+              <Suspense fallback={<Skeleton lines={8} />}>
                 <NationAnalysis
                   key={`${value.id}:${history.season}`}
                   nation={history}

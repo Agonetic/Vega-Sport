@@ -81,30 +81,6 @@ export function mediaImageSource(
   if (fallback && fallback !== primary && !fallbackFailed) return fallback;
   return "";
 }
-export const endpointKeys = {
-  match: "match",
-  shots: "shots",
-  momentum: "momentum",
-  events: "events",
-  players: "players",
-  "players/halves": "player_halves",
-  lineups: "lineups",
-  h2h: "h2h",
-  stats: "stats",
-  advanced: "advanced_teams",
-  "advanced/players": "advanced_players",
-  "advanced/network": "pass_networks",
-  heatmaps: "heatmaps",
-};
-export function normalizeArchive(record) {
-  if (!record?.endpoints) return record;
-  const value = {};
-  for (const [name, key] of Object.entries(endpointKeys)) {
-    const entry = record.endpoints[key];
-    if (entry?.status === 200) value[name] = { data: entry.data };
-  }
-  return value;
-}
 
 const finite = Number.isFinite;
 /** A figure of the analysis views: « – » when it is not known. */

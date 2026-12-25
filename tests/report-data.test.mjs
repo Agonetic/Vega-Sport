@@ -3,11 +3,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
+import { translate } from "../dashboard/frontend/src/i18n/engine.js";
 import { buildClubReport, buildMatchReport, buildPlayerReport, currentSeason, gradeOf, loadReport, reportKind } from "../dashboard/frontend/src/server/report-data.js";
-import { reportImageUrl, reportSlug, reportThread } from "../dashboard/frontend/src/services/reports.js";
+import { reportImageUrl, reportSlug } from "../dashboard/frontend/src/services/reports.js";
+import { React, compile, renderToStaticMarkup, src } from "./support/render-component.mjs";
 
 const today = new Date("2026-11-16T10:00:00Z");
 const side = (id, name, score, xg) => ({ id, name, score, xg, imageUrl: null });
+const french = (key, vars) => translateDetail({}, key, vars);
 
 test("a report's kind and season come from its id and the day", () => {
   assert.deepEqual(["p_217YMB", "t_4NZcri", "m_3s9Uyk", "x", ""].map(reportKind), ["player", "club", "match", null, null]);
@@ -36,7 +39,7 @@ test("a player's season: totals, per 90, the season grade of 20 minutes or more,
   assert.equal(r.player.age, 27);
   assert.deepEqual(r.appearances.map((a) => [a.opponent, a.home, a.score, a.result]), [["Espanyol", true, "2-1", "V"], ["Sevilla", false, "0-0", "N"], ["Getafe", true, "1-2", "D"]]);
   assert.deepEqual(r.best.map((a) => a.matchId), ["m1", "m2"]);
-  assert.match(reportThread(r), /^Kylian \(Real Madrid\) en 5 images\. 2 buts et 1 passe décisive en 3 matchs cette saison\.\napp\.agonetic\.com$/);
+  assert.match(localizeReportThread(r, french), /^Kylian \(Real Madrid\) en 5 images\. 2 buts et 1 passe décisive en 3 matchs cette saison\.\napp\.agonetic\.com$/);
 });
 
 // The report's value curve names the clubs he joined as the player page does (same rules:
@@ -80,7 +83,7 @@ test("a club's season: record, top players, projection and coming matches", () =
       { id: "m1", status: "finished", date: "2026-08-20", home: side("t1", "Real Madrid", 2, 1.5), away: side("t2", "Espanyol", 1, 0.4) },
       { id: "m2", status: "finished", date: "2026-08-27", home: side("t3", "Sevilla", 1, 0.2), away: side("t1", "Real Madrid", 0, 1.1) },
     ],
-    fixtures: [{ id: "m9", status: "not_started", date: "2026-11-21", time_utc: "2026-11-21T20:00:00Z", home_team: { id: "t1" }, away_team: { id: "t5", name: "Celta Vigo" }, league: { name: "LaLiga" } }],
+    fixtures: [{ id: "m9", status: "not_started", date: "2026-11-21", time_utc: "2026-11-21T20:00:00Z", home_team: { id: "t1" }, away_team: { id: "t5", name: "Celta Vigo" }, league: { name: "LaLiga" }, forecast: { home: 0.8495, draw: 0.1054, away: 0.0452 } }],
     appearances: [
       { playerId: "p1", teamId: "t1", name: "Güler", minutes: 180, gradeZ: 1, goals: 1, assists: 1 },
       { playerId: "p2", teamId: "t1", name: "Mbappé", minutes: 170, gradeZ: 2, goals: 2, assists: 0 },
@@ -90,8 +93,7 @@ test("a club's season: record, top players, projection and coming matches", () =
     { id: "t9", name: "Barcelona", played: 12, points: 33, projectedPoints: 96, places: [0.6, 0.4, 0, 0] },
     { id: "t1", name: "Real Madrid", played: 12, points: 30, projectedPoints: 92.7, places: [0.322, 0.6, 0.074, 0.004] },
   ] };
-  const r = buildClubReport({ id: "t1", season: "2026/2027", read, clubs: { rows: [{ teamId: "t1", rank: 5, score: 93.4, elo: 1961, eloChange: 50 }] }, projection,
-    forecasts: { m9: { forecast: { home: 0.8495, draw: 0.1054, away: 0.0452 } } } }, today);
+  const r = buildClubReport({ id: "t1", season: "2026/2027", read, clubs: { rows: [{ teamId: "t1", rank: 5, score: 93.4, elo: 1961, eloChange: 50 }] }, projection }, today);
   assert.deepEqual([r.record.wins, r.record.losses, r.record.goalsFor, r.record.points], [1, 1, 2, 3]);
   // A regular plays 270 minutes or more: none here, so nobody is ranked; the list holds them all.
   assert.deepEqual([r.top.length, r.players.map((p) => p.name)], [0, ["Güler", "Mbappé", "Rarely"]]);
@@ -103,33 +105,30 @@ test("a club's season: record, top players, projection and coming matches", () =
   }, today);
   assert.equal(replayed.outlook.replays, 10_000);
   assert.deepEqual(r.upcoming.map((m) => [m.opponent, m.win, m.draw, m.loss]), [["Celta Vigo", 85, 11, 5]]);
-  assert.match(reportThread(r), /Score Agonetic 93,4\/100|Score Agonetic 93\/100/);
+  assert.match(localizeReportThread(r, french), /Score Agonetic 93\/100/);
 });
 
 // GH139-h/i (FAILURE_MODES_OPTIMISATIONS.md, written before the change): a fixture of the club read carries its match's
-// forecast (null without one); one without the field (an API before GH139) is read on its own, as before.
-test("GH139-h/i: the club report's next matches take their forecast from the club read, the others their own read", async () => {
+// forecast (null without one): no match is read on its own.
+test("GH139-h/i: the club report's next matches take their forecast from the club read", async () => {
   const club = "t_aaaaa2", side = (id, name) => ({ id, name, image_url: null });
   const shares = { m1: { home: 0.5123, draw: 0.2501, away: 0.2376 }, m2: { home: 0.2, draw: 0.3, away: 0.5 }, m3: null, m4: { home: 0.6, draw: 0.2, away: 0.2 } };
-  const coming = (id, day, home, away, carried) => ({ id, status: "not_started", date: day, time_utc: `${day}T19:00:00Z`,
-    home_team: side(...home), away_team: side(...away), league: { id: "l1", name: "LaLiga" }, ...(carried.includes(id) && { forecast: shares[id] }) });
-  async function report(carried) {
+  const coming = (id, day, home, away) => ({ id, status: "not_started", date: day, time_utc: `${day}T19:00:00Z`,
+    home_team: side(...home), away_team: side(...away), league: { id: "l1", name: "LaLiga" }, forecast: shares[id] });
+  async function report() {
     const asked = [];
-    const get = async (path, params = {}) => {
-      if (path === "/api/forecasts/match") {
-        asked.push(params.match);
-        return shares[params.match] && { match: params.match, forecast: { ...shares[params.match], homeGoals: 1.6, awayGoals: 1, score: [1, 0] } };
-      }
+    const get = async (path) => {
+      if (path === "/api/forecasts/match") asked.push(path);
       // A season the site publishes and a club the API knows (report-endpoints.test.mjs: S1, E1).
       if (path === "/api/dashboard/manifest") return { seasons: [{ id: "2026/2027" }] };
       if (path === `/api/teams/${club}`) return { data: { id: club, name: "Real Madrid" } };
       if (path !== "/api/read/club") return null;
       return { data: { teams: [{ id: club, name: "Real Madrid" }], competitions: [{ id: "l1", name: "LaLiga", country: "ESP" }], matches: [], appearances: [],
         fixtures: [
-          coming("m4", "2026-12-20", [club, "Real Madrid"], ["t5", "Celta Vigo"], carried),
-          coming("m3", "2026-12-06", ["t4", "Getafe"], [club, "Real Madrid"], carried),
-          coming("m2", "2026-11-29", ["t3", "Sevilla"], [club, "Real Madrid"], carried),
-          coming("m1", "2026-11-21", [club, "Real Madrid"], ["t2", "Espanyol"], carried),
+          coming("m4", "2026-12-20", [club, "Real Madrid"], ["t5", "Celta Vigo"]),
+          coming("m3", "2026-12-06", ["t4", "Getafe"], [club, "Real Madrid"]),
+          coming("m2", "2026-11-29", ["t3", "Sevilla"], [club, "Real Madrid"]),
+          coming("m1", "2026-11-21", [club, "Real Madrid"], ["t2", "Espanyol"]),
         ] } };
     };
     const r = await loadReport(club, { season: "2026/2027", get, today });
@@ -137,9 +136,7 @@ test("GH139-h/i: the club report's next matches take their forecast from the clu
   }
   // The three next matches, the club's own share first: the home share at home, the away share away.
   const want = [["m1", true, 51, 25, 24], ["m2", false, 50, 30, 20], ["m3", false, null, null, null]];
-  assert.deepEqual(await report(["m1", "m2", "m3", "m4"]), { asked: [], upcoming: want });
-  assert.deepEqual(await report([]), { asked: ["m1", "m2", "m3"], upcoming: want });
-  assert.deepEqual(await report(["m1", "m3"]), { asked: ["m2"], upcoming: want });
+  assert.deepEqual(await report(), { asked: [], upcoming: want });
 });
 
 test("a match: its statistics read from the « All » period, the best grades and the forecast at kick-off", () => {
@@ -151,7 +148,7 @@ test("a match: its statistics read from the « All » period, the best grades an
     live: { points: [{ minute: 0, home: 0.1, draw: 0.17, away: 0.73 }, { minute: 90, home: 0, draw: 0, away: 1 }], events: [{ minute: 28, kind: "goal", side: "away" }] } }, today);
   assert.deepEqual(r.stats.map((s) => [s.key, s.home, s.away]), [["expected_goals", 0.16, 2.2], ["accurate_passes", 223, 565]]);
   assert.deepEqual([r.best.away.map((p) => p.name), r.playerOfMatch.name, r.before], [["Güler", "Mbappé"], "Güler", { home: 10, draw: 17, away: 73 }]);
-  assert.equal(reportThread(r), "Valencia 0–3 Real Madrid en 6 images. xG 0,16–2,20. Joueur du match : Güler, 74/100.\napp.agonetic.com");
+  assert.equal(localizeReportThread(r, french), "Valencia 0–3 Real Madrid en 6 images. xG 0,16–2,20. Joueur du match : Güler, 74/100.\napp.agonetic.com");
   assert.equal(reportSlug(r), "vega-valencia-real-madrid");
   assert.equal(reportImageUrl("m_aaaaa1", 3), "/api/rapport/image?id=m_aaaaa1&n=3");
 });
@@ -163,13 +160,39 @@ test("the match report's share text rounds the same exact grade as its image", (
     playerOfMatch: { name: "Krugovoy", grade: 78.5, gradeExact: 78.47 },
   };
   const en = JSON.parse(readFileSync(new URL("../dashboard/frontend/public/i18n/details/en.json", import.meta.url), "utf8"));
-  const french = (key, vars) => translateDetail({}, key, vars);
   const english = (key, vars) => translateDetail(en, key, vars);
-  assert.match(reportThread(match), /Krugovoy, 78\/100/);
   assert.match(localizeReportThread(match, french), /Krugovoy, 78\/100/);
   assert.match(localizeReportThread(match, english, "en", "en-US"), /Krugovoy, 78\/100/);
 
   const old = { ...match, playerOfMatch: { name: "Krugovoy", grade: 78.5 } };
-  assert.match(reportThread(old), /Krugovoy, 79\/100/);
   assert.match(localizeReportThread(old, french), /Krugovoy, 79\/100/);
+});
+
+// The report's statistics come with French names, whatever the reader's language: the page translates them.
+test("a match report's technical view names its statistics in the reader's language", async () => {
+  const keys = ["expected_goals", "total_shots", "ShotsOnTarget", "big_chance", "BallPossesion", "accurate_passes", "touches_opp_box", "corners", "keeper_saves", "fouls", "yellow_cards", "red_cards"];
+  const report = buildMatchReport({ id: "m_aaaaa1",
+    match: { data: { date: "2026-11-07", home_team: { id: "t1", name: "Valencia" }, away_team: { id: "t2", name: "Real Madrid" }, score_home: 0, score_away: 3 } },
+    stats: { data: { periods: [{ period: "All", groups: [{ items: keys.map((key) => ({ key, home: "1", away: "2" })) }] }] } }, grades: null, live: null }, today);
+  const pack = (part, lang) => JSON.parse(readFileSync(new URL(`../dashboard/frontend/public/i18n/${part}/${lang}.json`, import.meta.url), "utf8"));
+  const names = async (lang) => {
+    const [messages, details] = [pack("core", lang), pack("details", lang)];
+    const { default: ReportPage } = await compile("views/ReportPage.jsx", {
+      react: { ...React, useState: () => ["technical", () => {}] },
+      "next/navigation": { useSearchParams: () => new URLSearchParams("id=m_aaaaa1") },
+      "../components/BackLink.jsx": () => null,
+      "../components/Layout.jsx": ({ children }) => children,
+      "../components/UI.jsx": { Card: ({ children }) => children, Grade: () => null, Segments: () => null, Skeleton: () => null },
+      "../hooks/FootballContext.jsx": { useFootballData: () => ({ href: () => "/" }) },
+      "../services/format.js": await src("services/format.js"),
+      "../services/grades.js": await src("services/grades.js"),
+      "../services/reports.js": await src("services/reports.js"),
+      "../services/resources.js": { useResource: () => ({ value: report }) },
+      "../i18n/I18nProvider.jsx": { useI18n: () => ({ lang, locale: lang, t: (key, vars) => translate(messages, key, vars, lang), td: (key, vars) => translateDetail(details, key, vars) }) },
+    });
+    return [...renderToStaticMarkup(React.createElement(ReportPage)).matchAll(/<td>1<\/td><td>(.*?)<\/td><td>2<\/td>/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(await names("en"), ["xG", "Shots", "Shots on target", "Big chances", "Possession", "Accurate passes", "Touches in the box", "Corners", "Saves", "Fouls", "Yellow cards", "Red cards"]);
+  assert.deepEqual((await names("ru")).filter((name) => /[a-z]/i.test(name)), ["xG"]);
+  assert.equal((await names("fr"))[9], "Fautes");
 });

@@ -24,6 +24,13 @@ except ImportError:
 DSN = os.environ.get("VEGA_V2_ARCHIVES_TEST_DSN")
 
 
+def written(conn, label, data, provider):
+    """The number of matches written from one season's edition, its plan not refused."""
+    done = archives._season(conn, label, data, lambda match: provider, (), {}, write=True)
+    assert done["refused"] is None, done["refused"]
+    return done["selected"]
+
+
 class PureTest(unittest.TestCase):
     def test_family_minute_and_notes(self):
         self.assertEqual(archives.family("2015-16/en.1"), "en.1")
@@ -117,12 +124,11 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(x("SELECT count(*) FROM core.teams").fetchone()[0], 7)  # Leicester plays twice
         # A calendar-year edition spans two sporting seasons under one key: each season has
         # its own edition row, and its matches point at it.
-        loader = archives.Loader(self.db)
         spanning = {"competitions": [{"id": "2015-16/en.1", "name": "English Premier League 2015/16", "country": "Angleterre"}],
                     "matches": [{"key": "r:2015-16/en.1:9", "competitionId": "2015-16/en.1", "date": "2016-08-01",
                                  "team1": "Arsenal FC", "team2": "Everton", "score": [1, 0]}]}
         with self.db.transaction():
-            self.assertEqual(loader.season("2016/2017", spanning, lambda match: "openfootball"), 1)
+            self.assertEqual(written(self.db, "2016/2017", spanning, "openfootball"), 1)
         editions = x("""SELECT s.label, count(*) FROM core.competition_seasons cs JOIN core.seasons s ON s.id = cs.season_id
                         WHERE cs.archive_key = '2015-16/en.1' GROUP BY 1 ORDER BY 1""").fetchall()
         self.assertEqual(editions, [("2015/2016", 1), ("2016/2017", 1)])
@@ -146,7 +152,7 @@ class ImportTest(unittest.TestCase):
                 try:
                     scope.REMOVED_ARCHIVES.clear()
                     with self.db.transaction():
-                        archives.Loader(self.db).season("2005/2006", data, lambda match: "engsoccerdata")
+                        written(self.db, "2005/2006", data, "engsoccerdata")
                 finally:
                     scope.REMOVED_ARCHIVES.update(removed)
                 keys = lambda: sorted(r[0] for r in x("SELECT archive_key FROM core.competition_seasons WHERE archive_key LIKE 'engsoccerdata/scotland/%'"))
@@ -155,7 +161,7 @@ class ImportTest(unittest.TestCase):
                 self.assertEqual(keys(), ["engsoccerdata/scotland/1/2005"])
                 self.assertEqual(x("SELECT count(*) FROM core.provider_ids WHERE provider_key LIKE 'archive:engsoccerdata/scotland/%'").fetchone()[0], 1)
                 with self.db.transaction():
-                    self.assertEqual(archives.Loader(self.db).season("2005/2006", data, lambda match: "engsoccerdata"), 2)
+                    self.assertEqual(written(self.db, "2005/2006", data, "engsoccerdata"), 2)
                 self.assertEqual(keys(), ["engsoccerdata/scotland/1/2005"])
                 self.assertEqual(x("SELECT count(*) FROM core.matches WHERE archive_key LIKE 'r:engsoccerdata/scotland/%'").fetchone()[0], 2)
                 raise psycopg.Rollback()  # the other tests start from the base as it was
@@ -184,7 +190,7 @@ class ImportTest(unittest.TestCase):
         ]}
         try:
             with self.db.transaction():
-                archives.Loader(self.db).season("2005/2006", data, lambda match: "engsoccerdata")
+                written(self.db, "2005/2006", data, "engsoccerdata")
                 version = lambda: x("SELECT version FROM ops.resource_versions WHERE resource_kind='archive_season' AND resource_id=2005").fetchone()[0]
                 before = version()
                 rows = lambda: x("SELECT archive_key, match_date::text, home_team_name FROM core.matches WHERE season_id=2005 AND archive_key LIKE ANY(ARRAY['r:t/%%','g:por:%%']) ORDER BY 1").fetchall()
@@ -244,19 +250,18 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(run(), {"2021/2022": 1})
             self.assertEqual(version(2021), (1,))
             self.assertEqual(x("SELECT count(*) FROM core.match_events WHERE season_id=2021").fetchone()[0], 4)
-        loader = archives.Loader(self.db)
         league_only = {"competitions": [{"id": "g:eng-premier-league", "name": "Première division", "country": "Angleterre"}],
                        "matches": [{"key": "g:eng-premier-league:2022-08-06:0", "competitionId": "g:eng-premier-league", "date": "2022-08-06",
                                     "team1": "Arsenal", "team2": "Everton", "score": [1, 0]}]}
         # A season PitchAPI has entirely: nothing is written, not even a version.
         with self.db.transaction():
-            self.assertEqual(loader.season("2022/2023", league_only, lambda match: "worldclub"), 0)
+            self.assertEqual(written(self.db, "2022/2023", league_only, "worldclub"), 0)
         self.assertEqual(editions(2022), [])
         self.assertIsNone(version(2022))
         # A competition the table does not know stops the import instead of slipping in.
         unknown = {"competitions": [{"id": "g:xx-new-league", "name": "X", "country": "Angleterre"}], "matches": []}
         with self.assertRaises(archives.ArchiveError), self.db.transaction():
-            loader.season("2021/2022", unknown, lambda match: "worldclub")
+            written(self.db, "2021/2022", unknown, "worldclub")
 
 
 if __name__ == "__main__":

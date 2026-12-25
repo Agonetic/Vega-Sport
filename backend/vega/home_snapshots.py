@@ -1,9 +1,10 @@
 """The homes everyone opens, kept ready (migration 270, docs/audits/2026-12-25/FAILURE_MODES_HOME_READ.md, sections B to D).
 
-Every five minutes the calculator asks the read API for each of the four scopes it keeps (GET /api/ops/home-snapshots/{n},
-behind the status page's key), one scope a pass. The API answers that the home held is still the current one, two light reads,
-or gives the home it has just read live, which is written here. The API reads, this only writes: the worker's image holds none
-of the API's files (GH158-a), and a kept home is made by the code that will serve it.
+Every five minutes the calculator asks the read API for each of the scopes it keeps (GET /api/ops/home-snapshots/{n}, behind
+the status page's key), one scope a pass: four homes, then the summary of the big clubs (FAILURE_MODES_EUROPE_SUMMARY.md). The
+API answers that what is held stays, two light reads, or gives the home it has just read live, which is written here. The API
+reads, this only writes: the worker's image holds none of the API's files (GH158-a), and a kept home is made by the code that
+will serve it.
 
 Off without V2_READ_API_ORIGIN and V2_OPS_KEY (worker.yaml). A failure leaves the rows as they are: the API serves one only
 while it is current, and reads every other home live.
@@ -25,7 +26,9 @@ MAX_ROUNDS_APART = 6
 TIMEOUT_SECONDS = 15
 # An answer holds one home, 1 MiB at most (home.mjs), written as JSON in JSON.
 MAX_BYTES = 3 * 1024 * 1024
-MAX_SCOPES = 4
+MAX_SCOPES = 5
+# Those of the API that has not answered yet: the homes.
+HOMES = 4
 # The rows of a release no longer deployed.
 KEEP_FORMS = timedelta(days=2)
 
@@ -74,6 +77,7 @@ class Keeper:
         self.get, self.origin, self.key, self.clock = get, origin, key, clock
         self.index, self.due, self.started = 0, float("-inf"), None
         self.failures, self.rounds_off = [0] * MAX_SCOPES, [0] * MAX_SCOPES
+        self.scopes = HOMES  # as many as the last answer said
 
     def step(self, conn):
         """The next scope when it is due: "written", "current", or None when nothing was. An error is raised once the
@@ -84,7 +88,7 @@ class Keeper:
         index = self.index
         if index == 0:
             self.started = now
-        self._plan(index + 1 < MAX_SCOPES)
+        self._plan(index + 1 < self.scopes)
         if self.rounds_off[index]:
             self.rounds_off[index] -= 1
             return None
@@ -98,7 +102,8 @@ class Keeper:
                 self.rounds_off[index] = min(2 ** (self.failures[index] - 1), MAX_ROUNDS_APART) - 1
             raise
         self.failures[index] = 0
-        if index + 1 >= int(answer["scopes"]):
+        self.scopes = min(int(answer["scopes"]), MAX_SCOPES)
+        if index + 1 >= self.scopes:
             self._plan(False)
         done = "written" if write(conn, answer) else "current"
         if index == 0:

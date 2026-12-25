@@ -12,7 +12,7 @@
 //   to the current publication, that row first, then the read's own statement word for word; without `generation`, the
 //   statements as before (stale-generation.test.mjs: the same against the base, with the plans and the answers);
 // - the reads that fence `generation` inside their statement (an EXISTS on the publication it materializes first: the
-//   clubs, players, the three homes, a player, a club, a league, discipline, presence, a performance) kept it from
+//   clubs, players, the three homes, a player, a club, a league, presence, a performance) kept it from
 //   reading, never from being planned -> that statement is never sent on a stale value, HEAD and revalidations
 //   included: refused on the publication's generation, the home's read with its version (backend/AGENTS.md A3: two
 //   statements at most on a cold miss); without `generation`, no statement reads the generation; the three homes the
@@ -24,6 +24,9 @@
 // - the manifest answered the current publication whatever `v` it was sent, each value one more cache entry and one
 //   more MANIFEST_SQL -> the distribution drops `v` on that path (edge-logs.test.mjs runs the function); here, what that
 //   rests on: the manifest's answer does not depend on `v`;
+// - every route of a match took `v`, checked its spelling and used it nowhere, and the club list took any `media`: each
+//   value was a whole read of the base under a cache key of its own -> refused (400) before any query; a match has one
+//   address a family (heatmaps: one a `frame`), `media=1` is answered as before;
 // - a NUL byte in a parameter (PostgreSQL's text holds none) and a date of the year 0 (its calendar has none) passed the
 //   validation, failed in the base and were answered 503, as an outage is -> refused (400) before any query;
 // - junk parameters reached the function at every request -> a 400 of the API's own validation says the distribution
@@ -39,7 +42,6 @@ import { adapt } from "../../../infra/aws/transport.mjs";
 import { createHandler } from "../src/handler.mjs";
 import { ApiError, errorResponse } from "../src/http.mjs";
 import { createLiveHandler } from "../src/live.mjs";
-import { PLANNER_SETTINGS } from "../src/db.mjs";
 
 const KEPT = "public, max-age=0, s-maxage=10, stale-if-error=0";
 
@@ -67,7 +69,6 @@ const PINNED = [
   "/api/read/player?season=2025/2026&player=p_aaaaa1",
   "/api/read/club?season=2025/2026&team=t_aaaaa1",
   "/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary",
-  "/api/read/discipline?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/presence?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/performance?season=2025/2026&appearance=m_aaaaa1:p_aaaaa1",
   "/api/clubs/europe?season=2025/2026",
@@ -158,7 +159,6 @@ const FENCED_INSIDE = [
   "/api/read/club?season=2025/2026&team=t_aaaaa1",
   "/api/read/club?season=2025/2026&team=t_aaaaa1&played=1",
   "/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary",
-  "/api/read/discipline?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/presence?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
   "/api/read/performance?season=2025/2026&appearance=m_aaaaa1:p_aaaaa1",
 ];
@@ -226,11 +226,10 @@ test("a text search of the fixtures needs a league, a season or two clubs: refus
 });
 
 test("a text search of the fixtures runs under the short statement timeout, a list without text does not", async () => {
-  assert.equal(PLANNER_SETTINGS.searchTimeout, "statement_timeout = 3000");
   const { calls, handle } = counting(() => PAGE);
   for (const query of ["season=2025/2026&q=lyon", "season=2025/2026", "league=l_3FJFUl&q=Lyon&status=played&order=desc", "teams=t_aaaaa1,t_aaaaa2"])
     assert.equal((await get(handle, `/api/fixtures?${query}`)).status, 200, query);
-  assert.deepEqual(calls.map((c) => c.options?.plan ?? []), [["searchTimeout"], [], ["searchTimeout"], []]);
+  assert.deepEqual(calls.map((c) => c.options?.plan ?? []), [["searchTimeout"], ["writtenJoins"], ["searchTimeout"], ["writtenJoins"]]);
 });
 
 test("the manifest answers the current publication whatever `v` is (what the distribution's dropping it rests on)", async () => {
@@ -247,6 +246,29 @@ test("the manifest answers the current publication whatever `v` is (what the dis
   }
   assert.equal(bodies.size, 1, "one answer");
   assert.equal(calls.length, 4);
+});
+
+test("a parameter that changes nothing is refused before any query: `v` on a match, `media` other than 1 on the clubs", async () => {
+  const { calls, handle } = counting();
+  const families = [
+    "", "/summary", "/preview", "/highlights", "/lineups", "/lineups/probable", "/events", "/shots", "/stats", "/players", "/players/halves",
+    "/players/display", "/momentum", "/territory", "/advanced", "/advanced/players", "/advanced/network", "/advanced/actions", "/heatmaps", "/h2h", "/absences",
+  ];
+  const clubs = "/api/read/clubs?season=2025/2026&leagues=l_3FJFUl";
+  for (const method of ["GET", "HEAD"]) {
+    for (const path of [
+      ...families.flatMap((family) => ["v=1", "v=", "v=0123456789abcdef"].map((query) => `/api/matches/m_aaaaa1${family}?${query}`)),
+      "/api/matches/m_aaaaa1/heatmaps?frame=home_ltr&v=1", ...["0", "2", "", "01", "true"].map((value) => `${clubs}&media=${value}`),
+    ])
+      assert.equal((await get(handle, path, { method })).status, 400, `${method} ${path}`);
+  }
+  assert.equal(calls.length, 0, "no statement for any of them");
+  // The addresses the site asks are read as before.
+  for (const path of [...families.map((family) => `/api/matches/m_aaaaa1${family}`), "/api/matches/m_aaaaa1/heatmaps?frame=home_ltr", clubs, `${clubs}&media=1`]) {
+    calls.length = 0;
+    await get(handle, path);
+    assert.ok(calls.length > 0, path);
+  }
 });
 
 test("a value no statement can bind is refused before any query: a NUL byte, the year 0", async () => {

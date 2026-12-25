@@ -26,5 +26,5 @@
 
 7. **L5-7 — Complete Live Wiring of Remaining v11/v3 Paper Paths**:
    - *`award.individual(..., mode="stationary_v3")`* wires `stationary_individual_index()` ($J_p$): neutral performance (`V_pr = 0`) produces exact `0.0` regardless of minutes played, and `award.asymmetric_fair_play_score()` bounds clean-record upside in `[0.50, 0.58]` while keeping full red-card penalties.
-   - *`level.py`* wires full 4-block GK (`60%` Fisher ledger + `20%` distribution + `10%` aerial + `10%` depth, neutral `0.0` imputation without re-scaling) inside `_value()`, plus continuous 24-month rolling aggregation `level.mix_continuous_matches()` (`time_weight`, exact $\phi(z)$ per-group asymmetric $\tau_g$, national-cup guard) directly callable by `level.levels(..., continuous_matches=...)`.
+   - *`level.py`* wires full 4-block GK (`60%` Fisher ledger + `20%` distribution + `10%` aerial + `10%` depth, neutral `0.0` imputation without re-scaling) inside `_value()`.
    - *`rounds.py`* wires `season_race_v11()` live into `season_race_enriched(..., edition_meta=...)` / `_race_after_enriched()` when edition metadata (`planned_matches`, `closed_ko_rounds`) is provided, preserving exact `grade == score` scale parity and backward compatibility.

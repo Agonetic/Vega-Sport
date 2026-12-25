@@ -17,5 +17,6 @@ For a shot at a moment when a goal would change the chance of winning by L: the 
 - **MT-11. A goalkeeper blamed for another.** With two goalkeepers in one side, the shots faced cannot be shared between them: the row names the team.
 - **MT-12. The view arrives late.** While the probabilities load, the tab waits; if they never come, the next view opens and nothing loads forever. The page skips that read while the live feed still calls a finished match running: the tab asks for it itself. The view's code loads along with the match's data, not after it.
 - **MT-13. A goal worth less than nothing.** For the side that leads by many goals, a goal is worth about 0. A value never has the wrong sign: scoring does not lower one's own chance.
+- **MT-14. A view that walks the match again for each value.** It asks the model for hundreds of minutes and scores. One reader (`ctmcReader`) answers them all, from one walk per state of dismissals, and goes with the view.
 
 Limits written on the page: every other shot stays as it was, which a real match would not do.

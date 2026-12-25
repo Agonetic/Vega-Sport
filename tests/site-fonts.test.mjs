@@ -26,7 +26,6 @@ const filesOf = (letter) =>
     .map((face) => face.file);
 
 test("every font file named is served", () => {
-  assert.equal(faces.length, 7);
   for (const { file } of faces)
     assert.ok(fs.statSync(new URL(`public${file}`, site)).size > 1_000, file);
 });

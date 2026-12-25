@@ -176,12 +176,6 @@ test("a native snapshot reads its edition's matches and no other", { skip }, asy
   }
 });
 
-test("cup editions stay out of the PitchAPI-era reads", { skip }, async () => {
-  const manifest = (await get("/api/dashboard/manifest")).body;
-  assert.deepEqual(manifest.competitions.map((c) => c.id), ["l_3FJFUl"]);
-  assert.deepEqual((await get("/api/fixtures?season=2023/2024")).body.data.matches, []);
-});
-
 // The source's CSV lines (quoted fields allowed), as main served them from its catalogue.
 const csv = (name) => {
   const [head, ...lines] = readFileSync(new URL(`../../tests/fixtures/open_matchday/${name}`, import.meta.url), "utf8").trim().split(/\r?\n/);
@@ -209,6 +203,51 @@ test("open-matchday catalogue and tables, as main's", { skip }, async () => {
   assert.equal((await get("/api/cup-index?kind=worker")).response.status, 404);
   assert.equal((await get("/api/cup-table?competition=XYZ_1_none&season=2026%2F2027&kind=results")).response.status, 404);
   assert.equal((await get("/api/cup-table?competition=bad&season=2026%2F2027&kind=results")).response.status, 400);
+});
+
+// docs/audits/2026-12-25/FAILURE_MODES_AWARDED_TIE_AND_IRISH_COPY.md, A (the numbers in the name), written before the code.
+test("A1-A6: a cup tie awarded with its score is a result, wherever the table is read", { skip }, async () => {
+  const folder = "AUT_CUP_ofb-cup", season = "2026%2F2027";
+  const owner = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await owner.connect();
+  const table = async (kind) => (await get(`/api/cup-table?competition=${folder}&season=${season}&kind=${kind}`)).body;
+  const pairs = (rows) => rows.map((r) => `${r.home} – ${r.away}`);
+  const read = async () => {
+    const [results, fixtures] = [await table("results"), await table("fixtures")];
+    const entry = (await get("/api/cup-index?kind=supplemental")).body.competitions.find((c) => c.folder === folder);
+    const edition = (await get(`/api/cups/edition?competition=${entry.competition_id}&season=${season}`)).body;
+    assert.deepEqual([entry.tables.results.rows, entry.tables.fixtures.rows], [results.length, fixtures.length], "A2");
+    assert.deepEqual([edition.results, edition.fixtures], [results, fixtures], "A3");
+    return { results, fixtures };
+  };
+  const before = await read();
+  const [first, second, third, fourth] = before.fixtures;
+  const set = async (row, status, home, away) => assert.equal((await owner.query(
+    `UPDATE core.matches SET status=$3, home_score=$4, away_score=$5 WHERE home_team_name=$1 AND away_team_name=$2
+       AND competition_season_id=(SELECT id FROM core.competition_seasons WHERE cup_key='open-matchday:AUT_CUP_ofb-cup:2026/2027')`,
+    [row.home, row.away, status, home, away])).rowCount, 1);
+  try {
+    await owner.query(
+      `INSERT INTO agg.match_forecasts(match_id,season_id,home_win,draw,away_win,home_goals,away_goals,likely_home,likely_away,home_elo,away_elo,model_id)
+       SELECT m.id, m.season_id, 0.6, 0.25, 0.15, 1.8, 0.9, 2, 0, 1700, 1500, (SELECT max(id) FROM agg.forecast_models)
+       FROM core.matches m WHERE m.home_team_name=$1 AND m.away_team_name=$2 ON CONFLICT DO NOTHING`, [first.home, first.away]);
+    await set(first, "awarded", 3, 0);
+    await set(second, "awarded", null, null);
+    await set(third, "postponed", null, null);
+    await set(fourth, "canceled", null, null);
+    const after = await read();
+    const awarded = after.results.find((r) => r.home === first.home && r.away === first.away);
+    assert.ok(awarded, "A1: with the results");
+    assert.deepEqual([awarded.ft_home, awarded.ft_away, awarded.ft_result, awarded.status], ["3", "0", "H", "awarded"], "A1 A4");
+    assert.equal("forecast" in awarded, false, "A5");
+    assert.deepEqual(after.results.filter((r) => r !== awarded), before.results, "A4: the others are unchanged");
+    assert.deepEqual(pairs(after.fixtures), pairs([second, third, fourth]), "A1 A6");
+  } finally {
+    await owner.query("DELETE FROM agg.match_forecasts f USING core.matches m WHERE m.id=f.match_id AND m.home_team_name=$1 AND m.away_team_name=$2", [first.home, first.away]);
+    for (const row of [first, second, third, fourth]) await set(row, "not_started", null, null);
+    await owner.end();
+  }
+  assert.deepEqual(await read(), before);
 });
 
 // Every competition has its predictions (VI-19, 17 Nov 2026): a match still to play carries the model's forecast when

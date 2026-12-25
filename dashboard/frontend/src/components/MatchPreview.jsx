@@ -59,6 +59,7 @@ import {
 import {
   keyPlayerRows,
   lastSixSummary,
+  topAbsentStars,
   useMatchPreviewInsights,
   verdictSummary,
 } from "../services/match-preview-insights.js";
@@ -199,27 +200,7 @@ function bestClubVegaPlayer(clubs, side) {
 
 /** Of the players the « Absents » card shows, the one with the best season grade/Score Agonetic (>= 300 mins). */
 function greatAbsent(match, clubs, absents, t, td, locale) {
-  if (!clubs.value) return null;
-  let best = null;
-  for (const side of ["home", "away"]) {
-    const rows = absents[side].view?.rows || [];
-    if (!rows.length) continue;
-    const profiles = new Map(
-      clubSquad(clubs.value.data, clubs[side]).profiles.map((p) => [p.id, p]),
-    );
-    for (const a of rows) {
-      const p = profiles.get(a.player.id);
-      if (
-        !p ||
-        !(p.minutes >= SEASON_MINUTES) ||
-        (!isNumber(p.score) && !isNumber(p.grade))
-      )
-        continue;
-      const metric = isNumber(p.score) ? p.score : p.grade * 10;
-      if (!best || metric > best.metric)
-        best = { side, profile: p, absence: a, metric };
-    }
-  }
+  const [best] = topAbsentStars(clubs, absents, 1);
   if (!best) return null;
   const { profile, absence } = best;
   const goals = profileCount(profile, "goals"),
