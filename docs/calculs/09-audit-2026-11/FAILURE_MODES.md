@@ -1751,7 +1751,7 @@ Rules:
   two sides; 1,735 of their scores equal the stored score, 47 differ, 1 label does not parse.
 - A goal-only key is `g:<league>:<date>:<index>`, the index being the group's place in the season's
   group list. Grouping events differently renumbers every later group of the season.
-- `Loader.season` deletes every stored archive match of the season absent from the edition, so a
+- `_season` deletes every stored archive match of the season absent from the edition, so a
   missing source family or a partial input prunes. A moved `archive_position` bumps the revision.
 
 ### 20.2 The rules
@@ -1789,7 +1789,7 @@ also matched the « ie » of « (Hinspiel 0:3) ». It turned 1,741 of the 1,782 
 penalty shoot-outs, with their score taken from the last goal. A published goal-only match with such a
 suffix therefore shows in the plan as a corrected note or score, to review like any change.
 
-**Replay guard** (`Loader.season`). A stored archive match or edition the candidate no longer holds is
+**Replay guard** (`_season`). A stored archive match or edition the candidate no longer holds is
 removed only when explained:
 - the edition is not imported because PitchAPI holds it (existing rule after 2020/21);
 - its edition is a reviewed exclusion;
@@ -1950,7 +1950,7 @@ stored row, so it cannot change what is scored.
   if any.
 
 **Plan and apply (C3).**
-- `season_plan` is the only decision. `Loader.season` executes a plan's entries and nothing else.
+- `_season` is the only decision. With `write`, it executes a plan's entries and nothing else.
 - Each entry carries the exact stored and candidate columns, the exact stored and candidate goal rows,
   every stored event of the match, the team bindings it reads and its revision.
 - Apply re-plans each season under its lock and writes it only if that plan equals the approved one.
