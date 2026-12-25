@@ -319,3 +319,16 @@ test("a player missing from the first search is not replaced by a namesake whose
   for (const [short, long] of [["Man Utd", "Manchester United FC"], ["Newcastle", "Newcastle United FC"], ["Sheffield Utd", "Sheffield United FC"], ["Sporting KC", "Sporting Kansas City"]])
     assert.equal(await match(player("Sam", "White", short), { white: [cand("p_sam", "J. White", long)] }), "p_sam", short);
 });
+
+test("without a season, the players are looked for in the site's own, read from the manifest", async () => {
+  for (const season of [undefined, "", "2027"]) {
+    clearFantasyCache();
+    const asked = [];
+    await resolveManualRoster(
+      { providerId: "mpg", text: "Kylian Mbappé", season },
+      { fetchImpl: readApi({}, asked), apiOrigin: "https://api.vega.test" },
+    );
+    assert.ok(asked.length > 0);
+    assert.deepEqual([...new Set(asked.map(([, of]) => of))], ["2027/2028"]);
+  }
+});

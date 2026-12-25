@@ -277,3 +277,22 @@ test("the search of a Cartola team stops turning when its text is erased while i
   await asked.cartola.answer(0, { ok: true, teams: [] });
   assert.equal(turning(), false);
 });
+
+test("before the site's season is known, the account's fantasy part does not make one up", async (t) => {
+  const { asked, f } = await accountPart(t, { season: "", query: "?fantasyImport=mpg&roster=Kylian%20Mbapp%C3%A9" });
+  assert.deepEqual(asked.roster.asked.map(({ params }) => [params.text, params.season]), [["Kylian Mbappé", ""]]);
+  assert.equal(f.season, "");
+});
+
+test("the squad builder searches a player in the season of the site, once it is known", async (t) => {
+  const { asked, row, mount } = await accountPart(t, { season: "", links: { mpg: "mon-equipe" } });
+  await row.fire((element) => element.type === "button" && says("account.fantasy.squadAction")(element));
+  const { type, props } = row.find((element) => element.props.onSave);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const builder = await mount(type, props), wait = () => React.act(() => t.mock.timers.tick(300));
+  await builder.fire((element) => element.type === "input" && element.props.type === "search", "onChange", typed("mbappe"));
+  await wait();
+  await builder.render({ ...props, season: "2027/2028" });
+  await wait();
+  assert.deepEqual(asked.players.filter(([, season]) => season), [["mbappe", "2027/2028"]]);
+});
