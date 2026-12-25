@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reactFixtures} from './react-runtime.mjs';
-const { PitchExplorer, endpointKeys, media, normalizeShots, playerMetrics, safeImageUrl, xgTimeline }=await reactFixtures();
+const { PitchExplorer, media, normalizeShots, playerMetrics, safeImageUrl, xgTimeline }=await reactFixtures();
 
 const player = {player:{id:'p_000001',name:'Player A'},team_id:'t_000001',stats:[{key:'top_stats',title:'Top stats',stats:{'Accurate passes':{key:'accurate_passes',stat:{value:4,total:4}},'Defensive actions':{key:'defensive_actions',stat:{value:1}},'Was fouled':{key:'was_fouled',stat:{value:null}}}}]};
 const makeMatch = (id,league,leagueId,reliable=true) => ({id,league,leagueId,country:'FRA',season:'2026/2027',date:'2026-10-01',status:'finished',home:{id:'t_000001',name:'Home',score:1},away:{id:'t_000002',name:'Away',score:0},coverage:{teamStatsReliable:reliable,shots:reliable},shots:[],stats:[],warnings:[]});
 const data = {meta:{endDate:'2026-10-01'},competitions:[],teams:[],matches:[makeMatch('m_000001','Ligue 1','l_000001'),makeMatch('m_000002','3. Liga','l_000002',false)],appearances:[{id:'m_000001:p_000001',playerId:'p_000001',name:'Player A',teamId:'t_000001',matchId:'m_000001'}]};
-const makeShard = () => ({availability:{lineups:{state:'collected'},stats:{state:'collected'},players:{state:'collected'},shots:{state:'collected'}},lineups:{data:{home_team:{name:'Home'},away_team:{name:'Away'},home:{starters:[],subs:[]},away:{starters:[],subs:[]}}},stats:{data:{periods:[{period:'All',groups:[]}]}},players:{data:[structuredClone(player)]},shots:{data:{periods:[]}}});
-const shards = new Map(data.matches.map(match=>[match.id,makeShard()]));
 const explorer = () => new PitchExplorer({ data, redraw() {}, navigate() {}, openLocalMatch() {} });
 const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(body) });
 const rejectExecutableMarkup = html => {
@@ -64,6 +62,7 @@ test('documented own-goal flags are kept and excluded from cumulative xG', () =>
   assert.match(xgTimeline({ ...match, shots }), /1 événement exclu/);
 });
 
+const FAMILIES = ['match', 'shots', 'momentum', 'events', 'players', 'players/halves', 'lineups', 'h2h', 'stats', 'advanced', 'advanced/players', 'advanced/network', 'heatmaps'];
 test('all thirteen live families use the match routes and preserve a successful null response', async t => {
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -73,13 +72,13 @@ test('all thirteen live families use the match routes and preserve a successful 
   const app = explorer();
   const match = data.matches[0];
   app.configured = true;
-  for (const family of Object.keys(endpointKeys)) {
+  for (const family of FAMILIES) {
     await app.ensureEndpoint(match, family);
     const result = app.payloads.get(`${match.id}:${family}`);
     assert.equal(result.source, 'api');
     assert.equal(result.data, null);
   }
-  assert.equal(calls.length, 13); // One read per family, no archive read.
+  assert.equal(calls.length, 13); // One read per family.
   const routes = new Set(calls.map(call => call.url));
   assert.ok(routes.has(`/api/matches/${match.id}`));
   assert.ok(routes.has(`/api/matches/${match.id}/players/halves`));
@@ -91,34 +90,7 @@ test('all thirteen live families use the match routes and preserve a successful 
   assert.doesNotMatch(JSON.stringify(calls), /x-api-key|pk_live_|pk_test_|authorization/i);
 });
 
-test('an unconfigured backend loads known archive payloads once and keeps advanced data uncollected', async t => {
-  const calls = [];
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    calls.push({ url: String(url), options });
-    const id = String(url).match(/^\/api\/archive\/matches\/(m_[A-Za-z0-9]{6})$/)?.[1];
-    if (!id) throw new Error(`Unexpected network route: ${url}`);
-    return shards.has(id) ? response(shards.get(id)) : response({}, 404);
-  });
-  const app = explorer();
-  app.configured = false;
-  app.statusKnown = true;
-  for (const match of data.matches) {
-    await app.ensureEndpoint(match, 'players');
-    await app.ensureEndpoint(match, 'stats');
-    const value = app.payloads.get(`${match.id}:players`);
-    assert.equal(value.source, 'snapshot');
-    assert.deepEqual(value.data, shards.get(match.id).players.data);
-    await app.ensureEndpoint(match, 'advanced');
-    const absent = app.payloads.get(`${match.id}:advanced`);
-    assert.equal(absent.code, 'NOT_COLLECTED');
-    assert.equal(Object.hasOwn(absent, 'data'), false);
-  }
-  assert.equal(calls.length, data.matches.length); // One archive read per match, shared by its families.
-  assert.ok(calls.every(call => call.url.startsWith('/api/archive/matches/')));
-  assert.doesNotMatch(JSON.stringify(calls), /x-api-key|pk_live_|pk_test_|authorization/i);
-});
-
-test('a configured backend failure does not trigger a larger archive read or send an API credential', async t => {
+test('a configured backend failure does not trigger another read or send an API credential', async t => {
   const match = data.matches[0];
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -138,32 +110,35 @@ test('a configured backend failure does not trigger a larger archive read or sen
   assert.doesNotMatch(JSON.stringify(calls), /x-api-key|pk_live_|pk_test_|authorization/i);
 });
 
-test('fixture fallback is scoped to the original competition and season, including while navigation changes', async () => {
+test('fixture fallback is scoped to the original competition and season, including while navigation changes', async t => {
+  let fail;
+  t.mock.method(globalThis, 'fetch', () => new Promise((resolve, reject) => { fail = reject; }));
   const app = explorer();
   const original = data.matches[0];
   const other = data.matches.find(m => m.leagueId !== original.leagueId);
+  app.catalog = data.matches.map(m => ({ id: m.leagueId, name: m.league }));
+  app.configured = true;
   app.competitionId = original.leagueId;
   app.season = original.season;
-  let releaseStatus;
-  app.statusPromise = new Promise(resolve => { releaseStatus = resolve; });
   const loading = app.loadFixtures();
+  await new Promise(resolve => setImmediate(resolve));
   app.competitionId = other.leagueId;
   app.season = other.season;
-  releaseStatus();
+  fail(new TypeError('Failed to fetch'));
   await loading;
   const result = app.fixtures.get(`${original.leagueId}:${original.season}`);
   assert.equal(result.source, 'snapshot');
   assert.deepEqual(result.matches.map(match => match.id), [original.id]);
 });
 
-test('explicit retry recovers a temporarily missing archive', async t => {
+test('explicit retry recovers a family that was missing', async t => {
   const match = data.matches[0];
   let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => ++calls <= 1 ? response({}, 404) : response(shards.get(match.id)));
+  t.mock.method(globalThis, 'fetch', async () => ++calls <= 1 ? response({}, 404) : response({ data: { home: {}, away: {} } }));
   const app = explorer();
   await app.ensureEndpoint(match, 'lineups');
   assert.equal(app.payloads.get(`${match.id}:lineups`).code, 'NOT_COLLECTED');
   await app.ensureEndpoint(match, 'lineups', true);
-  assert.equal(app.payloads.get(`${match.id}:lineups`).source, 'snapshot');
-  assert.equal(calls, 2); // One archive read per attempt.
+  assert.equal(app.payloads.get(`${match.id}:lineups`).source, 'api');
+  assert.equal(calls, 2); // One read per attempt.
 });

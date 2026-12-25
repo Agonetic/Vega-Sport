@@ -99,9 +99,7 @@ export default function MatchesPage({ Detail = DeferredDetail }) {
     id = search.get("id") || archived || f.entityId || null,
     tab = search.get("tab"),
     // The calendar (§ 88, the matches read by pages) opens on its day; « Mes matchs » only when asked for.
-    saved = tab === "saved",
-    selected = f.data.matches.find((m) => m.id === id),
-    fixture = f.data.fixtures?.find((m) => m.id === id);
+    saved = tab === "saved";
   // Effect 9: the league filter starts on the first followed league (not over the URL's, not after a clear).
   usePreselect("matches", {
     ready: Boolean(
@@ -138,10 +136,6 @@ export default function MatchesPage({ Detail = DeferredDetail }) {
         <Suspense fallback={<MatchSkeleton />}>
           <WorldCupArchiveMatch matchKey={archived} />
         </Suspense>
-      ) : selected ? (
-        <Detail key={selected.id} match={selected} />
-      ) : fixture ? (
-        <Detail key={fixture.id} match={f.client.normalizedRemote(fixture)} />
       ) : (
         <RemoteDetail id={id} Detail={Detail} />
       )}

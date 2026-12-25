@@ -416,14 +416,9 @@ export default function Layout({
         <PageWorkspace key={path} className={className} loader={loader}>
           {!hideHeading && !showTitle && <h1 className="sr-only">{title}</h1>}
           <SectionSegments path={path} href={f.navigationHref || f.href} />
-          {!hideHeading && (showTitle || actions || f.partial) && (
+          {!hideHeading && (showTitle || actions) && (
             <div className="page-heading">
               {showTitle && <h1 className="page-title">{title}</h1>}
-              {f.partial && (
-                <span className="page-progress" role="status">
-                  {t("filters.partialLoading")}
-                </span>
-              )}
               {actions && <div className="heading-actions">{actions}</div>}
             </div>
           )}

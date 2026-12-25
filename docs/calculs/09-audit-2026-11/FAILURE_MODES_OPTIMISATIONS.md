@@ -1445,11 +1445,9 @@ shard (`football-client.js` `endpointResponse`), a route this API has never serv
   match to come with its time, the picker's every round and its search over the whole season, the « Classement » built
   from the fixtures when the API has no table, a publication change (409) restarting the read, cancellation, the
   approved views (desktop and mobile) unchanged.
-- **Player page.** A family the API answers 404 is absent: no archive shard asked when the manifest says so
-  (`capabilities.matchFamilyRoutes`, the read API's since this change: every family has its route, no
-  `/api/archive/matches`); a server that does not say it keeps the archive's fallback after a 404, 405 or 501, its
-  sharing and its cancellation, as before (review of 26 Nov 2026: a first version skipped it for every native client,
-  `remote-match.test.mjs`); the rail's history takes the season the page already read instead of reading it again; the reads that
+- **Player page.** A family the API answers 404 is absent: every family has its route, nothing else is asked (the
+  archive's fallback, kept for a server without `capabilities.matchFamilyRoutes`, went on 25 Dec 2026: no such server
+  exists); the rail's history takes the season the page already read instead of reading it again; the reads that
   need only the player's id (identity, injuries, market values, ranking, the seasons' routes) start with the page, not
   after another answer. The same tabs, states, blocks and privacy; the same requests' bounds (three seasons at a time).
 - **A read started early is read once.** One of them failing (a 404 of the market values) before the blocks that show
@@ -1471,7 +1469,7 @@ shard (`football-client.js` `endpointResponse`), a route this API has never serv
 | GH129-d | The head and the « Classement » of one match (no table served), together | one request between them; the last leaving cancels it |
 | GH129-e | Browser, the match page (desktop, mobile; each answer 120 ms later) | no `/api/fixtures` page and no `/api/matchdays` (M1, against eight and one before); the thread with the current match, previous and next (M2); the picker's 38 rounds and a club's 38 matches found (M3) |
 | GH129-f | Browser, the player page (desktop, mobile; the identity 600 ms later) | no `/api/archive/matches` (P1); no player season read twice (P2); the identity, injuries, market values, ranking and routes started with the first read (P3); the heading and blocks as before (P4) |
-| GH129-g | A family that answers 404 with the manifest's `matchFamilyRoutes`; without it (an older server), a 404, 405 or 501 | « not available for this match », no archive read; the archive read as before, shared and cancelled as before (`remote-match.test.mjs`) |
+| GH129-g | A family that answers 404, 405 or 501 | « not available for this match », its own route asked once and nothing else (`season-fixtures.test.mjs`) |
 | GH129-h | A read started early failing before its two blocks mount, then both asking; a forced read; a block asking 10 s later; an abort; a block's own read failing, then another block asking | one request, both get its error; read again; read again; nothing kept; read again (as before) |
 | GH129-i | Manifest N: the API at N; an edge answering N−1 for the season, the API's pages at N; the API at N+1 (a 409, its pages at N+1); then a manifest N+1 | one request pinned `generation=N`, kept under N; N−1: nothing kept, the manifest re-read, N's pages; 409: the manifest re-read, the read fails (`PUBLICATION_CHANGED`), nothing kept under N; then a request pinned N+1, kept under N+1, never N's data |
 | GH129-j | Player A's page starts its reads (each slow); before they answer, player B's page; a block of A's still holding one; B's reads | A's reads no block holds are cancelled, the held one goes on; B's each asked once and answered; in the browser (A→B through the search), A's reads aborted and B's answered once each |

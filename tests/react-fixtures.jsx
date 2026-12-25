@@ -6,7 +6,7 @@ import {MatchLink} from '../dashboard/frontend/src/components/MatchLink.jsx';
 import PlayerMetrics from '../dashboard/frontend/src/components/PlayerMetrics.jsx';
 import {FootballContext} from '../dashboard/frontend/src/hooks/FootballContext.jsx';
 import {FootballDataClient} from '../dashboard/frontend/src/services/football-client.js';
-export {endpointKeys,safeImageUrl} from '../dashboard/frontend/src/services/format.js';
+export {safeImageUrl} from '../dashboard/frontend/src/services/format.js';
 export {normalizeShots} from '../dashboard/frontend/src/components/MatchSections.jsx';
 function serialize(element,client){return renderToStaticMarkup(<FootballContext.Provider value={{href:(path,params={})=>path+'?'+new URLSearchParams(params),client}}>{element}</FootballContext.Provider>);}
 export const xgTimeline=(match,options={})=>serialize(<XgTimeline match={match} {...options}/>);

@@ -1,4 +1,4 @@
-import { filterAppearances, isNumber } from "../model.js";
+import { isNumber } from "../model.js";
 import { positionOf } from "./player-profile.js";
 import { GRADE_SEASON_MINUTES, gradeOf } from "./grades.js";
 
@@ -84,12 +84,6 @@ export function seasonSections(group) {
     id,
     ...SECTION_DEFINITIONS[id],
   }));
-}
-
-/** Apply the active season/competition/advanced filters without restricting the
- *  player's history to the search text or to one selected match. */
-export function filterSeasonPlayerScope(rows, scope) {
-  return filterAppearances(rows, { ...scope, query: "", match: "all" });
 }
 
 function accumulator(id, keepRows = false) {

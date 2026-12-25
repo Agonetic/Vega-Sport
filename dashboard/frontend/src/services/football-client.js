@@ -1,6 +1,5 @@
 import { publicApiFetch } from "./public-api-fetch.js";
 import { fixtureScope } from "./api-routes.js";
-import { normalizeArchive } from "./format.js";
 import { apiUrl } from "../data-url.js";
 import { completeFixtures } from "./fixture-pages.js";
 import { cupWorkerSnapshot } from "./cup-worker-client.js";
@@ -25,46 +24,11 @@ export class FootballDataClient {
     };
     this.catalog = data.competitions;
     this.configured = false;
-    this.statusKnown = false;
-    this.statusPromise = Promise.resolve();
     this.fixtures = new Map();
     this.fixtureIndex = new Map();
     this.payloads = new Map();
     this.payloadKeys = new Map();
     this.endpointReads = createResourceCache();
-  }
-  async checkStatus() {
-    if (this.statusKnown) return;
-    try {
-      const r = await publicApiFetch(apiUrl("/api/status"));
-      this.configured = r.ok && (await r.json()).configured === true;
-    } catch {
-      this.configured = false;
-    }
-    this.statusKnown = true;
-  }
-  async init() {
-    this.statusPromise = this.checkStatus();
-    await this.statusPromise;
-    if (this.configured) {
-      try {
-        const response = await this.request("leagues");
-        if (Array.isArray(response.data?.leagues))
-          this.catalog = response.data.leagues.map((l) => ({
-            ...l,
-            country:
-              this.data.competitions.find((x) => x.id === l.id)?.country ||
-              l.country_code,
-            imageUrl: l.image_url,
-            sampleMatches:
-              this.data.competitions.find((x) => x.id === l.id)
-                ?.sampleMatches || 0,
-          }));
-      } catch {
-        /* Keep the traceable local catalogue. */
-      }
-    }
-    this.redraw();
   }
   async request(path, { signal } = {}) {
     const scope = fixtureScope(path);
@@ -139,7 +103,6 @@ export class FootballDataClient {
     const key = `${competitionId}:${season}`;
     if (this.fixtures.has(key)) return;
     this.fixtures.set(key, { loading: true });
-    await this.statusPromise;
     let result;
     if (this.useCupSnapshot) {
       try {
@@ -207,77 +170,20 @@ export class FootballDataClient {
   resourceKey(kind, subject, ...parameters) {
     return matchResourceKey(this.manifest, kind, subject, ...parameters);
   }
-  async loadShard(id, { signal, force = false } = {}) {
-    return readMatchResource(
-      this.fetcher || fetch,
-      this.resourceKey("archive", id),
-      async ({ signal: sharedSignal }) => {
-        const response = await publicApiFetch(
-          apiUrl("/api/archive/matches/" + encodeURIComponent(id)),
-          { signal: sharedSignal },
-        );
-        if (response.ok) return normalizeArchive(await response.json());
-        if ([404, 405, 501].includes(response.status)) return null;
-        const error = new Error(
-          `Données indisponibles (HTTP ${response.status})`,
-        );
-        error.status = response.status;
-        throw error;
-      },
-      { signal, force },
-    );
-  }
-  async endpointResponse(match, section, { signal, force = false } = {}) {
-    await this.statusPromise;
-    signal?.throwIfAborted();
-    let apiError;
-    if (matchReadSource(this.manifest, this.configured) === "native") {
-      try {
-        const payload = await this.request(
-          `matches/${match.id}${section === "match" ? "" : `/${section}`}`,
-          { signal },
-        );
-        signal?.throwIfAborted();
-        return { data: payload.data, source: "api" };
-      } catch (error) {
-        // A connectivity check is not evidence that an advertised native
-        // backend is legacy. Only an explicitly absent endpoint permits this.
-        if (![404, 405, 501].includes(error.status) || signal?.aborted)
-          throw error;
-        apiError = error;
-      }
-      // A manifest that says every family has its route (the read API's matchFamilyRoutes): a 404 is a family this
-      // match does not have, and the legacy archive shard (/api/archive/matches) is no route of it: not asked
-      // (FAILURE_MODES_OPTIMISATIONS.md GH129-g). Without it (an older server) the archive is read as before.
-      if (
-        apiError.status === 404 &&
-        this.manifest?.capabilities?.matchFamilyRoutes === true
-      ) {
-        const absent = new Error(
-          apiError.message ||
-            "Ces données ne sont pas disponibles pour ce match.",
-        );
-        absent.code = apiError.code || "NOT_COLLECTED";
-        absent.status = 404;
-        throw absent;
-      }
+  async endpointResponse(match, section, { signal } = {}) {
+    try {
+      const payload = await this.request(
+        `matches/${match.id}${section === "match" ? "" : `/${section}`}`,
+        { signal },
+      );
+      signal?.throwIfAborted();
+      return { data: payload.data, source: "api" };
+    } catch (error) {
+      // Every family has its route: a 404 is a family this match does not have, and
+      // asked again it would say the same (FAILURE_MODES_OPTIMISATIONS.md GH129-g).
+      if (error.status === 404) error.code ||= "NOT_COLLECTED";
+      throw error;
     }
-    const shard = await this.loadShard(match.id, { signal, force });
-    signal?.throwIfAborted();
-    if (shard?.[section] && Object.hasOwn(shard[section], "data"))
-      return {
-        data: shard[section].data,
-        source: "snapshot",
-        warning: apiError?.message,
-      };
-    const error = new Error(
-      apiError?.message ||
-        (matchReadSource(this.manifest, this.configured) === "native"
-          ? "Ces données ne sont pas disponibles pour ce match."
-          : "Ces données ne figurent pas dans l’instantané. Elles se chargeront dès que la connexion aux données sera active."),
-    );
-    error.code = apiError?.code || "NOT_COLLECTED";
-    throw error;
   }
   async ensureEndpoint(match, section, force = false, { signal } = {}) {
     signal?.throwIfAborted();
@@ -296,8 +202,8 @@ export class FootballDataClient {
       !force
     )
       return this.payloads.get(key);
-    // Different widgets can need the same family, or different families from
-    // one legacy archive. Only the last reader leaving may cancel shared work.
+    // Different widgets can need the same family. Only the last reader leaving
+    // may cancel shared work.
     return this.endpointReads.read(
       responseKey,
       async ({ signal: sharedSignal }) => {
@@ -325,7 +231,6 @@ export class FootballDataClient {
             ({ signal: responseSignal }) =>
               this.endpointResponse(match, section, {
                 signal: responseSignal,
-                force,
               }),
             { signal: sharedSignal, force },
           );
