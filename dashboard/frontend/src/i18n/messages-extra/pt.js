@@ -84,11 +84,10 @@ export default {
   "follow.drawShort": "E",
   "follow.lossShort": "D",
   "onboarding.pillar1Title": "Jogos e probabilidades",
-  "onboarding.pillar1Text":
-    "xG chute a chute, escalações, redes de passes e previsões em mais de 77 competições.",
+  "onboarding.pillar1Text": "xG chute a chute, escalações e previsões.",
   "onboarding.pillar2Title": "Jogadores e Score Agonetic",
   "onboarding.pillar2Text":
-    "Percentis por função, corrida pela Bola de Ouro, comparações e perfis semelhantes.",
+    "Percentis por função, corrida pela Bola de Ouro e comparações.",
   "onboarding.pillar3Title": "Sob medida para seus favoritos",
   "onboarding.pillar3Text":
     "Seus clubes, jogadores e ligas aparecem automaticamente em destaque, sincronizados com sua conta.",

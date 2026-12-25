@@ -689,6 +689,19 @@ class WorkflowTest(unittest.TestCase):
         )
         self.assertEqual(probe.returncode, 0, probe.stderr)
 
+    def test_n2_a_base_read_through_another_module_is_created(self):
+        # test_missed_matches takes DSN from test_worker and names no base: its 11 tests were skipped in CI, on a part that
+        # did not hold test_worker (Codex's review of #668).
+        import test_databases
+
+        for module, key in (("test_missed_matches", "VEGA_V2_WORKER_TEST_DSN"), ("test_dfb_periods", "VEGA_V2_SNAPSHOTS_TEST_DSN"),
+                            ("test_worker", "VEGA_V2_WORKER_TEST_DSN")):
+            with self.subTest(module):
+                self.assertIn(key, test_databases.named(ROOT / "backend/tests" / f"{module}.py"))
+                (part,) = [f"python-{i}" for i in range(1, changed_suites.PARTS["python"] + 1)
+                           if any(t.id().startswith(module + ".") for t in python_suites.tests(python_suites.part(f"python-{i}")))]
+                self.assertIn(key, test_databases.selected("python", part=part))
+
     def test_o_ci_yml_perf_optimisations(self):
         # Sharded API & Panna parts accepted by Changed zones regex and unique artifact names.
         self.assertIn("api-[0-9]+", CI)
@@ -704,6 +717,7 @@ class WorkflowTest(unittest.TestCase):
         for flag in (
             "-c shared_preload_libraries=pg_stat_statements",
             "-c fsync=off",
+            "-c jit=off",
             "-c full_page_writes=off",
             "-c checkpoint_timeout=1h",
         ):

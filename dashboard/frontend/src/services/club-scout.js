@@ -8,6 +8,7 @@
  * the API does not publish (squad value, age profile) live in the pages and
  * wear a « Données fictives » badge.
  */
+import { clubGround } from "./club-season.js";
 import { outcomeChances } from "./match-points.js";
 export { outcomeChances };
 import { gameStates } from "./club-game-states.js";
@@ -32,6 +33,8 @@ import {
   isExplicitPublication,
 } from "./publication-change.js";
 import { publicApiFetch } from "./public-api-fetch.js";
+import { pointsDeducted } from "./points-deducted.js";
+import { SPORTSCORE_LEAGUES } from "./sportscore-standings.js";
 import {
   clubCompetitions,
   clubMatchIndex,
@@ -170,9 +173,50 @@ function cachedLoad(key, loader) {
  */
 export function leagueCohort(league, publication) {
   const { generation, season } = publication;
-  return cachedLoad(`${generation}|${season}|league:${league.id}`, (progress) =>
-    readLeagueCohort(league, publication, progress),
+  return cachedLoad(
+    `${generation}|${season}|league:${league.id}`,
+    async (progress) => {
+      const [cohort, taken] = await Promise.all([
+        readLeagueCohort(league, publication, progress),
+        readDeductions(league.id, season),
+      ]);
+      return officialCohort(cohort, taken);
+    },
   );
+}
+
+/** The points the league took from its clubs, off its official table; none where it cannot be read. */
+async function readDeductions(league, season) {
+  if (!SPORTSCORE_LEAGUES[league]) return new Map();
+  try {
+    const response = await publicApiFetch(
+      apiUrl(
+        `/api/standings?${new URLSearchParams({ competition: league, season })}`,
+      ),
+      { signal: AbortSignal.timeout(4000) },
+    );
+    const { source, tables } = response.ok ? await response.json() : {};
+    return source !== "Vega" && tables?.length === 1
+      ? pointsDeducted(tables[0].rows)
+      : new Map();
+  } catch {
+    return new Map();
+  }
+}
+
+/** A league's cohort at its official points: the totals and the places, not what each match gave. */
+export function officialCohort(cohort, taken) {
+  const short = cohort.clubs.filter((club) => taken.has(club.id));
+  if (!short.length) return cohort;
+  for (const club of short) {
+    const deducted = taken.get(club.id);
+    club.record = {
+      ...club.record,
+      points: club.record.points - deducted,
+      deducted,
+    };
+  }
+  return { ...cohort, ...rankCohort(cohort.clubs) };
 }
 
 /** The same, read now. `options`: those of readCompactPages. */
@@ -534,14 +578,13 @@ export function clubEarly(data, clubId, season) {
   const summary = clubSummary(data, clubId);
   const allRows = teamRows(data.matches, clubId);
   const lastRow = allRows[allRows.length - 1];
-  const lastHome = [...allRows].reverse().find((row) => row.side === "home");
   return {
     id: clubId,
     season,
     name: summary.name,
     imageUrl: lastRow?.match[lastRow.side]?.imageUrl || summary.imageUrl,
     coach: lastRow?.match[lastRow.side]?.coach || null,
-    stadium: lastHome?.match.stadium || null,
+    stadium: clubGround(allRows, league),
     league,
     allRows,
   };
@@ -874,6 +917,7 @@ export function buildEuropePool(data) {
     strength,
     // Elo of every club ranked in the season, the pool's clubs and the others.
     levels: new Map(Object.entries(data.levels || {})),
+    women: new Set(data.women || []),
   };
 }
 
@@ -926,6 +970,7 @@ export function buildEuropeLevels(head) {
     clubs,
     strength,
     levels: new Map(Object.entries(head.levels || {})),
+    women: new Set(head.women || []),
   };
 }
 
@@ -981,9 +1026,15 @@ export function clubStrength(dossier, pool) {
   return poolLevel(pool, dossier.id);
 }
 
-/** The LEVEL_PEERS clubs of the pool closest to a level, one club left out. */
+/** Whether a club is a women's one: no match joins its Elo to the pool's clubs, all men's. */
+export const isWomensClub = (pool, clubId) => Boolean(pool?.women?.has(clubId));
+
+/** The LEVEL_PEERS clubs closest to a level, one club left out: of the pool, or the women's among themselves. */
 function nearestClubs(pool, score, except) {
-  return pool.clubs
+  const clubs = isWomensClub(pool, except)
+    ? [...pool.women].map((id) => ({ id, strength: pool.levels.get(id) }))
+    : pool.clubs;
+  return clubs
     .filter((club) => club.id !== except && club.strength != null)
     .sort((a, b) => Math.abs(a.strength - score) - Math.abs(b.strength - score))
     .slice(0, LEVEL_PEERS);
@@ -2374,7 +2425,6 @@ export function buildDossier({
     ranks: {},
     phases: {},
   };
-  const lastHome = [...allRows].reverse().find((row) => row.side === "home");
   const lastRow = allRows[allRows.length - 1];
   return {
     id,
@@ -2385,7 +2435,7 @@ export function buildDossier({
       self.imageUrl ||
       summary.imageUrl,
     coach: lastRow?.match[lastRow.side]?.coach || null,
-    stadium: lastHome?.match.stadium || null,
+    stadium: clubGround(allRows, league),
     country: league?.country || null,
     league,
     competitions,

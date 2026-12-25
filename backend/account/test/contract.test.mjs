@@ -4,7 +4,7 @@
 // are checked here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkContract, ContractError, CONTRACT_VERSION, MAX_DOCUMENT_BYTES } from "../src/contract.mjs";
+import { checkContract, ContractError, CONTRACT_VERSION, MAX_DEPTH, MAX_DOCUMENT_BYTES } from "../src/contract.mjs";
 import { contract } from "./support.mjs";
 
 const refused = (value, code) =>
@@ -42,4 +42,17 @@ test("C5: a string the base cannot hold in jsonb is refused: NUL, lone surrogate
   refused({ v: 1, ["k\u0000"]: 1 }, "CONTRACT_INVALID");
   // A pair is fine, so are a backslash before « u0000 » and the characters around them.
   for (const good of ["😀", "\\u0000", "\\\\ud800", "a\u0001b", " "]) assert.ok(checkContract({ v: 1, s: good }), good);
+});
+
+// docs/audits/2026-12-25/FAILURE_MODES_ACCOUNT_ALARMS.md, A8.
+test("64 levels at most: a deeper document is refused, where writing it back as text overflowed the stack", () => {
+  const nested = (levels, open, close) => JSON.parse(`{"v":1,"a":${open.repeat(levels - 1)}0${close.repeat(levels - 1)}}`);
+  const depth = (value) => (value !== null && typeof value === "object" ? 1 + Math.max(0, ...Object.values(value).map(depth)) : 0);
+  assert.ok(depth(contract()) * 10 <= MAX_DEPTH, "ten times what the site writes");
+  for (const [open, close] of [["[", "]"], ['{"a":', "}"]]) {
+    assert.ok(checkContract(nested(MAX_DEPTH, open, close)));
+    for (const levels of [MAX_DEPTH + 1, 5_000, 200_000]) assert.throws(() => checkContract(nested(levels, open, close)), (error) => error instanceof ContractError && error.code === "CONTRACT_INVALID", `${open} ${levels}`);
+  }
+  // Wide is not deep.
+  assert.ok(checkContract({ v: 1, lists: Array.from({ length: 200_000 }, () => []) }));
 });

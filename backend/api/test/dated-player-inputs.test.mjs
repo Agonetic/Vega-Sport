@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import pg from "pg";
-import { context, skip, get } from "./context.mjs";
+import { context, skip, get, profilesAlone } from "./context.mjs";
 import { parsePlayerRead, playerRollupQuery } from "../src/routes/players.mjs";
 import { resolveEditions } from "../src/publication.mjs";
 
@@ -308,7 +308,7 @@ test("dated fractional totals agree exactly across short, whole and corrected re
   const both = async corrected => {
     const profiles = await verify("&detail=profile", corrected);
     const records = await verify("", corrected);
-    assert.deepEqual(records.map(({ id, profile }) => ({ id, profile })), profiles);
+    assert.deepEqual(profilesAlone(records), profiles);
     return profiles;
   };
   const live = await both(false);

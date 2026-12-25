@@ -226,6 +226,16 @@ test("the chart's lines of an extra-time match", async () => {
   assert.deepEqual([plain.span, plain.extra, plain.penalties, plain.lines.filter((p) => p.minute === 90).length], [90, false, null, 1]);
 });
 
+test("the reading says when the probable eleven already counts in the forecast, and only then", () => {
+  const forecast = { home: 0.45, draw: 0.27, away: 0.28, homeGoals: 1.4, awayGoals: 1.1, score: [1, 1] };
+  const counted = matchForecastReading({ forecast, probableEleven: true }, "Lille", "Lens");
+  assert.equal(counted.probable, true);
+  assert.equal(counted.basis, "D’après la force des deux équipes avant le match ; le onze probable compte en partie.");
+  const without = matchForecastReading({ forecast }, "Lille", "Lens");
+  assert.equal(without.probable, false);
+  assert.match(without.basis, /ne connaît ni les compositions ni les absents/);
+});
+
 test("R33 the reading carries its inputs, each eleven's words and tone, and the forecast without the line-ups (§ 70)", () => {
   const forecast = { home: 0.45, draw: 0.27, away: 0.28, homeGoals: 1.4, awayGoals: 1.1, score: [1, 1] };
   const read = { home: 0.52, draw: 0.25, away: 0.23, homeGoals: 1.6, awayGoals: 1.0, score: [1, 0] };

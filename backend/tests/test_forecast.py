@@ -661,13 +661,64 @@ class SeasonReplayTest(unittest.TestCase):
             self.assertLessEqual(max(abs(before[t]["stages"]["top8"] - after[t]["stages"]["top8"]) for t in range(1, 36)), 0.005, seed)
 
 
-def v3_projection(table, fixtures, model, strengths, simulations, seed, spread=forecast.STRENGTH_SPREAD):
+class ProjectionStartTest(unittest.TestCase):
+    """What a projection starts from (FAILURE_MODES.md §98): a part of each club's form, half the uncertainty."""
+
+    def test_98a_98c_the_two_replays_agree_with_a_form_and_the_form_counts(self):
+        strengths = {t: 1700.0 - 20 * t for t in range(6)}
+        table = {t: (10 - t, 8, 6, 6) for t in range(6)}
+        fixtures = [(h, a) for h in range(6) for a in range(6) if h != a and (h + a) % 3]
+        ratings = {"league_mu": {10: 0.2}, "home_adv": 0.15, "attack": {t: .1 * (t % 2) for t in range(6)}, "defense": {t: .05 * (t % 3) for t in range(6)}, "rho": -.06}
+        seen = dict.fromkeys(range(6), 20)
+        lean = {0: -25.0, 3: 40.0, 77: 500.0}  # a club of another league changes nothing
+        for hybrid in ({}, {"ad_model": ratings, "comp_id": 10, "ad_counts": seen}):
+            with self.subTest(hybrid=bool(hybrid)):
+                leaning = forecast.simulate(table, fixtures, MODEL, strengths, simulations=600, seed=4, lean=lean, **hybrid)
+                self.assertEqual(leaning, v3_projection(table, fixtures, MODEL, strengths, 600, 4, lean=lean, **hybrid))
+                plain = forecast.simulate(table, fixtures, MODEL, strengths, simulations=600, seed=4, **hybrid)
+                self.assertEqual(plain, forecast.simulate(table, fixtures, MODEL, strengths, simulations=600, seed=4, lean={}, **hybrid))
+                self.assertGreater(leaning[3]["points"], plain[3]["points"])
+                self.assertLess(leaning[0]["points"], plain[0]["points"])
+        # With the Elo alone, a form is a strength: the same as if the club's Elo held it.
+        held = forecast.simulate(table, fixtures, MODEL, {**strengths, 0: strengths[0] - 25, 3: strengths[3] + 40}, simulations=600, seed=4)
+        self.assertEqual(held, forecast.simulate(table, fixtures, MODEL, strengths, simulations=600, seed=4, lean=lean))
+
+    def test_98b_a_replayed_match_is_its_forecast_with_the_form(self):
+        from math import sqrt
+
+        n = 200000
+        lean = {1: 60.0, 2: -30.0}
+        ratings = {"league_mu": {10: 0.2}, "home_adv": 0.15, "attack": {1: .2, 2: -.1}, "defense": {1: 0.0, 2: .1}, "rho": -.06}
+        terms = forecast.match_terms(MODEL, ratings, 10, 1, 2, 1600.0, 1500.0)
+        f = forecast.forecast_with(MODEL, terms, 1660.0, 1470.0)
+        projected = forecast.simulate({1: (0, 0, 0, 0), 2: (0, 0, 0, 0)}, [(1, 2)], MODEL, {1: 1600.0, 2: 1500.0}, simulations=n, spread=0.0, seed=53, lean=lean,
+                                      ad_model=ratings, comp_id=10, ad_counts={1: 20, 2: 20})
+        for team, win in ((1, f["home"]), (2, f["away"])):
+            mean = 3 * win + f["draw"]
+            self.assertLessEqual(abs(projected[team]["points"] - mean), 4 * sqrt((9 * win + f["draw"] - mean ** 2) / n), team)
+        # The one a cup's league phase still runs, on fewer replays.
+        teams, *ready = forecast._league({1: (0, 0, 0, 0), 2: (0, 0, 0, 0)}, [(1, 2)], {1: 1600.0, 2: 1500.0}, 0.0)
+        wins = [points[0] == 3 for _, _, points in forecast._replays(teams, *ready, MODEL, 20000, 53, lean=lean, ad_model=ratings, comp_id=10, ad_counts={1: 20, 2: 20})]
+        self.assertLessEqual(abs(sum(wins) / 20000 - f["home"]), 4 * sqrt(f["home"] * (1 - f["home"]) / 20000))
+
+    def test_98_a_cup_s_league_phase_and_bracket_read_the_form(self):
+        table = {t: (3 * (36 - t), 40 - t, 10 + t, 6) for t in range(1, 37)}
+        strengths = {t: 1700.0 for t in range(1, 37)}
+        fixtures = [(t, t + 18) for t in range(1, 19)] + [(t + 18, t % 18 + 1) for t in range(1, 19)]
+        plain, leaning = (forecast.simulate_cup(table, fixtures, MODEL, strengths, {}, simulations=1500, seed=5, lean=lean) for lean in (None, {1: 150.0}))
+        self.assertGreater(leaning[1]["stages"]["win"], plain[1]["stages"]["win"] + .05)
+
+    def test_98_the_settings_measured(self):
+        self.assertEqual((forecast.STRENGTH_SPREAD, forecast.FORM_AHEAD, forecast.NATION_SPREAD), (45.0, 0.45, 90.0))
+
+
+def v3_projection(table, fixtures, model, strengths, simulations, seed, spread=forecast.STRENGTH_SPREAD, **options):
     """A league projected by forecast-v3's own replays (forecast._replays, which a cup's league phase still runs), as
     simulate() did before PR #248: the projection the league's bulk replays must give again, number for number."""
     teams, games, base, reach, elo = forecast._league(table, fixtures, strengths, spread)
     counts = [[0] * len(teams) for _ in teams]
     points_sum = [0.0] * len(teams)
-    for _, order, points in forecast._replays(teams, games, base, reach, elo, model, simulations, seed):
+    for _, order, points in forecast._replays(teams, games, base, reach, elo, model, simulations, seed, **options):
         for position, i in enumerate(order):
             counts[i][position] += 1
             points_sum[i] += points[i]
@@ -750,6 +801,75 @@ class ProjectionReplays248Test(unittest.TestCase):
                 home, away = forecast._draw_scores(u, v, lh, la, rho)
                 expected = [forecast.draw_score(x, y, h, a, rho) for x, y, h, a in zip(u, v, lh, la)]
                 self.assertEqual(list(zip(home, away)), expected)
+
+
+class DeductionRefreshTest(unittest.TestCase):
+    """The points a league took from a club are off what is replayed."""
+
+    @staticmethod
+    def projected(taken):
+        from contextlib import contextmanager, nullcontext
+        from datetime import datetime, timedelta, timezone
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        now = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
+        observed = [(1500.0 + (i % 5) * 20, 1500.0, False, i % 3, i % 2, 1 + i % 8, 1 + (i + 3) % 8, None, None, 10, now.date() - timedelta(days=i))
+                    for i in range(240)]
+        # A league of eight: club 1 won, four matches to play; the cup-like league phase (edition 300) is never deducted.
+        season_rows = [(1, 100, 1, 2, False, "finished", 2, 0, True, True, now - timedelta(days=9), False, 10, False)]
+        season_rows += [(2 + k, 100, h, h + 1, False, "not_started", None, None, True, True, now + timedelta(days=30), False, 10, False)
+                        for k, h in enumerate((1, 3, 5, 7))]
+        asked, written = [], {}
+
+        class Conn:
+            @contextmanager
+            def transaction(self):
+                yield
+
+            def cursor(self):
+                return SimpleNamespace(copy=lambda sql: nullcontext(SimpleNamespace(write_row=lambda row: None)))
+
+            def execute(self, sql, params=None):
+                s, rows = " ".join(sql.split()), []
+                if sql is forecast.DEDUCTIONS:
+                    asked.append(params)
+                    rows = taken
+                elif "FROM core.matches m JOIN agg.team_elo eh" in s and "th.is_national IS TRUE" not in s:
+                    rows = observed
+                elif "FROM core.matches m JOIN core.competition_seasons cs" in s and "WHERE m.season_id = %s" in s:
+                    rows = season_rows
+                elif "FROM agg.team_power" in s:
+                    rows = [(team, 1500.0) for team in range(1, 9)]
+                elif s == "SELECT now()":
+                    rows = [(now,)]
+                elif "INSERT INTO agg.forecast_models" in s:
+                    rows = [(77,)]
+                elif "INSERT INTO agg.season_projections" in s:
+                    edition, team, _, played, points, projected, _ = params
+                    written[(edition, team)] = (played, points, projected)
+                return SimpleNamespace(fetchall=lambda: list(rows), fetchone=lambda: rows[0] if rows else None)
+
+        with patch.object(forecast, "MIN_FIT", 20), \
+             patch("vega.sources.identity.pairs", return_value=([],)), \
+             patch("vega.rounds.open_league_matches", return_value=frozenset()):
+            forecast.refresh(Conn(), 2026)
+        return asked, written
+
+    def test_a_projection_starts_from_the_official_points(self):
+        asked, counted = self.projected([])
+        self.assertEqual(asked, [([100],)])
+        self.assertEqual(counted[(100, 1)][:2], (1, 3))
+        _, official = self.projected([(100, 1, 4)])
+        self.assertEqual(official[(100, 1)][:2], (1, -1))  # a total can be below zero
+        self.assertAlmostEqual(official[(100, 1)][2], counted[(100, 1)][2] - 4, places=9)  # the same replays, four points less
+        for team in range(2, 9):
+            self.assertEqual(official[(100, team)], counted[(100, team)])
+
+    def test_the_points_taken_leave_the_goals_and_the_matches(self):
+        table = {1: (39, 40, 20, 22), 2: (30, 25, 25, 22)}
+        self.assertEqual(forecast.deducted(table, {1: 4, 9: 3}), {1: (35, 40, 20, 22), 2: (30, 25, 25, 22)})
+        self.assertEqual(forecast.deducted(table, {}), table)
 
 
 class ProbableLineupShiftRefreshTest(unittest.TestCase):
@@ -904,6 +1024,49 @@ class ProbableLineupShiftRefreshTest(unittest.TestCase):
         self.assertAlmostEqual(lh, la2, places=12)
         self.assertAlmostEqual(la, lh2, places=12)
 
+
+
+class CupWeightTest(unittest.TestCase):
+    """The attack/defence half counts less between clubs of two leagues (FAILURE_MODES.md §99)."""
+
+    RATINGS = {"league_mu": {70: 0.2}, "home_adv": 0.15, "attack": {t: .12 * t for t in range(6)}, "defense": {t: -.05 * t for t in range(6)}, "rho": -.06}
+    OWN = {0: 1, 1: 1, 2: 2, 3: 2, 4: 2}  # club 5: no league
+
+    def test_99_a_club_s_league_is_that_of_its_last_league_match(self):
+        row = lambda home, away, competition: (1500., 1500., False, 1, 0, home, away, None, None, competition, None)
+        self.assertEqual(forecast.own_leagues([row(1, 2, 10), row(3, 4, 11), row(1, 9, 70), row(1, 3, 11), row(9, 8, 70)], {70}), {1: 11, 2: 10, 3: 11, 4: 11})
+        self.assertEqual(forecast.own_leagues([], {70}), {})
+
+    def test_99a_99b_the_weight_of_a_pair(self):
+        for home, away, weight in ((0, 1, .5), (0, 2, .25), (2, 0, .25), (0, 5, .25), (5, 0, .25), (5, 99, .5)):
+            with self.subTest(home=home, away=away):
+                self.assertEqual(forecast.cup_weight(self.OWN, home, away), weight)
+
+    def test_99_the_scales_of_a_match_at_a_weight(self):
+        for neutral in (False, True):
+            elo, ad = forecast.rates(MODEL, 1700, 1500, neutral), forecast.ad_rates(self.RATINGS, 70, 0, 2, neutral=neutral)
+            for weight in (.5, .25, 0.0):
+                rho, home, away = forecast.match_terms(MODEL, self.RATINGS, 70, 0, 2, 1700, 1500, neutral, weight=weight)
+                self.assertEqual(rho, -.06)
+                self.assertAlmostEqual(home, (ad[0] / elo[0]) ** weight)
+                self.assertAlmostEqual(away, (ad[1] / elo[1]) ** weight)
+        self.assertEqual(forecast.match_terms(MODEL, self.RATINGS, 70, 0, 2, 1700, 1500), forecast.match_terms(MODEL, self.RATINGS, 70, 0, 2, 1700, 1500, weight=.5))
+
+    def test_99f_a_cup_replays_each_match_at_its_own_weight(self):
+        teams, elo, seen = list(range(6)), [1700. - 40 * t for t in range(6)], dict.fromkeys(range(6), 20)
+        for home, away in ((0, 1), (0, 2), (5, 0), (3, 4)):
+            for neutral in (False, True):
+                scale = forecast._ad_fixture_scale(teams, elo, MODEL, home, away, neutral, self.RATINGS, 70, seen, .5, self.OWN)
+                terms = forecast.match_terms(MODEL, self.RATINGS, 70, home, away, elo[home], elo[away], neutral, weight=forecast.cup_weight(self.OWN, home, away))
+                self.assertAlmostEqual(scale[0], terms[1])
+                self.assertAlmostEqual(scale[1], terms[2])
+        # The whole cup: at one weight when every club is of one league, at the other when none shares one.
+        table = {t: (0, 0, 0, 0) for t in teams}
+        fixtures = [(h, a) for h in teams for a in teams if h != a]
+        project = lambda **k: forecast.simulate_cup(table, fixtures, MODEL, dict(zip(teams, elo)), {}, simulations=300, seed=3, ad_model=self.RATINGS, comp_id=70, ad_counts=seen, **k)
+        self.assertEqual(project(own=dict.fromkeys(teams, 1)), project())
+        self.assertEqual(project(own=dict(zip(teams, teams))), project(ad_weight=.25))
+        self.assertNotEqual(project(own=self.OWN), project())
 
 if __name__ == "__main__":
     unittest.main()

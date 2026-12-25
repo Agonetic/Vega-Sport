@@ -89,7 +89,7 @@ class PublishedTermsTest(unittest.TestCase):
             def copy(self, sql): self._sink.setdefault(sql, []); return FakeCopy(self._sink[sql])
 
         class FakeConn:
-            def __init__(self): self.copies = {}; self.statements = []
+            def __init__(self, probable=()): self.copies = {}; self.statements = []; self.probable = probable
             @contextmanager
             def transaction(self): yield
             def cursor(self): return FakeCursor(sink=self.copies)
@@ -102,6 +102,9 @@ class PublishedTermsTest(unittest.TestCase):
                     return FakeCursor(season_rows)
                 if "FROM agg.team_power" in s: return FakeCursor(list(elos.items()))
                 if s == "SELECT now()": return FakeCursor([(now,)])
+                if "FROM agg.lineup_models" in s: return FakeCursor([(45.0,)] if self.probable else [])
+                if "FROM agg.lineup_usuals" in s: return FakeCursor([(1, 10, 20.0)])
+                if "FROM agg.match_probable_lineup_players" in s: return FakeCursor(self.probable)
                 if "INSERT INTO agg.forecast_models" in s: return FakeCursor([(99,)])
                 return FakeCursor([])
 
@@ -109,9 +112,13 @@ class PublishedTermsTest(unittest.TestCase):
         fake_sources = types.SimpleNamespace(identity=fake_identity)
         fake_rounds = types.SimpleNamespace(open_league_matches=lambda _conn, _season, now=None: frozenset())
         conn = FakeConn()
+        # Two more passes with a fit that has a slope: without, then with club 1's probable eleven, worth less than its usual one (273).
+        without, probable = FakeConn(), FakeConn([(7001, 1, player) for player in range(1, 12)])
         with patch.object(forecast, "MIN_FIT", 20), \
              patch.dict(sys.modules, {"vega.sources": fake_sources, "vega.sources.identity": fake_identity, "vega.rounds": fake_rounds}):
             self.assertEqual(forecast.refresh(conn, 2026)[0], 2)
+            with patch.object(forecast, "fit", return_value=MODEL):
+                self.assertEqual([forecast.refresh(c, 2026)[0] for c in (without, probable)], [2, 2])
             # The pass's two fits, as it makes them.
             model = forecast.fit([row[:5] for row in observed])
             ad = forecast.fit_attack_defense(
@@ -124,7 +131,7 @@ class PublishedTermsTest(unittest.TestCase):
         # (the hybrid at the two strengths alone, times exp(slope x the gap of the two forms)).
         hybrid = rows[7001]
         terms = forecast.match_terms(model, ad, 10, 1, 2, 1600.0, 1600.0)
-        self.assertEqual(tuple(hybrid[-3:]), terms)
+        self.assertEqual(tuple(hybrid[-4:]), (*terms, False))  # no probable eleven known: nothing says one counts (273)
         self.assertEqual(terms[0], ad["rho"])
         self.assertNotAlmostEqual(terms[1], 1.0, places=2)
         lh, la = forecast.hybrid_rates(model, ad, 10, 1, 2, 1600.0, 1600.0)
@@ -134,13 +141,19 @@ class PublishedTermsTest(unittest.TestCase):
         self.assertEqual(tuple(hybrid[2:5]), forecast.outcome(forecast.score_grid(hybrid[5], hybrid[6], ad["rho"])))
         # The Elo-only match: the Elo fit's rho, 1 and 1, the Elo's forecast.
         plain = rows[7002]
-        self.assertEqual(tuple(plain[-3:]), (model["rho"], 1.0, 1.0))
+        self.assertEqual(tuple(plain[-4:]), (model["rho"], 1.0, 1.0, False))
         self.assertEqual(plain[5], forecast.forecast(model, 1500.0 + plain[11], 1500.0 + plain[12])["home_goals"])
+        # A probable eleven that moves a forecast is said with its terms, on that match only; the forms stay the forms.
+        before, moved = ({row[0]: row for sql, rows in c.copies.items() if "_mf_stage" in sql for row in rows} for c in (without, probable))
+        self.assertEqual([moved[7001][-1], moved[7002][-1], before[7001][-1]], [True, False, False])
+        self.assertLess(moved[7001][2], before[7001][2])
+        self.assertEqual(moved[7001][9:17], before[7001][9:17])
+        self.assertEqual(moved[7002], before[7002])
         # Written with the forecasts, the rows of forecasts gone removed, and the kept forecast reads their rho.
         written = [s for s in conn.statements if "INSERT INTO agg.match_forecast_terms" in s]
         self.assertEqual(len(written), 1)
         self.assertIn("FROM pg_temp._mf_stage", written[0])
-        self.assertIn("(match_id, season_id, model_id, rho, home_scale, away_scale)", written[0])  # 92e′: the forecast's own model
+        self.assertIn("(match_id, season_id, model_id, rho, home_scale, away_scale, eleven)", written[0])  # 92e′: the forecast's own model
         removed = [s for s in conn.statements if s.startswith("DELETE FROM agg.match_forecast_terms")]
         self.assertEqual(removed, [" ".join(forecast.TERMS_GONE.split())])
         self.assertIn("f.match_id = t.match_id AND f.model_id = t.model_id", removed[0])

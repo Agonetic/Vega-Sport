@@ -8,6 +8,7 @@ import useLeagueSeason from "../hooks/useLeagueSeason.js";
 import useLineupRates from "../hooks/useLineupRates.js";
 import useMatchSection from "../hooks/useMatchSection.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
+import { pluralKey } from "../i18n/engine.js";
 import {
   anchored,
   forecastSteps,
@@ -339,7 +340,8 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
   );
   const rates = ratesRead.value;
 
-  const published = answer?.forecast;
+  // Once both elevens are confirmed, the one the rest of the page shows.
+  const published = answer?.lineups?.forecast ?? answer?.forecast;
   const fixture = calendar.matches?.find((m) => m.id === match.id);
   const goals = useMemo(
     () =>
@@ -564,9 +566,18 @@ export default function PreviewAnalysis({ match, answer, clubs, absents }) {
           <Block
             id="preview-now"
             title={
-              pickedPlayer
-                ? td("analysis.preview.without", { player: pickedPlayer.name })
-                : td("analysis.day.forecast")
+              // The figures are those of the players taken out: « Sans » is said of him alone once he is.
+              pickedPlayer && !out.has(picked)
+                ? td("analysis.preview.replace", { player: pickedPlayer.name })
+                : pickedPlayer && out.size === 1
+                  ? td("analysis.preview.without", {
+                      player: pickedPlayer.name,
+                    })
+                  : out.size
+                    ? td(pluralKey("analysis.preview.changes", out.size), {
+                        count: out.size,
+                      })
+                    : td("analysis.day.forecast")
             }
             tools={
               pickedPlayer && (

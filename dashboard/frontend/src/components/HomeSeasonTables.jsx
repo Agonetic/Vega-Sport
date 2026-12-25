@@ -15,7 +15,7 @@ import {
 } from "./HomeCommon.jsx";
 import { countLabel } from "./HomeGrade.jsx";
 import { playerLeaderboardHref } from "../services/player-leaderboard.js";
-import { kickoffFormatter } from "../services/fixtures.js";
+import { formatClock, useVisitorTimeZone } from "../i18n/formatters.js";
 import { shortCompetition } from "../services/home-insights.js";
 /** Goals scored against expected goals: who finishes above or below their chances. */
 function Finishing({ leaders, scopeIds, favourites = null }) {
@@ -198,7 +198,8 @@ function SeasonScorers({ leaders, scopeIds, favourites = null }) {
 
 function WinStreak({ streak, competitions, next, now }) {
   const f = useFootballData();
-  const { lang, t } = useI18n();
+  const { lang, t, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   if (!streak) return null;
   const c = competitions.get(streak.leagueId);
   return (
@@ -247,8 +248,8 @@ function WinStreak({ streak, competitions, next, now }) {
           <span>
             <small>{t("home.nextTest")}</small>
             <small>
-              {relativeDay(next.time, now, lang, t)} ·{" "}
-              {kickoffFormatter.format(next.time)}
+              {relativeDay(next.time, now, lang, t, timeZone)} ·{" "}
+              {formatClock(next.time, locale, timeZone)}
             </small>
           </span>
           <span>

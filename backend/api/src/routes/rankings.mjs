@@ -376,7 +376,8 @@ async function matchForecast(read, params) {
     `SELECT f.*,
        (SELECT row_to_json(l) FROM api.match_lineup_forecasts l WHERE l.match_key=f.match_key LIMIT 1) AS lineup_row,
        (SELECT m.rho FROM api.forecast_models m WHERE m.version=f.model_version AND m.fitted_at=f.fitted_at ORDER BY m.id DESC LIMIT 1) AS model_rho,
-       (SELECT t.rho FROM api.match_forecast_terms t WHERE t.match_key=f.match_key LIMIT 1) AS terms_rho
+       (SELECT t.rho FROM api.match_forecast_terms t WHERE t.match_key=f.match_key LIMIT 1) AS terms_rho,
+       (SELECT t.eleven FROM api.match_forecast_terms t WHERE t.match_key=f.match_key LIMIT 1) AS terms_eleven
      FROM api.match_forecasts f WHERE f.match_key=api.internal_id('match',$1)`,
     [id],
   );
@@ -391,8 +392,11 @@ async function matchForecast(read, params) {
   return {
     match: id,
     forecast: shares(r),
-    // The Elo points each club's recent form added to its strength (forecast version 2); absent on a match too far ahead.
+    // The Elo points each club's recent form added to its strength (forecast version 2), a part of it beyond fourteen days;
+    // absent when neither has one.
     ...(r.home_form || r.away_form ? { form: { home: round(r.home_form, 1), away: round(r.away_form, 1) } } : {}),
+    // The forecast's strengths already moved by part of what a club's probable eleven is worth against its usual one (273).
+    ...(r.terms_eleven ? { probableEleven: true } : {}),
     // Once both clubs have confirmed their eleven (vega/lineup.py, 091): the same forecast with each side's
     // strength moved by what its eleven is worth against its usual one.
     ...(l ? { lineups: { forecast: shares(l), home: side(l.home_deviation, l.home_shift), away: side(l.away_deviation, l.away_shift), computedAt: isoTs(l.computed_at) } } : {}),
@@ -1109,7 +1113,7 @@ async function powerRanking(read, params) {
      page_keys AS MATERIALIZED (
        SELECT k.season_id, k.team_key
        FROM api.power_clubs_keys k
-       WHERE k.season_id=(SELECT season_id FROM sk) AND k.scope=$2
+       WHERE k.season_id=(SELECT season_id FROM sk) AND k.scope=$2 AND NOT k.women
        ORDER BY k.rank, k.team_key LIMIT $3 OFFSET $4
      )
      SELECT c.*, ${kind === "nations" ? "(SELECT count(*)::int FROM api.power_clubs_keys k WHERE k.season_id=(SELECT season_id FROM sk) AND k.scope=$2)" : "NULL::integer"} AS total, (${REFERENCE_LEVEL}) AS reference_level

@@ -70,7 +70,8 @@ const day = (m, locale, timeZone = "Europe/Paris") =>
     ? formatLocalizedDate(instant(m), locale, {
         day: "numeric",
         month: "short",
-        timeZone,
+        // A date without its time is the same day everywhere.
+        timeZone: m.timeUtc ? timeZone : "UTC",
       })
     : "";
 const shortWeek = (group, locale) =>
@@ -103,6 +104,7 @@ function useMatchHref(league, season) {
 
 function Step({ match, href, direction }) {
   const { td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const previous = direction === "previous";
   if (!match)
     return (
@@ -110,7 +112,7 @@ function Step({ match, href, direction }) {
         <Icon name={previous ? "back" : "arrow"} />
       </span>
     );
-  const label = `${previous ? td("match.prevMatch") : td("match.nextMatch")} : ${describe(match, td, locale)}`;
+  const label = `${previous ? td("match.prevMatch") : td("match.nextMatch")} : ${describe(match, td, locale, timeZone)}`;
   return (
     <Link
       className={s.step}
@@ -151,6 +153,7 @@ function Tile({
   inplayModel = null,
 }) {
   const { t, td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   const isFinished = finished(match);
   const coreScore = played(match);
   const inWindow = now != null ? isLiveWindow(match, now) : true;
@@ -226,7 +229,7 @@ function Tile({
       ? `${match.home.name} ${hasLiveScore ? `${tick.scores[0]}–${tick.scores[1]}${penSuffix}` : td("match.vsWord")} ${match.away.name}, ${tick.clock}`
       : offLabel
         ? `${match.home.name} ${coreScore ? `${match.home.score}–${match.away.score}` : td("match.vsWord")} ${match.away.name}, ${offLabel}`
-        : describe(match, td, locale)) + oddsAriaSuffix;
+        : describe(match, td, locale, timeZone)) + oddsAriaSuffix;
   const tag = roundTag(group, t, td, locale);
   const sep = tag ? " · " : "";
   return (
@@ -259,9 +262,9 @@ function Tile({
             ) : (
               <>
                 {sep}
-                {day(match, locale)}
+                {day(match, locale, timeZone)}
                 {!coreScore && instant(match) && match.timeUtc
-                  ? ` · ${result(match, locale)}`
+                  ? ` · ${result(match, locale, timeZone)}`
                   : ""}
               </>
             )}

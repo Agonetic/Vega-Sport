@@ -278,6 +278,7 @@
   isolation: isolate;
   width: 100%;
   margin-top: 56px;
+  scroll-margin-top: calc(var(--header-h) + 12px);
   border-spacing: 0;
   table-layout: fixed;
   font-size: 14px;
@@ -319,6 +320,14 @@
   color: var(--muted);
   font-size: 13px;
   font-weight: 400;
+}
+/* Where the block is, tab by tab. */
+.table [scope="row"] small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
 }
 .table tr[data-feature] > * {
   border-top: 1px solid var(--border);

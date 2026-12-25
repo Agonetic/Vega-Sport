@@ -5,7 +5,8 @@ import Icon from "./Icon.jsx";
 import { Media } from "./UI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { number } from "../services/format.js";
-import { kickoffFormatter, parisDay } from "../services/fixtures.js";
+import { zonedDay } from "../services/fixtures.js";
+import { formatClock, useVisitorTimeZone } from "../i18n/formatters.js";
 import {
   leagueOf,
   shortCompetition,
@@ -27,7 +28,8 @@ import { useI18n } from "../i18n/I18nProvider.jsx";
  */
 export function NextMatches({ highlights, ranks, competitions, now }) {
   const f = useFootballData();
-  const { lang, t } = useI18n();
+  const { lang, t, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
   if (!highlights.length) return null;
   const [main] = highlights,
     rest = highlights.slice(1, 5).sort(upcomingDayOrder);
@@ -54,7 +56,7 @@ export function NextMatches({ highlights, ranks, competitions, now }) {
     );
   };
   const c = competition(main.fixture);
-  const date = (time) => shortDay(parisDay(time), lang);
+  const date = (time) => shortDay(zonedDay(time, timeZone), lang);
   return (
     <article className="card home-next">
       <div className="home-card-head">
@@ -83,7 +85,7 @@ export function NextMatches({ highlights, ranks, competitions, now }) {
             />
             {date(main.time)}
           </small>
-          <b>{kickoffFormatter.format(main.time)}</b>
+          <b>{formatClock(main.time, locale, timeZone)}</b>
         </span>
         {side(main.fixture.away_team, true)}
       </Link>
@@ -93,7 +95,7 @@ export function NextMatches({ highlights, ranks, competitions, now }) {
             <Link href={fixtureHref(f, fixture)} prefetch={false}>
               <small>{date(time)}</small>
               {side(fixture.home_team)}
-              <b>{kickoffFormatter.format(time)}</b>
+              <b>{formatClock(time, locale, timeZone)}</b>
               {side(fixture.away_team)}
               <small title={competition(fixture).name}>
                 {shortCompetition(leagueOf(fixture), competition(fixture).name)}
