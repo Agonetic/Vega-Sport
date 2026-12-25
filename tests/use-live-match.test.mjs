@@ -1407,7 +1407,9 @@ test("hooks/useLiveScores.js: the events of the matches asked for stay from one 
       await flush();
       assert.deepEqual([held(), reads.length], [[8, [1, 2, 3]], 2], "revisions the socket missed are read again, once");
       await clock.advanceBy(60_000);
-      assert.equal(reads.length, 2);
+      await render([...ids, "m_live03"], true, ["m_live01"]);
+      await flush();
+      assert.equal(reads.length, 2, "another match that begins has nothing read again");
       assert.ok(states.slice(shown).every((state) => state.m_live01.events.length), "never without its events in between");
       assert.equal(getState().m_live02.events, undefined);
     },

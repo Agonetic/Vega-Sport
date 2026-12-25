@@ -72,6 +72,7 @@ export async function mount(t) {
     insertBefore() {},
     removeChild() {},
     getRootNode: () => document,
+    querySelector: () => null,
   });
   document.createElement = element;
   document.createElementNS = (_, name) => element(name);

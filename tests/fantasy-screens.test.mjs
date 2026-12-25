@@ -2,8 +2,9 @@
 // not at all, and what the keyboard does on the season's curve.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compile, React, src } from "./support/render-component.mjs";
+import { compile, defaultI18nStub, React, renderToStaticMarkup, src } from "./support/render-component.mjs";
 import { lateReads, openPage, says } from "./support/drive-component.mjs";
+import { mount, tree } from "./support/render-tree.mjs";
 
 const Nothing = () => null, Missing = () => null;
 const byDefault = (value) => ({ __esModule: true, default: value });
@@ -359,6 +360,53 @@ test("the first mini-league of a game opens by itself after a change of game", a
   await board.choose(OTHER.shortName);
   await put();
   assert.deepEqual(tables.asked.map(({ params }) => [params.providerId, params.leagueId]), [["fpl", "11"], [OTHER.id, "22"]]);
+});
+
+// ── The calendar ─────────────────────────────────────────────────────────────
+
+test("in the calendar, a squad's match under way keeps saying what its players did, poll after poll", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: Date.parse("2026-12-20T21:10:00Z") });
+  const match = (id, home, away) => ({
+    id, date: "2026-12-20", time_utc: "2026-12-20T20:00:00Z", status: "in_play", round_name: null, league: { id: "l_0ErfuF", name: "LaLiga" },
+    home_team: { id: home, name: home }, away_team: { id: away, name: away }, score_home: null, score_away: null,
+  });
+  const matches = [match("m_live05", "t_0sevil", "t_0madri"), match("m_live06", "t_0getaf", "t_0giron")];
+  const player = { externalId: "9", name: "Kylian Mbappé", position: "F", clubName: "Real Madrid", vegaPlayerId: "p_mbappe", vegaTeamId: "t_0madri" };
+  const week = { loading: false, value: { matches, complete: true, generation: 1, last: "2026-12-20" } };
+  const football = { manifest: { seasons: [] }, season: "2026/2027", filters: { league: "all" }, competitions: [], preferences: {}, href: String };
+  const settings = { enabled: true, origin: "https://api.example", http: "h", realtime: "r", key: "k" };
+  const { events, ...score } = IN_PLAY, reads = [];
+  let revision = 9, badge = null;
+  const load = tree({
+    "next/link": link,
+    "next/navigation": { useSearchParams: () => new URLSearchParams({ day: "2026-12-20" }) },
+    "i18n/I18nProvider.jsx": defaultI18nStub,
+    "hooks/FootballContext.jsx": { useFootball: () => football, useFootballData: () => football },
+    "hooks/ResearchContext.jsx": { useResearch: () => RESEARCH },
+    "services/resources.js": { useResource: () => week },
+    "services/live-client.js": {
+      ...live,
+      peekLiveConfig: () => settings,
+      loadLiveConfig: async () => settings,
+      readLiveScores: async () => ({ matches: { m_live05: { ...score, revision }, m_live06: { ...score, match: "m_live06" } } }),
+      readLive: async (id) => (reads.push(id), { ...IN_PLAY, revision }),
+      subscribeLive: () => () => {},
+    },
+    "components/FantasyBadge.jsx": { FixtureFantasyBadges: (props) => (props.badges && (badge = props), null) },
+  });
+  const { FixtureFantasyBadges } = tree()("components/FantasyBadge.jsx");
+  const said = () => renderToStaticMarkup(React.createElement(FixtureFantasyBadges, badge)).match(/⚽[^<]*/)?.[0];
+  const page = await mount(t);
+  globalThis.window.localStorage = { getItem: (key) => (key === squads.FANTASY_SQUADS_KEY ? JSON.stringify({ laliga_fantasy: team("laliga_fantasy", "mine", { players: [player] }) }) : null) };
+  await page.render(React.createElement(load("components/CalendarPage.jsx").default));
+  const seen = [said()];
+  for (let poll = 0; poll < 3; poll++) {
+    if (poll === 1) revision = 12; // some messages never came
+    await page.act(() => t.mock.timers.tick(30_000));
+    seen.push(said());
+  }
+  assert.deepEqual(seen, Array(4).fill("⚽1 🅰1"));
+  assert.deepEqual(reads, ["m_live05", "m_live05"], "one read when it opens, one after the messages missed, none for the other match");
 });
 
 // ── /compte, « Fantasy » ─────────────────────────────────────────────────────
