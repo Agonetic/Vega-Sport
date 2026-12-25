@@ -821,11 +821,11 @@ export default {
   "report.unavailable": "Rapport indisponible.",
   "report.backToProfile": "Retour à la fiche",
   "report.versionAria": "Version du rapport",
-  "report.threadTab": "Pour X · 6 images",
+  "report.threadTab": "Pour X",
   "report.technicalTab": "Version technique",
   "report.threadCard": "Le fil",
   "report.threadNote":
-    "Six images de 1080 × 1350, dans l’ordre du fil. Le texte ci-dessous les accompagne.",
+    "Des images de 1080 × 1350, dans l’ordre du fil. Le texte ci-dessous les accompagne.",
   "report.copied": "Texte copié",
   "report.copyText": "Copier le texte",
   "report.downloadAll": "Tout télécharger",

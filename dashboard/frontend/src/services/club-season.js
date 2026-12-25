@@ -36,3 +36,15 @@ export function linkSeason(manifest, { season, page, id, club }) {
   if (id) return page === "/clubs" ? clubSeason(manifest, id, season) : season;
   return club && season === ahead.season ? manifest.defaultSeason : season;
 }
+
+/**
+ * The club's own ground: that of its last home match in its league. A final on neutral ground names a « home »
+ * side too (PSG in Qatar, 16 Dec 2026); without a league match, the last home match.
+ */
+export function clubGround(rows, league) {
+  const home = rows.filter((row) => row.side === "home" && row.match.stadium);
+  return (
+    (home.findLast((row) => row.match.leagueId === league?.id) || home.at(-1))
+      ?.match.stadium ?? null
+  );
+}

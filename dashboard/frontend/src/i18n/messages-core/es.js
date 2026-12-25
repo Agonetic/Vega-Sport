@@ -826,11 +826,11 @@ export default {
   "report.unavailable": "Informe no disponible.",
   "report.backToProfile": "Volver a la ficha",
   "report.versionAria": "Versión del informe",
-  "report.threadTab": "Para X · 6 imágenes",
+  "report.threadTab": "Para X",
   "report.technicalTab": "Versión técnica",
   "report.threadCard": "El hilo",
   "report.threadNote":
-    "Seis imágenes de 1080 × 1350 en el orden del hilo. El texto que las acompaña aparece abajo.",
+    "Imágenes de 1080 × 1350 en el orden del hilo. El texto que las acompaña aparece abajo.",
   "report.copied": "Texto copiado",
   "report.copyText": "Copiar texto",
   "report.downloadAll": "Descargar todo",

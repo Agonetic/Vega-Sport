@@ -74,7 +74,7 @@ function api(calls = []) {
     return Response.json({ data, meta: { generation: "42" }, pagination: { generation: "42", page: 1, limit: 100, total, pages: 1 } });
   };
 }
-const contextOf = (data) => ({ manifest, season, data: { ...data, meta: { ...data.meta, actorScope: "all", complete: true, generation: "42" } } });
+const contextOf = (data) => ({ manifest, season, data: { ...data, meta: { ...data.meta, currentSeason: season, actorScope: "all", complete: true, generation: "42" } } });
 
 test("finishedAppearances keeps the appearances of finished matches, by record or fixture (§14.2)", () => {
   const { finishedAppearances } = seasonPlayer;

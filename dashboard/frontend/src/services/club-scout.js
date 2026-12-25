@@ -8,6 +8,7 @@
  * the API does not publish (squad value, age profile) live in the pages and
  * wear a « Données fictives » badge.
  */
+import { clubGround } from "./club-season.js";
 import { outcomeChances } from "./match-points.js";
 export { outcomeChances };
 import { gameStates } from "./club-game-states.js";
@@ -534,14 +535,13 @@ export function clubEarly(data, clubId, season) {
   const summary = clubSummary(data, clubId);
   const allRows = teamRows(data.matches, clubId);
   const lastRow = allRows[allRows.length - 1];
-  const lastHome = [...allRows].reverse().find((row) => row.side === "home");
   return {
     id: clubId,
     season,
     name: summary.name,
     imageUrl: lastRow?.match[lastRow.side]?.imageUrl || summary.imageUrl,
     coach: lastRow?.match[lastRow.side]?.coach || null,
-    stadium: lastHome?.match.stadium || null,
+    stadium: clubGround(allRows, league),
     league,
     allRows,
   };
@@ -2374,7 +2374,6 @@ export function buildDossier({
     ranks: {},
     phases: {},
   };
-  const lastHome = [...allRows].reverse().find((row) => row.side === "home");
   const lastRow = allRows[allRows.length - 1];
   return {
     id,
@@ -2385,7 +2384,7 @@ export function buildDossier({
       self.imageUrl ||
       summary.imageUrl,
     coach: lastRow?.match[lastRow.side]?.coach || null,
-    stadium: lastHome?.match.stadium || null,
+    stadium: clubGround(allRows, league),
     country: league?.country || null,
     league,
     competitions,

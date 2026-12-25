@@ -1,5 +1,5 @@
 /**
- * The six images of a report (1080 × 1350, for a thread on X): JSX for next/og (Satori:
+ * The images of a report (1080 × 1350, for a thread on X): JSX for next/og (Satori:
  * flexbox only, every block with more than one child in display: flex). `report` comes
  * from report-data.js; `images` maps an image URL to a data URL fetched beforehand (an
  * image that could not be read is drawn as initials).
@@ -7,13 +7,14 @@
 import React from "react";
 import { SITE_HOST } from "../brand-config.js";
 import { badgeOverflow, placeBadges } from "../services/curve-badges.js";
-import { REPORT_TITLES } from "../services/reports.js";
+import { REPORT_TITLES, reportImages } from "../services/reports.js";
 import { matchGradeForDisplay } from "../services/grades.js";
 import { CARD_COLORS, WORDMARK } from "../brand-mark.js";
 import {
   cardCopy,
   cardDate,
   cardFormat,
+  cardKickoff,
   cardMatchStat,
   cardNumber,
   cardOrdinal,
@@ -21,7 +22,6 @@ import {
   cardPosition,
   cardResultLetter,
 } from "../i18n/cards-server.js";
-import { localizeCountry } from "../i18n/countries.js";
 
 export const WIDTH = 1080,
   HEIGHT = 1350;
@@ -127,6 +127,9 @@ function Frame({ report, n, children, subtitle, lang = "fr" }) {
   const copy = cardCopy(lang);
   const title =
     copy.reportTitles?.[report.kind]?.[n - 1] || TITLES[report.kind][n - 1];
+  // Its place among the report's own images; an old address of one left out keeps its number.
+  const images = reportImages(report),
+    place = images.indexOf(n) + 1;
   return (
     <div
       style={{
@@ -206,7 +209,8 @@ function Frame({ report, n, children, subtitle, lang = "fr" }) {
         <div style={{ display: "flex" }}>{SITE_HOST}</div>
         <div style={{ display: "flex" }}>
           {cardFormat(copy.dataAsOf, {
-            n,
+            n: place || n,
+            count: place ? images.length : 6,
             date: day(report.generatedAt, lang),
           })}
         </div>
@@ -396,7 +400,6 @@ function playerCard(r, n, images, lang = "fr") {
                 p.age != null
                   ? cardFormat(copy.ageYears, { age: p.age })
                   : null,
-                p.country ? localizeCountry(p.country, lang) : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -1469,12 +1472,14 @@ function matchCard(r, n, images, lang = "fr") {
           style={{
             display: "flex",
             justifyContent: "center",
-            fontSize: 190,
+            fontSize: m.home.score == null ? 110 : 190,
             fontWeight: 700,
             marginTop: 30,
           }}
         >
-          {m.home.score == null ? "–" : `${m.home.score} – ${m.away.score}`}
+          {m.home.score == null
+            ? cardKickoff(m, lang)
+            : `${m.home.score} – ${m.away.score}`}
         </div>
         <div
           style={{

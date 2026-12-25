@@ -812,11 +812,11 @@ export default {
   "report.unavailable": "Отчёт недоступен.",
   "report.backToProfile": "Назад к профилю",
   "report.versionAria": "Версия отчёта",
-  "report.threadTab": "Для X · 6 карточек",
+  "report.threadTab": "Для X",
   "report.technicalTab": "Техническая версия",
   "report.threadCard": "Тред",
   "report.threadNote":
-    "Шесть изображений 1080 × 1350 в порядке треда. Сопроводительный текст приведён ниже.",
+    "Изображения 1080 × 1350 в порядке треда. Сопроводительный текст приведён ниже.",
   "report.copied": "Текст скопирован",
   "report.copyText": "Копировать текст",
   "report.downloadAll": "Скачать всё",

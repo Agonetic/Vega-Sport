@@ -823,11 +823,11 @@ export default {
   "report.unavailable": "Bericht nicht verfügbar.",
   "report.backToProfile": "Zurück zur Seite",
   "report.versionAria": "Berichtsversion",
-  "report.threadTab": "Für X · 6 Bilder",
+  "report.threadTab": "Für X",
   "report.technicalTab": "Technische Ansicht",
   "report.threadCard": "Der Thread",
   "report.threadNote":
-    "Sechs Bilder (1080 × 1350) in Thread-Reihenfolge. Der Begleittext steht darunter.",
+    "Bilder (1080 × 1350) in Thread-Reihenfolge. Der Begleittext steht darunter.",
   "report.copied": "Text kopiert",
   "report.copyText": "Text kopieren",
   "report.downloadAll": "Alle herunterladen",

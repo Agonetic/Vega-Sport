@@ -819,11 +819,11 @@ export default {
   "report.unavailable": "Relatório indisponível.",
   "report.backToProfile": "Voltar para a página",
   "report.versionAria": "Versão do relatório",
-  "report.threadTab": "Para X · 6 imagens",
+  "report.threadTab": "Para X",
   "report.technicalTab": "Versão técnica",
   "report.threadCard": "O fio",
   "report.threadNote":
-    "Seis imagens de 1080 × 1350 na ordem do fio. O texto de acompanhamento está abaixo.",
+    "Imagens de 1080 × 1350 na ordem do fio. O texto de acompanhamento está abaixo.",
   "report.copied": "Texto copiado",
   "report.copyText": "Copiar texto",
   "report.downloadAll": "Baixar tudo",
