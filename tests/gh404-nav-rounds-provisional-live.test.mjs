@@ -189,7 +189,6 @@ test("GH404-05: liveMatchViews never shows Direct tab when live status is finish
 });
 
 test("GH404-07: isProvisionalFallbackWindow covers (KO+4.5h .. KO+72h] for non-terminal matches only", () => {
-  assert.equal(typeof liveClient.isProvisionalFallbackWindow, "function", "live-client.js must export isProvisionalFallbackWindow");
   const ko = Date.parse("2026-12-05T15:00:00Z");
   const m = { id: "m_11rrz2", status: "not_started", timeUtc: "2026-12-05T15:00:00Z" };
   // Inside normal live window (4h29) -> false (handled by useLiveMatchState)

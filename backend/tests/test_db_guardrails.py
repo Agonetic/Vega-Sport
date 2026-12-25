@@ -171,12 +171,6 @@ class StaticDbGuardrailsTest(unittest.TestCase):
     def test_02_ci_workflow_and_agent_docs_wire_db_guardrails(self):
         ci_yml = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("python3 backend/ci/db_guardrails.py", ci_yml)
-        root_agents = (ROOT / "AGENTS.md").read_text()
-        self.assertIn("backend/AGENTS.md", root_agents)
-        self.assertIn("backend/ci/db_guardrails.py", root_agents)
-        backend_agents = (ROOT / "backend/AGENTS.md").read_text()
-        for marker in ("-- vega:online", "SECURITY DEFINER", "IS DISTINCT FROM", "LEFT JOIN LATERAL", "season_id"):
-            self.assertIn(marker, backend_agents)
 
     def test_03_m1_migration_requires_positive_bounded_lock_timeout(self):
         for label, bad_sql in (

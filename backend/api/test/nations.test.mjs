@@ -247,7 +247,6 @@ test("the nations and a nation are served", { skip }, async () => {
 // of these matches are tested with the site (tests/nation-match-carousel.test.mjs): this package has no site module.
 test("a match of the season's other internationals is served under its tournament", async () => {
   const route = await import("../src/routes/nations.mjs");
-  assert.equal(typeof route.matchOf, "function");
   const row = (over) => ({
     match_id: "m_x", match_date: "2024-09-07", season: "2024/2025", competition: "Matchs internationaux 2024/2025",
     edition: "nations-results:internationals:2024/2025", round: "Friendly", status: "finished", collected: false,

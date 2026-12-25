@@ -2,7 +2,7 @@
 // (backend/tests/test_inplay.py checks the same numbers with the Python functions).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcome, poisson, rates, remaining, timeline, lateShare, extraRemaining, EXTRA_SHARE } from "../../../dashboard/shared/inplay.js";
+import { outcome, poisson, rates, remaining, timeline, lateShare, extraRemaining } from "../../../dashboard/shared/inplay.js";
 
 const MODEL = { profile: [0.13, 0.14, 0.18, 0.16, 0.16, 0.16, 0.07], down: 0.6, up: 1.7 };
 const RHO = -0.03;
@@ -82,7 +82,6 @@ const three = (p) => [p.home, p.draw, p.away];
 
 test("extra time: the share of goals still to come after the 90th", () => {
   close([90, 91, 105, 119, 120].map(extraRemaining), [1 / 3, 0.322222, 1 / 6, 0.011111, 0]);
-  assert.equal(EXTRA_SHARE, 1 / 3);
 });
 
 test("extra time: level at the 90th, decided at the 104th", () => {

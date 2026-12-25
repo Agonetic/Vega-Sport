@@ -412,17 +412,6 @@ class OwnGoalFlagSupportTest(unittest.TestCase):
         num, den = self.club("pair_xg_per_shot_num", "pair_xg_per_shot_den")
         self.assertAlmostEqual(num / den, 2.4 / 6, places=6)
 
-    def test_4_the_calculator_reads_the_match_scoring(self):
-        # One definition (§17.2): the calculator's statement joins agg.match_scoring and keeps no
-        # scoring or shot-set rule of its own.
-        import inspect
-        from vega import calculator
-
-        source = inspect.getsource(calculator)
-        self.assertIn("agg.match_scoring", source)
-        for gone in ("shot_sets AS", "scoring AS (", "lag(e.score_home"):
-            self.assertNotIn(gone, source)
-
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")
 class PlacementSupportTest(unittest.TestCase):

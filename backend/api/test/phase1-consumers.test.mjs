@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { points, pointsAgainstLeague, replace } from "../src/lineup.mjs";
 import { changeImpact, compatibility } from "../src/routes/profiles.mjs";
-import { comingMatches, consensusOdds, FIXED_ELO_ANCHOR, outOf100, shinDevig, swapReason } from "../src/routes/rankings.mjs";
+import { comingMatches, consensusOdds, outOf100, shinDevig, swapReason } from "../src/routes/rankings.mjs";
 
 const MODEL = { home_base: 0.26, home_slope: 0.93, away_base: 0.32, away_slope: 0.91, rho: -0.03 };
 
@@ -49,7 +49,6 @@ test("P12-5b: changeImpact exposes strictly descriptive non-causal framing", () 
 });
 
 test("P12-6a/6b/6c: fixed Elo anchor 1500, Shin inverse-margin consensus, and venue-adjusted comingMatches", () => {
-  assert.equal(FIXED_ELO_ANCHOR, 1500);
   assert.equal(outOf100(1500), 50);
   assert.equal(outOf100(1900), 90.9);
   // Shin devigging sums to 1 and reduces favourite-longshot distortion

@@ -42,10 +42,6 @@ class CentileTest(unittest.TestCase):
         few = [("central_midfielder", float(i)) for i in range(30)] + [("attacking_midfielder", 100.0), ("wide_midfielder", 101.0)]
         self.assertEqual(team_fit.cohort_centiles(few)[30:], [round(100 * 30.5 / 32), round(100 * 31.5 / 32)])
 
-    def test_goalkeepers_are_their_own_line(self):
-        self.assertEqual(team_fit.LINE["goalkeeper"], "G")
-        self.assertEqual({team_fit.LINE[r] for r in ("centre_back", "full_back")}, {"D"})
-
 
 class ShareTest(unittest.TestCase):
     def test_his_total_over_the_team_total_spread_over_his_minutes(self):

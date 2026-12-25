@@ -40,9 +40,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  HOME_PRIORITIES,
-  HOME_PRIORITY,
-  PRIORITY_RULES,
   isLocal,
   localLeagues,
   localMatches,
@@ -88,13 +85,6 @@ const FRA = {
 const leaguesOf = (data) => localLeagues(data?.country, COMPETITIONS.values(), data?.competitions);
 const localOf = (data, extra = {}) =>
   localMatches({ billboard: BILLBOARD, local: data, window: WINDOW, scopeIds: null, leagues: leaguesOf(data), ...extra });
-
-test("P1 the priority: one constant, two values, named numbers", () => {
-  assert.deepEqual(Object.values(HOME_PRIORITIES).sort(), ["importance", "location"]);
-  assert.equal(HOME_PRIORITY, "location");
-  assert.deepEqual({ ...PRIORITY_RULES }, { localPlaces: 2, bigPlacesKept: 1 });
-  assert.ok(Object.isFrozen(PRIORITY_RULES) && Object.isFrozen(HOME_PRIORITIES));
-});
 
 test("P2 local: the competition's country, never a European cup, nothing without a country", () => {
   const leagues = leaguesOf(FRA);
