@@ -104,7 +104,7 @@ test("a question: taken, read with the reader's own pass, answered, closed (U1, 
     assert.deepEqual([held.ok, held.level], [true, 2]);
   }
   assert.match(s.model.requests[0].body.system[1].text, /2026-11-18.*2026\/2027.*français.*Plus/);
-  assert.equal(s.model.requests[0].body.model, "claude-opus-5-6");
+  assert.equal(s.model.requests[0].body.model, "claude-sonnet-5-6");
   const sent = s.model.requests[0].headers;
   assert.ok([sent["x-api-key"], sent.authorization].join(" ").includes(ENV.VEGA_ANTHROPIC_API_KEY));
 });
@@ -294,11 +294,11 @@ test("the key goes to the API alone, whatever the environment says (W6)", () => 
 });
 
 test("a model and an effort can be chosen by the environment alone", async (t) => {
-  const s = await stage({ env: { VEGA_ASSISTANT_MODEL: "claude-sonnet-5-6", VEGA_ASSISTANT_EFFORT: "medium" } });
+  const s = await stage({ env: { VEGA_ASSISTANT_MODEL: "claude-opus-5-6", VEGA_ASSISTANT_EFFORT: "medium" } });
   t.after(s.close);
   await run(s);
   const { body } = s.model.requests[0];
-  assert.deepEqual([body.model, body.output_config.effort], ["claude-sonnet-5-6", "medium"]);
+  assert.deepEqual([body.model, body.output_config.effort], ["claude-opus-5-6", "medium"]);
 });
 
 /** What the Lambda runtime gives: the status and the headers first, then the bytes. */

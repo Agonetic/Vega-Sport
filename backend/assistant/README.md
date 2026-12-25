@@ -73,6 +73,7 @@ On 25 December 2026, effort `low`, three questions at once, the answers read by 
 
 What Opus and Sonnet missed is no wrong answer: a question asked back without a search, two links taken off. Two of Sonnet's
 answers in the first series, and none in the second, ran into the 90 seconds. Our own reads are 0.7 s of the wait.
+Sonnet 5.6 was chosen: as right as Opus 5.6 on these questions, for half the price.
 
 ## The MCP server's request
 
@@ -93,7 +94,7 @@ Read from the function's environment (`infra/aws/account-ai.yaml`). A missing or
 | `VEGA_READ_ORIGIN` | yes | yes | The read API's address (CloudFront), an exact `https` origin |
 | `VEGA_SITE_ORIGIN` | no | yes | The site's address, in front of the pages a tool names |
 | `VEGA_ANTHROPIC_API_KEY` | yes | no | The key that pays for the answers |
-| `VEGA_ASSISTANT_MODEL` | optional | no | `claude-opus-5-6` when absent |
+| `VEGA_ASSISTANT_MODEL` | optional | no | `claude-sonnet-5-6` when absent |
 | `VEGA_ASSISTANT_EFFORT` | optional | no | `low` when absent |
 | `VEGA_MCP_ADDRESS` | no | yes | The public address of the server, as a client types it |
 | `VEGA_MCP_ISSUER` | no | optional | The OAuth issuer; absent, only personal keys are accepted |

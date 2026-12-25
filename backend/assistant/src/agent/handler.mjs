@@ -16,7 +16,8 @@ import { answerQuestion } from "./loop.mjs";
 import { LANGS, systemOf } from "./prompt.mjs";
 
 export const PATH = "/assistant/ask";
-export const DEFAULT_MODEL = "claude-opus-5-6";
+/** Chosen on the fifty questions of eval/: as right as Opus 5.6 there, for half its price (README.md). */
+export const DEFAULT_MODEL = "claude-sonnet-5-6";
 export const DEFAULT_EFFORT = "low";
 /** The earlier turns a question may carry, and the characters read of each of their texts. */
 export const HISTORY_MAX = 6;
