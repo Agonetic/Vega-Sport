@@ -7,7 +7,7 @@ import {
   lastSixSummary,
   verdictSummary,
 } from "../dashboard/frontend/src/services/match-preview-insights.js";
-import { buildMatchIcs, hasConfirmedKickoff } from "../dashboard/frontend/src/services/match-alerts.js";
+import { buildMatchIcs, downloadMatchIcs, hasConfirmedKickoff } from "../dashboard/frontend/src/services/match-alerts.js";
 
 test("computeMatchupModel ranks lanes with 50/30/20 weights and flags underused openings", () => {
   const matchup = {
@@ -131,6 +131,17 @@ test("verdictSummary classifies confidence levels and edge direction accurately"
   );
   assert.equal(vEven.confidence, "low");
   assert.equal(vEven.verdictKey, "even");
+});
+
+test("the calendar file of a match keeps the letters of the clubs' names", (t) => {
+  const saved = [], before = { window: globalThis.window, document: globalThis.document };
+  t.after(() => Object.assign(globalThis, before));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  globalThis.window = {};
+  globalThis.document = { createElement: () => ({ click() { saved.push(this.download); }, remove() {} }), body: { appendChild() {} } };
+  for (const [home, away] of [["AS Saint-Étienne", "Atlético Madrid"], ["Bodø/Glimt", "Łódź"], ["Зенит", "Спартак"]])
+    assert.equal(downloadMatchIcs({ id: "m_1", date: "2026-12-20", home: { name: home }, away: { name: away } }), true);
+  assert.deepEqual(saved, ["agonetic-as-saint-etienne-atletico-madrid.ics", "agonetic-bodo-glimt-lodz.ics", "agonetic-m_1.ics"]);
 });
 
 test("buildMatchIcs emits valid RFC 5545 calendar event with selectable VALARM reminders", () => {
