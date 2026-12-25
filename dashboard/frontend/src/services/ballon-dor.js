@@ -9,7 +9,7 @@ import { again } from "./again.js";
 import { normalizePlayerLevel, playerLevelKey } from "./player-resources.js";
 import { useResource, json } from "./resources.js";
 import { awardRows } from "./award-rows.js";
-import { archiveSeason } from "./home-insights.js";
+import { archiveSeason } from "./season-scope.js";
 
 /**
  * Bounded 0..100 sub-scores of the 3 Ballon d'Or criteria (60% individual, 30% collective,

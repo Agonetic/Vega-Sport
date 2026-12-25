@@ -1,0 +1,59 @@
+# Faster pages, and pages that outlive a failure of the API
+
+Written before the code. Measures: production builds of the site before and after, on one machine, with recorded answers of the API.
+
+## Pages kept through a failure (KP)
+
+The pages the server draws (the home, the lists, a match, a club, a player, a competition, a nation) are kept and made again every one to five minutes. An API that answered 503, or too late, used to give a page without data, kept in place of the good one and served to everyone, once more after the API was back. Code: `dashboard/frontend/src/server/page-read.js`. Tests: `tests/page-read.test.mjs`, with Next's own cache.
+
+- **KP-1. An outage.** A 5xx, a cut connection, a cut or unreadable body, or a refusal that says nothing of the address (401, 403, 408, 425, 429) gives back the last answer the API made to that address. The page made again is the one made before. The next making after the API's return is new.
+- **KP-2. A recent answer.** While it is younger than its `revalidate`, the API is not asked, as before.
+- **KP-3. Nothing kept.** A first visit during an outage, or a build that cannot reach the API, gives the page without data, as before. A failure is never kept.
+- **KP-4. A decided answer.** What the API says of an address replaces what was kept: a 404 (a withdrawn match), a 400. A withdrawn match does not come back with the next outage.
+- **KP-5. An old answer passed off as new.** The page's `createdAt` becomes the time its oldest kept answer was read. The browser counts the age of what it was sent from there, and reads it again at once. The time the page is drawn with (`now`) stays the real one.
+- **KP-6. A player's dates.** The `date` and `age` of an answer are kept with it: the browser's own refresh of a player's values reads them.
+- **KP-7. The server's key to the API.** Sent with each read, never in the kept answer nor in its key.
+- **KP-8. A slow API.** The reads of a page share one deadline (1.6 or 1.8 s). Once it has passed they stop together, and the page is made with what was kept, within 0.4 s more. Without this shared deadline a second read, which waits for the first one's answer, would start a delay of its own and the page would be given up empty.
+- **KP-9. A slow API and nothing kept.** The page is given up at the deadline: it does not wait for the 0.4 s.
+- **KP-10. The same for all.** A match, a club, a list and the home are made during an outage exactly as before it.
+- **KP-11. Another format.** A deployment reads what the one before it kept. The key names the format: a change to what is kept takes another number, and the old answers are left aside.
+
+**Not covered:** an answer the hosting's cache has dropped while the page itself is still kept.
+
+## Reads a page makes (SL)
+
+- **SL-1. The meetings of two clubs.** A match to come asked for the leagues of the two clubs, waited, then asked for their meetings in the leagues they share, and its odds and probabilities came after that. Any meeting is in a league the two clubs share, so the meetings are asked for without them, at once, with the odds and the probabilities. Risk: a meeting more, or less, than before. Checked through the API on 233 pairs of clubs and 776 meetings: the same lists. The clubs' leagues are still read when the page already holds a whole season, to know if it holds enough. Tests: `tests/match-context-reads.test.mjs`, `tests/match-layout-reserve.test.mjs`.
+- **SL-2. A season's fragment.** The clubs' own season is still read, never the whole season of each league, except from an API without club reads. Tests: same file.
+- **SL-3. A read that names its publication.** The clubs' levels and the player of the Ballon d'Or were read at an address that changed with each publication: never found in the distribution's cache, and refused, then asked again, by a page a publication late. They no longer name it. A `?v=` link still does: refused, it says so and is not read at another publication. Tests: `tests/club-player-lcp-perf.test.mjs`, `tests/award-player-summary.test.mjs`.
+- **SL-4. The report under the list of players.** On a phone the first player's report is below the list, and read every player of the same position. It waits until it is within 200 px of the screen, and shows its place meanwhile. Beside the list (wide screen) or once a player is chosen, nothing changes. Without `IntersectionObserver`, it is read at once. Test: `tests/player-directory-report.test.mjs`.
+- **SL-5. A link whose read fails.** Entering a link reads its club, player or match ahead of the click. When that read failed, each new entry read it again: up to 8 times a second on a page redrawn under the pointer. The failure is kept 10 s, in the prefetch only: a press, and the page the link opens, still read. A read given up because the pointer left is not a failure. Tests: `tests/navigation-prefetch.test.mjs`.
+- **SL-6. The calendar's week.** Read by pages of 100, the API's largest, instead of 50, each page waiting for the one before it. Same limits: 400 matches for a week, 1,000 for a day, 200 in the page the server draws. The server and the browser ask the same question, or the server's answer would not be used. Tests: `tests/calendar-week.test.mjs`, `tests/site-optimizations-lot5.test.mjs`.
+- **SL-7. Goals without an xG.** The list « Efficaces » ranked first a player with six goals beside a season's xG of 0: goals whose xG was not measured. The list asks for an xG above 0, as the API does. He keeps his goals everywhere else. Not covered: an xG measured on a part of the matches only. Tests: `tests/audit-player-support.test.mjs`, `tests/home-insights.test.mjs`.
+
+## What a page weighs (WG)
+
+- **WG-1. The sign-in client.** `@neon/auth` brings two whole packages to the browser for four error helpers and one check of two fields. The browser gets the package's own file of errors, and a small check of ours (`services/auth-token-schema.js`), by an alias of the build that leaves the server as it was. Risk: a new version of `@neon/auth` that asks for more would break the sign-in page only in the browser. The test reads the installed package and fails first. Test: `tests/auth-client-weight.test.mjs`.
+- **WG-2. A small function that brings a large file.** The player's page and the rankings loaded the whole code of the home for two short functions, now apart (`services/season-scope.js`). The home's file still gives them, so nothing else changes.
+- **WG-3. One letter, 133 KB.** « ș » and « ț » were in the file of rare letters. They have their own, cut from it with the same metrics. Risk: a letter in two files, or in none. Checked: the same pixels at four sizes and three weights. Test: `tests/site-fonts.test.mjs`.
+
+## What moves, and what answers late (RD)
+
+- **RD-1. A tab that waits for its view.** On the club's and the competition's pages, a click on a tab drew the bar and the whole view in one go. The bar now answers first, the view follows. Risks: a view and its data that do not match (everything but the bar reads the view drawn, never the tab chosen); a choice undone by an older one (a view that gives way to the table, for a league without a bracket, a race or a projection, does so only when it is still the one chosen); a place lost on the way back (from a match to a club's « Matchs et tendances », the first tab was drawn for a moment, too short, and the browser stopped at 563 px instead of 1,100). Only a click separates the bar from the view: the address, and a view that gives way, draw both at once. Test: `tests/drawn-view.test.mjs`.
+- **RD-2. A competition's page that moves.** On a wide screen the next matches and the projected places arrived one after the other, each with columns that pushed the table aside. Their places are kept, empty, while their reads run, in a season in progress. A league without a projection gives the place back, as the columns used to come. Under the phone's bar, a competition's and a nation's own page was drawn with the lists' tabs, then without: 48 px. They now read their id where the page keeps it, the same on the server and in the browser's first render (no React error #418). Test: `tests/competition-page-steady.test.mjs`.
+- **RD-3. A hidden tab.** With the live off, a tab in the background asked for the live's settings every 30 s. It waits, and asks at once when it is seen again if it missed a turn. Test: `tests/use-live-match.test.mjs`.
+- **RD-4. One match, two subscriptions.** On a live match's page, the page and its strip of matches each had their own subscription to the same match, and each message came twice. A match has one subscription per connection, shared by its readers. It ends with its last reader; a refusal, a reconnection and a message reach all of them. Test: `tests/live-client.test.mjs`.
+
+## Files served as they are (ST)
+
+- **ST-1. The logos.** The week-long cache rule named `/branding/vega/`, while the pages ask for `/branding/agonetic/`: each page view asked again if the logo had changed. The rule covers `/branding/`. Risk: a new drawing under the same name is seen up to a week late; give it another name. Test: `tests/optimized-media.test.mjs`.
+
+## The images of the page's own HTML (IM)
+
+A crest or a portrait was transparent until React had started and seen it loaded, even when the page brought it and the browser had it ready.
+
+- **IM-1. An image the page brings.** It shows as soon as it arrives. It can appear a moment before the rest of the page answers a click, and without its shell first.
+- **IM-2. An image drawn later.** On a list that grows or a page opened from a link, it shows once decoded, as before.
+- **IM-3. A copy that is missing.** Its empty `alt` leaves nothing to see. The next address, then the initials, take its place as before, and wait for their own image.
+- **IM-4. The browser's first render.** Same classes as the HTML (no React error #418): what differs is decided once, when the image is mounted.
+
+Test: `tests/media-assets.test.mjs`.

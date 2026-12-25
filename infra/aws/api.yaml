@@ -19,7 +19,7 @@ Parameters:
     NoEcho: true
     Default: ''
     AllowedPattern: '([A-Za-z0-9_-]{32,128})?'
-    Description: 'Key of /api/ops/status (SSM /vega/v2/ops-key), sent by the private status page as X-Vega-Ops-Key; empty, no such route'
+    Description: 'Key of /api/ops/* (SSM /vega/v2/ops-key), sent as X-Vega-Ops-Key by the private status page and by the worker that keeps the homes ready; empty, no such routes'
   MediaBaseUrl:
     Type: String
     Default: ''
@@ -98,6 +98,9 @@ Resources:
           V2_READ_DATABASE_URL: !Ref ReadDatabaseUrl
           V2_MEDIA_BASE_URL: !Ref MediaBaseUrl
           V2_OPS_KEY: !Ref OpsKey
+          # How long, in milliseconds, a home kept ready may still be served once its content has changed (home.mjs): 0, never,
+          # it is then read live; 600000 would answer at once with a home ten minutes old at most; 1800000 at most.
+          HOME_SNAPSHOT_GRACE_MS: '0'
       VpcConfig:
         SecurityGroupIds: [!ImportValue vega-v2-api-sg]
         SubnetIds: [subnet-0233a9567335f56ce, subnet-04c9af303f55d9718, subnet-0e72516f361932c15]
@@ -284,7 +287,7 @@ Resources:
           'archives.details archives.index assets club-facts club-links clubs.europe clubs.europe.matches clubs.europe.summary ' +
           'coach-portrait competitions cup-index cup-snapshot cup-table cups.edition cups.index ' +
           'dashboard.manifest fixtures fixtures.season forecasts.live forecasts.match forecasts.odds forecasts.season ' +
-          'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status player-form player-honours ' +
+          'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status ops.home-snapshots.0 ops.home-snapshots.1 ops.home-snapshots.2 ops.home-snapshots.3 player-form player-honours ' +
           'player-market-values players.facts-coverage rankings.associations rankings.award ' +
           'rankings.award.player rankings.breakouts rankings.club rankings.edition rankings.fates ' +
           'rankings.index rankings.leagues rankings.level rankings.level.history rankings.level.player rankings.match ' +
@@ -372,7 +375,7 @@ Resources:
           'archives.details archives.index assets club-facts club-links clubs.europe clubs.europe.matches clubs.europe.summary ' +
           'coach-portrait competitions cup-index cup-snapshot cup-table cups.edition cups.index ' +
           'dashboard.manifest fixtures fixtures.season forecasts.live forecasts.match forecasts.odds forecasts.season ' +
-          'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status player-form player-honours ' +
+          'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status ops.home-snapshots.0 ops.home-snapshots.1 ops.home-snapshots.2 ops.home-snapshots.3 player-form player-honours ' +
           'player-market-values players.facts-coverage rankings.associations rankings.award ' +
           'rankings.award.player rankings.breakouts rankings.club rankings.edition rankings.fates ' +
           'rankings.index rankings.leagues rankings.level rankings.level.history rankings.level.player rankings.match ' +

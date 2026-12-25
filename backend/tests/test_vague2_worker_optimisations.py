@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import threading
 import time
 import types
 import unittest
@@ -294,6 +295,118 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
         # Now change 2024 cell -> 2025 MUST become stale
         self.x("UPDATE agg.player_level_cells SET defence_sum = 99 WHERE run_id = %s", (r24,))
         self.assertEqual(level.stale(self.db), [s25], "changed S-1 cells must mark S stale")
+
+    def test_the_kept_digest_of_a_level_never_outlives_a_change_of_its_rows(self):
+        """267: level.stale() hashes a year once; any writer of the year's rows, a repair by hand included, empties the result."""
+        from psycopg.types.json import Jsonb
+        from vega import level
+        from vega.store import Store
+
+        self._fresh_db()
+        x = self.x
+        with self.db.transaction():
+            s24, s25 = (Store(self.db).season(label) for label in ("2024/2025", "2025/2026"))
+            club, other = (Store(self.db).entity("team", f"t_dig{n}", {"name": f"Digest {n}"}) for n in (1, 2))
+            one, two = (Store(self.db).entity("player", f"p_dig{n}", {"name": f"Digest {n}"}) for n in (1, 2))
+        for season in (s24, s25):
+            x("INSERT INTO agg.power_runs(kind,season_id,method_version,status,finished_at,players) VALUES('players',%s,'any','published',now(),1)", (season,))
+
+        def run(season, age, digest=None, status="published"):
+            return x(
+                """INSERT INTO agg.level_runs(season_id,version,status,started_at,players,settings,prev_digest)
+                   VALUES(%s,%s,%s,now() - make_interval(hours => %s),1,%s,%s) RETURNING id""",
+                (season, level.LEVEL_VERSION, status, age, Jsonb(level.SETTINGS), digest)).fetchone()[0]
+
+        r24, former = run(s24, 1), run(s24, 9, status="superseded")
+        cell = """INSERT INTO agg.player_level_cells(season_id,player_id,position,team_id,minutes,finishing_minutes,creation_minutes,progression_minutes,
+                    defence_minutes,retention_minutes,finishing_sum,creation_sum,progression_sum,defence_sum,retention_sum,keeper_minutes,goals_prevented,run_id)
+                  VALUES({season},{player},'centre_back',{team},900,900,900,900,900,900,1,2,3,4,5,0,0,{run})"""
+        row = """INSERT INTO agg.player_level(season_id,player_id,position,team_id,universe,eligible,linked,minutes,level,own,blocks,starts,club,
+                   start_share,club_level,score,rank,position_rank,run_id,measured,league_level,dominance)
+                 VALUES({season},{player},'centre_back',{team},'men',true,true,900,0,0,0,10,0,1,0,50,1,1,{run},true,0,0)"""
+        keys = {"season": s24, "player": one, "team": club, "run": r24}
+        with self.db.transaction():
+            x("SET LOCAL session_replication_role = replica")  # rows older than the triggers, as after the migration
+            x(cell.format(**keys))
+            x(row.format(**keys))
+        hashed = "SELECT agg.level_cells_digest(%s::smallint, %s)"
+        first = x(hashed, (s24, level.LEVEL_VERSION)).fetchone()[0]
+        run(s25, 2, first)  # older than r24, which it read as it is
+
+        def kept(ident=r24):
+            return x("SELECT digest FROM agg.level_runs WHERE id = %s", (ident,)).fetchone()[0]
+
+        def cells_read(call):
+            count = "SELECT coalesce(sum(seq_scan + coalesce(idx_scan, 0)), 0)::int FROM pg_stat_xact_user_tables WHERE relname = 'player_level_cells'"
+            with self.db.transaction():
+                before = x(count).fetchone()[0]
+                call()
+                return x(count).fetchone()[0] - before
+
+        self.assertIsNone(kept())
+        self.assertEqual(level.stale(self.db), [])
+        self.assertEqual(kept(), first)
+        self.assertEqual(cells_read(lambda: level.stale(self.db)), 0, "the second look reads no cell")
+
+        changes = {
+            "a club moved in the cells (identity_cli)": f"UPDATE agg.player_level_cells SET team_id = {other} WHERE team_id = {club}",
+            "a cell deleted": f"DELETE FROM agg.player_level_cells WHERE player_id = {one}",
+            "a cell added": cell.format(**{**keys, "player": two}),
+            "a cell given to another run": f"UPDATE agg.player_level_cells SET run_id = {former}",
+            "a league level corrected": "UPDATE agg.player_level SET league_level = 1",
+            "a level unlinked": "UPDATE agg.player_level SET linked = false",
+            "a level deleted": "DELETE FROM agg.player_level",
+            "the cells truncated": "TRUNCATE agg.player_level_cells",
+            "the levels truncated": "TRUNCATE agg.player_level",
+        }
+        for label, change in changes.items():
+            with self.subTest(label), self.db.transaction(force_rollback=True):
+                x(change)
+                self.assertIsNone(kept())
+                self.assertNotEqual(x(hashed, (s24, level.LEVEL_VERSION)).fetchone()[0], first)
+                self.assertEqual(level.stale(self.db), [s25])
+        with self.subTest("a club of the ranking alone"), self.db.transaction(force_rollback=True):
+            x(f"UPDATE agg.player_level SET team_id = {other}")  # not hashed: emptied all the same, found equal again
+            self.assertIsNone(kept())
+            self.assertEqual((level.stale(self.db), kept()), ([], first))
+        with self.subTest("a level added"), self.db.transaction(force_rollback=True):
+            x(row.format(**{**keys, "player": two}))
+            self.assertIsNone(kept())
+        with self.subTest("the calculator's own role"), self.db.transaction(force_rollback=True):
+            x("SET LOCAL ROLE vega_calc")
+            x(f"UPDATE agg.player_level_cells SET minutes = 1 WHERE run_id = {r24}")
+            self.assertIsNone(kept())
+            level.keep_digest(self.db, r24)
+            self.assertEqual(kept(), x(hashed, (s24, level.LEVEL_VERSION)).fetchone()[0])
+
+        # A repair not yet committed when the year is hashed: nothing is kept, then the repaired rows are hashed.
+        x("UPDATE agg.level_runs SET digest = NULL")
+        with psycopg.connect(DSN) as repair:
+            repair.execute("UPDATE agg.player_level_cells SET team_id = %s", (other,))
+            level.keep_digest(self.db, r24)
+            self.assertIsNone(kept())
+            self.assertEqual(level.stale(self.db), [])  # the committed rows are still those s25 read
+            repair.commit()
+        self.assertEqual(level.stale(self.db), [s25])
+        self.assertEqual(kept(), x(hashed, (s24, level.LEVEL_VERSION)).fetchone()[0])
+        # The other way round: a repair that comes while the year is hashed waits for it, then empties it.
+        x("UPDATE agg.level_runs SET digest = NULL")
+        with psycopg.connect(DSN) as hashing, psycopg.connect(DSN) as repair:
+            hashing.execute("SELECT 1")  # its transaction stays open after keep_digest
+            level.keep_digest(hashing, r24)
+            thread = threading.Thread(target=lambda: (repair.execute("UPDATE agg.player_level_cells SET team_id = %s", (club,)), repair.commit()))
+            thread.start()
+            thread.join(0.5)
+            self.assertTrue(thread.is_alive())
+            hashing.commit()
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+        self.assertIsNone(kept())
+        self.assertEqual((level.stale(self.db), kept()), ([], first))
+
+        # The kept digests are those of one definition of the function.
+        self.assertEqual(x("SELECT md5(prosrc) FROM pg_proc WHERE oid = 'agg.level_cells_digest(smallint,text)'::regprocedure").fetchone()[0],
+                         "7f79b9e4e30b43354b0536b9204f6df1", "redefined: empty agg.level_runs.digest in the same migration, then write the new value here")
 
     def test_VAGUE2_4_store_caches_bloat_free_assets_single_select_and_batched_family(self):
         from vega.normalize import EntityRef, NormalizedFamily

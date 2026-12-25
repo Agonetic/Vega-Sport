@@ -4586,11 +4586,12 @@ Evidence: `/mnt/project-files/blesses-suspendus/lot1-donnees/EVIDENCE.md`. Cases
 
 - **59o Périmètre.** Pour chaque club relié (lien Transfermarkt courant d'une équipe) qui a un match `not_started` dont
   le coup d'envoi tombe dans `]maintenant, maintenant + 7 jours]` : ses 18 joueurs aux minutes les plus nombreuses de la
-  saison en cours (égalité : id du joueur), classés parmi tous ses joueurs ; seuls ceux qui sont reliés hors quarantaine
-  ont une unité. Seules les unités `injuries` et `suspensions` passent en focus.
+  saison en cours du club (59ar ; égalité : id du joueur), classés parmi tous ses joueurs ; seuls ceux qui sont reliés hors
+  quarantaine ont une unité. Seules les unités `injuries` et `suspensions` passent en focus.
 - **59p Hors périmètre (rien ne change).** Le 19e joueur ; un club dont le prochain match est dans 8 jours ; un club qui
   n'a dans la fenêtre qu'un match fini, en cours ou reporté ; un match `not_started` dont le coup d'envoi est passé ; une
-  équipe non reliée ; les minutes d'une autre saison ; les autres unités (profil, valeurs, transferts, effectifs).
+  équipe non reliée ; les minutes d'une autre saison que celle du club (59ar) ; les autres unités (profil, valeurs,
+  transferts, effectifs).
 - **59q La file ne grossit pas.** Le focus n'insère aucune ligne ; les unités hors périmètre gardent `next_due_at`,
   `priority` et `focus_until` `NULL`.
 - **59r Rythme.** Unité en focus lue et acceptée : relue dans 1 jour ; unité hors focus de priorité 1 : 7 jours ; un
@@ -4713,6 +4714,30 @@ qui n'est pas un `Failed` tue le processus.
   exponentielle (`failed`), une ligne de journal `transfermarkt write_refused kind=… key=… sqlstate=…`. `Reader.read`
   rend `failed` et le lecteur passe à l'unité suivante, qui s'écrit normalement. Les autres erreurs (connexion perdue,
   `lock_timeout`, erreur du code) se propagent comme avant : le processus redémarre, la lecture n'est pas perdue.
+
+### 59.J. Les ligues à l'année civile, une saison en avance de janvier à juin (relecture du 24 Déc 2026, écrit avant le correctif)
+
+Constat (lecture du code, rejoué sur une base locale) : le lecteur prenait pour saison en cours la plus haute saison d'un
+match fini, une seule pour tous. L'édition 2027 d'une ligue à l'année civile (Paulista et Colombie vers le 10 janvier, puis
+Brésil, MLS, Norvège…) est notre saison 2027 ; les ligues européennes jouent 2026 jusqu'en juin. Dès le premier match fini de
+2027, le focus cherchait en 2027 les minutes de tous les clubs : plus aucun club européen en focus, et un joueur de 2026/27
+relié ensuite passait en priorité 2 (ses blessures lues tous les 30 jours au lieu de 7).
+
+- **59ar La saison d'un club.** Le focus classe chaque club (59o) sur sa propre saison : celle de ses matchs `not_started`
+  de la fenêtre de 7 jours (la plus ancienne s'il en joue deux), et la saison d'avant tant qu'il n'a aucune minute dans
+  celle-là. Attendus : en janvier, un match 2027 fini dans une autre ligue ne change rien au focus des clubs européens ; en
+  mars, un club d'une ligue à l'année civile est classé sur ses matchs de 2027, pas sur ses minutes de l'an passé ; en
+  juillet, un club européen qui n'a pas encore joué est classé sur la saison finie, puis sur la nouvelle dès son premier
+  match ; un club mexicain, dont la Coupe des champions de la CONCACAF (février à mai) est rangée une saison en avance,
+  reste classé sur son championnat ; quand tous les clubs jouent la même saison, le focus est celui d'avant, à la ligne près.
+- **59as La saison en cours de la file.** Les priorités d'`enqueue` partent de la dernière saison qui a un match fini, jamais
+  après la saison sportive (`planner.current_season`, qui commence en juillet). Attendus : le 12 janvier 2027, priorité 1
+  pour un joueur vu en 2026 et pour un joueur déjà vu en 2027, 2 pour un joueur vu en 2025, et aucun effectif « 2027 » mis en
+  file (l'effectif 2027 d'une ligue à l'année civile est l'année 2026 du fournisseur) ; le 12 juillet 2027, une priorité de
+  plus pour 2026 et 2025, et l'effectif « 2027 » en file.
+- **59at Coût.** Une saison à la fois : chaque requête lit une seule partition de `core.player_match_stats`, par les matchs des
+  clubs qui restent à classer (`season_id` et `match_id = ANY`), sans bloc temporaire ; un second focus identique ne réécrit
+  aucune ligne.
 
 ### 59.Hypothèses non vérifiées
 
@@ -5355,6 +5380,24 @@ changes. Display only, as 61.1.
   1.8 s against 0.9 s), the rest the labels and assignments. Production has far fewer five-league sides per run.
 - Not verified: production's step time (the worker logs `seconds=`), its share of fallbacks to v2, and the study's
   section 5 (matches since 26 Nov 2026), to re-run monthly.
+
+### 61.5 A suspensions page read again with nothing new in it (24 Dec 2026; written before the code)
+
+Since #394 a run is skipped, `computed_at` alone rewritten, while the fingerprint of everything `compute()` reads is the
+last run's (`_refresh_fingerprint`). That fingerprint held the exact time each suspensions page was read. The Transfermarkt
+reader reads the focus's pages again every day: one reading, nothing new in it, had every side computed and written again
+with the same rows.
+
+- **Rule.** A suspensions page counts in the fingerprint as the calculation reads it (61.1's guard): read 45 days ago at
+  most, by UTC day, or not. A page read for the first time still counts as a change.
+
+| # | Situation | Expected |
+|---|---|---|
+| 61ap | A page read 2 days ago read again with nothing new in it, a suspended player's or another's; within a day, a page's reading that goes from one side of the 45 days to the other; no reading, the page too old after midnight | skipped, the rows untouched; computed, the player out or back; computed, the player back |
+
+61ap: `backend/tests/test_probable_lineups.py`. Measured on 300 matches to come (600 elevens, 6,600 rows), the run after one
+such reading: 2.30 s and 1,917 kB of WAL before, 0.19 s and 196 kB after, the rows the same. Not verified: how often it
+happens in production, where matches being collected also change the fingerprint.
 
 ## 62. The match page in five tabs (issue #221; hugo, 25 Nov 2026: mock-up https://claude.ai/artifact/3KkomqcnEFUSvY71pf6eWY validated, « ok code et push ses changements »; written before the tests)
 

@@ -77,34 +77,3 @@ export function clubMatchHistory(matches, fixtures, clubId) {
       String(b.id).localeCompare(String(a.id)),
   );
 }
-
-/** Return up to five completed results, oldest first and most recent on the right. */
-export function clubForm(matches, clubId, limit = 5) {
-  return (matches || [])
-    .filter(
-      (match) =>
-        belongsTo(match, clubId) && isFinished(match) && timeOf(match) !== null,
-    )
-    .sort(
-      (a, b) =>
-        timeOf(b) - timeOf(a) || String(b.id).localeCompare(String(a.id)),
-    )
-    .slice(0, limit)
-    .map((match) => {
-      const home = match.home?.score;
-      const away = match.away?.score;
-      let result = "?";
-      if (
-        Number.isInteger(home) &&
-        home >= 0 &&
-        Number.isInteger(away) &&
-        away >= 0
-      ) {
-        const own = match.home.id === clubId ? home : away;
-        const opponent = match.home.id === clubId ? away : home;
-        result = own > opponent ? "V" : own < opponent ? "D" : "N";
-      }
-      return { match, result };
-    })
-    .reverse();
-}

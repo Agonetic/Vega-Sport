@@ -56,6 +56,25 @@ test("the clinical and wasteful lists are ordered by the paired gap", () => {
   close(seasonMetric(p.pA, "finishing", "per90").value, (90 * 2) / 360, "A per 90");
 });
 
+test("goals beside a total of 0 xG are not finishing: such a player is not in the clinical list", () => {
+  const p = profiles([
+    // Z: six goals, and an xG of 0 on each match: the provider's hole, not a gap of +6.
+    ...repeat(3, () => appearance("pZ", 2, 0)),
+    // Y: nine goals for 4.1 xG. X: a match at 0 among measured ones: he stays.
+    ...repeat(9, () => appearance("pY", 1, 4.1 / 9)),
+    ...repeat(4, () => appearance("pX", 1, 0.5)),
+    appearance("pX", 1, 0),
+  ]);
+  for (const basis of ["total", "perMatch"])
+    assert.deepEqual(rankSeasonPlayers(Object.values(p).map((profile) => playerAverage(profile, basis)), "clinical").map((r) => r.id).sort(), ["pX", "pY"], basis);
+  // The home's totals, without a profile.
+  const totals = [
+    { name: "Z", playerId: "pZ", goals: 6, xg: 0 },
+    { name: "Y", playerId: "pY", goals: 9, xg: 4.1 },
+  ];
+  assert.deepEqual(rankSeasonPlayers(totals, "clinical").map((r) => r.playerId), ["pY"]);
+});
+
 test("the home's season totals, already strict, still rank (BC)", () => {
   const totals = [{ name: "H", playerId: "pH", goals: 6, xg: 3, xa: null, assists: 1 }];
   assert.deepEqual(rankSeasonPlayers(totals, "clinical").map((r) => r.playerId), ["pH"]);

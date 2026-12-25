@@ -185,11 +185,6 @@
     grid-template-rows: subgrid;
   }
 }
-.grid3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
 .stack {
   display: grid;
   min-width: 0;
@@ -528,13 +523,6 @@
 .plotAxis {
   fill: var(--muted);
   font-size: 11px;
-}
-.plotQuadrant {
-  fill: var(--muted-light);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .plotDot {
   position: absolute;
@@ -1256,15 +1244,8 @@
   font-size: var(--text-xs);
   font-weight: 400;
 }
-
-@media (max-width: 1100px) {
-  .grid3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 760px) {
   .grid2,
-  .grid3,
   .pitchPair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1412,13 +1393,6 @@
   width: var(--media-24);
   height: var(--media-24);
 }
-.menuIcon {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  padding: 2px;
-  color: var(--muted);
-}
 .menuItem > span {
   display: grid;
   min-width: 0;
@@ -1551,8 +1525,7 @@
   }
 }
 :global(.team-page) .stack,
-:global(.team-page) .grid2,
-:global(.team-page) .grid3 {
+:global(.team-page) .grid2 {
   gap: 14px;
 }
 @media (width > 760px) {

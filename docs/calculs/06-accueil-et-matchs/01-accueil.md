@@ -38,7 +38,7 @@ $$
 \text{poids} = 2 \times (\text{gros clubs}) + \begin{cases}3 & \text{Ligue des champions}\\ 1 & \text{Europa / Conférence}\\ 0 & \text{sinon}\end{cases} + [\text{Top 5}] + [\text{rang domicile} \le 3] + [\text{rang extérieur} \le 3]
 $$
 
-« Gros clubs » : nombre d'équipes du match (0, 1 ou 2) dans la liste `FEATURED_CLUB_IDS` de [home.js](../../../dashboard/frontend/src/services/home.js#L33) (29 clubs : Arsenal, PSG, Real Madrid, Bayern, Inter, Benfica, Ajax…). Les rangs viennent des tableaux de l'accueil.
+« Gros clubs » : nombre d'équipes du match (0, 1 ou 2) dans la liste `FEATURED_CLUB_IDS` de [home.js](../../../dashboard/frontend/src/services/home.js#L3) (29 clubs : Arsenal, PSG, Real Madrid, Bayern, Inter, Benfica, Ajax…). Les rangs viennent des tableaux de l'accueil.
 
 C'est `api.home_weight_v1` ([044_home_settings.sql](../../../backend/sql/044_home_settings.sql)). Il ordonne toujours le fil des résultats et `highlights` ; « À l'affiche » lit l'importance v2 ci-dessous (VI-48) et « Le match de la semaine » utilise sa propre formule mêlant enjeux et physionomie du match (voir [Match de la semaine](#match-de-la-semaine)).
 

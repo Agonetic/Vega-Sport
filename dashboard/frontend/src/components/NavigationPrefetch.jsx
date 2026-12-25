@@ -82,7 +82,7 @@ export default function NavigationPrefetch() {
       // Fire both route & entity data prefetch on pointerdown (~80-150ms ahead of click/tap).
       prefetchRoute(link.href);
       const intent = dataIntentOf(link);
-      if (intent) scheduler.add(intent);
+      if (intent) scheduler.add(intent, { pressed: true });
     };
     const enter = (event) => {
       const link = linkOf(event);

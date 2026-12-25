@@ -205,12 +205,6 @@ def resolve(env):
         raise Refused(f"{head_reason}; no verified CI-green ancestor found in the last {len(older)} commits on main") from None
 
 
-def check(env):
-    """Backwards-compatible entry point returning the verified green CI run."""
-    _, run, _ = resolve(env)
-    return run
-
-
 def main():
     sha = os.environ.get("GITHUB_SHA", "")
     requested = (os.environ.get("DEPLOY_COMMIT_SHA") or "").strip().lower()

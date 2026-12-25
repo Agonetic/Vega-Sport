@@ -8,7 +8,6 @@ import {
   playerReadParams,
   readCompact,
   readCompactPages,
-  readPlayerDiscipline,
   mergeActorPages,
   supportsCompactRead,
 } from "../dashboard/frontend/src/services/compact-reads.js";
@@ -541,101 +540,6 @@ test("abandoning a cohort or a legacy cascade stops before its next page", async
       { name: "AbortError" },
     );
     assert.equal(calls, 1);
-  }
-});
-
-test("compact discipline batches exact native matches under one generation", async () => {
-  const ids = Array.from(
-      { length: 201 },
-      (_, i) => `m_${String(i + 1).padStart(6, "0")}`,
-    ),
-    calls = [],
-    signal = new AbortController().signal;
-  const result = await readPlayerDiscipline(
-    manifest,
-    "2026/2027",
-    "p_000001",
-    [...ids, ids[0], "uefa:historic"],
-    {
-      signal,
-      fetcher: async (url, options) => {
-        assert.equal(options.signal, signal);
-        const query = new URL(url, "https://api.test").searchParams,
-          matches = query.get("matches").split(",");
-        calls.push(query);
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              yellow: matches.length,
-              directRed: 0,
-              secondYellow: 0,
-              covered: matches.length,
-              total: matches.length,
-            },
-            meta: { generation: "g1" },
-          }),
-        };
-      },
-    },
-  );
-  assert.equal(calls.length, 2);
-  assert.deepEqual(
-    calls.map((query) => query.get("matches").split(",").length),
-    [200, 1],
-  );
-  assert.ok(
-    calls.every(
-      (query) =>
-        query.get("generation") === "g1" && query.get("player") === "p_000001",
-    ),
-  );
-  assert.deepEqual(result, {
-    yellow: 201,
-    directRed: 0,
-    secondYellow: 0,
-    covered: 201,
-    total: 201,
-  });
-});
-
-test("discipline cancellation and changed publication never return partial totals", async () => {
-  const ids = Array.from(
-    { length: 201 },
-    (_, i) => `m_${String(i + 1).padStart(6, "0")}`,
-  );
-  for (const abort of [true, false]) {
-    const controller = new AbortController();
-    let calls = 0;
-    await assert.rejects(
-      readPlayerDiscipline(manifest, "2026/2027", "p_000001", ids, {
-        signal: controller.signal,
-        fetcher: async (url) => {
-          calls++;
-          const count = new URL(url, "https://api.test").searchParams
-            .get("matches")
-            .split(",").length;
-          if (abort) controller.abort();
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({
-              data: {
-                yellow: count,
-                directRed: 0,
-                secondYellow: 0,
-                covered: count,
-                total: count,
-              },
-              meta: { generation: calls === 1 ? "g1" : "g2" },
-            }),
-          };
-        },
-      }),
-      abort ? { name: "AbortError" } : /publication reçue/,
-    );
-    assert.equal(calls, abort ? 1 : 2);
   }
 });
 

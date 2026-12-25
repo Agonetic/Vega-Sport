@@ -51,7 +51,11 @@ export const PLAYER_RANKINGS = {
     label: "Efficaces",
     sort: { key: "finishingDelta", direction: "desc" },
     columns: ["finishingDelta", "goals", "xg"],
-    eligible: (_totals, row) => finishingSample(row)?.goals >= 4,
+    // Goals beside a total of 0 xG are goals whose xG was not measured (the API's rule too).
+    eligible: (_totals, row) => {
+      const sample = finishingSample(row);
+      return sample?.goals >= 4 && sample.xg > 0;
+    },
     compare: (a, b) => finishingGap(b) - finishingGap(a),
   },
   wasteful: {

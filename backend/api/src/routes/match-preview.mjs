@@ -19,11 +19,6 @@ import { matchesEtag, reject, send } from "../http.mjs";
 import { finishedMatchTtl } from "./matches.mjs";
 
 export const SLOTS = ["LW", "CF", "RW", "CAM", "CDM", "CM", "LB", "CB", "RB"];
-export const CORRIDORS = [
-  { key: "left", slots: ["LW", "CAM", "LB"], weights: [0.5, 0.3, 0.2] },
-  { key: "centre", slots: ["CF", "CDM", "CB"], weights: [0.5, 0.3, 0.2] },
-  { key: "right", slots: ["RW", "CM", "RB"], weights: [0.5, 0.3, 0.2] },
-];
 
 const num = (v) => {
   if (v == null || v === "") return null;

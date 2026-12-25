@@ -23,6 +23,8 @@ async function imageComponent(
     component = "ApiImage",
     transport = createPublicApiTransport(),
     nativeImage = {},
+    hydrated = () => true,
+    resolved = "",
   } = {},
 ) {
   const root = fileURLToPath(new URL("../", import.meta.url));
@@ -107,8 +109,9 @@ async function imageComponent(
     "../services/resolved-media.js": { safeResolvedMedia: () => "" },
     "./MediaContext.jsx": {
       safeResolvedMedia: () => "",
-      useResolvedMedia: () => "",
+      useResolvedMedia: () => resolved,
     },
+    "../hooks/useStaticRender.js": { useHydrated: hydrated },
     "./DirectMediaImage.jsx": { __esModule: true, default: () => null },
     "./Icon.jsx": { __esModule: true, default: () => null },
     // The phone fold is off in these renders: a card renders as it always did.
@@ -671,6 +674,52 @@ test("Media shows its neutral shell, not initials, until image load has decoded"
       assert.equal(ready.props.children[1].props.className, "imageReady");
     },
     { component: "Media" },
+  );
+});
+
+// The address of a copy, as useResolvedMedia gives it.
+const COPY = "https://media.example/copy.webp";
+
+test("IM-1 IM-2 an image of the served page shows without waiting for React, one drawn later once decoded", async () => {
+  const props = {
+    name: "Paris Club",
+    url: "https://cdn.pitchapi.dev/first.webp",
+  };
+  let started = false;
+  await imageComponent(
+    async ({ render, commit }) => {
+      const served = render(props);
+      commit();
+      assert.equal(served.props.children[1].props.src, COPY);
+      assert.equal(served.props.children[1].props.className, "imageReady");
+      assert.equal(served.props["data-media-state"], "loading");
+      // React has started, the image is still on its way: it does not go away.
+      started = true;
+      assert.equal(
+        render(props).props.children[1].props.className,
+        "imageReady",
+      );
+      commit();
+      // The copy is missing: the next address waits for its image, as before.
+      render(props).props.children[1].props.onError();
+      const next = render(props).props.children[1].props;
+      assert.notEqual(next.src, COPY);
+      assert.equal(next.className, "imagePending");
+    },
+    { component: "Media", hydrated: () => started, resolved: COPY },
+  );
+  await imageComponent(
+    async ({ render, commit }) => {
+      const later = render(props);
+      commit();
+      assert.equal(later.props.children[1].props.className, "imagePending");
+      later.props.children[1].props.onLoad();
+      assert.equal(
+        render(props).props.children[1].props.className,
+        "imageReady",
+      );
+    },
+    { component: "Media", resolved: COPY },
   );
 });
 

@@ -5,13 +5,16 @@
 //  W3 ACCOUNT_API_ORIGIN with a path, query, credentials, http on a public host, garbage: sync off; a trailing slash
 //     is fine.
 //  O4 ?next= keeps a same-origin path only.
+//  P13 (section 14) a production build without VEGA_PAYWALL, with a mistyped one, or without the accounts it needs, stops.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   accountFeatures,
   accountsOn,
   accountSyncOn,
   buildFlags,
+  paywallProblem,
 } from "../dashboard/frontend/src/services/account-switch.js";
 import { safeNext, signInHref } from "../dashboard/frontend/src/services/account-links.js";
 import { routeExists, routeNeedsSeason } from "../dashboard/frontend/src/services/route-data.js";
@@ -70,6 +73,39 @@ test("W1 W2 the build flags and the routes follow the switch", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
   }
+});
+
+test("P13 a production build never opens the plans by a mistyped or missing setting", () => {
+  const ready = {
+    VERCEL_ENV: "production",
+    VEGA_PAYWALL: "on",
+    NEON_AUTH_BASE_URL: "https://auth.example/neondb/auth",
+    NEON_AUTH_COOKIE_SECRET: "s".repeat(32),
+    ACCOUNT_API_ORIGIN: "https://accounts.example",
+  };
+  for (const env of [ready, { ...ready, VEGA_PAYWALL: " on " }, { ...ready, VEGA_PAYWALL: "off" }, { VERCEL_ENV: "production", VEGA_PAYWALL: "off" }])
+    assert.equal(paywallProblem(env), "", JSON.stringify(env));
+  for (const [name, value] of [["VEGA_PAYWALL", ""], ["VEGA_PAYWALL", undefined], ["VEGA_PAYWALL", "ON"], ["VEGA_PAYWALL", "true"], ["VEGA_PAYWALL", "preview"], ["NEON_AUTH_BASE_URL", ""], ["NEON_AUTH_COOKIE_SECRET", "too-short"], ["ACCOUNT_API_ORIGIN", ""], ["ACCOUNT_API_ORIGIN", "https://accounts.example/path"]]) {
+    const problem = paywallProblem({ ...ready, [name]: value });
+    assert.match(problem, new RegExp(name), `${name}=${value}`);
+    if (value?.length > 4) assert.ok(!problem.includes(value), "the setting is named, its value is not");
+    // Elsewhere (a computer, a preview) nothing is refused.
+    assert.equal(paywallProblem({ ...ready, [name]: value, VERCEL_ENV: "preview" }), "");
+    assert.equal(paywallProblem({ ...ready, [name]: value, VERCEL_ENV: undefined }), "");
+  }
+});
+
+test("P13 next.config stops the build there", () => {
+  const load = (env) =>
+    spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(new URL("../dashboard/frontend/next.config.mjs", import.meta.url).href)})`], {
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    });
+  assert.equal(load({ VERCEL_ENV: "production", VEGA_PAYWALL: "off" }).status, 0);
+  assert.match(load({ VERCEL_ENV: "production" }).stderr, /VEGA_PAYWALL must be « on » or « off » in production/);
+  const refused = load({ VERCEL_ENV: "production", VEGA_PAYWALL: "on" });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /VEGA_PAYWALL is on, but the accounts it needs are not ready/);
 });
 
 test("W1 next.config freezes the flags, never a secret", async () => {

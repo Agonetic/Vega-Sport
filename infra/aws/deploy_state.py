@@ -23,7 +23,8 @@ worker stack since they stopped), unsafe (a full migration may have started and 
 task asked for and not yet seen stopped: {token, phase asked or running, arn, taskdef, command, sg, asked, and seen:
 when its ARN was first answered}), abandoned
 (the owner's attestation that the holder is dead: {holder, at, reason, by}), resolved (the owner's last settling of a
-migrate intent). Another run's state is taken over only when `--takeover` names it, which deploy.sh gives for a run known
+migrate intent), deployed (what is in service, component by component: the commit, or dirty while a Deploy changes it),
+checks (whether the checks of the read API of that commit passed: {commit, passed}; what is in service is not what passed). Another run's state is taken over only when `--takeover` names it, which deploy.sh gives for a run known
 dead, never for its age (GH157.3); taken over, before, changed, unsafe and migrate are kept, the attestation spent.
 """
 import argparse
@@ -95,6 +96,7 @@ def shell(doc, etag, **extra):
     before = doc.get("before") or {}
     migrate = doc.get("migrate") or {}
     deployed = doc.get("deployed") or {}
+    checks = doc.get("checks") or {}
     values = {"STATE_ETAG": etag, "STATE_PHASE": doc["phase"], "STATE_OWNER": doc.get("owner") or "",
               "STATE_BEFORE_WORKER": before.get("worker", ""), "STATE_BEFORE_BACKFILL": before.get("backfill", ""),
               "STATE_BEFORE_IMAGE": before.get("image", ""), "STATE_BEFORE_DIGEST": before.get("digest", ""),
@@ -108,7 +110,10 @@ def shell(doc, etag, **extra):
               "STATE_DEPLOYED_WORKER": deployed.get("worker", ""), "STATE_DEPLOYED_ALERTS": deployed.get("alerts", ""),
               "STATE_DEPLOYED_SQL_SHA": deployed.get("sql_sha", ""),
               "STATE_DEPLOYED_LOGINS_SHA": deployed.get("logins_sha", ""),
-              "STATE_DEPLOYED_LIVE_SHA": deployed.get("live_sha", ""), **extra}
+              "STATE_DEPLOYED_LIVE_SHA": deployed.get("live_sha", ""),
+              # Absent (a state written before `checks`, when `deployed` was written after them): nothing says they failed.
+              "STATE_CHECKS_COMMIT": checks.get("commit", ""),
+              "STATE_CHECKS_PASSED": "false" if checks.get("passed") is False else "true", **extra}
     return "\n".join(f"{k}={shlex.quote(str(v))}" for k, v in values.items())
 
 
@@ -163,6 +168,10 @@ def update(bucket, owner, etag, changes, done=False, release=False):
             doc["migrate"] = None
         elif key in ("deployed.all", "deployed.api", "deployed.worker", "deployed.alerts", "deployed.sql_sha", "deployed.logins_sha", "deployed.live_sha"):
             doc["deployed"] = {**(doc.get("deployed") or {}), key.split(".")[1]: value}
+        elif key == "checks.commit":
+            doc["checks"] = {**(doc.get("checks") or {}), "commit": value}
+        elif key == "checks.passed" and value in ("true", "false"):
+            doc["checks"] = {**(doc.get("checks") or {}), "passed": value == "true"}
         else:
             raise Refused(1, f"unknown change {change}")
     if done:

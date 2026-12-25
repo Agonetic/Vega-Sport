@@ -504,7 +504,10 @@ class NativeSync(unittest.TestCase):
                VALUES (2025,%s,%s,%s,17)""", (other, home, pid))
 
         def versions():
-            return [sql("SELECT xmin::text,* FROM core.matches ORDER BY id").fetchall(),
+            # The match whose lineup changes is published with it: its revision moves, none of its facts.
+            return [sql("SELECT xmin::text,* FROM core.matches WHERE id=ANY(%s) ORDER BY id",
+                        ([other] if changed else [mid, other],)).fetchall(),
+                    sql("SELECT to_jsonb(m) - 'revision' - 'updated_at' FROM core.matches m ORDER BY id").fetchall(),
                     sql("SELECT xmin::text,* FROM core.players").fetchall(),
                     *[sql(f"SELECT xmin::text,* FROM core.{table} WHERE match_id=ANY(%s) ORDER BY match_id",
                           ([other] if changed else [mid, other],)).fetchall()

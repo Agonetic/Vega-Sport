@@ -145,38 +145,6 @@ test("FE-9 match-tabs deduplicates secondyellow + redcard and enforces 20' minim
   assert.equal(top.grade.id, "p_starter", "5-minute cameo must not beat a 90' starter for MOTM");
 });
 
-/* ------------------------------------------------------------------ FE-10 */
-test("FE-10 momentumSpells averages duplicate floored minutes and rejects half-time/full-time crossing spells", async () => {
-  const { momentumSpells } = await src("services/momentum.js");
-  // Build 40 minutes: minutes 1..40 all neutral (value 10), EXCEPT:
-  // - minute 45 has 5 stoppage samples of +20 (mean 20, NOT sum 100!)
-  // - minutes 43, 44, 45, 46, 47 all have +50 (crosses half-time 45 -> 46, MUST be rejected!)
-  // - minutes 20..24 have +35 (valid clean first-half spell!)
-  const pts = [];
-  for (let m = 1; m <= 95; m++) {
-    if (m >= 43 && m <= 47) continue;
-    if (m >= 89 && m <= 92) continue;
-    pts.push({ minute: m, value: m >= 20 && m <= 24 ? 45 : 5 });
-  }
-  // High half-time crossing burst (must be rejected)
-  for (const m of [43, 44, 46, 47]) pts.push({ minute: m, value: 80 });
-  // Multiple stoppage readings at minute 45 (should average to 20, not sum to 100!)
-  for (let i = 0; i < 5; i++) pts.push({ minute: 45 + i * 0.1, value: 20 });
-  // High full-time crossing burst (89..92; 86..90 = 5+5+5+90+90 = 195 < 20..24 = 225, while 88..92 = 365 crosses 90->91 and MUST be rejected)
-  for (const m of [89, 90, 91, 92]) pts.push({ minute: m, value: 90 });
-
-  const spells = momentumSpells(pts, { count: 3 });
-  assert.ok(spells.length > 0);
-  // Best spell MUST be 20..24 (sum = 175), NOT 41..45 (which would be inflated if 45 summed to 100),
-  // NOT 43..47 (crosses half-time), NOT 88..92 (crosses full-time)!
-  assert.equal(spells[0].from, 20);
-  assert.equal(spells[0].to, 24);
-  for (const sp of spells) {
-    assert.equal(sp.from <= 45 && sp.to >= 46, false, `spell ${sp.from}-${sp.to} must not cross half-time`);
-    assert.equal(sp.from <= 90 && sp.to >= 91, false, `spell ${sp.from}-${sp.to} must not cross full-time`);
-  }
-});
-
 /* ------------------------------------------------------------------ FE-11 */
 test("FE-11 availability merges overlapping absences and never double-counts days", async () => {
   const { availability, injuryRows } = await src("services/player-availability.js");

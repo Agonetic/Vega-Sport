@@ -5,7 +5,7 @@ formulas of the docs; the database must agree.
 """
 
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import os
 from pathlib import Path
 import sys
@@ -2423,6 +2423,64 @@ class ModelsTest(unittest.TestCase):
             refresh_competition_season(self.db, 1)
         self.assertEqual((listed(100), season(100)), ((14, 14), (14, 0, None)))
 
+    def test_a_recalculated_cohort_writes_only_what_moved(self):
+        rows = {
+            "player": ("SELECT * FROM agg.player_percentiles ORDER BY 1,2,3", "SELECT ctid, xmin::text, xmax::text FROM agg.player_percentiles ORDER BY cohort_id, player_id, metric_key"),
+            "team": ("SELECT * FROM agg.team_percentiles ORDER BY 1,2,3", "SELECT ctid, xmin::text, xmax::text FROM agg.team_percentiles ORDER BY cohort_id, team_id, metric_key"),
+        }
+        for entity, (values, versions) in rows.items():
+            with self.subTest(entity):
+                cohorts = [c for (c,) in self.db.execute("SELECT id FROM agg.cohorts WHERE entity_type = %s ORDER BY id", (entity,))]
+                for cohort in cohorts:  # the class's other tests move its statistics
+                    models.refresh_cohort(self.db, cohort)
+                before, kept = self.db.execute(values).fetchall(), self.db.execute(versions).fetchall()
+                self.assertGreater(len(before), 20)
+                for cohort in cohorts:
+                    models.refresh_cohort(self.db, cohort)
+                self.assertEqual(self.db.execute(versions).fetchall(), kept, "nothing moved: nothing written, nothing locked")
+                key, value = ("player_id", "value_p90") if entity == "player" else ("team_id", "value")
+                table = f"agg.{entity}_percentiles"
+                self.db.execute(f"UPDATE {table} SET percentile = 1, {value} = {value} + 1 WHERE metric_key = 'goals' OR {key} % 4 = 1")
+                self.db.execute(f"DELETE FROM {table} WHERE {key} % 4 = 2")
+                self.db.execute(f"INSERT INTO {table}(cohort_id, {key}, metric_key, {value}) SELECT DISTINCT cohort_id, {key}, 'gone', 1.0 FROM {table}")
+                for cohort in cohorts:
+                    models.refresh_cohort(self.db, cohort)
+                self.assertEqual(self.db.execute(values).fetchall(), before)
+
+    def test_a_pass_reads_an_edition_s_position_groups_once(self):
+        cohorts = [c for (c,) in self.db.execute("SELECT id FROM agg.cohorts WHERE key LIKE 'player:2025:cs:1:%' ORDER BY id")]
+        self.assertEqual(len(cohorts), 4)
+        read = []
+
+        class Counted:
+            def __init__(self, conn):
+                self.conn = conn
+
+            def __getattr__(self, name):
+                return getattr(self.conn, name)
+
+            def execute(self, sql, *args):
+                read.append(sql == models.PLAYER_GROUPS)
+                return self.conn.execute(sql, *args)
+
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("DELETE FROM ops.dirty_scopes WHERE scope_kind = 'cohort'")
+            for cohort in cohorts:
+                models.mark_cohort(self.db, cohort)
+            self.assertEqual(models.process_cohorts(Counted(self.db), min_age_seconds=0), 4)
+            self.assertEqual(sum(read), 1)
+            models.refresh_cohort(Counted(self.db), cohorts[0])  # outside a pass: nothing kept from it
+            self.assertEqual(sum(read), 2)
+            # A match written during the pass moves its edition's version: the next cohort reads the groups again.
+            read.clear()
+            with models._shared_groups():
+                for cohort, bumped, reads in zip(cohorts, (False, False, True, False), (1, 1, 2, 2)):
+                    if bumped:
+                        self.db.execute("""INSERT INTO ops.resource_versions(resource_kind, resource_id) VALUES ('competition_season', 1)
+                                           ON CONFLICT (resource_kind, resource_id) DO UPDATE SET version = ops.resource_versions.version + 1""")
+                    models.refresh_cohort(Counted(self.db), cohort)
+                    self.assertEqual(sum(read), reads)
+
     def test_partitioned_tables_get_their_own_statistics(self):
         # 056: autovacuum never analyses a partitioned table itself.
         parents = self.one("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='p' AND n.nspname IN ('core','agg','ops')")[0]
@@ -3320,6 +3378,152 @@ class ModelsTest(unittest.TestCase):
                    final_third_entries = NULL, final_third_entries_pct = NULL, penalty_area_entries = NULL, penalty_area_entries_pct = NULL
                  WHERE season_id = 2025 AND match_id = %s AND team_id = %s""", (match, team))
             x("DELETE FROM core.players WHERE id IN (9801, 9802)")
+
+
+@unittest.skipUnless(DSN and psycopg, "requires disposable local models DB and psycopg")
+class LeagueRoundsTest(unittest.TestCase):
+    """rounds.refresh pass after pass, as vega_calc runs it, on a league of three clubs whose calendar moves (May 2026).
+    A second league, of two clubs, has no round names at all."""
+
+    @classmethod
+    def setUpClass(cls):
+        target = urlparse(DSN)
+        if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_models_test":
+            raise RuntimeError("dedicated local models DB required")
+        cls.db = fresh(DSN)
+        cls.addClassCleanup(cls.db.close)
+        x = cls.db.execute
+        x("INSERT INTO core.seasons(id, label) VALUES (2025, '2025/2026'), (2026, '2026/2027')")
+        x("SELECT core.ensure_season_partitions(2026)")
+        x("INSERT INTO core.competitions(id, name) VALUES (1, 'League'), (2, 'Other league')")
+        x("""INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current)
+             VALUES (1, 1, 2026, '2026', true), (2, 2, 2026, '2026', true)""")
+        x("INSERT INTO core.teams(id, name) VALUES (1, 'A'), (2, 'B'), (3, 'C'), (4, 'D'), (5, 'E')")
+        x("INSERT INTO core.players(id, name) VALUES (11, 'Player of A')")
+        x("INSERT INTO agg.level_runs(id, season_id, settings, version) OVERRIDING SYSTEM VALUE VALUES (1, 2026, '{}', 'x')")
+        # The year's player ranking ran after every round here: it never holds a closure open.
+        x("""INSERT INTO agg.power_runs(id, kind, method_version, status, season_id, started_at) OVERRIDING SYSTEM VALUE
+             VALUES (1, 'players', 'x', 'published', 2025, '2026-12-30'), (2, 'players', 'x', 'published', 2026, '2026-12-30')""")
+        x("""INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id)
+             VALUES (1, 1, 1, 3, 1, true, 1), (2, 1, 1, 2, 1, true, 1)""")
+
+    def setUp(self):
+        transaction = self.db.transaction(force_rollback=True)
+        transaction.__enter__()
+        self.addCleanup(transaction.__exit__, None, None, None)
+        self.x = self.db.execute
+
+    def match(self, match, home, away, day, edition=1):
+        self.x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date, kickoff_at)
+                  VALUES (%s, %s, 2026, 'pitchapi', 'not_started', %s, %s, %s::date, (%s::date + time '20:00') AT TIME ZONE 'UTC')""",
+               (match, edition, home, away, day, day))
+
+    def move(self, match, day):
+        self.x("UPDATE core.matches SET match_date = %s::date, kickoff_at = (%s::date + time '20:00') AT TIME ZONE 'UTC' WHERE id = %s", (day, day, match))
+
+    def play(self, match, z):
+        """The match is over, player 11's ninety minutes of it graded."""
+        self.x("UPDATE core.matches SET status = 'finished', home_score = 1, away_score = 0 WHERE id = %s", (match,))
+        self.x("""INSERT INTO agg.player_match_grades(season_id, match_id, player_id, award_season, team_id, role, minutes, z, first_z, run_id)
+                  VALUES (2026, %s, 11, 2025, 1, 'centre_forward', 90, %s, %s, 1)""", (match, z, z))
+
+    def name_rounds(self, *matches):
+        """The source gives each of these matches of the first league its own round."""
+        for match in matches:
+            self.x("INSERT INTO core.rounds(id, competition_season_id, name) VALUES (%s, 1, %s)", (500 + match, str(match)))
+            self.x("UPDATE core.matches SET round_id = %s WHERE id = %s", (500 + match, match))
+
+    def rounds(self, edition=1):
+        return dict(self.x("SELECT round_key, status FROM agg.league_rounds WHERE competition_season_id = %s", (edition,)).fetchall())
+
+    def rows(self, where="true"):
+        """The stored rows of the rounds, their versions included: equal before and after a pass that writes nothing."""
+        return {t: self.x(f"SELECT ctid::text, xmin::text, t.* FROM agg.{t} t WHERE {where} ORDER BY 1").fetchall()
+                for t in ("league_rounds", "league_round_matches", "round_teams", "round_season_race")}
+
+    def held(self, at):
+        from vega import rounds
+
+        return rounds.open_league_matches(self.db, 2026, now=datetime.fromisoformat(at).replace(tzinfo=timezone.utc))
+
+    def refresh(self, at, **scope):
+        from vega import rounds
+
+        self.x("SET LOCAL ROLE vega_calc")
+        changed = rounds.refresh(self.db, 2026, datetime.fromisoformat(at).replace(tzinfo=timezone.utc), **scope)
+        self.x("RESET ROLE")
+        return changed
+
+    def test_a_match_moved_to_another_week_counts_once_in_the_race(self):
+        """A week lists its matches when it opens: one rained off, then played three weeks later, stays listed there and is
+        listed in the week it is played in. The race counts it once."""
+        self.match(1, 1, 2, "2026-05-09")
+        self.match(2, 1, 3, "2026-05-10")
+        self.match(3, 2, 1, "2026-05-16")
+        self.play(1, 0.5)
+        self.refresh("2026-05-10 03:00")
+        self.move(2, "2026-05-30")
+        self.refresh("2026-05-15 03:00")
+        self.play(3, 0.5)
+        self.refresh("2026-05-20 03:00")
+        self.play(2, 3.0)
+        self.refresh("2026-06-03 03:00")
+        self.assertEqual(self.x("SELECT round_key FROM agg.league_round_matches WHERE match_id = 2 ORDER BY 1").fetchall(),
+                         [("w2026-05-05",), ("w2026-05-26",)])
+        self.assertEqual(self.x("SELECT round_key, status FROM agg.league_rounds ORDER BY 1").fetchall(),
+                         [("w2026-05-05", "closed"), ("w2026-05-12", "closed"), ("w2026-05-26", "closed")])
+        # Three matches of 90 minutes: (90 x 0.5 + 90 x 0.5 + 90 x 3) / (270 + PRIOR_MINUTES).
+        self.assertEqual(self.x("SELECT round_key, player_id, matches, minutes, z FROM agg.round_season_race").fetchall(),
+                         [("w2026-05-26", 11, 3, 270, 0.5)])
+
+    def test_a_week_still_open_goes_once_the_rounds_have_names(self):
+        """A league whose first results carry no round starts in weeks. Once the source names its rounds, nothing closes a week
+        left open: its results waited « to play » in the season projection until the end of the season."""
+        self.match(1, 1, 2, "2026-05-02")
+        self.match(2, 2, 3, "2026-05-09")
+        self.match(3, 3, 1, "2026-05-16")
+        self.match(4, 4, 5, "2026-05-09", edition=2)
+        self.play(1, 0.5)
+        self.refresh("2026-05-05 03:00")
+        for match in (2, 4):
+            self.x("UPDATE core.matches SET status = 'finished', home_score = 0, away_score = 0 WHERE id = %s", (match,))
+        self.refresh("2026-05-10 03:00")
+        self.assertEqual(self.rounds(), {"w2026-04-28": "closed", "w2026-05-05": "open"})
+        self.assertEqual(self.held("2026-05-10 03:00"), {2, 4})
+        published = self.rows("round_key = 'w2026-04-28'")
+        self.name_rounds(1, 2, 3)
+        # A pass over other editions leaves this one's week, and the other league, still cut into weeks, keeps its own.
+        self.refresh("2026-05-10 03:10", editions={2})
+        self.assertEqual(self.rounds(), {"w2026-04-28": "closed", "w2026-05-05": "open"})
+        self.refresh("2026-05-10 03:20", editions={1})
+        self.assertEqual(self.rounds(), {"w2026-04-28": "closed", "r501": "closed", "r502": "open"})
+        self.assertEqual(self.rounds(edition=2), {"w2026-05-05": "open"})
+        # Its match waits for its own round now, no longer for the week.
+        self.assertEqual(self.x("SELECT round_key FROM agg.league_round_matches WHERE match_id = 2").fetchall(), [("r502",)])
+        self.assertEqual(self.held("2026-05-10 03:20"), {2, 4})
+        self.refresh("2026-05-10 12:00")
+        self.assertEqual(self.rounds(), {"w2026-04-28": "closed", "r501": "closed", "r502": "closed"})
+        self.assertEqual(self.held("2026-05-10 12:00"), set())
+        # The week closed before the names came stays as it was published, and a pass with nothing to clean writes nothing.
+        self.assertEqual(self.rows("round_key = 'w2026-04-28'"), published)
+        before = self.rows()
+        self.assertEqual(self.refresh("2026-05-11 03:00"), set())
+        self.assertEqual(self.rows(), before)
+
+    def test_a_match_of_a_closed_week_counts_once_after_the_rounds_have_names(self):
+        """The weeks closed before the names came keep their matches, which their named rounds list too."""
+        for match, day, after in ((1, "2026-05-02", "2026-05-05 03:00"), (2, "2026-05-09", "2026-05-12 03:00"), (3, "2026-05-16", "2026-05-19 03:00")):
+            self.match(match, 1, 2, day)
+            self.play(match, match)
+            self.refresh(after)
+        self.match(4, 1, 2, "2026-05-23")
+        self.play(4, 4)
+        self.name_rounds(1, 2, 3, 4)
+        self.refresh("2026-05-26 03:00")
+        self.assertEqual(self.x("SELECT count(*), count(DISTINCT match_id) FROM agg.league_round_matches").fetchone(), (7, 4))
+        matches, minutes, z = self.x("SELECT matches, minutes, z FROM agg.round_season_race WHERE round_key = 'r504'").fetchone()
+        self.assertEqual((matches, minutes), (4, 360))
+        self.assertAlmostEqual(z, 90 * (1 + 2 + 3 + 4) / (360 + 450), places=6)
 
 
 if __name__ == "__main__":

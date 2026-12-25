@@ -647,6 +647,15 @@ def refresh(conn, season, now=None, *, editions=None):
             (season,),
         ).fetchall()
     }
+    # A league whose first results carry no round starts in weeks. Once the source names its rounds, no pass looks at a
+    # week still open again: it would never close, and would hold its results back (open_league_matches) all season. It
+    # goes, its matches being followed by their rounds; a week already closed stays as it was published.
+    left_open = [(edition, key) for (edition, key), row in known.items()
+                 if row[0] == "open" and key.startswith("w") and any(k.startswith("r") for k in rounds.get(edition, ()))]
+    if left_open:
+        with conn.transaction():
+            for edition, key in left_open:
+                conn.execute("DELETE FROM agg.league_rounds WHERE competition_season_id = %s AND round_key = %s AND status = 'open'", (edition, key))
     closed_now = set()
     for edition, by_key in rounds.items():
         # In time order: a round's race snapshot reads the rounds closed before it.
@@ -787,21 +796,16 @@ def publish(conn, season, edition, key, played):
 
 
 def _race_after_enriched(conn, edition, key, season):
-    """The edition's whole Player of the Season race after round `key` with v11 columns."""
-    rows = conn.execute(
-        """SELECT g.player_id, g.team_id, g.minutes, g.z, g.role FROM agg.player_match_grades g
-           JOIN agg.league_round_matches rm ON rm.match_id = g.match_id
-           JOIN agg.league_rounds r ON r.competition_season_id = rm.competition_season_id AND r.round_key = rm.round_key
-           WHERE g.season_id = %s AND rm.competition_season_id = %s AND (r.status <> 'open' OR r.round_key = %s)
-             AND r.window_start <= (SELECT window_start FROM agg.league_rounds WHERE competition_season_id = %s AND round_key = %s)""",
-        (season, edition, key, edition, key),
-    ).fetchall()
+    """The edition's whole Player of the Season race after round `key` with v11 columns. The grades are read by
+    match, not by round row: a match moved to another round stays listed in the one it left, and counts once."""
+    ids = list(closed_matches(conn, edition, key))
+    rows = [(player, team, minutes, z, role) for _, player, team, role, minutes, z in conn.execute(GRADES, (season, ids)).fetchall()]
     club_matches = defaultdict(int)
     for (team, n) in conn.execute(
         """SELECT t, count(*) FROM (
              SELECT m.home_team_id t FROM core.matches m WHERE m.season_id = %(s)s AND m.status = 'finished' AND m.id = ANY(%(ids)s)
              UNION ALL SELECT m.away_team_id FROM core.matches m WHERE m.season_id = %(s)s AND m.status = 'finished' AND m.id = ANY(%(ids)s)) x GROUP BY 1""",
-        {"s": season, "ids": list(closed_matches(conn, edition, key))},
+        {"s": season, "ids": ids},
     ).fetchall():
         club_matches[team] = n
     return season_race_enriched(rows, club_matches)

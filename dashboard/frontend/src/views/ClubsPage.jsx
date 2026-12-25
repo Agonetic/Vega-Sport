@@ -25,9 +25,8 @@ import {
 } from "../hooks/FootballContext.jsx";
 import { Skeleton } from "../components/UI.jsx";
 import ClubDirectoryBoard from "../components/ClubDirectoryBoard.jsx";
-const ClubScoutProfile = lazy(
-  () => import("../components/ClubScoutProfile.jsx"),
-);
+const loadClubProfile = () => import("../components/ClubScoutProfile.jsx");
+const LazyProfile = lazy(loadClubProfile);
 const ClubOpposition = lazy(() => import("../components/ClubOpposition.jsx"));
 const StyleAtlas = lazy(() => import("../components/tools/StyleAtlas.jsx"));
 const FantasyClubDashboard = lazy(
@@ -45,12 +44,12 @@ import { useResourceBootstrap } from "../services/resource-bootstrap.js";
 import useCompactRead from "../hooks/useCompactRead.js";
 import useDebouncedValue from "../hooks/useDebouncedValue.js";
 import {
-  compactGeneration,
+  CLUBS_PAGE_SIZE,
+  clubsReadParams,
   compactQuery,
   compactScope,
   directoryScopeIds,
 } from "../services/compact-reads.js";
-import { isExplicitPublication } from "../services/publication-change.js";
 import { normalizeText } from "../services/format.js";
 import {
   countryLabel,
@@ -60,8 +59,6 @@ import {
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCountry } from "../i18n/countries.js";
 const EMPTY_FIXTURES = [];
-// The bootstrap directory also supplies the initial opposition suggestions.
-const DIRECTORY_PAGE_SIZE = 24;
 
 function ClubsViewSwitch({
   activeView = "explore",
@@ -107,6 +104,16 @@ function ClubsViewSwitch({
   );
 }
 
+// The directory and the in-app shell load a club's code when one is opened; its own page brings it (ClubPage.jsx).
+function DeferredProfile(props) {
+  const { t } = useI18n();
+  return (
+    <Suspense fallback={<ClubSkeleton label={t("clubs.loadingProfile")} />}>
+      <LazyProfile {...props} />
+    </Suspense>
+  );
+}
+
 function ClubProfileScope({ profileData, children }) {
   const dataCtx = useFootballData();
   const fullCtx = useFootball();
@@ -133,7 +140,7 @@ function ClubProfileScope({ profileData, children }) {
   );
 }
 
-export default function ClubsPage() {
+export default function ClubsPage({ Profile = DeferredProfile }) {
   const f = useFootballData(),
     { lang, locale, t } = useI18n(),
     [query, setQuery] = useState(""),
@@ -142,6 +149,11 @@ export default function ClubsPage() {
     id = params.get("id") || f.entityId || null,
     hasSavedClubs = useHasSaved("clubs"),
     hasFantasy = useFantasySquads().hasFantasyPlayers;
+  // The profile's code starts with the club's reads (FootballContext.jsx), not after them.
+  useEffect(() => {
+    if (id && Profile === DeferredProfile)
+      void loadClubProfile().catch(() => {});
+  }, [id, Profile]);
   const opposition = !id && params.get("clubsView") === "opposition";
   const clubId = (key) => {
     const value = params.get(key);
@@ -191,25 +203,17 @@ export default function ClubsPage() {
       !stylesView &&
       !fromStandings &&
       !(opposition && teamA && teamB),
-    generation = compactGeneration(f.manifest),
-    versionedClubs =
-      !isExplicitPublication(generation) &&
-      f.manifest?.capabilities?.versionedReads?.clubs === true,
     preselectionReady = f.preferencesReady !== false,
     bootstrap = useResourceBootstrap(),
-    clubsParams = {
+    clubsParams = clubsReadParams(f.manifest, {
       season: f.season,
       leagues: opposition
         ? compactScope(directoryScopeIds(f.manifest, f.season, f.focus))
         : "all",
-      generation,
-      ...(versionedClubs ? { versioned: 1 } : {}),
       q: remoteQuery,
       country: country === "all" ? undefined : country,
       competition: competitionId === "all" ? undefined : competitionId,
-      page: 1,
-      limit: DIRECTORY_PAGE_SIZE,
-    },
+    }),
     hasBootstrappedDirectory = Boolean(
       bootstrap?.resources &&
       Object.hasOwn(
@@ -411,20 +415,16 @@ export default function ClubsPage() {
       {selected ? (
         <>
           <ClubProfileScope profileData={profileData}>
-            <Suspense
-              fallback={<ClubSkeleton label={t("clubs.loadingProfile")} />}
-            >
-              <ClubScoutProfile
-                key={selected.id}
-                clubId={selected.id}
-                club={selected}
-                backHref={f.href("/clubs/", {
-                  clubView: "",
-                  clubScope: "",
-                  vs: "",
-                })}
-              />
-            </Suspense>
+            <Profile
+              key={selected.id}
+              clubId={selected.id}
+              club={selected}
+              backHref={f.href("/clubs/", {
+                clubView: "",
+                clubScope: "",
+                vs: "",
+              })}
+            />
           </ClubProfileScope>
         </>
       ) : fromStandings ? (
@@ -455,7 +455,8 @@ export default function ClubsPage() {
             <ClubOpposition
               teamA={teamA}
               teamB={teamB}
-              suggestions={clubs.slice(0, DIRECTORY_PAGE_SIZE)}
+              // The directory's first page also supplies the first suggestions.
+              suggestions={clubs.slice(0, CLUBS_PAGE_SIZE)}
               loading={remoteDirectory && directory.loading}
             />
           </Suspense>

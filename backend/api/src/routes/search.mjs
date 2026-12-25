@@ -73,65 +73,90 @@ const searchTag = (version, season, needle) =>
 // and behind a text column each comparison would walk the row to find them (measured on
 // 40,000 names: "an" in 96 ms instead of 120, the same order).
 //
-// full: the players a full name means, $11 their ids and $12 the names they are judged on (null: a guess). Without any, which is every
+// full: the players a full name means, $14 their ids and $15 the names they are judged on (null: a guess). Without any, which is every
 // other search, the statement does not mention them. At equal relevance they follow those shown under the name typed: a millionth of
 // coverage, less than any two shares of a name differ by.
+//
+// Judging a name costs ten times what reading it costs, and only seven are shown. The names are first put in steps that need no
+// judgement (step): every term a whole word, then (a term alone, $12 and $13) that word one or two letters longer, then the others with
+// every term, then those that leave one, two, ... terms to the season. A step never holds a player who comes before one of a step above,
+// so the sort on (step, the order above) is an incremental one and the names of a step are judged only while seven players are still
+// wanted. What a name leaves unmatched is a mask (missing, one bit a term); a mask that no club and no league of the season answer
+// together drops its name at once (answerable). $11 a term as a whole word.
+const SEPARATOR = `[${WORD_SEPARATORS.replace("-", "")}-]`, LETTER = SEPARATOR.replace("[", "[^");
+const inWord = (term) => term.replace(/[\\^$*+?()[\]{}|]/g, "\\$&"), word = (forms) => `(^|${SEPARATOR})(${forms})($|${SEPARATOR})`;
+const MAX_TERMS = 8, BITS = Array.from({ length: MAX_TERMS }, (_, i) => i);
 const searchSql = (full) => {
-  const judged = full ? "coalesce(f.name,p.search_name)" : "p.search_name";
+  const judged = full ? "coalesce(f.name,k.search_name)" : "k.search_name";
   const guess = "f.player_id IS NOT NULL AND f.name IS NULL";
   const judgement = full
-    ? `CASE WHEN ${guess} THEN 4 ELSE r.tier END AS tier,CASE WHEN ${guess} THEN 0 ELSE cardinality(r.missing) END AS missed,
-    r.coverage-(f.player_id IS NOT NULL)::int*1e-6 AS coverage,r.prefixes,p.player_id,p.name AS label,CASE WHEN ${guess} THEN '{}' ELSE r.missing END AS missing`
-    : "r.tier,cardinality(r.missing) AS missed,r.coverage,r.prefixes,p.player_id,p.name AS label,r.missing";
+    ? `CASE WHEN p.guess THEN 4 ELSE r.tier END AS tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,
+    r.coverage-p.fuller::int*1e-6 AS coverage,r.prefixes,p.player_id,p.name AS label,p.missing`
+    : `r.tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,r.coverage,r.prefixes,p.player_id,p.name AS label,p.missing`;
   return `/*vega:v2:search*/
 WITH alias_hits AS MATERIALIZED (
  SELECT DISTINCT a.player_id,x.pattern FROM api.player_search_aliases a
  CROSS JOIN LATERAL unnest($6::text[],$5::text[]) AS x(term,pattern)
  WHERE x.term=ANY(string_to_array(a.search_aliases,' '))
 ), term_teams AS MATERIALIZED (
- SELECT x.pattern,t.team_id FROM unnest($5::text[]) AS x(pattern) JOIN api.team_keys t ON t.search_name LIKE x.pattern
+ SELECT x.pattern,t.team_id,1<<(x.n::int-1) AS bit FROM unnest($5::text[]) WITH ORDINALITY AS x(pattern,n) JOIN api.team_keys t ON t.search_name LIKE x.pattern
 ), term_leagues AS MATERIALIZED (
- SELECT x.pattern,e.competition_season_id FROM unnest($5::text[]) AS x(pattern)
+ SELECT x.pattern,e.competition_season_id,1<<(x.n::int-1) AS bit FROM unnest($5::text[]) WITH ORDINALITY AS x(pattern,n)
  JOIN api.edition_keys e ON e.season_id=$7::smallint AND ${textSql("e.league")} LIKE x.pattern
 ), answerable AS MATERIALIZED (
- SELECT coalesce(array_agg(DISTINCT u.pattern),'{}') AS patterns
- FROM (SELECT pattern FROM term_teams UNION ALL SELECT pattern FROM term_leagues) u
+ SELECT DISTINCT m.mask FROM (SELECT DISTINCT t.mask|l.mask AS mask
+   FROM (SELECT 0 AS mask UNION SELECT bit_or(bit) FROM term_teams GROUP BY team_id) t
+   CROSS JOIN (SELECT 0 AS mask UNION SELECT bit_or(bit) FROM term_leagues GROUP BY competition_season_id) l) c
+ JOIN generate_series(0,(1<<cardinality($5::text[]))-1) AS m(mask) ON m.mask & ~c.mask=0
 ), player_candidates AS MATERIALIZED (
  SELECT c.player_id,k.public_id AS id,c.label AS name,k.image_url,least(c.tier,2) AS rank,c.tier,c.missed,c.coverage,c.prefixes FROM (
-  SELECT n.player_id,n.label,n.tier,n.missed,n.coverage,n.prefixes FROM (
-   SELECT ${judgement}
-   FROM api.player_keys p${full ? " LEFT JOIN unnest($11::int[],$12::text[]) AS f(player_id,name) ON f.player_id=p.player_id" : ""}
-   CROSS JOIN LATERAL (SELECT array_remove(string_to_array(translate(${judged},$9,$10),' '),'') AS words OFFSET 0) w
+  SELECT n.player_id,n.label,n.step,n.tier,n.missed,n.coverage,n.prefixes FROM (
+   SELECT p.step,${judgement}
+   FROM (
+    SELECT k.player_id,k.name,${judged} AS judged,${full ? `${guess} AS guess,f.player_id IS NOT NULL AS fuller,CASE WHEN ${guess} THEN 0 ELSE m.missing END AS missing` : "m.missing"},
+     CASE ${full ? `WHEN ${guess} THEN 99 ` : ""}WHEN cardinality($5::text[])-m.missed=1 THEN 4*m.missed+CASE
+        WHEN ${judged} ~ ($11::text[])[m.held] OR (k.player_id,($5::text[])[m.held]) IN (SELECT player_id,pattern FROM alias_hits) THEN 0
+        WHEN ${judged} ~ $12::text THEN 1 WHEN ${judged} ~ $13::text THEN 2 ELSE 3 END
+      WHEN m.missing<>0 THEN 4*m.missed WHEN ${judged} ~ ALL($11::text[]) THEN 0
+      WHEN k.player_id IN (SELECT player_id FROM alias_hits) THEN (SELECT CASE WHEN bool_and(${judged} ~ x.whole OR (k.player_id,x.pattern) IN (SELECT player_id,pattern FROM alias_hits)) THEN 0 ELSE 3 END
+        FROM unnest($5::text[],$11::text[]) AS x(pattern,whole))
+      ELSE 3 END AS step
+    FROM (SELECT player_id,name,search_name FROM api.player_keys WHERE search_name LIKE ANY($5::text[])
+     UNION ALL
+     SELECT player_id,name,search_name FROM api.player_keys WHERE player_id IN (SELECT player_id FROM alias_hits${full ? " UNION SELECT unnest($14::int[])" : ""})
+      AND (search_name LIKE ANY($5::text[])) IS NOT TRUE) k${full ? " LEFT JOIN unnest($14::int[],$15::text[]) AS f(player_id,name) ON f.player_id=k.player_id" : ""}
+    CROSS JOIN LATERAL (SELECT ${BITS.map((i) => `coalesce((coalesce(${judged},'') NOT LIKE ($5::text[])[${i + 1}])::int*${1 << i},0)`).join("+")} AS missing OFFSET 0) b
+    CROSS JOIN LATERAL (SELECT a.missing,bit_count(a.missing::bit(${MAX_TERMS}))::int AS missed,
+      bit_count((((1<<cardinality($5::text[]))-1& ~a.missing)-1)::bit(32))::int+1 AS held FROM (SELECT CASE WHEN b.missing<>0 AND k.player_id IN (SELECT player_id FROM alias_hits)
+      THEN b.missing & ~(SELECT bit_or(1<<(x.n::int-1)) FROM unnest($5::text[]) WITH ORDINALITY AS x(pattern,n) WHERE (k.player_id,x.pattern) IN (SELECT player_id,pattern FROM alias_hits))
+      ELSE b.missing END AS missing OFFSET 0) a OFFSET 0) m
+    WHERE (${full ? `(${guess}) OR ` : ""}m.missing=0 OR m.missing IN (SELECT mask FROM answerable))
+    ORDER BY step OFFSET 0) p
+   CROSS JOIN LATERAL (SELECT array_remove(string_to_array(translate(p.judged,$9,$10),' '),'') AS words OFFSET 0) w
    CROSS JOIN LATERAL (
-    SELECT CASE WHEN ${judged}=$1 OR w.words=$8::text[] OR (cardinality($8::text[])=1 AND bool_or(t.alias)) THEN 0
+    SELECT CASE WHEN p.judged=$1 OR w.words=$8::text[] OR (cardinality($8::text[])=1 AND bool_or(t.alias)) THEN 0
       WHEN bool_and(coalesce(t.fit=2*length(t.term),false)) THEN 1 WHEN bool_and(t.fit IS NOT NULL) THEN 2 ELSE 3 END AS tier,
-     coalesce(array_agg(t.pattern) FILTER (WHERE t.fit IS NULL),'{}') AS missing,
      coalesce(sum(length(t.term)) FILTER (WHERE t.fit IS NOT NULL)::float8/sum(t.fit/2),0) AS coverage,
      count(*) FILTER (WHERE t.fit%2=0) AS prefixes
-    FROM (SELECT u.term,u.pattern,u.alias,CASE WHEN u.alias THEN 2*length(u.term) WHEN ${judged} LIKE u.pattern
+    FROM (SELECT u.term,u.pattern,u.alias,CASE WHEN u.alias THEN 2*length(u.term) WHEN p.judged LIKE u.pattern
        THEN coalesce((SELECT min(2*length(y)+(strpos(y,u.term)>1)::int) FROM unnest(w.words) AS y WHERE strpos(y,u.term)>0),
-         2*length(${judged})+1) END AS fit
+         2*length(p.judged)+1) END AS fit
      FROM (SELECT x.term,x.pattern,(p.player_id,x.pattern) IN (SELECT player_id,pattern FROM alias_hits) AS alias
        FROM unnest($6::text[],$5::text[]) AS x(term,pattern) OFFSET 0) u OFFSET 0) t) r
-   WHERE p.player_id IN (
-     SELECT pk.player_id FROM api.player_keys pk WHERE pk.search_name LIKE ANY($5::text[])
-     UNION
-     SELECT player_id FROM alias_hits${full ? "\n     UNION SELECT unnest($11::int[])" : ""}
-   )
-   ORDER BY tier,missed,coverage DESC,prefixes DESC,label OFFSET 0) n
+   ORDER BY step,tier,missed,coverage DESC,prefixes DESC,label OFFSET 0) n
   WHERE CASE
-   WHEN n.missing='{}' THEN (SELECT true FROM api.player_match_keys a
+   WHEN n.missing=0 THEN (SELECT true FROM api.player_match_keys a
      WHERE a.player_id=n.player_id AND a.season_id=$7::smallint LIMIT 1)
-   WHEN n.missing<@(SELECT patterns FROM answerable) THEN (SELECT true FROM api.player_match_keys a
+   ELSE (SELECT true FROM api.player_match_keys a
      WHERE a.player_id=n.player_id AND a.season_id=$7::smallint
-     AND (NOT EXISTS (SELECT 1 FROM unnest(n.missing) AS term(pattern)
-         WHERE ((term.pattern,a.team_id) IN (SELECT pattern,team_id FROM term_teams)) IS NOT TRUE)
-       OR (EXISTS (SELECT 1 FROM term_leagues) AND NOT EXISTS (SELECT 1 FROM unnest(n.missing) AS term(pattern)
-         WHERE ((term.pattern,a.team_id) IN (SELECT pattern,team_id FROM term_teams)) IS NOT TRUE
+     AND (NOT EXISTS (SELECT 1 FROM unnest($5::text[]) WITH ORDINALITY AS term(pattern,n)
+         WHERE n.missing>>(term.n::int-1)&1=1 AND ((term.pattern,a.team_id) IN (SELECT pattern,team_id FROM term_teams)) IS NOT TRUE)
+       OR (n.missing&(SELECT coalesce(bit_or(bit),0) FROM term_leagues)<>0 AND NOT EXISTS (SELECT 1 FROM unnest($5::text[]) WITH ORDINALITY AS term(pattern,n)
+         WHERE n.missing>>(term.n::int-1)&1=1 AND ((term.pattern,a.team_id) IN (SELECT pattern,team_id FROM term_teams)) IS NOT TRUE
            AND ((term.pattern,a.competition_season_id) IN (SELECT pattern,competition_season_id FROM term_leagues)) IS NOT TRUE)))
      LIMIT 1)
    END
-  ORDER BY n.tier,n.missed,n.coverage DESC,n.prefixes DESC,n.label FETCH FIRST 7 ROWS WITH TIES) c
+  ORDER BY n.step,n.tier,n.missed,n.coverage DESC,n.prefixes DESC,n.label FETCH FIRST 7 ROWS WITH TIES) c
  JOIN api.player_keys k ON k.player_id=c.player_id
  ORDER BY c.tier,c.missed,c.coverage DESC,c.prefixes DESC,c.label,k.public_id LIMIT 7
 ), players AS (
@@ -188,7 +213,7 @@ export function createSearchRoute(read) {
     if (needle.length < 2) return send(req, { players: [], clubs: [], playersHasMore: false, clubsHasMore: false }, 200);
     const words = needle.split(WORD_SPLIT).filter(Boolean);
     const terms = [...new Set(words)];
-    if (terms.length > 8) reject(400, "La recherche accepte huit termes au maximum.");
+    if (terms.length > MAX_TERMS) reject(400, "La recherche accepte huit termes au maximum.");
     // The season's id is resolved before the search and bound: a season the database does
     // not know has no player (null matches no partition).
     const [state] = await read(
@@ -201,7 +226,7 @@ export function createSearchRoute(read) {
       const etag = searchTag(state.version, season, needle);
       if (req.method === "HEAD" || matchesEtag(conditional, etag)) return send(req, null, 200, { etag, ttl: 240, maxBytes: 32 * 1024 });
     }
-    const escape = (value) => value.replace(/[\\%_]/g, "\\$&");
+    const escape = (value) => value.replace(/[\\%_]/g, "\\$&"), only = inWord(terms[0] ?? "");
     const full = await namedPlayers(read, needle, state.season_id);
     const [row] = await read(full.length ? SEARCH_FULL_NAMES : SEARCH, [
       needle,
@@ -214,6 +239,10 @@ export function createSearchRoute(read) {
       words,
       WORD_SEPARATORS,
       " ".repeat(WORD_SEPARATORS.length),
+      terms.map((term) => word(inWord(term))),
+      // Among several terms one letter more is not the same share of each: these two steps are those of a term alone.
+      terms.length === 1 ? word(`${LETTER}${only}|${only}${LETTER}`) : null,
+      terms.length === 1 ? word(`${LETTER}{2}${only}|${LETTER}${only}${LETTER}|${only}${LETTER}{2}`) : null,
       ...(full.length ? [full.map((player) => player.player_id), full.map((player) => player.name)] : []),
     ]);
     if (row?.version == null) reject(503, "Catalogue indisponible.");

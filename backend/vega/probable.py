@@ -50,6 +50,7 @@ through; the tables, the route and the site read `method` from the rows.
 
 from collections import Counter, defaultdict, namedtuple
 from datetime import timedelta
+from hashlib import sha256
 from math import exp, hypot
 
 from .forecast import LEAGUE_PHASE_CUPS
@@ -660,124 +661,30 @@ def reset_refresh_cache():
     _LAST_REFRESH.clear()
 
 
-def _refresh_watermarks(conn, first):
-    """Global table watermarks across every input read by compute(), including candidate confirmed-sheet starter counts."""
-    return tuple(
-        str(x)
-        for x in conn.execute(
-            """SELECT
-                 (SELECT json_build_array(count(*), max(updated_at), max(revision),
-                    coalesce(bit_xor(hashtext(id::text || ':' || revision::text || ':' || status::text || ':'
-                      || coalesce(kickoff_at::text, '') || ':' || coalesce(match_date::text, '') || ':'
-                      || coalesce(home_team_id::text, '') || ':' || coalesce(away_team_id::text, ''))), 0))
-                  FROM core.matches WHERE season_id >= %(first)s),
-                 (SELECT json_build_array(count(*), max(updated_at),
-                    coalesce(bit_xor(hashtext(season_id::text || ':' || match_id::text || ':' || team_id::text || ':'
-                      || coalesce(formation, '') || ':' || coalesce(confirmed::text, ''))), 0))
-                  FROM core.lineups WHERE season_id >= %(first)s),
-                 (SELECT json_build_array(
-                    count(*),
-                    count(*) FILTER (WHERE lp.is_starter),
-                    coalesce(bit_xor(hashtext(lp.season_id::text || ':' || lp.match_id::text || ':'
-                      || lp.team_id::text || ':' || lp.player_id::text || ':' || coalesce(lp.is_starter::text, ''))), 0))
-                  FROM core.lineup_players lp
-                  JOIN core.lineups l
-                    ON l.season_id = lp.season_id AND l.match_id = lp.match_id AND l.team_id = lp.team_id
-                  WHERE lp.season_id >= %(first)s AND l.season_id >= %(first)s AND l.confirmed IS TRUE),
-                 (SELECT json_build_array(count(*), max(updated_at),
-                    coalesce(bit_xor(hashtext(id::text || ':' || player_id::text || ':' || coalesce(kind::text, '') || ':'
-                      || coalesce(label, '') || ':' || coalesce(start_date::text, '') || ':' || coalesce(end_date::text, ''))), 0))
-                  FROM core.player_injuries WHERE source = 'transfermarkt' AND absent_since IS NULL),
-                 (SELECT json_build_array(count(*), max(updated_at),
-                    coalesce(bit_xor(hashtext(id::text || ':' || player_id::text || ':' || coalesce(label, '') || ':'
-                      || coalesce(start_date::text, '') || ':' || coalesce(end_date::text, '') || ':'
-                      || coalesce(competition_id::text, '') || ':' || coalesce(matches_possible::text, '') || ':'
-                      || coalesce(matches_missed::text, ''))), 0))
-                  FROM core.player_suspensions WHERE source = 'transfermarkt' AND absent_since IS NULL),
-                 (SELECT json_build_array(count(*),
-                    coalesce(bit_xor(hashtext(provider_key || ':' || read_at::text)), 0))
-                  FROM ops.transfermarkt_reads WHERE kind = 'suspensions' AND read_at IS NOT NULL),
-                 (SELECT json_build_array(count(*),
-                    coalesce(bit_xor(hashtext(club_key || ':' || season_year::text || ':' || player_key || ':'
-                      || coalesce(read_on::text, ''))), 0))
-                  FROM core.provider_squads WHERE provider = 'transfermarkt' AND absent_since IS NULL),
-                 (SELECT json_build_array(count(*), max(updated_at),
-                    coalesce(bit_xor(hashtext(entity_type::text || ':' || provider::text || ':' || entity_id::text || ':' || provider_key)), 0))
-                  FROM core.provider_ids WHERE provider IN ('transfermarkt', 'pitchapi') AND is_current),
-                 (SELECT json_build_array(count(*), max(quarantined_at),
-                    coalesce(bit_xor(hashtext(entity_type::text || ':' || provider_key)), 0))
-                  FROM ops.provider_links WHERE provider = 'transfermarkt' AND quarantined_at IS NOT NULL),
-                 (SELECT max(id) FROM agg.level_runs),
-                 (SELECT json_build_array(count(*),
-                    coalesce(bit_xor(hashtext(player_id::text || ':' || season_id::text || ':' || coalesce(position, ''))), 0))
-                  FROM agg.player_level WHERE position IS NOT NULL),
-                 (SELECT json_build_array(count(*), max(match_id),
-                    coalesce(bit_xor(hashtext(match_id::text || ':' || team_id::text || ':'
-                      || coalesce(elo_before::text, '') || ':' || coalesce(elo_after::text, ''))), 0))
-                  FROM agg.team_elo)""",
-            {"first": first},
-        ).fetchone()
-    )
+def _digest(*parts):
+    """The SHA-256 of the parts' text (rows of numbers, texts and dates: equal rows have equal texts)."""
+    out = sha256()
+    for part in parts:
+        out.update(repr(part).encode())
+        out.update(b"\0")
+    return out.digest()
 
 
-def _refresh_fingerprint(conn, now, method, *, history_pairs=(), tracked_players=(), precomputed_watermarks=None):
-    """Content-exact input fingerprint across every table & column read by compute() (SP-2).
-
-    Uses per-row content hashes (bit_xor(hashtext(...))) and max(updated_at) so in-place edits
-    (shirt numbers, injury labels, return dates, non-max match revisions, squad swaps, Elo updates,
-    candidate sheet starter completion 10->11, or player_match_stats minutes) always invalidate.
-    """
-    until = now + HORIZON
-    first = (now - LOOKBACK).year - 1
-    targets = tuple(
-        conn.execute(
-            """SELECT m.id, m.season_id, m.home_team_id, m.away_team_id, m.revision, m.kickoff_at
-               FROM core.matches m
-               JOIN core.teams th ON th.id = m.home_team_id AND th.is_national IS NOT TRUE
-               JOIN core.teams ta ON ta.id = m.away_team_id AND ta.is_national IS NOT TRUE
-               WHERE m.status = 'not_started' AND m.kickoff_at > %(now)s AND m.kickoff_at <= %(until)s
-                 AND m.home_team_id <> m.away_team_id
-               ORDER BY m.kickoff_at, m.id""",
-            {"now": now, "until": until},
-        ).fetchall()
-    )
-    watermarks = precomputed_watermarks if precomputed_watermarks is not None else _refresh_watermarks(conn, first)
-    sheet_sigs = []
-    if history_pairs:
-        by_season = defaultdict(list)
-        for sid, mid in history_pairs:
-            by_season[sid].append(mid)
-        for sid in sorted(by_season):
-            mids = sorted(set(by_season[sid]))
-            sheet_sigs.append(
-                (
-                    sid,
-                    conn.execute(
-                        """SELECT
-                             (SELECT json_build_array(count(*), max(updated_at),
-                                coalesce(bit_xor(hashtext(match_id::text || ':' || team_id::text || ':' || player_id::text || ':'
-                                  || coalesce(is_starter::text, '') || ':' || coalesce(position_id::text, '') || ':'
-                                  || coalesce(pitch_x::text, '') || ':' || coalesce(pitch_y::text, '') || ':'
-                                  || coalesce(shirt_number::text, ''))), 0))
-                              FROM core.lineup_players WHERE season_id = %s::smallint AND match_id = ANY(%s::integer[])),
-                             (SELECT json_build_array(count(*), max(updated_at),
-                                coalesce(bit_xor(hashtext(match_id::text || ':' || player_id::text || ':'
-                                  || (coalesce(minutes_played, 0) > 0)::text)), 0))
-                              FROM core.player_match_stats WHERE season_id = %s::smallint AND match_id = ANY(%s::integer[]))""",
-                        (sid, mids, sid, mids),
-                    ).fetchone(),
-                )
-            )
-    player_club_sig = None
-    if tracked_players:
-        player_club_sig = conn.execute(
-            """SELECT count(*), max(updated_at),
-                 coalesce(bit_xor(hashtext(season_id::text || ':' || match_id::text || ':' || team_id::text || ':' || player_id::text)), 0)
-               FROM core.lineup_players
-               WHERE player_id = ANY(%s::integer[]) AND season_id >= %s::smallint""",
-            (list(tracked_players), first),
-        ).fetchone()
-    return (method, now.date(), targets, watermarks, tuple((s, tuple(str(v) for v in sig)) for s, sig in sheet_sigs), player_club_sig)
+def _sheets_signature(conn, keys_by_season):
+    """What the base holds of the windows' sheets (SHEETS_BY_SEASON) and of their matches' revisions, hashed there: one
+    row a season, no sheet sent. {season: {(match, team)}} -> a tuple."""
+    out = []
+    for season in sorted(keys_by_season):
+        batch = sorted(keys_by_season[season])
+        matches, teams = [m for m, _ in batch], [t for _, t in batch]
+        out.append((season, *map(str, conn.execute(
+            f"""SELECT (SELECT json_build_array(count(*), bit_xor(hashtextextended(q::text, 0)), bit_xor(hashtextextended(q::text, 1)))
+                       FROM ({SHEETS_BY_SEASON}) q),
+                      (SELECT bit_xor(hashtextextended(m.id::text || ':' || m.revision::text, 0)) FROM core.matches m
+                       WHERE m.season_id = %s::smallint AND m.id = ANY(%s::integer[]))""",
+            (matches, teams, season, season, season, matches),
+        ).fetchone())))
+    return tuple(out)
 MAIN_ROLES = """
 SELECT DISTINCT ON (player_id) player_id, position FROM agg.player_level
 WHERE player_id = ANY(%s) ORDER BY player_id, season_id DESC"""
@@ -885,16 +792,26 @@ def _opta_fallback_spot(pos, x, y, opta_pos, opta_side, opta_sub):
     return pos, x, y
 
 
-def _windows(conn, teams, now, n=WINDOW, *, meta=None):
-    """{team: [Entry]} (oldest first): its last `n` complete confirmed elevens, for the teams with MIN_RECENT or more."""
+def _window_rows(conn, teams, now, n=WINDOW):
+    """The last `n` complete confirmed elevens of each team, without their sheets (WINDOWS)."""
     args = {"teams": sorted(teams), "now": now, "since": now - LOOKBACK, "first": (now - LOOKBACK).year - 1, "window": n,
             "cups": list(LEAGUE_PHASE_CUPS)}
-    rows = conn.execute(WINDOWS, args).fetchall()
-    keys_by_season = defaultdict(set)
+    return conn.execute(WINDOWS, args).fetchall()
+
+
+def _keys_by_season(rows):
+    keys = defaultdict(set)
     for team, season, match, *_ in rows:
-        keys_by_season[season].add((match, team))
-    if meta is not None:
-        meta["history_pairs"] = tuple(sorted({(season, match) for season, pairs in keys_by_season.items() for match, _ in pairs}))
+        keys[season].add((match, team))
+    return keys
+
+
+def _windows(conn, teams, now, n=WINDOW, *, rows=None):
+    """{team: [Entry]} (oldest first): its last `n` complete confirmed elevens, for the teams with MIN_RECENT or more.
+    `rows`: those of _window_rows, when the caller has them."""
+    if rows is None:
+        rows = _window_rows(conn, teams, now, n)
+    keys_by_season = _keys_by_season(rows)
     sheets = defaultdict(list)
     for season in sorted(keys_by_season):
         batch = sorted(keys_by_season[season])
@@ -936,89 +853,124 @@ def five_clubs(conn, teams, years):
     return {(team, year) for team, year in conn.execute(FIVE, args).fetchall() if year in years}
 
 
-def compute(conn, now, method=METHOD, *, latest_clubs_chunk=LATEST_CLUBS_CHUNK, _meta=None):
-    """Every side in scope: [(Target, window, result of predict by `method`)]. Reads only."""
-    until = now + HORIZON
+# What a run asks the base about, drawn from its windows and their sheets: the players of the windows and since when, the
+# clubs with the first and last day of their window, and every player whose main role is read.
+Scope = namedtuple("Scope", "players player_since teams team_since team_last asked")
+Facts = namedtuple("Facts", "five roles last_app injuries suspensions latest_club squads squad_read links")
+
+
+def _targets(conn, now):
     targets = []
     for match, season, day, home, away, competition, ctype, home_elo, away_elo in conn.execute(
-            TARGETS, {"now": now, "until": until, "cups": list(LEAGUE_PHASE_CUPS)}).fetchall():
+            TARGETS, {"now": now, "until": now + HORIZON, "cups": list(LEAGUE_PHASE_CUPS)}).fetchall():
         targets.append(Target(match, season, day, home, away, "home", competition, ctype, away_elo))
         targets.append(Target(match, season, day, away, home, "away", competition, ctype, home_elo))
-    if not targets:
-        return []
-    # probable-v3 reads each club's last LONG elevens (the history of its permitted lines); the window is the last WINDOW.
-    histories = _windows(conn, {t.team_id for t in targets}, now, LONG if method == "probable-v3" else WINDOW, meta=_meta)
-    windows = {team: entries[-WINDOW:] for team, entries in histories.items()}
-    targets = [t for t in targets if t.team_id in windows]
-    if not targets:
-        return []
-    five = five_clubs(conn, {t.team_id for t in targets}, {year_of(t.day) for t in targets})
-    targets = [t._replace(five=(t.team_id, year_of(t.day)) in five) for t in targets]
-    since = {}
+    return targets
+
+
+def _scope(histories):
+    since, teams = {}, sorted(histories)
+    windows = {team: histories[team][-WINDOW:] for team in teams}
     for entries in windows.values():
         for p in {p for e in entries for p in e.sheet}:
             since[p] = min(entries[0].day, since.get(p, entries[0].day))
     players = sorted(since)
-    if _meta is not None:
-        _meta["players"] = tuple(players)
-    teams = sorted(windows)
-    args = {"players": players, "player_since": [since[p] for p in players], "teams": teams,
-            "team_since": [windows[t][0].day for t in teams], "now": now, "first": (now - LOOKBACK).year - 1}
     # The main roles of the windows' players (including unused bench keepers on sheets), and of every starter of the histories.
-    roles = dict(conn.execute(MAIN_ROLES, (sorted(set(players) | {p for h in histories.values() for e in h for p in e.starters}),)).fetchall())
-    last_app = {(team, p): day for team, p, day in conn.execute(LAST_APPEARANCES, args).fetchall()}
+    return Scope(players, [since[p] for p in players], teams, [windows[t][0].day for t in teams], [windows[t][-1].day for t in teams],
+                 sorted(set(players) | {p for h in histories.values() for e in h for p in e.starters}))
+
+
+def _facts(conn, now, targets, scope, latest_clubs_chunk=LATEST_CLUBS_CHUNK):
+    """What the run reads besides the windows: the clubs' leagues, the players' roles, appearances, absences and clubs."""
+    first = (now - LOOKBACK).year - 1
+    five = five_clubs(conn, {t.team_id for t in targets}, {year_of(t.day) for t in targets})
+    roles = dict(conn.execute(MAIN_ROLES, (scope.asked,)).fetchall())
+    last_app = {(team, p): day for team, p, day in conn.execute(
+        LAST_APPEARANCES, {"teams": scope.teams, "team_since": scope.team_since, "now": now, "first": first}).fetchall()}
     injuries = defaultdict(list)
-    for p, kind, label, start, end in conn.execute(INJURIES, (players,)).fetchall():
+    for p, kind, label, start, end in conn.execute(INJURIES, (scope.players,)).fetchall():
         injuries[p].append({"kind": kind, "label": label, "start": start, "end": end, "remaining": None})
     suspensions = defaultdict(list)
-    for p, label, start, end, competition, remaining, read_at in conn.execute(SUSPENSIONS, (players,)).fetchall():
+    for p, label, start, end, competition, remaining, read_at in conn.execute(SUSPENSIONS, (scope.players,)).fetchall():
         suspensions[p].append({"kind": "suspension", "label": label, "start": start, "end": end, "competition_id": competition,
                                "remaining": remaining, "read_on": read_at.astimezone(now.tzinfo).date() if read_at else None})
     latest_club = {}
     step = max(1, int(latest_clubs_chunk or LATEST_CLUBS_CHUNK))
-    for start in range(0, len(players), step):
-        p_chunk = players[start : start + step]
-        chunk_args = {
-            "players": p_chunk,
-            "player_since": [since[p] for p in p_chunk],
-            "now": now,
-            "first": args["first"],
-        }
-        latest_club.update(conn.execute(LATEST_CLUBS, chunk_args).fetchall())
+    for at in range(0, len(scope.players), step):
+        latest_club.update(conn.execute(LATEST_CLUBS, {"players": scope.players[at:at + step], "player_since": scope.player_since[at:at + step],
+                                                       "now": now, "first": first}).fetchall())
     squads, squad_read = defaultdict(set), {}
-    for team, key, read_on in conn.execute(SQUADS, (teams,)).fetchall():
+    for team, key, read_on in conn.execute(SQUADS, (scope.teams,)).fetchall():
         squads[team].add(key)
         squad_read[team] = max(read_on, squad_read.get(team, read_on))
     links = defaultdict(set)
-    for p, key in conn.execute(PLAYER_LINKS, (players,)).fetchall():
+    for p, key in conn.execute(PLAYER_LINKS, (scope.players,)).fetchall():
         links[p].add(key)
-    today = now.date()
-    main_role = roles.get
+    return Facts(five, roles, last_app, injuries, suspensions, latest_club, squads, squad_read, links)
+
+
+def _facts_digest(facts, scope, today):
+    """The facts as _sides reads them. A date read at Transfermarkt moves at every reading, nothing new in it: a
+    suspension's counts as recent or not (suspension_applies), a squad's by the last appearances it is not before."""
+    days = defaultdict(set)
+    for team, day in zip(scope.teams, scope.team_last):
+        days[team].add(day)
+    for (team, _), day in facts.last_app.items():
+        days[team].add(day)
+    fresh = today - timedelta(days=FRESH_DAYS)
+    return _digest(
+        sorted(facts.five), sorted(facts.roles.items()), sorted(facts.last_app.items()),
+        sorted((p, sorted(repr(sorted(e.items())) for e in found)) for p, found in facts.injuries.items()),
+        sorted((p, sorted(repr(sorted({**e, "read_on": e["read_on"] is not None and e["read_on"] >= fresh}.items())) for e in found))
+               for p, found in facts.suspensions.items()),
+        sorted(facts.latest_club.items()), sorted((team, sorted(keys)) for team, keys in facts.squads.items()),
+        sorted((team, max((day for day in days[team] if day <= read_on), default=None)) for team, read_on in facts.squad_read.items()),
+        sorted((p, sorted(keys)) for p, keys in facts.links.items()))
+
+
+def _sides(targets, histories, facts, today, method):
+    """Every side in scope: [(Target, window, result of predict by `method`)]."""
+    # probable-v3 reads each club's last LONG elevens (the history of its permitted lines); the window is the last WINDOW.
+    windows = {team: entries[-WINDOW:] for team, entries in histories.items()}
+    main_role = facts.roles.get
     shares = role_shares([e for h in histories.values() for e in h], main_role) if method == "probable-v3" else None
     out = []
     for t in targets:
+        t = t._replace(five=(t.team_id, year_of(t.day)) in facts.five)
         window = windows[t.team_id]
         came = {p for e in window for p in e.came}
-        sheet_gks = {p for e in window for p in e.sheet if p not in came and (e.roles.get(p) == "goalkeeper" or roles.get(p) == "goalkeeper")}
+        sheet_gks = {p for e in window for p in e.sheet if p not in came and (e.roles.get(p) == "goalkeeper" or main_role(p) == "goalkeeper")}
         tracked = came | sheet_gks
         gone = set()
         for p in tracked:
-            if latest_club.get(p, t.team_id) != t.team_id:
+            if facts.latest_club.get(p, t.team_id) != t.team_id:
                 gone.add(p)
-            elif (t.team_id in squads and links[p] and not links[p] & squads[t.team_id]
-                  and squad_read[t.team_id] >= last_app.get((t.team_id, p), window[-1].day)):
+            elif (t.team_id in facts.squads and facts.links[p] and not facts.links[p] & facts.squads[t.team_id]
+                  and facts.squad_read[t.team_id] >= facts.last_app.get((t.team_id, p), window[-1].day)):
                 gone.add(p)
         absent = {}
         for p in tracked - gone:
-            applies = [s for s in suspensions.get(p, ()) if suspension_applies(s, t.competition_id, t.day, today)]
+            applies = [s for s in facts.suspensions.get(p, ()) if suspension_applies(s, t.competition_id, t.day, today)]
             if applies:
                 absent[p] = max(applies, key=lambda s: s["start"])
                 continue
-            episode = injury_absence(injuries.get(p, ()), last_app.get((t.team_id, p)), t.day)
+            episode = injury_absence(facts.injuries.get(p, ()), facts.last_app.get((t.team_id, p)), t.day)
             if episode is not None:
                 absent[p] = episode
         out.append((t, window, predict(window, t, main_role, absent, gone, method, histories[t.team_id], shares)))
     return out
+
+
+def compute(conn, now, method=METHOD, *, latest_clubs_chunk=LATEST_CLUBS_CHUNK):
+    """Every side in scope: [(Target, window, result of predict by `method`)]. Reads only."""
+    targets = _targets(conn, now)
+    if not targets:
+        return []
+    histories = _windows(conn, {t.team_id for t in targets}, now, LONG if method == "probable-v3" else WINDOW)
+    targets = [t for t in targets if t.team_id in histories]
+    if not targets:
+        return []
+    return _sides(targets, histories, _facts(conn, now, targets, _scope(histories), latest_clubs_chunk), now.date(), method)
 
 
 def _output_integrity(conn):
@@ -1036,48 +988,37 @@ def _output_integrity(conn):
 def refresh(conn, now, method=METHOD):
     """Compute every side in scope by `method`, then replace the stored rows in one transaction (the rows of a match out
     of scope go). Returns {"matches", "sides", "deleted", "skipped"}: matches and sides written, sides held before and
-    not written again, and whether an unchanged tick was skipped via content-exact input fingerprinting (SP-2). Nothing
+    not written again, and whether the run was skipped: everything _sides() reads is what it was at the last run of this
+    process (the sheets, compared in the base, are then not read), so it would write the same rows (SP-2). Nothing
     but agg.match_probable_lineups and agg.match_probable_lineup_players is written."""
     cache_key = getattr(conn, "info", None)
     # One cache slot per database DSN (not per method) so switching methods always invalidates cleanly.
     db_key = cache_key.dsn if cache_key is not None else id(conn)
     cached = _LAST_REFRESH.get(db_key)
-    first = (now - LOOKBACK).year - 1
-    pre_wm = None
-    if (
-        cached is not None
-        and cached["method"] == method
-        and (cached["earliest_at"] is None or now - LOOKBACK <= cached["earliest_at"])
-    ):
-        pre_wm = _refresh_watermarks(conn, first)
-        fingerprint = _refresh_fingerprint(
-            conn,
-            now,
-            method,
-            history_pairs=cached["history_pairs"],
-            tracked_players=cached["players"],
-            precomputed_watermarks=pre_wm,
-        )
-        if cached["fingerprint"] == fingerprint:
-            held_sides, held_players = _output_integrity(conn)
-            if held_sides == cached["written_with_method"] and held_players == cached["player_sig"]:
-                if held_sides:
-                    with conn.transaction():
-                        conn.execute("UPDATE agg.match_probable_lineups SET computed_at = %s", (now,))
-                return {"matches": cached["matches"], "sides": cached["sides"], "deleted": 0, "skipped": True}
-    if pre_wm is None:
-        pre_wm = _refresh_watermarks(conn, first)
-    meta = {}
-    sides = compute(conn, now, method, _meta=meta)
-    history_pairs = meta.get("history_pairs", ())
-    tracked_players = meta.get("players", ())
-    earliest_at = None
-    if history_pairs:
-        mids = sorted({mid for _, mid in history_pairs})
-        earliest_at = conn.execute(
-            f"SELECT min({_AT}) FROM core.matches m WHERE m.id = ANY(%s::integer[])",
-            (mids,),
-        ).fetchone()[0]
+    targets = _targets(conn, now)
+    teams = {t.team_id for t in targets}
+    rows = _window_rows(conn, teams, now, LONG if method == "probable-v3" else WINDOW) if teams else []
+    # Signed before they are read: a sheet written in between is another signature at the next run.
+    sheets = _digest(method, rows, _sheets_signature(conn, _keys_by_season(rows)))
+    if cached is not None and cached["sheets"] == sheets:
+        histories, scope = None, cached["scope"]
+    else:
+        histories = _windows(conn, teams, now, rows=rows)
+        scope = _scope(histories)
+    held_teams = set(scope.teams)
+    targets = [t for t in targets if t.team_id in held_teams]
+    facts = _facts(conn, now, targets, scope) if targets else None
+    fingerprint = _digest(sheets, now.date(), [tuple(t) for t in targets], facts and _facts_digest(facts, scope, now.date()))
+    if cached is not None and cached["fingerprint"] == fingerprint:
+        held_sides, held_players = _output_integrity(conn)
+        if held_sides == cached["written_with_method"] and held_players == cached["player_sig"]:
+            if held_sides:
+                conn.execute("UPDATE agg.match_probable_lineups SET computed_at = %s", (now,))
+            return {"matches": cached["matches"], "sides": cached["sides"], "deleted": 0, "skipped": True}
+    if targets and histories is None:
+        histories = _windows(conn, teams, now, rows=rows)
+        targets = [t for t in targets if t.team_id in histories]
+    sides = _sides(targets, histories, facts, now.date(), method) if targets else []
     side_rows, player_rows = [], []
     for t, window, result in sides:
         side_rows.append((t.match_id, t.season_id, t.team_id, t.side, method, now, len(window), window[0].day, window[-1].day,
@@ -1106,29 +1047,13 @@ def refresh(conn, now, method=METHOD):
                         copy.write_row(row)
         written_with_method, player_sig = _output_integrity(conn)
     result = {"matches": len({r[0] for r in side_rows}), "sides": len(side_rows), "deleted": len(held - written), "skipped": False}
-    post_wm = _refresh_watermarks(conn, first)
-    # Only cache the process-local fingerprint when inputs remained stable across compute() (prevents
-    # caching a newer post-compute injury/suspension fingerprint against a pre-injury computed eleven).
-    if post_wm == pre_wm:
-        fingerprint = _refresh_fingerprint(
-            conn,
-            now,
-            method,
-            history_pairs=history_pairs,
-            tracked_players=tracked_players,
-            precomputed_watermarks=post_wm,
-        )
-        _LAST_REFRESH[db_key] = {
-            "method": method,
-            "fingerprint": fingerprint,
-            "history_pairs": history_pairs,
-            "players": tracked_players,
-            "earliest_at": earliest_at,
-            "written_with_method": written_with_method,
-            "player_sig": player_sig,
-            "matches": result["matches"],
-            "sides": result["sides"],
-        }
-    else:
-        _LAST_REFRESH.pop(db_key, None)
+    _LAST_REFRESH[db_key] = {
+        "sheets": sheets,
+        "scope": scope,
+        "fingerprint": fingerprint,
+        "written_with_method": written_with_method,
+        "player_sig": player_sig,
+        "matches": result["matches"],
+        "sides": result["sides"],
+    }
     return result

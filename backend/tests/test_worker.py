@@ -1919,6 +1919,30 @@ class WorkerTest(unittest.TestCase):
         self.assertGreater(done, 0)
         self.assertGreaterEqual(self.at(start + timedelta(days=16))["pruned"], done)
 
+    def test_highlights_keep_their_period_across_a_restart(self):
+        """Every Deploy and every DailyTask polled every channel again, however recent the last poll (25 Dec 2026)."""
+        from unittest.mock import patch
+        from vega import highlights
+
+        polls = []
+        with patch.object(highlights, "refresh", side_effect=lambda *a, **kw: polls.append(True) or {}):
+            for minutes, polled in ((10, 0), (31, 1)):
+                self.db.execute(
+                    """INSERT INTO ops.daily_steps(step, last_success_on, last_success_at) VALUES ('match highlights', %s, %s)
+                       ON CONFLICT (step) DO UPDATE SET last_success_at = EXCLUDED.last_success_at""",
+                    (self.now.date(), self.now - timedelta(minutes=minutes)),
+                )
+                started = Worker(self.worker.store, self.worker.client, clock=lambda: self.now, source_get=lambda *a, **kw: None)
+                started.match_highlights()
+                self.assertEqual(len(polls), polled)
+        # A pass that ran out of time resumes two minutes later, in this process as in the next one.
+        polls.clear()
+        with patch.object(highlights, "refresh", side_effect=lambda *a, **kw: polls.append(True) or {"incomplete": True}):
+            for minutes, polled in ((40, 1), (41, 1), (43, 2)):
+                started = Worker(self.worker.store, self.worker.client, clock=lambda: self.now + timedelta(minutes=minutes), source_get=lambda *a, **kw: None)
+                started.match_highlights()
+                self.assertEqual(len(polls), polled)
+
     def test_W11_daily_once_advisory_lock_skips_when_held_and_releases_after_pass(self):
         from unittest.mock import patch
         from vega import worker as worker_mod
@@ -2382,11 +2406,11 @@ class W11WorkerDispatchTest(unittest.TestCase):
              patch.object(w, "probable_lineups", side_effect=lambda: events.append("probable")), \
              patch.object(w, "daily", side_effect=lambda **kw: events.append("daily")), \
              patch.object(w, "mirror", side_effect=lambda: events.append("mirror")), \
-             patch.object(w, "publish"), \
+             patch.object(w, "publish", side_effect=lambda: events.append("publish")), \
              patch.object(w, "step", return_value=0), \
              patch.object(w, "calculate"):
             w.run(stop=stop_after_one, idle_sleep=0)
-        self.assertEqual(events, ["media_proc", "probable", "dispatch"])
+        self.assertEqual(events, ["media_proc", "publish", "probable", "dispatch", "publish"])
         self.assertNotIn("mirror", events, "collector thread must never run synchronous mirror() in --side-work ecs mode")
 
         # Case 2: side_enabled=False (--side-work off) -> never calls daily().

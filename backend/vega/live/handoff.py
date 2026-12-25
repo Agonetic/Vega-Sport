@@ -129,7 +129,7 @@ def core_view(conn, match_id):
 
 
 def families(view):
-    """The families the site reads from core now (in FAMILIES order; strictly 'ok' only, plus settled non-played statuses for score — PL-81)."""
+    """The families the site reads from core now (in the order score, events, stats; strictly 'ok' only, plus settled non-played statuses for score — PL-81)."""
     if view is None:
         return []
     score_core = view["score"] is not None or view.get("status") in SETTLED_STATUSES
@@ -424,13 +424,6 @@ def _apply_discrepancies_tx(conn, match_id, provider, found, now):
     return []
 
 
-def reconcile_discrepancies(conn, match_id, provider, found, now):
-    """Atomically upsert current discrepancies and delete obsolete fields resolved by later core edits."""
-    _require_idle_connection(conn)
-    with _tx_context(conn):
-        return _apply_discrepancies_tx(conn, match_id, provider, found, now)
-
-
 def reconcile_locked(
     conn,
     match_id,
@@ -516,18 +509,6 @@ def reconcile_locked(
         if return_audit:
             return view, fams, settled, should_complete, check_key, need_discrepancy_check, audit_info
         return view, fams, settled, should_complete, check_key, need_discrepancy_check
-
-
-def record(conn, match_id, provider, found, now):
-    with conn.transaction():
-        for field, live, final in found:
-            conn.execute(
-                """INSERT INTO ops.live_discrepancies(match_id, provider, field, live_value, final_value, detected_at)
-                   VALUES (%s,%s,%s,%s,%s,%s)
-                   ON CONFLICT (match_id, provider, field) DO UPDATE SET live_value=EXCLUDED.live_value,
-                     final_value=EXCLUDED.final_value, detected_at=EXCLUDED.detected_at""",
-                (match_id, provider, field, live, final, now),
-            )
 
 
 def expiry(kickoff_at, complete_at=None):

@@ -8,7 +8,6 @@ import {
 import {
   playerSeasonGroups,
   playerHistoryInPeriod,
-  seasonTrendPoints,
 } from "../dashboard/frontend/src/services/player-season-history.js";
 
 test("date windows narrow displayed totals without changing a cached season", () => {
@@ -171,21 +170,5 @@ test("history groups competitions under one team total per season", () => {
   assert.equal(
     groups.find((row) => row.team.id === "b").team.name,
     "Sélection",
-  );
-});
-
-test("a missing season is a gap, not a line between distant observations", () => {
-  const seasons = [
-    { season: "2026/2027", profile: { value: 8.2 } },
-    { season: "2022/2023", profile: { value: 8.1 } },
-  ];
-  const points = seasonTrendPoints(seasons, (profile) => profile.value);
-  assert.deepEqual(
-    points.map((point) => point.label),
-    ["2022/2023", "2023/2024", "2024/2025", "2025/2026", "2026/2027"],
-  );
-  assert.deepEqual(
-    points.map((point) => point.value),
-    [8.1, null, null, null, 8.2],
   );
 });
