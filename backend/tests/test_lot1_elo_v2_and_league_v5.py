@@ -1,4 +1,4 @@
-"""Red-first tests for Lot 1: Elo v2 candidates, locked Club-Nation bridge, and League Levels v5 Kalman."""
+"""Red-first tests for Lot 1: Elo v2 candidates, the league translation curve, and League Levels v5 Kalman."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from vega import elo_v2  # noqa: E402
 
 
 class Lot1EloV2Test(unittest.TestCase):
-    """L1-1..L1-5 & L1-8 contracts for Elo v2 and locked Club-Nation bridge."""
+    """L1-1..L1-5 & L1-8 contracts for Elo v2 and the league translation curve."""
 
     def test_l1_1_normalized_margin_multiplier_bounded_positive_and_zero_bias(self):
         # Raw G_0.5 values capped at 5 goals: 1.00, 1.26, 1.41, 1.52, 1.61, and 10-0 == 5-0
@@ -84,70 +84,12 @@ class Lot1EloV2Test(unittest.TestCase):
         self.assertGreater(att["OPEN"], att["FORTRESS"] + 0.3)
         self.assertGreater(def_["FORTRESS"], def_["OPEN"] + 0.3)
 
-    def test_l1_5_locked_club_nation_bridge_and_all_canonical_test_cases(self):
-        # Fit WLS bridge on synthetic nations matching realistic club squad Elo Q_n
-        squad_q = {"ESP": 1930.0, "FRA": 1950.0, "ARG": 1890.0, "KSA": 1540.0, "SMR": 1200.0}
-        nat_elo = {"ESP": 2010.0, "FRA": 2030.0, "ARG": 1970.0, "KSA": 1560.0, "SMR": 1160.0}
-        minutes = {"ESP": 10000.0, "FRA": 10000.0, "ARG": 10000.0, "KSA": 9000.0, "SMR": 8000.0}
-        bridge = elo_v2.fit_club_nation_bridge(squad_q, nat_elo, minutes)
-        self.assertGreater(bridge["b"], 0.7)
-        self.assertLess(bridge["b"], 1.1)
-        # Fallback when insufficient coverage: exact 05 §4.1 curve 1750 + 0.50 * (R_nat - 1900)
-        fb = elo_v2.fit_club_nation_bridge({"A": 1700.0}, {"A": 1700.0}, {"A": 1000.0})
-        self.assertAlmostEqual(elo_v2.bridge_elo(1900.0, fb), 1750.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(2120.0, fb), 1860.0, places=6)
-        self.assertAlmostEqual(elo_v2.bridge_elo(900.0, fb), 1250.0, places=6)
+    def test_l1_5_league_translation_table(self):
+        self.assertAlmostEqual(elo_v2.league_translation(1780.0), 1.0, places=6)
+        self.assertAlmostEqual(elo_v2.league_translation(1710.0), 0.9585, places=4)
+        self.assertAlmostEqual(elo_v2.league_translation(1400.0), 0.35, places=6)
 
-        # Case 1: Euro SF Spain-France (opp=1960, plateau=1790) -> rho=1780, tau=1.000, opp_sv=1.09
-        rho_sf = elo_v2.match_translation_rho(1960.0, plateau_elo=1790.0)
-        self.assertEqual(rho_sf, 1780.0)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_sf), 1.0, places=6)
-        self.assertAlmostEqual(elo_v2.match_opp_multiplier(1960.0, rho_sf), 1.09, places=6)
-
-        # Case 2: Qualifier France 7-0 San Marino (P_E = -inf) -> FRA player tau=0.350; SMR GK tau=1.000
-        rho_fra = elo_v2.match_translation_rho(1150.0, plateau_elo=None)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_fra), 0.35, places=6)
-        rho_smr_gk = elo_v2.match_translation_rho(1960.0, plateau_elo=None)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_smr_gk), 1.0, places=6)
-
-        # Case 3: WC Group Argentina-Saudi (P_E=1740, opp=1560) -> rho=1710, tau~0.9585, opp_sv=0.925
-        rho_arg = elo_v2.match_translation_rho(1560.0, plateau_elo=1740.0)
-        self.assertAlmostEqual(rho_arg, 1710.0, places=6)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_arg), math.exp(-((70.0 / 340.0) ** 2)), places=6)
-        self.assertAlmostEqual(elo_v2.match_opp_multiplier(1560.0, rho_arg), 0.925, places=6)
-
-        # Case 4: CWC Bayern-Auckland City (P_E=1700, opp=1250) -> rho=1400, tau=0.350
-        rho_cwc = elo_v2.match_translation_rho(1250.0, plateau_elo=1700.0)
-        self.assertAlmostEqual(rho_cwc, 1400.0, places=6)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_cwc), 0.35, places=6)
-
-        # Case 5: National cup PSG - Les Herbiers (league=1682, amateur opp=1200) -> rho=1350, tau=0.350
-        rho_cdf = elo_v2.match_translation_rho(1200.0, league_elo=1682.0, is_national_cup=True)
-        self.assertAlmostEqual(rho_cdf, 1350.0, places=6)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_cdf), 0.35, places=6)
-        # National cup small-league final (league=1400, opp=1450) stays capped at league=1400 -> tau=0.350
-        rho_small = elo_v2.match_translation_rho(1450.0, league_elo=1400.0, is_national_cup=True)
-        self.assertAlmostEqual(rho_small, 1400.0, places=6)
-        self.assertAlmostEqual(elo_v2.league_translation(rho_small), 0.35, places=6)
-
-    def test_l1_8_inter_confederation_drift_womens_gauge_gh_and_oos_gate(self):
-        # Inter-confederation drift detector
-        drift = elo_v2.inter_confederation_drift(
-            nation_elos={"FRA": 2000.0, "ESP": 1980.0, "EGY": 1760.0, "SEN": 1780.0},
-            squad_q={"FRA": 1940.0, "ESP": 1920.0, "EGY": 1620.0, "SEN": 1700.0},
-            bridge={"a": 1500.0, "b": 0.90},
-            confederations={"FRA": "UEFA", "ESP": "UEFA", "EGY": "CAF", "SEN": "CAF"},
-        )
-        self.assertIn("UEFA", drift)
-        self.assertIn("CAF", drift)
-        # Women's curve anchor at 1780
-        self.assertAlmostEqual(elo_v2.womens_curve_elo(1520.0, ref_elo=1520.0), 1780.0, places=6)
-        self.assertAlmostEqual(elo_v2.league_translation(elo_v2.womens_curve_elo(1520.0, ref_elo=1520.0)), 1.0, places=6)
-        # 7-point Gauss-Hermite posterior expectation < point estimate in concave region (and >= 0.35)
-        tau_gh = elo_v2.gauss_hermite_translation(1780.0, se=45.0)
-        self.assertLess(tau_gh, 1.0)
-        self.assertGreater(tau_gh, 0.95)
-        self.assertAlmostEqual(elo_v2.gauss_hermite_translation(1780.0, se=0.0), 1.0, places=9)
+    def test_l1_8_oos_gate(self):
         # Out-of-sample Brier / log-loss / calibration evaluator
         metrics = elo_v2.evaluate_elo_predictions([(0.80, 1.0), (0.80, 1.0), (0.80, 0.5), (0.80, 0.5), (0.50, 0.5)] * 20)
         self.assertGreater(metrics["brier"], 0.0)

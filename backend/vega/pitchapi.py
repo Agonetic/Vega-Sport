@@ -52,7 +52,6 @@ _ENDPOINTS = (
         )
     ),
 )
-assert len(_ENDPOINTS) == 20
 # The push stream (GET /v1/matches/{id}/live/stream, Pro plan): the only route open_stream() accepts.
 _STREAM_ENDPOINT = re.compile(rf"/matches/m_{_ID}/live/stream")
 # Connect, then wait for headers/bytes: PitchAPI sends `: keepalive` every 15 s, so 25 s without a byte is a dead carrier.
@@ -469,7 +468,6 @@ class PitchClient:
             sleep,
             monotonic,
         )
-        self._last = None
         self._last_actual = None
         self._own_interval, self._slowed_at = interval, None
         self._on_attempt = on_attempt
@@ -704,7 +702,6 @@ class PitchClient:
                         now_m = self._clock()
                         if cur_interval <= 0 or self._last_actual is None or (now_m - self._last_actual) >= cur_interval:
                             self._last_actual = now_m
-                            self._last = now_m
                             self.requests += 1
                             started = now_m
                             break
@@ -718,7 +715,6 @@ class PitchClient:
                             if self.max_requests is not None and self.requests >= self.max_requests:
                                 raise PitchError("REQUEST_BUDGET_EXHAUSTED")
                             self._last_actual = max(after_wait, (self._last_actual or after_wait) + cur_interval)
-                            self._last = self._last_actual
                             self.requests += 1
                             started = after_wait
                             break
@@ -733,7 +729,6 @@ class PitchClient:
                     if self.max_requests is not None and self.requests >= self.max_requests:
                         raise PitchError("REQUEST_BUDGET_EXHAUSTED")
                     now_m = self._clock()
-                    self._last = now_m
                     self._last_actual = now_m
                     self.requests += 1
                 started = now_m

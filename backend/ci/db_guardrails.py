@@ -1396,7 +1396,6 @@ def check_store_source(path_label: str, source: str) -> list[Violation]:
 # Remove entries when fixing the SQL. Never exempt W1, new modules or changed queries.
 LEGACY_WORKER_SQL_ALLOWLIST: dict[str, dict[str, tuple[str, ...]]] = {
     "backend/vega/actions.py": {"W2": ("5b36770b8521d421",)},  # refresh
-    "backend/vega/api_schema.py": {"W3": ("67ece5053c13cba9",)},  # STATIC
     "backend/vega/archive_attestations.py": {"W3": ("c3b773b1b969ac12",)},  # apply_existing
     "backend/vega/archives.py": {"W3": ("b6fd3aa7c69440e0",)},  # Loader.bind
     "backend/vega/arrival_grades.py": {

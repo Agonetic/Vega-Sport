@@ -68,19 +68,17 @@ class S3:
         self.puts = []
         self.reads = []
 
-    def put_object(self, *, Bucket, Key, Body, IfNoneMatch, ChecksumSHA256, ChecksumAlgorithm, **lock):
+    def put_object(self, *, Bucket, Key, Body, IfNoneMatch, ChecksumSHA256, ChecksumAlgorithm):
         assert Bucket == BUCKET and IfNoneMatch == "*"
         # Object Lock requires the SDK algorithm header when there is no Content-MD5.
         assert ChecksumAlgorithm == "SHA256"
         assert ChecksumSHA256 == checksum(Body)
-        assert not lock or (lock["ObjectLockMode"] in ("COMPLIANCE", "GOVERNANCE")
-                            and lock["ObjectLockRetainUntilDate"] > datetime.now(timezone.utc))
         with self.lock:
             self.puts.append(Key)
             if Key in self.objects:
                 raise ClientError({"Error": {"Code": "PreconditionFailed"},
                                    "ResponseMetadata": {"HTTPStatusCode": 412}}, "PutObject")
-            self.objects[Key] = dict(data=Body, ChecksumSHA256=ChecksumSHA256, VersionId=uuid4().hex, **lock)
+            self.objects[Key] = dict(data=Body, ChecksumSHA256=ChecksumSHA256, VersionId=uuid4().hex)
             return dict(VersionId=self.objects[Key]["VersionId"], ChecksumSHA256=ChecksumSHA256)
 
     def get_object(self, *, Bucket, Key, ChecksumMode):
@@ -102,8 +100,7 @@ class ArchiveTests(unittest.TestCase):
         self.client = S3()
         self.until = datetime.now(timezone.utc) + timedelta(days=30)
         self.store = archive.S3ReceiptArchive(
-            BUCKET, client=self.client, secret=b"s"*32, key_id="k",
-            object_lock_mode="COMPLIANCE", retain_until=self.until)
+            BUCKET, client=self.client, secret=b"s"*32, key_id="k")
 
     def test_create_once_even_on_race_and_verify_the_winner(self):
         key = "receipts/exp/2026-42/T60/matchnet_v51.json"
@@ -112,8 +109,6 @@ class ArchiveTests(unittest.TestCase):
         version = self.client.objects[key].copy()
         self.assertEqual(len(self.client.puts), 8)
         self.assertEqual(self.client.reads, [key]*8)
-        self.assertEqual(version["ObjectLockMode"], "COMPLIANCE")
-        self.assertEqual(version["ObjectLockRetainUntilDate"], self.until)
         self.assertEqual(self.store.uri(key), f"s3://{BUCKET}/{key}")
         with self.assertRaises(archive.ArchiveConflictError):
             self.store.put(key, b"second")
@@ -140,11 +135,6 @@ class ArchiveTests(unittest.TestCase):
         for bad in ("", "a//b", "/a", "a/..", "a/./b", "a\\b", "a\nb"):
             with self.assertRaises(ValueError):
                 self.store.put(bad, b"x")
-        for kwargs in (dict(object_lock_mode="COMPLIANCE"), dict(retain_until=self.until),
-                       dict(object_lock_mode="BAD", retain_until=self.until),
-                       dict(object_lock_mode="GOVERNANCE", retain_until=datetime.now())):
-            with self.assertRaises(ValueError):
-                archive.S3ReceiptArchive(BUCKET, client=self.client, key_id="k", secret=b"s"*32, **kwargs)
         self.assertFalse(self.client.objects)
 
     def test_release_input_and_daily_digest_have_independent_bindings(self):

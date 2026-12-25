@@ -367,8 +367,7 @@ def _player_stats(out, row, groups, *, half=False):
                 continue
             column = PITCHAPI_PLAYER_KEYS.get(key)
             if not column or (half and column == "fantasy_points"):
-                if isinstance(key, str):
-                    _unknown(out, "player_stats." + key)
+                _unknown(out, "player_stats." + key)
                 continue
             typ = stat.get("type")
             if typ == "boolean":
@@ -969,8 +968,7 @@ def normalize_family(family, data, *, match_id=None, collector_received_at=None,
                         raise NormalizationError("INVALID_STAT_KEY")
                     column = PITCHAPI_TEAM_KEYS.get(key)
                     if not column:
-                        if isinstance(key, str):
-                            _unknown(out, "team_stats." + key)
+                        _unknown(out, "team_stats." + key)
                         continue
                     for side in teams:
                         value, total, pct = _display(
