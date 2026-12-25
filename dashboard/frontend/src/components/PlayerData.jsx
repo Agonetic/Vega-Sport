@@ -14,6 +14,8 @@ export default function PlayerData({ row, match }) {
   const full = useMatchPlayerStats(fixture);
   const open = useAccess("playerDepth") === "open";
   const halves = useMatchSection(fixture, "players/halves", open);
+  // Not every match has its halves: none is locked over nothing.
+  const about = useMatchSection(fixture, "territory", !open);
   const players = Array.isArray(full.data)
     ? full.data
     : full.data?.players || [];
@@ -45,25 +47,27 @@ export default function PlayerData({ row, match }) {
       {() =>
         selected ? (
           <>
-            <PlanGate
-              row
-              feature="playerDepth"
-              title={td("player.halves.title")}
-            >
-              {periods.length > 1 && (
-                <div className="pc-period">
-                  <Segments
-                    label={td("player.data.periodAria")}
-                    value={selected.period}
-                    onChange={setPeriod}
-                    items={periods.map((item) => [
-                      item.period,
-                      periodShort(item.period, t),
-                    ])}
-                  />
-                </div>
-              )}
-            </PlanGate>
+            {about.data?.topics?.halves !== false && (
+              <PlanGate
+                row
+                feature="playerDepth"
+                title={td("player.halves.title")}
+              >
+                {periods.length > 1 && (
+                  <div className="pc-period">
+                    <Segments
+                      label={td("player.data.periodAria")}
+                      value={selected.period}
+                      onChange={setPeriod}
+                      items={periods.map((item) => [
+                        item.period,
+                        periodShort(item.period, t),
+                      ])}
+                    />
+                  </div>
+                )}
+              </PlanGate>
+            )}
             <PlayerMetrics row={selected} showMissing />
           </>
         ) : (
