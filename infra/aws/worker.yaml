@@ -136,6 +136,34 @@ Resources:
               - Effect: Allow
                 Action: ['secretsmanager:GetSecretValue']
                 Resource: !ImportValue vega-v2-db-master-secret
+  # The daily pass's own execution role (DailyTask), the one the worker may pass (TaskRole, DailyDispatch): it reads the
+  # parameters DailyTask names, each of them one of the worker's own. A parameter given to DailyTask is added here
+  # (backend/tests/test_workload_boundary.py compares the two).
+  DailyExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      # The most this role may do (deploy-roles.yaml WorkloadBoundary; infra/aws/README.md, The workload boundary).
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/vega-v2-workload-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Tags: [{Key: project, Value: vega-v2}]
+      ManagedPolicyArns: ['arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy']
+      Policies:
+        - PolicyName: Secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['ssm:GetParameters']
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CollectUrlParameter}'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CalcUrlParameter}'
+                  - !If [HasOddsApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OddsApiKeyParameter}', !Ref AWS::NoValue]
+                  - !If [HasYoutubeApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${YoutubeApiKeyParameter}', !Ref AWS::NoValue]
+                  - !If [HasVkApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${VkApiTokenParameter}', !Ref AWS::NoValue]
+                  - !If [HasChinaHighlightsApi, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ChinaHighlightsApiKeyParameter}', !Ref AWS::NoValue]
+                  - !If [HasChinaHighlightsApiBase, !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ChinaHighlightsApiBaseParameter}', !Ref AWS::NoValue]
   # Copies of display images (vega/media.py): private, served by the API's CloudFront
   # distribution at data/* (api.yaml), content-addressed keys under data/sources/v2/images/.
   MediaBucket:
@@ -222,7 +250,7 @@ Resources:
               - Effect: Allow
                 Action: 'iam:PassRole'
                 Resource:
-                  - !GetAtt ExecutionRole.Arn
+                  - !GetAtt DailyExecutionRole.Arn
                   - !GetAtt DailyTaskRole.Arn
                 Condition: {StringEquals: {'iam:PassedToService': 'ecs-tasks.amazonaws.com'}}
         - PolicyName: WebhookQueue
@@ -246,7 +274,7 @@ Resources:
       Cpu: '1024'
       Memory: '4096'
       RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
-      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ExecutionRoleArn: !GetAtt DailyExecutionRole.Arn
       TaskRoleArn: !GetAtt DailyTaskRole.Arn
       ContainerDefinitions:
         - Name: daily

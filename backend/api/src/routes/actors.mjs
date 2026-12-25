@@ -25,6 +25,7 @@ import {
   checkReadGeneration,
   editionsVersion,
   parseReadScope,
+  pinnedGeneration,
   publicationSql,
   readPageArgs,
   readResponse,
@@ -320,6 +321,9 @@ export function createActorRoute(read, { clock = Date.now } = {}) {
     const versioned = versionParam(params);
     const cached = versioned || (kind === "club" && !playedOnly) ? null : await readValidator(req, params, scope, read);
     if (cached) return cached;
+    // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration); a club's
+    // HEAD and conditional GET too, which readValidator does not answer.
+    await pinnedGeneration(req, params, read);
     // A league's version needs none of its ids: it is asked before anything else.
     let gate = versioned && kind === "league" ? versionGate(req, params, await actorVersion(read, kind, scope, actor, null, clock())) : null;
     if (gate?.unchanged) return gate.unchanged;

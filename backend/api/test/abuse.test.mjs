@@ -6,6 +6,17 @@
 //   then a 409, or a 503 once the fence's bigint cast failed, and each such value was one more entry of the
 //   distribution's cache -> refused (400) before any query on every route that takes one; a canonical value up to
 //   9223372036854775807 is read (whether it is the current publication is the base's to say);
+// - a canonical `generation` that is not the current publication made /api/clubs/europe (summary and matches included)
+//   and /api/fixtures/season plan and run their whole statement before they compared it -> refused on the publication's
+//   generation alone (one row of api.publication), before the read's statement, HEAD and revalidations included; pinned
+//   to the current publication, that row first, then the read's own statement word for word; without `generation`, the
+//   statements as before (stale-generation.test.mjs: the same against the base, with the plans and the answers);
+// - the reads that fence `generation` inside their statement (an EXISTS on the publication it materializes first: the
+//   clubs, players, the three homes, a player, a club, a league, discipline, presence, a performance) kept it from
+//   reading, never from being planned -> that statement is never sent on a stale value, HEAD and revalidations
+//   included: refused on the publication's generation, the home's read with its version (backend/AGENTS.md A3: two
+//   statements at most on a cold miss); without `generation`, no statement reads the generation; the three homes the
+//   same on a day that reads two seasons (home.mjs, seasonAhead: 20 December to 31 July);
 // - /api/fixtures?q=… without a league, a season or two clubs searched every fixture of the base under the 8 s timeout
 //   -> refused (400) before any query, HEAD and revalidations included; the site's searches (always a season) and the
 //   lists without text are read as before; a search by text runs with a 3 s statement timeout (db.mjs,
@@ -13,6 +24,8 @@
 // - the manifest answered the current publication whatever `v` it was sent, each value one more cache entry and one
 //   more MANIFEST_SQL -> the distribution drops `v` on that path (edge-logs.test.mjs runs the function); here, what that
 //   rests on: the manifest's answer does not depend on `v`;
+// - a NUL byte in a parameter (PostgreSQL's text holds none) and a date of the year 0 (its calendar has none) passed the
+//   validation, failed in the base and were answered 503, as an outage is -> refused (400) before any query;
 // - junk parameters reached the function at every request -> a 400 of the API's own validation says the distribution
 //   may answer it again ten seconds (s-maxage=10; CloudFront keeps a 400 only when the origin says so), the browser
 //   not at all, and nothing longer while the function fails (stale-if-error=0, where transport.mjs would add a day);
@@ -30,14 +43,14 @@ import { PLANNER_SETTINGS } from "../src/db.mjs";
 
 const KEPT = "public, max-age=0, s-maxage=10, stale-if-error=0";
 
-/** A handler whose reader records each statement with its values and options. */
-function counting(answer = () => []) {
+/** A handler whose reader records each statement with its values and options; `now`: its clock, the day's without it. */
+function counting(answer = () => [], now = null) {
   const calls = [];
   const read = async (sql, values = [], options = {}) => {
     calls.push({ sql, values, options });
     return answer(sql, values, options);
   };
-  return { calls, handle: createHandler({ read, opsKey: "k".repeat(32) }) };
+  return { calls, handle: createHandler({ read, opsKey: "k".repeat(32), ...(now != null && { clock: () => now }) }) };
 }
 const get = (handle, path, init) => handle(new Request("https://api.test" + path, init));
 const lambdaEvent = (path, query = "", method = "GET") => ({
@@ -83,6 +96,104 @@ test("a canonical generation, the largest bigint included, is read: the base say
       assert.notEqual(response.status, 400, `${path} generation=${generation}`);
       assert.ok(calls.length > 0, `${path} generation=${generation}: read`);
     }
+});
+
+// The routes whose statement is planned and run whole before it compares its publication, with the statements a read
+// without `generation` sends (a version first for the versioned reads).
+const FENCED = [
+  ["/api/clubs/europe?season=2025/2026", 1],
+  ["/api/clubs/europe/summary?season=2025/2026", 2],
+  ["/api/clubs/europe/matches?season=2025/2026&league=l_3FJFUl", 2],
+  ["/api/fixtures/season?league=l_3FJFUl&season=2025/2026", 1],
+  ["/api/fixtures/season?league=l_3FJFUl&season=2025/2026&detail=nav", 2],
+];
+// One row that answers every statement of those routes: the publication 7, nothing published in it.
+const PUBLISHED = { generation: "7", version: "7", published_at: null, forecast_ver: "", rows: [], editions: [], total_matches: 0 };
+/** The api relations a statement names (its functions left out). */
+const relations = (sql) => [...new Set(sql.match(/\bapi\.[a-z_]+\b(?!\()/g))].sort();
+
+test("a canonical generation that is not the current one is refused on the publication's generation alone, before the read's statement", async () => {
+  for (const [path, unpinned] of FENCED) {
+    for (const [what, init] of [["GET", {}], ["HEAD", { method: "HEAD" }], ["If-None-Match", { headers: { "If-None-Match": 'W/"x"' } }]]) {
+      for (const generation of ["8", "9223372036854775807"]) {
+        const { calls, handle } = counting(() => [PUBLISHED]);
+        const response = await get(handle, `${path}&generation=${generation}`, init);
+        const where = `${path} ${what} generation=${generation}`;
+        assert.equal(response.status, 409, where);
+        assert.equal(response.headers.get("cache-control"), "no-store", where);
+        if (what !== "HEAD") assert.equal((await response.json()).error.code, "PUBLICATION_CHANGED", where);
+        assert.equal(calls.length, 1, `${where}: one statement`);
+        // A GET reads the generation alone; a HEAD or a revalidation of the pool's head may read its validator
+        // (publication.mjs, readValidator: the publication and its editions), never the read's statement.
+        const read = relations(calls[0].sql);
+        if (what === "GET") assert.deepEqual(read, ["api.publication"], where);
+        else assert.ok(read.every((name) => ["api.editions", "api.publication"].includes(name)), `${where}: ${read}`);
+      }
+    }
+    // The current publication: its generation first, then the read's own statement, the one a read without
+    // `generation` sends, word for word.
+    const pinned = counting(() => [PUBLISHED]);
+    const response = await get(pinned.handle, `${path}&generation=7`);
+    assert.equal(response.status, 200, path);
+    assert.equal(pinned.calls.length, 2, `${path}: the generation, then the read`);
+    assert.deepEqual(relations(pinned.calls[0].sql), ["api.publication"], path);
+    const free = counting(() => [PUBLISHED]);
+    assert.equal((await get(free.handle, path)).status, 200, path);
+    assert.equal(free.calls.length, unpinned, `${path}: no statement more without generation`);
+    assert.ok(free.calls.every(({ sql }) => relations(sql).join() !== "api.publication"), `${path}: no generation read without generation`);
+    assert.equal(pinned.calls[1].sql, free.calls.at(-1).sql, `${path}: the read's statement`);
+    assert.deepEqual(pinned.calls[1].values, free.calls.at(-1).values, `${path}: its values`);
+  }
+});
+
+// The reads that fence `generation` inside their statement, and that statement: its publication materialized first,
+// the fence's EXISTS on it.
+const FENCED_INSIDE = [
+  "/api/read/clubs?season=2025/2026",
+  "/api/read/players?season=2025/2026",
+  "/api/read/home?season=2025/2026",
+  "/api/read/home-favourites?season=2025/2026&personalTeams=t_aaaaa1",
+  "/api/read/home-local?season=2025/2026&country=FRA",
+  "/api/read/player?season=2025/2026&player=p_aaaaa1",
+  "/api/read/club?season=2025/2026&team=t_aaaaa1",
+  "/api/read/club?season=2025/2026&team=t_aaaaa1&played=1",
+  "/api/read/league?season=2025/2026&league=l_3FJFUl&detail=summary",
+  "/api/read/discipline?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
+  "/api/read/presence?season=2025/2026&player=p_aaaaa1&matches=m_aaaaa1",
+  "/api/read/performance?season=2025/2026&appearance=m_aaaaa1:p_aaaaa1",
+];
+const READ = /\bpublication AS MATERIALIZED\b/;
+// The generation read (publication.mjs, GENERATION_SQL), alone or in the home's version statement.
+const GENERATION_READ = "SELECT generation::text AS generation FROM api.publication";
+
+// The three homes again on a day that reads the season after too, in a base whose editions play in both.
+const HOMES = FENCED_INSIDE.filter((path) => path.startsWith("/api/read/home"));
+const FEBRUARY = Date.parse("2026-02-11T12:00:00Z");
+const BOTH_SEASONS = { ...PUBLISHED, season_id: 2025, competition_season_id: 1, ids: [1], ahead: true, seasons: [[2025, "l_aaaaaa", 1, true], [2026, "l_aaaaaa", 2, true]] };
+
+test("a stale generation never sends the statement of a read that fences it inside: refused on the publication first", async () => {
+  for (const [path, row, now] of [...FENCED_INSIDE.map((path) => [path, PUBLISHED, null]), ...HOMES.map((path) => [path, BOTH_SEASONS, FEBRUARY])]) {
+    for (const [what, init] of [["GET", {}], ["HEAD", { method: "HEAD" }], ["If-None-Match", { headers: { "If-None-Match": 'W/"x"' } }]]) {
+      const { calls, handle } = counting(() => [row], now);
+      const response = await get(handle, `${path}&generation=8`, init);
+      const where = `${path} ${what}${now ? " two seasons" : ""}`;
+      assert.equal(response.status, 409, where);
+      assert.equal(response.headers.get("cache-control"), "no-store", where);
+      assert.ok(calls.every(({ sql }) => !READ.test(sql)), `${where}: the read's statement was sent`);
+      assert.ok(relations(calls.at(-1).sql).includes("api.publication"), `${where}: refused on the publication`);
+    }
+    // The current one: the read's statement, once; the home's in its two statements (backend/AGENTS.md A3).
+    const pinned = counting(() => [row], now);
+    await get(pinned.handle, `${path}&generation=7`);
+    const sent = pinned.calls.filter(({ sql }) => READ.test(sql));
+    assert.equal(sent.length, 1, `${path}: the read`);
+    if (now) assert.ok(sent[0].values.some((value) => String(value) === "2025,2026"), `${path}: the read of the two seasons`);
+    if (path.startsWith("/api/read/home?")) assert.equal(pinned.calls.length, 2, `${path}: its version (the generation with it), its read`);
+    // Without `generation`: the generation is never read, alone or with the home's version.
+    const free = counting(() => [row], now);
+    await get(free.handle, path);
+    assert.ok(free.calls.every(({ sql }) => !sql.includes(GENERATION_READ)), `${path}: no generation read`);
+  }
 });
 
 const PAGE = [{ version: "7", published_at: null, forecast_ver: "", rows: [] }];
@@ -136,6 +247,28 @@ test("the manifest answers the current publication whatever `v` is (what the dis
   }
   assert.equal(bodies.size, 1, "one answer");
   assert.equal(calls.length, 4);
+});
+
+test("a value no statement can bind is refused before any query: a NUL byte, the year 0", async () => {
+  const { calls, handle } = counting();
+  const season = "season=2025/2026&leagues=l_3FJFUl";
+  for (const path of [
+    `/api/fixtures?${season}&q=%00`, `/api/fixtures?${season}&q=paris%00`, "/api/assets?url=%00", "/api/assets?url=https://img.example/%00.png",
+    `/api/read/players?${season}&q=%00`, "/api/search?q=%00", "/api/coach-portrait?name=%00", "/api/fixtures?%00=1",
+    `/api/fixtures?${season}&from=0000-01-01`, `/api/fixtures?${season}&to=0000-12-31`,
+    `/api/read/players?${season}&from=0000-01-01`, `/api/read/players?${season}&to=0000-12-31`,
+  ]) {
+    const response = await get(handle, path);
+    assert.equal(response.status, 400, path);
+    assert.equal((await response.json()).error.code, "INVALID_PARAMETER", path);
+  }
+  assert.equal(calls.length, 0, "no statement for any of them");
+  // What a visitor may type or paste is read as before: an accent, an emoji, a tab, the first year of the calendar.
+  for (const path of [`/api/fixtures?${season}&q=%C3%89t%C3%A9%09%F0%9F%98%80`, `/api/fixtures?${season}&from=0001-01-01`]) {
+    calls.length = 0;
+    await get(handle, path);
+    assert.ok(calls.length > 0, path);
+  }
 });
 
 test("a refused parameter may be kept ten seconds by the distribution, never by the browser", async () => {

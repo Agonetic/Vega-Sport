@@ -220,6 +220,20 @@ test("C2 a country without a calendar-year league: the same statement and answer
   assert.ok(sent.values.includes(2025) && !/smallint\[\]/.test(sent.sql));
 });
 
+test("B4 C1 C3 the three homes that name the publication answer as without it; another one is refused before their statement", { skip }, async () => {
+  const ask = on(FEBRUARY);
+  for (const path of [home("all"), local("BRA"), "/api/read/home-favourites?season=2025/2026&leagues=all&personalPlayers=p_cy9801"]) {
+    const free = await ask(path), { generation } = JSON.parse(free.text).meta;
+    const pinned = await ask(`${path}&generation=${generation}`);
+    assert.deepEqual([free.status, pinned.status], [200, 200], path);
+    assert.deepEqual(pinned.data, free.data, path);
+    assert.ok(pinned.statements.at(-1).values.some((value) => String(value) === "2025,2026"), `${path}: two seasons read`);
+    const stale = await ask(`${path}&generation=${BigInt(generation) + 1n}`);
+    assert.equal(stale.status, 409, path);
+    assert.ok(stale.statements.every(({ sql }) => !/\bpublication AS MATERIALIZED\b/.test(sql)), `${path}: the read's statement was sent`);
+  }
+});
+
 test("C3 a followed player's week holds his 2026 match, whatever the leagues chosen", { skip }, async () => {
   for (const leagues of ["all", EUROPE]) {
     const { status, data } = await on(FEBRUARY)(`/api/read/home-favourites?season=2025/2026&leagues=${leagues}&personalPlayers=p_cy9801`);

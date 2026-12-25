@@ -10,6 +10,7 @@ vega-v2-workload-boundary (deploy-roles.yaml, WorkloadBoundary): a role's rights
 - the boundary covers every Allow (action, resource, condition) of every such role, as deployed (deploy.sh's parameters,
   the names CloudFormation gives), and what AmazonECSTaskExecutionRolePolicy gives the roles that attach it (the pull of
   their tasks' images, their tasks' logs): the boundary takes no right from a workload;
+- the roles the worker may pass (the daily pass's) read the parameters that pass names, each one of the worker's own;
 - the KMS decryption behind their SecureString and Secrets Manager reads, through SSM and Secrets Manager only;
 - the boundary grants no wildcard action, nothing of STS, nothing of IAM but the passing of the worker's and live
   stack's roles to ECS tasks (never vega-v2-cloudformation, vega-v2-deploy or vega-v2-pilot), and fits IAM's limit of a
@@ -53,7 +54,7 @@ IMPORTS = {"vega-v2-db-master-secret": MASTER_SECRET}
 WORKLOADS = {"api.yaml": "vega-v2-api", "worker.yaml": "vega-v2-worker", "live.yaml": "vega-v2-live", "account.yaml": "vega-v2-account"}
 KNOWN_ROLES = {
     "api.yaml": {"RuntimeRole"},
-    "worker.yaml": {"ExecutionRole", "DailyTaskRole", "PannaTaskRole", "TaskRole", "ArchiveRole", "PannaScheduleRole"},
+    "worker.yaml": {"ExecutionRole", "DailyExecutionRole", "DailyTaskRole", "PannaTaskRole", "TaskRole", "ArchiveRole", "PannaScheduleRole"},
     "live.yaml": {"ReadRole", "WebhookRole", "IngestorExecutionRole", "IngestorRole", "SchedulerRole"},
     "account.yaml": {"StoreRole", "FrontRole"},
 }
@@ -167,7 +168,7 @@ class BoundaryOnEveryRoleTest(unittest.TestCase):
                     wrong.append(f"{file}:{logical}: {given!r}")
         for file, names in KNOWN_ROLES.items():
             self.assertLessEqual(names, seen.get(file, set()), f"{file}: a role is missing from the reading")
-        self.assertGreaterEqual(sum(len(v) for v in seen.values()), 14)
+        self.assertGreaterEqual(sum(len(v) for v in seen.values()), 15)
         self.assertEqual(wrong, [], "roles without the boundary vega-v2-workload-boundary")
 
     def test_the_stacks_deployed_through_the_cloudformation_role_are_these(self):
@@ -231,8 +232,27 @@ class BoundaryCoversTheRolesTest(unittest.TestCase):
                 for action, resource in sorted(needs):
                     if decision(bounds, action, resource) != "allow":
                         missing.append(f"{file}:{logical}: {action} on {resource}")
-        self.assertEqual(sorted(attaching), ["live.yaml:IngestorExecutionRole", "worker.yaml:ExecutionRole"])
+        self.assertEqual(sorted(attaching), ["live.yaml:IngestorExecutionRole", "worker.yaml:DailyExecutionRole", "worker.yaml:ExecutionRole"])
         self.assertEqual(missing, [])
+
+    def test_what_the_worker_may_pass_reads_only_what_the_worker_is_given(self):
+        workload = stack("worker.yaml")
+        roles = {workload.physical(logical)[1]["Arn"]: logical for logical in workload.roles()}
+        passed = {roles[arn] for s in role_policies(workload, "TaskRole") if "iam:PassRole" in s.actions for arn in s.resources}
+        daily = workload.resources["DailyTask"]["Properties"]
+        self.assertEqual({daily[key]["Fn::GetAtt"][0] for key in ("ExecutionRoleArn", "TaskRoleArn")}, passed)
+
+        def given(task):
+            containers = workload.resources[task]["Properties"]["ContainerDefinitions"]
+            return {arn for c in containers for secret in c["Secrets"] for s in workload.resolve(secret) for arn in s["ValueFrom"]}
+
+        def read(role):
+            return {(action, arn) for s in role_policies(workload, role) for action in s.actions for arn in s.resources}
+
+        reads = set().union(*(read(role) for role in passed))
+        self.assertEqual({action for action, _ in reads}, {"ssm:GetParameters"})
+        self.assertEqual({arn for _, arn in reads}, given("DailyTask"), "the parameters the daily pass names, each and no other")
+        self.assertLess(given("DailyTask"), given("WorkerTask"))
 
     def test_the_secrets_keys_through_ssm_and_secrets_manager_only(self):
         bounds = boundary()

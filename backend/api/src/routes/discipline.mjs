@@ -4,7 +4,7 @@
  * api.player_cards (023) for the matches whose events were collected.
  */
 import { reject, validateParams } from "../http.mjs";
-import { bindValue, checkReadGeneration, idScopeWhere, parseReadScope, publicationSql, readResponse, resolveEditions } from "../publication.mjs";
+import { bindValue, checkReadGeneration, idScopeWhere, parseReadScope, pinnedGeneration, publicationSql, readResponse, resolveEditions } from "../publication.mjs";
 
 const PLAYER = /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/,
   MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/;
@@ -47,6 +47,9 @@ export function createDisciplineRoute(read) {
     if (matches.length > 200 || matches.some((id) => !MATCH.test(id))) reject(400, "La sélection accepte au plus 200 matchs natifs.");
     const params = new URLSearchParams(supplied);
     params.set("matches", matches.join(","));
+    // Pinned to another publication: refused before the read is planned (publication.mjs, currentGeneration), a HEAD
+    // and a conditional GET as the GET.
+    await pinnedGeneration(req, params, read);
     const editions = await resolveEditions(read, scope);
     const values = [],
       publication = publicationSql(scope, values),

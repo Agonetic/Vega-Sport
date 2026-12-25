@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { get, skip } from "./context.mjs";
+import pg from "pg";
+import { createHandler } from "../src/handler.mjs";
+import { context, get, skip } from "./context.mjs";
 import { forecastOf, tableRow, withForecast } from "../src/routes/cups.mjs";
 
 // The very bodies the seed wrote (backend/tests/cup_samples.py).
@@ -90,6 +92,88 @@ test("cup snapshots: editions with their worker times, native cups, standings", 
   assert.equal((await get("/api/cup-snapshot?kind=native&competition=l_zzzzzz&season=2025/2026")).response.status, 404);
   for (const kind of ["open-cups", "openligadb", "nations-results", "other"])
     assert.equal((await get(`/api/cup-snapshot?kind=${kind}&competition=${euro}&season=2024`)).response.status, 400);
+});
+
+// kind=native named the league and the season by the values api.fixtures computes: the planner read every match of the
+// base before it kept one, for a label no edition has as for a real one. The league's editions are read first, as
+// /api/fixtures reads them, their rounds through api.matchday_rounds (180). Expected: the same rows for every league and label of the base and for
+// labels no edition has; on a base large enough for the planner to choose, the edition's matches read and no other, no
+// temp block, none at all for an unknown label.
+const NATIVE_BEFORE = `SELECT f.*,r.name AS round,r.playoff,(SELECT p.published_at FROM api.publication p LIMIT 1) AS published_at
+     FROM api.fixtures f LEFT JOIN api.match_rounds r ON r.match_id=f.match_id
+     WHERE f.league_id=$1 AND (f.season=$2 OR f.native_season=$2)`;
+const parity = (sql) => `WITH before AS MATERIALIZED (${NATIVE_BEFORE}), after AS MATERIALIZED (${sql})
+  SELECT (SELECT count(*) FROM (SELECT * FROM before EXCEPT ALL SELECT * FROM after) x)::int AS missing,
+    (SELECT count(*) FROM (SELECT * FROM after EXCEPT ALL SELECT * FROM before) y)::int AS added,
+    (SELECT count(*) FROM after)::int AS rows`;
+/** The statement a native snapshot sends, with its values, and the answer's status. */
+async function nativeStatement(competition, season) {
+  const sent = [];
+  const handle = createHandler({ read: (sql, values = [], options) => (sent.push({ sql, values }), context.reader.read(sql, values, options)), clock: () => context.now });
+  const { status } = await handle(new Request(`https://api.test/api/cup-snapshot?kind=native&competition=${competition}&season=${encodeURIComponent(season)}`));
+  const [found] = sent.filter(({ sql }) => /FROM api\.fixtures/.test(sql));
+  assert.ok(found, `${competition} ${season}: ${status}`);
+  assert.deepEqual(found.values, [competition, season]);
+  return { ...found, status };
+}
+
+test("a native snapshot answers the same rows for every league and label of the base, and for unknown ones", { skip }, async () => {
+  const editions = await context.reader.read(
+    `SELECT DISTINCT e.league_id, l.label FROM api.edition_keys e CROSS JOIN LATERAL (VALUES (e.season),(e.native_label)) l(label)
+     WHERE l.label IS NOT NULL AND e.league_id ~ '^l_(?:[A-Za-z0-9]{6}|v[0-9]{7})$'`);
+  assert.ok(editions.length >= 5, `${editions.length} labels in the seed`);
+  let compared = 0;
+  for (const [competition, season] of [...editions.map((e) => [e.league_id, e.label]), ["l_3FJFUl", "2025 A1"], ["l_3FJFUl", "1999/2000"], ["l_zzzzzz", "2025/2026"]]) {
+    const { sql, values, status } = await nativeStatement(competition, season);
+    assert.match(sql, /ORDER BY f\.day NULLS LAST,f\.id$/, "in the same order");
+    const [{ missing, added, rows }] = await context.reader.read(parity(sql), values);
+    assert.deepEqual([missing, added], [0, 0], `${competition} ${season}`);
+    assert.equal(status, rows ? 200 : 404, `${competition} ${season}`);
+    compared += rows;
+  }
+  assert.ok(compared >= 6, `${compared} matches compared`);
+});
+
+test("a native snapshot reads its edition's matches and no other", { skip }, async () => {
+  const client = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
+  await client.connect();
+  const plan = async (sql, values) => {
+    const { rows: [row] } = await client.query(`EXPLAIN (ANALYZE, BUFFERS, VERBOSE, FORMAT JSON) ${sql}`, values);
+    let temp = 0, matches = 0;
+    (function walk(node) {
+      temp += node["Temp Written Blocks"] || 0;
+      if (node.Schema === "core" && node["Relation Name"] === "matches")
+        matches = Math.max(matches, ((node["Actual Rows"] || 0) + (node["Rows Removed by Filter"] || 0)) * (node["Actual Loops"] || 0));
+      for (const child of node.Plans || []) walk(child);
+    })(row["QUERY PLAN"][0].Plan);
+    return { temp, matches };
+  };
+  try {
+    // 20 leagues, 5 seasons, 60 matches each, in a transaction that is never committed.
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query("INSERT INTO core.seasons(id,label) SELECT y, y||'/'||(y+1) FROM generate_series(2021,2025) y ON CONFLICT DO NOTHING");
+    await client.query("INSERT INTO core.competitions(id,name) SELECT 90000+c, 'Ligue '||c FROM generate_series(1,20) c");
+    await client.query("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) SELECT 'competition','pitchapi','l_s'||lpad(c::text,5,'0'),90000+c FROM generate_series(1,20) c");
+    await client.query("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label) SELECT 90000+c*10+y-2021, 90000+c, y, y::text FROM generate_series(1,20) c, generate_series(2021,2025) y");
+    await client.query("INSERT INTO core.rounds(id,competition_season_id,name) SELECT cs.id*10, cs.id, 'Tour' FROM core.competition_seasons cs WHERE cs.id>90000");
+    await client.query(`INSERT INTO core.matches(id,competition_season_id,season_id,match_date,status,home_team_id,away_team_id,source,round_id)
+      SELECT (cs.id-90000)*1000+9000000+k, cs.id, cs.season_id, make_date(cs.season_id,8,1)+k, 'finished', 1+k%4, 1+(k+1)%4, 'pitchapi', cs.id*10
+      FROM core.competition_seasons cs, generate_series(1,60) k WHERE cs.id>90000`);
+    await client.query("ANALYZE core.matches, core.competition_seasons, core.competitions, core.seasons, core.rounds, core.provider_ids");
+    await client.query("SET LOCAL ROLE vega_read");
+    const { sql } = await nativeStatement("l_3FJFUl", "2025/2026");
+    for (const [values, expected] of [[["l_s00007", "2023/2024"], 60], [["l_s00007", "2023"], 60], [["l_s00007", "2023 A1"], 0], [["l_zzzzzz", "2023/2024"], 0]]) {
+      const { rows: [{ missing, added, rows }] } = await client.query(parity(sql), values);
+      assert.deepEqual([missing, added, rows], [0, 0, expected], values.join(" "));
+      const { temp, matches } = await plan(sql, values);
+      assert.equal(temp, 0, values.join(" "));
+      assert.ok(matches <= expected, `${values.join(" ")}: ${matches} rows of core.matches read for ${expected} answered`);
+    }
+  } finally {
+    await client.query("ROLLBACK").catch(() => {});
+    await client.end();
+  }
 });
 
 test("cup editions stay out of the PitchAPI-era reads", { skip }, async () => {
