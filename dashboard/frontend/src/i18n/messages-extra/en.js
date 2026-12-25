@@ -84,11 +84,10 @@ export default {
   "follow.drawShort": "D",
   "follow.lossShort": "L",
   "onboarding.pillar1Title": "Matches & probabilities",
-  "onboarding.pillar1Text":
-    "Shot-by-shot xG, lineups, pass networks and forecasts across 77+ competitions.",
+  "onboarding.pillar1Text": "Shot-by-shot xG, lineups and forecasts.",
   "onboarding.pillar2Title": "Players & Agonetic Score",
   "onboarding.pillar2Text":
-    "Role percentiles, Ballon d’Or race, comparisons and similar player profiles.",
+    "Role percentiles, Ballon d’Or race and comparisons.",
   "onboarding.pillar3Title": "Tailored to your favourites",
   "onboarding.pillar3Text":
     "Your clubs, players and leagues surface automatically across the site, synced to your account.",

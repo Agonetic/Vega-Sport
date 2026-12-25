@@ -23,7 +23,7 @@ test("a performance: record, rank, match, competition, profile", { skip }, async
   assert.deepEqual(rank, { rank: 1, total: 3 });
   assert.equal(match.id, "m_aaaaa1");
   assert.deepEqual(match.stats.map((s) => s.key), ["BallPossesion", "total_shots", "ShotsOnTarget", "expected_goals", "passes", "accurate_passes"]);
-  assert.deepEqual(match.stats[0], { key: "BallPossesion", label: null, home: 46, away: 47, homeRaw: 46, awayRaw: 47, format: "integer", reliable: true });
+  assert.deepEqual(match.stats[0], { key: "BallPossesion", home: 46, away: 47, format: "integer", reliable: true });
   assert.deepEqual(match.players, ["m_aaaaa1:p_aaaab1", "m_aaaaa1:p_aaaab2", "m_aaaaa1:p_aaaab4"]);
   assert.deepEqual(match.shots, []); // only with include=shots
   assert.deepEqual(competition, { id: "l_3FJFUl", name: "Ligue 1", country: "FRA", providerCountry: "FRA", imageUrl: "https://img.example/l1.png", seasons: ["2025/2026"] });

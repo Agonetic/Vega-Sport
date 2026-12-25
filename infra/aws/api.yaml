@@ -288,7 +288,7 @@ Resources:
           'coach-portrait competitions cup-index cup-snapshot cup-table cups.edition cups.index ' +
           'dashboard.manifest fixtures fixtures.season forecasts.live forecasts.match forecasts.odds forecasts.season ' +
           'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status ops.home-snapshots.0 ops.home-snapshots.1 ops.home-snapshots.2 ops.home-snapshots.3 player-form player-honours ' +
-          'player-market-values players.facts-coverage rankings.associations rankings.award ' +
+          'player-market-values rankings.associations rankings.award ' +
           'rankings.award.player rankings.breakouts rankings.club rankings.edition rankings.fates ' +
           'rankings.index rankings.leagues rankings.level rankings.level.history rankings.level.player rankings.match ' +
           'rankings.power rankings.power.history rankings.power.player rankings.round rankings.rounds ' +
@@ -376,7 +376,7 @@ Resources:
           'coach-portrait competitions cup-index cup-snapshot cup-table cups.edition cups.index ' +
           'dashboard.manifest fixtures fixtures.season forecasts.live forecasts.match forecasts.odds forecasts.season ' +
           'forecasts.signing forecasts.signing-example forecasts.swap health league-history matchdays nations ops.status ops.home-snapshots.0 ops.home-snapshots.1 ops.home-snapshots.2 ops.home-snapshots.3 player-form player-honours ' +
-          'player-market-values players.facts-coverage rankings.associations rankings.award ' +
+          'player-market-values rankings.associations rankings.award ' +
           'rankings.award.player rankings.breakouts rankings.club rankings.edition rankings.fates ' +
           'rankings.index rankings.leagues rankings.level rankings.level.history rankings.level.player rankings.match ' +
           'rankings.power rankings.power.history rankings.power.player rankings.round rankings.rounds ' +

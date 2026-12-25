@@ -12,6 +12,8 @@ export const MAX_BODY_BYTES = 512 * 1024;
 export const REPLAY_WINDOW_SECONDS = 300;
 export const WEBHOOK_TTL_SECONDS = 7 * 86400;
 export const ACCEPTED_PATHS = new Set(["/", "/hooks/events"]);
+const SECRET_CACHE_MS = 300_000;
+const SECRET_MIN_REFRESH_MS = 10_000;
 const MATCH_KEY_RE = /^m_[A-Za-z0-9]{6}$/;
 const HEX_SHA256_RE = /^[0-9a-f]{64}$/i;
 const TIMESTAMP_RE = /^\d{1,12}$/;
@@ -64,6 +66,22 @@ export function parseSignatureHeader(header) {
   }
   if (ts === null || !Number.isSafeInteger(ts) || v1 === null) return null;
   return { ts, v1 };
+}
+
+/**
+ * The signing secrets, kept five minutes. `read` (async () => string, "" when there is none) is asked again after ten seconds at
+ * the earliest: for a signature that does not match (a rotation), and for a secret still absent, or each request would cost a read.
+ */
+export function createSecretCache(read, { now = Date.now } = {}) {
+  let value = "";
+  let fetchedAt = -Infinity;
+  return async function getSecrets({ forceRefresh = false } = {}) {
+    const at = now();
+    if (at - fetchedAt < (value && !forceRefresh ? SECRET_CACHE_MS : SECRET_MIN_REFRESH_MS)) return value;
+    value = (await read()) || "";
+    fetchedAt = at;
+    return value;
+  };
 }
 
 /** Verify X-PitchAPI-Signature against any active secret with constant-time comparison. */

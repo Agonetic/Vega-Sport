@@ -615,6 +615,18 @@ def is_non_league_competition(name, *, kind=None, cup_key=None, is_international
     return bool(name and _NON_LEAGUE_NAME_RE.search(str(name)))
 
 
+def cup_competitions(conn):
+    """The base's cups and tournaments, told as the Elo tells them (is_non_league_competition): {competition id}.
+    Reads only."""
+    return {
+        competition
+        for competition, name, kind, international, country in conn.execute(
+            "SELECT id, name, kind::text, coalesce(is_international, false), country_code FROM core.competitions"
+        ).fetchall()
+        if is_non_league_competition(name, kind=kind, is_international=international, country_code=country)
+    }
+
+
 def _is_non_league(m):
     """Whether an ELO_MATCHES row belongs to a cup or international competition (PC-1, GH #401, v4.1)."""
     if len(m) > 13 and bool(m[13]):
@@ -650,6 +662,11 @@ COUNTRY_LEAGUE = "country"
 # open-matchday PitchAPI does not hold; ("cup", country), a country's clubs seen only in its cups.
 # Like a country's league, a group is fitted with its prior and holds no reference (league_model).
 COMPLEMENTARY_LEAGUE, CUP_CLUBS = "league", "cup"
+# ("field", competition id): the clubs one competition alone holds, with no league, no country and no cup key that
+# names one: the amateurs of the national cups PannaData brought, a continental cup's clubs of unknown country. Their
+# level is fitted apart, once the leagues' are (field_levels). Until 25 December 2026 they entered at ELO_INITIAL, a
+# good professional club's level, some 390 points above the amateurs of the same cup whose country the base knew.
+FIELD_CLUBS = "field"
 # The country of each national cup of the cup sources (OpenFootball, OpenLigaDB), by its key.
 CUP_COUNTRIES = {
     "france-cup": "FRA", "germany-cup": "GER", "germany-cup-archive": "GER", "fa-cup-archive": "ENG", "efl-cup-archive": "ENG",
@@ -659,6 +676,11 @@ CUP_COUNTRIES = {
 # A reserve league's division (open-matchday's U21 folders): below the second division.
 RESERVE_TIER = 3
 COUNTRY_SUFFIX = re.compile(r"\(([A-Z]{3})\)$")
+
+
+def is_field(group):
+    """Whether a club's group is the clubs of one competition (FIELD_CLUBS): no league, and no evidence on one."""
+    return isinstance(group, tuple) and group[0] == FIELD_CLUBS
 
 
 def _folder(cup_key):
@@ -692,21 +714,24 @@ def _cup_country(cup_key):
 def complementary_leagues(matches, leagues, names=None):
     """`leagues` (home_leagues') with a group for each club no PitchAPI league holds: the open-matchday
     league it played most in its first season there, else, for a club written « Name (XXX) » (a
-    continental cup's), its country's league, else its country's cup clubs. A club with only its
-    country's league keeps it unless it plays a complementary league."""
+    continental cup's), its country's league, else its country's cup clubs, else the clubs of the first
+    competition it plays (FIELD_CLUBS). A club with only its country's league keeps it unless it plays a
+    complementary league. `names`: {club: its name}, the national teams left out."""
     out, names = dict(leagues), names or {}
-    first, cups = {}, {}
+    first, cups, fields = {}, {}, {}
     for m in matches:
         key = m[12] if len(m) > 12 else None
         folder = _folder(key)
         for team in (m[3], m[4]):
+            if team in names:
+                fields.setdefault(team, m[9])
             if folder is not None and "_CUP_" not in folder:
                 season, counts = first.setdefault(team, (m[1], defaultdict(int)))
                 if season == m[1]:
                     counts[folder] += 1
             elif key is not None and team not in cups and _cup_country(key):
                 cups[team] = _cup_country(key)
-    for team in {t for m in matches if not m[11] for t in (m[3], m[4])}:
+    for team in {t for m in matches if not m[11] for t in (m[3], m[4])} | set(fields):
         current = out.get(team)
         if current is not None and not (isinstance(current, tuple) and current[0] == COUNTRY_LEAGUE):
             continue  # a PitchAPI league
@@ -719,6 +744,8 @@ def complementary_leagues(matches, leagues, names=None):
             out[team] = (COUNTRY_LEAGUE, COUNTRY_SUFFIX.search(names[team]).group(1))
         elif team in cups:
             out[team] = (CUP_CLUBS, cups[team])
+        elif team in fields:
+            out[team] = (FIELD_CLUBS, fields[team])
     return out
 
 
@@ -908,6 +935,7 @@ REFERENCE_SE = 25.0  # the leagues the scale is held by: standard error below th
 LEVEL_PRIOR_SD = 400.0  # the gauge of the first fit, with no prior of its own
 TIER_GAP, TIER_GAP_SD, TOP_SD = 160.0, 40.0, 120.0  # the prior's settings when the base has too few leagues to measure them
 NEWTON_ROUNDS, NEWTON_TOLERANCE = 40, 0.25
+FIELD_STEP = 200.0  # the most a field's level moves in one round (field_levels)
 CONFEDERATION_LEAGUES = 3  # informed top divisions a confederation needs to measure the spread of the means
 CONF_SD, CONF_SD_FLOOR = 100.0, 60.0  # σ_c, the confederations' means around the overall one: when unmeasured, and its floor
 MEASURED_SE_KEEP = 52.0  # a measured league stays measured up to this error: no league in and out of the ranking at the bound
@@ -1175,6 +1203,34 @@ def league_model(matches, leagues, *, weights=None, moves=None, tiers=None, coun
                             "confederations": {c: v + shift for c, v in confederation_means(ell).items()}}
 
 
+def field_levels(matches, leagues, levels, weights=None, dispersion=1.0):
+    """The level of each field ({(FIELD_CLUBS, competition): level}) from its clubs' matches against the others, the
+    `levels` of the leagues and the `dispersion` of their results (league_model's) held as they are; ELO_INITIAL ±
+    LEVEL_PRIOR_SD before any match."""
+    fields = sorted({l for l in leagues.values() if is_field(l)})
+    index, n = {l: k for k, l in enumerate(fields + sorted(set(leagues.values()) - set(fields), key=str))}, len(fields)
+    ell = [ELO_INITIAL] * n
+    for _ in range(NEWTON_ROUNDS if fields else 0):
+        lam, grad, _ = level_pass(matches, leagues, index, {**levels, **dict(zip(fields, ell))}, weights or {})
+        block = [[lam[i][j] / dispersion + (i == j) / LEVEL_PRIOR_SD ** 2 for j in range(n)] for i in range(n)]
+        step = _solve(block, [grad[i] / dispersion + (ELO_INITIAL - ell[i]) / LEVEL_PRIOR_SD ** 2 for i in range(n)])
+        # Never more than FIELD_STEP at once: from far off, a field that wins (or loses) every match would overshoot.
+        ell = [e + max(-FIELD_STEP, min(FIELD_STEP, s)) for e, s in zip(ell, step)]
+        if max(abs(s) for s in step) < NEWTON_TOLERANCE:
+            break
+    return dict(zip(fields, ell))
+
+
+def every_level(matches, leagues, *, weights=None, **evidence):
+    """league_model's levels, errors and settings, then the fields' levels beside them. A field says nothing of the
+    leagues: with its clubs in the joint fit, the prior of some forty groups of amateurs pulled the leagues of a
+    whole confederation 200 points away from the others'. Their matches are left out of it."""
+    apart = {t for t, l in leagues.items() if is_field(l)}
+    placed = [m for m in matches if m[3] not in apart and m[4] not in apart]
+    levels, errors, settings = league_model(placed, {t: l for t, l in leagues.items() if t not in apart}, weights=weights, **evidence)
+    return {**levels, **field_levels(matches, leagues, levels, weights, settings.get("dispersion", 1.0))}, errors, settings
+
+
 def move_evidence(stints, *, minutes=MOVER_MINUTES, leagues=None):
     """The moves between leagues and what they say: ([(league a, league b, movers, mean change)],
     variance of one move, {"stayers", "moves", "persistence"}).
@@ -1272,7 +1328,7 @@ def league_moves(conn, today, leagues, *, cache=True):
 
 
 def elo_groups(conn, matches):
-    """Each team's league or group and each one's division and country, and the women's leagues:
+    """Each team's league or group and each one's division and country (a field has none), and the women's leagues:
     (leagues, tiers, countries, women). Reads only."""
     teams = {t for m in matches for t in (m[3], m[4])}
     clubs, names = {}, {}
@@ -1287,7 +1343,7 @@ def elo_groups(conn, matches):
              coalesce(c.is_women, false), c.gender
            FROM core.competitions c WHERE c.id = ANY(%s)""", (sorted(l for l in set(leagues.values()) if not isinstance(l, tuple)),)
     ).fetchall()}
-    facts.update({l: (l[1], None, False) for l in set(leagues.values()) if isinstance(l, tuple)})
+    facts.update({l: (l[1], None, False) for l in set(leagues.values()) if isinstance(l, tuple) and not is_field(l)})
     women = {league for league, (_, key, is_w) in facts.items() if key in WOMEN or is_w}
     tiers = {league: TIERS.get(key, 1) for league, (_, key, _) in facts.items()}
     countries = {league: country for league, (country, _, _) in facts.items()}
@@ -1366,8 +1422,8 @@ def refresh_elo(conn):
         if linked:
             was_measured.add(league)
     moves = league_moves(conn, conn.execute("SELECT current_date").fetchone()[0], {l for l in leagues.values() if not isinstance(l, tuple)})
-    seeds, errors, settings = league_model(matches, leagues, weights=weights, moves=moves, tiers=tiers, countries=countries,
-                                           apart=women, previous=previous)
+    seeds, errors, settings = every_level(matches, leagues, weights=weights, moves=moves, tiers=tiers, countries=countries,
+                                          apart=women, previous=previous)
     nations, seed_edition, national_seeds, steps, neutral = nation_inputs(conn, every, merge, weights)
     national_set = conn.execute(NATION_SET).fetchone()
     rows, national_rows, stored = elo_passes(matches, every, nations, seeds=seeds, leagues=leagues, weights=weights,
@@ -1400,16 +1456,18 @@ def refresh_elo(conn):
                  FROM agg.team_elo e
                  ORDER BY e.season_id, e.team_id, e.kickoff_at DESC NULLS LAST, e.match_id DESC)
                INSERT INTO agg.team_power(season_id, team_id, scope, elo, elo_change, matches, rank, last_match_at, run_id,
-                 elo_start, elo_peak, elo_low, wins, draws, losses, result_sum, expected_sum)
+                 elo_start, elo_peak, elo_low, wins, draws, losses, result_sum, expected_sum, women)
                SELECT l.season_id, l.team_id, CASE WHEN n.national THEN 'nations' ELSE 'clubs' END, l.elo_after, l.elo_after - l.start,
-                 l.matches, rank() OVER (PARTITION BY l.season_id, n.national ORDER BY l.elo_after DESC), l.kickoff_at, %s,
-                 l.start, s.peak, s.low, s.wins, s.draws, s.losses, s.result_sum, s.expected_sum
+                 l.matches, rank() OVER (PARTITION BY l.season_id, n.national, w.women ORDER BY l.elo_after DESC), l.kickoff_at, %s,
+                 l.start, s.peak, s.low, s.wins, s.draws, s.losses, s.result_sum, s.expected_sum, w.women
                FROM last l JOIN season s USING (season_id, team_id) JOIN core.teams t ON t.id = l.team_id
                -- A national team of the pass is one, flag or not (a row a pending merge will flag, §55j): the world
                -- ranking below writes its seasons from 2021/22.
                CROSS JOIN LATERAL (SELECT t.is_national IS TRUE OR l.team_id = ANY(%s::int[]) AS national) n
+               -- No match joins the women's clubs' Elo to the men's: they are ranked among themselves (272).
+               CROSS JOIN LATERAL (SELECT NOT n.national AND l.team_id = ANY(%s::int[]) AS women) w
                WHERE NOT n.national OR l.season_id < %s""",
-            (run, sorted(nations), NATION_START_SEASON),
+            (run, sorted(nations), sorted(team for team, league in leagues.items() if league in women), NATION_START_SEASON),
         )
         # The nations' world ranking from 2021/22 (§51).
         with conn.cursor().copy(
@@ -1424,7 +1482,7 @@ def refresh_elo(conn):
         strengths = {}
         for _, team, _, _, _, after, _, _ in rows:
             strengths[team] = after
-        links = links_of(league_links(matches, leagues))
+        links = links_of(league_links(matches, {t: l for t, l in leagues.items() if not is_field(l)}))
         conn.execute("DELETE FROM agg.league_levels")
         # A country's league the base does not hold has no row: its clubs only enter at its level.
         # League Levels v4.1: agg.league_levels.level reflects current domestic members M_j(u), never stale 2021 home_leagues.

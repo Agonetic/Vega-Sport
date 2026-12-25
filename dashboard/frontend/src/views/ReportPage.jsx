@@ -13,6 +13,7 @@ import {
   reportSlug,
   reportUrl,
   REPORT_TITLES,
+  reportImages,
 } from "../services/reports.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { formatOrdinal } from "../i18n/engine.js";
@@ -22,7 +23,7 @@ import {
   localizeReportThread,
 } from "../i18n/details-client.js";
 
-/** The report of a player, a club or a match (/rapport/?id=…): six images for a thread on X,
+/** The report of a player, a club or a match (/rapport/?id=…): its images for a thread on X,
  * and the technical version, every figure in full, to print. */
 export default function ReportPage() {
   const { lang, t } = useI18n();
@@ -113,9 +114,8 @@ function Thread({ report, season, lang }) {
   const [copied, setCopied] = useState(false);
   const text = localizeReportThread(report, td, lang, locale);
   // Each image names the page's language, French too: the CDN keeps such an address for everyone.
-  const urls = [1, 2, 3, 4, 5, 6].map((n) =>
-    reportImageUrl(report.id, n, season, lang),
-  );
+  const images = reportImages(report);
+  const urls = images.map((n) => reportImageUrl(report.id, n, season, lang));
   const all = () =>
     urls.forEach((url, i) => {
       const a = document.createElement("a");
@@ -146,9 +146,9 @@ function Thread({ report, season, lang }) {
         {urls.map((url, i) => {
           const slideTitle = localizeReportSlideTitle(
             report.kind,
-            i,
+            images[i] - 1,
             td,
-            REPORT_TITLES[report.kind][i],
+            REPORT_TITLES[report.kind][images[i] - 1],
           );
           return (
             <figure key={url} className="report-image">
@@ -603,40 +603,44 @@ function MatchTechnical({ r }) {
           ]}
         />
       </Card>
-      <Card title={t("report.statsTitle")}>
-        <Table
-          caption={t("report.statsTitle")}
-          head={[m.home.name, "", m.away.name]}
-          rows={r.stats.map((s) => [s.homeText, s.label, s.awayText])}
-        />
-      </Card>
-      <Card title={t("report.allPlayerGrades")}>
-        <Table
-          caption={t("report.gradesCaption")}
-          head={[
-            t("home.colPlayer"),
-            t("report.teamCol"),
-            t("home.colPosition"),
-            t("report.minShort"),
-            t("metrics.goals"),
-            t("report.assistsShort"),
-            t("report.gradeCol"),
-          ]}
-          rows={r.grades.map((p) => [
-            p.name,
-            p.team,
-            p.position ? localizePositionBucket(p.position, t) : "—",
-            p.minutes,
-            p.goals,
-            p.assists,
-            p.grade == null ? (
-              "—"
-            ) : (
-              <Grade value={matchGradeForDisplay(p)} scale={10} />
-            ),
-          ])}
-        />
-      </Card>
+      {r.stats.length ? (
+        <Card title={t("report.statsTitle")}>
+          <Table
+            caption={t("report.statsTitle")}
+            head={[m.home.name, "", m.away.name]}
+            rows={r.stats.map((s) => [s.homeText, s.label, s.awayText])}
+          />
+        </Card>
+      ) : null}
+      {r.grades.length ? (
+        <Card title={t("report.allPlayerGrades")}>
+          <Table
+            caption={t("report.gradesCaption")}
+            head={[
+              t("home.colPlayer"),
+              t("report.teamCol"),
+              t("home.colPosition"),
+              t("report.minShort"),
+              t("metrics.goals"),
+              t("report.assistsShort"),
+              t("report.gradeCol"),
+            ]}
+            rows={r.grades.map((p) => [
+              p.name,
+              p.team,
+              p.position ? localizePositionBucket(p.position, t) : "—",
+              p.minutes,
+              p.goals,
+              p.assists,
+              p.grade == null ? (
+                "—"
+              ) : (
+                <Grade value={matchGradeForDisplay(p)} scale={10} />
+              ),
+            ])}
+          />
+        </Card>
+      ) : null}
       {minutes.length ? (
         <Card title={t("report.winProbTitle")}>
           <Table

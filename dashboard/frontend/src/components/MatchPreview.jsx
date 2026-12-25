@@ -285,8 +285,11 @@ function ModelVerdictCard({ match, answer, reading, clubs, absents, onBench }) {
     ...(answer.form ? [[td("match.preview.last10Xg"), true]] : []),
     reading.lineups
       ? [td("match.preview.confirmedLineups"), true]
-      : [td("match.preview.probableEleven"), false],
-    [td("match.absents"), false],
+      : [td("match.preview.probableEleven"), Boolean(reading.probable)],
+    // An eleven, probable or confirmed, leaves the absent players out: they count through it.
+    ...(reading.lineups || reading.probable
+      ? []
+      : [[td("match.absents"), false]]),
   ];
 
   const handleVote = (next) => {
@@ -453,7 +456,12 @@ function ModelVerdictCard({ match, answer, reading, clubs, absents, onBench }) {
         </div>
         {!reading.lineups && missingNames && (
           <p className={s.missingCallout}>
-            {td("match.preview.caveatMissingStar", { names: missingNames })}
+            {td(
+              reading.probable
+                ? "match.preview.caveatMissingCounted"
+                : "match.preview.caveatMissingStar",
+              { names: missingNames },
+            )}
           </p>
         )}
         <div className={s.caveatBottom}>

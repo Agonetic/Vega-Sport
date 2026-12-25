@@ -39,8 +39,8 @@ INSERT INTO core.players(id, name, position_id) SELECT p, 'Joueur ' || p, p % 12
 INSERT INTO core.provider_ids(entity_type, provider, entity_id, provider_key) SELECT 'player', 'pitchapi', p, 'p_er' || lpad(p::text, 4, '0') FROM generate_series(1, 400) p WHERE p % 9 > 0;
 INSERT INTO core.competitions(id, name, kind) VALUES (10, 'Ligue une', 'league'), (11, 'Ligue deux', NULL), (12, 'Coupe', 'cup'), (20, 'Sélections', 'cup'), (21, 'Coupe des nations', 'cup');
 INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id) SELECT c, 1500, 1500, 10, 5, true, 1 FROM generate_series(10, 11) c;
--- 1000s: two leagues of ten clubs and the cup both play; 2000s: the nations' matches, and the edition that holds copies of them.
-INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current) SELECT 1000 + (y - 2023) * 10 + c - 10, c, y, y::text, y = 2026 FROM generate_series(2023, 2026) y, generate_series(10, 12) c;
+-- 1000s: two leagues of ten clubs, the first over two years, and the cup both play; 2000s: the nations' matches, and the edition that holds copies of them.
+INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, is_current) SELECT 1000 + (y - 2023) * 10 + c - 10, c, y, CASE c WHEN 10 THEN y || '/' || y + 1 ELSE y::text END, y = 2026 FROM generate_series(2023, 2026) y, generate_series(10, 12) c;
 INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) SELECT 2000 + y - 2023, 20, y, y::text FROM generate_series(2023, 2026) y;
 INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label, cup_key, cup_name) SELECT 2010 + y - 2023, 21, y, y::text, 'nations-results:essai:' || y, 'Coupe des nations ' || y FROM generate_series(2023, 2026) y;
 INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, home_score, away_score, match_date, kickoff_at)

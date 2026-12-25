@@ -98,10 +98,13 @@ export function deletionMessage(error) {
       return "Vos données Agonetic sont effacées, mais l'identifiant de connexion n'a pas pu l'être. Réessayez.";
     case "ACCOUNT_ERASED":
       return "Ce compte a déjà été supprimé.";
+    // The answer was lost, or never came: nobody knows whether it went through.
+    case "ACCOUNT_UNREACHABLE":
+    case "STORE_UNAVAILABLE":
+    case "INTERNAL":
+      return "Le serveur des comptes n’a pas répondu à temps. La suppression a peut-être abouti : rechargez la page pour le vérifier.";
     default:
-      return error?.status === 0 || error?.code === "ACCOUNT_UNREACHABLE"
-        ? "Le serveur des comptes n’a pas répondu à temps. La suppression a peut-être abouti : rechargez la page pour le vérifier."
-        : "La suppression a échoué. Rien n'a été effacé ; réessayez.";
+      return "La suppression a échoué. Rien n'a été effacé ; réessayez.";
   }
 }
 

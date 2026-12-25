@@ -1,7 +1,7 @@
 """Planner: turns the calendar and the watch table into typed jobs.
 
-Idempotent and cheap: the worker runs it every minute. Every rule below is the
-validated schedule (doc "Collecte et opérations"):
+Idempotent. The worker runs it every minute, the last three rules below every 15 minutes
+only (plan's `slow`). Every rule is the validated schedule (doc "Collecte et opérations"):
 
 - /date/{d}?status=all once a UTC day for each date from J-1 to J+7 (score lane);
 - /matches/{id} at kickoff +105 min, then the cadence of jobs.next_score_check,
@@ -9,7 +9,8 @@ validated schedule (doc "Collecte et opérations"):
 - forecast, announced and kickoff lineups; h2h once before the match;
 - a finished match nobody collected: its summary, then the usual path (_missed);
 - the league catalogue, each active competition and its calendar once a week;
-- team and player profiles at first sight, then monthly (profiles.enqueue_due).
+- team and player profiles monthly (profiles.enqueue_due). The first one does not wait
+  for a round: it is queued with the row that names them (profiles.queue_first_seen).
 """
 
 from collections import Counter
@@ -75,8 +76,11 @@ PRIORITY = {
 }
 
 
-def plan(conn, now=None, *, profile_limit=200):
-    """Enqueue every job that is due; returns counts per rule. One planner at a time."""
+def plan(conn, now=None, *, profile_limit=1000, slow=True):
+    """Enqueue every job that is due; returns counts per rule. One planner at a time.
+
+    `slow=False` leaves out the three rules whose work can wait a quarter of an hour (a week, a
+    month or matches two days old) and which read the most to find, nearly every time, nothing."""
     instant = _aware(now) if now is not None else datetime.now(timezone.utc)
     counts = Counter()
     with conn.transaction():
@@ -88,13 +92,15 @@ def plan(conn, now=None, *, profile_limit=200):
         counts["calendar"] = _calendar(conn, instant)
         counts["summary"] = _scores(conn, instant)
         counts["overdue"] = _overdue(conn, instant)
-        counts["missed"] = _missed(conn, instant)
+        if slow:
+            counts["missed"] = _missed(conn, instant)
         counts["lineups"] = _lineups(conn, instant)
         counts["h2h"] = _h2h(conn, instant)
-        counts["reference"] = _weekly(conn, instant)
-        counts["profiles"] = len(
-            profiles.enqueue_due(conn, now=instant, limit=profile_limit)
-        )
+        if slow:
+            counts["reference"] = _weekly(conn, instant)
+            counts["profiles"] = len(
+                profiles.enqueue_due(conn, now=instant, limit=profile_limit)
+            )
         counts["pruned"] = _prune(conn, instant)
     return +counts
 

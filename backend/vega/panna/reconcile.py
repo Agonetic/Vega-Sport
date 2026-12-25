@@ -810,6 +810,11 @@ def apply_resolved_reviews(conn, provider: str = "opta") -> int:
     return applied
 
 
+# The country of the two national cups open-matchday wrote first and whose code does not say it: a cup with no country is
+# never linked to a country's, so a new base would hold each twice (FAILURE_MODES §97m).
+CUP_CODE_COUNTRIES = {"KNVB_Beker": "NED", "Taca_de_Portugal": "POR"}
+
+
 def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) -> dict[str, int]:
     """Map every Opta competition code to a single core.competitions.id (PN-41: deterministic ranking, zero duplicates)."""
     from .native_identity import native_holds
@@ -865,6 +870,7 @@ def reconcile_competitions(conn, comp_codes: set[str], country_cache: set[str]) 
         if native and code in native.blocked_keys:
             continue
         name, country, kind, tier, cal_year, _is_nat, aliases = competition_meta(code)
+        country = country or CUP_CODE_COUNTRIES.get(code)
         target_names = {normalize(name), normalize(code.replace("_", " "))} | {normalize(a) for a in aliases}
         target_womens = bool(_WOMENS_COMP_RE.search(code) or _WOMENS_COMP_RE.search(name))
         target_youth = bool(_YOUTH_RESERVE_RE.search(name))

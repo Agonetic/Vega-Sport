@@ -173,6 +173,12 @@
   font: 650 32px var(--font-display);
   letter-spacing: -0.02em;
 }
+.scoreboard-score .scoreboard-upcoming[data-unset] {
+  color: var(--muted);
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
 .scoreboard-live-events {
   /* Each side's goals and dismissals under its name: the home side's end at the centre,
      the away side's start from it. */
