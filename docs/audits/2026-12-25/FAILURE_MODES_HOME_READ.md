@@ -1,7 +1,8 @@
 # Failure modes: the home page that answers 503
 
 Written with the code (25 December 2026). Tests: `backend/api/test/home.test.mjs` and `home-calendar-year.test.mjs` (HR-A…, HR-C8),
-`home-snapshots.test.mjs` (HR-B…, HR-C…), `smoke-favourites.test.mjs` (HR-D5 to HR-D7), `backend/tests/test_home_snapshots.py` (HR-D1 to HR-D4).
+`home-snapshots.test.mjs` (HR-B…, HR-C…), `smoke-favourites.test.mjs` (HR-D5 to HR-D7), `backend/tests/test_home_snapshots.py` (HR-D1 to HR-D4,
+HR-D8), `backend/tests/test_deploy_flow.py` (HR-D4: VI135_b, VI135_k).
 
 `GET /api/read/home` is two statements: its version, then the page in one statement of some sixty lists. On a cold cache, or on a connection
 that has never planned it, the second one came close to the 8 s limit, and past it on 25 December 2026 at 02:38 and 02:42 UTC: the first
@@ -53,13 +54,19 @@ while it is exactly what a live read would give, and reads live otherwise (C). T
   two days.
 - **C5.** The live read fails: the last home kept, if it was found current less than 30 minutes ago (what the distribution already allows on an
   error), under its own tag, for 30 seconds. It is said: the `read failed` line stays, the answer carries `X-Vega-Home: late`, and the alarm on
-  the 5xx counts it. Never for a page that names a version or a publication. Past 30 minutes, the 503.
+  the 5xx counts it. Never for a page that names a version or a publication. Past 30 minutes, the 503: the copies the distribution and the
+  browser keep of it end with these 30 minutes too (fresh, served while asked again, or on the next error).
 - **C6.** The kept home is unreadable or gone between the two statements: the live read, never an error of its own.
 - **C7.** `HOME_SNAPSHOT_GRACE_MS` (`infra/aws/api.yaml`): how long an older home may be served at once when a newer one exists. 0: never. Serving
   an older home is the owner's choice.
 - **C8.** 1 July, the 20 December to 31 July window where two seasons are read, the day the site opens the next season: the day and the seasons
   are in the version or in the key. The kept home is the live one on each of these days, and the one of the day before is not served.
 - **C9.** An answer past 1 MiB is refused, not kept. The hourly reading that fails keeps the home held, its version being the current one.
+
+- **C10.** The scores go back. The home was kept at 20:00; at 20:20 a goal, and the distribution holds the home read live; at 20:26 another
+  change, and its read fails: the home of 20:00 in its place would undo the goal. A request that names the home it holds (`If-None-Match`) is
+  given an older one only if it is that very one; else the error, on which the distribution serves the copy it holds. The same within the grace
+  of C7.
 
 ## D. The worker, the Deploy and the alarms
 
@@ -69,13 +76,18 @@ while it is exactly what a live read would give, and reads live otherwise (C). T
   the other scopes and the next round go on.
 - **D3.** No origin or no key: nothing is asked and nothing is said. The key never leaves over plain HTTP.
 - **D4.** The key and the origin come with the Deploy: the key is the one `ci/secrets.sh` already creates and `deploy.sh` already gives to the
-  read API; its rotation replaces the worker's task, as for the other secrets. No new right in `deploy-roles.yaml`.
+  read API; its rotation replaces the worker's task, as for the other secrets. No new right in `deploy-roles.yaml`. The worker's stack is given
+  the parameter's name: a Deploy of the worker alone reads it there, and without it saw other secrets than the last full Deploy, and refused.
 - **D5.** The last check of a Deploy reads the home of all competitions. The homes kept by the code before are not served by the new one, so this
   read is live, on a base whose cache may be cold: a 503 there failed a good Deploy. The home alone is now asked again on a 503, for
   six minutes at most (a round of the worker), and each new try is said.
 - **D6.** A home that is really broken must stay red: 503 to the end is a failure, and so is a home saved by its kept copy because its live read
   fails (`X-Vega-Home: late`). A home kept and current passes: the new code read it live.
 - **D7.** Every other failure (another status, another form, any other read) is final at once, as before.
+- **D8.** The home fails for an hour: the worker's own tries, 12 in 15 minutes, were half of the 25 errors that raise the alarm on the 5xx. A
+  scope that fails is asked again 5 minutes later, then 10, 20, and every 30: 8 errors in the first 15 minutes, 4 at most afterwards. The
+  scopes that answer keep their round; the first answer brings the usual one back. A 404 (D2) reads nothing and changes nothing. After a long
+  failure the homes are kept again within half an hour: they are read live until then.
 
 ## Not covered
 

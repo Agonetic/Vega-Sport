@@ -96,13 +96,54 @@ class KeeperTest(unittest.TestCase):
         seen = turns(keeper, conn, clock, 311)
         self.assertEqual(seen, [(0, "written"), (5, "HTTP_503"), (10, "written"), (15, "written"), (300, "written"), (305, "HTTP_503"), (310, "written")])
 
+    def test_HR_D8_a_home_that_keeps_failing_is_asked_less_and_less_often(self):
+        # Each 503 is one of the 25 that raise the alarm on the read API over 15 minutes (alerts.yaml).
+        down = [True]
+
+        def get(url, headers, max_bytes):
+            if down[0]:
+                raise SourceError("HTTP_503")
+            return answer(1)
+
+        keeper, conn, clock = self.keeper(get)
+        seen = [at for at, _ in turns(keeper, conn, clock, 8000)]
+        self.assertEqual([at for at in seen if at % 300 == 0], [0, 300, 900, 2100, 3900, 5700, 7500], "5, 10, 20, then 30 minutes")
+        self.assertEqual(max(sum(start <= at < start + 900 for at in seen) for start in range(7100)), 8)
+        self.assertEqual(max(sum(start <= at < start + 900 for at in seen) for start in range(900, 7100)), 4)
+        # Back within half an hour of the read API, then at every round.
+        down[0] = False
+        seen = [at for at, _ in turns(keeper, conn, clock, 3000)]
+        self.assertLessEqual(seen[0], 1800)
+        self.assertEqual(seen, [seen[0] + 300 * n + at for n in range(len(seen) // 4) for at in (0, 5, 10, 15)])
+
+    def test_HR_D8_the_scope_that_fails_waits_alone(self):
+        def get(url, headers, max_bytes):
+            if url.endswith("/1"):
+                raise SourceError("HTTP_503")
+            return answer(1)
+
+        keeper, conn, clock = self.keeper(get)
+        seen = turns(keeper, conn, clock, 1200)
+        self.assertEqual([at for at, done in seen if done == "HTTP_503"], [5, 305, 905])
+        self.assertEqual([at for at, done in seen if done == "written"], [at + 300 * n for n in range(4) for at in (0, 10, 15)])
+
+    def test_HR_D8_an_answer_that_cannot_be_written_is_not_the_apis_failure(self):
+        keeper, conn, clock = self.keeper(lambda url, headers, max_bytes: answer(1))
+
+        def refuse(sql, args=None):
+            raise SourceError("base")
+
+        conn.execute = refuse
+        self.assertEqual([at for at, _ in turns(keeper, conn, clock, 1200)], [at + 300 * n for n in range(4) for at in (0, 5, 10, 15)])
+
     def test_HR_D2_an_api_without_the_route_is_asked_four_times_a_round_at_most(self):
         # Between the worker's step of a Deploy and the read API's, or after the API went back to an older release.
         def get(url, headers, max_bytes):
             raise SourceError("HTTP_404")
 
         keeper, conn, clock = self.keeper(get)
-        self.assertEqual([at for at, _ in turns(keeper, conn, clock, 300)], [0, 5, 10, 15])
+        # And as often afterwards: it is not an error of the read API, and the new release must get its homes as soon as it is there.
+        self.assertEqual([at for at, _ in turns(keeper, conn, clock, 1200)], [at + 300 * n for n in range(4) for at in (0, 5, 10, 15)])
         self.assertEqual(conn.statements, [])
 
 
@@ -168,6 +209,8 @@ class StackTest(unittest.TestCase):
         self.assertEqual(len(revisions), 1)
         self.assertIn(" /vega/v2/ops-key ", revisions[0])
         self.assertIn('ops_parameter=$(worker_param OpsKeyParameter)', DEPLOY)
+        # The worker's stack is given its name, which a Deploy of the worker alone reads there (test_deploy_flow.py, VI135_b).
+        self.assertIn("worker=(ArchiveSourcesBucket=\"$ARCHIVES\" OpsKeyParameter=/vega/v2/ops-key ", DEPLOY)
         # The two lists give one digest: the same parameters in the same order.
         self.assertRegex(DEPLOY, r'parameters=\("\$collect_parameter" "\$calc_parameter" "\$pitch_parameter" \$\{ops_parameter:\+"\$ops_parameter"\} ')
 
