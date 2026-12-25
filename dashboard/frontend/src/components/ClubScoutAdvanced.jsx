@@ -67,16 +67,18 @@ export function Synthesis({ dossier }) {
         <div className={s.phaseGrid}>
           <div className={`${c.card} ${s.gaugeCard}`}>
             <Gauge
-              value={self.vegaIndex ?? 0}
+              value={self.vegaIndex}
               label={td("club.perf.title")}
               size={150}
             />
             <div>
               <strong>
-                {td("shared.rankOfTotal", {
-                  rank: ordinal(self.vegaRank, lang),
-                  total,
-                })}
+                {self.vegaIndex == null
+                  ? td("club.unranked")
+                  : td("shared.rankOfTotal", {
+                      rank: ordinal(self.vegaRank, lang),
+                      total,
+                    })}
               </strong>
               <p className={c.note}>{td("club.adv.gaugeNote")}</p>
             </div>

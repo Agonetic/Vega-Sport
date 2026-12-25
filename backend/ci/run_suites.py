@@ -5,7 +5,7 @@
   python3 backend/ci/run_suites.py backend/api/test/home.test.mjs
   python3 backend/ci/run_suites.py --check                        # is there a PostgreSQL 18 to run them on?
 
-Each target gets a server with CI's settings (ci.yml), the bases it reads (test_databases.py) and a temporary folder,
+Each target gets a server with CI's settings (lanes.py), the bases it reads (test_databases.py) and a temporary folder,
 then its command. All of it goes with the run, whatever its end; what a killed run left goes with the next one. The machine
 runs `places()` targets at once, every session and worktree together, and the others wait: whole suites side by side
 took this Mac to a load of 97 and made sound tests time out. VEGA_SUITE_SLOTS sets another number.
@@ -43,10 +43,10 @@ CACHE = Path.home() / ".cache/vega-suites"
 HOME = Path(os.environ.get("VEGA_SUITES_HOME") or CACHE)
 IMAGE = "pgvector/pgvector:pg18"
 PASSWORD = "v2-ci-only"
-# ci.yml's service, and more locks: a server shared by a whole part ran « out of shared memory » with the default 64.
+# CI's settings (lanes.INITDB_ARGS), and more locks: a server shared by a whole part ran « out of shared memory » with the default 64.
 SETTINGS = {
     "shared_preload_libraries": "pg_stat_statements", "fsync": "off", "full_page_writes": "off",
-    "checkpoint_timeout": "1h", "max_locks_per_transaction": "1024",
+    "checkpoint_timeout": "1h", "jit": "off", "max_locks_per_transaction": "1024",
 }
 GIB = 2**30
 TEMPORARY = re.compile(r"vs-[A-Za-z0-9_]+")  # tempfile.mkdtemp's names under our prefix
@@ -238,7 +238,7 @@ def server(folder):
 
 
 def settings():
-    """initdb's options: written to the server's file, as ci.yml does, where a test can still change them."""
+    """initdb's options: written to the server's file, as lanes.py does, where a test can still change them."""
     return [part for k, v in SETTINGS.items() for part in ("-c", f"{k}={v}")]
 
 

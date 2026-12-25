@@ -53,7 +53,7 @@ Exemple : écarts de centile 5, 10, 0, 20, 15, 5, 10, 0, 5, 10 → moyenne 8 →
 
 L'onglet lit `/api/teams/{id}/similar?season=` ([profiles.mjs](../../../backend/api/src/routes/profiles.mjs), vue `api.team_style_centiles`, migration 123) : les 10 clubs les plus proches parmi **tous les championnats de la saison**, ou parmi un seul avec `&league=`.
 
-- **Centiles** : ceux de `agg.team_percentiles` sur les 10 mêmes axes (`TEAM_SIMILARITY_AXES`), chaque club classé parmi les clubs de **son** championnat (cohorte `league` de l'édition ; ni le pool Europe, ni les coupes). Un championnat compte à partir de 10 clubs ; un axe compte s'il repose sur 5 matchs ou plus ; deux clubs se comparent sur au moins max(5, ⌈0,75 × axes du club⌉) axes communs. Un club présent dans deux championnats de la saison est pris dans celui où il a le plus de matchs.
+- **Centiles** : ceux de `agg.team_percentiles` sur les 10 mêmes axes (`STYLE_AXES`), chaque club classé parmi les clubs de **son** championnat (cohorte `league` de l'édition ; ni le pool Europe, ni les coupes). Un championnat compte à partir de 10 clubs ; un axe compte s'il repose sur 5 matchs ou plus ; deux clubs se comparent sur au moins max(5, ⌈0,75 × axes du club⌉) axes communs. Un club présent dans deux championnats de la saison est pris dans celui où il a le plus de matchs.
 - **Contexte du championnat** : un centile dit comment un club joue face aux adversaires de sa ligue. Le leader d'un championnat faible a les centiles d'un grand club sans jouer comme lui. La similarité perd donc des points selon l'écart de niveau entre les **deux championnats** (échelle de la force des championnats, `agg.league_levels`, en points Elo), au-delà d'une marge :
 
 $$

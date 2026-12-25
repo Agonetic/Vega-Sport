@@ -323,7 +323,7 @@ export function Moment({
       {burst && (
         <div className="ms-burst">
           <b>{minute(active)}</b> {shotCount(burst.count, t)} ·{" "}
-          {value(burst.xg, 2)} xG{" "}
+          {value(burst.xg, 2)} {vega ? td("match.xgVega") : "xG"}{" "}
           <span>
             {td(
               period === "all"

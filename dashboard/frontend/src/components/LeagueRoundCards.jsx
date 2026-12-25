@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Icon from "./Icon.jsx";
 import SelectPill from "./SelectPill.jsx";
-import { Card, Grade, Media } from "./UI.jsx";
+import { Card, Grade, Media, Missing } from "./UI.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
 import { number } from "../services/format.js";
 import {
@@ -144,7 +144,9 @@ export default function LeagueRoundCards({
             {td("comp.round.afterRoundNote", { round: roundName })}
           </p>
         )}
-        {round.loading || rounds.loading ? (
+        {round.error ? (
+          <Missing read={round} />
+        ) : round.loading || rounds.loading ? (
           <Skeleton />
         ) : !body?.race?.length ? (
           <p className="standings-note">{td("comp.round.notEnoughMatches")}</p>
@@ -201,7 +203,9 @@ export default function LeagueRoundCards({
             {td("comp.round.totrNote", { formation: body.team.formation })}
           </p>
         )}
-        {round.loading || rounds.loading ? (
+        {round.error ? (
+          <Missing read={round} />
+        ) : round.loading || rounds.loading ? (
           <Skeleton rows={4} />
         ) : !body?.team ? (
           <p className="standings-note">{td("comp.round.totrEmpty")}</p>

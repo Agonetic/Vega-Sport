@@ -395,10 +395,11 @@ export default function FantasyHistoryPane({
                     onMouseEnter={() => setActiveIdx(i)}
                     onFocus={() => setActiveIdx(i)}
                     onKeyDown={(e) => {
-                      if (e.key === "ArrowRight")
-                        setActiveIdx(Math.min(rounds.length - 1, i + 1));
-                      if (e.key === "ArrowLeft")
-                        setActiveIdx(Math.max(0, i - 1));
+                      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+                      if (step)
+                        e.currentTarget.ownerSVGElement
+                          .querySelectorAll(".fc-chart__hit")
+                          [i + step]?.focus();
                     }}
                   />
                 </g>

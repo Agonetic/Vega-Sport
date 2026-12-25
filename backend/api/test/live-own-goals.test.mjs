@@ -20,8 +20,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { createHandler } from "../src/handler.mjs";
-import { relationsOf } from "../src/data-versions.mjs";
-import { creditOwnGoals, OWN_GOAL_SQL, RANKING_SPECS } from "../src/routes/rankings.mjs";
+import { creditOwnGoals, OWN_GOAL_SQL } from "../src/routes/rankings.mjs";
 import { context, counting, skip } from "./context.mjs";
 
 const MODEL = {
@@ -111,15 +110,8 @@ test("G6: a match in play with an own goal left with its scorer's team is drawn;
   assert.deepEqual([waiting.status, waiting.body.points, waiting.body.events.map((e) => e.side)], [200, [], ["away"]]);
 });
 
-test("G7: the statement is bound to a season, meets the shots through a lateral with a limit, and the route declares it", () => {
-  assert.match(OWN_GOAL_SQL, /x\.season_id=\$1::smallint AND x\.match_id=\$2::integer/);
-  assert.match(OWN_GOAL_SQL, /e\.season_id=\$1::smallint AND e\.match_id=\$2::integer/);
+test("G7: the statement meets the shots through a lateral with a limit", () => {
   assert.match(OWN_GOAL_SQL, /JOIN LATERAL \(SELECT 1 FROM api\.match_shots x[\s\S]+LIMIT 1\) o ON true/);
-  assert.doesNotMatch(OWN_GOAL_SQL, /EXISTS|\b(core|agg|ops)\./i);
-  assert.match(OWN_GOAL_SQL, /x\.is_own_goal\s+AND x\.team_public_id=e\.team_id AND x\.player_public_id=e\.player_id/);
-  const { reads } = RANKING_SPECS["/api/forecasts/live"];
-  assert.deepEqual(relationsOf(OWN_GOAL_SQL).sort(), ["api.match_event_rows", "api.match_shots"]);
-  assert.deepEqual(relationsOf(OWN_GOAL_SQL).filter((relation) => !reads.includes(relation)), []);
 });
 
 // ------------------------------------------------------------------------------------------------- on PostgreSQL

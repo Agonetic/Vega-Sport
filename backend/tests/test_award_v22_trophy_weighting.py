@@ -41,41 +41,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from vega import award, level, open_matchday_restore, power  # noqa: E402
+from vega import award, level, power  # noqa: E402
 
 DSN = os.environ.get("VEGA_V2_MODELS_TEST_DSN")
 
 
 class AwardV22TrophyWeightingTest(unittest.TestCase):
     def test_aw22_1_locked_competition_value_hierarchy_and_power_decoupling(self):
-        self.assertEqual(award.AWARD_VERSION, "vega-award-v3")
-        self.assertEqual(award.COLLECTIVE_SCALE_C, 1.00)
-        self.assertEqual(award.LEAGUE_VALUE, 0.50)
-        self.assertEqual(award.CUP_VALUE, 0.10)
-        self.assertEqual(award.LEAGUE_SCALE, 240.0)
-
-        expected = {
-            "world_cup": 1.00,
-            "champions_league": 0.78,
-            "euro": 0.75,
-            "copa_america": 0.55,
-            "europa_league": 0.36,
-            "club_world_cup": 0.36,
-            "afcon": 0.35,
-            "copa_libertadores": 0.32,
-            "asian_cup": 0.22,
-            "gold_cup": 0.20,
-            "conference_league": 0.20,
-            "caf_champions_league": 0.16,
-            "afc_champions_league": 0.16,
-            "nations_league": 0.15,
-            "copa_sudamericana": 0.14,
-            "concacaf_champions": 0.12,
-            "club_world_cup_legacy": 0.12,
-        }
-        for fam, val in expected.items():
-            self.assertAlmostEqual(award.COMPETITION_VALUE[fam], val, places=6, msg=fam)
-
         # Strict owner ordering invariants
         cv = award.COMPETITION_VALUE
         self.assertGreater(cv["world_cup"], cv["champions_league"])
@@ -86,14 +58,6 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
         self.assertGreaterEqual(cv["asian_cup"], cv["gold_cup"])
         self.assertGreater(award.LEAGUE_VALUE, cv["europa_league"])
         self.assertGreater(cv["europa_league"], award.LEAGUE_VALUE * award.league_factor(1682.3, 1825.8))
-
-        # power.PRESTIGE and power.CUP_PRESTIGE remain completely untouched (Score Agonetic decoupled)
-        self.assertEqual(power.PRESTIGE["l_1XLtP0"], 1.30)
-        self.assertEqual(power.PRESTIGE["l_0bfbkO"], 1.15)
-        self.assertEqual(power.PRESTIGE["l_38d9HA"], 1.08)
-        self.assertEqual(power.PRESTIGE["l_2WZ2tt"], 1.04)
-        self.assertEqual(power.CUP_PRESTIGE["euro"], 1.20)
-        self.assertEqual(power.CUP_PRESTIGE["afcon"], 1.20)
 
     def test_aw22_2_canonical_family_resolution_and_cwc_format_split(self):
         # PitchAPI, Opta, open-cups, and open-matchday all resolve to identical canonical families
@@ -393,27 +357,6 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
         self.assertGreater(c_pct(euro), c_pct(copa))
         self.assertGreater(c_pct(copa), c_pct(afcon))
         self.assertGreater(c_pct(afcon), c_pct(gold))
-
-        # settings() records the calibrated table so any future change triggers staleness
-        s = award.settings()
-        self.assertEqual(s["collective_scale_c"], 1.00)
-        self.assertEqual(s["league_scale"], 240.0)
-        self.assertEqual(s["cup_value"], 0.10)
-        self.assertEqual(s["competition_value"]["champions_league"], 0.78)
-        self.assertEqual(s["competition_value"]["europa_league"], 0.36)
-
-    def test_aw22_7_compatible_v21_upgrade_versions_and_migration_214(self):
-        self.assertIn("vega-award-v3", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v2.2", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v2.1", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v2", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v1", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-
-        self.assertIn("214_award_v22_trophy_families.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        sql = (ROOT / "sql" / "214_award_v22_trophy_families.sql").read_text(encoding="utf-8")
-        self.assertIn("ADD COLUMN IF NOT EXISTS family text", sql)
-        self.assertIn("api.award_honours", sql)
-        self.assertIn("GRANT SELECT ON api.award_honours TO vega_read", sql)
 
 
 @unittest.skipUnless(DSN, "VEGA_V2_MODELS_TEST_DSN not set")

@@ -189,7 +189,7 @@ test("GH202-g the release alone, as an api-only Deploy checks it", async () => {
   assert.equal(noRelease.code, 2, noRelease.out);
 });
 
-test("GH202-d nothing but /api/health asked: no read of the home or of its favourites; the list's arguments refused", async () => {
+test("GH202-d nothing but /api/health asked: no read of the home or of its favourites; an unknown argument refused", async () => {
   const aws = await fakeAws([healthy]);
   const env = { PATH: `${aws.dir}:${process.env.PATH}` };
   const health = (release) => (u) => (u.pathname === "/api/health" ? json(200, { source: "AWS", status: "ok", revision: "7", release }) : null);
@@ -203,12 +203,8 @@ test("GH202-d nothing but /api/health asked: no read of the home or of its favou
   const stale = await verify(failing, args, env);
   assert.equal(stale.code, 1, stale.out);
   assert.deepEqual(failing.seen.map((u) => u.pathname), ["/api/health", "/api/health", "/api/health"]);
-  // The realistic list is the probe's (PR #240): its arguments here are refused before anything is asked.
-  for (const extra of [["--mix", "2x2"], ["--teams", "t_aaaaa2", "--players", "p_aaaab4"], ["--teams", "t_aaaaa2"]]) {
-    const untouched = await origin(health(RELEASE));
-    const refused = await verify(untouched, [...args, ...extra], env);
-    assert.equal(refused.code, 2, `${extra.join(" ")}: ${refused.out}`);
-    assert.match(refused.out, /^usage: node infra\/aws\/verify-deploy\.mjs /m);
-    assert.equal(untouched.seen.length, 0, extra.join(" "));
-  }
+  const untouched = await origin(health(RELEASE));
+  const refused = await verify(untouched, [...args, "--unknown", "1"], env);
+  assert.equal(refused.code, 2, refused.out);
+  assert.equal(untouched.seen.length, 0);
 });

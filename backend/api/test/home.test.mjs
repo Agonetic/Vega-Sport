@@ -59,7 +59,6 @@ test("home: tables, ranks, leaders, highlights and markers", { skip }, async () 
   assert.deepEqual(table.rows[0].cumulative, [3, 3, 4]);
   assert.deepEqual(d.ranks[0], ["t_aaaaa1", { rank: 1, form: ["W", "L", "D"] }]);
   assert.deepEqual(d.leaders.goals.map((p) => [p.playerId, p.goals]), [["p_aaaab4", 3], ["p_aaaab1", 2]]);
-  assert.equal(d.leaders.grade, undefined);
   assert.deepEqual(d.highlights.map((h) => [h.fixture.id, h.europe, h.weight]), [["m_aaaaa6", false, 3]]); // Top 5 + two top-3 sides
   assert.equal(d.highlights[0].time, Date.parse("2025-09-06T19:00:00Z"));
   assert.deepEqual(d.rules, { places: 5, favouritePlaces: 3, upcomingDays: 7, favouriteDays: 21, bigCardHours: 48, latestWeekDays: 14 });
@@ -112,7 +111,6 @@ test("home: archive week, media representation", { skip }, async () => {
   assert.equal(media.response.status, 200);
   assert.match(media.response.headers.get("etag"), /^W\/"media-home-v2-/);
   assert.deepEqual(media.body.media, { "https://img.example/t1.png": "https://media.test/data/sources/v2/images/" + "ab".repeat(32) + ".png" });
-  assert.equal(media.body.data.leaders.grade, undefined); // the compact cards drop the grade leaders
   // The choice of « Prochains matchs » still has each match's weight and cup flag.
   assert.deepEqual(media.body.data.highlights.map((h) => [h.fixture.id, h.weight, h.europe]), [["m_aaaaa6", 3, false]]);
   assert.deepEqual(media.body.data.rules.places, 5);

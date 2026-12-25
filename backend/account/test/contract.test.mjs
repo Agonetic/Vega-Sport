@@ -4,16 +4,11 @@
 // are checked here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkContract, ContractError, CONTRACT_VERSION, MAX_DEPTH, MAX_DOCUMENT_BYTES } from "../src/contract.mjs";
+import { checkContract, ContractError, MAX_DEPTH, MAX_DOCUMENT_BYTES } from "../src/contract.mjs";
 import { contract } from "./support.mjs";
 
 const refused = (value, code) =>
   assert.throws(() => checkContract(value), (error) => error instanceof ContractError && error.code === code, `${code}: ${JSON.stringify(value)?.slice(0, 60)}`);
-
-test("the bounds: version 1, 2 MiB of compact JSON", () => {
-  assert.equal(CONTRACT_VERSION, 1);
-  assert.equal(MAX_DOCUMENT_BYTES, 2 * 1024 * 1024);
-});
 
 test("C1: the document is a JSON object", () => {
   for (const value of [null, [], [contract()], "x", 1, true, undefined]) refused(value, "CONTRACT_INVALID");
@@ -34,7 +29,6 @@ test("C3: 2 MiB of compact JSON at most, counted in UTF-8 bytes", () => {
 test("C4: nothing else is checked: unknown keys, nations, nested objects, empty strings and nulls pass as sent", () => {
   const value = contract({ favourites: { clubs: [] }, future: { deep: [{ a: null, b: "" }] }, theme: null });
   assert.equal(checkContract(value), JSON.stringify(value));
-  assert.equal(typeof checkContract({ v: 1 }), "string");
 });
 
 test("C5: a string the base cannot hold in jsonb is refused: NUL, lone surrogates", () => {

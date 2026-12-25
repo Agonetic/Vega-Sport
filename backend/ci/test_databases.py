@@ -114,14 +114,16 @@ def named(path):
     return found & set(SUITES)
 
 
-def _part_keys(part):
-    """Return the subset of PYTHON_KEYS referenced by the test modules assigned to `part` (python-N, panna-N, or whole group)."""
+def _part_keys(part, lane=None):
+    """Return the subset of PYTHON_KEYS referenced by the test modules assigned to `part` (python-N, panna-N, or whole group),
+    or to its lane (number, count) alone."""
     for path in (TESTS, HERE.parents[0], HERE):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
     import python_suites
 
-    modules = {t.id().split(".", 1)[0] for t in python_suites.tests(python_suites.part(part))}
+    chosen = list(python_suites.tests(python_suites.part(part)))
+    modules = {t.id().split(".", 1)[0] for t in (python_suites.lane(chosen, lane) if lane else chosen)}
     found = set()
     for mod in modules:
         if mod == "test_ci_zones":
@@ -134,8 +136,8 @@ def _part_keys(part):
     return frozenset(found)
 
 
-def selected(suite="all", part=None):
-    """The subset of SUITES needed by `suite` (`all`, `python`, `panna`, `deploy`, `api`) and optional matrix `part`."""
+def selected(suite="all", part=None, lane=None):
+    """The subset of SUITES needed by `suite` (`all`, `python`, `panna`, `deploy`, `api`) and optional matrix `part` and `lane`."""
     if part:
         if part == "api-1" or part == "api":
             return {k: v for k, v in SUITES.items() if k in API_KEYS}
@@ -144,7 +146,7 @@ def selected(suite="all", part=None):
         if part.startswith("deploy-"):
             return {k: v for k, v in SUITES.items() if k in DEPLOY_KEYS}
         if part.startswith(("python-", "panna-")):
-            keys = _part_keys(part)
+            keys = _part_keys(part, lane)
             return {k: v for k, v in SUITES.items() if k in keys}
     if suite == "all":
         return dict(SUITES)
@@ -172,23 +174,26 @@ def create(base, chosen):
     return {key: f"{root}/{name}" for key, name in chosen.items()}
 
 
-def main(base, suite="all", part=None):
-    for key, address in create(base, selected(suite, part=part)).items():
+def main(base, suite="all", part=None, lane=None):
+    for key, address in create(base, selected(suite, part=part, lane=lane)).items():
         print(f"{key}={address}")
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    suite, part, pos = "all", None, []
+    suite, part, lane, pos = "all", None, None, []
     i = 0
     while i < len(args):
         if args[i] == "--suite" and i + 1 < len(args):
             suite, i = args[i + 1], i + 2
         elif args[i] == "--part" and i + 1 < len(args):
             part, i = args[i + 1], i + 2
+        elif args[i] == "--lane" and i + 1 < len(args):
+            number, _, count = args[i + 1].partition("/")
+            lane, i = (int(number), int(count)), i + 2
         else:
             pos.append(args[i])
             i += 1
     if len(pos) != 1:
-        raise SystemExit("usage: test_databases.py [--suite all|python|panna|deploy|api] [--part <part>] <postgres-base-url>")
-    main(pos[0], suite, part=part)
+        raise SystemExit("usage: test_databases.py [--suite all|python|panna|deploy|api] [--part <part>] [--lane <number>/<count>] <postgres-base-url>")
+    main(pos[0], suite, part=part, lane=lane)
