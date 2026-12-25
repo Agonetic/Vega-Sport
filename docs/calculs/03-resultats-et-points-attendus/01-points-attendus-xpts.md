@@ -2,7 +2,7 @@
 
 Les points attendus répondent à la question : **combien de points l'équipe aurait-elle pris en moyenne si ce match était rejoué beaucoup de fois avec les mêmes occasions ?**
 
-Code : `poisson`, `outcomeChances` et `teamRows` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js#L597).
+Code : `poisson` et `outcomeChances` dans [match-points.js](../../../dashboard/frontend/src/services/match-points.js), `teamRows` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js). La base compte autrement, tir par tir : voir [Deux calculs](#deux-calculs).
 
 ## Le modèle
 
@@ -28,7 +28,7 @@ P(N) = \sum_{i} P_A(i)\,P_B(i) \qquad
 P(D) = \sum_{i < j} P_A(i)\,P_B(j)
 $$
 
-Les trois sont additionnées séparément, puis divisées par leur somme (qui vaut 1 à 10⁻¹² près) : la loi est symétrique (P(V) d'un camp est P(D) de l'autre) et les xPts ne baissent jamais quand le xG pour monte. C'est une approximation numérique des sommes infinies, pas une valeur exacte. La même loi est calculée en SQL par `agg.xpts_v2` (migration 130), que lisent `api.match_xpts` et le calcul des saisons ([calculator.py](../../../backend/vega/calculator.py)) ; `agg.xpts_v1` reste pour ce qui a été calculé avec lui.
+Les trois sont additionnées séparément, puis divisées par leur somme (qui vaut 1 à 10⁻¹² près) : la loi est symétrique (P(V) d'un camp est P(D) de l'autre) et les xPts ne baissent jamais quand le xG pour monte. C'est une approximation numérique des sommes infinies, pas une valeur exacte. `agg.xpts_v2` (migration 130) est la même loi en SQL ; plus rien ne la lit, ni `agg.xpts_v1`.
 
 ## Points attendus
 
@@ -77,6 +77,12 @@ Aujourd'hui **le site n'affiche que les xPts** : `teamRows` ne conserve que `.xp
 | Classement aux points attendus | même tableau que le championnat, trié par `xptsPosition`, avec flèches ▲ / ▼ quand le rang réel est meilleur / moins bon |
 
 Lecture proposée par le site : un écart positif durable signale une finition ou un gardien au-dessus de la moyenne, ou de la réussite ; ces écarts tendent à se résorber.
+
+## Deux calculs
+
+Les pages club, championnat, comparaison et journée appliquent la loi ci-dessus au **xG total** de chaque équipe. Le total de la saison en base (`agg.team_season_stats.xpts`, [calculator.py](../../../backend/vega/calculator.py)) et `api.match_xpts` comptent **tir par tir** (`agg.match_xpts_v3`, migration 259) : chaque tir est un but ou non selon son xG, les tirs d'une équipe à la même minute ne font qu'une occasion, sans plancher ; sans tirs connus, une loi de Poisson sur les xG totaux. Le classement « aux xPts » de l'avant-match lit ce total-là.
+
+Les deux rangs peuvent donc différer. Mesuré le 25 décembre 2026 sur la saison 2026/2027 (Premier League, Ligue 1, LaLiga, Serie A, Bundesliga) : 0,8 point d'écart moyen sur les 56 clubs dont les deux totaux sont connus, 2,1 au plus ; 38 clubs sur 96 n'ont pas le même rang, de 4 places au plus. Manchester United : 21,6 xPts et 10ᵉ sur sa fiche, 19,9 et 13ᵉ avant un match.
 
 ## Hypothèses du modèle
 

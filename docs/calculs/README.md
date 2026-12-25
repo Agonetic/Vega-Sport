@@ -9,7 +9,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 | Valeur | Origine |
 | --- | --- |
 | xG, xG hors penalty, xG en jeu / sur CPA, xGOT, xA, buts évités | **Fournies par PitchAPI**. Agonetic lit, additionne et compare ces valeurs ; son propre xG ([Le xG d'Agonetic](02-metriques-attendues/05-xg-agonetic.md)) les double sans les remplacer à l'affichage. |
-| Points attendus (xPts), probabilités victoire / nul / défaite | **Calculés par Agonetic** à partir des xG d'équipe (loi de Poisson). |
+| Points attendus (xPts), probabilités victoire / nul / défaite | **Calculés par Agonetic** à partir des xG d'équipe (loi de Poisson) ; le classement aux xPts d'avant-match, [tir par tir](03-resultats-et-points-attendus/01-points-attendus-xpts.md#deux-calculs). |
 | Écarts « réel − attendu » (finition, gardien, qualité de frappe, points) | **Calculés par Agonetic**. |
 | Totaux, moyennes par match, valeurs par 90 minutes, taux | **Calculés par Agonetic** à partir des observations par match. |
 | Centiles, rangs, indice Agonetic club et joueur, similarités, tags de style | **Calculés par Agonetic**, toujours relativement à un groupe de comparaison. |
