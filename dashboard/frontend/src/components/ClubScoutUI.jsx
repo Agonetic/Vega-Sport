@@ -1,10 +1,11 @@
 "use client";
-import React, { useEffect, useId, useState } from "react";
+import React, { useId, useState } from "react";
 import Link from "next/link";
 import ClubSkeleton from "./ClubSkeleton.jsx";
 import { Grade, Media, Skeleton } from "./UI.jsx";
 import { useCardFold } from "./PhoneFold.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import useBoxWidth from "../hooks/useBoxWidth.js";
 import { PercentileBar } from "./PlayerScoutCharts.jsx";
 import { RankingTrigger } from "./RankingDialog.jsx";
 import { Hint, Term } from "./Hint.jsx";
@@ -221,11 +222,12 @@ export function FormStrip({ rows, limit = 5 }) {
   );
 }
 
-/** The « i » of a value: its own note, else the glossary's sentence for its name. */
-export function Info({ text, label }) {
+/** The « i » of a value: its own note, else the glossary's sentence for its French name (`label`); `name`, as the
+ * page writes it, is what a screen reader says. */
+export function Info({ text, label, name = label }) {
   const { lang } = useI18n();
   const glossary = useGlossary(lang);
-  return <Hint text={text || explain(label, glossary)} label={label} />;
+  return <Hint text={text || explain(label, glossary)} label={name} />;
 }
 
 export const dateShort = (value, locale = "fr-FR") =>
@@ -311,7 +313,7 @@ export function MetricTable({ dossier, keys, club = dossier.self, caption }) {
                     {label}
                     {metric.better === -1 ? " ↓" : ""}
                   </RankingTrigger>
-                  <Info text={info} label={metric.label} />
+                  <Info text={info} label={metric.label} name={label} />
                 </th>
                 <td>
                   {formatClubMetric(metric, club.values[key], locale, {
@@ -367,6 +369,7 @@ export function PhaseBars({
     <div className={s.phases}>
       {phases.map((phase) => {
         const value = club.phases?.[phase.key];
+        const name = localizeClubPhase(phase.key, td, phase.label);
         const rank =
           value == null
             ? null
@@ -377,9 +380,9 @@ export function PhaseBars({
           <div className={s.phase} key={phase.key}>
             <span>
               <RankingTrigger target={{ type: "phase", key: phase.key, base }}>
-                {localizeClubPhase(phase.key, td, phase.label)}
+                {name}
               </RankingTrigger>
-              <Hint text={explain(phase.label, glossary)} label={phase.label} />
+              <Hint text={explain(phase.label, glossary)} label={name} />
               <small>
                 {rank
                   ? td("shared.rankOfTotal", {
@@ -803,7 +806,7 @@ function SpectrumRow({ axis, dossier, club, active, setActive }) {
       <div className={s.spectrumTitle}>
         <strong>
           {metricLabel}
-          <Info text={metricInfo} label={metric.label} />
+          <Info text={metricInfo} label={metric.label} name={metricLabel} />
         </strong>
         <span data-self-value="">
           {formatClubMetric(metric, value, locale)}
@@ -890,25 +893,6 @@ export function styleTags(club, td) {
 }
 
 /* ---------------------------------------------------------- line chart */
-
-/** A box's laid-out width, measured: a chart drawn at it keeps its text at its own size.
- * `fallback` until measured (the server's rendering, a test). */
-export function useBoxWidth(fallback) {
-  // A callback ref: the box may appear after the first rendering (data still loading).
-  const [node, setNode] = useState(null);
-  const [width, setWidth] = useState(fallback);
-  useEffect(() => {
-    if (!node) return undefined;
-    const read = () =>
-      node.clientWidth && setWidth(Math.round(node.clientWidth));
-    read();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(read);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [node]);
-  return [setNode, width];
-}
 
 const DAY_MS = 86_400_000;
 const dayOf = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);

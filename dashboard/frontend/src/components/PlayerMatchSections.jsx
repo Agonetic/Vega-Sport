@@ -34,6 +34,9 @@ export function playerMoments(events, playerId, td, t) {
     const minute = e.minute == null ? null : clockOf(e);
     const at = minute == null ? "" : `${minuteOf(e)}′`;
     if (e.event_type === "goal" && placeOf(e) === "penalties") continue;
+    // Sent off once: the source can add a red card to the second yellow one.
+    if (CARDS[e.event_type] === "red" && out.some((m) => m.kind === "red"))
+      continue;
     if (e.event_type === "goal" && e.player?.id === playerId)
       out.push({
         minute,
@@ -175,6 +178,9 @@ function Moments({ events, row }) {
   );
 }
 
+/** The source also marks a blocked shot as on target. */
+const onTarget = (shot) => shot.isGoal || (shot.isOnTarget && !shot.isBlocked);
+
 // The pitch standing up, the goal he attacks at the top, 68 m wide and as deep as his
 // farthest shot needs (30 m at least, half the pitch at most).
 function ShotPitch({ shots, side }) {
@@ -217,12 +223,12 @@ function ShotPitch({ shots, side }) {
             {...at(shot)}
             r={r}
             fill={shot.isGoal ? color : "none"}
-            stroke={shot.isGoal || shot.isOnTarget ? color : "var(--muted)"}
+            stroke={onTarget(shot) ? color : "var(--muted)"}
             strokeWidth={0.45}
             fillOpacity={shot.isGoal ? 0.9 : 0}
           >
             <title>
-              {`${minuteOf(shot)}′ · ${formatLocalizedNumber(shot.xg, 2, locale)} xG${shot.isGoal ? td("player.matchSec.shotTipGoal") : shot.isOnTarget ? td("player.matchSec.shotTipTarget") : ""}`}
+              {`${minuteOf(shot)}′ · ${formatLocalizedNumber(shot.xg, 2, locale)} xG${shot.isGoal ? td("player.matchSec.shotTipGoal") : onTarget(shot) ? td("player.matchSec.shotTipTarget") : ""}`}
             </title>
           </circle>
         );
@@ -234,9 +240,7 @@ function ShotPitch({ shots, side }) {
 function Shots({ shots, side }) {
   const { t, td, locale } = useI18n();
   const xg = shots.reduce((acc, shot) => acc + (shot.xg || 0), 0);
-  const onTarget = shots.filter(
-    (shot) => shot.isOnTarget || shot.isGoal,
-  ).length;
+  const framed = shots.filter(onTarget).length;
   const goals = shots.filter((shot) => shot.isGoal).length;
   return (
     <section className={s.block}>
@@ -249,8 +253,8 @@ function Shots({ shots, side }) {
           })}
         </span>
         <span>
-          {td(pluralKey("player.matchSec.onTarget", onTarget), {
-            count: formatLocalizedNumber(onTarget, 0, locale),
+          {td(pluralKey("player.matchSec.onTarget", framed), {
+            count: formatLocalizedNumber(framed, 0, locale),
           })}
         </span>
         {goals > 0 && (

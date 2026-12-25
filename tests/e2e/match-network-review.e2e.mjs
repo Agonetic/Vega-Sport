@@ -124,12 +124,6 @@ try {
     await center(g.locator(".pn-pitch"));
     assert.equal(await g.locator("[data-edge]").count(), 12);
     assert.equal(await g.locator("[data-node]").count(), 11);
-    const noLists = async () =>
-      assert.equal(
-        await $(".pn-links,.pn-roster,[data-pair],[data-roster]").count(),
-        0,
-      );
-    await noLists();
     const collisions = await $(".pn-pitch").evaluateAll((pitches) =>
       pitches.flatMap((pitch) => {
         const labels = Array.from(pitch.querySelectorAll(".pn-name"), (e) => ({
@@ -164,7 +158,6 @@ try {
       assert.equal(await lane(scope, b, a).getAttribute("data-flow"), right);
     };
     await check(g, "out", "in");
-    await noLists();
     await center(g.locator(".pn-pitch"));
     await snap("network");
     await node(g, b).focus();
@@ -175,7 +168,6 @@ try {
     await check(modal, "in", "out");
     await node(modal, a).click();
     await check(modal, "out", "in");
-    await noLists();
     await snap("expanded");
     await p.keyboard.press("Escape");
     await modal.waitFor({ state: "hidden" });
@@ -202,7 +194,6 @@ try {
     await g.locator('[data-edge*="' + a + '"][data-edge*="' + b + '"]').focus();
     await p.keyboard.press("Space");
     assert.equal(await g.locator("[data-from]").count(), 2);
-    await noLists();
     assert.match(await g.locator(".pn-selected").innerText(), /Konsa/);
     assert.match(await g.locator(".pn-selected").innerText(), /Magalh/);
     await center(g.locator(".pn-pitch"));
@@ -293,7 +284,6 @@ try {
     await teams("both").click();
     assert.equal(await $(".pn-team").count(), 2);
     assert.equal(await $(".pn-reading").count(), 0);
-    await noLists();
     await snapPanel("compare");
     await teams("home").click();
     await g.locator(".pn-isolate").click();

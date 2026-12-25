@@ -31,6 +31,9 @@ before(async () => {
     for (const table of ["core.player_match_stats", "core.lineup_players"])
       await owner.query(`UPDATE ${table} SET team_id=${club} WHERE season_id=2025 AND match_id=${match} AND player_id=30001+(${match}*26+1)%3000`);
   finished = (await owner.query("SELECT id FROM core.matches WHERE season_id=2025 AND status='finished' ORDER BY id")).rows.map((r) => r.id);
+  // Only now, or each foreign key check of the rows above plans again. From here each batch is planned for its own matches: the plan
+  // PostgreSQL keeps after a few calls expects ten of them, and a season took 30 s to rebuild instead of 2.5.
+  await owner.query("SET plan_cache_mode=force_custom_plan");
   reader = createReader(process.env.VEGA_V2_API_NODE_TEST_DSN, { role: "vega_read", max: 1 });
 });
 after(() => Promise.all([owner?.end(), reader?.end()]));

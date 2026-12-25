@@ -22,12 +22,12 @@ import {
   FANTASY_BY_ID,
   parseFantasyInput,
 } from "../services/fantasy-leagues.js";
+import { foldText } from "../services/fold-text.js";
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const SEARCH_CONCURRENCY = 4;
 const UPSTREAM_TIMEOUT_MS = 10000;
 const MAX_ROSTER_ITEMS = 30;
-const DEFAULT_SEASON = "2026/2027";
 const SEASON_RE = /^\d{4}\/\d{4}$/;
 
 const cache = new Map();
@@ -49,24 +49,6 @@ function cacheGet(key, now = Date.now()) {
 function cacheSet(key, value, ttl = CACHE_TTL_MS, now = Date.now()) {
   if (cache.size > 400) cache.delete(cache.keys().next().value);
   cache.set(key, { value, expires: now + ttl });
-}
-
-export function foldText(value) {
-  return String(value || "")
-    .replace(/ß/g, "ss")
-    .replace(/ẞ/g, "ss")
-    .replace(/[øØ]/g, "o")
-    .replace(/[æÆ]/g, "ae")
-    .replace(/[œŒ]/g, "oe")
-    .replace(/[łŁ]/g, "l")
-    .replace(/[đĐ]/g, "d")
-    .replace(/[ıİ]/g, "i")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s'-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 const CLUB_ALIASES = Object.freeze({
@@ -123,6 +105,16 @@ const CLUB_NOISE = new Set([
   "do",
 ]);
 
+/** Words that many clubs carry: sharing one does not make two names one club. */
+const COMMON_CLUB_WORDS = new Set([
+  "united",
+  "city",
+  "real",
+  "athletic",
+  "atletico",
+  "west",
+]);
+
 function normalizeClub(raw) {
   const folded = foldText(raw).replace(/'/g, "");
   const aliased = CLUB_ALIASES[folded] || folded;
@@ -144,9 +136,14 @@ function clubsMatch(a, b) {
   const nb = normalizeClub(b);
   if (!na || !nb) return false;
   if (na === nb || na.includes(nb) || nb.includes(na)) return true;
-  const ta = new Set(na.split(" ").filter((w) => w.length >= 3));
+  const ta = na.split(" ").filter((w) => w.length >= 3);
   const tb = nb.split(" ").filter((w) => w.length >= 3);
-  return tb.some((w) => ta.has(w));
+  const isCommon = (w) => COMMON_CLUB_WORDS.has(w);
+  const shared = tb.filter((w) => ta.includes(w));
+  // Manchester United and Manchester City share their town, not their club.
+  if (ta.some(isCommon) && tb.some(isCommon) && !shared.some(isCommon))
+    return false;
+  return shared.some((w) => !isCommon(w));
 }
 
 function nameTokens(raw) {
@@ -202,15 +199,25 @@ async function fetchJson(
   }
 }
 
-function resolveSeason(season) {
-  return typeof season === "string" && SEASON_RE.test(season.trim())
-    ? season.trim()
-    : DEFAULT_SEASON;
-}
-
 function getApiOrigin(override) {
   const raw = override || process.env.NEXT_PUBLIC_API_ORIGIN || API_ORIGIN;
   return String(raw).replace(/\/+$/, "");
+}
+
+/** The season asked for, or the site's current one when the page did not know it yet. */
+async function resolveSeason(season, { fetchImpl, apiOrigin }) {
+  if (typeof season === "string" && SEASON_RE.test(season.trim()))
+    return season.trim();
+  const key = "vega:default-season";
+  const cached = cacheGet(key);
+  if (cached) return cached;
+  const res = await fetchJson(
+    `${getApiOrigin(apiOrigin)}/api/dashboard/manifest`,
+    { fetchImpl },
+  );
+  const current = res.data?.defaultSeason || "";
+  if (current) cacheSet(key, current);
+  return current;
 }
 
 /** Matches Agonetic Read API's /api/search NFD folding (preserves ß, ø, æ, & etc.). */
@@ -385,7 +392,7 @@ async function resolveOnePlayer(player, season, deps) {
 
 /** Resolves Agonetic player IDs + club IDs for a list of external/manual fantasy players. */
 export async function matchPlayersToVega(players, season, deps = {}) {
-  const safeSeason = resolveSeason(season);
+  const safeSeason = await resolveSeason(season, deps);
   const resolved = await mapConcurrent(
     players.slice(0, MAX_ROSTER_ITEMS),
     SEARCH_CONCURRENCY,
@@ -1119,7 +1126,7 @@ export async function fetchFantasyLeagueStandings(
  * and matches players to Agonetic IDs so we can compare shared players, differentials, and captaincy.
  */
 export async function fetchFantasyRivalSquad(
-  { providerId, rivalId, gameweek = null, season = DEFAULT_SEASON } = {},
+  { providerId, rivalId, gameweek = null, season = "" } = {},
   deps = {},
 ) {
   const provider = FANTASY_BY_ID[providerId];
@@ -1140,7 +1147,7 @@ export async function fetchFantasyRivalSquad(
       message: "Invalid rival team identifier.",
     };
   }
-  const safeSeason = resolveSeason(season);
+  const safeSeason = await resolveSeason(season, deps);
   const cacheKey = `pulselive:rival:${providerId}:${cleanId}:${gameweek || "cur"}:${safeSeason}`;
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
@@ -1624,7 +1631,7 @@ export async function fetchFantasyMarket({ providerId } = {}, deps = {}) {
 // ── Public Entrypoints ─────────────────────────────────────────────────────────
 
 export async function syncFantasyTeam(
-  { providerId, teamId, subTeamId = "", season = DEFAULT_SEASON } = {},
+  { providerId, teamId, subTeamId = "", season = "" } = {},
   deps = {},
 ) {
   const provider = FANTASY_BY_ID[providerId];
@@ -1721,7 +1728,7 @@ export function parseRosterText(raw) {
 
 /** Batch-resolves pasted roster text or a list of player names against Agonetic-Sport's Read API. */
 export async function resolveManualRoster(
-  { providerId, text = "", names = null, season = DEFAULT_SEASON } = {},
+  { providerId, text = "", names = null, season = "" } = {},
   deps = {},
 ) {
   const provider = FANTASY_BY_ID[providerId];

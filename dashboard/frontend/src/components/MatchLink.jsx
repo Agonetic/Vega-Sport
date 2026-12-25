@@ -54,6 +54,10 @@ export function MatchLink({
   const kickoff = Number.isFinite(kickoffTime)
     ? formatClock(kickoffTime, locale, timeZone)
     : t("calendar.timeTbd");
+  // A date without its time is the same day everywhere.
+  const [dated, dateZone] = Number.isFinite(kickoffTime)
+    ? [kickoffValue, timeZone]
+    : [m.date, "UTC"];
   const hasCoreScore =
     Number.isFinite(m.home?.score) && Number.isFinite(m.away?.score);
   const activeLive = Boolean(liveTick?.tone && m.status !== "finished");
@@ -145,14 +149,12 @@ export function MatchLink({
     >
       <span className="match-date">
         {leagueLayout
-          ? formatLocalizedDate(
-              Number.isFinite(kickoffTime) ? kickoffValue : m.date,
-              locale,
-            )
-          : formatShortDate(
-              Number.isFinite(kickoffTime) ? kickoffValue : m.date,
-              locale,
-            )}
+          ? formatLocalizedDate(dated, locale, {
+              day: "numeric",
+              month: "short",
+              timeZone: dateZone,
+            })
+          : formatShortDate(dated, locale, dateZone)}
       </span>
       <span className="match-teams">
         <span className="team-name home-team">

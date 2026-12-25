@@ -15,6 +15,7 @@ import { FootballContext } from "../hooks/FootballContext.jsx";
 import { normalizeText, number } from "../services/format.js";
 import {
   buildSearchIndex,
+  categoryOrder,
   liftFavouriteResults,
   searchIndex,
   globalCompetitionCatalog,
@@ -244,6 +245,7 @@ export default function GlobalSearch({
       ...localResults,
       players,
       clubs,
+      order: categoryOrder({ players, clubs, competitions }, deferred),
       playersHasMore: currentRemote?.value?.playersHasMore,
       total: players.length + clubs.length + competitions.length,
     });

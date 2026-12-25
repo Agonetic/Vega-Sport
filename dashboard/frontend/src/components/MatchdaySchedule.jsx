@@ -22,11 +22,12 @@ import {
   withNextMatchday,
   withWeeklyMatchdays,
 } from "../services/competition-matchdays.js";
-import { inferRounds } from "../services/match-nav.js";
+import { inferRounds, withoutUnsetTimes } from "../services/match-nav.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import {
   localizeMatchdaySummary,
   localizeRoundLabel,
+  useVisitorTimeZone,
 } from "../i18n/details-client.js";
 
 const listHashes = {
@@ -68,16 +69,28 @@ async function fetchRounds(client, competition, season, candidates) {
   return found;
 }
 
+/** Whether a match is worth a live read at that time. */
+const liveAt = (match, at) => {
+  const shaped = {
+    id: match.id,
+    status: match.status,
+    timeUtc: match.time_utc || match.timeUtc || null,
+  };
+  return isLiveWindow(shaped, at) || isProvisionalFallbackWindow(shaped, at);
+};
+
 export default function MatchdaySchedule({
   competition,
   season,
-  matches,
+  matches: listed,
   initialStatus = "finished",
   leagueLayout = false,
   initialRounds = null,
 }) {
   const f = useFootballData();
   const { t, td, locale } = useI18n();
+  const timeZone = useVisitorTimeZone();
+  const matches = useMemo(() => withoutUnsetTimes(listed), [listed]);
   const [now, setNow] = useState(() => Date.now());
   const [selection, setSelection] = useState(null);
   const [list, setList] = useState("rounds");
@@ -208,16 +221,7 @@ export default function MatchdaySchedule({
           ) {
             return false;
           }
-          const shaped = {
-            id: m.id,
-            status: m.status,
-            timeUtc: m.time_utc || m.timeUtc || null,
-          };
-          return (
-            m.status === "in_play" ||
-            isLiveWindow(shaped, now) ||
-            isProvisionalFallbackWindow(shaped, now)
-          );
+          return m.status === "in_play" || liveAt(m, now);
         })
         .map((m) => m.id),
     [visibleMatches, now],
@@ -228,6 +232,11 @@ export default function MatchdaySchedule({
       return () => window.clearInterval(id);
     }
     const curNow = Math.max(now, Date.now());
+    // Under way in the list just opened, or since the computer slept: no wake-up is ahead.
+    if (visibleMatches.some((m) => liveAt(m, curNow))) {
+      setNow(curNow);
+      return undefined;
+    }
     let nextWake = Infinity;
     for (const m of visibleMatches) {
       if (m.status !== "not_started") continue;
@@ -340,7 +349,7 @@ export default function MatchdaySchedule({
                 {localizeRoundLabel(selected.label, td, locale)}
               </h3>
               <small className="matchday-summary">
-                {localizeMatchdaySummary(selected, td, locale)}
+                {localizeMatchdaySummary(selected, td, locale, timeZone)}
               </small>
             </div>
             <nav
@@ -412,7 +421,7 @@ export default function MatchdaySchedule({
               {localizeRoundLabel(following.label, td, locale)}
             </h3>
             <small className="matchday-summary">
-              {localizeMatchdaySummary(following, td, locale)}
+              {localizeMatchdaySummary(following, td, locale, timeZone)}
             </small>
           </div>
           {following.matches.map((match) => (

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reactFixtures} from './react-runtime.mjs';
+import {playerStats} from '../backend/api/src/match-families.mjs';
 const { PitchExplorer, media, normalizeShots, playerMetrics, safeImageUrl, xgTimeline }=await reactFixtures();
 
 const player = {player:{id:'p_000001',name:'Player A'},team_id:'t_000001',stats:[{key:'top_stats',title:'Top stats',stats:{'Accurate passes':{key:'accurate_passes',stat:{value:4,total:4}},'Defensive actions':{key:'defensive_actions',stat:{value:1}},'Was fouled':{key:'was_fouled',stat:{value:null}}}}]};
@@ -32,6 +33,21 @@ test('player metrics keep fractions and say when a metric is unknown', () => {
   assert.match(html, /4\/4<small>100 %<\/small>/);
   assert.match(html, /Fautes subies/);
   assert.match(html, /<dd class="missing-value">Non renseigné<\/dd>/);
+});
+
+test('every figure the API names for a match is named in the visitor\'s language, the grade out of 10', () => {
+  // Every column known: the API then sends every label it has.
+  const known = new Proxy({ grade: 84.37 }, { get: (row, column) => row[column] ?? 1 });
+  const alike = new Set(['Corners', 'Interceptions', 'xG + xA']); // written alike in French
+  for (const [layout, own] of [['outfield', 'Penaltys manqués'], ['keeper', 'Penaltys arrêtés'], ['half']]) {
+    const stats = playerStats(known, layout);
+    const html = playerMetrics({ stats });
+    const rows = new Map([...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)/g)].map(([, name, value]) => [name, value]));
+    for (const label of stats.flatMap((group) => Object.keys(group.stats)))
+      if (!alike.has(label)) assert.ok(!rows.has(label), `${layout}: « ${label} » is shown as the API names it`);
+    for (const name of rows.keys()) assert.doesNotMatch(name, /^\w+\.\w+/, `${layout}: the key of a text is shown`);
+    if (own) assert.deepEqual([rows.has(own), rows.get('Note /10')], [true, '8,4'], layout);
+  }
 });
 
 test('upcoming fixtures retain null scores instead of a zero draw', () => {

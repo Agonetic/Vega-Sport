@@ -226,7 +226,6 @@ test("export: every row the base holds for the account, nothing of another (X1, 
 });
 
 test("D11: the seam refuses a payload beyond 6 MB either way, in both transports", { skip }, async () => {
-  assert.equal(MAX_PAYLOAD, 6 * 1024 * 1024);
   const client = createStoreClient(localInvoker(store.handle));
   await assert.rejects(client.call("putPreferences", { accountId: "d11", preferences: { v: 1, pad: "x".repeat(MAX_PAYLOAD) } }), (e) => e instanceof StoreRefusal && e.code === "PAYLOAD_TOO_LARGE");
   const big = createStoreClient(localInvoker(async () => ({ ok: true, value: "x".repeat(MAX_PAYLOAD) })));

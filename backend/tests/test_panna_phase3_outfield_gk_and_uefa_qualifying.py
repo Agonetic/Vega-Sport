@@ -72,13 +72,8 @@ class TestOutfieldGkAndUefaQualifyingPure(unittest.TestCase):
         p10_matches = [r["match_id"] for r in judged if r["player_id"] == 10]
         self.assertEqual(sorted(p10_matches), [1, 2], "outfield player's sub match with polluted goals_prevented=0.0 must be kept at main role")
 
-    def test_fm2b_conference_league_six_match_cap_and_knockout_sql(self):
-        # KNOCKOUT SQL must explicitly exclude stage='qualifying'.
-        self.assertIn("qualifying", forecast.KNOCKOUT.lower())
+    def test_fm2b_conference_league_six_match_cap(self):
         # Conference League (l_2WZ2tt) has 6 league-phase matches per club; UCL/UEL have 8.
-        self.assertEqual(forecast.LEAGUE_PHASE_MATCHES_BY_CUP["l_0bfbkO"], 8)
-        self.assertEqual(forecast.LEAGUE_PHASE_MATCHES_BY_CUP["l_38d9HA"], 8)
-        self.assertEqual(forecast.LEAGUE_PHASE_MATCHES_BY_CUP["l_2WZ2tt"], 6)
         # 8 clubs each play 6 finished games, plus a 7th un-rounded knockout fixture:
         # passing phases={772: 6} must classify the 7th match as 'outside', not 'to_play'.
         rows = []

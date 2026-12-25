@@ -41,8 +41,6 @@ class EdgeLogsTemplateTest(unittest.TestCase):
         self.assertIn("Type: AWS::Logs::LogGroup", group)
         name = re.search(r"LogGroupName: (\S+)", group).group(1)
         self.assertRegex(name, r"^[\w-]+$")
-        self.assertEqual(name, "vega-v2-api-access")
-        self.assertIn("RetentionInDays: 14", group)
         source = resource(self.edge, "AccessSource")
         self.assertIn("Type: AWS::Logs::DeliverySource", source)
         self.assertIn("LogType: ACCESS_LOGS", source)

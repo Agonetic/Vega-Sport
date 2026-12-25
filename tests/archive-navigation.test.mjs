@@ -395,6 +395,34 @@ test("an archived match requests only its goals and a 404 stays local to that de
   );
 });
 
+test("a derby's goals are drawn on their own club's side", async () => {
+  const fixture = await archiveFixture({ match: "match-51" });
+  const sides = (team1, team2, competitionId) => {
+    const record = pageRecord();
+    record.data.match = {
+      ...record.data.matches[0],
+      competitionId,
+      team1,
+      team2,
+      goals: [team1, team2, "?"].map((team) => ({
+        team: team.replace(/ \([A-Z]{3}\)$/, ""),
+      })),
+    };
+    fixture.respond(record);
+    return [...fixture.render().matchAll(/archive-goal-(home|away|unknown)/g)]
+      .map(([, side]) => side)
+      .join();
+  };
+  assert.equal(
+    sides("Manchester United", "Manchester City", "2020-21/en.1"),
+    "home,away,unknown",
+  );
+  assert.equal(
+    sides("Real Madrid (ESP)", "Atlético Madrid (ESP)", "2020-21/uefa.cl"),
+    "home,away,unknown",
+  );
+});
+
 test("an explicit bounded edition loads while its selector catalogue is pending or failed", async () => {
   for (const indexState of [
     { loading: true },

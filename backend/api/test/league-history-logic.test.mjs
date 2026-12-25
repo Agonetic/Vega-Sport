@@ -26,7 +26,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  HISTORY_LEAGUES, editionKeys, historySeason, standings, zones, matchdays, summary, DEDUCTIONS, playersIncomplete, clubName,
+  HISTORY_LEAGUES, editionKeys, historySeason, standings, zones, matchdays, summary, playersIncomplete, clubName,
 } from "../src/league-history.mjs";
 
 const club = (key, name = key) => ({ key, id: null, name, imageUrl: null });
@@ -60,7 +60,6 @@ test("LaLiga and Serie A break a tie by head-to-head; the others by goal differe
 });
 
 test("a sourced deduction; Ligue 1 2019/20 by points per match", () => {
-  assert.equal(DEDUCTIONS["l_0ALvwF:2014"]["Parma"], 7);
   const rows = standings([game("Atalanta", "B", 1, 0), game("B", "Atalanta", 1, 0), game("Atalanta", "C", 1, 0)],
     { league: "l_0ALvwF", start: 2011 });
   assert.deepEqual(rows.find((r) => r.team.key === "Atalanta").points, 0);

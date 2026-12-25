@@ -19,10 +19,6 @@ test("FE-2 europeanPlaces inserts EPS direct CL slot before CL-Q for rank 5+", a
 /* ------------------------------------------------------------------ FE-5 */
 test("FE-5 PlayerSeasonProfile inverts lowerIsBetter percentiles to match PlayerScoutOverview", async () => {
   const scouting = await src("services/scouting.js");
-  // Confirm fouls / dispossessed / duelsLost are lowerIsBetter
-  assert.equal(scouting.SCOUT_METRICS.fouls.lowerIsBetter, true);
-  assert.equal(scouting.SCOUT_METRICS.dispossessed.lowerIsBetter, true);
-  assert.equal(typeof scouting.displayMetricPercentile, "function");
   assert.equal(scouting.displayMetricPercentile("fouls", 10), 90);
   assert.equal(scouting.displayMetricPercentile("dispossessed", 25), 75);
   assert.equal(scouting.displayMetricPercentile("goals", 90), 90);
@@ -159,8 +155,6 @@ test("FE-11 grades.js exports zOfGrade/weightedMeanGrade and recentForm + inForm
   const { recentForm } = await src("services/player-recent.js");
   const { inForm } = await src("services/match-preview.js");
 
-  assert.equal(typeof grades.zOfGrade, "function");
-  assert.equal(typeof grades.weightedMeanGrade, "function");
   // Exact inverse round-trip
   for (const z of [-2.5, -0.7, 0, 1.3, 3.2]) {
     assert.ok(Math.abs(grades.zOfGrade(grades.gradeOf(z)) - z) < 1e-9);

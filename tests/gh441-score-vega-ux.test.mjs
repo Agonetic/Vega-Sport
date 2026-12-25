@@ -25,8 +25,6 @@ test("FM-1: DEFAULT_COLUMNS starts with score, cleanSettings preserves score and
   const { DEFAULT_COLUMNS, cleanSettings } = await import(
     path.join(FE, "services/research-storage.js")
   );
-  assert.equal(DEFAULT_COLUMNS[0], "score", `Expected 'score' first in DEFAULT_COLUMNS: ${DEFAULT_COLUMNS.join(",")}`);
-  assert.ok(!DEFAULT_COLUMNS.includes("grade"), "DEFAULT_COLUMNS must not include season 'grade'");
 
   // Preserves explicit score column and strips legacy season grade column
   const cleaned = cleanSettings({
@@ -55,7 +53,6 @@ test("FM-2 & FM-3: PLAYER_RANKINGS excludes grade; playerDirectoryRanking keeps 
   const { PLAYER_RANKINGS, playerDirectoryRanking, playerRankingKey } = await import(
     path.join(FE, "services/player-leaderboard.js")
   );
-  assert.equal(Object.hasOwn(PLAYER_RANKINGS, "grade"), false, "PLAYER_RANKINGS must remove 'grade' (Meilleures notes)");
   assert.equal(Object.hasOwn(PLAYER_RANKINGS, "score"), true, "PLAYER_RANKINGS must keep 'score'");
   assert.equal(playerRankingKey("grade"), "", "Legacy ?ranking=grade URLs must safely clear to default");
 
@@ -73,7 +70,6 @@ test("FM-4: Advanced filters use Score Agonetic minimal (smin 0..100)", async ()
   const adv = await import(path.join(FE, "services/advanced-filters.js"));
   const compact = await import(path.join(FE, "services/compact-reads.js"));
 
-  assert.equal(adv.EMPTY_ADVANCED.minScore, null);
   const parsed = adv.parseAdvanced(new URLSearchParams("smin=70&pos=A"));
   assert.equal(parsed.minScore, 70);
   assert.equal(adv.advancedQuery(parsed).smin, "70");

@@ -11,6 +11,7 @@
  * 100% pure, deterministic, zero DOM — unit-tested offline.
  */
 import { rulesetForProvider, scoreFantasyPlayer } from "./fantasy-scoring.js";
+import { foldText } from "./fold-text.js";
 
 const TERMINAL_STATUSES = new Set([
   "finished",
@@ -23,23 +24,14 @@ const HOME_ELO_BONUS = 65;
 
 /** Normalises names for cross-matching Pulselive market entries against Agonetic Read API rows. */
 export function marketKey(name) {
-  return String(name || "")
-    .replace(/ß/g, "ss")
-    .replace(/[øØ]/g, "o")
-    .replace(/[æÆ]/g, "ae")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return foldText(name).replace(/['-]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 const MARKET_CLUB_ALIASES = {
   spurs: "tottenham",
   "man utd": "manchester",
   "man city": "manchester",
-  "nott'm forest": "nottingham",
+  "nott m forest": "nottingham",
   "nottm forest": "nottingham",
   wolves: "wolverhampton",
   "west ham": "west",

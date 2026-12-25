@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   clearFantasyCache,
   fetchFantasyLeagueStandings,
+  matchPlayersToVega,
   parseRosterText,
   resolveManualRoster,
   searchCartolaTeams,
@@ -282,4 +283,66 @@ test("fetchFantasyLeagueStandings retrieves live Pulselive mini-league standings
 
   assert.equal((await fetchFantasyLeagueStandings({ providerId: "mpg", leagueId: "1" })).code, "UNSUPPORTED_PROVIDER");
   assert.equal((await fetchFantasyLeagueStandings({ providerId: "fpl", leagueId: "abc" })).code, "INVALID_ID");
+});
+
+/** The Read API with a search that answers by query, and the manifest's season. */
+function readApi(answers, asked = []) {
+  return async (url) => {
+    const u = new URL(String(url));
+    if (u.pathname === "/api/dashboard/manifest") return mockJsonResponse({ defaultSeason: "2027/2028" });
+    const { q, season } = Object.fromEntries(u.searchParams);
+    asked.push([q, season]);
+    return mockJsonResponse({ players: answers[q] || [], clubs: [] });
+  };
+}
+
+test("a player missing from the first search is not replaced by a namesake whose club shares « United », « City » or « West »", async () => {
+  const cand = (id, name, meta) => ({ id, name, meta, outside: false, rank: 0 });
+  const player = (firstName, lastName, clubName) => ({ name: `${firstName} ${lastName}`, webName: lastName, firstName, lastName, clubName });
+  const match = async (one, answers) => {
+    clearFantasyCache();
+    const [found] = await matchPlayersToVega([one], "2026/2027", { fetchImpl: readApi(answers), apiOrigin: "https://api.vega.test" });
+    return found.vegaPlayerId;
+  };
+  for (const [one, meta] of [
+    [player("Sam", "White", "West Ham"), "Leeds United FC"],
+    [player("Sam", "White", "West Ham"), "West Bromwich Albion FC"],
+    [player("Sam", "White", "Man Utd"), "Manchester City FC"],
+    [player("Sam", "White", "Leicester City"), "Hull City AFC"],
+  ]) {
+    const joe = cand("p_joe", "Joe White", meta);
+    assert.equal(await match(one, { white: [joe] }), "", `${one.clubName} is not ${meta}`);
+    // He is found by a later search, which the namesake used to stop.
+    const first = `white ${one.clubName === "Man Utd" ? "manchester" : one.clubName.split(" ")[0].toLowerCase()}`;
+    assert.equal(await match(one, { [first]: [joe], "sam white": [cand("p_sam", "Sam White", one.clubName)] }), "p_sam");
+  }
+  // One club written in two ways is still one club.
+  for (const [short, long] of [["Man Utd", "Manchester United FC"], ["Newcastle", "Newcastle United FC"], ["Sheffield Utd", "Sheffield United FC"], ["Sporting KC", "Sporting Kansas City"]])
+    assert.equal(await match(player("Sam", "White", short), { white: [cand("p_sam", "J. White", long)] }), "p_sam", short);
+});
+
+test("without a season, the players are looked for in the site's own, read from the manifest", async () => {
+  for (const season of [undefined, "", "2027"]) {
+    clearFantasyCache();
+    const asked = [];
+    await resolveManualRoster(
+      { providerId: "mpg", text: "Kylian Mbappé", season },
+      { fetchImpl: readApi({}, asked), apiOrigin: "https://api.vega.test" },
+    );
+    assert.ok(asked.length > 0);
+    assert.deepEqual([...new Set(asked.map(([, of]) => of))], ["2027/2028"]);
+  }
+});
+
+test("a market that cannot be read is not kept by the browser", async (t) => {
+  const { GET } = await import("../dashboard/frontend/app/api/fantasy/market/route.js");
+  const ask = () => GET(new Request("https://site.example/api/fantasy/market?providerId=fpl"));
+  clearFantasyCache();
+  t.after(clearFantasyCache);
+  const read = t.mock.method(globalThis, "fetch", async () => mockJsonResponse({}, 503));
+  const failed = await ask();
+  assert.deepEqual([failed.status, failed.headers.get("cache-control")], [502, "no-store"]);
+  read.mock.mockImplementation(async () => mockJsonResponse({ events: [], teams: [], elements: [] }));
+  const kept = await ask();
+  assert.deepEqual([kept.status, kept.headers.get("cache-control")], [200, "public, max-age=300, stale-while-revalidate=600"]);
 });

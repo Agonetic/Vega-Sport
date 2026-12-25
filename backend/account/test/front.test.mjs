@@ -215,7 +215,6 @@ test("H9: CORS answers only the listed origins; another origin is refused before
   assert.equal(out.headers["access-control-allow-origin"], undefined);
   assert.equal(json(out), null);
   assert.equal(calls.length, 2);
-  assert.ok(Origin);
 });
 
 test("H10: a preflight from an allowed origin, without session, never reaches the store", async () => {

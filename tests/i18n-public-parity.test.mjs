@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import config from "../dashboard/frontend/next.config.mjs";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -110,4 +111,16 @@ test("I18N-PARITY-1: public/i18n JSON packs mirror JS sources with exact parity"
     detailsFrJs,
     "Parity drift between public/i18n/details/fr.json and src/i18n/details-fr.js",
   );
+});
+
+// S091-73: the packs are asked at addresses without a version. A copy the browser keeps without asking lacks the texts
+// that the pages of a new deployment name, and the page shows their keys.
+test("a pack kept by the browser is checked with the site before it is used", async () => {
+  const kept = (await config.headers())
+    .filter(({ source }) => "/i18n/tools/fr.json".startsWith(source.replace(":path*", "")))
+    .flatMap(({ headers }) => headers)
+    .findLast(({ key }) => key === "Cache-Control").value;
+  assert.match(kept, /\bmax-age=0\b/);
+  assert.match(kept, /\bmust-revalidate\b/);
+  assert.doesNotMatch(kept, /stale-while-revalidate|immutable/);
 });

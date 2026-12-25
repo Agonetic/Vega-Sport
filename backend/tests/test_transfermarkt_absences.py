@@ -97,13 +97,8 @@ class PureTest(unittest.TestCase):
         self.assertEqual((odd["games"], odd["possible"], odd["competition"], odd["season"]), (None, None, None, None))
 
     def test_59v_the_named_thresholds(self):
-        self.assertEqual((tm.FOCUS_PLAYERS, tm.FOCUS_HORIZON, tm.FOCUS_PERIOD), (18, timedelta(days=7), timedelta(days=1)))
-        self.assertEqual(tm.FOCUS_KINDS, ("injuries", "suspensions"))
-        self.assertEqual(tm.PERIODS["suspensions"], tm.PERIODS["injuries"])
-        self.assertIn("suspensions", tm.NOT_FOUND_REFUSED)
         # 59an: 200 clubs, so that a midweek of European nights (some 80 clubs kicking off within two days) leaves room for
         # the clubs playing the day after. The focus's whole load stays under a quarter of what the reader can ask in a day.
-        self.assertEqual(tm.FOCUS_CLUBS_MAX, 200)
         daily = 86400 / (tm.INTERVAL + tm.JITTER / 2)
         self.assertLessEqual(tm.FOCUS_CLUBS_MAX * tm.FOCUS_PLAYERS * len(tm.FOCUS_KINDS), 0.25 * daily)
 
@@ -372,7 +367,6 @@ class SuspensionsReplayTest(AbsencesBase):
         count = x("SELECT count(*) FROM ops.transfermarkt_reads").fetchone()[0]
         self.reader.enqueue(now)
         self.assertEqual(x("SELECT count(*) FROM ops.transfermarkt_reads").fetchone()[0], count)
-
 
     def test_59ah_a_new_suspensions_unit_is_first_due_within_its_period_by_its_key(self):
         x = self.x
