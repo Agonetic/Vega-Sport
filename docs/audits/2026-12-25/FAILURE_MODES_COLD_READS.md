@@ -1,7 +1,7 @@
 # Failure modes: the reads that end at the 8-second limit when the disk answers
 
 Written before the code (25 December 2026). Tests: `backend/api/test/home-cold-reads.test.mjs`, `backend/tests/test_index_only_tables.py`,
-`backend/tests/test_dated_players.py`. Measurements: [`preuves/cold-reads.md`](preuves/cold-reads.md).
+`backend/tests/test_dated_players.py`, `backend/api/test/data-versions.test.mjs` (E). Measurements: [`preuves/cold-reads.md`](preuves/cold-reads.md).
 
 In the night of 25 December, the home page with every competition answered 503 at 01:38, in 8.1 s at 02:00, 503 at 02:10, in 0.8 s at 02:24, 503 at
 02:28 (UTC). The player directory's "home matches" of 2025/2026 answered 503 twice in a row. The same requests take a few hundred milliseconds once
@@ -63,6 +63,12 @@ the likely cause of the directory's errors, not a fact established.
 - **D7.** A match without appearances counts as prepared. A match not finished, or of a season kept in the archive partition (until 2020/2021), is left.
 - **D8.** A base without the migration, or a role without the right: nothing, as before.
 - **D9.** The calculator's count of the work done does not change.
+
+## E. A read nobody asks for
+
+- **E1.** `/api/players/facts-coverage` counted every known birth date, contract and market value. It answered 503 on 19 November and on 25 December;
+  no page of the site, no check and no script reads it. It is no longer a read: 404, without a statement. The view `api.player_fact_coverage` stays.
+- **E2.** Its name leaves the two lists of `infra/aws/api.yaml`: `edge-logs.test.mjs` refuses a family without its route.
 
 ## Not covered
 
