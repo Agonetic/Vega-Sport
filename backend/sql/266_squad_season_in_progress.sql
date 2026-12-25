@@ -2,8 +2,8 @@
 -- The season in progress of a club, for the value of its squad (docs/audits/2026-12-25/FAILURE_MODES_SQUAD_SEASON.md). 204 took
 -- the highest season of every competition: a calendar-year league's "2027" is filed under 2027/2028, so the first one created
 -- closed 2026/2027 for every club, whose page then valued the players seen on the pitch instead of the squad as it is now.
--- A season is now over for a club once a later one that spans two years ("2027/2028") is in the base, or once its own league, or
--- all it plays without a league, has a later edition.
+-- A season is now over for a club once a match of a later one is played: in its own league, or in all it plays without a league, or
+-- in any league over two years ("2027/2028").
 -- A season that is over is valued as in 208, from the matches of the league's clubs alone: 208 read every player row of the season,
 -- with temporary files. A row whose club did not play the match no longer counts (as in the grades, FAILURE_MODES §38).
 SET LOCAL lock_timeout = '3s';
@@ -24,23 +24,29 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     FROM core.matches m CROSS JOIN LATERAL (VALUES (m.home_team_id), (m.away_team_id)) t(id)
     WHERE m.season_id = season_key AND m.competition_season_id = (SELECT id FROM league) AND t.id IS NOT NULL
     UNION SELECT club_key
-  ), editions AS MATERIALIZED (
-    SELECT e.competition_id, max(e.season_id) AS last_season,
-      max(e.season_id) FILTER (WHERE e.native_label ~ '^[0-9]{4}[/-][0-9]{4}$') AS last_over_two_years
-    FROM core.competition_seasons e
-    WHERE e.archive_key IS NULL AND e.cup_key IS NULL
-    GROUP BY e.competition_id
   ), played AS MATERIALIZED (
-    SELECT cs.competition_id
+    SELECT DISTINCT cs.competition_id
     FROM core.matches m
     JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
     WHERE m.season_id = season_key AND (m.home_team_id = club_key OR m.away_team_id = club_key)
       AND m.competition_season_id = coalesce((SELECT id FROM league), m.competition_season_id)
+  ), begun AS NOT MATERIALIZED (
+    -- The later editions that have a result: one entry of matches_finished_season_edition_kickoff each, whose whole condition is said
+    -- here. Without it an edition created early is read match after match, none played.
+    SELECT e.competition_id, e.native_label
+    FROM core.competition_seasons e
+    CROSS JOIN LATERAL (
+      SELECT FROM core.matches m
+      WHERE m.season_id = e.season_id AND m.competition_season_id = e.id
+        AND m.status = 'finished' AND m.home_score >= 0 AND m.away_score >= 0 LIMIT 1
+    ) result
+    WHERE e.season_id > season_key AND e.archive_key IS NULL AND e.cup_key IS NULL
   ), is_live AS MATERIALIZED (
-    SELECT season_key >= coalesce(greatest(
-      (SELECT max(e.last_over_two_years) FROM editions e),
-      (SELECT min(e.last_season) FROM editions e WHERE e.competition_id IN (SELECT competition_id FROM played))),
-      season_key) AS current_flag
+    SELECT NOT EXISTS (
+        SELECT FROM agg.league_levels l JOIN begun b ON b.competition_id = l.competition_id
+        WHERE b.native_label ~ '^[0-9]{4}[/-][0-9]{4}$')
+      AND (NOT EXISTS (SELECT FROM played)
+        OR EXISTS (SELECT FROM played p WHERE NOT EXISTS (SELECT FROM begun b WHERE b.competition_id = p.competition_id))) AS current_flag
   ), historical_sides AS MATERIALIZED (
     SELECT c.team_id, m.id AS match_id FROM clubs c JOIN core.matches m ON m.home_team_id = c.team_id
     WHERE NOT (SELECT current_flag FROM is_live) AND m.season_id = season_key AND m.status = 'finished'

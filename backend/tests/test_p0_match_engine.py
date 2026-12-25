@@ -321,18 +321,28 @@ class TestME7DatabaseAndViewsE2E(unittest.TestCase):
         self.assertEqual(hist[0], 45000000)
         self.assertEqual(hist[1], date(2025, 5, 1))
 
+    def squad_plan(self, season, club):
+        """The plan of api.club_squad's statement, as the planner sees it with its two arguments, and all its nodes."""
+        body = self.db.execute("SELECT prosrc FROM pg_proc WHERE oid = 'api.club_squad(smallint, integer)'::regprocedure").fetchone()[0]
+        statement = body.replace("season_key", f"{season}::smallint").replace("club_key", str(club))
+        plan = self.db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statement).fetchone()[0][0]["Plan"]
+        nodes = [plan]
+        for node in nodes:
+            nodes += node.get("Plans", [])
+        return plan, nodes
+
     def test_me7c_another_league_s_calendar_year_does_not_close_a_club_s_season(self):
         # docs/audits/2026-12-25/FAILURE_MODES_SQUAD_SEASON.md. Clubs 11 and 12 play in France, 13 in Colombia, 14 in Mexico; 15 plays
         # two cups and no league. Each has a squad worth 100 now, and one player seen on the pitch, worth 40.
         x = self.db.execute
         x("SELECT core.ensure_season_partitions(2026::smallint)")
         x("""INSERT INTO core.competitions(id, name, kind) VALUES (21, 'Ligue 2', 'league'), (22, 'Primera A', 'league'), (23, 'Liga MX', 'league'),
-             (24, 'Champions Cup', 'cup'), (25, 'National Cup', 'cup')""")
+             (24, 'Champions Cup', 'cup'), (25, 'National Cup', 'cup'), (26, 'Qualifiers', 'international'), (27, 'MLS', 'league')""")
         x("""INSERT INTO agg.league_levels(competition_id, entry_level, level, teams, links, linked, run_id)
-             SELECT id, 1500, 1500, 2, 1, true, 1 FROM core.competitions WHERE id IN (21, 22, 23)""")
+             SELECT id, 1500, 1500, 2, 1, true, 1 FROM core.competitions WHERE id IN (21, 22, 23, 27)""")
         x("""INSERT INTO core.competition_seasons(id, competition_id, season_id, native_label) VALUES (209, 21, 2024, '2024/2025'),
              (210, 21, 2025, '2025/2026'), (220, 22, 2025, '2025'), (230, 23, 2025, '2025-2026'), (240, 24, 2025, '2025'), (250, 25, 2025, '2025')""")
-        for club in range(11, 17):
+        for club in range(11, 21):
             x("INSERT INTO core.teams(id, name, is_national) VALUES (%s, %s, false)", (club, f"Club {club}"))
             x("INSERT INTO core.players(id, name, birth_date) VALUES (%s, %s, '2000-01-01')", (1000 + club, f"Player {club}"))
             x("INSERT INTO core.provider_ids(entity_type, provider, provider_key, entity_id) VALUES ('team', 'transfermarkt', %s, %s)", (str(9000 + club), club))
@@ -357,29 +367,52 @@ class TestME7DatabaseAndViewsE2E(unittest.TestCase):
             x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date)
                  VALUES (%s, %s, 2026, 'pitchapi', 'not_started', %s, %s, '2026-02-01')""", (edition + 7000, edition, home, away))
 
+        def begins(edition):
+            x("UPDATE core.matches SET status = 'finished', home_score = 1, away_score = 0 WHERE id = %s", (edition + 7000,))
+
         everyone = (11, 12, 13, 14, 15)
-        before = {club: squad(2025, club) for club in everyone}
+        now = lambda: {club: squad(2025, club) for club in everyone}  # noqa: E731
+        before = now()
         self.assertEqual([row[0] for row in before.values()], ["now"] * 5)
         self.assertEqual(before[11][1:], (2, 2))
-        # A3: the calendar-year league has its next edition. Its 2025 is over, whatever the cup of club 13 does; A1: nobody else's is.
+        # A3: the calendar-year league has its next edition, then plays it. Its 2025 is over, whatever the cup of club 13 does; A1: nobody else's is.
         next_edition(221, 22, "2026")
         to_come(221, 13, 12)
-        self.assertEqual({club: squad(2025, club) for club in everyone if club != 13}, {club: row for club, row in before.items() if club != 13})
+        self.assertEqual(now(), before)
+        begins(221)
+        self.assertEqual({club: row for club, row in now().items() if club != 13}, {club: row for club, row in before.items() if club != 13})
         self.assertEqual((squad(2025, 13)[0], squad(2026, 13)[0]), ("seen", "now"))
-        # A4 and A5: the continental cup has its next edition. The league decides for the Mexican club, and the other club still has a cup.
+        # A4 and A5: the continental cup plays its next edition. The league decides for the Mexican club, and the other club still has a cup.
         next_edition(241, 24, "2026")
         to_come(241, 14, 15)
+        begins(241)
         self.assertEqual((squad(2025, 14)[0], squad(2025, 15)[0]), ("now", "now"))
         next_edition(251, 25, "2026")
+        to_come(251, 15, 12)
+        self.assertEqual(squad(2025, 15)[0], "now")
+        begins(251)
         self.assertEqual((squad(2025, 15)[0], squad(2026, 15)[0]), ("seen", "now"))
         # A6, A7 and A9: a season to come, one before the club's first match, one of a club that has played no other since.
         self.assertEqual(squad(2026, 11), ("now", None, None))
         self.assertIsNone(squad(2024, 11))
         self.assertEqual(squad(2024, 16)[0], "seen")
-        # A8, then A2: an edition of the archives changes nothing; a season over two years closes the one before, for all.
+        # A10, A11 and A8: a season over two years created early, one that is no league's, one of the archives: nothing changes.
+        next_edition(271, 27, "2026/2027")
+        to_come(271, 17, 18)
+        x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date, kickoff_at)
+             SELECT 60000 + n, 271, 2026, 'pitchapi', 'not_started', 17, 18, date '2026-02-02' + n, timestamptz '2026-02-02 20:00Z' + n * interval '1 day' FROM generate_series(1, 300) n""")
+        next_edition(261, 26, "2026-2027")
+        to_come(261, 19, 20)
+        begins(261)
         next_edition(211, 21, "2026/2027", archive="archive:ligue-2:2026")
-        self.assertEqual(squad(2025, 11), before[11])
-        x("UPDATE core.competition_seasons SET archive_key = NULL WHERE id = 211")
+        to_come(211, 11, 12)
+        begins(211)
+        self.assertEqual({club: squad(2025, club) for club in (11, 12, 14)}, {club: before[club] for club in (11, 12, 14)})
+        x("ANALYZE core.matches, core.competition_seasons")
+        _, nodes = self.squad_plan(2025, 11)
+        self.assertLess(sum(n.get("Rows Removed by Filter", 0) * n["Actual Loops"] for n in nodes if n.get("Relation Name") == "matches"), 100, "the 300 matches to come were read")
+        # A2: the league created early plays: the season before is over, for all.
+        begins(271)
         self.assertEqual((squad(2025, 11)[0], squad(2025, 14)[0], squad(2026, 11)[0]), ("seen", "seen", "now"))
 
     def test_me7e_a_season_that_is_over_is_valued_the_same_without_reading_it_whole(self):
@@ -433,11 +466,7 @@ class TestME7DatabaseAndViewsE2E(unittest.TestCase):
             self.assertEqual(x(both, (asked,)).fetchall(), [])
             self.assertEqual(x("SELECT squad_size FROM api.club_squad(2024::smallint, 3001)").fetchone()[0], 25)  # 24, and the one of the cup
             # B2: the small league is valued without a temporary file, from its own matches.
-            body = x("SELECT prosrc FROM pg_proc WHERE oid = 'api.club_squad(smallint, integer)'::regprocedure").fetchone()[0]
-            plan = x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + body.replace("season_key", "2024::smallint").replace("club_key", "3000")).fetchone()[0][0]["Plan"]
-            nodes = [plan]
-            for node in nodes:
-                nodes += node.get("Plans", [])
+            plan, nodes = self.squad_plan(2024, 3000)
             self.assertEqual(plan["Temp Written Blocks"], 0)
             read = sum(n["Actual Rows"] * n["Actual Loops"] for n in nodes if n.get("Relation Name", "").startswith("player_match_stats"))
             own = sum(1 for _, m, club, _, _ in stats if club in league[31] or m > 80_000 + len(fixtures) - 13)
