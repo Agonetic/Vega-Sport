@@ -664,7 +664,12 @@ class WikidataReplayTest(WriterReplay):
 
     def run_with(self, answers, at, players=None):
         def bridge(command, *args):
-            return answers.get((command, *args))
+            if command == "clubs":  # PSG alone is found
+                return [{"team": item["team"], "club": answers.get("club") if item["name"] == "Paris Saint-Germain" else None, "error": False}
+                        for item in json.loads(args[0])]
+            if command == "stadiums":
+                return [answers.get("stadium") if qid == "Q172287" else None for qid in json.loads(args[0])]
+            return None
 
         def get(url, headers=None):
             return {"results": {"bindings": players or []}}
@@ -682,8 +687,7 @@ class WikidataReplayTest(WriterReplay):
                 "venue_names": self.rows("core.entity_names", "entity_type = 'venue'")}
 
     def answers(self, club=None, stadium=None):
-        return {("identity", "Paris Saint-Germain", "FRA"): "Q483020", ("club", "Q483020"): club or self.CLUB,
-                ("stadium", "Q172287"): stadium or self.STADIUM}
+        return {"club": club or self.CLUB, "stadium": stadium or self.STADIUM}
 
     def accepted_club(self):
         self.x("UPDATE core.teams SET wikidata_fetched_at = %s WHERE id = 2", (NOW,))  # only PSG is due

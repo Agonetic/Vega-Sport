@@ -178,7 +178,6 @@ test("archive errors never fall back to full seasons or retry an abandoned page"
 });
 
 async function archiveFixture({
-  bounded = true,
   match = null,
   settled,
   indexState,
@@ -209,24 +208,6 @@ async function archiveFixture({
     envelope.data.matches = [];
     delete envelope.pagination;
   }
-  const results = {
-    season,
-    competitions: [
-      {
-        id: "bundesliga",
-        name: "Bundesliga",
-        country: "Allemagne",
-        matches: [
-          {
-            date: "2018-09-01",
-            team1: "Bayern",
-            team2: "Berlin",
-            score: { ft: [2, 1] },
-          },
-        ],
-      },
-    ],
-  };
   const UI = {
     Card: ({ children, title, action }) =>
       e("section", null, title, action, children),
@@ -283,7 +264,6 @@ async function archiveFixture({
       useFootball: () => ({
         manifest: {
           publicationVersion: "42",
-          capabilities: { boundedArchive: bounded },
         },
       }),
     },
@@ -302,10 +282,6 @@ async function archiveFixture({
         if (legacyError) throw legacyError;
         return envelope;
       },
-      archiveSeason: async (kind, id, options) => {
-        requested.push({ kind: "season", source: kind, id, options });
-        return kind === "results" ? results : null;
-      },
     },
     "../services/archive.js": archive,
     "../services/format.js": format,
@@ -317,9 +293,7 @@ async function archiveFixture({
         return {
           value: key.startsWith("archive:indexes:")
             ? [{ id: season, results: true, goals: true }]
-            : bounded
-              ? envelope
-              : archive.buildArchiveSeason(results, null),
+            : envelope,
         };
       },
     },
@@ -485,11 +459,10 @@ test("a directly linked edition is not replaced by another catalogue default", a
   assert.equal(fixture.requested[0].params.season, season);
 });
 
-test("missing, invalid and legacy edition selection still waits for a valid catalogue", async () => {
+test("missing and invalid edition selection still waits for a valid catalogue", async () => {
   for (const options of [
     { requestedEdition: null },
     { requestedEdition: "invalid/edition" },
-    { bounded: false },
   ]) {
     const fixture = await archiveFixture({
       ...options,
@@ -521,17 +494,6 @@ test("a changed archive detail shows a safe return to the unpinned list", async 
     .searchParams;
   assert.equal(back.has("m"), false);
   assert.equal(back.has("av"), false);
-});
-
-test("full archive editions are fetched only for an older backend without the capability", async () => {
-  const fixture = await archiveFixture({ bounded: false });
-  fixture.render();
-  for (const { loader } of fixture.loaders)
-    await loader({ signal: new AbortController().signal });
-  assert.deepEqual(
-    fixture.requested.map(({ kind }) => kind),
-    ["index", "index", "season", "season"],
-  );
 });
 
 test("archive typing waits for the settled search and updates client history without an RSC request", async () => {

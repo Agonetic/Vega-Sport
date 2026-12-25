@@ -48,14 +48,13 @@ test("keep the official table, validated scores, chronological logs and club per
     ["m6", "m8"],
   );
   assert.deepEqual(
-    [a.gf, a.ga, a.winRate, a.xg, a.xga],
-    [1.5, 0.5, 0.5, 0.5, 1.75],
+    [a.gf, a.ga, a.xg, a.xga],
+    [1.5, 0.5, 0.5, 1.75],
   );
   assert.deepEqual(
-    [b.gf, b.ga, b.winRate, b.xg, b.xga],
-    [0.5, 1.5, 0, 1.75, 0.5],
+    [b.gf, b.ga, b.xg, b.xga],
+    [0.5, 1.5, 1.75, 0.5],
   );
-  assert.deepEqual([b.xrank, a.xrank, b.surprises, a.surprises], [1, 2, 1, 1]);
   assert.equal(
     a.xpts,
     outcomeChances(0.5, 2).xpts + outcomeChances(0.5, 1.5).xpts,
@@ -76,7 +75,7 @@ test("venue precedes the per-club rolling window, preserving upcoming games and 
       [a.position, a.played, a.points, a.wins],
       [1, n, 3 * n, n],
     );
-    assert.deepEqual([a.goalsFor, a.surprises, a.ppg, a.winRate], [n, 0, 3, 1]);
+    assert.deepEqual([a.goalsFor, a.ppg], [n, 3]);
     assert.equal(a.log[0].id, "m" + (12 - n));
     assert.deepEqual(
       a.upcoming.map((m) => m.id),
@@ -94,43 +93,22 @@ test("venue precedes the per-club rolling window, preserving upcoming games and 
   assert.equal(away.find((t) => t.id === "a").points, 1);
 });
 
-test("missing, invalid and unplayed data cannot produce expected ranks, per-game rates or surprises", () => {
+test("missing, invalid and unplayed data cannot produce expected points or per-game rates", () => {
   for (const xg of [null, NaN, -1, 101]) {
     const [a] = outlookRows([first, { ...second, xg_home: xg }]);
     assert.equal(a.points, 4);
     assert.equal(a.gf, 1.5);
-    for (const key of ["xpts", "xrank", "xg", "xga", "gap", "surprises"])
+    for (const key of ["xpts", "xg", "xga", "gap"])
       assert.equal(a[key], null, key);
   }
   const [partial] = outlookRows([first], official);
   assert.equal(partial.xpts, null);
   assert.equal(partial.xg, null);
-  assert.equal(partial.winRate, null);
   assert.equal(partial.gf, null);
   const [idle] = outlookRows([game(3, "a", "b")]);
-  for (const key of [
-    "xpts",
-    "xrank",
-    "xg",
-    "xga",
-    "gap",
-    "surprises",
-    "gf",
-    "ga",
-    "ppg",
-    "winRate",
-  ])
+  for (const key of ["xpts", "xg", "xga", "gap", "gf", "ga", "ppg"])
     assert.equal(idle[key], null, key);
-  const rows = outlookRows([
-    game(1, "a", "b", 1, 0, 0, 0),
-    game(2, "c", "d", 0, 1, 0, 3),
-  ]);
-  const tied = rows.filter((t) => ["a", "b"].includes(t.id));
-  assert.deepEqual(
-    tied.map((t) => t.xrank),
-    [2, 2],
-  );
-  assert.equal(tied[0].xg, 0);
-  assert.equal(tied[0].surprises, 0);
-  assert.equal(rows.find((t) => t.id === "c").xrank, 4);
+  // An observed xG of 0 is a value, not a missing one.
+  const [zero] = outlookRows([game(1, "a", "b", 1, 0, 0, 0)]);
+  assert.deepEqual([zero.xg, zero.xga], [0, 0]);
 });

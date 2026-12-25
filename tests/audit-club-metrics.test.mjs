@@ -11,6 +11,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { buildEuropePoolFromSummary, summarizeEuropeMatches } from "../dashboard/shared/europe-pool.js";
 import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
@@ -601,10 +602,10 @@ test("every reference keeps a measured self and leaves its inputs unchanged (§1
   const { s, fixture, cohort, dossier, cohortOf5 } = await selectedDossier();
   const d = dossier();
   const cup = await cohortOf5(CUP5), other = await cohortOf5({ id: "l_other", name: "Autre", country: "ESP" });
-  // The Europe pool as buildEuropePool makes it from /api/clubs/europe(/matches): records without a shot list.
-  const pool = s.buildEuropePool({ season: SEASON5, builtAt: null, leagues: [SEL_LEAGUE], uefa: [], levels: {},
+  // The Europe pool as /api/clubs/europe/summary makes it: records without a shot list.
+  const pool = buildEuropePoolFromSummary(summarizeEuropeMatches({ season: SEASON5, builtAt: null, leagues: [SEL_LEAGUE], uefa: [], levels: {},
     clubs: [SEL, "t_p1", "t_p2", "t_p3"].map((id, i) => ({ ...club(id), leagueId: SEL_LEAGUE.id, level: 1500 + i, uefaCoefficient: null })),
-    matches: fixture.leagues[SEL_LEAGUE.id].matches.map(({ shots, ...m }) => m) });
+    matches: fixture.leagues[SEL_LEAGUE.id].matches.map(({ shots, ...m }) => m) }));
   assert.ok(pool.clubs.some((c) => c.id === SEL));
   const inputs = () => structuredClone({ cohort, cup, other, pool, self: d.self, clubs: d.clubs });
   const before = inputs();

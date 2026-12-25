@@ -85,6 +85,7 @@ export function normalizeLanguage(value) {
 const COUNTRY_LANGUAGE = Object.freeze({
   // French
   FR: "fr",
+  BE: "fr",
   MC: "fr",
   LU: "fr",
   GP: "fr",
@@ -156,6 +157,7 @@ const COUNTRY_LANGUAGE = Object.freeze({
   // German
   DE: "de",
   AT: "de",
+  CH: "de",
   LI: "de",
   // Italian
   IT: "it",
@@ -189,13 +191,6 @@ const COUNTRY_LANGUAGE = Object.freeze({
   IN: "en",
   PH: "en",
   MT: "en",
-});
-
-/** Multilingual countries tie-broken by Accept-Language when possible (first element = default). */
-const MULTILINGUAL_COUNTRIES = Object.freeze({
-  BE: ["fr", "nl", "de"],
-  CH: ["de", "fr", "it"],
-  CA: ["en", "fr"],
 });
 
 function parseAcceptLanguages(header) {
@@ -262,39 +257,28 @@ export function languageCorrection({
 }
 
 /** Resolves an ISO-3166-1 alpha-2 IP country to one of the 8 languages (fallback EN for unmapped countries). */
-export function countryToLanguage(ipCountry, acceptLanguage = "") {
+function countryToLanguage(ipCountry) {
   if (typeof ipCountry !== "string") return null;
   const code = ipCountry.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
-  const multi = MULTILINGUAL_COUNTRIES[code];
-  if (multi) {
-    const preferred = parseAcceptLanguages(acceptLanguage).find((l) =>
-      multi.includes(l),
-    );
-    return preferred || multi[0];
-  }
   return COUNTRY_LANGUAGE[code] || UNMAPPED_IP_FALLBACK_LANGUAGE;
 }
 
 /**
  * Strict priority order (#111; the browser before the country since 10 December 2026):
- *   1. Signed-in account preference (accountLanguage)
- *   2. Persisted visitor cookie / local choice (cookieLanguage) — preserved across IP/country changes
- *   3. First visit: the browser's own language (acceptLanguage), when it names one of the 8. A French speaker
+ *   1. Persisted visitor cookie / local choice (cookieLanguage) — preserved across IP/country changes
+ *   2. First visit: the browser's own language (acceptLanguage), when it names one of the 8. A French speaker
  *      at a Dutch address reads French. Only where the request is hosted: `hosted` when the caller says so,
- *      else a country header (ipCountry, even one the hosting could not fill). Otherwise, see 5.
- *   4. First visit, browser silent or in another language: IP country mapping (unmapped countries -> EN)
- *   5. Default FR when no IP country header is present (local dev / automated test runs, whatever their browser)
+ *      else a country header (ipCountry, even one the hosting could not fill). Otherwise, see 4.
+ *   3. First visit, browser silent or in another language: IP country mapping (unmapped countries -> EN)
+ *   4. Default FR when no IP country header is present (local dev / automated test runs, whatever their browser)
  */
 export function resolveLanguage({
-  accountLanguage = null,
   cookieLanguage = null,
   ipCountry = null,
   acceptLanguage = "",
   hosted = null,
 } = {}) {
-  const fromAccount = normalizeLanguage(accountLanguage);
-  if (fromAccount) return fromAccount;
   const fromCookie = normalizeLanguage(cookieLanguage);
   if (fromCookie) return fromCookie;
   // `hosted`: said by the caller (the proxy knows the hosting's own request id), else read from the country header.
@@ -304,7 +288,7 @@ export function resolveLanguage({
       : typeof ipCountry === "string" && ipCountry.trim() !== "";
   const fromBrowser = isHosted ? browserLanguage(acceptLanguage) : null;
   if (fromBrowser) return fromBrowser;
-  const fromIp = countryToLanguage(ipCountry, acceptLanguage);
+  const fromIp = countryToLanguage(ipCountry);
   if (fromIp) return fromIp;
   return DEFAULT_LANGUAGE;
 }

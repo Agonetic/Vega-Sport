@@ -78,7 +78,6 @@ async function standings(table, reads, source = "SportScore", season) {
     "../services/cup-catalog.js": { WORLD_CUP_ID: "l_1XLtP0" },
     "../services/catalog-client.js": { associationRanking: async () => [] },
     "../services/competition-selector.js": { FEATURED_EUROPE_IDS: ["l_0bfbkO"], competitionCountry: () => "", isTopFlight: () => false },
-    "../data-url.js": { dataUrl: (value) => value },
     "../hooks/ResearchContext.jsx": { useResearch: () => null },
     "../services/standings-zones.js": await import("../dashboard/frontend/src/services/standings-zones.js"),
     "../services/competition-standings.js": await import("../dashboard/frontend/src/services/competition-standings.js"),

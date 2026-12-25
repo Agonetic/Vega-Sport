@@ -253,7 +253,7 @@ export function homeReadQuery(filters, params, now, editions) {
   const instant = `${b(new Date(now).toISOString())}::timestamptz`;
   const weight = (alias, home, away) =>
     `api.home_weight_v1('editorial',${alias}.league_id,${alias}.${home},${alias}.${away},rh.rank,ra.rank,false,l.clubs,l.top_five)`;
-  // Match of the Week score (stakes/prestige + on-pitch spectacle), mirrored in home-insights.js `matchOfTheWeekScore`.
+  // Match of the Week score (stakes/prestige + on-pitch spectacle).
   const showcaseScoreSql = (league, homeClub, awayClub, homeScore, awayScore) => `(
     CASE WHEN ${league}='l_0bfbkO' THEN 10 WHEN ${league}=ANY(l.top_five) THEN 8 WHEN ${league} IN ('l_38d9HA','l_2WZ2tt') THEN 6 ELSE 0 END
     + 3*((${homeClub} IS NOT NULL)::int+(${awayClub} IS NOT NULL)::int)

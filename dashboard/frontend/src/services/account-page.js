@@ -1,17 +1,13 @@
 /**
  * What /compte decides (VI-38, docs/COMPTES_SITE.md section 10 + tabbed settings):
  * tabs & hash anchors, sign-in providers, active session parsing, billing view model,
- * notification delivery summary, AI assistant metadata and sync notes.
+ * notification delivery summary and AI assistant metadata.
  * Pure: reads only, never throws.
  */
-import { syncLabel } from "./account-messages.js";
 import {
   DEFAULT_NOTIFICATION_PREFS,
   cleanNotificationPrefs,
 } from "./user-preferences.js";
-
-/** The sync states that are said (C3); every other one works, or is about to. */
-const SAID = new Set(["failed", "stopped", "unavailable"]);
 
 /** The page's tabs in display order. */
 export const ACCOUNT_TABS = Object.freeze([
@@ -211,7 +207,6 @@ const PLAN_KEYS = Object.freeze({
   1: "free",
 });
 const LIVE_SUB_STATUSES = new Set(["trialing", "active", "past_due"]);
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Resolves the billing tab's view model from session level and optional GET /account/billing payload.
@@ -272,11 +267,6 @@ export function resolveBillingView({
     status = "active";
   }
 
-  const trialDaysLeft =
-    subIsLive && sub.status === "trialing" && periodEndMs > now
-      ? Math.max(1, Math.ceil((periodEndMs - now) / DAY_MS))
-      : null;
-
   const bannerKind =
     status === "canceling"
       ? "canceling"
@@ -291,8 +281,6 @@ export function resolveBillingView({
     planKey,
     status,
     hasActiveSubscription,
-    isGranted,
-    grantReason: typeof grant?.reason === "string" ? grant.reason : null,
     // A renewal under way has no date to give, nor has a subscription stopped before its term.
     periodEnd:
       sub?.currentPeriodEnd && subIsLive === periodEndMs > now
@@ -301,9 +289,6 @@ export function resolveBillingView({
     // { amount (cents), interval } paid now, and { level, amount, interval } from the period's end when a change is planned.
     price: subIsLive && sub.amount > 0 && sub.interval ? sub : null,
     next: subIsLive && sub.next?.interval ? sub.next : null,
-    trialDaysLeft,
-    cancelAtPeriodEnd,
-    hasStripeCustomer: Boolean(billing?.hasStripeCustomer),
     portalAvailable: Boolean(billing?.portalAvailable),
     bannerKind,
   };
@@ -348,15 +333,3 @@ export const AI_CONNECTIONS = Object.freeze([
   Object.freeze({ id: "claude", name: "Claude", status: "coming_soon" }),
   Object.freeze({ id: "chatgpt", name: "ChatGPT", status: "coming_soon" }),
 ]);
-
-/** C3: { state, text, detail } when the sync does not work, else null. Without the account API: unavailable (W2). */
-export function syncNote(sync, syncOn) {
-  const state = syncOn ? sync?.state : "unavailable";
-  if (!SAID.has(state)) return null;
-  const label = syncLabel({ ...(syncOn ? sync : {}), state });
-  return {
-    state,
-    text: `Synchronisation ${label.text.toLocaleLowerCase("fr")}`,
-    detail: label.detail,
-  };
-}

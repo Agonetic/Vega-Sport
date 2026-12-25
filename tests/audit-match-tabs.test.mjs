@@ -1,4 +1,4 @@
-// The match page's shooters, players board and leaders keep an unknown unknown (calculation
+// The match page's shooters and players board keep an unknown unknown (calculation
 // audit of 16 Nov 2026, VI-23 B5). Written before the correction:
 // docs/calculs/09-audit-2026-11/FAILURE_MODES.md §6.2.
 //
@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { boardRows, leaders, playerRows, shootersOf, sortRows } from "../dashboard/frontend/src/services/match-tabs.js";
+import { boardRows, playerRows, shootersOf, sortRows } from "../dashboard/frontend/src/services/match-tabs.js";
 
 const stat = (key, value) => ({ key, stat: { type: "integer", value } });
 const player = (id, team, stats) => ({ player: { id, name: id.toUpperCase() }, team_id: team,
@@ -35,12 +35,11 @@ test("threat needs both xG and xA, tackles plus interceptions both terms", () =>
   assert.equal(by.p_full.recovered, 3);
   assert.deepEqual([by.p_noxg.threat, by.p_noxg.recovered], [null, null]);
   assert.deepEqual([by.p_noxa.threat, by.p_noxa.recovered], [null, null]);
-  // An unknown can neither lead nor sort as a known value (the unknowns last, by name).
-  assert.equal(leaders(rows).threat.id, "p_full");
+  // An unknown cannot sort as a known value (the unknowns last, by name).
   assert.deepEqual(sortRows(rows, { key: "recovered", direction: "desc" }).map((r) => r.id), ["p_full", "p_noxa", "p_noxg"]);
 });
 
-test("the real players family: a player without xG published leads nothing", () => {
+test("the real players family: a player without xG published has no threat", () => {
   const payload = JSON.parse(fs.readFileSync(new URL("../backend/tests/fixtures/match_m_08LEIz/players.json", import.meta.url), "utf8")).data;
   const raw = playerRows(payload).filter((r) => r.minutes > 0);
   const rows = boardRows(payload, [], new Map());
@@ -51,9 +50,6 @@ test("the real players family: a player without xG published leads nothing", () 
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.ok(unknownXg.every((id) => by[id].threat === null), "unknown xG gives an unknown threat");
   assert.ok(rows.filter((r) => r.xa == null).every((r) => r.threat === null), "unknown xA gives an unknown threat");
-  const leader = leaders(rows).threat;
-  assert.ok(leader && leader.xg != null && leader.xa != null, "the threat leader knows both");
-  assert.equal(leader.threat, Math.max(...rows.filter((r) => r.threat != null).map((r) => r.threat)));
 });
 
 /* ------------------------------------- shoot-out kicks among the shooters (§16.4, stage 7) */

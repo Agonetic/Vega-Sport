@@ -757,8 +757,9 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
 
         def fake_bridge(cmd, *args):
             tx_states.append((cmd, self.db.info.transaction_status))
-            if cmd == "club":
-                return {"qid": "Q999", "label": "Wikidata FC", "founded": 1970}
+            if cmd == "clubs":
+                return [{"team": item["team"], "club": {"qid": "Q999", "label": "Wikidata FC", "founded": 1970}, "error": False}
+                        for item in json.loads(args[0])]
             return None
 
         orig_bridge = wikidata.bridge
@@ -793,7 +794,7 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
         self.x("INSERT INTO core.provider_ids(entity_type,provider,provider_key,entity_id) VALUES('match','pitchapi','m_lv1',%s)", (mid,))
         self.x("INSERT INTO core.match_coverage(season_id,match_id,events,team_stats) VALUES(%s,%s,'ok','unavailable')", (sid, mid))
 
-        view = handoff.core_view(self.db, mid)
+        view = handoff._read_core_snapshot(self.db, mid)
         self.assertEqual(handoff.families(view), ["score", "events"], "core_families must keep only ok families")
         self.assertTrue(handoff.is_settled(view), "unavailable team_stats must still mark handoff settled")
 
@@ -851,7 +852,7 @@ class Vague2WorkerOptimisationsTest(unittest.TestCase):
 
         # Canceled / abandoned match settles too
         self.x("UPDATE core.matches SET status='canceled' WHERE id=%s", (mid,))
-        view_ab = handoff.core_view(self.db, mid)
+        view_ab = handoff._read_core_snapshot(self.db, mid)
         self.assertTrue(handoff.is_settled(view_ab, "abandoned"))
 
         # Cached player() lookups across consecutive follow() polls

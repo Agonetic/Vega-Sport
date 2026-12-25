@@ -110,7 +110,6 @@ test("verdictSummary classifies confidence levels and edge direction accurately"
   );
   assert.equal(vMed.confidence, "medium");
   assert.equal(vMed.verdictKey, "homeEdge");
-  assert.equal(vMed.xgEdge, 0.7);
   assert.equal(vMed.sampleMatches, 28);
 
   const vHigh = verdictSummary(

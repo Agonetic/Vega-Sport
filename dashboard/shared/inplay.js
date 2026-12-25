@@ -318,17 +318,6 @@ export function minuteOutcome(
   );
 }
 
-export function ctmcTimeline(rateHome, rateAway, events, model, last = 90) {
-  return timeline(
-    rateHome,
-    rateAway,
-    events,
-    { ...model, version: "inplay-v3" },
-    0,
-    last,
-  );
-}
-
 /** Keep completed matches on the historical 90/120-minute axis. While regulation is
  * running, plot stoppage goals on their own minutes and retain the pre-goal score. */
 export function timeline(

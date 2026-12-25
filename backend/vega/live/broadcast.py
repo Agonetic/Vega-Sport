@@ -7,10 +7,9 @@ order and reloads the full state when one is missing (doc "Écriture réussie, d
 ratée").
 
 Track D Upgrade #1 (PL-51): AppSyncPublisher reuses persistent HTTPS keep-alive sockets via
-urllib3.PoolManager (TCP_NODELAY + SO_KEEPALIVE), and when async_mode=True (used by the
-live ingestor), dispatches broadcasts off the main thread onto bounded per-match FIFO
-worker threads so a slow match publish never head-of-line blocks sibling matches while
-strictly preserving per-match revision ordering.
+urllib3.PoolManager (TCP_NODELAY + SO_KEEPALIVE) and dispatches broadcasts off the main
+thread onto bounded per-match FIFO worker threads so a slow match publish never
+head-of-line blocks sibling matches while strictly preserving per-match revision ordering.
 """
 
 from collections import deque
@@ -19,7 +18,6 @@ import json
 import socket
 import threading
 import time
-import urllib.request
 
 import urllib3
 
@@ -67,13 +65,11 @@ class AppSyncPublisher:
         http_domain,
         region,
         session=None,
-        opener=None,
         log=safe_log,
         *,
         scheme="https",
         timeout=DEFAULT_PUBLISH_TIMEOUT,
         connect_timeout=DEFAULT_CONNECT_TIMEOUT,
-        async_mode=False,
         max_workers=DEFAULT_ASYNC_WORKERS,
         max_queue=DEFAULT_MAX_QUEUE,
         on_published=None,
@@ -84,24 +80,19 @@ class AppSyncPublisher:
         self.url = f"{scheme}://{http_domain}/event"
         self.region = region
         self.session = session or boto3.Session()
-        self.opener = opener
         self.log = safe_log if log is print else log
         self.timeout = float(timeout)
         self.connect_timeout = float(connect_timeout)
-        self.async_mode = bool(async_mode)
+        self.async_mode = True  # the ingestor hands `committed_at` to a publisher that has it
         self._max_workers = max(1, int(max_workers))
         self._max_queue = max(1, int(max_queue))
         self._on_published = on_published
         self._should_stop = should_stop
-        self._pool = (
-            None
-            if opener is not None
-            else urllib3.PoolManager(
-                num_pools=2,
-                maxsize=max(8, self._max_workers * 2),
-                retries=False,
-                socket_options=_socket_options(),
-            )
+        self._pool = urllib3.PoolManager(
+            num_pools=2,
+            maxsize=max(8, self._max_workers * 2),
+            retries=False,
+            socket_options=_socket_options(),
         )
         self._cond = threading.Condition()
         self._cred_lock = threading.Lock()
@@ -115,15 +106,14 @@ class AppSyncPublisher:
         self._closed = False
         self._aborted = False
         self._workers = []
-        if self.async_mode:
-            for idx in range(self._max_workers):
-                t = threading.Thread(
-                    target=self._worker_loop,
-                    name=f"appsync-pub-{idx + 1}",
-                    daemon=True,
-                )
-                t.start()
-                self._workers.append(t)
+        for idx in range(self._max_workers):
+            t = threading.Thread(
+                target=self._worker_loop,
+                name=f"appsync-pub-{idx + 1}",
+                daemon=True,
+            )
+            t.start()
+            self._workers.append(t)
 
     def _signed_payload(self, match, events):
         from botocore.auth import SigV4Auth
@@ -135,10 +125,6 @@ class AppSyncPublisher:
             creds = self.session.get_credentials().get_frozen_credentials()
         SigV4Auth(creds, "appsync", self.region).add_auth(req)
         return body.encode("utf-8"), dict(req.headers.items())
-
-    def request(self, match, events):
-        body_bytes, headers = self._signed_payload(match, events)
-        return urllib.request.Request(self.url, data=body_bytes, headers=headers, method="POST")
 
     def _filter_events(self, match, events):
         safe_events = []
@@ -169,42 +155,27 @@ class AppSyncPublisher:
         # Returns True if every batch was posted, False if fenced by abort/should_stop before a POST started (R1-P1-3, R2-P1-2).
         for i in range(0, len(safe_events), 5):
             batch = safe_events[i:i + 5]
-            if self.opener is not None:
-                if self._stopped():
+            if self._stopped():
+                return False
+            body_bytes, headers = self._signed_payload(match, batch)
+            headers["Connection"] = "keep-alive"
+            with self._cond:
+                if self._stopped() or self._pool_closed or self._pool is None:
                     return False
-                req = self.request(match, batch)
-                with self._cond:
-                    if self._stopped():
-                        return False
-                    self._in_flight_posts += 1
-                try:
-                    with self.opener(req, timeout=self.timeout) as response:
-                        raw = response.read() if hasattr(response, "read") else b""
-                        self._check_response(response.status, raw)
-                finally:
-                    self._release_post_slot()
-            else:
-                if self._stopped():
-                    return False
-                body_bytes, headers = self._signed_payload(match, batch)
-                headers["Connection"] = "keep-alive"
-                with self._cond:
-                    if self._stopped() or self._pool_closed or self._pool is None:
-                        return False
-                    self._in_flight_posts += 1
-                try:
-                    response = self._pool.request(
-                        "POST",
-                        self.url,
-                        body=body_bytes,
-                        headers=headers,
-                        timeout=urllib3.Timeout(connect=self.connect_timeout, read=self.timeout),
-                        redirect=False,
-                        retries=False,
-                    )
-                    self._check_response(response.status, response.data)
-                finally:
-                    self._release_post_slot()
+                self._in_flight_posts += 1
+            try:
+                response = self._pool.request(
+                    "POST",
+                    self.url,
+                    body=body_bytes,
+                    headers=headers,
+                    timeout=urllib3.Timeout(connect=self.connect_timeout, read=self.timeout),
+                    redirect=False,
+                    retries=False,
+                )
+                self._check_response(response.status, response.data)
+            finally:
+                self._release_post_slot()
         return True
 
     def _release_post_slot(self):
@@ -266,13 +237,6 @@ class AppSyncPublisher:
         safe_events = self._filter_events(match, events)
         if not safe_events:
             return
-        if not self.async_mode:
-            if self._publish_sync(match, safe_events) and self._on_published is not None:
-                try:
-                    self._on_published(match, committed_at, datetime.now(timezone.utc))
-                except Exception as err:
-                    self.log(f"live match={match} outcome=broadcast_callback_error error={type(err).__name__}")
-            return
         with self._cond:
             if self._closed or self._stopped():
                 return
@@ -301,8 +265,6 @@ class AppSyncPublisher:
 
     def flush(self, timeout=1.5):
         """Wait boundedly for all queued and in-flight async publishes to finish."""
-        if not self.async_mode:
-            return True
         deadline = time.monotonic() + max(0.0, float(timeout))
         with self._cond:
             while self._queued_count > 0 or self._active_matches:
@@ -315,32 +277,31 @@ class AppSyncPublisher:
     def close(self, timeout=1.5):
         """Drain boundedly up to `timeout` s (skipping flush immediately if stopped/lease_lost), fence new POSTs, and clear pool once idle (R1-P1-3, R2-P1-2)."""
         deadline = time.monotonic() + max(0.0, float(timeout))
-        if self.async_mode:
-            skip_flush = self._stopped()
-            with self._cond:
-                self._closed = True
-                if skip_flush:
-                    self._aborted = True
-                    self._ready_matches.clear()
-                    self._scheduled_matches.clear()
-                    self._match_queues.clear()
-                    self._queued_count = 0
-                self._cond.notify_all()
-            if not skip_flush:
-                self.flush(timeout=max(0.0, deadline - time.monotonic()))
-            with self._cond:
+        skip_flush = self._stopped()
+        with self._cond:
+            self._closed = True
+            if skip_flush:
                 self._aborted = True
                 self._ready_matches.clear()
                 self._scheduled_matches.clear()
                 self._match_queues.clear()
                 self._queued_count = 0
-                self._cond.notify_all()
-            for t in list(self._workers):
-                rem = deadline - time.monotonic()
-                if rem <= 0:
-                    break
-                t.join(timeout=rem)
-            self._workers = [t for t in self._workers if t.is_alive()]
+            self._cond.notify_all()
+        if not skip_flush:
+            self.flush(timeout=max(0.0, deadline - time.monotonic()))
+        with self._cond:
+            self._aborted = True
+            self._ready_matches.clear()
+            self._scheduled_matches.clear()
+            self._match_queues.clear()
+            self._queued_count = 0
+            self._cond.notify_all()
+        for t in list(self._workers):
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                break
+            t.join(timeout=rem)
+        self._workers = [t for t in self._workers if t.is_alive()]
         pool_to_clear = None
         with self._cond:
             self._aborted = True

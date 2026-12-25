@@ -48,13 +48,12 @@
   2. Goals are sorted strictly by `(periodOrder, rawMinute, minuteAdded)` so 1H stoppage (`47'`, `first_half`) always precedes 2H (`46'`, `second_half`).
   3. Timeline clock clamps 1H stoppage to `45`, computes 2H stoppage in real minutes (`90 + added` or `rawMinute` when `> 90`, clamped to `90` if match went to extra time), uses real extra-time minutes (`> 90`) when `extra_time`, guarantees non-negative spans (`Math.max(0, clock - last)`), and uses `end = Math.max(wentEt ? 120 : 93, ...)` so extra-time minutes sum cleanly to `>= 120`.
 
-## FE-9 — Double-counted second yellow cards and sub-20' MOTM cameos (`match-tabs.js`)
+## FE-9 — Double-counted second yellow cards (`match-tabs.js`)
 - **Failure modes**:
   1. When a provider emits both `secondyellow` and `redcard` for the same dismissal, `cardsOf()` keeps both rows and `cardCount()` counts 2 red cards instead of 1.
-  2. `leaders(rows)` picks the highest `grade` without enforcing the `GRADE_SEASON_MINUTES` (20-minute) threshold, allowing a sub-20' extreme cameo to win Man of the Match over a 90' starter.
+  2. *(removed with `leaders()`: the finished match's leaders strip gave way to the review page.)*
 - **Expected outcomes**:
   1. `cardsOf()` deduplicates companion `redcard` + `secondyellow` for the same dismissal (matching by player id or team+minute+added), preserving `"second"` so `cardCount()` reports 1 red card.
-  2. `leaders(rows)` requires `r.minutes >= GRADE_SEASON_MINUTES` (20') for the `grade` leader (falling back to all graded rows only if no player meets the threshold).
 
 ## FE-10 — Momentum stoppage-time summing and half-time crossing (`momentum.js`)
 - **Failure modes**:

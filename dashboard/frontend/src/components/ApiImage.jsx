@@ -97,11 +97,6 @@ export default function ApiImage({
     let url;
     Promise.resolve()
       .then(() => {
-        const direct = safeResolvedMedia(src);
-        if (direct) {
-          url = direct;
-          return () => {};
-        }
         url = apiUrl(src);
         if (
           new URL(url, "https://statarena.invalid").pathname !== "/api/assets"

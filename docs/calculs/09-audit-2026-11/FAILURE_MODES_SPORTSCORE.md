@@ -24,14 +24,14 @@ What changes, rule by rule:
 | First table, roster | Compare the exact table, edition-membership and non-canceled counted-fixture identity sets, including clubs scheduled but still on zero. Explicit qualifying-only fixtures can identify clubs from a separate phase. A known omitted club yields `INCOMPLETE_TABLE`. A membership without fixture evidence yields `UNVERIFIED_TABLE` unless the ordinary league has an empty calendar and a complete all-zero table | §2.1 rule 12b |
 | J1 quarantine | Migration 150 redefines `api.j1_standings_exclusion()` (same signature) by the misassigned edition alone: competition `l_2ApGa4`, canonical season `2027/2028`, native label `2027`. Row hashes, ids, points, `as_of`, matchdays and the clock play no part. It releases when VI-21 changes either label, or when a reviewed forward migration redefines the function. Stored rows are not touched. Every edition whose read changes gets one version bump | §6.1 |
 | Fallback | A missing counted club or changed results can put the official table behind. Replace it only when Vega's aggregate exactly matches current native results and no originally short calendar still leaves a club below the accepted played count. A documented annulment of a previously covered result can lower the aggregate's count | §2.3 |
-| Rebase | A repeat whose moved clubs did not catch up keeps its `as_of` and basis, as before. The one exception is a scope with an organiser path (Allsvenskan): there, the repeat rebases on a proof fetched in the same run. A cached proof cannot certify a table after a native change. If the fresh proof is unavailable (`ORGANISER_UNAVAILABLE`) or contradicts the table (`UNVERIFIED_EDITION`), the run is refused and nothing is written. No edition is marked "proved" for later runs | §2.2 |
-| Cadence | A SportScore content refusal is retried after the scope's period (2 h). A transport or database failure (`HTTP_*`, `TRANSPORT_ERROR`, `INVALID_JSON`, `TOO_LARGE`, `DATABASE_ERROR`, `ORGANISER_UNAVAILABLE`) keeps the 1 h retry. The hook is `sportscore.retry_after`; an adapter without it keeps `RETRY_AFTER` | §2.1 |
+| Rebase | A repeat whose moved clubs did not catch up keeps its `as_of` and basis, as before. | §2.2 |
+| Cadence | A SportScore content refusal is retried after the scope's period (2 h). A transport or database failure (`HTTP_*`, `TRANSPORT_ERROR`, `INVALID_JSON`, `TOO_LARGE`, `DATABASE_ERROR`) keeps the 1 h retry. The hook is `sportscore.retry_after`; an adapter without it keeps `RETRY_AFTER` | §2.1 |
 | Failure log | For SportScore, a refusal with the same code and detail as the scope's previous one adds no `ops.parse_failures` row. `ops.source_runs` keeps every attempt (`last_attempt_at`, `status`, `error_code`), the current `detail`, and `repeats`, the number of consecutive attempts with that code and detail (150). A changed reason is logged. Other adapters log as before | §2.1 |
-| Organiser | The Allsvenskan lookup (`gql.sportomedia.se`) verifies; it never writes. It is read only under rule 11, or to rebase a repeat. The cache is per process and per (edition, year), and lasts one period plus 5 min. A cached proof is reused only while its six totals per club still equal the widget's | §2.1 rule 11, §6.2 |
 
 Stage 5 adds a 28-record replay with actual production metadata, frozen native standings and fixture
 rows, captured Swedish/World Cup/J1 widgets, and production-shaped synthetic controls. The original
-54 cases remain in the repository. Named-group positives in S28, S36–S49, S52 and S54 use synthetic
+54 cases remain in the repository. The organiser lookup this stage added for the Allsvenskan left the
+code with that league (`scope.py`, 18 November 2026). Named-group positives in S28, S36–S49, S52 and S54 use synthetic
 data because the 76 current production scopes supply no native named-group matches.
 
 ## Reprise on 18 November — additional cases before implementation
@@ -41,9 +41,6 @@ data because the 76 current production scopes supply no native named-group match
 | All accepted groups are renamed and rearranged, the cross-group table disappears, and there is no independently reviewed retirement | Refuse the body. Keep the cross-group table, each accepted club association, the observation time and the public ETag |
 | Groups are renamed with their memberships intact and the cross-group table stays | Accept the complete replacement with the new group names |
 | One table splits into disjoint tables with every previously observed member and the same sporting figures | Accept the complete split. The normal point correction and verified phase controls also remain valid |
-| Every Allsvenskan club exceeds the internal kickoff count, and the sporting rows agree with the organiser for the exact edition | Accept the full table, including a repeat or a points-only correction. Fetch the organiser only for this calendar guard and preserve SportScore as the writer of the standings |
-| A later Allsvenskan match changes W/D/L and goals beyond the internal calendar, with matching season-labelled organiser rows | Refresh the proof and accept the update. A cache match is usable only while its sporting rows still agree |
-| The organiser is unavailable, serves a different season or disagrees on sporting rows | Refuse the incomplete-calendar update. Preserve accepted rows, dates, and public ETags |
 | The previous year's authentic final table is submitted for the current Swedish season, including a control with unchanged club identities | Refuse the update. A table no longer matches the attested sporting rows just because every team name links |
 | The Japanese table corresponds to J1 2026/27 but the candidate edition is labelled 2027/28 in Vega | Do not qualify the table against that target. The primary calendar's season association remains VI-21 |
 
@@ -162,7 +159,7 @@ result has overtaken is also read during the day, every 30 minutes at most (`FAI
 | 8 | No name designates a club of the previous or next edition of the competition that this edition does not hold | `WRONG_EDITION` |
 | 9 | Every name designates exactly one team of the current edition through a known spelling or its distinctive words. Reserve and age-group markers agree with the canonical identity. A gender marker agrees with the edition, including in a learned spelling. A women's edition admits its registered teams under an unmarked name too. Reviewed spellings with different squad markers are tied to the canonical name and current PitchAPI team key. An ambiguous exact spelling cannot fall back to prefix matching | `UNMATCHED_TEAMS` |
 | 10 | Within a table, no two rows designate one team | `DUPLICATE_ROW` |
-| 11 | If every club is more than 4 matches ahead of the edition's kicked-off matches in counted rounds, require independent season evidence when available. The Swedish league's organiser corroborates the exact native year, each club, and played/W/D/L/GF/GA for one complete table. Other scopes still use the calendar guard | `UNVERIFIED_EDITION` when the organiser serves another season, malformed rows or other totals. `ORGANISER_UNAVAILABLE` when it cannot be read (HTTP error, transport, not JSON; stage 5). `WRONG_EDITION` for a scope without a corroboration path |
+| 11 | Not every club is more than 4 matches ahead of the edition's kicked-off matches in counted rounds | `WRONG_EDITION` |
 | 12 | Every club of Vega's own table (a club with a counted result in the edition) is in one of the response's tables. Each group is not required to hold the edition's clubs | `INCOMPLETE_TABLE` |
 | 12b | **First observation only.** Named native groups must form a full partition of the evidenced phase roster. Match each group by normalized name and exact club membership, or by a unique alias with the same club set. An additional cross-group table may reuse clubs from the proven partition. Without native groups, allow one evidenced league table with the exact roster. Use only the confirmed 2026/27 UEFA league-phase schedules and domestic classification inference. Include scheduled fixtures, ignore cancellations, and exclude registered qualifying-only clubs when the separate phase is evidenced. With no calendar, accept only a full all-zero domestic league table. A league of conferences (MLS, USL Championship) sent as one table is first split into the conferences its calendar proves, and refused without that proof (24 December 2026, `FAILURE_MODES_STANDINGS_SEASON_CHANGE.md` A) | `INCOMPLETE_TABLE`, `UNVERIFIED_TABLE` |
 | 13 | Every club of the accepted table that is still a team of the edition is in the response, unless each of its accepted rows is retired (`RETIRED_ROWS`, below) | `INCOMPLETE_TABLE` |
@@ -181,17 +178,7 @@ name, canonical short name or reviewed spelling. A previously learned variant al
 establish that identity.
 
 An edition-only club name is affirmative evidence of another edition (`WRONG_EDITION`). The
-legacy rule-11 calendar refusal uses the same code for other scopes; the count alone cannot prove
-a different season. Allsvenskan can corroborate when the current native label agrees with the
-canonical season start. The organiser response decides the code:
-- malformed or different rows: `UNVERIFIED_EDITION`;
-- unreadable: `ORGANISER_UNAVAILABLE`, a transient code retried after 1 h.
-
-The proof is looked up on demand through the bounded public-source HTTPS client. The process caches
-one matching proof per edition and year for up to one refresh period plus five minutes. A different
-sporting row always requires a new lookup. A rebase (§2.2) always requires a lookup in its own run.
-The organiser is a verification source only: points and positions remain SportScore's fields,
-including a complete points deduction, and nothing from the organiser is stored.
+rule-11 calendar refusal uses the same code; the count alone cannot prove a different season.
 
 Not checked, on purpose:
 - points against wins and draws (a deduction breaks it);
@@ -213,13 +200,7 @@ Not checked, on purpose:
     observation time.
   - Results moved, and every club whose results moved now agrees with its official row: our results
     caught up with the table. `as_of` moves, the basis is updated, the version goes up once.
-  - Otherwise SportScore is behind the results: `as_of` and the basis stay, with one exception
-    (stage 5). For the Allsvenskan scope, when the native label is the season's start year, the
-    repeat is rebased (`as_of` now, every moved basis updated, the version up once) on an organiser
-    proof fetched in this run whose six totals per club equal the table's. A proof cached before the
-    native change cannot do it. When the fresh lookup fails, the run is refused
-    (`ORGANISER_UNAVAILABLE` or `UNVERIFIED_EDITION`) and nothing is written. Nothing marks an
-    edition as proved for later runs.
+  - Otherwise SportScore is behind the results: `as_of` and the basis stay.
 - **Rows without a basis** (written before 138): their first identical repeat records the basis and
   moves `as_of`, unless a counted match finished (`first_finished_at`) after their `as_of`.
 - **Different rows:** the edition's SportScore rows are replaced, with `as_of` the observation time
@@ -250,7 +231,7 @@ An edition's official table is **qualified** unless Vega's table supersedes it.
 and hold every counted club. It may then replace an official table when the observation omits a
 counted club or the current results disagree with both the observation and its original basis.
 An aggregate remains ineligible when an already short native calendar would drop a club below
-the accepted played count, as in Allsvenskan. An annulled fixture can reduce a previously covered
+the accepted played count. An annulled fixture can reduce a previously covered
 count. The view treats an official row as current when its known sporting fields already match.
 
 | Edition's state | Served |
@@ -385,9 +366,8 @@ scale.
   unobservable. Grouped scopes without phase membership require VI-21's calendar enrichment.
 - The UEFA exception is bounded to the documented 2026/27 league phases. Earlier or future
   formats require their own evidence.
-- Sweden is the only independent organiser lookup in this adapter. For Switzerland and other
-  leagues, a short calendar can protect a prior official read from a short calculated fallback,
-  but cannot itself corroborate a first observation or rebase a stale repeat.
+- A short calendar can protect a prior official read from a short calculated fallback, but cannot
+  itself corroborate a first observation or rebase a stale repeat.
 - A league whose play-off rounds are named like matchdays has them counted by Vega's own table. The
   official table then reads as behind after each such match, and Vega's table is served until
   SportScore's table changes. The round names belong to the store, outside this batch. Witness:
@@ -430,7 +410,6 @@ accepted observation before the current quarantine can be released.
 |---|---|---|
 | PitchAPI | Edition membership, fixture schedule and results | Establishes native club and phase evidence. Supplies the calculated fallback inputs |
 | SportScore | Official standings widgets | Writes accepted un-staged standings, including positions, deductions and observation time |
-| Allsvenskan organiser, `gql.sportomedia.se/graphql` | Exact native Swedish season and one whole table | Confirms each linked club's played, W/D/L, GF and GA. Retrieved through the shared HTTPS client on demand. Changed sporting totals and rebase require current proof. Refusals store the upstream reason with the SportScore scope |
 
 The immutable historical snapshots, actual widget bodies, provider proof bodies, request logs,
 PG18 SQL state, Node responses, second-pass observations and rerun command are in

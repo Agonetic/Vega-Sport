@@ -10,9 +10,9 @@ import { pluralKey } from "../i18n/engine.js";
 import { localizeHonourGroup } from "../i18n/details-client.js";
 import st from "./PlayerHonours.module.css";
 
-export function usePlayerHonours(id, name) {
+export function usePlayerHonours(id) {
   const enabled = /^p_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(id || "");
-  const result = useResource(...playerHonoursResource(id, name), enabled);
+  const result = useResource(...playerHonoursResource(id), enabled);
   return enabled ? result : { ...result, loading: false };
 }
 

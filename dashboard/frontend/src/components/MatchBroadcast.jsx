@@ -4,17 +4,15 @@
  *
  * Exports:
  *   - `MatchBroadcastStrip`: compact centered row for the match scoreboard header.
- *   - `MatchBroadcastCard`: dedicated card for Avant-match (`MatchPreview`) and Live (`MatchLive`).
  *
- * Both share the active country state via `useBroadcastCountry` (auto-detected / saved
- * homeCountry + inline session switcher) and render their country menu in a document.body
+ * It takes the active country state from `useBroadcastCountry` (auto-detected / saved
+ * homeCountry + inline session switcher) and renders its country menu in a document.body
  * portal so `.match-scoreboard { overflow: hidden }` never clips the dropdown.
  */
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon.jsx";
 import NationalFlag from "./NationalFlag.jsx";
-import { Card } from "./UI.jsx";
 import useBroadcastCountry from "../hooks/useBroadcastCountry.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeCountry } from "../i18n/countries.js";
@@ -24,8 +22,6 @@ import {
 } from "../services/broadcasters.js";
 import s from "./MatchBroadcast.module.css";
 
-const QUICK_COUNTRY_ORDER = ["FRA", "GBR", "USA", "ESP", "GER", "ITA", "RUS"];
-
 function countryDisplayName(code, lang) {
   if (!code) return "";
   return localizeCountry(code, lang) || code;
@@ -34,12 +30,6 @@ function countryDisplayName(code, lang) {
 function channelNote(channel, t) {
   if (!channel?.noteKey) return "";
   const key = `broadcast.note.${channel.noteKey}`;
-  const text = t(key);
-  return text === key ? "" : text;
-}
-
-function channelKindLabel(channel, t) {
-  const key = `broadcast.kind.${channel?.kind || "tv"}`;
   const text = t(key);
   return text === key ? "" : text;
 }
@@ -338,128 +328,5 @@ export function MatchBroadcastStrip({ match }) {
         </span>
       )}
     </div>
-  );
-}
-
-/** Detailed broadcaster card rendered inside Avant-match (MatchPreview) and Live (MatchLive). */
-export function MatchBroadcastCard({ match }) {
-  const { t, lang } = useI18n();
-  const { country, autoCountry, isOverride, setCountry, resetCountry } =
-    useBroadcastCountry();
-  const resolved = useMemo(
-    () => resolveMatchBroadcasters(match, country),
-    [match, country],
-  );
-  if (!resolved) return null;
-
-  const activeCountry = resolved.country || country;
-  const countryName = countryDisplayName(activeCountry, lang);
-  const precisionText = resolved.precision
-    ? t(`broadcast.precision.${resolved.precision}`, { country: countryName })
-    : null;
-
-  const quickCountries = QUICK_COUNTRY_ORDER.filter(
-    (code) =>
-      code !== activeCountry && resolved.availableCountries.includes(code),
-  ).slice(0, 5);
-
-  return (
-    <Card
-      title={t("broadcast.title")}
-      data-match-broadcast="card"
-      data-country={activeCountry}
-      action={
-        <BroadcastCountryMenu
-          match={match}
-          country={activeCountry}
-          autoCountry={autoCountry}
-          isOverride={isOverride}
-          availableCountries={resolved.availableCountries}
-          onSelect={setCountry}
-          onReset={resetCountry}
-        />
-      }
-    >
-      <div className={s.cardBody}>
-        {resolved.channels.length > 0 ? (
-          <>
-            {precisionText && <p className={s.precision}>{precisionText}</p>}
-            <ul className={s.channels}>
-              {resolved.channels.map((ch) => {
-                const kind = channelKindLabel(ch, t);
-                const note = channelNote(ch, t);
-                const meta = [kind, note].filter(Boolean).join(" · ");
-                const content = (
-                  <>
-                    <i
-                      className={s.dot}
-                      style={{ "--ch-accent": ch.accent }}
-                      aria-hidden="true"
-                    />
-                    <span className={s.channelText}>
-                      <span className={s.channelName}>{ch.name}</span>
-                      {meta && <span className={s.channelMeta}>{meta}</span>}
-                    </span>
-                    {ch.url && (
-                      <Icon name="external" className={s.externalIcon} />
-                    )}
-                  </>
-                );
-                return (
-                  <li key={ch.id} className={s.channelItem}>
-                    {ch.url ? (
-                      <a
-                        href={ch.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={s.channelCard}
-                      >
-                        {content}
-                      </a>
-                    ) : (
-                      <span className={s.channelCard}>{content}</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        ) : (
-          <div className={s.unavailableBox}>
-            <p className={s.unavailableText}>
-              {t("broadcast.unavailable", { country: countryName })}
-            </p>
-            {quickCountries.length > 0 && (
-              <div className={s.quickCountries}>
-                <span className={s.quickLabel}>
-                  {t("broadcast.otherCountries")}
-                </span>
-                {quickCountries.map((code) => {
-                  const name = countryDisplayName(code, lang);
-                  const flag = broadcastCountryFlag(code);
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      className={s.quickBtn}
-                      onClick={() => setCountry(code)}
-                    >
-                      {flag && (
-                        <NationalFlag
-                          code={flag}
-                          name={name}
-                          className={s.flag}
-                        />
-                      )}
-                      <span>{name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </Card>
   );
 }

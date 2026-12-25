@@ -134,26 +134,23 @@ test("GH129-e the head reads the season once and asks no round of /api/matchdays
   assert.equal(nav.rounds["m_000000"].name, "1");
 });
 
-test("GH129-g a family absent with the manifest's matchFamilyRoutes: no archive read; an older server keeps the archive", async (t) => {
+test("GH129-g a family absent: its own route is asked, once, and nothing else", async (t) => {
   const data = { meta: { endDate: "2025-09-01", storage: "aws-relational", generation: "7" }, competitions: [], matches: [] };
   const match = { id: "m_aaaaa1", leagueId: "l_000001", season: "2025/2026", status: "finished" };
-  async function family(capabilities, status) {
+  async function family(status) {
     const calls = [];
     t.mock.method(globalThis, "fetch", async (url) => {
       calls.push(String(url).split("?")[0]);
-      if (String(url).includes("/api/archive/")) return Response.json({ endpoints: {} });
       return Response.json({ ok: false, error: { code: "RESOURCE_NOT_FOUND", message: "Donnée indisponible." } }, { status });
     });
-    const client = new FootballDataClient({ data, manifest: { storage: "aws-relational", publicationVersion: "7", capabilities } });
+    const client = new FootballDataClient({ data, manifest: { storage: "aws-relational", publicationVersion: "7" } });
     client.configured = true;
-    client.statusKnown = true;
     await assert.rejects(client.endpointResponse(match, "momentum"), /pas disponibles pour ce match|Donnée indisponible|indisponible/);
     t.mock.restoreAll();
     return calls;
   }
-  assert.deepEqual(await family({ matchFamilyRoutes: true }, 404), ["/api/matches/m_aaaaa1/momentum"]);
   for (const status of [404, 405, 501])
-    assert.deepEqual(await family({}, status), ["/api/matches/m_aaaaa1/momentum", "/api/archive/matches/m_aaaaa1"], String(status));
+    assert.deepEqual(await family(status), ["/api/matches/m_aaaaa1/momentum"], String(status));
 });
 
 test("GH129-i the season pinned to the manifest's publication: another generation's answer is never kept under it", async (t) => {
@@ -273,7 +270,7 @@ test("GH129-m manifest N, the API at N+1: no row of N+1 returned nor kept under 
         home: { id: "t_000001", name: "Un", score: 1 }, away: { id: "t_000002", name: "Deux", score: 0 } }],
     };
     const client = new FootballDataClient({ data, manifest: manifestN });
-    Object.assign(client, { configured: true, statusKnown: true, competitionId: "l_000001", season: "2025/2026" });
+    Object.assign(client, { configured: true, competitionId: "l_000001", season: "2025/2026" });
     await run({ current: N1 }, () => client.loadFixtures());
     const held = client.fixtures.get("l_000001:2025/2026");
     assert.equal(held.source, "snapshot");

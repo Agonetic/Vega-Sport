@@ -50,7 +50,7 @@ class NativeRoster(unittest.TestCase):
     def ingest(self, asset):
         from vega.panna.ingest import load_squads
 
-        return load_squads(self.db, Path(asset["path"]), set(), {self.year}, verified_asset=asset,
+        return load_squads(self.db, Path(asset["path"]), {self.year}, verified_asset=asset,
                            bio_map={"new": {"full_name": "Alice New"}, "first": {"full_name": "Alex First"}})
 
     def audit(self):

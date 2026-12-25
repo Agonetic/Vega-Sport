@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leagueReview } from "../dashboard/frontend/src/services/league-review.js";
+import { outlookRows } from "../dashboard/frontend/src/services/league-outlook.js";
 
 // Official deductions must survive a form or venue lookup. An unplayed
 // match, a duplicate or missing xG must never invent expected points.
@@ -31,7 +31,7 @@ const official = [
   { ...club("b"), position: 3, played: 1, points: 0 },
 ];
 const find = (split = "all", data = matches, rows = official) =>
-  leagueReview(data, rows, split).find((r) => r.id === "a");
+  outlookRows(data, rows, split).find((r) => r.id === "a");
 test("published points and rank survive deductions and venue splits use the club's perspective", () => {
   const all = find(),
     home = find("home"),

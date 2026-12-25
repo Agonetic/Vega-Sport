@@ -116,7 +116,6 @@ export function startNavigationAcceptance() {
     startedAt: new Date().toISOString(),
     documentId: crypto.randomUUID(),
     initialReadyMs: null,
-    initialPreparation: null,
     reads: [],
     imageReads: [],
     requests: [],
@@ -144,7 +143,6 @@ export function startNavigationAcceptance() {
   function report() {
     // Keep collecting every native entry in memory, but do not serialize a
     // growing receipt or mutate the DOM inside the interval being measured.
-    // The first small export also enables the preparation trace before hydration.
     if (
       reportedOnce &&
       !state.pending?.wasHidden &&
@@ -160,7 +158,6 @@ export function startNavigationAcceptance() {
         documentId: state.documentId,
         environment,
         initialReadyMs: state.initialReadyMs,
-        initialPreparation: state.initialPreparation,
         visibility: document.visibilityState,
         reads: state.reads,
         imageReads: state.imageReads,
@@ -295,23 +292,12 @@ export function startNavigationAcceptance() {
       ![...main.querySelectorAll("[data-page-loading]")].some(inViewport)
     );
   }
-  function preparation(main) {
-    try {
-      const value = main?.getAttribute("data-vega-preparation");
-      return value && value.length < 20000 ? JSON.parse(value) : null;
-    } catch {
-      return null;
-    }
-  }
   function check() {
     if (
       state.initialReadyMs === null &&
       document.querySelector('main#main[data-page-ready="true"]')
     ) {
       state.initialReadyMs = Math.round(performance.now() * 1000) / 1000;
-      state.initialPreparation = preparation(
-        document.querySelector("main#main"),
-      );
       report();
     }
     const pending = state.pending;
@@ -361,7 +347,6 @@ export function startNavigationAcceptance() {
           observedImageTransfers: state.imageReads.filter(
             (read) => read.startMs <= finished && read.endMs >= pending.startMs,
           ),
-          preparation: preparation(main),
           cache: { ...pending.cache },
           ...acceptanceNetworkEvidence({
             requests: state.requests,

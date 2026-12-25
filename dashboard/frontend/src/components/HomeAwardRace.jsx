@@ -267,9 +267,6 @@ const styles = /* CSS */ `
   .home-bdo-intro h2 {
     font-size: 23px;
   }
-  .home-bdo-row > :last-child {
-    display: none;
-  }
 }
 .home-bdo-row {
   grid-template-columns: 22px 28px minmax(0, 1fr) 110px 56px;
@@ -287,9 +284,6 @@ const styles = /* CSS */ `
   }
   .home-bdo-row > :nth-child(4) {
     display: none;
-  }
-  .home-bdo-row > :last-child {
-    display: block;
   }
 }
 

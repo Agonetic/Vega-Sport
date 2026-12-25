@@ -1670,7 +1670,7 @@ are written. The removal of an open-matchday copy of a league PitchAPI holds (`d
 | 19v | open-matchday: a corrected score or statistic | that match updated with `revision + 1`; `cup_updated_at` moves | NC |
 | 19w | open-matchday: a fixture no longer listed in a complete snapshot | removed | BC |
 | 19x | open-matchday: a league PitchAPI holds (`COVERED`) | removed by `drop_copy` as before | BC |
-| 19y | the display helpers (`historicalScore`, `historicalCsvRow`) on `[2, 1]` | 2–1, full time 2–1 | CR |
+| 19y | the display helper (`historicalScore`) on `[2, 1]` | 2–1, full time 2–1 | CR |
 | 19z | Football.TXT (`openfootball-cups.js`): `2-1 a.e.t. (1-1)`, `2-1 a.e.t. (1-1, 0-0)` | after extra time 2–1, 90 minutes 1–1 (the first pair in brackets) | CR |
 | 19z′ | `2-1 a.e.t.` without brackets | after extra time 2–1, 90 minutes unknown (no `ft`) | CR |
 | 19z″ | `5-4 pen. 1-1 a.e.t. (1-1, 0-0)`; `4-3 pen. (2-1, 0-1)`; `4-1 (3-0)` | 1–1 after extra time and 90 minutes, shoot-out 5–4; 90 minutes 2–1, shoot-out 4–3; 90 minutes 4–1 (as today) | BC |
@@ -1751,7 +1751,7 @@ Rules:
   two sides; 1,735 of their scores equal the stored score, 47 differ, 1 label does not parse.
 - A goal-only key is `g:<league>:<date>:<index>`, the index being the group's place in the season's
   group list. Grouping events differently renumbers every later group of the season.
-- `Loader.season` deletes every stored archive match of the season absent from the edition, so a
+- `_season` deletes every stored archive match of the season absent from the edition, so a
   missing source family or a partial input prunes. A moved `archive_position` bumps the revision.
 
 ### 20.2 The rules
@@ -1789,7 +1789,7 @@ also matched the « ie » of « (Hinspiel 0:3) ». It turned 1,741 of the 1,782 
 penalty shoot-outs, with their score taken from the last goal. A published goal-only match with such a
 suffix therefore shows in the plan as a corrected note or score, to review like any change.
 
-**Replay guard** (`Loader.season`). A stored archive match or edition the candidate no longer holds is
+**Replay guard** (`_season`). A stored archive match or edition the candidate no longer holds is
 removed only when explained:
 - the edition is not imported because PitchAPI holds it (existing rule after 2020/21);
 - its edition is a reviewed exclusion;
@@ -1950,7 +1950,7 @@ stored row, so it cannot change what is scored.
   if any.
 
 **Plan and apply (C3).**
-- `season_plan` is the only decision. `Loader.season` executes a plan's entries and nothing else.
+- `_season` is the only decision. With `write`, it executes a plan's entries and nothing else.
 - Each entry carries the exact stored and candidate columns, the exact stored and candidate goal rows,
   every stored event of the match, the team bindings it reads and its revision.
 - Apply re-plans each season under its lock and writes it only if that plan equals the approved one.
@@ -2637,7 +2637,7 @@ does (migration 152): written after a withdrawal's check, it waits for the delet
 **SportScore.** Under the publication lock the run reads again what qualified the response (the edition, its
 members, the names' teams, the counted and kicked-off matches) and qualifies it again with no provider call. A response
 that no longer qualifies is refused with its rule's code (`INCOMPLETE_TABLE` for a club of the table missing): the
-accepted table keeps its rows, its date and its ETag. A fresh organiser proof is fetched before the lock or not at all.
+accepted table keeps its rows, its date and its ETag.
 
 **Transfermarkt transfers.** The list of a player whose transfers were accepted once is served after any later
 refusal or failure: same body, same ETag. Never accepted: 404. Accepted empty: an empty list. Quarantined: 404. A
@@ -2669,7 +2669,7 @@ and id, and its absence is kept in `core.player_transfer_absences`. A fee of 0 a
 | 35s | A match resource version written after a withdrawal's check | refused; no orphan after the commit | red: the version written, orphaned |
 | 35t | A fourth club's result and membership written between qualification and publication | refused `INCOMPLETE_TABLE`; the accepted table, its date and ETag kept | red: the three-club table published |
 | 35u | An older observation (08 h after 11 h), homonyms and reserve sides | unchanged rules (existing tests) | green |
-| 35v | A repeat needing a fresh organiser proof | no provider call under the lock | green (no case reaches the organiser under the lock) |
+| 35v | Every case of the writer, first readings and repeats | no provider call under the lock | green |
 | 35w | Three moves accepted, then 404 / empty / malformed refresh | 200, same body, 304 on the old ETag | red: 404 |
 | 35x | Never read; first read refused; first 404; quarantined | 404; 404; 200 empty list; 404 | green |
 | 35y | Partial history without one move, then the move again | `absentSince` served, old ETag 200; mark cleared, same id, absence kept | red: no mark, 304 |
@@ -2923,7 +2923,7 @@ resolves by those keys (`cups._team`, `archives.Loader.team`) and writes 707 aga
 - A reviewed side correction (`identity.SIDE_CORRECTIONS`) names: the club a side was given to and the club that played,
   each by its PitchAPI key; the provider keys that came with the merge; and each match, by its Vega id or its provider
   key, with its side, day, opponent, score and the source's name of the side. The identity pass applies it before any
-  merge, under the collection role, whatever `identity.MERGES` says: the side, every core row of that match naming the
+  merge, under the collection role: the side, every core row of that match naming the
   wrong club (events, statistics, line-ups…), the keys, the pointers of the merged source teams named like the side,
   the source spellings of that name, and the edition memberships the wrong club holds only through these matches.
   The match keeps its id, its provider keys, its status, scores and everything hanging from it. Each moved side is
@@ -4663,8 +4663,8 @@ Evidence: `/mnt/project-files/blesses-suspendus/lot1-donnees/EVIDENCE.md`. Cases
 
 - **59al `asOf` nul côté site.** Une équipe avec des absents mais aucun joueur lu (`asOf: null`, `read: 0`, cf. 59y) :
   la vue (`absenceView`) prend pour référence le `readAt` le plus récent des absences affichées, à défaut le jour même
-  (UTC) ; un `asOf` invalide vaut un `asOf` nul. L'échelle (`absenceScale`) ne lève jamais (date vide ou invalide : le
-  jour même) et `returnDistance` rend `null` sur une date invalide. Attendus : l'onglet Effectif du PSG du 23 Nov se rend
+  (UTC) ; un `asOf` invalide vaut un `asOf` nul. L'échelle (`localizeAbsenceScale`) ne lève jamais (date vide ou invalide : le
+  jour même) et `localizeReturnDistance` rend `null` sur une date invalide. Attendus : l'onglet Effectif du PSG du 23 Nov se rend
   (« dans 27 sem. » pour un retour au 31 mai 2027), aucun `NaN` ni « Invalid » ; sans absence, pas de carte ; un `asOf`
   connu donne la même échelle qu'avant. Le contrat de la route est inchangé.
 
@@ -6460,10 +6460,10 @@ Codex's second review (on f856ef3, two findings, both real, red before and green
 ## 83. The competition page's Matchs, Projection and Joueurs views, and the whole race of the rounds closed before VI-44 (hugo, 27 Nov 2026, 18 h 08 « section projection et match, joueurs, y'a encore les coins […] et que 10 joueurs »; 18 h 22, decision card « Rattraper maintenant »; written before the code)
 
 - **What § 82 left**: only the Classement view was redone. Matchs kept a square, bordered « Prochaine journée » box and the competition's name on every row; Projection and Joueurs sat on the page with no card, the columns that stay put wearing the standings' veil (a grey band); the matchday's choice and the pages were square boxes, the grades square cells; « Joueur de la saison » and « Équipe de la journée » under the standings kept square cards and a pitch with a square frame.
-- **Now** (`competitions-pills.css`, scoped to `.competitions-page`): Matchs, the chosen matchday and the next one each on its own 22 px card, a line under each title with its days (in Paris, then the visitor's own since § 96-i) and its state (`matchdaySummary`: « 20 – 22 nov. · 9 matchs joués », « 1 joué sur 2 », « 9 matchs à venir »), no league repeated, the forecast bars' ends round. Projection, the table on a 22 px card, the shares (Titre, 4 premiers, 3 derniers; a UEFA cup's stages) in pills shaded by their size. Joueurs, the race on a 22 px card under « Après la journée N » and « N joueurs classés ». The matchday's choice, the pages and every grade of the page are pills (green from 70, as on the home); the two cards under the standings on the veil, the pitch rounded. Phone: the matchday's arrows and choice on one row, its days under them.
+- **Now** (`competitions-pills.css`, scoped to `.competitions-page`): Matchs, the chosen matchday and the next one each on its own 22 px card, a line under each title with its days (in Paris, then the visitor's own since § 96-i) and its state (`localizeMatchdaySummary`: « 20 – 22 nov. · 9 matchs joués », « 1 joué sur 2 », « 9 matchs à venir »), no league repeated, the forecast bars' ends round. Projection, the table on a 22 px card, the shares (Titre, 4 premiers, 3 derniers; a UEFA cup's stages) in pills shaded by their size. Joueurs, the race on a 22 px card under « Après la journée N » and « N joueurs classés ». The matchday's choice, the pages and every grade of the page are pills (green from 70, as on the home); the two cards under the standings on the veil, the pitch rounded. Phone: the matchday's arrows and choice on one row, its days under them.
 - **83a** the Joueurs view listed ten players: not the site. Production serves `raceTotal: 10` for every round of 2026/2027 in Ligue 1 and the Premier League (replay of 27 Nov): each round closed before VI-44 went live (23 Nov) kept its race's first ten, and a closed round is never published again. `rounds.complete_races`, run at the end of the daily rounds pass, appends once to a closed round holding exactly `LEGACY_RACE` (10) rows the rest of the race after it (`race_after`), ranked from 11, the ten published players and their order untouched; a round already whole is skipped. Rounds closing from now on keep their whole race at closure, as before. Needs the worker's Deploy.
 - Unchanged: the data and the reads (the API already serves `race=all`); the other places these views appear (the match page's tabs) keep their look and only gain the matchday's line; the page of a match to come (§ 70), the absent players (§ 79), the logos.
-- Tests: `tests/e2e/competition-views.e2e.mjs` V1 to V5 and X1 (red on main 6d13a09: 2/7, V5 and X1 already held; green after: 7/7), `tests/competition-matchdays.test.mjs` (`matchdaySummary`), `backend/tests/test_models.py` `test_a_race_kept_to_ten_before_vi44_gets_its_rest_once` (red before: no `LEGACY_RACE`; green after, with the models DB).
+- Tests: `tests/e2e/competition-views.e2e.mjs` V1 to V5 and X1 (red on main 6d13a09: 2/7, V5 and X1 already held; green after: 7/7), `tests/gh432-weekly-matchdays-and-standings.test.mjs` (`localizeMatchdaySummary`), `backend/tests/test_models.py` `test_a_race_kept_to_ten_before_vi44_gets_its_rest_once` (red before: no `LEGACY_RACE`; green after, with the models DB).
 
 ## 84. Loading skeletons in the pages' new shapes, and the tab kept from one competition to the next (hugo, 27 Nov 2026, 18 h 46 « change le skeleton loader vu que le design a changé, et fais de même sur toutes les pages qui ont eu leur design changé récemment : accueil, match, compétition ; aussi quand je suis sur l'onglet projection et que je change de compétition je dois aller sur la nouvelle compétition sur le même onglet »; written before the code)
 

@@ -7,7 +7,7 @@
  */
 import { json, useResource } from "./resources.js";
 import { clubSquad } from "./club-analysis.js";
-import { formMatches, profileCount, SEASON_MINUTES } from "./match-preview.js";
+import { formMatches, SEASON_MINUTES } from "./match-preview.js";
 import { isNumber } from "./format.js";
 import { gradeOf, matchGrade10 } from "./grades.js";
 
@@ -100,11 +100,7 @@ export function topAbsentStars(clubs, absents, limit = 2) {
       if (rankScore < 0) continue;
       found.push({
         side,
-        id: a.player.id,
         name: a.player.name,
-        imageUrl: a.player.imageUrl || p.imageUrl,
-        score: p.score,
-        grade: p.grade,
         rankScore,
         profile: p,
         absence: a,
@@ -127,7 +123,7 @@ export function verdictSummary(reading, homeName, awayName, clubs, absents) {
         ? "medium"
         : "low";
   let verdictKey = "even";
-  let favSide = f.home >= f.away ? "home" : "away";
+  const favSide = f.home >= f.away ? "home" : "away";
   if (gap < 0.06) {
     verdictKey = "even";
   } else if (favSide === "home") {
@@ -135,21 +131,13 @@ export function verdictSummary(reading, homeName, awayName, clubs, absents) {
   } else {
     verdictKey = f.away >= 0.62 ? "awayStrong" : "awayEdge";
   }
-  const xgEdge = Number(
-    Math.abs((f.homeGoals || 0) - (f.awayGoals || 0)).toFixed(2),
-  );
-  const xgFavSide = (f.homeGoals || 0) >= (f.awayGoals || 0) ? "home" : "away";
   const missingStars = topAbsentStars(clubs, absents, 2);
   const sampleMatches =
     (clubs?.home?.matches || 0) + (clubs?.away?.matches || 0);
   return {
     confidence,
     verdictKey,
-    favSide,
     favName: favSide === "home" ? homeName : awayName,
-    xgEdge,
-    xgFavSide,
-    xgFavName: xgFavSide === "home" ? homeName : awayName,
     missingStars,
     sampleMatches,
   };
@@ -384,8 +372,6 @@ export function keyPlayerRows(match, clubs, absents, insights) {
         score: isNumber(p.score) ? p.score : null,
         rank: rankById.get(p.id) ?? null,
         minutes: p.minutes,
-        goals: profileCount(p, "goals"),
-        assists: profileCount(p, "assists"),
         last5,
         toScorePct,
         assistPct,
@@ -394,7 +380,6 @@ export function keyPlayerRows(match, clubs, absents, insights) {
         rotation,
         vsOpponent,
         absent,
-        absence,
       });
     }
   }

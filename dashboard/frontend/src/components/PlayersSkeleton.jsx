@@ -32,18 +32,11 @@ export default function PlayersSkeleton({ player = false, label }) {
       {player ? (
         <>
           <div className="players-skeleton-heading" aria-hidden="true">
-            <span
-              className="skeleton-line skeleton-pill players-skeleton-back"
-              data-skeleton-part="title"
-            />
-            <span
-              className="skeleton-line skeleton-pill players-skeleton-bar is-wide"
-              data-skeleton-part="bar"
-            />
+            <span className="skeleton-line skeleton-pill players-skeleton-back" />
+            <span className="skeleton-line skeleton-pill players-skeleton-bar is-wide" />
           </div>
           <div
             className="players-skeleton-card players-skeleton-head"
-            data-skeleton-part="card"
             aria-hidden="true"
           >
             <div className="players-skeleton-identity">
@@ -56,17 +49,12 @@ export default function PlayersSkeleton({ player = false, label }) {
             </div>
             <div className="players-skeleton-facts">
               {Array.from({ length: 6 }, (_, i) => (
-                <span
-                  key={i}
-                  className="skeleton-line players-skeleton-fact"
-                  data-skeleton-part="tile"
-                />
+                <span key={i} className="skeleton-line players-skeleton-fact" />
               ))}
             </div>
           </div>
           <span
             className="skeleton-line skeleton-pill players-skeleton-tabs"
-            data-skeleton-part="tab"
             aria-hidden="true"
           />
           <div className="players-skeleton-tiles" aria-hidden="true">
@@ -74,7 +62,6 @@ export default function PlayersSkeleton({ player = false, label }) {
               <div
                 key={i}
                 className="players-skeleton-card players-skeleton-tile"
-                data-skeleton-part="card"
               >
                 {line("48%")}
                 {line("36%", "1.8em")}
@@ -86,29 +73,18 @@ export default function PlayersSkeleton({ player = false, label }) {
       ) : (
         <>
           <div className="players-skeleton-heading" aria-hidden="true">
-            <span
-              className="skeleton-line skeleton-pill players-skeleton-bar"
-              data-skeleton-part="bar"
-            />
+            <span className="skeleton-line skeleton-pill players-skeleton-bar" />
           </div>
           <div className="players-skeleton-tabs-row" aria-hidden="true">
-            <span
-              className="skeleton-line skeleton-pill players-skeleton-tabs"
-              data-skeleton-part="tab"
-            />
+            <span className="skeleton-line skeleton-pill players-skeleton-tabs" />
             <span className="skeleton-line skeleton-pill players-skeleton-search" />
           </div>
           <div
             className="players-skeleton-card players-skeleton-table"
-            data-skeleton-part="card"
             aria-hidden="true"
           >
             {Array.from({ length: 12 }, (_, i) => (
-              <div
-                key={i}
-                className="players-skeleton-row"
-                data-skeleton-part="row"
-              >
+              <div key={i} className="players-skeleton-row">
                 <span className="skeleton-line players-skeleton-dot" />
                 {line(NAME_WIDTHS[i % NAME_WIDTHS.length])}
                 <span className="skeleton-line skeleton-pill players-skeleton-pill" />

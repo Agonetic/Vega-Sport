@@ -6,7 +6,6 @@
  * numbers clearly say so (docs/calculs/05-joueurs/14-blocs-du-profil.md).
  */
 import { useResource, json } from "./resources.js";
-import { number } from "./format.js";
 
 const missing = (error) =>
   /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
@@ -95,12 +94,6 @@ export const PHYSICAL_ROWS = {
     digits: 1,
   },
 };
-
-/** A tracked figure in its unit: « 10,6 », « 1 881 ». */
-export function physicalValue(key, value) {
-  const row = PHYSICAL_ROWS[key];
-  return value == null ? "—" : number(value * row.scale, row.digits);
-}
 
 /** The distance per 90 minutes split by pace, in metres (includes walking when tracked). */
 export function speedZones(metrics) {

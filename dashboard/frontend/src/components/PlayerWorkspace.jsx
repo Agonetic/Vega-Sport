@@ -91,7 +91,6 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
     </Modal>
   );
   const filterProps = {
-    kind: "players",
     advanced,
     panelId,
     extraCount: isTable
@@ -137,7 +136,6 @@ export default function PlayerWorkspace({ resource, view, duel, ...props }) {
         {!seasonOnly && (
           <label className="home-settings-search players-search">
             <QueryField
-              bare
               label={t("players.filterAria")}
               placeholder={t("directory.search")}
             />
