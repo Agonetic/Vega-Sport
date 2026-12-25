@@ -262,7 +262,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 276 takes back from the collector what 017's default gave it beyond 018, 189, 192, 240, 246 and 262: rights only.
          "276_collector_rights.sql",
          # 277 redefines api.club_squad with the same columns: whose season is in progress (-- vega:online).
-         "277_squad_season_in_progress.sql"]
+         "277_squad_season_in_progress.sql",
+         # 278 redefines api.match_preview_bundle with the same columns: the sides of the main provider's line-ups (-- vega:online).
+         "278_preview_provider_sides.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603

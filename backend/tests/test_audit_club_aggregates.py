@@ -11,6 +11,7 @@ schemas are dropped at the end, so test_calculator.py still finds the DB empty.
 import json
 import math
 import os
+import re
 import sys
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -1332,3 +1333,90 @@ class Lot3PerfAndParityTest(unittest.TestCase):
                 0,
                 "the signature must not spill temp blocks to disk",
             )
+
+
+@unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")
+class ConcededSidesTest(unittest.TestCase):
+    """Orenburg – CSKA as the provider gave it (fixtures/match_m_08LEIz): CSKA's left wing-back, Krugovoy (59, on the left of the
+    pitch: 0.11), made 0.27 xG + xA; its right one, Azzi (51, 0.89), 0.10. Read before the team has a row, then as calculated."""
+
+    CONCEDED = {"LB": 0.27, "RB": 0.10}
+
+    def setUp(self):
+        from vega.normalize import normalize_family
+        from vega.store import Store
+
+        self.db = fresh(DSN)
+        self.addCleanup(_drop, self.db)
+        load = lambda name: json.loads((FIXTURES / "match_m_08LEIz" / f"{name}.json").read_text())
+        store = Store(self.db)
+        match = load("date")["matches"][0]
+        with self.db.transaction():
+            store.season("2026/2027")
+            league = dict(match["league"], country_code="RUS", seasons=[match["season"]], season=match["season"])
+            store.save_references(normalize_family("league", league), family="league")
+            self.edition, _ = store.edition(store.resolve("competition", match["league"]["id"]), match["season"])
+            store.save_matches(normalize_family("summary", load("match")["data"], match_id="m_08LEIz"), self.edition, family="summary")
+        self.match, self.home = store.resolve("match", "m_08LEIz"), store.resolve("team", load("lineups")["data"]["home_team"]["id"])
+        for family, name in (("lineups", "lineups"), ("player_stats", "players")):
+            batch = normalize_family(name, load(name)["data"], match_id="m_08LEIz")
+            store.save_family(self.match, family, batch)
+
+    def conceded(self):
+        return {slot: round(v, 2) for slot, v in self.db.execute(
+            "SELECT slot, xg + xa FROM agg.team_conceded_by_position WHERE team_id=%s AND slot IN ('LB', 'RB')", (self.home,)).fetchall()}
+
+    def check(self):
+        from vega import preview_insights
+
+        self.db.execute("DELETE FROM agg.team_conceded_by_position")
+        bundle = self.db.execute("SELECT api.match_preview_bundle(%s)", (self.match,)).fetchone()[0]
+        self.assertEqual({r["slot"]: round(r["xg"] + r["xa"], 2) for r in bundle["defensive_weak_spots"]
+                          if r["side"] == "home" and r["slot"] in ("LB", "RB")}, self.CONCEDED)
+        preview_insights.refresh_competition_season(self.db, self.edition, 2026)
+        self.assertEqual(self.conceded(), self.CONCEDED)
+
+    def test_1_the_providers_codes_run_from_the_right_to_the_left(self):
+        self.check()
+        # A line-up without places (0, 0): the provider's codes still.
+        self.db.execute("UPDATE core.lineup_players SET pitch_x = 0, pitch_y = 0")
+        self.check()
+
+    def test_2_optas_codes_run_from_the_left_to_the_right(self):
+        x = self.db.execute
+        # Its codes beside the provider's places: Wellington – Macarthur, 22 Nov 2026 (38 at 0.88, 32 at 0.13).
+        x("UPDATE core.lineup_players SET position_id = 110 - position_id WHERE position_id IN (51, 59)")
+        self.check()
+        # Its sheet, on a match it owns: the sides it names, whatever the line-up's codes.
+        x("UPDATE core.lineup_players SET position_id = 110 - position_id WHERE position_id IN (51, 59)")
+        x("UPDATE core.matches SET source = 'opta'")
+        x("""INSERT INTO core.opta_lineup_details(season_id, match_id, team_id, player_id, position, position_side)
+             SELECT season_id, match_id, team_id, player_id, 'Wing Back', CASE position_id WHEN 51 THEN 'Right' ELSE 'Left' END
+             FROM core.lineup_players WHERE position_id IN (51, 59)""")
+        self.check()
+
+    def test_3_the_rows_in_place_are_corrected_by_the_migration(self):
+        from vega import preview_insights
+
+        x = self.db.execute
+        args = {"cs": self.edition, "sid": 2026, "all": True, "teams": []}
+        former, changed = re.subn(r"CASE WHEN \(ps\.lp_position_id.*?END AS lp_pos", "ps.lp_position_id AS lp_pos",
+                                  preview_insights.CONCEDED_BY_POSITION_SQL, flags=re.S)
+        self.assertEqual(changed, 1)
+        migration = (ROOT / "sql" / "278_preview_provider_sides.sql").read_text()
+        correction = migration[migration.index("\nUPDATE agg.team_conceded_by_position"):]
+        rows = "SELECT team_id, slot, matches, goals, assists, gi, round(xg::numeric, 6), round(xa::numeric, 6), xt FROM agg.team_conceded_by_position ORDER BY 1, 2"
+        preview_insights.refresh_competition_season(self.db, self.edition, 2026)
+        calculated = x(rows).fetchall()
+        x(former, args)
+        self.assertEqual(self.conceded(), {"LB": 0.10, "RB": 0.27})
+        x(correction)  # no match to come: nobody reads them
+        self.assertEqual(self.conceded(), {"LB": 0.10, "RB": 0.27})
+        x("""INSERT INTO core.matches(competition_season_id, season_id, source, status, home_team_id, away_team_id, match_date)
+             SELECT competition_season_id, season_id, source, 'not_started', away_team_id, home_team_id, '2027-04-10' FROM core.matches""")
+        x(correction)
+        self.assertEqual(x(rows).fetchall(), calculated)
+        # Opta owns a match of the team: its sides were already right, only the calculation can tell the two apart.
+        x("UPDATE core.matches SET source = 'opta' WHERE id = %s", (self.match,))
+        x(correction)
+        self.assertEqual(x(rows).fetchall(), calculated)
