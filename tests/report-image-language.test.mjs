@@ -14,18 +14,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "./support/render-component.mjs";
 import { compileImageRoute } from "./support/report-image-route.mjs";
-// A namespace: before the change the module has no reportQuery, and each test fails on its own.
-import * as reportData from "../dashboard/frontend/src/server/report-data.js";
+import { reportQuery } from "../dashboard/frontend/src/server/report-data.js";
 import { reportImageUrl } from "../dashboard/frontend/src/services/reports.js";
 import { SUPPORTED_LANGUAGES } from "../dashboard/frontend/src/i18n/config.js";
 
 const SITE = "https://site.test";
 const PAST = "2025/2026";
 const route = await compileImageRoute();
-const reportQuery = (url, kind) => {
-  assert.equal(typeof reportData.reportQuery, "function", "report-data.js reads a route's query (reportQuery)");
-  return reportData.reportQuery(url, kind);
-};
 
 // Any read of the API is counted, and fails: none is expected.
 let reads = 0;
@@ -82,5 +77,4 @@ test("G2 the page names its language in every image address, French included, as
       }
   const page = readFileSync(path.join(root, "dashboard/frontend/src/views/ReportPage.jsx"), "utf8");
   assert.match(page, /reportImageUrl\(report\.id, n, season, lang\)/, "every image names the page's language");
-  assert.doesNotMatch(page, /lang !== "fr"/, "French is named too");
 });

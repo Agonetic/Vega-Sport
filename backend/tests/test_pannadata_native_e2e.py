@@ -632,6 +632,8 @@ def _build_fixture_catalog(root: Path) -> list[dict]:
     DSN and psycopg and pa,
     "set VEGA_V2_PANNADATA_E2E_DSN to a disposable local PostgreSQL 18 database with psycopg + pyarrow",
 )
+
+
 class PannaDataNativeE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1278,8 +1280,8 @@ class PannaDataNativeE2ETest(unittest.TestCase):
                 # 3) Brand-new Top-10 Euro D1-D3 youth club (Arsenal U21) in FA_Cup -> auto-created (never merged into Arsenal)
                 # 4) Future WSL club (Arsenal in WSL) -> never merged into men's Arsenal, auto-created distinct club
                 # 5) Future ambiguous D6 club in Coupe_de_France with 2 non-D3 candidates -> auto-ignored
-                d6_a = self.db.execute("INSERT INTO core.teams(name, country_code) VALUES ('US Village', 'FRA') RETURNING id").fetchone()[0]
-                d6_b = self.db.execute("INSERT INTO core.teams(name, country_code) VALUES ('US Village FC', 'FRA') RETURNING id").fetchone()[0]
+                self.db.execute("INSERT INTO core.teams(name, country_code) VALUES ('US Village', 'FRA') RETURNING id").fetchone()[0]
+                self.db.execute("INSERT INTO core.teams(name, country_code) VALUES ('US Village FC', 'FRA') RETURNING id").fetchone()[0]
                 future_fixtures = [
                     {"competition": "FA_Cup", "match_date": date(2026, 1, 10), "home_score": 0, "away_score": 4,
                      "home_team_id": "opta_t_future_d7", "away_team_id": "opta_t_ars",
@@ -1314,8 +1316,6 @@ class PannaDataNativeE2ETest(unittest.TestCase):
                 self.assertIn("opta_t_future_ars_wsl", lmap2)
                 self.assertNotEqual(lmap2["opta_t_future_ars_wsl"], seed["t_ars"])
                 self.assertNotEqual(lmap2["opta_t_future_ars_wsl"], lmap2["opta_t_future_ars_u21"])
-                self.assertGreaterEqual(d6_a, 1)
-                self.assertGreaterEqual(d6_b, 1)
             finally:
                 self.db.execute("RESET ROLE")
 

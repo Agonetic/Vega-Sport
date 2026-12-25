@@ -20,7 +20,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseEuroText } from "../dashboard/frontend/src/services/openfootball-euro.js";
-
 test("1960–1968: T1 v T2 score, with extra time and a replayed final", () => {
   const text = [
     "= Euro 1968      # Italy, June 5-10",

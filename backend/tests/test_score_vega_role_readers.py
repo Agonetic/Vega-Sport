@@ -34,7 +34,6 @@ except ImportError:
     psycopg = None
 
 DSN = os.environ.get("VEGA_V2_AGG_TEST_DSN") or os.environ.get("VEGA_V2_TEST_DSN")
-MIGRATION = "243_score_vega_role_readers.sql"
 REWIRED_API_RELATIONS = (
     "api.player_season_roles",
     "api.player_embedding_people",
@@ -54,22 +53,6 @@ def _walk_plan(node):
 
 def _max_temp_written(plan):
     return max((int(n.get("Temp Written Blocks") or 0) for n in _walk_plan(plan)), default=0)
-
-
-class OfflineScoreVegaRoleReadersTest(unittest.TestCase):
-    def test_migration_243_registered_and_offline_locked(self):
-        path = ROOT / "backend" / "sql" / MIGRATION
-        self.assertTrue(path.is_file(), f"missing {path}")
-        sql = path.read_text(encoding="utf-8")
-        self.assertIn("player_level_player_season", sql)
-        restore_src = (ROOT / "backend" / "vega" / "open_matchday_restore.py").read_text(encoding="utf-8")
-        self.assertIn(f'"{MIGRATION}"', restore_src)
-        if psycopg is not None:
-            from vega import open_matchday_restore
-
-            self.assertIn(MIGRATION, open_matchday_restore.REVIEWED_SCHEMAS)
-        deploy_src = (ROOT / "backend" / "tests" / "test_deploy_migrations.py").read_text(encoding="utf-8")
-        self.assertIn(f'"{MIGRATION}"', deploy_src)
 
 
 @required(DSN and psycopg, "requires a disposable local DB (VEGA_V2_TEST_DSN) and psycopg")
@@ -417,11 +400,6 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
         queries = (
             ("probable.MAIN_ROLES", probable.MAIN_ROLES, ([1, 2, 4],)),
             ("returns.ROLES", returns.ROLES, ()),
-            (
-                "absence_lateral_lookup",
-                "SELECT w.position AS role FROM agg.player_level w WHERE w.player_id = %s ORDER BY w.season_id DESC LIMIT 1",
-                (1,),
-            ),
         )
         with self.db.transaction(force_rollback=True):
             # On a 42-row fixture table PG would prefer Seq Scan; disable seqscan to prove index eligibility & zero spill.

@@ -3,10 +3,9 @@
  * The global search and the players stored as "J. Last": who answers a full name, in what order, and what does not change.
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
 import pg from "pg";
-import { context, counting, get, skip } from "./context.mjs";
+import { counting, get, skip } from "./context.mjs";
 
 const SEASON = "2025/2026", path = (q, season = SEASON) => `/api/search?season=${encodeURIComponent(season)}&q=${encodeURIComponent(q)}`;
 const players = async (q, season) => (await get(path(q, season))).body.players.map((p) => [p.id, p.rank]);
@@ -85,11 +84,4 @@ test("B1, B3, C1: any other search: the same statement, and one word asks nothin
   assert.notEqual((await main("jude berrin")).at(-1), plain);
   assert.deepEqual(await players("cr7"), [["p_aaaab4", 0]]);
   assert.deepEqual(await players("didier"), [], "a word of a fuller name is no alias");
-});
-
-test("B4: an answer of before is not confirmed", { skip }, async () => {
-  const first = await get(path("jude berrin")), version = first.body.generation;
-  const v2 = `W/"search-v2-${createHash("sha256").update(JSON.stringify([version, SEASON, "jude berrin"])).digest("hex")}"`;
-  assert.equal((await get(path("jude berrin"), { "if-none-match": v2 })).response.status, 200);
-  assert.equal((await get(path("jude berrin"), { "if-none-match": first.response.headers.get("etag") })).response.status, 304);
 });

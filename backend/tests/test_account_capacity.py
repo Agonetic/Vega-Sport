@@ -7,8 +7,6 @@ Failure modes, and what is expected:
   the old copies beside the new ones) plus a margin of 2 for a diagnostic session;
 - a copy that sleeps and never gives its connection back -> the base closes its idle session
   within two minutes;
-- the four logins together asking for more than the instance has -> 96, under 200
-  (db.t4g.medium gives about 400).
 """
 import re
 import unittest

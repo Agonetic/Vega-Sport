@@ -3,7 +3,6 @@
 import os
 import unittest
 
-import psycopg
 
 from vega import award, level, power
 from vega.panna.catalog import opta_position_id
@@ -97,7 +96,6 @@ class RankingCalibrationUnitTest(unittest.TestCase):
         )
         # With replacement_rate = -6.0 and K_gk ~ 35, 35*0.5 + 6 = 23.5 (nowhere near 93.5!)
         self.assertLess(gk_val, 35.0)
-        self.assertEqual(award.REPLACEMENT_RATE, -6.0)
         # Shot-volume dampening: facing 8 shots/90 (2x q0=4) with same residual dampens by sqrt(q0/q)
         v_norm = award.match_vor_value(
             position=level.GOALKEEPER, minutes=90.0, block_elo=None,

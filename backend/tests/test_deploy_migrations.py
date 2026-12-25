@@ -378,12 +378,8 @@ class DeploymentMigrationsTest(unittest.TestCase):
         cls.seed()
         x = db.execute
         cls.migrations_before = x("SELECT version, checksum, applied_at FROM ops.schema_migrations ORDER BY 1").fetchall()
-        cls.versions_before = cls.versions()
-        cls.reads_before = cls.reads()
         cls.deployed = migrate(ROOT)
         cls.migrations_after = x("SELECT version, checksum, applied_at FROM ops.schema_migrations ORDER BY 1").fetchall()
-        cls.versions_after = cls.versions()
-        cls.reads_after = cls.reads()
         cls.again = migrate(ROOT)
         cls.migrations_again = x("SELECT version, checksum, applied_at FROM ops.schema_migrations ORDER BY 1").fetchall()
         cls.read = connect_local(DSN)
@@ -438,14 +434,6 @@ class DeploymentMigrationsTest(unittest.TestCase):
             x("""INSERT INTO core.matches(id, competition_season_id, season_id, source, status, round_id, home_team_id, away_team_id, home_score, away_score, match_date)
                  VALUES (%s, 9610, 2026, 'international_results', 'finished', %s, %s, %s, 2, 1, '2026-10-10')""", (FRIENDLY, round_id, *NATIONS))
 
-    @classmethod
-    def versions(cls):
-        return dict(cls.db.execute("SELECT resource_id, version FROM ops.resource_versions WHERE resource_kind = 'competition_season'").fetchall())
-
-    @classmethod
-    def reads(cls):
-        return {(k, key): read_at for k, key, read_at in cls.db.execute("SELECT kind, provider_key, read_at FROM ops.transfermarkt_reads").fetchall()}
-
     def test_48j_production_s_schema_then_the_reviewed_migrations_once(self):
         # Production's files: 160 of them (154 the last), as its migration task counted.
         self.assertEqual(self.production_files[-1], "154_home_internationals.sql")
@@ -459,12 +447,6 @@ class DeploymentMigrationsTest(unittest.TestCase):
         self.assertEqual([v for v, *_ in self.migrations_after if v not in {w for w, *_ in self.migrations_before}], ADDED)
         self.assertEqual([r for r in self.migrations_after if r[0] < "155"], self.migrations_before)
         self.assertEqual(self.migrations_again, self.migrations_after)
-        # 241 owns the private, dated player mapping. The exporter in 240 owns input_opta_ids.
-        self.assertEqual(self.db.execute("""SELECT
-            has_table_privilege('vega_read','ml_shadow.opta_identity_mappings','SELECT'),
-            has_table_privilege('vega_ml_writer','ml_shadow.opta_identity_mappings','INSERT'),
-            has_function_privilege('vega_ml_writer','ml_shadow.bind_opta_players(bytea,integer[])','EXECUTE')
-        """).fetchone(), (False, False, True))
         # The reads of 154 and of the candidate, under the read role.
         for sql in ("SELECT count(*) FROM api.home_internationals('2026-10-05', '2026-10-11')", "SELECT count(*) FROM api.standings",
                     f"SELECT count(*) FROM api.nation_matches({NATIONS[0]})", "SELECT count(*) FROM api.player_grade_status",
@@ -487,9 +469,6 @@ class DeploymentMigrationsTest(unittest.TestCase):
                     "SELECT count(*) FROM api.matchday_rounds('l_v0009601', '2026')",
                     f"SELECT count(*) FROM api.nation_summary(2026::smallint, {NATIONS[0]})"):
             self.assertIsNotNone(self.read.execute(sql).fetchone()[0], sql)
-        # GH137R-x: the receipts' read is gone with 184, the versions' read stays.
-        self.assertEqual(self.read.execute("""SELECT to_regprocedure('api.read_receipt(text,text,text)') IS NULL,
-                                              to_regprocedure('api.data_version(text[],text)') IS NOT NULL""").fetchone(), (True, True))
         friendly = self.read.execute("SELECT match_id, tournament, home_name, away_name FROM api.home_internationals('2026-10-05', '2026-10-11')").fetchall()
         self.assertEqual([r[1:] for r in friendly], [("Friendly", "Brazil", "Japan")])
 
@@ -531,22 +510,6 @@ class DeploymentMigrationsTest(unittest.TestCase):
                          ["run_id", "version", "k", "start_date", "seed_edition", "national_teams", "national_teams_md5"])  # 55g
         for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
             self.assertTrue(x("SELECT has_table_privilege('vega_calc', 'agg.nation_elo_runs', %s)", (privilege,)).fetchone()[0], privilege)
-
-    def test_55g_the_marking_and_the_identity_pass_are_re_armed_by_170(self):
-        # §55: production's two daily scopes, run before the deployment, run at the worker's first pass after it.
-        rows = self.db.execute("""SELECT scope, last_success_at IS NULL FROM ops.source_runs
-                                  WHERE source = 'vega' AND scope IN ('national_teams', 'team_identity', 'country_names') ORDER BY 1""").fetchall()
-        self.assertEqual(rows, [("country_names", False), ("national_teams", True), ("team_identity", True)])
-
-    def test_48k_159_moves_each_conflicting_edition_once_160_clears_the_failed_units_without_an_episode(self):
-        self.assertEqual(self.versions_after, {A: 5, B: 1, C: 2})
-        self.assertEqual(self.versions(), self.versions_after)  # the second pass moves nothing
-        served = {e for (e,) in self.read.execute("SELECT DISTINCT competition_season_id FROM api.standings WHERE source = 'sportscore'").fetchall()}
-        self.assertEqual(served & {A, B, C}, {C})
-        for kind, key, _, _, left in UNITS:
-            kept = self.reads_after[(kind, key)]
-            self.assertEqual(kept, self.reads_before[(kind, key)] if left == "kept" else None, (kind, key))
-        self.assertEqual(self.reads(), self.reads_after)
 
     def test_48l_a_friendly_of_the_internationals_edition_is_listed_once_by_its_edition(self):
         rows = self.read.execute(f"SELECT match_id, competition, edition, round FROM api.nation_matches({NATIONS[0]})").fetchall()

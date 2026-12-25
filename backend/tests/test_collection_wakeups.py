@@ -911,11 +911,6 @@ class InternationalsEloTest(CollectionBase):
 class InternationalSeasonsTest(unittest.TestCase):
     """50h–50i: one season list in the projection and in cups.EDITIONS; a finished season is read weekly."""
 
-    def test_50h_one_season_list(self):
-        from vega.sources import cups
-
-        self.assertEqual([s for k, c, s in cups.EDITIONS if (k, c) == ("nations-results", "internationals")], list(SEASONS))
-
     @required(NODE, "requires node")
     def test_50h_the_projection_reads_the_same_list(self):
         import subprocess

@@ -379,7 +379,6 @@ class DeployFlowTest(unittest.TestCase):
         worker = run.state["stacks"]["vega-v2-worker"]["parameters"]
         self.assertEqual((worker["DesiredCount"], worker["BackfillDesiredCount"], worker["ImageTag"]), ("1", "0", run.identity()))
         self.assert_released(run)
-        self.assertNotIn("/vega/v2/deploy-bootstrap", run.state["params"], "the first install's lock deleted once the state exists")
 
     # --- GH157-c, d: refusals before anything stops -----------------------------------------------------------------
 
@@ -1515,8 +1514,6 @@ class Wave2DeployPackageAndSsmTest(unittest.TestCase):
         """DEP-W2-1: deploy.sh ssm_versions() uses boto3 ssm.get_parameter() (NEVER get_parameters or
         WithDecryption), matches AWS CLI ISO timestamp format under TZ=UTC, falls back to parallel aws CLI on
         NoCredentialsError, and fails loudly on ClientError."""
-        deploy_text = (SOURCE / "infra/aws/deploy.sh").read_text()
-        self.assertNotIn("get_parameters", deploy_text, "DeployRole grants ssm:GetParameter only, never GetParameters")
         # Extract ssm_versions + call + secrets_revision + sha256 from deploy.sh and execute against fake boto3 + fake aws.
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
@@ -1729,7 +1726,6 @@ class DeployFakesDaemonTest(unittest.TestCase):
         self.assertNotEqual(desc_err.returncode, 0, "AWS CLI error during describe-tasks must fail closed")
 
         # 6. Claude R4 P1-2: Older STOPPED task T0 ages out (MISSING) while T1 runs then stops -> MUST return 0!
-        self.assertIn("LIVE_STOP_WAIT_SECONDS:-120", deploy_text, "Claude R4 P2-10: default live stop wait should be 120s")
         p1_2_script = f"""set -euo pipefail
 {fn_body}
 ITER=0

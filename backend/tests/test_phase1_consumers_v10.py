@@ -31,6 +31,7 @@ class LineupV2Test(unittest.TestCase):
                 + [(p, "central_midfielder", 90.0, 0.0) for p in range(202, 212)]
             )
         kept, _, _ = lineup.deviations(matches, appearances, starters, {})
+        self.assertEqual(lineup.MODEL_VERSION, "lineup-v2")
         self.assertTrue(len(kept) >= 2)
         for _, dev, _, _ in kept:
             self.assertAlmostEqual(dev, 0.0, places=9)
@@ -60,6 +61,7 @@ class LineupV2Test(unittest.TestCase):
 
 class BreakoutV3Test(unittest.TestCase):
     def test_p12_2_exceedance_probability(self):
+        self.assertEqual(breakout.MODEL_VERSION, "breakout-v3")
         # At threshold: P(theta >= threshold) = 0.5
         self.assertAlmostEqual(breakout.exceedance_probability(8.0, 450.0, 8.0), 0.5, places=6)
         # Above threshold: more minutes => strictly higher certainty (exceedance probability)

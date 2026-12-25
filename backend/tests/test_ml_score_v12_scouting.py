@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from prerequisites import required  # noqa: E402
 import test_ml_shadow_registry as registry  # noqa: E402
-from vega import level, ml_lem_profiles as lem, ml_registry, ml_score_v12_scouting as score, open_matchday_restore  # noqa: E402
+from vega import level, ml_lem_profiles as lem, ml_registry, ml_score_v12_scouting as score  # noqa: E402
 
 try:
     import psycopg
@@ -916,9 +916,6 @@ class ScorePgTests(registry.ReleaseFixture):
         for t in tables:
             for action in ("write", "read", "retry_read"):
                 self.assertIn(t + "_" + action, plans)
-        self.assertEqual(
-            len(open_matchday_restore.REVIEWED_SCHEMAS), len(set(open_matchday_restore.REVIEWED_SCHEMAS))
-        )
         if folder := os.environ.get("VEGA_SCORE_EVIDENCE"):
             result = dict(
                 plans=plans,

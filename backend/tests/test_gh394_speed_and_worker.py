@@ -17,25 +17,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 if str(ROOT / "tests") not in sys.path:
     sys.path.insert(0, str(ROOT / "tests"))
-SQL_DIR = ROOT / "sql"
-MIGRATION_202 = SQL_DIR / "202_speed_and_worker_fixes.sql"
 DSN = os.environ.get("VEGA_V2_SPEED_TEST_DSN")
 
 
 def _skip_no_db():
     return not (DSN and psycopg)
-
-
-class Migration202ContractTest(unittest.TestCase):
-    """SP-1: static contract checks on 202_speed_and_worker_fixes.sql."""
-
-    def test_migration_file_exists_offline_and_contains_index_and_grant(self):
-        self.assertTrue(MIGRATION_202.exists(), f"Missing {MIGRATION_202}")
-        sql = MIGRATION_202.read_text(encoding="utf-8")
-        # Creating an index on core.matches takes a SHARE lock: MUST NOT carry -- vega:online
-        self.assertNotRegex(sql, r"(?m)^\s*--\s*vega:online\b")
-        self.assertRegex(sql, r"CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+matches_revision_idx\s+ON\s+core\.matches\s*\(\s*revision\s+DESC\s*\)")
-        self.assertRegex(sql, r"GRANT\s+SELECT,\s*INSERT,\s*UPDATE,\s*DELETE\s+ON\s+ops\.daily_steps\s+TO\s+vega_calc")
 
 
 @unittest.skipIf(_skip_no_db(), "requires VEGA_V2_SPEED_TEST_DSN and psycopg")

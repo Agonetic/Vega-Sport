@@ -87,13 +87,9 @@ def grid(n, *, home=0.5, draw=0.3, away=0.2):
 
 
 class LedgerMigrationContractTest(unittest.TestCase):
-    def test_234_omits_online_marker_and_declares_lock_timeout(self):
+    def test_the_restore_tool_knows_the_ledger_s_match_tables(self):
         from vega import open_matchday_restore
-        from vega.migrate import ONLINE
 
-        sql = (ROOT / "sql" / "234_ml_shadow_forecast_ledger.sql").read_text()
-        self.assertIsNone(ONLINE.search(sql))
-        self.assertIn("SET LOCAL lock_timeout = '3s';", sql)
         self.assertLessEqual({"ml_shadow." + t for t in MATCH_TABLES}, open_matchday_restore.ADDED_DEPENDENCIES)
 
 

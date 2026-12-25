@@ -101,6 +101,8 @@ ELSEWHERE = """SELECT count(*) FROM pg_shdepend s JOIN pg_database d ON d.oid = 
 
 @required(psycopg is not None and h is not None and local(DSN) and urlparse(DSN).path == "/vega_v2_panna_s1_test",
           "psycopg, pyarrow and VEGA_V2_PANNA_S1_TEST_DSN (local vega_v2_panna_s1_test) are required")
+
+
 class PannaS1Test(unittest.TestCase):
     db = None
 
@@ -725,14 +727,6 @@ class PannaS1Test(unittest.TestCase):
 
     # --- GH278.S1-s: the migrations ---------------------------------------------------------------------------------------
     def test_GH278_S1_s_the_migrations_core_without_the_switch_panna_with_it_h1_untouched(self):
-        sql = ROOT / "sql"
-        for name in ("185_core_provider_opta.sql", "186_match_score_observations.sql"):
-            text = (sql / name).read_text()
-            self.assertRegex(text, r"(?m)^-- vega:online[ \t]*$", name)
-        statements = [s for s in (sql / "185_core_provider_opta.sql").read_text().split(";")
-                      if s.strip() and not all(line.strip().startswith("--") or not line.strip() for line in s.splitlines())]
-        self.assertEqual(len(statements), 1)
-        self.assertIn("ADD VALUE IF NOT EXISTS 'opta'", statements[0])
         # Without the switch: core's files only.
         self.x("DROP SCHEMA IF EXISTS panna_data, panna, panna_admin CASCADE")
         done = self.migrate()

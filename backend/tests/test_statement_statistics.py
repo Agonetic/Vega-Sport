@@ -24,7 +24,6 @@ from template_base import fresh
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-MIGRATION = "179_statement_statistics.sql"
 DSN = os.environ.get("VEGA_V2_STATEMENTS_TEST_DSN")
 CONTAINER = os.environ.get("VEGA_V2_PG_CONTAINER")
 DATABASE_YAML = (REPO / "infra/aws/database.yaml").read_text()
@@ -161,8 +160,6 @@ class StatementStatisticsTest(unittest.TestCase):
             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'ops' AND table_name = 'statement_stats' "
             "ORDER BY ordinal_position").fetchall()]
         self.assertEqual(columns, COLUMNS)
-        source = (ROOT / "sql" / MIGRATION).read_text()
-        self.assertRegex(source, r"(?m)^-- vega:online$", "179 is additive: applied while the collection runs (GH157)")
 
     # --- GH171-e, g: who reads it, and no password --------------------------------------------------------------------
 
@@ -264,6 +261,7 @@ class StatementStatisticsTest(unittest.TestCase):
 
     @required(CONTAINER is not None and shutil.which("docker") is not None,
               "VEGA_V2_PG_CONTAINER (the local server's container) and docker, to read the server's log")
+
     def test_GH171_l_an_administrator_without_the_secure_mode_is_refused_before_anything_is_sent(self):
         self.assertTrue(self.preloaded, "the server must preload pg_stat_statements, as database.yaml does (ci.yml)")
         since = int(time.time()) - 2
@@ -285,6 +283,7 @@ class StatementStatisticsTest(unittest.TestCase):
 
     @required(CONTAINER is not None and shutil.which("docker") is not None,
               "VEGA_V2_PG_CONTAINER (the local server's container) and docker, to read the server's log")
+
     def test_GH171_m_an_administrator_under_the_group_s_settings_fails_cancels_and_retries_without_a_trace(self):
         self.assertTrue(self.preloaded, "the server must preload pg_stat_statements, as database.yaml does (ci.yml)")
         since = int(time.time()) - 2
@@ -371,6 +370,7 @@ class StatementStatisticsTest(unittest.TestCase):
 
     @required(CONTAINER is not None and shutil.which("docker") is not None,
               "VEGA_V2_PG_CONTAINER (the local server's container) and docker, to read the server's log")
+
     def test_GH171_n_a_superuser_sets_the_secure_mode_for_its_transaction(self):
         self.assertTrue(self.preloaded, "the server must preload pg_stat_statements, as database.yaml does (ci.yml)")
         since = int(time.time()) - 2

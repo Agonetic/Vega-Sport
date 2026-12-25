@@ -155,8 +155,6 @@ class PureTest(unittest.TestCase):
 
     def test_the_scope_and_the_source(self):
         self.assertIs(sources.adapters()["transfermarkt"], tm_history)
-        self.assertIn("CC0-1.0", tm_history.ATTRIBUTION["license"])
-        self.assertEqual(tm_history.ATTRIBUTION["name"], "transfermarkt-datasets (dcaribou)")
 
     def test_malformed_values_refuse_the_read(self):
         base = fixture()

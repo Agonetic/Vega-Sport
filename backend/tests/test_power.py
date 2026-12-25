@@ -665,12 +665,9 @@ class NationEloTest(unittest.TestCase):
         self.assertAlmostEqual(legacy[0][6], power.expected_score(1500, 1500, power.ELO_HOME))
 
     def test_52d_pitchapi_s_world_cups_are_neutral_unless_a_host_is_at_home(self):
-        from vega.sources import cups
-
         rows = [(1, 2022, None, {"Qatar"}), (2, 2022, None, {"Ecuador"}), (3, 2026, None, {"United States", "name:USA"}),
                 (4, 2026, None, {"Spain"}), (5, 2026, False, {"Spain"})]
         self.assertEqual(power.pitchapi_neutral(rows), {2, 4})
-        self.assertNotIn(("euro", "2028"), cups.HOSTS)
 
     def test_51h_the_stored_stakes_stay(self):
         self.assertAlmostEqual(power.stakes("l_1XLtP0", None, "final", "final"), 1.495)

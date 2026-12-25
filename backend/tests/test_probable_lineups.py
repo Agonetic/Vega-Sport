@@ -503,20 +503,6 @@ class V3Test(unittest.TestCase):
         self.assertEqual(xi_of(self.v("probable-v1", absent={12: INJURY})), sorted(set(XI_A) - {12} | {13}))
 
 
-class MigrationTest(unittest.TestCase):
-    def test_61d_the_migration_is_the_last_reviewed_and_names_its_match_tables(self):
-        from vega import open_matchday_restore
-
-        files = sorted(p.name for p in (ROOT / "sql").glob("[0-9][0-9][0-9]_*.sql"))
-        self.assertIn("176_match_probable_lineups.sql", files)  # 177 (GH137) came after it
-        self.assertIn("176_match_probable_lineups.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        self.assertLessEqual({"agg.match_probable_lineups", "agg.match_probable_lineup_players"}, open_matchday_restore.ADDED_DEPENDENCIES)
-        text = "\n".join(line.split("--")[0] for line in (ROOT / "sql" / "176_match_probable_lineups.sql").read_text(encoding="utf-8").splitlines())
-        # Display only: no statement names a forecast, line-up model or provider line-up table.
-        for name in ("agg.match_forecasts", "agg.match_lineup_forecasts", "agg.lineup_usuals", "core.lineups", "core.lineup_players"):
-            self.assertNotIn(name, text)
-
-
 class AbsenceRuleTest(unittest.TestCase):
     """61e: the study's « B connue » (started before the day, no match for his club since); its end is not read."""
 

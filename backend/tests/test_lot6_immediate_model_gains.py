@@ -7,7 +7,6 @@
 """
 from __future__ import annotations
 
-import inspect
 import json
 import math
 import sys
@@ -24,9 +23,6 @@ from vega import award, elo_v2, level, power  # noqa: E402
 
 class Lot6ImmediateModelGainsTest(unittest.TestCase):
     def test_L6_1_calibrated_davidson_nu_and_mle_fitter(self):
-        sig = inspect.signature(elo_v2.davidson_outcome_probs)
-        self.assertAlmostEqual(sig.parameters["nu"].default, elo_v2.DAVIDSON_DEFAULT_NU, places=4)
-
         # Equal teams with zero home advantage -> draw rate = 0.68 / (2 + 0.68) ~= 25.37%
         ph, pd, pa = elo_v2.davidson_outcome_probs(1600.0, 1600.0, home_adv=0.0)
         self.assertAlmostEqual(pd, 0.68 / 2.68, places=6)

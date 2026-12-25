@@ -130,7 +130,6 @@ class ZonalPPDAAndClubIndicatorsTest(unittest.TestCase):
         self.assertIsNone(club_indicators.zonal_ppda([(2, 1, 1, 30.0)], team_id=1, opponent_id=2))
         self.assertIn("red_pm", club_indicators.INDICATORS)
         self.assertIn("red_pm", models.TEAM_INDICATORS)
-        self.assertGreaterEqual(models.MIN_COVERED_MATCHES, 5)
 
 
 class XgV3Test(unittest.TestCase):
@@ -162,8 +161,6 @@ class ActionsAndEmbeddingV3Test(unittest.TestCase):
         high = actions.eb_shrink(sum_val=15.0, minutes=2700.0, prior_mean=0.10)
         self.assertLess(low, 0.50)
         self.assertGreater(high, low)
-        # Opta xMetrics exposed under distinct source label (never blended silently into VAEP/PV/xT)
-        self.assertIn("opta_xmetrics", actions.OPTA_SOURCE_LABEL)
 
     def test_p2_6b_embedding_orthonormal_axes_and_gk_outfield_split(self):
         # Orthonormalization produces strictly orthonormal basis

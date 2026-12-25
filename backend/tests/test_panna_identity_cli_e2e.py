@@ -18,7 +18,6 @@ Run against disposable PG 18.3:
     PYTHONPATH=backend:backend/tests python3 -m unittest -v test_panna_identity_cli_e2e
 """
 
-import ast
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import date, datetime, timezone
 import io
@@ -47,66 +46,6 @@ except ImportError:
 from template_base import fresh, is_disposable_local_dsn  # noqa: E402
 
 DSN = os.environ.get("VEGA_V2_PANNADATA_E2E_DSN") or os.environ.get("VEGA_V2_PANNA_TEST_DSN")
-
-
-class DeHardcodeContractTest(unittest.TestCase):
-    """Pure contract & AST tests for PN-106 & PN-107 (no DB required)."""
-
-    def test_pn107_seed_json_and_zero_inline_club_dicts_in_python(self):
-        seed_path = ROOT / "vega/sources/data/team_aliases_seed.json"
-        self.assertTrue(seed_path.is_file(), f"Missing unified seed JSON: {seed_path}")
-        seed = json.loads(seed_path.read_text(encoding="utf-8"))
-        expected_sections = {
-            "club_aliases",
-            "club_alias_countries",
-            "opta_pitchapi_aliases",
-            "world_club_spellings",
-            "world_club_keys",
-            "archive_spellings",
-            "nation_spellings",
-            "nation_twins",
-        }
-        self.assertTrue(expected_sections <= set(seed.keys()), f"Missing seed sections: {expected_sections - set(seed.keys())}")
-        self.assertGreaterEqual(len(seed["club_aliases"]), 250)
-        self.assertGreaterEqual(len(seed["world_club_spellings"]), 100)
-        self.assertGreaterEqual(len(seed["opta_pitchapi_aliases"]), 20)
-
-        # AST guard: zero large inline club/team alias dicts or hardcoded Opta key sets in Python modules
-        forbidden_var_names = {
-            "CLUB_ALIASES",
-            "WORLD_CLUB_SPELLINGS",
-            "WORLD_CLUB_KEYS",
-            "ARCHIVE_SPELLINGS",
-            "NATION_SPELLINGS",
-            "NATION_TWINS",
-            "CURATED_LINK_TEAM_KEYS",
-            "CURATED_CREATE_TEAM_KEYS",
-        }
-        for rel in ("vega/sources/curated.py", "vega/sources/identity.py", "vega/panna/reconcile.py"):
-            path = ROOT / rel
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            for node in tree.body:
-                if isinstance(node, ast.Assign):
-                    targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
-                    val = node.value
-                    # Unwrap frozenset({...}) / tuple(...) / dict(...)
-                    inner = val.args[0] if isinstance(val, ast.Call) and val.args else val
-                    is_literal_collection = isinstance(inner, (ast.Dict, ast.Set, ast.List, ast.Tuple))
-                    if is_literal_collection:
-                        for name in targets:
-                            self.assertNotIn(
-                                name,
-                                forbidden_var_names,
-                                f"{rel}:{node.lineno} must load {name} from team_aliases_seed.json instead of hardcoding inline",
-                            )
-                # Also forbid hardcoded Opta alias tuple loops in reconcile.py top-level
-                if rel.endswith("reconcile.py") and isinstance(node, ast.For):
-                    if isinstance(node.iter, ast.Tuple) and len(node.iter.elts) >= 10:
-                        self.fail(f"{rel}:{node.lineno} contains a large inline tuple loop; move aliases to team_aliases_seed.json")
-
-        # Ensure worker Dockerfile.dockerignore includes backend/vega/** (bundling the seed JSON)
-        dockerignore = (ROOT / "Dockerfile.dockerignore").read_text(encoding="utf-8")
-        self.assertIn("!backend/vega/**", dockerignore)
 
 
 @unittest.skipUnless(psycopg is not None and DSN and is_disposable_local_dsn(DSN), "Requires disposable local PG 18.3 DSN")

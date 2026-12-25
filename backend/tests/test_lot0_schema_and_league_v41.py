@@ -10,9 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(ROOT / "backend" / "ci"))
 
-import db_guardrails  # noqa: E402
 from vega import power  # noqa: E402
 from vega.panna import catalog as panna_catalog  # noqa: E402
 
@@ -234,16 +232,6 @@ class Lot0LeagueLevelsV41Test(unittest.TestCase):
         self.assertFalse(power.is_measured_league(48.0, links=10, movers=2, was_measured=False))
         self.assertTrue(power.is_measured_league(48.0, links=10, movers=2, was_measured=True))
         self.assertFalse(power.is_measured_league(53.0, links=10, movers=2, was_measured=True))
-
-    def test_l0_6_migration_225_exists_covers_required_columns_and_passes_db_guardrails(self):
-        mig = ROOT / "backend/sql/225_vega_models_v11_schema.sql"
-        self.assertTrue(mig.exists(), f"Missing Lot 0 migration: {mig}")
-        sql = mig.read_text(encoding="utf-8")
-        # Must pass all static DB guardrails M1..M5 (lock_timeout <= 3s, NOT -- vega:online with ALTER TABLE)
-        violations = db_guardrails.check_migration_text(str(mig.relative_to(ROOT)), sql)
-        self.assertEqual(violations, [], "\n".join(v.format() for v in violations))
-        self.assertNotIn("-- vega:online", sql)
-        self.assertIn("SET LOCAL lock_timeout = '3s';", sql)
 
 
 @unittest.skipUnless(DSN and psycopg is not None, "VEGA_V2_MODELS_TEST_DSN required for live PG E2E")

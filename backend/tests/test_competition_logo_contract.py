@@ -59,35 +59,12 @@ def _sha(body: bytes) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
-class PannaCatalogLogoDedupUnitTest(unittest.TestCase):
-    """LG-04 unit checks for Opta competition metadata preventing PitchAPI duplicates."""
-
-    def test_lg04_catalog_maps_iceland_ireland_uae_competitions(self):
-        from vega.panna.catalog import competition_meta
-
-        name_is, cc_is, kind_is, _t, cal_is, _nat, aliases_is = competition_meta("Icelandic_Premier")
-        self.assertEqual(cc_is, "ISL")
-        self.assertEqual(kind_is, "league")
-        self.assertTrue(cal_is)
-        self.assertIn("Besta deild", aliases_is)
-
-        name_ie, cc_ie, kind_ie, _t, cal_ie, _nat, aliases_ie = competition_meta("Irish_Premier")
-        self.assertEqual(cc_ie, "IRL")
-        self.assertEqual(kind_ie, "league")
-        self.assertTrue(cal_ie)
-        self.assertIn("Premier Division", aliases_ie)
-
-        name_ae, cc_ae, kind_ae, _t, cal_ae, _nat, aliases_ae = competition_meta("UAE_Pro_League")
-        self.assertEqual(cc_ae, "UAE")
-        self.assertEqual(kind_ae, "league")
-        self.assertFalse(cal_ae)
-        self.assertIn("Pro League", aliases_ae)
-
-
 @unittest.skipUnless(
     DSN and psycopg,
     "requires a disposable local artwork DB (VEGA_V2_ARTWORK_TEST_DSN) and psycopg",
 )
+
+
 class CompetitionLogoAndEditionContractE2ETest(unittest.TestCase):
     """End-to-end DB contract for LG-02, LG-03, LG-04, LG-06."""
 

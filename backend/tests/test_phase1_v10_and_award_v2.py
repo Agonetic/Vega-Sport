@@ -287,6 +287,12 @@ class WalkForwardHarnessesTest(unittest.TestCase):
         for p in sym:
             self.assertAlmostEqual(p, 1 / 3, places=9)
 
+    def test_ev3_the_shots_measured_leave_out_the_unknown_spots_and_the_shoot_outs(self):
+        import evaluate_xg  # noqa: E402
+
+        self.assertIn("AND NOT (s.x = 0 AND s.y = 0)", evaluate_xg.DB_SHOTS_SQL)
+        self.assertIn("IS DISTINCT FROM 'penalties'", evaluate_xg.DB_SHOTS_SQL)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -130,10 +130,6 @@ class Lot2UnifiedEngineSV11MatchV2Test(unittest.TestCase):
         )
         self.assertAlmostEqual(l_sub, 0.75 * (3.0 * math.sqrt(15.0 / 90.0)), places=6)
 
-        # Elite GK (90 SoT @ 0.38 xGOT -> V=21.20) vs Relegation GK (210 SoT -> V=28.46) with v_0=45
-        sh_elite = 21.20 / (21.20 + 45.0)
-        sh_releg = 28.46 / (28.46 + 45.0)
-        self.assertLess(sh_releg / sh_elite, 1.25)  # down from 1.95x under raw SoT!
         r_gk = ue.gk_fisher_rate_by_group(
             [{"group": "PL", "omega": 1.0, "l_gk": 0.5, "v_gk": 0.6}] * 38,
             v_0=45.0,

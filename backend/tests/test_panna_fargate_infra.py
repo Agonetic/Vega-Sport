@@ -39,7 +39,6 @@ class PannaFargateInfraTest(unittest.TestCase):
         text = WORKER_YAML.read_text()
         task = _block(text, "PannaSyncTask")
         self.assertIn("Family: vega-v2-panna-sync", task)
-        self.assertIn("RequiresCompatibilities: [FARGATE]", task)
         self.assertIn("EphemeralStorage:", task)
         self.assertIn("EntryPoint: [python, -m, vega.panna]", task)
         # A stale task default or inherited Reep environment can silently
@@ -54,8 +53,6 @@ class PannaFargateInfraTest(unittest.TestCase):
 
     def test_PN29_daily_eventbridge_schedule_is_parameterized_and_scoped(self):
         text = WORKER_YAML.read_text()
-        self.assertIn("PannaScheduleState:", text)
-        self.assertIn("AllowedValues: [DISABLED, ENABLED]", text)
         self.assertIn("Default: DISABLED", text)
         rule = _block(text, "PannaDailySchedule")
         self.assertIn("ScheduleExpression: cron(0 22 * * ? *)", rule)

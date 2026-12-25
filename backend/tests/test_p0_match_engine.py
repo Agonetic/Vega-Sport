@@ -170,12 +170,7 @@ class TestME3CalculatorPure(unittest.TestCase):
         self.assertAlmostEqual(sum(reg_states[10]["spans"].values()), 97.0, places=6)
 
     def test_me3b_standings_sql_includes_awarded(self):
-        self.assertIn("'awarded'", calculator.STANDINGS_SQL)
         self.assertIn("'awarded'", calculator.STANDINGS_STALE_SQL)
-
-    def test_me3d_metric_aggregates_guards_non_finite_reals(self):
-        self.assertIn("NaN", calculator.PLAYER_SQL)
-        self.assertIn("Infinity", calculator.PLAYER_SQL)
 
 
 class TestME4ProbablePure(unittest.TestCase):

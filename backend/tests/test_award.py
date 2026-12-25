@@ -199,17 +199,6 @@ class HonoursTest(unittest.TestCase):
         self.assertAlmostEqual(a.share(1400, 14), 1.0)
         self.assertEqual(a.share(0, 0), 0.0)
 
-    def test_60u_the_migration_is_the_last_and_reviewed(self):
-        from vega import open_matchday_restore
-
-        files = sorted(p.name for p in (ROOT / "sql").glob("[0-9][0-9][0-9]_*.sql"))
-        self.assertIn("175_player_award.sql", files)  # 176 (§61) came after it
-        self.assertIn("175_player_award.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        text = (ROOT / "sql" / "175_player_award.sql").read_text(encoding="utf-8")
-        for name in ("agg.award_runs", "agg.player_award", "agg.player_award_honours", "api.award_race", "api.award_honours"):
-            self.assertIn(name, text)
-        self.assertNotIn("agg.player_award_ranking", text)  # the v8 race's table is not touched
-
     def test_60w_a_national_tournament_without_player_rows(self):
         a = award()
         self.assertEqual(a.national_share(True), 0.0)  # verified minutes only: no blind 50% credit
@@ -708,6 +697,15 @@ class SettingsTest(unittest.TestCase):
 
     def test_60p_60u_the_version_and_the_settings(self):
         a = award()
+        self.assertEqual(a.AWARD_VERSION, "vega-award-v3")
+        self.assertEqual(a.SETTINGS["weights"], {"individual": 0.6, "collective": 0.3, "fair_play": 0.1})
+        self.assertEqual(a.SETTINGS["collective_scale"], "concave_bounded")
+        self.assertEqual(a.SETTINGS["collective_scale_c"], 1.00)
+        self.assertEqual(a.SETTINGS["league_scale"], 240.0)
+        self.assertEqual(a.SETTINGS["cup_value"], 0.10)
+        self.assertEqual(a.SETTINGS["national_proxy_share"], 0.0)
+        self.assertEqual(a.SETTINGS["replacement_rate"], -6.0)
+        self.assertEqual(a.SETTINGS["gk_vor_scale_default"], 35.0)
         self.assertEqual(a.SETTINGS["level_version"], level.LEVEL_VERSION)
         self.assertEqual(json.loads(json.dumps(a.SETTINGS)), a.SETTINGS)  # as agg.award_runs.settings keeps it
         self.assertEqual(a.settings()["league_ranks"], {"1": 1.0, "2": 0.4, "3": 0.2, "4": 0.1})  # read from the tables each time

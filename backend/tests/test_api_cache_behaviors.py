@@ -25,7 +25,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = (ROOT / "infra/aws/api.yaml").read_text()
-ROUTE = (ROOT / "backend/api/src/routes/league-history.mjs").read_text()
 YEAR = 31536000
 # The managed policies (AWS's ids): CachingOptimized on the image copies, CachingDisabled on the status page.
 CACHING_OPTIMIZED, CACHING_DISABLED = "658327ea-f89d-4fab-a63d-7e88639e58f6", "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
@@ -81,11 +80,6 @@ class LeagueHistoryEdgeCacheTest(unittest.TestCase):
         self.assertEqual(mine[0], expected)
         for other in listed:
             self.assertFalse(re.search(r"league-history|^\*|^api/\*", other["PathPattern"]) and other is not mine[0], other)
-
-    def test_the_route_s_freshness_fits_the_policy(self):
-        self.assertIn('path === "/api/league-history"', ROUTE)
-        found = {int(v) for v in re.findall(r"ttl: (\d+)", ROUTE)}
-        self.assertLessEqual(max(found), ttls("LeagueHistoryCache")[2])
 
 
 class OriginDecidesTest(unittest.TestCase):

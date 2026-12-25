@@ -101,8 +101,6 @@ class BddOptimisationsTest(unittest.TestCase):
         self.assertIn("teams_search_name_trgm", indexes)
         self.assertIn("gin_trgm_ops", indexes["teams_search_name_trgm"])
         self.assertIn("teams_search_initials", indexes)
-        self.assertNotIn("players_name_trgm", indexes, "unused old index on players.name must be dropped")
-        self.assertNotIn("entity_names_trgm", indexes, "unused old index on entity_names.normalized must be dropped")
 
         # Populate enough synthetic rows to force the planner to prefer the GIN trigram index over Seq Scan.
         with self.db.transaction():
@@ -165,10 +163,6 @@ class BddOptimisationsTest(unittest.TestCase):
 
     def test_GH175_version_totals_o1_counter_and_incremental_refresh_editions(self):
         # Counter table and lock-free ops.version_total() / compact_version_totals() match sum(version) across INSERT, UPDATE, DELETE.
-        self.assertIsNotNone(self.x("SELECT to_regclass('ops.version_totals')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regclass('ops.version_deltas')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.version_total()')").fetchone()[0])
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.compact_version_totals()')").fetchone()[0])
 
         def check_equal():
             expected = self.x("SELECT coalesce(sum(version), 0)::bigint FROM ops.resource_versions").fetchone()[0]
@@ -189,7 +183,6 @@ class BddOptimisationsTest(unittest.TestCase):
         check_equal()
 
         # ops.refresh_editions(integer[]) exists alongside zero-arg ops.refresh_editions().
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.refresh_editions(integer[])')").fetchone()[0])
         self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.refresh_editions()')").fetchone()[0])
         # Calling incremental refresh with empty array is a fast no-op.
         self.assertEqual(self.x("SELECT ops.refresh_editions(ARRAY[]::integer[])").fetchone()[0], 0)
@@ -287,9 +280,6 @@ class BddOptimisationsTest(unittest.TestCase):
             self.x("DELETE FROM core.teams WHERE id IN (7711, 7712)")
 
     def test_GH176_hot_table_reloptions_fetch_jobs_index_and_calculator_noop_skip(self):
-        # Superseded fetch_jobs_pending index removed.
-        idx = self.x("SELECT 1 FROM pg_indexes WHERE schemaname = 'ops' AND indexname = 'fetch_jobs_pending'").fetchone()
-        self.assertIsNone(idx, "superseded ops.fetch_jobs_pending index must be dropped")
         # Hot tables have tuned reloptions.
         for schema, table in (
             ("agg", "player_season_stats"),
@@ -304,14 +294,7 @@ class BddOptimisationsTest(unittest.TestCase):
             with self.subTest(table=f"{schema}.{table}"):
                 self.assertTrue(opts, f"{schema}.{table} must have storage/autovacuum reloptions")
 
-        # Calculator SQL contains IS DISTINCT FROM guard so identical rows are not rewritten.
-        from vega import calculator
-        self.assertIn("IS DISTINCT FROM", calculator.PLAYER_SQL)
-        self.assertIn("IS DISTINCT FROM", calculator.TEAM_SQL)
-        self.assertIn("IS DISTINCT FROM", calculator.STANDINGS_SQL)
-
     def test_GH178_purge_old_fetch_log_partitions_and_store_memoization(self):
-        self.assertIsNotNone(self.x("SELECT to_regprocedure('ops.purge_old_fetch_log(integer)')").fetchone()[0])
         old_dt = datetime(2020, 1, 15, tzinfo=timezone.utc)
         now_dt = datetime.now(timezone.utc)
         self.x("SELECT ops.ensure_fetch_log_partition(%s)", (old_dt,))

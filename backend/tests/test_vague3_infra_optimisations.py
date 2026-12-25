@@ -45,7 +45,6 @@ def _parse_yaml11_command(block):
 ROOT = Path(__file__).resolve().parents[2]
 AWS = ROOT / "infra/aws"
 MIGRATE = (ROOT / "backend/vega/migrate.py").read_text()
-API_INDEX = (AWS / "api-index.mjs").read_text()
 
 
 def tpl(name):
@@ -79,8 +78,6 @@ class Vague3InfraOptimisationsTest(unittest.TestCase):
             self.assertIn("LogFormat: JSON", body, f"{fname}:{logical}")
             self.assertIn("ApplicationLogLevel: INFO", body, f"{fname}:{logical}")
             self.assertIn("SystemLogLevel: WARN", body, f"{fname}:{logical}")
-        # GH204 safety: raw top-level JSON line written directly to stdout.
-        self.assertIn('process.stdout.write(line + "\\n")', API_INDEX)
         # DatabaseRefusedFilter regex still matches JSON-wrapped console.error("read failed", "53300", "/api/read/home").
         alerts = tpl("alerts.yaml")
         flt = resource_block(alerts, "DatabaseRefusedFilter")

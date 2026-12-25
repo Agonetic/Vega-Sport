@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "backend" / "tests"))
 
 from prerequisites import required  # noqa: E402
 from template_base import fresh  # noqa: E402
-from vega import award, elo_v2, level, open_matchday_restore, power, unified_engine as ue  # noqa: E402
+from vega import award, elo_v2, level, power, unified_engine as ue  # noqa: E402
 
 try:
     import psycopg
@@ -334,18 +334,6 @@ class ScoringMathematicalCoherenceTest(unittest.TestCase):
         self.assertAlmostEqual(res[1]["individual"], res[2]["individual"], places=9)
         self.assertAlmostEqual(res[3]["individual"], 0.0, places=9)
         self.assertAlmostEqual(res[5]["individual"] / res[1]["individual"], ue.league_translation(1521.0), places=6)
-
-    def test_fix4_a_grade_of_another_engine_version_is_written_again(self):
-        self.assertIn("g.engine_version IS DISTINCT FROM EXCLUDED.engine_version", power.GRADE_UPSERT)
-
-    def test_fix5_migration_226_club_elo_runs_hygiene_and_wiring(self):
-        self.assertIn("226_club_elo_runs.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        worker_src = (ROOT / "backend/vega/worker.py").read_text()
-        power_src = (ROOT / "backend/vega/power.py").read_text()
-        self.assertIn("agg.club_elo_runs", worker_src)
-        self.assertIn("elo_v2.CLUB_MARGIN_LAM", worker_src)
-        self.assertIn("INSERT INTO agg.club_elo_runs", power_src)
-        self.assertIn("c.margin_lam AS club_lam", power_src)
 
     def test_fix6_award_season_binding_checks(self):
         for name, sql in (

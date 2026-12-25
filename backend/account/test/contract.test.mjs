@@ -4,7 +4,7 @@
 // are checked here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkContract, ContractError, CONTRACT_VERSION, MAX_DOCUMENT_BYTES } from "../src/contract.mjs";
+import { checkContract, ContractError, MAX_DOCUMENT_BYTES } from "../src/contract.mjs";
 import { contract } from "./support.mjs";
 
 const refused = (value, code) =>
@@ -29,7 +29,6 @@ test("C3: 2 MiB of compact JSON at most, counted in UTF-8 bytes", () => {
 test("C4: nothing else is checked: unknown keys, nations, nested objects, empty strings and nulls pass as sent", () => {
   const value = contract({ favourites: { clubs: [] }, future: { deep: [{ a: null, b: "" }] }, theme: null });
   assert.equal(checkContract(value), JSON.stringify(value));
-  assert.equal(typeof checkContract({ v: 1 }), "string");
 });
 
 test("C5: a string the base cannot hold in jsonb is refused: NUL, lone surrogates", () => {

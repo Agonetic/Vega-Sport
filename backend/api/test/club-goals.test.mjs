@@ -7,7 +7,7 @@ import { get, skip } from "./context.mjs";
 
 const club = "/api/read/club?season=2025/2026&leagues=all&team=t_aaaaa1";
 const matchOf = (body, id) => body.data.matches.find((m) => m.id === id);
-let owner, saved;
+let owner;
 
 before(async () => {
   if (skip) return;
@@ -15,7 +15,6 @@ before(async () => {
   await owner.connect();
   // m_aaaaa3 has no shot. Its goals, in the order of the match: the club's in added time, an own goal credited to the
   // club, and a shoot-out kick filed as a goal.
-  saved = (await owner.query("SELECT id, home_team_id, away_team_id FROM core.matches WHERE id = 3")).rows[0];
   await owner.query("DELETE FROM core.shots WHERE season_id = 2025 AND match_id = 3");
   await owner.query("DELETE FROM core.match_events WHERE season_id = 2025 AND match_id = 3 AND event_type = 'goal'");
   await owner.query(
@@ -57,9 +56,7 @@ test("94l no other read carries them", { skip }, async () => {
 });
 
 test("94i a match without a shot nor a goal event carries none", { skip }, async () => {
-  await owner.query("BEGIN");
   await owner.query("DELETE FROM core.match_events WHERE season_id = 2025 AND match_id = 3 AND event_type = 'goal'");
-  await owner.query("COMMIT");
   const match = matchOf((await get(`${club}&include=shots`)).body, "m_aaaaa3");
   assert.equal("goals" in match, false);
 });

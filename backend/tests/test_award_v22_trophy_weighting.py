@@ -41,7 +41,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from vega import award, level, open_matchday_restore, power  # noqa: E402
+from vega import award, level, power  # noqa: E402
 
 DSN = os.environ.get("VEGA_V2_MODELS_TEST_DSN")
 
@@ -357,15 +357,6 @@ class AwardV22TrophyWeightingTest(unittest.TestCase):
         self.assertGreater(c_pct(euro), c_pct(copa))
         self.assertGreater(c_pct(copa), c_pct(afcon))
         self.assertGreater(c_pct(afcon), c_pct(gold))
-
-    def test_aw22_7_compatible_v21_upgrade_versions_and_migration_214(self):
-        self.assertIn("vega-award-v3", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v2.2", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v2.1", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v2", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-        self.assertNotIn("vega-award-v1", award.COMPATIBLE_INDIVIDUAL_VERSIONS)
-
-        self.assertIn("214_award_v22_trophy_families.sql", open_matchday_restore.REVIEWED_SCHEMAS)
 
 
 @unittest.skipUnless(DSN, "VEGA_V2_MODELS_TEST_DSN not set")

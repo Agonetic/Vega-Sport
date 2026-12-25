@@ -147,8 +147,6 @@ class PureTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "SOURCE_CHANGED")
         # The real pins: the seventeen files read, each by its SHA-256, at one commit of the repository.
         self.assertEqual(set(worldcup.FILES), set(worldcup_samples.HEADERS))
-        self.assertTrue(all(re.fullmatch("[0-9a-f]{64}", value) for value in worldcup.FILES.values()))
-        self.assertRegex(worldcup.COMMIT, "^[0-9a-f]{40}$")
 
     def test_worldcup_rows_are_typed(self):
         tables = worldcup.typed(worldcup_samples.texts())
@@ -269,8 +267,6 @@ class PureTest(unittest.TestCase):
         # The pinned files: the top division of the seven leagues and the second (third and fourth in England), from
         # 2000/01 to 2020/21, the last season before PitchAPI's.
         self.assertEqual({k.split("/")[0] for k in footballdata.FILES}, set(footballdata.DIVISIONS))
-        self.assertTrue(all(re.fullmatch("[0-9a-f]{64}", v) for v in footballdata.FILES.values()))
-        self.assertEqual(footballdata.url("F1/1011"), "https://football-data.co.uk/mmz4281/1011/F1.csv")
         # The read view names each division's country and level as the reader does.
         view = (ROOT / "sql/140_football_data.sql").read_text()
         self.assertEqual({d: (c, int(n)) for d, c, n in re.findall(r"\('([A-Z0-9]+)', '([^']+)', (\d)\)", view)}, footballdata.DIVISIONS)

@@ -4,6 +4,7 @@ Documented in docs/FAILURE_MODES_CODEX_BACKEND_P0_P1.md.
 """
 
 from datetime import date
+import inspect
 from pathlib import Path
 import unittest
 
@@ -114,6 +115,10 @@ class TestCodexPR412(unittest.TestCase):
         self.assertGreater(fin_small, fin_avg, "positive small sample still above average")
         self.assertGreater(fin_avg, fin_poor, "average player outranks poor finisher")
 
+        # No run of ours reads last year's components: these two lines alone say that they are read and handed over.
+        self.assertIn("c.components", inspect.getsource(level.read_inputs))
+        self.assertIn("before_components", (ROOT / "vega" / "power.py").read_text(encoding="utf-8"))
+
     def test_cb_412_3_start_shares_includes_zero_start_club_stint(self):
         # Club A (team 1): 5 verified 11-starter matches, player 1 starts all 5 (450 min) -> share 1.0
         # Club B (team 2): 5 verified 11-starter matches, player 1 comes off bench in all 5 (450 min, 0 starts) -> share 0.0
@@ -130,6 +135,7 @@ class TestCodexPR412(unittest.TestCase):
         self.assertAlmostEqual(shares[1], 0.5, places=4)
 
     def test_cb_412_4_evaluate_level_splits_by_season_not_row_count(self):
+        self.assertIn("a.season_id", evaluate_level.DB_PANEL_SQL)
         # Single-season panel: NO earlier season exists, so walk-forward must NOT fit beta_scale on future/same-season rows.
         single_season = {
             "schema": evaluate_level.SCHEMA,

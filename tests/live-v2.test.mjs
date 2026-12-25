@@ -1,5 +1,3 @@
-// Failing-first tests for Live v2 frontend features (GH #391 / VI-205, PL-72..PL-78).
-// Written strictly BEFORE implementation per AGENTS.md testing discipline.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as liveClient from "../dashboard/frontend/src/services/live-client.js";
@@ -181,15 +179,11 @@ test("PL-75: recoverMatchNavUnpinned loads current publication without failing o
       }),
     };
   });
-  try {
-    const recovered = await matchNav.recoverMatchNavUnpinned({ league: "l_3FJFUl", season: "2026/2027" });
+  const recovered = await matchNav.recoverMatchNavUnpinned({ league: "l_3FJFUl", season: "2026/2027" });
     assert.equal(recovered.matches.length, 1);
     assert.equal(recovered.matches[0].id, "m_rec001");
     assert.ok(calls[0].includes("/api/fixtures?"), `expected unpinned /api/fixtures read, got ${calls}`);
     assert.ok(!calls[0].includes("generation="), "unpinned recovery must not pin stale generation");
-  } finally {
-    t.mock.restoreAll();
-  }
 });
 
 test("PL-76: liveMatchViews hides broken 404 tabs while live; liveEventsToLineupEvents feeds lineupView; isUpcomingForOdds blocks post-kickoff 404", () => {

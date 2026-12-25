@@ -897,7 +897,8 @@ class Launch(RuntimeFixture):
 
     def test_midnight_calendar_quarter_hour(self):
         mid = 8570
-        ko = datetime(2027, 1, 1, tzinfo=UTC)
+        # Midnight, always more than two days ahead: a date written here would one day be past, and the test red for good.
+        ko = (self.start + 4 * DAY).replace(hour=0, minute=0, second=0, microsecond=0)
         self.seed_ids(mid, ko)
         self.observe(mid)
         self.tick_registration()

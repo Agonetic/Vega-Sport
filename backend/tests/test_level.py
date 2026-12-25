@@ -216,7 +216,6 @@ class LevelsTest(unittest.TestCase):
 
     def test_49l_a_second_position_is_acquired_at_450_minutes_over_two_seasons(self):
         refs = references()
-        good = [90.0] * NB  # + 1 sd per 90 in every block over 90 minutes … scaled below
         at = lambda minutes: cell(minutes, [x * minutes / 90 for x in [1.0] * NB])
         people = {1: person(), 2: person()}
         # 300 minutes at full-back over the two seasons: not acquired.
@@ -235,7 +234,6 @@ class LevelsTest(unittest.TestCase):
         self.assertAlmostEqual(out[1]["positions"][FB]["share"], 0.1)
         self.assertAlmostEqual(out[1]["positions"][FB]["minutes"], 200.0)
         self.assertAlmostEqual(out[1]["positions"][FB]["minutes_two_seasons"], 500.0)
-        del good
 
     def test_49m_a_keeper_is_worth_his_goals_prevented(self):
         refs = references()
@@ -310,21 +308,6 @@ class LevelsTest(unittest.TestCase):
         again = level.levels(now, {}, refs, people)
         self.assertAlmostEqual(again[1]["score"], out[1]["score"])
         self.assertEqual((again[5]["rank"], again[1]["rank"]), (1, 2))
-
-    def test_54a_a_keeper_reads_one_reference_whatever_a_year_measured(self):
-        # Measured on each finished year, the keeper's λ was 5 395 minutes for 2024/25 and 13 291 for 2025/26,
-        # and 2024/25 had 36 keepers in its first 100 players. It is a setting now: a measure kept by a run
-        # from before the correction is neither read nor written again.
-        prevented = 0.2 * 3000 / 90
-        now = {(1, GK, 1): cell(3000.0, keeper=prevented), (2, GK, 2): cell(3000.0, keeper=0.0)}
-        people = {1: person(team=1), 2: person(team=2)}
-        plain = level.levels(now, {}, references(), people)
-        earlier = level.levels(now, {}, {**references(), "keeper": (5395.0, 0.099)}, people)
-        self.assertAlmostEqual(earlier[1]["positions"][GK]["value"], level.GOAL * 0.2 * 3000 / (3000 + 13291.0))
-        self.assertEqual(earlier[1]["positions"][GK]["value"], plain[1]["positions"][GK]["value"])
-        kept = level.pack(references())
-        self.assertNotIn("keeper", kept)
-        self.assertNotIn("keeper", level.unpack({**kept, "keeper": [5395.0, 0.099]}))
 
     def test_54b_a_keeper_is_measured_when_goals_prevented_cover_half_his_year_in_goal(self):
         # Goals prevented are missing before 2024/25 and for one keeper in three since: without them a keeper's
@@ -402,7 +385,17 @@ class LevelsTest(unittest.TestCase):
         self.assertGreater(out[1]["score"], out[2]["score"])
         self.assertGreater(out[2]["score"], out[3]["score"])
 
-    def test_54g_the_version_and_the_settings_of_the_v9_1(self):
+    # The one place that holds the settings: a value moved by accident moves every score.
+    def test_54g_the_version_and_the_settings_in_service(self):
+        self.assertEqual(level.LEVEL_VERSION, "score-vega-v11.1")
+        self.assertEqual((level.SETTINGS["keeper_lambda"], level.SETTINGS["keeper_measured_share"]), (13291.0, 0.5))
+        self.assertEqual(level.SETTINGS["position_offsets"], {"men": {"full_back": -1.05}})
+        self.assertEqual(level.SETTINGS["score_anchor"], 0.0)
+        self.assertEqual(level.SETTINGS["dom_club_weight"], 0.85)
+        self.assertEqual(level.SETTINGS["start_share_cap"], 2.5)
+        self.assertEqual(level.SETTINGS["keeper_bias_prior_shots"], 75.0)
+        self.assertEqual(level.SETTINGS["softcap_threshold"], 2.5)
+        self.assertEqual(level.SETTINGS["block_bound"], 4.0)
         # As the base keeps and compares them (agg.level_runs.settings, stale).
         self.assertEqual(json.loads(json.dumps(level.SETTINGS)), level.SETTINGS)
 

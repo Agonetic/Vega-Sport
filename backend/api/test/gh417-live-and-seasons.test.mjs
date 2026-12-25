@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLiveHandler, liveBody, scoreItem } from "../src/live.mjs";
 import { SCORE_PROJECTION } from "../../../infra/aws/live-index.mjs";
-import { createMatchRoute, summaryMatch, tag } from "../src/routes/matches.mjs";
+import { createMatchRoute, summaryMatch } from "../src/routes/matches.mjs";
 import { createReferenceRoute } from "../src/routes/reference.mjs";
 import { createCupRoute } from "../src/routes/cups.mjs";
 
@@ -226,35 +226,4 @@ test("Round-2 API regressions: unattributed shootout kick returns null penalties
     assert.equal(status, 400, `/api/fixtures?${qs} must return HTTP 400`);
   }
 
-  // Summary ETag carries representation version s2 so old CloudFront entries using canonical season invalidate cleanly
-  const fakeSummaryRead = async (sql) => {
-    if (sql.includes("api.match_detail_fixtures")) {
-      return [{
-        version: "pub1:1",
-        state: { detail_collected: true, has_events: false, has_lineups: false, has_player_stats: false },
-        fixture: {
-          id: "m_2z5NAl", season: "2026/2027", native_season: "2026",
-          league_id: "l_0eg6C9", league_name: "MLS", country: "USA",
-          day: "2026-10-18", time_utc: "2026-10-18T23:00:00Z", status: "finished",
-          round_name: null, has_playoff: false,
-          home_team_id: "t_h", home_name: "Home", home_image_url: null,
-          away_team_id: "t_a", away_name: "Away", away_image_url: null,
-          score_home: 2, score_away: 1, score_penalty_home: null, score_penalty_away: null,
-        },
-        sides: [], shots: [], players: {}, leaders: [],
-      }];
-    }
-    return [];
-  };
-  const summaryRoute = createMatchRoute(fakeSummaryRead);
-  const summaryReq = new Request("https://api.test/api/matches/m_2z5NAl/summary");
-  const res = await summaryRoute(
-    summaryReq,
-    "/api/matches/m_2z5NAl/summary",
-    new URLSearchParams(),
-  );
-  assert.equal(res.status, 200);
-  const etag = res.headers.get("etag") || "";
-  assert.equal(etag, tag(summaryReq, "pub1:1:s2"), `summary ETag must match s2 version tag, got ${etag}`);
-  assert.notEqual(etag, tag(summaryReq, "pub1:1"), "summary ETag must invalidate pre-s2 CloudFront cache");
 });

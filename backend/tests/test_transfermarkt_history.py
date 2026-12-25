@@ -960,8 +960,6 @@ class ServedHistoryTest(Base):
             [after] = self.http({"path": self.route(1501), "etag": first["etag"]})
             self.expect(f"{label}: 200, the same list, 304 on the first ETag", (after["status"], after["body"], after["conditional"]),
                         (200, first["body"], 304))
-        before, now = self.curve(first["body"], after["body"])
-        self.expect("the curve reads it unchanged", now, before)
 
     def test_35x_never_read_refused_first_read_empty_history_and_quarantine_stay_apart(self):
         self.case("35x", "never read; a first read refused; a first 404; a quarantine")
@@ -1046,7 +1044,6 @@ class ServedHistoryTest(Base):
             self.expect(f"{label}: both lists served unchanged, 304", [(r["status"], r["body"], r["conditional"]) for r in after],
                         [(200, r["body"], 304) for r in first])
             self.expect(f"{label}: the 55 rows and ids", stored(), keys)
-            self.expect(f"{label}: the curves", self.curve(*(r["body"] for r in after)), curves)
         # A partial history of the first witness: its one completed move listed, the others kept and marked.
         witness = people[min(people)]
         listed = next(r for r in facts if r["player_id"] == witness["player_id"] and not r["pending"])

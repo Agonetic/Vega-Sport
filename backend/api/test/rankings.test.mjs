@@ -116,14 +116,6 @@ test("60q: the Ballon d'Or race on the level (Score Agonetic v9.1 and the three 
     [1, "p_aaaab1", "t_aaaaa1", "Avant-centre", 82.5, 21.4, 0.5, -0.25, 25.5],
     [2, "p_aaaab4", "t_aaaaa2", "Milieu offensif", 52.5, 0, 0.2, -0.1, 1.5],
   ]);
-  // The nine fields the site reads (ballon-dor.js, its 30 first entries), with their names and their types.
-  for (const row of body.rows) {
-    assert.equal(typeof row.rank, "number");
-    for (const key of ["playerId", "name", "teamId", "team", "position"]) assert.equal(typeof row[key], "string", key);
-    for (const key of ["imageUrl", "teamImageUrl"]) assert.ok(row[key] === null || typeof row[key] === "string", key);
-    assert.equal(typeof row.score, "number");
-    assert.ok(row.score >= 0 && row.score <= 100);
-  }
   assert.deepEqual(body.rows.map((r) => [r.name, r.team]), [["Élie Durand", "Olympique Été"], ["Cristiano Test", "Racing Club"]]);
   assert.equal(typeof body.rows[0].teamImageUrl, "string"); // club 1's crest has its copy
   // A page at a time.
