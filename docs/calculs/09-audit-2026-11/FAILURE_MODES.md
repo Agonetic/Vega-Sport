@@ -2923,7 +2923,7 @@ resolves by those keys (`cups._team`, `archives.Loader.team`) and writes 707 aga
 - A reviewed side correction (`identity.SIDE_CORRECTIONS`) names: the club a side was given to and the club that played,
   each by its PitchAPI key; the provider keys that came with the merge; and each match, by its Vega id or its provider
   key, with its side, day, opponent, score and the source's name of the side. The identity pass applies it before any
-  merge, under the collection role, whatever `identity.MERGES` says: the side, every core row of that match naming the
+  merge, under the collection role: the side, every core row of that match naming the
   wrong club (events, statistics, line-ups…), the keys, the pointers of the merged source teams named like the side,
   the source spellings of that name, and the edition memberships the wrong club holds only through these matches.
   The match keeps its id, its provider keys, its status, scores and everything hanging from it. Each moved side is

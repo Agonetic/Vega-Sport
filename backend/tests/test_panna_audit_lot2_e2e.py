@@ -13,7 +13,7 @@ Written FIRST (RED before implementation) per AGENTS.md testing discipline:
   - PN-97: `deploy.yml` `PANNA_SCHEDULE_STATE` passthrough & `ci.yml` pyarrow regex covering all panna/reep E2E suites.
   - PN-98: `PN-87` Case B surviving-PMS orphan protection, `PN-86`/`PN-87` post-purge `dirty_scopes` ordering,
     `repair_phase3_cleanup` advisory lock, `OP-04` `awarded`/`canceled` forward transitions,
-    `PN-88` Upgrade B `matches.revision` bump on actions-only separation, and `identity._merge` `calc_conn` passthrough.
+    and `PN-88` Upgrade B `matches.revision` bump on actions-only separation.
 
 Run against disposable PG 18.3:
   VEGA_V2_PANNADATA_E2E_DSN=postgresql://postgres:postgres@127.0.0.1:55483/vega_v2_panna_lot2_test \\
@@ -615,41 +615,6 @@ class Lot2PannaDataPostgresE2ETest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ingest.repair_opta_events(self.db, bad_pq, dry_run=True)
 
-    def test_r1_p0_identity_merge_4tuple_and_post_commit_agg_purge_outside_bisect(self):
-        """R1 P0/P1: identity._merge must unpack 4-tuples with row[0], pass calc_conn to merge_teams, and run post-commit agg purge outside bisection try."""
-        from vega.sources import identity as id_mod
-
-        self._reset()
-        _, ed, t_keep, t_drop, _mid = self._seed_comp_teams_match(omid="om_id98")
-        # Seed agg.team_season_stats on t_drop
-        self.calc_db.execute(
-            """INSERT INTO agg.team_season_stats(
-                   season_id, competition_season_id, team_id, matches,
-                   won, drawn, lost, goals_for, goals_against, points, clean_sheets
-               ) VALUES (2025, %s, %s, 5, 2, 1, 2, 6, 5, 7, 1)""",
-            (ed, t_drop),
-        )
-        found = [(t_drop, t_keep, "opta", "Away FC")]
-        cols = id_mod.team_columns(self.db, [t_drop])
-        merged = id_mod._merge(self.db, found, cols, calc_conn=self.calc_db)
-        self.assertEqual(merged, 1)
-        self.assertEqual(
-            self.calc_db.execute("SELECT count(*) FROM agg.team_season_stats WHERE team_id=%s", (t_drop,)).fetchone()[0],
-            0,
-            "R1 P0: identity._merge must purge agg.* rows for 4-tuple loser team_id without ValueError",
-        )
-        # Also verify post-commit purge error does NOT trigger bisection re-merge!
-        t_drop2 = self.db.execute("INSERT INTO core.teams(name, country_code) VALUES ('Dup2 FC', 'FRA') RETURNING id").fetchone()[0]
-        found2 = [(t_drop2, t_keep, "opta", "Dup2 FC")]
-        cols2 = id_mod.team_columns(self.db, [t_drop2])
-        with patch("vega.panna.reconcile.purge_merged_team_agg", side_effect=psycopg.errors.DeadlockDetected("agg deadlock")):
-            with self.assertRaises(psycopg.errors.DeadlockDetected):
-                id_mod._merge(self.db, found2, cols2, calc_conn=self.calc_db)
-        self.assertEqual(
-            self.db.execute("SELECT merged_into FROM core.teams WHERE id=%s", (t_drop2,)).fetchone()[0],
-            t_keep,
-        )
-
     def test_r1_p1_stub_merge_probable_lineups_cascade_and_unprivileged_incomplete(self):
         """R1 P1: merge_reep_zero_fact_stubs deletes parent agg.match_probable_lineups (no 10-man side, incl. replaces_player_id) and marks status='incomplete' when unprivileged."""
         from vega.panna import ownership
@@ -709,7 +674,7 @@ class Lot2PannaDataPostgresE2ETest(unittest.TestCase):
         lazy = panna_main._LazyCalcConn("postgresql://fake/calc", connect_fn=lambda u, **k: opened.append(u))
         try:
             reconcile.repair_duplicate_entities(self.db, calc_conn=lazy, dry_run=True)
-            self.assertFalse(lazy.is_open, "R1 P1: repair_duplicate_entities(dry_run=True) must NOT open _LazyCalcConn")
+            self.assertIsNone(lazy._conn, "R1 P1: repair_duplicate_entities(dry_run=True) must NOT open _LazyCalcConn")
             self.assertEqual(opened, [])
         finally:
             lazy.close()

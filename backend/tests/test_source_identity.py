@@ -1,6 +1,5 @@
 """The site data of dashboard/shared as rows (zones, cup logos, SportScore ids) and one team
-per real team across cup sources. (SportsAPI, a second source of the FIFA and UEFA rankings that
-never ran without its key, was removed on 17 Nov 2026: VI-21.)"""
+per real team across cup sources."""
 
 from datetime import datetime, timezone
 import os
@@ -65,7 +64,7 @@ class ParseTest(unittest.TestCase):
                 ("france", "bastia"): {24: {frozenset({"sc"})}}, (None, "bastia"): {24: {frozenset({"sc"})}},
                 ("portugal", "porto"): {28: {frozenset({"fc"})}}, ("russie", "krasnodar"): {29: {frozenset({"fc"})}},
                 ("italie", "sassuolo"): {30: {frozenset()}}}
-        match = lambda name, country: identity.match_archive_team((exact, core), name, country)
+        match = lambda name, country: identity._archive_match((exact, core), name, country)[0]
         self.assertEqual(match("West Ham United", "angleterre"), 20)
         self.assertEqual(match("West Ham United FC", "angleterre"), 20)  # the form says nothing against
         self.assertEqual(match("West Ham United FC", "europe"), 20)  # a European cup: among every club
@@ -98,7 +97,7 @@ class ParseTest(unittest.TestCase):
                     exact.setdefault((where, identity.normalize(name)), set()).add(team)
                     key, forms = identity.club_parts(name)
                     core.setdefault((where, key), {}).setdefault(team, set()).add(forms)
-        match = lambda name, country: identity.match_archive_team((exact, core), name, country)
+        match = lambda name, country: identity._archive_match((exact, core), name, country)[0]
         cases = {"france": {"Lille OSC": "Lille", "Olympique Lyonnais": "Lyon", "Olympique Lyon": "Lyon", "Olympique Marseille": "Marseille",
                             "Stade Rennais": "Rennes", "Stade Rennes": "Rennes", "Stade de Reims": "Reims", "Stade Reims": "Reims",
                             "Stade Brestois 29": "Brest", "Stade Brest": "Brest", "ESTAC Troyes": "Troyes", "Girondins Bordeaux": "Bordeaux",
@@ -214,12 +213,6 @@ class ParseTest(unittest.TestCase):
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local sources DB and psycopg")
 class SourceIdentityTest(unittest.TestCase):
-    def setUp(self):
-        # Merges are off in production for now (identity.MERGES); these tests check their rules.
-        patcher = mock.patch.object(identity, "MERGES", True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     @classmethod
     def setUpClass(cls):
         from vega.store import Store
@@ -421,16 +414,11 @@ class SourceIdentityTest(unittest.TestCase):
         x("INSERT INTO core.team_match_stats(season_id, match_id, team_id, period) VALUES (2015, 50, 30, 'all')")
         with self.db.transaction():
             curated.country_names(self.db)
-        # Something computed still names the archive Telstar: its merge waits, the others go on.
         run = x("INSERT INTO agg.power_runs(kind, method_version) VALUES ('elo', 'test') RETURNING id").fetchone()[0]
         x("INSERT INTO agg.team_power(season_id, team_id, scope, elo, elo_change, matches, rank, run_id) VALUES (2015, 33, 'clubs', 1500, 0, 1, 1, %s)", (run,))
         # As the worker does it: the collect role, which reads and writes core and ops only.
         x("SET ROLE vega_collect")
         self.addCleanup(x, "RESET ROLE")
-        # Merges off: the pass looks at every candidate and merges none.
-        with mock.patch.object(identity, "MERGES", False), self.db.transaction():
-            self.assertEqual(identity.run(self.db, None, "teams", NOW), (0, 11))
-        self.assertIsNone(x("SELECT merged_into FROM core.teams WHERE id = 33").fetchone()[0])
         # Something computed still names the archive Telstar: no matter, its row stays (as a
         # pointer) and the next pass computes the club.
         with self.db.transaction():
