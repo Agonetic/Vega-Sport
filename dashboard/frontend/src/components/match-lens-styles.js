@@ -1,3 +1,5 @@
+// `.vx-range`: two sliders over one track. Its rule is stronger than the site's text fields (styles.css), whose box hid
+// the first handle.
 export const lensStyles = /*css*/ `
 .vx-models,.vx-replay,.vx-links,.vx-tools,.vx-native,.vx-attacks,.vx-pairs,.vx-chart,.vx-log,.vx-shot-list,.vx-rewind {
   min-width:0;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink-strong)
@@ -18,7 +20,8 @@ export const lensStyles = /*css*/ `
 }
 .vx-range {display:flex;align-items:center;gap:9px}
 .vx-range>div {width:clamp(128px,18vw,290px);position:relative;height:3px;background:linear-gradient(to right,var(--ms-line) var(--lo),var(--ms-blue) var(--lo) var(--hi),var(--ms-line) var(--hi))}
-.vx-range input {position:absolute;inset:-9px 0 auto;appearance:none;width:100%;height:20px;margin:0;background:transparent;pointer-events:none}
+.vx-range input[type=range]:is(*,:focus-visible) {position:absolute;inset:-9px 0 auto;appearance:none;width:100%;height:20px;min-height:0;margin:0;padding:0;border:0;background:transparent;pointer-events:none}
+.vx-range input:focus-visible::-webkit-slider-thumb {outline:2px solid var(--ms-blue);outline-offset:2px}
 .vx-range input::-webkit-slider-thumb {appearance:none;border-radius:50%;height:14px;width:14px;cursor:grab;background:var(--ink-strong);pointer-events:auto}
 .vx-range input::-moz-range-thumb {height:14px;width:14px;cursor:grab;pointer-events:auto}
 .vx-modes {gap:4px 17px}
