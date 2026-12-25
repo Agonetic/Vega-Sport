@@ -1,6 +1,5 @@
-import { filterAppearances, isNumber, normalizeText } from "../model.js";
+import { filterAppearances, isNumber } from "../model.js";
 import { positionOf } from "./player-profile.js";
-import { playerSearchAliases } from "./player-aliases.js";
 import { GRADE_SEASON_MINUTES, gradeOf } from "./grades.js";
 
 // A season percentile is useful only when both the player and the comparison
@@ -91,44 +90,6 @@ export function seasonSections(group) {
  *  player's history to the search text or to one selected match. */
 export function filterSeasonPlayerScope(rows, scope) {
   return filterAppearances(rows, { ...scope, query: "", match: "all" });
-}
-
-const names = new Map();
-function normalizedName(value) {
-  const name = String(value || "");
-  if (!names.has(name)) {
-    if (names.size > 100000) names.clear();
-    names.set(name, normalizeText(name));
-  }
-  return names.get(name);
-}
-
-/** Search the already scoped rows by name, keeping distinct provider IDs. */
-export function playerSearchResults(rows, query, limit = 6) {
-  const needle = normalizeText(query).trim();
-  if (needle.length < 2) return [];
-  const players = new Map();
-  for (const row of rows) {
-    if (
-      !row.playerId ||
-      !row.name ||
-      (!normalizedName(row.name).includes(needle) &&
-        !playerSearchAliases(row.playerId).some((alias) =>
-          alias.includes(needle),
-        ))
-    )
-      continue;
-    if (!players.has(row.playerId)) {
-      players.set(row.playerId, {
-        id: row.playerId,
-        name: row.name,
-        imageUrl: row.imageUrl,
-        team: row.team,
-      });
-      if (players.size >= limit) break;
-    }
-  }
-  return [...players.values()];
 }
 
 function accumulator(id, keepRows = false) {

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { gradeOf } from "../dashboard/frontend/src/services/grades.js";
 import {
   aggregateSeason,
-  playerSearchResults,
   seasonMetric,
 } from "../dashboard/frontend/src/services/season-player.js";
 
@@ -83,20 +82,6 @@ test("a season keeps observed zero, missing values and metric-specific minutes d
   assert.equal(seasonMetric(p, "passAccuracy", "total").value, 75);
   assert.equal(seasonMetric(p, "duelRate", "per90").value, 40);
   assert.equal(seasonMetric(p, "xa").value, null);
-});
-
-test("search returns a single result per case-sensitive player ID and preserves homonyms", () => {
-  const rows = [
-    { playerId: "p_Ab", name: "Neymár", team: "A" },
-    { playerId: "p_Ab", name: "Neymár", team: "A" },
-    { playerId: "p_aB", name: "Neymar", team: "B" },
-    { playerId: "p_C", name: "Someone else", team: "Neymar FC" },
-  ];
-  assert.deepEqual(
-    playerSearchResults(rows, "neymar").map((p) => p.id),
-    ["p_Ab", "p_aB"],
-  );
-  assert.deepEqual(playerSearchResults(rows, "n"), []);
 });
 
 test("the player role is chosen by total minutes in the position group", () => {
