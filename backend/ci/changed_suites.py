@@ -333,12 +333,6 @@ def shared_dashboard_zones(root=ROOT):
     return {rel: frozenset(z) for rel, z in mapping.items()}
 
 
-@lru_cache(maxsize=None)
-def shared_dashboard_files(root=ROOT):
-    """Backwards-compatible view of every dashboard/ file consumed by any backend zone."""
-    return frozenset(shared_dashboard_zones(root))
-
-
 def zones(paths, full=False, root=ROOT):
     """The set of zones the changed paths need."""
     paths = [p.strip() for p in paths if p.strip()]

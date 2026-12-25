@@ -238,10 +238,6 @@ def resolve(conn, record, lock=False):
     return ident, current, None, binding
 
 
-def _asset(conn, url):
-    return conn.execute("SELECT id, s3_key, encode(sha256, 'hex') FROM core.assets WHERE source_url = %s", (url,)).fetchone()
-
-
 def _key(record):
     using = record["resolve_using"]
     key = (record["entity_type"], using["provider"], using["key"])

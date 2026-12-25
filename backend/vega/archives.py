@@ -30,7 +30,6 @@ import argparse
 from collections import defaultdict
 import contextlib
 import hashlib
-import gzip
 import json
 import os
 from pathlib import Path
@@ -141,7 +140,6 @@ QUARANTINE = {
         "sha256": "4a180166b5e2f861950a5d13b4fa123e8b3d4a81785670e565edde4280b8f73d", "production_id": 516140,
         "evidence": "full-archive-verification/census-candidate-v1.json"},
 }
-PROVIDERS = {"openfootball": "openfootball", "footballcsv": "footballcsv", "engsoccerdata": "engsoccerdata", "worldclub": "worldclub"}
 
 
 class ArchiveError(RuntimeError):

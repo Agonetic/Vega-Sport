@@ -118,7 +118,6 @@ def link_team(conn, row):
     if known:
         return known[0], True
     country = _country(conn, row["country"])
-    key = normalize(row["name"])
     candidates = set()
     if country:
         for spelling in {normalize(n) for n in row.get("names") or [row["name"]]} - {""}:

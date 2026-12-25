@@ -13,7 +13,7 @@ import math
 import os
 import sys
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 from template_base import fresh
@@ -1396,22 +1396,23 @@ class Lot3PerfAndParityTest(unittest.TestCase):
                 )
             x("INSERT INTO core.lineup_players(season_id, match_id, team_id, player_id, is_starter) VALUES (2025, 2001, 801, 8011, false), (2025, 2001, 801, 8012, false), (2025, 2001, 802, 8013, true)")
 
-            wm0 = probable._refresh_watermarks(self.db, 2025)
+            now = datetime(2025, 12, 1, tzinfo=timezone.utc)
+            wm0 = probable._refresh_watermarks(self.db, 2025, now)
 
             # 1. Starter toggle 10 -> 11 changes watermark[2]
             x("UPDATE core.lineup_players SET is_starter=true WHERE season_id=2025 AND match_id=2001 AND player_id=8011")
-            wm1 = probable._refresh_watermarks(self.db, 2025)
+            wm1 = probable._refresh_watermarks(self.db, 2025, now)
             self.assertNotEqual(wm1[2], wm0[2], "is_starter 10->11 toggle must invalidate watermark")
 
             # 2. Player swap keeping exact same starter count (11) still changes watermark[2] via bit_xor
             x("UPDATE core.lineup_players SET is_starter=false WHERE season_id=2025 AND match_id=2001 AND player_id=8011")
             x("UPDATE core.lineup_players SET is_starter=true WHERE season_id=2025 AND match_id=2001 AND player_id=8012")
-            wm2 = probable._refresh_watermarks(self.db, 2025)
+            wm2 = probable._refresh_watermarks(self.db, 2025, now)
             self.assertNotEqual(wm2[2], wm1[2], "starter swap at constant count must invalidate watermark")
 
             # 3. Lineup confirmed false -> true changes watermark[2]
             x("UPDATE core.lineups SET confirmed=true WHERE season_id=2025 AND match_id=2001 AND team_id=802")
-            wm3 = probable._refresh_watermarks(self.db, 2025)
+            wm3 = probable._refresh_watermarks(self.db, 2025, now)
             self.assertNotEqual(wm3[2], wm2[2], "confirmed=true toggle must invalidate watermark")
 
             # 4. EXPLAIN of Subquery 3 must use streaming scalar Aggregate with zero HashAggregate and zero temp spill.
