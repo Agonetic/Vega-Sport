@@ -2,6 +2,8 @@
 // main) on the seed of test/seed.py.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import net from "node:net";
+import { createReader } from "../src/db.mjs";
 import { context, get, skip } from "./context.mjs";
 
 const fixtures = "/api/fixtures?league=l_3FJFUl&season=2025/2026";
@@ -71,6 +73,65 @@ test("fixtures: a search by text runs under 3 s; the session keeps its 8 s", { s
   assert.deepEqual(await context.reader.read(timeout), [{ timeout: "8s", ro: "on" }]);
   // Racing Club plays the seed's first, fourth and sixth matches (test/seed.py).
   assert.deepEqual(ids((await get(fixtures + "&q=Racing")).body), ["m_aaaaa1", "m_aaaaa4", "m_aaaaa6"]);
+});
+
+// A statement's planner settings travel with it (docs/audits/2026-12-25/FAILURE_MODES_CALENDAR_PLANS.md, CP3 to CP5).
+/** A reader of one connection whose wire can keep the base's answers until the reader has sent `last`. */
+async function wired(t, options) {
+  const { hostname, port } = new URL(process.env.VEGA_V2_API_NODE_TEST_DSN);
+  const wire = { last: null, sockets: [] };
+  const server = net.createServer((client) => {
+    const base = net.connect(Number(port), hostname);
+    const kept = [];
+    client.on("data", (chunk) => {
+      base.write(chunk);
+      if (wire.last && chunk.includes(wire.last)) {
+        wire.last = null;
+        client.write(Buffer.concat(kept.splice(0)));
+      }
+    });
+    base.on("data", (chunk) => (wire.last ? kept.push(chunk) : client.write(chunk)));
+    for (const [a, b] of [[client, base], [base, client]]) a.on("close", () => b.destroy()).on("error", () => {});
+    wire.sockets.push(client);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const dsn = new URL(process.env.VEGA_V2_API_NODE_TEST_DSN);
+  Object.assign(dsn, { hostname: "127.0.0.1", port: String(server.address().port) });
+  const reader = createReader(dsn.toString(), { max: 1, role: "vega_read", ...options });
+  t.after(async () => {
+    for (const socket of wire.sockets) socket.destroy();
+    await reader.end().catch(() => {});
+    server.close();
+  });
+  return { reader, wire };
+}
+const LIMITS = "SELECT current_setting('join_collapse_limit') AS joins, current_setting('statement_timeout') AS timeout, pg_backend_pid() AS pid";
+
+test("CP3: a statement, its settings and its transaction are one round trip to the base", { skip }, async (t) => {
+  const { reader, wire } = await wired(t);
+  const [{ pid, ...before }] = await reader.read(LIMITS);
+  assert.deepEqual(before, { joins: "8", timeout: "8s" });
+  for (const plan of [["writtenJoins"], ["searchTimeout"], ["groupedReads", "sortMemory"]]) {
+    // Nothing comes back until the COMMIT has left: a reader that waits for one answer before the next request never gets any.
+    wire.last = "COMMIT";
+    const late = new Promise((resolve) => setTimeout(resolve, 3000, "waited for an answer before sending the rest").unref());
+    const rows = await Promise.race([reader.read(LIMITS, [], { plan }), late]);
+    assert.deepEqual(rows, [{ joins: plan[0] === "writtenJoins" ? "1" : "8", timeout: plan[0] === "searchTimeout" ? "3s" : "8s", pid }], plan.join());
+  }
+  assert.deepEqual(await reader.read(LIMITS), [{ ...before, pid }], "CP4: gone with their statement");
+});
+
+test("CP5: a refused statement says why, and leaves its connection usable; a lost one is asked again", { skip }, async (t) => {
+  const { reader, wire } = await wired(t, { timeoutMs: 400 });
+  const [{ pid }] = await reader.read(LIMITS);
+  await assert.rejects(reader.read("SELECT 1/$1::int AS n", [0], { plan: ["writtenJoins"] }), { code: "22012" });
+  await assert.rejects(reader.read("SELECT pg_sleep(5)", [], { plan: ["writtenJoins"] }), { code: "57014" });
+  assert.deepEqual(await reader.read(LIMITS), [{ joins: "8", timeout: "400ms", pid }], "the same connection, out of its transaction");
+  const held = reader.read("SELECT pg_sleep(0.3)::text AS nap, pg_backend_pid() AS pid", [], { plan: ["writtenJoins"] });
+  setTimeout(() => wire.sockets[0].destroy(), 100);
+  const [again] = await held;
+  assert.notEqual(again.pid, pid);
+  assert.equal(wire.sockets.length, 2);
 });
 
 test("fixtures: invalid filters", { skip }, async () => {
