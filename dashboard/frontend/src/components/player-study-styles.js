@@ -135,9 +135,9 @@ export const playerStudyStyles = `
 @media(min-width:640px){.ps-page .ps-role-analysis ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}}
 .ps-page .ps-selected .ps-open,.ps-duel{font:inherit;background:none;border:0;color:var(--ps-blue);cursor:pointer;padding:0}
 .ps-page .ps-selected .ps-open{position:relative;white-space:nowrap;min-height:32px}
-.ps-game{position:relative}
+.ps-game{position:relative;transform:translate(0);clip-path:inset(0)}
 .ps-game a:after{content:"";position:absolute;inset:0}
-.ps-game a:focus-visible:after{outline:2px solid var(--ps-blue);outline-offset:-2px}
+.ps-game:has(a:focus-visible){outline:2px solid var(--ps-blue);outline-offset:-2px}
 .ps-table .ps-game a{display:flex;align-items:center;gap:8px;min-height:34px}
 .ps-game time{white-space:nowrap}
 .ps-upcoming .ps-game:hover{background:var(--ps-tint)}
