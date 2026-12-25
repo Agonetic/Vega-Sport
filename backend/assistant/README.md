@@ -30,7 +30,8 @@ seen by the browser), JSON body:
 { "question": "Qui marque le plus en Ligue 1 ?", "history": [{ "question": "…", "answer": "…" }], "lang": "fr" }
 ```
 
-`history`: the last turns as text, oldest first, 6 at most, kept by the browser alone. `lang`: one of the site's eight.
+`question`: 1,000 characters at most. `history`: the last turns as text, oldest first, 6 at most, kept by the browser alone;
+each text is read up to 4,000 characters. `lang`: one of the site's eight.
 
 Refused before anything is spent: a JSON `{ "ok": false, "error": { "code", "message", "retry", … } }`, as the account API
 gives. `QUOTA_REACHED` (429) adds `scope` (`trial`, `trials`, `day` or `month`), `limit`, `level` and `resetsOn`.
@@ -39,13 +40,27 @@ Accepted: `200 text/event-stream`, one JSON object per event:
 
 | Event | Data | Meaning |
 |---|---|---|
-| `step` | `{ "tool", "subject" }` | A tool is being read; `subject`: a short word of its input (a name, a statistic), or null |
+| `step` | `{ "tool", "subject" }` | A tool is being read; `subject`: the person, club, match or competition it is about, by name, or null |
 | `text` | `{ "text" }` | A piece of the answer, in Markdown (paragraphs, lists, bold, tables, links to `/…` pages) |
 | `reset` | `{}` | Forget the text received so far: the answer starts again |
-| `done` | `{ "left", "stop" }` | The end. `left`: the questions left, by limit. `stop`: `end`, `length`, `refused` |
-| `error` | `{ "code", "message", "retry", "left" }` | The end, without an answer: the question was given back |
+| `done` | `{ "left", "stop" }` | The end. `left`: the questions left, by limit. `stop`: `end`, `length` (cut short), `refused` (declined: no text; `refunded` is then there too) |
+| `error` | `{ "code", "message", "retry", "left", "refunded" }` | The end, without an answer. `refunded`: whether the question was given back (`REFUNDS_PER_DAY`) |
 
 A comment line (`: …`) keeps the connection open. Nothing after `done` or `error`.
+
+The codes of `error`: `ASSISTANT_BUSY`, `ASSISTANT_TIMEOUT`, `ASSISTANT_NO_ANSWER` (`retry: true`), `ASSISTANT_UNAVAILABLE`
+(our key or our request: `retry: false`), `INTERNAL`. A question lasts 90 seconds at most, and six reads.
+
+## On this computer
+
+`node src/agent/local.mjs --fake` answers the same request on `http://127.0.0.1:8791/assistant/ask`, with the real tools on
+the read API of `VEGA_READ_ORIGIN` (`http://127.0.0.1:8765`) and a scripted model: best scorers, a table, the Ballon d'Or, one
+or two names, a bet. Any `X-Vega-Session` is one account of `LOCAL_LEVEL` (2). Without `--fake`, `VEGA_ANTHROPIC_API_KEY` pays.
+
+## Choosing the model
+
+`eval/run.mjs` puts fifty questions, eleven of them traps, to Opus, Sonnet and Haiku: what passes, the cost, the wait. It
+says its price first and asks for `--yes`. The facts are read from Vega at that moment, by the same tools.
 
 ## The MCP server's request
 
