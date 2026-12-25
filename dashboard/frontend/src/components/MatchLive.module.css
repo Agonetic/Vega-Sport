@@ -396,10 +396,6 @@
 .state.stale {
   color: var(--muted);
 }
-.state.stale i {
-  background: var(--muted);
-  animation: none;
-}
 .state.over {
   color: var(--muted);
   font-size: var(--text-sm);

@@ -1,9 +1,7 @@
-/* Editorial "Zones d'attaque & failles défensives" (MatchupTactique.jsx).
- * Zero pulsing animations, zero overlapping arrow blobs — clean architectural pitch + hairline readout. */
+/* "Zones d'attaque & failles défensives" (MatchupTactique.jsx). */
 .card {
   --att: var(--home);
   --mx-good: light-dark(#13804f, #5cc28f);
-  --mx-warn: light-dark(#b47000, #e5b857);
   --mx-pitch-line: light-dark(rgb(13 33 52 / 0.12), rgb(255 255 255 / 0.09));
 }
 
@@ -32,7 +30,6 @@
   align-items: start;
 }
 
-/* ----------------------------------------------------- Left: Architectural half-pitch */
 .pitchPanel {
   margin: 0;
   min-width: 0;
@@ -245,7 +242,6 @@
   background: var(--att);
 }
 
-/* ----------------------------------------------------- Right: Editorial corridor readout */
 .readout {
   display: grid;
   gap: 16px;
