@@ -1,6 +1,6 @@
 /**
  * A domestic cup's projection (124): read from the edition of the source that holds its rounds, by
- * that edition's Vega id (the cups' index), through /api/forecasts/season.
+ * that edition's Agonetic id (the cups' index), through /api/forecasts/season.
  */
 import { useResource, json } from "./resources.js";
 import { cupId } from "./api-routes.js";

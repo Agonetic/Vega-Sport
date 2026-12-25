@@ -1,7 +1,7 @@
 /**
  * GET /api/read/players — player directory and rankings, same parameters and same
  * response as the previous backend's relational-players.js on main. Added here:
- * each player record has `power`, its Score Vega for the season, or null.
+ * each player record has `power`, its Score Agonetic for the season, or null.
  *
  * Two reads give the same response:
  * - the season's rows per player and edition (api.player_list_editions, _teams,
@@ -23,7 +23,7 @@
  *   order of the published partition files).
  */
 import { createHash } from "node:crypto";
-import { matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
 import { namedPlayers } from "../full-names.mjs";
 import { formatPlayerPower, levelReason, playerScoreJoinSql, POSITION_LABEL } from "./rankings.mjs";
 import {
@@ -34,6 +34,7 @@ import {
   likeText,
   normalizedSql,
   parseReadScope,
+  pinnedGeneration,
   publicationSql,
   readPageArgs,
   readResponse,
@@ -67,8 +68,6 @@ const conditionKeys = new Set([
   "tackles", "interceptions", "recoveries", "clearances", "saves",
 ]);
 const snake = (value) => value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-const validDay = (value) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 // Membership and ranking compare derived numbers at twelve decimals (legacy rule).
 export const comparisonNumberSql = (expression) => `round((${expression})::numeric,12)`;
@@ -139,7 +138,7 @@ export function parsePlayerRead(params) {
   const teamIds = [...new Set(parsedTeams)].sort();
   const from = params.get("from") || "",
     to = params.get("to") || "";
-  if ((from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to)) reject(400, "Période invalide.");
+  if ((from && !calendarDay(from)) || (to && !calendarDay(to)) || (from && to && from > to)) reject(400, "Période invalide.");
   const match = params.get("match") || "all";
   if (match !== "all" && !/^m_(?:[A-Za-z0-9]{6}|v\d{7})$/.test(match)) reject(400, "Match invalide.");
   const conditions = (params.get("stats") || "")
@@ -407,7 +406,7 @@ function playerSelection(filters, values, nameSort) {
     thresholds.push(filters.named?.length ? `(${text} OR d.internal_id=ANY(${b(filters.named)}::int[]))` : text);
   }
   const ranking = {
-    // The Vega score of the season (the power ranking, rankings.mjs): every ranked player.
+    // The Agonetic score of the season (the power ranking, rankings.mjs): every ranked player.
     score: {
       eligible: "d.vega_score IS NOT NULL",
       order: `${comparisonNumberSql("d.vega_score")} DESC NULLS LAST,d.matches DESC`,
@@ -519,7 +518,7 @@ export function playerReadQuery(filters, params, editions, { includePower = fals
   const earlyAggregates = [countProjectionFor(earlyCounts, decimal), ratioProjectionFor(earlyRatios), finishingRequired ? finishing : ""]
     .filter(Boolean)
     .join(",\n");
-  // The Vega score of the season, read for ranking, sorting or filtering (smin) by it.
+  // The Agonetic score of the season, read for ranking, sorting or filtering (smin) by it.
   const scored = filters.ranking === "score" || filters.sort === "score" || filters.minScore !== null;
   const identityColumns = `s.player_id,s.player_name AS name,s.image_url,s.match_id,s.date,s.team,s.team_id,s.league_id,s.league,s.position_number`;
   const identityJson = (alias) =>
@@ -901,7 +900,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
     ? ` AND EXISTS(SELECT 1 FROM publication WHERE generation=${bindValue(values, params.get("generation"))})`
     : "";
   const earlyAggregates = [rollupCounts(earlyCounts), rollupRatios(earlyRatios), finishingRequired ? rollupFinishing : ""].filter(Boolean).join(",\n");
-  // The Vega score of the season, read for ranking, sorting or filtering (smin) by it.
+  // The Agonetic score of the season, read for ranking, sorting or filtering (smin) by it.
   const scored = filters.ranking === "score" || filters.sort === "score" || filters.minScore !== null;
   // What the thresholds read beyond the sums; everything else waits for the page.
   const needsRole = filters.positions.length > 0 || filters.groups.length > 0,
@@ -1204,7 +1203,7 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // With nested loops disabled, joining match_keys twice can read every
   // season's matches and PitchAPI keys twice. Live appearances already join
   // an existing match. Resolve each distinct ID on the page just once, using
-  // the same current-key / Vega fallback rule as match_keys.
+  // the same current-key / Agonetic fallback rule as match_keys.
   const matchKeys = hashPage ? "page_match_keys" : "api.match_keys";
   const pageMatchKeys = hashPage ? `page_match_keys AS MATERIALIZED (
  SELECT match_id,api.public_id('match',match_id) AS public_id
@@ -1565,6 +1564,8 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
     } else {
       const validated = await readValidator(req, params, filters.scope, read, { ttl, periodKey: datedSumKey(filters) });
       if (validated) return validated;
+      // Pinned to another publication: refused before the selection is planned (publication.mjs, currentGeneration).
+      await pinnedGeneration(req, params, read);
       editions = await resolveEditions(read, filters.scope);
     }
     filters.named = (await namedPlayers(read, filters.q, editions.seasonId)).map((player) => player.player_id);
@@ -1582,7 +1583,7 @@ export function createPlayerReadRoute(read, { clock = Date.now } = {}) {
     }
     const total = Number(snapshot?.total || 0);
     const players = (snapshot?.players || []).map(filters.profiles ? playerProfileRecord : playerReadRecord);
-    // Each player's Score Vega of the season (api.player_levels first, fallback to api.power_players, PERF-API-3).
+    // Each player's Score Agonetic of the season (api.player_levels first, fallback to api.power_players, PERF-API-3).
     if (!filters.profiles) {
       const power = new Map(
         (snapshot?.power || []).map(({ level, row, roles }) =>

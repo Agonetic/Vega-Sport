@@ -1,6 +1,6 @@
 /**
- * Vega's match grade, the site's only match rating (15 November 2026): how exceptional a
- * match was for the player's role, whatever his season, on the 0–100 curve of Vega's
+ * Agonetic's match grade, the site's only match rating (15 November 2026): how exceptional a
+ * match was for the player's role, whatever his season, on the 0–100 curve of Agonetic's
  * ranking (50 an ordinary match of the role). The API gives each appearance its `grade`
  * (shown from 20 minutes, or below them for an extreme match) and its normal score `gradeZ`
  * (vega/power.py, « Match grades »; docs/calculs/08-notes-vega).

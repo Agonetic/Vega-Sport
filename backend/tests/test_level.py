@@ -1,4 +1,4 @@
-"""Score Vega v9, the player's level (docs/calculs/10-score-vega-v9, FAILURE_MODES §49; v9.1: §54):
+"""Score Agonetic v9, the player's level (docs/calculs/10-score-vega-v9, FAILURE_MODES §49; v9.1: §54):
 the formulas, without a database. The database pass over the synthetic season is in test_models.py."""
 
 import json

@@ -2,7 +2,7 @@ import { ageInSeason } from "../services/level-analysis.js";
 import { json, useResource } from "../services/resources.js";
 import { playerRecordResource } from "../services/player-prefetch.js";
 
-/** Each player's Score Vega by age, a provisional season left out: Map(id → [{age, score, season}]). */
+/** Each player's Score Agonetic by age, a provisional season left out: Map(id → [{age, score, season}]). */
 export default function useAgeCurves(ids) {
   const resource = useResource(
     `age-curves:${ids.join(",")}`,

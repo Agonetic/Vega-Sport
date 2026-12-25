@@ -57,7 +57,7 @@ def seed_key():
 
 TEAMS = {1: ("t_aaaaa1", "Olympique Été", "FRA"), 2: ("t_aaaaa2", "Racing Club", "FRA"), 3: ("t_aaaaa3", "Stade Nord", None), 4: ("t_aaaaa4", "Union Sud", "FRA")}
 # Players: (id, key, name, team); stats per match: (match, minutes, level, goals, xg, shots, passes ok/att, position, starter, saves, prevented),
-# the level giving the match's Vega grade below: z = 3 (level − 7).
+# the level giving the match's Agonetic grade below: z = 3 (level − 7).
 PLAYERS = {101: ("p_aaaab1", "Élie Durand"), 102: ("p_aaaab2", "Marc Petit"), 103: ("p_aaaab3", "Hugo Sud"), 104: ("p_aaaab4", "Cristiano Test")}
 STATS = [
     (101, 1, 1, 90, 7.5, 2, 1.2, 4, 20, 25, 91, True, None, None),
@@ -178,7 +178,7 @@ def build_seed(db):
     for no, (team, player, minute, xg, outcome) in enumerate([(1, 101, 11, 0.7, "goal"), (2, 104, 30, 0.2, "saved"), (1, 101, 21, 0.5, "goal")], 1):
         x("INSERT INTO core.shots(season_id,match_id,team_id,shot_no,provider_shot_key,period,minute,player_id,xg,outcome,is_own_goal) VALUES (2025,1,%s,%s,%s,'first_half',%s,%s,%s,%s,false)",
           (team, no, f"s{no}", minute, player, xg, outcome))
-    # Vega's own table (the calculator's agg.standings), and the UEFA id of club 1.
+    # Agonetic's own table (the calculator's agg.standings), and the UEFA id of club 1.
     for team, pos, played, w, d, l, gf, ga, pts in [(1, 1, 3, 1, 1, 1, 2, 1, 4), (3, 2, 2, 1, 1, 0, 2, 1, 4), (2, 3, 2, 1, 0, 1, 3, 4, 3), (4, 4, 3, 0, 2, 1, 3, 4, 2)]:
         x("INSERT INTO agg.standings(competition_season_id,team_id,position,played,won,drawn,lost,goals_for,goals_against,points,updated_at) VALUES (1,%s,%s,%s,%s,%s,%s,%s,%s,%s,'2025-09-20T11:00:00Z')",
           (team, pos, played, w, d, l, gf, ga, pts))
@@ -263,7 +263,7 @@ def build_seed(db):
     x("""INSERT INTO agg.player_power(season_id,player_id,role,team_id,matches,minutes,total,rate,eligible,run_id,own_total,level_total)
          VALUES (2025,102,'centre_forward',2,6,540,0.6,0.055,false,%(run)s,0.55,0.05),(2024,101,'centre_forward',1,30,2400,14,0.44,true,%(run)s,12.0,2.0)""", {"run": run})
     x("INSERT INTO agg.lineup_models(version, fitted_at, matches, rated, elo_per_unit, elo_per_unit_error) VALUES ('lineup-v1', '2025-09-06T03:14:00Z', 28524, 75907, 44.8, 3.2)")
-    # The players' level (167 and 169, Score Vega v9.1), as level.write keeps it beside the ranking: the forward
+    # The players' level (167 and 169, Score Agonetic v9.1), as level.write keeps it beside the ranking: the forward
     # judged up front (his hour on the wing is not: too few minutes), a number 10, and the keeper, above the
     # minutes bar and without goals prevented on half his minutes (not measured, §54).
     level_run = x("""INSERT INTO agg.level_runs(season_id, version, status, started_at, finished_at, players, settings)
@@ -303,7 +303,7 @@ def build_seed(db):
     # keeper's ten minutes, too short and too ordinary for a grade to show.
     x("""INSERT INTO agg.player_power_matches(season_id,match_id,player_id,team_id,role,minutes,contribution,run_id,match_index)
          VALUES (2025,1,101,1,'centre_forward',90,1.6,%(run)s,2.5),(2025,1,104,2,'winger',70,0.0,%(run)s,0.0),(2025,1,103,4,'goalkeeper',10,0.1,%(run)s,0.4)""", {"run": run})
-    # Vega's grades where the statistics are (107): every played match of the seed with a level
+    # Agonetic's grades where the statistics are (107): every played match of the seed with a level
     # gets the normal score z = 3 (level − 7); match 1's three ranked ones are those above.
     ranked = {(1, 101), (1, 104), (1, 103)}
     for pid, mid, team, minutes, level, *_ in STATS:

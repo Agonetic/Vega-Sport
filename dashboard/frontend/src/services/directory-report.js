@@ -47,7 +47,7 @@ export function reportLeague(ids) {
 }
 
 // Use the player's own competition sample, not the combined directory totals.
-// Keep the usual Vega completeness and minimum cohort size rules.
+// Keep the usual Agonetic completeness and minimum cohort size rules.
 export function positionReport(pool, id) {
   const player = pool.find((p) => p.id === id);
   if (!player) return null;

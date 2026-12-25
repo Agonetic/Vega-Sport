@@ -1283,7 +1283,7 @@ class Store:
             self.entity(kind, key, fields)
 
     def season(self, label):
-        """Create a Vega season ("YYYY/YYYY+1", id = start year) and its partitions."""
+        """Create an Agonetic season ("YYYY/YYYY+1", id = start year) and its partitions."""
         sid = season_id(label)
         if sid is None:
             raise StoreError("INVALID_SEASON")
@@ -1328,7 +1328,7 @@ class Store:
         return sid
 
     def edition(self, competition_id, native_label):
-        """A provider edition becomes a competition-season of its Vega sporting season."""
+        """A provider edition becomes a competition-season of its Agonetic sporting season."""
         found = self.conn.execute(
             "SELECT c.name,p.provider_key FROM core.competitions c LEFT JOIN core.provider_ids p ON p.entity_type='competition' AND p.provider='pitchapi' AND p.entity_id=c.id AND p.is_current WHERE c.id=%s",
             (competition_id,),
@@ -1515,7 +1515,7 @@ class Store:
                     ("pitchapi:match:" + mk,),
                 )
             # The provider edition is compared with the edition it was stored under,
-            # not with the Vega season label (a calendar-year "2026" is 2026/2027).
+            # not with the Agonetic season label (a calendar-year "2026" is 2026/2027).
             sid, competition_id, label = self.conn.execute(
                 "SELECT cs.season_id,cs.competition_id,cs.native_label FROM core.competition_seasons cs WHERE cs.id=%s",
                 (competition_season_id,),

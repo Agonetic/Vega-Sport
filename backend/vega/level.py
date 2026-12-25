@@ -1,4 +1,4 @@
-"""Score Vega v11, the single player ranking.
+"""Score Agonetic v11, the single player ranking.
 
 The level estimates the Elo points a club gains with the player relative to an ordinary
 player at his position. The match grades use the same observations independently.
@@ -96,7 +96,7 @@ MIN_PAIRS, MIN_PAIRS_OWN = 20, 40  # players of two positions for a correlation;
 DEFAULT_RHO, MAX_RHO = 0.5, 0.98
 EXECUTION_ALPHA_XG = 12.0  # prior npxG volume for finishing execution shrinkage (np_goals - npxg)
 
-# Score Vega v10 outfield block specification: (name, kind, direction, denom_or_attempts, weight).
+# Score Agonetic v10 outfield block specification: (name, kind, direction, denom_or_attempts, weight).
 # Finishing drops -big_chances_missed and separates chance generation (npxg 0.70, shots_on_target 0.10)
 # from finishing execution (np_goals - npxg 0.20, shrunk by npxg exposure).
 V10_OUTFIELD_BLOCKS = {
@@ -207,7 +207,7 @@ def conjugate_execution_score(diff_sum, npxg_sum, alpha_exec=EXECUTION_ALPHA_XG)
 
 
 def club_prior(position, league_c, dom_c=0.0, *, league_elo=None, club_minute_share=1.0):
-    """Score Vega v11 light club context prior (01 §4.2): PSI=5.0 with league-gated positive
+    """Score Agonetic v11 light club context prior (01 §4.2): PSI=5.0 with league-gated positive
     dominance (0.25 at league_elo <= 1400 linearly to 0.85 at >= 1700; negative always 0.85)."""
     psi = PSI_BY_POSITION.get(position, PSI)
     eff_elo = (R_REF + 400.0 * float(league_c)) if league_elo is None else float(league_elo)
@@ -456,7 +456,7 @@ def _mixed(now, before, players=None):
 
 
 def mix_continuous_matches(match_rows, as_of_date):
-    """Continuous 24-month rolling match aggregation (Score Vega v11, 01 §1 & §2.D).
+    """Continuous 24-month rolling match aggregation (Score Agonetic v11, 01 §1 & §2.D).
 
     Eliminates the August-1st discrete season cliff via `unified_engine.time_weight(age_days)`
     (H = 240 d, cosine taper on [545, 730] d) and applies per-match asymmetric league translation
@@ -741,7 +741,7 @@ def _value(mine, refs, comp_mine=None, comp_scales=None):
         c = mine[base][2]
         kexp = comp_mine.get(base, {}).get("keeper_exposure") if comp_mine else None
         if kexp and len(kexp) >= 5 and kexp[4] > 0.0:
-            # Score Vega v11 Fisher/Bernoulli shot-variance shrinkage (01 §3.A)
+            # Score Agonetic v11 Fisher/Bernoulli shot-variance shrinkage (01 §3.A)
             r_gp_sum, _, _, _, v_gk_sum = kexp[:5]
             theta = KEEPER_V90_REF * (r_gp_sum / (v_gk_sum + KEEPER_V0))
             ledger_val = GOAL * theta
@@ -1091,7 +1091,7 @@ def levels(now, before, refs, people, *, now_components=None, before_components=
                 if r == GOALKEEPER and not is_measured:
                     return 0.0
                 v = (val - mean[r]) * (keeper_scale if r == GOALKEEPER else 1.0)
-                # Score Vega v11 asymmetric translation (01 §2.D) on centered excess, followed by the
+                # Score Agonetic v11 asymmetric translation (01 §2.D) on centered excess, followed by the
                 # fixed positional offset so men's full-back offset (-1.05) is never shrunk at low tau.
                 return tau * max(v, 0.0) + min(v, 0.0) + offsets.get(r, 0.0)
 
@@ -1447,7 +1447,7 @@ def recentre(cells, means=None):
 
 
 def read(rows, *, centre=R_REF, faced=frozenset(), team_passes=None, samples=True, stakes=None, league_elos=None):
-    """A season's player-matches as Score Vega v10 reads them.
+    """A season's player-matches as Score Agonetic v10 reads them.
     Separates pre-match `league_level` = (league_elo - R_REF) / 400 and
     `dominance` = (own_elo - league_elo) / 400, fits pre-match context expectations across
     all 5 blocks, records per-component sufficient statistics in `components`, and (when
@@ -1817,7 +1817,7 @@ def unpack(kept):
 
 
 def season_players(matches, *, linked, top, women, clubs, eligibility=power.ELIGIBILITY):
-    """Aggregate the same appearances used for grades, before restricting Score Vega to clubs.
+    """Aggregate the same appearances used for grades, before restricting Score Agonetic to clubs.
 
     The minutes threshold includes national-only players. A missing contribution does not
     count as a zero. The lineup models use the weighted sum, the grades the original value.

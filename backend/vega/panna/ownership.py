@@ -3080,7 +3080,7 @@ def _scan_opta_events_for_omids(
                 continue
             present.add(omid)
             if ev_type == "substitution":
-                # PN-94: Canonical Vega match_events contract (player_id=off, related_player_id=on)
+                # PN-94: Canonical Agonetic match_events contract (player_id=off, related_player_id=on)
                 op_pid = safe_str(cols["player_off_id"][i]) if "player_off_id" in cols else None
                 op_rel = safe_str(cols["player_on_id"][i]) if "player_on_id" in cols else None
             else:
@@ -11269,7 +11269,7 @@ def _replay_opta_match_facts_from_parquets(
                                 continue
                             ev_present.add(omid)
                             if et == "substitution":
-                                # PN-94: Canonical Vega match_events contract (player_id=off, related_player_id=on)
+                                # PN-94: Canonical Agonetic match_events contract (player_id=off, related_player_id=on)
                                 op_p = (safe_str(cols["player_off_id"][i]) if "player_off_id" in cols else None) or (
                                     safe_str(cols["player_id"][i]) if "player_id" in cols else None
                                 )
@@ -12308,7 +12308,7 @@ def repair_false_dob_merges(
         if miss_pl or pl_pf.metadata.num_rows <= 0:
             raise ValueError(f"INVALID_OPTA_PLAYERS_PARQUET: missing={miss_pl} rows={pl_pf.metadata.num_rows}")
 
-        # Build Opta team -> active Vega team map
+        # Build Opta team -> active Agonetic team map
         merged_teams = dict(conn.execute("SELECT id, merged_into FROM core.teams WHERE merged_into IS NOT NULL").fetchall())
         opta_teams: dict[str, int] = {}
         for pkey, tid in conn.execute(

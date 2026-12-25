@@ -2470,7 +2470,7 @@ html:not([data-route-skeleton]) .route-skeleton {
   color: var(--muted);
 }
 
-/* A coming match's odds (MatchOdds): the best price of each outcome in bold, Vega's fair odds apart. */
+/* A coming match's odds (MatchOdds): the best price of each outcome in bold, Agonetic's fair odds apart. */
 .match-odds-table td {
   font-variant-numeric: tabular-nums;
 }

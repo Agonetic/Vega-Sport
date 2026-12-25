@@ -24,7 +24,7 @@ test('missing values always sort last and observed zero remains a real value', (
   assert.deepEqual(sortRows(rows,'xg','asc').map(x=>x.id),['a','d','b','c']);
   assert.deepEqual(sortRows(rows,'xg','desc').map(x=>x.id),['d','a','b','c']);
 });
-test('per-90 transformations preserve missingness and never transform Vega grades', () => {
+test('per-90 transformations preserve missingness and never transform Agonetic grades', () => {
   assert.equal(per90(null,45),null);
   assert.equal(per90(2,0),null);
   assert.equal(per90(0,45),0);

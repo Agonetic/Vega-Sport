@@ -289,7 +289,7 @@ test("home-local: a country's competitions, its window to today + 7, its matches
     [id(980019), 1.83],
   ]);
   assert.deepEqual(d.matches.find((r) => r.fixture.id === "m_aaaaa6").forecast, { home: 0.5123, draw: 0.2501, away: 0.2376 });
-  // L6: Ligue 1's table (Vega's own in the seed), its top six (four clubs).
+  // L6: Ligue 1's table (Agonetic's own in the seed), its top six (four clubs).
   assert.equal(d.table.leagueId, "l_3FJFUl");
   assert.deepEqual(d.table.rows.map((r) => [r.id, r.position, r.points]), [["t_aaaaa1", 1, 4], ["t_aaaaa3", 2, 4], ["t_aaaaa2", 3, 3], ["t_aaaaa4", 4, 2]]);
   // Nothing personal, and the home's public cache.

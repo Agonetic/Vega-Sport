@@ -1,6 +1,6 @@
 """Club and national Elo, player-match contributions and grades.
 
-Score Vega (level.py) is the only player ranking. Its players and Ballon d'Or (award.py)
+Score Agonetic (level.py) is the only player ranking. Its players and Ballon d'Or (award.py)
 are computed from the same match observations. Legacy lineup and profile readers still
 need stakes-weighted contributions and minutes by role, independently of a player's score.
 
@@ -2116,7 +2116,7 @@ def refresh_players(conn, season, *, eligibility=ELIGIBILITY):
     references of a large season takes longer than that.
 
     The Ballon d'Or race reads the same year's level. A failure of the race is recorded
-    separately so that it cannot block the grades or Score Vega."""
+    separately so that it cannot block the grades or Score Agonetic."""
     from . import award
     from . import level as levels  # level.py reads this module's blocks and references
 
@@ -2274,7 +2274,7 @@ def refresh_players(conn, season, *, eligibility=ELIGIBILITY):
                 copy.write_row((season, *match, run))
         conn.execute("DELETE FROM agg.player_power_roles WHERE season_id=%s", (season,))
         # Compatibility projection. The lineup models use own_total, the weighted sum of
-        # appearances, not Score Vega's own (an Elo estimate). No second index or prior.
+        # appearances, not Score Agonetic's own (an Elo estimate). No second index or prior.
         with conn.cursor().copy(
             """COPY agg.player_power(season_id, player_id, role, team_id, matches, minutes, total, rate, eligible,
                  score, rank, role_rank, run_id, own_total, linked, top_division, universe, in_league) FROM STDIN"""
@@ -2588,7 +2588,7 @@ def stale_rankings(conn, *, include_award=True):
     own (an earlier rule's run, whatever its order: production ranked 2020 after 2021,
     FAILURE_MODES §48), most recent first. The partial run publishes players = 0 and
     deletes those references itself, so it is listed once. After them, oldest first, the
-    years whose level (Score Vega) is missing, of another version or other settings, or
+    years whose level (Score Agonetic) is missing, of another version or other settings, or
     older than the year before's (§49, §54), the years whose Ballon d'Or race on the level is
     missing or out of date (award.stale, §60, when include_award is true), and the years whose
     ranking read another national Elo than the published run's: other national teams, or

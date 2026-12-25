@@ -1,5 +1,5 @@
-// GH #305 / VI-182 (GH305-c): frontend Vega-native ID guards accept both 6-char PitchAPI keys
-// and 7-digit Vega-native keys ([lptm]_v\d{7}), while still rejecting malformed IDs.
+// GH #305 / VI-182 (GH305-c): frontend Agonetic-native ID guards accept both 6-char PitchAPI keys
+// and 7-digit Agonetic-native keys ([lptm]_v\d{7}), while still rejecting malformed IDs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeHomeState } from "../dashboard/frontend/src/services/home-bootstrap-preferences.js";

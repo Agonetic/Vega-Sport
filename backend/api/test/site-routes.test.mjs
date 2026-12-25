@@ -29,7 +29,7 @@ test("every rewritten read is served", { skip }, async () => {
   assert.ok(leagues.some((l) => l.id === "l_3FJFUl"));
 });
 
-test("cups by their Vega id", { skip }, async () => {
+test("cups by their Agonetic id", { skip }, async () => {
   const read = async (url) => (await get(url)).body;
   const euro = await cupId("open-cups", "euro", read);
   const nations = await cupId("nations-results", "nations-league", read);

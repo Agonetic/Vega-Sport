@@ -139,7 +139,7 @@ function validScore(value) {
   return Number.isInteger(value) && value >= 0;
 }
 
-/** Played to its end, or decided by a ruling: its score counts, as in Vega's own table (calculator.STANDINGS_SQL). */
+/** Played to its end, or decided by a ruling: its score counts, as in Agonetic's own table (calculator.STANDINGS_SQL). */
 const settled = (match) =>
   match.status === "finished" || match.status === "awarded";
 

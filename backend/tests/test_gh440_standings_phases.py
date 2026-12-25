@@ -25,7 +25,7 @@
   link by their PitchAPI key, even after a rename. The promoted clubs link by their own names. A name that
   designates no club refuses the table and is reported. A reviewed name never goes to another club.
 - FM-PH-15: The groups must follow the season, not only its end: one table per group during the Apertura, an
-  empty Clausura between the halves, two partial halves, knockout matches in between. A table behind Vega's
+  empty Clausura between the halves, two partial halves, knockout matches in between. A table behind Agonetic's
   results is dated by its own matches. A table ahead of them waits.
 - FM-PH-16: A key that PitchAPI gives to another club must fail on the results, not on the name.
 - FM-PH-17: Two clubs exchanged between the groups keep correct rows. The fixtures must expose them. Too few
@@ -367,7 +367,7 @@ class GH440StandingsPhasesDatabaseTests(unittest.TestCase):
                 outcome1 = sources.run_due(collect, lambda _: json.loads(json.dumps(VEIKKAUS_WIDGET)), NOW, names={"sportscore"})[("sportscore", f"standings:{key}")]
         self.assertEqual(outcome1, "ok")
 
-        # API must serve SportScore (NOT Vega flat agg!), ordered playoffs first, then regular!
+        # API must serve SportScore (NOT Agonetic flat agg!), ordered playoffs first, then regular!
         [res1] = http(DSN, [f"/api/standings?competition={key}"])
         self.assertEqual(res1["status"], 200, res1)
         self.assertEqual(res1["body"]["source"], "SportScore")

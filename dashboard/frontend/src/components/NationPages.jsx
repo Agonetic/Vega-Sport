@@ -2,7 +2,7 @@
 
 import { CompetitionPicker } from "./CompetitionPicker.jsx";
 /* The nation pages (VI-18, approved mock-up of 16 Nov 2026): the national teams ranked by their
- * Vega Elo, and one nation's page built like a club's: its head (§ 86), then its season, its
+ * Agonetic Elo, and one nation's page built like a club's: its head (§ 86), then its season, its
  * Elo, its matches, the players of its latest tournament and its runs in the major tournaments.
  * Everything comes from /api/nations: a fact the base lacks (a coach, a score of an old final)
  * is left out, never filled in. */
@@ -1207,7 +1207,7 @@ function NationSeasonSelect({ season }) {
 
 /**
  * The nation's head (FAILURE_MODES § 86, piste B; the identity column before): the flag, the name, « Sélection
- * nationale » and its latest competition; the season and « Favoris » at the right; under them the Vega ranking, the
+ * nationale » and its latest competition; the season and « Favoris » at the right; under them the Agonetic ranking, the
  * Elo, the record, the goals, the form and the last major tournament. The overview's strip that repeated them goes.
  */
 function NationHero({ nation, last }) {

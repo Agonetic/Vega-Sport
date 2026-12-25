@@ -16,18 +16,18 @@ const TERMS = {
   "moyenne des centiles":
     "Moyenne de ses centiles sur les statistiques comparées.",
   "b · pd": "Buts marqués et passes décisives.",
-  "note vega":
+  "note agonetic":
     "Note moyenne sur 10 sur ses matchs de la saison (20 minutes ou plus) : 5,0 correspond à un match ordinaire.",
   note: "Note sur 10 du match : 5,0 correspond à un match ordinaire.",
-  "note vega du match":
+  "note agonetic du match":
     "Note sur 10 de son match : 5,0 correspond à un match ordinaire.",
   "tirs (cadrés)": "Tirs tentés, et entre parenthèses ceux qui étaient cadrés.",
   touches: "Ballons touchés.",
   cadrés: "Tirs qui allaient au but (arrêtés ou marqués).",
-  "indice vega":
-    "Score Vega sur 100 : ce qu'il apporte, corrigé du niveau où il joue ; 100 est le meilleur de la saison.",
+  "indice agonetic":
+    "Score Agonetic sur 100 : ce qu'il apporte, corrigé du niveau où il joue ; 100 est le meilleur de la saison.",
   "niveau actuel":
-    "Score Vega sur 100 de la saison : ce qu'il apporte, corrigé du niveau où il joue.",
+    "Score Agonetic sur 100 de la saison : ce qu'il apporte, corrigé du niveau où il joue.",
   "club actuel": "Club où il joue aujourd'hui.",
   centile:
     "Part des joueurs comparables qu'il dépasse : à 90, il fait mieux que 90 % d'entre eux.",
@@ -102,7 +102,7 @@ const TERMS = {
   /* ---------------------------------------------------- player profile */
   "profil statistique":
     "Ses centiles par 90 minutes face aux joueurs du même poste.",
-  "indice vega par rôle":
+  "indice agonetic par rôle":
     "Sa note sur 100 dans chaque rôle de son poste, d'après les statistiques qui comptent pour ce rôle.",
   "scores par compétence":
     "Moyenne sur 100 de ses centiles dans chaque famille de statistiques.",
@@ -166,7 +166,7 @@ const TERMS = {
   "xpts / match":
     "Points attendus par match : ce que les occasions des deux équipes laissaient espérer.",
   forme: "Résultats des derniers matchs, le plus récent à droite.",
-  "indice vega club":
+  "indice agonetic club":
     "Note sur 100 du club : la moyenne de ses centiles dans chaque phase de jeu.",
   attaque: "Les occasions qu'il se crée.",
   contrôle: "Le ballon et le terrain qu'il tient.",
@@ -299,13 +299,13 @@ const TERMS = {
   "rang européen": "Place parmi les clubs européens.",
   coefficient:
     "Points gagnés en coupes d'Europe, qui fixent les places européennes.",
-  "indice / 100": "Score Vega sur 100.",
-  contribution: "Ce que le match a apporté à son score Vega.",
+  "indice / 100": "Score Agonetic sur 100.",
+  contribution: "Ce que le match a apporté à son score Agonetic.",
   importance: "Enjeu du match : un match décisif compte davantage.",
   "xg + xa": "Buts attendus et passes décisives attendues réunis.",
-  "xg vega": "Buts attendus calculés par le modèle de Vega.",
-  "vega (cote juste)":
-    "Cote qui correspond à la probabilité calculée par Vega, sans marge de bookmaker.",
+  "xg agonetic": "Buts attendus calculés par le modèle d'Agonetic.",
+  "agonetic (cote juste)":
+    "Cote qui correspond à la probabilité calculée par Agonetic, sans marge de bookmaker.",
   dribbles: "Dribbles réussis.",
   "tirs pour": "Tirs de l'équipe.",
   "tirs contre": "Tirs adverses.",
@@ -383,7 +383,7 @@ const TERMS = {
     "Note moyenne sur 10 sur ses matchs notés de la saison (20 minutes ou plus).",
   "note du match":
     "Note du match sur 10 par rapport au poste (5,0 est un match ordinaire).",
-  "score vega":
+  "score agonetic":
     "Niveau global du joueur sur 100 : combine sa production sur le terrain et le niveau des compétitions disputées.",
   "force club":
     "Niveau global du club sur 100 issu du classement Elo des rencontres officielles.",

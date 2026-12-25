@@ -90,7 +90,7 @@ test("#2 summarizeFantasyHistory calculates best rank, bench regret, transfer hi
   assert.equal(fh.used, false);
 });
 
-test("#3 & #4 Vega Elo FDR, Gameweek Planner (Captain/Bench/Differentials), and Transfer Upgrade Finder", () => {
+test("#3 & #4 Agonetic Elo FDR, Gameweek Planner (Captain/Bench/Differentials), and Transfer Upgrade Finder", () => {
   // Strong home favorite -> FDR 1; big away underdog -> FDR 5
   assert.equal(computeEloFdr(2050, 1750, true).fdr, 1);
   assert.equal(computeEloFdr(1700, 2050, false).fdr, 5);

@@ -2,12 +2,12 @@
  * Support reads of main (aws-app.js `support`, relational-support.js), read from
  * api.club_facts, api.coach_portraits, api.stadiums and api.stadium_plans (027), which
  * vega/sources/wikidata.py fills with main's own Wikidata and Commons readers. Routes
- * name no source (030_neutral_reads.sql) and take Vega ids:
+ * name no source (030_neutral_reads.sql) and take Agonetic ids:
  * - GET /api/club-facts?club=t_…: main's /api/club-wikidata body (founded, stadium, coach);
  * - GET /api/stadium?club=t_…: the club's home stadium, main's /api/stadium body;
  * - GET /api/coach-portrait?name=, /api/player-honours?id=p_…, /api/assets?url=.
  *
- * Differences with the legacy read: clubs and stadiums are designated by the club's Vega id
+ * Differences with the legacy read: clubs and stadiums are designated by the club's Agonetic id
  * (legacy: a UEFA id, or a name and country; a stadium's Wikidata id); a coach's photo may
  * come from the portrait search as well as from Wikidata.
  */

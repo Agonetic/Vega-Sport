@@ -1,5 +1,5 @@
 /**
- * Pure search, relevance ranking, and accent-insensitive highlighting for the Vega Wiki (/wiki).
+ * Pure search, relevance ranking, and accent-insensitive highlighting for the Agonetic Wiki (/wiki).
  * Kept free of React and server imports so both the interactive client explorer and unit tests share it.
  */
 
@@ -17,6 +17,11 @@ export function normalizeWikiText(value) {
     .replace(PUNCT_SEPARATORS, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Links and searches from before the brand's new name (24 December 2026) still find their entry. */
+export function currentWikiTerm(value) {
+  return String(value ?? "").replace(/\bvega\b/gi, "agonetic");
 }
 
 /** Compact form without spaces or punctuation for shorthand matching (e.g. "xG + xA" -> "xgxa", "ballon d'or" -> "ballondor"). */
@@ -45,7 +50,8 @@ function fieldHasWordPrefix(haystack, token) {
  * Score an entry against a raw query. Returns 0 when the entry does not match every query token,
  * or a positive relevance score so exact symbol/title matches rank above prose mentions.
  */
-export function rankWikiEntry(entry, rawQuery) {
+export function rankWikiEntry(entry, query) {
+  const rawQuery = currentWikiTerm(query);
   const fullQuery = normalizeWikiText(rawQuery);
   if (!fullQuery) return 1;
   const compactQuery = compactWikiText(rawQuery);

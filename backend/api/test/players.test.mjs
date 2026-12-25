@@ -37,7 +37,7 @@ test("player directory: envelope, grade order, records", { skip }, async () => {
     [p1.name, p1.imageUrl, p1.team, p1.league, p1.position, p1.positionId, p1.matches],
     ["Élie Durand", "https://img.example/p1.png", "Olympique Été", "Ligue 1", "Attaquant", 91, 3],
   );
-  // The player's Score Vega of the season (api.player_levels preferred, fallback to api.power_players).
+  // The player's Score Agonetic of the season (api.player_levels preferred, fallback to api.power_players).
   assert.deepEqual(p1.power, {
     rank: 1, score: 79.7, role: "centre_forward", position: "Avant-centre", positionKey: "centre_forward", roleRank: 1, positionRank: 1,
     ownContribution: 14.2, clubLevel: 7.2, linked: true, eligible: true, measured: true, provisional: false, universe: "men", provisionalReason: null,
@@ -96,7 +96,7 @@ test("rankings and their eligibility", { skip }, async () => {
   assert.deepEqual(ids((await get(players + "&ranking=goals")).body), ["p_aaaab4", "p_aaaab1"]);
   // Fewer than five graded matches: nobody is ranked on the season grade.
   assert.equal((await get(players + "&ranking=grade")).body.pagination.total, 0);
-  // By the Vega score of the season: the ranked players, best first (api.player_levels).
+  // By the Agonetic score of the season: the ranked players, best first (api.player_levels).
   assert.deepEqual(ids((await get(players + "&ranking=score")).body), ["p_aaaab1", "p_aaaab4", "p_aaaab3"]);
   assert.deepEqual(ids((await get(players + "&sort=score&direction=asc")).body).slice(0, 3), ["p_aaaab3", "p_aaaab4", "p_aaaab1"]);
   assert.deepEqual(ids((await get(players + "&basis=total&sort=goals")).body), ["p_aaaab4", "p_aaaab1", "p_aaaab3", "p_aaaab2"]);

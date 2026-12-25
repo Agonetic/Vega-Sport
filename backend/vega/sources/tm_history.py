@@ -38,7 +38,7 @@ ATTRIBUTION = {
     "license": "CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/legalcode)",
     "coverage": "League seasons 2012/13–2020/21 of the Premier League, LaLiga, Bundesliga, Serie A and Ligue 1: each player's "
                 "matches, minutes, goals, assists and cards per club, from Transfermarkt's appearances. Modified: summed per "
-                "league season, player and club; players and clubs linked to the Vega base where the Transfermarkt process linked them.",
+                "league season, player and club; players and clubs linked to the Agonetic base where the Transfermarkt process linked them.",
 }
 # The files read, smallest first (a file that differs stops the reading before the next): SHA-256 of each as served on
 # 23 November 2026, and the most the client accepts of it (the appearances file is 45,253,638 bytes).

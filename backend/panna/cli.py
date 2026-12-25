@@ -463,7 +463,7 @@ def cmd_verify(args, out):
 
 
 def cmd_pilot(args, out):
-    """S1 (FAILURE_MODES.md section 8): one Opta key, one Vega match, under its scope manifest (backend/panna/pilot.py)."""
+    """S1 (FAILURE_MODES.md section 8): one Opta key, one Agonetic match, under its scope manifest (backend/panna/pilot.py)."""
     from . import pilot
     try:
         if args.step == "revert":

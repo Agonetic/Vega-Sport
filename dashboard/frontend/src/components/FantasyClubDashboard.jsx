@@ -254,7 +254,7 @@ export default function FantasyClubDashboard() {
     }
   }
 
-  // 1. Fetch Vega stats for the active Fantasy team's clubs/league in one bounded query.
+  // 1. Fetch Agonetic stats for the active Fantasy team's clubs/league in one bounded query.
   const activeTeamIds = useMemo(() => {
     if (!active) return [];
     return [
@@ -474,7 +474,7 @@ export default function FantasyClubDashboard() {
     [historyState.data],
   );
 
-  // #5 Live Matchday (Pulselive official live API, or Vega live scores fallback)
+  // #5 Live Matchday (Pulselive official live API, or Agonetic live scores fallback)
   const [liveApiState, setLiveApiState] = useState({
     key: "",
     loading: false,

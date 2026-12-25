@@ -1,7 +1,7 @@
-"""Vega sporting season of a provider edition (port of the previous pipeline's football_seasons.py).
+"""Agonetic sporting season of a provider edition (port of the previous pipeline's football_seasons.py).
 
 The provider edition ("2026", "2025/2026") is kept in core.competition_seasons.native_label.
-The Vega season is always "YYYY/YYYY+1" and its id is the starting year, which orders the
+The Agonetic season is always "YYYY/YYYY+1" and its id is the starting year, which orders the
 season partitions. Tournaments played in June/July belong to the season that ends then.
 """
 
@@ -70,7 +70,7 @@ def tournament_kind(league_key=None, league_name=None):
 
 
 def sporting_season(native_label, league_key=None, league_name=None):
-    """Return the Vega season label, or None when the edition is not a season label."""
+    """Return the Agonetic season label, or None when the edition is not a season label."""
     found = SEASON.fullmatch(str(native_label or ""))
     if not found:
         return None
@@ -89,9 +89,9 @@ def sporting_season(native_label, league_key=None, league_name=None):
 
 
 class Sprint(NamedTuple):
-    """The short season a league plays before it changes calendar: a competition of its own in Vega."""
+    """The short season a league plays before it changes calendar: a competition of its own in Agonetic."""
 
-    key: str  # its key in Vega, of a provider key's shape; the provider knows only the league's
+    key: str  # its key in Agonetic, of a provider key's shape; the provider knows only the league's
     name: str
     label: str  # the provider's calendar-year label
     first: date
@@ -109,7 +109,7 @@ def today():
 
 
 def vega_edition(key, label, day=None):
-    """(competition key, label) in Vega of a provider's edition, for a match of that day when it is known.
+    """(competition key, label) in Agonetic of a provider's edition, for a match of that day when it is known.
 
     The day decides, since a provider may label a season that spans two years by the year of each match."""
     sprint = SPRINTS.get(key)
@@ -126,12 +126,12 @@ def vega_edition(key, label, day=None):
 
 
 def provider_edition(key, label):
-    """The provider's (league key, label) of a Vega edition: what to ask it for."""
+    """The provider's (league key, label) of an Agonetic edition: what to ask it for."""
     return (_LEAGUE_OF[key], SPRINTS[_LEAGUE_OF[key]].label) if key in _LEAGUE_OF else (key, label)
 
 
 def season_id(label):
-    """The id of a Vega season label is its starting year."""
+    """The id of an Agonetic season label is its starting year."""
     found = SEASON.fullmatch(str(label or ""))
     if not found or found.group(2) is None or int(found.group(2)) != int(found.group(1)) + 1:
         return None

@@ -332,6 +332,15 @@ run_task() {
   echo "$task"
 }
 ssm_value() { aws ssm get-parameter --name "$1" ${2:+--with-decryption} --query Parameter.Value --output text 2>/dev/null || true; }
+# The same for a switch that opens something while it is absent: only a parameter that does not exist reads as absent.
+# Any other error (a refused right, a throttled call, no answer) is printed and returned.
+ssm_switch() {
+  local error
+  { error=$(aws ssm get-parameter --name "$1" --query Parameter.Value --output text 2>&1 >&3); } 3>&1 && return 0
+  case "$error" in *ParameterNotFound*) return 0 ;; esac
+  echo "$1 cannot be read: $error" >&2
+  return 1
+}
 # GH203 (D10): verify and return a prebuilt CI Lambda package for $TAG when PREBUILT_PACKAGES_DIR is set.
 prebuilt_package() {
   local kind=$1 path
@@ -396,7 +405,7 @@ PREREQUISITES
       *) problems+=("payments: only ${payments[*]} of stripe-secret-key, stripe-webhook-secret, resend-api-key and mail-from exist under /vega/v2/: all four or none (backend/account/DEPLOYMENT.md, section 7)") ;;
     esac
     value=$(ssm_value /vega/v2/mail-from); pattern='^[^<>@]+ <[^<>@ ]+@[a-z0-9.-]+>$'
-    [ -z "$value" ] || [[ $value =~ $pattern ]] || problems+=("/vega/v2/mail-from: malformed (SSM String, a name and an address: Vega Sport <hello@agonetic.com>)")
+    [ -z "$value" ] || [[ $value =~ $pattern ]] || problems+=("/vega/v2/mail-from: malformed (SSM String, a name and an address: Agonetic Sport <hello@agonetic.com>)")
     # Absent, the stack is created at step 11; present, CloudFormation must be able to update it.
     status=$(aws cloudformation describe-stacks --stack-name vega-v2-account --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
     case "$status" in
@@ -506,7 +515,10 @@ if [ "$COMPONENTS" = all ]; then ai_preflight; fi
 PAYWALL_KEYS=
 paywall_preflight() {
   local LC_ALL=C switch key
-  switch=$(ssm_value /vega/v2/paywall)
+  if ! switch=$(ssm_switch /vega/v2/paywall); then
+    echo "paywall: its switch cannot be read, and taken as off it would open the reserved reads to everyone. The Deploy stops before changing anything." >&2
+    return 1
+  fi
   case "$switch" in
     ""|None|off) echo "paywall: off (SSM /vega/v2/paywall): every read of the API stays public"; return 0 ;;
     on) ;;
@@ -2498,7 +2510,10 @@ if [ "$COMPONENTS" = all ] && [ "$ACCOUNT" = on ]; then
     PassKeys="k1:$pass_key" PassKeyCurrent=k1 NeonApiKey="$neon_key" NeonProjectId="$(ssm_value /vega/v2/neon-project-id)" \
     NeonBranchId="$(ssm_value /vega/v2/neon-branch-id)" StripeSecretKey="$stripe_key" StripeWebhookSecret="$stripe_hook" \
     ResendApiKey="$resend_key" MailFrom="$(ssm_value /vega/v2/mail-from)"
-  echo "account API: $(output vega-v2-account FrontUrl)"
+  # Read by the owner for Vercel (ACCOUNT_API_ORIGIN), from a terminal or the stack's outputs; masked in the workflow's log.
+  front_url=$(output vega-v2-account FrontUrl)
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$front_url"
+  echo "account API: $front_url"
 fi
 # --- end of the account API ---
 # --- The assistant and the MCP server: after the account, whose store counts for both. Each package is built, and each

@@ -49,7 +49,7 @@ export function parseReadScope(params) {
   return { season, leagueIds };
 }
 
-/** `alias` must expose `season` (Vega label) and `league_id` (public competition id);
+/** `alias` must expose `season` (Agonetic label) and `league_id` (public competition id);
  * with `seasonId`, also `season_id`: the season's id is pinned, so only its partitions
  * are read (the appearance reads). */
 export function scopeWhere(alias, scope, values, { seasonId = false } = {}) {
@@ -196,6 +196,35 @@ export function checkReadGeneration(params, generation) {
     reject(409, "Les données ont été actualisées. Rechargez la première page.");
 }
 
+/** The current publication's generation, one row (currentGeneration; the home's version statement when pinned). */
+export const GENERATION_SQL = "SELECT generation::text AS generation FROM api.publication";
+
+/**
+ * The current publication's generation alone: one row of api.publication, null without one. A read pinned to a
+ * publication (`generation`) compares it in its statement, which is planned whole before anything is compared, and
+ * run whole too when it compares only after (the European pool's, a competition's season); a fence inside it (an
+ * EXISTS on the publication it materializes first) keeps it from reading, never from being planned. Such a read
+ * compares this row first and refuses another publication (409) before its statement. The statement keeps its own
+ * comparison: a publication may come between the two. A read without `generation` never reads it.
+ */
+export async function currentGeneration(read) {
+  const [row] = await read(GENERATION_SQL);
+  return row?.generation ?? null;
+}
+
+// The requests whose generation readValidator has compared, and found current: none reads it again.
+const COMPARED = new WeakSet();
+
+/**
+ * A read pinned to a publication: another one refused on its generation alone (currentGeneration), before the read's
+ * statement. Nothing is read without `generation`, nor once readValidator has compared it for this request (a HEAD, a
+ * conditional GET).
+ */
+export async function pinnedGeneration(req, params, read) {
+  if (!params.has("generation") || COMPARED.has(req)) return;
+  checkReadGeneration(params, await currentGeneration(read));
+}
+
 const iso = (value) => (value instanceof Date ? value.toISOString() : value ?? null);
 const day = (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value ?? null);
 
@@ -222,6 +251,7 @@ export async function readValidator(req, params, scope, read, { periodKey = null
   const values = [];
   const [snapshot] = await read(publicationSql(scope, values), values);
   checkReadGeneration(params, snapshot?.generation);
+  COMPARED.add(req);
   const etag = readEtag(req, params, snapshot, periodKey);
   if (req.method === "HEAD" || matchesEtag(req.headers.get("if-none-match"), etag))
     return readResponse(req, params, snapshot, null, { periodKey, ttl, stale, personal });

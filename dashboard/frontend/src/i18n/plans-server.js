@@ -75,7 +75,7 @@ const COPY = {
   fr: {
     title: "Offres",
     metaDescription:
-      "Les offres de Vega Sport : ce que Gratuit, Plus et Pro ouvrent, et leur prix au mois ou à l’année.",
+      "Les offres d’Agonetic Sport : ce que Gratuit, Plus et Pro ouvrent, et leur prix au mois ou à l’année.",
     period: "Facturation",
     month: "Au mois",
     year: "À l’année",
@@ -112,7 +112,7 @@ const COPY = {
       scores: ["Scores et calendrier", "En direct, à venir et passés"],
       lineups: [
         "Compositions et notes",
-        "Le onze probable, puis l’officiel et la note Vega de chaque joueur",
+        "Le onze probable, puis l’officiel et la note Agonetic de chaque joueur",
       ],
       stats: [
         "Résumé et statistiques",
@@ -264,7 +264,7 @@ const COPY = {
   en: {
     title: "Plans",
     metaDescription:
-      "Vega Sport plans: what Free, Plus and Pro open, with monthly and yearly prices.",
+      "Agonetic Sport plans: what Free, Plus and Pro open, with monthly and yearly prices.",
     period: "Billing",
     month: "Monthly",
     year: "Yearly",
@@ -301,7 +301,7 @@ const COPY = {
       scores: ["Scores and fixtures", "Live, upcoming and past"],
       lineups: [
         "Line-ups and grades",
-        "The probable eleven, then the official one with every player’s Vega grade",
+        "The probable eleven, then the official one with every player’s Agonetic grade",
       ],
       stats: [
         "Summary and statistics",
@@ -435,7 +435,7 @@ const COPY = {
   es: {
     title: "Planes",
     metaDescription:
-      "Los planes de Vega Sport: qué abren Gratis, Plus y Pro, y su precio al mes o al año.",
+      "Los planes de Agonetic Sport: qué abren Gratis, Plus y Pro, y su precio al mes o al año.",
     period: "Facturación",
     month: "Al mes",
     year: "Al año",
@@ -472,7 +472,7 @@ const COPY = {
       scores: ["Resultados y calendario", "En directo, próximos y pasados"],
       lineups: [
         "Alineaciones y notas",
-        "El once probable, luego el oficial y la nota Vega de cada jugador",
+        "El once probable, luego el oficial y la nota Agonetic de cada jugador",
       ],
       stats: [
         "Resumen y estadísticas",
@@ -624,7 +624,7 @@ const COPY = {
   de: {
     title: "Tarife",
     metaDescription:
-      "Die Tarife von Vega Sport: was Kostenlos, Plus und Pro öffnen, mit Preisen pro Monat und Jahr.",
+      "Die Tarife von Agonetic Sport: was Kostenlos, Plus und Pro öffnen, mit Preisen pro Monat und Jahr.",
     period: "Abrechnung",
     month: "Monatlich",
     year: "Jährlich",
@@ -661,7 +661,7 @@ const COPY = {
       scores: ["Ergebnisse und Spielplan", "Live, kommend und vergangen"],
       lineups: [
         "Aufstellungen und Noten",
-        "Die mögliche Elf, dann die offizielle mit der Vega-Note jedes Spielers",
+        "Die mögliche Elf, dann die offizielle mit der Agonetic-Note jedes Spielers",
       ],
       stats: [
         "Überblick und Statistiken",
@@ -804,7 +804,7 @@ const COPY = {
   it: {
     title: "Piani",
     metaDescription:
-      "I piani di Vega Sport: cosa aprono Gratuito, Plus e Pro, con prezzi al mese e all’anno.",
+      "I piani di Agonetic Sport: cosa aprono Gratuito, Plus e Pro, con prezzi al mese e all’anno.",
     period: "Fatturazione",
     month: "Al mese",
     year: "All’anno",
@@ -841,7 +841,7 @@ const COPY = {
       scores: ["Risultati e calendario", "In diretta, in arrivo e passati"],
       lineups: [
         "Formazioni e voti",
-        "L’undici probabile, poi quello ufficiale con il voto Vega di ogni giocatore",
+        "L’undici probabile, poi quello ufficiale con il voto Agonetic di ogni giocatore",
       ],
       stats: [
         "Riepilogo e statistiche",
@@ -996,7 +996,7 @@ const COPY = {
   nl: {
     title: "Abonnementen",
     metaDescription:
-      "De abonnementen van Vega Sport: wat Gratis, Plus en Pro openen, met prijzen per maand en per jaar.",
+      "De abonnementen van Agonetic Sport: wat Gratis, Plus en Pro openen, met prijzen per maand en per jaar.",
     period: "Facturering",
     month: "Per maand",
     year: "Per jaar",
@@ -1033,7 +1033,7 @@ const COPY = {
       scores: ["Uitslagen en programma", "Live, komend en gespeeld"],
       lineups: [
         "Opstellingen en cijfers",
-        "De vermoedelijke elf, daarna de officiële met het Vega-cijfer van elke speler",
+        "De vermoedelijke elf, daarna de officiële met het Agonetic-cijfer van elke speler",
       ],
       stats: [
         "Samenvatting en statistieken",
@@ -1185,7 +1185,7 @@ const COPY = {
   pt: {
     title: "Planos",
     metaDescription:
-      "Os planos do Vega Sport: o que Gratuito, Plus e Pro abrem, com preços por mês e por ano.",
+      "Os planos do Agonetic Sport: o que Gratuito, Plus e Pro abrem, com preços por mês e por ano.",
     period: "Cobrança",
     month: "Por mês",
     year: "Por ano",
@@ -1222,7 +1222,7 @@ const COPY = {
       scores: ["Placares e calendário", "Ao vivo, próximos e passados"],
       lineups: [
         "Escalações e notas",
-        "Os onze prováveis, depois os oficiais com a nota Vega de cada jogador",
+        "Os onze prováveis, depois os oficiais com a nota Agonetic de cada jogador",
       ],
       stats: [
         "Resumo e estatísticas",
@@ -1368,7 +1368,7 @@ const COPY = {
   ru: {
     title: "Тарифы",
     metaDescription:
-      "Тарифы Vega Sport: что открывают «Бесплатный», Plus и Pro, цены за месяц и за год.",
+      "Тарифы Agonetic Sport: что открывают «Бесплатный», Plus и Pro, цены за месяц и за год.",
     period: "Оплата",
     month: "За месяц",
     year: "За год",
@@ -1405,7 +1405,7 @@ const COPY = {
       scores: ["Счёт и календарь", "Текущие, будущие и прошедшие матчи"],
       lineups: [
         "Составы и оценки",
-        "Вероятный состав, затем официальный и оценка Vega каждого игрока",
+        "Вероятный состав, затем официальный и оценка Agonetic каждого игрока",
       ],
       stats: [
         "Обзор и статистика",

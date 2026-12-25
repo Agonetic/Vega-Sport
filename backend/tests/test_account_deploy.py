@@ -453,12 +453,16 @@ class AccountDeployTest(unittest.TestCase):
         run = self.deploy(state, actions=True)
         self.assertEqual(run.code, 0, run.log)
         params = run.state["params"]
-        secrets = [params["/vega/v2/account-database-url"]["Value"], params["/vega/v2/pass-key/k1"]["Value"], neon_key]
+        # The front's address with them: the site alone calls it, through its relay, and the workflow's log is public.
+        secrets = [params["/vega/v2/account-database-url"]["Value"], params["/vega/v2/pass-key/k1"]["Value"], neon_key, FRONT_URL]
         lines = run.out.splitlines()
         for secret in secrets:
             masks = [i for i, line in enumerate(lines) if line == f"::add-mask::{secret}"]
             self.assertEqual(len(masks), 1, secret[:8])
-            self.assertEqual([line for line in lines if secret in line], [f"::add-mask::{secret}"])
+            # The runner writes *** for the value in every line after its mask.
+            self.assertEqual([line for line in lines[:masks[0]] if secret in line], [], secret[:8])
+            if secret != FRONT_URL:
+                self.assertEqual([line for line in lines if secret in line], [f"::add-mask::{secret}"])
         self.assertEqual(run.overrides("vega-v2-account")[0]["NeonApiKey"], neon_key)
         self.assertNotIn("no SSM parameter /vega/v2/neon-api-key", run.out)
 
@@ -466,7 +470,7 @@ class AccountDeployTest(unittest.TestCase):
 
     # --- the deployment as served (FAILURE_MODES_OPTIMISATIONS.md, GH202-e) ----------------------------------------------
 
-    # --- the paywall's switch (backend/account/FAILURE_MODES.md E10 to E12) ----------------------------------------------
+    # --- the paywall's switch (backend/account/FAILURE_MODES.md E10 to E13) ----------------------------------------------
 
     def test_e10_paywall_absent_or_off_gives_the_gate_no_key(self):
         for value in (None, "off"):
@@ -500,7 +504,7 @@ class AccountDeployTest(unittest.TestCase):
     PAYMENTS = {"/vega/v2/stripe-secret-key": ("SecureString", "sk_test_" + "a" * 24, "StripeSecretKey"),
                 "/vega/v2/stripe-webhook-secret": ("SecureString", "whsec_" + "b" * 32, "StripeWebhookSecret"),
                 "/vega/v2/resend-api-key": ("SecureString", "re_" + "c" * 20, "ResendApiKey"),
-                "/vega/v2/mail-from": ("String", "Vega Sport <hello@agonetic.com>", "MailFrom")}
+                "/vega/v2/mail-from": ("String", "Agonetic Sport <hello@agonetic.com>", "MailFrom")}
 
     def test_k12_payments_reach_the_stack_masked(self):
         state = prepared(base_state())
@@ -542,6 +546,18 @@ class AccountDeployTest(unittest.TestCase):
                 self.assertNotEqual(run.code, 0, run.log)
                 self.assertEqual(run.writes(), [])
                 self.assertIn("paywall:", run.log)
+
+    def test_e13_a_paywall_switch_that_cannot_be_read_stops_before_any_change(self):
+        state = prepared(base_state())
+        state["params"]["/vega/v2/pass-key/k1"] = {"Type": "SecureString", "Value": "k" * 43}
+        state["params"]["/vega/v2/paywall"] = {"Type": "String", "Value": "on"}
+        state["denied"] = ["ssm:GetParameter:/vega/v2/paywall"]
+        run = self.deploy(state)
+        self.assertNotEqual(run.code, 0, run.log)
+        self.assertEqual(run.writes(), [])
+        self.assertIn("paywall: its switch cannot be read", run.log)
+        self.assertIn("AccessDenied", run.log)
+        self.assertNotIn("every read of the API stays public", run.log)
 
     def test_GH257_the_old_deploy_role_stops_before_any_change(self):
         state = base_state()

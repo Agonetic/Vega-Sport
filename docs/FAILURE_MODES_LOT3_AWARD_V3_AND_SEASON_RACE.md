@@ -1,6 +1,6 @@
 # Lot 3 — Failure Modes & Contracts: Ballon d'Or `v3`, Joueur de la Saison (`v11` isolated) & Read API Sync
 
-References: `docs/calculs/08-modeles-vega/02-ballon-dor.md` (§1–§5) and `03-joueur-de-la-saison.md` (§1–§3).
+References: `docs/calculs/08-modeles-agonetic/02-ballon-dor.md` (§1–§5) and `03-joueur-de-la-saison.md` (§1–§3).
 
 ## Failure Modes
 

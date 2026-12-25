@@ -1,6 +1,6 @@
 # Classements calculés
 
-Vega affiche un classement officiel quand il en dispose (fournisseur, UEFA). Sinon, il calcule un **classement dérivé des résultats**, explicitement présenté comme tel. Ce calcul ne connaît ni les pénalités de points, ni les décisions administratives, ni les règles de confrontation directe propres à chaque ligue.
+Agonetic affiche un classement officiel quand il en dispose (fournisseur, UEFA). Sinon, il calcule un **classement dérivé des résultats**, explicitement présenté comme tel. Ce calcul ne connaît ni les pénalités de points, ni les décisions administratives, ni les règles de confrontation directe propres à chaque ligue.
 
 ## Points
 

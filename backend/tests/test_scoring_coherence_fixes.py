@@ -1,5 +1,5 @@
 """Regression tests for mathematical & statistical coherence across Ballon d'Or v3,
-Score Vega v11, Elo v2, GK Fisher information, honest engine versions, atomic Club Elo
+Score Agonetic v11, Elo v2, GK Fisher information, honest engine versions, atomic Club Elo
 invalidation (migration 226), and PostgreSQL 18 query parity / EXPLAIN verification."""
 
 from __future__ import annotations

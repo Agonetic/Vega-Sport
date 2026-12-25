@@ -236,7 +236,7 @@ STATUS_ALIASES = {"started": "in_play"}
 
 
 def _match_day(item):
-    """The day of a match, in UTC as Vega keeps it; None when the provider gives none it can read."""
+    """The day of a match, in UTC as Agonetic keeps it; None when the provider gives none it can read."""
     for value in (item.get("time_utc"), item.get("date")):
         if isinstance(value, str):
             try:

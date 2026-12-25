@@ -6,7 +6,7 @@ core.match_events), built exactly as main builds them.
 2. for each season, main's shared/archive.js builds the edition (results, the goals
    attached to their match, goal-only matches) through backend/archives/edition.mjs;
 3. the edition is written as typed rows: one competition per archive family, one
-   edition per season, Vega teams by name and country, matches, rounds and goals.
+   edition per season, Agonetic teams by name and country, matches, rounds and goals.
 
 Seasons up to 2020/2021 are imported whole. From 2021/2022 on PitchAPI is the source,
 and the archives only fill what it does not have: a competition is imported for the

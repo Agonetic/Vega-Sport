@@ -1,4 +1,4 @@
-"""Vega's own expected goals: the fit, on shots drawn from a known model."""
+"""Agonetic's own expected goals: the fit, on shots drawn from a known model."""
 
 from math import atan2, hypot, log
 from pathlib import Path

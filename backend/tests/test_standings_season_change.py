@@ -119,7 +119,7 @@ class SeasonChangeBase(unittest.TestCase):
                  first_finished_at = kickoff_at + interval '2 hours' WHERE competition_season_id = %s AND kickoff_at < %s AND status = 'not_started'""", (edition, until))
 
     def aggregate(self, edition, at):
-        """Vega's own table, as the calculator writes it: one flat table, three points a win, no deduction."""
+        """Agonetic's own table, as the calculator writes it: one flat table, three points a win, no deduction."""
         self.db.execute("DELETE FROM agg.standings WHERE competition_season_id = %s", (edition,))
         self.db.execute(
             """INSERT INTO agg.standings(competition_season_id, team_id, position, played, won, drawn, lost, goals_for, goals_against, points, updated_at)
@@ -233,7 +233,7 @@ class ConferenceTest(SeasonChangeBase):
             self.assertEqual(order, sorted(order), "points, then wins, goal difference and goals")
 
     def learn_spellings(self):
-        """The names production already knows: SportScore's row and Vega's club with the same six figures and points."""
+        """The names production already knows: SportScore's row and Agonetic's club with the same six figures and points."""
         figures = {tuple(row[2:]): row[0] for rows in REAL[MLS]["tables"].values() for row in rows}
         for row in MLS_WIDGET["tables"][0]["rows"]:
             club = self.ids[figures[tuple(row[f] for f in (*FIELDS, "pts"))]]

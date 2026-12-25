@@ -89,9 +89,9 @@ const PAGES = Object.freeze({
     en: {
       title: "Privacy",
       description:
-        "How Vega Sport processes data with or without an account, Google sign-in, service providers, cookies, account deletion and your rights.",
+        "How Agonetic Sport processes data with or without an account, Google sign-in, service providers, cookies, account deletion and your rights.",
       intro:
-        "This page explains what data Vega Sport processes and how you can manage it.",
+        "This page explains what data Agonetic Sport processes and how you can manage it.",
       facts: [
         ["Without an account", "Your choices stay in your browser."],
         [
@@ -108,9 +108,9 @@ const PAGES = Object.freeze({
     es: {
       title: "Privacidad",
       description:
-        "Qué datos trata Vega Sport con o sin cuenta, el inicio de sesión con Google, proveedores, cookies, eliminación de cuenta y tus derechos.",
+        "Qué datos trata Agonetic Sport con o sin cuenta, el inicio de sesión con Google, proveedores, cookies, eliminación de cuenta y tus derechos.",
       intro:
-        "Esta página explica qué datos trata Vega Sport y cómo puedes ejercer tus derechos.",
+        "Esta página explica qué datos trata Agonetic Sport y cómo puedes ejercer tus derechos.",
       facts: [
         ["Sin cuenta", "Tus preferencias permanecen en tu navegador."],
         [
@@ -127,9 +127,9 @@ const PAGES = Object.freeze({
     de: {
       title: "Datenschutz",
       description:
-        "Welche Daten Vega Sport mit oder ohne Konto verarbeitet, Google-Anmeldung, Dienstleister, Cookies, Kontolöschung und Ihre Rechte.",
+        "Welche Daten Agonetic Sport mit oder ohne Konto verarbeitet, Google-Anmeldung, Dienstleister, Cookies, Kontolöschung und Ihre Rechte.",
       intro:
-        "Diese Seite erklärt, welche Daten Vega Sport verarbeitet und wie Sie darüber verfügen können.",
+        "Diese Seite erklärt, welche Daten Agonetic Sport verarbeitet und wie Sie darüber verfügen können.",
       facts: [
         ["Ohne Konto", "Ihre Einstellungen bleiben in Ihrem Browser."],
         [
@@ -146,9 +146,9 @@ const PAGES = Object.freeze({
     it: {
       title: "Privacy",
       description:
-        "Quali dati tratta Vega Sport con o senza account, accesso con Google, fornitori, cookie, eliminazione dell’account e i tuoi diritti.",
+        "Quali dati tratta Agonetic Sport con o senza account, accesso con Google, fornitori, cookie, eliminazione dell’account e i tuoi diritti.",
       intro:
-        "Questa pagina spiega quali dati tratta Vega Sport e come puoi gestirli.",
+        "Questa pagina spiega quali dati tratta Agonetic Sport e come puoi gestirli.",
       facts: [
         ["Senza account", "Le tue scelte restano nel tuo browser."],
         [
@@ -165,9 +165,9 @@ const PAGES = Object.freeze({
     nl: {
       title: "Privacy",
       description:
-        "Welke gegevens Vega Sport verwerkt met of zonder account, inloggen met Google, leveranciers, cookies, accountverwijdering en jouw rechten.",
+        "Welke gegevens Agonetic Sport verwerkt met of zonder account, inloggen met Google, leveranciers, cookies, accountverwijdering en jouw rechten.",
       intro:
-        "Deze pagina legt uit welke gegevens Vega Sport verwerkt en hoe je daar controle over houdt.",
+        "Deze pagina legt uit welke gegevens Agonetic Sport verwerkt en hoe je daar controle over houdt.",
       facts: [
         ["Zonder account", "Jouw keuzes blijven in je browser."],
         [
@@ -184,9 +184,9 @@ const PAGES = Object.freeze({
     pt: {
       title: "Privacidade",
       description:
-        "Quais dados a Vega Sport trata com ou sem conta, login com Google, fornecedores, cookies, exclusão de conta e seus direitos.",
+        "Quais dados a Agonetic Sport trata com ou sem conta, login com Google, fornecedores, cookies, exclusão de conta e seus direitos.",
       intro:
-        "Esta página explica quais dados a Vega Sport trata e como você pode gerenciá-los.",
+        "Esta página explica quais dados a Agonetic Sport trata e como você pode gerenciá-los.",
       facts: [
         ["Sem conta", "Suas escolhas permanecem no seu navegador."],
         [
@@ -203,9 +203,9 @@ const PAGES = Object.freeze({
     ru: {
       title: "Конфиденциальность",
       description:
-        "Какие данные обрабатывает Vega Sport с аккаунтом и без него, вход через Google, провайдеры, файлы cookie, удаление аккаунта и ваши права.",
+        "Какие данные обрабатывает Agonetic Sport с аккаунтом и без него, вход через Google, провайдеры, файлы cookie, удаление аккаунта и ваши права.",
       intro:
-        "На этой странице объясняется, какие данные обрабатывает Vega Sport и как вы можете ими управлять.",
+        "На этой странице объясняется, какие данные обрабатывает Agonetic Sport и как вы можете ими управлять.",
       facts: [
         ["Без аккаунта", "Ваши настройки сохраняются только в браузере."],
         [
@@ -224,7 +224,7 @@ const PAGES = Object.freeze({
     en: {
       title: "Terms of use",
       description:
-        "Vega Sport terms of use: service scope, accounts, free access, data, grades and forecasts, sources, intellectual property and liability.",
+        "Agonetic Sport terms of use: service scope, accounts, free access, data, grades and forecasts, sources, intellectual property and liability.",
       facts: [
         ["Free", "The site is free; paid plans can add extra tools."],
         [
@@ -237,7 +237,7 @@ const PAGES = Object.freeze({
     es: {
       title: "Condiciones de uso",
       description:
-        "Condiciones de uso de Vega Sport: el servicio, la cuenta, gratuidad, datos, notas y pronósticos, fuentes, propiedad intelectual y responsabilidad.",
+        "Condiciones de uso de Agonetic Sport: el servicio, la cuenta, gratuidad, datos, notas y pronósticos, fuentes, propiedad intelectual y responsabilidad.",
       facts: [
         [
           "Gratis",
@@ -256,7 +256,7 @@ const PAGES = Object.freeze({
     de: {
       title: "Nutzungsbedingungen",
       description:
-        "Nutzungsbedingungen von Vega Sport: Dienst, Konto, kostenlose Nutzung, Daten, Noten und Prognosen, Quellen, Urheberrecht und Haftung.",
+        "Nutzungsbedingungen von Agonetic Sport: Dienst, Konto, kostenlose Nutzung, Daten, Noten und Prognosen, Quellen, Urheberrecht und Haftung.",
       facts: [
         [
           "Kostenlos",
@@ -272,7 +272,7 @@ const PAGES = Object.freeze({
     it: {
       title: "Condizioni d’uso",
       description:
-        "Condizioni d’uso di Vega Sport: servizio, account, gratuità, dati, voti e pronostici, fonti, proprietà intellettuale e responsabilità.",
+        "Condizioni d’uso di Agonetic Sport: servizio, account, gratuità, dati, voti e pronostici, fonti, proprietà intellettuale e responsabilità.",
       facts: [
         [
           "Gratuito",
@@ -291,7 +291,7 @@ const PAGES = Object.freeze({
     nl: {
       title: "Gebruiksvoorwaarden",
       description:
-        "Gebruiksvoorwaarden van Vega Sport: de dienst, account, gratis gebruik, gegevens, cijfers en prognoses, bronnen, intellectueel eigendom en aansprakelijkheid.",
+        "Gebruiksvoorwaarden van Agonetic Sport: de dienst, account, gratis gebruik, gegevens, cijfers en prognoses, bronnen, intellectueel eigendom en aansprakelijkheid.",
       facts: [
         [
           "Gratis",
@@ -310,7 +310,7 @@ const PAGES = Object.freeze({
     pt: {
       title: "Termos de uso",
       description:
-        "Termos de uso da Vega Sport: serviço, conta, gratuidade, dados, notas e previsões, fontes, propriedade intelectual e responsabilidade.",
+        "Termos de uso da Agonetic Sport: serviço, conta, gratuidade, dados, notas e previsões, fontes, propriedade intelectual e responsabilidade.",
       facts: [
         [
           "Gratuito",
@@ -329,7 +329,7 @@ const PAGES = Object.freeze({
     ru: {
       title: "Условия использования",
       description:
-        "Условия использования Vega Sport: сервис, аккаунт, бесплатный доступ, данные, оценки и прогнозы, источники, интеллектуальная собственность и ответственность.",
+        "Условия использования Agonetic Sport: сервис, аккаунт, бесплатный доступ, данные, оценки и прогнозы, источники, интеллектуальная собственность и ответственность.",
       facts: [
         [
           "Бесплатно",
@@ -350,9 +350,9 @@ const PAGES = Object.freeze({
     en: {
       title: "Terms of sale",
       description:
-        "Terms of sale for Vega Sport paid subscriptions: plans and pricing, sign-up, Stripe payments, renewal, cancellation, withdrawal right and mediation.",
+        "Terms of sale for Agonetic Sport paid subscriptions: plans and pricing, sign-up, Stripe payments, renewal, cancellation, withdrawal right and mediation.",
       intro:
-        "These terms govern the sale of paid Vega Sport subscriptions, monthly or annual.",
+        "These terms govern the sale of paid Agonetic Sport subscriptions, monthly or annual.",
       facts: [
         ["Free trial", "Nothing is charged during a trial; one per person."],
         ["No commitment", "Cancel any time from “My account”."],
@@ -366,9 +366,9 @@ const PAGES = Object.freeze({
     es: {
       title: "Condiciones de venta",
       description:
-        "Condiciones de venta de las suscripciones de Vega Sport: planes, precios, pago con Stripe, renovación, cancelación, desistimiento y mediación.",
+        "Condiciones de venta de las suscripciones de Agonetic Sport: planes, precios, pago con Stripe, renovación, cancelación, desistimiento y mediación.",
       intro:
-        "Estas condiciones rigen la venta de las suscripciones de pago de Vega Sport, mensuales o anuales.",
+        "Estas condiciones rigen la venta de las suscripciones de pago de Agonetic Sport, mensuales o anuales.",
       facts: [
         [
           "Prueba gratuita",
@@ -388,9 +388,9 @@ const PAGES = Object.freeze({
     de: {
       title: "Verkaufsbedingungen",
       description:
-        "Verkaufsbedingungen für kostenpflichtige Vega-Sport-Abos: Tarife, Preise, Stripe-Zahlung, Verlängerung, Kündigung, Widerruf und Schlichtung.",
+        "Verkaufsbedingungen für kostenpflichtige Agonetic-Sport-Abos: Tarife, Preise, Stripe-Zahlung, Verlängerung, Kündigung, Widerruf und Schlichtung.",
       intro:
-        "Diese Bedingungen regeln den Verkauf kostenpflichtiger Vega-Sport-Abonnements (monatlich oder jährlich).",
+        "Diese Bedingungen regeln den Verkauf kostenpflichtiger Agonetic-Sport-Abonnements (monatlich oder jährlich).",
       facts: [
         [
           "Kostenloser Test",
@@ -404,9 +404,9 @@ const PAGES = Object.freeze({
     it: {
       title: "Condizioni di vendita",
       description:
-        "Condizioni di vendita degli abbonamenti Vega Sport: piani, prezzi, pagamento con Stripe, rinnovo, disdetta, recesso e mediazione.",
+        "Condizioni di vendita degli abbonamenti Agonetic Sport: piani, prezzi, pagamento con Stripe, rinnovo, disdetta, recesso e mediazione.",
       intro:
-        "Queste condizioni regolano la vendita degli abbonamenti a pagamento di Vega Sport, mensili o annuali.",
+        "Queste condizioni regolano la vendita degli abbonamenti a pagamento di Agonetic Sport, mensili o annuali.",
       facts: [
         [
           "Prova gratuita",
@@ -426,9 +426,9 @@ const PAGES = Object.freeze({
     nl: {
       title: "Verkoopvoorwaarden",
       description:
-        "Verkoopvoorwaarden van betaalde Vega Sport-abonnementen: pakketten, prijzen, Stripe-betaling, verlenging, opzegging, herroeping en bemiddeling.",
+        "Verkoopvoorwaarden van betaalde Agonetic Sport-abonnementen: pakketten, prijzen, Stripe-betaling, verlenging, opzegging, herroeping en bemiddeling.",
       intro:
-        "Deze voorwaarden regelen de verkoop van betaalde Vega Sport-abonnementen, per maand of per jaar.",
+        "Deze voorwaarden regelen de verkoop van betaalde Agonetic Sport-abonnementen, per maand of per jaar.",
       facts: [
         [
           "Gratis proefperiode",
@@ -442,9 +442,9 @@ const PAGES = Object.freeze({
     pt: {
       title: "Termos de venda",
       description:
-        "Termos de venda das assinaturas pagas da Vega Sport: planos, preços, pagamento com Stripe, renovação, cancelamento, arrependimento e mediação.",
+        "Termos de venda das assinaturas pagas da Agonetic Sport: planos, preços, pagamento com Stripe, renovação, cancelamento, arrependimento e mediação.",
       intro:
-        "Estes termos regem a venda das assinaturas pagas da Vega Sport, mensais ou anuais.",
+        "Estes termos regem a venda das assinaturas pagas da Agonetic Sport, mensais ou anuais.",
       facts: [
         ["Teste gratuito", "Nada é cobrado durante o teste; um por pessoa."],
         ["Sem fidelidade", "Cancelável a qualquer momento em “Minha conta”."],
@@ -458,9 +458,9 @@ const PAGES = Object.freeze({
     ru: {
       title: "Условия продажи",
       description:
-        "Условия продажи платных подписок Vega Sport: тарифы и цены, оформление, оплата через Stripe, продление, отмена, право на отказ и медиация.",
+        "Условия продажи платных подписок Agonetic Sport: тарифы и цены, оформление, оплата через Stripe, продление, отмена, право на отказ и медиация.",
       intro:
-        "Эти условия регулируют продажу платных подписок Vega Sport с помесячной или годовой оплатой.",
+        "Эти условия регулируют продажу платных подписок Agonetic Sport с помесячной или годовой оплатой.",
       facts: [
         [
           "Пробный период",

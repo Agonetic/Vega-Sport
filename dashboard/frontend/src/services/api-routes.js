@@ -61,7 +61,7 @@ const CUP_FORMAT = {
 };
 let cupIndex = null;
 
-/** The Vega id of a cup of the complementary kinds (open-cups, openligadb, nations-results). */
+/** The Agonetic id of a cup of the complementary kinds (open-cups, openligadb, nations-results). */
 export async function cupId(kind, competition, read) {
   if (!CUP_FORMAT[kind]) return null;
   cupIndex ??= read("/api/cups/index").catch((error) => {

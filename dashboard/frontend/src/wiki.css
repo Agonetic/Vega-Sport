@@ -1,6 +1,6 @@
 /* Wiki page (/wiki; src/views/WikiPage.jsx + src/components/WikiExplorer.jsx).
    Built on Vercel monochrome restraint (crisp typography, shared alignment, hairlines over nested boxes)
-   harmonised with Vega Sport's rounded veil surfaces (22px) and pill controls (999px). */
+   harmonised with Agonetic Sport's rounded veil surfaces (22px) and pill controls (999px). */
 
 .wiki-page {
   --wiki-anchor-offset: calc(var(--header-h) + 132px);

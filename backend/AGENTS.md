@@ -2,7 +2,7 @@
 
 Production runs PostgreSQL 18 on AWS RDS **`db.t4g.medium`** (2 vCPU, 4 GB RAM, ~2 GB OS page cache, gp3/EBS burst balance). A single unscoped scan, temp-file spill, or no-op write storm can evict the working set, drain `EBSByteBalance%`, and trigger Read API `503` timeouts (`statement_timeout = 8000ms`, `work_mem`: `read=4MB`, `collect=16MB`, `calc=32MB`).
 
-Run checks from the Vega-Sport root. The static checker accepts additional search paths. Follow the stricter M3 rule below for new functions and changes. Before opening or updating a PR that touches SQL, worker code or Read API routes, rerun the guardrail check in section 4. CI enforces it in `Static lint and repo hygiene`.
+Run checks from the Agonetic-Sport root. The static checker accepts additional search paths. Follow the stricter M3 rule below for new functions and changes. Before opening or updating a PR that touches SQL, worker code or Read API routes, rerun the guardrail check in section 4. CI enforces it in `Static lint and repo hygiene`.
 
 ---
 

@@ -12,14 +12,14 @@ const WIKI_COPY = Object.freeze({
   fr: {
     metaTitle: "Wiki · Notations & lexique",
     metaDescription:
-      "Toutes les notations, notes Vega, métriques attendues (xG, xGOT, xA, xPts), indicateurs tactiques (PPDA, Field tilt) et abréviations expliqués sur Vega Sport.",
+      "Toutes les notations, notes Agonetic, métriques attendues (xG, xGOT, xA, xPts), indicateurs tactiques (PPDA, Field tilt) et abréviations expliqués sur Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Toutes les notations, indices et termes de Vega Sport\u00a0: Score Vega, Note /10, xG, xA, xPts, PPDA, Elo et abréviations.",
+      "Toutes les notations, indices et termes d’Agonetic Sport\u00a0: Score Agonetic, Note /10, xG, xA, xPts, PPDA, Elo et abréviations.",
     statsMeta: "{entries} notions · {categories} catégories",
     searchLabel: "Rechercher une notation ou un terme",
     searchPlaceholder:
-      "Rechercher un terme ou une notation (Score Vega, xG, PPDA, Elo…)",
+      "Rechercher un terme ou une notation (Score Agonetic, xG, PPDA, Elo…)",
     clearSearch: "Effacer la recherche",
     allCategories: "Toutes",
     categoriesAria: "Catégories du wiki",
@@ -36,15 +36,15 @@ const WIKI_COPY = Object.freeze({
     copied: "Lien copié",
     emptyTitle: "Aucune notion pour « {query} »",
     emptyHint:
-      "Essayez une notation courte (xG, xA, xPts, PPDA, Elo), un classement (Score Vega, Ballon d’Or) ou réinitialisez les filtres.",
+      "Essayez une notation courte (xG, xA, xPts, PPDA, Elo), un classement (Score Agonetic, Ballon d’Or) ou réinitialisez les filtres.",
     resetFilters: "Tout afficher",
     shortcutHint: "Appuyez sur / pour rechercher",
     referenceNotice: "",
     categories: {
-      vega: {
-        title: "Notes & classements Vega",
-        short: "Notes Vega",
-        lead: "Les indices propres à Vega Sport : niveau des joueurs, note de match sur 10, course au Ballon d’Or, Elo et centiles.",
+      agonetic: {
+        title: "Notes & classements Agonetic",
+        short: "Notes Agonetic",
+        lead: "Les indices propres à Agonetic Sport : niveau des joueurs, note de match sur 10, course au Ballon d’Or, Elo et centiles.",
       },
       expected: {
         title: "Métriques attendues",
@@ -81,13 +81,14 @@ const WIKI_COPY = Object.freeze({
   en: {
     metaTitle: "Wiki · Ratings & Glossary",
     metaDescription:
-      "Every rating, Vega Score, expected metric (xG, xGOT, xA, xPts), tactical indicator (PPDA, Field tilt) and abbreviation explained on Vega Sport.",
+      "Every rating, Agonetic Score, expected metric (xG, xGOT, xA, xPts), tactical indicator (PPDA, Field tilt) and abbreviation explained on Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Every rating, metric and term used across Vega Sport: Vega Score, Rating /10, xG, xA, xPts, PPDA, Elo and table abbreviations.",
+      "Every rating, metric and term used across Agonetic Sport: Agonetic Score, Rating /10, xG, xA, xPts, PPDA, Elo and table abbreviations.",
     statsMeta: "{entries} terms · {categories} categories",
     searchLabel: "Search a rating or term",
-    searchPlaceholder: "Search a term or notation (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder:
+      "Search a term or notation (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Clear search",
     allCategories: "All",
     categoriesAria: "Wiki categories",
@@ -104,15 +105,15 @@ const WIKI_COPY = Object.freeze({
     copied: "Link copied",
     emptyTitle: "No term matches “{query}”",
     emptyHint:
-      "Try a short notation (xG, xA, xPts, PPDA, Elo), a Vega ranking (Vega Score, Ballon d’Or) or reset your filters.",
+      "Try a short notation (xG, xA, xPts, PPDA, Elo), an Agonetic ranking (Agonetic Score, Ballon d’Or) or reset your filters.",
     resetFilters: "Show all terms",
     shortcutHint: "Press / to search",
     referenceNotice: "",
     categories: {
-      vega: {
-        title: "Vega Ratings & Rankings",
-        short: "Vega Ratings",
-        lead: "Vega Sport’s proprietary models: player Vega Score, match rating /10, Ballon d’Or race, Elo and percentiles.",
+      agonetic: {
+        title: "Agonetic Ratings & Rankings",
+        short: "Agonetic Ratings",
+        lead: "Agonetic Sport’s proprietary models: player Agonetic Score, match rating /10, Ballon d’Or race, Elo and percentiles.",
       },
       expected: {
         title: "Expected Metrics",
@@ -149,13 +150,14 @@ const WIKI_COPY = Object.freeze({
   es: {
     metaTitle: "Wiki · Notaciones y glosario",
     metaDescription:
-      "Todas las notaciones, Puntuación Vega, métricas esperadas (xG, xGOT, xA, xPts), indicadores tácticos (PPDA, Field tilt) y abreviaturas de Vega Sport.",
+      "Todas las notaciones, Puntuación Agonetic, métricas esperadas (xG, xGOT, xA, xPts), indicadores tácticos (PPDA, Field tilt) y abreviaturas de Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Todas las notaciones, índices y términos de Vega Sport: Puntuación Vega, Nota /10, xG, xA, xPts, PPDA, Elo y abreviaturas.",
+      "Todas las notaciones, índices y términos de Agonetic Sport: Puntuación Agonetic, Nota /10, xG, xA, xPts, PPDA, Elo y abreviaturas.",
     statsMeta: "{entries} términos · {categories} categorías",
     searchLabel: "Buscar una notación o término",
-    searchPlaceholder: "Buscar término o notación (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder:
+      "Buscar término o notación (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Borrar búsqueda",
     allCategories: "Todas",
     categoriesAria: "Categorías del wiki",
@@ -178,10 +180,10 @@ const WIKI_COPY = Object.freeze({
     referenceNotice:
       "La navegación y las categorías están en español. Las fichas detalladas del glosario se muestran en inglés internacional (con búsqueda en francés e inglés).",
     categories: {
-      vega: {
-        title: "Notas y rankings Vega",
-        short: "Notas Vega",
-        lead: "Índices propios de Vega Sport: nivel del jugador, nota de partido /10, Balón de Oro, Elo y percentiles.",
+      agonetic: {
+        title: "Notas y rankings Agonetic",
+        short: "Notas Agonetic",
+        lead: "Índices propios de Agonetic Sport: nivel del jugador, nota de partido /10, Balón de Oro, Elo y percentiles.",
       },
       expected: {
         title: "Métricas esperadas",
@@ -218,14 +220,14 @@ const WIKI_COPY = Object.freeze({
   de: {
     metaTitle: "Wiki · Kennzahlen & Glossar",
     metaDescription:
-      "Alle Kennzahlen, Vega-Wert, Expected-Metriken (xG, xGOT, xA, xPts), Taktikwerte (PPDA, Field tilt) und Abkürzungen auf Vega Sport.",
+      "Alle Kennzahlen, Agonetic-Wert, Expected-Metriken (xG, xGOT, xA, xPts), Taktikwerte (PPDA, Field tilt) und Abkürzungen auf Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Alle Kennzahlen, Indizes und Begriffe auf Vega Sport: Vega-Wert, Note /10, xG, xA, xPts, PPDA, Elo und Tabellenabkürzungen.",
+      "Alle Kennzahlen, Indizes und Begriffe auf Agonetic Sport: Agonetic-Wert, Note /10, xG, xA, xPts, PPDA, Elo und Tabellenabkürzungen.",
     statsMeta: "{entries} Begriffe · {categories} Kategorien",
     searchLabel: "Kennzahl oder Begriff suchen",
     searchPlaceholder:
-      "Begriff oder Kürzel suchen (Vega Score, xG, PPDA, Elo…)",
+      "Begriff oder Kürzel suchen (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Suche leeren",
     allCategories: "Alle",
     categoriesAria: "Wiki-Kategorien",
@@ -248,10 +250,10 @@ const WIKI_COPY = Object.freeze({
     referenceNotice:
       "Navigation und Kategorien sind auf Deutsch. Die ausführlichen Glossareinträge erscheinen auf Englisch (Suche auf Französisch und Englisch möglich).",
     categories: {
-      vega: {
-        title: "Vega-Noten & Rankings",
-        short: "Vega-Noten",
-        lead: "Eigene Vega-Modelle: Spieler-Vega-Wert, Spielnote /10, Ballon-d’Or-Rennen, Elo und Perzentile.",
+      agonetic: {
+        title: "Agonetic-Noten & Rankings",
+        short: "Agonetic-Noten",
+        lead: "Eigene Agonetic-Modelle: Spieler-Agonetic-Wert, Spielnote /10, Ballon-d’Or-Rennen, Elo und Perzentile.",
       },
       expected: {
         title: "Expected-Metriken",
@@ -288,13 +290,13 @@ const WIKI_COPY = Object.freeze({
   it: {
     metaTitle: "Wiki · Notazioni e glossario",
     metaDescription:
-      "Tutte le notazioni, Punteggio Vega, metriche attese (xG, xGOT, xA, xPts), indicatori tattici (PPDA, Field tilt) e abbreviazioni di Vega Sport.",
+      "Tutte le notazioni, Punteggio Agonetic, metriche attese (xG, xGOT, xA, xPts), indicatori tattici (PPDA, Field tilt) e abbreviazioni di Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Tutte le notazioni, gli indici e i termini di Vega Sport: Punteggio Vega, Voto /10, xG, xA, xPts, PPDA, Elo e abbreviazioni.",
+      "Tutte le notazioni, gli indici e i termini di Agonetic Sport: Punteggio Agonetic, Voto /10, xG, xA, xPts, PPDA, Elo e abbreviazioni.",
     statsMeta: "{entries} voci · {categories} categorie",
     searchLabel: "Cerca una notazione o un termine",
-    searchPlaceholder: "Cerca termine o sigla (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder: "Cerca termine o sigla (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Cancella ricerca",
     allCategories: "Tutte",
     categoriesAria: "Categorie del wiki",
@@ -317,10 +319,10 @@ const WIKI_COPY = Object.freeze({
     referenceNotice:
       "Navigazione e categorie sono in italiano. Le schede dettagliate del glossario sono mostrate in inglese internazionale (ricerca attiva in francese e inglese).",
     categories: {
-      vega: {
-        title: "Voti e classifiche Vega",
-        short: "Voti Vega",
-        lead: "Gli indici proprietari di Vega Sport: Punteggio Vega, voto partita /10, corsa al Pallone d’Oro, Elo e percentili.",
+      agonetic: {
+        title: "Voti e classifiche Agonetic",
+        short: "Voti Agonetic",
+        lead: "Gli indici proprietari di Agonetic Sport: Punteggio Agonetic, voto partita /10, corsa al Pallone d’Oro, Elo e percentili.",
       },
       expected: {
         title: "Metriche attese",
@@ -357,13 +359,13 @@ const WIKI_COPY = Object.freeze({
   nl: {
     metaTitle: "Wiki · Notaties & woordenlijst",
     metaDescription:
-      "Alle notaties, Vega-score, verwachte statistieken (xG, xGOT, xA, xPts), tactische cijfers (PPDA, Field tilt) en afkortingen op Vega Sport.",
+      "Alle notaties, Agonetic-score, verwachte statistieken (xG, xGOT, xA, xPts), tactische cijfers (PPDA, Field tilt) en afkortingen op Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Alle notaties, indexen en termen van Vega Sport: Vega-score, Cijfer /10, xG, xA, xPts, PPDA, Elo en tabelafkortingen.",
+      "Alle notaties, indexen en termen van Agonetic Sport: Agonetic-score, Cijfer /10, xG, xA, xPts, PPDA, Elo en tabelafkortingen.",
     statsMeta: "{entries} termen · {categories} categorieën",
     searchLabel: "Zoek een notatie of term",
-    searchPlaceholder: "Zoek term of notatie (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder: "Zoek term of notatie (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Zoekopdracht wissen",
     allCategories: "Alle",
     categoriesAria: "Wiki-categorieën",
@@ -386,10 +388,10 @@ const WIKI_COPY = Object.freeze({
     referenceNotice:
       "Navigatie en categorieën zijn in het Nederlands. De uitgebreide definities staan in het Engels (zoeken werkt in het Frans en Engels).",
     categories: {
-      vega: {
-        title: "Vega-cijfers & ranglijsten",
-        short: "Vega-cijfers",
-        lead: "De eigen modellen van Vega Sport: Vega-score, wedstrijdcijfer /10, Ballon d’Or-race, Elo en percentielen.",
+      agonetic: {
+        title: "Agonetic-cijfers & ranglijsten",
+        short: "Agonetic-cijfers",
+        lead: "De eigen modellen van Agonetic Sport: Agonetic-score, wedstrijdcijfer /10, Ballon d’Or-race, Elo en percentielen.",
       },
       expected: {
         title: "Verwachte statistieken",
@@ -426,13 +428,14 @@ const WIKI_COPY = Object.freeze({
   pt: {
     metaTitle: "Wiki · Notações e glossário",
     metaDescription:
-      "Todas as notações, Pontuação Vega, métricas esperadas (xG, xGOT, xA, xPts), indicadores táticos (PPDA, Field tilt) e abreviações da Vega Sport.",
+      "Todas as notações, Pontuação Agonetic, métricas esperadas (xG, xGOT, xA, xPts), indicadores táticos (PPDA, Field tilt) e abreviações da Agonetic Sport.",
     title: "Wiki",
     intro:
-      "Todas as notações, índices e termos da Vega Sport: Pontuação Vega, Nota /10, xG, xA, xPts, PPDA, Elo e abreviações.",
+      "Todas as notações, índices e termos da Agonetic Sport: Pontuação Agonetic, Nota /10, xG, xA, xPts, PPDA, Elo e abreviações.",
     statsMeta: "{entries} termos · {categories} categorias",
     searchLabel: "Pesquisar uma notação ou termo",
-    searchPlaceholder: "Pesquisar termo ou sigla (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder:
+      "Pesquisar termo ou sigla (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Limpar pesquisa",
     allCategories: "Todas",
     categoriesAria: "Categorias do wiki",
@@ -455,10 +458,10 @@ const WIKI_COPY = Object.freeze({
     referenceNotice:
       "A navegação e as categorias estão em português. As definições detalhadas são exibidas em inglês internacional (busca disponível em francês e inglês).",
     categories: {
-      vega: {
-        title: "Notas e rankings Vega",
-        short: "Notas Vega",
-        lead: "Modelos próprios da Vega Sport: Pontuação Vega, nota por jogo /10, corrida à Bola de Ouro, Elo e percentis.",
+      agonetic: {
+        title: "Notas e rankings Agonetic",
+        short: "Notas Agonetic",
+        lead: "Modelos próprios da Agonetic Sport: Pontuação Agonetic, nota por jogo /10, corrida à Bola de Ouro, Elo e percentis.",
       },
       expected: {
         title: "Métricas esperadas",
@@ -495,13 +498,14 @@ const WIKI_COPY = Object.freeze({
   ru: {
     metaTitle: "Вики · Обозначения и глоссарий",
     metaDescription:
-      "Все обозначения, Балл Vega, ожидаемые метрики (xG, xGOT, xA, xPts), тактические показатели (PPDA, Field tilt) и сокращения на Vega Sport.",
+      "Все обозначения, Балл Agonetic, ожидаемые метрики (xG, xGOT, xA, xPts), тактические показатели (PPDA, Field tilt) и сокращения на Agonetic Sport.",
     title: "Вики",
     intro:
-      "Все обозначения, индексы и термины Vega Sport: Балл Vega, Оценка /10, xG, xA, xPts, PPDA, Эло и сокращения в таблицах.",
+      "Все обозначения, индексы и термины Agonetic Sport: Балл Agonetic, Оценка /10, xG, xA, xPts, PPDA, Эло и сокращения в таблицах.",
     statsMeta: "{entries} терминов · {categories} разделов",
     searchLabel: "Поиск обозначения или термина",
-    searchPlaceholder: "Найти термин или метрику (Vega Score, xG, PPDA, Elo…)",
+    searchPlaceholder:
+      "Найти термин или метрику (Agonetic Score, xG, PPDA, Elo…)",
     clearSearch: "Очистить поиск",
     allCategories: "Все",
     categoriesAria: "Разделы вики",
@@ -524,10 +528,10 @@ const WIKI_COPY = Object.freeze({
     referenceNotice:
       "Навигация и разделы переведены на русский язык. Подробные описания терминов приведены на международном английском (поиск работает по французским и английским терминам).",
     categories: {
-      vega: {
-        title: "Оценки и рейтинги Vega",
-        short: "Оценки Vega",
-        lead: "Фирменные модели Vega Sport: Балл Vega, оценка матча /10, гонка за Золотой мяч, Эло и процентили.",
+      agonetic: {
+        title: "Оценки и рейтинги Agonetic",
+        short: "Оценки Agonetic",
+        lead: "Фирменные модели Agonetic Sport: Балл Agonetic, оценка матча /10, гонка за Золотой мяч, Эло и процентили.",
       },
       expected: {
         title: "Ожидаемые метрики",

@@ -57,7 +57,7 @@ EDITIONS = (
     *[("nations-results", "internationals", s) for s in INTERNATIONAL_SEASONS],
 )
 PROVIDER = {"open-cups": "openfootball", "openligadb": "openligadb", "nations-results": "international_results"}
-# The tournament each summer cup is, for its Vega season (seasons.py: played in June/July,
+# The tournament each summer cup is, for its Agonetic season (seasons.py: played in June/July,
 # it belongs to the season that ends then).
 TOURNAMENTS = {"euro": "Euro", "world-cup-history": "World Cup", "club-world-cup": "Club World Cup",
                "afcon": "Africa Cup of Nations", "copa-america": "Copa America", "asian-cup": "Asian Cup", "gold-cup": "Gold Cup"}

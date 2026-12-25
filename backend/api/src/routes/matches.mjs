@@ -21,8 +21,8 @@
  */
 import { editionArtworkFields } from "../edition-artwork.mjs";
 import { createHash } from "node:crypto";
-import { matchesEtag, reject, send, validateParams } from "../http.mjs";
-import { editionsVersion, generationParam, versionGate, versionParam } from "../publication.mjs";
+import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { currentGeneration, editionsVersion, generationParam, versionGate, versionParam } from "../publication.mjs";
 
 const MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/,
   LEAGUE = /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/,
@@ -42,7 +42,6 @@ export function finishedMatchTtl(status, kickoffAt, day, now = Date.now()) {
   return Number.isFinite(ms) && now - ms > FINISHED_STABLE_MS ? 3600 : 120;
 }
 const digest = (s) => createHash("sha256").update(s).digest("hex");
-const dateOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 
 export const tag = (req, version) => {
   const url = new URL(req.url);
@@ -70,7 +69,7 @@ export function pageArgs(p, defaultLimit, scope) {
       if (
         cursor.scope !== fingerprint ||
         !MATCH.test(cursor.id) ||
-        !(cursor.day === null || dateOk(cursor.day)) ||
+        !(cursor.day === null || calendarDay(cursor.day)) ||
         typeof cursor.generation !== "string" ||
         cursor.generation.length > 80
       )
@@ -201,8 +200,8 @@ export async function fixturePage(req, p, read) {
   if (
     !["all", "played", "upcoming"].includes(status) ||
     !["asc", "desc"].includes(order) ||
-    (from && !dateOk(from)) ||
-    (to && !dateOk(to)) ||
+    (from && !calendarDay(from)) ||
+    (to && !calendarDay(to)) ||
     (from && to && from > to) ||
     q.length > 200
   )
@@ -406,6 +405,14 @@ export async function seasonFixtures(req, p, read, clock = Date.now) {
     if (gate.unchanged && req.method !== "HEAD" && Number(vRow?.total_matches || 0) <= SEASON_FIXTURES_MAX) {
       return gate.unchanged;
     }
+  }
+  // Pinned to a publication: another one is refused on its generation alone, before the season's statement is planned
+  // and run (publication.mjs, currentGeneration), a HEAD and a conditional GET as the GET. The statement still compares
+  // its own: a publication may come between the two.
+  if (pinned !== null) {
+    const current = await currentGeneration(read);
+    if (current === null) reject(503, "Publication indisponible.");
+    if (current !== pinned) changed();
   }
   // A HEAD and a conditional GET answer as the GET (GH129-l, GH129-o): its two limits, the fixtures (more than 1 000)
   // and the answer's bytes (more than 4 MiB), are the same 413 no-store for them, never a 200 an edge would keep nor a

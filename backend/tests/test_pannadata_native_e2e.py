@@ -1,4 +1,4 @@
-"""End-to-end tests for native PannaData (A+B+C+D) ingestion into Vega core.* (GH278 / VI-177).
+"""End-to-end tests for native PannaData (A+B+C+D) ingestion into Agonetic core.* (GH278 / VI-177).
 
 Covers failure modes PN-01 through PN-26 in backend/vega/panna/FAILURE_MODES.md.
 Written BEFORE migrations 187-188, store guards, reconciliation, and ingestion modules.
@@ -842,7 +842,7 @@ class PannaDataNativeE2ETest(unittest.TestCase):
 
             self.assertEqual(summary["errors"], 0, summary)
 
-            # --- PN-12: Existing clubs linked with ONE Vega ID, Opta canonical name promoted, PitchAPI spelling kept ---
+            # --- PN-12: Existing clubs linked with ONE Agonetic ID, Opta canonical name promoted, PitchAPI spelling kept ---
             psg_opta_id = self.db.execute(
                 "SELECT entity_id FROM core.provider_ids WHERE entity_type='team' AND provider='opta' AND provider_key='opta_t_psg'"
             ).fetchone()
@@ -876,7 +876,7 @@ class PannaDataNativeE2ETest(unittest.TestCase):
             ).fetchone()
             self.assertIsNotNone(new_mid)
 
-            # --- PN-10: PitchAPI later discovers FC Annecy -> attaches to the SAME Vega team_id (no duplicate!) ---
+            # --- PN-10: PitchAPI later discovers FC Annecy -> attaches to the SAME Agonetic team_id (no duplicate!) ---
             self.db.execute("SET ROLE vega_collect")
             try:
                 store = Store(self.db)
@@ -1017,7 +1017,7 @@ class PannaDataNativeE2ETest(unittest.TestCase):
                 0,
             )
 
-            # --- PN-23: Frozen FBref & Understat attached to the SAME Vega match/team/player IDs ---
+            # --- PN-23: Frozen FBref & Understat attached to the SAME Agonetic match/team/player IDs ---
             fb_row = self.db.execute(
                 "SELECT prg_p, carries, prg_c, sca, gca, tot_pass_dist FROM core.fbref_player_match_stats WHERE season_id=2025 AND match_id=%s AND player_id=%s",
                 (seed["m_ars_che"], seed["p_saka"]),

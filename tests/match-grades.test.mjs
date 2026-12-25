@@ -1,9 +1,9 @@
-// Vega's grade of each player in one match: read from the route's body, kept only where shown.
+// Agonetic's grade of each player in one match: read from the route's body, kept only where shown.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { gradeTitle, gradesOf, leadingPlayers, playerOf } from "../dashboard/frontend/src/services/match-grades.js";
 
-test("a match's best players: by Vega's grade from 60 minutes, the rows' own z first, else the grades' rank", () => {
+test("a match's best players: by Agonetic's grade from 60 minutes, the rows' own z first, else the grades' rank", () => {
   const grades = gradesOf({
     match: "m_aaaaa1",
     grades: [

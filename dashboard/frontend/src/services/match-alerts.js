@@ -208,7 +208,7 @@ export function buildMatchIcs(
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Vega Sport//Match Reminder//FR",
+    "PRODID:-//Agonetic Sport//Match Reminder//FR",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
@@ -240,7 +240,7 @@ export function downloadMatchIcs(match, options = {}) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   a.href = url;
-  a.download = `vega-${slug || match?.id || "match"}.ics`;
+  a.download = `agonetic-${slug || match?.id || "match"}.ics`;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -1,4 +1,4 @@
-"""Private, idempotent multi-model reports from Vega-Sport's finished fixtures."""
+"""Private, idempotent multi-model reports from Agonetic-Sport's finished fixtures."""
 
 import json
 import os

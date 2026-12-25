@@ -1,6 +1,6 @@
 /**
  * GET /api/ops/status: what the worker did in the last 24 hours, does now and has queued
- * for the next 24 hours, for the private status page (Vega Status, its own Vercel site).
+ * for the next 24 hours, for the private status page (Agonetic Status, its own Vercel site).
  *
  * Behind its own key: the X-Vega-Ops-Key header must equal V2_OPS_KEY. Without a
  * configured key the route does not exist (404). Read from the api.ops_* views

@@ -84,7 +84,7 @@ function download(data) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "vega-account-export.json";
+  link.download = "agonetic-account-export.json";
   document.body.append(link);
   link.click();
   link.remove();

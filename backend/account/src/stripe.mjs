@@ -1,5 +1,5 @@
 /**
- * Stripe, for what Vega asks of it: the payment page, the customer portal, the webhook, a withdrawal and the daily
+ * Stripe, for what Agonetic asks of it: the payment page, the customer portal, the webhook, a withdrawal and the daily
  * e-mails. `createStripeBilling` is the `billing` provider of front.mjs. Stripe's API over fetch, without its library:
  * a dozen requests, their version pinned. Failure modes: FAILURE_MODES.md, section 14.
  *

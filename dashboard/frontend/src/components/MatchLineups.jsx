@@ -1,6 +1,6 @@
 "use client";
 /* The « Compositions » tab: one pitch with both teams facing each other, every starter with his
- * photo, number, Vega grade, goals, cards and the minute he went off (hovered: his match in a
+ * photo, number, Agonetic grade, goals, cards and the minute he went off (hovered: his match in a
  * few figures; clicked: his performance of the match); beside it (under it on narrower screens),
  * each side's coach, substitutes with the minute they came on and whom they replaced, then those
  * who stayed on the bench, each opening his performance too. On a phone the pitch stands up.

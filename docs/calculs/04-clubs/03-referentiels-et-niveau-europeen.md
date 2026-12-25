@@ -4,7 +4,7 @@ Un club peut être comparé à autre chose que son championnat : une ou plusieur
 
 ## Changer de référentiel (`rebase`)
 
-`rebase` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js#L1451) réunit les clubs de plusieurs cohortes, puis recalcule positions, centiles, rangs, phases et indice Vega sur ce nouvel ensemble.
+`rebase` dans [club-scout.js](../../../dashboard/frontend/src/services/club-scout.js#L1451) réunit les clubs de plusieurs cohortes, puis recalcule positions, centiles, rangs, phases et indice Agonetic sur ce nouvel ensemble.
 
 - Si le club joue dans le référentiel (par exemple la Ligue des champions), **ses valeurs dans cette compétition** sont utilisées.
 - Sinon, ses **valeurs de championnat** sont insérées parmi les clubs du référentiel (`inserted: true`).

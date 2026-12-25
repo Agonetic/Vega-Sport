@@ -14,7 +14,7 @@ import { PRICES } from "../../../dashboard/shared/plan-access.js";
 import { encodeForm, STRIPE_VERSION } from "../src/stripe.mjs";
 import { WEBHOOK } from "../src/front.mjs";
 
-const NAMES = { plus: "Vega Sport Plus", pro: "Vega Sport Pro" };
+const NAMES = { plus: "Agonetic Sport Plus", pro: "Agonetic Sport Pro" };
 export const EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "customer.subscription.paused", "customer.subscription.resumed"];
 
 /**
@@ -93,7 +93,7 @@ export async function setUpStripe({ secretKey, accountApi, site = "https://app.a
     say("webhook already there: its secret is the one saved the first time");
     return { prices, webhookSecret: null };
   }
-  const { secret } = await call("POST", "webhook_endpoints", { url, enabled_events: EVENTS, api_version: STRIPE_VERSION, description: "Vega Sport: subscriptions" });
+  const { secret } = await call("POST", "webhook_endpoints", { url, enabled_events: EVENTS, api_version: STRIPE_VERSION, description: "Agonetic Sport: subscriptions" });
   say(`webhook created: ${url}`);
   return { prices, webhookSecret: secret };
 }

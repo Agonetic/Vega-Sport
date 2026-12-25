@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static, structural, and timing audit of Vega-Sport test suites to identify low-value tests.
+"""Static, structural, and timing audit of Agonetic-Sport test suites to identify low-value tests.
 
 Usage:
     python3 backend/ci/test_value_audit.py [--json out.json] [--top 60] [--suite site|api|account|python|panna|deploy|e2e|all]
@@ -403,7 +403,7 @@ def collect_all() -> list[FileAudit]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit Vega-Sport test suites for low-value tests.")
+    parser = argparse.ArgumentParser(description="Audit Agonetic-Sport test suites for low-value tests.")
     parser.add_argument("--suite", default="all", choices=["all", "site", "api", "account", "python", "panna", "deploy", "e2e"])
     parser.add_argument("--top", type=int, default=40, help="Show top N highest low-value-score files")
     parser.add_argument("--json", dest="json_out", help="Write full audit JSON to path")

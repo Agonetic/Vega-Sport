@@ -522,7 +522,7 @@ def _event_period(minute, detail, raw_period=None, added=None):
 
 
 def normalize_live_snapshot(data, fixture, *, team_resolver=None, log=None, seen_unknown_periods=None):
-    """Validate and normalize one PitchAPI LiveSnapshot dict into a Vega model.Snapshot."""
+    """Validate and normalize one PitchAPI LiveSnapshot dict into an Agonetic model.Snapshot."""
     if not isinstance(data, dict):
         raise LiveError("INVALID_SNAPSHOT_ROOT")
     if data.get("match_id") != fixture.key:

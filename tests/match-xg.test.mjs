@@ -9,7 +9,7 @@ const match = (shots = SHOTS, more = {}) => ({ id: "m", home: { id: "a", name: "
 const same = (key) => key;
 const read = (m) => summary.reviewShots(m, same, same);
 
-test("XG-2 the source's figure for every shot, or Vega's for every shot", () => {
+test("XG-2 the source's figure for every shot, or Agonetic's for every shot", () => {
   const full = read(match());
   assert.equal(full.xgModel, "xg");
   assert.deepEqual(full.rows.map((r) => r.shotXg).sort(), [0.1, 0.1, 0.1, 0.4, 0.5]);
@@ -22,9 +22,9 @@ test("XG-2 the source's figure for every shot, or Vega's for every shot", () => 
 });
 
 test("XG-3 the name follows the measure", () => {
-  const td = (key) => (key === "match.xgVega" ? "xG Vega" : key);
+  const td = (key) => (key === "match.xgVega" ? "xG Agonetic" : key);
   assert.equal(summary.xgName(read(match()), td), "xG");
-  assert.equal(summary.xgName(read(match(SHOTS.map((s) => ({ ...s, xg: null })))), td), "xG Vega");
+  assert.equal(summary.xgName(read(match(SHOTS.map((s) => ({ ...s, xg: null })))), td), "xG Agonetic");
 });
 
 test("XG-1 and XG-4 a match's total is the team figure, or the shots' without one", () => {
@@ -38,7 +38,7 @@ test("XG-1 and XG-4 a match's total is the team figure, or the shots' without on
   assert.equal(summary.matchXg(read(match([], { home: { id: "a", score: 0 }, away: { id: "b", score: 0 } })), null), null);
 });
 
-test("XG-1 Vega's shots never carry the source's total", () => {
+test("XG-1 Agonetic's shots never carry the source's total", () => {
   const review = read(match(SHOTS.map((s) => ({ ...s, xg: null }))));
   const total = summary.matchXg(review, summary.replayShots(review, { home: 2, away: 3 }));
   assert.ok(Math.abs(total.home - 0.62) < 1e-9, "the site's figure stays the total");

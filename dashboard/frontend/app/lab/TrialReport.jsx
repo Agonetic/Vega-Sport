@@ -337,7 +337,7 @@ export default function TrialReport({ report, now, error, load }) {
               width="32"
               height="32"
             />
-            Vega <span>Sport</span>
+            Agonetic <span>Sport</span>
           </a>
           <div className="private">
             <ShieldCheck size={15} /> Private trial

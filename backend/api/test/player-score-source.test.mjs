@@ -4,7 +4,7 @@ import pg from "pg";
 import { get, skip } from "./context.mjs";
 import { playerScoreJoinSql } from "../src/routes/rankings.mjs";
 
-test("career history keeps older ranked seasons and gives Score Vega priority within each season", { skip }, async () => {
+test("career history keeps older ranked seasons and gives Score Agonetic priority within each season", { skip }, async () => {
   const owner = new pg.Client({ connectionString: process.env.VEGA_V2_API_NODE_TEST_DSN });
   await owner.connect();
   try {

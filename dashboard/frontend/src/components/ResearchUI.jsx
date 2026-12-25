@@ -742,7 +742,7 @@ export function ReportButton({ title, context, children }) {
             <Modal title={title} onClose={() => setOpen(false)}>
               <article className="research-report">
                 <header>
-                  <strong>Vega</strong>
+                  <strong>Agonetic</strong>
                   <p>{context}</p>
                   <small>
                     {new Date().toLocaleDateString(locale)} · {SCOUTING_VERSION}

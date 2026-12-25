@@ -289,7 +289,7 @@ def split_role_prior(n_pr, n_p, *, base_prior, c_e=1.0, pad=0.0):
 
 
 def analytic_sd_scale_single(s_sv, n_star, n_ref, n_k, c_e=1.0):
-    """Analytic single-prior SD adaptation from frozen Score Vega v11 reference (03 §2.C):
+    """Analytic single-prior SD adaptation from frozen Score Agonetic v11 reference (03 §2.C):
       s_k^E(t) = s_k^SV * sqrt((n*(n* + N_k) / (n* + c_E N_k)^2) / (n_ref / (n_ref + N_k)))."""
     s_sv_f = float(s_sv)
     n_s = float(n_star)

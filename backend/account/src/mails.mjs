@@ -122,7 +122,7 @@ export function writeMail(kind, sub, { site, contact, terms = [], next = null, l
   const { price } = next?.price && (kind === "planned" || kind === "renewal") ? next : itemOf(sub);
   const day = (at) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Paris" }).format(at * 1000).replace(/^1 (?=\p{L})/u, lang === "fr" ? "1er " : "1 ");
   const values = {
-    plan: `Vega Sport ${price.metadata.vega_plan === "pro" ? "Pro" : "Plus"}`,
+    plan: `Agonetic Sport ${price.metadata.vega_plan === "pro" ? "Pro" : "Plus"}`,
     price: new Intl.NumberFormat(locale, { style: "currency", currency: price.currency }).format(price.unit_amount / 100),
     every: price.recurring.interval === "year" ? copy.perYear : copy.perMonth,
     date: day(kind === "planned" ? next.at : periodEnd(sub)),

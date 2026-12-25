@@ -711,8 +711,8 @@ export const BROADCASTERS = Object.freeze({
   }),
 });
 
-/** Normalize any country code (ISO-2, ISO-3, Vega 3-letter) to a Vega 3-letter code. */
-/** Map a normalized Vega country code to its broadcast rights territory key. */
+/** Normalize any country code (ISO-2, ISO-3, Agonetic 3-letter) to an Agonetic 3-letter code. */
+/** Map a normalized Agonetic country code to its broadcast rights territory key. */
 export function broadcastTerritory(country) {
   const code = normalizeBroadcastCountry(country);
   if (!code) return null;
@@ -1662,7 +1662,7 @@ function evaluateRule(rule, match) {
 
 /**
  * Resolve every country with configured broadcast coverage for a match.
- * Returns normalized Vega 3-letter country codes in canonical order.
+ * Returns normalized Agonetic 3-letter country codes in canonical order.
  */
 export function listCompetitionBroadcastCountries(match) {
   const key = resolveCompetitionRightsKey(match);

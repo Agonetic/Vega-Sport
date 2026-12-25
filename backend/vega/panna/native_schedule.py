@@ -159,7 +159,7 @@ def historical_schedule(conn, end, *, metrics=None, spellings=None):
     if sides:
         teams = _identity_holds(conn, "team")
         # Only consult the Opta deny list. The positive candidate set must
-        # remain independent of which Vega team has the masked Opta key.
+        # remain independent of which Agonetic team has the masked Opta key.
         withheld = set(teams.blocked_entities)
         for keys in _chunks(sorted(teams.blocked_keys)):
             withheld.update(tid for tid, in conn.execute("""

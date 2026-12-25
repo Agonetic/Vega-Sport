@@ -1,4 +1,4 @@
-# Indices Vega joueur et profils de rôle
+# Indices Agonetic joueur et profils de rôle
 
 Les indices joueurs sont des **moyennes pondérées de centiles saison** (voir [Centiles et cohortes](02-centiles-et-cohortes.md)). Ils se lisent sur 100, relativement à la cohorte du poste.
 
@@ -37,7 +37,7 @@ Exemple : passes réussies P80 (poids 2), occasions créées P60 (poids 1), réc
 
 Les rôles sont triés du plus haut au plus bas.
 
-## Indice Vega du joueur (colonne de droite)
+## Indice Agonetic du joueur (colonne de droite)
 
 `vega` dans [PlayerSeasonProfile.jsx](../../../dashboard/frontend/src/components/PlayerSeasonProfile.jsx) lit le **classement de puissance** de la saison (`/api/rankings/power/player`, voir [Classements joueurs](05-classements-joueurs.md)) :
 1. **Niveau actuel** = score du joueur dans le classement, arrondi (0 à 100) ;

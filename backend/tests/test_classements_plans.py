@@ -5,7 +5,7 @@ second review's base (evidence/classements/perf/); here the plan's form, which i
   keys, not by a join filter on abs();
 - 43t: the route's standings statement calls no function over the whole table, reads the withheld editions by their
   id, and reads core.standings_official without an edition condition (sequential scans off) no more often than with
-  150's view, custom and generic plans (on this small base the planner may check the Vega branch's authority once
+  150's view, custom and generic plans (on this small base the planner may check the Agonetic branch's authority once
   over the whole table, as it did with 150; on the review's base every scan has the edition condition, perf/);
 - 43u: api.nation_matches re-executes no materialized CTE once per kept match.
 """
@@ -86,7 +86,7 @@ class Plans(unittest.TestCase):
         standings.build(cls.db)
         nations.build(cls.db)
         # Volume enough for the planner to choose as it does on the review's base (30 000 SportScore rows over 1 500
-        # editions): 400 other editions of 20 official rows, half with Vega's own table too.
+        # editions): 400 other editions of 20 official rows, half with Agonetic's own table too.
         with cls.db.transaction():
             x = cls.db.execute
             x("INSERT INTO core.competitions(id, name, kind) SELECT 5000 + c, 'League ' || c, 'league' FROM generate_series(1, 400) c")

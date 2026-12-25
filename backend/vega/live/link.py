@@ -20,7 +20,7 @@ def _format_fallback_id(prefix, ident):
 
 
 def public_id(conn, kind, ident, prefix):
-    """The id the site knows: the current PitchAPI key, else Vega's own (identical to api.public_id for < 10^7).
+    """The id the site knows: the current PitchAPI key, else Agonetic's own (identical to api.public_id for < 10^7).
 
     Intentionally does NOT follow merged_into on match team columns so event.teamId === match.home.id
     stays aligned with api.fixtures (144_edition_artwork_reads.sql).

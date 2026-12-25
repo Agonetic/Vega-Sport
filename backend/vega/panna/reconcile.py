@@ -1066,7 +1066,7 @@ def reconcile_teams(
     if not unlinked:
         return linked, stats
 
-    # Load all active non-merged Vega teams + entity_names
+    # Load all active non-merged Agonetic teams + entity_names
     vega_teams = {}
     name_to_teams: dict[str, set[int]] = defaultdict(set)
     core_to_teams: dict[str, list[tuple[int, frozenset[str]]]] = defaultdict(list)
@@ -1110,7 +1110,7 @@ def reconcile_teams(
             if core:
                 core_to_teams[core].append((tid, forms))
 
-    # Load existing Vega matches (season >= 2021) following merged_into for schedule corroboration,
+    # Load existing Agonetic matches (season >= 2021) following merged_into for schedule corroboration,
     # plus active PitchAPI bindings and D1-D3 / continental team history for PN-35/PN-42 rules.
     vega_matches_by_day: dict[date, list[tuple[int, int, int | None, int | None]]] = defaultdict(list)
     vega_team_matches_by_day: dict[int, dict[date, list[tuple[bool, int, int | None, int | None]]]] = defaultdict(
@@ -2367,7 +2367,7 @@ def reconcile_matches(
         for r in conn.execute("SELECT match_id FROM core.match_score_selections WHERE score_phase = 'half_time'")
     }
 
-    # Preload all Vega matches (season >= 2021) for O(1) schedule lookup & Tier 5 regularity sweep
+    # Preload all Agonetic matches (season >= 2021) for O(1) schedule lookup & Tier 5 regularity sweep
     by_teams: dict[tuple[int, int], list[tuple[int, int, int, date | None, int | None, int | None, str]]] = defaultdict(list)
     pitch_rows_by_ed: dict[int, list[tuple]] = defaultdict(list)
     for (
@@ -3544,7 +3544,7 @@ def reconcile_players_from_bios(conn, bio_rows: list[dict], country_cache: set[s
     # PN-61 / P0-2: Never mutate core.players for bio-only Stage 0 Reep links until verified on a PitchAPI lineup match!
     unverified_reep_opids = load_unverified_reep_opta_players(conn)
 
-    # Index existing unlinked Vega players by birth_date alone so abbreviated Opta names match full PitchAPI names
+    # Index existing unlinked Agonetic players by birth_date alone so abbreviated Opta names match full PitchAPI names
     dob_index: dict[date, list[tuple[int, str]]] = defaultdict(list)
     vega_players: dict[int, tuple[str | None, date | None, str | None, int | None]] = {}
     for pid, pname, dob, country, height in conn.execute(
@@ -4215,7 +4215,7 @@ def reconcile_players_for_appearances(
             return publish_native([], {})
         return linked
 
-    # Fetch existing active core.lineup_players on the matched Vega matches touched by unlinked players
+    # Fetch existing active core.lineup_players on the matched Agonetic matches touched by unlinked players
     touched_mids = sorted({a["vega_match_id"] for rows in by_opta_pid.values() for a in rows if a.get("vega_match_id")})
     match_lineups: dict[tuple[int, int], list[tuple[int, str, int | None]]] = defaultdict(list)
     match_player_teams: dict[int, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
@@ -4668,7 +4668,7 @@ def reconcile_players_for_appearances(
                     used_vega_ids.add(best_vpid)
                     round_matched = True
             if not round_matched:
-                # Quarantine competing Opta IDs tied for the same Vega player rather than creating duplicates (Fable P2)!
+                # Quarantine competing Opta IDs tied for the same Agonetic player rather than creating duplicates (Fable P2)!
                 if record_ties:
                     for vpid, tied_ops in sorted(tied_vpids.items()):
                         for opid in tied_ops:
@@ -13545,7 +13545,7 @@ def repair_opta_over11_starters(
         if missing_lu_cols:
             raise ValueError(f"MISSING_REQUIRED_COLUMNS: opta_lineups missing {missing_lu_cols}")
 
-        # Build Opta team_id -> current active Vega team_id map (following merged_into transitively)
+        # Build Opta team_id -> current active Agonetic team_id map (following merged_into transitively)
         merged_teams = dict(conn.execute("SELECT id, merged_into FROM core.teams WHERE merged_into IS NOT NULL").fetchall())
         opta_teams: dict[str, int] = {}
         for pkey, tid in conn.execute(
@@ -13767,7 +13767,7 @@ def repair_opta_over11_starters(
                 if len(gs_all) == 11 and gs_all.issubset(rmap.keys()):
                     raw_starters_by_mt[mt_key] = set(gs_all)
 
-        # Map all raw attested starter Opta keys -> current active Vega player_id (merged_into IS NULL)
+        # Map all raw attested starter Opta keys -> current active Agonetic player_id (merged_into IS NULL)
         all_raw_starter_okeys = sorted({
             opid
             for mt_key, st_set in raw_starters_by_mt.items()

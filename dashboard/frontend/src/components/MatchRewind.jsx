@@ -45,7 +45,7 @@ export default function MatchRewind({ match, review, past, teamColours }) {
       clubLabel(match.home.name) +
       " – " +
       clubLabel(match.away.name) +
-      " · Vega";
+      " · Agonetic";
     title.textContent = text;
     return () => {
       if (title.textContent === text) title.textContent = prev;

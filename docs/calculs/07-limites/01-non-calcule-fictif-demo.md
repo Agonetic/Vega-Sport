@@ -1,18 +1,18 @@
 # Non calculé ou fictif
 
-Tout chiffre du site n'est pas un calcul de Vega. Cette page liste ce qui est fourni tel quel ou pas encore calculé, pour ne pas le confondre avec le reste.
+Tout chiffre du site n'est pas un calcul d'Agonetic. Cette page liste ce qui est fourni tel quel ou pas encore calculé, pour ne pas le confondre avec le reste.
 
 ## Fourni tel quel par une source
 
 | Valeur | Source | Note |
 | --- | --- | --- |
-| xG, npxG, xG en jeu / CPA, xGOT, xA, buts évités | PitchAPI | aucun modèle Vega |
+| xG, npxG, xG en jeu / CPA, xGOT, xA, buts évités | PitchAPI | aucun modèle Agonetic |
 | Classement FIFA, coefficients UEFA clubs et associations | FIFA, UEFA, SportsAPI | collectés par le worker (`backend/vega/sources/fifa.py`, `uefa.py`) |
 | Classements officiels (fournisseur, UEFA) | fournisseurs | contrôlés, jamais recalculés |
 | Palmarès | Wikipédia / Wikidata | voir [PLAYER_HONOURS.md](../../PLAYER_HONOURS.md) |
 | Archives de buts historiques | schochastics/football-data | voir [HISTORICAL_GOALS.md](../../HISTORICAL_GOALS.md) |
 
-La note de match du joueur est calculée par Vega sur 100. [Formule et provenance](../08-modeles-vega/04-note-du-match.md)
+La note de match du joueur est calculée par Agonetic sur 100. [Formule et provenance](../08-modeles-agonetic/04-note-du-match.md)
 
 ## Pas encore calculé
 

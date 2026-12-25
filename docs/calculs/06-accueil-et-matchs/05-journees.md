@@ -41,7 +41,7 @@ Tous ces réglages sont **choisis** ; aucun n'est ajusté sur les données.
 - les pronostics mis à jour avec les compositions confirmées.
 
 **Fenêtres nocturnes régionales (`schedule.py`, `VEGA_SCHEDULE_WINDOWS=1`).** En production, les calculs lourds ne tournent plus en pleine journée européenne :
-- **Passe globale quotidienne (`01 h – 05 h UTC`, soit `02 h – 06 h` Paris hiver / `03 h – 07 h` été)** : Elo des clubs, classement Score Vega des joueurs, niveaux des championnats, xG, embeddings, sources complémentaires et maintenance quotidienne.
+- **Passe globale quotidienne (`01 h – 05 h UTC`, soit `02 h – 06 h` Paris hiver / `03 h – 07 h` été)** : Elo des clubs, classement Score Agonetic des joueurs, niveaux des championnats, xG, embeddings, sources complémentaires et maintenance quotidienne.
 - **Fermeture des journées et projections par région (~03 h heure locale)** : chaque championnat ferme ses journées et recalcule sa projection dans la plage nocturne de sa région, sans jamais toucher les projections des autres régions (`forecast.refresh(..., editions=...)`) :
   - **Europe, Afrique & UEFA** : `01 h – 05 h UTC`
   - **Amériques Est & Sud** (Brésil, Argentine, MLS, Colombie, Chili…) : `05 h – 08 h UTC`
@@ -82,7 +82,7 @@ L'équipe n'est publiée que si au moins 80 % des matchs joués de la journée o
 
 ## Le joueur de la saison
 
-La spécification complète du classement **Joueur de la saison d'une compétition** (moteur unifié Score Vega v11 restreint aux seuls matchs de l'édition, priors $c_E$, padding KO et contrat d'instantanés `agg.round_season_race`) vit dans un document unique : **[Joueur de la saison](../08-modeles-vega/03-joueur-de-la-saison.md)**.
+La spécification complète du classement **Joueur de la saison d'une compétition** (moteur unifié Score Agonetic v11 restreint aux seuls matchs de l'édition, priors $c_E$, padding KO et contrat d'instantanés `agg.round_season_race`) vit dans un document unique : **[Joueur de la saison](../08-modeles-agonetic/03-joueur-de-la-saison.md)**.
 
 - **Le joueur de la journée** reste la meilleure note de l'équipe de la journée (une couronne sur sa photo) ; à égalité, la case la plus basse du terrain.
-- Pour la distinction entre les trois indicateurs joueurs, voir **[Score Vega](../08-modeles-vega/01-score-vega.md)**, **[Joueur de la saison](../08-modeles-vega/03-joueur-de-la-saison.md)** et **[Note du match](../08-modeles-vega/04-note-du-match.md)**.
+- Pour la distinction entre les trois indicateurs joueurs, voir **[Score Agonetic](../08-modeles-agonetic/01-score-agonetic.md)**, **[Joueur de la saison](../08-modeles-agonetic/03-joueur-de-la-saison.md)** et **[Note du match](../08-modeles-agonetic/04-note-du-match.md)**.

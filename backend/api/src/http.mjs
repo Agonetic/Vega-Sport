@@ -17,14 +17,19 @@ export function reject(status, message, code, options) {
   throw new ApiError(status, message, code, options);
 }
 
-/** Unknown, repeated or oversized parameters are refused (legacy validateParams). */
+/** Unknown, repeated or oversized parameters are refused (legacy validateParams), and a NUL byte, which no text of
+ * PostgreSQL holds: bound, it failed in the base and the answer was a 503, as an outage's. */
 export function validateParams(params, allowed) {
   if (
-    [...params].some(([k, v]) => !allowed.includes(k) || v.length > 2048) ||
+    [...params].some(([k, v]) => !allowed.includes(k) || v.length > 2048 || v.includes("\u0000")) ||
     new Set(params.keys()).size !== [...params].length
   )
     reject(400, "Paramètres invalides.");
 }
+
+/** A calendar day, YYYY-MM-DD, that PostgreSQL's date holds too: JavaScript has a year 0, PostgreSQL has none. */
+export const calendarDay = (value) =>
+  /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 /** Public 200 responses grant a short browser TTL (30 s current >= 60 s, 300 s archived/stable >= 3600 s) while keeping
  * live/in-play routes (< 60 s) and 404s at max-age=0 so errors and live scores never stick in browser caches (PERF-API-5). */

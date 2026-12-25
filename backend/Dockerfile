@@ -1,4 +1,4 @@
-# Vega worker image. Build from the repository root:
+# Agonetic worker image. Build from the repository root:
 #   docker build --platform linux/arm64 -f backend/Dockerfile -t vega-v2-worker:<identity> .
 # Its tag is its identity (infra/aws/image_identity.py, FAILURE_MODES_OPTIMISATIONS.md GH158): the platform, this file,
 # its .dockerignore and every file of the build context below. A Deploy builds an image only for an identity the

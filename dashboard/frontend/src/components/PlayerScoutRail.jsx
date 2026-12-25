@@ -452,7 +452,7 @@ export default function PlayerScoutRail({
   );
 }
 
-/** Four tiles of one height under the season's key figures (§ 87): the market value, the Vega index, the positions
+/** Four tiles of one height under the season's key figures (§ 87): the market value, the Agonetic index, the positions
  *  held and the availability. */
 export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
   const { td, lang, locale } = useI18n();
@@ -494,7 +494,7 @@ export function PlayerScoutTiles({ data, vega, season, profile, onTab }) {
       <section className={s.scoutTile}>
         <p className={s.railTitle}>
           <i className={s.railName}>
-            <Term label="Score Vega">{td("player.tile.vegaIndex")}</Term>
+            <Term label="Score Agonetic">{td("player.tile.vegaIndex")}</Term>
           </i>{" "}
           <span>{td("player.tile.outOf100")}</span>
         </p>
@@ -665,7 +665,7 @@ export function PlayerScoutStrip({
       value: `${formatLocalizedNumber(goals, 0, locale)} · ${formatLocalizedNumber(assists ?? 0, 0, locale)}`,
     },
     vega?.value != null && {
-      termLabel: "Score Vega",
+      termLabel: "Score Agonetic",
       label: td("player.tile.vegaIndex"),
       value: formatLocalizedNumber(vega.value, 0, locale),
     },

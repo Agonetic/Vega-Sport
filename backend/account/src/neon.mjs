@@ -1,5 +1,5 @@
 /**
- * Neon's API, for the one thing Vega asks of it: deleting a user of the auth branch when the
+ * Neon's API, for the one thing Agonetic asks of it: deleting a user of the auth branch when the
  * person deletes their account. `DELETE /projects/{project}/branches/{branch}/auth/users/{id}`
  * with a Neon API key (Neon's documentation, read on 23 Nov 2026; not yet called for real).
  * Failure modes: FAILURE_MODES.md, X3, X5, X6.

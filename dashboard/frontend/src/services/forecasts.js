@@ -621,7 +621,7 @@ export function probabilityLines(answer) {
   };
 }
 
-/** A coming match's bookmakers' odds and Vega's fair odds (/api/forecasts/odds), or null without any. */
+/** A coming match's bookmakers' odds and Agonetic's fair odds (/api/forecasts/odds), or null without any. */
 export function useMatchOdds(matchId, enabled = true) {
   const on = Boolean(enabled && /^m_/.test(matchId || ""));
   const resource = useResource(

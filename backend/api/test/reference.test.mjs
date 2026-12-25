@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { get, skip } from "./context.mjs";
 
-test("standings: Vega's table when no official one is published", { skip }, async () => {
+test("standings: Agonetic's table when no official one is published", { skip }, async () => {
   const { response, body } = await get("/api/standings?competition=l_3FJFUl");
   assert.equal(response.status, 200);
   assert.match(response.headers.get("etag"), /^W\/"support-v1-/);

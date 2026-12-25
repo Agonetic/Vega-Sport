@@ -20,7 +20,7 @@ test('advanced filters survive a URL round trip and ignore invalid parameters', 
   assert.equal(advancedTest(EMPTY_ADVANCED, new Map()), null);
 });
 
-test('advanced filters test position, role, Vega grade, dates, venue, result and match statistics', () => {
+test('advanced filters test position, role, Agonetic grade, dates, venue, result and match statistics', () => {
   const matches = new Map([
     ['m1', { id: 'm1', home: { id: 'h', score: 2 }, away: { id: 'a', score: 1 } }],
     ['m2', { id: 'm2', home: { id: 'h', score: 0 }, away: { id: 'a', score: 0 } }],

@@ -21,9 +21,9 @@ const finishingGap = (row) =>
 
 /** Shared, season-scoped ranking definitions for home cards and the directory. */
 export const PLAYER_RANKINGS = {
-  // The Vega score of the season (the power ranking): the site's main ranking of players.
+  // The Agonetic score of the season (the power ranking): the site's main ranking of players.
   score: {
-    label: "Score Vega",
+    label: "Score Agonetic",
     sort: { key: "score", direction: "desc" },
     columns: ["score", "matches"],
     eligible: (_totals, row) => Number.isFinite(row.score),
@@ -72,7 +72,7 @@ export function playerDirectoryRanking(
   compact = true,
 ) {
   if (filters.ranking) return filters.ranking === "all" ? "" : filters.ranking;
-  // Keep Score Vega as the default directory ranking across minutes, competition and search filters (GH #441).
+  // Keep Score Agonetic as the default directory ranking across minutes, competition and search filters (GH #441).
   return defaults && filters.match === "all" && compact ? "score" : "";
 }
 
