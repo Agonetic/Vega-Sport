@@ -263,6 +263,15 @@ export function homeReadQuery(filters, params, now, editions) {
     'lastId',${alias}.last_match_key||':'||${alias}.player_key,'apps',${alias}.apps,
     'minutes',${alias}.minutes,'goals',${paired ? `coalesce(${alias}.finishing_goals,${alias}.goals)` : `${alias}.goals`},'assists',${alias}.assists,'xg',${paired ? `coalesce(${alias}.finishing_xg,${alias}.xg)` : `${alias}.xg`},'xa',${alias}.xa,
     'xgMatches',${paired ? `coalesce(${alias}.finishing_count,${alias}.xg_matches)` : `${alias}.xg_matches`},'xaMatches',${alias}.xa_matches,'gradeMinutes',${alias}.grade_minutes,'gradeCount',${alias}.grade_count,'grade',${alias}.grade)`;
+  // The graded appearances of one match, an hour or more on today's minutes. OFFSET 0 keeps the planner from flattening them: each
+  // side is read by its match, from its covering index (201), then the two dozen rows are joined. Given the two tables and the week's
+  // matches to join as it likes, it looked each graded player up by (player_id, season_id) and read all his season.
+  const weeklyGrades = (match) => {
+    const own = (alias) => `${seasonPin(alias)} AND ${alias}.season_id=${match}.season_id AND ${alias}.match_id=${match}.match_id`;
+    return `SELECT s.season_id,s.match_id,s.player_id,g.z::float8 grade_z
+  FROM (SELECT s.season_id,s.match_id,s.player_id FROM api.dated_player_stats s WHERE ${own("s")} AND s.minutes_played>=60 OFFSET 0) s
+  JOIN (SELECT g.player_id,g.z FROM api.dated_player_grades g WHERE ${own("g")} AND g.z IS NOT NULL OFFSET 0) g ON g.player_id=s.player_id OFFSET 0`;
+  };
   const leaders = (key) => {
     const [, predicate, order, limit] = BOARDS.find(([name]) => name === key);
     const paired = key === "clinical" || key === "wasteful";
@@ -505,11 +514,8 @@ grade_leaders AS (
  AND EXISTS(SELECT 1 FROM season_stats sp WHERE sp.player_id=e.player_id)
  ORDER BY (100/(1+power(10,-(sum(e.grade_zm)/sum(e.grade_minutes))/4.0))) DESC,e.player_id LIMIT 10
 ), week_apps AS MATERIALIZED (
- -- Covering Index-Only Scan on agg.player_match_grades (api.home_weekly_grades + player_match_grades_home_week, 201):
- -- avoids wide core.player_match_stats heap lookups across all weekly appearances; goals & names join only on shortlist.
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
- FROM api.home_weekly_grades g JOIN weekly w ON w.season_id=g.season_id AND w.match_id=g.match_id
- WHERE ${seasonPin("g")} AND g.match_id=ANY(ARRAY(SELECT match_id FROM weekly))
+ FROM weekly w CROSS JOIN LATERAL (${weeklyGrades("w")}) g
 ), weekly_performances AS (
  SELECT DISTINCT ON(a.player_id) a.* FROM week_apps a
  ORDER BY a.player_id,a.grade_z DESC,a.league_id,a.day NULLS LAST,a.kickoff_at NULLS LAST,a.match_id
@@ -654,8 +660,7 @@ grade_leaders AS (
  SELECT g.season_id,g.match_id,g.player_id,w.league_id,w.day,w.kickoff_at,g.grade_z
  FROM prev_need pn
  JOIN prev_weekly w ON pn.need_potw
- JOIN api.home_weekly_grades g ON ${seasonPin("g")} AND g.season_id=w.season_id AND g.match_id=w.match_id
- WHERE g.match_id=ANY(ARRAY(SELECT match_id FROM prev_weekly WHERE (SELECT need_potw FROM prev_need)))
+ CROSS JOIN LATERAL (${weeklyGrades("w")}) g
 ), prev_weekly_performances AS (
  SELECT DISTINCT ON(a.player_id) a.* FROM prev_week_apps a
  ORDER BY a.player_id,a.grade_z DESC,a.league_id,a.day NULLS LAST,a.kickoff_at NULLS LAST,a.match_id
@@ -717,13 +722,16 @@ grade_leaders AS (
  SELECT a.season_id,a.match_id,a.player_id,a.team_id
  FROM api.home_leader_matches a
  WHERE ${seasonPin("a")} AND a.player_id=ANY(ARRAY(SELECT player_id FROM leader_ids))
-), leader_apps AS MATERIALIZED (
- -- Covering Index-Only Scan on matches_season_id_meta_cover (218) joined to materialized scope_editions.
- SELECT a.season_id,a.player_id,m.day AS date,m.kickoff_at,a.match_id,a.team_id,se.league_id
+), leader_matches AS MATERIALIZED (
+ -- Each appearance looks its match up by its key, in the covering index matches_season_id_meta_cover (218). Joined as two lists,
+ -- the 1,200 appearances were compared with each of their 1,000 matches.
+ SELECT a.season_id,a.player_id,m.day AS date,m.kickoff_at,a.match_id,a.team_id,m.competition_season_id
  FROM leader_raw a
- JOIN api.home_match_dates m ON m.season_id=a.season_id AND m.match_id=a.match_id
- JOIN scope_editions se ON se.competition_season_id=m.competition_season_id
- WHERE ${inScope("m")}${fence} AND m.match_id=ANY(ARRAY(SELECT DISTINCT match_id FROM leader_raw))
+ CROSS JOIN LATERAL (SELECT m.competition_season_id,m.day,m.kickoff_at FROM api.home_match_dates m
+  WHERE ${inScope("m")}${fence} AND m.season_id=a.season_id AND m.match_id=a.match_id OFFSET 0) m
+), leader_apps AS MATERIALIZED (
+ SELECT m.season_id,m.player_id,m.date,m.kickoff_at,m.match_id,m.team_id,se.league_id
+ FROM leader_matches m JOIN scope_editions se ON se.competition_season_id=m.competition_season_id
 ), recent_performances AS MATERIALIZED (
  SELECT r.*,row_number() OVER(ORDER BY r.date NULLS LAST,r.kickoff_at NULLS LAST,r.match_id) source_order FROM (
   SELECT a.season_id,a.match_id,a.player_id,ga.grade,a.date,a.kickoff_at
@@ -811,9 +819,10 @@ grade_leaders AS (
 ), defences AS (SELECT * FROM distinct_defences ORDER BY per_game,clean_sheets DESC,league_id,rank LIMIT 3),
 champions_stages AS (
  SELECT btrim(regexp_replace(regexp_replace(${normalizedSql("m.round_name")},'[-–—]',' ','g'),'[[:space:]]+',' ','g')) stage,
- (m.status='finished') finished FROM api.home_match_meta m
- WHERE ${seasonPin("m")}${fence}
- AND m.competition_season_id=ANY(ARRAY(SELECT se.competition_season_id FROM scope_editions se WHERE se.league_id='l_0bfbkO'${ofSeason}))
+ (m.status='finished') finished FROM scope_editions se
+ CROSS JOIN LATERAL (SELECT m.round_name,m.status FROM api.home_match_meta m
+  WHERE ${seasonPin("m")}${fence} AND m.competition_season_id=se.competition_season_id OFFSET 0) m
+ WHERE se.league_id='l_0bfbkO'${ofSeason}
 ), record_keys AS MATERIALIZED (
  SELECT season_id,match_id FROM results UNION SELECT season_id,match_id FROM featured UNION SELECT season_id,match_id FROM biggest_win
  UNION SELECT season_id,match_id FROM potw UNION SELECT season_id,match_id FROM other_performances
