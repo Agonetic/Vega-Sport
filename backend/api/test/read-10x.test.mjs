@@ -32,22 +32,25 @@ async function ask(path) {
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null, statements };
 }
-/** Every table access of a statement as it ran: { table: rows it returned or discarded, all loops }, and its temp blocks. */
+/** Every table access of a statement as it ran: { table: rows it returned or discarded, all loops }, { table: loops }, the
+ * seasons of the partitions it names, and its temp blocks. */
 async function touched({ sql, values, options }, settings = []) {
   await owner.query("BEGIN; SET LOCAL ROLE vega_read; SET LOCAL search_path=api; SET LOCAL jit=off; SET LOCAL max_parallel_workers_per_gather=0; SET LOCAL work_mem='4MB'");
   try {
     for (const name of options?.plan ?? []) await owner.query(`SET LOCAL ${PLANNER_SETTINGS[name]}`);
     for (const setting of settings) await owner.query(`SET LOCAL ${setting}`);
     const { rows: [row] } = await owner.query("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, values);
-    const tables = {}, root = row["QUERY PLAN"][0].Plan;
+    const tables = {}, loops = {}, seasons = new Set(), root = row["QUERY PLAN"][0].Plan;
     (function walk(node) {
       if (node["Relation Name"]) {
         const name = node["Relation Name"].replace(/_s\d{4}$/, "");
         tables[name] = (tables[name] ?? 0) + node["Actual Loops"] * (node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0));
+        loops[name] = (loops[name] ?? 0) + node["Actual Loops"];
+        if (name !== node["Relation Name"]) seasons.add(node["Relation Name"].slice(name.length + 1));
       }
       for (const child of node.Plans ?? []) walk(child);
     })(root);
-    return { tables, temp: (root["Temp Read Blocks"] ?? 0) + (root["Temp Written Blocks"] ?? 0) };
+    return { tables, loops, seasons: [...seasons], temp: (root["Temp Read Blocks"] ?? 0) + (root["Temp Written Blocks"] ?? 0) };
   } finally {
     await owner.query("ROLLBACK");
   }
@@ -258,6 +261,84 @@ test("F1, F2: the Europe summary is the one its published matches give", { skip 
   // What leaves the base is what the summary keeps: no opponent's figures, no logo of a league, no referee.
   const { sql } = one(statements, /AS records|\) records/);
   assert.doesNotMatch(sql, /row_to_json\(f\)|to_json\(th\)|to_json\(ta\)/);
+});
+
+// The summary counts the goals and the shots of its matches itself: api.match_scoring, which says the rule, reads them match by match.
+test("F3: the summary's own goals and penalties are those of api.match_scoring, whatever the source gives", { skip }, async () => {
+  const { summarizeEuropeMatches } = await import("../../../dashboard/shared/europe-pool.js");
+  const [HOME, AWAY, THIRD] = [1, 2, 3];
+  const goal = (team, own = false, period = "first_half") => [team, own, period];
+  const shot = (team, outcome = "miss", { own = null, situation = "regular_play", period = "first_half" } = {}) => [team, outcome, own, situation, period];
+  // 2-1: the away side's goal is a penalty, the home side's second one an own goal by the away side.
+  const GOALS = [goal(HOME), goal(HOME, true), goal(AWAY)];
+  const SHOTS = [shot(HOME, "goal"), shot(HOME), shot(HOME), shot(AWAY, "goal", { own: true }), shot(AWAY, "goal", { situation: "penalty" }), shot(AWAY)];
+  const base = { score: [2, 1], goals: GOALS, shots: SHOTS, totals: [3, 2], events: "ok", shotsRead: "ok" };
+  const NONE = [null, null, null, null], KNOWN = [1, 0, 0, 1], OWN = [1, null, 0, null];
+  const cases = {
+    "all of it": [{}, KNOWN],
+    "a shoot-out": [{ goals: [...GOALS, goal(HOME, false, "penalties")], shots: [...SHOTS, shot(HOME, "goal", { situation: "penalty", period: "penalties" })] }, KNOWN],
+    "a goal without its flag": [{ goals: [goal(HOME), goal(HOME, null), goal(AWAY)] }, NONE],
+    "a goal missing": [{ goals: GOALS.slice(1) }, NONE],
+    "a goal of a third club": [{ goals: [...GOALS, goal(THIRD)] }, NONE],
+    "a goal of nobody": [{ goals: [...GOALS, goal(null)] }, NONE],
+    "events not read": [{ events: "error" }, NONE],
+    "no score": [{ score: [null, null] }, NONE],
+    "shots not read": [{ shotsRead: "error" }, OWN],
+    "a home shot missing": [{ shots: SHOTS.filter((_, i) => i !== 1) }, OWN],
+    "an away shot missing": [{ shots: SHOTS.slice(0, -1) }, OWN],
+    "a shot of a third club": [{ shots: [...SHOTS, shot(THIRD)] }, OWN],
+    "a shot of nobody": [{ shots: [...SHOTS, shot(null)] }, OWN],
+    "no shots in the statistics": [{ totals: [3, null] }, OWN],
+    "a goal more among the shots": [{ shots: [shot(HOME, "goal"), shot(HOME, "goal"), ...SHOTS.slice(2)] }, OWN],
+    "an own goal the shots do not know": [{ shots: [shot(HOME, "goal"), shot(HOME, "goal"), shot(HOME), shot(AWAY, "goal", { situation: "penalty" }), shot(AWAY)] }, OWN],
+    "a home shot without a situation": [{ shots: [shot(HOME, "goal"), shot(HOME), shot(HOME, "miss", { situation: null }), ...SHOTS.slice(3)] }, [1, null, 0, 1]],
+    "an own goal without a situation": [{ shots: SHOTS.map((s) => (s[2] ? shot(AWAY, "goal", { own: true, situation: null }) : s)) }, KNOWN],
+    "neither goal nor shot": [{ score: [0, 0], goals: [], shots: [], totals: [0, 0] }, [0, 0, 0, 0]],
+  };
+  await owner.query("BEGIN; SET LOCAL search_path=api; SET LOCAL session_replication_role=replica");
+  try {
+    const handle = createHandler({
+      clock: () => context.now,
+      read: async (sql, values, { plan = [] } = {}) => {
+        await owner.query(["SAVEPOINT one", ...plan.map((name) => `SET LOCAL ${PLANNER_SETTINGS[name]}`)].join(";"));
+        const { rows } = await owner.query(sql, values);
+        await owner.query("ROLLBACK TO SAVEPOINT one");
+        return rows;
+      },
+    });
+    const data = async (path) => (await (await handle(new Request("https://api.test" + path))).json()).data;
+    const seen = {};
+    for (const [name, [change, expected]] of Object.entries(cases)) {
+      const { score, goals, shots, totals, events, shotsRead } = { ...base, ...change };
+      await owner.query("DELETE FROM core.match_events WHERE match_id=1; DELETE FROM core.shots WHERE match_id=1");
+      await owner.query("UPDATE core.matches SET home_score=$1,away_score=$2 WHERE id=1", score);
+      await owner.query("UPDATE core.match_coverage SET events=$1,shots=$2,team_stats='ok' WHERE match_id=1", [events, shotsRead]);
+      for (const [i, team] of [HOME, AWAY].entries())
+        await owner.query("UPDATE core.team_match_stats SET total_shots=$1,npxg=1.2,xg=2,xgot=1.5 WHERE match_id=1 AND period='all' AND team_id=$2", [totals[i], team]);
+      for (const [i, row] of goals.entries())
+        await owner.query("INSERT INTO core.match_events(season_id,match_id,seq,event_type,minute,team_id,is_own_goal,period) VALUES (2025,1,$1,'goal',10,$2,$3,$4)", [i + 1, ...row]);
+      for (const [i, row] of shots.entries())
+        await owner.query("INSERT INTO core.shots(season_id,match_id,shot_no,minute,team_id,outcome,is_own_goal,situation,period) VALUES (2025,1,$1,10,$2,$3,$4,$5,$6)", [i + 1, ...row]);
+      const pool = await data(`/api/clubs/europe?season=${S}`), { matches } = await data(`/api/clubs/europe/matches?season=${S}&league=l_3FJFUl`);
+      const { home, away } = matches.find((m) => m.id === "m_aaaaa1");
+      assert.deepEqual([home.ownGoalsFor, home.penaltyAttempts, away.ownGoalsFor, away.penaltyAttempts], expected, name);
+      const summary = await data(`/api/clubs/europe/summary?season=${S}`);
+      assert.deepEqual(summary, JSON.parse(JSON.stringify(summarizeEuropeMatches({ ...pool, matches }))), name);
+      seen[name] = JSON.stringify(summary.teams ?? summary);
+    }
+    // The summary tells an unknown own goal and an unknown penalty from a known one: none of the comparisons above is of nothing.
+    assert.equal(new Set([seen["all of it"], seen["events not read"], seen["shots not read"]]).size, 3);
+  } finally {
+    await owner.query("ROLLBACK");
+  }
+});
+
+test("F4: the summary reads the season's statistics, goals and shots once, not once a match", { skip }, async () => {
+  const { statements } = await ask(`/api/clubs/europe/summary?season=${S}`);
+  const { loops, seasons, temp } = await touched(one(statements, /\) records/), BY_INDEX);
+  assert.deepEqual([loops.team_match_stats, loops.match_events, loops.shots], [1, 1, 1]);
+  assert.deepEqual(seasons, ["s2025"], "no other season's partition");
+  assert.equal(temp, 0);
 });
 
 // H ------------------------------------------------------------------------------------------------------------------

@@ -1120,16 +1120,16 @@ export async function composeHome(read, filters, params, now, editions) {
   return { snapshot, data: presentHome(raw) };
 }
 
-/** The scope's kept home: its version and what composeHome gave. Null without one, and when it cannot be read: a kept home
- * saves a live read, it never costs an answer. */
-async function keptHome(read, filters) {
+/** The answer kept under a key (a home's, or europe.mjs's summary): its version and what its live read gave. Null without one, and
+ * when it cannot be read: a kept answer saves a live read, it never costs an answer. */
+export async function keptAnswer(read, key, name = "home") {
   try {
-    const [row] = await read("SELECT h.version,h.body FROM api.home_snapshots h WHERE h.scope_key=$1 AND h.form=$2", [homeScopeKey(filters), REPRESENTATION]);
+    const [row] = await read("SELECT h.version,h.body FROM api.home_snapshots h WHERE h.scope_key=$1 AND h.form=$2", [key, REPRESENTATION]);
     if (!row) return null;
     const { meta, data } = JSON.parse(row.body);
     return { version: row.version, snapshot: meta, data };
   } catch (error) {
-    console.error("kept home unreadable", error.code || error.name);
+    console.error(`kept ${name} unreadable`, error.code || error.name);
     return null;
   }
 }
@@ -1185,7 +1185,7 @@ export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNA
       source = null,
       late = null;
     if (ready) {
-      const held = await keptHome(read, filters);
+      const held = await keptAnswer(read, homeScopeKey(filters));
       if (held?.version === ready.version) [answered, source] = [held, "kept"];
       else {
         // Replaced between the two statements, or unreadable: the home of now, under its own version.
@@ -1202,7 +1202,7 @@ export function createHomeReadRoute(read, clock = Date.now, { graceMs = HOME_SNA
         // what the distribution itself allows on an error (HOME_STALE), under its own version; else the error, on which the
         // distribution serves the copy it holds.
         const left = usable ? Math.floor(HOME_STALE.error - since(usable.at) / 1000) : 0;
-        answered = versioned && !params.has("v") && left > 0 && !(error.status < 500) ? await keptHome(read, filters) : null;
+        answered = versioned && !params.has("v") && left > 0 && !(error.status < 500) ? await keptAnswer(read, homeScopeKey(filters)) : null;
         if (!answered || !mayBeOlder(answered.version)) throw error;
         // Said as the handler says every failed read, for the logs and their alarms: the visitor alone does not see it.
         console.error("read failed", error.code || error.name, path, "(the last home kept is served)");
