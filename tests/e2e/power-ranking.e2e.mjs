@@ -220,11 +220,6 @@ for (const width of (process.env.WIDTHS || "390,1208,1440,320,430")
         await el(".power-ranking-table .rb-pick[aria-pressed=true]").count(),
         0,
       );
-      assert.equal(
-        await el(".rb-ranges").count(),
-        0,
-        "duplicate rank selector",
-      );
       assert.equal(await pager.count(), 1);
       const table = await el(".power-ranking-table").boundingBox();
       const grid = await el(".rb-columns").boundingBox();

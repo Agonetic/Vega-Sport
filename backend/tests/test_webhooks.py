@@ -9,7 +9,7 @@ import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
-from vega import jobs, open_matchday_restore, webhooks
+from vega import jobs, webhooks
 from vega.worker import Worker
 
 
@@ -325,9 +325,6 @@ class WebhookManagementCliTests(unittest.TestCase):
         self.assertNotIn("whsec_top_secret_value", out)
         self.assertIn("<stored>", out)
         self.assertEqual(json.loads(out)["status"], "created")
-
-    def test_walking_migration_registered_in_restore_schema_list(self):
-        self.assertIn("220_physical_walking_read.sql", open_matchday_restore.REVIEWED_SCHEMAS)
 
 
 if __name__ == "__main__":

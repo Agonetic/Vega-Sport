@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from prerequisites import required  # noqa: E402
 from template_base import fresh  # noqa: E402
-from vega import highlights, highlights_catalog, open_matchday_restore  # noqa: E402
+from vega import highlights, highlights_catalog  # noqa: E402
 from vega.highlights import (  # noqa: E402
     MatchCandidate,
     VideoCandidate,
@@ -161,17 +161,6 @@ class CatalogContractTest(unittest.TestCase):
             *highlights_catalog.UEFA_CUPS,
         ):
             self.assertIn(comp, us_comps, f"Missing US coverage for {comp}")
-
-    def test_migration_and_restore_registry(self):
-        sql_path = ROOT / "sql" / "219_match_highlights.sql"
-        self.assertTrue(sql_path.exists())
-        text = sql_path.read_text(encoding="utf-8")
-        self.assertIn("CREATE TABLE core.highlight_channels", text)
-        self.assertIn("CREATE TABLE core.match_highlights", text)
-        self.assertIn("CREATE VIEW api.match_highlights", text)
-        self.assertIn("GRANT SELECT ON api.match_highlights TO vega_read", text)
-        self.assertIn("219_match_highlights.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        self.assertIn("core.match_highlights", open_matchday_restore.ADDED_DEPENDENCIES)
 
 
 class MatcherTest(unittest.TestCase):

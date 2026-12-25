@@ -172,7 +172,6 @@ class ConcurrencyTest(unittest.TestCase):
         copies = int(one(r"ReservedConcurrentExecutions: (\d+)\n", read, "live reserved concurrency"))
         self.assertGreaterEqual(copies, 1)
         self.assertLessEqual(copies, 20)
-        self.assertEqual(int(one(r"MemorySize: (\d+)\n", read, "live Read MemorySize")), 1024)
 
     def test_the_live_ingestor_parameters_are_bounded(self):
         live = TEMPLATES["live.yaml"]

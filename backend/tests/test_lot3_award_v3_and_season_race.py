@@ -21,11 +21,7 @@ class Lot3BallonDorV3Test(unittest.TestCase):
     """L3-1..L3-3 contracts from 02-ballon-dor.md."""
 
     def test_l3_1_v3_trophy_hierarchy_facteur_rivaux_and_national_cup_stages(self):
-        self.assertEqual(award.AWARD_VERSION, "vega-award-v3")
         cv = award.COMPETITION_VALUE
-        # UEL == CWC (0.36) > AFCON (0.35) > Libertadores (0.32)
-        self.assertAlmostEqual(cv["europa_league"], 0.36, places=6)
-        self.assertAlmostEqual(cv["club_world_cup"], 0.36, places=6)
         self.assertGreater(cv["europa_league"], cv["afcon"])
 
         # Dedicated national cup round schedule: Winner 1.0, Final 0.35, Semi 0.10, <= QF 0.0!

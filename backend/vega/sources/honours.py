@@ -2,9 +2,10 @@
 imported as it is): a player is joined to Wikidata only when his name and an observed team
 identify exactly one footballer, then his article's Honours section is read.
 
-As on main: the most-played players of the two latest seasons first, Lionel Messi always
-(his page shows the curated list), about a hundred players a day, each at most weekly; a
-player whose name gives no unique identity is not rewritten, an error never erases.
+Among the players of the two latest seasons, by turns the most-played and the one read
+longest ago (never read first), Lionel Messi always (his page shows the curated list), each
+at most weekly; a player whose name gives no unique identity is not rewritten, an error
+never erases.
 """
 
 from datetime import timedelta
@@ -13,7 +14,7 @@ from pathlib import Path
 import re
 import sys
 
-BATCH = 4  # per hourly run: about a hundred a day
+BATCH = 4  # per hourly run: about twenty a night (schedule.GLOBAL_NIGHT_WINDOW_UTC)
 PERIOD = timedelta(days=7)
 MESSI = "p_1mZO3B"
 SCRIPTS = Path(os.environ.get("VEGA_ARCHIVE_SCRIPTS", Path(__file__).resolve().parents[3] / "backend/archives/builders"))
@@ -54,7 +55,9 @@ def candidates(conn, now, limit):
            WHERE (x.player_id IS NOT NULL OR p.id IS NOT DISTINCT FROM %s)
              AND (p.honours_checked_at IS NULL OR p.honours_checked_at < %s
                   OR (p.id IS NOT DISTINCT FROM %s AND p.honours_checked_at < %s))
-           ORDER BY (p.id IS NOT DISTINCT FROM %s) DESC, x.minutes DESC NULLS LAST, p.id LIMIT %s""",
+           ORDER BY (p.id IS NOT DISTINCT FROM %s) DESC,
+             least(row_number() OVER (ORDER BY x.minutes DESC NULLS LAST, p.id),
+                   row_number() OVER (ORDER BY p.honours_checked_at NULLS FIRST, x.minutes DESC NULLS LAST, p.id)), p.id LIMIT %s""",
         (now, messi, now - PERIOD, messi, now - timedelta(days=1), messi, limit),
     ).fetchall()
     out = []

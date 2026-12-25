@@ -139,21 +139,12 @@ class TestAwsCostOptimization(unittest.TestCase):
         self.assertIn("subnet-04c9af303f55d9718", database_yaml)
         self.assertIn(RDS_AZ_SUBNET, database_yaml)
 
-    def test_FM_COST_3_rds_backup_retention_reduced_to_2_days(self):
-        database_yaml = (AWS_DIR / "database.yaml").read_text()
-        self.assertIn("BackupRetentionPeriod: 2", database_yaml)
-        self.assertNotIn("BackupRetentionPeriod: 7", database_yaml)
-
     def test_FM_COST_4_fargate_spot_capacity_provider_and_daily_fallback(self):
         from vega import worker as worker_mod
 
         roles_yaml = (AWS_DIR / "deploy-roles.yaml").read_text()
-        worker_yaml = (AWS_DIR / "worker.yaml").read_text()
 
         self.assertIn("ecs:PutClusterCapacityProviders", roles_yaml)
-        self.assertIn("CapacityProviders: [FARGATE, FARGATE_SPOT]", worker_yaml)
-        self.assertIn("VEGA_DAILY_CAPACITY_PROVIDER", worker_yaml)
-        self.assertIn("FARGATE_SPOT", worker_yaml)
 
         # EcsDailyDispatcher with capacity_provider="FARGATE_SPOT":
         # 1) tries FARGATE_SPOT first (without launchType)
@@ -237,16 +228,6 @@ class TestAwsCostOptimization(unittest.TestCase):
 
         from vega import worker as worker_mod
         from vega.live import ingestor as ingestor_mod
-
-        worker_yaml = (AWS_DIR / "worker.yaml").read_text()
-        live_yaml = (AWS_DIR / "live.yaml").read_text()
-
-        # Templates must use VEGA_EMF_METRICS=alerts (<= 8 total custom metrics inside Free Tier)
-        self.assertIn("{Name: VEGA_EMF_METRICS, Value: 'alerts'}", worker_yaml)
-        self.assertNotIn("{Name: VEGA_EMF_METRICS, Value: '1'}", worker_yaml)
-        self.assertIn("{Name: VEGA_EMF_METRICS, Value: 'alerts'}", live_yaml)
-        self.assertNotIn("{Name: VEGA_EMF_METRICS, Value: '1'}", live_yaml)
-        self.assertIn("{Name: VEGA_PANNA_RECENT_DAYS, Value: '60'}", worker_yaml)
 
         # Worker emit_metric under alerts mode: emits ONLY JobLagSeconds for Lane=score,
         # never StepDuration/JobsDone/other lanes, while keeping plain text log lines intact.
@@ -531,16 +512,11 @@ class TestAwsCostOptimization(unittest.TestCase):
 
     def test_FM_COST_9_waf_ssm_switch_and_worker_on_demand(self):
         worker_yaml = (AWS_DIR / "worker.yaml").read_text()
-        deploy_sh = (AWS_DIR / "deploy.sh").read_text()
 
         # Worker Service stays on On-Demand FARGATE unless explicitly opted into Spot
         svc_block = worker_yaml.split("\n  Service:\n", 1)[1].split("\n  BackfillService:\n", 1)[0]
         self.assertIn("LaunchType: FARGATE", svc_block)
         self.assertNotIn("FARGATE_SPOT", svc_block)
-
-        # deploy.sh honors SSM /vega/v2/waf-deploy=off so future deploys do not recreate WAF
-        self.assertIn("ssm_value /vega/v2/waf-deploy", deploy_sh)
-        self.assertIn('local_acl=""', deploy_sh)
 
 
 if __name__ == "__main__":

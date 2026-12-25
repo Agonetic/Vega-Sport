@@ -17,7 +17,7 @@ import {
   archiveRows,
   archiveSeasons,
   buildArchiveSeason,
-  teamSimilarity,
+  goalSide,
 } from "../services/archive.js";
 import { date } from "../services/format.js";
 import { useResource } from "../services/resources.js";
@@ -152,14 +152,6 @@ export function ArchiveHeading({ children }) {
   );
 }
 
-function goalSide(match, goal) {
-  const home = teamSimilarity(goal.team, match.team1),
-    away = teamSimilarity(goal.team, match.team2);
-  if (home > away) return "home";
-  if (away > home) return "away";
-  return "unknown";
-}
-
 /** Sub-page: the goals of one archived match. */
 export function ArchiveMatchDetail({ match, backHref }) {
   const { t, formatDate } = useI18n();
@@ -201,7 +193,7 @@ export function ArchiveMatchDetail({ match, backHref }) {
       )}
       <ol className="archive-goals">
         {match.goals.map((goal, index) => {
-          const side = goalSide(match, goal);
+          const side = goalSide(goal, match) || "unknown";
           return (
             <li key={index} className={`archive-goal archive-goal-${side}`}>
               <span className="archive-goal-minute">

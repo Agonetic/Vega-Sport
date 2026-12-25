@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ctmcOutcome, ctmcTimeline } from "../../../dashboard/shared/inplay.js";
-import { KEEPER_PRIOR_SHOTS, keeperStanding } from "../src/routes/profiles.mjs";
+import { keeperStanding } from "../src/routes/profiles.mjs";
 
 test("P2-2a: JS CTMC In-Play v3 unit sum, symmetry, red cards, and late-game convergence", () => {
   const model = { profile: [0.14, 0.15, 0.16, 0.16, 0.17, 0.17, 0.05], down: 0.65, up: 1.35, ahead: 0.85, behind: 1.15 };
@@ -19,7 +19,6 @@ test("P2-2a: JS CTMC In-Play v3 unit sum, symmetry, red cards, and late-game con
 });
 
 test("P2-6c: keeperStanding empirical Bayes shrinkage pulls small-sample keepers toward 0", () => {
-  assert.equal(KEEPER_PRIOR_SHOTS, 60);
   const small = keeperStanding([
     { own: true, shots: 30, goals: 5, xgot: 8.0 }, // +10.0 per 100 raw on 30 shots
     { own: false, shots: 150, goals: 25, xgot: 40.0 }, // +10.0 per 100 raw on 150 shots

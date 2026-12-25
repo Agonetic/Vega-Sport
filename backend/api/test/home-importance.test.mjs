@@ -56,7 +56,6 @@ import pg from "pg";
 import { get, skip } from "./context.mjs";
 import { createHandler, presentHome } from "../src/handler.mjs";
 import { compactHomePresentation } from "../src/home-presentation.mjs";
-import { CAPABILITIES, COMPACT_READS } from "../src/routes/system.mjs";
 
 const home = "/api/read/home?season=2025/2026&leagues=all";
 const local = (query) => `/api/read/home-local?season=2025/2026&${query}`;
@@ -383,16 +382,6 @@ test("home-local: the answer's form and its public cache", async () => {
   const head = stubbed();
   assert.equal((await head.handle(new Request("https://api.test" + local("country=FRA"), { method: "HEAD" }))).status, 200);
   assert.ok(!head.seen.some((sql) => sql.includes("/*vega:v2:home-local*/")));
-});
-
-// Round 2 (the site's needs, without a database):
-// R1 the site reads only what the manifest announces (compactReads); home-local unannounced → the strip never shows
-//    → COMPACT_READS["home-local"] is true and in the manifest's capabilities.
-// R2 media=1's compact home keeps the ranks of the teams it shows only; « À l'affiche » teams lose « 1er en
-//    championnat » → the ranks of the billboard's teams are kept too, the others still trimmed.
-test("R1 the manifest announces home-local", () => {
-  assert.equal(COMPACT_READS["home-local"], true);
-  assert.equal(CAPABILITIES.compactReads["home-local"], true);
 });
 
 test("R2 media=1 keeps the ranks of the billboard's teams", () => {

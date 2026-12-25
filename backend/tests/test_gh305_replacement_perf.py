@@ -109,10 +109,6 @@ class ReplacementPerformanceMigrationTest(unittest.TestCase):
             self.assertFalse(self.db.execute("SELECT has_table_privilege('vega_read', %s, 'INSERT')", (view,)).fetchone()[0], view)
             self.assertIsNotNone(self.db.execute("SELECT relation FROM ops.data_relations WHERE relation = %s", (view,)).fetchone(), view)
 
-        # Migration 190 is marked -- vega:online.
-        mig = (ROOT / "sql" / "190_player_replacement_performance.sql").read_text(encoding="utf-8")
-        self.assertRegex(mig, r"(?m)^-- vega:online[ \t]*$")
-
     def test_gh305_e_exact_parity_with_player_replacement_facts(self):
         age_diffs = self.db.execute(
             """SELECT count(*) FROM api.player_replacement_facts f

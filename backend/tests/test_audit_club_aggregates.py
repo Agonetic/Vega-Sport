@@ -412,17 +412,6 @@ class OwnGoalFlagSupportTest(unittest.TestCase):
         num, den = self.club("pair_xg_per_shot_num", "pair_xg_per_shot_den")
         self.assertAlmostEqual(num / den, 2.4 / 6, places=6)
 
-    def test_4_the_calculator_reads_the_match_scoring(self):
-        # One definition (§17.2): the calculator's statement joins agg.match_scoring and keeps no
-        # scoring or shot-set rule of its own.
-        import inspect
-        from vega import calculator
-
-        source = inspect.getsource(calculator)
-        self.assertIn("agg.match_scoring", source)
-        for gone in ("shot_sets AS", "scoring AS (", "lag(e.score_home"):
-            self.assertNotIn(gone, source)
-
 
 @unittest.skipUnless(DSN and psycopg, "requires disposable local agg DB and psycopg")
 class PlacementSupportTest(unittest.TestCase):
@@ -685,8 +674,8 @@ class TeamSqlScopedPerformanceAndParityTest(unittest.TestCase):
         x("""INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg)
              VALUES (2025,3,11,'all',0.0), (2025,3,12,'all',0.0)""")
         # m4: NO core.team_match_stats rows at all (scored match only) -> enriched cols NULL, goals/points counted
-        # m5: degenerate home=away team (13 vs 13) with actions
-        x("INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg) VALUES (2025,5,13,'all',0.5)")
+        # m5: degenerate home=away team (13 vs 13) with actions (no shot: its xG is 0, as the 209 view counts it)
+        x("INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg) VALUES (2025,5,13,'all',0.0)")
         # Shots on m1 (open play, set piece, big chance, penalty shootout excluded, own goal excluded from big_chances)
         x("""INSERT INTO core.shots(season_id,match_id,shot_no,team_id,keeper_id,outcome,situation,xg,xgot,is_on_target,is_own_goal,period,minute)
              VALUES (2025,1,1,10,501,'goal','regular_play',0.42,0.55,true,false,'first_half',10),
@@ -764,6 +753,27 @@ class TeamSqlScopedPerformanceAndParityTest(unittest.TestCase):
                 diff_old_minus_new = self.db.execute(f"({old_select}) EXCEPT ALL ({new_select})", args).fetchall()
                 self.assertEqual(diff_new_minus_old, [], f"new minus old mismatch for {label}")
                 self.assertEqual(diff_old_minus_new, [], f"old minus new mismatch for {label}")
+
+    def test_1b_a_match_without_recorded_shots_has_no_count_of_big_chances(self):
+        from vega.calculator import refresh_competition_season
+
+        x = self.db.execute
+        with self.db.transaction(force_rollback=True):
+            x("INSERT INTO core.competition_seasons(id,competition_id,season_id,native_label) VALUES(4,2,2024,'2024/2025')")
+            x("""INSERT INTO core.matches(id,competition_season_id,season_id,source,status,home_team_id,away_team_id,home_score,away_score,match_date)
+                 VALUES (11,4,2024,'opta','finished',20,21,2,0,'2024-10-05'),
+                        (12,4,2024,'opta','finished',20,21,1,1,'2024-10-12'),
+                        (13,4,2024,'opta','finished',20,21,0,0,'2024-10-19')""")
+            # m11: one shot of 0.40 for 20, none for 21. m12: no shot, xG unknown. m13: no shot, xG of 20 known, not of 21.
+            x("""INSERT INTO core.team_match_stats(season_id,match_id,team_id,period,xg,total_shots)
+                 VALUES (2024,11,20,'all',0.4,1), (2024,11,21,'all',NULL,0), (2024,12,20,'all',NULL,9), (2024,12,21,'all',NULL,7),
+                        (2024,13,20,'all',1.4,8), (2024,13,21,'all',NULL,6)""")
+            x("""INSERT INTO core.shots(season_id,match_id,shot_no,team_id,outcome,situation,xg,is_own_goal,period,minute)
+                 VALUES (2024,11,1,20,'goal','regular_play',0.40,false,'first_half',10)""")
+            refresh_competition_season(self.db, 4)
+            rows = x("""SELECT team_id, for_big_chances_sum, for_big_chances_n, against_big_chances_sum, against_big_chances_n
+                        FROM agg.team_season_stats WHERE competition_season_id=4 ORDER BY team_id""").fetchall()
+        self.assertEqual(rows, [(20, 1, 1, 0, 1), (21, 0, 1, 1, 1)])
 
     def test_2_team_sql_explain_bounds_match_actions_to_target_edition_and_season(self):
         new_select, _ = self._legacy_team_select()

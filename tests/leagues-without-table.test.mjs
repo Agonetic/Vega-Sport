@@ -55,3 +55,17 @@ test("A7 C4 every league of the site with an official table has its address, and
   assert.equal(plainLeagueTable({ id: "l_v0000324" }, [{ rows }], "2026-2027"), true);
   assert.equal(SPORTSCORE_LEAGUES.l_v0000324, undefined);
 });
+
+// docs/audits/2026-12-25/FAILURE_MODES_AWARDED_TIE_AND_IRISH_COPY.md, B: a league PitchAPI holds, copied by the source.
+test("B4 B5 the Irish league is listed once, and the copy's old addresses open it", () => {
+  const ireland = { id: "l_1eJSA7", name: "Premier Division", country: "IRL", seasons: ["2026"], sampleMatches: 180 };
+  const copy = (results) => ({ competitions: [{ name: "League of Ireland Premier Division", folder: "IRE_1_premier-division", season: "2026/2027", country_code: "IRE",
+    tables: { results: { rows: results }, fixtures: { rows: 0 } }, competition_id: "l_v0000245" }] });
+  const ids = (league, results) => mergeCupCatalog([league], copy(results)).map((c) => c.id).filter((id) => /IRE|l_1eJSA7/.test(id));
+  assert.deepEqual(ids(ireland, 108), ["l_1eJSA7"]);
+  assert.deepEqual(ids({ ...ireland, sampleMatches: 20 }, 108), ["l_1eJSA7", "open-matchday:IRE_1_premier-division"], "the league holds fewer: nothing disappears");
+  const catalog = mergeCupCatalog([ireland], copy(108));
+  for (const id of ["open-matchday:IRE_1_premier-division", "l_v0000245", "l_1eJSA7"]) assert.equal(findCompetition(catalog, id)?.id, "l_1eJSA7", id);
+  const shown = mergeCupCatalog([{ ...ireland, sampleMatches: 20 }], copy(108));
+  assert.equal(findCompetition(shown, "l_v0000245")?.id, "open-matchday:IRE_1_premier-division", "still listed, the copy answers to its own id");
+});

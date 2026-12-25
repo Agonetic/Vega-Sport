@@ -88,7 +88,6 @@ class Launch(RuntimeFixture):
         work.mkdir(parents=True)
         self.assertFalse(any(work.iterdir()))
         sock = work / "matchnet.sock"
-        self.assertTrue(str(sock).endswith("/work/matchnet.sock"))
         server = self.enterContext(
             entry.server(self.release, ledger, sock, secret=self.socket_key, evaluator_secret=self.evaluator_key)
         )
@@ -898,7 +897,8 @@ class Launch(RuntimeFixture):
 
     def test_midnight_calendar_quarter_hour(self):
         mid = 8570
-        ko = datetime(2027, 1, 1, tzinfo=UTC)
+        # Midnight, always more than two days ahead: a date written here would one day be past, and the test red for good.
+        ko = (self.start + 4 * DAY).replace(hour=0, minute=0, second=0, microsecond=0)
         self.seed_ids(mid, ko)
         self.observe(mid)
         self.tick_registration()
@@ -1054,7 +1054,6 @@ class Launch(RuntimeFixture):
 
         self.assertEqual(shot({"29"}), shot({"154"}))
         self.assertGreater(shot({"154"}), shot(set()))
-        self.assertIn("q29-q154", ml_opta_history.DESIGN_VERSION)
         # Eight consecutive :01 increments round the independent durations
         # upwards by > .002 minutes. The builder must reconcile the full span.
         squads, actions = [], []

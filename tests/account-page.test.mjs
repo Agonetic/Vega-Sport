@@ -6,7 +6,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  ACCOUNT_TABS,
   AI_CONNECTIONS,
   authProviders,
   effectiveNotifications,
@@ -99,10 +98,6 @@ test("C3 without the account API the sync is unavailable, whatever the state say
 });
 
 test("settings tabs and legacy/new hash anchors resolve cleanly", () => {
-  assert.deepEqual(
-    ACCOUNT_TABS.map((t) => t.id),
-    ["follow", "fantasy", "settings"],
-  );
   const at = (hash) => resolveAccountTarget(hash);
   assert.deepEqual(at(""), { tab: "follow", anchor: null });
   assert.deepEqual(at("favoris"), { tab: "follow", anchor: "favoris" });

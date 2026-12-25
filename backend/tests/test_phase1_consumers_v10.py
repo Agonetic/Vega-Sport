@@ -43,7 +43,7 @@ class LineupV2Test(unittest.TestCase):
 
 
 class BreakoutV3Test(unittest.TestCase):
-    def test_p12_2_version_and_exceedance_probability_and_sql_contract(self):
+    def test_p12_2_exceedance_probability(self):
         self.assertEqual(breakout.MODEL_VERSION, "breakout-v3")
         # At threshold: P(theta >= threshold) = 0.5
         self.assertAlmostEqual(breakout.exceedance_probability(8.0, 450.0, 8.0), 0.5, places=6)
@@ -52,15 +52,10 @@ class BreakoutV3Test(unittest.TestCase):
         p_high_min = breakout.exceedance_probability(11.0, 900.0, 8.0)
         self.assertGreater(p_high_min, p_low_min)
         self.assertTrue(0.5 < p_low_min < p_high_min < 1.0)
-        # SQL uses v10 agg.player_level.own, unified birth_date coalesce, and universe partitioning
-        self.assertIn("agg.player_level", breakout.FLAG)
-        self.assertIn("provider_players", breakout.FLAG)
-        self.assertIn("universe", breakout.FLAG)
 
 
 class ReturnsV3Test(unittest.TestCase):
     def test_p12_3a_transfermarkt_anchoring_club_match_indexing_and_role_split(self):
-        self.assertEqual(returns.MODEL_VERSION, "returns-v3")
         start = date(2026, 1, 3)
         weeks = [start + timedelta(days=7 * i) for i in range(25)]
         clubs = {1: weeks}
@@ -99,7 +94,6 @@ class ReturnsV3Test(unittest.TestCase):
 
 class TeamFitV2Test(unittest.TestCase):
     def test_p12_4a_universe_split_separate_effort_denominators_and_unified_cards(self):
-        self.assertEqual(team_fit.MODEL_VERSION, "team-fit-v2")
         # Universe split: 30 men with values 0..29, 30 women with values 100..129.
         # Lowest woman (100) must get ~2nd centile among women, NOT 100th centile pooled with men!
         rows = [("men", "centre_back", float(i)) for i in range(30)] + [("women", "centre_back", 100.0 + i) for i in range(30)]
@@ -120,10 +114,6 @@ class TeamFitV2Test(unittest.TestCase):
         idx_spr = team_fit.COLUMNS.index("sprints_p90") - 1
         self.assertAlmostEqual(built[1][idx_run], 500.0, places=3)
         self.assertIsNone(built[1][idx_spr])
-
-        # SQL _POINTS uses bool_or deduplication (second_yellow + red_card = 3, not 1+2+2=5) and event coverage filter
-        self.assertIn("bool_or", team_fit._POINTS)
-        self.assertIn("second_yellow", team_fit._POINTS)
 
 
 if __name__ == "__main__":

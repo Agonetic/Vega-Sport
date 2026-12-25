@@ -13,6 +13,8 @@ Upgrades over v1:
 from bisect import bisect_left, bisect_right
 from math import isfinite
 
+from .probable import LINE
+
 MODEL_VERSION = "team-fit-v2"
 MIN_MINUTES = 450
 DISCIPLINE_MINUTES = 900
@@ -20,8 +22,6 @@ CARD_PRIOR_MINUTES = 900
 MIN_PEERS = 30
 TEAM_COVERAGE = 0.8
 SHARES = ("touches", "accurate_passes_total", "passes_into_final_third", "chances_created", "total_shots", "defensive_actions")
-LINE = {"goalkeeper": "G", "centre_back": "D", "full_back": "D", "defensive_midfielder": "M", "central_midfielder": "M",
-        "winger": "A", "centre_forward": "A"}
 
 
 def known(value):

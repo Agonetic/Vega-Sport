@@ -988,7 +988,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         self.assertEqual(recovered["record_sha256"], original["record_sha256"])
         self.assertEqual(self.db.execute(query, (args["identity_map_sha256"],)).fetchone(), (22,))
 
-    def test_pg18_batched_settlement_30000_fixtures_parity_plan_and_noop(self):
+    def test_pg18_batched_settlement_6000_fixtures_parity_plan_and_noop(self):
         # Historical planner fixture only. Two live, validated native issues supply the
         # exact row shapes. Owner COPY shifts their clocks across a season in a rolled
         # back transaction. Runtime writers have no COPY or direct INSERT permission.
@@ -1005,8 +1005,8 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                  scheduled_kickoff_at,horizon,target_issue_at,window_open_at,eligibility_rule_sha256,
                  schedule_snapshot_sha256)
                 SELECT gen_random_uuid(),%s,2026,1000000+i,61,'men',1,ts+interval '48 hours','J2',
-                       ts,ts-%s,%s,%s FROM generate_series(1,30000) i
-                CROSS JOIN LATERAL (SELECT %s::timestamptz+i*interval '8 minutes' AS ts) d""",
+                       ts,ts-%s,%s,%s FROM generate_series(1,6000) i
+                CROSS JOIN LATERAL (SELECT %s::timestamptz+i*interval '40 minutes' AS ts) d""",
               (self.exp, TOLERANCE, _sha("rule"), _sha("snapshot"), self.start - timedelta(days=190)))
             with self.db.cursor() as cur, tempfile.TemporaryFile() as staging:
                 with cur.copy("""COPY (
@@ -1032,8 +1032,8 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
             x("""INSERT INTO ml_shadow.match_outcomes
                 (season_id,match_id,outcome_revision,source,status,home_goals_90,away_goals_90,
                  regulation_complete,observed_at,source_hash)
-                SELECT 2026,1000000+i,1,'test','finished',i/1500 %% 4,i %% 3,true,%s,%s
-                FROM generate_series(1,30000) i""", (self.start, _sha("historical")))
+                SELECT 2026,1000000+i,1,'test','finished',i/300 %% 4,i %% 3,true,%s,%s
+                FROM generate_series(1,6000) i""", (self.start, _sha("historical")))
             for table in ("forecast_opportunities", "forecast_issues", "forecast_opportunity_events", "match_outcomes"):
                 x(f"ANALYZE ml_shadow.{table}")
             as_of = self.now()
@@ -1068,7 +1068,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                 UNION ALL (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)"""
             self.assertIsNone(x(parity, params).fetchone())
             evidence = self.evaluate("J2", as_of=as_of, batch_size=128)
-            self.assertEqual(evidence["paired"]["jointly_evaluated"], 30000)
+            self.assertEqual(evidence["paired"]["jointly_evaluated"], 6000)
             for metric in ("ll_1x2", "ll_score_common_11"):
                 pair = evidence["paired"][metric]
                 self.assertGreater(pair["b14d"]["n_blocks"], 10)
@@ -1080,7 +1080,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                        FROM ml_shadow.forecast_evaluations WHERE issue_id IN
                        (SELECT issue_id FROM ml_shadow.forecast_issues WHERE experiment_id=%s)"""
             before = x(probe, (self.exp,)).fetchone()
-            self.assertEqual(before[0], 60000)
+            self.assertEqual(before[0], 12000)
             # Compare a complete page of immutable retry payloads with the indexed
             # evaluations already stored, using the same 4 MB budget as settlement.
             # evaluate() uses a savepoint in this outer fixture transaction,

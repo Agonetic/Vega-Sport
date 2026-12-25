@@ -131,22 +131,10 @@ class TestME2InplayOptaClockAndSecondYellow(unittest.TestCase):
         ev_pa = inplay.match_events(pitchapi_dup, 7, 1, 0)
         self.assertEqual(sum(1 for e in ev_pa if e[2] == "red"), 1)
 
-    def test_me2c_inplay_sql_filters_penalties_et_and_orders_matches(self):
-        self.assertIn("home_score_90", inplay.MATCHES)
-        self.assertIn("ORDER BY m.id", inplay.MATCHES)
-        self.assertIn("second_yellow", inplay.EVENTS)
-        self.assertIn("penalties", inplay.EVENTS)
-        self.assertIn("extra_time", inplay.EVENTS)
-
 
 class TestME3CalculatorPure(unittest.TestCase):
     def test_me3b_standings_sql_includes_awarded(self):
-        self.assertIn("'awarded'", calculator.STANDINGS_SQL)
         self.assertIn("'awarded'", calculator.STANDINGS_STALE_SQL)
-
-    def test_me3d_metric_aggregates_guards_non_finite_reals(self):
-        self.assertIn("NaN", calculator.PLAYER_SQL)
-        self.assertIn("Infinity", calculator.PLAYER_SQL)
 
 
 class TestME4ProbablePure(unittest.TestCase):

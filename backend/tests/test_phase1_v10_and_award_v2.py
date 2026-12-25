@@ -178,29 +178,28 @@ class AwardV2Test(unittest.TestCase):
         self.assertTrue(rows_fp[2]["fair_play_covered"])
         self.assertGreater(rows_fp[2]["fair_play_score"], 0.5)
 
-    def test_aw2_3_opta_families_and_their_weights(self):
-        # Opta major tournaments resolve canonical families & calibrated v2.2 trophy weights
-        for key, family, weight in (
-            ("World_Cup", "world_cup", 1.00),
-            ("FIFA_World_Cup", "world_cup", 1.00),
-            ("UEFA_Euros", "euro", 0.75),
-            ("Copa_America", "copa_america", 0.55),
-            ("AFCON", "afcon", 0.35),
-            ("AFC_Asian_Cup", "asian_cup", 0.22),
-            ("CONCACAF_Gold_Cup", "gold_cup", 0.20),
-            ("UCL", "champions_league", 0.78),
-            ("UEFA_Champions_League", "champions_league", 0.78),
-            ("Club_World_Cup", "club_world_cup", 0.36),
-            ("CONMEBOL_Libertadores", "copa_libertadores", 0.32),
-            ("Copa_Libertadores", "copa_libertadores", 0.32),
-            ("AFC_Champions_League_Elite", "afc_champions_league", 0.16),
-            ("CAF_Champions_League", "caf_champions_league", 0.16),
-            ("Concacaf_Champions_Cup", "concacaf_champions", 0.12),
-            ("UEL", "europa_league", 0.36),
-            ("Conference_League", "conference_league", 0.20),
+    def test_aw2_3_opta_families(self):
+        # Opta's major tournaments resolve to their canonical families.
+        for key, family in (
+            ("World_Cup", "world_cup"),
+            ("FIFA_World_Cup", "world_cup"),
+            ("UEFA_Euros", "euro"),
+            ("Copa_America", "copa_america"),
+            ("AFCON", "afcon"),
+            ("AFC_Asian_Cup", "asian_cup"),
+            ("CONCACAF_Gold_Cup", "gold_cup"),
+            ("UCL", "champions_league"),
+            ("UEFA_Champions_League", "champions_league"),
+            ("Club_World_Cup", "club_world_cup"),
+            ("CONMEBOL_Libertadores", "copa_libertadores"),
+            ("Copa_Libertadores", "copa_libertadores"),
+            ("AFC_Champions_League_Elite", "afc_champions_league"),
+            ("CAF_Champions_League", "caf_champions_league"),
+            ("Concacaf_Champions_Cup", "concacaf_champions"),
+            ("UEL", "europa_league"),
+            ("Conference_League", "conference_league"),
         ):
             self.assertEqual(award.family_of(opta_key=key), family, msg=key)
-            self.assertAlmostEqual(award.COMPETITION_VALUE[family], weight, places=2, msg=key)
         self.assertIsNone(award.family_of(opta_key="Copa_del_Rey"))  # a national cup: no international family
 
 
@@ -239,14 +238,11 @@ class WalkForwardHarnessesTest(unittest.TestCase):
         for p in sym:
             self.assertAlmostEqual(p, 1 / 3, places=9)
 
-    def test_ev3_evaluate_xg_has_db_snapshot_filter(self):
+    def test_ev3_the_shots_measured_leave_out_the_unknown_spots_and_the_shoot_outs(self):
         import evaluate_xg  # noqa: E402
 
-        self.assertTrue(hasattr(evaluate_xg, "from_db"))
-        # Verify SQL query filters out (0, 0) coordinates and penalty shoot-outs
-        sql = evaluate_xg.DB_SHOTS_SQL.lower()
-        self.assertIn("penalties", sql)
-        self.assertIn("0", sql)
+        self.assertIn("AND NOT (s.x = 0 AND s.y = 0)", evaluate_xg.DB_SHOTS_SQL)
+        self.assertIn("IS DISTINCT FROM 'penalties'", evaluate_xg.DB_SHOTS_SQL)
 
 
 if __name__ == "__main__":

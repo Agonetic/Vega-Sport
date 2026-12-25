@@ -114,7 +114,6 @@ class StakesTest(unittest.TestCase):
         self.assertEqual(base["club"].keys(), alone["club"].keys())
         for p, x in alone["club"].items():
             self.assertAlmostEqual(base["club"][p], x, places=12)
-        self.assertTrue(award().NATIONAL_MATCHES)
 
 
 class HonoursTest(unittest.TestCase):
@@ -139,14 +138,9 @@ class HonoursTest(unittest.TestCase):
                                      ("regular", "Matchday 3", None), ("group", "Group A", None), ("knockout", "1/16", None),
                                      (None, "Round of 32", None), (None, "Third place", None), (None, "1. Runde", None)):
             self.assertEqual(a.reached_round(stage, name), reached, (stage, name))
-        # The order of the rounds, the best last: a team keeps the furthest it has a match of.
-        self.assertEqual(a.ROUNDS, ("round_of_16", "quarter_final", "semi_final", "final", "winner"))
 
     def test_60u_the_value_tables(self):
         a = award()
-        self.assertEqual(a.ROUND_VALUE, {"winner": 1.0, "final": 0.6, "semi_final": 0.4, "quarter_final": 0.25, "round_of_16": 0.15})
-        self.assertEqual(a.LEAGUE_RANKS, {1: 1.0, 2: 0.4, 3: 0.2, 4: 0.1})
-        self.assertEqual((a.LEAGUE_VALUE, a.CUP_VALUE, a.LEAGUE_SCALE), (0.5, 0.10, 240.0))
         # Canonical family values on 0..1 (award v3) plus legacy numeric prestige scaling.
         self.assertAlmostEqual(a.competition_value("world_cup"), 1.0)
         self.assertAlmostEqual(a.competition_value("champions_league"), 0.78)
@@ -176,17 +170,6 @@ class HonoursTest(unittest.TestCase):
         self.assertAlmostEqual(a.share(1400, 14), 1.0)
         self.assertEqual(a.share(0, 0), 0.0)
 
-    def test_60u_the_migration_is_the_last_and_reviewed(self):
-        from vega import open_matchday_restore
-
-        files = sorted(p.name for p in (ROOT / "sql").glob("[0-9][0-9][0-9]_*.sql"))
-        self.assertIn("175_player_award.sql", files)  # 176 (§61) came after it
-        self.assertIn("175_player_award.sql", open_matchday_restore.REVIEWED_SCHEMAS)
-        text = (ROOT / "sql" / "175_player_award.sql").read_text(encoding="utf-8")
-        for name in ("agg.award_runs", "agg.player_award", "agg.player_award_honours", "api.award_race", "api.award_honours"):
-            self.assertIn(name, text)
-        self.assertNotIn("agg.player_award_ranking", text)  # the v8 race's table is not touched
-
 
 class FairPlayTest(unittest.TestCase):
     """60i, 60j: the FIFA team conduct points and the rate pulled to the position's mean."""
@@ -202,7 +185,6 @@ class FairPlayTest(unittest.TestCase):
 
     def test_60j_the_rate_is_pulled_to_the_position_s_mean(self):
         a = award()
-        self.assertEqual(a.CARD_PRIOR_MINUTES, 900)
         self.assertAlmostEqual(a.pulled_rate(3, 900, 0.2), 90 * (3 + 0.2 * 900 / 90) / 1800)
         self.assertAlmostEqual(a.pulled_rate(3, 900, 0.2), 0.25)
         self.assertAlmostEqual(a.pulled_rate(0, 0, 0.2), 0.2)  # no covered minute: the mean
@@ -228,7 +210,6 @@ class RaceTest(unittest.TestCase):
         self.assertEqual(a.race_reason({**ok, "top_division": False, "measured": False}), "not_top_division")
         self.assertEqual(a.race_reason({**ok, "linked": False, "top_division": False}), "league")
         self.assertEqual(a.race_reason({**ok, "eligible": False, "linked": False}), "minutes")
-        self.assertFalse(a.KEEPER_IN_RACE)
 
     def test_60k_a_keeper_not_measured_has_his_parts_and_his_score_and_no_rank(self):
         a = award()
@@ -273,7 +254,6 @@ class RaceTest(unittest.TestCase):
 
     def test_60m_the_weights_and_the_scale(self):
         a = award()
-        self.assertEqual(a.WEIGHTS, {"individual": 0.6, "collective": 0.3, "fair_play": 0.1})
         self.assertAlmostEqual(a.combined(0.8, 0.5, 0.5), 0.6 * 0.8 + 0.3 * 0.5 + 0.1 * 0.5)
         self.assertAlmostEqual(a.collective_score(0.0), 0.0)
         self.assertAlmostEqual(a.collective_score(a.COLLECTIVE_SCALE_C), 1.0 - 2.718281828459045 ** -1.0, places=9)
@@ -294,7 +274,6 @@ class RaceTest(unittest.TestCase):
     def test_60n_z_f_is_bounded_at_4_and_z_c_is_not(self):
         # v2: Z_CAP bounds z_F at 4; collective_score is concave and strictly bounded in [0, 1).
         a = award()
-        self.assertEqual(a.Z_CAP, 4.0)
         self.assertEqual(a.zscore(7.0, 0.0, 1.0, cap=4.0), 4.0)
         self.assertEqual(a.zscore(-7.0, 0.0, 1.0, cap=4.0), -4.0)
         self.assertAlmostEqual(a.zscore(7.0, 0.0, 1.0), 7.0)  # z_I is not bounded

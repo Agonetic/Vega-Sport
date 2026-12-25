@@ -690,7 +690,6 @@ class WorkerTest(unittest.TestCase):
         probable.refresh = refresh
         usuals = []
         lineup.usuals_due = lambda conn, today: (usuals.append(today), [])[1]
-        self.assertEqual(probable.EVERY, timedelta(minutes=15))
         start = self.now
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

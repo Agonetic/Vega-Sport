@@ -134,5 +134,4 @@ test("secondary-nav: disables cleanly on phone viewports or pages without a seco
   assert.equal(seq[1].takeover, true);
   assert.deepEqual({ active: seq[2].active, stuck: seq[2].stuck, takeover: seq[2].takeover }, { active: false, stuck: false, takeover: false });
   assert.deepEqual({ active: seq[3].active, stuck: seq[3].stuck, takeover: seq[3].takeover }, { active: false, stuck: false, takeover: false });
-  assert.equal(SECONDARY_NAV_GAP, 8);
 });

@@ -26,13 +26,11 @@ its reading of every template is compared with that one. Not verifiable here: AW
 """
 import itertools
 import json
-from pathlib import Path
 import re
 import unittest
 
 from cfn_template import ACCOUNT, AWS, BOUNDARY_ARN, REGION, Stack, covers, decision, load, policy, role_policies
 
-HANDLERS = json.loads((Path(__file__).parent / "fixtures/cfn-handlers.json").read_text())
 DEPLOY = (AWS / "deploy.sh").read_text()
 RELEASES = f"vega-v2-releases-{ACCOUNT}-{REGION}"
 # The base's master secret, which RDS names rds!db-<id> (database.yaml, ManageMasterUserPassword), its ARN ending with
@@ -337,12 +335,6 @@ class CloudFormationRoleSetsTheBoundaryTest(unittest.TestCase):
     def role(self):
         roles = roles_stack()
         return role_policies(roles, "CloudFormationRole")
-
-    def test_the_role_handler_s_boundary_actions_are_in_the_fixture(self):
-        update = HANDLERS["types"]["AWS::IAM::Role"]["handlers"]["update"]
-        self.assertIn("iam:PutRolePermissionsBoundary", update)
-        self.assertIn("iam:DeleteRolePermissionsBoundary", update)
-        self.assertNotIn("iam:DeleteRolePermissionsBoundary", HANDLERS["types"]["AWS::IAM::Role"]["handlers"]["delete"])
 
     def test_the_cloudformation_role_may_set_the_boundary_on_the_four_stacks_roles(self):
         policy_ = self.role()

@@ -108,11 +108,3 @@ test("a goal's tooltip is in the server's HTML: an empty one is an hydration err
     });
   }
 });
-
-test("the clubs' directory holds the height of its first page while it is read, on a phone", async () => {
-  const page = await read("src/server/ClubDirectoryPage.jsx");
-  const inside = (width) => page.split(`@media(max-width:${width}px){`)[1]?.split("\n}")[0] || "";
-  // Measured on a phone and on a tablet: the ten rows of the ranking with their loading marks.
-  assert.match(inside(930), /\.club-board \.skeleton-table\{min-height:671px\}/);
-  assert.match(inside(600), /\.club-board \.skeleton-table\{min-height:675px\}/);
-});

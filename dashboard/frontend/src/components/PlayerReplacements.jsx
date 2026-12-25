@@ -396,7 +396,7 @@ function ComponentDetail({ part, reference, candidate }) {
 
 /** The five profile axes as a pentagon: the replaced player in grey, the candidate in blue.
  *  Hovering, focusing or tapping an axis reads both values; the legend hides either player. */
-function ProfileRadar({ reference, candidate }) {
+export function ProfileRadar({ reference, candidate }) {
   const { td } = useI18n();
   const [active, setActive] = useState(null),
     [hidden, setHidden] = useState({ reference: false, candidate: false });
@@ -488,9 +488,16 @@ function ProfileRadar({ reference, candidate }) {
               aria-pressed={on}
               aria-label={`${label} : ${reference.name} ${value(reference.axes, key)}, ${candidate.name} ${value(candidate.axes, key)}`}
               data-radar-axis={key}
-              onMouseEnter={() => setActive(key)}
-              onMouseLeave={() => setActive(null)}
-              onFocus={() => setActive(key)}
+              // As the « i » (Hint.jsx): a finger's tap would open it before its click, which then closed it.
+              onPointerEnter={(event) =>
+                event.pointerType === "mouse" && setActive(key)
+              }
+              onPointerLeave={(event) =>
+                event.pointerType === "mouse" && setActive(null)
+              }
+              onFocus={(event) =>
+                event.currentTarget.matches(":focus-visible") && setActive(key)
+              }
               onBlur={() => setActive(null)}
               onClick={() => setActive(on ? null : key)}
             >
