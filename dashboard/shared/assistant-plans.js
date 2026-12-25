@@ -16,6 +16,12 @@ export const ASSISTANT_PLANS = {
 /** The trial questions all free accounts together may ask in a day: free accounts cost nothing to open, questions do. */
 export const TRIALS_PER_DAY = 300;
 
+/**
+ * Questions without an answer given back to an account in a day when the model had already read something: past them
+ * they count, or failing on purpose would be asking for free. One that cost nothing is always given back.
+ */
+export const REFUNDS_PER_DAY = 5;
+
 /** The MCP server: reading tools for the client's own model, by personal key (or OAuth when it is opened). */
 export const MCP_PLANS = {
   3: { hour: 60, month: 2000 },
@@ -23,7 +29,9 @@ export const MCP_PLANS = {
 };
 
 /** The lowest level that opens each. */
-export const ASSISTANT_LEVEL = Math.min(...Object.keys(ASSISTANT_PLANS).map(Number));
+export const ASSISTANT_LEVEL = Math.min(
+  ...Object.keys(ASSISTANT_PLANS).map(Number),
+);
 export const MCP_LEVEL = Math.min(...Object.keys(MCP_PLANS).map(Number));
 
 /** Personal keys one account may hold at a time. */

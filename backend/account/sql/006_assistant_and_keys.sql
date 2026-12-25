@@ -5,18 +5,20 @@
 SET LOCAL lock_timeout = '3s';
 
 -- One row per account and day (UTC). `trials`: those of the day's questions asked on a free account's trial.
+-- `refunds`: the questions given back though the model had read something, which we pay for.
 CREATE TABLE account.assistant_usage (
   account_id text NOT NULL REFERENCES account.accounts ON DELETE CASCADE,
   day date NOT NULL,
   questions integer NOT NULL DEFAULT 0 CHECK (questions >= 0),
   trials integer NOT NULL DEFAULT 0 CHECK (trials >= 0 AND trials <= questions),
+  refunds integer NOT NULL DEFAULT 0 CHECK (refunds >= 0),
   input_tokens bigint NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
   cached_tokens bigint NOT NULL DEFAULT 0 CHECK (cached_tokens >= 0),
   output_tokens bigint NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
   PRIMARY KEY (account_id, day)
 );
 -- The day's trials of every account together (dashboard/shared/assistant-plans.js, TRIALS_PER_DAY).
-CREATE INDEX assistant_usage_trials ON account.assistant_usage (day) WHERE trials > 0;
+CREATE INDEX assistant_usage_trials ON account.assistant_usage (day) WHERE trials = questions;
 
 -- A personal key of the MCP server: its name in the text the person holds, and the SHA-256 of its secret half.
 -- The secret itself (32 random bytes) is shown once and never written anywhere.

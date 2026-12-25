@@ -5,7 +5,7 @@
  * the last one. Failure modes: FAILURE_MODES.md, section 15.
  */
 import { timingSafeEqual } from "node:crypto";
-import { ASSISTANT_PLANS, KEY_NAME_MAX, MCP_KEYS_MAX, MCP_LEVEL, MCP_PLANS, TRIALS_PER_DAY } from "../../../dashboard/shared/assistant-plans.js";
+import { ASSISTANT_PLANS, KEY_NAME_MAX, MCP_KEYS_MAX, MCP_LEVEL, MCP_PLANS, REFUNDS_PER_DAY, TRIALS_PER_DAY } from "../../../dashboard/shared/assistant-plans.js";
 
 const KEY_ID = /^[a-f0-9]{12}$/;
 const HASH = /^[a-f0-9]{64}$/;
@@ -95,7 +95,7 @@ export function assistantCommands({ transaction, withRetry, refuse, Refusal }) {
         const scope = Object.keys(plan).find((limit) => left[limit] < 1);
         if (scope) throw new Refusal("QUOTA_REACHED", "no question left", { scope, limit: plan[scope], level, ...(scope !== "trial" && { resetsOn: scope === "day" ? used.tomorrow : used.next_month }) });
         if (isTrial) {
-          const all = (await client.query(`SELECT coalesce(sum(trials), 0)::int AS n FROM account.assistant_usage WHERE day = ${TODAY} AND trials > 0`)).rows[0].n;
+          const all = (await client.query(`SELECT coalesce(sum(trials + refunds), 0)::int AS n FROM account.assistant_usage WHERE day = ${TODAY} AND trials = questions`)).rows[0].n;
           if (all >= TRIALS_PER_DAY) throw new Refusal("QUOTA_REACHED", "the day's trials are all taken", { scope: "trials", level, resetsOn: used.tomorrow });
         }
         await client.query(
@@ -104,16 +104,21 @@ export function assistantCommands({ transaction, withRetry, refuse, Refusal }) {
         );
         return { level, day: used.today, isTrial, left: Object.fromEntries(Object.entries(left).map(([limit, n]) => [limit, n - 1])) };
       }, { write: true }),
+    /** The end of a question: its tokens counted, and it given back when asked, within REFUNDS_PER_DAY if it cost anything. */
     closeQuestion: (id, { day, isTrial, isRefunded, usage }) =>
       transaction(id, async (client) => {
-        const back = Number(isRefunded);
-        const { rowCount } = await client.query(
-          `UPDATE account.assistant_usage SET questions = greatest(questions - $3, 0), trials = least(greatest(trials - $4, 0), greatest(questions - $3, 0)),
-             input_tokens = input_tokens + $5, cached_tokens = cached_tokens + $6, output_tokens = output_tokens + $7
+        const row = (await client.query("SELECT questions, refunds FROM account.assistant_usage WHERE account_id = $1 AND day = $2", [id, day])).rows[0];
+        if (!row) return { closed: false, refunded: false };
+        const isPaidFor = usage.input + usage.cached + usage.output > 0;
+        const refunded = isRefunded && row.questions > 0 && !(isPaidFor && row.refunds >= REFUNDS_PER_DAY);
+        const back = Number(refunded);
+        await client.query(
+          `UPDATE account.assistant_usage SET questions = questions - $3, trials = least(greatest(trials - $4, 0), questions - $3), refunds = refunds + $5,
+             input_tokens = input_tokens + $6, cached_tokens = cached_tokens + $7, output_tokens = output_tokens + $8
            WHERE account_id = $1 AND day = $2`,
-          [id, day, back, isTrial ? back : 0, usage.input, usage.cached, usage.output],
+          [id, day, back, isTrial ? back : 0, isPaidFor ? back : 0, usage.input, usage.cached, usage.output],
         );
-        return { closed: rowCount === 1 };
+        return { closed: true, refunded };
       }, { write: true }),
     listMcpKeys: (id) =>
       transaction(id, async (client) => {
@@ -141,11 +146,11 @@ export function assistantCommands({ transaction, withRetry, refuse, Refusal }) {
 
 /** What the base holds of all this for one account, for its export: never a key's hash. */
 export async function assistantExportOf(client, id) {
-  const days = (await client.query("SELECT day::text AS day, questions, trials, input_tokens::float8 AS input, cached_tokens::float8 AS cached, output_tokens::float8 AS output FROM account.assistant_usage WHERE account_id = $1 ORDER BY day", [id])).rows;
+  const days = (await client.query("SELECT day::text AS day, questions, trials, refunds, input_tokens::float8 AS input, cached_tokens::float8 AS cached, output_tokens::float8 AS output FROM account.assistant_usage WHERE account_id = $1 ORDER BY day", [id])).rows;
   const hours = (await client.query("SELECT hour, calls FROM account.mcp_usage WHERE account_id = $1 ORDER BY hour", [id])).rows;
   const keys = (await client.query(KEYS_SQL, [id])).rows;
   return {
-    assistant: { days: days.map((d) => ({ day: d.day, questions: d.questions, trials: d.trials, tokens: { input: d.input, cached: d.cached, output: d.output } })) },
+    assistant: { days: days.map((d) => ({ day: d.day, questions: d.questions, trials: d.trials, refunds: d.refunds, tokens: { input: d.input, cached: d.cached, output: d.output } })) },
     mcp: { keys: keys.map(keyOf), hours: hours.map((h) => ({ hour: h.hour.toISOString(), calls: h.calls })) },
   };
 }

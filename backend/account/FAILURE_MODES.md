@@ -401,6 +401,7 @@ Written on 25 Dec 2026. The quotas are `dashboard/shared/assistant-plans.js`. Th
 | Q2 | The day's or the month's limit is passed. | Refused before the model is called, with the limit reached and the day it opens again (UTC). |
 | Q3 | Two questions sent together take the last one twice. | Counted and allowed in one transaction, under the account's lock. |
 | Q4 | The model or the network fails: the question is lost. | Given back. What it spent in tokens stays counted. |
+| Q7 | Questions made to fail, one after the other, spend our money for free. | Those that cost something are given back five times a day at most, and count in the ceiling of Q5. |
 | Q5 | Free accounts opened by the hundred spend our money on trials. | One ceiling a day for all of them together; paid plans are not concerned. |
 | Q6 | One account reads another's count. | The account is the session's, never a field of the request. |
 | P1 | A key leaks from the base, the list, the export or a log. | Only its SHA-256 is held, and it is never given out. The text is shown once. |

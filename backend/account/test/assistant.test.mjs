@@ -2,7 +2,7 @@
 // through the real front and the real store on a local PostgreSQL. Failure modes: FAILURE_MODES.md, section 15.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { ASSISTANT_PLANS, MCP_KEYS_MAX, MCP_PLANS, TRIALS_PER_DAY } from "../../../dashboard/shared/assistant-plans.js";
+import { ASSISTANT_PLANS, MCP_KEYS_MAX, MCP_PLANS, REFUNDS_PER_DAY, TRIALS_PER_DAY } from "../../../dashboard/shared/assistant-plans.js";
 import { createFront } from "../src/front.mjs";
 import { createKey, readKey } from "../src/keys.mjs";
 import { createSessionVerifier } from "../src/session.mjs";
@@ -89,6 +89,27 @@ test("Q4: a question that got no answer is given back, once at most, and its tok
   assert.deepEqual((await store.call("getAssistant", { accountId: id })).left, { trial: ASSISTANT_PLANS[1].trial });
   await store.call("closeQuestion", { accountId: id, day, isTrial, isRefunded: true, usage: USAGE });
   assert.deepEqual((await db.query("SELECT questions, trials, input_tokens::int AS i, cached_tokens::int AS c, output_tokens::int AS o FROM account.assistant_usage WHERE account_id = $1", [id])).rows, [{ questions: 0, trials: 0, i: 1200, c: 900, o: 40 }]);
+});
+
+test("Q7: past the day's five, a question that cost something counts although nothing was answered; one that cost nothing never does", { skip }, async () => {
+  const id = await at("q7", 2),
+    free = await at("q7-free", 1);
+  const nothing = USAGE,
+    spent = { input: 900, cached: 0, output: 12 };
+  const fail = async (accountId, usage) => {
+    const { day, isTrial } = await store.call("askQuestion", { accountId });
+    return store.call("closeQuestion", { accountId, day, isTrial, isRefunded: true, usage });
+  };
+  for (let i = 0; i < REFUNDS_PER_DAY; i += 1) assert.deepEqual(await fail(id, spent), { closed: true, refunded: true });
+  assert.deepEqual(await fail(id, spent), { closed: true, refunded: false });
+  assert.deepEqual(await fail(id, nothing), { closed: true, refunded: true });
+  assert.equal((await store.call("getAssistant", { accountId: id })).left.day, ASSISTANT_PLANS[2].day - 1);
+  // A trial given back still weighs on the day's ceiling of all free accounts.
+  await fail(free, spent);
+  const crowd = await at("q7-crowd", 1);
+  await db.query("INSERT INTO account.assistant_usage (account_id, day, questions, trials) VALUES ($1, (now() AT TIME ZONE 'UTC')::date, $2, $2)", [crowd, TRIALS_PER_DAY - 1]);
+  await refusal(store.call("askQuestion", { accountId: free }), "QUOTA_REACHED", { scope: "trials" });
+  await db.query("DELETE FROM account.assistant_usage WHERE account_id = $1", [crowd]);
 });
 
 test("Q5: free accounts together stop at the day's trials; a paid plan is not concerned", { skip }, async () => {
