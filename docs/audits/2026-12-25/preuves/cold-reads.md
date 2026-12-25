@@ -27,7 +27,7 @@ PostgreSQL 18.6 with the production settings that matter here (`statement_timeou
 `effective_io_concurrency` 200), 1 GB of buffers, the whole schema up to migration 262, and three seasons filled to production's counts for what
 the home and the directory read: matches, appearances, grades, season totals, prepared appearances. Line-ups, events, standings and ratings are
 empty: the parts of the home that read them cost nothing here, so production's totals are higher. The local disk answers about ten times faster
-than production's: pages are compared, not seconds. "Empty" is `pg_buffercache_evict_all()` before the statement.
+than production's: pages are compared, not seconds. "Empty" is a server restarted just before the statement.
 
 ### The home, empty buffers
 
