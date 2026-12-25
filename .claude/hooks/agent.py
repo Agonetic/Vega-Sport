@@ -55,6 +55,8 @@ def start():
         f.write_text("\n".join(changed()))
     code, out = run("gh", "api", "graphql", "-f", "query={viewer{login}}", timeout=6)
     if code and re.search(r"403|not (available|accessible)|not permitted", out):
+        if os.environ.get("CLAUDE_ENV_FILE"):   # variables of the session's Bash tool: wait_ci.py then asks REST at once
+            with open(os.environ["CLAUDE_ENV_FILE"], "a") as env: env.write("export GH_GRAPHQL=refused\n")
         say("SessionStart", additionalContext=REST)
 
 

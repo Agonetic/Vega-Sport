@@ -10,6 +10,7 @@ Failure modes: backend/tests/test_wait_ci.py.
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -47,9 +48,12 @@ def read(args):
     """[(name, bucket, job id)] of the jobs, or None when GitHub gave no answer; and gh's own words then."""
     if args.run:
         out, err = gh("run", "view", args.run, "--json", "status,conclusion,jobs")
+    elif args.rest:
+        return rest(args.pull_request)
     else:
         out, err = gh("pr", "checks", args.pull_request, "--json", "name,bucket,link")
     if not args.run and re.search(r"HTTP 403.*GraphQL", err):   # a cloud session: only REST is open there (W10)
+        args.rest = True
         return rest(args.pull_request)
     try:
         answer = json.loads(out)
@@ -84,6 +88,7 @@ def main(argv=None):
     parser.add_argument("--interval", type=float, default=10, help="seconds between two reads")
     parser.add_argument("--limit", type=float, default=3600, help="seconds before giving up")
     args = parser.parse_args(argv)
+    args.rest = os.environ.get("GH_GRAPHQL") == "refused"   # said by .claude/hooks/agent.py at the start of a session
     if bool(args.pull_request) == bool(args.run):
         parser.error("a pull request's number, or --run and a run's id")
     end, green, words = time.monotonic() + args.limit, 0, ""

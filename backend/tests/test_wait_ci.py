@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci/wait_ci.py"
 NETWORK = {"err": 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout\n', "code": 1}
@@ -70,11 +71,14 @@ class WaitCiTest(unittest.TestCase):
     def test_w10_without_graphql_the_verdict_comes_by_rest(self):
         refused = {"err": "HTTP 403: GitHub GraphQL is not available from Claude Code sessions; use the REST API\n", "code": 1}
         runs = lambda state, end: {"out": json.dumps({"check_runs": [{"name": "a", "status": state, "conclusion": end, "details_url": "https://github.com/o/r/actions/runs/7/job/100"}]})}
-        code, out, _ = self.wait(refused, {"out": "abc123\n"}, runs("in_progress", None), refused, {"out": "abc123\n"}, runs("completed", "failure"))
+        code, out, calls = self.wait(refused, {"out": "abc123\n"}, runs("in_progress", None), {"out": "abc123\n"}, runs("completed", "failure"))
         self.assertEqual(code, 1, out)
         self.assertIn("FAILED: a (job 100)", out)
-        code, out, _ = self.wait(*[refused, {"out": "abc123\n"}, runs("completed", "success")] * 2)
+        self.assertEqual(sum("checks" in call for call in calls), 1, "GraphQL is asked once")
+        with unittest.mock.patch.dict(os.environ, GH_GRAPHQL="refused"):
+            code, out, calls = self.wait(*[{"out": "abc123\n"}, runs("completed", "success")] * 2)
         self.assertEqual(code, 0, out)
+        self.assertEqual(sum("checks" in call for call in calls), 0, "never asked when the session knows")
 
     def test_w2_the_first_failed_job_ends_the_wait_with_its_log(self):
         code, out, calls = self.wait(checks(a="pending", b="pending"), checks(a="pending", b="fail"), checks(a="pass", b="fail"))
