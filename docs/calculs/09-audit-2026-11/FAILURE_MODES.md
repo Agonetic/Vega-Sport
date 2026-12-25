@@ -6956,5 +6956,6 @@ from one page. A slow or failing API was asked more by every open page.
 |---|---|---|
 | 95-a | A component's read fails and its end mounts another that asks for it | the failure stands: one request, the error and « Réessayer » shown |
 | 95-b | « Réessayer » | one request at once; if it fails, as 95-a |
+| 95-e | The preview without the two clubs' season or meetings | the forecast stays, « Chargement impossible » and « Réessayer » in the place of the tabs, which come back with the read |
 | 95-c | The page shown again, or a block mounted, more than two seconds after the failure | read again, as before |
 | 95-d | A read that holds a value and whose refresh fails | the value stays, as before |
