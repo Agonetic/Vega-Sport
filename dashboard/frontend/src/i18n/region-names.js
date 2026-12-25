@@ -291,16 +291,19 @@ ZW|Zimbabwe|Zimbabwe|Zimbabue|Simbabwe|Zimbabwe|Zimbabwe|Zimbábue|Зимбаб�
 ZZ|région inconnue|Unknown Region|Región desconocida|Unbekannte Region|Regione sconosciuta|onbekend gebied|Região desconhecida|неизвестный регион`;
 
 let table = null;
-/** A region's name (ISO 3166-1 alpha-2, any case) in one of the site's languages; "" for a code it does not know. */
-export function regionName(code, lang = DEFAULT_LANGUAGE) {
-  if (typeof code !== "string") return "";
-  table ||= new Map(
+const regions = () =>
+  (table ||= new Map(
     ROWS.split("\n").map((row) => {
       const [key, ...names] = row.split("|");
       return [key, names];
     }),
-  );
-  const names = table.get(code.trim().toUpperCase());
+  ));
+/** The code of every region the table names. */
+export const regionCodes = () => [...regions().keys()];
+/** A region's name (ISO 3166-1 alpha-2, any case) in one of the site's languages; "" for a code it does not know. */
+export function regionName(code, lang = DEFAULT_LANGUAGE) {
+  if (typeof code !== "string") return "";
+  const names = regions().get(code.trim().toUpperCase());
   if (!names) return "";
   return names[
     SUPPORTED_LANGUAGES.indexOf(normalizeLanguage(lang) || DEFAULT_LANGUAGE)

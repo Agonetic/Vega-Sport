@@ -512,7 +512,7 @@ export function useBoardLabels() {
       "Pontuações próximas",
       "Posição na função",
       "Individual",
-      "Equipa",
+      "Equipe",
       "Inicial",
       "Mín.",
       "Máx.",

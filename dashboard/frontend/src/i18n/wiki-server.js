@@ -461,7 +461,7 @@ const WIKI_COPY = Object.freeze({
       agonetic: {
         title: "Notas e rankings Agonetic",
         short: "Notas Agonetic",
-        lead: "Modelos próprios da Agonetic Sport: Pontuação Agonetic, nota por jogo /10, corrida à Bola de Ouro, Elo e percentis.",
+        lead: "Modelos próprios da Agonetic Sport: Pontuação Agonetic, nota por jogo /10, corrida pela Bola de Ouro, Elo e percentis.",
       },
       expected: {
         title: "Métricas esperadas",
