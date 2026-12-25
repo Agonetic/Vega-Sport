@@ -5,6 +5,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { TOOLS } from "../tools/index.mjs";
+import { createLinks } from "./links.mjs";
 import { TOOL_DEFINITIONS } from "./prompt.mjs";
 
 export const LIMITS = Object.freeze({
@@ -53,7 +54,8 @@ const isOurs = (error) => error instanceof Anthropic.APIError && error.status >=
  * `messages`: the earlier turns and the question; `system`: systemOf(...); `run(name, input)`: runTool under the
  * reader's pass; `emit(event, data)`: `step`, `text` and `reset`; `signal`: aborted when the reader leaves.
  *
- * Gives { stop, fault?, reason?, hasText, usage, tools, turns, models } and throws nothing the outside can cause.
+ * Gives { stop, fault?, reason?, hasText, usage, tools, turns, models, cutLinks? } and throws nothing the outside can
+ * cause. `cutLinks`: how many links to a page no tool gave were left as their words.
  * `stop`: `end`, `length` (cut, some text shown), `refused`, `failed` (nothing shown; `fault` says why), `left`.
  */
 export async function answerQuestion({ client, model, effort, system, messages, run, emit, signal = null, limits: given = {} }) {
@@ -62,6 +64,7 @@ export async function answerQuestion({ client, model, effort, system, messages, 
   const over = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const conversation = [...messages];
   const names = new Map();
+  const links = createLinks(messages.filter((m) => m.role === "assistant").map((m) => m.content));
   const usage = { input: 0, written: 0, cached: 0, output: 0 };
   const tools = [];
   const models = new Set();
@@ -77,8 +80,14 @@ export async function answerQuestion({ client, model, effort, system, messages, 
     hasBegun = false,
     hasText = false;
 
-  const end = (stop, more = {}) => ({ stop, ...more, hasText, usage, tools, turns, models: [...models], ...(faults.length && { faults }) });
+  const end = (stop, more = {}) => ({ stop, ...more, hasText, usage, tools, turns, models: [...models], ...(faults.length && { faults }), ...(links.cut && { cutLinks: links.cut }) });
+  const show = (text) => {
+    if (!text) return;
+    hasText = true;
+    emit("text", { text });
+  };
   const withdraw = () => {
+    links.drop();
     if (hasText) emit("reset", {});
     hasText = false;
   };
@@ -112,11 +121,9 @@ export async function answerQuestion({ client, model, effort, system, messages, 
         hasBegun = true;
         if (event.type === "message_start") spent = event.message.usage;
         else if (event.type === "message_delta") spent = { ...spent, ...known(event.usage) };
-        else if (event.type === "content_block_delta" && event.delta.type === "text_delta" && event.delta.text) {
-          hasText = true;
-          emit("text", { text: event.delta.text });
-        }
+        else if (event.type === "content_block_delta" && event.delta.type === "text_delta") show(links.push(event.delta.text));
       }
+      show(links.end());
       return await stream.finalMessage();
     } finally {
       add(usage, spent);
@@ -144,6 +151,7 @@ export async function answerQuestion({ client, model, effort, system, messages, 
     if (!isValid) return result({ ...out.value, INVALID_JSON: JSON.stringify(input ?? null).slice(0, 500) }, false);
     if (JSON.stringify(out.value).length > limits.result) return result({ erreur: "Résultat trop long : demander moins de lignes ou une seule saison." }, false);
     learn(names, out.value);
+    links.learn(out.value);
     return result(out.value, out.ok);
   }
   /** The broken turn sent once more, the same: false when that was already done. */

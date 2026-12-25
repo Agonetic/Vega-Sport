@@ -1,8 +1,9 @@
 // The model's loop (src/agent/loop.mjs), through the real SDK, against a stand-in for the API (support-model.mjs).
-// FAILURE_MODES.md, section 3: L1 to L16.
+// FAILURE_MODES.md, section 3: L1 to L17.
 import test from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
+import { createLinks } from "../src/agent/links.mjs";
 import { answerQuestion, subjectOf } from "../src/agent/loop.mjs";
 import { LANGS, RULES, systemOf, TOOL_DEFINITIONS } from "../src/agent/prompt.mjs";
 import { TOOLS } from "../src/tools/index.mjs";
@@ -263,4 +264,29 @@ test("the subject of a step: a name the reader typed or read, never an identifie
 test("the tools' definitions stay small and the eight languages are the site's", () => {
   assert.ok(JSON.stringify(TOOL_DEFINITIONS).length < 13_000);
   assert.deepEqual([...LANGS].sort(), [...SUPPORTED_LANGUAGES].sort());
+});
+
+test("a link to a page no tool gave keeps its words alone (L17)", async () => {
+  const run = async () => ({ ok: true, value: { joueurs: [{ nom: "Élie Durand", page: "/joueurs/?id=p_aaaab1" }], clubs: [{ id: "t_aaaaa1", club: "Paris" }], minute: "[90]" } });
+  const said = "[Durand](/joueurs/?id=p_aaaab1), à [Paris](/clubs/?id=t_aaaaa1), devant [Kane](/joueurs/?id=p_zzzzz9) [1] et [les offres](/offres). [Voir](https://evil.example/x) [Paris](/joueurs/?id=t_aaaaa1)";
+  const { outcome, shown } = await play([use(search("a")), say(said)], { run });
+  assert.equal(shown, "[Durand](/joueurs/?id=p_aaaab1), à [Paris](/clubs/?id=t_aaaaa1), devant Kane [1] et [les offres](/offres). Voir Paris");
+  assert.deepEqual([outcome.stop, outcome.cutLinks], ["end", 3]);
+});
+
+test("links: held only while they may be one, whatever the pieces; an earlier answer's stay (L17)", () => {
+  const said = "a [b] c [d](/clubs/?id=t_aaaaa1) [e](/x) | [f";
+  for (const size of [1, 2, 5, 100]) {
+    const links = createLinks(["Voir [Paris](/clubs/?id=t_aaaaa1) et [ça](https://evil.example)."]);
+    const out = said.match(new RegExp(`.{1,${size}}`, "g")).map((piece) => links.push(piece)).join("") + links.end();
+    assert.equal(out, "a [b] c [d](/clubs/?id=t_aaaaa1) e | [f", String(size));
+    assert.equal(links.cut, 1);
+  }
+  const links = createLinks();
+  assert.equal(links.push("Voir [Kane](/joueurs/?i"), "Voir ");
+  assert.equal(links.end(), "Kane", "cut short: its words");
+  assert.equal(links.push(`[${"x".repeat(500)}`).length, 501, "too long for a link: shown as it is");
+  links.push("[à reprendre");
+  links.drop();
+  assert.equal(links.push("ok"), "ok");
 });

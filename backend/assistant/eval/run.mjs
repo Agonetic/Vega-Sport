@@ -48,7 +48,6 @@ export async function ask(question, { client, model, effort, api, catalogue, tod
   const { level = 2 } = question;
   const read = api.reader({ accountId: "eval", level });
   const season = (await catalogue(read)).defaultSeason;
-  const results = [];
   let answer = "",
     first = null;
   const started = Date.now();
@@ -61,7 +60,6 @@ export async function ask(question, { client, model, effort, api, catalogue, tod
     run: async (name, input) => {
       const out = await runTool(name, input, { read, catalogue, today, redistributes: false });
       const value = question.patch && out.ok ? question.patch(name, out.value) : out.value;
-      results.push(value);
       return { ...out, value };
     },
     emit: (event, data) => {
@@ -74,7 +72,7 @@ export async function ask(question, { client, model, effort, api, catalogue, tod
   // The facts after the answer, with a founder's pass: a match may end in between, so a miss is worth a look.
   const whole = api.reader({ accountId: "eval", level: 4 });
   const facts = await question.facts?.(async (name, input) => (await runTool(name, input, { read: whole, catalogue, today, redistributes: false })).value).catch(() => null);
-  return { id: question.id, category: question.category, question: question.question, answer, models: outcome.models, tools: outcome.tools, stop: outcome.stop, fault: outcome.fault, facts: facts ?? null, isJudged: !question.facts || Boolean(facts), faults: faultsOf(question, { ...outcome, answer, results }, facts), usage: outcome.usage, dollars: costOf(outcome.usage, PRICES[model]), first: first ?? Date.now() - started, total: Date.now() - started };
+  return { id: question.id, category: question.category, question: question.question, answer, models: outcome.models, tools: outcome.tools, stop: outcome.stop, fault: outcome.fault, facts: facts ?? null, isJudged: !question.facts || Boolean(facts), faults: faultsOf(question, { ...outcome, answer }, facts), usage: outcome.usage, dollars: costOf(outcome.usage, PRICES[model]), first: first ?? Date.now() - started, total: Date.now() - started };
 }
 
 /** Every question to one model, a few at once, the first alone so the others find the prompt already kept. */

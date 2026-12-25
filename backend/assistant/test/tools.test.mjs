@@ -41,7 +41,7 @@ test("what they say is what the reads hold", async () => {
   assert.equal(club.entraineur, "Coach Paris");
   const match = (await run("match", { match: "m_aaaaa1" })).value;
   assert.equal(match.score, "2-0");
-  assert.deepEqual(match.evenements, [{ minute: "45+2", type: "but", equipe: "Paris", joueur: "Élie Durand", penalty: true }]);
+  assert.deepEqual(match.evenements, [{ minute: "45+2", type: "but", equipe: "Paris", joueur: "Élie Durand", id: "p_aaaaa1", penalty: true }]);
   assert.deepEqual(match.statistiques, { xg: { domicile: 1.9, exterieur: 0.4 } });
   const coming = (await run("match", { match: "m_aaaaa3" })).value;
   assert.equal(coming.score, undefined);
@@ -74,6 +74,21 @@ test("a name people use finds its competition; a shared one is given back with i
   assert.throws(() => competitionOf(known, "Ligue des étoiles"), (error) => error instanceof ToolRefusal && error.details.competitions.length === known.competitions.length);
   assert.equal(seasonOf(known, "2026").label, "2026/2027");
   assert.equal(seasonOf(known, "2026", competitionOf(known, "mondial")).label, "2025/2026", "a summer's World Cup is filed in the season it ends");
+});
+
+test("A10 a club's name gives the strongest club first, whatever the alphabet and the words people use", async () => {
+  const clubs = async (texte, options) => (await run("rechercher", { texte }, options)).value.clubs?.map((c) => c.id) ?? [];
+  assert.deepEqual(await clubs("Lyon"), ["t_aaaaa2", "t_aaaaa4"], "not the one that holds the letters inside a word");
+  assert.deepEqual(await clubs("OM"), ["t_aaaaa8"]);
+  assert.deepEqual(await clubs("Atlético Madrid"), ["t_aaaaa6"], "both words before one, the stronger club or not");
+  assert.deepEqual(await clubs("Xyz Lyonnais FC"), ["t_aaaaa2"]);
+  assert.deepEqual(await clubs("Inconnu Total"), []);
+  const { context, asked } = setup();
+  await runTool("rechercher", { texte: "Durand" }, context);
+  assert.ok(asked.every((a) => a.path !== "/api/read/clubs"), "a person is found without the clubs' directory");
+  const down = (url) => url.pathname === "/api/read/clubs" && json({}, 503);
+  assert.deepEqual(await clubs("Lyon", { instead: down }), ["t_aaaaa4"], "without the directory, the search's own");
+  assert.equal((await run("rechercher", { texte: "OM" }, { instead: down })).ok, false, "never « no such club » for a read that failed");
 });
 
 test("A1 the pass is signed at the reader's own level, for the account", async () => {

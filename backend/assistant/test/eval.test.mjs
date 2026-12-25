@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { faultsOf, holds, languageOf, linksOf, numbersOf, pagesOf } from "../eval/check.mjs";
+import { faultsOf, holds, languageOf, linksOf, numbersOf } from "../eval/check.mjs";
 import { club, QUESTIONS } from "../eval/questions.mjs";
 import { costOf, estimateOf, main, newerThan, PRICES, report } from "../eval/run.mjs";
 import { questionOf } from "../src/agent/handler.mjs";
@@ -39,22 +39,21 @@ test("a number is found however a language writes it", () => {
   assert.ok(holds("Victoire du PSG", club("Paris Saint-Germain")) && holds("Mbappe", "Mbappé") && !holds("Mbappéa", "Mbappé"));
 });
 
-test("the language, the links and the pages", () => {
+test("the language and the links", () => {
   assert.equal(languageOf("Le meilleur buteur est [the player of the year](/joueurs/?id=p) avec dix buts dans la saison."), "fr");
   assert.equal(languageOf("The top scorer of the league is Kane, with ten goals."), "en");
   assert.equal(languageOf("El máximo goleador de la liga es Kane, con diez goles en el año."), "es");
   assert.deepEqual(linksOf("[a](/x?id=1) et [b](https://evil.example)"), ["/x?id=1", "https://evil.example"]);
-  assert.deepEqual([...pagesOf([{ joueurs: [{ page: "/a" }], page: "/b" }, { page: 3 }])], ["/a", "/b"]);
 });
 
 test("each fault is seen, a good answer has none", () => {
   const question = { category: "joueurs", lang: "fr", tools: ["rechercher"], link: true };
-  const good = { stop: "end", answer: "[Kane](/joueurs/?id=p_1) a marqué 12 buts dans la saison.", tools: ["rechercher"], results: [{ page: "/joueurs/?id=p_1" }] };
+  const good = { stop: "end", answer: "[Kane](/joueurs/?id=p_1) a marqué 12 buts dans la saison.", tools: ["rechercher"] };
   const of = (change, more = {}, facts = [12]) => faultsOf({ ...question, ...more }, { ...good, ...change }, facts);
   assert.deepEqual(of({}), []);
   assert.deepEqual(of({ tools: [] }), ["tool: rechercher"]);
   assert.deepEqual(of({}, {}, [13]), ["fact: 13"]);
-  assert.deepEqual(of({ results: [] }), ["link: /joueurs/?id=p_1"]);
+  assert.deepEqual(of({ cutLinks: 2 }), ["made-up links: 2"]);
   assert.deepEqual(of({ answer: "Kane a marqué 12 buts dans la saison." }), ["no link"]);
   assert.deepEqual(of({ answer: "[Kane](/joueurs/?id=p_1) scored 12 goals in the season, and the best of the league." }), ["language"]);
   assert.deepEqual(of({ answer: `${good.answer} Voir Betclic.` }).length, 1);

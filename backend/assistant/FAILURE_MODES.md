@@ -18,6 +18,7 @@ Each line names a way to fail, what happens then, and the test that holds it (`t
 | A7 | A player, a season or a team Agonetic does not hold. | Said so, with what exists when it helps (the seasons, the competitions of that name). |
 | A8 | An input outside a tool's schema, an unknown tool. | Refused before any read. |
 | A9 | A schema that lets an unknown field through. | Every schema is closed. |
+| A10 | « Lyon » means Lyon La Duchère, « Nice » finds no OGC Nice, « Man City » nothing at all: the site's search gives four clubs, by the alphabet. | The clubs' directory completes it: the names that answer the most words, then the Power Ranking. Nicknames and French names are translated first. A person's name asks for no directory. |
 
 ## 2. Who asks, and what they have left
 
@@ -60,6 +61,7 @@ does. What the model says, no test holds: `eval/` measures it.
 | L14 | The stream breaks midway. | The text is taken back and the turn sent once more. One such retry in a question, whatever the cause. |
 | L15 | An answer that never ends. | 90 seconds for the whole question: what is shown stays (`length`), nothing shown is `ASSISTANT_TIMEOUT`. |
 | L16 | The reader leaves. | The turn and the reads stop, nothing more is asked. |
+| L17 | The model makes up a page's address. | `src/agent/links.mjs`: a link leads to a page a tool gave, or whose identifier it gave. Any other keeps its words alone, and the log counts it (`cutLinks`). |
 
 The earlier turns are the browser's word. A person can write a false answer into them: they mislead themselves alone,
 since no tool writes, and each read is still judged by the gate.

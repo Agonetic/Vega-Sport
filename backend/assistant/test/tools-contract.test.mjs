@@ -36,6 +36,7 @@ function setup(level = 3) {
 /** Each tool, what it is asked, and a field its answer holds on the seeded base. */
 const CALLS = [
   ["rechercher", { texte: "durand" }, (v) => v.joueurs[0].id === "p_aaaab1"],
+  ["rechercher", { texte: "olympique" }, (v) => v.clubs[0].id === "t_aaaaa1" && v.clubs[0].competition === "Ligue 1"],
   ["fiche_joueur", { joueur: "p_aaaab1" }, (v) => v.saison_total.buts === 2 && v.derniers_matchs.length === 3 && v.score_agonetic.score > 0],
   ["fiche_club", { club: "t_aaaaa1" }, (v) => v.nom === "Olympique Été" && v.competitions[0].bilan.joues === 3 && v.derniers_matchs.length === 3],
   ["match", { match: "m_aaaaa1" }, (v) => v.score === "2-0" && v.evenements.length > 0],

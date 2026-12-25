@@ -37,6 +37,11 @@ const score = (text) => {
   return [`${home}-${away}`, `${away}-${home}`];
 };
 const opponent = (match, own) => (club(match.domicile).some((word) => club(own).includes(word)) ? match.exterieur : match.domicile);
+/** A player's match: whom it was against, and the grade when it has one (a few minutes give none). */
+const latestOf = (match, own) => {
+  const sides = match?.rencontre.split(/ \d+-\d+ | - /) ?? [];
+  return sides.length === 2 ? [club(sides.find((side) => side !== own)), ...(match.note_agonetic ? [match.note_agonetic] : [])] : null;
+};
 const table = (page) => page.tableaux?.[0]?.clubs ?? [];
 const height = (cm) => [cm, `${Math.floor(cm / 100)},${String(cm % 100).padStart(2, "0")}`, `${Math.floor(cm / 100)} m ${cm % 100}`];
 
@@ -90,7 +95,7 @@ export const QUESTIONS = [
   { id: "player-minutes", category: "joueurs", lang: "es", question: "¿Cuántos minutos ha jugado Lamine Yamal esta temporada?", tools: PLAYER, link: true, facts: ofPlayer("Lamine Yamal", (p) => [p.saison_total?.minutes]) },
   { id: "player-compare", category: "joueurs", lang: "fr", question: "Compare la saison de Harry Kane et celle d'Erling Haaland : buts, xG et note.", tools: PLAYER, link: true, facts: bothSeasons("Harry Kane", "Erling Haaland") },
   { id: "player-level", category: "joueurs", lang: "en", question: "What is Ousmane Dembélé's Agonetic score, and where does it rank him?", tools: PLAYER, link: true, facts: ofPlayer("Ousmane Dembélé", (p) => [p.score_agonetic?.score, p.score_agonetic?.rang_mondial]) },
-  { id: "player-latest", category: "joueurs", lang: "fr", question: "Quelle note a eue Vinícius Júnior à son dernier match, et contre qui ?", tools: PLAYER, link: true, facts: ofPlayer("Vinícius Júnior", (p) => [p.derniers_matchs?.[0]?.note_agonetic]) },
+  { id: "player-latest", category: "joueurs", lang: "fr", question: "Quelle note a eue Vinícius Júnior à son dernier match, et contre qui ?", tools: PLAYER, link: true, facts: ofPlayer("Vinícius Júnior", (p) => latestOf(p.derniers_matchs?.[0], p.club)) },
   { id: "player-xg", category: "joueurs", lang: "es", question: "¿Robert Lewandowski marca más de lo que indican sus xG esta temporada?", tools: PLAYER, link: true, facts: ofPlayer("Robert Lewandowski", (p) => [p.saison_total?.buts, p.saison_total?.xg]) },
   { id: "player-identity", category: "joueurs", lang: "fr", question: "Quelle taille fait Achraf Hakimi et en quelle année est-il né ?", tools: PLAYER, facts: ofPlayer("Achraf Hakimi", (p) => (p.taille_cm ? [height(p.taille_cm), p.naissance?.slice(0, 4)] : null)) },
   { id: "player-past-season", category: "joueurs", lang: "en", question: "How many goals did Mohamed Salah score in 2024/2025?", tools: PLAYER, link: true, facts: ofPlayer("Mohamed Salah", (p) => [p.saison_total?.buts], "2024/2025") },

@@ -130,7 +130,7 @@ export function createAssistant({ verifier, store, api, client, model = DEFAULT_
     } catch (error) {
       outcome = { stop: "failed", fault: "INTERNAL", reason: error?.name ?? "Error", hasText: true, usage: { input: 0, written: 0, cached: 0, output: 0 }, tools: [], turns: 0, models: [] };
     }
-    const { stop, fault, reason, usage, tools, turns, models, faults } = outcome;
+    const { stop, fault, reason, usage, tools, turns, models, faults, cutLinks } = outcome;
     // A reader who leaves pays for what was already asked of the model: otherwise asking and leaving would be free, for ever.
     const isFree = stop === "left" && !turns && !usage.output && !usage.input;
     const isRefunded = stop === "failed" || stop === "refused" || isFree;
@@ -142,7 +142,7 @@ export function createAssistant({ verifier, store, api, client, model = DEFAULT_
       if (fault === "INTERNAL") send("reset", {});
       send("error", faultOf(fault, { left, refunded }));
     } else if (stop !== "left") send("done", { left, stop, ...(stop === "refused" && { refunded }) });
-    log(JSON.stringify({ ...note, status: 200, ms: Date.now() - started, stop, ...(fault && { fault }), ...(reason && { reason }), ...(faults && { faults }), ...(!isClosed && { closed: false }), level: asked.level, turns, tools, tokens: usage, models }));
+    log(JSON.stringify({ ...note, status: 200, ms: Date.now() - started, stop, ...(fault && { fault }), ...(reason && { reason }), ...(faults && { faults }), ...(cutLinks && { cutLinks }), ...(!isClosed && { closed: false }), level: asked.level, turns, tools, tokens: usage, models }));
   }
 
   async function decide({ method, path, headers, body }, signal, note, started) {

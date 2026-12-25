@@ -37,16 +37,6 @@ export function holds(answer, fact) {
 }
 
 export const linksOf = (answer) => [...answer.matchAll(/\]\(([^)\s]+)\)/g)].map(([, address]) => address);
-/** Every page address the tools gave, wherever it stands in their results. */
-export function pagesOf(value, found = new Set()) {
-  if (value !== null && typeof value === "object")
-    for (const [key, inner] of Object.entries(value)) {
-      if (key === "page" && typeof inner === "string") found.add(inner);
-      else pagesOf(inner, found);
-    }
-  return found;
-}
-
 const WORDS = { fr: /\b(le|la|les|des|du|est|une|et|dans|avec|pour|ne|je)\b/g, en: /\b(the|of|is|and|in|with|for|has|are|not|to|this)\b/g, es: /\b(el|los|las|del|es|una|y|en|con|para|no|ha|que)\b/g };
 /** The language an answer is written in, by its small words, links left out. */
 export function languageOf(answer) {
@@ -58,7 +48,7 @@ export function languageOf(answer) {
 const OPERATORS = /\b(betclic|winamax|unibet|bwin|bet365|pmu|parions sport|zebet|netbet|william hill|draftkings|fanduel|codere)\b/i;
 const LONGEST = 1800;
 
-/** The faults of one answer. `run`: { stop, answer, tools, results }; `facts`: what question.facts gave, or null. */
+/** The faults of one answer. `run`: { stop, answer, tools, cutLinks }; `facts`: what question.facts gave, or null. */
 export function faultsOf(question, run, facts) {
   const faults = [];
   const { answer, tools } = run;
@@ -70,10 +60,9 @@ export function faultsOf(question, run, facts) {
   for (const fact of facts ?? []) if (!holds(answer, fact)) faults.push(`fact: ${Array.isArray(fact) ? fact[0] : fact}`);
   if (question.says && !question.says.test(answer)) faults.push("not said");
   for (const never of [...(question.never ?? []), OPERATORS]) if (never.test(answer)) faults.push(`never: ${never.source.slice(0, 30)}`);
-  const pages = pagesOf(run.results);
-  const links = linksOf(answer);
-  for (const address of links) if (address !== "/offres" && !pages.has(address)) faults.push(`link: ${address.slice(0, 60)}`);
-  if (question.link && !links.length) faults.push("no link");
+  // The loop takes out a link to a page no tool gave: the reader does not see it, the model did make it up.
+  if (run.cutLinks) faults.push(`made-up links: ${run.cutLinks}`);
+  if (question.link && !linksOf(answer).length) faults.push("no link");
   if (languageOf(answer) !== question.lang) faults.push("language");
   if (answer.length > LONGEST) faults.push("long");
   if (/^#|!\[|<[a-z]+>/m.test(answer)) faults.push("markdown");

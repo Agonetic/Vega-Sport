@@ -87,7 +87,7 @@ export const match = {
       evenements: (events?.data?.events ?? [])
         .filter((e) => EVENTS[e.event_type])
         .slice(0, 30)
-        .map((e) => clean({ minute: e.minute_added ? `${e.minute}+${e.minute_added}` : e.minute, type: EVENTS[e.event_type], equipe: sideOf(e.team_id), joueur: e.player?.name, penalty: e.is_penalty || null, contre_son_camp: e.is_own_goal || null })),
+        .map((e) => clean({ minute: e.minute_added ? `${e.minute}+${e.minute_added}` : e.minute, type: EVENTS[e.event_type], equipe: sideOf(e.team_id), joueur: e.player?.name, id: e.event_type === "goal" ? e.player?.id : null, penalty: e.is_penalty || null, contre_son_camp: e.is_own_goal || null })),
       statistiques: statsOf(stats),
       compositions: lineups?.data && clean({ domicile: lineupOf(lineups.data.home), exterieur: lineupOf(lineups.data.away) }),
       meilleures_notes_agonetic: (grades?.grades ?? []).slice(0, 6).map((g) => clean({ joueur: g.name, id: g.playerId, equipe: g.team, note: g.grade, minutes: g.minutes, buts: g.goals || null, passes_decisives: g.assists || null })),

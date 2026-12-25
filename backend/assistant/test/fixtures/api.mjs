@@ -43,12 +43,24 @@ const FRANCE = nation("t_2ysHaw", "France"),
 const international = (id, date, status, edition, home, away, scores = [null, null]) => ({ id, date, season: "2026/2027", competition: "Nations League", edition, round: "Groupe", status, home, away, homeScore: scores[0], awayScore: scores[1], homePenalties: null, awayPenalties: null });
 const player = (id, name, extra) => ({ id, name, team: "Paris", position: "Avant-centre", photo: image, marketValue: FORBIDDEN, matches: 12, profile: { minutes: 1010, foot: FORBIDDEN }, ...extra });
 
+const listed = (id, name, league, rank) => ({ id, name, league, imageUrl: image, power: { rank, score: 96.1, elo: 1903.2, eloChange: 4.1 } });
+const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const DIRECTORY = [
+  listed(PARIS.id, "Paris", "Ligue 1", 1),
+  listed("t_aaaaa4", "Amateurs Lyon Sud", "Coupe de France", 900),
+  listed(LYON.id, "Olympique Lyonnais", "Ligue 1", 64),
+  listed("t_aaaaa5", "Pavillyon FC", "Coupe de France", 20),
+  listed("t_aaaaa6", "Club Atlético de Madrid", "LaLiga", 16),
+  listed("t_aaaaa7", "Atlético Goianiense", "Serie B", 8),
+  listed("t_aaaaa8", "Olympique de Marseille", "Ligue 1", 53),
+];
+
 /** path -> body, or a function of the query. */
 export const ANSWERS = {
   "/api/dashboard/manifest": MANIFEST,
   "/api/search": (q) => ({
-    players: /durand/i.test(q.get("q")) ? [{ id: "p_aaaaa1", name: "Élie Durand", meta: "Paris", image }] : [],
-    clubs: /paris/i.test(q.get("q")) ? [{ id: PARIS.id, name: "Paris", meta: "Ligue 1", image }] : [],
+    players: /durand/i.test(q.get("q")) ? [{ id: "p_aaaaa1", name: "Élie Durand", meta: "Paris", rank: 1, image }] : [],
+    clubs: /paris/i.test(q.get("q")) ? [{ id: PARIS.id, name: "Paris", meta: "Ligue 1", rank: 0, image }] : /^lyon$/i.test(q.get("q")) ? [{ id: "t_aaaaa4", name: "Amateurs Lyon Sud", meta: "Coupe de France", rank: 2, image }] : [],
     playersHasMore: false,
   }),
   "/api/nations": { data: { season: "2026/2027", ranked: 2, nations: [{ ...SPAIN, elo: 1768, ranking: { rank: 1, elo: 1768.08, eloChange: 10.7 } }, { ...FRANCE, elo: 1701, ranking: { rank: 2, elo: 1701.08, eloChange: 11.2 } }] } },
@@ -85,7 +97,7 @@ export const ANSWERS = {
       matches: [{ id: "m_aaaaa1", date: "2026-11-07", status: "finished", home: side(PARIS, 2, 1.9), away: side(LYON, 0, 0.4) }],
     },
   }),
-  "/api/read/clubs": { data: { clubs: [{ id: PARIS.id, power: { rank: 1, score: 96.1, elo: 1903.2, eloChange: 4.1 } }] } },
+  "/api/read/clubs": (q) => ({ data: { clubs: DIRECTORY.filter((c) => !q.has("q") || plain(c.name).includes(plain(q.get("q")))) } }),
   "/api/read/players": (q) => ({ data: { players: Array.from({ length: Number(q.get("limit")) + 5 }, (_, i) => player(`p_rank${String(i).padStart(2, "0")}`, `Joueur ${i + 1}`, { [q.get("sort")]: 20 - i / 3 })) }, pagination: { total: 512 } }),
   "/api/player-form": { data: { as_of: "2026-11-14", up: [{ id: "p_aaaaa1", name: "Élie Durand", team: PARIS, position: "Avant-centre", grade_last: 71, grade_before: 52, delta: 19, image }], down: [] } },
   "/api/standings": { season: "2026/2027", fetchedAt: "2026-11-20T05:00:00Z", source: "Vega", tables: [{ name: "Ligue 1", rows: [{ position: 1, id: PARIS.id, name: "Paris", crest: image, points: 26, played: 11, wins: 8, draws: 2, losses: 1, goalsFor: 25, goalsAgainst: 9, difference: 16 }] }] },
@@ -122,6 +134,7 @@ export function fakeApi({ instead = () => null } = {}) {
 export const CALLS = [
   ["rechercher", { texte: "durand" }],
   ["rechercher", { texte: "Paris" }],
+  ["rechercher", { texte: "Lyon" }],
   ["fiche_joueur", { joueur: "p_aaaaa1" }],
   ["fiche_club", { club: "t_aaaaa1" }],
   ["fiche_selection", { selection: "France" }],
