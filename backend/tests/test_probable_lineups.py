@@ -1,5 +1,5 @@
 """« Composition probable »: our probable eleven before the provider's line-ups (FAILURE_MODES.md §61, 61a–61m,
-61u–61ad and 61ae–61an, written before these tests).
+61u–61ad, 61ae–61an and 61ar, written before these tests).
 
 probable-v1 is the study's P5 (`etude_onze_probable.py`, `guess()` and the absence rule « B connue »): its self-test's
 cases are ported in GuessTest, and its outputs before probable-v2 are frozen in V1FrozenTest. probable-v2 is the study
@@ -545,6 +545,22 @@ class AbsenceRuleTest(unittest.TestCase):
         got = p.injury_absence([ep(s), ep(s + timedelta(days=5))], s - timedelta(days=1), s + timedelta(days=10))
         self.assertEqual(got["start"], s + timedelta(days=5))
 
+    def test_61ar_a_goalkeeper_only_on_the_bench(self):
+        """He has no appearance to end an old episode: his latest line-up does, and so does a return date passed."""
+        p = probable()
+        s, day = date(2026, 11, 10), date(2026, 11, 28)
+        ep = lambda start, end=None: {"start": start, "end": end, "kind": "injury", "label": "Knee injury"}
+        out = lambda episodes, last_sheet=date(2026, 11, 8): p.bench_absence(episodes, last_sheet, day)
+        self.assertIsNone(out([ep(date(2021, 1, 20), date(2021, 1, 25))]))  # ended long ago (Meslier's, seen on the site)
+        self.assertIsNone(out([ep(date(2021, 1, 20))]))  # no end known, named on a line-up since
+        self.assertIsNone(out([ep(s, day - timedelta(days=1))]))  # back the day before
+        self.assertEqual(out([ep(s, day)])["start"], s)  # expected back on the day: not before it
+        self.assertEqual(out([ep(s)])["start"], s)
+        self.assertIsNone(out([ep(s, day + timedelta(days=20))], last_sheet=date(2026, 11, 22)))  # on the bench since: fit
+        self.assertIsNone(out([]))
+        # The old one goes, the one that keeps him out stays.
+        self.assertEqual(out([ep(date(2021, 1, 20), date(2021, 1, 25)), ep(s, day + timedelta(days=20))])["start"], s)
+
     def test_61f_suspension_rule(self):
         p = probable()
         day, today = date(2026, 11, 28), date(2026, 11, 25)
@@ -784,6 +800,24 @@ class RefreshTest(RefreshBase):
         self.assertEqual((pos, round(x, 2), round(y, 2), rep), (34, 0.36, 0.63, 103))
         self.assertAlmostEqual(share, 0.2)
         self.assertEqual(self.absent(), [(103, "injury", "Thigh injury", date(2026, 12, 6), None)])
+
+    def test_61ar_a_bench_goalkeeper_s_old_injury(self):
+        """Production, 25 Dec 2026: 17 of the 43 absent of ten Premier League matches were bench goalkeepers, for injuries ended
+        since 2020. 101 is on the bench of every line-up, the last on 22 Nov, and never came on."""
+        injury = """INSERT INTO core.player_injuries(player_id, kind, label, start_date, end_date, source, as_of)
+                    VALUES (%s, 'injury', %s, %s, %s, 'transfermarkt', '2026-11-24')"""
+        self.scenario([(injury, (101, "Ill", date(2021, 1, 20), date(2021, 1, 25))),
+                       (injury, (100, "Knee injury", date(2026, 11, 24), date(2027, 2, 1)))])
+        self.run_step()
+        # Listed: the first goalkeeper alone. The other takes his place; before, both were out and the side had ten players.
+        self.assertEqual([p for p, *_ in self.absent()], [100])
+        starters = self.starters()
+        self.assertEqual((len(starters), starters[101][0], starters[101][4]), (11, 11, 100))
+        # Injured since his latest line-up: out, with his return.
+        self.db.execute(injury, (101, "Finger injury", date(2026, 11, 24), date(2026, 12, 10)))
+        self.run_step()
+        self.assertEqual({p: (label, back) for p, _, label, back, _ in self.absent()},
+                         {100: ("Knee injury", date(2027, 2, 1)), 101: ("Finger injury", date(2026, 12, 10))})
 
     def test_61f_suspensions_of_the_match_s_competition(self):
         suspension = """INSERT INTO core.player_suspensions(player_id, label, start_date, end_date, matches_missed, matches_possible,

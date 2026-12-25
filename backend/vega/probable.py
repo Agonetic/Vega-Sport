@@ -251,6 +251,12 @@ def injury_absence(episodes, last_app, day):
     return max(out, key=lambda e: e["start"]) if out else None
 
 
+def bench_absence(episodes, last_sheet, day):
+    """`injury_absence` for a goalkeeper the window only holds on the bench: he has no appearance to end an old episode.
+    His latest line-up does it (named on one since the episode began, he was fit), and so does a return date passed."""
+    return injury_absence([e for e in episodes if e["end"] is None or e["end"] >= day], last_sheet, day)
+
+
 def suspension_applies(s, competition_id, day, today):
     """A suspension counts for a match of `competition_id` on `day`: of that competition, started that day at the
     latest, not served (matches remaining not 0), its end that day or later, or empty while the player's suspensions
@@ -1014,7 +1020,10 @@ def compute(conn, now, method=METHOD, *, latest_clubs_chunk=LATEST_CLUBS_CHUNK, 
             if applies:
                 absent[p] = max(applies, key=lambda s: s["start"])
                 continue
-            episode = injury_absence(injuries.get(p, ()), last_app.get((t.team_id, p)), t.day)
+            if p in came:
+                episode = injury_absence(injuries.get(p, ()), last_app.get((t.team_id, p)), t.day)
+            else:
+                episode = bench_absence(injuries.get(p, ()), max(e.day for e in window if p in e.sheet), t.day)
             if episode is not None:
                 absent[p] = episode
         out.append((t, window, predict(window, t, main_role, absent, gone, method, histories[t.team_id], shares)))
