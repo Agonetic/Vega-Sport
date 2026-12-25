@@ -17,7 +17,7 @@
  * comparison):
  * - one row per player and match by key, so there is no duplicate appearance to drop;
  * - `profile.identity.id` and `profile.latest.id` are `<match id>:<player id>` (the base has
- *   no appearance rows of its own);
+ *   no appearance rows of its own); with `detail=profile` the two give the club alone;
  * - search aliases come from the curated names (core.entity_names, kind alias);
  * - the rows of a player are in league, date, kick-off and match order (legacy: the
  *   order of the published partition files).
@@ -1479,14 +1479,19 @@ export function playerReadRecord(parts) {
 
 /** `detail=profile`: the profile alone. A player's page compares him with his group's
  * profiles and reads nothing else of a list's record (3.2 kB of it, of which 2.7 kB the
- * profile, on 11 November 2026). */
+ * profile, on 11 November 2026). Of `identity` and `latest`, only the club is read. */
 export function playerProfileRecord(parts) {
-  const row = playerRow(parts);
-  return { id: row.player_id, profile: playerProfile(row) };
+  const row = playerRow(parts),
+    profile = playerProfile(row),
+    club = (seen) => seen && { teamId: seen.teamId };
+  return { id: row.player_id, profile: { ...profile, identity: club(profile.identity), latest: club(profile.latest) } };
 }
 
 // What a selection of profiles is made of besides its data; a change of the record
-// changes it, so that no kept answer of the previous shape is said unchanged.
+// changes it, so that no kept answer of the previous shape is said unchanged. Fields taken
+// away that nothing reads (`identity` and `latest` whole, December 2026) keep the version: an
+// older copy with them is still right, and a new version would refuse (409) the next pages of
+// a selection being read during a Deploy.
 const PROFILE_SHAPE = "profile-3"; // 2: fouls, fouls suffered and balls lost (116); 3: the finishing gap's own support (128)
 const DIR_SHAPE = "players-dir-4"; // 3: players found by a fuller name than the stored one (258); 4: no clinical finisher without a measured xG
 const DAY = 86_400_000;
