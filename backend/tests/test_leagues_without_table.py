@@ -1,11 +1,14 @@
 """The leagues Opta alone brings: their official table, and their matches open-matchday held.
 
-Failure modes, written first: docs/audits/2026-12-24/FAILURE_MODES_LEAGUES_WITHOUT_TABLE.md (the letters in the names).
+Failure modes, written first: docs/audits/2026-12-24/FAILURE_MODES_LEAGUES_WITHOUT_TABLE.md (the letters in the names), and
+docs/audits/2026-12-25/FAILURE_MODES_COPIED_LEAGUES_REFUSED.md (class Refused).
 
 Needs VEGA_V2_SOURCES_TEST_DSN on a disposable local base.
 """
 
+from contextlib import redirect_stdout
 from datetime import date, datetime, timedelta, timezone
+import io
 import os
 from pathlib import Path
 import sys
@@ -45,6 +48,12 @@ def calendar():
 
 
 CALENDAR = calendar()
+# The round to come and the fifth one; a fixture and a result of clubs Opta holds, a result of Vasas (which it does not), a result of Ludo.
+COMING, FIFTH = min(g[0] for g in CALENDAR if not g[3]), sorted({g[0] for g in CALENDAR})[4]
+OPTA = next(g for g in CALENDAR if g[0] == COMING and not {"Ludo", "Vasas"} & set(g[1:3]))
+OPTA_PLAYED = next(g for g in CALENDAR if g[0] == FIFTH and not {"Ludo", "Vasas"} & set(g[1:3]))
+VASAS_PLAYED = next(g for g in CALENDAR if g[0] > FIFTH and g[3] and "Vasas" in g[1:3] and "Ludo" not in g[1:3])
+LUDO_PLAYED = next(g for g in CALENDAR if g[0] > FIFTH and g[3] and "Ludo" in g[1:3] and "Vasas" not in g[1:3])
 
 
 def files(games):
@@ -82,15 +91,14 @@ class Base(unittest.TestCase):
         return found
 
 
-class Copy(Base):
-    """B. The matches stored in the wrong copy."""
-
+class CopyBase(Base):
     NOW = datetime(2026, 10, 5, 12, tzinfo=timezone.utc)  # ten rounds are played
 
     def read(self, games=CALENDAR, now=NOW):
         report = []
         with self.db.transaction():
-            open_matchday.save(self.db, FOLDER, "efbet Liga", SEASON, *files(games), now, report=report)
+            results, fixtures = files(games)
+            open_matchday.save(self.db, FOLDER, "efbet Liga", SEASON, results, fixtures, now, declared_results=len(results), report=report)
         return report
 
     def club(self, name):
@@ -101,7 +109,7 @@ class Copy(Base):
 
     def as_on_24_december(self):
         """The base as Opta's import left it: the matches of Ludo in the league, under Ludo's own identity; the fixtures of
-        the other clubs linked to the copy's matches; nothing of Vasas."""
+        the other clubs linked to the copy's matches, whose `source` it takes over; nothing of Vasas."""
         self.read()
         self.opta = self.edition()
         ludo = self.one("INSERT INTO core.teams(name) VALUES ('PFK Ludogorets') RETURNING id")
@@ -112,13 +120,24 @@ class Copy(Base):
             if "Ludo" in (home, away):
                 self.match(self.opta, day, *(ludo if c == "Ludo" else self.club(c) for c in (home, away)), score, f"opta-{n}")
             else:
-                found = self.one("SELECT entity_id FROM core.provider_ids WHERE entity_type = 'match' AND provider = 'open_matchday' AND provider_key = %s", f"{FOLDER}:{SEASON}:{day}|{home}|{away}")
-                self.bind("match", "opta", f"opta-{n}", found)
+                self.link(day, home, away, f"opta-{n}")
+
+    def stored(self, day, home, away):
+        return self.one("SELECT entity_id FROM core.provider_ids WHERE entity_type = 'match' AND provider = 'open_matchday' AND provider_key = %s", f"{FOLDER}:{SEASON}:{day}|{home}|{away}")
+
+    def link(self, day, home, away, key):
+        found = self.stored(day, home, away)
+        self.bind("match", "opta", key, found)
+        self.db.execute("UPDATE core.matches SET source = 'opta', revision = revision + 1 WHERE id = %s", (found,))
 
     def held(self, edition):
         """{(day, home, away)} of an edition, Ludo under one name."""
         names = {self.club(c): c for c in CLUBS} | {self.ludo: "Ludo"}
         return [(str(d), names[h], names[a]) for d, h, a in self.db.execute("SELECT match_date, home_team_id, away_team_id FROM core.matches WHERE competition_season_id = %s", (edition,))]
+
+
+class Copy(CopyBase):
+    """B. The matches stored in the wrong copy."""
 
     def test_b1_b2_b3_the_league_gets_what_it_lacks_and_nothing_twice(self):
         self.as_on_24_december()
@@ -202,6 +221,227 @@ class Copy(Base):
         opta_leagues.RESTORED = (protected,)
         self.read()
         self.assertEqual(self.one("SELECT competition_season_id FROM core.matches WHERE id = %s", protected), self.copy_id())
+
+
+class Refused(CopyBase):
+    """The reads that follow Opta's import, on files that are not the ones already stored."""
+
+    STATE = "SELECT id, competition_season_id, revision, xmin::text FROM core.matches ORDER BY id"
+
+    def setUp(self):
+        super().setUp()
+        self.as_on_24_december()
+
+    def state(self):
+        return self.db.execute(self.STATE).fetchall()
+
+    def row(self, found):
+        return self.db.execute("SELECT competition_season_id, match_date::text, status::text, home_score, away_score, source::text FROM core.matches WHERE id = %s", (found,)).fetchone()
+
+    def by_opta(self, game, day=None, status="finished", score=(2, 1)):
+        """What Opta's import writes on the match of `game`, whose key stays."""
+        found = self.stored(*game[:3])
+        self.db.execute("UPDATE core.matches SET match_date = %s, status = %s, home_score = %s, away_score = %s, revision = revision + 1 WHERE id = %s",
+                        (day or game[0], status, *(score if status == "finished" else (None, None)), found))
+        return found
+
+    def without(self, *games):
+        return [g for g in CALENDAR if g not in games]
+
+    def whole(self, moved=()):
+        """The league holds the calendar once: `moved` is {game: its day in the league}."""
+        moved = dict(moved)
+        self.assertEqual(sorted(self.held(self.opta)), sorted((moved.get(g[:3], g[0]), *g[1:3]) for g in CALENDAR))
+
+    def refused(self, code, games):
+        before = self.state()
+        with self.assertRaises(SourceError) as caught:
+            self.read(games)
+        self.assertEqual(caught.exception.code, code)
+        self.assertEqual(self.state(), before)
+
+    def test_01_a_match_opta_holds_is_not_written_and_goes_to_the_league(self):
+        linked = self.stored(*OPTA_PLAYED[:3])
+        # The file gives other goals, a half-time score and statistics, and the next round is played.
+        results, fixtures = files([(*g[:3], (9, 9)) if g == OPTA_PLAYED else (*g[:3], (2, 1)) if g[0] == COMING else g for g in CALENDAR])
+        for item in results:
+            item.update(ht_home="0", ht_away="0", home_yellow="3")
+        with self.db.transaction():
+            open_matchday.save(self.db, FOLDER, "efbet Liga", SEASON, results, fixtures, self.NOW, declared_results=len(results), report=[])
+        self.assertEqual(self.row(linked), (self.opta, OPTA_PLAYED[0], "finished", *OPTA_PLAYED[3], "opta"))
+        self.assertEqual(self.one("SELECT count(*) FROM core.team_match_stats WHERE match_id = %s", linked), 0)
+        self.assertEqual(self.row(self.stored(*OPTA[:3]))[2], "not_started")  # Opta has not said it is played
+        vasas = next(g for g in CALENDAR if g[0] == COMING and "Vasas" in g[1:3])
+        self.assertEqual(self.row(self.stored(*vasas[:3]))[2:5], ("finished", 2, 1))
+        self.whole()
+
+    def test_02_a_match_opta_moved_is_one_match(self):
+        day = str(date.fromisoformat(OPTA[0]) + timedelta(days=1))
+        found = self.by_opta(OPTA, day)
+        self.assertEqual(self.read([(day, *g[1:3], (2, 1)) if g == OPTA else g for g in CALENDAR]), [])
+        self.assertEqual(self.row(found), (self.opta, day, "finished", 2, 1, "opta"))
+        self.whole({OPTA[:3]: day})
+        self.assertEqual(self.one("SELECT count(*) FROM core.matches"), len(CALENDAR) + 12)  # Ludo's twelve, twice
+
+    def test_02_a_match_opta_moved_to_the_spring_and_the_file_not_yet(self):
+        day = str(date.fromisoformat(OPTA[0]) + timedelta(days=160))
+        found = self.by_opta(OPTA, day, "not_started")
+        self.assertEqual(self.read(), [])
+        self.assertEqual(self.row(found)[:3], (self.opta, day, "not_started"))
+        self.whole({OPTA[:3]: day})
+
+    def test_03_a_result_opta_holds_is_not_the_file_s_to_drop(self):
+        found, total = self.stored(*OPTA_PLAYED[:3]), self.one("SELECT count(*) FROM core.matches")
+        later = str(date.fromisoformat(OPTA_PLAYED[0]) + timedelta(days=60))
+        for games in (self.without(OPTA_PLAYED), [*self.without(OPTA_PLAYED), (later, *OPTA_PLAYED[1:3], (0, 0))],
+                      [*self.without(OPTA_PLAYED), (later, *OPTA_PLAYED[1:3], None)]):
+            self.assertEqual(self.read(games), [])
+            self.assertEqual(self.row(found), (self.opta, *OPTA_PLAYED[:1], "finished", *OPTA_PLAYED[3], "opta"))
+            self.assertEqual(self.one("SELECT count(*) FROM core.matches"), total)
+            self.whole()
+
+    def test_03_a_result_the_source_withdrew_whose_match_the_league_has(self):
+        """Obolon – Kryvbas: the copy has the first match, the league the one played again, which the file now gives."""
+        former, total = self.stored(*LUDO_PLAYED[:3]), self.one("SELECT count(*) FROM core.matches")
+        later = str(date.fromisoformat(LUDO_PLAYED[0]) + timedelta(days=60))
+        self.db.execute("""UPDATE core.matches SET match_date = %s, home_score = 4, away_score = 0 WHERE competition_season_id = %s AND match_date = %s
+                           AND %s IN (home_team_id, away_team_id)""", (later, self.opta, LUDO_PLAYED[0], self.ludo))
+        for games in (self.without(LUDO_PLAYED), [*self.without(LUDO_PLAYED), (later, *LUDO_PLAYED[1:3], (4, 0))]):
+            self.assertEqual(self.read(games), [])
+            self.assertEqual(self.row(former), (self.copy_id(), LUDO_PLAYED[0], "finished", *LUDO_PLAYED[3], "open_matchday"))
+            self.assertEqual(self.one("SELECT count(*) FROM core.matches"), total)
+            self.whole({LUDO_PLAYED[:3]: later})
+
+    def test_04_the_results_that_left_the_window_stay(self):
+        third = sorted({g[0] for g in CALENDAR})[2]
+        kept = [self.stored(*g[:3]) for g in CALENDAR if g[0] <= third]
+        rows = [self.row(k)[1:] for k in kept]
+        # The file starts with Ludo's matches, which the copy keeps: their places do not depend on those that go to the league.
+        # Ukraine: the source has also withdrawn one of the window, which the league has from Opta.
+        later = sorted((g for g in CALENDAR if g[0] > third and g != LUDO_PLAYED), key=lambda g: ("Ludo" not in g[1:3], g[0]))
+        self.assertEqual(self.read(later), [])
+        self.assertEqual([self.row(k)[1:] for k in kept], rows)
+        self.whole()
+        state = self.state()
+        self.read(later)
+        self.assertEqual(self.state(), state)
+
+    def test_04_every_result_of_the_window_is_opta_s(self):
+        """Hungary: Opta holds the whole copy but one match of the first day, which left the window."""
+        first = min(g[0] for g in CALENDAR)
+        gone = [m for (m,) in self.db.execute("SELECT id FROM core.matches WHERE competition_season_id = %s", (self.opta,))]
+        self.db.execute("DELETE FROM core.provider_ids WHERE entity_type = 'match' AND entity_id = ANY(%s)", (gone,))
+        self.db.execute("DELETE FROM core.matches WHERE id = ANY(%s)", (gone,))
+        for n, g in enumerate(CALENDAR):
+            if g[0] > first and {"Ludo", "Vasas"} & set(g[1:3]):
+                self.link(*g[:3], f"late-{n}")
+        for _ in range(2):
+            self.assertEqual(self.read([g for g in CALENDAR if g[0] > first]), [])
+            self.whole()
+
+    def test_05_the_guard_still_refuses_a_file_that_drops_a_result(self):
+        self.refused("SNAPSHOT_DROPS_RESULT", self.without(VASAS_PLAYED))
+        self.refused("RESULT_DOWNGRADED", [(*g[:3], None) if g == VASAS_PLAYED else g for g in CALENDAR])
+        # Once in the league, the league has it from the copy alone: the same.
+        self.read()
+        self.whole()
+        self.refused("SNAPSHOT_DROPS_RESULT", self.without(VASAS_PLAYED))
+
+    def test_06_a_file_with_none_of_the_results_is_refused(self):
+        for n, g in enumerate(CALENDAR):
+            if g[3] and "Vasas" in g[1:3]:
+                self.link(*g[:3], f"late-{n}")
+        self.refused("SNAPSHOT_DROPS_RESULT", [])
+        self.refused("SNAPSHOT_DROPS_RESULT", [g for g in CALENDAR if not g[3]])
+        # Two results stored in all, as in the first days of a season.
+        few = [self.stored(*g[:3]) for g in CALENDAR if g[0] == min(x[0] for x in CALENDAR)][:2]
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("UPDATE core.matches SET status = 'not_started', home_score = NULL, away_score = NULL WHERE id <> ALL(%s)", (few,))
+            self.refused("SNAPSHOT_DROPS_RESULT", [])
+        # Truncated: the results stop at the fourth round, the fixtures are those of the calendar.
+        self.refused("SNAPSHOT_DROPS_RESULT", [g for g in CALENDAR if not g[3] or g[0] < FIFTH])
+
+    def test_06_results_opta_gives_first_are_not_lacking(self):
+        """Three rounds Opta has as played and the file still as fixtures."""
+        coming = [g for g in CALENDAR if not g[3] and g[0] in sorted({x[0] for x in CALENDAR})[10:13] and not {"Ludo", "Vasas"} & set(g[1:3])]
+        self.assertGreater(len(coming), 4)
+        for g in coming:
+            self.by_opta(g)
+        self.assertEqual(self.read(), [])
+        self.whole()
+
+    def test_07_the_same_file_again_writes_nothing(self):
+        day = str(date.fromisoformat(OPTA[0]) + timedelta(days=1))
+        self.by_opta(OPTA, day)
+        games = [(day, *g[1:3], (2, 1)) if g == OPTA else g for g in self.without(OPTA_PLAYED)]
+        self.read(games)
+        first = self.state()
+        self.assertEqual(self.read(games), [])
+        self.assertEqual(self.state(), first)
+
+    def test_08_two_meetings_on_the_same_ground_are_two_matches(self):
+        again = (str(date.fromisoformat(OPTA_PLAYED[0]) + timedelta(days=154)), *OPTA_PLAYED[1:3], None)
+        self.db.execute("DELETE FROM core.provider_ids WHERE provider = 'opta' AND entity_type = 'match' AND entity_id = %s", (self.stored(*OPTA_PLAYED[:3]),))
+        self.db.execute("UPDATE core.matches SET source = 'open_matchday' WHERE id = %s", (self.stored(*OPTA_PLAYED[:3]),))
+        self.read([*CALENDAR, again])
+        for n, game in enumerate((OPTA_PLAYED, again)):
+            self.link(*game[:3], f"round-{n}")
+        moved = str(date.fromisoformat(again[0]) + timedelta(days=2))
+        self.by_opta(again, moved, "not_started")
+        total = self.one("SELECT count(*) FROM core.matches")
+        for games in ([*CALENDAR, again], [*CALENDAR, (moved, *again[1:])], [*self.without(OPTA_PLAYED), (moved, *again[1:])]):
+            self.assertEqual(self.read(games), [])
+            self.assertEqual(self.one("SELECT count(*) FROM core.matches"), total)
+            self.assertEqual(sorted(self.held(self.opta)), sorted([g[:3] for g in CALENDAR] + [(moved, *again[1:3])]))
+
+    def test_08_a_later_meeting_is_not_taken_for_the_one_opta_holds(self):
+        later, near = ((str(date.fromisoformat(OPTA_PLAYED[0]) + timedelta(days=n)), *OPTA_PLAYED[1:3], None) for n in (154, 30))
+        self.assertEqual(self.read([*self.without(OPTA_PLAYED), later]), [])
+        self.assertEqual(sorted(self.held(self.opta)), sorted([*(g[:3] for g in CALENDAR), later[:3]]))
+        # A row the copy already holds as its own stays the copy's, however near.
+        found = self.stored(*later[:3])
+        self.db.execute("UPDATE core.matches SET match_date = %s WHERE id = %s", (near[0], found))
+        self.db.execute("UPDATE core.provider_ids SET provider_key = %s WHERE entity_type = 'match' AND provider = 'open_matchday' AND entity_id = %s", (f"{FOLDER}:{SEASON}:{'|'.join(near[:3])}", found))
+        self.read([*self.without(OPTA_PLAYED), (*near[:3], (5, 5))])
+        self.assertEqual(self.row(found)[1:5], (near[0], "finished", 5, 5))
+
+    def test_09_a_match_opta_postponed_is_not_given_twice(self):
+        found = self.by_opta(OPTA, status="postponed")
+        day = str(date.fromisoformat(OPTA[0]) + timedelta(days=21))
+        self.assertEqual(self.read([(day, *g[1:]) if g == OPTA else g for g in CALENDAR]), [])
+        self.assertEqual(self.row(found)[:3], (self.opta, OPTA[0], "postponed"))
+        self.whole()
+
+    def test_10_a_fixture_of_the_copy_alone_keeps_its_match_when_it_moves(self):
+        game = next(g for g in CALENDAR if g[0] > COMING and "Vasas" in g[1:3] and "Ludo" not in g[1:3])
+        found, day = self.stored(*game[:3]), str(date.fromisoformat(game[0]) + timedelta(days=3))
+        for _ in range(2):
+            self.read([(day, *g[1:]) if g == game else g for g in CALENDAR])
+            self.assertEqual(self.row(found), (self.opta, day, "not_started", None, None, "open_matchday"))
+            self.whole({game[:3]: day})
+
+    def test_11_a_match_of_another_source_is_refused_as_before(self):
+        self.bind("match", "pitchapi", "m_vasas", self.stored(*VASAS_PLAYED[:3]))
+        self.refused("SHARED_MATCH", [(*g[:3], (7, 7)) if g == VASAS_PLAYED else g for g in CALENDAR])
+
+    def test_12_a_refused_folder_has_its_line_in_the_log(self):
+        def text(rows):
+            head = ["gw", "date", "home", "away", "ft_home", "ft_away"]
+            return "\n".join([",".join(head), *(",".join(r[c] for c in head) for r in rows)]) + "\n"
+
+        def pass_(games, declared=0):
+            results, fixtures = files(games)
+            summary = {"season": "2627", "generated_utc": "2026-12-25T01:00:00Z", "leagues": [
+                {"folder": f"data/{FOLDER}", "league": "efbet Liga", "results": len(results) + declared, "fixtures": len(fixtures), "errors": []},
+                {"folder": "data/WAL_1_cymru-premier", "league": "Cymru Premier", "results": 0, "fixtures": 0, "errors": []}]}
+            out = io.StringIO()
+            with redirect_stdout(out), self.db.transaction():
+                open_matchday.run(self.db, lambda url, as_text=False: summary if url.endswith(".json") else text(results if "results" in url else fixtures), "europe", self.NOW)
+            return out.getvalue().splitlines()
+
+        self.assertEqual(pass_(CALENDAR), [])
+        self.assertEqual(pass_(self.without(VASAS_PLAYED)), [f"source=open_matchday scope=europe folder={FOLDER} outcome=refused error=SNAPSHOT_DROPS_RESULT"])
+        self.assertEqual(pass_(CALENDAR, declared=1), [f"source=open_matchday scope=europe folder={FOLDER} outcome=refused error=ROW_COUNT_MISMATCH"])
 
 
 class Tables(Base):

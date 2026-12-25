@@ -29,7 +29,12 @@ from . import SourceError
 # Results a later, complete snapshot of their source really withdrew or left unplayed, written here
 # once reviewed: {(provider, match provider key): "reviewer, date: reason"}. The next read of the
 # edition may then remove or downgrade that match, and that match only.
-RETRACTIONS = {}
+RETRACTIONS = {
+    ("open_matchday", "WAL_1_cymru-premier:2026/2027:2026-12-05|Caernarfon|Haverfordwest"):
+        "25 December 2026, reviewed with the change that adds this line: 1-2 when the floodlights failed just after half-time, the match abandoned and "
+        "put back to 22 December (Nation.Cymru, 16 December 2026: nation.cymru/sport/welsh-football-club-offers-to-foot-bill-for-rival-fans-270-mile-round-trip). "
+        "The source gives 0-0 on the 22nd.",
+}
 
 # The columns of core.matches a cup source writes, read back as the writers compare them.
 COLUMNS = {

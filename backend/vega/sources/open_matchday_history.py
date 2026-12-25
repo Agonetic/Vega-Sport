@@ -1,11 +1,12 @@
 """Evidence and retention checks for completed Open Matchday results (FAILURE_MODES.md §41).
 
-Two pinned files attest finals:
+Three pinned files attest finals:
 - open_matchday_history.json, the 35 results withdrawn on 18 November 2026, with the ids the restore tool
   (vega.open_matchday_restore) brings back: never created here;
 - open_matchday_published.json, the results the source published, then dropped from its sliding window, rebuilt from
   its Git history (each with the commit that published it; the English ones and 8625's final with the organizer's
-  proof): created once in their edition when the base does not hold them.
+  proof): created once in their edition when the base does not hold them;
+- open_matchday_reviewed.json, the results it dropped inside its window since, each reviewed by hand with its evidence.
 
 The source's results file is a sliding window. A result that leaves it by its left edge stays as stored
 (`left_edge`); an attested result the base holds stays as stored wherever its day (`retained`).
@@ -18,6 +19,7 @@ from pathlib import Path
 from . import SourceError
 
 FILES = {
+    "open_matchday_reviewed.json": "25a554959227705009facc16525adfbb89887501de94096b8347bb8aff2cdd1e",
     "open_matchday_history.json": "2b92073f69f52809b618e2b94c86ca6f50f0e9721f12fe056b6e00cedc1c1377",
     "open_matchday_published.json": "7c9639c1204504e2e27cc59313384e600546dc912b90504fce058f26555a3d3c",
 }
@@ -70,16 +72,17 @@ def _day(key):
     return key.split(":", 2)[2].split("|")
 
 
-def left_edge(before, incoming, declared_results, attested=()):
+def left_edge(before, incoming, declared_results, attested=(), shared=False):
     """{stored key} of the results the version dropped by its left edge, which stay as stored (§41); empty when the
     version is not that complete window (the guard then decides). The version holds exactly its declared results, every
-    stored result from its first day on (attested ones aside), and at least one of them; no result leaving has its two
-    sides, in the same order, arriving under another key within MOVED_WITHIN days."""
+    stored result from its first day on (attested ones aside), and at least one of them (`shared`: one that is not in
+    `before`, because Opta holds it); no result leaving has its two sides, in the same order, arriving under another key
+    within MOVED_WITHIN days."""
     played = {key: row for key, row in incoming.items() if row["status"] == "finished"}
     if not played or len(played) != declared_results:
         return set()
     start = min(row["date"] for row in played.values())
-    gone, shared = set(), False
+    gone = set()
     for key, former in before.items():
         if former["status"] != "finished" or key in attested:
             continue
@@ -106,10 +109,10 @@ def left_edge(before, incoming, declared_results, attested=()):
     return gone
 
 
-def retained(conn, edition, before, incoming, attested, declared_results):
+def retained(conn, edition, before, incoming, attested, declared_results, shared=False):
     """{stored key} kept as stored: the results that left by the version's left edge, and the attested results the
     base holds (exact, already-stored sporting observations, checked against the base). Never creates one."""
-    prefix = left_edge(before, incoming, declared_results, attested)
+    prefix = left_edge(before, incoming, declared_results, attested, shared)
     if not attested:
         return prefix
     anchor_keys = sorted(set(attested) | prefix)
