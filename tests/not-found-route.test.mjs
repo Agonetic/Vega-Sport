@@ -49,11 +49,11 @@ test("every page of the app directory keeps its data providers", (t) => {
       );
 });
 
-// The legal pages (/confidentialite, /conditions-utilisation, /conditions-generales-de-vente), /offres and /wiki
+// The legal pages (/confidentialite, /conditions-utilisation, /conditions-generales-de-vente), /offres, /assistant and /wiki
 // are static content pages: they render outside the data providers, so the server's HTML carries the
 // whole page and nothing waits for the football API or depends on the account switch.
 test("the static pages render without the data providers, with accounts on or off", (t) => {
-  assert.deepEqual([...STATIC_PAGES].sort(), ["/conditions-generales-de-vente", "/conditions-generales-de-vente/etats-unis", "/conditions-generales-de-vente/international", "/conditions-generales-de-vente/royaume-uni", "/conditions-utilisation", "/confidentialite", "/offres", "/retractation", "/wiki"]);
+  assert.deepEqual([...STATIC_PAGES].sort(), ["/assistant", "/conditions-generales-de-vente", "/conditions-generales-de-vente/etats-unis", "/conditions-generales-de-vente/international", "/conditions-generales-de-vente/royaume-uni", "/conditions-utilisation", "/confidentialite", "/offres", "/retractation", "/wiki"]);
   for (const route of STATIC_PAGES)
     assert.ok(pageRoutes.includes(route), `${route}: no page.jsx in the app directory`);
   const saved = process.env.NEXT_PUBLIC_VEGA_ACCOUNTS;

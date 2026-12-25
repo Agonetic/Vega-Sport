@@ -75,7 +75,7 @@ jobs:
           echo "$zones" >> "$GITHUB_OUTPUT"
   # One entry per part of the suites, side by side (changed_suites.PARTS): python-N (non-Panna, non-Deploy Python
   # suites), panna-N (PannaData/REEP suites), deploy-N (Deploy end-to-end runs), each balanced by measured time
-  # (python_suites.py, durations.json); api-N (Read API and Account API Node suites).
+  # (python_suites.py, durations.json); api-N (Read API, Account API and assistant Node suites).
   suites:
     name: Suites (${{ matrix.part }})
     needs: changes
@@ -131,6 +131,7 @@ jobs:
           cache-dependency-path: |
             backend/api/package-lock.json
             backend/account/package-lock.json
+            backend/assistant/package-lock.json
       - run: pip install -r backend/requirements.txt
       - name: Parse CloudFormation resources in Python tests
         if: startsWith(matrix.part, 'python-')
@@ -180,6 +181,13 @@ jobs:
       - name: Account suites
         if: matrix.part == 'api-1' || matrix.part == 'api'
         run: npm test --prefix backend/account
+      # The assistant and the MCP server, after the account's modules they use (its dependencies are installed above).
+      - name: Assistant dependencies
+        if: matrix.part == 'api-1' || matrix.part == 'api'
+        run: npm ci --prefix backend/assistant
+      - name: Assistant suites
+        if: matrix.part == 'api-1' || matrix.part == 'api'
+        run: npm test --prefix backend/assistant
   site:
     name: Site tests and build
     needs: changes
@@ -290,11 +298,14 @@ jobs:
           cache-dependency-path: |
             backend/api/package-lock.json
             backend/account/package-lock.json
+            backend/assistant/package-lock.json
       - run: npm ci --prefix backend/api
       # The account API's two functions (backend/account/FAILURE_MODES.md W13): each build runs its own offline check,
       # the front's 503 NOT_CONFIGURED and the store's NOT_CONFIGURED, on the bundled file.
       - run: npm ci --prefix backend/account
-      # GH #203 (D10) & GH #209: build all 4 deterministic Lambda ZIPs, enforce size budgets, and write manifest.json.
+      # The assistant and the MCP server (backend/assistant/lambda): each answers 503 NOT_CONFIGURED offline.
+      - run: npm ci --prefix backend/assistant
+      # GH #203 (D10) & GH #209: build every deterministic Lambda ZIP, enforce size budgets, and write manifest.json.
       - name: Lambda packages and ZIP size budgets
         run: python3 infra/aws/package_api.py bundle "$RUNNER_TEMP/packages" --commit "${{ github.sha }}"
       - uses: actions/upload-artifact@v7

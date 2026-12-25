@@ -57,6 +57,9 @@ test("the account routes, exactly", () => {
     withdrawal: ["POST"],
     preferences: ["GET", "PUT"],
     export: ["GET"],
+    assistant: ["GET"],
+    keys: ["GET", "POST"],
+    "keys/revoke": ["POST"],
     "": ["DELETE"],
   });
   assert.equal(MAX_BODY, 4 * 1024 * 1024);

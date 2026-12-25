@@ -112,7 +112,8 @@ def parameter(name, region=REGION):
 
 CFN_ROLE = f"arn:aws:iam::{ACCOUNT}:role/vega-v2-cloudformation"
 REPOSITORY = f"arn:aws:ecr:{REGION}:{ACCOUNT}:repository/vega-v2-worker"
-STACKS_HERE = ["vega-v2-database", "vega-v2-worker", "vega-v2-live", "vega-v2-api", "vega-v2-alerts", "vega-v2-account"]
+STACKS_HERE = ["vega-v2-database", "vega-v2-worker", "vega-v2-live", "vega-v2-api", "vega-v2-alerts", "vega-v2-account",
+               "vega-v2-account-ai"]
 STACKS_EAST = ["vega-v2-waf", "vega-v2-edge-logs", "vega-v2-alerts-edge"]
 # `aws cloudformation deploy` (awscli's deployer): DescribeStacks, CreateChangeSet, DescribeChangeSet's waiter,
 # ExecuteChangeSet, DescribeStacks' waiter; its --role-arn hands the stack to the CloudFormation role.
@@ -120,7 +121,8 @@ DEPLOY_ACTIONS = ["cloudformation:DescribeStacks", "cloudformation:CreateChangeS
                   "cloudformation:ExecuteChangeSet"]
 SECRETS = ["/vega/v2/password-collect", "/vega/v2/collect-database-url", "/vega/v2/pitchapi-key", "/vega/v2/ops-key",
            "/vega/v2/edge-key", "/vega/v2/read-database-url", "/vega/v2/odds-api-key", "/vega/v2/alert-email",
-           "/vega/v2/account-deploy", "/vega/v2/account-database-url", "/vega/v2/pass-key/k1", "/vega/v2/neon-api-key"]
+           "/vega/v2/account-deploy", "/vega/v2/account-database-url", "/vega/v2/pass-key/k1", "/vega/v2/neon-api-key",
+           "/vega/v2/assistant-deploy", "/vega/v2/mcp-deploy", "/vega/v2/anthropic-api-key", "/vega/v2/mcp-address"]
 
 EVERY_STACK = [stack_arn(n) for n in STACKS_HERE] + [stack_arn(n, "us-east-1") for n in STACKS_EAST]
 STATE_OBJECT = f"arn:aws:s3:::{STATE_BUCKET}/state.json"

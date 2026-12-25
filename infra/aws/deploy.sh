@@ -14,8 +14,9 @@
 # image; the live stack (store, broadcast, full-state read, ingestor); the read API package, its stack and its
 # distribution, the distribution's access logs (us-east-1); optionally the historical archive import; the alerts
 # (alerts.yaml, and alerts-edge.yaml in us-east-1); the account API (account.yaml) once SSM /vega/v2/account-deploy is
-# on (backend/account/DEPLOYMENT.md; its preflight runs first); then a check of the home's personal read through the
-# distribution (infra/aws/smoke-favourites.mjs).
+# on (backend/account/DEPLOYMENT.md; its preflight runs first); the assistant and the MCP server (account-ai.yaml) once
+# SSM /vega/v2/assistant-deploy or /vega/v2/mcp-deploy is on (backend/assistant/DEPLOYMENT.md; same preflight); then a
+# check of the home's personal read through the distribution (infra/aws/smoke-favourites.mjs).
 #
 # DEPLOY_COMPONENTS (VI-135; all, or unset, is the whole Deploy above):
 # - worker: the worker and the backfill alone, under the same state and lock (infra/aws/README.md);
@@ -427,6 +428,86 @@ PREREQUISITES
 # Panna stay as they are. An auto run defers them until it resolves to all.
 if [ "$COMPONENTS" = all ]; then account_preflight; elif [ "$COMPONENTS" != auto ]; then echo "account, panna: not read ($COMPONENTS only: the account API, PannaData's login and the worker stack's Account and Panna are kept)"; fi
 # --- end of the account preflight ---
+# --- The assistant and the MCP server (backend/assistant/DEPLOYMENT.md) ---
+# Two switches: SSM /vega/v2/assistant-deploy and /vega/v2/mcp-deploy (String), on or off, set by the owner. Both absent,
+# nothing more is read and nothing is touched. One on: the account must be on, and every value it needs is checked here,
+# before anything changes, against account-ai.yaml's AllowedPattern, never printed. The stack holds the functions whose
+# switch is on, no other: a switch set to off (or absent beside one that is on) deletes its function, its address and
+# its copy of the secrets at step 11a.
+ASSISTANT=off
+MCP=off
+AI_STACK=keep
+ai_preflight() {
+  local LC_ALL=C assistant mcp problems=() p name pattern need secure value status address site
+  assistant=$(ssm_value /vega/v2/assistant-deploy)
+  mcp=$(ssm_value /vega/v2/mcp-deploy)
+  for p in "assistant $assistant" "mcp $mcp"; do
+    name=${p%% *} value=${p#* }
+    case "$value" in
+      ""|None|on|off) ;;
+      *) problems+=("/vega/v2/$name-deploy holds neither value allowed: it must be on or off") ;;
+    esac
+  done
+  if [ ${#problems[@]} = 0 ]; then
+    if [ "$assistant" != on ] && [ "$mcp" != on ]; then
+      if [ "$assistant" != off ] && [ "$mcp" != off ]; then
+        echo "assistant, mcp: off (no SSM parameter /vega/v2/assistant-deploy nor /vega/v2/mcp-deploy): neither is deployed (backend/assistant/DEPLOYMENT.md)"
+        return 0
+      fi
+    elif [ "$ACCOUNT" != on ]; then
+      problems+=("/vega/v2/account-deploy is not on: both count at the account store (stack vega-v2-account)")
+    fi
+    # Whose value, name, pattern (account-ai.yaml's AllowedPattern, matched on the whole value), required or optional,
+    # String or SecureString. The pass key and the Neon address are the account's, checked by its own preflight.
+    while read -r p name pattern need secure; do
+      [ "$p" != assistant ] || [ "$assistant" = on ] || continue
+      [ "$p" != mcp ] || [ "$mcp" = on ] || continue
+      value=$(ssm_value "$name" "$([ "$secure" = SecureString ] && echo decrypt)")
+      if [ -z "$value" ]; then
+        [ "$need" = optional ] || problems+=("$name: missing (SSM $secure; backend/assistant/DEPLOYMENT.md)")
+      elif ! [[ $value =~ ^($pattern)$ ]]; then
+        problems+=("$name: malformed (SSM $secure, not of the form infra/aws/account-ai.yaml accepts)")
+      fi
+    done <<'PREREQUISITES'
+assistant /vega/v2/anthropic-api-key sk-ant-[A-Za-z0-9_-]+ required SecureString
+assistant /vega/v2/assistant-model claude-[a-z0-9-]+ optional String
+assistant /vega/v2/assistant-effort (low|medium|high|xhigh|max) optional String
+mcp /vega/v2/mcp-address https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+)* required String
+mcp /vega/v2/mcp-issuer https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)* optional String
+PREREQUISITES
+    # The server's address is a path of the site (its relay of /mcp): its origin is where the pages it names live.
+    if [ "$mcp" = on ]; then
+      address=$(ssm_value /vega/v2/mcp-address)
+      site=$(printf '%s' "$address" | cut -d/ -f1-3)
+      [ -z "$address" ] || [[ ",$(ssm_value /vega/v2/site-origins)," == *",$site,"* ]] ||
+        problems+=("/vega/v2/mcp-address: its origin is not one of the site's (SSM /vega/v2/site-origins)")
+    fi
+    # Absent, the stack is created at step 11a (nothing to close when both are off); present, CloudFormation must be able to update it.
+    status=$(aws cloudformation describe-stacks --stack-name vega-v2-account-ai --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
+    case "$status" in
+      ""|CREATE_COMPLETE|UPDATE_COMPLETE|UPDATE_ROLLBACK_COMPLETE|IMPORT_COMPLETE|IMPORT_ROLLBACK_COMPLETE) ;;
+      ROLLBACK_COMPLETE) problems+=("stack vega-v2-account-ai is ROLLBACK_COMPLETE (its first creation failed): the owner deletes it from the Mac (aws cloudformation delete-stack --profile statarena --region us-east-2 --stack-name vega-v2-account-ai) and the next Deploy creates it again") ;;
+      UPDATE_ROLLBACK_FAILED) problems+=("stack vega-v2-account-ai is UPDATE_ROLLBACK_FAILED: the owner recovers it from the Mac (aws cloudformation continue-update-rollback --profile statarena --region us-east-2 --stack-name vega-v2-account-ai)") ;;
+      *) problems+=("stack vega-v2-account-ai is $status: CloudFormation cannot update it now (backend/assistant/DEPLOYMENT.md)") ;;
+    esac
+  fi
+  if [ ${#problems[@]} -gt 0 ]; then
+    for p in "${problems[@]}"; do echo "assistant, mcp: $p" >&2; done
+    echo "assistant, mcp: the Deploy stops before changing anything. To deploy without them, delete the parameters /vega/v2/assistant-deploy and /vega/v2/mcp-deploy: what exists then stays as it is (backend/assistant/DEPLOYMENT.md, section 3)." >&2
+    return 1
+  fi
+  if [ "$assistant" != on ] && [ "$mcp" != on ] && [ -z "$status" ]; then
+    echo "assistant, mcp: off, and nothing of them exists (no stack vega-v2-account-ai)"
+    return 0
+  fi
+  [ "$assistant" = on ] && ASSISTANT=on
+  [ "$mcp" = on ] && MCP=on
+  AI_STACK=update
+  echo "assistant: $ASSISTANT, mcp: $MCP: the stack vega-v2-account-ai is brought to that at step 11a"
+}
+# Read with the account's, by a whole Deploy only.
+if [ "$COMPONENTS" = all ]; then ai_preflight; fi
+# --- end of the assistant's preflight ---
 # --- The paywall (VI-38; backend/account/DEPLOYMENT.md, section 6, FAILURE_MODES.md section 12) ---
 # One switch: SSM /vega/v2/paywall (String), on or off, set by the owner. Absent or off, every read stays public:
 # api.yaml gets no pass key, and its gate (EdgeGate) does not exist. On, the gate gets the key the account API signs
@@ -642,7 +723,7 @@ release_state() {
 # REVIEW_IN_PROGRESS, a stack whose creating change set was never executed, is no operation: deploy makes its own change
 # set on it. No change set is deleted: executing one deletes a stack's others, and a manual one is the owner's. Then
 # each status is read again, and the migrate task the state names is settled.
-STACKS="vega-v2-database:$AWS_REGION vega-v2-worker:$AWS_REGION vega-v2-live:$AWS_REGION vega-v2-api:$AWS_REGION vega-v2-alerts:$AWS_REGION vega-v2-account:$AWS_REGION vega-v2-waf:us-east-1 vega-v2-edge-logs:us-east-1 vega-v2-alerts-edge:us-east-1"
+STACKS="vega-v2-database:$AWS_REGION vega-v2-worker:$AWS_REGION vega-v2-live:$AWS_REGION vega-v2-api:$AWS_REGION vega-v2-alerts:$AWS_REGION vega-v2-account:$AWS_REGION vega-v2-account-ai:$AWS_REGION vega-v2-waf:us-east-1 vega-v2-edge-logs:us-east-1 vega-v2-alerts-edge:us-east-1"
 stack_status() {
   if call cloudformation describe-stacks --region "$2" --stack-name "$1" --query 'Stacks[0].StackStatus' --output text; then
     STATUS=$AWS_OUT
@@ -1033,6 +1114,7 @@ if [ "$COMPONENTS" = auto ]; then
   if [ "$COMPONENTS" = all ]; then
     load_pitchapi_key
     account_preflight
+    ai_preflight
     panna_preflight
     trap on_exit EXIT
   fi
@@ -2446,6 +2528,54 @@ if [ "$COMPONENTS" = all ] && [ "$ACCOUNT" = on ]; then
   echo "account API: $front_url"
 fi
 # --- end of the account API ---
+# --- The assistant and the MCP server: after the account, whose store counts for both. Each package is built, and each
+# value read, only for a function whose switch is on; the other's parameters are given empty, so that the stack keeps no
+# copy of its secrets.
+if [ "$COMPONENTS" = all ] && [ "$AI_STACK" = update ]; then
+  echo "== 11a. The assistant ($ASSISTANT) and the MCP server ($MCP) (stack vega-v2-account-ai)"
+  hold_state
+  ai_dir="${RUNNER_TEMP:-$(mktemp -d)}/assistant-package"
+  ai_installed=
+  # A function's package, from CI's artifact or built here, then uploaded: its key in AI_KEY.
+  ai_package() {
+    local kind=$1 zip
+    if zip=$(prebuilt_package "$kind"); then
+      echo "$kind package $(basename "$zip"): reused from CI artifact"
+    else
+      # The pass and the session's check are the account's own modules, with their own dependencies.
+      [ -n "$ai_installed" ] || { npm ci --ignore-scripts --prefix backend/account >/dev/null; npm ci --ignore-scripts --prefix backend/assistant >/dev/null; ai_installed=1; }
+      zip=$(python3 infra/aws/package_api.py "$ai_dir" "$kind" | tail -1)
+    fi
+    AI_KEY="releases/v2-account/$(basename "$zip")"
+    upload_release "$zip" "$AI_KEY"
+  }
+  ai_params=(AssistantOn=false AssistantReleaseKey=none NeonAuthUrl= AnthropicApiKey= AssistantModel= AssistantEffort=)
+  mcp_params=(McpOn=false McpReleaseKey=none SiteOrigin= McpAddress= McpIssuer=)
+  shared_params=(ReadOrigin= PassKeys= PassKeyCurrent=k1)
+  if [ "$ASSISTANT" = on ]; then
+    ai_package account-assistant
+    anthropic_key=$(aws ssm get-parameter --name /vega/v2/anthropic-api-key --with-decryption --query Parameter.Value --output text)
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$anthropic_key"
+    ai_params=(AssistantOn=true AssistantReleaseKey="$AI_KEY" NeonAuthUrl="$(ssm_value /vega/v2/neon-auth-url)" AnthropicApiKey="$anthropic_key" \
+      AssistantModel="$(ssm_value /vega/v2/assistant-model)" AssistantEffort="$(ssm_value /vega/v2/assistant-effort)")
+  fi
+  if [ "$MCP" = on ]; then
+    ai_package account-mcp
+    mcp_address=$(ssm_value /vega/v2/mcp-address)
+    mcp_params=(McpOn=true McpReleaseKey="$AI_KEY" SiteOrigin="$(printf '%s' "$mcp_address" | cut -d/ -f1-3)" McpAddress="$mcp_address" \
+      McpIssuer="$(ssm_value /vega/v2/mcp-issuer)")
+  fi
+  if [ "$ASSISTANT" = on ] || [ "$MCP" = on ]; then
+    # The same key as the account API's: a tool reads with a pass at its reader's own level.
+    pass_key=$(aws ssm get-parameter --name /vega/v2/pass-key/k1 --with-decryption --query Parameter.Value --output text)
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$pass_key"
+    shared_params=(ReadOrigin="$(output vega-v2-api ApiOrigin)" PassKeys="k1:$pass_key" PassKeyCurrent=k1)
+  fi
+  stack vega-v2-account-ai account-ai.yaml --capabilities CAPABILITY_IAM --parameter-overrides "${ai_params[@]}" "${mcp_params[@]}" "${shared_params[@]}"
+  if [ "$ASSISTANT" = on ]; then echo "assistant: $(output vega-v2-account-ai AssistantUrl)"; else echo "assistant: off, no function"; fi
+  if [ "$MCP" = on ]; then echo "mcp: $(output vega-v2-account-ai McpUrl)"; else echo "mcp: off, no function"; fi
+fi
+# --- end of the assistant and the MCP server ---
 # The deployment as served (FAILURE_MODES_OPTIMISATIONS.md, GH202 / GH257 / GH220.3 / DEP-W2-3): run all three
 # read-only verification probes (11b verify-deploy, 11c smoke-public-reads, 12 smoke-favourites) concurrently,
 # replay their logs in deterministic 11b -> 11c -> 12 order, and report all failures before exiting without "done".

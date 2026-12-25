@@ -19,3 +19,4 @@ export { default as useCrestColours } from "./hooks/useCrestColours.js";
 export { default as useBoxWidth } from "./hooks/useBoxWidth.js";
 export * as award from "./services/ballon-dor.js";
 export * as analysis from "./services/reserved-analysis.js";
+export { default as useCompactRead } from "./hooks/useCompactRead.js";

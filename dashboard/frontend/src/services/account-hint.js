@@ -25,3 +25,11 @@ export function clearHint(storage) {
 /** Whether to ask for the session now: always when forced (/connexion, a sign-in), else only with the hint. */
 export const shouldReadSession = ({ storage, force = false }) =>
   force || hasHint(storage);
+
+/** The assistant's conversation (assistant-client.js), kept for this tab: it ends with the session. */
+export const CONVERSATION_KEY = "vega.assistant";
+export function forgetConversation() {
+  try {
+    sessionStorage.removeItem(CONVERSATION_KEY);
+  } catch {}
+}

@@ -1,8 +1,8 @@
 """The stacks' roles cannot be made stronger than the workloads need (security review of 23 November 2026, ported
 10 December 2026; infra/aws/README.md, The workload boundary).
 
-vega-v2-cloudformation creates the roles of the stacks vega-v2-api, vega-v2-worker, vega-v2-live and vega-v2-account,
-and vega-v2-deploy hands it any template of a vega-v2-* stack: without a limit, a template could create a role with
+vega-v2-cloudformation creates the roles of the stacks vega-v2-api, vega-v2-worker, vega-v2-live, vega-v2-account and
+vega-v2-account-ai, and vega-v2-deploy hands it any template of a vega-v2-* stack: without a limit, a template could create a role with
 AdministratorAccess and run a function or a task with it. Every one of those roles carries the permissions boundary
 vega-v2-workload-boundary (deploy-roles.yaml, WorkloadBoundary): a role's rights are its own policies cut to it. Here:
 
@@ -51,17 +51,20 @@ DEPLOYED = {
 }
 IMPORTS = {"vega-v2-db-master-secret": MASTER_SECRET}
 # The stacks with roles, by template, and the roles they hold on 10 December 2026 (at least these).
-WORKLOADS = {"api.yaml": "vega-v2-api", "worker.yaml": "vega-v2-worker", "live.yaml": "vega-v2-live", "account.yaml": "vega-v2-account"}
+WORKLOADS = {"api.yaml": "vega-v2-api", "worker.yaml": "vega-v2-worker", "live.yaml": "vega-v2-live", "account.yaml": "vega-v2-account",
+             "account-ai.yaml": "vega-v2-account-ai"}
 KNOWN_ROLES = {
     "api.yaml": {"RuntimeRole"},
     "worker.yaml": {"ExecutionRole", "DailyExecutionRole", "DailyTaskRole", "PannaTaskRole", "TaskRole", "ArchiveRole", "PannaScheduleRole"},
     "live.yaml": {"ReadRole", "WebhookRole", "IngestorExecutionRole", "IngestorRole", "SchedulerRole"},
     "account.yaml": {"StoreRole", "FrontRole"},
+    "account-ai.yaml": {"AssistantRole", "McpRole"},
 }
 # Every stack the Deploy deploys, through vega-v2-cloudformation (deploy.sh: `stack <name> <template>`).
 THROUGH_THE_ROLE = {"vega-v2-database": "database.yaml", "vega-v2-worker": "worker.yaml", "vega-v2-live": "live.yaml",
                     "vega-v2-api": "api.yaml", "vega-v2-waf": "waf.yaml", "vega-v2-edge-logs": "edge-logs.yaml",
-                    "vega-v2-alerts": "alerts.yaml", "vega-v2-alerts-edge": "alerts-edge.yaml", "vega-v2-account": "account.yaml"}
+                    "vega-v2-alerts": "alerts.yaml", "vega-v2-alerts-edge": "alerts-edge.yaml", "vega-v2-account": "account.yaml",
+                    "vega-v2-account-ai": "account-ai.yaml"}
 EAST = {"vega-v2-waf", "vega-v2-edge-logs", "vega-v2-alerts-edge"}
 ECS_EXECUTION = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 # AmazonECSTaskExecutionRolePolicy (AWS managed, version 1): these six actions on every resource. The boundary gives
@@ -168,7 +171,7 @@ class BoundaryOnEveryRoleTest(unittest.TestCase):
                     wrong.append(f"{file}:{logical}: {given!r}")
         for file, names in KNOWN_ROLES.items():
             self.assertLessEqual(names, seen.get(file, set()), f"{file}: a role is missing from the reading")
-        self.assertGreaterEqual(sum(len(v) for v in seen.values()), 15)
+        self.assertGreaterEqual(sum(len(v) for v in seen.values()), 17)
         self.assertEqual(wrong, [], "roles without the boundary vega-v2-workload-boundary")
 
     def test_the_stacks_deployed_through_the_cloudformation_role_are_these(self):

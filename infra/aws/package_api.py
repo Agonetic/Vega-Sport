@@ -1,11 +1,15 @@
 """Build, bundle, and verify the deterministic release ZIPs:
-the read API (api-index.mjs), with `live` the live read (live-index.mjs), and the account
-API's two functions (backend/account/lambda, after `npm ci --prefix backend/account`).
+the read API (api-index.mjs), with `live` the live read (live-index.mjs), the account
+API's two functions (backend/account/lambda, after `npm ci --prefix backend/account`), and the
+assistant and the MCP server (backend/assistant/lambda, after `npm ci` in both folders: they use
+the account's pass and session modules).
 
     python3 infra/aws/package_api.py <dir>                 # the read API
     python3 infra/aws/package_api.py <dir> live            # GET /live/matches/{id}
     python3 infra/aws/package_api.py <dir> account-front   # vega-v2-account-front
     python3 infra/aws/package_api.py <dir> account-store   # vega-v2-account-store
+    python3 infra/aws/package_api.py <dir> account-assistant   # vega-v2-account-assistant
+    python3 infra/aws/package_api.py <dir> account-mcp     # vega-v2-account-mcp
     python3 infra/aws/package_api.py bundle <dir> --commit <40-hex>
     python3 infra/aws/package_api.py verify <dir> --commit <40-hex> [--kind <kind>] [--offline]
 """
@@ -39,6 +43,19 @@ if(out.statusCode!==503||JSON.parse(out.body).error.code!=='NOT_CONFIGURED')thro
 # The account store without its database refuses every command.
 STORE_NOT_CONFIGURED = """const out=await handler({command:'session',accountId:'a1'});
 if(out.ok!==false||out.code!=='NOT_CONFIGURED')throw Error('offline store must refuse with NOT_CONFIGURED: '+JSON.stringify(out));"""
+# The assistant streams its answer: Lambda's `awslambda` global, stood in for by one that keeps what is written.
+ASSISTANT_RUNTIME = """const sent={status:null,text:''};
+const stream={write(part){sent.text+=typeof part==='string'?part:Buffer.from(part).toString('utf8');return true},end(part){if(part!==undefined)this.write(part);this.done=true},
+on(){return this},once(){return this},off(){return this},removeListener(){return this},emit(){return true},destroy(){this.done=true}};
+globalThis.awslambda={streamifyResponse:(handler)=>handler,HttpResponseStream:{from:(out,head)=>{sent.status=head.statusCode;return out}}};
+"""
+# Without their settings, both answer every request 503 NOT_CONFIGURED.
+ASSISTANT_NOT_CONFIGURED = """const event={version:'2.0',rawPath:'/assistant/ask',rawQueryString:'',headers:{'content-type':'application/json'},body:'{}',isBase64Encoded:false,requestContext:{http:{method:'POST'}}};
+await handler(event,stream,{getRemainingTimeInMillis:()=>120000});
+if(sent.status!==503||JSON.parse(sent.text).error.code!=='NOT_CONFIGURED')throw Error('offline assistant must answer 503 NOT_CONFIGURED: '+sent.status+' '+sent.text);"""
+MCP_NOT_CONFIGURED = """const event={version:'2.0',rawPath:'/mcp',rawQueryString:'',headers:{'content-type':'application/json'},body:'{}',isBase64Encoded:false,requestContext:{domainName:'localhost',http:{method:'POST'}}};
+const out=await handler(event);
+if(out.statusCode!==503||!String(out.body).includes('NOT_CONFIGURED'))throw Error('offline MCP server must answer 503 NOT_CONFIGURED: '+out.statusCode+' '+out.body);"""
 
 # entry, files beside index.mjs, bundler flags, the offline check.
 KINDS = {
@@ -48,7 +65,12 @@ KINDS = {
     # The front invokes the store with the runtime's SDK; the store verifies TLS with the bundled CA.
     "account-front": ("../../backend/account/lambda/front-index.mjs", (), ["--external", "@aws-sdk/*"], FRONT_NOT_CONFIGURED),
     "account-store": ("../../backend/account/lambda/store-index.mjs", ("rds-ca.pem",), [], STORE_NOT_CONFIGURED),
+    # Both invoke the store with the runtime's SDK, as the front does.
+    "account-assistant": ("../../backend/assistant/lambda/assistant-index.mjs", (), ["--external", "@aws-sdk/*"], ASSISTANT_NOT_CONFIGURED),
+    "account-mcp": ("../../backend/assistant/lambda/mcp-index.mjs", (), ["--external", "@aws-sdk/*"], MCP_NOT_CONFIGURED),
 }
+# What the runtime gives a function before its file is loaded, where the offline check needs it.
+RUNTIMES = {"account-assistant": ASSISTANT_RUNTIME}
 
 # Per-Lambda compressed ZIP size budgets enforced in CI and verification (GH #209 / GH #203).
 BUDGETS = {
@@ -56,6 +78,8 @@ BUDGETS = {
     "live": 128 * 1024,
     "account-front": 256 * 1024,
     "account-store": 256 * 1024,
+    "account-assistant": 352 * 1024,
+    "account-mcp": 288 * 1024,
 }
 
 
@@ -63,7 +87,7 @@ def offline_check(stage, kind):
     """Run the kind's offline handler contract check against stage/index.mjs."""
     _, _, _, offline = KINDS[kind]
     node = os.environ.get("BUILD_NODE", "node")
-    check = "import {handler} from './index.mjs';\n" + offline
+    check = RUNTIMES.get(kind, "") + "const {handler}=await import('./index.mjs');\n" + offline
     subprocess.run(
         [node, "--input-type=module", "-e", check],
         cwd=stage,
@@ -106,7 +130,7 @@ def build(output, kind="api"):
 
 
 def bundle(output, commit):
-    """Build all 4 deterministic Lambda packages into <output>/<kind>/<sha>.zip + manifest.json (GH #203)."""
+    """Build every deterministic Lambda packages into <output>/<kind>/<sha>.zip + manifest.json (GH #203)."""
     if not COMMIT_RE.fullmatch(commit or ""):
         raise ValueError(f"invalid commit SHA: {commit!r}")
     output = Path(output)

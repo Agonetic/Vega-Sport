@@ -703,6 +703,12 @@ def aws(argv):
             stack.update(keys=keys, template_sha=sha, status="CREATE_COMPLETE" if created else "UPDATE_COMPLETE")
             if name == "vega-v2-account":
                 stack["outputs"]["FrontUrl"] = state.get("front_url", "")
+            if name == "vega-v2-account-ai":
+                # Each function's address exists with it (account-ai.yaml, conditions HasAssistant and HasMcp).
+                for switch, output in (("AssistantOn", "AssistantUrl"), ("McpOn", "McpUrl")):
+                    stack["outputs"].pop(output, None)
+                    if stack["parameters"][switch] == "true":
+                        stack["outputs"][output] = f"https://{output.lower()}.lambda-url.us-east-2.on.aws/"
             if name == "vega-v2-worker":
                 if created:
                     state["s3"]["buckets"].setdefault(f"vega-v2-releases-{state['account']}-{state.get('region', 'us-east-2')}", {})

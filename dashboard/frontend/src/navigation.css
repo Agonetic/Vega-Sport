@@ -270,6 +270,28 @@ button.nav-button {
 .topbar .account-entry {
   border-radius: 999px;
 }
+/* The assistant, beside the account: a round of the same height; in the phone's capsule, as the search. */
+.topbar-ask {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--pill-quiet);
+  color: var(--pill-quiet-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.topbar-ask:hover {
+  background: var(--pill-quiet-hover);
+  color: var(--pill-quiet-ink);
+}
+.topbar-ask[aria-current] .icon {
+  fill: currentColor;
+}
+.topbar-ask .icon {
+  width: 19px;
+  height: 19px;
+}
 @media (min-width: 641px) {
   .topbar .account-entry {
     height: 40px;

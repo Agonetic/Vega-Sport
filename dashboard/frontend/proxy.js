@@ -12,6 +12,7 @@ import {
   HOME_STATE_COOKIE,
   decodeHomeState,
 } from "./src/services/home-bootstrap-preferences.js";
+import { MCP_PATHS, mcpOn } from "./src/services/account-switch.js";
 import { viewPage, viewQuery } from "./src/services/view-pages.js";
 
 const INTERNAL_PREFIX = "/loc";
@@ -19,6 +20,7 @@ const REDIRECT_PASSTHROUGH = new Set(["/calendrier", "/methode"]);
 const PUBLIC_ROUTES = new Set([
   "/",
   "/archives",
+  "/assistant",
   "/classement-joueurs",
   "/clubs",
   "/competitions",
@@ -173,6 +175,8 @@ export function proxy(request) {
   const cleanPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
 
   if (cleanPath === "/lab") return NextResponse.next();
+  // The MCP server's requests: no page, no language (src/server/mcp-proxy.js).
+  if (mcpOn() && MCP_PATHS.includes(cleanPath)) return NextResponse.next();
 
   // Never expose internal `/loc/<lang>/...` URLs externally.
   if (

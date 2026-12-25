@@ -10,7 +10,7 @@ if (wrong) throw new Error(wrong);
 const config = {
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
   poweredByHeader: false,
-  // Accounts (VI-38): two flags frozen into the bundle, never a setting's value (account-switch.js).
+  // Accounts (VI-38), the assistant and the MCP server: flags frozen into the bundle, never a setting's value (account-switch.js).
   env: { ...buildFlags(), NEXT_PUBLIC_VEGA_FEEDBACK: feedbackConfigured() ? "1" : "" },
   // « Données & méthode » was removed (VI-41): old links land on the home page.
   // /calendrier redirects to /matchs at the edge (eliminates dynamic SSR hop).

@@ -131,6 +131,7 @@
 "test_archive_twins": 5.3,
 "test_archives": 3.1,
 "test_artwork": 3.5,
+"test_assistant_deploy": 35.2,
 "test_audit_club_aggregates": 6.5,
 "test_audit_models": 10.2,
 "test_audit_numeric": 1.7,

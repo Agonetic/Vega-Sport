@@ -342,3 +342,9 @@ in test mode gets a new customer by itself.
 
 To stop selling: delete `/vega/v2/stripe-secret-key` and the three others, then Deploy. Those who pay keep paying and
 renewals are no longer recorded: cancel the subscriptions in Stripe first.
+
+## 8. The assistant and the MCP server
+
+Two functions of their own that count at this store: stack `vega-v2-account-ai`, two switches, both off by default. How to
+open, change and stop them: `backend/assistant/DEPLOYMENT.md`. They need `/vega/v2/account-deploy` `on`; pausing the account
+(`off`) while one of them is `on` stops every whole Deploy at the preflight, so turn them off first.

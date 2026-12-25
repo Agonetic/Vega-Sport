@@ -36,7 +36,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # The Deploy's end-to-end and template suites (test_deploy_flow.py plays the real deploy.sh with BuildKit and the
 # real migrations). They run in their own matrix entries, beside the other suites.
-DEPLOY_MODULES = ("test_deploy_flow", "test_account_deploy", "test_deploy_grants", "test_panna_deploy")
+DEPLOY_MODULES = ("test_deploy_flow", "test_account_deploy", "test_deploy_grants", "test_panna_deploy",
+                  "test_assistant_deploy")
 
 # Fast non-E2E modules whose name begins with test_panna* stay in deploy/python rather than the heavy panna suite.
 PANNA_NON_E2E_MODULES = frozenset({"test_panna_deploy", "test_panna_infra", "test_panna_fargate_infra"})
@@ -66,7 +67,7 @@ ZONES = {
     # Non-Panna, non-Deploy Python suites read through the real read API (read_http.mjs), apply SQL and check
     # templates/scripts: any backend file except Node test suites, pure PannaData/REEP E2E tests, plus infra/aws/.
     "python": (
-        r"backend/(?!api/test/|account/test/|tests/(?:test_panna(?!_deploy\.py$|_infra\.py$|_fargate_infra\.py$)|test_reep))",
+        r"backend/(?!api/test/|account/test/|assistant/(?:test|eval)/|tests/(?:test_panna(?!_deploy\.py$|_infra\.py$|_fargate_infra\.py$)|test_reep))",
         r"infra/aws/", r"infra/ml_matchnet/",
     ),
     # Dedicated PannaData/REEP suite (~67% of Python test time): runs only when Panna/REEP, SQL schema, core store/
@@ -87,18 +88,18 @@ ZONES = {
     # What deploy.sh runs or ships (infra/aws/*.py, the migrations, the API bundles, the image) and its tests.
     "deploy": (
         r"infra/aws/", r"backend/sql/", r"backend/panna/sql/", r"backend/api/(?!test/)", r"backend/account/(?!test/)",
-        r"backend/Dockerfile", r"backend/requirements\.txt$", r"backend/vega/migrate\.py$",
+        r"backend/assistant/(?!test/|eval/)", r"backend/Dockerfile", r"backend/requirements\.txt$", r"backend/vega/migrate\.py$",
         r"\.github/workflows/deploy\.yml$",
         r"backend/tests/(" + "|".join(DEPLOY_MODULES) + r"|deploy_fakes|deploy_repo|prerequisites)\.py$",
         r"backend/tests/fixtures/",
         r"backend/ci/durations\.json$",
     ),
-    # The read API's and the account API's Node suites, the SQL they read, the Lambda entry points and transport they
-    # import (infra/aws/*.mjs), the templates they check and the fixtures they share with the Python suites (read by
-    # built paths too: match-families.test.mjs reads match_m_08LEIz/${name}), and the modules of the Python suites their
-    # seed imports (backend/api/test/seed.py: the template base, the archive and cup samples).
+    # The read API's, the account API's and the assistant's Node suites, the SQL they read, the Lambda entry points and
+    # transport they import (infra/aws/*.mjs), the templates they check and the fixtures they share with the Python
+    # suites (read by built paths too: match-families.test.mjs reads match_m_08LEIz/${name}), and the modules of the
+    # Python suites their seed imports (backend/api/test/seed.py: the template base, the archive and cup samples).
     "api": (
-        r"backend/api/", r"backend/account/", r"backend/sql/", r"infra/aws/[^/]+\.mjs$",
+        r"backend/api/", r"backend/account/", r"backend/assistant/", r"backend/sql/", r"infra/aws/[^/]+\.mjs$",
         r"infra/aws/(api|live|account|edge-logs)\.yaml$", r"backend/tests/fixtures/",
         r"backend/tests/(template_base|archive_fixtures|cup_samples|test_open_matchday)\.py$",
         r"backend/ci/durations\.json$",
@@ -109,7 +110,7 @@ ZONES = {
         r"backend/Dockerfile", r"backend/requirements\.txt$", r"backend/vega/", r"backend/sql/",
         r"backend/account/sql/", r"backend/panna/sql/", r"backend/archives/", r"backend/sources/", r"backend/certs/",
     ),
-    "package": (r"backend/api/(?!test/)", r"backend/account/(?!test/)", r"infra/aws/package_api\.py$", r"infra/aws/[^/]+\.mjs$"),
+    "package": (r"backend/api/(?!test/)", r"backend/account/(?!test/)", r"backend/assistant/(?!test/|eval/)", r"infra/aws/package_api\.py$", r"infra/aws/[^/]+\.mjs$"),
 }
 SUITES = ("python", "panna", "deploy", "api")
 # Each suite's entries in the « Suites » matrix, side by side on their own runner and PostgreSQL:
@@ -117,7 +118,7 @@ SUITES = ("python", "panna", "deploy", "api")
 # - python-1..5: non-Panna, non-Deploy Python suites (~840s total -> ~3 min/shard)
 # - panna-1..2: PannaData/REEP suites (~52s total -> ~0.5 min/shard)
 # - deploy-1..4: Deploy end-to-end and grant suites (~900s total -> ~4 min/shard)
-# - api-1..3: Read API + Account API Node suites (~440s total -> ~2.5 min/shard)
+# - api-1..3: Read API, Account API and assistant Node suites (~440s total -> ~2.5 min/shard)
 PARTS = {"python": 5, "panna": 2, "deploy": 4, "api": 3}
 FLAGS = ("site", "infra", "image", "package")
 
@@ -128,7 +129,7 @@ TESTS = {
     "python": ("backend/tests/*.py",),
     "panna": ("backend/tests/test_panna*.py", "backend/tests/test_reep*.py"),
     "deploy": tuple(f"backend/tests/{m}.py" for m in DEPLOY_MODULES) + ("backend/tests/deploy_*.py",),
-    "api": ("backend/api/test/**/*.mjs", "backend/account/test/**/*.mjs"),
+    "api": ("backend/api/test/**/*.mjs", "backend/account/test/**/*.mjs", "backend/assistant/test/**/*.mjs"),
     "infra": ("backend/tests/test_deploy_state.py",),
 }
 EXTENSIONS = r"(?:py|mjs|js|jsx|json|sql|csv|zip|md|ya?ml|sh|txt|toml|lock)"
@@ -319,15 +320,15 @@ def shared_dashboard_zones(root=ROOT):
     bridge_files = _scan_js_imports_into_dashboard(base, [base / "backend/sources", base / "backend/archives"])
     mark(bridge_files, {"python", "image"})
 
-    # 3. Read API / Account API / Lambda runtime imports -> api + package + python + deploy
+    # 3. Read API / Account API / assistant / Lambda runtime imports -> api + package + python + deploy
     api_runtime_files = _scan_js_imports_into_dashboard(
-        base, [base / "backend/api/src", base / "backend/account/src", base / "infra/aws"]
+        base, [base / "backend/api/src", base / "backend/account/src", base / "backend/assistant/src", base / "infra/aws"]
     )
     mark(api_runtime_files, {"api", "package", "python", "deploy"})
 
-    # 4. Read API / Account API test-only imports (e.g. app/api/rapport/route.js, season_data.js) -> api only
+    # 4. Read API / Account API / assistant test-only imports (e.g. app/api/rapport/route.js, season_data.js) -> api only
     api_test_files = _scan_js_imports_into_dashboard(
-        base, [base / "backend/api/test", base / "backend/account/test"]
+        base, [base / "backend/api/test", base / "backend/account/test", base / "backend/assistant/test"]
     )
     mark(api_test_files, {"api"})
 

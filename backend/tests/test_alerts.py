@@ -346,15 +346,19 @@ class AlertsTest(unittest.TestCase):
             for alarm, block in alarms(body).items():
                 alarm_name = prop(block, "AlarmName")
                 with self.subTest(template=name, alarm=alarm, alarm_name=alarm_name):
-                    self.assertIn("AWS::SNS::Topic", [kind for kind, _ in resources(body).values()])
+                    # The alarms of a function that may not exist live and go with it (account-ai.yaml): they reach the
+                    # same topic by the name alerts.yaml exports.
+                    local = "AWS::SNS::Topic" in [kind for kind, _ in resources(body).values()]
+                    self.assertTrue(local or name == "account-ai.yaml", "an alarm outside the alert stacks")
+                    topic = "[!Ref Topic]" if local else "[!ImportValue vega-v2-alerts-topic]"
                     if alarm_name in WARNING_DASHBOARD_ONLY_ALARMS:
                         self.assertEqual(name, ALERTS.name, f"warning alarm {alarm_name} must live in alerts.yaml (dashboard stack)")
                         self.assertIsNone(prop(block, "AlarmActions"), f"warning alarm {alarm_name} must not email on ALARM")
                         self.assertIsNone(prop(block, "OKActions"), f"warning alarm {alarm_name} must not email on OK")
                         seen_warning.add(alarm_name)
                     else:
-                        self.assertEqual(prop(block, "AlarmActions"), "[!Ref Topic]")
-                        self.assertEqual(prop(block, "OKActions"), None if alarm_name in EVENT_ONLY_ALARMS else "[!Ref Topic]")
+                        self.assertEqual(prop(block, "AlarmActions"), topic)
+                        self.assertEqual(prop(block, "OKActions"), None if alarm_name in EVENT_ONLY_ALARMS else topic)
         self.assertEqual(seen_warning, WARNING_DASHBOARD_ONLY_ALARMS, "stale or missing warning alarm name in allowlist")
         for body in (self.alerts, self.edge):
             topic = resources(body)["Topic"][1]

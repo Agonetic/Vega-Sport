@@ -48,6 +48,9 @@ FORCE_ALL_EXACT = {
     "infra/aws/live-index.mjs",
     "infra/aws/transport.mjs",
     "infra/aws/account.yaml",
+    "infra/aws/account-ai.yaml",
+    # The quotas the account store counts to: under dashboard/shared/, but not the read API's.
+    "dashboard/shared/assistant-plans.js",
     "infra/aws/deploy-roles.yaml",
     "infra/aws/budget.yaml",
     "infra/aws/package_api.py",
@@ -62,6 +65,7 @@ FORCE_ALL_EXACT = {
 FORCE_ALL_PREFIXES = (
     "backend/sql/",
     "backend/account/",
+    "backend/assistant/",
     "backend/panna/sql/",
     "backend/vega/live/",
     "backend/archives/",

@@ -1,0 +1,272 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Agonetic's assistant and MCP server (backend/assistant): two functions outside the VPC, each behind
+  its Function URL, on the same twelve reading tools. The assistant answers a question asked in the
+  site (Neon session, Anthropic key); the MCP server gives the tools to a Pro account's own client
+  (personal key). Both count at the account store and hold no database connection. Deployed by
+  deploy.sh (step 11a) once SSM /vega/v2/assistant-deploy or /vega/v2/mcp-deploy is on:
+  backend/assistant/DEPLOYMENT.md.
+Parameters:
+  # Each function exists only while its own switch is on (deploy.sh): off, it goes with its address and its secrets.
+  AssistantOn: {Type: String, Default: 'false', AllowedValues: ['true', 'false'], Description: 'true: the assistant exists (SSM /vega/v2/assistant-deploy is on)'}
+  McpOn: {Type: String, Default: 'false', AllowedValues: ['true', 'false'], Description: 'true: the MCP server exists (SSM /vega/v2/mcp-deploy is on)'}
+  AssistantReleaseKey: {Type: String, Default: none, AllowedPattern: '(none|releases/v2-account/[a-f0-9]{64}\.zip)', Description: 'ZIP of backend/assistant/lambda/assistant-index.mjs, bundled'}
+  McpReleaseKey: {Type: String, Default: none, AllowedPattern: '(none|releases/v2-account/[a-f0-9]{64}\.zip)', Description: 'ZIP of backend/assistant/lambda/mcp-index.mjs, bundled'}
+  ReadOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '(https://[a-z0-9.-]+)?'
+    Description: 'The read API as the site reads it (output ApiOrigin of vega-v2-api): through CloudFront, so that its gate refuses a tool what it refuses a browser'
+  NeonAuthUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '(https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*/?)?'
+    Description: 'The Neon branch auth URL, as account.yaml; SSM /vega/v2/neon-auth-url'
+  PassKeys:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '([A-Za-z0-9_-]{1,16}:[A-Za-z0-9_-]{43,}(,[A-Za-z0-9_-]{1,16}:[A-Za-z0-9_-]{43,})*)?'
+    Description: 'The pass keys, as account.yaml: a tool reads with a pass at its reader''s own level; SSM /vega/v2/pass-key/<name>'
+  PassKeyCurrent: {Type: String, Default: k1, AllowedPattern: '[A-Za-z0-9_-]{1,16}', Description: 'Name of the key that signs (one of PassKeys)'}
+  AnthropicApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '(sk-ant-[A-Za-z0-9_-]+)?'
+    Description: 'The key that pays for the answers, from a workspace with a monthly limit of its own; SSM /vega/v2/anthropic-api-key'
+  AssistantModel: {Type: String, Default: '', AllowedPattern: '(claude-[a-z0-9-]+)?', Description: 'SSM /vega/v2/assistant-model; empty, the code''s own default'}
+  AssistantEffort: {Type: String, Default: '', AllowedValues: ['', low, medium, high, xhigh, max], Description: 'SSM /vega/v2/assistant-effort; empty, the code''s own default'}
+  # A question costs the same whoever asks it: the store's quotas bound an account, this alarm watches them all together.
+  AssistantDailyRequests: {Type: Number, Default: 500, MinValue: 1, Description: 'Requests to the assistant in a day from which the owners are told'}
+  SiteOrigin: {Type: String, Default: '', AllowedPattern: '(https://[a-z0-9.-]+)?', Description: 'The site, in front of the pages a tool names'}
+  McpAddress: {Type: String, Default: '', AllowedPattern: '(https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+)*)?', Description: 'The MCP server''s public address, exactly as a client types it; SSM /vega/v2/mcp-address'}
+  McpIssuer:
+    Type: String
+    Default: ''
+    AllowedPattern: '(https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*)?'
+    Description: 'The OAuth issuer; SSM /vega/v2/mcp-issuer. Empty, only personal keys are accepted'
+Conditions:
+  HasAssistant: !Equals [!Ref AssistantOn, 'true']
+  HasMcp: !Equals [!Ref McpOn, 'true']
+  HasModel: !Not [!Equals [!Ref AssistantModel, '']]
+  HasEffort: !Not [!Equals [!Ref AssistantEffort, '']]
+  HasIssuer: !Not [!Equals [!Ref McpIssuer, '']]
+Resources:
+  # Both groups always exist: the last lines of a function turned off stay readable for their 14 days.
+  AssistantLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/vega-v2-account-assistant
+      RetentionInDays: 14
+      Tags: [{Key: project, Value: vega-v2}]
+  McpLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/vega-v2-account-mcp
+      RetentionInDays: 14
+      Tags: [{Key: project, Value: vega-v2}]
+  AssistantRole:
+    Type: AWS::IAM::Role
+    Condition: HasAssistant
+    Properties:
+      # The most this role may do (deploy-roles.yaml WorkloadBoundary; infra/aws/README.md, The workload boundary).
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/vega-v2-workload-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Tags: [{Key: project, Value: vega-v2}]
+      Policies:
+        - PolicyName: Runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: !GetAtt AssistantLogs.Arn
+              # The account store (account.yaml), the function alone, for the questions' count.
+              - Effect: Allow
+                Action: 'lambda:InvokeFunction'
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:vega-v2-account-store'
+  Assistant:
+    Type: AWS::Lambda::Function
+    Condition: HasAssistant
+    Properties:
+      FunctionName: vega-v2-account-assistant
+      Description: The site's assistant (Neon session, quotas at the account store, model loop, reading tools); outside the VPC, no database
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 1024
+      # A question reads up to six tools between the model's turns; the code gives up before.
+      Timeout: 120
+      # A copy per question being answered. A public URL and a paid key: the cap bounds both.
+      ReservedConcurrentExecutions: 10
+      Role: !GetAtt AssistantRole.Arn
+      Code: {S3Bucket: !Sub 'vega-v2-releases-${AWS::AccountId}-${AWS::Region}', S3Key: !Ref AssistantReleaseKey}
+      Environment:
+        Variables:
+          VEGA_RELEASE: !Ref AssistantReleaseKey
+          VEGA_NEON_AUTH_URL: !Ref NeonAuthUrl
+          VEGA_PASS_KEYS: !Ref PassKeys
+          VEGA_PASS_KEY_CURRENT: !Ref PassKeyCurrent
+          VEGA_ACCOUNT_STORE_FUNCTION: vega-v2-account-store
+          VEGA_READ_ORIGIN: !Ref ReadOrigin
+          VEGA_ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+          VEGA_ASSISTANT_MODEL: !If [HasModel, !Ref AssistantModel, !Ref 'AWS::NoValue']
+          VEGA_ASSISTANT_EFFORT: !If [HasEffort, !Ref AssistantEffort, !Ref 'AWS::NoValue']
+      LoggingConfig: {LogFormat: JSON, ApplicationLogLevel: INFO, SystemLogLevel: WARN}
+      Tags: [{Key: project, Value: vega-v2}]
+  # Public: the Neon session is the caller's proof. The answer is sent as it is written (server-sent events). No CORS:
+  # only the site's relay (/api/assistant) calls it, from its server.
+  AssistantUrl:
+    Type: AWS::Lambda::Url
+    Condition: HasAssistant
+    Properties: {AuthType: NONE, TargetFunctionArn: !GetAtt Assistant.Arn, InvokeMode: RESPONSE_STREAM}
+  AssistantUrlPublic:
+    Type: AWS::Lambda::Permission
+    Condition: HasAssistant
+    Properties:
+      FunctionName: !Ref Assistant
+      Action: lambda:InvokeFunctionUrl
+      FunctionUrlAuthType: NONE
+      Principal: '*'
+  AssistantUrlInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasAssistant
+    Properties:
+      FunctionName: !Ref Assistant
+      Action: lambda:InvokeFunction
+      InvokedViaFunctionUrl: true
+      Principal: '*'
+  # What the assistant may cost in a day, seen before the invoice: the limit that stops the spending is the key's own,
+  # in the Anthropic Console (backend/assistant/DEPLOYMENT.md). A refused request counts too.
+  AssistantRequestsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAssistant
+    Properties:
+      AlarmName: vega-v2-account-assistant-requests
+      AlarmDescription: !Sub 'vega-v2-account-assistant was asked ${AssistantDailyRequests} times or more over a day; the cost is in the Anthropic Console (backend/assistant/DEPLOYMENT.md, section 4)'
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{Name: FunctionName, Value: vega-v2-account-assistant}]
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: !Ref AssistantDailyRequests
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+  AssistantErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAssistant
+    Properties:
+      AlarmName: vega-v2-account-assistant-errors
+      AlarmDescription: vega-v2-account-assistant failed 5 times or more over a trailing 15-minute window (crash, timeout or memory, not a refusal)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: vega-v2-account-assistant}]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+  McpRole:
+    Type: AWS::IAM::Role
+    Condition: HasMcp
+    Properties:
+      # The most this role may do (deploy-roles.yaml WorkloadBoundary; infra/aws/README.md, The workload boundary).
+      PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/vega-v2-workload-boundary'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Tags: [{Key: project, Value: vega-v2}]
+      Policies:
+        - PolicyName: Runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: !GetAtt McpLogs.Arn
+              # The account store (account.yaml), the function alone, for the key's check and the calls' count.
+              - Effect: Allow
+                Action: 'lambda:InvokeFunction'
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:vega-v2-account-store'
+  Mcp:
+    Type: AWS::Lambda::Function
+    Condition: HasMcp
+    Properties:
+      FunctionName: vega-v2-account-mcp
+      Description: The MCP server (personal keys, quotas at the account store, reading tools); outside the VPC, no database, no model
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 1024
+      Timeout: 30
+      # A call reads the API in a second or two; the store has 8 copies for everything the accounts ask.
+      ReservedConcurrentExecutions: 5
+      Role: !GetAtt McpRole.Arn
+      Code: {S3Bucket: !Sub 'vega-v2-releases-${AWS::AccountId}-${AWS::Region}', S3Key: !Ref McpReleaseKey}
+      Environment:
+        Variables:
+          VEGA_RELEASE: !Ref McpReleaseKey
+          VEGA_PASS_KEYS: !Ref PassKeys
+          VEGA_PASS_KEY_CURRENT: !Ref PassKeyCurrent
+          VEGA_ACCOUNT_STORE_FUNCTION: vega-v2-account-store
+          VEGA_READ_ORIGIN: !Ref ReadOrigin
+          VEGA_SITE_ORIGIN: !Ref SiteOrigin
+          VEGA_MCP_ADDRESS: !Ref McpAddress
+          VEGA_MCP_ISSUER: !If [HasIssuer, !Ref McpIssuer, !Ref 'AWS::NoValue']
+      LoggingConfig: {LogFormat: JSON, ApplicationLogLevel: INFO, SystemLogLevel: WARN}
+      Tags: [{Key: project, Value: vega-v2}]
+  # Public: the personal key is the caller's proof. The site relays its /mcp to this address.
+  McpUrl:
+    Type: AWS::Lambda::Url
+    Condition: HasMcp
+    Properties: {AuthType: NONE, TargetFunctionArn: !GetAtt Mcp.Arn, InvokeMode: BUFFERED}
+  McpUrlPublic:
+    Type: AWS::Lambda::Permission
+    Condition: HasMcp
+    Properties:
+      FunctionName: !Ref Mcp
+      Action: lambda:InvokeFunctionUrl
+      FunctionUrlAuthType: NONE
+      Principal: '*'
+  McpUrlInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasMcp
+    Properties:
+      FunctionName: !Ref Mcp
+      Action: lambda:InvokeFunction
+      InvokedViaFunctionUrl: true
+      Principal: '*'
+  McpErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasMcp
+    Properties:
+      AlarmName: vega-v2-account-mcp-errors
+      AlarmDescription: vega-v2-account-mcp failed 5 times or more over a trailing 15-minute window (crash, timeout or memory, not a refusal)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: vega-v2-account-mcp}]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+Outputs:
+  # https://<id>.lambda-url.us-east-2.on.aws/ : without the final slash, the site's ASSISTANT_API_ORIGIN and
+  # VEGA_MCP_ORIGIN, server-side variables. A function turned off then on again has a new one.
+  AssistantUrl: {Condition: HasAssistant, Value: !GetAtt AssistantUrl.FunctionUrl}
+  McpUrl: {Condition: HasMcp, Value: !GetAtt McpUrl.FunctionUrl}

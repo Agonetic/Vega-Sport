@@ -197,7 +197,11 @@ class ConcurrencyTest(unittest.TestCase):
         api_max = int(one(r"\n  ReservedConcurrency:\n    Type: Number\n    Default: \d+\n    MinValue: \d+\n    MaxValue: (\d+)\n",
                           TEMPLATES["api.yaml"], "API ReservedConcurrency maximum"))
         live = int(one(r"\n  Read:\n(?:    .*\n)+?      ReservedConcurrentExecutions: (\d+)\n", TEMPLATES["live.yaml"], "live reserved"))
-        self.assertLessEqual(api_max + live, ACCOUNT_CONCURRENCY - UNRESERVED_MINIMUM)
+        # The account API's two functions, the assistant's and the MCP server's (fixed numbers).
+        accounts = sum(int(n) for name in ("account.yaml", "account-ai.yaml")
+                       for n in re.findall(r"\n      ReservedConcurrentExecutions: (\d+)\n", TEMPLATES[name]))
+        self.assertGreaterEqual(accounts, 4)
+        self.assertLessEqual(api_max + live + accounts, ACCOUNT_CONCURRENCY - UNRESERVED_MINIMUM)
 
 
 class EveryTemplateTest(unittest.TestCase):

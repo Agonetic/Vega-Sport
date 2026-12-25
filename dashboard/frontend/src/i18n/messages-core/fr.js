@@ -20,6 +20,7 @@ export default {
   "nav.styles": "Styles de jeu",
   "nav.calendar": "Calendrier",
   "nav.matches": "Matchs",
+  "nav.assistant": "Assistant",
   "nav.backTo": "Retour : {label}",
   "nav.segmentAllCompetitions": "Toutes",
   "nav.segmentAllPlayers": "Tous",
