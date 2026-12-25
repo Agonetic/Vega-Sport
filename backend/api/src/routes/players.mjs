@@ -423,9 +423,10 @@ function playerSelection(filters, values, nameSort) {
       eligible: `d."assists_count">0 AND ${comparisonNumberSql('d."assists_sum"')}>0`,
       order: `${comparisonNumberSql("d.assists")} DESC,${comparisonNumberSql("coalesce(d.xa,0)")} DESC`,
     },
-    // Four goals, or three xG, on the matches that know both (the gap's own sample).
+    // Four goals, or three xG, on the matches that know both (the gap's own sample). A total of 0 xG for four goals is a
+    // missing measure (a player's blank reads 0 as soon as the match has xG for others, match_zeros): no gap is read on it.
     clinical: {
-      eligible: `${comparisonNumberSql('d."finishing_goals"')}>=4 AND d."finishing_count">0`,
+      eligible: `${comparisonNumberSql('d."finishing_goals"')}>=4 AND ${comparisonNumberSql('d."finishing_xg"')}>0 AND d."finishing_count">0`,
       order: `${comparisonNumberSql('d."finishingDelta"')} DESC`,
     },
     wasteful: {
