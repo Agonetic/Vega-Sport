@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Standaardsituatie",
   "chart.sit.throwIn": "Ingooi",
   "chart.situationLabel": "Situatie",
+  "chart.situationsTab": "Situaties",
   "chart.unknownPlayer": "Onbekende speler",
   "chart.xgAxis": "Cumulatieve xG · schoten",
   "chart.xgCaption": "Cumulatieve xG van geregistreerde schoten excl. eigen goals{differs}.",

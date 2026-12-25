@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Balón parado",
   "chart.sit.throwIn": "Saque de banda",
   "chart.situationLabel": "Situación",
+  "chart.situationsTab": "Situaciones",
   "chart.unknownPlayer": "Jugador desconocido",
   "chart.xgAxis": "xG acumulado · tiros",
   "chart.xgCaption": "xG acumulado de los tiros registrados, sin autogoles{differs}.",

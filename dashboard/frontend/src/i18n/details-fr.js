@@ -1009,6 +1009,7 @@ const detailsFr = {
   "chart.outcomeLabel": "Issue",
   "chart.bodyPartLabel": "Surface",
   "chart.situationLabel": "Situation",
+  "chart.situationsTab": "Situations",
   "chart.shotMapAria": "Carte des tirs · {home} et {away}",
   "chart.shotMapDesc": "Buts en plein et autres tirs en contour.",
   "chart.xgMissing": "xG absent",

@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Bola parada",
   "chart.sit.throwIn": "Lateral",
   "chart.situationLabel": "Situação",
+  "chart.situationsTab": "Situações",
   "chart.unknownPlayer": "Jogador desconhecido",
   "chart.xgAxis": "xG acumulado · finalizações",
   "chart.xgCaption": "xG acumulado das finalizações registradas, sem gols contra{differs}.",

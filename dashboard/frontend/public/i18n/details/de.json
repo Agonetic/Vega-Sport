@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Standard",
   "chart.sit.throwIn": "Einwurf",
   "chart.situationLabel": "Situation",
+  "chart.situationsTab": "Situationen",
   "chart.unknownPlayer": "Unbekannter Spieler",
   "chart.xgAxis": "Kumulierte xG · Schüsse",
   "chart.xgCaption": "Kumulierte xG der erfassten Schüsse ohne Eigentore{differs}.",

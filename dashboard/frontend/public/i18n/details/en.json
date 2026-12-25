@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Set piece",
   "chart.sit.throwIn": "Throw-in",
   "chart.situationLabel": "Situation",
+  "chart.situationsTab": "Situations",
   "chart.unknownPlayer": "Unknown player",
   "chart.xgAxis": "Cumulative xG · shots",
   "chart.xgCaption": "Cumulative xG of recorded shots excluding own goals{differs}.",

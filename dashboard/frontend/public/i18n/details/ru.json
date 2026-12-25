@@ -191,6 +191,7 @@
   "chart.sit.setPiece": "Стандарт",
   "chart.sit.throwIn": "Аут",
   "chart.situationLabel": "Ситуация",
+  "chart.situationsTab": "Ситуации",
   "chart.unknownPlayer": "Неизвестный игрок",
   "chart.xgAxis": "Накопленный xG · удары",
   "chart.xgCaption": "Накопленный xG по ударам без автоголов{differs}.",
