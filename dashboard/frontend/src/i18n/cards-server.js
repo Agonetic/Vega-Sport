@@ -159,7 +159,7 @@ const CARDS = Object.freeze({
     minPlayed: "{count} min jugados",
     powerRanking: "Power Ranking",
     vegaRanking: "Ranking Agonetic",
-    recordWdl: "Balance V-E-D",
+    recordWdl: "Balance G-E-P",
     goalsForAgainst: "Goles a favor / contra",
     allComps: "Todas las competiciones",
     xgLabel: "Goles esperados (xG)",
@@ -283,7 +283,7 @@ const CARDS = Object.freeze({
     minPlayed: "{count} min giocati",
     powerRanking: "Power Ranking",
     vegaRanking: "Ranking Agonetic",
-    recordWdl: "Bilancio V-P-S",
+    recordWdl: "Bilancio V-N-P",
     goalsForAgainst: "Gol fatti / subiti",
     allComps: "Tutte le competizioni",
     xgLabel: "Gol attesi (xG)",
@@ -1678,9 +1678,9 @@ const CARD_MATCH_STATS = Object.freeze({
 });
 
 const CARD_RESULT_LETTERS = Object.freeze({
-  V: ["V", "W", "V", "S", "V", "W", "V", "В"],
-  N: ["N", "D", "E", "U", "P", "G", "E", "Н"],
-  D: ["D", "L", "D", "N", "S", "V", "D", "П"],
+  V: ["V", "W", "G", "S", "V", "W", "V", "В"],
+  N: ["N", "D", "E", "U", "N", "G", "E", "Н"],
+  D: ["D", "L", "P", "N", "P", "V", "D", "П"],
 });
 
 const MERGED_CARDS = Object.freeze(

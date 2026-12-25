@@ -2910,7 +2910,7 @@
   "match.preview.similarSidesTitle": "Tegen vergelijkbare teams",
   "match.preview.similarGroup": "{team} tegen teams zoals {rival}",
   "match.preview.colRivalTrait": "Profiel tegenstander",
-  "match.preview.colMatchesShort": "W",
+  "match.preview.colMatchesShort": "GS",
   "match.preview.colMatchesTip": "Competitiewedstrijden tegen dit profiel",
   "match.preview.colXgForDelta": "xG voor (Δ)",
   "match.preview.colXgAgainstDelta": "xG tegen (Δ)",

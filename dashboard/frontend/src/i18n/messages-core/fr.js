@@ -464,7 +464,7 @@ export default {
   "competitions.tableIndex": "Tableau {index}",
   "competitions.colPts": "Pts",
   "competitions.colPlayed": "J",
-  "competitions.colWon": "G",
+  "competitions.colWon": "V",
   "competitions.colDrawn": "N",
   "competitions.colLost": "D",
   "competitions.colGF": "BP",

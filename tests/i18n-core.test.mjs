@@ -48,6 +48,8 @@ import {
 } from "../dashboard/frontend/src/i18n/domain.js";
 import { SEASON_METRICS } from "../dashboard/frontend/src/services/season-player.js";
 import { explain, glossaryTerms } from "../dashboard/frontend/src/services/glossary.js";
+import { localizeResultLetter } from "../dashboard/frontend/src/i18n/formatters.js";
+import { cardCopy, cardResultLetter } from "../dashboard/frontend/src/i18n/cards-server.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -515,4 +517,55 @@ test("I18N-14: a number and its word agree in every language", async () => {
   } finally {
     setActiveLocale("fr");
   }
+});
+
+test("I18N-15: win, draw and loss have the same letters everywhere in a language, and none of them means « played »", async () => {
+  const pack = (name, lang) => JSON.parse(readFileSync(path.join(ROOT, `dashboard/frontend/public/i18n/${name}/${lang}.json`), "utf8"));
+  const letters = { fr: "VND", en: "WDL", es: "GEP", pt: "VED", de: "SUN", nl: "WGV", it: "VNP", ru: "ВНП" };
+  const record = { wins: 21, draws: 11, losses: 6 };
+  const seo = { name: "C", ...record, played: 38, points: 74, goalsFor: 60, goalsAgainst: 30 };
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const core = pack("core", lang), extra = pack("extra", lang), details = pack("details", lang);
+    const three = (text) => text.match(/(\p{L})(?: · |-)(\p{L})(?: · |-)(\p{L})(?: Record)?$/u).slice(1).join("");
+    const after = (text) => Object.values(record).map((n) => text.match(new RegExp(`(?<!\\d)${n} ?(\\p{L})`, "u"))[1]).join("");
+    const shown = {
+      "recent form": ["V", "N", "D"].map((code) => localizeResultLetter(code, lang)).join(""),
+      "share image": ["V", "N", "D"].map((code) => cardResultLetter(code, lang)).join(""),
+      "share image, record": three(cardCopy(lang).recordWdl),
+      "competition tables": ["colWon", "colDrawn", "colLost"].map((key) => core[`competitions.${key}`]).join(""),
+      "club tables": ["colWon", "colDrawn", "colLost"].map((key) => details[`club.standings.${key}`]).join(""),
+      "followed clubs": ["win", "draw", "loss"].map((key) => extra[`follow.${key}Short`]).join(""),
+      "nation record": three(core["nations.colRecord"]),
+      "club record": three(details["club.hero.wdlLegend"]),
+      "club styles": three(details["club.style.colWdl"]),
+      "report line": after(translate(core, "report.clubRecordLine", { ...record, matches: 38, points: 74 }).split("·")[1]),
+      "page description": after(entityMetadata("club", "1", { seo, season: null }, lang).description),
+    };
+    assert.deepEqual(shown, Object.fromEntries(Object.keys(shown).map((place) => [place, letters[lang]])), lang);
+    for (const played of [core["competitions.colPlayed"], details["club.standings.colPlayed"], details["match.preview.colMatchesShort"]])
+      assert.ok(!letters[lang].includes(played), `${lang}: « ${played} » is a result and « played »`);
+  }
+});
+
+test("I18N-16: the forecasts' second table heads a draw as the odds do, « N » in French and « X » elsewhere", async () => {
+  const { compile, React, renderToStaticMarkup, defaultI18nContext } = await import("./support/render-component.mjs");
+  const { translateDetailFrom } = await import("../dashboard/frontend/src/i18n/details-registry.js");
+  const { loadServerDetails } = await import("../dashboard/frontend/src/i18n/details-server.js");
+  const heads = async (lang) => {
+    const pack = await loadServerDetails(lang);
+    const td = (key, vars) => translateDetailFrom(pack, key, vars);
+    const { ModelPanel } = await compile("components/MatchModels.jsx", {
+      "../i18n/I18nProvider.jsx": { useI18n: () => ({ ...defaultI18nContext, lang, locale: localeOf(lang), td }) },
+      "../services/format.js": { number: (n, digits) => n.toFixed(digits) },
+      "../../../shared/inplay.js": { scoreGrid: () => null },
+      "../services/forecasts.js": { isUpcomingForOdds: () => false, useMatchOdds: () => null },
+      "./HomeCommon.jsx": { clubLabel: (name) => name },
+      "./match-lens-styles.js": { lensStyles: "" },
+    });
+    const past = { points: [{ minute: 0, score: [0, 0], home: 0.5, draw: 0.3, away: 0.2 }] };
+    const html = renderToStaticMarkup(React.createElement(ModelPanel, { match: { id: 1, home: { name: "A" }, away: { name: "B" } }, past }));
+    return [...html.matchAll(/<th>([^<]*)<\/th>/g)].slice(-3).map((m) => m[1]).join(" ");
+  };
+  assert.equal(await heads("fr"), "1 N 2");
+  assert.equal(await heads("en"), "1 X 2");
 });

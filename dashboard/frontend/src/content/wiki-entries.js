@@ -1906,7 +1906,7 @@ export const WIKI_ENTRIES = Object.freeze([
   {
     id: "abreviations-classement",
     category: "conventions",
-    notation: "J · G · N · D",
+    notation: "J · V · N · D",
     aliases: [
       "j",
       "mj",
@@ -1928,9 +1928,9 @@ export const WIKI_ENTRIES = Object.freeze([
     ],
     related: ["xpts", "abreviations-match"],
     fr: {
-      title: "Abréviations de classement (J, G, N, D, BP, BC, Diff., Pts)",
+      title: "Abréviations de classement (J, V, N, D, BP, BC, Diff., Pts)",
       summary:
-        "J ou MJ : matchs joués · G ou V : victoires · N : matchs nuls · D : défaites · BP : buts marqués (pour) · BC : buts encaissés (contre) · Diff. : différence de buts (BP − BC) · Pts : points (3 par victoire, 1 par nul).",
+        "J ou MJ : matchs joués · V : victoires · N : matchs nuls · D : défaites · BP : buts marqués (pour) · BC : buts encaissés (contre) · Diff. : différence de buts (BP − BC) · Pts : points (3 par victoire, 1 par nul).",
       howToRead:
         "La colonne « Forme » affiche les résultats des derniers matchs du plus ancien (à gauche) au plus récent (à droite) ; « Pts / m » indique la moyenne de points par match.",
       where: "Compétitions · Fiche club · Accueil",

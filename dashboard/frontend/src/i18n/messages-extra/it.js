@@ -82,7 +82,7 @@ export default {
   "follow.loss": "Sconfitta",
   "follow.winShort": "V",
   "follow.drawShort": "N",
-  "follow.lossShort": "S",
+  "follow.lossShort": "P",
   "onboarding.pillar1Title": "Partite e probabilità",
   "onboarding.pillar1Text": "xG tiro per tiro, formazioni e pronostici.",
   "onboarding.pillar2Title": "Giocatori e Score Agonetic",
