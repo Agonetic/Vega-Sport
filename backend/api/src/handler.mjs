@@ -33,10 +33,8 @@ import { createNationRoute } from "./routes/nations.mjs";
 import { createLeagueHistoryRoute } from "./routes/league-history.mjs";
 import { createWorldCupRoute } from "./routes/worldcup.mjs";
 import { createArchiveDetailRoute } from "./routes/archive-details.mjs";
-import { compactHomePresentation, presentHome } from "./home-presentation.mjs";
+import { presentHome } from "./home-presentation.mjs";
 import { createDataVersions } from "./data-versions.mjs";
-
-export { presentHome };
 
 function pathOf(req) {
   try {

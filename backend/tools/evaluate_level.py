@@ -19,7 +19,7 @@ import json
 import os
 import random
 import sys
-from math import isfinite, sqrt
+from math import sqrt
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -98,7 +98,6 @@ def synthetic(seed=42, n_players=360):
     rows = []
     for pid in range(1, n_players + 1):
         pos = positions[pid % len(positions)]
-        psi = level.PSI_BY_POSITION[pos]
         # True latent talent + off-ball talent
         true_talent = rng.gauss(0.0, 11.0)
         lg1_name, lg1_elo = rng.choice(leagues)
@@ -112,10 +111,10 @@ def synthetic(seed=42, n_players=360):
         # 35% transfer between seasons
         moved = rng.random() < 0.35
         if moved:
-            lg2_name, lg2_elo = rng.choice(leagues)
+            _, lg2_elo = rng.choice(leagues)
             dom2 = rng.gauss(0.0, 140.0)
         else:
-            lg2_name, lg2_elo, dom2 = lg1_name, lg1_elo, dom1 + rng.gauss(0.0, 25.0)
+            lg2_elo, dom2 = lg1_elo, dom1 + rng.gauss(0.0, 25.0)
         club2_elo = lg2_elo + dom2
         lg2_c = (lg2_elo - level.R_REF) / 400.0
         dom2_c = dom2 / 400.0

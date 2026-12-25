@@ -128,9 +128,8 @@ button:disabled {
   width: 32px;
   height: 32px;
 }
-/* The menus keep their room. The actions take what is left, set against the right edge,
-   and of them only the search gives way: its field narrows, then, where a field no longer
-   fits, it is its icon (« The header between the phone layout and 920px », below;
+/* The menus keep their room. The actions take what is left, set against the right edge; the
+   search is its icon until it is engaged (« The header from 641px », below;
    tests/e2e/header.e2e.mjs). */
 .main-nav {
   display: flex;
@@ -150,10 +149,6 @@ button:disabled {
 .topbar-actions > * {
   flex-shrink: 0;
 }
-.topbar-actions > .global-search {
-  flex-shrink: 1;
-  min-width: 200px;
-}
 /* A menu's shorter name (navigation.js), shown where the header is tight. */
 .nav-short {
   display: none;
@@ -167,22 +162,6 @@ button:disabled {
   font-size: var(--text-md);
   font-weight: 500;
   transition: color 0.15s;
-}
-.nav-button:hover {
-  color: var(--ink-strong);
-}
-.nav-button[aria-current="page"] {
-  color: var(--ink-strong);
-}
-.nav-button[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 0;
-  background: var(--accent);
 }
 /* The phone navigation (TabBar) and its search sheet: shown under 640px, where
    they replace the links and the search field above. */
@@ -413,11 +392,6 @@ button:disabled {
 .page-presentation {
   position: relative;
 }
-/* prettier-ignore */
-.workspace[data-page-ready="false"]:not([data-server-home]):not([data-server-entity]) {
-  opacity: 0;
-  pointer-events: none;
-}
 .server-home-loader {
   display: none;
 }
@@ -427,9 +401,6 @@ html[data-home-bootstrap-mismatch="true"] .workspace[data-server-home] {
 }
 html[data-home-bootstrap-mismatch="true"] .server-home-loader {
   display: block;
-}
-img[data-page-image-deferred] {
-  visibility: hidden;
 }
 .page-heading {
   display: flex;
@@ -591,22 +562,6 @@ input[type="date"] {
 }
 
 /* Directory toolbars (competitions, clubs): one quiet row of controls. */
-.clubs-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.clubs-toolbar > input[type="search"] {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-.clubs-toolbar > span {
-  padding: 0 4px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
 .clubs-toolbar label {
   display: flex;
   align-items: center;
@@ -633,37 +588,6 @@ input[type="date"] {
   .club-directory-toolbar {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-/* Overview: featured match */
-.featured-score {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 8px;
-}
-.featured-score > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.featured-score strong {
-  color: var(--ink-strong);
-  font-size: 17px;
-  letter-spacing: -0.012em;
-}
-.featured-score b {
-  font: 650 28px / 1 var(--font-display);
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  color: var(--ink-strong);
-}
-.featured-score i {
-  margin: 0 5px;
-  font-style: normal;
-  font-weight: 400;
-  color: var(--muted-light);
 }
 
 /* Grid and cards */
@@ -893,11 +817,6 @@ input[type="date"] {
 }
 
 /* Ranked lists */
-.leaderboard {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .leader-rank {
   flex: 0 0 18px;
   color: var(--muted-light);
@@ -1239,21 +1158,6 @@ input[type="date"] {
   line-height: 1;
 }
 
-/* Raw data explorer */
-.data-record {
-  margin: 8px 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.data-record > summary {
-  padding: 9px 12px;
-  background: var(--surface-subtle);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--border);
@@ -1459,12 +1363,6 @@ input[type="date"] {
   .topbar {
     gap: 22px;
   }
-  .global-search {
-    width: clamp(220px, 26vw, 340px);
-  }
-  .main-nav {
-    gap: 18px;
-  }
   .match-league {
     display: none;
   }
@@ -1552,12 +1450,6 @@ input[type="date"] {
 /* Under 761px the five menus and the three icons need the gaps tightened and the first
    menu's shorter name. */
 @media (min-width: 641px) and (max-width: 760px) {
-  .topbar {
-    gap: 14px;
-  }
-  .main-nav {
-    gap: 12px;
-  }
   .topbar-actions {
     gap: 10px;
   }
@@ -1793,18 +1685,6 @@ input[type="date"] {
   .heading-actions {
     width: 100%;
   }
-  .featured-score {
-    gap: 12px;
-  }
-  .featured-score strong {
-    font-size: var(--text-md);
-  }
-  .featured-score > span {
-    gap: 8px;
-  }
-  .featured-score b {
-    font-size: 22px;
-  }
   .card-header {
     padding: 12px 14px;
   }
@@ -1835,10 +1715,6 @@ input[type="date"] {
   }
   .match-row > .icon {
     display: none;
-  }
-  .team-name .crest {
-    width: var(--media-20);
-    height: var(--media-20);
   }
   .score {
     min-width: 44px;
@@ -1882,15 +1758,6 @@ input[type="date"] {
     margin-left: 0;
   }
 }
-@media (max-width: 380px) {
-  .featured-score {
-    gap: 10px;
-  }
-  .featured-score > span {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1909,11 +1776,6 @@ input[type="date"] {
   width: 100%;
   max-width: none;
   margin-inline: 0;
-}
-.competition-matches-order {
-  margin: 10px 0 4px;
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 .standings-meta {
   display: flex;
@@ -2461,66 +2323,6 @@ html:not([data-route-skeleton]) .route-skeleton {
   letter-spacing: inherit;
   text-transform: inherit;
   white-space: nowrap;
-}
-
-.player-search-results {
-  margin: 0 0 var(--section-gap);
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-.player-search-results h2 {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.player-search-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.player-search-result {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: min(100%, 260px);
-  max-width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--ink);
-  text-decoration: none;
-  background: var(--surface-raised);
-}
-.player-search-result:hover {
-  border-color: var(--accent-line);
-  background: var(--surface-hover);
-}
-.player-search-result:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.player-search-result .player-copy {
-  flex: 1;
-  min-width: 0;
-}
-.player-search-result .player-copy strong {
-  color: var(--ink-strong);
-}
-.player-search-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--accent);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.player-search-loading {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 /* Global toast rendered by ResearchContext (OPT-1B). */

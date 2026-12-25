@@ -767,7 +767,7 @@ Found in stage 2, scoped by the Astra/xhigh interim reviews (`context/astra-inte
 - The durations feed the owned VI-22 display: `ClubScoutUI.jsx:1015-1037` adds `states.minutes.lead + level + behind` and renders percentages.
 - A `null` there silently becomes 0, and a smaller supported subset would hide its coverage.
 - So the correction cannot be delivered safely through that consumer within VI-23's files.
-- The server copy (`agg.team_game_states`, `calculator.refresh_game_states`) has no API view; changing it alone would leave the display wrong.
+- The server copy (`agg.team_game_states`, `calculator.refresh_game_states`, removed since) has no API view; changing it alone would leave the display wrong.
 
 **What this means in VI-23:**
 - No legacy duration field changes.
@@ -988,7 +988,7 @@ confirmed it against the actual dependencies and worker semantics
 
 **Tests:** `backend/tests/test_audit_models.py::DailyPassXgRejectionTest`.
 - **Setup:** the real `Worker.daily()` and `models.refresh_daily` on two due seasons of the dedicated local models DB.
-- **Seams:** recording no-ops replace only the owners' expensive algorithms: VI-21's power and Elo (`refresh_players`, `refresh_power`, `refresh_elo`, `previous_year_changed`, `stale_rankings`) and VI-19's forecast, in-play and line-ups. Spies record the downstream models, whose real functions run.
+- **Seams:** recording no-ops replace only the owners' expensive algorithms: VI-21's power and Elo (`refresh_players`, `refresh_elo`, `previous_year_changed`, `stale_rankings`) and VI-19's forecast, in-play and line-ups. Spies record the downstream models, whose real functions run.
 - **Forced failure:** the xG fit fails through the `iterations=0` wrapper of the real fitter.
 
 Cases:
@@ -6117,7 +6117,7 @@ Before 26 Nov the thread's cards were square (0, a grey frame); 22 px came with 
 https://claude.ai/artifact/M4ofm6jgSEFuCUhWkW58oJ (one slider for every rounding; strip: A the line all round, B no
 line above). hugo chose 22 px; piste A, the recommended one, taken for the line.
 
-- **`--match-radius: 22px`** (`match-pills.css`, on `html` so the bubbles drawn in `document.body` get it): the
+- **`--match-radius: 22px`** (`filter-bar.css`, on `html` so the bubbles drawn in `document.body` get it): the
   thread's cards and their placeholder, the round picker's window (computer and phone), every bubble.
 - **The strip of figures**: its line no longer stops straight above rounded ends. It goes all round (1 px, `--border`)
   with the page's rounding and clips the tiles, so whichever tile sits in a corner (one row, three a row, two a row)

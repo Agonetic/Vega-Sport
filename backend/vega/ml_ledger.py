@@ -15,13 +15,9 @@ from typing import Any, Mapping, Sequence
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from . import forecast, ml_grid, ml_matchnet_inputs, ml_observations, ml_registry
-from .ml_evaluation import (
-    CalendarBlocks, EVALUATION_PAGE_SQL as EVALUATION_PAGE_SQL,
-    DuplicateConflictError as DuplicateConflictError,
-    paired_block_bootstrap as paired_block_bootstrap, settle,
-)
+from .ml_evaluation import DuplicateConflictError
 from .ml_archive import (
-    ArchiveIntegrityError, ExternalReceiptArchive, LocalReceiptArchive as LocalReceiptArchive, archive_input,
+    ArchiveIntegrityError, ExternalReceiptArchive, archive_input,
     lookup_receipt_key, put_verified, read_receipt, write_daily_digest, write_receipt,
 )
 
@@ -357,69 +353,6 @@ def forecast_miss(conn, opp, system, reason, *, recorded_evidence=None, rejected
                 operational_fallback_horizon="J2" if previous else None)
 
 
-def register_postponement_replacement(
-    conn,
-    *,
-    old_opportunity_id: UUID | str,
-    new_schedule_revision: int,
-    new_kickoff_at: datetime,
-    new_schedule_snapshot_sha256: bytes | str,
-    reason_code: str = "KICKOFF_POSTPONED",
-    early_tolerance: timedelta | None = None,
-) -> dict[str, Any]:
-    """Preserve original opportunity history, log postponement, and create linked replacement opportunity."""
-    old_id = ml_registry.parse_uuid(old_opportunity_id, field_name="old_opportunity_id")
-    old = conn.execute(
-        """SELECT experiment_id, season_id, match_id, competition_id, universe,
-                  schedule_revision, horizon, opportunity_kind, eligibility_rule_sha256
-           FROM ml_shadow.forecast_opportunities
-           WHERE opportunity_id = %s""",
-        (old_id,),
-    ).fetchone()
-    if old is None:
-        raise LookupError(f"Unknown opportunity_id {old_id}")
-    if int(new_schedule_revision) <= int(old[5]):
-        raise LedgerValidationError(
-            f"new_schedule_revision ({new_schedule_revision}) must exceed old revision ({old[5]})"
-        )
-    sched_sha = ml_registry.parse_sha256(new_schedule_snapshot_sha256, field_name="new_schedule_snapshot_sha256")
-
-    replacement = register_opportunity(
-        conn,
-        experiment_id=old[0],
-        season_id=int(old[1]),
-        match_id=int(old[2]),
-        competition_id=int(old[3]),
-        universe=old[4],
-        schedule_revision=int(new_schedule_revision),
-        scheduled_kickoff_at=new_kickoff_at,
-        kickoff_precision="exact",
-        horizon=old[6],
-        opportunity_kind=old[7],
-        eligibility_rule_sha256=bytes(old[8]),
-        schedule_snapshot_sha256=sched_sha,
-        early_tolerance=early_tolerance,
-        parent_opportunity_id=old_id,
-    )
-    record_opportunity_event(
-        conn,
-        opportunity_id=old_id,
-        event_type="postponed",
-        replacement_opportunity_id=replacement["opportunity_id"],
-        reason_code=reason_code,
-        evidence_sha256=sched_sha,
-    )
-    record_opportunity_event(
-        conn,
-        opportunity_id=old_id,
-        event_type="replaced_by",
-        replacement_opportunity_id=replacement["opportunity_id"],
-        reason_code=f"REPLACED_BY_REV_{new_schedule_revision}",
-        evidence_sha256=sched_sha,
-    )
-    return replacement
-
-
 def register_supplemental_confirmed_xi_opportunity(
     conn,
     *,
@@ -638,7 +571,7 @@ def _json_field(value):
 
 
 def _native_markets(grid):
-    markets = ml_grid.derive_grid_markets(grid, asian_handicap_lines=())
+    markets = ml_grid.derive_grid_markets(grid)
     if len(grid) == 11:
         # Preserve Forecast-v4's summation order and its away probability
         # computed by subtraction, down to the last bit.
@@ -1405,45 +1338,6 @@ def record_benchmark_prediction(
         if existing != payload:
             raise DuplicateConflictError(f"Divergent benchmark prediction for {key}")
     return {"inserted": row is not None, "prediction_id": int(row[0]) if row else None}
-
-
-record_external_prediction = record_benchmark_prediction
-
-
-def compute_time_block_se(
-    dated_diffs: Sequence[tuple[datetime, float]],
-    *,
-    block_days: int,
-) -> float | None:
-    """Compute clustered block standard error over non-overlapping `block_days`-day UTC blocks.
-
-    Uses ratio-of-sums / Horvitz-Thompson cluster variance on block totals centered at the overall
-    mean, appropriate for unequal match counts per calendar block (Astra §12.9).
-    """
-    blocks = CalendarBlocks(block_days)
-    for ts, val in dated_diffs:
-        blocks.add(ts, val)
-    return blocks.se()
-
-
-def evaluate_experiment(
-    conn, *, experiment_id: UUID | str, horizon: str, evaluation_version: str = "eval-v2-0..10+",
-    system_ids: Sequence[str] | None = None, primary_pair: tuple[str, str] | None = None,
-    evaluation_as_of: datetime | None = None, batch_size: int = 128,
-) -> dict[str, Any]:
-    """Score only elapsed primary fixtures, including both registered arms even with zero issues."""
-    exp = ml_registry.parse_uuid(experiment_id)
-    if horizon not in HORIZON_OFFSETS or not 1 <= batch_size <= 256:
-        raise LedgerValidationError("Invalid horizon or batch_size outside 1..256")
-    row = conn.execute("""SELECT challenger_system_id,incumbent_system_id,clock_timestamp()
-                          FROM ml_shadow.forecast_experiments WHERE experiment_id=%s""", (exp,)).fetchone()
-    if row is None:
-        raise LookupError(f"Unknown forecast experiment {exp}")
-    systems = primary_pair or row[:2]
-    if len(systems) != 2 or set(systems) != set(row[:2]) or set(system_ids or ()) - set(systems):
-        raise LedgerValidationError("Only frozen experiment systems can enter the paired evaluation")
-    cutoff = _require_utc(evaluation_as_of or row[2], "evaluation_as_of")
-    return settle(conn, exp, horizon, evaluation_version, cutoff, systems, batch_size)
 
 
 def seal_daily_digest(conn, archive, day, now):
