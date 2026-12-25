@@ -57,6 +57,7 @@ Il décrit le code tel qu'il est mis à jour après l'audit complet des calculs 
 - [Valeur des actions](05-joueurs/11-valeur-des-actions.md) — les VAEP, PV et xT du fournisseur, lues par 90 minutes du championnat du joueur et situées parmi son poste ; pourquoi le classement ne s'appuie pas dessus.
 - [Et si un joueur en remplaçait un autre ?](05-joueurs/12-et-si-un-joueur-en-remplacait-un-autre.md) — ce que les compositions de départ changent aux résultats au-delà de l'Elo, et l'estimation en points d'un remplacement.
 - [Blocs du profil lus dans la base](05-joueurs/14-blocs-du-profil.md) — effectif et âge pondéré, physique, profil de jeu (zones, pied, surface), contexte d'équipe et comparaison saison précédente.
+- [S'il signe là](05-joueurs/15-s-il-signe-la.md) — la chance d'être titulaire dans un autre club des cinq grands selon le prix, ce qu'il y ferait, et la vérification sur les transferts passés.
 
 ### 6. Accueil et fiches de match
 - [Accueil](06-accueil-et-matchs/01-accueil.md) — semaine affichée, match de la semaine, joueur de la semaine, séries.

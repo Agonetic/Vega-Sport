@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Рейтинг силы",
   "nav.playerRanking": "Гонка за Золотой мяч",
   "nav.finds": "Скрытые таланты",
+  "nav.transfer": "Если он перейдёт",
   "nav.styles": "Стили игры",
   "nav.calendar": "Календарь",
   "nav.matches": "Матчи",

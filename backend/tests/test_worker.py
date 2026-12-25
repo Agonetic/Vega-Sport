@@ -648,6 +648,27 @@ class WorkerTest(unittest.TestCase):
         self.assertRegex(out.getvalue(), r"daily step=lineups error=WORKER_ZERODIVISIONERROR@test_worker\.py:\d+ retry_at=")
         self.assertNotEqual(self.worker._lineups, self.now.date())
 
+    def test_the_players_chances_elsewhere_are_looked_at_once_a_day(self):
+        # docs/FAILURE_MODES_SIGNING.md, S8: once a day, after the Elo; a failure waits and the rest of the pass runs.
+        from vega import signing
+
+        calls = []
+        self.addCleanup(setattr, signing, "daily", signing.daily)
+        signing.daily = lambda conn, today: (calls.append((conn is self.worker.calc_conn, today)), (None, 8971, 96))[1]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.worker.daily()
+            self.worker.daily()
+        self.assertEqual(calls, [(True, self.now.date())])
+        self.assertIn("signings arrivals=None players=8971 clubs=96", out.getvalue())
+        self.assertEqual(self.db.execute("SELECT last_success_on FROM ops.daily_steps WHERE step = 'signings'").fetchone()[0], self.now.date())
+        signing.daily = lambda conn, today: 1 / 0
+        self.now += timedelta(days=1)
+        with contextlib.redirect_stdout(out):
+            self.worker.daily()
+        self.assertRegex(out.getvalue(), r"daily step=signings error=WORKER_ZERODIVISIONERROR@test_worker\.py:\d+ retry_at=")
+        self.assertNotEqual(self.worker._signings, self.now.date())
+
     def test_61m_the_probable_elevens_every_fifteen_minutes(self):
         # FAILURE_MODES §61, 61m: the side work computes our probable elevens (probable.refresh, on the calculation
         # connection) at most every PROBABLE_EVERY (15 minutes) of the daily pass that runs about every minute; a run
@@ -2328,7 +2349,7 @@ class W11WorkerDispatchTest(unittest.TestCase):
 
         client = PitchClient("pk_test_synthetic", interval=0, retries=0, transport=lambda *a: (200, {}, b"{}"), sleep=lambda _: None)
         w = Worker(Store(DummyConn()), client, clock=lambda: datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc), source_get=None)
-        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._award = datetime(2026, 12, 1).date()
+        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._signings = w._award = datetime(2026, 12, 1).date()
         w._probable = datetime(2026, 12, 1, 11, 59, tzinfo=timezone.utc)
         gc_calls = []
         with patch.object(worker_mod, "due_seasons", return_value=[2025, 2024]), \
@@ -2556,7 +2577,7 @@ class W11WorkerDispatchTest(unittest.TestCase):
         client = PitchClient("pk_test_synthetic", interval=0, retries=0, transport=lambda *a: (200, {}, b"{}"), sleep=lambda _: None)
         clock_now = [datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)]
         w = Worker(Store(DummyConn()), client, clock=lambda: clock_now[0], source_get=None)
-        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._award = datetime(2026, 12, 2).date()
+        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._signings = w._award = datetime(2026, 12, 2).date()
         w._probable = datetime(2026, 12, 2, 11, 59, tzinfo=timezone.utc)
 
         # 1. When an individual step inside daily() fails (e.g. elo raises), run_daily_once MUST NOT emit daily_once outcome=ok!
@@ -2792,7 +2813,7 @@ class W11WorkerDispatchTest(unittest.TestCase):
 
         client = types.SimpleNamespace(wait_seconds=lambda: 0.0, cooldown_seconds=lambda: 0.0)
         w = Worker(Store(DummyConn()), client, clock=lambda: now, source_get=None)
-        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._award = now.date()
+        w._scoped = w._archive_twins = w._analyzed = w._fetch_log_purged = w._archives = w._lineups = w._signings = w._award = now.date()
         w._probable = now
 
         # Case A: rounds.refresh returns empty (e.g. PL R14 already amended before deploy), projections_due catches 2026.

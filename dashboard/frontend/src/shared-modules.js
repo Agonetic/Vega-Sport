@@ -17,3 +17,5 @@ export { default as PageFeedback } from "./components/PageFeedback.jsx";
 export * as tools from "./i18n/tools.js";
 export { default as useCrestColours } from "./hooks/useCrestColours.js";
 export { default as useBoxWidth } from "./hooks/useBoxWidth.js";
+export * as award from "./services/ballon-dor.js";
+export * as analysis from "./services/reserved-analysis.js";

@@ -16,6 +16,7 @@ export default {
   "nav.powerRanking": "Power Ranking",
   "nav.playerRanking": "Ballon d’Or-race",
   "nav.finds": "Verborgen talenten",
+  "nav.transfer": "Als hij daar tekent",
   "nav.styles": "Speelstijlen",
   "nav.calendar": "Programma",
   "nav.matches": "Wedstrijden",

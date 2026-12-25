@@ -76,6 +76,8 @@ SUITES = {
     "VEGA_V2_PANNADATA_E2E_DSN": "vega_v2_pannadata_e2e",
     # Global speed pass DB & worker suite (test_gh394_speed_and_worker.py, docs/FAILURE_MODES_GH394_SPEED.md).
     "VEGA_V2_SPEED_TEST_DSN": "vega_v2_speed_test",
+    # A player's chance at another club, on an invented football (test_signing.py, docs/FAILURE_MODES_SIGNING.md).
+    "VEGA_V2_SIGNING_TEST_DSN": "vega_v2_signing_test",
 }
 
 

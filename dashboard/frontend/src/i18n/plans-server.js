@@ -45,6 +45,7 @@ export const PLAN_TABLE = {
     alike: "similar",
     replacements: "replacements",
     swap: "simulator",
+    transfer: "transfer",
   },
   clubs: {
     clubProfile: null,
@@ -208,6 +209,10 @@ const COPY = {
       swap: [
         "Et s’il jouait à sa place ?",
         "Les résultats du club sans lui, ou avec un autre à sa place",
+      ],
+      transfer: [
+        "S’il signe là",
+        "Un joueur, un club, un prix : sa chance d’être titulaire et ce qu’il ferait là-bas.",
       ],
       clubProfile: [
         "Fiche, effectif et statistiques",
@@ -395,6 +400,10 @@ const COPY = {
         "What if they played instead?",
         "The club’s results without them, or with someone else in their place",
       ],
+      transfer: [
+        "If he signs there",
+        "A player, a club, a fee: his chance of being a regular and what he would do there.",
+      ],
       clubProfile: [
         "Profile, squad and statistics",
         "Matches, trends, injuries and suspensions",
@@ -571,6 +580,10 @@ const COPY = {
       swap: [
         "¿Y si jugara en su lugar?",
         "Los resultados del club sin él, o con otro en su lugar",
+      ],
+      transfer: [
+        "Si ficha ahí",
+        "Un jugador, un club, un precio: su probabilidad de ser titular y lo que haría allí.",
       ],
       clubProfile: [
         "Ficha, plantilla y estadísticas",
@@ -764,6 +777,10 @@ const COPY = {
         "Was wäre, wenn er stattdessen spielte?",
         "Die Ergebnisse des Clubs ohne ihn oder mit einem anderen an seiner Stelle",
       ],
+      transfer: [
+        "Wenn er dort unterschreibt",
+        "Ein Spieler, ein Verein, eine Ablöse: seine Chance auf einen Stammplatz und was er dort zeigen würde.",
+      ],
       clubProfile: [
         "Profil, Kader und Statistiken",
         "Spiele, Trends, Verletzte und Gesperrte",
@@ -943,6 +960,10 @@ const COPY = {
       swap: [
         "E se giocasse al suo posto?",
         "I risultati del club senza di lui, o con un altro al suo posto",
+      ],
+      transfer: [
+        "Se firma lì",
+        "Un giocatore, un club, un prezzo: la sua probabilità di essere titolare e che cosa farebbe lì.",
       ],
       clubProfile: [
         "Scheda, rosa e statistiche",
@@ -1139,6 +1160,10 @@ const COPY = {
         "Wat als hij in zijn plaats speelde?",
         "De resultaten van de club zonder hem, of met een ander in zijn plaats",
       ],
+      transfer: [
+        "Als hij daar tekent",
+        "Een speler, een club, een bedrag: zijn kans op een basisplaats en wat hij daar zou doen.",
+      ],
       clubProfile: [
         "Profiel, selectie en statistieken",
         "Wedstrijden, trends, blessures en schorsingen",
@@ -1312,6 +1337,10 @@ const COPY = {
       swap: [
         "E se jogasse no lugar dele?",
         "Os resultados do clube sem ele, ou com outro no lugar",
+      ],
+      transfer: [
+        "Se assinar lá",
+        "Um jogador, um clube, um preço: sua chance de ser titular e o que ele faria lá.",
       ],
       clubProfile: [
         "Ficha, elenco e estatísticas",
@@ -1495,6 +1524,10 @@ const COPY = {
       swap: [
         "А если бы он играл вместо него?",
         "Результаты клуба без него или с другим игроком на его месте",
+      ],
+      transfer: [
+        "Если он перейдёт",
+        "Игрок, клуб, цена: его шанс стать игроком основы и что он там показал бы.",
       ],
       clubProfile: [
         "Профиль, состав и статистика",

@@ -248,7 +248,9 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          # 269 rebuilds the index of the home's weekly grades without its predicate (not online, as 199 and 201).
          "269_home_weekly_grades_index.sql",
          # 270 adds one table and its view, the homes kept ready for the read API (-- vega:online).
-         "270_home_snapshots.sql"]
+         "270_home_snapshots.sql",
+         # 271 adds the five agg.signing_* tables of « S'il signe là » and their views (-- vega:online): nothing existing changes.
+         "271_signings.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no
 # version yet); C, a table that holds (its version kept).
 A, B, C = 9601, 9602, 9603
@@ -474,6 +476,9 @@ class DeploymentMigrationsTest(unittest.TestCase):
                     "SELECT count(*) FROM api.team_absence_players", "SELECT count(*) FROM api.team_absences",
                     "SELECT count(*) FROM api.match_probable_lineups", "SELECT count(*) FROM api.match_probable_lineup_players",
                     "SELECT count(*) FROM api.match_absence_players", "SELECT count(*) FROM api.match_absences",
+                    "SELECT count(*) FROM api.signing_models", "SELECT count(*) FROM api.signing_runs",
+                    "SELECT count(*) FROM api.signing_players", "SELECT count(*) FROM api.signing_clubs",
+                    "SELECT count(*) FROM api.signing_arrivals",
                     "SELECT count(*) FROM api.matchday_editions('l_v0009601', '2026')",
                     "SELECT count(*) FROM api.matchday_rounds('l_v0009601', '2026')",
                     f"SELECT count(*) FROM api.nation_summary(2026::smallint, {NATIONS[0]})"):
