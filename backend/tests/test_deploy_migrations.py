@@ -237,6 +237,8 @@ ADDED = ["155_player_grade_status.sql", "156_team_side_corrections.sql", "157_pa
          "264_dirty_editions_append_only.sql",
          # 265 keeps the counts of each match's actions the calculator recounted, and asks a VACUUM after 1 % of inserts.
          "265_match_action_sums.sql",
+         # 266 drops three indexes that open another one of the same table (no reader changes).
+         "266_redundant_indexes.sql",
          # 268 adds an index on agg.player_role_scores, which the calculator writes.
          "268_role_scores_cohort.sql"]
 # SportScore editions: A, a rank shared at different points (a version already kept); B, rank 5 in a table of two (no

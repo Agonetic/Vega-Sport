@@ -47,6 +47,25 @@ class BddOptimisationsTest(unittest.TestCase):
         cls.db.execute("DROP SCHEMA IF EXISTS api, ops, agg, core CASCADE")
         cls.db.close()
 
+    def test_no_index_opens_another_one(self):
+        """266: a plain index whose keys, in the same order and with the same condition, open another index is written for nothing."""
+        redundant = self.x("""
+            WITH i AS (
+              SELECT x.indexrelid, x.indrelid, c.relname, x.indisunique, x.indnkeyatts AS n, x.indnatts,
+                (string_to_array(x.indkey::text, ' '))[1:x.indnkeyatts] AS keys, string_to_array(x.indoption::text, ' ') AS options,
+                string_to_array(x.indclass::text, ' ') AS classes, pg_get_expr(x.indpred, x.indrelid) AS condition
+              FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid AND c.relam = (SELECT oid FROM pg_am WHERE amname = 'btree')
+              JOIN pg_class t ON t.oid = x.indrelid AND NOT t.relispartition JOIN pg_namespace s ON s.oid = t.relnamespace
+              WHERE s.nspname IN ('core', 'agg', 'ops') AND x.indexprs IS NULL)
+            SELECT a.relname FROM i a JOIN i b ON b.indrelid = a.indrelid AND b.indexrelid <> a.indexrelid
+            WHERE NOT a.indisunique AND a.n = a.indnatts AND b.n >= a.n AND a.condition IS NOT DISTINCT FROM b.condition
+              AND a.keys = b.keys[1:a.n] AND a.options = b.options[1:a.n] AND a.classes = b.classes[1:a.n]
+            GROUP BY 1 ORDER BY 1""").fetchall()
+        # Kept on purpose (266): much smaller than the index that contains them, and read for many players at a time.
+        kept = ["lineup_players_player_id", "player_list_positions_season_player", "player_list_teams_season_player",
+                "player_match_stats_player_id_season_id"]
+        self.assertEqual([name for (name,) in redundant], kept)
+
     def test_the_recent_seasons_tables_are_vacuumed_after_one_percent(self):
         """265: a partitioned table has no storage option, so each season's table has its own, those to come included."""
         def options(season):
