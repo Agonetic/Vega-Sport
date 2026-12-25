@@ -20,6 +20,7 @@ Each line names a way to fail, what happens then, and the test that holds it (`t
 | A9 | A schema that lets an unknown field through. | Every schema is closed. |
 | A10 | « Lyon » means Lyon La Duchère, « Nice » finds no OGC Nice, « Man City » nothing at all: the site's search gives four clubs, by the alphabet. | The clubs' directory completes it: the names that answer the most words, then the Power Ranking. Nicknames and French names are translated first. A person's name asks for no directory. |
 | A11 | A player's season cut at 25 matches: 13 goals said for the 34 of Salah in 2024/2025. | The read gives 25 matches a page: the tool, which adds the totals up itself, asks for the whole season in one. |
+| A12 | « The next match » is the 15:00 one when another starts at 12:30: the read puts a day's matches by identifier. | The tool reads the day whole, sorts by kick-off, then keeps what was asked. |
 
 ## 2. Who asks, and what they have left
 

@@ -67,7 +67,7 @@ On 25 December 2026, effort `low`, three questions at once, the answers read by 
 | | Opus 5.6 | Sonnet 5.6 | Haiku 5.5 |
 |---|---|---|---|
 | Passed, second series | 49 of 50 | 48 of 50 | 26 of 29, then the connection dropped |
-| Wrong figures of the model's own, two series | none | none | two |
+| Wrong facts of the model's own, two series | none | none | two |
 | 1,000 questions | $17.58 | $9.17 | about $0.50 |
 | Whole answer, median | 13.5 s | 14.4 s | 9.0 s |
 

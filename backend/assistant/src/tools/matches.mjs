@@ -95,6 +95,9 @@ export const match = {
   },
 };
 
+/** By day, then by kick-off: the reads put a day's matches in no order a reader would know. */
+const kickOff = (m) => `${m.date} ${m.time_utc ?? "9"}`;
+
 export const calendrier = {
   title: "Calendrier et résultats",
   description:
@@ -120,14 +123,11 @@ export const calendrier = {
     // Played matches from the latest, the others from the nearest.
     const order = wanted === "joues" || (adversaire && wanted === "tous") ? "desc" : "asc";
     const from = du ?? (wanted === "a_venir" ? today : null);
-    let rows, more;
+    let rows,
+      more = false;
     if (club && !adversaire) {
       const { data } = await read("/api/read/club", { team: club, season: label, leagues: chosen ? chosen.id : "all", detail: "summary", page: 1, limit: 100 });
-      const kept = data.fixtures
-        .filter((f) => (status === "all" || f.status === (status === "played" ? "finished" : "not_started")) && (!from || f.date >= from) && (!au || f.date <= au))
-        .sort((a, b) => String(a.date).localeCompare(String(b.date)) * (order === "desc" ? -1 : 1));
-      rows = kept.slice(0, limite);
-      more = kept.length > limite;
+      rows = data.fixtures.filter((f) => (status === "all" || f.status === (status === "played" ? "finished" : "not_started")) && (!from || f.date >= from) && (!au || f.date <= au));
     } else {
       const body = await read("/api/fixtures", {
         ...(adversaire ? { teams: `${club},${adversaire}` } : { seasons: `${label},${year}` }),
@@ -136,11 +136,14 @@ export const calendrier = {
         from,
         to: au,
         order,
-        limit: limite,
+        // More than asked: the first of a day is known once the day is whole.
+        limit: 100,
       });
       rows = body.data.matches;
       more = Boolean(body.pagination?.nextCursor);
     }
+    more ||= rows.length > limite;
+    rows = rows.toSorted((a, b) => kickOff(a).localeCompare(kickOff(b)) * (order === "desc" ? -1 : 1)).slice(0, limite);
     return clean({
       saison: adversaire ? null : label,
       competition: chosen?.name,

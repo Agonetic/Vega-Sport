@@ -71,6 +71,11 @@ test("the next matches start today, the played ones from the latest", async () =
   assert.equal(next.get("order"), "asc");
   const { value } = await runTool("calendrier", { club: "t_aaaaa1", statut: "joues" }, context);
   assert.deepEqual(value.matchs.map((m) => m.match), ["m_aaaaa2", "m_aaaaa1"]);
+  // The read gives a day's matches by identifier: the first to kick off is the next one all the same.
+  const at = (id, time) => ({ id, date: "2026-12-26", time_utc: time && `2026-12-26T${time}:00Z`, status: "not_started" });
+  const sameDay = (url) => (url.pathname === "/api/fixtures" ? json({ data: { matches: [at("m_unknwn", null), at("m_fulham", "15:00"), at("m_villa1", "12:30"), at("m_newcas", "20:00")].slice(0, Number(url.searchParams.get("limit"))) }, pagination: { nextCursor: null } }) : null);
+  const day = (await run("calendrier", { competition: "Ligue 1", limite: 2 }, { instead: sameDay })).value;
+  assert.deepEqual([day.matchs.map((m) => m.match), typeof day.suite], [["m_villa1", "m_fulham"], "string"]);
 });
 
 test("a name people use finds its competition; a shared one is given back with its candidates", () => {
