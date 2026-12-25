@@ -235,15 +235,16 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!ImportValue vega-v2-alerts-topic]
       OKActions: [!ImportValue vega-v2-alerts-topic]
-  # The lines of the front (src/front.mjs, src/stripe.mjs) inside the runtime's JSON, where a quote is written \": an event
-  # of Stripe refused, a 502 (Stripe or Neon did not do it), an e-mail not sent, a subscription the daily run could not
-  # write, settings that close the payments. No default value: the figure is sent, and billed, only when one is met.
+  # The filters read the lines of the front (src/front.mjs, src/stripe.mjs) inside the runtime's JSON, where a quote is
+  # written \". No default value: a figure is sent, and billed, only when a line is met.
+  # What Stripe or the person tries again: an event refused, a 502 (Stripe or Neon did not do it), a payment page while the
+  # base is down, settings that close the payments.
   PaymentFailuresFilter:
     Type: AWS::Logs::MetricFilter
     Condition: Payments
     Properties:
       LogGroupName: !Ref FrontLogs
-      FilterPattern: '%/account/stripe\W+status\W+[45]|status\W+502\W+ms|not_sent|unwritten\W+[1-9]|payments\x20closed%'
+      FilterPattern: '%/account/stripe\W+status\W+[45]|status\W+502\W+ms|checkout\W+status\W+50[03]|portal\W+status\W+50[03]|withdraw\W+status\W+50[03]|payments\x20closed%'
       MetricTransformations:
         - {MetricNamespace: Vega/Account, MetricName: PaymentFailures, MetricValue: '1', Unit: Count}
   PaymentFailuresAlarm:
@@ -251,7 +252,7 @@ Resources:
     Condition: Payments
     Properties:
       AlarmName: vega-v2-account-payments
-      AlarmDescription: Two failures or more over a trailing 24 hours among payments, Stripe's events, their e-mails and account deletions
+      AlarmDescription: Two failures or more over a trailing 24 hours among payments, Stripe's events and account deletions
       Namespace: Vega/Account
       MetricName: PaymentFailures
       Statistic: Sum
@@ -259,6 +260,34 @@ Resources:
       EvaluationPeriods: 1
       DatapointsToAlarm: 1
       Threshold: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue vega-v2-alerts-topic]
+      OKActions: [!ImportValue vega-v2-alerts-topic]
+  # What nobody tries again before the next morning, or ever: an e-mail not sent, a subscription the daily run could not
+  # write, a refund Stripe refuses for good (400 to 404), or its note that an e-mail left.
+  LeftUndoneFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: Payments
+    Properties:
+      LogGroupName: !Ref FrontLogs
+      FilterPattern: '%not_sent|unwritten\W+[1-9]|POST\x20refunds\W+status\W+40[0-4]|POST\x20subscriptions\W+status\W+40[0-4]%'
+      MetricTransformations:
+        - {MetricNamespace: Vega/Account, MetricName: LeftUndone, MetricValue: '1', Unit: Count}
+  # Two days in one window: the same failure every morning is one e-mail, not one a day. CloudWatch then looks once an hour.
+  LeftUndoneAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Payments
+    Properties:
+      AlarmName: vega-v2-account-left-undone
+      AlarmDescription: An e-mail, a refund or a subscription was left undone within the last two days. It waits for the next morning, or for somebody
+      Namespace: Vega/Account
+      MetricName: LeftUndone
+      Statistic: Sum
+      Period: 172800
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!ImportValue vega-v2-alerts-topic]
