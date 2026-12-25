@@ -224,6 +224,60 @@ LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE core.matches ADD COLUMN unused int; END
         good_offline = "SET LOCAL lock_timeout = '3s';\nCREATE INDEX idx_matches_test ON core.matches(season_id, id);\n"
         self.assertEqual(db_guardrails.check_migration_text("backend/sql/225_offline.sql", good_offline), [])
 
+    def test_04b_m2_brief_lock_takes_only_what_lasts_an_instant(self):
+        """docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md, BL8 and BL9."""
+        head = "-- vega:brief-lock\nSET LOCAL lock_timeout = '3s';\n"
+
+        def rules(sql):
+            return {v.rule for v in db_guardrails.check_migration_text("backend/sql/999_brief.sql", sql)}
+
+        for good in (
+            "ALTER TABLE agg.team_power ADD COLUMN women boolean NOT NULL DEFAULT false;",
+            "ALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "ALTER TABLE agg.level_runs ADD COLUMN IF NOT EXISTS a numeric(6, 2) DEFAULT -1.5, ADD b text NOT NULL DEFAULT 'none'::text;",
+            "ALTER TABLE agg.player_season_stats SET (autovacuum_vacuum_max_threshold = 500, vacuum_index_cleanup = on);",
+            "ALTER TABLE agg.player_season_stats RESET (vacuum_index_cleanup);",
+            "CREATE INDEX IF NOT EXISTS player_role_scores_cohort_2 ON agg.player_role_scores (cohort_id);",
+            "DROP INDEX agg.player_match_grades_match_z;",
+            "CREATE TRIGGER t AFTER INSERT ON agg.player_level FOR EACH ROW EXECUTE FUNCTION ops.f();",
+            "CREATE TABLE agg.child (match_id integer PRIMARY KEY REFERENCES core.matches(id));",
+            "CREATE TABLE agg.fresh (id integer);\nALTER TABLE agg.fresh ADD CONSTRAINT fresh_id CHECK (id > 0);",
+        ):
+            with self.subTest(good):
+                self.assertEqual(rules(head + good), set())
+        for bad in (
+            "ALTER TABLE agg.team_power DROP COLUMN women;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer, DROP COLUMN women;",
+            "ALTER TABLE ops.dirty_editions DROP CONSTRAINT dirty_editions_pkey;",
+            "ALTER TABLE ops.transfermarkt_reads ADD CONSTRAINT kind_check CHECK (kind <> '');",
+            "ALTER TABLE agg.team_power ALTER COLUMN rank TYPE bigint;",
+            "ALTER TABLE agg.team_power ALTER COLUMN rank SET NOT NULL;",
+            "ALTER TABLE agg.team_power RENAME COLUMN rank TO place;",
+            "ALTER TABLE agg.team_power RENAME TO team_strength;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer NOT NULL;",
+            "ALTER TABLE agg.team_power ADD COLUMN a uuid DEFAULT gen_random_uuid();",
+            "ALTER TABLE agg.team_power ADD COLUMN a timestamptz DEFAULT clock_timestamp();",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer GENERATED ALWAYS AS (rank + 1) STORED;",
+            "ALTER TABLE agg.team_power ADD COLUMN a bigserial;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer UNIQUE;",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer REFERENCES core.matches(id);",
+            "ALTER TABLE agg.team_power ADD COLUMN a integer CHECK (a > 0);",
+            "CREATE UNIQUE INDEX u ON agg.team_power (rank);",
+            "DROP INDEX agg.dated_player_facts_narrow;",  # unique (257): an ON CONFLICT of the previous code may need it
+            "DROP INDEX agg.player_match_grades_match_z, agg.dated_player_facts_narrow;",
+            "DROP TRIGGER level_digest_insert ON agg.player_level;",
+            "DROP TABLE agg.player_index;",
+            "TRUNCATE agg.player_index;",
+            "CREATE TABLE core.shots_2099 PARTITION OF core.shots FOR VALUES IN (2099);",
+            "SET LOCAL transaction_timeout = 0;\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "SELECT set_config('transaction_timeout', '0', true);\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+            "-- vega:online\nALTER TABLE agg.level_runs ADD COLUMN digest text;",
+        ):
+            with self.subTest(bad):
+                self.assertIn("M2", rules(head + bad))
+        # The other rules hold for it too.
+        self.assertIn("M1", rules("-- vega:brief-lock\nALTER TABLE agg.level_runs ADD COLUMN digest text;"))
+
     def test_05_m3_security_definer_requires_safe_search_path_revoke_and_grant(self):
         for label, bad_sql in (
             (

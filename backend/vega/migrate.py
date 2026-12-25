@@ -26,12 +26,13 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 from urllib.parse import quote
 
 import psycopg
 from psycopg import sql
 
-from .store import migrate
+from .store import BRIEF_LOCK_SECONDS, BriefLockError, migrate
 from .worker import connect
 
 LOGINS = ("collect", "calc", "read", "account", "panna")
@@ -284,6 +285,11 @@ SQL = Path(__file__).resolve().parents[1] / "sql"
 # functions or views redefined with the same columns) says so on a line of its own. Unmarked, the services are stopped
 # before it applies (FAILURE_MODES_OPTIMISATIONS.md GH157).
 ONLINE = re.compile(r"^-- vega:online[ \t]*$", re.M)
+# One that also keeps the previous code working but locks an existing table for an instant (a column added with a constant
+# default, an index dropped, a storage setting) says this instead: applied while the services run, within a limit, else
+# with the services stopped (docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md).
+BRIEF_LOCK = re.compile(r"^-- vega:brief-lock[ \t]*$", re.M)
+BRIEF_LOCK_ATTEMPTS, BRIEF_LOCK_PAUSE = 5, 2
 # Exit codes the Deploy reads (infra/aws/deploy.sh): a pending migration needs the services stopped; the base holds a
 # migration this image does not know.
 STOP_REQUIRED, UNKNOWN = 3, 4
@@ -338,6 +344,29 @@ def online(path):
     return bool(ONLINE.search(Path(path).read_text(encoding="utf-8")))
 
 
+def brief_lock(path):
+    return bool(BRIEF_LOCK.search(Path(path).read_text(encoding="utf-8")))
+
+
+def apply_pending(conn, brief, vector=False):
+    """Applies the pending files while the services run. None, or why the file named must wait for them to stop: its
+    table stays held, or it needs longer than an instant. An error of the file itself is raised as any other."""
+    for attempt in range(1, BRIEF_LOCK_ATTEMPTS + 1):
+        try:
+            migrate(conn, vector=vector, brief=brief)
+            return None
+        except BriefLockError as refused:
+            if isinstance(refused.__cause__, psycopg.errors.TransactionTimeout):
+                return f"{refused} needs its locks for more than {BRIEF_LOCK_SECONDS} s"
+            if not isinstance(refused.__cause__, (psycopg.errors.LockNotAvailable, psycopg.errors.DeadlockDetected)):
+                raise
+            print(f"{refused}: another session holds its table (attempt {attempt} of {BRIEF_LOCK_ATTEMPTS})", file=sys.stderr, flush=True)
+            held = f"{refused} waits for a table that another session holds"
+        if attempt < BRIEF_LOCK_ATTEMPTS:
+            time.sleep(BRIEF_LOCK_PAUSE)
+    return held
+
+
 def main(env=os.environ, argv=()):
     argv = list(argv)
     if argv not in ([], ["--online"], ["--verify-checksums"]):
@@ -365,14 +394,19 @@ def main(env=os.environ, argv=()):
         if changed:
             print(f"MIGRATION_CHECKSUM_CHANGED {', '.join(changed)}: applied with other bytes", file=sys.stderr)
             return 1
+        brief = frozenset()
         if argv == ["--online"]:
-            blocking = [p.name for p in pending if not online(p)]
+            brief = frozenset(p.name for p in pending if brief_lock(p))
+            blocking = [p.name for p in pending if not online(p) and p.name not in brief]
             if blocking:
                 print(f"STOP_REQUIRED {len(blocking)} pending migration(s) not marked '-- vega:online': {', '.join(blocking)}", file=sys.stderr)
                 return STOP_REQUIRED
         present = conn.execute("SELECT to_regclass('ops.schema_migrations') IS NOT NULL").fetchone()[0]
         count = conn.execute("SELECT count(*) FROM ops.schema_migrations").fetchone()[0] if present else 0
-        migrate(conn, vector=vector)
+        waits = apply_pending(conn, brief, vector)
+        if waits:
+            print(f"STOP_REQUIRED {waits}", file=sys.stderr)
+            return STOP_REQUIRED
         after = conn.execute("SELECT count(*) FROM ops.schema_migrations").fetchone()[0]
         line = f"migrations applied={after - count} total={after}"
         if account:

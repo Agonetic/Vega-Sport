@@ -218,13 +218,23 @@ def connect(dsn, *, connect_timeout=None, options=None):
     return psycopg.connect(dsn, autocommit=True, **_connection_kwargs(dsn, connect_timeout=connect_timeout, options=options))
 
 
-def migrate(conn, *, vector=False):
+# A migration marked `-- vega:brief-lock` applied while the services run: its whole transaction, waits included, ends by
+# then (docs/audits/2026-12-25/FAILURE_MODES_BRIEF_LOCK.md). Under the read API's 8 s: a read that waits for it still answers.
+BRIEF_LOCK_SECONDS = 6
+
+
+class BriefLockError(RuntimeError):
+    """A file given as `brief` was not applied: its name; the database's error is the cause."""
+
+
+def migrate(conn, *, vector=False, brief=frozenset()):
     """Apply immutable checksummed migrations; never touch an existing legacy schema.
 
     Each file commits on its own: a value added to an enum (ALTER TYPE ... ADD VALUE)
     can only be used once that transaction has committed, so a later file may rely on
     it. A failing file rolls back alone and stops the run. On a new database, the
     files up to the one creating ops.schema_migrations run as one transaction.
+    A file named in `brief` holds its locks for BRIEF_LOCK_SECONDS at most and fails as BriefLockError.
     """
     directory = Path(__file__).resolve().parents[1] / "sql"
     files = sorted(
@@ -254,21 +264,28 @@ def migrate(conn, *, vector=False):
                 )
     for name, source in sources:
         checksum = hashlib.sha256(source.encode()).digest()
-        with conn.transaction():
-            conn.execute("SET LOCAL lock_timeout = '3s'")
-            conn.execute(lock)
-            applied = conn.execute(
-                "SELECT checksum FROM ops.schema_migrations WHERE version=%s", (name,)
-            ).fetchone()
-            if applied:
-                if bytes(applied[0]) != checksum:
-                    raise StoreError("MIGRATION_CHECKSUM_CHANGED")
-                continue
-            conn.execute(source)
-            conn.execute(
-                "INSERT INTO ops.schema_migrations(version,checksum) VALUES(%s,%s)",
-                (name, checksum),
-            )
+        try:
+            with conn.transaction():
+                conn.execute("SET LOCAL lock_timeout = '3s'")
+                conn.execute(lock)
+                applied = conn.execute(
+                    "SELECT checksum FROM ops.schema_migrations WHERE version=%s", (name,)
+                ).fetchone()
+                if applied:
+                    if bytes(applied[0]) != checksum:
+                        raise StoreError("MIGRATION_CHECKSUM_CHANGED")
+                    continue
+                if name in brief:
+                    conn.execute(f"SET LOCAL transaction_timeout = '{BRIEF_LOCK_SECONDS}s'")
+                conn.execute(source)
+                conn.execute(
+                    "INSERT INTO ops.schema_migrations(version,checksum) VALUES(%s,%s)",
+                    (name, checksum),
+                )
+        except psycopg.Error as error:
+            if name not in brief:
+                raise
+            raise BriefLockError(name) from error
     # The tables the read API's views and functions read, tracked again when the map is older than the schema (182,
     # FAILURE_MODES_OPTIMISATIONS.md GH137A): a table a later migration adds to a read gets its triggers, and a tracking
     # that failed is made again by the next run. A run that applied nothing to an up-to-date map tracks nothing (and
