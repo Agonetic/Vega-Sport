@@ -434,3 +434,13 @@ test("I18N-11: zero-bloat detail i18n JSON packs have 100% parity, zero missing 
   assert.deepEqual(missingT, [], `Missing static t() keys: ${missingT}`);
   assert.deepEqual(missingTd, [], `Missing static td() keys: ${missingTd}`);
 });
+
+test("I18N-12: the French texts are in French and say « vous » to the visitor", async () => {
+  const [fr, pt] = await Promise.all(["fr", "pt"].map(loadMessages));
+  const detailsFr = (await import("../dashboard/frontend/src/i18n/details-fr.js")).default;
+  const toolsFr = JSON.parse(readFileSync(path.join(ROOT, "dashboard/frontend/public/i18n/tools/fr.json"), "utf8"));
+  for (const [key, text] of Object.entries({ ...fr, ...detailsFr, ...toolsFr }))
+    assert.doesNotMatch(text, /(?<!\p{L})(?:(?:tu|toi|ton|ta|tes|te)(?!\p{L})|t[’']\p{L})/iu, key);
+  for (const key of Object.keys(fr).filter((k) => /^fantasyClub\.ruleset\..+\.primaryKpi$/.test(k)))
+    assert.notEqual(fr[key], pt[key], key);
+});
