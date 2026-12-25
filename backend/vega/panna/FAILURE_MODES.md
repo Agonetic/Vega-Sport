@@ -47,6 +47,10 @@ Architecture: native multi-provider ingestion directly into `core.*` and `ops.*`
 
 ## 4. Full A + B + C + D Ingestion, Windowing, Idempotency & Resumability
 
+Since 25 December 2026 the nightly load compares each recent match with what the base holds and writes only those that
+differ (`docs/FAILURE_MODES_NIGHTLY_COLLECTION.md`). Where a mode below says that it rewrites the last 60 days, the rows are
+still worked out from the files every night: what the mode asks of them is true of the comparison too.
+
 | ID | Failure mode / Edge case | Expected outcome |
 | --- | --- | --- |
 | PN-20 | Season window boundary (`< 2021/22` historical rows vs `>= 2021/22` eligible rows) | Rows strictly before Vega season `2021/2022` (`season_id < 2021`, or undated qualifiers/friendlies before `2021-01-01`) are skipped; `2021/2022` through current season are ingested completely. Calendar-year leagues (`2021` -> `2021/2022`) and tournament exceptions (`Euro 2020` in 2021 -> `2020/2021` excluded; `AFCON 2021` in 2022 -> `2021/2022` included) follow `vega.seasons.sporting_season`. |
