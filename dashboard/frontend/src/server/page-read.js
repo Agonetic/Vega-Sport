@@ -1,7 +1,7 @@
 /**
  * The API reads of the pages the server draws (entity-, home- and directory-bootstrap.js), kept between two makings
  * of a page: a failure of the API gives back its last answer, where the page used to be made again without its data and
- * served empty to everyone, even after the API was back (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-9).
+ * served empty to everyone, even after the API was back (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-11).
  *
  * `unstable_cache` rather than `fetch`'s own cache: both renew an old answer while a static page is made, but only the
  * first falls back on the one it had when the renewal throws.
@@ -11,14 +11,14 @@ import { unstable_cache } from "next/cache.js";
 /** What a page may still take, once its reads are cut, to be made with the answers kept (bootstrap-deadline.js). */
 export const KEPT_GRACE_MS = 400;
 
-/** Refusals that say nothing of the address: asked too early, too often, or too slowly. */
-const BUSY = new Set([408, 425, 429]);
+/** Refusals that say nothing of the address: the door before the API or its key, asked too early, too often, too slowly. */
+const REFUSED = new Set([401, 403, 408, 425, 429]);
 
 /** One answer of the API. Throws when it gave none: an outage, a refusal to be asked again, a cut or late answer. */
 async function ask(url, init) {
   const response = await fetch(url, { ...init, cache: "no-store" });
   const { status } = response;
-  if (status >= 500 || BUSY.has(status))
+  if (status >= 500 || REFUSED.has(status))
     throw new Error(`Initial data unavailable (${status})`);
   return {
     at: Date.now(),
@@ -56,8 +56,9 @@ export function pageReader({
       signal: signal || AbortSignal.timeout(budgetMs),
     };
     const url = origin + path;
-    // The key holds the address alone: never the server's own key to the API.
-    const answer = await keep(() => ask(url, init), ["page", url], {
+    // The key holds the format of what `ask` gives (another list of fields, another number) and the address, never the
+    // server's own key to the API.
+    const answer = await keep(() => ask(url, init), ["page-1", url], {
       revalidate,
     })();
     if (Date.now() - answer.at > revalidate * 1000) onKept?.(answer.at);

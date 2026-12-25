@@ -1,4 +1,4 @@
-// A short failure of the API must not empty a page that was good (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-10).
+// A short failure of the API must not empty a page that was good (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-11).
 // Written before the code: on main, a page made again during an outage came without its data, and was kept so.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -110,6 +110,9 @@ test("KP-1: an outage gives back the last answer, and the API's return a new one
     DOWN,
     () => new Response("", { status: 500 }),
     () => new Response("slow down", { status: 429 }),
+    // The door before the API, or its key while it changes: nothing about the address.
+    () => new Response("", { status: 401 }),
+    () => new Response("", { status: 403 }),
     () => new Response('{"n":', { status: 200 }),
     () => Promise.reject(new TypeError("fetch failed")),
   ])
@@ -277,6 +280,26 @@ test("KP-9: a slow API and nothing kept: the page does not wait for the grace", 
     }),
     "empty",
   );
+});
+
+test("KP-11: what is kept names its format: another one is never read as this one", async () => {
+  const keys = [];
+  const kept = [];
+  const read = reader({
+    keep: (ask, key) => async () => {
+      keys.push(key);
+      const answer = await ask();
+      kept.push(Object.keys(answer));
+      return answer;
+    },
+  });
+  await withApi(
+    () => Response.json({ n: 1 }),
+    () => read("/api/x"),
+  );
+  // Another list of fields needs another number: a deployment reads what the one before it kept.
+  assert.deepEqual(kept, [["at", "status", "date", "age", "body"]]);
+  assert.deepEqual(keys, [["page-1", `${ORIGIN}/api/x`]]);
 });
 
 const MANIFEST = {
