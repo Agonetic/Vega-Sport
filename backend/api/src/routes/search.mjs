@@ -27,20 +27,18 @@ import { createHash } from "node:crypto";
 import { inEuropeFocus } from "../../../../dashboard/shared/competition-scope.js";
 import { namedPlayers } from "../full-names.mjs";
 import { matchesEtag, reject, send, validateParams } from "../http.mjs";
+import { foldSql, foldText } from "../publication.mjs";
 
 const LIMITS = { players: 6, clubs: 4 };
-const normalized = (value) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-// Players and clubs are compared on their stored search names (057): the same folding.
-const textSql = (column) => `regexp_replace(normalize(lower(${column}),NFD),'[̀-ͯ]','','g')`;
 // What separates two words of a query (JavaScript's white space, the hyphen, both
 // apostrophes and the dot); then the same characters one by one, which the SQL turns
 // into spaces to cut a name into the same words as the terms.
 export const WORD_SPLIT = /[\s\-'’.]+/;
 export const WORD_SEPARATORS =
   "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff-'’.";
-// v2: players ranked by relevance (an answer kept under v1 had the prefix order). v3: those stored as "J. Last" answer their full name.
+// v2: players ranked by relevance (an answer kept under v1 had the prefix order). v3: those stored as "J. Last" answer their full name. v4: « bodo » finds Bodø.
 const searchTag = (version, season, needle) =>
-  `W/"search-v3-${createHash("sha256").update(JSON.stringify([version, season, needle])).digest("hex")}"`;
+  `W/"search-v4-${createHash("sha256").update(JSON.stringify([version, season, needle])).digest("hex")}"`;
 
 // $1 needle, $2 season, $3 %needle%, $4 needle%, $5 %term% patterns, $6 terms, $7 the
 // season's id (bound, so only that season's partitions are planned and read), $8 the
@@ -87,7 +85,7 @@ const SEPARATOR = `[${WORD_SEPARATORS.replace("-", "")}-]`, LETTER = SEPARATOR.r
 const inWord = (term) => term.replace(/[\\^$*+?()[\]{}|]/g, "\\$&"), word = (forms) => `(^|${SEPARATOR})(${forms})($|${SEPARATOR})`;
 const MAX_TERMS = 8, BITS = Array.from({ length: MAX_TERMS }, (_, i) => i);
 const searchSql = (full) => {
-  const judged = full ? "coalesce(f.name,k.search_name)" : "k.search_name";
+  const judged = full ? "coalesce(f.name,k.search_key)" : "k.search_key";
   const guess = "f.player_id IS NOT NULL AND f.name IS NULL";
   const judgement = full
     ? `CASE WHEN p.guess THEN 4 ELSE r.tier END AS tier,bit_count(p.missing::bit(${MAX_TERMS})) AS missed,
@@ -99,10 +97,10 @@ WITH alias_hits AS MATERIALIZED (
  CROSS JOIN LATERAL unnest($6::text[],$5::text[]) AS x(term,pattern)
  WHERE x.term=ANY(string_to_array(a.search_aliases,' '))
 ), term_teams AS MATERIALIZED (
- SELECT x.pattern,t.team_id,1<<(x.n::int-1) AS bit FROM unnest($5::text[]) WITH ORDINALITY AS x(pattern,n) JOIN api.team_keys t ON t.search_name LIKE x.pattern
+ SELECT x.pattern,t.team_id,1<<(x.n::int-1) AS bit FROM unnest($5::text[]) WITH ORDINALITY AS x(pattern,n) JOIN api.team_keys t ON t.search_key LIKE x.pattern
 ), term_leagues AS MATERIALIZED (
  SELECT x.pattern,e.competition_season_id,1<<(x.n::int-1) AS bit FROM unnest($5::text[]) WITH ORDINALITY AS x(pattern,n)
- JOIN api.edition_keys e ON e.season_id=$7::smallint AND ${textSql("e.league")} LIKE x.pattern
+ JOIN api.edition_keys e ON e.season_id=$7::smallint AND ${foldSql("e.league")} LIKE x.pattern
 ), answerable AS MATERIALIZED (
  SELECT DISTINCT m.mask FROM (SELECT DISTINCT t.mask|l.mask AS mask
    FROM (SELECT 0 AS mask UNION SELECT bit_or(bit) FROM term_teams GROUP BY team_id) t
@@ -121,10 +119,10 @@ WITH alias_hits AS MATERIALIZED (
       WHEN k.player_id IN (SELECT player_id FROM alias_hits) THEN (SELECT CASE WHEN bool_and(${judged} ~ x.whole OR (k.player_id,x.pattern) IN (SELECT player_id,pattern FROM alias_hits)) THEN 0 ELSE 3 END
         FROM unnest($5::text[],$11::text[]) AS x(pattern,whole))
       ELSE 3 END AS step
-    FROM (SELECT player_id,name,search_name FROM api.player_keys WHERE search_name LIKE ANY($5::text[])
+    FROM (SELECT player_id,name,search_key FROM api.player_keys WHERE search_key LIKE ANY($5::text[])
      UNION ALL
-     SELECT player_id,name,search_name FROM api.player_keys WHERE player_id IN (SELECT player_id FROM alias_hits${full ? " UNION SELECT unnest($14::int[])" : ""})
-      AND (search_name LIKE ANY($5::text[])) IS NOT TRUE) k${full ? " LEFT JOIN unnest($14::int[],$15::text[]) AS f(player_id,name) ON f.player_id=k.player_id" : ""}
+     SELECT player_id,name,search_key FROM api.player_keys WHERE player_id IN (SELECT player_id FROM alias_hits${full ? " UNION SELECT unnest($14::int[])" : ""})
+      AND (search_key LIKE ANY($5::text[])) IS NOT TRUE OFFSET 0) k${full ? " LEFT JOIN unnest($14::int[],$15::text[]) AS f(player_id,name) ON f.player_id=k.player_id" : ""}
     CROSS JOIN LATERAL (SELECT ${BITS.map((i) => `coalesce((coalesce(${judged},'') NOT LIKE ($5::text[])[${i + 1}])::int*${1 << i},0)`).join("+")} AS missing OFFSET 0) b
     CROSS JOIN LATERAL (SELECT a.missing,bit_count(a.missing::bit(${MAX_TERMS}))::int AS missed,
       bit_count((((1<<cardinality($5::text[]))-1& ~a.missing)-1)::bit(32))::int+1 AS held FROM (SELECT CASE WHEN b.missing<>0 AND k.player_id IN (SELECT player_id FROM alias_hits)
@@ -167,9 +165,9 @@ WITH alias_hits AS MATERIALIZED (
    ORDER BY a.date DESC NULLS LAST,a.kickoff_at DESC NULLS LAST,a.match_id DESC LIMIT 1) a
 ), club_names AS MATERIALIZED (
  SELECT t.team_id,t.public_id AS id,t.name,t.image_url,t.country,
- CASE WHEN t.search_name=$1 OR t.search_initials=$1 THEN 0 WHEN t.search_name LIKE $4 THEN 1 ELSE 2 END AS rank
+ CASE WHEN t.search_key=$1 OR t.initials_key=$1 THEN 0 WHEN t.search_key LIKE $4 THEN 1 ELSE 2 END AS rank
  FROM api.team_keys t
- WHERE t.search_name LIKE $3 OR t.search_initials LIKE $4
+ WHERE t.search_key LIKE $3 OR t.initials_key LIKE $4
 ), preferred_clubs AS MATERIALIZED (
  SELECT c.* FROM club_names c WHERE c.rank<2 AND EXISTS (SELECT 1 FROM api.team_editions e WHERE e.team_id=c.team_id AND e.season=$2)
  ORDER BY c.rank,c.name,c.id LIMIT 5
@@ -209,7 +207,7 @@ export function createSearchRoute(read) {
     const raw = params.get("q") || "",
       season = params.get("season");
     if (raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw) || !/^\d{4}(?:\/\d{4})?$/.test(season || "")) reject(400, "Recherche invalide.");
-    const needle = normalized(raw);
+    const needle = foldText(raw).trim();
     if (needle.length < 2) return send(req, { players: [], clubs: [], playersHasMore: false, clubsHasMore: false }, 200);
     const words = needle.split(WORD_SPLIT).filter(Boolean);
     const terms = [...new Set(words)];

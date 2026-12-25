@@ -5,6 +5,7 @@
  * an edition stands for a legacy partition (season × competition).
  */
 import { createHash } from "node:crypto";
+import { foldLetters } from "../../../dashboard/shared/fold-letters.js";
 import { matchesEtag, reject, send } from "./http.mjs";
 
 export const bindValue = (values, value) => {
@@ -304,11 +305,16 @@ export function readPageArgs(params, defaultLimit = 20) {
 }
 
 export const normalizedSql = (column) => `regexp_replace(normalize(lower(coalesce(${column},'')),NFD),'[̀-ͯ]','','g')`;
+/** A name as a search compares it, in SQL and here: the letters of api.player_keys.search_key (281). normalizedSql alone orders names. */
+export const foldSql = (column) =>
+  `translate(replace(replace(replace(replace(${normalizedSql(column)},'ß','ss'),'æ','ae'),'œ','oe'),'þ','th'),'øłıđð','olidd')`;
 export const foldText = (value) =>
-  String(value || "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+  foldLetters(
+    String(value || "")
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase(),
+  );
 export const likeText = (value) => foldText(value).replace(/[\\%_]/g, "\\$&");
 export const finiteSql = (column) =>
   `(${column} IS NOT NULL AND ${column}::float8 NOT IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8))`;

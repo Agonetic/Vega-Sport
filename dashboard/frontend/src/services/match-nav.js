@@ -4,6 +4,7 @@
  * (`round_name`, null without one): /api/matchdays, built from the same fixtures, names no round it lacks, and is not
  * asked. A row without the field (the football client's snapshot, an older server's pages) takes its round from
  * /api/matchdays as before (FAILURE_MODES_OPTIMISATIONS.md GH129-e, GH129-n). */
+import { normalizeText } from "../model.js";
 import { readPages } from "../season_data.js";
 import { completeFixtures, normalizeFixtureSeason } from "./fixture-pages.js";
 import { measuredXg } from "./match-gaps.js";
@@ -467,20 +468,14 @@ export function navPosition(groups, id) {
   };
 }
 
-const fold = (text) =>
-  String(text || "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-
 /** The season's matches of a club whose name holds the query (accents and case ignored). */
 export function navSearch(groups, query) {
-  const words = fold(query).split(/\s+/).filter(Boolean);
+  const words = normalizeText(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return groups.flatMap((group) =>
     group.matches
       .filter((match) => {
-        const names = fold(`${match.home.name} ${match.away.name}`);
+        const names = normalizeText(`${match.home.name} ${match.away.name}`);
         return words.every((word) => names.includes(word));
       })
       .map((match) => ({ match, group })),

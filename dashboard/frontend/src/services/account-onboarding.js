@@ -5,6 +5,7 @@
  * Kept pure (no React, no DOM) so every trigger, merge, and catalog normalization rule is deterministic
  * and directly testable.
  */
+import { normalizeText } from "../model.js";
 import { cleanEntry } from "./research-storage.js";
 import { ACCOUNT_PATH, SIGN_IN_PATH } from "./account-links.js";
 import { STATIC_PAGES } from "./route-data.js";
@@ -22,15 +23,6 @@ const IMAGE_URL = /^https:\/\//;
 
 const barePath = (pathname) =>
   typeof pathname === "string" ? pathname.replace(/\/+$/, "") || "/" : "/";
-
-const foldText = (value) =>
-  typeof value === "string"
-    ? value
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .trim()
-    : "";
 
 const safeImage = (value) =>
   typeof value === "string" && IMAGE_URL.test(value) ? value : "";
@@ -221,9 +213,11 @@ export function normalizeSuggestedPlayers(body) {
 /** Accent-insensitive, case-insensitive local filter over normalized items. */
 export function filterOnboardingItems(items, query) {
   const list = Array.isArray(items) ? items : [];
-  const needle = foldText(query);
+  const needle = normalizeText(query).trim();
   if (!needle) return list;
   return list.filter((item) =>
-    foldText(`${item?.name || ""} ${item?.subtitle || ""}`).includes(needle),
+    normalizeText(`${item?.name || ""} ${item?.subtitle || ""}`).includes(
+      needle,
+    ),
   );
 }

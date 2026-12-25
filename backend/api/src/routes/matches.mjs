@@ -22,7 +22,7 @@
 import { editionArtworkFields } from "../edition-artwork.mjs";
 import { createHash } from "node:crypto";
 import { calendarDay, matchesEtag, reject, send, validateParams } from "../http.mjs";
-import { currentGeneration, editionsVersion, generationParam, versionGate, versionParam } from "../publication.mjs";
+import { currentGeneration, editionsVersion, foldSql, generationParam, likeText, versionGate, versionParam } from "../publication.mjs";
 
 const MATCH = /^m_(?:[A-Za-z0-9]{6}|v\d{7})$/,
   LEAGUE = /^l_(?:[A-Za-z0-9]{6}|v\d{7})$/,
@@ -249,10 +249,7 @@ export async function fixturePage(req, p, read) {
   if (from) terms.push("f.day>=" + fromBind + "::date");
   if (to) terms.push("f.day<=" + toBind + "::date");
   if (q) {
-    const like = "%" + q.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[\\%_]/g, "\\$&") + "%";
-    terms.push(
-      "regexp_replace(normalize(lower(concat_ws(' ',f.home_name,f.away_name,f.league_name)),NFD),'[̀-ͯ]','','g') LIKE " + bind(like),
-    );
+    terms.push(foldSql("concat_ws(' ',f.home_name,f.away_name,f.league_name)") + " LIKE " + bind(`%${likeText(q)}%`));
   }
   const cursor = args.cursor && [bind(args.cursor.day), bind(args.cursor.id), order];
   if (cursor) terms.push(keyset("f", ...cursor));

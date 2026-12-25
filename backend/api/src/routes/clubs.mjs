@@ -20,6 +20,7 @@ import { formatClubPower, REFERENCE_LEVEL_SQL } from "./rankings.mjs";
 import {
   bindValue,
   finiteSql,
+  foldSql,
   likeText,
   normalizedSql,
   parseReadScope,
@@ -94,7 +95,7 @@ export function clubReadQuery(filters, params, editions) {
     ? ` AND EXISTS(SELECT 1 FROM publication WHERE generation=${b(params.get("generation"))})`
     : "";
   const where = [filters.analysis ? "(c.record->>'matches')::int>0" : "c.count>0"];
-  if (filters.q) where.push(`${normalizedSql("c.name")} LIKE ${b(`%${likeText(filters.q)}%`)}`);
+  if (filters.q) where.push(`${foldSql("c.name")} LIKE ${b(`%${likeText(filters.q)}%`)}`);
   if (filters.country !== "all") where.push(`c.country=${b(filters.country)}`);
   if (filters.competition !== "all") where.push(`c.competition_counts ? ${b(filters.competition)}`);
   const order =

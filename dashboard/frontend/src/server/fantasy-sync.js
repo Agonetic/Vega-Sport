@@ -220,7 +220,7 @@ async function resolveSeason(season, { fetchImpl, apiOrigin }) {
   return current;
 }
 
-/** Matches Agonetic Read API's /api/search NFD folding (preserves ß, ø, æ, & etc.). */
+/** The text for /api/search, without accents; the Read API folds ß, ø, æ, etc. itself. */
 function vegaSearchQuery(value) {
   return String(value || "")
     .normalize("NFD")
