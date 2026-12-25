@@ -24,7 +24,6 @@ from typing import Any, Iterable
 import numpy as np
 
 from .shot_trajectory import (
-    SHOT_TYPE_CODES,
     classify_opta_trajectory,
     shot_anchors_meters,
 )

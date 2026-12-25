@@ -23,7 +23,6 @@ FILES = {
     "open_matchday_history.json": "2b92073f69f52809b618e2b94c86ca6f50f0e9721f12fe056b6e00cedc1c1377",
     "open_matchday_published.json": "7c9639c1204504e2e27cc59313384e600546dc912b90504fce058f26555a3d3c",
 }
-EVIDENCE_SHA256 = FILES["open_matchday_history.json"]
 # A result leaving the window whose two sides, in the same order, arrive under another key this close is a moved
 # result (the source corrected its day), not a slide.
 MOVED_WITHIN = 31

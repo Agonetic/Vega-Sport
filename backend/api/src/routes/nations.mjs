@@ -35,17 +35,39 @@ const TOURNAMENTS = [
   { key: "asian-cup", label: "Coupe d’Asie", edition: /:asian-cup:(\d{4})$/, name: /^(?:AFC )?Asian Cup/ },
   { key: "gold-cup", label: "Gold Cup", edition: /:gold-cup:(\d{4})$/, name: /^(?:CONCACAF )?Gold Cup/ },
 ];
+// A qualifying competition may start with its tournament's name (« Asian Cup Qualifiers »): it is never the tournament.
+const QUALIFYING = /qualif|pr[ée]lim|[ée]liminatoires/i;
 
 /** The tournament and year of a match, or null for a competition that is no major tournament. */
 function tournamentOf(match) {
   for (const t of TOURNAMENTS) {
     const fromKey = match.edition && match.edition.match(t.edition);
     if (fromKey) return { tournament: t, year: Number(fromKey[1]) };
-    // A collected edition carries no key: its year is the year it was played.
-    if (!match.edition && t.name.test(match.competition || "") && match.date)
+    // A collected edition carries no key: its year is the year it was played, unless the nation's other matches tell (editionOf).
+    if (!match.edition && t.name.test(match.competition || "") && !QUALIFYING.test(match.competition) && match.date)
       return { tournament: t, year: Number(match.date.slice(0, 4)) };
   }
   return null;
+}
+
+// Longer than any edition the base holds (39 days at most, the World Cup 2026), far shorter than the time between two of them.
+const EDITION_DAYS = 45;
+
+/**
+ * tournamentOf for one of a nation's matches, read among the others. The year a match was played is not always its
+ * edition's: the Africa Cup of Nations 2023 was played in January 2024, that of 2025 over the new year. A match without
+ * a key takes the year of the nearest match of its tournament in `keyed` (the nation's matches whose edition has one),
+ * when it is within EDITION_DAYS.
+ */
+function editionOf(match, keyed) {
+  const of = tournamentOf(match);
+  if (!of || match.edition) return of;
+  const [nearest] = keyed
+    .filter((k) => k.tournament === of.tournament)
+    .map((k) => ({ year: k.year, days: Math.abs(Date.parse(k.date) - Date.parse(match.date)) / 86_400_000 }))
+    .filter((k) => k.days <= EDITION_DAYS)
+    .sort((a, b) => a.days - b.days || a.year - b.year);
+  return nearest ? { ...of, year: nearest.year } : of;
 }
 
 /** The match from `teamId`'s side: "won", "lost" or null when the base cannot tell. */
@@ -87,8 +109,9 @@ function finalPoolStage(matches, teamId) {
  */
 export function tournamentRuns(matches, teamId) {
   const editions = new Map();
+  const keyed = matches.filter((match) => match.edition).map((match) => ({ ...tournamentOf(match), date: match.date }));
   for (const match of matches) {
-    const of = tournamentOf(match);
+    const of = editionOf(match, keyed);
     if (!of) continue;
     const key = `${of.tournament.key}:${of.year}`;
     if (!editions.has(key)) editions.set(key, { ...of, games: new Map() });

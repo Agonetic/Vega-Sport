@@ -866,6 +866,38 @@ class RefreshTest(RefreshBase):
         self.assertEqual({k: v[:-1] for k, v in self.sides().items()}, first_sides)
         self.assertEqual({v[-1] for v in self.sides().values()}, {NOW + timedelta(minutes=15)})
 
+    def test_61ap_a_suspensions_page_read_again(self):
+        """The run is skipped while no input changed. Of a suspensions page the calculation only asks whether it was read 45 days
+        ago at most: a page read again with nothing new in it computes nothing again, one that crosses that limit does."""
+        p = probable()
+        self.scenario([("""INSERT INTO core.player_suspensions(player_id, label, start_date, end_date, matches_missed, matches_possible,
+                             competition_code, competition_id, season_year, source, as_of)
+                           VALUES (106, 'Yellow card suspension', '2026-11-22', NULL, 0, 1, 'FR1', %s, 2026, 'transfermarkt', '2026-11-23')""", (L1,))])
+        p.reset_refresh_cache()
+        self.addCleanup(p.reset_refresh_cache)
+        read = lambda player, at: self.db.execute(
+            "UPDATE ops.transfermarkt_reads SET read_at = %s WHERE provider_key = %s AND kind = 'suspensions'", (at, LINKS[player]))
+        stored = lambda: self.db.execute(
+            "SELECT ctid::text, xmin::text, p.* FROM agg.match_probable_lineup_players p ORDER BY match_id, team_id, role, ord").fetchall()
+        minutes = lambda n: NOW + timedelta(minutes=n)
+        self.assertFalse(self.run_step()["skipped"])
+        self.assertEqual([q for q, *_ in self.absent()], [106])
+        before = stored()
+        for player in (106, 107):  # the suspended player, and one with nothing on his page
+            read(player, minutes(10))
+        self.assertTrue(self.run_step(minutes(15))["skipped"])
+        self.assertEqual(stored(), before)
+        # Within the day, the reading's day against the limit (25 Nov less 45 days: 11 Oct): each crossing is computed.
+        limit = datetime(2026, 10, 11, tzinfo=timezone.utc)
+        for n, at, skipped, out in ((30, limit - timedelta(seconds=1), False, []), (45, limit, False, [106]),
+                                    (60, limit + timedelta(hours=23), True, [106]), (75, limit - timedelta(days=5), False, []),
+                                    (90, minutes(85), False, [106]), (105, limit, True, [106])):
+            read(106, at)
+            self.assertEqual((self.run_step(minutes(n))["skipped"], [q for q, *_ in self.absent()]), (skipped, out), at)
+        # Nothing read again: the page grows too old overnight.
+        self.assertFalse(self.run_step(datetime(2026, 11, 26, 0, 5, tzinfo=timezone.utc))["skipped"])
+        self.assertEqual(self.absent(), [])
+
     def test_61d_the_read_views(self):
         self.scenario()
         self.run_step()

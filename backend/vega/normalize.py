@@ -208,18 +208,6 @@ def _bool(value):
     return value
 
 
-def _typed_fields(obj, fields, types, aliases=None):
-    aliases = aliases or {}
-    row = {}
-    for source, target in fields.items():
-        if source in obj:
-            name = aliases.get(target, target)
-            row[name] = (
-                number(obj[source], types[name]) if name in types else obj[source]
-            )
-    return row
-
-
 MATCH_STATUSES = (
     "not_started",
     "in_play",

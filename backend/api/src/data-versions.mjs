@@ -68,8 +68,6 @@ const sorted = (params) => [...params].sort(([a, x], [b, y]) => (a === b ? (x < 
 export const resourceKey = (parts) => sha(JSON.stringify([REPRESENTATION, ...parts]));
 /** The key of a request's resource, as every route of the manifest makes it. */
 export const keyOf = (mediaBase, family, path, params) => resourceKey([mediaBase, family, path, sorted(params)]);
-/** The SHA-256 of a JSON text: a tag's content. */
-export const contentOf = (json) => sha(json);
 /** An answer's check: its resource, the version read before it, its freshness, its content. */
 export const checkOf = (key, version, ttl, content) => sha(`${key}:${version}:${ttl}:${content}`).slice(0, 16);
 

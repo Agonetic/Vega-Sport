@@ -24,7 +24,6 @@ MIN_PEERS = 20  # players of a role in a league below which nobody is placed amo
 EXCLUDED_ROLES = ("goalkeeper",)
 EB_PRIOR_MINUTES = 900.0
 OPTA_SOURCE_LABEL = "opta_xmetrics"
-OPTA_XMETRICS = ("chain_xg", "xpass_overperformance", "placement_added", "aerial_woe", "takeon_woe", "tackle_poss_woe")
 
 
 def eb_shrink(sum_val, minutes, prior_mean, prior_minutes=EB_PRIOR_MINUTES):

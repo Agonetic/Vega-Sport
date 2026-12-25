@@ -5,8 +5,6 @@ for a boolean (FAILURE_MODES.md section 9). The values
 of a row in the source's column order, each followed by `|`, then a newline. A segment's digest is the SHA-256 of its
 rows' encodings in source order. Injective: the octet count delimits text, the bits are the double itself."""
 
-import hashlib
-
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -94,10 +92,6 @@ class Spans:
 
     def span(self, a, b):
         return self.data[int(self.offsets[a]): int(self.offsets[b])]
-
-
-def digest(encoded):
-    return hashlib.sha256(Spans(encoded).span(0, len(encoded))).digest()
 
 
 def sql_value(name, pg_type, alias="d"):
