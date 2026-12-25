@@ -1160,10 +1160,10 @@ def knockout_projections(rows, model, strengths, today, *, simulations=SIMULATIO
 
 # The Nations League (VI-19, 17 November 2026): its editions of a season, League A (OpenLigaDB, groups « 1 » to
 # « 4 ») and Leagues B to D (International Results, groups « B1 » to « D2 »). Rows: (edition, cup key, group, home,
-# away, status, home goals, away goals, day).
+# away, status, home goals, away goals, day, names, penalties).
 NATIONS_MATCHES = """
 SELECT m.competition_season_id, cs.cup_key, m.group_name, m.home_team_id, m.away_team_id, m.status::text, m.home_score, m.away_score,
-  coalesce(m.match_date, m.kickoff_at::date), h.name, a.name
+  coalesce(m.match_date, m.kickoff_at::date), h.name, a.name, m.home_penalty_score, m.away_penalty_score
 FROM core.matches m JOIN core.competition_seasons cs ON cs.id = m.competition_season_id
 JOIN core.teams h ON h.id = m.home_team_id JOIN core.teams a ON a.id = m.away_team_id
 WHERE m.season_id = %s AND m.home_team_id IS NOT NULL AND m.away_team_id IS NOT NULL
@@ -1235,13 +1235,61 @@ def uefa_order(members, results, rng, rank=None):
     return [team for part in split(members, lambda t: overall[t][0]) for team in level(part)]
 
 
-def simulate_nations(groups, model, strengths, *, knockout, simulations=SIMULATIONS, reach=0.0, seed=0):
+def _nations_ties(draws, rng, tie, final):
+    """How the Nations League's knockout ties are paired and played, the ones already drawn (nations_leagues' `draws`) as
+    drawn, their played legs fixed: `legs_of`, `pair` and League A's last eight."""
+
+    def legs_of(a, b, home_second):
+        """The tie's legs: the draw's when drawn (its missing leg added), else two legs, `home_second` at home second."""
+        known = list(draws.get(frozenset((a, b)), []))
+        if len(known) == 1:
+            h, w = known[0][:2]
+            known.append((w, h, None, None, None, None))
+        return known or [(a if home_second == b else b, home_second, None, None, None, None), (home_second, b if home_second == a else a, None, None, None, None)]
+
+    def pair(side, other, avoid=lambda x, y: False):
+        """side[i] against other[j]: the ties already drawn, the first by date (two quarter-finalists may meet again), the
+        rest drawn at random (no two of `avoid`)."""
+        rest_a, rest_b, out = list(side), list(other), []
+        for tied in draws:
+            x, y = next((t for t in rest_a if t in tied), None), next((t for t in rest_b if t in tied), None)
+            if x and y:
+                out.append((x, y)); rest_a.remove(x); rest_b.remove(y)
+        for _ in range(100):
+            rng.shuffle(rest_b)
+            if not any(avoid(x, y) for x, y in zip(rest_a, rest_b)):
+                break
+        return out + list(zip(rest_a, rest_b))
+
+    def last_eight(winners, runners, reached, now):
+        """League A's quarter-finals (a winner of [(group, team, …)] against another group's runner-up, two legs, the
+        winner at home second) and its Final Four (one match on neutral ground), counted in `reached`."""
+        group = {t: name for name, t, *_ in winners + runners}
+        for t in group:
+            reached[t]["qf"] += 1
+        four = [tie(x, y, legs_of(x, y, x), now) for x, y in pair([t for _, t, *_ in winners], [t for _, t, *_ in runners], lambda x, y: group[x] == group[y])]
+        for t in four:
+            reached[t]["sf"] += 1
+        if len(four) != 4:
+            return
+        rng.shuffle(four)
+        # The first by date is a semi-final, the final and the match for third place come after.
+        semi = next((p for p in draws if p <= set(four)), four[:2])
+        finalists = [final(*two, draws.get(frozenset(two), []), now) for two in ([t for t in four if t in semi], [t for t in four if t not in semi])]
+        for t in finalists:
+            reached[t]["final"] += 1
+        reached[final(*finalists, draws.get(frozenset(finalists), []), now)]["win"] += 1
+
+    return legs_of, pair, last_eight
+
+
+def simulate_nations(groups, model, strengths, *, knockout, draws=None, simulations=SIMULATIONS, reach=0.0, seed=0):
     """Replay a Nations League's groups (their matches left), then, for League A (`knockout`), its quarter-finals
-    (each group winner against another group's runner-up drawn at random, two legs, the winner at home second) and
-    its Final Four (one match on neutral ground). Returns {team: {stage: share}}: first to fourth of its group, then
-    qf, sf, final and win for League A."""
+    and its Final Four (_nations_ties, with the ties drawn so far). Returns {team: {stage: share}}: first to fourth of
+    its group, then qf, sf, final and win for League A."""
     rng = random.Random(seed)
     match, tie, final = _knockout_play(rng, model)
+    _, _, last_eight = _nations_ties(draws or {}, rng, tie, final)
     teams = sorted({t for g in groups.values() for t in g["members"]})
     keys = ["first", "second", "third", "fourth"] + (["qf", "sf", "final", "win"] if knockout else [])
     reached = {t: dict.fromkeys(keys, 0) for t in teams}
@@ -1257,23 +1305,8 @@ def simulate_nations(groups, model, strengths, *, knockout, simulations=SIMULATI
                 reached[team][places[k]] += 1
             winners.append((name, order[0]))
             runners.append((name, order[1]))
-        if not knockout or len(winners) != 4:
-            continue
-        for _, team in winners + runners:
-            reached[team]["qf"] += 1
-        while True:
-            drawn = runners[:]
-            rng.shuffle(drawn)
-            if all(w[0] != r[0] for w, r in zip(winners, drawn)):
-                break
-        four = [tie(w, r, [(r, w, None, None, None, None), (w, r, None, None, None, None)], now) for (_, w), (_, r) in zip(winners, drawn)]
-        for team in four:
-            reached[team]["sf"] += 1
-        rng.shuffle(four)
-        finalists = [final(four[0], four[1], [], now), final(four[2], four[3], [], now)]
-        for team in finalists:
-            reached[team]["final"] += 1
-        reached[final(*finalists, [], now)]["win"] += 1
+        if knockout and len(winners) == 4:
+            last_eight(winners, runners, reached, now)
     return {t: {k: v / simulations for k, v in r.items()} for t, r in reached.items()}
 
 
@@ -1316,7 +1349,7 @@ def nations_leagues(rows):
     """The Nations League's four leagues from NATIONS_MATCHES' rows of a season, every edition together: {league: {"groups":
     {group: …}}} (League A's groups are « 1 » to « 4 », the others « B1 »…), League A carrying "draws": {pair: legs},
     the ties drawn so far (quarter-finals, play-offs: a match without a group), each leg (home, away, home goals, away
-    goals, None, None), the ones not played with no score."""
+    goals, home penalties, away penalties), the ones not played with no score."""
     out = defaultdict(lambda: {"groups": {}})
     for edition, groups in nations_groups(rows).items():
         for name, g in groups.items():
@@ -1327,7 +1360,7 @@ def nations_leagues(rows):
         _, _, _, home, away, status, hs, as_ = r[:8]
         played = status == "finished" and hs is not None and as_ is not None
         if played or status == "not_started":
-            draws[frozenset((home, away))].append((home, away, hs if played else None, as_ if played else None, None, None))
+            draws[frozenset((home, away))].append((home, away, hs, as_, r[11], r[12]) if played else (home, away, None, None, None, None))
     out["A"]["draws"] = dict(draws)
     return dict(out)
 
@@ -1350,34 +1383,12 @@ def simulate_nations_season(leagues, model, strengths, *, rank=None, simulations
     rng = random.Random(seed)
     match, tie, final = _knockout_play(rng, model)
     rank = rank or {}
-    draws = leagues.get("A", {}).get("draws", {})
+    legs_of, pair, last_eight = _nations_ties(leagues.get("A", {}).get("draws", {}), rng, tie, final)
     teams = sorted({t for lg in leagues.values() for g in lg["groups"].values() for t in g["members"]})
     keys = ["first", "second", "third", "fourth", "stay", "barrage", "relegated", "promoted", "next_a", "next_b", "next_c"]
     reached = {t: dict.fromkeys(keys + (["qf", "sf", "final", "win"] if any(t in g["members"] for g in leagues["A"]["groups"].values()) else []), 0)
                for t in teams}
     places = ["first", "second", "third", "fourth"]
-
-    def legs_of(a, b, home_second):
-        """The tie's legs: the draw's when drawn (its missing leg added), else two legs, `home_second` at home second."""
-        known = list(draws.get(frozenset((a, b)), []))
-        if len(known) == 1:
-            h, w = known[0][:2]
-            known.append((w, h, None, None, None, None))
-        return known or [(a if home_second == b else b, home_second, None, None, None, None), (home_second, b if home_second == a else a, None, None, None, None)]
-
-    def pair(side, other, avoid=lambda x, y: False):
-        """side[i] against other[j]: the ties already drawn, the rest drawn at random (no two of `avoid`)."""
-        rest_a, rest_b, out = list(side), list(other), []
-        for x in list(rest_a):
-            for y in list(rest_b):
-                if frozenset((x, y)) in draws:
-                    out.append((x, y)); rest_a.remove(x); rest_b.remove(y)
-                    break
-        for _ in range(100):
-            rng.shuffle(rest_b)
-            if not any(avoid(x, y) for x, y in zip(rest_a, rest_b)):
-                break
-        return out + list(zip(rest_a, rest_b))
 
     def ranked(entries):
         """(group, team, table row) across groups, best first: no head-to-head, then the access list."""
@@ -1401,20 +1412,9 @@ def simulate_nations_season(leagues, model, strengths, *, rank=None, simulations
         nxt = {}
         # League A: quarter-finals and Final Four.
         winners, runners = at("A", 0), at("A", 1)
-        group = {t: name for name, t, _ in winners + runners}
-        quarter = pair([t for _, t, _ in winners], [t for _, t, _ in runners], lambda x, y: group[x] == group[y])
-        for x, y in quarter:
-            reached[x]["qf"] += 1; reached[y]["qf"] += 1
-            nxt[x] = nxt[y] = "next_a"
-        four = [tie(x, y, legs_of(x, y, x), now) for x, y in quarter]
-        for t in four:
-            reached[t]["sf"] += 1
-        rng.shuffle(four)
-        finalists = [final(four[0], four[1], [], now), final(four[2], four[3], [], now)] if len(four) == 4 else []
-        for t in finalists:
-            reached[t]["final"] += 1
-        if finalists:
-            reached[final(*finalists, [], now)]["win"] += 1
+        last_eight(winners, runners, reached, now)
+        for _, t, _ in winners + runners:
+            nxt[t] = "next_a"
         thirds, fourths = ranked(at("A", 2)), ranked(at("A", 3))
         for t in thirds[:2]:
             reached[t]["stay"] += 1; nxt[t] = "next_a"
@@ -1481,7 +1481,7 @@ def nations_projections(rows, model, strengths, today, *, simulations=SIMULATION
                     table[team][2] += ga
                     table[team][3] += 1
         odds = season or simulate_nations(groups, model, strengths, knockout=str(keys[edition]).startswith(NATIONS_LEAGUE_A),
-                                          simulations=simulations, reach=reach, seed=edition)
+                                          draws=leagues["A"]["draws"], simulations=simulations, reach=reach, seed=edition)
         out[edition] = ({t: tuple(v) for t, v in table.items()},
                         {t: {"positions": [], "points": float(table[t][0]), "stages": odds[t]} for t in teams})
     return out
