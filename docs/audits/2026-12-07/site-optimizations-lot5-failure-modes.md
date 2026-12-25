@@ -21,6 +21,8 @@ Baseline audited on `origin/main@3433d6d919` (`https://vegasport.vercel.app`, `h
 - **FM-5A-3 (Broken `clubCountries` on favourites or `/clubs` / `/competitions`):** Dropping `clubCountries` unconditionally breaks favourite club league resolution on `/` (`preference-effects.js`) or club country fallback on `/clubs` and `/competitions`.
 - **FM-5A-4 (Stale slim manifest after soft navigation or season switch):** Staying stuck on a `_slim: true` manifest prevents switching to an older season or reading full `clubCountries` after navigating to `/clubs` or `/competitions`.
 - **FM-5A-5 (Acceptance test noise):** Eagerly fetching the full manifest during `?acceptance=1` triggers an unexpected background network request and fails zero-network navigation acceptance checks.
+- **FM-5A-6 (24 December 2026: the full manifest read by every page, for nothing):** Each home and list read the full manifest (41 KB compressed) in idle time although it lacked nothing the page shows. Its arrival changed every read's name: `/clubs` asked the API ten times, `/joueurs` six, and their lists jumped while they were read again (layout shift 0.29 and 0.18 on a phone). A player's, a club's and a match's own page carried the full manifest in its HTML, 30 KB compressed more than it needs.
+- **FM-5A-7 (Older data once that read is gone):** It also refreshed a page served from the edge's cache, whose data are up to five minutes old when it is opened. Counting the four-minute check from the page's opening would show data nine minutes old.
 
 ### Expected Outcomes
 - `slimBootstrapManifest(manifest, { activeSeason, keepClubCountries, preserveClubIds })` (pure module `src/services/bootstrap-manifest.js`):
@@ -30,7 +32,9 @@ Baseline audited on `origin/main@3433d6d919` (`https://vegasport.vercel.app`, `h
   - Reduces realistic 6-season / 2500-club manifest serialized bytes by **>= 60%**.
 - `home-bootstrap.js` stops duplicating `compactCatalogue(manifest, season)` inside `resources["compact-catalogue:..."]`, emitting only `compactCatalogueSeed: { season, kind: "home", generation }`.
 - `resolveBootstrapResource(bootstrap, key)` synthesizes the exact `compact-catalogue:${season}:home:${generation}` payload synchronously from `bootstrap.resources.manifest` with WeakMap referential stability (for React `useSyncExternalStore` SSR/CSR parity) and is invoked by both `useResource()` and `seedBootstrapResources()`.
-- `FootballContext.jsx` hydrates the full `/api/dashboard/manifest` once in the background when `currentManifest.value?._slim` is true (deferred to idle on initial page, immediate when switching season away from `_slimSeason` or navigating to `/clubs`/`/competitions`, and suppressed during `?acceptance=1`).
+- `FootballContext.jsx` reads the full `/api/dashboard/manifest` only when the slim one lacks something the page needs (`slimManifestLacks`): a season older than `_slimSeason`, or the clubs' countries (`_slimClubs`) on `/clubs` and `/competitions`. `OverviewPage.jsx` reads it in idle time for a followed club whose country was left out (« Course au titre »). Nothing else reads it (FM-5A-6).
+- `entity-bootstrap.js` slims the manifest of a player's, a club's and a match's own page too: the season of the page and those after it keep their details; a club's page keeps the clubs' countries.
+- `usePublishedDataRefresh` counts the four-minute check from when the page's manifest was made, until the first check (FM-5A-7).
 
 ---
 

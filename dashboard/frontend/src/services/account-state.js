@@ -15,7 +15,7 @@ import { accountsOn, accountSyncOn } from "./account-switch.js";
 import { LEVELS } from "../../../shared/plan-access.js";
 import { signInHref } from "./account-links.js";
 import { authClient } from "./auth-client.js";
-import { clearHint, forgetConversation, setHint } from "./account-hint.js";
+import { clearHint, forgetConversation, hasHint, setHint } from "./account-hint.js";
 import {
   failedReturnHref,
   hasVerifier,
@@ -93,10 +93,34 @@ function attach() {
     onStatus: (sync) => current?.adapter === adapter && set({ sync }),
     onSessionLost: () => refreshSession({ force: true }),
   });
-  current = { accountId, adapter, api };
-  setPreferencesSync(adapter);
+  const own = { accountId, adapter, api, hinted: hasHint(storage()) };
+  current = own;
+  const whileSignedIn =
+    (work) =>
+    async (...args) => {
+      if (!leftElsewhere(own)) return work(...args);
+      signedOut();
+      throw new Error("Signed out in another tab.");
+    };
+  setPreferencesSync({
+    ...adapter,
+    load: whileSignedIn(adapter.load),
+    save: whileSignedIn(adapter.save),
+  });
   readLevel(api);
 }
+
+/**
+ * The tabs share the stores, and a sign-out in one of them empties the stores for all. It removes the hint first: from
+ * then on nothing is read nor saved here, or the emptied stores would be saved over the account (O11).
+ */
+const leftElsewhere = (own = current) =>
+  Boolean(own?.hinted) && !hasHint(storage());
+
+// The other tab's sign-out, heard at once; a tab that was asleep finds out at its next save or button.
+globalThis.window?.addEventListener?.("storage", () => {
+  if (leftElsewhere()) signedOut();
+});
 
 /**
  * The account's level and its pass (POST /account/session), one read at a time. The pass lives here only: in memory,
@@ -370,7 +394,7 @@ export const expectSession = () => setHint(storage());
  */
 export async function signOut({ force = false } = {}) {
   const accountId = state.user?.id;
-  if (current && !force) {
+  if (current && !force && !leftElsewhere()) {
     const contract = readLocal?.();
     if (contract) {
       const { ok } = await current.adapter.flush(contract);
@@ -381,13 +405,13 @@ export async function signOut({ force = false } = {}) {
   leaving = true;
   try {
     detach();
+    clearHint(storage()); // before the stores: the other tabs stop saving at it
     if (synced && accountId && clearPreferences())
       forgetMerged(storage(), accountId);
     try {
       const client = await authClient();
       await client.signOut();
     } catch {}
-    clearHint(storage());
     signedOut();
   } finally {
     leaving = false;
@@ -445,6 +469,10 @@ export async function completeOnboarding({
   contract = null,
 } = {}) {
   const active = current;
+  if (leftElsewhere()) {
+    signedOut();
+    return { ok: false, error: null };
+  }
   if (savePreferences && active) {
     const payload = contract ?? readLocal?.();
     if (payload) {
@@ -468,17 +496,19 @@ export async function eraseAccount() {
   try {
     await (current?.api ?? createAccountApi()).erase();
   } catch (error) {
+    // Found at Stripe and written on the account just now: the page then shows where to cancel it.
+    if (error?.code === "SUBSCRIPTION_ACTIVE") refreshLevel();
     return { ok: false, error };
   }
   leaving = true;
   try {
     detach();
+    clearHint(storage());
     if (accountId && clearPreferences()) forgetMerged(storage(), accountId);
     try {
       const client = await authClient();
       await client.signOut();
     } catch {}
-    clearHint(storage());
     signedOut();
   } finally {
     leaving = false;

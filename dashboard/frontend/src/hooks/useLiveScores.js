@@ -79,12 +79,26 @@ export default function useLiveScores(ids, enabled = true) {
     };
     refreshConfigRef.current = check;
     check();
-    const timer = setInterval(check, REFRESH_MS);
+    // A hidden tab does not ask (RD-3); it does as soon as it is seen again, if it missed a turn.
+    let missed = false;
+    const timer = setInterval(() => {
+      if (visible()) check();
+      else missed = true;
+    }, REFRESH_MS);
+    const onSeen = () => {
+      if (!missed || !visible()) return;
+      missed = false;
+      check();
+    };
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", onSeen);
     return () => {
       alive = false;
       refreshConfigRef.current = null;
       refusedRef.current = null;
       clearInterval(timer);
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", onSeen);
     };
   }, [wanted]);
 

@@ -1,6 +1,5 @@
 import React, { useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
-import { pages } from "../../../shared/pages.js";
 import SiteHeader from "./SiteHeader.jsx";
 import SiteFooter from "./SiteFooter.jsx";
 import TabBar from "./TabBar.jsx";
@@ -28,7 +27,8 @@ const SKELETONS = {
   players: <PlayersSkeleton />,
   player: <PlayersSkeleton player />,
 };
-export default function LoadingPage({ href }) {
+/** The site's frame around the route's skeleton, or around `children`: the notice of a first read that failed. */
+export default function LoadingPage({ href, children }) {
   const path = publicPathname(usePathname());
   // The route's skeleton is rendered beside the logo; the flag shows one of them. A route with two shapes draws both
   // (the players and a player's page, § 87; a match and the calendar under /matchs, § 88): the flag keeps one.
@@ -58,27 +58,26 @@ export default function LoadingPage({ href }) {
       document.documentElement.setAttribute("data-route-skeleton", kind);
     else document.documentElement.removeAttribute("data-route-skeleton");
   }, [path]);
-  const page = pages.find(
-    (page) => page.path.replace(/\/$/, "") === path.replace(/\/$/, ""),
-  );
+  const ranking = path.replace(/\/$/, "") === "/classement-joueurs";
   return (
     <div className="app-shell">
       <SiteHeader path={path} href={href} />
       <main
         id="main"
-        className={`workspace${page?.path === "/classement-joueurs/" ? " ranking-page" : ""}`}
-        aria-busy="true"
+        className={`workspace${ranking ? " ranking-page" : ""}`}
+        aria-busy={!children}
       >
-        {skeleton ? (
-          <>
-            <div className="route-skeleton">{skeleton}</div>
-            <div className="route-logo">
-              <PageLoader />
-            </div>
-          </>
-        ) : (
-          <PageLoader />
-        )}
+        {children ||
+          (skeleton ? (
+            <>
+              <div className="route-skeleton">{skeleton}</div>
+              <div className="route-logo">
+                <PageLoader />
+              </div>
+            </>
+          ) : (
+            <PageLoader />
+          ))}
       </main>
       <SiteFooter href={href} path={path} />
       <TabBar path={path} href={href} />

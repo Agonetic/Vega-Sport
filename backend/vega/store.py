@@ -929,36 +929,6 @@ class Store:
         except StoreError:
             return False
 
-    def _upsert(self, table, row, conflict):
-        if table not in self.columns or set(row) - self.columns[table]:
-            raise StoreError("UNKNOWN_COLUMN")
-        keys = list(row)
-        changed = [k for k in keys if k not in conflict]
-        action = (
-            sql.SQL("DO UPDATE SET {}").format(
-                sql.SQL(",").join(
-                    sql.SQL("{}=EXCLUDED.{}").format(
-                        sql.Identifier(k), sql.Identifier(k)
-                    )
-                    for k in changed
-                )
-            )
-            if changed
-            else sql.SQL("DO NOTHING")
-        )
-        return self.conn.execute(
-            sql.SQL(
-                "INSERT INTO core.{} ({}) VALUES ({}) ON CONFLICT ({}) {} RETURNING id"
-            ).format(
-                sql.Identifier(table),
-                sql.SQL(",").join(map(sql.Identifier, keys)),
-                sql.SQL(",").join(sql.Placeholder() for _ in keys),
-                sql.SQL(",").join(map(sql.Identifier, conflict)),
-                action,
-            ),
-            list(row.values()),
-        ).fetchone()
-
     def _write_player_spellings(self, spellings):
         ids, names = zip(*spellings)
         self.conn.execute(

@@ -81,19 +81,6 @@ export function mediaImageSource(
   if (fallback && fallback !== primary && !fallbackFailed) return fallback;
   return "";
 }
-export const title = (value) =>
-  String(value)
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-export function rawPlayerMetrics(row) {
-  const result = new Map();
-  for (const group of row?.stats || [])
-    for (const [label, item] of Object.entries(group.stats || {})) {
-      const key = item.key || label;
-      if (!result.has(key)) result.set(key, { key, label, ...item.stat });
-    }
-  return result;
-}
 export const endpointKeys = {
   match: "match",
   shots: "shots",

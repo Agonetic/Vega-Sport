@@ -1,13 +1,21 @@
 """Unit and contract tests for official YouTube match highlights (219_match_highlights.sql, vega/highlights.py)."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
+import random
 import sys
 import unittest
+from unittest.mock import patch
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
 
+from prerequisites import required  # noqa: E402
+from template_base import fresh  # noqa: E402
 from vega import highlights, highlights_catalog, open_matchday_restore  # noqa: E402
 from vega.highlights import (  # noqa: E402
     MatchCandidate,
@@ -26,6 +34,12 @@ from vega.highlights import (  # noqa: E402
 )
 from vega.sources import SourceError  # noqa: E402
 
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+
+DSN = os.environ.get("VEGA_V2_SOURCES_TEST_DSN")
 NOW = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)
 KICKOFF = datetime(2026, 12, 7, 19, 45, tzinfo=timezone.utc)
 
@@ -454,6 +468,40 @@ class MatcherTest(unittest.TestCase):
         ambiguous = _video(video_id="vidAmbig001", title="Arsenal vs Chelsea | Highlights", published_at=KICKOFF + timedelta(hours=3))
         self.assertEqual(match_videos_to_fixtures([ambiguous], [leg1, leg2]), {})
 
+    def test_a_channel_s_videos_are_each_examined_once(self):
+        """Whether a video is rejected, and its title normalised, do not depend on the fixture: worked out once per video, and
+        the fixtures get the videos they get when every pair is scored from scratch (score_match called alone)."""
+        draw = random.Random(20261224)
+        clubs = [("Real Madrid", "レアル・マドリード"), ("FC Barcelona", "バルセロナ"), ("AC Milan", "ميلان"), ("Inter Milan", "إنتر ميلان"),
+                 ("Arsenal", "Арсенал"), ("Chelsea", "첼시"), ("Borussia Dortmund", "Дортмунд"), ("Sporting CP", "Sporting CP B"),
+                 ("Paris Saint-Germain", "PSG"), ("Atlético Madrid", "ATLETICO MADRID")]
+        fixtures = []
+        for k in range(24):
+            home, away = draw.sample(clubs, 2)
+            fixtures.append(_fixture(match_id=200 + k, home_name=home[0], away_name=away[0], home_score=draw.randint(0, 3),
+                                     away_score=draw.randint(0, 3), kickoff_at=KICKOFF - timedelta(hours=draw.randint(0, 150))))
+        names = {name: other for name, other in clubs}
+        cues = ("Highlights", "Résumé", "ハイライト", "ملخص", "Обзор матча", "Matchday 12", "", "Women Highlights", "Press Conference", "#shorts")
+        videos = []
+        for k in range(120):
+            f = draw.choice(fixtures)
+            home, away = (draw.choice((n, names[n])) for n in (f.home_name, f.away_name))
+            scores = draw.choice(("", f"{f.home_score}-{f.away_score}", f"{draw.randint(0, 4)}-{draw.randint(0, 4)}"))
+            videos.append(_video(
+                video_id=f"video{k:06d}", title=f"{home} {scores or 'vs'} {away} | {draw.choice(cues)}",
+                description=draw.choice(("", "All the goals and highlights of the match.")),
+                published_at=f.kickoff_at + timedelta(minutes=draw.choice((60, 79, 80, 200, 2000, 7 * 1440, 7 * 1440 + 1))),
+                duration_seconds=draw.choice((None, 40, 100, 300, 1000, 3000)), embeddable=draw.random() < 0.7))
+        rejected, score = highlights.is_rejected_video, highlights.score_match
+        with (patch.object(highlights, "is_rejected_video", side_effect=lambda video: (False, None)),
+              patch.object(highlights, "score_match", side_effect=lambda video, fixture, *_: None if rejected(video)[0] else score(video, fixture))):
+            expected = match_videos_to_fixtures(videos, fixtures)
+        self.assertGreater(len(expected), 8)
+        self.assertGreater(sum(rejected(video)[0] for video in videos), 20)
+        with patch.object(highlights, "is_rejected_video", wraps=highlights.is_rejected_video) as examined:
+            self.assertEqual(match_videos_to_fixtures(videos, fixtures), expected)
+        self.assertEqual([c.args[0].video_id for c in examined.call_args_list], [v.video_id for v in videos])
+
 
 class FetcherTest(unittest.TestCase):
     def test_parse_rss_feed_marks_shorts_and_extracts_metadata(self):
@@ -685,6 +733,58 @@ class FetcherTest(unittest.TestCase):
             )
         self.assertEqual(budget_res["channels"], 0)
         self.assertTrue(budget_res["incomplete"])
+
+
+@required(DSN and psycopg, "requires a disposable local sources DB (VEGA_V2_SOURCES_TEST_DSN) and psycopg")
+class SyncCatalogTest(unittest.TestCase):
+    """The catalogue written to core.highlight_channels at every pass (every 30 minutes), under the collector's role."""
+
+    @classmethod
+    def setUpClass(cls):
+        target = urlparse(DSN)
+        if target.hostname not in ("localhost", "127.0.0.1", "::1") or target.path != "/vega_v2_sources_test":
+            raise RuntimeError("dedicated local sources DB required")
+        cls.db = fresh(DSN)
+        cls.addClassCleanup(cls.db.close)
+
+    def sync(self, catalog, now):
+        self.db.execute("SET ROLE vega_collect")
+        try:
+            with patch.object(highlights, "CATALOG", catalog):
+                return highlights.sync_catalog(self.db, now)
+        finally:
+            self.db.execute("RESET ROLE")
+
+    def held(self):
+        """{channel: its row}, its version included: equal before and after a pass that does not write it."""
+        return {r[0]: r for r in self.db.execute(
+            "SELECT c.channel_key, ctid::text, xmin::text, c.* FROM core.highlight_channels c ORDER BY channel_key").fetchall()}
+
+    def test_a_catalogue_already_held_is_not_written_again(self):
+        x = self.db.execute
+        # A channel the catalogue knows by its handle alone: refresh() finds its id, and only the base keeps it.
+        by_handle = replace(highlights.CATALOG[0], youtube_channel_id=None)
+        catalog = (by_handle, *highlights.CATALOG[1:])
+        first = self.sync(catalog, NOW)
+        self.assertEqual(first, {ch.channel_key: (ch.youtube_channel_id, None) for ch in catalog})
+        found = "UC" + "x" * 22
+        x("""UPDATE core.highlight_channels SET youtube_channel_id = %s, platform_channel_id = 'found', last_checked_at = %s
+             WHERE channel_key = %s""", (found, NOW, by_handle.channel_key))
+        no_handle = next(ch.channel_key for ch in catalog if ch.youtube_handle is None)
+        x("UPDATE core.highlight_channels SET youtube_handle = '@found' WHERE channel_key = %s", (no_handle,))
+        held = self.held()
+        # The same catalogue half an hour later: no row written, what the catalogue leaves empty kept, every id returned.
+        second = self.sync(catalog, NOW + timedelta(minutes=30))
+        self.assertEqual(self.held(), held)
+        self.assertEqual(second, {**first, by_handle.channel_key: (found, NOW)})
+        # A release changes one channel: its row alone is written.
+        third = self.sync((replace(by_handle, priority=by_handle.priority + 1), *catalog[1:]), NOW + timedelta(hours=1))
+        self.assertEqual({k for k, row in self.held().items() if row != held[k]}, {by_handle.channel_key})
+        self.assertEqual(third, second)
+        self.assertEqual(
+            x("""SELECT youtube_channel_id, platform_channel_id, priority, last_checked_at, updated_at FROM core.highlight_channels
+                 WHERE channel_key = %s""", (by_handle.channel_key,)).fetchone(),
+            (found, "found", by_handle.priority + 1, NOW, NOW + timedelta(hours=1)))
 
 
 if __name__ == "__main__":

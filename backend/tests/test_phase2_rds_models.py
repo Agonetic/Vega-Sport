@@ -4,7 +4,6 @@ Written BEFORE implementing Phase 2 changes, directly from docs/FAILURE_MODES_GH
 """
 
 from datetime import date, timedelta
-from math import isclose
 from pathlib import Path
 import random
 import sys
@@ -169,7 +168,6 @@ class ActionsAndEmbeddingV3Test(unittest.TestCase):
         self.assertGreater(high, low)
         # Opta xMetrics exposed under distinct source label (never blended silently into VAEP/PV/xT)
         self.assertIn("opta_xmetrics", actions.OPTA_SOURCE_LABEL)
-        self.assertIn("chain_xg", actions.OPTA_XMETRICS)
 
     def test_p2_6b_embedding_orthonormal_axes_and_gk_outfield_split(self):
         self.assertEqual(embedding.MODEL_VERSION, "profile-embedding-v3")

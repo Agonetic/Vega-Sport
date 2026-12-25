@@ -404,9 +404,8 @@ function MatchClock({
               <text x={scores[i] + 13} y="14" textAnchor="middle">
                 {r.score}
               </text>
-              <title>
-                {minute(r)} · {r.player}
-              </title>
+              {/* One text: React's server leaves a title of several pieces empty, and the page is then drawn twice. */}
+              <title>{`${minute(r)} · ${r.player}`}</title>
             </g>
           ))}
         <path d={`M${left} ${shotsY}H${right}`} className="ms-gridline" />

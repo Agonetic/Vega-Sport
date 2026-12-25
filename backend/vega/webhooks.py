@@ -25,7 +25,7 @@ import os
 import re
 import sys
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import jobs
 from .pitchapi import API_KEY, BASE_URL
@@ -210,6 +210,16 @@ class WebhookApiError(RuntimeError):
         self.status = status
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """The key would follow a redirect to the host it names: an answer that asks for one is refused, as in pitchapi.py."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = build_opener(_NoRedirect)
+
+
 class WebhookApiClient:
     """Thin HTTPS client for `/v1/webhook-endpoints*` (management plane only)."""
 
@@ -232,7 +242,7 @@ class WebhookApiClient:
             headers["Content-Type"] = "application/json"
         req = Request(self._base + path, data=data, headers=headers, method=method)
         try:
-            with urlopen(req, timeout=self._timeout) as resp:
+            with _OPENER.open(req, timeout=self._timeout) as resp:
                 raw = resp.read()
                 if resp.status == 204 or not raw:
                     return None

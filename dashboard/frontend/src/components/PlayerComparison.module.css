@@ -1,7 +1,4 @@
 /* Season comparison, report and player-specific settings. */
-.dialog {
-  width: min(1180px, calc(100vw - 32px));
-}
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -56,10 +53,7 @@
   font-size: var(--text-xs);
 }
 .avatar {
-  width: var(--media-40);
-  height: var(--media-40);
   box-shadow: 0 0 0 2px var(--c);
-  border-radius: 50%;
 }
 .tag {
   margin-left: 6px;
@@ -192,7 +186,6 @@
 }
 .axis {
   cursor: pointer;
-  outline: none;
 }
 .axis text {
   fill: var(--muted);
@@ -369,6 +362,9 @@
   flex: none;
 }
 @media (max-width: 700px) {
+  .dialog :global(.modal-custom-header) {
+    padding-right: 12px;
+  }
   .body .cards {
     grid-template-columns: minmax(0, 1fr);
   }

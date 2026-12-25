@@ -19,6 +19,15 @@
   src: url("/fonts/inter-latin-ext-common.woff2") format("woff2-variations");
   unicode-range: U+0100-017F, U+02B3, U+1D49;
 }
+/* Ș, ș, Ț and ț (Drăgușin, Argeș), cut from the file below: 3 KB instead of 133 for one letter. */
+@font-face {
+  font-family: "STATARENA Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/fonts/inter-latin-ext-romanian.woff2") format("woff2-variations");
+  unicode-range: U+0218-021B;
+}
 @font-face {
   font-family: "STATARENA Inter";
   font-style: normal;
@@ -26,10 +35,10 @@
   font-weight: 100 900;
   src: url("/fonts/inter-latin-ext.woff2") format("woff2-variations");
   unicode-range:
-    U+0180-02B2, U+02B4-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
-    U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1D48, U+1D4A-1DBF, U+1E00-1E9F,
-    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
+    U+0180-0217, U+021C-02B2, U+02B4-02BA, U+02BD-02C5, U+02C7-02CC,
+    U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1D48, U+1D4A-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "STATARENA Inter";

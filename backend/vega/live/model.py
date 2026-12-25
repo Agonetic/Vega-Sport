@@ -34,8 +34,6 @@ TEAM_STATS = (
     "yellow_cards",
     "red_cards",
 )
-# The families the site moves from live to core one by one (doc: score, events, stats).
-FAMILIES = ("score", "events", "stats")
 
 
 class LiveError(ValueError):

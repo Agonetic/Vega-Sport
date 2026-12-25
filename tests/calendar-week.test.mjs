@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DAY_PAGES,
+  WEEK_LIMIT,
   byDay,
   calendarPlace,
   coveredDay,
@@ -42,12 +44,12 @@ test("an address opens a week and a day, today kept within the season", () => {
   assert.equal(calendarPlace({ day: "2026-02-30", today: "2026-11-27", bounds }).day, "2026-11-27");
 });
 
-test("a week is read from the Sunday before its Monday, by pages of 50, in the page's scope", () => {
+test("a week is read from the Sunday before its Monday, by pages of 100, in the page's scope", () => {
   const filters = weekFilters({ manifest, season: "2026/2027", focus: "europe", range: { start: "2026-11-23", end: "2026-11-29" }, query: " PSG " });
   assert.equal(filters.status, "all");
   assert.equal(filters.from, "2026-11-22");
   assert.equal(filters.to, "2026-11-29");
-  assert.equal(filters.limit, "50");
+  assert.equal(filters.limit, "100");
   assert.equal(filters.q, "PSG");
   assert.equal(filters.leagues.split(",").length, 10);
   assert.equal(weekFilters({ manifest, season: "2026/2027", focus: "all", league: "l_3FJFUl", range: { start: "2026-11-23", end: "2026-11-29" } }).league, "l_3FJFUl");
@@ -55,12 +57,13 @@ test("a week is read from the Sunday before its Monday, by pages of 50, in the p
   assert.equal(weekFilters({ manifest, season: "2026/2027", focus: "europe", league: "l_0275VP", range: { start: "2026-11-23", end: "2026-11-29" } }), null);
 });
 
-// A fixtures API of `total` matches answering pages of 50 for `generation()`, refusing a cursor of another one.
+// A fixtures API of `total` matches answering pages of the size asked for `generation()`, refusing a cursor of another one.
 function api(total, generation) {
   const calls = [];
   const fetcher = async (url) => {
     const q = new URL(url, "http://api.local").searchParams,
-      g = generation(calls.length);
+      g = generation(calls.length),
+      size = Number(q.get("limit"));
     calls.push({ cursor: q.get("cursor"), g });
     let offset = 0;
     if (q.get("cursor")) {
@@ -68,32 +71,34 @@ function api(total, generation) {
       if (cg !== g) return new Response(JSON.stringify({ error: { code: "PUBLICATION_CHANGED" } }), { status: 409 });
       offset = Number(co);
     }
-    const matches = Array.from({ length: Math.min(50, total - offset) }, (_, i) => ({ id: `m_${offset + i}`, date: "2026-11-25", g }));
-    const nextCursor = offset + 50 < total ? `${g}:${offset + 50}` : null;
+    const matches = Array.from({ length: Math.min(size, total - offset) }, (_, i) => ({ id: `m_${offset + i}`, date: "2026-11-25", g }));
+    const nextCursor = offset + size < total ? `${g}:${offset + size}` : null;
     return new Response(JSON.stringify({ data: { matches }, pagination: { nextCursor, generation: g } }), { status: 200, headers: { "content-type": "application/json" } });
   };
   return { calls, fetcher };
 }
-const filters = { status: "all", from: "2026-11-22", to: "2026-11-29", limit: "50" };
+const filters = { status: "all", from: "2026-11-22", to: "2026-11-29", limit: String(WEEK_LIMIT) };
 
 test("a week follows its cursors to its end, within its pages", async () => {
-  const { calls, fetcher } = api(120, () => "G1");
+  const { calls, fetcher } = api(250, () => "G1");
   const week = await readWeek(filters, { fetcher });
-  assert.equal(week.matches.length, 120);
+  assert.equal(week.matches.length, 250);
   assert.equal(week.complete, true);
   assert.equal(calls.length, 3);
-  const cut = await readWeek(filters, { fetcher: api(500, () => "G1").fetcher, pages: 8 });
+  const cut = await readWeek(filters, { fetcher: api(500, () => "G1").fetcher });
   assert.equal(cut.matches.length, 400);
   assert.equal(cut.complete, false);
   assert.equal(cut.last, "2026-11-25");
+  const day = await readWeek(filters, { fetcher: api(1200, () => "G1").fetcher, pages: DAY_PAGES });
+  assert.equal(day.matches.length, 1000);
 });
 
 test("a publication changing during a week's pages reads the whole week again at the new one, once", async () => {
   // Page 1 at G1, then G2: the G1 cursor is refused, the week comes whole from G2.
-  const { calls, fetcher } = api(120, (n) => (n === 0 ? "G1" : "G2"));
+  const { calls, fetcher } = api(250, (n) => (n === 0 ? "G1" : "G2"));
   const week = await readWeek(filters, { fetcher });
   assert.equal(week.generation, "G2");
-  assert.equal(week.matches.length, 120);
+  assert.equal(week.matches.length, 250);
   assert.ok(week.matches.every((m) => m.g === "G2"));
   assert.deepEqual(calls.map((c) => [Boolean(c.cursor), c.g]), [[false, "G1"], [true, "G2"], [false, "G2"], [true, "G2"], [true, "G2"]]);
   // Moving at every page: unsettled, never a mix.
@@ -149,4 +154,28 @@ test("the day's and the week's titles", () => {
   assert.equal(dayTitle("2026-11-24", "2026-11-27"), "Mardi 24 novembre");
   assert.equal(weekTitle({ start: "2026-11-23", end: "2026-11-29" }), "23 – 29 nov. 2026");
   assert.equal(weekTitle({ start: "2026-11-30", end: "2026-12-06" }), "30 nov. – 6 déc. 2026");
+});
+
+test("the page the server draws holds the answer to the question the browser asks, 200 matches at most", async () => {
+  const { prepareDirectoryBootstrap } = await import("../dashboard/frontend/src/server/directory-bootstrap.js");
+  const served = { ...manifest, storage: "aws-relational", publicationVersion: "7", capabilities: { compactReads: {} }, competitions: [] };
+  const now = Date.parse("2026-11-25T12:00:00Z");
+  const asked = [];
+  const { fetcher } = api(250, () => "7");
+  const boot = await prepareDirectoryBootstrap(
+    "matchs",
+    async (path) => {
+      if (path.startsWith("/api/dashboard/manifest")) return served;
+      if (!path.startsWith("/api/fixtures?")) return null;
+      asked.push(path);
+      return (await fetcher(path)).json();
+    },
+    now,
+  );
+  const range = calendarPlace({ today: "2026-11-25", bounds: seasonBounds(served, "2026/2027") }).week;
+  const browser = weekFilters({ manifest: served, season: "2026/2027", focus: "europe", league: "all", query: "", range });
+  const week = boot.resources[`calendar-week:7:${JSON.stringify(browser)}:0`];
+  assert.equal(week.matches.length, 200);
+  assert.equal(week.complete, false);
+  assert.equal(asked.length, 2);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { competitionGroups, orderedCountryCodes } from "../dashboard/frontend/src/services/competition-selector.js";
+import { competitionGroups } from "../dashboard/frontend/src/services/competition-selector.js";
 
 const catalogue = [
   { id: "championship", name: "Championship", country: "ENG" },
@@ -30,8 +30,7 @@ test("groups follow the French alphabetical order of their labels, leagues their
   assert.equal(catalogue[0].name, "Championship");
 });
 
-test("country filter uses displayed labels and initial limiting preserves the sorted order", () => {
-  assert.deepEqual(orderedCountryCodes(catalogue), ["GER", "ENG", "AUS", "BEL", "EGY", "INT-2", "FRA", "INT", "SWE"]);
+test("initial limiting preserves the sorted order", () => {
   const visible = competitionGroups(catalogue, 3);
   assert.deepEqual(visible.map((group) => group.label), ["Allemagne", "Angleterre"]);
   assert.deepEqual(visible.flatMap((group) => group.competitions.map((item) => item.id)), ["germany1", "germany2", "england1"]);

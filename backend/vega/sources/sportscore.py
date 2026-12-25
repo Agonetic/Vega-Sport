@@ -141,7 +141,6 @@ FIELDS = {"position": "pos", "played": "p", "won": "w", "drawn": "d", "lost": "l
           "goals_for": "gf", "goals_against": "ga", "points": "pts"}
 REQUIRED = ("position", "played", "points")
 COLUMNS = ("group_name", "team_id", *FIELDS)
-MANAGED_STAGES = frozenset({"regular", "playoffs", "apertura", "clausura"})
 # The writer's own rows of an edition: SportScore's single-phase rows (stage IS NULL) and
 # verified multi-phase stages (regular / playoffs / apertura / clausura). Rows of another
 # provider or of any unmanaged stage are neither read, replaced nor dated here (§2.2).

@@ -72,6 +72,21 @@ export function paywallSetting(env = process.env) {
   return asked === "preview" && !production ? "preview" : "";
 }
 
+/**
+ * What a production build must put right before its plans can be trusted, or "". No word, a wrong one, or accounts that
+ * are not ready read as « off » above and would open every analysis: next.config.mjs stops there, and the site already
+ * online stays. Names the setting, never its value.
+ */
+export function paywallProblem(env = process.env) {
+  if (env.VERCEL_ENV !== "production") return "";
+  const asked = env.VEGA_PAYWALL?.trim();
+  if (asked !== "on" && asked !== "off")
+    return "VEGA_PAYWALL must be « on » or « off » in production.";
+  return asked === "on" && paywallSetting(env) !== "on"
+    ? "VEGA_PAYWALL is on, but the accounts it needs are not ready: check NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET (32 characters or more) and ACCOUNT_API_ORIGIN (https, no path)."
+    : "";
+}
+
 /** What next.config.mjs puts in the bundle: flags, never a value. */
 export function buildFlags(env = process.env) {
   const { auth, sync, assistant, mcp } = accountFeatures(env);

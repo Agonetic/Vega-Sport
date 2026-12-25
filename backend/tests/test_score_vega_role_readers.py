@@ -15,6 +15,7 @@ Covers:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
@@ -362,9 +363,10 @@ class Pg18ScoreVegaRoleReadersTest(unittest.TestCase):
             {1: "centre_forward", 2: "central_midfielder", 4: "goalkeeper"},
         )
         with self.db.transaction(force_rollback=True):
-            wm0 = probable._refresh_watermarks(self.db, 2025)
+            now = datetime(2025, 12, 1, tzinfo=timezone.utc)
+            wm0 = probable._refresh_watermarks(self.db, 2025, now)
             x("UPDATE agg.player_level SET position = 'winger' WHERE season_id = 2025 AND player_id = 1")
-            wm1 = probable._refresh_watermarks(self.db, 2025)
+            wm1 = probable._refresh_watermarks(self.db, 2025, now)
             self.assertNotEqual(wm1, wm0, "probable._refresh_watermarks must invalidate on agg.player_level.position change")
         # 2. actions.pending + actions.refresh
         self.assertEqual(actions.pending(self.db), [2025, 2024])

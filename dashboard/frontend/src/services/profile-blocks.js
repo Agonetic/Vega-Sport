@@ -1,13 +1,12 @@
 /**
  * The club's squad (/api/teams/{id}/squad), the player's tracked physical figures
  * (/api/players/{id}/physical) and his style (/api/players/{id}/style): the blocks of the
- * pages that showed mock-up figures until 16 Nov 2026, and the rules that turn them into
- * sentences. Nothing here invents a label: a zone or a foot is named only when the numbers
- * clearly say so (docs/calculs/08-notes-vega).
+ * pages that showed mock-up figures until 16 Nov 2026. His style's sentences are written by
+ * localizeStyleReadings (src/i18n/details-client.js): a zone or a foot is named only when the
+ * numbers clearly say so (docs/calculs/05-joueurs/14-blocs-du-profil.md).
  */
 import { useResource, json } from "./resources.js";
 import { number } from "./format.js";
-import { activeLocale } from "../i18n/engine.js";
 
 const missing = (error) =>
   /\bHTTP 404\b/.test(error?.message || "") ? null : Promise.reject(error);
@@ -40,30 +39,6 @@ export function usePlayerStyle(id, season, enabled = true) {
   );
 }
 
-/** « 1,30 Md€ », « 485 M€ », « 900 k€ ». */
-export function euros(value) {
-  if (value == null) return "—";
-  if (value >= 1e9) return `${number(value / 1e9, 2)} Md€`;
-  if (value >= 1e6) return `${number(value / 1e6, value >= 1e8 ? 0 : 1)} M€`;
-  return `${number(value / 1e3, 0)} k€`;
-}
-
-const DAY_MONTH_FORMATS = new Map();
-export const readDay = (iso, locale = activeLocale()) => {
-  if (!iso) return null;
-  let fmt = DAY_MONTH_FORMATS.get(locale);
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat(locale, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-    DAY_MONTH_FORMATS.set(locale, fmt);
-  }
-  return fmt.format(new Date(`${iso}T00:00:00Z`));
-};
-
 // The age weighted by minutes is shown when the ages known cover 90 % of the minutes played,
 // over five full matches at least (11 players × 90 minutes each).
 export const AGE_COVERAGE = 0.9;
@@ -83,121 +58,6 @@ export function weightedAge(minutesByAge) {
   }
   if (total < AGE_MINUTES || known < AGE_COVERAGE * total) return null;
   return { age: years / known, coverage: known / total };
-}
-
-/* --------------------------------------------------------------- style */
-
-// A zone is named when it holds at least 45 % of the actions and 10 points more than the next.
-export const ZONE_SHARE = 45;
-export const ZONE_LEAD = 10;
-export const ZONE_MATCHES = 5;
-export const SHOTS_MIN = 10;
-export const FOOT_SHARE = 70;
-
-const THIRDS = [
-  "son tiers défensif",
-  "le milieu de terrain",
-  "le dernier tiers",
-];
-// api.player_zones now splits both PitchAPI 16x12 heatmaps and Opta coordinates into exact equal thirds (33.3% / 33.3% / 33.3%).
-const THIRD_CELLS = [1, 1, 1];
-const SIDES = ["côté droit", "dans l’axe", "côté gauche"];
-
-const shares = (values) => {
-  const total = values.reduce((t, v) => t + v, 0);
-  return total ? values.map((v) => (100 * v) / total) : values.map(() => null);
-};
-const dominant = (values) => {
-  const ranked = values
-    .map((share, index) => ({ share, index }))
-    .sort((a, b) => b.share - a.share);
-  return ranked[0].share >= ZONE_SHARE &&
-    ranked[0].share - ranked[1].share >= ZONE_LEAD
-    ? ranked[0].index
-    : null;
-};
-
-/** Where he acts: shares by third and side, and the zone named when one clearly leads. */
-export function zoneReading(zones) {
-  if (!zones?.actions || zones.matches < ZONE_MATCHES) return null;
-  const thirds = shares(zones.thirds),
-    sides = shares(zones.sides);
-  const third = dominant(
-    shares(thirds.map((share, i) => share / THIRD_CELLS[i])),
-  );
-  const side = dominant(sides);
-  const where = [
-    third == null ? null : THIRDS[third],
-    side == null ? null : SIDES[side],
-  ].filter(Boolean);
-  return {
-    thirds,
-    sides,
-    title: where.length ? `Surtout ${where.join(", ")}` : "Présence répartie",
-    text: `${number(thirds[2], 0)} % de ses actions dans le dernier tiers, ${number(sides[0], 0)} % côté droit, ${number(sides[2], 0)} % côté gauche`,
-    matches: zones.matches,
-  };
-}
-
-/** The foot he shoots with, penalties left out: named at 70 % of his foot shots. */
-export function footReading(shots) {
-  if (!shots || shots.shots < SHOTS_MIN) return null;
-  const feet = shots.rightFoot + shots.leftFoot;
-  const right = feet ? (100 * shots.rightFoot) / feet : null;
-  const header = (100 * shots.header) / shots.shots;
-  const title =
-    right == null
-      ? "Frappe surtout de la tête"
-      : right >= FOOT_SHARE
-        ? "Frappe surtout du pied droit"
-        : 100 - right >= FOOT_SHARE
-          ? "Frappe surtout du pied gauche"
-          : "Frappe des deux pieds";
-  const feetText =
-    right == null
-      ? null
-      : right >= 50
-        ? `${number(right, 0)} % du droit, ${number(100 - right, 0)} % du gauche`
-        : `${number(100 - right, 0)} % du gauche, ${number(right, 0)} % du droit`;
-  const parts = [
-    feetText && `Frappes du pied : ${feetText}`,
-    `${number(header, 0)} % de ses tirs de la tête`,
-  ].filter(Boolean);
-  return {
-    title,
-    text: `${parts.join(" · ")} (${number(shots.shots)} tirs hors penalty)`,
-  };
-}
-
-/** Where he shoots from: the share of his shots inside the box, penalties left out. */
-export function boxReading(shots) {
-  if (!shots || shots.shots < SHOTS_MIN) return null;
-  const inside = (100 * shots.insideBox) / shots.shots;
-  return {
-    title:
-      inside >= 80
-        ? "Tire de près"
-        : inside <= 50
-          ? "Tire souvent de loin"
-          : "Tire de près comme de loin",
-    text: `${number(inside, 0)} % de ses tirs dans la surface (${number(shots.insideBox)} sur ${number(shots.shots)})`,
-  };
-}
-
-/** His share of his team's passes, placed among his role when they are enough. */
-export function passReading(passes) {
-  if (!passes) return null;
-  return {
-    share: passes.share,
-    text: `Reçoit ${number(passes.share, 1)} % des passes de son équipe`,
-    rank:
-      passes.percentile == null
-        ? null
-        : passes.percentile >= 50
-          ? `plus que ${number(passes.percentile, 0)} % des ${passes.cohort.label} de ${passes.competition}`
-          : `moins que ${number(100 - passes.percentile, 0)} % des ${passes.cohort.label} de ${passes.competition}`,
-    note: `${number(passes.networks)} matchs, jusqu’au premier changement de chaque équipe`,
-  };
 }
 
 /* ------------------------------------------------------------- physical */

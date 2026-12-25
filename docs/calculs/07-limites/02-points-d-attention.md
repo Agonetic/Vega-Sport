@@ -25,14 +25,14 @@ Possession, passes, tirs, duels, corners, cartons… passent par le filtre `has`
 Dans `Gaps`, `self.centiles[key] ?? 0` : si un club n'a pas de centile sur un axe, l'autre semble le devancer largement.
 → [ClubScoutProfile.jsx](../../../dashboard/frontend/src/components/ClubScoutProfile.jsx#L520)
 
-**7. Les sommes de xG par situation comptent un xG absent pour 0.** *(17 novembre 2026 : dans `shotProfile`, le xG d'une situation devient inconnu dès qu'un tir n'en a pas, et un 0 connu reste 0 ; sur la carte du club, un xG absent vaut encore 0,01 dans l'en-tête de VI-22 : transmis ; `weekTotals` n'est pas modifié)*
+**7. Les sommes de xG par situation comptent un xG absent pour 0.** *(17 novembre 2026 : dans `shotProfile`, le xG d'une situation devient inconnu dès qu'un tir n'en a pas, et un 0 connu reste 0 ; sur la carte du club, un xG absent vaut encore 0,01 dans l'en-tête de VI-22 : transmis ; `weekTotals`, que plus aucun code n'appelait, est retiré depuis le 24 décembre 2026)*
 `shotProfile` et les totaux de la semaine (`weekTotals`) remplacent un xG manquant par 0 : ce sont des bornes basses quand la couverture est partielle, sans indication du nombre de tirs sans xG.
 
 ## Joueurs
 
 **8. Le zéro « aucun tir » n'est restauré que pour une performance, pas pour une saison.**
 Au niveau d'un match, `xg` et `shotsOnTarget` valent 0 quand le joueur n'a pas tiré. Au niveau saison, la valeur reste absente ; or un centile saison exige une mesure observée sur **tous** les matchs. Un joueur qui a eu un seul match sans tir (fréquent chez les défenseurs et milieux défensifs) perd son centile saison de xG et de tirs cadrés.
-→ [shared/player-profile.js](../../../dashboard/shared/player-profile.js#L57) vs [season-player.js](../../../dashboard/frontend/src/services/season-player.js#L203)
+→ [shared/player-profile.js](../../../dashboard/shared/player-profile.js#L55) vs [season-player.js](../../../dashboard/frontend/src/services/season-player.js#L203)
 
 **9. Les grosses occasions créées sont classées au niveau saison malgré leurs zéros omis.** *(levé le 12 novembre 2026 : un vide vaut zéro là où le fournisseur publie la mesure, voir [Valeurs absentes](../01-sources-et-conventions/02-valeurs-absentes-et-fiabilite.md) ; le xA est classé à la même condition)*
 Les centiles saison du xA et des grosses occasions créées exigent une observation sur tous les matchs et toutes les minutes du joueur, ainsi qu’une cohorte suffisante. Le lecteur restitue certains zéros omis lorsque la couverture est établie. Sur la fiche d’une performance individuelle, le xA reste sans centile.

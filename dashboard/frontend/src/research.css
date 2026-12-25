@@ -206,51 +206,6 @@
   color: var(--muted);
   margin-left: 5px;
 }
-.research-chart {
-  margin: 14px 0;
-  min-width: 0;
-}
-.research-chart svg {
-  display: block;
-  width: 100%;
-  max-height: 400px;
-}
-.research-chart figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  margin: 8px 0;
-}
-.research-chart-label {
-  fill: var(--muted);
-  font-family: inherit;
-  font-size: 11px;
-}
-.radar-grid {
-  stroke: var(--border);
-  stroke-width: 1;
-}
-.research-chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.research-chart-legend > span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.research-chart-legend i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-}
 .research-player-profile .season-player-heading {
   flex-wrap: wrap;
   gap: 20px;
@@ -283,18 +238,6 @@
 .research-index-score small {
   font-size: var(--text-2xs);
   font-weight: 400;
-}
-.research-report header {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 18px;
-  margin-bottom: 20px;
-}
-.research-report header strong {
-  letter-spacing: 0.13em;
-  font-size: 19px;
-}
-.research-report header small {
-  color: var(--muted);
 }
 @media (max-width: 640px) {
   .research-tabs {
@@ -333,59 +276,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-}
-@media print {
-  body:has(.research-print-root) > :not(.research-print-root) {
-    display: none !important;
-  }
-  .research-print-root {
-    display: block !important;
-    --ink: #111;
-    --ink-strong: #111;
-    --muted: #555;
-    --border: #ddd;
-    --surface: #fff;
-    color: #111;
-    background: #fff;
-  }
-  .research-print-root .modal {
-    position: static;
-    display: block !important;
-    overflow: visible;
-    width: 100%;
-    max-width: none;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    box-shadow: none;
-    color: #111;
-    background: #fff;
-  }
-  .research-print-root .modal::backdrop {
-    display: none;
-  }
-  .research-print-root .modal-body {
-    overflow: visible;
-    padding: 0;
-  }
-  .research-print-root :is(.modal-close, .metric-info, .no-print, button) {
-    display: none !important;
-  }
-  .research-print-root .table-scroll {
-    overflow: visible;
-  }
-  .research-print-root table {
-    min-width: 0;
-    font-size: 10px;
-    width: 100%;
-  }
-  .research-print-root thead {
-    display: table-header-group;
-  }
-  .research-print-root tr {
-    break-inside: avoid;
   }
 }
 
@@ -681,23 +571,4 @@
     grid-template-columns: 82px 30px minmax(0, 1fr) auto;
     gap: 8px;
   }
-}
-/* Keep trend labels legible on wide screens. */
-.research-trend {
-  max-width: 860px;
-}
-.research-trend figcaption strong {
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.research-trend-plot {
-  max-width: 100%;
-  overflow-x: auto;
-}
-.research-trend-plot svg {
-  min-width: 560px;
-}
-.research-trend-plot .research-chart-label {
-  font-size: 14px;
 }

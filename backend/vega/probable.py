@@ -660,8 +660,10 @@ def reset_refresh_cache():
     _LAST_REFRESH.clear()
 
 
-def _refresh_watermarks(conn, first):
-    """Global table watermarks across every input read by compute(), including candidate confirmed-sheet starter counts."""
+def _refresh_watermarks(conn, first, now):
+    """Global table watermarks across every input read by compute(), including candidate confirmed-sheet starter counts.
+    A suspensions page counts as compute() reads it (suspension_applies): read FRESH_DAYS ago at most, or not. Its exact
+    time would move at every reading, nothing new in it, and have the whole scope computed again."""
     return tuple(
         str(x)
         for x in conn.execute(
@@ -695,7 +697,7 @@ def _refresh_watermarks(conn, first):
                       || coalesce(matches_missed::text, ''))), 0))
                   FROM core.player_suspensions WHERE source = 'transfermarkt' AND absent_since IS NULL),
                  (SELECT json_build_array(count(*),
-                    coalesce(bit_xor(hashtext(provider_key || ':' || read_at::text)), 0))
+                    coalesce(bit_xor(hashtext(provider_key || ':' || ((read_at AT TIME ZONE 'UTC')::date >= %(fresh)s)::text)), 0))
                   FROM ops.transfermarkt_reads WHERE kind = 'suspensions' AND read_at IS NOT NULL),
                  (SELECT json_build_array(count(*),
                     coalesce(bit_xor(hashtext(club_key || ':' || season_year::text || ':' || player_key || ':'
@@ -715,7 +717,7 @@ def _refresh_watermarks(conn, first):
                     coalesce(bit_xor(hashtext(match_id::text || ':' || team_id::text || ':'
                       || coalesce(elo_before::text, '') || ':' || coalesce(elo_after::text, ''))), 0))
                   FROM agg.team_elo)""",
-            {"first": first},
+            {"first": first, "fresh": now.date() - timedelta(days=FRESH_DAYS)},
         ).fetchone()
     )
 
@@ -741,7 +743,7 @@ def _refresh_fingerprint(conn, now, method, *, history_pairs=(), tracked_players
             {"now": now, "until": until},
         ).fetchall()
     )
-    watermarks = precomputed_watermarks if precomputed_watermarks is not None else _refresh_watermarks(conn, first)
+    watermarks = precomputed_watermarks if precomputed_watermarks is not None else _refresh_watermarks(conn, first, now)
     sheet_sigs = []
     if history_pairs:
         by_season = defaultdict(list)
@@ -1049,7 +1051,7 @@ def refresh(conn, now, method=METHOD):
         and cached["method"] == method
         and (cached["earliest_at"] is None or now - LOOKBACK <= cached["earliest_at"])
     ):
-        pre_wm = _refresh_watermarks(conn, first)
+        pre_wm = _refresh_watermarks(conn, first, now)
         fingerprint = _refresh_fingerprint(
             conn,
             now,
@@ -1066,7 +1068,7 @@ def refresh(conn, now, method=METHOD):
                         conn.execute("UPDATE agg.match_probable_lineups SET computed_at = %s", (now,))
                 return {"matches": cached["matches"], "sides": cached["sides"], "deleted": 0, "skipped": True}
     if pre_wm is None:
-        pre_wm = _refresh_watermarks(conn, first)
+        pre_wm = _refresh_watermarks(conn, first, now)
     meta = {}
     sides = compute(conn, now, method, _meta=meta)
     history_pairs = meta.get("history_pairs", ())
@@ -1106,7 +1108,7 @@ def refresh(conn, now, method=METHOD):
                         copy.write_row(row)
         written_with_method, player_sig = _output_integrity(conn)
     result = {"matches": len({r[0] for r in side_rows}), "sides": len(side_rows), "deleted": len(held - written), "skipped": False}
-    post_wm = _refresh_watermarks(conn, first)
+    post_wm = _refresh_watermarks(conn, first, now)
     # Only cache the process-local fingerprint when inputs remained stable across compute() (prevents
     # caching a newer post-compute injury/suspension fingerprint against a pre-injury computed eleven).
     if post_wm == pre_wm:

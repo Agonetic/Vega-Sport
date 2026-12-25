@@ -9,6 +9,7 @@ import { archiveSeason } from "../services/home-insights.js";
 import { API_ORIGIN } from "../api-origin.js";
 import { edgeKeyHeaders } from "./api-edge-key.js";
 import { runWithDeadline } from "./bootstrap-deadline.js";
+import { KEPT_GRACE_MS, pageReader, pageReads } from "./page-read.js";
 import { currentSeason } from "./report-data.js";
 import {
   DEFAULT_HOME_STATE,
@@ -26,16 +27,12 @@ let lastDefaultEuropeScope = "";
 
 const quiet = (promise) => promise.catch(() => null);
 
-async function serverJson(path, { revalidate = 60, signal } = {}) {
-  const response = await fetch(origin + path, {
-    next: { revalidate },
-    headers: edgeKeyHeaders(),
-    signal: signal || AbortSignal.timeout(BOOTSTRAP_BUDGET_MS),
-  });
-  if (!response.ok)
-    throw new Error(`Initial data unavailable (${response.status})`);
-  return response.json();
-}
+const serverJson = pageReader({
+  origin,
+  headers: edgeKeyHeaders,
+  budgetMs: BOOTSTRAP_BUDGET_MS,
+  revalidate: 60,
+});
 
 /**
  * `country`: the hosting's ISO-2 code of the visitor (x-vercel-ip-country), when there is one.
@@ -68,7 +65,8 @@ export async function prepareHomeBootstrap(
         ? BOOTSTRAP_BUDGET_MS
         : 0;
 
-  return runWithDeadline(
+  const { read: readJson, madeAt } = pageReads(fetchJson, now);
+  const made = await runWithDeadline(
     async (budget) => {
       const canSpeculate =
         fetchJson === serverJson &&
@@ -112,13 +110,13 @@ export async function prepareHomeBootstrap(
           : "";
 
       // 1-RTT parallel fetch: fire manifest alongside optimistic home & home-local reads.
-      const manifestPromise = fetchJson("/api/dashboard/manifest", {
+      const manifestPromise = readJson("/api/dashboard/manifest", {
         revalidate: 60,
         signal: budget,
       });
       const optimisticHomePromise = optimisticHomeQuery
         ? quiet(
-            fetchJson(`/api/read/home?${optimisticHomeQuery}`, {
+            readJson(`/api/read/home?${optimisticHomeQuery}`, {
               revalidate: 60,
               signal: budget,
             }),
@@ -126,7 +124,7 @@ export async function prepareHomeBootstrap(
         : null;
       const optimisticLocalPromise = optimisticLocalQuery
         ? quiet(
-            fetchJson(`/api/read/home-local?${optimisticLocalQuery}`, {
+            readJson(`/api/read/home-local?${optimisticLocalQuery}`, {
               revalidate: 60,
               signal: budget,
             }),
@@ -144,7 +142,6 @@ export async function prepareHomeBootstrap(
         resources,
         state,
         now,
-        createdAt: now,
         homeReady: false,
         visitorCountry,
         homeCountry,
@@ -227,12 +224,12 @@ export async function prepareHomeBootstrap(
           ? optimisticHomePromise.then(
               (body) =>
                 body ||
-                fetchJson(`/api/read/home?${exactHomeQuery}`, {
+                readJson(`/api/read/home?${exactHomeQuery}`, {
                   revalidate: 60,
                   signal: budget,
                 }),
             )
-          : fetchJson(`/api/read/home?${exactHomeQuery}`, {
+          : readJson(`/api/read/home?${exactHomeQuery}`, {
               revalidate: 60,
               signal: budget,
             });
@@ -240,7 +237,7 @@ export async function prepareHomeBootstrap(
         ? null
         : optimisticLocalPromise && exactLocalQuery === optimisticLocalQuery
           ? optimisticLocalPromise
-          : fetchJson(`/api/read/home-local?${exactLocalQuery}`, {
+          : readJson(`/api/read/home-local?${exactLocalQuery}`, {
               revalidate: 60,
               signal: budget,
             }).catch(() => null);
@@ -290,5 +287,7 @@ export async function prepareHomeBootstrap(
     },
     effectiveTimeout,
     null,
+    { graceMs: KEPT_GRACE_MS },
   );
+  return made && { ...made, createdAt: madeAt() };
 }

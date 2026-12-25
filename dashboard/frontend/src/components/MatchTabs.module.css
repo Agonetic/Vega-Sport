@@ -192,11 +192,6 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
-.bubbleHint {
-  margin: 6px 0 0;
-  color: var(--muted-light);
-  font-size: var(--text-2xs);
-}
 .bubbleTitle {
   margin: 10px 0 4px;
   padding-top: 8px;
@@ -975,7 +970,7 @@
   height: 100%;
   border-radius: 0;
 }
-.valueRow {
+button.valueRow {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 180px) 48px;
   gap: 10px;

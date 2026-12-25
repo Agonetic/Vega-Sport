@@ -662,6 +662,7 @@ test("missing or partial xG coverage stays unknown and cannot create a finishing
       { ...base, id: "partial-a", playerId: "partial", xg: 1, xa: 0.5 },
       { ...base, id: "partial-b", playerId: "partial", xg: null, xa: null },
       { ...base, id: "zero", playerId: "zero", xg: 0, xa: 0 },
+      { ...base, id: "measured", playerId: "measured", xg: 1, xa: 0 },
     ],
     "2026/2027",
   );
@@ -675,11 +676,13 @@ test("missing or partial xG coverage stays unknown and cannot create a finishing
   assert.equal(byId.get("zero").xg, 0);
   assert.equal(byId.get("zero").xa, 0);
   const leaders = seasonLeaders(totals);
+  // An xG of 0 is a value, but four goals beside it are goals whose xG was not measured: no finisher, as in the API.
   assert.deepEqual(
     leaders.clinical.map((p) => p.playerId),
-    ["zero"],
+    ["measured"],
   );
   assert.deepEqual(leaders.goals.map((p) => p.playerId).sort(), [
+    "measured",
     "missing",
     "partial",
     "zero",
