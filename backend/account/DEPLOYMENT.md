@@ -327,10 +327,20 @@ rm /tmp/stripe-key /tmp/resend-key stripe-webhook-secret.txt; unset STRIPE_SECRE
 
 **4. The Deploy** (`all`). Its log shows `account: payments open in Stripe's test mode`.
 
-**4b. Three settings of the Stripe account**, which the script does not change (names read on docs.stripe.com, 24 Dec 2026).
-Billing, Revenue recovery, Retries: when recovery fails, « Cancel the subscription ». Billing, Revenue recovery: Stripe's own
-e-mails about failed payments off, since the account API sends its own in 8 languages. Settings, Business, Customer emails,
-Payments: « Successful payments » on (the receipt of each payment).
+**4b. Seven settings of the Stripe account**, which the script does not change (names read on docs.stripe.com, 24 Dec 2026).
+
+- Billing, Revenue recovery, Retries: when recovery fails, « Cancel the subscription ».
+- Billing, Revenue recovery, Emails: « Send emails when card payments fail » off, since the account API sends its own in 8
+  languages.
+- Settings, Billing, Subscriptions and emails: « Send a Stripe-hosted link for customers to confirm their payments when
+  required » on. A bank may ask for 3-D Secure at a renewal, and the person answers on that link. Never sent in test mode.
+- The same page, « Manage disputed payments »: « Cancel the subscription immediately without prorating » (cards only, about an
+  hour later). A disputed payment cannot be refunded, and a subscription that goes on can be disputed again.
+- Settings, Payment methods: those that take days to confirm a payment off (SEPA Direct Debit, Pay by Bank). The account API
+  knows a payment made or refused, not one on its way.
+- Settings, Business, Customer emails, Payments: « Successful payments » on (the receipt of each payment).
+- Settings, Business, Business details, Public details: the legal business name, an address and an e-mail for support, and the
+  privacy policy (`https://app.agonetic.com/confidentialite`). Stripe sends no receipt without them, nor in test mode.
 
 **5. The test.** `/offres` exists only while `VEGA_PAYWALL=on` (section 6): turn it on for the time of the test. With an
 account that is not a founder's, buy Plus with the card `4242 4242 4242 4242`, any date to come, any code. Then: the page says
