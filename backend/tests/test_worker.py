@@ -1940,8 +1940,10 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(outcome, "skipped_locked")
             self.assertEqual(daily_calls, [], "must not run daily() while advisory lock is held")
             self.assertIn("skipped=locked", out.getvalue())
+            # Not left to the disconnection: the server only frees the lock once the holder's process has ended, a moment later.
+            holder.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (worker_mod.DAILY_LOCK_NAME,))
 
-        # Once holder disconnects, advisory lock is released and run_daily_once executes cleanly + unlocks.
+        # Once the lock is released, run_daily_once executes cleanly + unlocks.
         ran, published = [], []
         with patch.object(self.worker, "daily", side_effect=lambda **kw: ran.append(True)), \
              patch.object(self.worker, "publish", side_effect=lambda **kw: published.append(kw)):
