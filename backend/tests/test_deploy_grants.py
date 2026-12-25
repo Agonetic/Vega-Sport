@@ -134,7 +134,7 @@ CALLS = {
     ("cloudformation", "describe-stacks"): [(["cloudformation:DescribeStacks"], EVERY_STACK + [stack_arn("vega-v2-deploy-roles")])],
     ("cloudformation", "deploy"): [(DEPLOY_ACTIONS, EVERY_STACK), (["iam:PassRole"], [CFN_ROLE])],
     ("cloudformation", "update-stack"): [(["cloudformation:UpdateStack"], [stack_arn("vega-v2-worker")]), (["iam:PassRole"], [CFN_ROLE])],
-    ("cloudformation", "wait"): [(["cloudformation:DescribeStacks"], [stack_arn("vega-v2-worker")])],
+    ("cloudformation", "execute-change-set"): [(["cloudformation:ExecuteChangeSet"], EVERY_STACK)],
     ("ecr", "describe-repositories"): [(["ecr:DescribeRepositories"], [REPOSITORY])],
     ("ecr", "describe-images"): [(["ecr:DescribeImages"], [REPOSITORY])],
     ("ecr", "get-login-password"): [(["ecr:GetAuthorizationToken"], ["*"])],
@@ -147,7 +147,6 @@ CALLS = {
                                              f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/vega-v2-archives:3"]),
                           (["iam:PassRole"], [f"arn:aws:iam::{ACCOUNT}:role/vega-v2-worker-TaskRole-ABC",
                                               f"arn:aws:iam::{ACCOUNT}:role/vega-v2-worker-ExecutionRole-ABC"])],
-    ("ecs", "wait"): [(["ecs:DescribeTasks"], [f"arn:aws:ecs:{REGION}:{ACCOUNT}:task/vega-v2/0123456789abcdef"])],
     ("ecs", "describe-tasks"): [(["ecs:DescribeTasks"], [f"arn:aws:ecs:{REGION}:{ACCOUNT}:task/vega-v2/0123456789abcdef"])],
     ("ecs", "describe-services"): [(["ecs:DescribeServices"], [f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/vega-v2/vega-v2-worker"])],
     # A migrate task by its token, or any still running before this run's own (GH157.3): ListTasks on the cluster.

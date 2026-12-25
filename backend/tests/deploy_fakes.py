@@ -23,7 +23,9 @@ every call holds a lock on it; `faults.pause` ({run, call, stack?, when_stack?})
 GITHUB_RUN_ID) at one call, before the call does anything, until <FAKE_STATE>.resume exists, as a stopped process would.
 CloudFormation: `faults.in_progress` ({stack: n}) shows a stack UPDATE_IN_PROGRESS to its next n status reads and refuses
 a change meanwhile; a stack REVIEW_IN_PROGRESS (a creating change set never executed) is created anew by `deploy`;
-`faults.deploy` "applied-lost" applies a change then loses the answer (exit 255, no error code), once. The worker stack
+`faults.deploy` "applied-lost" applies a change then loses the answer (exit 255, no error code), once. `deploy
+--no-execute-changeset` keeps the change set (`changesets`) and prints its ARN; `execute-change-set` applies it, and one
+that fails leaves the stack rolled back (its status). The worker stack
 registers a task definition revision of vega-v2-migrate for each image its tasks take (`taskdefs`, its output
 MigrationTaskDefinition). ECS one-off tasks: RunTask's answer `[tasks[0].taskArn, failures[0].reason]`; `faults.runtask`
 (consumed in order, one per request): "refused" (no task, a failure), "lost" (the task created, the answer lost),
@@ -34,7 +36,7 @@ logs AWS_MAX_ATTEMPTS when its environment sets it. `faults.fresh_missing` (n): 
 created is not visible to DescribeTasks and ListTasks for its next n reads (MISSING); a task definition by revision runs
 that revision's image; `startedBy` and `clientToken` are kept (a
 request repeated with one token returns its task); `faults.migrate_running` ({"full"|"online": rounds}) keeps a migrate
-task RUNNING for that many rounds of the waiter; `faults.list_lag` (n) answers the next n ListTasks by token empty, as
+task RUNNING for that many looks at it; `faults.deprovisioning` shows an ended task DEPROVISIONING, never STOPPED; `faults.list_lag` (n) answers the next n ListTasks by token empty, as
 an eventually consistent list; a task marked `missing` answers MISSING; `overlaps` records a migrate task started while
 another ran; no worker stack, no cluster. SSM keeps each region's parameters apart (`<region>:<name>` outside the
 default region) and deletes. `faults.build_fail`: the image build fails. `faults.no_machine_identity`: the machine has
@@ -677,13 +679,36 @@ def aws(argv):
             else:
                 fail("FakeError", "DescribeStacks", "unknown query " + query, 99)
             return
+        executing = op == "execute-change-set"
+        if executing:
+            made = state.get("changesets", {}).pop(value(opts, "change-set-name"), None)
+            if made is None:
+                fail("ChangeSetNotFound", "ExecuteChangeSet", f"ChangeSet [{value(opts, 'change-set-name')}] does not exist")
+            if region != made["region"]:
+                fail("ValidationError", "ExecuteChangeSet", f"the change set is in {made['region']}, not {region}")
+            opts, op, name = made["opts"], "deploy", made["name"]
+            stack = stacks.get(name)
         if op == "deploy":
             refuse(f"cloudformation:Deploy:{name}", "CreateChangeSet")
             template = value(opts, "template-file")
             sha = hashlib.sha256(Path(template).read_bytes()).hexdigest()
             if faults.get("in_progress", {}).get(name, 0) > 0:
                 fail("ValidationError", "CreateChangeSet", f"Stack:{name} is in UPDATE_IN_PROGRESS state and can not be updated.")
+            if "no-execute-changeset" in opts and not executing:
+                made = state.setdefault("changesets", {})
+                state["changeset_count"] = state.get("changeset_count", 0) + 1
+                arn = f"arn:aws:cloudformation:{region}:{state['account']}:changeSet/awscli-cloudformation-package-deploy-{state['changeset_count']}/0aa0a000"
+                made[arn] = {"name": name, "opts": opts, "region": region}
+                save(state)
+                print("\nWaiting for changeset to be created..\nChangeset created successfully. Run the following command to review changes:\n"
+                      f"aws cloudformation describe-change-set --change-set-name {arn}")
+                return
             fault = faults.get("deploy", {}).get(name)
+            if executing and (fault == "fail" or (fault == "fail-on-new-template" and stack is not None and stack.get("template_sha") != sha)):
+                # Executed, it fails and rolls back: the stack as it was, its status says so.
+                stacks.setdefault(name, {"outputs": {}, "parameters": {}, "region": region})["status"] = "ROLLBACK_COMPLETE" if stack is None else "UPDATE_ROLLBACK_COMPLETE"
+                save(state)
+                return
             if fault == "fail" or (fault == "fail-on-new-template" and stack is not None and stack.get("template_sha") != sha):
                 # The change set fails and rolls back: the stack as it was.
                 fail("ValidationError", "ExecuteChangeSet", f"Failed to create/update the stack {name} (rolled back)", 255)
@@ -910,18 +935,27 @@ def aws(argv):
             refuse("ecs:DescribeTasks", "DescribeTasks")
             arn = value(opts, "tasks")
             task = tasks.get(arn)
-            if query == "[tasks[0].lastStatus,tasks[0].containers[0].exitCode,failures[0].reason]":
+            if query == "[tasks[0].lastStatus,tasks[0].containers[0].exitCode,failures[0].reason,tasks[0].containers[0].lastStatus]":
                 if task is not None and task.get("missing_rounds", 0) > 0:
                     # Just created, not visible yet.
                     task["missing_rounds"] -= 1
                     save(state)
                     log("ecs-missing-fresh", [arn])
-                    print("None\tNone\tMISSING")
+                    print("None\tNone\tMISSING\tNone")
                 elif task is None or task.get("missing"):
-                    print("None\tNone\tMISSING")
+                    print("None\tNone\tMISSING\tNone")
                 else:
-                    stopped = task.get("lastStatus", "STOPPED") == "STOPPED"
-                    print(f"{task.get('lastStatus', 'STOPPED')}\t{task['exit'] if stopped and task['exit'] is not None else 'None'}\tNone")
+                    if task.get("lastStatus") == "RUNNING":
+                        # One look: the task runs on through it while it has rounds left.
+                        task["rounds"] -= 1
+                        if task["rounds"] <= 0:
+                            task["lastStatus"] = "STOPPED"
+                    # `faults.deprovisioning`: the container has ended, ECS still removes the task's network.
+                    status = "DEPROVISIONING" if faults.get("deprovisioning") and task.get("lastStatus", "STOPPED") == "STOPPED" else task.get("lastStatus", "STOPPED")
+                    save(state)
+                    ended = status != "RUNNING"
+                    log("ecs-wait", [arn], result="stopped" if ended else "running", status=status)
+                    print(f"{status}\t{task['exit'] if ended and task['exit'] is not None else 'None'}\tNone\t{'STOPPED' if ended else 'RUNNING'}")
             elif query == "tasks[0].containers[0].exitCode":
                 print("None" if task is None or task["exit"] is None or task.get("lastStatus") == "RUNNING" else task["exit"])
             elif query == "tasks[0].[lastStatus,containers[0].exitCode]":
