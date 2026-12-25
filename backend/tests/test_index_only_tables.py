@@ -12,7 +12,8 @@ from template_base import fresh, is_disposable_local_dsn
 
 
 DSN = os.getenv("VEGA_V2_AGG_TEST_DSN")
-TABLES = SEASON_STATS, LIST, GRADES = "agg.player_season_stats", "agg.player_list_editions", "agg.player_grade_editions"
+WIDE = SEASON_STATS, LIST, GRADES = "agg.player_season_stats", "agg.player_list_editions", "agg.player_grade_editions"
+FACTS = "agg.dated_player_facts"
 
 
 @unittest.skipUnless(DSN, "requires a disposable PostgreSQL 18 database")
@@ -26,12 +27,13 @@ class IndexOnlyTables(unittest.TestCase):
         cls.x = cls.db.execute
         # 250 to 600 pages a table. No parent row: the triggers and the keys are not what is tested.
         cls.x("SET session_replication_role = replica")
-        for table, keys in ((SEASON_STATS, {"player_id": "i", "team_id": "i % 20"}), (LIST, {"player_id": "i"}), (GRADES, {"player_id": "i"})):
+        for table, keys in ((SEASON_STATS, {"player_id": "i", "team_id": "i % 20"}), (LIST, {"player_id": "i"}), (GRADES, {"player_id": "i"}),
+                            (FACTS, {"match_id": "1 + i / 30", "player_id": "i % 30", "has_stats": "true"})):
             required = [name for (name,) in cls.x("""SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass AND attnum > 0 AND attnotnull AND NOT atthasdef""", (table,))]
             values = {name: keys.get(name, "2025" if name == "season_id" else "1") for name in required}
             cls.x(f"INSERT INTO {table}({', '.join(values)}) SELECT {', '.join(values.values())} FROM generate_series(1, 30000) i")
         cls.x("RESET session_replication_role")
-        for table in TABLES:
+        for table in (*WIDE, FACTS):
             cls.x(f"VACUUM (ANALYZE, INDEX_CLEANUP ON) {table}")
 
     @classmethod
@@ -47,19 +49,25 @@ class IndexOnlyTables(unittest.TestCase):
         return dict(option.split("=", 1) for option in self.x("SELECT coalesce(reloptions, '{}') FROM pg_class WHERE oid = %s::regclass", (table,)).fetchone()[0])
 
     def test_C1_a_few_rewritten_rows_leave_no_page_unmarked_after_the_next_vacuum(self):
-        for table, minutes in ((SEASON_STATS, "minutes"), (LIST, "total_minutes"), (GRADES, "grade_minutes")):
+        three = "player_id IN (5, 15000, 29000)"
+        for table, correction, rows in (
+            (SEASON_STATS, "minutes = minutes + 1", three), (LIST, "total_minutes = total_minutes + 1", three),
+            (GRADES, "grade_minutes = grade_minutes + 1", three), (FACTS, "minutes = 45, grade_z = 1", "match_id IN (5, 900) AND player_id < 3"),
+        ):
             with self.subTest(table=table):
                 self.assertEqual(self.unmarked(table), 0)
-                self.assertEqual(self.x(f"UPDATE {table} SET {minutes} = {minutes} + 1 WHERE player_id IN (5, 15000, 29000)").rowcount, 3)
+                self.assertGreater(self.x(f"UPDATE {table} SET {correction} WHERE {rows}").rowcount, 2)
                 # As the automatic one runs it: no option on the command.
                 self.x(f"VACUUM {table}")
                 self.assertEqual(self.unmarked(table), 0)
 
-    def test_C2_the_rows_that_wait_for_a_vacuum_are_bounded_whatever_the_size_of_the_table(self):
-        for table in TABLES:
+    def test_C2_the_rows_that_wait_for_a_vacuum_are_few_whatever_the_size_of_the_table(self):
+        for table in WIDE:
             with self.subTest(table=table):
                 options = self.options(table)
                 self.assertEqual((options["autovacuum_vacuum_max_threshold"], options["vacuum_index_cleanup"]), ("500", "on"))
+        # 265's thresholds, and the cleanup it does not ask for.
+        self.assertEqual(self.options(FACTS), {"autovacuum_vacuum_insert_scale_factor": "0.01", "autovacuum_vacuum_scale_factor": "0.01", "vacuum_index_cleanup": "on"})
 
     def test_C6_no_index_is_out_of_reach_of_every_read(self):
         """Since PostgreSQL 17 a read loses the condition "x IS NOT NULL" on a column that is never null: it cannot match a partial index that has it."""
@@ -70,7 +78,7 @@ class IndexOnlyTables(unittest.TestCase):
         self.assertEqual(rows, [])
 
     def test_C4_the_settings_of_before_stay(self):
-        for table in TABLES:
+        for table in WIDE:
             with self.subTest(table=table):
                 options = self.options(table)
                 self.assertEqual({key: options.get(key) for key in ("fillfactor", "autovacuum_vacuum_scale_factor", "autovacuum_vacuum_insert_scale_factor", "autovacuum_analyze_scale_factor")},

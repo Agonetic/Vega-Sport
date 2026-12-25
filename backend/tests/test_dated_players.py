@@ -496,4 +496,3 @@ class DatedPlayers(unittest.TestCase):
             self.assertEqual(self.drain(limit=2), (0, ""))
         self.assertEqual(self.drain(limit=2), (2, ""))
         self.assertEqual(self.ready(), [319, 320])
-

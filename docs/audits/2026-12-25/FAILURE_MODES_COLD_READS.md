@@ -24,7 +24,7 @@ the likely cause of the errors of "home matches", not a fact established.
 
 - **C1.** A few rows rewritten on few pages: the next `VACUUM` marks them all again. This is what the automatic one runs, with no option.
 - **C2.** At most 500 rewritten rows wait for it in `agg.player_season_stats`, `agg.player_list_editions` and `agg.player_grade_editions`, whatever the
-  table's size. (`agg.dated_player_facts` and the grades have the 1 % of migration 265.)
+  table's size. `agg.dated_player_facts` keeps the 1 % of migration 265, which said when `VACUUM` passes but not that it marks these pages (C1).
 - **C4.** The settings of before stay: fill factor, statistics.
 - **C5.** Existing tables: the migration is not `vega:online`. Its lock lets reads and writes go on.
 - **C6.** No index that no read can use: since PostgreSQL 17 a read loses the condition `x IS NOT NULL` on a column that is never null, and a partial
