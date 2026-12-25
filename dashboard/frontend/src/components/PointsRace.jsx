@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
-import { Crest, fmtNum, MatchRowLink, useBoxWidth } from "./ClubScoutUI.jsx";
+import useBoxWidth from "../hooks/useBoxWidth.js";
+import { Crest, fmtNum, MatchRowLink } from "./ClubScoutUI.jsx";
 import s from "./PointsRace.module.css";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { localizeResultLetter } from "../i18n/formatters.js";

@@ -1,11 +1,12 @@
 "use client";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Icon from "./Icon.jsx";
 import ClubSkeleton from "./ClubSkeleton.jsx";
 import { Grade, Media, Skeleton } from "./UI.jsx";
 import { useCardFold } from "./PhoneFold.jsx";
 import { useFootballData } from "../hooks/FootballContext.jsx";
+import useBoxWidth from "../hooks/useBoxWidth.js";
 import { PercentileBar, toneVar } from "./PlayerScoutCharts.jsx";
 import { RankingTrigger } from "./RankingDialog.jsx";
 import { Hint, Term } from "./Hint.jsx";
@@ -909,25 +910,6 @@ export function styleTags(club, td) {
 }
 
 /* ---------------------------------------------------------- line chart */
-
-/** A box's laid-out width, measured: a chart drawn at it keeps its text at its own size.
- * `fallback` until measured (the server's rendering, a test). */
-export function useBoxWidth(fallback) {
-  // A callback ref: the box may appear after the first rendering (data still loading).
-  const [node, setNode] = useState(null);
-  const [width, setWidth] = useState(fallback);
-  useEffect(() => {
-    if (!node) return undefined;
-    const read = () =>
-      node.clientWidth && setWidth(Math.round(node.clientWidth));
-    read();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(read);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [node]);
-  return [setNode, width];
-}
 
 const DAY_MS = 86_400_000;
 const dayOf = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);
