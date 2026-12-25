@@ -51,3 +51,25 @@ A comment line (`: …`) keeps the connection open. Nothing after `done` or `err
 
 `POST /mcp` (streamable HTTP, stateless), `Authorization: Bearer vega_…`. A key is made and revoked in « Mon compte »
 (`/account/keys`, `backend/account/src/front.mjs`). Never in the address.
+
+## The settings
+
+Read from the function's environment (`infra/aws/account-ai.yaml`). A missing or invalid one makes every request answer
+`503 NOT_CONFIGURED`, and the cold start logs its name, never its value.
+
+| Setting | Assistant | MCP | Value |
+|---|---|---|---|
+| `VEGA_RELEASE` | yes | yes | The release, as every function |
+| `VEGA_NEON_AUTH_URL` | yes | no | The site's Neon Auth address: it verifies the session |
+| `VEGA_PASS_KEYS`, `VEGA_PASS_KEY_CURRENT` | yes | yes | The keys that sign a pass, the account API's own |
+| `VEGA_ACCOUNT_STORE_FUNCTION` | yes | yes | The name of the store's function |
+| `VEGA_READ_ORIGIN` | yes | yes | The read API's address (CloudFront), an exact `https` origin |
+| `VEGA_SITE_ORIGIN` | no | yes | The site's address, in front of the pages a tool names |
+| `VEGA_ANTHROPIC_API_KEY` | yes | no | The key that pays for the answers |
+| `VEGA_ASSISTANT_MODEL` | optional | no | `claude-opus-5-6` when absent |
+| `VEGA_ASSISTANT_EFFORT` | optional | no | `low` when absent |
+| `VEGA_MCP_ADDRESS` | no | yes | The public address of the server, as a client types it |
+| `VEGA_MCP_ISSUER` | no | optional | The OAuth issuer; absent, only personal keys are accepted |
+
+The two entries are `lambda/assistant-index.mjs` (an answer in stream: `RESPONSE_STREAM`) and `lambda/mcp-index.mjs`
+(`BUFFERED`).
