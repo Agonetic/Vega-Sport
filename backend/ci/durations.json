@@ -357,6 +357,5 @@
 "test_worker_dirty_queue": 2.0,
 "test_workload_boundary": 1.2,
 "test_writer_replays": 6.8,
-"test_xg": 0.7,
-"test_xg_qualifiers": 0.0
+"test_xg": 0.7
 }

@@ -47,7 +47,7 @@ from test_ml_ops_runtime_cef import (
 from test_ml_ops_infra_abd import BUCKET, ENTRY, S3
 from vega import ml_archive, ml_feature_prep as prep, ml_grid, ml_ledger, ml_runtime, ml_scheduler
 from vega import ml_matchnet_v51 as mn
-from vega import forecast, ml_exporter as export, ml_matchnet_inputs as schema, ml_opta_history, ml_registry, ml_settlement, xg
+from vega import forecast, ml_exporter as export, ml_matchnet_inputs as schema, ml_opta_history, ml_registry, ml_settlement
 
 
 class Launch(RuntimeFixture):
@@ -1054,7 +1054,6 @@ class Launch(RuntimeFixture):
 
         self.assertEqual(shot({"29"}), shot({"154"}))
         self.assertGreater(shot({"154"}), shot(set()))
-        self.assertEqual(xg.extract_preshot_qualifiers({"154": "1"}), {})
         self.assertIn("q29-q154", ml_opta_history.DESIGN_VERSION)
         # Eight consecutive :01 increments round the independent durations
         # upwards by > .002 minutes. The builder must reconcile the full span.

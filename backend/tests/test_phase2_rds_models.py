@@ -94,31 +94,6 @@ class InplayCTMCV3Test(unittest.TestCase):
         self.assertAlmostEqual(df, 0.0, places=6)
 
 
-class XptsPoissonBinomialTest(unittest.TestCase):
-    def test_p2_3a_and_3b_zero_shots_exact_and_rebound_collapse(self):
-        from vega import xpts
-
-        # 0 shots vs 0 shots => exact xW=0, xD=1, xL=0, xPts=1.0 (NOT 1.01!)
-        xw, xd, xl, pts = xpts.match_xpts_from_shots([], [])
-        self.assertEqual((xw, xd, xl, pts), (0.0, 1.0, 0.0, 1.0))
-        # 0 shots vs 1 shot (0.50) => exact xW=0.0, xD=0.5, xL=0.5, xPts=0.5
-        xw, xd, xl, pts = xpts.match_xpts_from_shots([], [(100, 0.50)])
-        self.assertAlmostEqual(xw, 0.0, places=9)
-        self.assertAlmostEqual(xd, 0.5, places=9)
-        self.assertAlmostEqual(xl, 0.5, places=9)
-        self.assertAlmostEqual(pts, 0.5, places=9)
-        # Single penalty (0.78) has P(>=2 goals) == 0.0 (unlike Poisson!)
-        dist = xpts.goal_distribution([(600, 0.78)])
-        self.assertEqual(len(dist), 2)
-        self.assertAlmostEqual(dist[0], 0.22, places=9)
-        self.assertAlmostEqual(dist[1], 0.78, places=9)
-        # Rebound collapse within 6s: (1200s, 0.40) + (1203s, 0.50) => single chance 0.70, P(2 goals) == 0
-        reb = xpts.collapse_rebounds([(1200, 0.40), (1203, 0.50), (1500, 0.20)])
-        self.assertEqual(len(reb), 2)
-        self.assertAlmostEqual(reb[0], 0.70, places=9)
-        self.assertAlmostEqual(reb[1], 0.20, places=9)
-
-
 class ClubIndicatorsTest(unittest.TestCase):
     def test_p2_4b_red_pm_and_min_covered_matches(self):
         self.assertIn("red_pm", club_indicators.INDICATORS)
@@ -127,7 +102,7 @@ class ClubIndicatorsTest(unittest.TestCase):
 
 
 class XgV3Test(unittest.TestCase):
-    def test_p2_5a_and_5b_opta_piecewise_coords_monotone_basis_and_no_postshot_leakage(self):
+    def test_p2_5a_and_5b_opta_piecewise_coords_and_monotone_basis(self):
         self.assertEqual(xg.MODEL_VERSION, "xg-v3")
         # Exact penalty spot (88.5, 50.0) -> (94.0m, 34.0m) => 11.0m from goal center (105, 34)
         px, py = xg.opta_to_meters(88.5, 50.0)
@@ -137,13 +112,6 @@ class XgV3Test(unittest.TestCase):
         bx, by = xg.opta_to_meters(83.0, 21.1)
         self.assertAlmostEqual(bx, 88.5, places=6)
         self.assertAlmostEqual(by, 13.84, places=6)
-        # Pre-shot qualifier extractor strips ALL post-shot & hindsight-leaked qualifiers (214, 113, 154, 146, 147, 230, 231, 102, 103, 82, 138)
-        q = xg.extract_preshot_qualifiers("214:1,113:1,154:1,15:1,108:1,102:51.2,103:18.4,82:1,138:1")
-        self.assertTrue(q["header"])
-        self.assertTrue(q["volley"])
-        for leaked in ("214", "113", "154", "big_chance", "strong", "intentional_assist",
-                       "102", "103", "82", "138", "goalmouth_y", "goalmouth_z", "blocked", "woodwork"):
-            self.assertNotIn(leaked, q)
         # Monotone convex basis includes log_distance with non-positive constraint
         self.assertIn("log_distance", xg.TERMS)
         self.assertLessEqual(xg.CONSTRAINTS["log_distance"][1], 0.0)

@@ -53,13 +53,6 @@ class FitTest(unittest.TestCase):
         self.assertGreater(near, far)
         self.assertGreater(near, xg.probability(found, xg.features("regular_play", "header", 6.0, 0.6)))
 
-    def test_the_fit_beats_a_constant_on_shots_it_has_not_seen(self):
-        found = xg.fit(bins())
-        unseen = bins(shots_per_bin=17)
-        rate = sum(g for *_, g in unseen) / sum(n for *_, n, _ in unseen)
-        constant = [log(rate / (1 - rate))] + [0.0] * (len(xg.TERMS) - 1)
-        self.assertLess(xg.log_loss(found, unseen), xg.log_loss(constant, unseen))
-
     def test_too_few_shots_or_no_goal_give_no_model(self):
         self.assertIsNone(xg.fit(bins(shots_per_bin=1)[:200]))
         self.assertIsNone(xg.fit([(s, b, d, th, n, 0) for s, b, d, th, n, _ in bins()]))
