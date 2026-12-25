@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
 import { translate } from "../dashboard/frontend/src/i18n/engine.js";
 import { buildClubReport, buildMatchReport, buildPlayerReport, currentSeason, gradeOf, loadReport, reportKind } from "../dashboard/frontend/src/server/report-data.js";
-import { reportImageUrl, reportSlug } from "../dashboard/frontend/src/services/reports.js";
+import { reportImages, reportImageUrl, reportSlug } from "../dashboard/frontend/src/services/reports.js";
 import * as brandMark from "../dashboard/frontend/src/brand-mark.js";
 import { SUPPORTED_LANGUAGES, localeOf } from "../dashboard/frontend/src/i18n/config.js";
 import { React, compile, renderToStaticMarkup, src } from "./support/render-component.mjs";
@@ -16,6 +16,24 @@ const side = (id, name, score, xg) => ({ id, name, score, xg, imageUrl: null });
 const french = (key, vars) => translateDetail({}, key, vars);
 const pack = (part, lang) => JSON.parse(readFileSync(new URL(`../dashboard/frontend/public/i18n/${part}/${lang}.json`, import.meta.url), "utf8"));
 const { card } = tree({ "brand-mark.js": brandMark })("server/report-cards.jsx");
+/** The technical view of the report's page. */
+const technicalView = async (report, lang) => {
+  const [messages, details] = [pack("core", lang), pack("details", lang)];
+  const { default: ReportPage } = await compile("views/ReportPage.jsx", {
+    react: { ...React, useState: () => ["technical", () => {}] },
+    "next/navigation": { useSearchParams: () => new URLSearchParams("id=" + report.id) },
+    "../components/BackLink.jsx": () => null,
+    "../components/Layout.jsx": ({ children }) => children,
+    "../components/UI.jsx": { Card: ({ children }) => children, Grade: () => null, Segments: () => null, Skeleton: () => null },
+    "../hooks/FootballContext.jsx": { useFootballData: () => ({ href: () => "/" }) },
+    "../services/format.js": await src("services/format.js"),
+    "../services/grades.js": await src("services/grades.js"),
+    "../services/reports.js": await src("services/reports.js"),
+    "../services/resources.js": { useResource: () => ({ value: report }) },
+    "../i18n/I18nProvider.jsx": { useI18n: () => ({ lang, locale: lang, t: (key, vars) => translate(messages, key, vars, lang), td: (key, vars) => translateDetail(details, key, vars) }) },
+  });
+  return renderToStaticMarkup(React.createElement(ReportPage));
+};
 /** What an image of a report writes, in order. */
 const written = (report, n, lang) =>
   renderToStaticMarkup(card(report, n, {}, lang)).replace(/<style.*?<\/style>/gs, "").split(/<[^>]*>/).filter(Boolean);
@@ -176,6 +194,33 @@ test("the match report's share text rounds the same exact grade as its image", (
   assert.match(localizeReportThread(old, french), /Krugovoy, 7,9\/10\./);
 });
 
+// S070-02: /api/rankings/level/player gives the gaps by phase of each position he was judged in (its own `blocks` is one
+// number); the player's page shows them, and names the phases « player.family ».
+test("a player's report shows his profile by phase of play, that of the position he is ranked in", async () => {
+  const report = (positionKey, positions) => buildPlayerReport({ id: "p_2DQMAL", season: "2026/2027",
+    read: { data: { matches: [], appearances: [] } }, profile: { data: { name: "Raphinha" } }, values: null,
+    power: { player: { id: "p_2DQMAL", rank: 3, positionRank: 1, positionCount: 3770, position: "Avant-centre", positionKey, score: 73.5, own: 10.3, blocks: 10.3, positions } } }, today);
+  const striker = report("centre_forward", [
+    { positionKey: "attacking_midfielder", judged: true, minutes: 1900, talents: { finishing: 1.77, creation: 1.04, progression: 0.48, defence: -0.1, retention: 0.3 } },
+    { positionKey: "centre_forward", judged: true, minutes: 1568, talents: { finishing: 2.34, creation: 1.03, progression: 0.57, defence: -0.22, retention: 0.98 } },
+    { positionKey: "winger", judged: false, minutes: 60, talents: null },
+  ]);
+  assert.deepEqual(reportImages(striker), [1, 2, 3, 4, 5, 6]);
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const details = pack("details", lang);
+    const phases = ["creation", "progression", "finishing", "security", "defending"].map((key) => details[`player.family.${key}`]);
+    const image = written(striker, 3, lang);
+    assert.deepEqual(image.filter((text) => phases.includes(text)), phases, lang);
+    assert.deepEqual(image.filter((text) => /^[+−]/.test(text)).map((text) => text.replace(",", ".")), ["+1.0", "+0.6", "+2.3", "+1.0", "−0.2"], lang);
+    const rows = [...(await technicalView(striker, lang)).matchAll(/<td>([^<]*)<\/td><td>([+−][^<]*) σ<\/td>/g)];
+    assert.deepEqual(rows.map((m) => [m[1], m[2].replace(",", ".")]), phases.map((name, i) => [name, ["+1.03", "+0.57", "+2.34", "+0.98", "−0.22"][i]]), lang);
+  }
+  // A goalkeeper is judged on his shots faced: no phase, so no image nor table for him.
+  const keeper = report("goalkeeper", [{ positionKey: "goalkeeper", judged: true, minutes: 2070, talents: null }]);
+  assert.deepEqual(reportImages(keeper), [1, 2, 4, 5, 6]);
+  assert.doesNotMatch(await technicalView(keeper, "fr"), / σ</);
+});
+
 // S070-03: one scale for a match grade, the pages', on every image and in the text, in every language.
 test("a match grade is out of 10 on the images of a report and in the text to copy", () => {
   const read = { data: {
@@ -205,23 +250,8 @@ test("a match report's technical view names its statistics in the reader's langu
   const report = buildMatchReport({ id: "m_aaaaa1",
     match: { data: { date: "2026-11-07", home_team: { id: "t1", name: "Valencia" }, away_team: { id: "t2", name: "Real Madrid" }, score_home: 0, score_away: 3 } },
     stats: { data: { periods: [{ period: "All", groups: [{ items: keys.map((key) => ({ key, home: "1", away: "2" })) }] }] } }, grades: null, live: null }, today);
-  const names = async (lang) => {
-    const [messages, details] = [pack("core", lang), pack("details", lang)];
-    const { default: ReportPage } = await compile("views/ReportPage.jsx", {
-      react: { ...React, useState: () => ["technical", () => {}] },
-      "next/navigation": { useSearchParams: () => new URLSearchParams("id=m_aaaaa1") },
-      "../components/BackLink.jsx": () => null,
-      "../components/Layout.jsx": ({ children }) => children,
-      "../components/UI.jsx": { Card: ({ children }) => children, Grade: () => null, Segments: () => null, Skeleton: () => null },
-      "../hooks/FootballContext.jsx": { useFootballData: () => ({ href: () => "/" }) },
-      "../services/format.js": await src("services/format.js"),
-      "../services/grades.js": await src("services/grades.js"),
-      "../services/reports.js": await src("services/reports.js"),
-      "../services/resources.js": { useResource: () => ({ value: report }) },
-      "../i18n/I18nProvider.jsx": { useI18n: () => ({ lang, locale: lang, t: (key, vars) => translate(messages, key, vars, lang), td: (key, vars) => translateDetail(details, key, vars) }) },
-    });
-    return [...renderToStaticMarkup(React.createElement(ReportPage)).matchAll(/<td>1<\/td><td>(.*?)<\/td><td>2<\/td>/g)].map((m) => m[1]);
-  };
+  const names = async (lang) =>
+    [...(await technicalView(report, lang)).matchAll(/<td>1<\/td><td>(.*?)<\/td><td>2<\/td>/g)].map((m) => m[1]);
   assert.deepEqual(await names("en"), ["xG", "Shots", "Shots on target", "Big chances", "Possession", "Accurate passes", "Touches in the box", "Corners", "Saves", "Fouls", "Yellow cards", "Red cards"]);
   assert.deepEqual((await names("ru")).filter((name) => /[a-z]/i.test(name)), ["xG"]);
   assert.equal((await names("fr"))[9], "Fautes");

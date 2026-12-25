@@ -866,8 +866,6 @@ export default {
   "report.profileByPhase": "Profilo per fase di gioco",
   "report.profileCaption": "Profilo",
   "report.phaseCol": "Fase",
-  "report.rolePercentileCol": "Percentile nel ruolo",
-  "report.contributionCol": "Contributo",
   "report.allMatches": "Tutte le partite",
   "report.dateCol": "Data",
   "report.opponentCol": "Avversario",

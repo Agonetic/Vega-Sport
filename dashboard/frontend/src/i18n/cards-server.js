@@ -612,25 +612,15 @@ const EXTRA_COPY = Object.freeze({
     "Finalizações (no alvo)",
     "Удары (в створ)",
   ],
-  rolePercentileSub: [
-    "Centile parmi les {count} joueurs classés à son poste",
-    "Percentile among {count} ranked players at this position",
-    "Percentil entre los {count} jugadores clasificados en su puesto",
-    "Perzentil unter {count} bewerteten Spielern auf dieser Position",
-    "Percentile tra i {count} giocatori classificati nel ruolo",
-    "Percentiel onder {count} spelers op deze positie",
-    "Percentil entre {count} jogadores ranqueados na posição",
-    "Перцентиль среди {count} игроков на этой позиции",
-  ],
-  percentileSuffix: [
-    "{ordinal} centile",
-    "{ordinal} percentile",
-    "percentil {value}",
-    "{ordinal} Perzentil",
-    "{value}° percentile",
-    "{value}e percentiel",
-    "percentil {value}",
-    "{value}-й перцентиль",
+  positionGapSub: [
+    "écart avec le joueur moyen du poste, en écarts-types",
+    "difference from the average player in this position, in standard deviations",
+    "diferencia con el jugador medio del puesto, en desviaciones estándar",
+    "Abweichung vom Durchschnittsspieler dieser Position, in Standardabweichungen",
+    "scarto dal giocatore medio del ruolo, in deviazioni standard",
+    "verschil met de gemiddelde speler op deze positie, in standaardafwijkingen",
+    "diferença para o jogador médio da posição, em desvios padrão",
+    "разница со средним игроком этой позиции, в стандартных отклонениях",
   ],
   profileUnavailable: [
     "Profil indisponible pour cette saison.",
@@ -1261,24 +1251,15 @@ const CARD_POSITIONS = Object.freeze({
   ],
 });
 
+/** The phases of play, under the names of the player's page (« player.family » in the details packs). */
 const CARD_PHASES = Object.freeze({
-  finition: [
-    "Finition",
-    "Finishing",
-    "Definición",
-    "Abschluss",
-    "Finalizzazione",
-    "Afwerking",
-    "Finalização",
-    "Завершение",
-  ],
-  création: [
+  creation: [
     "Création",
     "Creation",
     "Creación",
-    "Kreation",
+    "Kreativität",
     "Creazione",
-    "Creatie",
+    "Creativiteit",
     "Criação",
     "Созидание",
   ],
@@ -1292,7 +1273,27 @@ const CARD_PHASES = Object.freeze({
     "Progressão",
     "Продвижение",
   ],
-  défense: [
+  finishing: [
+    "Finition",
+    "Finishing",
+    "Finalización",
+    "Abschluss",
+    "Finalizzazione",
+    "Afronding",
+    "Finalização",
+    "Завершение",
+  ],
+  retention: [
+    "Sécurité de balle",
+    "Ball security",
+    "Seguridad de balón",
+    "Ballsicherheit",
+    "Sicurezza palla",
+    "Balvastheid",
+    "Segurança de bola",
+    "Надёжность с мячом",
+  ],
+  defence: [
     "Défense",
     "Defending",
     "Defensa",
@@ -1301,136 +1302,6 @@ const CARD_PHASES = Object.freeze({
     "Verdediging",
     "Defesa",
     "Оборона",
-  ],
-  conservation: [
-    "Conservation",
-    "Ball retention",
-    "Conservación",
-    "Ballbehauptung",
-    "Conservazione",
-    "Balbehoud",
-    "Retenção de bola",
-    "Владение мячом",
-  ],
-  "sécurité de balle": [
-    "Sécurité de balle",
-    "Ball security",
-    "Seguridad de balón",
-    "Ballsicherheit",
-    "Sicurezza palla",
-    "Balvastheid",
-    "Segurança com a bola",
-    "Надёжность с мячом",
-  ],
-  passe: [
-    "Passe",
-    "Passing",
-    "Pase",
-    "Passspiel",
-    "Passaggi",
-    "Passing",
-    "Passe",
-    "Пасы",
-  ],
-  gardien: [
-    "Gardien",
-    "Goalkeeping",
-    "Portería",
-    "Torwartspiel",
-    "Portiere",
-    "Keepen",
-    "Goleiro",
-    "Игра вратаря",
-  ],
-  arrêts: [
-    "Arrêts",
-    "Shot-stopping",
-    "Paradas",
-    "Paraden",
-    "Parate",
-    "Reddingen",
-    "Defesas",
-    "Сейвы",
-  ],
-  "jeu aérien": [
-    "Jeu aérien",
-    "Aerial play",
-    "Juego aéreo",
-    "Kopfballspiel",
-    "Gioco aereo",
-    "Luchtduels",
-    "Jogo aéreo",
-    "Игра в воздухе",
-  ],
-  "appels en profondeur": [
-    "Appels en profondeur",
-    "Runs in behind",
-    "Desmarques en profundidad",
-    "Tiefenläufe",
-    "Attacco alla profondità",
-    "Diepgang",
-    "Movimentação em profundidade",
-    "Открывания за спину",
-  ],
-  relance: [
-    "Relance",
-    "Distribution",
-    "Salida de balón",
-    "Spieleröffnung",
-    "Impostazione",
-    "Spelhervatting",
-    "Reposição",
-    "Ввод мяча",
-  ],
-  construction: [
-    "Construction",
-    "Build-up",
-    "Construcción",
-    "Spielaufbau",
-    "Costruzione",
-    "Opbouw",
-    "Construção",
-    "Построение атак",
-  ],
-  percussion: [
-    "Percussion",
-    "Ball carrying",
-    "Desborde",
-    "Dribbling",
-    "Strappi",
-    "Dribbelen",
-    "Condução",
-    "Обыгрыш",
-  ],
-  "présence offensive": [
-    "Présence offensive",
-    "Box presence",
-    "Presencia ofensiva",
-    "Offensivpräsenz",
-    "Presenza offensiva",
-    "Aanvallende dreiging",
-    "Presença ofensiva",
-    "Активность в атаке",
-  ],
-  récupération: [
-    "Récupération",
-    "Ball recovery",
-    "Recuperación",
-    "Balleroberung",
-    "Recupero palla",
-    "Balverovering",
-    "Recuperação",
-    "Отбор и перехваты",
-  ],
-  "défense de surface": [
-    "Défense de surface",
-    "Box defending",
-    "Defensa de área",
-    "Strafraumverteidigung",
-    "Difesa d'area",
-    "Strafschopgebied",
-    "Defesa de área",
-    "Оборона в штрафной",
   ],
 });
 
@@ -1715,11 +1586,8 @@ export function cardPosition(raw, lang = DEFAULT_LANGUAGE) {
   return entry ? entry[langIndex(lang)] : raw;
 }
 
-export function cardPhase(raw, lang = DEFAULT_LANGUAGE) {
-  if (!raw) return "";
-  const entry = CARD_PHASES[String(raw).trim().toLowerCase()];
-  return entry ? entry[langIndex(lang)] : raw;
-}
+export const cardPhase = (key, lang = DEFAULT_LANGUAGE) =>
+  CARD_PHASES[key][langIndex(lang)];
 
 export function cardMatchStat(raw, lang = DEFAULT_LANGUAGE) {
   if (!raw) return "";

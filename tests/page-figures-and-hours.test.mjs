@@ -46,9 +46,9 @@ test("a report holds the images it can fill, and its text says how many", () => 
   assert.match(localizeReportThread({ ...coming, before: null }, french), /^PSG – Nice en une image\.\n/);
   const played = { kind: "match", match: { home: { name: "PSG", score: 0 }, away: { name: "Nice", score: 0 } } };
   assert.equal(reportImages(played).length, 6);
-  assert.deepEqual(reportImages({ kind: "player", power: { blocks: [] } }), [1, 2, 4, 5, 6]);
+  assert.deepEqual(reportImages({ kind: "player", power: { phases: [] } }), [1, 2, 4, 5, 6]);
   assert.deepEqual(reportImages({ kind: "player", power: null }), [1, 2, 4, 5, 6]);
-  assert.equal(reportImages({ kind: "player", power: { blocks: [{ key: "finishing" }] } }).length, 6);
+  assert.equal(reportImages({ kind: "player", power: { phases: [{ key: "finishing" }] } }).length, 6);
   assert.equal(reportImages({ kind: "club" }).length, 6);
 });
 

@@ -49,6 +49,11 @@ const chance = (x, lang = "fr") =>
       : x >= 99.5 && x < 100
         ? "> 99 %"
         : `${fr(x, 0, lang)} %`;
+/** A gap to the average, with its sign (the fonts of the images have no σ). */
+const gap = (value, lang) => {
+  const tenth = Math.round(value * 10) / 10;
+  return `${tenth > 0 ? "+" : tenth < 0 ? "−" : ""}${fr(Math.abs(tenth), 1, lang)}`;
+};
 const gradeColor = (g) =>
   g == null ? MUTED : g >= 70 ? ACCENT : g < 30 ? WARM : SOFT;
 const resultColor = (r) => (r === "V" ? WIN : r === "D" ? LOSS : DRAW);
@@ -286,8 +291,12 @@ function Empty({ text }) {
   );
 }
 
-function HBar({ label, value, text, color = ACCENT, max = 100 }) {
-  const share = Math.max(0, Math.min(1, (value ?? 0) / max));
+/** A bar from 0 to its value on a scale of `min` to `max`; a scale below 0 has a mark at 0. */
+function HBar({ label, value, text, color = ACCENT, min = 0, max = 100 }) {
+  const at = (x) =>
+    Math.round((100 * (Math.max(min, Math.min(max, x)) - min)) / (max - min));
+  const from = at(Math.min(0, value ?? 0)),
+    to = at(Math.max(0, value ?? 0));
   return (
     <div style={{ display: "flex", flexDirection: "column", marginBottom: 30 }}>
       <div
@@ -303,6 +312,7 @@ function HBar({ label, value, text, color = ACCENT, max = 100 }) {
       <div
         style={{
           display: "flex",
+          position: "relative",
           height: 22,
           borderRadius: 11,
           background: PANEL,
@@ -312,12 +322,26 @@ function HBar({ label, value, text, color = ACCENT, max = 100 }) {
         <div
           style={{
             display: "flex",
-            width: `${Math.round(share * 100)}%`,
+            width: `${to - from}%`,
             height: 22,
+            marginLeft: `${from}%`,
             borderRadius: 11,
             background: color,
           }}
         />
+        {min < 0 && (
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              left: `${at(0)}%`,
+              top: -6,
+              width: 2,
+              height: 34,
+              background: MUTED,
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -552,30 +576,21 @@ function playerCard(r, n, images, lang = "fr") {
         n={n}
         lang={lang}
         subtitle={
-          power
-            ? cardFormat(copy.rolePercentileSub, {
-                count: num(power.roleCount),
-              })
+          power?.phases?.length
+            ? `${cardPosition(r.player.position, lang)} · ${copy.positionGapSub}`
             : ""
         }
       >
-        {power?.blocks?.length ? (
-          power.blocks.map((b) => (
+        {power?.phases?.length ? (
+          power.phases.map(({ key, value }) => (
             <HBar
-              key={b.key}
-              label={cardPhase(b.label, lang)}
-              value={b.percentile}
-              text={
-                b.percentile == null
-                  ? "—"
-                  : cardFormat(copy.percentileSuffix, {
-                      ordinal: cardOrdinal(Math.round(b.percentile), lang),
-                      value: num(b.percentile, 0),
-                    })
-              }
-              color={
-                b.percentile >= 80 ? ACCENT : b.percentile < 30 ? WARM : SOFT
-              }
+              key={key}
+              label={cardPhase(key, lang)}
+              value={value}
+              text={gap(value, lang)}
+              color={value < 0 ? WARM : ACCENT}
+              min={-4}
+              max={4}
             />
           ))
         ) : (
