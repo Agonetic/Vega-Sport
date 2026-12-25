@@ -6,6 +6,7 @@ import {
   MAX_BODY_BYTES,
   REPLAY_WINDOW_SECONDS,
   WEBHOOK_TTL_SECONDS,
+  createSecretCache,
   createWebhookHandler,
   extractMatchKey,
   parseSecrets,
@@ -127,6 +128,40 @@ test("createWebhookHandler enforces HTTP contract, size cap, and secret configur
     log: () => {},
   });
   assert.equal((await brokenSsm(makeEvent({ body: "{}" }))).statusCode, 503);
+});
+
+test("createSecretCache asks the parameter store at most every ten seconds, an absent secret included", async () => {
+  let clock = 1_765_000_000_000, reads = 0, stored = "";
+  const secrets = createSecretCache(async () => { reads += 1; if (stored instanceof Error) throw stored; return stored; }, { now: () => clock });
+
+  // Absent: the requests that follow do not each cost a read, whatever they ask; a secret just written is found ten seconds later.
+  for (const forceRefresh of [false, true, false]) assert.equal(await secrets({ forceRefresh }), "");
+  assert.equal(reads, 1);
+  stored = "whsec_a";
+  clock += 9_999;
+  assert.equal(await secrets(), "");
+  clock += 1;
+  assert.equal(await secrets(), "whsec_a");
+  assert.equal(reads, 2);
+
+  // Known: five minutes, or ten seconds for a signature that does not match it (a rotation).
+  stored = "whsec_b";
+  clock += 9_999;
+  assert.equal(await secrets({ forceRefresh: true }), "whsec_a");
+  clock += 1;
+  assert.equal(await secrets(), "whsec_a");
+  assert.equal(await secrets({ forceRefresh: true }), "whsec_b");
+  clock += 299_999;
+  assert.equal(await secrets(), "whsec_b");
+  assert.equal(reads, 3);
+
+  // A failed read is an error, not an absent secret: it is not kept, and the next request asks again.
+  stored = new Error("throttled");
+  clock += 1;
+  await assert.rejects(secrets(), /throttled/);
+  stored = "whsec_b";
+  assert.equal(await secrets(), "whsec_b");
+  assert.equal(reads, 5);
 });
 
 test("createWebhookHandler verifies signatures, supports secret rotation refresh, base64 bodies, and dedupe", async () => {

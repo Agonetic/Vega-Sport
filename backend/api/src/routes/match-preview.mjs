@@ -577,8 +577,7 @@ export function buildPreviewPayload(raw) {
 }
 
 /** Handle GET /api/matches/{id}/preview. */
-export async function serveMatchPreview(read, req, id, params, clock = Date.now) {
-  if (params.has("v") && !/^[\w.-]{1,200}$/.test(params.get("v"))) reject(400, "Paramètre invalide.");
+export async function serveMatchPreview(read, req, id, clock = Date.now) {
   const rows = await read(
     "SELECT api.match_preview_bundle(api.internal_id('match', $1)) AS bundle",
     [id],
