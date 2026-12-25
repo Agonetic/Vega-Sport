@@ -417,6 +417,17 @@ class ScopedRefreshAndDispatcherTest(unittest.TestCase):
         self.assertIn("{Name: VEGA_SCHEDULE_WINDOWS, Value: '1'}", dtask)
         self.assertNotIn("VEGA_SCHEDULE_WINDOWS", btask)
 
+    def test_worker_yaml_turns_the_match_reports_on_for_the_reader_alone(self):
+        """PN-199: the task that runs the Transfermarkt reader, no other, and 100 requests an hour at most."""
+        text = WORKER_YAML.read_text(encoding="utf-8")
+        setting = re.compile(r"\{Name: V2_TM_REPORTS_PER_HOUR, Value: '(\d+)'\}")
+        worker = _resource_block(text, "WorkerTask")
+        self.assertIn("--transfermarkt, process]", worker)
+        found = setting.findall(worker)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(0 < int(found[0]) <= 100, found)
+        self.assertEqual(text.count("V2_TM_REPORTS_PER_HOUR"), 1)
+
     def test_main_passes_schedule_windows_from_env_and_cli_override(self):
         seen = []
 
