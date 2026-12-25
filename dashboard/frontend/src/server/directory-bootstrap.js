@@ -6,6 +6,7 @@ import { PAGE_SIZE } from "../services/directory-report.js";
 import { API_ORIGIN } from "../api-origin.js";
 import { edgeKeyHeaders } from "./api-edge-key.js";
 import { runWithDeadline } from "./bootstrap-deadline.js";
+import { KEPT_GRACE_MS, pageReader, pageReads } from "./page-read.js";
 import { currentSeason } from "./report-data.js";
 import {
   calendarPlace,
@@ -47,7 +48,8 @@ const normalizeLevelBody = (body) =>
 
 const origin = process.env.NEXT_PUBLIC_API_ORIGIN || API_ORIGIN;
 const BOOTSTRAP_BUDGET_MS = 1600;
-const CALENDAR_BOOTSTRAP_PAGES = 4;
+// 2 × 100 matches (WEEK_LIMIT).
+const CALENDAR_BOOTSTRAP_PAGES = 2;
 
 const ROUTE_PATH = Object.freeze({
   "power-ranking": "/power-ranking",
@@ -60,17 +62,12 @@ const ROUTE_PATH = Object.freeze({
   joueurs: "/joueurs",
 });
 
-async function serverJson(path, { revalidate = 300, signal } = {}) {
-  const response = await fetch(origin + path, {
-    next: { revalidate },
-    headers: { Accept: "application/json", ...edgeKeyHeaders() },
-    signal: signal || AbortSignal.timeout(BOOTSTRAP_BUDGET_MS),
-  });
-  if (response.status === 404) return null;
-  if (!response.ok)
-    throw new Error(`Directory bootstrap unavailable (${response.status})`);
-  return response.json();
-}
+const serverJson = pageReader({
+  origin,
+  headers: edgeKeyHeaders,
+  budgetMs: BOOTSTRAP_BUDGET_MS,
+  revalidate: 300,
+});
 
 const quiet = (promise) => promise.catch(() => null);
 
@@ -120,14 +117,15 @@ export async function prepareDirectoryBootstrap(
       : fetchJson === serverJson
         ? BOOTSTRAP_BUDGET_MS
         : 0;
+  const { read: readJson, madeAt } = pageReads(fetchJson, now);
   try {
-    return await runWithDeadline(
+    const made = await runWithDeadline(
       async (signal) => {
         const canSpeculate = fetchJson === serverJson;
         const optimisticSeason = currentSeason(new Date(now));
 
         // 1-RTT parallel fetch: fire manifest alongside season-known directory queries.
-        const manifestPromise = fetchJson("/api/dashboard/manifest", {
+        const manifestPromise = readJson("/api/dashboard/manifest", {
           revalidate: 60,
           signal,
         });
@@ -136,7 +134,7 @@ export async function prepareDirectoryBootstrap(
           if (kind === "power-ranking") {
             speculative = Promise.all([
               quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/level?" +
                     new URLSearchParams({
                       season: optimisticSeason,
@@ -148,7 +146,7 @@ export async function prepareDirectoryBootstrap(
                 ),
               ),
               quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/power?" +
                     new URLSearchParams({
                       kind: "clubs",
@@ -162,7 +160,7 @@ export async function prepareDirectoryBootstrap(
           } else if (kind === "classement-joueurs") {
             speculative = Promise.all([
               quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/award?" +
                     new URLSearchParams({
                       season: optimisticSeason,
@@ -172,7 +170,7 @@ export async function prepareDirectoryBootstrap(
                 ),
               ),
               quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/breakouts?" +
                     new URLSearchParams({ season: optimisticSeason }),
                   { revalidate: 300, signal },
@@ -181,7 +179,7 @@ export async function prepareDirectoryBootstrap(
             ]);
           } else if (kind === "nations") {
             speculative = quiet(
-              fetchJson(
+              readJson(
                 `/api/nations?${new URLSearchParams({ season: optimisticSeason })}`,
                 {
                   revalidate: 300,
@@ -192,13 +190,13 @@ export async function prepareDirectoryBootstrap(
           } else if (kind === "archives") {
             speculative = Promise.all([
               quiet(
-                fetchJson("/api/archives/index?kind=results", {
+                readJson("/api/archives/index?kind=results", {
                   revalidate: 3600,
                   signal,
                 }),
               ),
               quiet(
-                fetchJson("/api/archives/index?kind=goals", {
+                readJson("/api/archives/index?kind=goals", {
                   revalidate: 3600,
                   signal,
                 }),
@@ -219,8 +217,7 @@ export async function prepareDirectoryBootstrap(
             keepClubCountries: kind === "clubs" || kind === "competitions",
           }),
         };
-        if (!rows)
-          return { resources, state: { page, season }, createdAt: now };
+        if (!rows) return { resources, state: { page, season } };
 
         if (kind === "power-ranking") {
           const [playersBody, clubsBody] =
@@ -228,7 +225,7 @@ export async function prepareDirectoryBootstrap(
               ? await speculative
               : await Promise.all([
                   quiet(
-                    fetchJson(
+                    readJson(
                       "/api/rankings/level?" +
                         new URLSearchParams({
                           season,
@@ -240,7 +237,7 @@ export async function prepareDirectoryBootstrap(
                     ),
                   ),
                   quiet(
-                    fetchJson(
+                    readJson(
                       "/api/rankings/power?" +
                         new URLSearchParams({
                           kind: "clubs",
@@ -265,14 +262,14 @@ export async function prepareDirectoryBootstrap(
           } else {
             [rawAward, breakoutsBody] = await Promise.all([
               quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/award?" +
                     new URLSearchParams({ season, limit: "30" }),
                   { revalidate: 300, signal },
                 ),
               ),
               quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/breakouts?" + new URLSearchParams({ season }),
                   { revalidate: 300, signal },
                 ),
@@ -282,7 +279,7 @@ export async function prepareDirectoryBootstrap(
           const awardBody = rawAward?.rows
             ? { rows: awardRows(rawAward) }
             : await quiet(
-                fetchJson(
+                readJson(
                   "/api/rankings/level?" +
                     new URLSearchParams({
                       season,
@@ -313,7 +310,7 @@ export async function prepareDirectoryBootstrap(
             speculative && season === optimisticSeason
               ? await speculative
               : await quiet(
-                  fetchJson(`/api/nations?${new URLSearchParams({ season })}`, {
+                  readJson(`/api/nations?${new URLSearchParams({ season })}`, {
                     revalidate: 300,
                     signal,
                   }),
@@ -324,7 +321,7 @@ export async function prepareDirectoryBootstrap(
         } else if (kind === "competitions") {
           if (servesCupWorkerIndex(manifest)) {
             const workerCups = await quiet(
-              fetchJson("/api/cup-index?kind=worker", {
+              readJson("/api/cup-index?kind=worker", {
                 revalidate: 300,
                 signal,
               }),
@@ -332,7 +329,7 @@ export async function prepareDirectoryBootstrap(
             if (workerCups) resources["cup-worker-index"] = workerCups;
           } else {
             const legacyCups = await quiet(
-              fetchJson("/api/cup-index?kind=supplemental", {
+              readJson("/api/cup-index?kind=supplemental", {
                 revalidate: 300,
                 signal,
               }),
@@ -353,7 +350,7 @@ export async function prepareDirectoryBootstrap(
           if (filters) {
             const weekData = await readCalendarWeekServer(
               filters,
-              fetchJson,
+              readJson,
               signal,
             );
             if (weekData) {
@@ -367,13 +364,13 @@ export async function prepareDirectoryBootstrap(
             ? await speculative
             : await Promise.all([
                 quiet(
-                  fetchJson("/api/archives/index?kind=results", {
+                  readJson("/api/archives/index?kind=results", {
                     revalidate: 3600,
                     signal,
                   }),
                 ),
                 quiet(
-                  fetchJson("/api/archives/index?kind=goals", {
+                  readJson("/api/archives/index?kind=goals", {
                     revalidate: 3600,
                     signal,
                   }),
@@ -396,7 +393,7 @@ export async function prepareDirectoryBootstrap(
               ...(manifest.capabilities?.resolvedMedia ? { media: 1 } : {}),
             });
             const body = await quiet(
-              fetchJson(`/api/read/clubs?${httpQuery}`, {
+              readJson(`/api/read/clubs?${httpQuery}`, {
                 revalidate: 300,
                 signal,
               }),
@@ -411,7 +408,6 @@ export async function prepareDirectoryBootstrap(
                   resources,
                   state: { page, season },
                   media: body.media,
-                  createdAt: now,
                 };
             }
           }
@@ -443,7 +439,7 @@ export async function prepareDirectoryBootstrap(
               ...(manifest.capabilities?.resolvedMedia ? { media: 1 } : {}),
             });
             const body = await quiet(
-              fetchJson(`/api/read/players?${httpQuery}`, {
+              readJson(`/api/read/players?${httpQuery}`, {
                 revalidate: 300,
                 signal,
               }),
@@ -456,7 +452,6 @@ export async function prepareDirectoryBootstrap(
                   resources,
                   state: { page, season },
                   media: body.media,
-                  createdAt: now,
                 };
             }
           }
@@ -465,12 +460,13 @@ export async function prepareDirectoryBootstrap(
         return {
           resources,
           state: { page, season },
-          createdAt: now,
         };
       },
       effectiveTimeout,
       null,
+      { graceMs: KEPT_GRACE_MS },
     );
+    return made && { ...made, now, createdAt: madeAt() };
   } catch {
     return null;
   }

@@ -78,3 +78,62 @@ test("Award profile matches the denominator to each metric, preserves zero and d
   assert.equal(data.metric("saves"), null);
   assert.equal(summarize([]).metric("goals"), null);
 });
+
+// docs/FAILURE_MODES_SITE_SPEED.md, SL-3: at one address whatever the publication, the player's page's own.
+test("the award's player is read as the player's page reads them, without naming a publication", async (t) => {
+  const { compile, src } = await import("./support/render-component.mjs");
+  const actors = await src("services/actor-reads.js");
+  const compact = await src("services/compact-reads.js");
+  const manifest = {
+    storage: "aws-relational",
+    publicationVersion: "42",
+    capabilities: {
+      actorSummary: true,
+      compactReads: { player: true },
+      versionedReads: { player: true },
+    },
+  };
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    asked.push(new URL(url, "https://example.test"));
+    return Response.json({
+      data: { meta: {}, appearances: [game(1)], matches: [{ id: "m_1" }] },
+      pagination: { page: 1, pages: 1, total: 1, limit: 100, generation: "42" },
+      meta: { generation: "42" },
+    });
+  });
+  const loaders = [];
+  const { default: AwardPerformance } = await compile(
+    "components/AwardPerformance.jsx",
+    {
+      "next/link": {},
+      "../hooks/FootballContext.jsx": {
+        useFootballData: () => ({ manifest, season }),
+      },
+      "../services/resources.js": {
+        useResource: (key, load) => (loaders.push(load), { loading: true }),
+      },
+      "../services/compact-reads.js": compact,
+      "../services/actor-reads.js": actors,
+      "../services/ballon-dor.js": { usePlayerPower: () => null },
+      "../services/award-player-summary.js": { awardPlayerSummary },
+      "../services/grades.js": {},
+      "./UI.jsx": {},
+      "./PowerPlayerAnalysis.jsx": {},
+      "./RatingBoard.jsx": {},
+    },
+  );
+  AwardPerformance({ players: [{ playerId: id, name: "Ada" }] });
+  assert.equal((await loaders[0]({})).count, 1);
+  const page = compact.compactQuery(
+    actors.actorReadParams(manifest, "player", { id, season }),
+  );
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].pathname, "/api/read/player");
+  assert.equal(asked[0].searchParams.get("player"), id);
+  assert.equal(asked[0].searchParams.get("detail"), "summary");
+  assert.equal(asked[0].searchParams.has("generation"), false);
+  for (const [name, value] of asked[0].searchParams)
+    if (name !== "page")
+      assert.equal(new URLSearchParams(page).get(name), value);
+});

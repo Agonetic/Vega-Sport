@@ -99,6 +99,7 @@ import {
 } from "../i18n/details-client.js";
 import PlanGate, { LockMark } from "./PlanGate.jsx";
 import { useAccess } from "../hooks/useAccess.js";
+import { useDrawnView } from "../hooks/useDrawnView.js";
 
 const ClubAnalysis = lazy(() => import("./ClubAnalysis.jsx"));
 
@@ -120,9 +121,9 @@ const MAPPED = new Set(EUROPE_FOCUS.slice(0, 5).map((l) => l.id));
 /** The views of « Analyse » beside its first one. */
 const ANALYSES = ["evolution", "signing"];
 
-/** Tab mirrored in `?clubView=` without a navigation, as before. */
+/** Tab mirrored in `?clubView=` without a navigation, as before: `[chosen, drawn, change]` (useDrawnView.js). */
 function useClubTab() {
-  const [view, setTab] = useState("overview");
+  const { chosen, drawn, choose, place } = useDrawnView("overview");
   useEffect(() => {
     const requested = new URL(window.location.href).searchParams.get(
       "clubView",
@@ -131,17 +132,18 @@ function useClubTab() {
       ANALYSES.includes(requested) ||
       TAB_KEYS.some(([key]) => key === requested)
     )
-      setTab(requested);
+      place(requested);
   }, []);
   const change = useCallback((next) => {
-    setTab(next);
+    choose(next);
     const url = new URL(window.location.href);
     if (next === "overview") url.searchParams.delete("clubView");
     else url.searchParams.set("clubView", next);
     window.history.replaceState(null, "", url.pathname + url.search);
   }, []);
-  return [ANALYSES.includes(view) ? "analysis" : view, change, view];
+  return [chosen, drawn, change];
 }
+const tabOf = (view) => (ANALYSES.includes(view) ? "analysis" : view);
 
 export default function ClubScoutProfile({ clubId, backHref, club }) {
   const { td } = useI18n();
@@ -243,7 +245,9 @@ const countryOf = (code, lang) =>
 
 function Profile({ dossier: baseDossier, backHref }) {
   const { td, lang } = useI18n();
-  const [tab, setTab, tabView] = useClubTab();
+  // The bar answers the click at once; the panel, long to draw, follows (RD-1). All below is of the panel drawn.
+  const [chosenView, tabView, setTab] = useClubTab();
+  const tab = tabOf(tabView);
   const [advancedView, setAdvancedView] = useState("carte");
   const needsDetail =
     tab === "squad" ||
@@ -309,7 +313,7 @@ function Profile({ dossier: baseDossier, backHref }) {
           secondaryNav
           label={td("club.tabsAria")}
           items={tabs}
-          value={tab}
+          value={tabOf(chosenView)}
           onChange={setTab}
           panelId="club-profile-panel"
         />

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   actorIntent,
+  FAILED_INTENT_MS,
   createIntentScheduler,
   prefetchActor,
 } from "../dashboard/frontend/src/services/navigation-prefetch.js";
@@ -120,4 +121,57 @@ test("scheduler bounds active and waiting jobs, coalesces duplicates and cancels
   assert.deepEqual(started, ["a", "b", "d"]);
   scheduler.stop();
   releases.slice(1).forEach((resolve) => resolve());
+});
+
+// SL-5: over a list, or on a page redrawn under the pointer, the same link is entered many times.
+test("a link whose read failed is not read ahead again for a few seconds, unless it is pressed", async () => {
+  let clock = 1_000;
+  const started = [];
+  const answers = {
+    club: () => Promise.reject(new Error("503")),
+    other: async () => {},
+  };
+  const scheduler = createIntentScheduler(
+    (item) => {
+      started.push(item.key);
+      return answers[item.key]();
+    },
+    { limit: 1, maxQueued: 1, now: () => clock },
+  );
+  const enter = async (key, options) => {
+    scheduler.add({ key }, options);
+    await new Promise((resolve) => setImmediate(resolve));
+    clock += 125;
+  };
+  for (let i = 0; i < 8; i++) await enter("club");
+  assert.deepEqual(started, ["club"]);
+  await enter("other");
+  await enter("other");
+  assert.deepEqual(started, ["club", "other", "other"]);
+  await enter("club", { pressed: true });
+  assert.deepEqual(started, ["club", "other", "other", "club"]);
+  clock += FAILED_INTENT_MS;
+  await enter("club");
+  assert.equal(started.length, 5);
+  scheduler.stop();
+});
+test("a read given up because the pointer left is not a failure", async () => {
+  const started = [];
+  const scheduler = createIntentScheduler(
+    (item, { signal }) => {
+      started.push(item.key);
+      return new Promise((resolve, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason)),
+      );
+    },
+    { limit: 1, maxQueued: 1 },
+  );
+  for (let i = 0; i < 3; i++) {
+    scheduler.add({ key: "club" });
+    await new Promise((resolve) => setImmediate(resolve));
+    scheduler.cancel("club");
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual(started, ["club", "club", "club"]);
+  scheduler.stop();
 });

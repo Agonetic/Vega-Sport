@@ -345,21 +345,18 @@ export function mergeSeasonData(parts) {
 }
 
 /**
- * The meetings of two clubs in the given competitions, whatever the season: one
+ * The meetings of two clubs, whatever the competition and the season: one
  * filtered read of the fixtures, not each competition's whole history.
  */
 export async function headToHeadFixtures(
   home,
   away,
-  leagueIds = [],
   { signal, fetcher = fetch } = {},
 ) {
-  const leagues = [...new Set(leagueIds)].sort();
   const pages = await readPages(
     "/api/fixtures",
     {
       teams: [home, away].sort().join(","),
-      ...(leagues.length ? { leagues: leagues.join(",") } : {}),
       status: "all",
     },
     fetcher,

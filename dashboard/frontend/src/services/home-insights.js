@@ -1,3 +1,5 @@
+import { archiveSeason, shortCompetition } from "./season-scope.js";
+export { archiveSeason, shortCompetition };
 import { fixtureWeek, parisDay, shiftDay, validDay } from "./fixtures.js";
 import { FEATURED_CLUB_IDS } from "./home.js";
 import { knockoutStage } from "./knockout-bracket.js";
@@ -33,30 +35,9 @@ export const TOP_FIVE_IDS = [
 export const TOP_SEVEN_IDS = [...TOP_FIVE_IDS, "l_4QexZg", "l_4H43wr"];
 const TOP_TICKER_LEAGUES = new Set([...UEFA_IDS, ...TOP_SEVEN_IDS]);
 const PRESTIGE_IDS = new Set([...TOP_FIVE_IDS, ...UEFA_IDS]);
-const SHORT_NAMES = {
-  l_4WFCIZ: "PL",
-  l_0ErfuF: "LIGA",
-  l_1Isor4: "BUN",
-  l_0ALvwF: "SA",
-  l_3FJFUl: "L1",
-  l_4QexZg: "POR",
-  l_4H43wr: "ERE",
-  l_0bfbkO: "LDC",
-  l_38d9HA: "LE",
-  l_2WZ2tt: "LC",
-};
 
 export const leagueOf = (record) =>
   record?.leagueId || record?.league?.id || "";
-export const shortCompetition = (id, name = "") =>
-  SHORT_NAMES[id] ||
-  String(name)
-    .replace(/[^A-Za-zÀ-ÿ0-9 ]/g, "")
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 4)
-    .toUpperCase();
 const hasScore = (value) => Number.isInteger(value) && value >= 0;
 const explicitKickoff = (record) => {
   const value = record?.timeUtc || record?.time_utc;
@@ -160,16 +141,6 @@ export function previousMatchdayWindow(
 
 export const scopeHasPrestige = (scopeIds) =>
   scopeIds == null || [...scopeIds].some((id) => PRESTIGE_IDS.has(id));
-
-/** A calendar-year season may still be active beside a split-year season. */
-export function archiveSeason(season, defaultSeason, now) {
-  return Boolean(
-    season &&
-    defaultSeason &&
-    season < defaultSeason &&
-    season !== parisDay(now).slice(0, 4),
-  );
-}
 
 const periodFormatters = new Map();
 const PERIOD_LOCALES = {

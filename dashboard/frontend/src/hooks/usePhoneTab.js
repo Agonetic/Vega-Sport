@@ -7,6 +7,7 @@ import { isRootPage, subscribeTab, visit } from "../services/tab-memory.js";
 import { currentSection } from "../components/navigation.js";
 import { useI18n } from "../i18n/I18nProvider.jsx";
 import { useEntityRoute } from "./useEntityRoute.js";
+import { useStaticRender } from "./useStaticRender.js";
 
 /* Set by the browser's back and forward buttons, read by the next page's visit. */
 let traversed = false;
@@ -101,7 +102,10 @@ export function usePhoneTab() {
   const entity =
     Boolean(routeEntitySegment(internal)) || (entityRoute && search === null);
   const section = toPhoneSection(currentSection(path));
-  const root = !entity && isRootPage(path, search || "");
+  // A competition's or a nation's own page says its id in the query it was made with (listing-route.jsx): without it,
+  // the server drew the list's segments above the page, taken away once the address was read.
+  const madeWith = useStaticRender()?.query;
+  const root = !entity && isRootPage(path, search ?? String(madeWith || ""));
   const [active, setActive] = useState(section || "overview");
   const [visitInfo, setVisitInfo] = useState({
     count: 0,

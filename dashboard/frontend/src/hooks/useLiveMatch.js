@@ -123,12 +123,26 @@ export function useLiveMatchState(id, enabled, { scoreOnly = false } = {}) {
     };
     refreshConfigRef.current = check;
     check();
-    const timer = setInterval(check, REFRESH_MS);
+    // A hidden tab does not ask (RD-3); it does as soon as it is seen again, if it missed a turn.
+    let missed = false;
+    const timer = setInterval(() => {
+      if (visible()) check();
+      else missed = true;
+    }, REFRESH_MS);
+    const onSeen = () => {
+      if (!missed || !visible()) return;
+      missed = false;
+      check();
+    };
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", onSeen);
     return () => {
       live = false;
       refreshConfigRef.current = null;
       refusedConfigRef.current = null;
       clearInterval(timer);
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", onSeen);
     };
   }, [wanted, settled]);
   const active = wanted && liveConfigured(config);
