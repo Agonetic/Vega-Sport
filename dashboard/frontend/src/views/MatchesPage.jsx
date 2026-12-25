@@ -6,7 +6,7 @@ import React, { lazy, Suspense, useEffect, useRef } from "react";
 import Layout from "../components/Layout.jsx";
 import { useFootball } from "../hooks/FootballContext.jsx";
 import { AsyncState } from "../components/UI.jsx";
-const loadMatchDetail = () => import("../components/MatchDetail.jsx");
+import { loadMatchDetail } from "../services/page-code.js";
 const LazyDetail = lazy(loadMatchDetail);
 import MatchSkeleton from "../components/MatchSkeleton.jsx";
 import { useResource, primeResource, json } from "../services/resources.js";

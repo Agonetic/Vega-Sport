@@ -37,6 +37,10 @@ import {
 } from "../services/live-client.js";
 import { loadRemoteMatch } from "../services/remote-match.js";
 import {
+  loadMatchHighlights,
+  loadMatchPreview,
+} from "../services/page-code.js";
+import {
   Card,
   Media,
   Grade,
@@ -54,13 +58,13 @@ import { StatRow } from "./StatRows.jsx";
 const MatchContext = lazy(() => import("./MatchContext.jsx"));
 // Before the kick-off (FAILURE_MODES § 81): the scoreboard's strip and the « Avant-match » tab.
 // Both behind their held places until their first reads are in (MatchPreviewHeld.jsx).
-const HeldMatchPreview = lazy(() => import("./MatchPreviewHeld.jsx"));
+const HeldMatchPreview = lazy(loadMatchPreview);
 const HeldPreviewStrip = lazy(() =>
-  import("./MatchPreviewHeld.jsx").then((m) => ({
+  loadMatchPreview().then((m) => ({
     default: m.HeldPreviewStrip,
   })),
 );
-const MatchHighlights = lazy(() => import("./MatchHighlights.jsx"));
+const MatchHighlights = lazy(loadMatchHighlights);
 import MatchFlow, { hasXgLine } from "./MatchFlow.jsx";
 import { MatchAbsences } from "./Absences.jsx";
 import { useMatchWinProbability } from "../services/forecasts.js";
