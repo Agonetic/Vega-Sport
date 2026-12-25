@@ -74,7 +74,8 @@ try {
       });
       log.screens.push(file);
     };
-    // A single toolbar must keep the week centred with or without the Today shortcut.
+    // A single toolbar: no button lies on the week or its arrows, with or without the Today shortcut. The week is
+    // centred too, but on a phone, where its two sides do not hold as many buttons.
     const checkDateStrip = async () => {
       const header = p.locator(".calendar-head");
       assert.equal(await header.locator(".calendar-month").count(), 0);
@@ -90,6 +91,8 @@ try {
           ".calendar-bar",
           ".calendar-saved",
           ".calendar-today",
+          ".calendar-analysis",
+          ".calendar-record",
           ".calendar-day-summary",
           ".calendar-live-filter",
         ]
@@ -116,7 +119,7 @@ try {
         };
       });
       assert(
-        position.offset < 1 && position.aligned && position.visible,
+        (phone || position.offset < 1) && position.aligned && position.visible,
         `Calendar toolbar @ ${width}px: ${JSON.stringify(position)}`,
       );
     };
