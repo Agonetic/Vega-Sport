@@ -5,7 +5,8 @@
  *
  * - GET /api/clubs/europe?season= — the seven Top 7 leagues, the three UEFA cups, every
  *   club of those leagues (its league, country, five-year UEFA coefficient of the latest
- *   edition, and its level), and `levels`: the level of every club ranked in the season;
+ *   edition, and its level), `levels`: the level of every club ranked in the season, and `women`: which of
+ *   those are women's clubs, whose Elo compares among themselves alone;
  * - GET /api/clubs/europe/matches?season=&league= — the finished, collected matches of
  *   one of those competitions that involve a pool club, with the team statistics the
  *   profiles rank (one read per competition: a whole season is about 6 MB).
@@ -40,7 +41,7 @@ const LEAGUE_IDS = POOL_LEAGUES.map((c) => c.id);
 // The form of a competition's pool matches (scopeVersion): to change with it.
 // 3: team physical tracking stats (distance_m, running_m, sprinting_m, walking_m, sprints).
 const MATCHES_SHAPE = "europe-matches-3";
-const SUMMARY_SHAPE = "europe-summary-2";
+const SUMMARY_SHAPE = "europe-summary-3";
 const SUMMARY_STALE = { revalidate: 3600, error: 86400 };
 
 // The team statistics the club profiles rank (scripts/demo-europe-clubs.mjs, KEEP).
@@ -159,6 +160,7 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
             LEFT JOIN uefa u ON u.team_id=p.team_id
             LEFT JOIN api.power_clubs w ON w.team_key=p.team_id AND w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') clubs,
            (SELECT coalesce(json_object_agg(w.team_id,w.elo),'{}'::json) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') levels,
+           (SELECT coalesce(json_agg(w.team_id ORDER BY w.team_id),'[]'::json) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.women) women,
            (SELECT max(w.computed_at) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') levels_at,
            (SELECT coalesce(json_agg(json_build_array(mk.public_id,e.league_id,f.day,
                to_char(f.kickoff_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),f.status,h.public_id,f.score_home,a.public_id,f.score_away,
@@ -193,6 +195,7 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
         uefa: POOL_CUPS,
         clubs: (snapshot.clubs || []).map((c) => ({ ...c, uefaCoefficient: num(c.uefaCoefficient), level: num(c.level) })),
         levels: Object.fromEntries(Object.entries(snapshot.levels || {}).map(([id, elo]) => [id, num(elo)])),
+        women: snapshot.women || [],
         matches,
       });
       return readResponse(req, params, snapshot, data, {
@@ -215,6 +218,7 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
             LEFT JOIN uefa u ON u.team_id=p.team_id
             LEFT JOIN api.power_clubs w ON w.team_key=p.team_id AND w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') clubs,
            (SELECT coalesce(json_object_agg(w.team_id,w.elo),'{}'::json) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') levels,
+           (SELECT coalesce(json_agg(w.team_id ORDER BY w.team_id),'[]'::json) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.women) women,
            (SELECT max(w.computed_at) FROM api.power_clubs w WHERE w.season_id=${SEASON_ID(seasonParam)} AND w.scope='clubs') levels_at
          FROM publication`,
         values,
@@ -229,6 +233,7 @@ export function createEuropeRoute(read, { clock = Date.now } = {}) {
         uefa: POOL_CUPS,
         clubs: (snapshot.clubs || []).map((c) => ({ ...c, uefaCoefficient: num(c.uefaCoefficient), level: num(c.level) })),
         levels: Object.fromEntries(Object.entries(snapshot.levels || {}).map(([id, elo]) => [id, num(elo)])),
+        women: snapshot.women || [],
       };
       return readResponse(req, params, snapshot, data, { maxBytes: 1024 * 1024, ttl: 300 });
     }

@@ -1673,6 +1673,30 @@ def _leagues(rows, held=frozenset(), phases=frozenset()):
             for edition in editions if len(tables[edition]) >= MIN_LEAGUE}
 
 
+# The points a league took from its clubs, of its official table: what its wins and draws are worth less what it gives,
+# the same whatever the matches it counts. A table is read as api.standings reads it (211): whole, its ranks agreeing.
+# One where half the clubs or more lack points gives them by another rule (halved before a play-off): no deduction there.
+DEDUCTIONS = """
+WITH official AS (
+  SELECT o.competition_season_id AS edition, o.team_id, o.position, 3 * o.won + o.drawn - o.points AS taken,
+    o.group_name IS NOT NULL OR o.points IS NULL OR o.won + o.drawn + o.lost IS DISTINCT FROM o.played
+    OR min(o.points) OVER p <> max(o.points) OVER p AS odd
+  FROM core.standings_official o
+  WHERE o.competition_season_id = ANY(%s) AND o.source = 'sportscore' AND o.stage IS NULL
+  WINDOW p AS (PARTITION BY o.competition_season_id, o.position)
+), sure AS (
+  SELECT edition FROM official GROUP BY edition
+  HAVING NOT bool_or(odd) AND max(position) <= count(*) AND 2 * count(*) FILTER (WHERE taken > 0) < count(*)
+)
+SELECT o.edition, o.team_id, o.taken FROM official o JOIN sure USING (edition) WHERE o.taken > 0"""
+
+
+def deducted(table, taken):
+    """`table` (league_state's) with the points its league took from a club (`taken`: {team: points}) off its total:
+    what is replayed starts from the official points."""
+    return {team: (points - taken.get(team, 0), *rest) for team, (points, *rest) in table.items()}
+
+
 def with_merges(strengths, merge):
     """`strengths` with each copy of a club (`merge`: {team: the club it is}, identity.pairs) at its club's strength,
     until the daily identity pass merges it; a team with its own strength keeps it."""
@@ -1827,13 +1851,14 @@ def refresh(conn, season, *, editions=None):
         # The form and shrunk probable-lineup shifts count for matches within FORM_HORIZON.
         near = r[10] is not None and r[10] <= now + FORM_HORIZON
         form_shifts = [form_shift(weights, present.get(team)) if near else 0.0 for team in (r[2], r[3])]
-        shifts = list(form_shifts)
+        shifts, eleven = list(form_shifts), False
         if near and elo_per_unit is not None:
             for idx, team in enumerate((r[2], r[3])):
                 starters = prob_starters.get((r[0], team))
                 usual_sum = usual_sums.get(team)
                 if starters and len(starters) == 11 and usual_sum is not None:
                     shifts[idx] += prematch_lineup_shift(starters, usual_sum, prob_rates, elo_per_unit, confirmed=False)
+                    eleven = True  # said with the forecast's terms (273): the match page tells its reader
         comp_id, is_nat = r[12], bool(r[13])
         ad_src = ad_nations if is_nat else ad_club
         ad_cnt = ad_nation_counts if is_nat else ad_club_counts
@@ -1845,7 +1870,7 @@ def refresh(conn, season, *, editions=None):
         pred = forecast_with(model, terms, strengths[r[2]] + shifts[0], strengths[r[3]] + shifts[1], bool(r[4]))
         # Keep pure form shifts in agg.match_forecasts.(home_form, away_form) so confirmed lineups
         # (lineup.forecast_matches) never double-count the pre-kickoff probable-lineup shift.
-        forecasts.append((r[0], pred, strengths[r[2]], strengths[r[3]], form_shifts, terms))
+        forecasts.append((r[0], pred, strengths[r[2]], strengths[r[3]], form_shifts, (*terms, eleven)))
     # A league's matches of a round still open wait for the round's close (rounds.py).
     from .rounds import open_league_matches
 
@@ -1863,9 +1888,14 @@ def refresh(conn, season, *, editions=None):
         nations_rows = [r for r in nations_rows if r[0] in edition_set]
     edition_comp = {r[1]: r[12] for r in rows if len(r) > 12}
     leagues = {}
-    for edition, (table, games) in sorted(league_state(rows, held, phases).items()) if model else []:
+    states = league_state(rows, held, phases) if model else {}
+    taken = defaultdict(dict)
+    for edition, team, points in conn.execute(DEDUCTIONS, (sorted(set(states) - set(phases)),)).fetchall():
+        taken[edition][team] = points
+    for edition, (table, games) in sorted(states.items()):
         if edition_set is not None and edition not in edition_set:
             continue
+        table = deducted(table, taken[edition])
         ed_comp = edition_comp.get(edition)
         if edition in phases:
             # A cup over, or with a club the Elo does not rate (its ties would be replayed at a
@@ -1962,12 +1992,13 @@ def refresh(conn, season, *, editions=None):
                  model_id integer NOT NULL,
                  rho real NOT NULL,
                  home_scale real NOT NULL,
-                 away_scale real NOT NULL
+                 away_scale real NOT NULL,
+                 eleven boolean NOT NULL
                ) ON COMMIT DROP"""
         )
         with conn.cursor().copy(
             """COPY pg_temp._mf_stage(match_id, season_id, home_win, draw, away_win, home_goals, away_goals, likely_home, likely_away,
-                 home_elo, away_elo, home_form, away_form, model_id, rho, home_scale, away_scale) FROM STDIN"""
+                 home_elo, away_elo, home_form, away_form, model_id, rho, home_scale, away_scale, eleven) FROM STDIN"""
         ) as copy:
             for match, f, eh, ea, shifts, terms in forecasts:
                 copy.write_row((match, season, f["home"], f["draw"], f["away"], f["home_goals"], f["away_goals"], *f["score"], eh, ea, shifts[0], shifts[1], run,
@@ -1989,13 +2020,16 @@ def refresh(conn, season, *, editions=None):
         # forecast just written, with its model.
         conn.execute(TERMS_GONE)
         conn.execute(
-            """INSERT INTO agg.match_forecast_terms(match_id, season_id, model_id, rho, home_scale, away_scale)
-               SELECT s.match_id, s.season_id, s.model_id, s.rho, s.home_scale, s.away_scale
+            """INSERT INTO agg.match_forecast_terms(match_id, season_id, model_id, rho, home_scale, away_scale, eleven)
+               SELECT s.match_id, s.season_id, s.model_id, s.rho, s.home_scale, s.away_scale, s.eleven
                FROM pg_temp._mf_stage s
                JOIN agg.match_forecasts f ON f.match_id = s.match_id AND f.model_id = s.model_id
                ON CONFLICT (match_id) DO UPDATE SET
                  season_id = EXCLUDED.season_id, model_id = EXCLUDED.model_id, rho = EXCLUDED.rho,
-                 home_scale = EXCLUDED.home_scale, away_scale = EXCLUDED.away_scale"""
+                 home_scale = EXCLUDED.home_scale, away_scale = EXCLUDED.away_scale, eleven = EXCLUDED.eleven
+               WHERE (match_forecast_terms.season_id, match_forecast_terms.model_id, match_forecast_terms.rho,
+                      match_forecast_terms.home_scale, match_forecast_terms.away_scale, match_forecast_terms.eleven)
+                     IS DISTINCT FROM (EXCLUDED.season_id, EXCLUDED.model_id, EXCLUDED.rho, EXCLUDED.home_scale, EXCLUDED.away_scale, EXCLUDED.eleven)"""
         )
         if edition_list is None:
             conn.execute(LOG, (season, now + FORM_HORIZON))

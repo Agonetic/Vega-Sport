@@ -74,7 +74,11 @@ import { chartTokens } from "./PlayerScoutCharts.jsx";
 import scout from "./PlayerScout.module.css";
 import { nationalFlagCode } from "../services/national-flags.js";
 import MessiGoats from "./MessiGoats.jsx";
-import { levelPeerClubs, useEuropeLevels } from "../services/club-scout.js";
+import {
+  isWomensClub,
+  levelPeerClubs,
+  useEuropeLevels,
+} from "../services/club-scout.js";
 import { RankingProvider } from "./RankingDialog.jsx";
 import {
   PlayerLevelGroup,
@@ -450,6 +454,7 @@ export default function PlayerSeasonProfile({
         : null,
     [level, europe, team],
   );
+  const apart = isWomensClub(europe.value, team?.id);
   // GH #394 SP-7: narrow server cohort query to the active minTotalMinutes & levelPeers clubs
   // on COHORT_VIEWS only (Projection needs every Top 7 club, not just levelPeers).
   const cohortTeamIds = useMemo(
@@ -472,6 +477,7 @@ export default function PlayerSeasonProfile({
       key: hintsKey,
       minTotalMinutes: reqMinTotalMinutes,
       teams: cohortTeamIds,
+      apart,
       waitingLevel,
     });
   }, [
@@ -479,6 +485,7 @@ export default function PlayerSeasonProfile({
     hintsKey,
     reqMinTotalMinutes,
     cohortTeamIds,
+    apart,
     waitingLevel,
   ]);
   const scopedProfiles = useMemo(
@@ -773,7 +780,8 @@ export default function PlayerSeasonProfile({
                 />
               </FilterGroup>
             )}
-            {cohortView && (
+            {/* « Every club » is the men's leagues: a women's club player has her comparable level alone. */}
+            {cohortView && !apart && (
               <PlayerLevelGroup
                 level={level}
                 onLevel={setLevel}

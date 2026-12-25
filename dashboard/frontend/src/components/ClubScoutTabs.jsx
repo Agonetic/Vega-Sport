@@ -224,10 +224,18 @@ export function ClubHero({ dossier, segments }) {
             key: "rank",
             label: dossier.league?.name || td("club.hero.standingsFallback"),
             value: ordinal(self.position, lang),
-            note: td("club.hero.ptsMatches", {
-              pts: r.points,
-              matches: r.matches,
-            }),
+            note: [
+              td("club.hero.ptsMatches", {
+                pts: r.points,
+                matches: r.matches,
+              }),
+              r.deducted &&
+                td(pluralKey("comp.hist.pointsDeducted", r.deducted), {
+                  count: r.deducted,
+                }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
             lead: true,
           },
           {
