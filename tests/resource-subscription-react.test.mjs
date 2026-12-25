@@ -10,16 +10,13 @@ import {
   compactCatalogueSeedKey,
   resolveBootstrapResource,
 } from "../dashboard/frontend/src/services/bootstrap-manifest.js";
+import { compileSource } from "./support/compile.mjs";
 
 process.env.NODE_ENV = "development";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const local = createRequire(path.join(root, "dashboard/package.json"));
 const React = local("react");
 const { renderToStaticMarkup } = local("react-dom/server");
-const babel = local("next/dist/compiled/babel/core");
-const commonjs = local(
-  "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-);
 const h = React.createElement;
 
 function eventTarget() {
@@ -98,12 +95,7 @@ async function withHook(run, { strict = false } = {}) {
     root,
     "dashboard/frontend/src/services/resources.js",
   );
-  const code = babel.transformSync(await fs.readFile(filename, "utf8"), {
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename,
-  }).code;
+  const code = compileSource(await fs.readFile(filename, "utf8"), filename, { jsx: false });
   const mod = { exports: {} };
   const stubs = {
     react: React,

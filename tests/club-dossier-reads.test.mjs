@@ -11,14 +11,12 @@ import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
   requireLocal = createRequire(path.join(root, "dashboard/package.json")),
   React = requireLocal("react"),
-  { renderToStaticMarkup } = requireLocal("react-dom/server"),
-  babel = requireLocal("next/dist/compiled/babel/core"),
-  preset = requireLocal("next/dist/compiled/babel/preset-react"),
-  commonjs = requireLocal("next/dist/compiled/babel/plugin-transform-modules-commonjs");
+  { renderToStaticMarkup } = requireLocal("react-dom/server");
 const SERVICES = path.join(root, "dashboard/frontend/src/services");
 
 const SEASON = "2026/2027",
@@ -247,9 +245,7 @@ function loadSite(api, context) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]], plugins: [commonjs], babelrc: false, configFile: false, filename: file,
-    }).code;
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     const own = stubs[path.basename(file)] || {};
     vm.runInThisContext("(function(require,module,exports,process){" + code + "\n})", { filename: file })(
       (name) => {

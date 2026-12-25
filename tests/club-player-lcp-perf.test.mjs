@@ -6,16 +6,12 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as publications from "../dashboard/frontend/src/services/publication-change.js";
+import { compileSource } from "./support/compile.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const requireLocal = createRequire(path.join(root, "dashboard/package.json"));
 const React = requireLocal("react");
 const { renderToStaticMarkup } = requireLocal("react-dom/server");
-const babel = requireLocal("next/dist/compiled/babel/core");
-const preset = requireLocal("next/dist/compiled/babel/preset-react");
-const commonjs = requireLocal(
-  "next/dist/compiled/babel/plugin-transform-modules-commonjs",
-);
 const SERVICES = path.join(root, "dashboard/frontend/src/services");
 const COMPONENTS = path.join(root, "dashboard/frontend/src/components");
 
@@ -271,13 +267,7 @@ function loadClubScoutEnv({ apiFetch, context, hooks }) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = { exports: {} };
     cache.set(file, mod);
-    const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-      presets: [[preset, { runtime: "classic" }]],
-      plugins: [commonjs],
-      babelrc: false,
-      configFile: false,
-      filename: file,
-    }).code;
+    const code = compileSource(fs.readFileSync(file, "utf8"), file);
     const own = stubs[path.basename(file)] || {};
     vm.runInThisContext(
       "(function(require,module,exports,process){" + code + "\n})",
@@ -681,13 +671,7 @@ test("every trophy WebP asset in public/trophies has exact intrinsic dimensions 
 
 test("PlayerLevelStatus returns null while loading (zero CLS above player hero) and keeps error/outside messages", () => {
   const file = path.join(COMPONENTS, "PlayerRanking.jsx");
-  const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename: file,
-  }).code;
+  const code = compileSource(fs.readFileSync(file, "utf8"), file);
   const mod = { exports: {} };
   const stubs = {
     react: React,
@@ -766,18 +750,9 @@ test("PlayerLevelStatus returns null while loading (zero CLS above player hero) 
 
 test("PlayerHonours renders explicit width and height attributes on every trophy image", () => {
   const file = path.join(COMPONENTS, "PlayerHonours.jsx");
-  const code = babel.transformSync(fs.readFileSync(file, "utf8"), {
-    presets: [[preset, { runtime: "classic" }]],
-    plugins: [commonjs],
-    babelrc: false,
-    configFile: false,
-    filename: file,
-  }).code;
+  const code = compileSource(fs.readFileSync(file, "utf8"), file);
   const trophyArtMod = { exports: {} };
-  const trophyCode = babel.transformSync(
-    fs.readFileSync(path.join(SERVICES, "trophy-art.js"), "utf8"),
-    { presets: [[preset, { runtime: "classic" }]], plugins: [commonjs], babelrc: false, configFile: false },
-  ).code;
+  const trophyCode = compileSource(fs.readFileSync(path.join(SERVICES, "trophy-art.js"), "utf8"), path.join(SERVICES, "trophy-art.js"));
   vm.runInThisContext("(function(require,module,exports){" + trophyCode + "\n})")(
     requireLocal,
     trophyArtMod,
