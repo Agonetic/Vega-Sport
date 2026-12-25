@@ -235,3 +235,45 @@ test("the first mini-league of a game opens by itself after a change of game", a
   await put();
   assert.deepEqual(tables.asked.map(({ params }) => [params.providerId, params.leagueId]), [["fpl", "11"], [OTHER.id, "22"]]);
 });
+
+// ── /compte, « Fantasy » ─────────────────────────────────────────────────────
+
+/** The fantasy part of /compte, with the calls its services receive. */
+async function accountPart(t, { season = "2026/2027", links = {}, query = "" } = {}) {
+  const page = openPage(t), asked = { cartola: lateReads(), roster: lateReads(), players: [] };
+  page.window.location = new URL(`https://site.example/compte${query}`);
+  const { default: Section } = await compile("components/account/AccountFantasySection.jsx", {
+    "next/link": link,
+    "lucide-react": icons,
+    "../UI.jsx": { Media: Nothing },
+    "../NationalFlag.jsx": byDefault(Nothing),
+    "../../i18n/engine.js": { pluralKey: (key) => key },
+    "../../i18n/countries.js": { localizeCountry: String },
+    "../../i18n/I18nProvider.jsx": i18n,
+    "../../services/fantasy-leagues.js": leagues,
+    "../../services/fantasy-squads.js": { ...squads, buildBookmarkletCode: () => "" },
+    "../../services/fantasy-client.js": { searchCartolaTeams: asked.cartola.read, resolveFantasyRoster: asked.roster.read },
+    "../../services/global-search-client.js": { searchIdentities: async (q, of) => (asked.players.push([q, of]), { players: [] }) },
+    "../../services/home-country.js": { countryFlag: () => "" },
+  });
+  const f = { season, preferences: { homeCountry: "" }, href: String };
+  const section = await page.mount(Section, { page: { f, fantasy: { links, squads: {}, syncingId: "" } } });
+  const row = section.find((element) => element.props.provider?.id === (Object.keys(links)[0] || "fpl"));
+  return { asked, f, section, row: await page.mount(row.type, row.props), mount: page.mount };
+}
+const typed = (value) => ({ target: { value } });
+
+test("the search of a Cartola team stops turning when its text is erased while it runs", async (t) => {
+  const { asked, row } = await accountPart(t, { links: { cartola: "meu-time" } });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const wait = () => React.act(() => t.mock.timers.tick(300));
+  await row.fire((element) => element.props.className === "account-help-trigger");
+  const field = (element) => element.type === "input" && element.props.type === "search";
+  const turning = () => row.has((element) => element.props.className === "account-spin");
+  await row.fire(field, "onChange", typed("fla"));
+  await wait();
+  assert.ok(turning(), "the search runs");
+  await row.fire(field, "onChange", typed("f"));
+  await asked.cartola.answer(0, { ok: true, teams: [] });
+  assert.equal(turning(), false);
+});

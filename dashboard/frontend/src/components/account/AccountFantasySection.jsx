@@ -743,6 +743,7 @@ function FantasyProviderRow({
     const q = cartolaQuery.trim();
     if (q.length < 2) {
       setCartolaHits([]);
+      setCartolaBusy(false);
       return undefined;
     }
     let live = true;
