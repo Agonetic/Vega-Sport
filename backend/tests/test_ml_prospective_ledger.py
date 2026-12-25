@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prerequisites import required  # noqa: E402
 from ml_matchnet_release import BUNDLE_ROOT, FrozenRunner  # noqa: E402
 from test_ml_shadow_registry import ReleaseFixture, _gate, _GATES  # noqa: E402
-from vega import forecast, migrate, ml_evaluation, ml_grid, ml_ledger, ml_observations, ml_registry, ml_settlement  # noqa: E402
+from vega import forecast, migrate, ml_archive, ml_evaluation, ml_grid, ml_ledger, ml_observations, ml_registry, ml_settlement  # noqa: E402
 
 try:
     import psycopg
@@ -116,51 +116,6 @@ class GateCGridIntegrityTest(unittest.TestCase):
         with self.assertRaises(ml_grid.GridValidationError):
             ml_grid.encode_score_grid(bad_nan)
 
-    def test_gate_c_conditional_tilt_preserves_1x2_and_shared_goal_tilt_preserves_margins_and_ah(self):
-        g17 = _make_poisson_grid(1.65, 1.25, 17)
-        base = ml_grid.derive_grid_markets(g17)
-
-        # Conditional score tilt must preserve 1X2 identically while changing expected goals / OU2.5.
-        cond_tilted = ml_grid.apply_conditional_score_tilt(g17, beta_total=0.22)
-        m_cond = ml_grid.derive_grid_markets(cond_tilted)
-        self.assertAlmostEqual(m_cond["p_home"], base["p_home"], places=12)
-        self.assertAlmostEqual(m_cond["p_draw"], base["p_draw"], places=12)
-        self.assertAlmostEqual(m_cond["p_away"], base["p_away"], places=12)
-        self.assertGreater(m_cond["p_over_25"], base["p_over_25"] + 0.05)
-
-        # Shared-goal tilt must preserve EVERY signed margin AND EVERY fixed Asian Handicap settlement!
-        shared_tilted = ml_grid.apply_shared_goal_tilt(g17, gamma=0.35)
-        m_shared = ml_grid.derive_grid_markets(shared_tilted)
-        self.assertAlmostEqual(m_shared["p_home"], base["p_home"], places=12)
-        self.assertAlmostEqual(m_shared["p_draw"], base["p_draw"], places=12)
-        self.assertAlmostEqual(m_shared["p_away"], base["p_away"], places=12)
-        for d, p_orig in base["margin_probs"].items():
-            self.assertAlmostEqual(m_shared["margin_probs"][d], p_orig, places=12)
-        for line, settle_orig in base["asian_handicaps"].items():
-            settle_new = m_shared["asian_handicaps"][line]
-            self.assertAlmostEqual(settle_new["home_win"], settle_orig["home_win"], places=12)
-            self.assertAlmostEqual(settle_new["push"], settle_orig["push"], places=12)
-            self.assertAlmostEqual(settle_new["away_win"], settle_orig["away_win"], places=12)
-        self.assertGreater(m_shared["p_btts"], base["p_btts"] + 0.05)
-
-    def test_paired_block_se_7d_and_14d(self):
-        t0 = datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc)
-        diffs = [
-            (t0, -0.05),
-            (t0 + timedelta(days=1), -0.04),
-            (t0 + timedelta(days=9), -0.02),
-            (t0 + timedelta(days=10), -0.01),
-            (t0 + timedelta(days=20), -0.03),
-            (t0 + timedelta(days=21), -0.06),
-        ]
-        se7 = ml_ledger.compute_time_block_se(diffs, block_days=7)
-        se14 = ml_ledger.compute_time_block_se(diffs, block_days=14)
-        self.assertIsNotNone(se7)
-        self.assertIsNotNone(se14)
-        self.assertGreater(se7, 0.0)
-        self.assertTrue(math.isfinite(se7) and math.isfinite(se14))
-
-
     def test_incumbent_matches_published_forecast_and_every_native_cell(self):
         for (h, a), neutral, (hs, aws), (dh, da), rho in product(
             [(1500, 1500), (1800, 1400), (1300, 1910), (1960, 1180)],
@@ -191,11 +146,11 @@ class GateCGridIntegrityTest(unittest.TestCase):
         delta = [-.05, -.04, -.02, -.01, -.03, -.06, .07, .27, .12, -.11, .05, -.1, -.03, .18, .13, -.25, .25, -.11]
         pairs = [((t0 + timedelta(days=d)).astimezone(timezone(timedelta(hours=2))), x) for d, x in zip(days, delta)]
         for size, n, lo, hi in [(14, 10, -.036929, .078342), (7, 13, -.049334, .083889)]:
-            result = ml_ledger.paired_block_bootstrap(pairs, block_days=size)
+            result = ml_evaluation.paired_block_bootstrap(pairs, block_days=size)
             self.assertEqual((result["n_blocks"], result["mean_delta"], result["ci_low"], result["ci_high"]),
                              (n, .014444, lo, hi))
             for sample in ([], pairs[:1]):
-                empty = ml_ledger.paired_block_bootstrap(sample, block_days=size)
+                empty = ml_evaluation.paired_block_bootstrap(sample, block_days=size)
                 self.assertFalse(empty["boot_available"])
                 self.assertIsNone(empty["ci_low"])
                 self.assertIsNone(empty["ci_high"])
@@ -266,7 +221,7 @@ class ProspectiveLedgerFixture(ReleaseFixture):
         super().setUp()
         self.assertEqual(self.db.info.server_version // 10000, 18)
         self.root = self.directory / "objects"
-        self.archive = ml_ledger.LocalReceiptArchive(self.root, key_id="local-test", secret=self.secret)
+        self.archive = ml_archive.LocalReceiptArchive(self.root, key_id="local-test", secret=self.secret)
         self.start = self.now()
         self.exp = uuid4()
         self.releases = {}
@@ -387,11 +342,10 @@ class ProspectiveLedgerFixture(ReleaseFixture):
                 home_goals_90=goals[0], away_goals_90=goals[1], regulation_complete=True,
                 observed_at=opp["ko"] + timedelta(hours=2))
 
-    def evaluate(self, horizon="T60", **overrides):
-        args = dict(experiment_id=self.exp, horizon=horizon, evaluation_as_of=self.start + timedelta(days=4),
-                    batch_size=1)
+    def evaluate(self, horizon="T60", *, version="eval-v2-0..10+", as_of=None, batch_size=1):
         with self.role("evaluator"):
-            return ml_ledger.evaluate_experiment(self.db, **(args | overrides))
+            return ml_evaluation.settle(self.db, self.exp, horizon, version, as_of or self.start + timedelta(days=4),
+                                        (CHALLENGER, INCUMBENT), batch_size)
 
 
 class PinnedReleaseLedgerE2ETest(ProspectiveLedgerFixture):
@@ -479,7 +433,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                 VALUES (%s,%s,'conflicting',true,'PRIMARY_COMPLETE',42)""",
                 (issue["issue_id"], outcome["outcome_id"]))
         with self.assertRaises(ml_ledger.DuplicateConflictError):
-            self.evaluate("J2", evaluation_version="conflicting")
+            self.evaluate("J2", version="conflicting")
 
     def test_both_native_systems_and_xi_survive_admission_recovery_and_settlement(self):
         self._native_pair_through_both_admissions()
@@ -668,9 +622,16 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         ko = old["ko"] + timedelta(seconds=10)
         schedule = self.schedule(old["match_id"], ko)
         with self.role("writer"):
-            rep = ml_ledger.register_postponement_replacement(
-                self.db, old_opportunity_id=old["opportunity_id"], new_schedule_revision=schedule["schedule_revision"],
-                new_kickoff_at=ko, new_schedule_snapshot_sha256=schedule["schedule_hash"])
+            rep = ml_ledger.register_opportunity(
+                self.db, experiment_id=self.exp, season_id=2026, match_id=old["match_id"], competition_id=61,
+                universe="men", schedule_revision=schedule["schedule_revision"], scheduled_kickoff_at=ko,
+                kickoff_precision="exact", horizon=old["horizon"], eligibility_rule_sha256=_sha("rule"),
+                schedule_snapshot_sha256=schedule["schedule_hash"], parent_opportunity_id=old["opportunity_id"])
+            for kind in ("postponed", "replaced_by"):
+                ml_ledger.record_opportunity_event(
+                    self.db, opportunity_id=old["opportunity_id"], event_type=kind,
+                    replacement_opportunity_id=rep["opportunity_id"], reason_code="KICKOFF_POSTPONED",
+                    evidence_sha256=schedule["schedule_hash"])
         with self.assertLogs("vega.ml_ledger", "ERROR"), self.assertRaises(ml_ledger.DuplicateConflictError):
             self.issue(self.incumbent(rep))
         complete = self.opportunity()
@@ -826,7 +787,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
             WHERE opportunity_id=%s AND event_type='missed'""", (opp["opportunity_id"],)).fetchall(),
                          [(CHALLENGER, "DEADLINE_EXCEEDED")])
         self.assertFalse((self.root / "receipts").exists())
-        self.assertEqual(self.evaluate("J2", evaluation_as_of=self.now())["denominators"][CHALLENGER]["missed_cases"], 0)
+        self.assertEqual(self.evaluate("J2", as_of=self.now())["denominators"][CHALLENGER]["missed_cases"], 0)
 
     def test_divergence_alarms_on_every_provenance_change_and_preserves_xmin(self):
         opp = self.opportunity("J2")
@@ -919,7 +880,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
         self.assertEqual((pending["status"], pending["mirror_pending"], pending["issued_at"]),
                          ("duplicate_noop", True, published["issued_at"]))
         # A different signer can forge internally consistent JSON, but not the DB's pinned MAC.
-        bogus = ml_ledger.LocalReceiptArchive(self.directory / "bogus", key_id="local-test", secret=os.urandom(32))
+        bogus = ml_archive.LocalReceiptArchive(self.directory / "bogus", key_id="local-test", secret=os.urandom(32))
         bogus.put(key, original)
         with self.assertRaises(ml_ledger.ArchiveIntegrityError), self.role("receipt_verifier"):
             mirror(self.db, bogus)
@@ -1078,7 +1039,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
             as_of = self.now()
             params = dict(experiment=self.exp, horizon="J2", as_of=as_of, systems=[CHALLENGER, INCUMBENT],
                           after_target=self.start - timedelta(days=98), after_id=uuid4(), limit=128)
-            sql = ml_ledger.EVALUATION_PAGE_SQL
+            sql = ml_evaluation.EVALUATION_PAGE_SQL
             plan = x("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, params).fetchone()[0][0]["Plan"]
             if path := os.environ.get("VEGA_RUNTIME_PLAN_PATH"):
                 Path(path).write_text(json.dumps(dict(plan=plan), indent=2))
@@ -1106,7 +1067,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                 (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
                 UNION ALL (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)"""
             self.assertIsNone(x(parity, params).fetchone())
-            evidence = self.evaluate("J2", evaluation_as_of=as_of, batch_size=128)
+            evidence = self.evaluate("J2", as_of=as_of, batch_size=128)
             self.assertEqual(evidence["paired"]["jointly_evaluated"], 30000)
             for metric in ("ll_1x2", "ll_score_common_11"):
                 pair = evidence["paired"][metric]
@@ -1140,7 +1101,7 @@ class GateDProspectiveLedgerE2ETest(ProspectiveLedgerFixture):
                 WHERE issue_id=ANY(%(ids)s) AND evaluation_version=%(version)s)
                 (TABLE actual EXCEPT ALL TABLE expected) UNION ALL (TABLE expected EXCEPT ALL TABLE actual)""",
                 keys).fetchone())
-            self.assertEqual(evidence, self.evaluate("J2", evaluation_as_of=as_of, batch_size=73))
+            self.assertEqual(evidence, self.evaluate("J2", as_of=as_of, batch_size=73))
             self.assertEqual(x(probe, (self.exp,)).fetchone(), before)
             if path := os.environ.get("VEGA_RUNTIME_PLAN_PATH"):
                 Path(path).write_text(json.dumps(dict(plan=plan, retry_plan=retry_plan, evaluation=evidence), indent=2))

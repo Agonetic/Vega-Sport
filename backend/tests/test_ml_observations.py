@@ -243,9 +243,8 @@ class MlObservationsPgTest(unittest.TestCase):
                 confirmation_status="probable",
                 starter_ids=list(range(1, 12)),
                 bench_ids=[12, 13],
-                observed_at=t_kickoff - timedelta(minutes=120),
-                published_at=t_kickoff - timedelta(minutes=120),
-                received_at=t_kickoff - timedelta(minutes=120),
+                provider_published_at=t_kickoff - timedelta(minutes=120),
+                collector_received_at=t_kickoff - timedelta(minutes=120),
             )
             ml_observations.record_lineup_observation(
                 self.db,
@@ -256,9 +255,8 @@ class MlObservationsPgTest(unittest.TestCase):
                 confirmation_status="confirmed",
                 starter_ids=list(range(1, 12)),
                 bench_ids=[12, 13],
-                observed_at=t_kickoff - timedelta(minutes=65),
-                published_at=t_kickoff - timedelta(minutes=70),
-                received_at=t_kickoff - timedelta(minutes=65),
+                provider_published_at=t_kickoff - timedelta(minutes=70),
+                collector_received_at=t_kickoff - timedelta(minutes=65),
             )
             # Away team: published at T-65, BUT received by Agonetic late at T-50 (INADMISSIBLE at T-60!).
             ml_observations.record_lineup_observation(
@@ -270,9 +268,8 @@ class MlObservationsPgTest(unittest.TestCase):
                 confirmation_status="confirmed",
                 starter_ids=list(range(21, 32)),
                 bench_ids=[32, 33],
-                observed_at=t_kickoff - timedelta(minutes=50),
-                published_at=t_kickoff - timedelta(minutes=65),
-                received_at=t_kickoff - timedelta(minutes=50),
+                provider_published_at=t_kickoff - timedelta(minutes=65),
+                collector_received_at=t_kickoff - timedelta(minutes=50),
             )
 
         with self.db.transaction():
@@ -299,9 +296,8 @@ class MlObservationsPgTest(unittest.TestCase):
                 confirmation_status="confirmed",
                 starter_ids=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12],
                 bench_ids=[11, 13],
-                observed_at=t_kickoff - timedelta(minutes=20),
-                published_at=t_kickoff - timedelta(minutes=22),
-                received_at=t_kickoff - timedelta(minutes=20),
+                provider_published_at=t_kickoff - timedelta(minutes=22),
+                collector_received_at=t_kickoff - timedelta(minutes=20),
             )
 
         # Querying at T-60 again MUST yield the exact byte-identical pre-deadline result!
@@ -420,10 +416,7 @@ class MlObservationsPgTest(unittest.TestCase):
         self.assertTrue(first["admissible"], first["reason"])
         self.assertIsNone(lookup(at)["provider_published_at"])
         self.assertEqual((first["source_revision"], first["provider_published_at"]), (2, published))
-        self.assertEqual(first["published_at"], published)
-        self.assertEqual(first["received_at"], first["collector_received_at"])
         self.assertEqual(len(first["payload_sha256"]), 32)
-        self.assertEqual(first["lineup_hash"], first["payload_sha256"])
         payload = {k: first[k] for k in ("source", "side", "confirmation_status", "starter_ids",
                                           "bench_ids", "source_player_ids", "positions")}
         payload.update(season_id=sid, match_id=mid, team_id=ht, provider_published_at=published.isoformat())

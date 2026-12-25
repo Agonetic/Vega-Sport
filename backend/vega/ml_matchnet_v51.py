@@ -40,30 +40,6 @@ from .ml_matchnet_inputs import (
 
 MATCHNET_V51_GRID_DIM = 17
 MATCHNET_V51_SYSTEM_ID = ml_ledger.CHALLENGER_SYSTEM_ID
-MATCHNET_V51_GLOBAL_J2_WEIGHTS: dict[str, float] = {
-    "lineup_expert": 0.531,
-    "club_only": 0.469,
-}
-MATCHNET_V51_SEALED_VERDICTS: dict[str, tuple[str, ...]] = {
-    "promoted": (
-        "clean_a0_order_invariant_s",
-        "no_end_date_primary",
-        "d_minus_3_injury_lag",
-        "separate_club_national_histories",
-        "global_j2_mixture_53_1_46_9",
-        "intercept_only_conditional_tilt",
-    ),
-    "shadow_only": ("gk_bridge",),
-    "retired": (
-        "centered_xi_d",
-        "isolated_league_b",
-        "shooter_finishing_control",
-        "adaptive_j2_mixture",
-        "additive_f24",
-        "additive_f24_lem",
-        "p3_ctmc",
-    ),
-}
 
 
 _WIRE = ml_registry.canonical_manifest_bytes
@@ -113,7 +89,7 @@ def _fixed_handicap(margins, line):
 
 def _markets(record):
     grid = ml_grid.validate_score_grid(record["grid"], expected_size=MATCHNET_V51_GRID_DIM)
-    derived = ml_grid.derive_grid_markets(grid, asian_handicap_lines=())
+    derived = ml_grid.derive_grid_markets(grid)
     markets = record["markets"]
     closed(markets, {"result", "over", "btts", "fixed"})
     result = markets["result"]
