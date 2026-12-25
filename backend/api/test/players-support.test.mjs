@@ -12,7 +12,9 @@
 // match is still read when it is asked by its id.
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import pg from "pg";
+import { resolveDirectoryState } from "../src/routes/players.mjs";
 import { get, skip } from "./context.mjs";
 
 const players = "/api/read/players?season=2025/2026&leagues=all&minutes=0";
@@ -119,6 +121,14 @@ for (const [label, query] of [["rollup", ""], ["appearances", "&from=2025-08-01"
     // Any other list still has him.
     assert.equal((await find(`&q=zero mesure${query}`, "p_aaab22")).goals > 0, true);
   });
+
+// K3: the answers kept under the former rule: the state of the season has not moved, the list has.
+test("K3: a list kept before the clinical rule changed is not said unchanged", async () => {
+  const state = { season_id: 2025, ids: [1], editions: [[1, 5]], list: [3, 9, 700, 0], grade_runs: [2], level_run: 4 }, now = Date.parse("2025-09-06T12:00:00Z");
+  const { version } = await resolveDirectoryState(async () => [state], { season: "2025/2026", leagueIds: null }, now);
+  const under = (shape) => createHash("sha256").update(JSON.stringify([`players-dir-${shape}`, ...Object.values(state), Math.floor(now / 86_400_000)])).digest("hex").slice(0, 16);
+  assert.ok(Array.from({ length: 50 }, (_, i) => under(i + 4)).includes(version), "a later shape than 3, of the same state");
+});
 
 // BC: one match asked by its id is read as it is, whatever its status.
 test("a canceled match asked by its id still gives its figures", { skip }, async () => {

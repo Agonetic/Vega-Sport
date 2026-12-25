@@ -962,7 +962,9 @@ export function playerRollupQuery(filters, params, editions, { fromAppearances =
   // Appearances have no such index: the players are found first whatever the leagues.
   const patterns = filters.q && (fromAppearances || filters.scope.leagueIds === null) ? fieldPatterns(likeText(filters.q)) : [];
   const needle = patterns.length ? `${bindValue(values, patterns)}::text[]` : null;
-  const named = needle && filters.named?.length ? bindValue(values, filters.named) : "";
+  // The statement on the appearances finds the players of the clubs asked instead (appearanceRows, found): PostgreSQL refuses a value
+  // that is sent and not written.
+  const named = needle && filters.named?.length && !(fromAppearances && filters.teamIds.length) ? bindValue(values, filters.named) : "";
   const restrictEarlyDetails = earlyHaving.length > 0 || Boolean(filters.teamIds?.length) || Boolean(needle);
   // The appearances read are already those of the players a text can match (found).
   const narrowed = Boolean(needle) && fromAppearances && !oneWord;
@@ -1464,7 +1466,7 @@ export function playerProfileRecord(parts) {
 // What a selection of profiles is made of besides its data; a change of the record
 // changes it, so that no kept answer of the previous shape is said unchanged.
 const PROFILE_SHAPE = "profile-3"; // 2: fouls, fouls suffered and balls lost (116); 3: the finishing gap's own support (128)
-const DIR_SHAPE = "players-dir-3"; // 3: players found by a fuller name than the stored one (258)
+const DIR_SHAPE = "players-dir-4"; // 3: players found by a fuller name than the stored one (258); 4: no clinical finisher without a measured xG
 const DAY = 86_400_000;
 
 // A daily power run can change grades without changing edition versions or

@@ -1,7 +1,7 @@
 # Failure modes: the search, the directory, a nation, a match to come, a past squad and a table read less
 
 Written before the code (25 December 2026). Tests: `backend/api/test/search-steps.test.mjs`, `directory-search.test.mjs`,
-`entity-reads.test.mjs`, `players-support.test.mjs`, `backend/tests/test_entity_reads.py`, `test_standings_verdict_once.py`.
+`directory-full-names.test.mjs`, `players-parameters.test.mjs`, `entity-reads.test.mjs`, `players-support.test.mjs`, `backend/tests/test_entity_reads.py`, `test_standings_verdict_once.py`.
 
 These reads answer in seconds, or with a 503 at 8 s, when the database has not kept their blocks in memory. Each works out far more
 than it shows. The rule for all of them: the same rows, in the same order, from fewer blocks. Where two rows had no order between
@@ -101,6 +101,8 @@ judgement, and judged step by step until seven are found.
 
 - **K1.** Six goals and 0 xG over a season are goals whose xG was not measured, not a finisher: he is not ranked.
 - **K2.** Everywhere else he keeps his goals, and a player with any xG keeps his place.
+- **K3.** The rule changes and the data does not: a list kept by a browser or the distribution was said unchanged (304) until midnight UTC. The
+  shape of the directory's version moves with the rule.
 
 ## L. The Deploy
 
@@ -114,3 +116,10 @@ judgement, and judged step by step until seven are found.
 Keeping a 500, 502, 503 or 504 for 5 s was tried on paper and dropped. An older copy stays served either way. But CloudFront ignores
 `no-store` for these codes and the setting is the whole distribution's: the retries the site makes within 5 s would be answered with
 the kept error, for a page of the whole directory (read again at once) and for a live match (`Retry-After: 1`).
+
+## N. The values of a statement
+
+- **N1.** PostgreSQL refuses a value that is sent and never written in the statement: a 503 for every such request, whatever the season
+  holds. Every combination of the directory's filters is asked, and each value of each statement looked for in it.
+- **N2.** A full name, clubs and a condition on the matches: the players are found by the clubs, and the names a source gives are left to the
+  last comparison. Same answer as the same request without the name, for the player it means.
