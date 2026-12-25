@@ -25,6 +25,8 @@ READY_SECONDS = 120
 PASSWORD = "v2-ci-only"
 # The base's engine (database.yaml: PostgreSQL 18), with pgvector for the optional migration. PGDATA inside this image is
 # /var/lib/postgresql/18/docker, on the tmpfs. The flags are given to initdb: a restart would empty the tmpfs.
+# jit=off as in production, on every login role (vega.migrate.ROLE_SESSION_DEFAULTS): compiling the queries of the
+# migrations took 10 of the 15 s of a lane's template.
 # synchronous_commit stays on (free on a tmpfs with fsync=off), so an immediate VACUUM marks the pages all-visible.
 IMAGE = "pgvector/pgvector:pg18"
 INITDB_ARGS = " ".join((
@@ -33,6 +35,7 @@ INITDB_ARGS = " ".join((
     "-c fsync=off",
     "-c full_page_writes=off",
     "-c checkpoint_timeout=1h",
+    "-c jit=off",
 ))
 
 
