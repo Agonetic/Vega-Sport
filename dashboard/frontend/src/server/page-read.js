@@ -1,0 +1,91 @@
+/**
+ * The API reads of the pages the server draws (entity-, home- and directory-bootstrap.js), kept between two makings
+ * of a page: a failure of the API gives back its last answer, where the page used to be made again without its data and
+ * served empty to everyone, even after the API was back (docs/FAILURE_MODES_SITE_SPEED.md, KP-1 to KP-9).
+ *
+ * `unstable_cache` rather than `fetch`'s own cache: both renew an old answer while a static page is made, but only the
+ * first falls back on the one it had when the renewal throws.
+ */
+import { unstable_cache } from "next/cache.js";
+
+/** What a page may still take, once its reads are cut, to be made with the answers kept (bootstrap-deadline.js). */
+export const KEPT_GRACE_MS = 400;
+
+/** Refusals that say nothing of the address: asked too early, too often, or too slowly. */
+const BUSY = new Set([408, 425, 429]);
+
+/** One answer of the API. Throws when it gave none: an outage, a refusal to be asked again, a cut or late answer. */
+async function ask(url, init) {
+  const response = await fetch(url, { ...init, cache: "no-store" });
+  const { status } = response;
+  if (status >= 500 || BUSY.has(status))
+    throw new Error(`Initial data unavailable (${status})`);
+  return {
+    at: Date.now(),
+    status,
+    date: response.headers.get("date"),
+    age: response.headers.get("age"),
+    body: response.ok ? await response.json() : null,
+  };
+}
+
+/** Outside Next (the tests), nothing is kept. */
+const nextKeep = (read, key, options) =>
+  process.env.NEXT_RUNTIME ? unstable_cache(read, key, options) : read;
+
+/**
+ * A page's reader: `(path, { revalidate, signal, onHeaders, onKept })` gives the answer's body, or null on a 404.
+ * Another refusal, or a failure with nothing kept, throws.
+ *
+ * `onHeaders`: the answer's `date` and `age`, as sent then. `onKept(at)`: the answer is older than `revalidate`, it was
+ * read at `at`; the page must not pass it off as new.
+ */
+export function pageReader({
+  origin,
+  headers,
+  budgetMs,
+  revalidate: usual,
+  keep = nextKeep,
+}) {
+  return async function read(
+    path,
+    { revalidate = usual, signal, onHeaders, onKept } = {},
+  ) {
+    const init = {
+      headers: { Accept: "application/json", ...headers() },
+      signal: signal || AbortSignal.timeout(budgetMs),
+    };
+    const url = origin + path;
+    // The key holds the address alone: never the server's own key to the API.
+    const answer = await keep(() => ask(url, init), ["page", url], {
+      revalidate,
+    })();
+    if (Date.now() - answer.at > revalidate * 1000) onKept?.(answer.at);
+    if (answer.status === 404) return null;
+    if (answer.status >= 300)
+      throw new Error(`Initial data refused (${answer.status})`);
+    onHeaders?.(
+      new Headers(
+        ["date", "age"].flatMap((name) =>
+          answer[name] == null ? [] : [[name, answer[name]]],
+        ),
+      ),
+    );
+    return answer.body;
+  };
+}
+
+/**
+ * The same reader for one page made at `now`, and that page's own time: `now`, or when the oldest kept answer it was
+ * given was read. The browser counts the age of what it was sent from there, and reads it again at once.
+ */
+export function pageReads(fetchJson, now) {
+  let madeAt = now;
+  const onKept = (at) => {
+    madeAt = Math.min(madeAt, at);
+  };
+  return {
+    read: (path, options) => fetchJson(path, { ...options, onKept }),
+    madeAt: () => madeAt,
+  };
+}
