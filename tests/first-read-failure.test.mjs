@@ -14,7 +14,7 @@ const source = (path) =>
 test("a first read that fails keeps the site's header and footer", () => {
   assert.match(
     source("hooks/FootballContext.jsx"),
-    /pageResource\.error && !pageResource\.loading \? \(\s*<LoadingPage href=\{navigationHref\}>\{page\}<\/LoadingPage>/,
+    /\{pageResource\.error && !pageResource\.loading \? frame\(page\) : page\}/,
   );
   const frame = source("components/LoadingPage.jsx");
   assert.match(frame, /aria-busy=\{!children\}/);

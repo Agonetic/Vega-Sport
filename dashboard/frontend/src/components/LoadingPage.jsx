@@ -1,6 +1,5 @@
 import React, { useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
-import { pages } from "../../../shared/pages.js";
 import SiteHeader from "./SiteHeader.jsx";
 import SiteFooter from "./SiteFooter.jsx";
 import TabBar from "./TabBar.jsx";
@@ -59,15 +58,13 @@ export default function LoadingPage({ href, children }) {
       document.documentElement.setAttribute("data-route-skeleton", kind);
     else document.documentElement.removeAttribute("data-route-skeleton");
   }, [path]);
-  const page = pages.find(
-    (page) => page.path.replace(/\/$/, "") === path.replace(/\/$/, ""),
-  );
+  const ranking = path.replace(/\/$/, "") === "/classement-joueurs";
   return (
     <div className="app-shell">
       <SiteHeader path={path} href={href} />
       <main
         id="main"
-        className={`workspace${page?.path === "/classement-joueurs/" ? " ranking-page" : ""}`}
+        className={`workspace${ranking ? " ranking-page" : ""}`}
         aria-busy={!children}
       >
         {children ||

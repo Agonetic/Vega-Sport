@@ -1572,11 +1572,13 @@ export function FootballProvider({
       : deferSeason
         ? { value: data }
         : displayedDataset;
+  // The site's frame is part of the page: while a first read runs, and when it fails, this one keeps the menus and
+  // the footer around the skeleton or the notice.
+  const frame = (notice) => (
+    <LoadingPage href={navigationHref}>{notice}</LoadingPage>
+  );
   const page = (
-    <AsyncState
-      resource={pageResource}
-      loading={<LoadingPage href={navigationHref} />}
-    >
+    <AsyncState resource={pageResource} loading={frame()}>
       {(value) =>
         passthrough || value ? (
           children
@@ -1591,12 +1593,7 @@ export function FootballProvider({
       <FootballFilterContext.Provider value={filterValue}>
         <FootballUIContext.Provider value={uiValue}>
           <Context.Provider value={value}>
-            {/* The site's frame is part of the page: a first read that fails keeps the menus and the footer. */}
-            {pageResource.error && !pageResource.loading ? (
-              <LoadingPage href={navigationHref}>{page}</LoadingPage>
-            ) : (
-              page
-            )}
+            {pageResource.error && !pageResource.loading ? frame(page) : page}
           </Context.Provider>
         </FootballUIContext.Provider>
       </FootballFilterContext.Provider>
