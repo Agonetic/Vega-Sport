@@ -3,7 +3,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  physicalValue,
   speedZones,
   weightedAge,
 } from "../dashboard/frontend/src/services/profile-blocks.js";
@@ -32,9 +31,6 @@ test("the distance split by pace keeps the rest at zero or more and surfaces wal
   );
   assert.equal(speedZones([{ key: "distance", value: 100 }, { key: "running", value: 90 }, { key: "sprinting", value: 20 }])[2].value, 0);
   assert.equal(speedZones([{ key: "distance", value: 100 }]), null);
-  assert.equal(plain(physicalValue("distance", 10560)), "10,6");
-  assert.equal(plain(physicalValue("walking", 4012)), "4 012");
-  assert.equal(physicalValue("sprints", null), "—");
 });
 
 test("match team physical statistics group under Physique and format in km / m", async () => {

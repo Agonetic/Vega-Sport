@@ -3,7 +3,7 @@
 //
 // Failure modes and expected outcomes, written before the two services:
 //
-// What is drawn and listed (services/career-moves.js; read and worded by services/player-transfers.js)
+// What is drawn and listed (services/career-moves.js; read by services/player-transfers.js, worded by localizeTransferTip)
 //  1. Transfers not read (the route answers 404): null, not an empty list. Another failure
 //     is an error, never « no transfer ».
 //  2. Transfers not read and no valuation names a club: nothing drawn, nothing listed.
@@ -46,19 +46,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { careerMoves, clubChanges } from "../dashboard/frontend/src/services/career-moves.js";
-import {
-  loadPlayerTransfers,
-  moveNote,
-  moveTip,
-} from "../dashboard/frontend/src/services/player-transfers.js";
+import { loadPlayerTransfers } from "../dashboard/frontend/src/services/player-transfers.js";
 import { badgeOverflow, placeBadges } from "../dashboard/frontend/src/services/curve-badges.js";
-import { marketValue } from "../dashboard/frontend/src/services/player-market-values.js";
+import { localizeTransferTip, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
 
 const club = (name, id) => (id ? { id, name, image_url: `https://img.test/${id}.png` } : { name });
 const GRENOBLE = club("Grenoble", "t_gre"), TOURS = club("Tours"), MONTPELLIER = club("Montpellier", "t_mon");
 const ARSENAL = club("Arsenal", "t_ars"), CHELSEA = club("Chelsea", "t_che"), LILLE = club("Lille", "t_lil");
 const value = (date, valueEur, at) => (at ? { date, valueEur, club: at } : { date, valueEur });
 const move = (date, kind, from, to, feeEur = null) => ({ date, kind, feeEur, from, to });
+/** A drawn move's tip as the French page writes it. */
+const tip = (move) => {
+  const { title, rows } = localizeTransferTip(move, (key, vars) => translateDetail({}, key, vars));
+  return { title, rows: rows.map((row) => row.map((text) => text.replace(/[\u00a0\u202f]/g, " "))) };
+};
 const drawn = (moves) => moves.curve.map((m) => `${m.at} ${m.club.name}`);
 const listed = (moves) => moves.list.map((m) => `${m.date} ${m.club.name}`);
 
@@ -103,8 +104,7 @@ test("without transfers, the valuations' clubs give the badges, as estimates", (
   assert.deepEqual(drawn(moves), ["2019-12-01 Arsenal", "2021-12-01 Chelsea", "2022-06-01 Tours"]);
   assert.deepEqual(moves.list, moves.curve);
   assert.ok(moves.curve.every((m) => m.kind === "estimate"));
-  assert.deepEqual(moveTip(moves.curve[1]), { title: "Chelsea", rows: [["Estimation", "01/12/2021"]] });
-  assert.equal(moveNote(moves.curve[1]), "déc. 2021");
+  assert.deepEqual(tip(moves.curve[1]), { title: "Chelsea", rows: [["Estimation", "01 déc. 2021"]] });
 });
 
 const GIROUD_VALUES = [value("2008-08-18", 50000, TOURS), value("2012-01-10", 9e6, MONTPELLIER), value("2018-06-01", 15e6, CHELSEA), value("2026-06-01", 9e5, LILLE)];
@@ -130,11 +130,10 @@ test("with transfers: the club of the first valuation, then every arrival at its
   // The first badge is the transfer that brought him there, drawn at the first valuation.
   const [start, , , chelsea, lille] = moves.curve;
   assert.deepEqual([start.at, start.date, start.kind, start.key], ["2008-08-18", "2008-07-01", "transfer", moves.list[3].key]);
-  assert.deepEqual(moveTip(start), { title: "Grenoble → Tours", rows: [["Transfert", "01/07/2008"], ["Montant", marketValue(150000)]] });
-  assert.deepEqual(moveTip(chelsea), { title: "Arsenal → Chelsea", rows: [["Transfert", "31/01/2018"], ["Montant", "17 M€"]] });
-  assert.deepEqual(moveTip(lille), { title: "Los Angeles FC → Lille", rows: [["Transfert libre", "01/07/2025"]] });
-  assert.equal(moveNote(chelsea), "janv. 2018 · 17 M€");
-  assert.equal(moveNote(lille), "juil. 2025 · Libre");
+  assert.deepEqual(tip(start), { title: "Grenoble → Tours", rows: [["Transfert", "01 juil. 2008"], ["Montant", "150 k€"]] });
+  assert.deepEqual(tip(chelsea), { title: "Arsenal → Chelsea", rows: [["Transfert", "31 janv. 2018"], ["Montant", "17,0 M€"]] });
+  // A fee of nothing is not shown.
+  assert.deepEqual(tip(lille), { title: "Los Angeles FC → Lille", rows: [["Transfert libre", "01 juil. 2025"]] });
   assert.equal(new Set(moves.list.map((m) => m.key)).size, moves.list.length);
 });
 
@@ -177,10 +176,9 @@ test("a destination that is no club, a transit return and a same-day pair are no
   ]);
   assert.equal(moves.list.length, 11);
   assert.ok(moves.list.every((m) => m.date !== "2022-07-01"), "released: no club joined");
-  assert.deepEqual(moveTip(moves.curve[6]), { title: "Lille", rows: [["Arrivée", "10/01/2023"]] });
-  assert.equal(moveNote(moves.curve[6]), "janv. 2023");
-  assert.equal(moveNote(moves.curve[1]), "janv. 2019 · Prêt");
-  assert.equal(moveNote(moves.list[1]), "juin 2019 · Retour de prêt");
+  // A kind the provider does not give is an arrival.
+  assert.deepEqual(tip(moves.curve[6]), { title: "Lille", rows: [["Arrivée", "10 janv. 2023"]] });
+  assert.deepEqual([moves.curve[1], moves.list[1]].map((m) => tip(m).rows[0][0]), ["Prêt", "Retour de prêt"]);
 });
 
 test("a return from loan is drawn when he stays: no other move within 92 days", () => {
@@ -206,8 +204,7 @@ test("a youth or reserve side we do not hold is no club; the promotion to the fi
   ]);
   assert.deepEqual(drawn(yamal), ["2023-08-21 Barcelona"]);
   assert.deepEqual(listed(yamal), ["2023-07-01 Barcelona"]);
-  assert.deepEqual(moveTip(yamal.curve[0]), { title: "FC Barcelona U19 → Barcelona", rows: [["Équipe première", "01/07/2023"]] });
-  assert.equal(moveNote(yamal.list[0]), "juil. 2023 · Équipe première");
+  assert.deepEqual(tip(yamal.curve[0]), { title: "FC Barcelona U19 → Barcelona", rows: [["Équipe première", "01 juil. 2023"]] });
   // Mbappé: first valued in Monaco's under-19s (no club of ours: no first badge), promoted a month later.
   const mbappe = careerMoves([value("2015-12-02", 5e4, club("AS Monaco U19")), value("2026-07-22", 1.8e8, club("Real Madrid", "t_rma"))], [
     move("2013-07-01", "free", club("INF Clairefontaine Youth"), club("AS Monaco Youth")),
@@ -245,7 +242,7 @@ test("a dissolved club keeps its name without the provider's mark", () => {
     move("2011-12-31", "loan", club("SC Bastia (1905 - 2017)"), club("SE Itapirense (SP)")),
   ]);
   assert.deepEqual(drawn(moves), ["2008-08-18 Grenoble", "2008-09-01 Tours FC", "2010-07-01 Montpellier", "2011-07-01 SC Bastia", "2011-12-31 SE Itapirense (SP)"]);
-  assert.equal(moveTip(moves.curve[2]).title, "Tours FC → Montpellier");
+  assert.equal(tip(moves.curve[2]).title, "Tours FC → Montpellier");
   assert.deepEqual(drawn(careerMoves([value("2009-01-01", 1e6, TOURS_GONE), value("2010-01-01", 1e6, club("Tours FC"))], null)), ["2009-01-01 Tours FC"]);
 });
 

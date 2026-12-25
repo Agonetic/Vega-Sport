@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { localizeReportThread, translateDetail } from "../dashboard/frontend/src/i18n/details-client.js";
 import { buildClubReport, buildMatchReport, buildPlayerReport, currentSeason, gradeOf, loadReport, reportKind } from "../dashboard/frontend/src/server/report-data.js";
-import { reportImageUrl, reportSlug, reportThread } from "../dashboard/frontend/src/services/reports.js";
+import { reportImageUrl, reportSlug } from "../dashboard/frontend/src/services/reports.js";
 
 const today = new Date("2026-11-16T10:00:00Z");
 const side = (id, name, score, xg) => ({ id, name, score, xg, imageUrl: null });
+const french = (key, vars) => translateDetail({}, key, vars);
 
 test("a report's kind and season come from its id and the day", () => {
   assert.deepEqual(["p_217YMB", "t_4NZcri", "m_3s9Uyk", "x", ""].map(reportKind), ["player", "club", "match", null, null]);
@@ -36,7 +37,7 @@ test("a player's season: totals, per 90, the season grade of 20 minutes or more,
   assert.equal(r.player.age, 27);
   assert.deepEqual(r.appearances.map((a) => [a.opponent, a.home, a.score, a.result]), [["Espanyol", true, "2-1", "V"], ["Sevilla", false, "0-0", "N"], ["Getafe", true, "1-2", "D"]]);
   assert.deepEqual(r.best.map((a) => a.matchId), ["m1", "m2"]);
-  assert.match(reportThread(r), /^Kylian \(Real Madrid\) en 5 images\. 2 buts et 1 passe décisive en 3 matchs cette saison\.\napp\.agonetic\.com$/);
+  assert.match(localizeReportThread(r, french), /^Kylian \(Real Madrid\) en 5 images\. 2 buts et 1 passe décisive en 3 matchs cette saison\.\napp\.agonetic\.com$/);
 });
 
 // The report's value curve names the clubs he joined as the player page does (same rules:
@@ -103,7 +104,7 @@ test("a club's season: record, top players, projection and coming matches", () =
   }, today);
   assert.equal(replayed.outlook.replays, 10_000);
   assert.deepEqual(r.upcoming.map((m) => [m.opponent, m.win, m.draw, m.loss]), [["Celta Vigo", 85, 11, 5]]);
-  assert.match(reportThread(r), /Score Agonetic 93,4\/100|Score Agonetic 93\/100/);
+  assert.match(localizeReportThread(r, french), /Score Agonetic 93\/100/);
 });
 
 // GH139-h/i (FAILURE_MODES_OPTIMISATIONS.md, written before the change): a fixture of the club read carries its match's
@@ -151,7 +152,7 @@ test("a match: its statistics read from the « All » period, the best grades an
     live: { points: [{ minute: 0, home: 0.1, draw: 0.17, away: 0.73 }, { minute: 90, home: 0, draw: 0, away: 1 }], events: [{ minute: 28, kind: "goal", side: "away" }] } }, today);
   assert.deepEqual(r.stats.map((s) => [s.key, s.home, s.away]), [["expected_goals", 0.16, 2.2], ["accurate_passes", 223, 565]]);
   assert.deepEqual([r.best.away.map((p) => p.name), r.playerOfMatch.name, r.before], [["Güler", "Mbappé"], "Güler", { home: 10, draw: 17, away: 73 }]);
-  assert.equal(reportThread(r), "Valencia 0–3 Real Madrid en 6 images. xG 0,16–2,20. Joueur du match : Güler, 74/100.\napp.agonetic.com");
+  assert.equal(localizeReportThread(r, french), "Valencia 0–3 Real Madrid en 6 images. xG 0,16–2,20. Joueur du match : Güler, 74/100.\napp.agonetic.com");
   assert.equal(reportSlug(r), "vega-valencia-real-madrid");
   assert.equal(reportImageUrl("m_aaaaa1", 3), "/api/rapport/image?id=m_aaaaa1&n=3");
 });
@@ -163,13 +164,10 @@ test("the match report's share text rounds the same exact grade as its image", (
     playerOfMatch: { name: "Krugovoy", grade: 78.5, gradeExact: 78.47 },
   };
   const en = JSON.parse(readFileSync(new URL("../dashboard/frontend/public/i18n/details/en.json", import.meta.url), "utf8"));
-  const french = (key, vars) => translateDetail({}, key, vars);
   const english = (key, vars) => translateDetail(en, key, vars);
-  assert.match(reportThread(match), /Krugovoy, 78\/100/);
   assert.match(localizeReportThread(match, french), /Krugovoy, 78\/100/);
   assert.match(localizeReportThread(match, english, "en", "en-US"), /Krugovoy, 78\/100/);
 
   const old = { ...match, playerOfMatch: { name: "Krugovoy", grade: 78.5 } };
-  assert.match(reportThread(old), /Krugovoy, 79\/100/);
   assert.match(localizeReportThread(old, french), /Krugovoy, 79\/100/);
 });
